@@ -43,12 +43,12 @@ describe("See plans", () => {
     press(seePlans());
     const dialog = within(await sheet());
     expect(start()).toHaveTextContent("Start Creator for $1");
-    expect(dialog.getByText("50 credits over 3 days, then $49 a month. Cancel any time on Whop.")).toBeInTheDocument();
+    expect(dialog.getByText("100 credits over 7 days, then $49 a month. Cancel any time on Whop.")).toBeInTheDocument();
 
     press(radio("Pro"));
     expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
     expect(start()).toHaveTextContent("Start Pro for $1");
-    expect(dialog.getByText("50 credits over 3 days, then $99 a month. Cancel any time on Whop.")).toBeInTheDocument();
+    expect(dialog.getByText("100 credits over 7 days, then $99 a month. Cancel any time on Whop.")).toBeInTheDocument();
 
     press(start());
     expect(onStartPlan).toHaveBeenCalledTimes(1);

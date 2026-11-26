@@ -19,6 +19,9 @@
  * has always denied a second trial server-side; until this field existed the UI could not see
  * that decision, so a returning customer was offered $1 and charged $99. Same predicate, same
  * columns — see `lib/billing/trial-eligibility`.
+ *
+ * `billing` ("monthly" | "annual", from the row's Whop plan) and `trialAvailable` (free, never
+ * trialed, not in one now) are what the paywall and Settings read to decide what to sell.
  */
 
 import { NextResponse } from "next/server";
@@ -27,7 +30,7 @@ import { checkCreditQuota } from "@/lib/billing/quota";
 import { hasUsedTrial } from "@/lib/billing/trial-eligibility";
 import { DEMO_ACTION } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
-import type { NumenTier } from "@/lib/whop/config";
+import { billingCycleOf, type NumenTier } from "@/lib/whop/config";
 
 export async function GET() {
   try {
@@ -91,7 +94,7 @@ export async function GET() {
       remaining: quota.limit === null ? null : Math.max(0, quota.limit - quota.used),
       /** Whether that limit is actually enforced right now (BILLING_ENFORCE_QUOTA). */
       enforced: quota.enforced,
-      /** Whether the 50-credit $1-trial pool is what's being measured. */
+      /** Whether the $1-trial pool (TRIAL.credits) is what's being measured. */
       inTrial: quota.inTrial,
       /** When this allowance resets — the renewal date, or the day the trial converts. */
       renewsAt: quota.renewsAt?.toISOString() ?? null,
@@ -107,6 +110,8 @@ export async function GET() {
         // No row at all — nobody has ever stamped a trial window for this account, so the
         // dollar is genuinely still on the table.
         trialUsed: false,
+        billing: "monthly",
+        trialAvailable: quota.tier === "free" && !quota.inTrial,
         whopConnected: false,
         cancelAtPeriodEnd: false,
         currentPeriodEnd: null,
@@ -114,6 +119,7 @@ export async function GET() {
       });
     }
 
+    const trialUsed = hasUsedTrial(row);
     return NextResponse.json({
       tier: quota.tier,
       status: (row.status as string | null) ?? "active",
@@ -123,7 +129,10 @@ export async function GET() {
       trialEndsAt: (row.trial_ends_at as string | null) ?? null,
       // Whether the $1 is still available to offer. NOT the same question as `isTrial`
       // (are they in one right now) — this is history, and it outlives cancellation.
-      trialUsed: hasUsedTrial(row),
+      trialUsed,
+      billing: billingCycleOf(row.whop_product_id as string | null | undefined),
+      // The $1 is on offer only to a free account that never had a trial and is not in one now.
+      trialAvailable: quota.tier === "free" && !trialUsed && !quota.inTrial,
       whopConnected: !!row.whop_membership_id,
       cancelAtPeriodEnd: (row.cancel_at_period_end as boolean | null) ?? false,
       currentPeriodEnd: (row.current_period_end as string | null) ?? null,

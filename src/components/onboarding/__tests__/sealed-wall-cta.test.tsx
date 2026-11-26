@@ -61,8 +61,8 @@ describe("SealedWallCta — the unpaid visitor", () => {
     render(<SealedWallCta />);
 
     expect(screen.getByRole("button", { name: /unlock the simulation — \$1/i })).toBeTruthy();
-    // The two surprises a buyer could hit: the 50-credit cap and the $49/mo renewal.
-    expect(screen.getByText(/50 credits/i)).toBeTruthy();
+    // The two surprises a buyer could hit: the 100-credit cap and the $49/mo renewal.
+    expect(screen.getByText(/100 credits/i)).toBeTruthy();
     expect(screen.getByText(/\$49\/mo/)).toBeTruthy();
     expect(screen.getByText(/cancel anytime/i)).toBeTruthy();
   });

@@ -31,9 +31,9 @@ describe("planLine: the line under the plan's name", () => {
     ["paid, renewing", plan(), "$49 a month · renews 14 Dec"],
     ["cancelled, still running", plan({ state: "cancelled" }), "Ends 14 Dec. Nothing more is billed."],
     ["payment failed", plan({ state: "pastDue" }), "Whop couldn't take the payment. Update your card there to keep your credits."],
-    ["in the trial", plan({ state: "trial", on: "29 Nov" }), "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
+    ["in the trial", plan({ state: "trial", on: "29 Nov" }), "$1 for 7 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
     ["Studio", plan({ name: "Studio", price: "$499 a month", on: "2 Dec", credits: "unlimited" }), "$499 a month · renews 2 Dec"],
-    ["no plan, trial unused", { kind: "none", trialAvailable: true }, "Try any plan for $1: 50 credits over 3 days."],
+    ["no plan, trial unused", { kind: "none", trialAvailable: true }, "Try any plan for $1: 100 credits over 7 days."],
     ["no plan, trial used", { kind: "none", trialAvailable: false }, "Plans from $49 a month."],
   ])("%s", (_state, view, line) => {
     expect(planLine(view)).toBe(line);
@@ -42,7 +42,7 @@ describe("planLine: the line under the plan's name", () => {
   it.each<[string, PlanView, string]>([
     ["renewing", plan({ on: null }), "$49 a month"],
     ["cancelled", plan({ state: "cancelled", on: null }), "Nothing more is billed."],
-    ["the trial", plan({ state: "trial", on: null }), "$1 for 3 days. Becomes Creator, $49 a month, unless you cancel."],
+    ["the trial", plan({ state: "trial", on: null }), "$1 for 7 days. Becomes Creator, $49 a month, unless you cancel."],
   ])("leaves a day it does not know out of the sentence: %s", (_state, view, line) => {
     expect(planLine(view)).toBe(line);
     expect(planLine(view)).not.toMatch(/null/);
@@ -88,8 +88,8 @@ describe("See plans", () => {
   });
 
   it("the line under it says what follows the trial, or how the plan is billed", () => {
-    expect(startPlanLine(CREATOR, true)).toBe("50 credits over 3 days, then $49 a month. Cancel any time on Whop.");
-    expect(startPlanLine(PRO, true)).toBe("50 credits over 3 days, then $99 a month. Cancel any time on Whop.");
+    expect(startPlanLine(CREATOR, true)).toBe("100 credits over 7 days, then $49 a month. Cancel any time on Whop.");
+    expect(startPlanLine(PRO, true)).toBe("100 credits over 7 days, then $99 a month. Cancel any time on Whop.");
     expect(startPlanLine(PRO, false)).toBe("Billed monthly by Whop. Cancel any time.");
   });
 });

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { resolveWhopPlanId, WHOP_TRIAL_PLAN_IDS } from "@/lib/whop/config";
-import { isPaidPlanId } from "@/lib/pricing";
+import { ANNUAL, getPlan, isPaidPlanId } from "@/lib/pricing";
 import { hasUsedTrial } from "@/lib/billing/trial-eligibility";
 import { checkoutReferrer, recordAttributed, type SubscriptionRead } from "@/lib/earn/referrer-of";
 import { whopBaseUrl, whopSettings } from "@/lib/earn/whop-affiliates";
@@ -20,6 +21,26 @@ function checkoutEndpoint(): string {
   return process.env.WHOP_API_BASE_URL?.trim() ? `${whopBaseUrl()}/checkout_configurations` : WHOP_CHECKOUT_ENDPOINT;
 }
 
+/**
+ * The body. `planId` is checked below with its own message; `trial` and `funnel` count only when
+ * they are `true`; `billing` is "monthly" unless the buyer asked for "annual".
+ */
+const CheckoutBody = z.object({
+  planId: z.unknown(),
+  trial: z.unknown(),
+  billing: z.enum(["monthly", "annual"]).default("monthly"),
+  funnel: z.unknown(),
+});
+
+/**
+ * A stored membership that is still running: it bills, so a second checkout would bill twice.
+ * "cancelled" and "expired" may buy again; a row with no Whop membership never bought.
+ */
+function isRunningMembership(row: Record<string, unknown> | null): boolean {
+  if (!row?.whop_membership_id) return false;
+  return row.status === "active" || row.status === "past_due";
+}
+
 export async function POST(request: Request) {
   try {
     // 1. Authenticate user
@@ -34,8 +55,14 @@ export async function POST(request: Request) {
     }
 
     // 2. Parse and validate request body
-    const body = await request.json();
-    const { planId, trial, funnel } = body;
+    const parsed = CheckoutBody.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid body. `billing` must be 'monthly' or 'annual'" },
+        { status: 400 }
+      );
+    }
+    const { planId, trial, billing, funnel } = parsed.data;
 
     if (!isPaidPlanId(planId)) {
       return NextResponse.json(
@@ -44,17 +71,18 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. ONE TRIAL PER ACCOUNT. `trial_used_at` is write-once history (stamped by the
-    //    webhook the first time a trial window opens, never cleared) — an account that has
-    //    already spent its $1 trial gets the FULL-PRICE SKU, quietly. The Whop embed shows
-    //    the real price before any charge, and the response says which price was resolved
-    //    (`trialApplied`) so the modal's copy can tell the truth too.
-    //    The predicate lives in `lib/billing/trial-eligibility` because `/api/subscription`
-    //    has to answer the SAME question for the UI — a CTA that promises a price this route
-    //    then refuses is the chargeback shape we are avoiding.
-    //    Fail-open on a read error: never block a purchase to protect a $1 guard.
-    //    The row is read at most ONCE per request: Earn's attribution (step 5) asks for the same
-    //    read instead of making a second one.
+    // Studio is not sold (owner, 2026-11-26); existing Studio memberships keep working.
+    if (!getPlan(planId).offered) {
+      return NextResponse.json({ error: "plan_not_offered" }, { status: 400 });
+    }
+
+    // Annual exists for Creator only.
+    if (billing === "annual" && planId !== ANNUAL.planId) {
+      return NextResponse.json({ error: "annual_unavailable" }, { status: 400 });
+    }
+
+    // The caller's row, read at most ONCE per request: the membership check (3), the trial check
+    // (3b) and Earn's attribution (step 5) all share this one read.
     let subscriptionRead: Promise<SubscriptionRead> | undefined;
     const readSubscription = () =>
       (subscriptionRead ??= (async () => {
@@ -67,7 +95,34 @@ export async function POST(request: Request) {
           .maybeSingle();
         return { data: data as Record<string, unknown> | null, error };
       })());
-    let effectiveTrial = trial === true;
+
+    // 3. ONE MEMBERSHIP AT A TIME. Whop would happily create a second membership while the
+    //    webhook overwrites the one `user_subscriptions` row (one per user), so the first
+    //    membership would keep billing unseen. A running plan is changed on Whop, never by buying
+    //    another one here. Checked before any Whop call, for every checkout: trial or not,
+    //    monthly or annual. Fail-open on a read error, as the trial check below: never block a
+    //    purchase on a flaky read.
+    try {
+      const { data, error } = await readSubscription();
+      if (error) throw error;
+      if (isRunningMembership(data)) {
+        return NextResponse.json({ error: "plan_running" }, { status: 409 });
+      }
+    } catch (err) {
+      console.error("[checkout] subscription read failed — allowing the checkout", err);
+    }
+
+    // 3b. ONE TRIAL PER ACCOUNT. `trial_used_at` is write-once history (stamped by the
+    //    webhook the first time a trial window opens, never cleared) — an account that has
+    //    already spent its $1 trial gets the FULL-PRICE SKU, quietly. The Whop embed shows
+    //    the real price before any charge, and the response says which price was resolved
+    //    (`trialApplied`) so the modal's copy can tell the truth too.
+    //    The predicate lives in `lib/billing/trial-eligibility` because `/api/subscription`
+    //    has to answer the SAME question for the UI — a CTA that promises a price this route
+    //    then refuses is the chargeback shape we are avoiding.
+    //    Fail-open on a read error: never block a purchase to protect a $1 guard.
+    //    Annual has no trial: `trial` is ignored there, never an error.
+    let effectiveTrial = billing === "monthly" && trial === true;
     let trialDenied = false;
     if (effectiveTrial) {
       try {
@@ -81,14 +136,17 @@ export async function POST(request: Request) {
       }
     }
 
-    // 4. Resolve the Whop plan. A trial buys the $1 / 3-day SKU, which renews into the
-    //    plan at its monthly price. An unconfigured plan is a 503, NOT a silent grant:
-    //    better to tell the buyer checkout is down than to let them through unbilled.
-    const whopProductId = resolveWhopPlanId(planId, { trial: effectiveTrial });
+    // 4. Resolve the Whop plan. A trial buys the $1 SKU (TRIAL.days), which renews into the
+    //    plan at its monthly price; annual buys the annual plan, paid at once. An unconfigured
+    //    plan is a 503, NOT a silent grant: better to tell the buyer checkout is down than to
+    //    let them through unbilled.
+    const whopProductId = resolveWhopPlanId(planId, { trial: effectiveTrial, billing });
 
     if (!whopProductId) {
       console.error(
-        `Whop plan id missing for "${planId}"${trial === true ? " (trial)" : ""} — set the env var.`
+        `Whop plan id missing for "${planId}"${
+          billing === "annual" ? " (annual)" : trial === true ? " (trial)" : ""
+        } — set the env var.`
       );
       return NextResponse.json(
         { error: "Checkout is unavailable for this plan" },
@@ -184,6 +242,7 @@ export async function POST(request: Request) {
       {
         checkoutConfigId: whopData.id,
         planId,
+        billing,
         trialApplied,
         trialDenied,
       },

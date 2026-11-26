@@ -16,7 +16,7 @@ import { CREDIT_COSTS, DEMO_CREDITS, UNLIMITED_DAILY_CREDIT_CEILING } from "@/li
  *   1. INERT until BILLING_ENFORCE_QUOTA=true (no Whop plans exist yet, so enforcing would
  *      lock out every existing user — all of whom are tier `free`),
  *   2. it FAILS OPEN — a flaky count must never cost a paying customer their action,
- *   3. the $1 TRIAL POOL (50 credits, every plan) wins over the plan's allowance — the leech
+ *   3. the $1 TRIAL POOL (100 credits, every plan) wins over the plan's allowance — the leech
  *      guard. Without it $1 buys 1,500 Pro credits, or unlimited on Studio,
  *   4. admission is COST-AWARE: 3 credits left affords a 1-credit hooks pack, not a
  *      10-credit Reading, and
@@ -112,10 +112,10 @@ const U1 = { id: "u1" };
 const ANON = { id: "anon", is_anonymous: true };
 
 const NOW = new Date("2026-07-13T12:00:00Z");
-/** A trial that started an hour ago and runs the full 3 days. */
+/** A trial that started an hour ago and runs the full 7 days. */
 const ACTIVE_TRIAL: TrialWindow = {
   trialStartedAt: new Date("2026-07-13T11:00:00Z"),
-  trialEndsAt: new Date("2026-07-16T11:00:00Z"),
+  trialEndsAt: new Date("2026-07-20T11:00:00Z"),
 };
 /** A trial that has already converted. */
 const EXPIRED_TRIAL: TrialWindow = {
@@ -134,33 +134,33 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the $1 trial pool — 50 credits, every plan (leech guard)", () => {
-  it("caps a Creator trial at 50 credits, not the plan's 500", async () => {
-    const { client: c1 } = stubClient({ rpc: 40 });
-    const at40 = await checkCreditQuota(c1, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
-    expect(at40.limit).toBe(50);
-    expect(at40.inTrial).toBe(true);
-    expect(at40.allowed).toBe(true); // 40 + 10 fits exactly
+describe("the $1 trial pool — 100 credits, every plan (leech guard)", () => {
+  it("caps a Creator trial at 100 credits, not the plan's 500", async () => {
+    const { client: c1 } = stubClient({ rpc: 90 });
+    const at90 = await checkCreditQuota(c1, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
+    expect(at90.limit).toBe(100);
+    expect(at90.inTrial).toBe(true);
+    expect(at90.allowed).toBe(true); // 90 + 10 fits exactly
 
-    const { client: c2 } = stubClient({ rpc: 41 });
-    const at41 = await checkCreditQuota(c2, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
-    expect(at41.allowed).toBe(false); // the 6th Reading of a $1 trial is refused
-    expect(at41.reason).toBe("allowance");
+    const { client: c2 } = stubClient({ rpc: 91 });
+    const at91 = await checkCreditQuota(c2, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
+    expect(at91.allowed).toBe(false); // the 11th Reading of a $1 trial is refused
+    expect(at91.reason).toBe("allowance");
   });
 
-  it("caps a Pro trial at 50, not 1,500 — $1 must not buy ~$22 of engine spend", async () => {
-    const { client } = stubClient({ rpc: 50 });
+  it("caps a Pro trial at 100, not 1,500 — $1 must not buy ~$22 of engine spend", async () => {
+    const { client } = stubClient({ rpc: 100 });
     const verdict = await checkCreditQuota(client, U1, "pro", "score", READING, ACTIVE_TRIAL, NOW);
-    expect(verdict.limit).toBe(50);
+    expect(verdict.limit).toBe(100);
     expect(verdict.allowed).toBe(false);
   });
 
-  it("caps a STUDIO trial at 50 — 'unlimited' must never leak into a trial", async () => {
+  it("caps a STUDIO trial at 100 — 'unlimited' must never leak into a trial", async () => {
     // The nastiest hole: Studio's allowance is null (unlimited), and null routes to the
     // fair-use path. If the trial cap did not win, $1 would buy 300 credits every day.
-    const { client } = stubClient({ rpc: 50 });
+    const { client } = stubClient({ rpc: 100 });
     const verdict = await checkCreditQuota(client, U1, "studio", "score", READING, ACTIVE_TRIAL, NOW);
-    expect(verdict.limit).toBe(50);
+    expect(verdict.limit).toBe(100);
     expect(verdict.inTrial).toBe(true);
     expect(verdict.allowed).toBe(false);
   });
@@ -178,7 +178,7 @@ describe("the $1 trial pool — 50 credits, every plan (leech guard)", () => {
     const { client } = stubClient({ rpc: 600 });
     const verdict = await checkCreditQuota(client, U1, "pro", "score", READING, EXPIRED_TRIAL, NOW);
     expect(verdict.inTrial).toBe(false);
-    expect(verdict.limit).toBe(1500); // not 50 — a paying Pro is not still on the trial pool
+    expect(verdict.limit).toBe(1500); // not 100 — a paying Pro is not still on the trial pool
     expect(verdict.allowed).toBe(true);
   });
 
@@ -488,7 +488,7 @@ describe("the demo entitlement (/go funnel)", () => {
   it("hands an anonymous visitor who has PAID the TRIAL pool, not the demo", async () => {
     // The funnel's post-checkout, pre-claim window: the subscription is stamped while the
     // session is still anonymous. Reading the demo onto them would refuse the verdict they
-    // just bought, and refuse it at 10 credits instead of the trial's 50.
+    // just bought, and refuse it at 10 credits instead of the trial's 100.
     const { client } = stubClient({ rpc: 0 });
     const verdict = await checkCreditQuota(
       client,
@@ -501,7 +501,7 @@ describe("the demo entitlement (/go funnel)", () => {
     );
     expect(verdict.isDemo).toBe(false);
     expect(verdict.inTrial).toBe(true);
-    expect(verdict.limit).toBe(50);
+    expect(verdict.limit).toBe(100);
     expect(verdict.allowed).toBe(true);
     // …and still metered, flag or no flag: $1 without an email must not buy the engine.
     expect(verdict.enforced).toBe(true);

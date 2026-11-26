@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  ANNUAL,
   CREDIT_COSTS,
   CREDITS_PER_READING,
+  OFFERED_PLANS,
   PLANS,
   TRIAL,
   UNLIMITED_DAILY_CREDIT_CEILING,
@@ -64,10 +66,12 @@ describe("pricing — owner-locked plans", () => {
     }
   });
 
-  it("offers the $1 / 3-day trial (owner-locked: on ALL three plans)", () => {
+  it("offers the $1 / 7-day trial (owner ruling 2026-11-26)", () => {
     expect(TRIAL.price).toBe("$1");
-    expect(TRIAL.days).toBe(3);
-    // The microcopy must say what happens on day 4 — a trial that hides its
+    expect(TRIAL.days).toBe(7);
+    expect(TRIAL.badge).toBe("$1 for 7 days");
+    expect(TRIAL.microcopy).toBe("$1 for 7 days · 100 credits, then the plan price — cancel anytime");
+    // The microcopy must say what happens on day 8 — a trial that hides its
     // conversion is the thing customers file chargebacks over.
     expect(TRIAL.microcopy).toMatch(/then the plan price/i);
     expect(TRIAL.microcopy).toMatch(/cancel anytime/i);
@@ -75,12 +79,41 @@ describe("pricing — owner-locked plans", () => {
     expect(TRIAL.microcopy).toContain(`${TRIAL.credits} credits`);
   });
 
-  it("caps the trial pool at 50 credits — the leech guard", () => {
-    // Owner-locked 2026-07-19. $1 buys 50 credits (5 full Readings' worth), whatever plan
-    // was picked. Raising this silently is how a dollar starts buying $22 of engine spend.
-    expect(TRIAL.credits).toBe(50);
-    expect(TRIAL.credits).toBe(5 * CREDITS_PER_READING);
+  it("caps the trial pool at 100 credits — the leech guard", () => {
+    // Owner ruling 2026-11-26 (the 16 Nov pool). $1 buys 100 credits (10 full Readings' worth),
+    // whatever plan was picked. Raising this silently is how a dollar starts buying real engine spend.
+    expect(TRIAL.credits).toBe(100);
+    expect(TRIAL.credits).toBe(10 * CREDITS_PER_READING);
     expect(TRIAL.credits).toBeLessThan(getPlan("starter").creditsPerMonth!);
+  });
+});
+
+describe("pricing — what is offered for sale", () => {
+  it("offers Creator and Pro; Studio is hidden from sale but stays a plan", () => {
+    expect(OFFERED_PLANS.map((p) => p.id)).toEqual(["starter", "pro"]);
+    expect(PLANS.map((p) => [p.id, p.offered])).toEqual([
+      ["starter", true],
+      ["pro", true],
+      ["studio", false],
+    ]);
+    // Existing Studio subscribers keep their plan card and quota.
+    expect(getPlan("studio").name).toBe("Studio");
+  });
+
+  it("sells a Creator annual plan at $399, paid at once", () => {
+    expect(ANNUAL).toEqual({
+      planId: "starter",
+      price: "$399",
+      priceSuffix: "/yr",
+      yearlyPriceUsd: 399,
+      perMonth: "$33",
+      saving: "32%",
+      label: "$399 a year",
+    });
+    // The words have to agree with the numbers they summarise.
+    const monthly = getPlan(ANNUAL.planId).monthlyPriceUsd;
+    expect(Math.floor(ANNUAL.yearlyPriceUsd / 12)).toBe(33);
+    expect(Math.round((1 - ANNUAL.yearlyPriceUsd / (monthly * 12)) * 100)).toBe(32);
   });
 });
 
@@ -118,16 +151,16 @@ describe("pricing — the credit price list", () => {
 });
 
 describe("pricing — the trial pool beats the plan allowance", () => {
-  it("caps EVERY plan at 50 credits inside the trial", () => {
+  it("caps EVERY plan at 100 credits inside the trial", () => {
     for (const plan of PLANS) {
-      expect(creditAllowanceFor(plan.id, { inTrial: true })).toBe(50);
+      expect(creditAllowanceFor(plan.id, { inTrial: true })).toBe(100);
     }
   });
 
   it("never lets Studio's `unlimited` (null) leak into a trial", () => {
-    // The dangerous one: null means "don't even count". Inside a trial it must be 50.
+    // The dangerous one: null means "don't even count". Inside a trial it must be 100.
     expect(getPlan("studio").creditsPerMonth).toBeNull();
-    expect(creditAllowanceFor("studio", { inTrial: true })).toBe(50);
+    expect(creditAllowanceFor("studio", { inTrial: true })).toBe(100);
   });
 
   it("restores the plan's own allowance once the trial converts", () => {

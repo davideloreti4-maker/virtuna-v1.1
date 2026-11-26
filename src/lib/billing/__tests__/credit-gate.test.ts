@@ -121,9 +121,8 @@ describe("the walls get different sentences — and different doors", () => {
   };
 
   it("trial → a date, in trial vocabulary", () => {
-    const msg = quotaRefusalMessage({ ...base, inTrial: true, limit: 50 });
-    expect(msg).toContain("$1 trial");
-    expect(msg).toContain("50 credits");
+    const msg = quotaRefusalMessage({ ...base, inTrial: true, limit: 100 });
+    expect(msg).toBe("Your $1 trial includes 100 credits. Your full plan allowance starts when the trial converts.");
   });
 
   it("fair-use → midnight UTC, never an upsell", () => {
@@ -135,8 +134,7 @@ describe("the walls get different sentences — and different doors", () => {
 
   it("no plan → the $1 door in", () => {
     const msg = quotaRefusalMessage({ ...base, tier: "free", limit: 0 });
-    expect(msg).toContain("Start a plan");
-    expect(msg).toContain("$1 trial");
+    expect(msg).toBe("Start a plan — the $1 trial includes 100 credits.");
   });
 
   it("anonymous demo spent → the $1, NOT the plan page", () => {
@@ -189,9 +187,7 @@ describe("the walls get different sentences — and different doors", () => {
       { ...base, tier: "free", isDemo: true, limit: DEMO_CREDITS, used: 0, reason: "trial_required" },
       1
     );
-    expect(msg).toContain("$1");
-    expect(msg).toContain("whole platform");
-    expect(msg).toContain("3 days");
+    expect(msg).toBe("$1 unlocks the whole platform for 7 days — every skill, 100 credits.");
     expect(msg).not.toContain("free test");
     expect(msg).not.toContain("Start a plan");
   });
@@ -205,14 +201,14 @@ describe("the walls get different sentences — and different doors", () => {
       used: DEMO_CREDITS,
       reason: "demo_used",
     });
-    expect(msg).toContain("free test");
-    expect(msg).toContain("whole platform");
-    expect(msg).toContain("3 days");
+    expect(msg).toBe(
+      "That was your free test. $1 unlocks the whole platform for 7 days — the simulation verdict included, plus 100 credits."
+    );
   });
 });
 
 /**
- * THE DEMO ENTITLEMENT — one free Test, and the 3-day trial for everything else.
+ * THE DEMO ENTITLEMENT — one free Test, and the $1 trial for everything else.
  *
  * Owner, 2026-07-27: *"we give the demo to the user for free but to unlock the complete
  * result/value they need to start their 3 day trial and unlock the complete platform."*
@@ -332,12 +328,12 @@ describe("the demo entitlement — one free Test, the trial for the rest", () =>
     expect(refusal).toBeNull();
     expect(verdict.isDemo).toBe(false);
     expect(verdict.inTrial).toBe(true);
-    expect(verdict.limit).toBe(50); // TRIAL.credits — not DEMO_CREDITS
+    expect(verdict.limit).toBe(100); // TRIAL.credits — not DEMO_CREDITS
   });
 
   it("still meters that paid-but-anonymous session — $1 must not buy the engine", async () => {
     const { client } = stubAnonClient({
-      credits: 50,
+      credits: 100, // the whole trial pool, spent
       row: {
         virtuna_tier: "starter",
         trial_started_at: "2026-01-01T00:00:00Z",

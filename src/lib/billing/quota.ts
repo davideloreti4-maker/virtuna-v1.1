@@ -31,7 +31,7 @@
  *     count × 10, the original meter.
  *
  * TWO WINDOWS, and the trial wins:
- *   - inside the $1 / 3-day trial → the pool is `TRIAL.credits` (50) on EVERY plan, counted
+ *   - inside the $1 / 7-day trial → the pool is `TRIAL.credits` (100) on EVERY plan, counted
  *     from the instant the trial started. This is the leech guard: without it $1 buys 1,500
  *     Pro credits (~$22 of engine spend), or unlimited on Studio.
  *   - after it converts → the plan's allowance for the current BILLING period, counted from
@@ -269,7 +269,7 @@ async function countLegacyAnalysisRows(
 /**
  * Can this user afford the NEXT action, priced at `cost` credits?
  *
- * Two windows, and the trial wins: while the $1 trial runs, the pool is TRIAL.credits (50)
+ * Two windows, and the trial wins: while the $1 trial runs, the pool is TRIAL.credits (100)
  * counted from the moment the trial started — NOT the plan's monthly allowance, and NOT
  * unlimited on Studio. Once it converts, it is the plan's allowance for the current billing
  * period.
@@ -302,7 +302,7 @@ export async function checkCreditQuota(
   // holds a trial or a paid tier is a CUSTOMER: the funnel's own flow puts them there —
   // checkout stamps the subscription while the session is still anonymous (the email claim
   // comes afterwards) — and reading the demo onto them would refuse the very verdict they just
-  // paid for, on 10 credits instead of the trial's 50.
+  // paid for, on 10 credits instead of the trial's TRIAL.credits.
   const isDemo = isAnonymous && !inTrial && tier === "free";
   // Anonymous spend is metered ALWAYS. `BILLING_ENFORCE_QUOTA` exists so paying customers are
   // not locked out before the plans are buyable — it is not a licence for unbounded free
@@ -383,8 +383,8 @@ type VerdictBase = Omit<QuotaVerdict, "allowed" | "used" | "limit" | "reason">;
 /**
  * THE DEMO ENTITLEMENT — one free Test, and the trial for everything else.
  *
- * Owner, 2026-07-27: *"we give the demo to the user for free but to unlock the complete
- * result/value they need to start their 3 day trial and unlock the complete platform."*
+ * Owner, 2026-07-27: the demo is free; the complete result and the rest of the platform are
+ * what the $1 trial (TRIAL.days) unlocks.
  *
  * Two rules, and they are not the same rule:
  *

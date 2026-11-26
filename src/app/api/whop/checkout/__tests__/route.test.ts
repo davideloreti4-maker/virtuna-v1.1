@@ -185,3 +185,113 @@ describe("POST /api/whop/checkout — where the buyer lands after paying", () =>
     );
   });
 });
+
+describe("POST /api/whop/checkout — what is for sale", () => {
+  const ANNUAL_STARTER = "plan_annual_starter";
+
+  beforeEach(() => {
+    process.env.WHOP_ANNUAL_PLAN_ID_STARTER = ANNUAL_STARTER;
+    process.env.WHOP_PRODUCT_ID_PRO = "prod_full_pro";
+  });
+  afterEach(() => {
+    delete process.env.WHOP_ANNUAL_PLAN_ID_STARTER;
+    delete process.env.WHOP_PRODUCT_ID_PRO;
+  });
+
+  it("refuses Studio: it is not sold", async () => {
+    const calls = mockWhopFetch();
+    process.env.WHOP_PRODUCT_ID_STUDIO = "prod_full_studio";
+    try {
+      const res = await post({ planId: "studio" });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "plan_not_offered" });
+      expect(calls).toHaveLength(0);
+    } finally {
+      delete process.env.WHOP_PRODUCT_ID_STUDIO;
+    }
+  });
+
+  it("refuses annual on Pro: only Creator has an annual plan", async () => {
+    const calls = mockWhopFetch();
+    const res = await post({ planId: "pro", billing: "annual" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "annual_unavailable" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a billing cycle that does not exist", async () => {
+    const calls = mockWhopFetch();
+    const res = await post({ planId: "starter", billing: "weekly" });
+    expect(res.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("annual Creator buys the annual plan, ignores `trial`, and says billing annual", async () => {
+    const calls = mockWhopFetch();
+    subRow = null; // the trial is still available, and still not applied
+    const res = await post({ planId: "starter", billing: "annual", trial: true });
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(calls[0]!.body.plan_id).toBe(ANNUAL_STARTER);
+    expect(json).toEqual({
+      checkoutConfigId: "chk_123",
+      planId: "starter",
+      billing: "annual",
+      trialApplied: false,
+      trialDenied: false,
+    });
+  });
+
+  it("annual with the annual plan unset: the 503 'unavailable', never the monthly plan", async () => {
+    const calls = mockWhopFetch();
+    delete process.env.WHOP_ANNUAL_PLAN_ID_STARTER;
+    const res = await post({ planId: "starter", billing: "annual" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "Checkout is unavailable for this plan" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("monthly is the default, and the response says so", async () => {
+    const calls = mockWhopFetch();
+    const res = await post({ planId: "pro" });
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(calls[0]!.body.plan_id).toBe("prod_full_pro");
+    expect(json.billing).toBe("monthly");
+  });
+});
+
+describe("POST /api/whop/checkout — one membership at a time", () => {
+  it.each([
+    ["active", { trial: true }],
+    ["active", { trial: false }],
+    ["past_due", { trial: false }],
+    ["active", { billing: "annual" }],
+  ])("a %s membership (%o): 409 plan_running, and Whop is never called", async (status, extra) => {
+    process.env.WHOP_ANNUAL_PLAN_ID_STARTER = "plan_annual_starter";
+    try {
+      const calls = mockWhopFetch();
+      subRow = { whop_membership_id: "mem_test1", whop_product_id: PRODUCT_STARTER, status, virtuna_tier: "starter" };
+      const res = await post({ planId: "starter", ...extra });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: "plan_running" });
+      expect(calls).toHaveLength(0);
+    } finally {
+      delete process.env.WHOP_ANNUAL_PLAN_ID_STARTER;
+    }
+  });
+
+  it.each([
+    ["cancelled", { whop_membership_id: "mem_test1", status: "cancelled", virtuna_tier: "free" }],
+    ["expired", { whop_membership_id: "mem_test1", status: "expired", virtuna_tier: "free" }],
+    ["an active row with no membership (never bought)", { status: "active", virtuna_tier: "free" }],
+    ["no row", null],
+  ])("%s: may buy", async (_why, row) => {
+    const calls = mockWhopFetch();
+    subRow = row;
+    const res = await post({ planId: "starter", trial: false });
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body.plan_id).toBe(PRODUCT_STARTER);
+  });
+});

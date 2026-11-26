@@ -74,7 +74,7 @@ type WhopWebhookData = {
 /**
  * The Whop SKU this membership was bought on — what `mapWhopProductToTier` and
  * `isTrialPlanId` match against, and therefore what decides the tier AND whether the
- * 50-credit trial window opens.
+ * trial window (TRIAL.credits, TRIAL.days) opens.
  *
  * ⚠️ Read defensively. The checkout call sends `plan_id`, so the PLAN id is the identity
  * that matters (our `WHOP_PRODUCT_ID_*` env vars hold plan ids despite their name). The
@@ -208,13 +208,14 @@ export async function POST(request: Request) {
           });
         }
 
-        // TRIAL POOL. A $1 SKU grants the plan's TIER but only 50 credits (TRIAL.credits),
-        // so the subscription has to remember when the trial runs.
+        // TRIAL POOL. A $1 SKU grants the plan's TIER but only TRIAL.credits (100) for
+        // TRIAL.days (7), so the subscription has to remember when the trial runs. The annual
+        // plan is a full-price plan: no window.
         //
         // The window is stamped ONCE, on the first grant of a given membership. A trial SKU
         // renews into its plan price under the SAME plan id, and Whop re-sends went_valid on
-        // renewal — re-stamping there would hand the customer a fresh 50-credit trial (and
-        // re-cap a now-paying Pro at 50) every billing cycle. So: only stamp when this
+        // renewal — re-stamping there would hand the customer a fresh 100-credit trial (and
+        // re-cap a now-paying Pro at 100) every billing cycle. So: only stamp when this
         // membership has no window yet; leave it alone forever after.
         const isTrial = isTrialPlanId(skuId);
         const now = new Date();

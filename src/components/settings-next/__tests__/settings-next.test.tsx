@@ -181,7 +181,7 @@ describe("SettingsNext: the plan, from both reads", () => {
     subscription = { ...FREE };
     liveAnswer = () => json({ membership: null });
     renderSettings();
-    expect(await screen.findByText("Try any plan for $1: 50 credits over 3 days.")).toBeInTheDocument();
+    expect(await screen.findByText("Try any plan for $1: 100 credits over 7 days.")).toBeInTheDocument();
     expect(planCard().getByText("No plan")).toBeInTheDocument();
   });
 

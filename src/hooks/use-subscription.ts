@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import type { BillingCycle } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
 
 /**
@@ -16,7 +17,7 @@ export interface UsageData {
   remaining: number | null;
   /** Whether hitting the limit would actually block (BILLING_ENFORCE_QUOTA). */
   enforced: boolean;
-  /** Whether the 5-Reading $1-trial pool is what's being measured. */
+  /** Whether the $1-trial pool (TRIAL.credits) is what's being measured. */
   inTrial: boolean;
   /** When the allowance resets — the renewal date, or the day the trial converts. */
   renewsAt: string | null;
@@ -34,6 +35,10 @@ interface SubscriptionData {
    * check this first, or it promises a price `/api/whop/checkout` will refuse.
    */
   trialUsed: boolean;
+  /** How the running plan is billed; "monthly" with no plan. */
+  billing: BillingCycle;
+  /** May this account start the $1 trial now? (free, never trialed, not in one.) */
+  trialAvailable: boolean;
   whopConnected: boolean;
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
@@ -53,6 +58,9 @@ function toSubscriptionData(json: Record<string, unknown>): SubscriptionData {
     isTrial: (json.isTrial as boolean) ?? false,
     trialEndsAt: (json.trialEndsAt as string | null) ?? null,
     trialUsed: (json.trialUsed as boolean) ?? false,
+    billing: json.billing === "annual" ? "annual" : "monthly",
+    // Never promise the $1 the server did not confirm.
+    trialAvailable: json.trialAvailable === true,
     whopConnected: (json.whopConnected as boolean) ?? false,
     cancelAtPeriodEnd: (json.cancelAtPeriodEnd as boolean) ?? false,
     currentPeriodEnd: (json.currentPeriodEnd as string | null) ?? null,
@@ -154,6 +162,8 @@ export function useSubscription() {
     // withdraw the offer from a genuinely new customer. `isLoading` is exported for callers
     // that would rather show nothing than show the wrong price.
     trialUsed: data?.trialUsed ?? false,
+    billing: data?.billing ?? "monthly",
+    trialAvailable: data?.trialAvailable ?? false,
     trialDaysRemaining,
     usage: data?.usage ?? null,
     // The subscription row's own fields. BillingSection used to fetch /api/subscription a

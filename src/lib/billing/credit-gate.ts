@@ -49,13 +49,13 @@ export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): strin
     return `That was your free test. ${TRIAL.price} unlocks the whole platform for ${TRIAL.days} days — the simulation verdict included, plus ${TRIAL.credits} credits.`;
   }
   if (verdict.inTrial) {
-    return `Your $1 trial includes ${verdict.limit} credits. Your full plan allowance starts when the trial converts.`;
+    return `Your ${TRIAL.price} trial includes ${verdict.limit} credits. Your full plan allowance starts when the trial converts.`;
   }
   if (verdict.reason === "fair_use") {
     return `You've hit today's fair-use ceiling of ${UNLIMITED_DAILY_CREDIT_CEILING} credits. It resets at midnight UTC.`;
   }
   if (verdict.limit === 0) {
-    return `Start a plan — the $1 trial includes ${TRIAL.credits} credits.`;
+    return `Start a plan — the ${TRIAL.price} trial includes ${TRIAL.credits} credits.`;
   }
   // Admission block vs spent allowance are DIFFERENT facts, and the balance line is on
   // screen next to this sentence: "used all 500" while it reads "3 of 500 left" is a lie.

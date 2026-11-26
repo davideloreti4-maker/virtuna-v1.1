@@ -78,9 +78,9 @@ describe("SettingsScreen: the plan card", () => {
     { state: "paid, renewing", view: PAID, name: "Creator", pill: "Active", line: "$49 a month · renews 14 Dec", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: [312, 500], way: "manage" },
     { state: "cancelled, still running", view: CANCELLED, name: "Creator", pill: "Cancelled", line: "Ends 14 Dec. Nothing more is billed.", credits: "312 of 500 credits left", note: "Until 14 Dec", meter: [312, 500], way: "manage" },
     { state: "payment failed", view: PAST_DUE, name: "Creator", pill: "Payment failed", line: "Whop couldn't take the payment. Update your card there to keep your credits.", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: null, way: "update" },
-    { state: "in the trial", view: IN_TRIAL, name: "Creator", pill: "Trial", line: "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel.", credits: "30 of 50 trial credits left", note: "Ends 29 Nov", meter: [30, 50], way: "manage" },
+    { state: "in the trial", view: IN_TRIAL, name: "Creator", pill: "Trial", line: "$1 for 7 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel.", credits: "30 of 50 trial credits left", note: "Ends 29 Nov", meter: [30, 50], way: "manage" },
     { state: "Studio", view: STUDIO, name: "Studio", pill: "Active", line: "$499 a month · renews 2 Dec", credits: "Unlimited credits", note: null, meter: null, way: "manage" },
-    { state: "no plan, trial unused", view: NO_PLAN, name: "No plan", pill: null, line: "Try any plan for $1: 50 credits over 3 days.", credits: null, note: null, meter: null, way: "plans" },
+    { state: "no plan, trial unused", view: NO_PLAN, name: "No plan", pill: null, line: "Try any plan for $1: 100 credits over 7 days.", credits: null, note: null, meter: null, way: "plans" },
     { state: "no plan, trial used", view: NO_PLAN_TRIAL_USED, name: "No plan", pill: null, line: "Plans from $49 a month.", credits: null, note: null, meter: null, way: "plans" },
   ];
 

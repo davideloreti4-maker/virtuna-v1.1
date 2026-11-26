@@ -69,9 +69,9 @@ describe("/dev/settings", () => {
   });
 
   it.each([
-    ["none", "Try any plan for $1: 50 credits over 3 days."],
+    ["none", "Try any plan for $1: 100 credits over 7 days."],
     ["none-used", "Plans from $49 a month."],
-    ["trial", "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
+    ["trial", "$1 for 7 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
     ["cancelled", "Ends 14 Dec. Nothing more is billed."],
     ["pastdue", "Whop couldn't take the payment. Update your card there to keep your credits."],
     ["studio", "Unlimited credits"],
