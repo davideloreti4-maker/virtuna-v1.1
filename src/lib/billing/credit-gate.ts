@@ -40,6 +40,8 @@ export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): strin
   //
   // They asked for something the demo never included. The demo is intact; do not imply they
   // spent it, and do not name a price for one skill — what the dollar buys is the platform.
+  // The same sentence for a signed-in user with no trial and no plan (spec 6a): their wall is
+  // the trial's door too, not a zero balance.
   if (verdict.reason === "trial_required") {
     return `${TRIAL.price} unlocks the whole platform for ${TRIAL.days} days — every skill, ${TRIAL.credits} credits.`;
   }

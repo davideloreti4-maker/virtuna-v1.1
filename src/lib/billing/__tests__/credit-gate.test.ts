@@ -348,11 +348,79 @@ describe("the demo entitlement — one free Test, the trial for the rest", () =>
 
   it("leaves a signed-up free-tier user on their own wall — the demo is anonymous-only", async () => {
     // Blast radius: every existing user is tier `free`. A demo keyed on anything but
-    // `is_anonymous` would hand all of them a free Test.
+    // `is_anonymous` would hand all of them a free Test. Their wall is the trial door (spec 6a),
+    // not the demo's.
     const { client } = stubAnonClient({ priorRuns: 0 });
     const { refusal, verdict } = await creditGate(client, U1, "score");
     expect(refusal).not.toBeNull();
     expect(verdict.isDemo).toBe(false);
-    expect((await refusal!.json()).reason).toBe("allowance");
+    expect((await refusal!.json()).reason).toBe("trial_required");
+  });
+});
+
+/**
+ * SPEC 6a — a signed-in user with no trial and no plan gets the 402 the paywall catches:
+ * reason `trial_required`, on every paid action, in the trial's words.
+ */
+describe("the 402 a paywall catches — signed in, no trial, no plan", () => {
+  const ACTIONS = ["score", "hooks", "ideas", "script", "read", "react", "explore"] as const;
+
+  for (const action of ACTIONS) {
+    it(`refuses "${action}" with trial_required in the trial's words`, async () => {
+      const client = stubClient(null, 0); // no subscription row at all
+      const { refusal } = await creditGate(client, U1, action);
+      expect(refusal).not.toBeNull();
+      expect(refusal!.status).toBe(402);
+      const body = await refusal!.json();
+      expect(isCreditQuotaExceeded(body)).toBe(true);
+      expect(body.reason).toBe("trial_required");
+      expect(body.used).toBe(0);
+      expect(body.limit).toBe(0);
+      expect(body.message).toBe("$1 unlocks the whole platform for 7 days — every skill, 100 credits.");
+    });
+  }
+
+  it("a user whose trial ended with no plan gets the same refusal", async () => {
+    const client = stubClient(
+      {
+        virtuna_tier: "free",
+        trial_started_at: "2026-01-01T00:00:00Z",
+        trial_ends_at: "2026-01-08T00:00:00Z",
+      },
+      60
+    );
+    const { refusal } = await creditGate(client, U1, "hooks");
+    const body = await refusal!.json();
+    expect(body.reason).toBe("trial_required");
+    expect(body.used).toBe(0);
+    expect(body.limit).toBe(0);
+  });
+
+  it("a trial user is unchanged — the trial pool's own wall", async () => {
+    const client = stubClient(
+      {
+        virtuna_tier: "starter",
+        trial_started_at: "2026-01-01T00:00:00Z",
+        trial_ends_at: "2099-01-08T00:00:00Z",
+      },
+      100
+    );
+    const body = await (await creditGate(client, U1, "hooks")).refusal!.json();
+    expect(body.reason).toBe("allowance");
+    expect(body.inTrial).toBe(true);
+    expect(body.limit).toBe(100);
+  });
+
+  it("a paying user is unchanged — through while within the plan", async () => {
+    const client = stubClient({ virtuna_tier: "starter" }, 10);
+    expect((await creditGate(client, U1, "score")).refusal).toBeNull();
+  });
+
+  it("is not refused while enforcement is off — as for every other wall", async () => {
+    process.env.BILLING_ENFORCE_QUOTA = "false";
+    const client = stubClient(null, 0);
+    const { refusal, verdict } = await creditGate(client, U1, "hooks");
+    expect(refusal).toBeNull();
+    expect(verdict.reason).toBe("trial_required");
   });
 });

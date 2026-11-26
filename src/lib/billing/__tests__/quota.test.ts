@@ -238,6 +238,99 @@ describe("monthly allowances (outside a trial)", () => {
   });
 });
 
+/**
+ * SPEC 6a — the refusal a paywall catches. A signed-in user with no trial and no plan is refused
+ * every paid action with `trial_required` (the funnel's `openPaywall` listens for exactly that
+ * reason). It used to be `allowance` — a zero balance — which no paywall was listening for.
+ */
+describe("a signed-in user with no trial and no plan → trial_required (spec 6a)", () => {
+  const PAID_ACTIONS = [
+    ["score", READING],
+    ["hooks", HOOKS],
+    ["ideas", CREDIT_COSTS.ideas],
+    ["script", CREDIT_COSTS.script],
+    ["explore_scrape", CREDIT_COSTS.explore_scrape],
+  ] as const;
+
+  for (const [action, cost] of PAID_ACTIONS) {
+    it(`refuses "${action}" with trial_required, used 0, limit 0`, async () => {
+      const { client } = stubClient({ rpc: 0 });
+      const verdict = await checkCreditQuota(client, U1, "free", action, cost, NO_TRIAL, NOW);
+      expect(verdict.allowed).toBe(false);
+      expect(verdict.reason).toBe("trial_required");
+      expect(verdict.used).toBe(0);
+      expect(verdict.limit).toBe(0);
+      expect(verdict.isDemo).toBe(false);
+      expect(verdict.inTrial).toBe(false);
+    });
+  }
+
+  it("refuses whatever the action costs — even a zero-priced check", async () => {
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(client, U1, "free", "hooks", 0, NO_TRIAL, NOW);
+    expect(verdict.allowed).toBe(false);
+    expect(verdict.reason).toBe("trial_required");
+  });
+
+  it("does not read the meter — it is a door, not a balance", async () => {
+    // Recorded spend from an old trial must not turn this into a balance question (or put a
+    // non-zero `used` on a wall that is about having no plan at all).
+    const { client, rpc } = stubClient({ rpc: 250 });
+    const verdict = await checkCreditQuota(client, U1, "free", "score", READING, NO_TRIAL, NOW);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(verdict.used).toBe(0);
+  });
+
+  it("a user whose trial ended without a plan gets the same reason", async () => {
+    const { client } = stubClient({ rpc: 40 });
+    const verdict = await checkCreditQuota(client, U1, "free", "score", READING, EXPIRED_TRIAL, NOW);
+    expect(verdict.reason).toBe("trial_required");
+    expect(verdict.allowed).toBe(false);
+    expect(verdict.used).toBe(0);
+    expect(verdict.limit).toBe(0);
+  });
+
+  it("leaves a trial user on the trial pool", async () => {
+    const { client } = stubClient({ rpc: 95 });
+    const verdict = await checkCreditQuota(client, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
+    expect(verdict.inTrial).toBe(true);
+    expect(verdict.limit).toBe(100);
+    expect(verdict.reason).toBe("allowance");
+  });
+
+  it("leaves a paying user on their allowance", async () => {
+    const { client } = stubClient({ rpc: 495 });
+    const verdict = await checkCreditQuota(client, U1, "starter", "score", READING, NO_TRIAL, NOW);
+    expect(verdict.limit).toBe(500);
+    expect(verdict.used).toBe(495);
+    expect(verdict.reason).toBe("allowance");
+  });
+
+  it("leaves the anonymous visitor on the demo", async () => {
+    const { client } = stubClient({ rpc: 0, priorRuns: 0 });
+    const test = await checkCreditQuota(client, ANON, "free", "score", READING, NO_TRIAL, NOW);
+    expect(test.isDemo).toBe(true);
+    expect(test.allowed).toBe(true);
+    expect(test.limit).toBe(DEMO_CREDITS);
+
+    const { client: c2 } = stubClient({ rpc: 0 });
+    const other = await checkCreditQuota(c2, ANON, "free", "hooks", HOOKS, NO_TRIAL, NOW);
+    expect(other.isDemo).toBe(true);
+    expect(other.reason).toBe("trial_required");
+    expect(other.limit).toBe(DEMO_CREDITS);
+  });
+
+  it("keeps enforcement as it is: flag off → enforced=false, so the route lets it through", async () => {
+    process.env.BILLING_ENFORCE_QUOTA = "false";
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(client, U1, "free", "score", READING, NO_TRIAL, NOW);
+    expect(verdict.enforced).toBe(false);
+    // The honest answer is still recorded, as for every other wall.
+    expect(verdict.allowed).toBe(false);
+    expect(verdict.reason).toBe("trial_required");
+  });
+});
+
 describe("Studio 'unlimited' — the fair-use daily ceiling", () => {
   it("allows up to the ceiling and refuses past it, with reason=fair_use", async () => {
     const { client: c1 } = stubClient({ rpc: UNLIMITED_DAILY_CREDIT_CEILING - READING });

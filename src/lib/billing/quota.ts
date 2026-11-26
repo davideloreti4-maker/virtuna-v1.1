@@ -183,8 +183,10 @@ export interface QuotaVerdict {
    *  - `allowance`      — the period allowance (or the trial pool) is spent.
    *  - `fair_use`       — the daily ceiling behind "unlimited".
    *  - `demo_used`      — the anonymous visitor's ONE free Test is already delivered.
-   *  - `trial_required` — an anonymous visitor asked for something the demo never included.
-   *    Not a balance at all: it is the $1 door, and their free Test may still be untouched.
+   *  - `trial_required` — no trial and no plan: an anonymous visitor asked for something the
+   *    demo never included, or a signed-in user on tier `free` outside a trial asked for any
+   *    paid action (spec 6a). Not a balance at all: it is the $1 door (or, once the trial is
+   *    used, the plans), and an anonymous visitor's free Test may still be untouched.
    */
   reason: "allowance" | "fair_use" | "demo_used" | "trial_required" | null;
   /**
@@ -338,6 +340,17 @@ export async function checkCreditQuota(
     // `null` = not entitled (never calibrated, or already used it). Fall through to the normal
     // allowance so the refusal is the ordinary one, in the ordinary units.
     if (verdict) return verdict;
+  }
+
+  // ── NO TRIAL, NO PLAN: the $1 door (spec 6a) ────────────────────────────────────────────────
+  // A signed-in user on tier `free` outside a trial — never started one, or it ended without a
+  // plan — is refused EVERY paid action with `trial_required`, the reason the paywall listens
+  // for. It used to fall through to the allowance below (0 for free) and read as `allowance`, a
+  // zero balance, which is the wrong door. No count: like the demo's trial wall it is not a
+  // balance question, so `used: 0`, `limit: 0`, whatever the action costs. `enforced` is applied
+  // by the caller exactly as for every other wall.
+  if (!isAnonymous && !inTrial && tier === "free") {
+    return { ...base, allowed: false, used: 0, limit: 0, reason: "trial_required" };
   }
 
   const limit = creditAllowanceFor(tier, { inTrial });
