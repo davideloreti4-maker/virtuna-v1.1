@@ -92,6 +92,22 @@ and `trialAvailable: boolean` (= `tier === "free" && !trialUsed && !isTrial`). N
   states the trial becomes 7 days / 100 credits (or reads `TRIAL`); Studio removed from price lists. Copy
   is otherwise untouched (the funnel part owns the landing's words).
 
+## 6a. The refusal a paywall catches (owner, 2026-11-26, relayed by the funnel session)
+
+The paywall sits in the platform on the first action: a signed-in user with no trial and no plan may load
+the app read-only; every paid action is refused with **402 reason `trial_required`**, which the funnel's
+`openPaywall({ reason: "trial_required", context })` catches. Today such a user gets reason `allowance`
+(a zero balance), and only an anonymous visitor gets `trial_required`. In `getCreditQuotaVerdict`
+(`src/lib/billing/quota.ts`): a signed-in user with `tier === "free"` and not in a trial, after the
+activation check, is refused with `reason: "trial_required"`, `used: 0`, `limit: 0`, whatever the action
+costs; the 402 sentence is the trial's ("$1 unlocks the whole platform for 7 days — every skill, 100
+credits."). A user whose trial ended (trial used, no plan) gets the same reason — the paywall then offers
+the plans, not the trial (`trialAvailable` false). Enforcement stays as it is (`BILLING_ENFORCE_QUOTA`).
+
+Not changed here (the funnel part's call): routes with no credit check (open chat, channel ingest,
+audience calibration) stay ungated on the server; the one free ideas pack after calibration (`ACTIVATION_*`)
+and the anonymous demo stay.
+
 ## 7. Not in this part
 
 The paywall screen and `openPaywall`; the screen-level access gate; the onboarding; the day-5 email; the

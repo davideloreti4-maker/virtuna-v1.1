@@ -66,6 +66,15 @@ Rules: spec sections 2, 3, 4, 5, 6 (first bullet). `trialAvailable = tier === "f
 
 ---
 
+### Task 1b: `trial_required` for a signed-in user without a trial or plan
+
+**Files:** `src/lib/billing/quota.ts`, `src/lib/billing/credit-gate.ts` (sentence), their tests.
+**Interfaces:** the 402 body's `reason` becomes `"trial_required"` for a signed-in (not anonymous) user with `tier === "free"` and not in a trial, after the activation entitlement is checked; `used: 0`, `limit: 0`; sentence from `TRIAL`. Spec 6a.
+
+- [ ] Tests first in the quota and credit-gate tests: signed-in free user, any paid action → `trial_required`; the activation pack still allowed once; a trial user and a paid user unchanged; an anonymous visitor unchanged (demo / trial_required as today); a user with trial used and no plan → `trial_required`. Run, expect failures; implement; run `src/lib/billing` and the credit-gate route tests; tsc; eslint. Commit `feat(billing): a user without a trial is asked for one, on every paid action`.
+
+---
+
 ### Task 2: The app's billing words and offers
 
 **Interfaces:**
