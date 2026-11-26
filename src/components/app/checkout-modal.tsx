@@ -9,7 +9,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { getPlan, TRIAL, type BillingCycle, type PaidPlanId } from "@/lib/pricing";
+import { ANNUAL, getPlan, TRIAL, type BillingCycle, type PaidPlanId } from "@/lib/pricing";
 import { track } from "@/lib/analytics/funnel-events";
 
 /**
@@ -64,6 +64,8 @@ export function CheckoutModal({
   onComplete,
 }: CheckoutModalProps) {
   const plan = getPlan(planId);
+  // The annual plan (Creator only) is paid at once and never has the trial: its own words.
+  const annual = billing === "annual";
   const [checkoutConfigId, setCheckoutConfigId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,14 +154,18 @@ export function CheckoutModal({
       <DialogContent size="lg" className="p-0 overflow-hidden">
         <DialogHeader className="p-6 pb-4">
           <DialogTitle>
-            {trialApplied
+            {annual
+              ? `Start ${plan.name} yearly`
+              : trialApplied
               ? (heading ?? `Start ${plan.name} for ${TRIAL.price}`)
               : trial
                 ? `Get ${plan.name}`
                 : `Upgrade to ${plan.name}`}
           </DialogTitle>
           <DialogDescription>
-            {trialApplied
+            {annual
+              ? `${ANNUAL.label}, billed once. Cancel any time on Whop.`
+              : trialApplied
               ? (subheading ??
                 `${TRIAL.price} for ${TRIAL.days} days, then ${plan.price}${plan.priceSuffix}. Cancel anytime.`)
               : trial

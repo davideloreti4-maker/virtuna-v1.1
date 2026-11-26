@@ -4,6 +4,7 @@ import {
   ANNUAL,
   CREDIT_COSTS,
   CREDITS_PER_READING,
+  LOWEST_OFFERED_PLAN,
   OFFERED_PLANS,
   PLANS,
   TRIAL,
@@ -98,6 +99,11 @@ describe("pricing — what is offered for sale", () => {
     ]);
     // Existing Studio subscribers keep their plan card and quota.
     expect(getPlan("studio").name).toBe("Studio");
+  });
+
+  it("names Creator as the lowest plan for sale ($49), the 'Plans from' price", () => {
+    expect(LOWEST_OFFERED_PLAN.id).toBe("starter");
+    expect(LOWEST_OFFERED_PLAN.price).toBe("$49");
   });
 
   it("sells a Creator annual plan at $399, paid at once", () => {

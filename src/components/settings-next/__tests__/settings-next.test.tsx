@@ -296,6 +296,8 @@ describe("SettingsNext: log out, and a plan's checkout", () => {
     await screen.findByRole("dialog", { name: "Choose a plan" });
     press(screen.getByRole("radio", { name: /^Creator yearly / }));
     await act(async () => press(screen.getByRole("button", { name: "Start Creator · $399 a year" })));
+    const checkout = await screen.findByRole("dialog", { name: "Start Creator yearly" });
+    expect(checkout).toHaveAccessibleDescription("$399 a year, billed once. Cancel any time on Whop.");
     await waitFor(() => expect(sent("POST", "/api/whop/checkout").map((c) => c.body)).toEqual([{ planId: "starter", trial: false, billing: "annual", funnel: false }]));
   });
 

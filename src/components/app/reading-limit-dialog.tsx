@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ExternalLink } from "lucide-react";
 
 import { CheckoutModal } from "@/components/app/checkout-modal";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -14,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
-import { OFFERED_PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, type Plan, type PaidPlanId } from "@/lib/pricing";
+import { LOWEST_OFFERED_PLAN, OFFERED_PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, type PaidPlanId } from "@/lib/pricing";
 import { useCalibratedAudience } from "@/hooks/use-calibrated-audience";
 import { track } from "@/lib/analytics/funnel-events";
 
@@ -83,15 +84,19 @@ function nextPlanUp(tier: string): PaidPlanId | null {
   return next ? next.id : null;
 }
 
-/** The lowest monthly price for sale, for "Plans from $49 a month." */
-const LOWEST: Plan = OFFERED_PLANS.reduce((low, p) => (p.monthlyPriceUsd < low.monthlyPriceUsd ? p : low));
-
 /**
  * The no-plan wall for an account whose trial ENDED without a plan: the server's sentence is the
  * trial's ("$1 unlocks …"), which is not on offer to them (one trial per account) — so the wall says
  * what is, next to its "Upgrade · $49/month".
  */
-const TRIAL_ENDED = `Your trial has ended. Plans from ${LOWEST.price} a month.`;
+const TRIAL_ENDED = `Your trial has ended. Plans from ${LOWEST_OFFERED_PLAN.price} a month.`;
+
+/**
+ * A plan that RUNS is changed on Whop, never bought a second time: the checkout refuses a second
+ * membership (409 `plan_running`) because it billed twice. So the next-plan-up offer is this link.
+ */
+const CHANGE_ON_WHOP = "Change plan on Whop";
+const WHOP_MEMBERSHIPS = "https://whop.com/hub/memberships";
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleDateString("en-US", { month: "long", day: "numeric" });
@@ -105,7 +110,7 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // `trial_used_at` survives it, by design). Only the first is still owed a dollar.
   // This component is dynamically imported and rendered only once a 402 has landed, so the
   // fetch costs nothing until a customer is actually standing at the wall.
-  const { trialUsed } = useSubscription();
+  const { trialUsed, status } = useSubscription();
   // Only read for the personalised branch below; the dialog is dynamically imported and mounts
   // only after a 402, so this fetch costs nothing until someone is actually at the wall.
   const { audience: calibrated } = useCalibratedAudience();
@@ -130,8 +135,13 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   const trialRequired = quota.reason === "trial_required" && quota.isDemo !== false;
   // No upsell inside a trial (they already paid) and none at the fair-use ceiling (there is
   // nothing above Studio) — those two walls end in a date, never a checkout.
-  const upgrade = quota.inTrial || fairUse ? null : nextPlanUp(quota.tier);
+  const nextUp = quota.inTrial || fairUse ? null : nextPlanUp(quota.tier);
   const noPlan = !plan;
+  // A plan that runs (the checkout's own test: active or past due) gets no checkout: the next plan up
+  // is a link to Whop instead, without the "{plan} gives you …" line. A plan that has stopped may buy.
+  const planRuns = !noPlan && (status === "active" || status === "past_due");
+  const upgrade = planRuns ? null : nextUp;
+  const changeOnWhop = planRuns && nextUp !== null;
 
   // JUST ACTIVATED — the creator who finished onboarding and spent their one free card: a
   // calibrated audience they own, no plan, and no trial history.
@@ -262,6 +272,20 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
             {upgrade && (
               <Button variant="primary" onClick={() => setCheckoutPlan(upgrade)}>
                 Upgrade to {getPlan(upgrade).name}
+              </Button>
+            )}
+
+            {changeOnWhop && (
+              <Button variant="primary" asChild>
+                <a
+                  href={WHOP_MEMBERSHIPS}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${CHANGE_ON_WHOP}, opens Whop in a new tab`}
+                >
+                  {CHANGE_ON_WHOP}
+                  <ExternalLink className="h-4 w-4" aria-hidden />
+                </a>
               </Button>
             )}
           </DialogFooter>

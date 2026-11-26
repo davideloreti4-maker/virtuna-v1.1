@@ -363,6 +363,9 @@ export const PLANS: readonly Plan[] = [
 /** The plans for sale, in display order: Creator, Pro. Studio is not offered. */
 export const OFFERED_PLANS: readonly Plan[] = PLANS.filter((p) => p.offered);
 
+/** The plan for sale with the lowest monthly price (Creator), for "Plans from $49 a month". */
+export const LOWEST_OFFERED_PLAN: Plan = OFFERED_PLANS.reduce((low, p) => (p.monthlyPriceUsd < low.monthlyPriceUsd ? p : low));
+
 const PLAN_BY_ID: Record<PaidPlanId, Plan> = PLANS.reduce(
   (acc, p) => ({ ...acc, [p.id]: p }),
   {} as Record<PaidPlanId, Plan>

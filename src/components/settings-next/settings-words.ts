@@ -7,7 +7,7 @@
  *
  * A day that is not known is left out of its sentence; nothing here prints "null".
  */
-import { ANNUAL, OFFERED_PLANS, TRIAL, creditsLabel, type BillingCycle, type Plan } from "@/lib/pricing";
+import { ANNUAL, LOWEST_OFFERED_PLAN, OFFERED_PLANS, TRIAL, creditsLabel, type BillingCycle, type Plan } from "@/lib/pricing";
 import type { PlanState, PlanView } from "@/lib/settings/plan-view";
 import type { ThemeChoice } from "@/lib/theme/theme";
 
@@ -47,17 +47,12 @@ export const UNLIMITED_CREDITS = "Unlimited credits";
 /** A link that leaves for Whop, as a screen reader names it: "Manage on Whop, opens Whop in a new tab". */
 export const opensWhop = (label: string) => `${label}, opens Whop in a new tab`;
 
-/** The lowest price a plan for sale starts at, for "Plans from $49 a month." */
-function lowest(): Plan {
-  return OFFERED_PLANS.reduce((low, plan) => (plan.monthlyPriceUsd < low.monthlyPriceUsd ? plan : low));
-}
-
 /** The one line under the plan's name (the table of 2.1). */
 export function planLine(view: PlanView): string {
   if (view.kind === "none") {
     return view.trialAvailable
       ? `Try any plan for ${TRIAL.price}: ${TRIAL.credits} credits over ${TRIAL.days} days.`
-      : `Plans from ${aMonth(lowest())}.`;
+      : `Plans from ${aMonth(LOWEST_OFFERED_PLAN)}.`;
   }
   switch (view.state) {
     case "renews":

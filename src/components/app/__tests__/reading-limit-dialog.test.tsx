@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import { ReadingLimitDialog } from "@/components/app/reading-limit-dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
@@ -26,17 +26,19 @@ vi.mock("@/components/app/checkout-modal", () => ({
 const hooks = vi.hoisted(() => ({
   calibrated: null as { name: string; personas: unknown[] } | null,
   trialUsed: false,
+  status: "active",
 }));
 vi.mock("@/hooks/use-calibrated-audience", () => ({
   useCalibratedAudience: () => ({ audience: hooks.calibrated, loading: false }),
 }));
 vi.mock("@/hooks/use-subscription", () => ({
-  useSubscription: () => ({ trialUsed: hooks.trialUsed, usage: null }),
+  useSubscription: () => ({ trialUsed: hooks.trialUsed, status: hooks.status, usage: null }),
 }));
 
 beforeEach(() => {
   hooks.calibrated = null;
   hooks.trialUsed = false;
+  hooks.status = "active";
 });
 
 const wall = (over: Partial<CreditQuotaExceeded> = {}): CreditQuotaExceeded => ({
@@ -106,16 +108,51 @@ describe("the quota wall", () => {
     expect(screen.getAllByText(/Start a plan to run a Reading/i)).toHaveLength(1);
   });
 
-  it("offers a spent Creator the next plan up, and says when theirs resets", () => {
+  it.each(["active", "past_due"])(
+    "a spent Creator whose plan runs (%s): the next plan is changed on Whop, never a second checkout",
+    (status) => {
+      hooks.status = status;
+      render(
+        <ReadingLimitDialog open quota={wall()} renewsAt="2026-08-01T00:00:00.000Z" onClose={vi.fn()} />
+      );
+
+      const link = screen.getByRole("link", { name: "Change plan on Whop, opens Whop in a new tab" });
+      expect(link.getAttribute("href")).toBe("https://whop.com/hub/memberships");
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      // No checkout door at all: a second membership is refused (409) and once billed twice.
+      expect(screen.queryByRole("button", { name: /upgrade|start for/i })).toBeNull();
+      expect(screen.queryByText(/gives you/i)).toBeNull();
+      // "Wait until the 1st" is a real answer, and it costs them nothing — so say it.
+      expect(screen.getByText(/reset August 1/i)).toBeTruthy();
+    }
+  );
+
+  it("a spent Creator whose plan has stopped (cancelled): the next plan up, priced in credits, through the checkout", async () => {
+    hooks.status = "cancelled";
     render(
       <ReadingLimitDialog open quota={wall()} renewsAt="2026-08-01T00:00:00.000Z" onClose={vi.fn()} />
     );
 
-    expect(screen.getByRole("button", { name: /upgrade to pro/i })).toBeTruthy();
-    // "Wait until the 1st" is a real answer, and it costs them nothing — so say it.
-    expect(screen.getByText(/reset August 1/i)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /change plan on whop/i })).toBeNull();
     // ...and the offer is priced in the unit being sold.
-    expect(screen.getByText(/1,500 credits a month/i)).toBeTruthy();
+    expect(screen.getByText(/Pro gives you 1,500 credits a month/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /upgrade to pro/i }));
+    const checkout = await screen.findByTestId("checkout");
+    expect(checkout.getAttribute("data-plan")).toBe("pro");
+    expect(checkout.getAttribute("data-trial")).toBe("false");
+  });
+
+  it("no plan: the checkout as before, and no Whop link", () => {
+    render(
+      <ReadingLimitDialog
+        open
+        quota={wall({ tier: "free", limit: 0, used: 0, message: "Start a plan to run a Reading." })}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /change plan on whop/i })).toBeNull();
   });
 
   it("gives a Studio team at the fair-use ceiling a TIME — no upsell, no misleading reset date", () => {
@@ -143,7 +180,7 @@ describe("the quota wall", () => {
     expect(screen.queryByText(/reset August 1/i)).toBeNull();
   });
 
-  it("offers a spent Pro no plan above it: Studio is not sold", () => {
+  it("offers a spent Pro no plan above it, nor a Whop link: Studio is not sold", () => {
     render(
       <ReadingLimitDialog
         open
@@ -153,6 +190,7 @@ describe("the quota wall", () => {
       />
     );
     expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /change plan on whop/i })).toBeNull();
     expect(screen.queryByText(/Studio/)).toBeNull();
     expect(screen.getByText(/reset August 1/i)).toBeTruthy();
   });
@@ -160,6 +198,7 @@ describe("the quota wall", () => {
   it("offers an existing Studio plan nothing to buy (never a step down to Creator)", () => {
     render(<ReadingLimitDialog open quota={wall({ tier: "studio", limit: null, used: 0 })} onClose={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /change plan on whop/i })).toBeNull();
     expect(screen.queryByText(/Creator gives you/i)).toBeNull();
   });
 
