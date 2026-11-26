@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 
 import { ReadingLimitDialog } from "@/components/app/reading-limit-dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
+import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
 
 /**
  * THE WALL. Four walls, and they must NOT offer the same way out — the trial one especially.
@@ -287,6 +288,68 @@ describe("the quota wall", () => {
       expect(screen.getByRole("heading", { name: /9 more people to write for/i })).toBeTruthy();
       expect(screen.getByText(/written for one of the 10 people/i)).toBeTruthy();
       expect(screen.getByRole("button", { name: /write for all 10/i })).toBeTruthy();
+    });
+  });
+
+  /**
+   * SPEC 6a — a SIGNED-IN user with no trial and no plan is now refused with `trial_required`
+   * (it used to be `allowance`, limit 0). The body's `isDemo: false` says it is not the /go
+   * demo, so they keep the walls they had: the activation wall after their free card, else the
+   * no-plan wall. Only the anonymous demo's `trial_required` is "That one needs the trial".
+   */
+  describe("a signed-in user's trial_required is not the demo's", () => {
+    const TRIAL_SENTENCE = "$1 unlocks the whole platform for 7 days — every skill, 100 credits.";
+    const signedIn = wall({
+      tier: "free",
+      limit: 0,
+      used: 0,
+      cost: 1,
+      reason: "trial_required",
+      isDemo: false,
+      message: TRIAL_SENTENCE,
+    });
+
+    beforeEach(() => __resetFunnel());
+
+    it("shows a calibrated creator who spent the free card the activation wall, and tracks it", () => {
+      hooks.calibrated = { name: "@zachking", personas: Array.from({ length: 10 }) };
+
+      render(<ReadingLimitDialog open quota={signedIn} onClose={vi.fn()} />);
+
+      expect(screen.getByRole("heading", { name: /9 more people to write for/i })).toBeTruthy();
+      expect(screen.getByText(/written for one of the 10 people/i)).toBeTruthy();
+      expect(screen.getByRole("button", { name: /write for all 10/i })).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: /needs the trial/i })).toBeNull();
+
+      const walls = __funnelBuffer().filter((e) => e.event === "activation_wall_shown");
+      expect(walls).toHaveLength(1);
+      expect(walls[0]!.payload.personaCount).toBe(10);
+    });
+
+    it("shows an uncalibrated signed-in user the no-plan wall, with the trial's sentence", () => {
+      render(<ReadingLimitDialog open quota={signedIn} onClose={vi.fn()} />);
+
+      expect(screen.getByRole("heading", { name: /don't have a plan yet/i })).toBeTruthy();
+      expect(screen.getByText(TRIAL_SENTENCE)).toBeTruthy();
+      expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
+      expect(__funnelBuffer().some((e) => e.event === "activation_wall_shown")).toBe(false);
+    });
+
+    it("leaves the anonymous demo's trial_required as it was, audience or not", () => {
+      hooks.calibrated = { name: "@zachking", personas: Array.from({ length: 10 }) };
+
+      render(
+        <ReadingLimitDialog
+          open
+          quota={{ ...signedIn, limit: 10, isDemo: true }}
+          onClose={vi.fn()}
+        />
+      );
+
+      expect(screen.getByRole("heading", { name: /needs the trial/i })).toBeTruthy();
+      expect(screen.queryByText(/written for one of the/i)).toBeNull();
+      expect(screen.queryByRole("button", { name: /write for all/i })).toBeNull();
+      expect(__funnelBuffer().some((e) => e.event === "activation_wall_shown")).toBe(false);
     });
   });
 });

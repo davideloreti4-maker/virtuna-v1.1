@@ -77,6 +77,9 @@ export function quotaRefusalBody(verdict: QuotaVerdict, cost: number) {
     used: verdict.used,
     limit: verdict.limit,
     inTrial: verdict.inTrial,
+    // Tells the anonymous demo's `trial_required` from a signed-in user's (spec 6a): the wall
+    // dialog shows a signed-in user the no-plan / activation wall, not the demo's.
+    isDemo: verdict.isDemo,
     reason: verdict.reason ?? "allowance",
     cost,
   };

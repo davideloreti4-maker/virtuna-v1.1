@@ -564,11 +564,16 @@ export async function getCreditQuotaVerdict(
   let periodEnd: Date | null = null;
 
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("user_subscriptions")
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
+
+    // A RETURNED error is as much a failed read as a thrown one. Read as "no row", it made the
+    // tier `free` — and a paying customer was refused with `trial_required` on a DB blip. Send
+    // it down the same fail-open (fail-closed for anonymous) path as a throw.
+    if (error) throw error;
 
     const row = data as Record<string, unknown> | null;
 
@@ -585,9 +590,12 @@ export async function getCreditQuotaVerdict(
     // outage: we cannot tell the two apart without this row, and one lost paid run beats
     // handing every stranger an unmetered engine.
     const isAnonymous = user.is_anonymous === true;
+    // Code + message only — never the user id, and never a PostgREST `details` field that could
+    // echo row values.
+    const e = (error ?? {}) as { code?: unknown; message?: unknown };
     console.error(
       `[quota] tier lookup failed — failing ${isAnonymous ? "CLOSED (anonymous)" : "open"}`,
-      error
+      { code: e.code ?? null, message: typeof e.message === "string" ? e.message : String(error) }
     );
     return {
       enforced: isAnonymous || isQuotaEnforced(),

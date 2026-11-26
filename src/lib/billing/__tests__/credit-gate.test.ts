@@ -416,6 +416,56 @@ describe("the 402 a paywall catches — signed in, no trial, no plan", () => {
     expect((await creditGate(client, U1, "score")).refusal).toBeNull();
   });
 
+  it("says in the body that it is NOT the demo, so the wall dialog can tell the two apart", async () => {
+    const body = await (await creditGate(stubClient(null, 0), U1, "hooks")).refusal!.json();
+    expect(body.isDemo).toBe(false);
+    const { client } = stubAnonClient();
+    const anonBody = await (await creditGate(client, ANON, "hooks")).refusal!.json();
+    expect(anonBody.reason).toBe("trial_required");
+    expect(anonBody.isDemo).toBe(true);
+  });
+
+  it("a subscription read that RETURNS an error fails open — never trial_required for a payer", async () => {
+    // supabase-js reports most failures as `{ data: null, error }`, not a throw. Read as "no
+    // row", that is tier `free` → trial_required, i.e. a paying customer walled on a DB blip.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = {
+      rpc: vi.fn(() => Promise.resolve({ data: 0, error: null })),
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn(() =>
+          Promise.resolve({ data: null, error: { code: "08006", message: "conn lost" } })
+        ),
+      })),
+    } as unknown as SupabaseClient;
+
+    const { refusal, verdict } = await creditGate(client, U1, "score");
+    expect(refusal).toBeNull();
+    expect(verdict.allowed).toBe(true);
+    expect(verdict.reason).toBeNull();
+    // The log carries no user id.
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("u1");
+  });
+
+  it("the same returned error still fails CLOSED for an anonymous visitor", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = {
+      rpc: vi.fn(() => Promise.resolve({ data: 0, error: null })),
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn(() =>
+          Promise.resolve({ data: null, error: { code: "08006", message: "conn lost" } })
+        ),
+      })),
+    } as unknown as SupabaseClient;
+
+    const { refusal } = await creditGate(client, ANON, "hooks");
+    expect(refusal).not.toBeNull();
+    expect((await refusal!.json()).reason).toBe("trial_required");
+  });
+
   it("is not refused while enforcement is off — as for every other wall", async () => {
     process.env.BILLING_ENFORCE_QUOTA = "false";
     const client = stubClient(null, 0);

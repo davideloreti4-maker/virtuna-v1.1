@@ -107,7 +107,13 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // The same visitor, one step earlier: they tapped something the free demo never included, and
   // their free Test may still be sitting untouched. "That's your free test used" would be false
   // here, and "You don't have a plan yet" answers a question nobody asked — name the situation.
-  const trialRequired = quota.reason === "trial_required";
+  //
+  // ANONYMOUS ONLY. Since spec 6a (2026-11-26) a SIGNED-IN user with no trial and no plan is also
+  // refused with `trial_required` (it used to read `allowance` with limit 0). For them this wall
+  // keeps its old behaviour — the no-plan wall, and the activation wall below when they have
+  // just spent their free card — so only the demo's refusal (`isDemo` true) is this branch. A
+  // body without `isDemo` predates the field and was only ever sent to anonymous visitors.
+  const trialRequired = quota.reason === "trial_required" && quota.isDemo !== false;
   // No upsell inside a trial (they already paid) and none at the fair-use ceiling (there is
   // nothing above Studio) — those two walls end in a date, never a checkout.
   const upgrade = quota.inTrial || fairUse ? null : nextPlanUp(quota.tier);
