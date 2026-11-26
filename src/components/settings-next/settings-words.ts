@@ -1,12 +1,13 @@
 /**
  * Every word of the new-look Settings page (spec docs/superpowers/specs/2026-11-26-settings-design.md,
  * sections 2, 5 and 6). Plain, as drawn: no "Readings", no "Room" (the licence credit apart), no
- * "personas", no "test". Prices, credits and the trial's terms come from `PLANS` / `TRIAL`; a plan's
+ * "personas", no "test". Prices, credits and the trial's terms come from `OFFERED_PLANS` / `ANNUAL` /
+ * `TRIAL` (spec 2026-11-26-billing-trial-annual-design, 6); a plan's
  * own price word and its days come with the view (`@/lib/settings/plan-view`).
  *
  * A day that is not known is left out of its sentence; nothing here prints "null".
  */
-import { PLANS, TRIAL, creditsLabel, type Plan } from "@/lib/pricing";
+import { ANNUAL, OFFERED_PLANS, TRIAL, creditsLabel, type BillingCycle, type Plan } from "@/lib/pricing";
 import type { PlanState, PlanView } from "@/lib/settings/plan-view";
 import type { ThemeChoice } from "@/lib/theme/theme";
 
@@ -38,14 +39,17 @@ export const MANAGE = "Manage on Whop";
 export const MANAGE_LINE = "Payment, invoices, cancel";
 export const UPDATE_ON_WHOP = "Update on Whop";
 export const METER_LABEL = "Credits left";
+/** The German-law cancel path (billing spec 1.7 and 6): a clearly named row, to Whop's memberships. */
+export const CANCEL_PLAN = "Cancel your plan";
+export const CANCEL_PLAN_LINE = "On Whop, in two taps";
 export const UNLIMITED_CREDITS = "Unlimited credits";
 
 /** A link that leaves for Whop, as a screen reader names it: "Manage on Whop, opens Whop in a new tab". */
 export const opensWhop = (label: string) => `${label}, opens Whop in a new tab`;
 
-/** The lowest price a plan starts at, for "Plans from $49 a month." */
+/** The lowest price a plan for sale starts at, for "Plans from $49 a month." */
 function lowest(): Plan {
-  return PLANS.reduce((low, plan) => (plan.monthlyPriceUsd < low.monthlyPriceUsd ? plan : low));
+  return OFFERED_PLANS.reduce((low, plan) => (plan.monthlyPriceUsd < low.monthlyPriceUsd ? plan : low));
 }
 
 /** The one line under the plan's name (the table of 2.1). */
@@ -67,7 +71,7 @@ export function planLine(view: PlanView): string {
   }
 }
 
-/** "312 of 500 credits left", "30 of 50 trial credits left", "Unlimited credits"; null: no credits to say. */
+/** "312 of 500 credits left", "30 of 100 trial credits left", "Unlimited credits"; null: no credits to say. */
 export function creditsLine(view: PlanView): string | null {
   if (view.kind === "none" || view.credits === null) return null;
   if (view.credits === "unlimited") return UNLIMITED_CREDITS;
@@ -87,20 +91,48 @@ export function creditsNote(view: PlanView): string | null {
 
 export const PLANS_TITLE = "Choose a plan";
 
-/** "500 credits a month" / "Unlimited credits". */
-export const planCredits = (plan: Plan): string => creditsLabel(plan);
+/** One choice in the sheet: a plan for sale and how it is billed, with the words its radio says. */
+export interface PlanChoice {
+  plan: Plan;
+  billing: BillingCycle;
+  /** "Creator", "Creator yearly". */
+  name: string;
+  /** "500 credits a month", "$33 a month, billed yearly". */
+  detail: string;
+  /** "$49", "$399". */
+  price: string;
+}
 
-/** "Start Creator for $1" while the trial is unused, else "Start Creator · $49 a month". */
-export function startPlanLabel(plan: Plan, trialAvailable: boolean): string {
+/**
+ * The sheet's choices, in order: each plan for sale (`OFFERED_PLANS`), and Creator yearly right after
+ * Creator (`ANNUAL`). Studio is not sold, so it is not here.
+ */
+export const PLAN_CHOICES: readonly PlanChoice[] = OFFERED_PLANS.flatMap((plan): PlanChoice[] => {
+  const monthly: PlanChoice = { plan, billing: "monthly", name: plan.name, detail: creditsLabel(plan), price: plan.price };
+  if (plan.id !== ANNUAL.planId) return [monthly];
+  return [monthly, { plan, billing: "annual", name: `${plan.name} yearly`, detail: `${ANNUAL.perMonth} a month, billed yearly`, price: ANNUAL.price }];
+});
+
+/**
+ * "Start Creator for $1" while the trial is unused, else "Start Creator · $49 a month"; yearly always
+ * "Start Creator · $399 a year" (the annual plan has no trial).
+ */
+export function startPlanLabel(choice: PlanChoice, trialAvailable: boolean): string {
+  const { plan } = choice;
+  if (choice.billing === "annual") return `Start ${plan.name} · ${ANNUAL.label}`;
   return trialAvailable ? `Start ${plan.name} for ${TRIAL.price}` : `Start ${plan.name} · ${aMonth(plan)}`;
 }
 
 /** The line under the button: what the dollar buys and what follows, or how the plan is billed. */
-export function startPlanLine(plan: Plan, trialAvailable: boolean): string {
+export function startPlanLine(choice: PlanChoice, trialAvailable: boolean): string {
+  if (choice.billing === "annual") return "Billed yearly by Whop. Cancel any time.";
   return trialAvailable
-    ? `${TRIAL.credits} credits over ${TRIAL.days} days, then ${aMonth(plan)}. Cancel any time on Whop.`
+    ? `${TRIAL.credits} credits over ${TRIAL.days} days, then ${aMonth(choice.plan)}. Cancel any time on Whop.`
     : "Billed monthly by Whop. Cancel any time.";
 }
+
+/** The checkout's answer to a second plan (409 `plan_running`): a running plan is changed on Whop. */
+export const PLAN_RUNNING = "You already have a plan. Change it on Whop.";
 
 /* ── 2.2 Appearance ───────────────────────────────────────────────────────── */
 

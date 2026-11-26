@@ -9,8 +9,14 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { getPlan, TRIAL, type PaidPlanId } from "@/lib/pricing";
+import { getPlan, TRIAL, type BillingCycle, type PaidPlanId } from "@/lib/pricing";
 import { track } from "@/lib/analytics/funnel-events";
+
+/**
+ * The checkout's answer to a second membership (409 `plan_running`, one membership at a time): a
+ * running plan is changed on Whop, never bought twice. A caller may pass its own words for it.
+ */
+export const PLAN_RUNNING_MESSAGE = "You already have a plan. Change it on Whop.";
 
 interface CheckoutModalProps {
   open: boolean;
@@ -18,11 +24,18 @@ interface CheckoutModalProps {
   /** Persisted tier id. The dialog shows the plan's PUBLIC name (`starter` → "Creator"). */
   planId: PaidPlanId;
   /**
-   * Buy the $1 / 3-day trial SKU instead of the full-price plan. The API resolves this to
-   * a different Whop plan; if that plan isn't configured it falls back to full price, so
+   * Buy the $1 trial SKU (`TRIAL.days` days) instead of the full-price plan. The API resolves
+   * this to a different Whop plan; if that plan isn't configured it falls back to full price, so
    * a buyer is never charged less than what the button promised.
    */
   trial?: boolean;
+  /**
+   * How the plan is billed: monthly (default) or annual (Creator only, paid at once — the API
+   * ignores `trial` for it). Sent in the request.
+   */
+  billing?: BillingCycle;
+  /** The words for a refused second plan (409 `plan_running`); defaults to `PLAN_RUNNING_MESSAGE`. */
+  planRunningMessage?: string;
   /**
    * The onboarding funnel's checkout (the sealed drill's $1 wall). Forwarded to the API so
    * any full-page redirect out of the embed lands back on /home — an anonymous visitor has
@@ -43,6 +56,8 @@ export function CheckoutModal({
   onClose,
   planId,
   trial = false,
+  billing = "monthly",
+  planRunningMessage = PLAN_RUNNING_MESSAGE,
   funnel = false,
   heading,
   subheading,
@@ -71,8 +86,16 @@ export function CheckoutModal({
         const res = await fetch("/api/whop/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planId, trial, funnel }),
+          body: JSON.stringify({ planId, trial, billing, funnel }),
         });
+
+        if (res.status === 409) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          if (body?.error === "plan_running") {
+            setError(planRunningMessage);
+            return;
+          }
+        }
 
         if (!res.ok) {
           throw new Error(`Failed to create checkout session: ${res.statusText}`);
@@ -89,7 +112,7 @@ export function CheckoutModal({
     };
 
     fetchCheckoutConfig();
-  }, [open, planId, trial, funnel]);
+  }, [open, planId, trial, billing, funnel, planRunningMessage]);
 
   // Reset state when modal closes
   useEffect(() => {

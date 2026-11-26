@@ -68,9 +68,9 @@ describe("the quota wall", () => {
         open
         quota={wall({
           inTrial: true,
-          limit: 50,
-          used: 50,
-          message: "Your $1 trial includes 50 credits.",
+          limit: 100,
+          used: 100,
+          message: "Your $1 trial includes 100 credits.",
         })}
         renewsAt="2026-07-16T11:00:00.000Z"
         onClose={vi.fn()}
@@ -143,6 +143,26 @@ describe("the quota wall", () => {
     expect(screen.queryByText(/reset August 1/i)).toBeNull();
   });
 
+  it("offers a spent Pro no plan above it: Studio is not sold", () => {
+    render(
+      <ReadingLimitDialog
+        open
+        quota={wall({ tier: "pro", limit: 1500, used: 1500, message: "You've used all 1,500 credits on your plan this month." })}
+        renewsAt="2026-08-01T00:00:00.000Z"
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
+    expect(screen.queryByText(/Studio/)).toBeNull();
+    expect(screen.getByText(/reset August 1/i)).toBeTruthy();
+  });
+
+  it("offers an existing Studio plan nothing to buy (never a step down to Creator)", () => {
+    render(<ReadingLimitDialog open quota={wall({ tier: "studio", limit: null, used: 0 })} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
+    expect(screen.queryByText(/Creator gives you/i)).toBeNull();
+  });
+
   it("names the /go visitor's actual situation — never 'you don't have a plan yet'", () => {
     // The funnel's highest-intent moment. An anonymous visitor is tier `free` with no plan, so
     // they used to fall into the no-plan branch and get a heading about not having a plan —
@@ -156,7 +176,7 @@ describe("the quota wall", () => {
           limit: 10,
           used: 10,
           reason: "demo_used",
-          message: "That was your free test. $1 unlocks the simulation and 50 credits for 3 days.",
+          message: "That was your free test. $1 unlocks the simulation and 100 credits for 7 days.",
         })}
         onClose={vi.fn()}
       />
@@ -182,7 +202,7 @@ describe("the quota wall", () => {
           used: 0,
           cost: 1,
           reason: "trial_required",
-          message: "$1 unlocks the whole platform for 3 days — every skill, 50 credits.",
+          message: "$1 unlocks the whole platform for 7 days — every skill, 100 credits.",
         })}
         onClose={vi.fn()}
       />
@@ -201,7 +221,7 @@ describe("the quota wall", () => {
     render(
       <ReadingLimitDialog
         open
-        quota={wall({ tier: "studio", inTrial: true, limit: 50, used: 50 })}
+        quota={wall({ tier: "studio", inTrial: true, limit: 100, used: 100 })}
         onClose={vi.fn()}
       />
     );
@@ -229,7 +249,7 @@ describe("the quota wall", () => {
             used: 10,
             cost: 10,
             reason: "demo_used",
-            message: "That was your free test. $1 unlocks the whole platform for 3 days.",
+            message: "That was your free test. $1 unlocks the whole platform for 7 days.",
           })}
           onClose={vi.fn()}
         />
@@ -255,7 +275,7 @@ describe("the quota wall", () => {
             used: 0,
             cost: 1,
             reason: "trial_required",
-            message: "$1 unlocks the whole platform for 3 days — every skill, 50 credits.",
+            message: "$1 unlocks the whole platform for 7 days — every skill, 100 credits.",
           })}
           onClose={vi.fn()}
         />
@@ -279,7 +299,7 @@ describe("the quota wall", () => {
             used: 0,
             cost: 1,
             reason: "allowance",
-            message: "Start a plan — the $1 trial includes 50 credits.",
+            message: "Start a plan — the $1 trial includes 100 credits.",
           })}
           onClose={vi.fn()}
         />
@@ -333,6 +353,19 @@ describe("the quota wall", () => {
       expect(screen.getByText(TRIAL_SENTENCE)).toBeTruthy();
       expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
       expect(__funnelBuffer().some((e) => e.event === "activation_wall_shown")).toBe(false);
+    });
+
+    it("a trial that ENDED without a plan: says so and names the plans' price, never the server's $1 sentence", () => {
+      hooks.trialUsed = true;
+
+      render(<ReadingLimitDialog open quota={signedIn} onClose={vi.fn()} />);
+
+      expect(screen.getByRole("heading", { name: /don't have a plan yet/i })).toBeTruthy();
+      expect(screen.getByText("Your trial has ended. Plans from $49 a month.")).toBeTruthy();
+      expect(screen.queryByText(TRIAL_SENTENCE)).toBeNull();
+      expect(screen.queryByText(/\$1 unlocks/)).toBeNull();
+      expect(screen.getByRole("button", { name: "Upgrade · $49/month" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /start for \$1/i })).toBeNull();
     });
 
     it("leaves the anonymous demo's trial_required as it was, audience or not", () => {

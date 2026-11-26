@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
-import { PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, type PaidPlanId } from "@/lib/pricing";
+import { OFFERED_PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, type Plan, type PaidPlanId } from "@/lib/pricing";
 import { useCalibratedAudience } from "@/hooks/use-calibrated-audience";
 import { track } from "@/lib/analytics/funnel-events";
 
@@ -71,13 +71,27 @@ interface ReadingLimitDialogProps {
   renewsAt?: string | null;
 }
 
-/** The next plan up from `tier`, or null at the top (Studio) / off-plan. */
+/**
+ * The next plan FOR SALE up from `tier` (`OFFERED_PLANS`), or null at the top of what is sold (Pro),
+ * on a plan no longer sold (Studio: nothing above it, and it is never offered), or off-plan.
+ */
 function nextPlanUp(tier: string): PaidPlanId | null {
   if (!isPaidPlanId(tier)) return null;
-  const i = PLANS.findIndex((p) => p.id === tier);
-  const next = PLANS[i + 1];
+  const i = OFFERED_PLANS.findIndex((p) => p.id === tier);
+  if (i < 0) return null;
+  const next = OFFERED_PLANS[i + 1];
   return next ? next.id : null;
 }
+
+/** The lowest monthly price for sale, for "Plans from $49 a month." */
+const LOWEST: Plan = OFFERED_PLANS.reduce((low, p) => (p.monthlyPriceUsd < low.monthlyPriceUsd ? p : low));
+
+/**
+ * The no-plan wall for an account whose trial ENDED without a plan: the server's sentence is the
+ * trial's ("$1 unlocks …"), which is not on offer to them (one trial per account) — so the wall says
+ * what is, next to its "Upgrade · $49/month".
+ */
+const TRIAL_ENDED = `Your trial has ended. Plans from ${LOWEST.price} a month.`;
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleDateString("en-US", { month: "long", day: "numeric" });
@@ -136,6 +150,8 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // Ordering the FACT here keeps all three in agreement instead of only the heading.
   const justActivated =
     noPlan && !trialUsed && !quota.inTrial && !fairUse && !demo && !trialRequired && Boolean(calibrated);
+  // TRIAL ENDED — no plan, the trial used, and none of the walls above: the $1 is not theirs to have.
+  const trialEnded = noPlan && trialUsed && !quota.inTrial && !fairUse && !demo && !trialRequired;
   const personaCount = calibrated?.personas?.length ?? 0;
   const audienceName = calibrated?.name ?? null;
 
@@ -189,6 +205,8 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
                   {audienceName ? ` in ${audienceName}’s room` : " in your room"}. The trial opens
                   the rest — every skill, tested against all of them.
                 </>
+              ) : trialEnded ? (
+                TRIAL_ENDED
               ) : (
                 quota.message
               )}

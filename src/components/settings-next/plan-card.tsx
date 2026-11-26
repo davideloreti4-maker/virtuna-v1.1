@@ -8,12 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
-import type { PaidPlanId } from "@/lib/pricing";
+import type { BillingCycle, PaidPlanId } from "@/lib/pricing";
 import type { PlanView } from "@/lib/settings/plan-view";
 import { cn } from "@/lib/utils";
 
 import { PlansSheet } from "./plans-sheet";
 import {
+  CANCEL_PLAN,
+  CANCEL_PLAN_LINE,
   MANAGE,
   MANAGE_LINE,
   METER_LABEL,
@@ -36,6 +38,9 @@ import {
  *   a plan that runs        Creator [Active] · the line · credits, meter · Manage on Whop (a link, new tab)
  *   payment failed          the line in ink, "Update on Whop" (the ink button, a link), the credits' words
  *   no plan                 "No plan" · the line · See plans (opens the sheet of plans)
+ *   renews, past due, trial a last row "Cancel your plan" (a link to Whop, new tab): the German-law
+ *                           cancel path (billing spec 2026-11-26-billing-trial-annual 1.7, 6); a
+ *                           cancelled plan has nothing left to cancel
  *   loading                 the card's outline, busy, no words: "No plan" and a way to buy never flash
  *   the read failed         "Couldn't load your plan." and Try again
  *
@@ -49,7 +54,7 @@ export interface PlanCardProps {
   plan: PlanRead;
   /** Whop's page of the visitor's memberships. */
   manageHref: string;
-  onStartPlan(planId: PaidPlanId, trial: boolean): void;
+  onStartPlan(planId: PaidPlanId, trial: boolean, billing: BillingCycle): void;
 }
 
 /** You's card of rows: 18 at the sides, 4 above and below; rows split by hairlines. */
@@ -76,8 +81,23 @@ function CreditsWords({ line, note, className }: { line: string; note: string | 
   );
 }
 
-function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: string; onStartPlan: PlanCardProps["onStartPlan"] }) {
+/** A row that leaves for Whop in a new tab: its name, its line (the link's description), the arrow. */
+function WhopRow({ href, label, line }: { href: string; label: string; line: string }) {
   const lineId = useId();
+  return (
+    <a href={href} {...NEW_TAB} aria-label={opensWhop(label)} aria-describedby={lineId} className="flex min-h-16 items-center gap-3 py-3.5">
+      <span className="min-w-0 flex-1">
+        <span className="block text-title font-[640] text-foreground">{label}</span>
+        <span id={lineId} className="mt-0.5 block text-ui text-foreground-secondary">
+          {line}
+        </span>
+      </span>
+      <ArrowSquareOut size={18} aria-hidden className="shrink-0 text-foreground-muted" />
+    </a>
+  );
+}
+
+function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: string; onStartPlan: PlanCardProps["onStartPlan"] }) {
   const [plansOpen, setPlansOpen] = useState(false);
   const seePlansRef = useRef<HTMLButtonElement>(null);
 
@@ -153,17 +173,8 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
       </div>
       {/* Payment failed: the button above is the way, so no row; the credits stay in words, with no meter. */}
       {pastDue && credits && <CreditsWords line={credits} note={note} className="py-3.5" />}
-      {!pastDue && (
-        <a href={manageHref} {...NEW_TAB} aria-label={opensWhop(MANAGE)} aria-describedby={lineId} className="flex min-h-16 items-center gap-3 py-3.5">
-          <span className="min-w-0 flex-1">
-            <span className="block text-title font-[640] text-foreground">{MANAGE}</span>
-            <span id={lineId} className="mt-0.5 block text-ui text-foreground-secondary">
-              {MANAGE_LINE}
-            </span>
-          </span>
-          <ArrowSquareOut size={18} aria-hidden className="shrink-0 text-foreground-muted" />
-        </a>
-      )}
+      {!pastDue && <WhopRow href={manageHref} label={MANAGE} line={MANAGE_LINE} />}
+      {view.state !== "cancelled" && <WhopRow href={manageHref} label={CANCEL_PLAN} line={CANCEL_PLAN_LINE} />}
     </div>
   );
 }

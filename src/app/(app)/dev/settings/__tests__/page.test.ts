@@ -69,6 +69,7 @@ describe("/dev/settings", () => {
   });
 
   it.each([
+    ["annual", "$399 a year · renews 14 Nov 2027"],
     ["none", "Try any plan for $1: 100 credits over 7 days."],
     ["none-used", "Plans from $49 a month."],
     ["trial", "$1 for 7 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],

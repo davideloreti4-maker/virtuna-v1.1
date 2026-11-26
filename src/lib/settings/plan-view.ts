@@ -2,11 +2,14 @@
  * The plan card's one view (spec docs/superpowers/specs/2026-11-26-settings-design.md, 2.1 and 2.6): the
  * stored subscription (`GET /api/subscription`) plus the live Whop read (`GET /api/settings/plan-state`).
  *
+ * The price word is the plan's cycle: "$49 a month", or Creator's annual "$399 a year" (spec
+ * 2026-11-26-billing-trial-annual-design, 6).
+ *
  * Pure: no React, no clock (`now` is given). "No plan" is `tier === "free"` and not in a trial; the
  * `status` field is never read for it (it says "active" for an account with no row).
  */
 import { readOn } from "@/lib/audience-next/audience-words";
-import { PLANS } from "@/lib/pricing";
+import { ANNUAL, PLANS, type BillingCycle } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
 import type { LiveMembership } from "@/lib/whop/membership";
 import { isEndedStatus } from "@/lib/whop/membership-status";
@@ -20,6 +23,8 @@ export interface SubscriptionInput {
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
   usage: { limit: number | null; remaining: number | null; renewsAt: string | null } | null;
+  /** How the plan is billed (spec 2026-11-26-billing-trial-annual, 5): annual says "$399 a year". */
+  billing: BillingCycle;
 }
 
 /** The live Whop read; null = not asked yet. */
@@ -61,7 +66,11 @@ export function planViewOf(sub: SubscriptionInput, live: LiveInput, now: Date): 
         ? "unlimited"
         : { left: usage.remaining ?? 0, limit: usage.limit, resetsOn: day(usage.renewsAt, now) };
 
-  return { kind: "plan", name: plan.name, price: `${plan.price} a month`, state, on, credits };
+  // The annual plan is Creator's only (`ANNUAL.planId`): its price word is the year's.
+  const annual = sub.billing === "annual" && plan.id === ANNUAL.planId;
+  const price = annual ? ANNUAL.label : `${plan.price} a month`;
+
+  return { kind: "plan", name: plan.name, price, state, on, credits };
 }
 
 /** Delete may be offered: no plan, or a plan that will not bill again. */

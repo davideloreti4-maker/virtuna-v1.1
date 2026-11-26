@@ -6,7 +6,7 @@ import { CheckoutModal } from "@/components/app/checkout-modal";
 import { Button } from "@/components/ui";
 import { useSubscription, type UsageData } from "@/hooks/use-subscription";
 import {
-  PLANS,
+  OFFERED_PLANS,
   TRIAL,
   getPlan,
   isPaidPlanId,
@@ -26,6 +26,10 @@ import type { NumenTier } from "@/lib/whop/config";
  * `usage.enforced`. Enforcement decides whether we BLOCK; it has nothing to do with whether a
  * customer may see what they bought. A `free` user has no balance to show at all (allowance 0,
  * by design — there is no free plan), so they get the plans instead of a dispiriting "0 of 0".
+ *
+ * The plans card lists the plans for sale (`OFFERED_PLANS`: Studio is not sold since 2026-11-26),
+ * and while a plan runs it offers no "Switch to …": the checkout refuses a second membership (409
+ * `plan_running`) because a second one billed twice. A running plan is changed on Whop.
  *
  * Everything here reads from src/lib/pricing.ts. The old hardcoded grid had drifted badly: it
  * listed a "Free" plan that does not exist, omitted Studio entirely, and sold the plans on
@@ -92,6 +96,8 @@ export function BillingSection() {
   }
 
   const plan = isPaidPlanId(tier) ? getPlan(tier) : null;
+  // The checkout's own test for a running plan (`status` active or past due): no second checkout.
+  const planRuns = tier !== "free" && (status === "active" || status === "past_due");
   // Something to spend = a paid plan, or a trial pool. `free` has neither.
   const hasBalance = usage !== null && (plan !== null || isTrial);
 
@@ -167,8 +173,8 @@ export function BillingSection() {
         <h3 className="mb-4 text-sm font-medium text-foreground">
           {tier === "free" ? "Choose a plan" : "Plans"}
         </h3>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {PLANS.map((p) => {
+        <div className="grid gap-4 sm:grid-cols-2">
+          {OFFERED_PLANS.map((p) => {
             const isCurrent = p.id === tier;
             return (
               <div
@@ -192,7 +198,7 @@ export function BillingSection() {
                   <span className="text-foreground-muted">{p.priceSuffix}</span>
                 </p>
                 <p className="mt-1 text-xs text-foreground-muted">{creditsLabel(p)}</p>
-                {!isCurrent && (
+                {!isCurrent && !planRuns && (
                   <Button
                     type="button"
                     variant={p.highlighted ? "primary" : "secondary"}

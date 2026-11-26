@@ -18,6 +18,7 @@ function sub(over: Partial<SubscriptionInput> = {}): SubscriptionInput {
     cancelAtPeriodEnd: false,
     currentPeriodEnd: "2026-12-14T10:00:00.000Z",
     usage: { limit: 500, remaining: 312, renewsAt: "2026-12-14T10:00:00.000Z" },
+    billing: "monthly",
     ...over,
   };
 }
@@ -102,7 +103,7 @@ describe("planViewOf", () => {
         isTrial: true,
         trialEndsAt: "2026-11-29T08:00:00.000Z",
         trialUsed: true,
-        usage: { limit: 50, remaining: 30, renewsAt: "2026-11-29T08:00:00.000Z" },
+        usage: { limit: 100, remaining: 30, renewsAt: "2026-11-29T08:00:00.000Z" },
       }),
       live({ status: "trialing", renewsAt: "2026-11-29T08:00:00.000Z" }),
       NOW,
@@ -113,7 +114,7 @@ describe("planViewOf", () => {
       price: "$49 a month",
       state: "trial",
       on: "29 Nov",
-      credits: { left: 30, limit: 50, resetsOn: "29 Nov" },
+      credits: { left: 30, limit: 100, resetsOn: "29 Nov" },
     });
   });
 
@@ -137,6 +138,21 @@ describe("planViewOf", () => {
       NOW,
     );
     expect(view).toEqual<PlanView>({ kind: "plan", name: "Studio", price: "$499 a month", state: "renews", on: "2 Dec", credits: "unlimited" });
+  });
+
+  it("Creator billed yearly: $399 a year, renews on the period's end, the same monthly credits", () => {
+    expect(planViewOf(sub({ billing: "annual" }), live(), NOW)).toEqual<PlanView>({
+      kind: "plan",
+      name: "Creator",
+      price: "$399 a year",
+      state: "renews",
+      on: "14 Dec",
+      credits: { left: 312, limit: 500, resetsOn: "14 Dec" },
+    });
+  });
+
+  it("annual names the year's price only on Creator (the one annual plan)", () => {
+    expect(planViewOf(sub({ tier: "pro", billing: "annual" }), null, NOW)).toMatchObject({ name: "Pro", price: "$99 a month" });
   });
 
   it("Pro: its name and price", () => {

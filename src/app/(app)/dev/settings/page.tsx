@@ -10,11 +10,11 @@ import { DevSettings, type DevSettingsState } from "./dev-settings";
  * Nothing here sends anything. Dev-only: the /dev layout 404s it in production, and with the flag off
  * it does not exist.
  *
- *   /dev/settings?state=paid|none|none-used|trial|cancelled|pastdue|studio
+ *   /dev/settings?state=paid|annual|none|none-used|trial|cancelled|pastdue|studio
  *   /dev/settings?state=google|noemail|loading|error
  *   /dev/settings?state=delete-blocked|delete-confirm|delete-failed|delete-whop
  *
- * - paid (default): Creator, renews 14 Dec, 312 of 500 credits left
+ * - paid (default): Creator, renews 14 Dec, 312 of 500 credits left · annual: Creator at $399 a year
  * - none: no plan, the $1 trial unused · none-used: no plan, the trial used
  * - trial · cancelled · pastdue (payment failed) · studio (unlimited credits)
  * - google: the email signs in with Google · noemail: an account with no email
@@ -32,6 +32,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 // references, not as the array.
 const STATES: readonly DevSettingsState[] = [
   "paid",
+  "annual",
   "none",
   "none-used",
   "trial",
