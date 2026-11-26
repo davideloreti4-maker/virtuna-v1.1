@@ -4,7 +4,7 @@
  * Every paid route answers a spent allowance with `402 Payment Required` and this body. The
  * client used to throw away everything but the slug (`throw new Error(err.error)`), so the one
  * moment in the whole product where we have to say something precise and generous — "your $1
- * trial's 50 credits are spent, your Creator allowance starts on the 16th" — came out as the
+ * trial's 100 credits are spent, your Creator allowance starts on the 16th" — came out as the
  * word `credit_quota_exceeded` in an error line. This carries the payload instead.
  *
  * Client-safe: a type and a type-guard, no server imports, no `process.env`.

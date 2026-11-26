@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
 import { PricingSection } from "../pricing-section";
-import { PLANS, TRIAL, getPlan } from "@/lib/pricing";
+import { OFFERED_PLANS, TRIAL, getPlan } from "@/lib/pricing";
 
 /**
  * /pricing must never promise a price checkout will refuse.
@@ -72,7 +72,7 @@ describe("<PricingSection /> — the price on the button is the price we charge"
 
     await waitFor(() => {
       expect(screen.getAllByRole("button", { name: `Start for ${TRIAL.price}` })).toHaveLength(
-        PLANS.length
+        OFFERED_PLANS.length
       );
     });
   });
@@ -87,7 +87,7 @@ describe("<PricingSection /> — the price on the button is the price we charge"
         screen.getByRole("button", { name: `Upgrade · ${getPlan("pro").price}/month` })
       ).toBeTruthy();
     });
-    for (const plan of PLANS) {
+    for (const plan of OFFERED_PLANS) {
       expect(
         screen.getByRole("button", { name: `Upgrade · ${plan.price}/month` })
       ).toBeTruthy();
@@ -101,6 +101,21 @@ describe("<PricingSection /> — the price on the button is the price we charge"
     expect(screen.getByText(/already used your \$1 trial/i)).toBeTruthy();
   });
 
+  it("lists only the plans for sale — no Studio card, column or Studio-only rows", async () => {
+    mockSubscription({ trialUsed: false });
+    render(<PricingSection />);
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: `Start for ${TRIAL.price}` })).toHaveLength(2);
+    });
+    expect(screen.queryByText(getPlan("studio").name)).toBeNull();
+    expect(screen.queryByText(getPlan("studio").price)).toBeNull();
+    expect(screen.queryByText("API access")).toBeNull();
+    for (const plan of OFFERED_PLANS) {
+      expect(screen.getByRole("columnheader", { name: plan.name })).toBeTruthy();
+    }
+  });
+
   it("still offers the dollar to a signed-OUT visitor — no account, no history", async () => {
     signedIn = false;
     mockSubscription({ trialUsed: true }); // irrelevant: nobody is signed in
@@ -108,7 +123,7 @@ describe("<PricingSection /> — the price on the button is the price we charge"
 
     await waitFor(() => {
       expect(screen.getAllByRole("link", { name: `Start for ${TRIAL.price}` })).toHaveLength(
-        PLANS.length
+        OFFERED_PLANS.length
       );
     });
   });

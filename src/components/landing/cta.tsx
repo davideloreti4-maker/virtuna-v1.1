@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { TRIAL } from "@/lib/pricing";
 
 /**
  * The page's two asks, and the single place their destinations are written.
@@ -30,10 +31,10 @@ export const SECONDARY_CTA = {
 /**
  * The risk microcopy. It carries BOTH surprises a buyer could otherwise hit —
  * the trial pool is capped and it renews at the plan price — because burying
- * either one is how a $1 offer earns chargebacks. Mirrors `TRIAL.microcopy` in
- * lib/pricing.ts; if that changes, this changes.
+ * either one is how a $1 offer earns chargebacks. Reads `TRIAL.microcopy` in
+ * lib/pricing.ts, so it cannot drift from the trial's terms.
  */
-export const TRIAL_MICROCOPY = "$1 for 3 days · 50 credits · cancel anytime";
+export const TRIAL_MICROCOPY = TRIAL.microcopy;
 
 type Size = "md" | "lg";
 

@@ -28,7 +28,7 @@ const REASSURANCES: readonly Reassurance[] = [
   {
     icon: ShieldCheck,
     title: "Free to try, $1 to unlock",
-    body: "Your first Test is free, no account. The $1 unlocks the simulation verdict and 3 days of the full plan — cancel in two taps from settings before day 4, no email, no hoops.",
+    body: "Your first Test is free, no account. The $1 unlocks the simulation verdict and 7 days of the full plan — cancel in two taps from settings before day 8, no email, no hoops.",
   },
   {
     icon: LockKey,
@@ -38,7 +38,7 @@ const REASSURANCES: readonly Reassurance[] = [
   {
     icon: Sparkle,
     title: "The real product, on your videos",
-    body: "The $1 unlocks the full plan against your own content — 50 credits, 5 full Readings. You're judging exactly what you'd be paying for.",
+    body: "The $1 unlocks the full plan against your own content — 100 credits, 10 full Readings. You're judging exactly what you'd be paying for.",
   },
 ];
 

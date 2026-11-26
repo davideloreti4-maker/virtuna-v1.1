@@ -9,12 +9,13 @@ import { CheckoutModal } from "@/components/app/checkout-modal";
 import { createClient } from "@/lib/supabase/client";
 import { useSubscription } from "@/hooks/use-subscription";
 import { hasAccessToTier } from "@/lib/whop/config";
-import { PLANS, TRIAL, getPlan, creditsLabel, type PaidPlanId } from "@/lib/pricing";
+import { OFFERED_PLANS, TRIAL, getPlan, creditsLabel, type PaidPlanId } from "@/lib/pricing";
 
 /**
- * The /pricing page. Owner-locked 2026-07-13: three paid plans — Creator $49 · Pro $99
- * (best value) · Studio $499 — every one of them startable for $1 for 3 days. There is no
- * free plan: the $1 trial is the way in.
+ * The /pricing page. Owner-locked 2026-07-13, Studio taken off sale 2026-11-26: two paid
+ * plans — Creator $49 · Pro $99 (best value) — every one of them startable for $1 for 7 days.
+ * There is no free plan: the $1 trial is the way in. The cards and the table list
+ * `OFFERED_PLANS`; Studio stays in `PLANS` for the customers who already have it.
  *
  * Prices, names, the meter and the bullets all come from the pricing SSOT
  * (`src/lib/pricing.ts`). Nothing on this page hardcodes a number — change the SSOT and
@@ -29,10 +30,13 @@ import { PLANS, TRIAL, getPlan, creditsLabel, type PaidPlanId } from "@/lib/pric
  * copy preference; an offer you will not honour is the shape a chargeback takes.
  */
 
+/** The plans this page sells (Creator, Pro). */
+type OfferedPlanId = Exclude<PaidPlanId, "studio">;
+
 interface PricingFeature {
   name: string;
   /** Per-plan cell: `true`/`false` for a tick/cross, or a string for a value. */
-  values: Record<PaidPlanId, boolean | string>;
+  values: Record<OfferedPlanId, boolean | string>;
 }
 
 /** The meter cell: "500" / "1,500" / "Unlimited" — the row label carries the unit. */
@@ -48,36 +52,31 @@ const features: PricingFeature[] = [
     values: {
       starter: creditsCell("starter"),
       pro: creditsCell("pro"),
-      studio: creditsCell("studio"),
     },
   },
   {
     name: "Virality score + the why",
-    values: { starter: true, pro: true, studio: true },
+    values: { starter: true, pro: true },
   },
   {
     name: "Retention curve — where viewers drop",
-    values: { starter: true, pro: true, studio: true },
+    values: { starter: true, pro: true },
   },
   {
     name: "Your room reacts",
-    values: { starter: "10 personas", pro: "10 personas", studio: "10 personas" },
+    values: { starter: "10 personas", pro: "10 personas" },
   },
   {
     name: "Population depth",
-    values: { starter: false, pro: "1,000 viewers", studio: "1,000 viewers" },
+    values: { starter: false, pro: "1,000 viewers" },
   },
   {
     name: "Seats",
-    values: { starter: "1", pro: "1", studio: "5" },
-  },
-  {
-    name: "API access",
-    values: { starter: false, pro: false, studio: true },
+    values: { starter: "1", pro: "1" },
   },
   {
     name: "Support",
-    values: { starter: "Standard", pro: "Priority", studio: "Dedicated" },
+    values: { starter: "Standard", pro: "Priority" },
   },
 ];
 
@@ -190,10 +189,10 @@ export function PricingSection() {
           </div>
         )}
 
-        {/* The three plans */}
+        {/* The plans for sale */}
         <FadeIn delay={0.1}>
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-3 mb-16">
-            {PLANS.map((plan) => (
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 mb-16">
+            {OFFERED_PLANS.map((plan) => (
               <div
                 key={plan.id}
                 className={
@@ -247,7 +246,7 @@ export function PricingSection() {
                   <th className="py-4 px-6 text-left text-sm font-medium text-foreground-muted">
                     Feature
                   </th>
-                  {PLANS.map((plan) => (
+                  {OFFERED_PLANS.map((plan) => (
                     <th
                       key={plan.id}
                       className={
@@ -274,9 +273,9 @@ export function PricingSection() {
                     <td className="py-4 px-6 text-sm text-foreground">
                       {feature.name}
                     </td>
-                    {PLANS.map((plan) => (
+                    {OFFERED_PLANS.map((plan) => (
                       <td key={plan.id} className="py-4 px-6 text-center">
-                        <FeatureValue value={feature.values[plan.id]} />
+                        <FeatureValue value={feature.values[plan.id as OfferedPlanId]} />
                       </td>
                     ))}
                   </tr>
@@ -292,7 +291,7 @@ export function PricingSection() {
           open={!!checkoutPlan}
           onClose={() => setCheckoutPlan(null)}
           planId={checkoutPlan}
-          // Every plan is sold as the $1 / 3-day trial that converts into it — but only to an
+          // Every plan is sold as the $1 / 7-day trial that converts into it — but only to an
           // account that still has its trial. Asking for one the server will refuse makes the
           // dialog open on the wrong heading and correct itself a beat later.
           trial={trialAvailable}

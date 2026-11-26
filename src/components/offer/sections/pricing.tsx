@@ -7,7 +7,7 @@ import { Reveal, Stagger, StaggerItem } from "@/components/offer/motion/reveal";
 import { BorderBeam } from "@/components/velora/border-beam";
 import { FreeEntryCta } from "@/components/offer/free-entry-cta";
 import { Badge } from "@/components/ui/badge";
-import { PLANS, TRIAL, type Plan } from "@/lib/pricing";
+import { OFFERED_PLANS, TRIAL, type Plan } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
 /**
@@ -192,7 +192,7 @@ export function Pricing() {
         <SectionHeading
           eyebrow="Pricing"
           title="Start for a dollar"
-          sub="Your first Test is free, no account. Every plan then opens with the same $1 trial — 50 credits, five full reads on your own videos. Cancel before it renews and you've spent a dollar."
+          sub="Your first Test is free, no account. Every plan then opens with the same $1 trial — 100 credits, ten full reads on your own videos. Cancel before it renews and you've spent a dollar."
         />
       </Reveal>
 
@@ -200,8 +200,8 @@ export function Pricing() {
         <BillingToggle annual={annual} onChange={setAnnual} />
       </Reveal>
 
-      <Stagger className="mx-auto mt-12 grid max-w-5xl items-stretch gap-5 lg:grid-cols-3" step={0.08}>
-        {PLANS.map((plan) => (
+      <Stagger className="mx-auto mt-12 grid max-w-5xl items-stretch gap-5 lg:grid-cols-2" step={0.08}>
+        {OFFERED_PLANS.map((plan) => (
           <StaggerItem key={plan.id} gesture="settle" className="flex">
             <div className="flex w-full">
               <PlanCard plan={plan} annual={annual} />
@@ -211,15 +211,15 @@ export function Pricing() {
       </Stagger>
 
       {/* The one place the trial is spelled out in full. Cold traffic's real
-          question is "what happens on day 4", so answer it at the decision. */}
+          question is "what happens on day 8", so answer it at the decision. */}
       <Reveal gesture="rise" className="mx-auto mt-8 flex max-w-[56ch] flex-col items-center gap-2 text-center">
         <p className="text-[13px] leading-relaxed text-foreground-secondary">
-          The dollar buys three days of the plan you picked, in full — then it renews at the
+          The dollar buys seven days of the plan you picked, in full — then it renews at the
           plan price unless you cancel, which takes two taps in settings.
         </p>
         <p className="text-[12px] text-foreground-muted">
           Launch prices. The $1 isn&apos;t a discount — it&apos;s so the decision is
-          &ldquo;worth a dollar?&rdquo; instead of &ldquo;worth {PLANS[1]?.price ?? "$99"} a month?&rdquo;.
+          &ldquo;worth a dollar?&rdquo; instead of &ldquo;worth {OFFERED_PLANS[1]?.price ?? "$99"} a month?&rdquo;.
         </p>
       </Reveal>
     </Section>
