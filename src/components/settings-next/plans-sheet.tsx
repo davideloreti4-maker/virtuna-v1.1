@@ -18,6 +18,8 @@ import { PLANS_TITLE, PLAN_CHOICES, startPlanLabel, startPlanLine, type PlanChoi
  * $1 while the trial is unused, else at the plan's price; yearly at $399, never with the trial.
  * Presentational: the button hands the plan's id, the trial and the cycle on (the container opens Whop's
  * checkout) and the sheet closes. Offered only with no plan; a running plan is changed on Whop.
+ * "Creator yearly" is listed only while the annual plan can be bought (`annualAvailable`, its Whop id
+ * configured): without it the checkout answers "unavailable".
  *
  * - Each opening starts on Creator (the choice mounts with the open sheet).
  * - The arrows move the choice, as a radio group's do; the chosen radio is the one Tab stop.
@@ -28,23 +30,34 @@ export interface PlansSheetProps {
   onOpenChange(open: boolean): void;
   /** The $1 trial has not been used: the button starts it. */
   trialAvailable: boolean;
+  /** The annual plan can be bought: "Creator yearly" is listed. */
+  annualAvailable: boolean;
   onStartPlan(planId: PaidPlanId, trial: boolean, billing: BillingCycle): void;
   /** Where the focus goes on close when what opened the sheet has left the page. */
   returnFocus?: () => HTMLElement | null;
 }
 
-function Choices({ trialAvailable, onStart }: { trialAvailable: boolean; onStart(choice: PlanChoice): void }) {
+function Choices({
+  trialAvailable,
+  annualAvailable,
+  onStart,
+}: {
+  trialAvailable: boolean;
+  annualAvailable: boolean;
+  onStart(choice: PlanChoice): void;
+}) {
+  const choices = annualAvailable ? PLAN_CHOICES : PLAN_CHOICES.filter((each) => each.billing !== "annual");
   const [at, setAt] = useState(0);
   const radios = useRef<(HTMLButtonElement | null)[]>([]);
   // A closing sheet stays pressable through its exit: a second press there starts nothing more.
   const started = useRef(false);
-  const choice = PLAN_CHOICES[at];
+  const choice = choices[at];
   if (!choice) return null;
 
   return (
     <>
       <div role="radiogroup" aria-label={PLANS_TITLE} className="mt-4 flex flex-col gap-2">
-        {PLAN_CHOICES.map((each, index) => {
+        {choices.map((each, index) => {
           const on = index === at;
           return (
             <button
@@ -58,7 +71,7 @@ function Choices({ trialAvailable, onStart }: { trialAvailable: boolean; onStart
               tabIndex={on ? 0 : -1}
               onClick={() => setAt(index)}
               onKeyDown={(e) => {
-                const next = arrowTarget(e.key, index, PLAN_CHOICES.length);
+                const next = arrowTarget(e.key, index, choices.length);
                 if (next === null) return;
                 e.preventDefault();
                 setAt(next);
@@ -97,11 +110,12 @@ function Choices({ trialAvailable, onStart }: { trialAvailable: boolean; onStart
   );
 }
 
-export function PlansSheet({ open, onOpenChange, trialAvailable, onStartPlan, returnFocus }: PlansSheetProps): React.JSX.Element {
+export function PlansSheet({ open, onOpenChange, trialAvailable, annualAvailable, onStartPlan, returnFocus }: PlansSheetProps): React.JSX.Element {
   return (
     <SheetShell open={open} onOpenChange={onOpenChange} title={PLANS_TITLE} returnFocus={returnFocus}>
       <Choices
         trialAvailable={trialAvailable}
+        annualAvailable={annualAvailable}
         onStart={(choice) => {
           // The annual plan is paid at once: never the trial.
           if (choice.billing === "annual") onStartPlan(choice.plan.id, false, "annual");

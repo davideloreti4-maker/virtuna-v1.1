@@ -19,7 +19,7 @@ export interface UsageData {
   enforced: boolean;
   /** Whether the $1-trial pool (TRIAL.credits) is what's being measured. */
   inTrial: boolean;
-  /** When the allowance resets — the renewal date, or the day the trial converts. */
+  /** When the allowance resets — the next monthly anchor (capped at the renewal), or the day the trial converts. */
   renewsAt: string | null;
   periodStart: string | null;
 }
@@ -39,6 +39,8 @@ interface SubscriptionData {
   billing: BillingCycle;
   /** May this account start the $1 trial now? (free, never trialed, not in one.) */
   trialAvailable: boolean;
+  /** Can the annual plan be bought (its Whop plan id is configured)? */
+  annualAvailable: boolean;
   whopConnected: boolean;
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
@@ -61,6 +63,8 @@ function toSubscriptionData(json: Record<string, unknown>): SubscriptionData {
     billing: json.billing === "annual" ? "annual" : "monthly",
     // Never promise the $1 the server did not confirm.
     trialAvailable: json.trialAvailable === true,
+    // Never offer the year the server did not confirm is buyable.
+    annualAvailable: json.annualAvailable === true,
     whopConnected: (json.whopConnected as boolean) ?? false,
     cancelAtPeriodEnd: (json.cancelAtPeriodEnd as boolean) ?? false,
     currentPeriodEnd: (json.currentPeriodEnd as string | null) ?? null,
@@ -164,6 +168,7 @@ export function useSubscription() {
     trialUsed: data?.trialUsed ?? false,
     billing: data?.billing ?? "monthly",
     trialAvailable: data?.trialAvailable ?? false,
+    annualAvailable: data?.annualAvailable ?? false,
     trialDaysRemaining,
     usage: data?.usage ?? null,
     // The subscription row's own fields. BillingSection used to fetch /api/subscription a

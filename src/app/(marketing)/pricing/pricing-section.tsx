@@ -28,7 +28,14 @@ import { OFFERED_PLANS, TRIAL, getPlan, creditsLabel, type PaidPlanId } from "@/
  * customer read "Start for $1" and met $99 in the embed. Everything trial-flavoured here —
  * the CTA, the microcopy, the subhead — is gated on `trialUsed` for that reason. It is not a
  * copy preference; an offer you will not honour is the shape a chargeback takes.
+ *
+ * A RUNNING plan (a paid tier that is active or past due, or a $1 trial) is changed on Whop, not
+ * here: `/api/whop/checkout` answers 409 to a second checkout. So every other card shows a
+ * "Change plan on Whop" link instead of a checkout button; the current plan keeps "Current plan".
  */
+
+const WHOP_MEMBERSHIPS = "https://whop.com/hub/memberships";
+const CHANGE_ON_WHOP = "Change plan on Whop";
 
 /** The plans this page sells (Creator, Pro). */
 type OfferedPlanId = Exclude<PaidPlanId, "studio">;
@@ -94,7 +101,9 @@ export function PricingSection() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<PaidPlanId | null>(null);
   const [checkoutSuccess, setCheckoutSuccess] = useState<PaidPlanId | null>(null);
-  const { tier, trialUsed, pollForTierChange, isPolling } = useSubscription();
+  const { tier, status, isTrial, trialUsed, pollForTierChange, isPolling } = useSubscription();
+  // The billing section's predicate, plus the trial: a plan that runs is changed on Whop.
+  const planRuns = isTrial || (tier !== "free" && (status === "active" || status === "past_due"));
 
   // Only a signed-in account HAS a trial history. A signed-out visitor is offered the dollar
   // because, as far as anything on this page can know, it is still theirs to take.
@@ -118,6 +127,30 @@ export function PricingSection() {
       return (
         <Button variant={variant} size="lg" className="w-full" asChild>
           <Link href={`/signup?plan=${planTier}`}>Start for {TRIAL.price}</Link>
+        </Button>
+      );
+    }
+
+    // A plan runs → the current one says so; every other plan is changed on Whop (a second
+    // checkout would be refused with 409).
+    if (planRuns) {
+      if (tier === planTier) {
+        return (
+          <Button variant={variant} size="lg" className="w-full" disabled>
+            Current plan
+          </Button>
+        );
+      }
+      return (
+        <Button variant="secondary" size="lg" className="w-full" asChild>
+          <a
+            href={WHOP_MEMBERSHIPS}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${CHANGE_ON_WHOP}, opens Whop in a new tab`}
+          >
+            {CHANGE_ON_WHOP}
+          </a>
         </Button>
       );
     }

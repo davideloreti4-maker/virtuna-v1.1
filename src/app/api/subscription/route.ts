@@ -22,6 +22,8 @@
  *
  * `billing` ("monthly" | "annual", from the row's Whop plan) and `trialAvailable` (free, never
  * trialed, not in one now) are what the paywall and Settings read to decide what to sell.
+ * `annualAvailable` says whether the annual plan's Whop id is configured: without it the
+ * checkout answers "unavailable", so Settings does not offer "Creator yearly".
  */
 
 import { NextResponse } from "next/server";
@@ -30,7 +32,7 @@ import { checkCreditQuota } from "@/lib/billing/quota";
 import { hasUsedTrial } from "@/lib/billing/trial-eligibility";
 import { DEMO_ACTION } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
-import { billingCycleOf, type NumenTier } from "@/lib/whop/config";
+import { billingCycleOf, isAnnualAvailable, type NumenTier } from "@/lib/whop/config";
 
 export async function GET() {
   try {
@@ -96,7 +98,7 @@ export async function GET() {
       enforced: quota.enforced,
       /** Whether the $1-trial pool (TRIAL.credits) is what's being measured. */
       inTrial: quota.inTrial,
-      /** When this allowance resets — the renewal date, or the day the trial converts. */
+      /** When this allowance resets — the next monthly anchor (capped at the renewal), or the day the trial converts. */
       renewsAt: quota.renewsAt?.toISOString() ?? null,
       periodStart: quota.periodStart.toISOString(),
     };
@@ -112,6 +114,7 @@ export async function GET() {
         trialUsed: false,
         billing: "monthly",
         trialAvailable: quota.tier === "free" && !quota.inTrial,
+        annualAvailable: isAnnualAvailable(),
         whopConnected: false,
         cancelAtPeriodEnd: false,
         currentPeriodEnd: null,
@@ -133,6 +136,7 @@ export async function GET() {
       billing: billingCycleOf(row.whop_product_id as string | null | undefined),
       // The $1 is on offer only to a free account that never had a trial and is not in one now.
       trialAvailable: quota.tier === "free" && !trialUsed && !quota.inTrial,
+      annualAvailable: isAnnualAvailable(),
       whopConnected: !!row.whop_membership_id,
       cancelAtPeriodEnd: (row.cancel_at_period_end as boolean | null) ?? false,
       currentPeriodEnd: (row.current_period_end as string | null) ?? null,

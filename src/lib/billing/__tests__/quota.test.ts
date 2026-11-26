@@ -7,6 +7,7 @@ import {
   currentUtcDayStart,
   isQuotaEnforced,
   isTrialActive,
+  nextPeriodReset,
   type TrialWindow,
 } from "../quota";
 import { CREDIT_COSTS, DEMO_CREDITS, UNLIMITED_DAILY_CREDIT_CEILING } from "@/lib/pricing";
@@ -450,6 +451,52 @@ describe("billing period", () => {
       p_user_id: "u1",
       p_since: "2026-06-28T14:00:00.000Z",
     });
+  });
+
+  it("tells an ANNUAL plan its next MONTHLY reset, not the yearly renewal", async () => {
+    // Whop's renewal is a year out; the allowance resets on the same day-of-month every month.
+    const yearOut = new Date("2027-06-28T14:00:00Z");
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(client, U1, "starter", "score", READING, NO_TRIAL, NOW, yearOut);
+    expect(verdict.periodStart.toISOString()).toBe("2026-06-28T14:00:00.000Z");
+    expect(verdict.renewsAt?.toISOString()).toBe("2026-07-28T14:00:00.000Z");
+  });
+
+  it("keeps a MONTHLY plan's reset at its renewal (unchanged)", async () => {
+    const renews = new Date("2026-07-28T14:00:00Z");
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(client, U1, "starter", "score", READING, NO_TRIAL, NOW, renews);
+    expect(verdict.renewsAt?.toISOString()).toBe(renews.toISOString());
+  });
+
+  it("keeps a TRIAL's reset at the day it converts (unchanged)", async () => {
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(
+      client,
+      U1,
+      "starter",
+      "score",
+      READING,
+      ACTIVE_TRIAL,
+      NOW,
+      new Date("2027-07-20T11:00:00Z")
+    );
+    expect(verdict.renewsAt?.toISOString()).toBe(ACTIVE_TRIAL.trialEndsAt!.toISOString());
+  });
+
+  it("caps the next reset at the renewal, clamps short months, and is null with no row", () => {
+    // The last month of an annual plan: the next anchor IS the renewal.
+    expect(nextPeriodReset(new Date("2027-06-01T00:00:00Z"), new Date("2027-06-28T14:00:00Z"))?.toISOString()).toBe(
+      "2027-06-28T14:00:00.000Z"
+    );
+    // A 31st anchor: January's period runs to 28 Feb, not 3 March.
+    expect(nextPeriodReset(new Date("2027-02-05T00:00:00Z"), new Date("2027-12-31T00:00:00Z"))?.toISOString()).toBe(
+      "2027-02-28T00:00:00.000Z"
+    );
+    // A stale renewal (already past) is returned as before.
+    const stale = new Date("2026-03-10T00:00:00Z");
+    expect(nextPeriodReset(new Date("2026-07-13T00:00:00Z"), stale)?.toISOString()).toBe(stale.toISOString());
+    expect(nextPeriodReset(NOW, null)).toBeNull();
   });
 
   it("computes midnight UTC for the fair-use window", () => {

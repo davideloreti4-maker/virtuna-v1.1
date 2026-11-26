@@ -286,8 +286,18 @@ describe("SettingsNext: log out, and a plan's checkout", () => {
     await waitFor(() => expect(sent("POST", "/api/whop/checkout").map((c) => c.body)).toEqual([{ planId: "starter", trial: false, billing: "monthly", funnel: false }]));
   });
 
+  it("the annual plan not configured (annualAvailable false): no Creator yearly in the sheet", async () => {
+    subscription = { ...FREE, annualAvailable: false };
+    liveAnswer = () => json({ membership: null });
+    renderSettings();
+    await screen.findByText(/^Try any plan/);
+    press(planCard().getByRole("button", { name: "See plans" }));
+    await screen.findByRole("dialog", { name: "Choose a plan" });
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Creator 500 credits a month $49", "Pro 1,500 credits a month $99"]);
+  });
+
   it("Creator yearly: the checkout for the annual plan, without the trial", async () => {
-    subscription = { ...FREE };
+    subscription = { ...FREE, annualAvailable: true };
     liveAnswer = () => json({ membership: null });
     checkoutAnswer = () => json({ checkoutConfigId: null, trialApplied: false, billing: "annual" });
     renderSettings();

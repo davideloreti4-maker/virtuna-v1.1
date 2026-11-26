@@ -37,8 +37,8 @@ describe("planLine: the line under the plan's name", () => {
     ["payment failed", plan({ state: "pastDue" }), "Whop couldn't take the payment. Update your card there to keep your credits."],
     ["in the trial", plan({ state: "trial", on: "29 Nov" }), "$1 for 7 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
     ["Studio", plan({ name: "Studio", price: "$499 a month", on: "2 Dec", credits: "unlimited" }), "$499 a month · renews 2 Dec"],
-    ["no plan, trial unused", { kind: "none", trialAvailable: true }, "Try any plan for $1: 100 credits over 7 days."],
-    ["no plan, trial used", { kind: "none", trialAvailable: false }, "Plans from $49 a month."],
+    ["no plan, trial unused", { kind: "none", trialAvailable: true, annualAvailable: true }, "Try any plan for $1: 100 credits over 7 days."],
+    ["no plan, trial used", { kind: "none", trialAvailable: false, annualAvailable: true }, "Plans from $49 a month."],
   ])("%s", (_state, view, line) => {
     expect(planLine(view)).toBe(line);
   });
@@ -61,7 +61,7 @@ describe("the credits and what stands at their right", () => {
     ["the trial", plan({ state: "trial", on: "29 Nov", credits: { left: 30, limit: 100, resetsOn: "29 Nov" } }), "30 of 100 trial credits left", "Ends 29 Nov"],
     ["Studio", plan({ credits: "unlimited" }), "Unlimited credits", null],
     ["a plan whose credits were not read", plan({ credits: null }), null, null],
-    ["no plan", { kind: "none", trialAvailable: true }, null, null],
+    ["no plan", { kind: "none", trialAvailable: true, annualAvailable: true }, null, null],
   ])("%s", (_state, view, line, note) => {
     expect(creditsLine(view)).toBe(line);
     expect(creditsNote(view)).toBe(note);

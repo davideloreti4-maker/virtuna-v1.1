@@ -5,16 +5,18 @@
  * Proves, against the REAL API (not a mock):
  *   1. the API key authenticates
  *   2. every configured plan id exists, and its price/interval matches pricing.ts
- *   3. each trial SKU really is $1-initial + 3-day-trial + the plan's renewal price
- *   4. a checkout session can actually be created and returns the ch_… id the embed needs
+ *   3. each trial SKU really is $1-initial + 7-day-trial + the plan's renewal price
+ *   4. the annual plan (when its id is set) is $399, no trial, no initial fee, renewing yearly
+ *   5. a checkout session can actually be created and returns the ch_… id the embed needs
  *
  * Usage:
  *   WHOP_API_KEY=... \
  *   WHOP_PRODUCT_ID_STARTER=... WHOP_PRODUCT_ID_PRO=... WHOP_PRODUCT_ID_STUDIO=... \
  *   WHOP_TRIAL_PLAN_ID_STARTER=... WHOP_TRIAL_PLAN_ID_PRO=... WHOP_TRIAL_PLAN_ID_STUDIO=... \
+ *   [WHOP_ANNUAL_PLAN_ID_STARTER=...] \
  *   node verify-whop.mjs
  *
- * Read-only except step 4, which creates a checkout SESSION. A session is not a charge —
+ * Read-only except step 5, which creates a checkout SESSION. A session is not a charge —
  * nobody is billed — but it is a write, so it is clearly labelled and runs last.
  */
 
@@ -28,7 +30,14 @@ const EXPECTED = {
   pro: { name: "Pro", price: 99 },
   studio: { name: "Studio", price: 499 },
 };
-const TRIAL = { initial: 1, days: 3 };
+// Mirrors TRIAL (price "$1", days 7) and ANNUAL (yearlyPriceUsd 399) in src/lib/pricing.ts.
+// This is a plain .mjs run with node, so it cannot import the TypeScript module: change both
+// places together.
+const TRIAL = { initial: 1, days: 7 };
+const ANNUAL = { tier: "starter", name: "Creator yearly", price: 399 };
+// Whop's billing_period is in days. A yearly renewal is 365; 360 to 366 is accepted so a
+// dashboard-made plan with Whop's own "1 year" value still passes.
+const YEARLY_DAYS = { min: 360, max: 366 };
 
 const PLANS = {
   starter: process.env.WHOP_PRODUCT_ID_STARTER,
@@ -40,6 +49,7 @@ const TRIALS = {
   pro: process.env.WHOP_TRIAL_PLAN_ID_PRO,
   studio: process.env.WHOP_TRIAL_PLAN_ID_STUDIO,
 };
+const ANNUAL_ID = process.env.WHOP_ANNUAL_PLAN_ID_STARTER;
 
 let failures = 0;
 const ok = (m) => console.log(`  \x1b[32m✓\x1b[0m ${m}`);
@@ -89,7 +99,7 @@ for (const [tier, id] of Object.entries(PLANS)) {
   if (trialDays) bad(`${tier}: full-price plan has a ${trialDays}-day trial — should be 0`);
 }
 
-console.log("\n\x1b[1m3. $1 / 3-day trial SKUs\x1b[0m");
+console.log(`\n\x1b[1m3. $1 / ${TRIAL.days}-day trial SKUs\x1b[0m`);
 for (const [tier, id] of Object.entries(TRIALS)) {
   const want = EXPECTED[tier];
   if (!id) {
@@ -122,7 +132,36 @@ for (const [tier, id] of Object.entries(TRIALS)) {
     : bad(`${tier} trial: renews at $${renewal}, expected $${want.price} — a trial that renews at the WRONG price is a refund queue`);
 }
 
-console.log("\n\x1b[1m4. Checkout session creation (write — creates a session, charges nobody)\x1b[0m");
+console.log("\n\x1b[1m4. Annual plan\x1b[0m");
+if (!ANNUAL_ID) {
+  console.log("  - WHOP_ANNUAL_PLAN_ID_STARTER unset: annual is not offered (the app hides it); skipped");
+} else if (ANNUAL_ID === PLANS[ANNUAL.tier] || ANNUAL_ID === TRIALS[ANNUAL.tier]) {
+  bad(`annual id is the SAME as the ${ANNUAL.tier} monthly or trial id — it would sell the wrong plan`);
+} else {
+  const { status, body } = await api(`/plans/${ANNUAL_ID}`);
+  if (status !== 200) {
+    bad(`annual (${ANNUAL_ID}): HTTP ${status} — plan does not exist`);
+  } else {
+    const price = Number(body.renewal_price ?? body.base_price ?? body.price);
+    const initial = Number(body.initial_price ?? 0);
+    const trialDays = Number(body.trial_period_days ?? 0);
+    const period = Number(body.billing_period ?? 0);
+
+    price === ANNUAL.price
+      ? ok(`annual → ${ANNUAL.name}: $${price}`)
+      : bad(`annual: Whop says $${price}, pricing.ts says $${ANNUAL.price}`);
+    if (initial) bad(`annual: has an initial fee of $${initial} — should be 0`);
+    if (trialDays) bad(`annual: has a ${trialDays}-day trial — annual has no trial`);
+    if (body.plan_type !== undefined && body.plan_type !== "renewal") {
+      bad(`annual: plan_type is "${body.plan_type}", expected "renewal"`);
+    }
+    period >= YEARLY_DAYS.min && period <= YEARLY_DAYS.max
+      ? ok(`annual: renews every ${period} days (yearly)`)
+      : bad(`annual: renews every ${period} days, expected a year (${YEARLY_DAYS.min} to ${YEARLY_DAYS.max})`);
+  }
+}
+
+console.log("\n\x1b[1m5. Checkout session creation (write — creates a session, charges nobody)\x1b[0m");
 const probeId = PLANS.starter ?? Object.values(PLANS).find(Boolean);
 if (!probeId) {
   bad("no plan id available to probe");

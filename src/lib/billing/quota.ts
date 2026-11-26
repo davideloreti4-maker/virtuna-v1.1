@@ -148,6 +148,24 @@ export function currentPeriodStart(now: Date = new Date(), periodEnd: Date | nul
   return anchoredIn(now.getUTCFullYear(), now.getUTCMonth() - 1, periodEnd);
 }
 
+/**
+ * When the current allowance next resets: the monthly anchor after `currentPeriodStart`,
+ * capped at `periodEnd`.
+ *
+ * The allowance is monthly on every plan, the annual one included, so an annual buyer's
+ * credits reset on the same day-of-month as their renewal, not once a year. For a monthly
+ * plan the next anchor IS the renewal, so this equals `periodEnd`; a stale `periodEnd` (in
+ * the past) is returned as is, as before.
+ *
+ * Null when there is no subscription row to anchor to.
+ */
+export function nextPeriodReset(now: Date = new Date(), periodEnd: Date | null = null): Date | null {
+  if (!periodEnd || Number.isNaN(periodEnd.getTime())) return null;
+  const start = currentPeriodStart(now, periodEnd);
+  const next = anchoredIn(start.getUTCFullYear(), start.getUTCMonth() + 1, periodEnd);
+  return next < periodEnd ? next : periodEnd;
+}
+
 /** Midnight UTC today — the fair-use window for "unlimited" tiers. */
 export function currentUtcDayStart(now: Date = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -313,10 +331,11 @@ export async function checkCreditQuota(
   const enforced = isAnonymous || isQuotaEnforced();
 
   // The trial pool is counted from the trial's start; a plan's allowance from its billing
-  // anchor. The trial's "renewal" is the day it converts.
+  // anchor. The trial's "renewal" is the day it converts; a plan's is the next monthly anchor
+  // (an annual plan's allowance still resets monthly, not on the yearly renewal).
   const periodStart =
     inTrial && trial.trialStartedAt ? trial.trialStartedAt : currentPeriodStart(now, periodEnd);
-  const renewsAt = inTrial ? trial.trialEndsAt : periodEnd;
+  const renewsAt = inTrial ? trial.trialEndsAt : nextPeriodReset(now, periodEnd);
 
   const base = { enforced, tier, inTrial, periodStart, renewsAt, isDemo };
 

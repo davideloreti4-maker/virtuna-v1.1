@@ -92,6 +92,23 @@ describe("GET /api/subscription — billing and trialAvailable", () => {
     expect(json.tier).toBe("starter");
     expect(json.billing).toBe("annual");
     expect(json.trialAvailable).toBe(false);
+    // The credits reset monthly, not on the renewal 300 days out.
+    const resets = new Date(json.usage.renewsAt).getTime();
+    expect(resets).toBeGreaterThan(Date.now());
+    expect(resets).toBeLessThanOrEqual(Date.now() + 31 * DAY);
+  });
+
+  it("annualAvailable: true with the annual plan id configured, with or without a row", async () => {
+    expect((await get()).annualAvailable).toBe(true);
+    row = { user_id: "u1", virtuna_tier: "free", status: "active" };
+    expect((await get()).annualAvailable).toBe(true);
+  });
+
+  it("annualAvailable: false when the annual plan id is unset", async () => {
+    vi.stubEnv("WHOP_ANNUAL_PLAN_ID_STARTER", "");
+    expect((await get()).annualAvailable).toBe(false);
+    row = { user_id: "u1", virtuna_tier: "free", status: "active" };
+    expect((await get()).annualAvailable).toBe(false);
   });
 
   it("a lapsed account that once trialed: free, but the trial is spent", async () => {

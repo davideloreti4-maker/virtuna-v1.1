@@ -18,6 +18,12 @@ import { track } from "@/lib/analytics/funnel-events";
  */
 export const PLAN_RUNNING_MESSAGE = "You already have a plan. Change it on Whop.";
 
+/**
+ * The checkout's answer when it could not read the buyer's plan (503 `plan_check_failed`: it fails
+ * closed before any Whop call). Retryable, so it says so, not the raw status text.
+ */
+export const PLAN_CHECK_FAILED_MESSAGE = "We couldn't check your plan. Try again in a minute.";
+
 interface CheckoutModalProps {
   open: boolean;
   onClose: () => void;
@@ -95,6 +101,14 @@ export function CheckoutModal({
           const body = (await res.json().catch(() => null)) as { error?: string } | null;
           if (body?.error === "plan_running") {
             setError(planRunningMessage);
+            return;
+          }
+        }
+
+        if (res.status === 503) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          if (body?.error === "plan_check_failed") {
+            setError(PLAN_CHECK_FAILED_MESSAGE);
             return;
           }
         }

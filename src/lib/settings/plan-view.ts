@@ -25,6 +25,8 @@ export interface SubscriptionInput {
   usage: { limit: number | null; remaining: number | null; renewsAt: string | null } | null;
   /** How the plan is billed (spec 2026-11-26-billing-trial-annual, 5): annual says "$399 a year". */
   billing: BillingCycle;
+  /** Can the annual plan be bought (its Whop plan id is configured)? No: "Creator yearly" is not offered. */
+  annualAvailable: boolean;
 }
 
 /** The live Whop read; null = not asked yet. */
@@ -35,7 +37,7 @@ export type PlanState = "renews" | "cancelled" | "pastDue" | "trial";
 export type PlanCredits = { left: number; limit: number; resetsOn: string | null } | "unlimited" | null;
 
 export type PlanView =
-  | { kind: "none"; trialAvailable: boolean }
+  | { kind: "none"; trialAvailable: boolean; annualAvailable: boolean }
   | { kind: "plan"; name: string; price: string; state: PlanState; on: string | null; credits: PlanCredits };
 
 /** "14 Dec"; in another year than `now`'s "14 Dec 2027"; null for no day or a bad one. */
@@ -44,7 +46,7 @@ function day(iso: string | null | undefined, now: Date): string | null {
 }
 
 export function planViewOf(sub: SubscriptionInput, live: LiveInput, now: Date): PlanView {
-  const none: PlanView = { kind: "none", trialAvailable: !sub.trialUsed };
+  const none: PlanView = { kind: "none", trialAvailable: !sub.trialUsed, annualAvailable: sub.annualAvailable };
   if (sub.tier === "free" && !sub.isTrial) return none;
   const plan = PLANS.find((p) => p.id === sub.tier);
   if (!plan) return none;

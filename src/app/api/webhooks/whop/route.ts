@@ -234,7 +234,7 @@ export async function POST(request: Request) {
             ? {} // trial already running (or already converted) — never re-open it
             : trialWindowFrom(now)
           : // A full-price plan: not a trial, and any window from a previous membership must
-            // not linger and cap a paying customer at 5.
+            // not linger and cap a paying customer at the trial pool (TRIAL.credits).
             { trial_started_at: null, trial_ends_at: null, is_trial: false };
 
         const { error } = await supabase

@@ -6,6 +6,7 @@ import { CheckoutModal } from "@/components/app/checkout-modal";
 import { Button } from "@/components/ui";
 import { useSubscription, type UsageData } from "@/hooks/use-subscription";
 import {
+  ANNUAL,
   OFFERED_PLANS,
   TRIAL,
   getPlan,
@@ -75,6 +76,7 @@ export function BillingSection() {
     usage,
     isTrial,
     trialUsed,
+    billing,
     currentPeriodEnd,
     whopConnected,
     cancelAtPeriodEnd,
@@ -96,6 +98,7 @@ export function BillingSection() {
   }
 
   const plan = isPaidPlanId(tier) ? getPlan(tier) : null;
+  const annual = billing === "annual" && plan?.id === ANNUAL.planId;
   // The checkout's own test for a running plan (`status` active or past due): no second checkout.
   const planRuns = tier !== "free" && (status === "active" || status === "past_due");
   // Something to spend = a paid plan, or a trial pool. `free` has neither.
@@ -122,8 +125,9 @@ export function BillingSection() {
               <h3 className="text-2xl font-semibold text-foreground">{TIER_LABELS[tier]}</h3>
               {plan && (
                 <span className="text-sm text-foreground-muted">
-                  {plan.price}
-                  {plan.priceSuffix}
+                  {/* Creator's annual plan (the only one) reads the year's price, not the month's. */}
+                  {annual ? ANNUAL.price : plan.price}
+                  {annual ? ANNUAL.priceSuffix : plan.priceSuffix}
                 </span>
               )}
               <span

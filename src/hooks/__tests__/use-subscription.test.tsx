@@ -50,5 +50,18 @@ describe("useSubscription — billing and trialAvailable", () => {
     const { result } = renderHook(() => useSubscription());
     expect(result.current.billing).toBe("monthly");
     expect(result.current.trialAvailable).toBe(false);
+    expect(result.current.annualAvailable).toBe(false);
+  });
+
+  it("annualAvailable: true only when the server says so", async () => {
+    answer({ tier: "free", status: "active", annualAvailable: true });
+    const first = renderHook(() => useSubscription());
+    await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+    expect(first.result.current.annualAvailable).toBe(true);
+
+    answer({ tier: "free", status: "active" });
+    const second = renderHook(() => useSubscription());
+    await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+    expect(second.result.current.annualAvailable).toBe(false);
   });
 });

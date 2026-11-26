@@ -94,6 +94,37 @@ describe("BillingSection (legacy): the plans for sale", () => {
     await waitFor(() => expect(checkouts).toEqual([{ planId: "starter", trial: true, billing: "monthly", funnel: false }]));
   });
 
+  it("an annual Creator: the plan reads $399/yr, not the month's $49/mo", async () => {
+    subscription = { ...CREATOR, billing: "annual" };
+    render(<BillingSection />);
+    expect(await screen.findByText("$399/yr")).toBeInTheDocument();
+    expect(screen.queryByText("$49/mo")).toBeNull();
+  });
+
+  it("a monthly Creator: the plan reads $49/mo", async () => {
+    subscription = { ...CREATOR, billing: "monthly" };
+    render(<BillingSection />);
+    expect(await screen.findByText("$49/mo")).toBeInTheDocument();
+    expect(screen.queryByText("$399/yr")).toBeNull();
+  });
+
+  it("the plan could not be checked (503 plan_check_failed): its own retry words, not the status text", async () => {
+    checkoutAnswer = () => json({ error: "plan_check_failed" }, 503);
+    const card = await renderBilling();
+    await act(async () => fireEvent.click(card.getAllByRole("button", { name: "Start for $1" })[0]!));
+    const checkout = within(await screen.findByRole("dialog"));
+    expect(await checkout.findByText("We couldn't check your plan. Try again in a minute.")).toBeInTheDocument();
+    expect(checkout.queryByText(/Failed to create checkout session/)).toBeNull();
+  });
+
+  it("another 503 (checkout unavailable): the existing words", async () => {
+    checkoutAnswer = () => json({ error: "Checkout is not available for this plan" }, 503);
+    const card = await renderBilling();
+    await act(async () => fireEvent.click(card.getAllByRole("button", { name: "Start for $1" })[0]!));
+    const checkout = within(await screen.findByRole("dialog"));
+    expect(await checkout.findByText(/Failed to create checkout session/)).toBeInTheDocument();
+  });
+
   it("a plan already running (409 plan_running): the checkout says to change it on Whop", async () => {
     checkoutAnswer = () => json({ error: "plan_running" }, 409);
     const card = await renderBilling();

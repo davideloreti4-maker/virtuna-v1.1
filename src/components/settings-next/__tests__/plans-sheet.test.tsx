@@ -43,6 +43,17 @@ describe("See plans", () => {
     await waitFor(() => expect(radio("Creator")).toHaveFocus());
   });
 
+  it("the annual plan not buyable (its Whop id unset): no Creator yearly", async () => {
+    render(<SettingsScreen {...props({ plan: ready({ kind: "none", trialAvailable: true, annualAvailable: false }) })} />);
+    press(seePlans());
+    await sheet();
+    expect(radios().map((r) => r.textContent)).toEqual([
+      "Creator 500 credits a month $49",
+      "Pro 1,500 credits a month $99",
+    ]);
+    expect(screen.queryByText(/\$399/)).toBeNull();
+  });
+
   it("the trial unused: the button starts the chosen plan for $1 and says what follows", async () => {
     const onStartPlan = vi.fn();
     render(<SettingsScreen {...props({ plan: ready(NO_PLAN), onStartPlan })} />);

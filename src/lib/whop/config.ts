@@ -105,6 +105,15 @@ export function mapWhopProductToTier(productId: string): NumenTier {
   return "free";
 }
 
+/**
+ * Can the annual plan be bought right now — is its Whop plan id configured? With the env unset
+ * the checkout answers "unavailable", so the app must not offer it. Creator is the only annual
+ * plan (`ANNUAL.planId`).
+ */
+export function isAnnualAvailable(): boolean {
+  return !!WHOP_ANNUAL_PLAN_IDS.starter;
+}
+
 /** How the membership behind this Whop plan id is billed: the annual plan → "annual", else "monthly". */
 export function billingCycleOf(productId: string | null | undefined): BillingCycle {
   if (!productId) return "monthly";

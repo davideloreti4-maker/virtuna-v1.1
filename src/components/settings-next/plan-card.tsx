@@ -123,6 +123,7 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
           open={plansOpen}
           onOpenChange={setPlansOpen}
           trialAvailable={view.trialAvailable}
+          annualAvailable={view.annualAvailable}
           onStartPlan={onStartPlan}
           returnFocus={() => seePlansRef.current}
         />

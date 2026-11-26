@@ -223,8 +223,8 @@ export const ACTIVATION_CREDITS = CREDIT_COSTS[ACTIVATION_ACTION];
 /**
  * The $1 trial, offered on every monthly plan that is sold (never on ANNUAL). Owner ruling
  * 2026-11-26: $1 for 7 days, card at the start (a Whop trial plan that renews into the monthly
- * plan), 100 credits. When the pool runs out before day 7 there is no second checkout: the plan
- * starts on its date.
+ * plan), 100 credits. When the pool runs out before the plan starts on day 8 there is no second
+ * checkout: the plan starts on its date.
  */
 export const TRIAL = {
   /** What the card is charged today. */

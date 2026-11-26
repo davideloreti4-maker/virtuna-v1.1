@@ -299,8 +299,8 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
           planId={checkoutPlan}
           // Only a customer with no plan AND no trial history enters through the $1 trial. An
           // existing subscriber upgrading pays the plan price — handing them a second $1 trial
-          // would be a free month, and (per the webhook's stamp-once guard) a fresh 5-Reading
-          // cap on top. A returning ex-subscriber is in the same position.
+          // would be a free month, and (per the webhook's stamp-once guard) a fresh trial pool
+          // (TRIAL.credits) on top. A returning ex-subscriber is in the same position.
           trial={noPlan && !trialUsed}
           onComplete={() => {
             setCheckoutPlan(null);
