@@ -28,7 +28,7 @@ const FAQS = [
   },
   {
     q: "What happens after the 7 days?",
-    a: "Your trial converts to the plan you picked — $49/mo unless you chose otherwise — and your credits refill. Cancel before day 7 and the total cost stays $1.",
+    a: "Your trial converts to the plan you picked — $49/mo unless you chose otherwise — and your credits refill. Cancel before day 8 and the total cost stays $1.",
   },
   {
     q: "Do I need to connect my account?",

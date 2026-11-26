@@ -30,7 +30,7 @@ export function PricingTeaser({ className }: { className?: string }) {
       </p>
 
       {/* Side by side on md+, stacked on mobile (D-08). */}
-      <div className="mt-12 grid grid-cols-1 gap-8 md:grid-cols-2">
+      <div className="mt-12 grid max-w-4xl grid-cols-1 gap-8 md:grid-cols-2">
         {OFFERED_PLANS.map((plan) => (
           <PricingCard
             key={plan.id}

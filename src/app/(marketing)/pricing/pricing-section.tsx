@@ -149,7 +149,7 @@ export function PricingSection() {
 
   return (
     <section className="py-24">
-      <div className="mx-auto max-w-6xl px-6">
+      <div className="mx-auto max-w-4xl px-6">
         {/* Header */}
         <FadeIn>
           <div className="text-center mb-16">

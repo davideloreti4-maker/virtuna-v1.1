@@ -1,22 +1,20 @@
 "use client";
 
-import { useState } from "react";
-
 import { Section, SectionHeading } from "./section-shell";
 import { Reveal, Stagger, StaggerItem } from "@/components/offer/motion/reveal";
 import { BorderBeam } from "@/components/velora/border-beam";
 import { FreeEntryCta } from "@/components/offer/free-entry-cta";
 import { Badge } from "@/components/ui/badge";
-import { OFFERED_PLANS, TRIAL, type Plan } from "@/lib/pricing";
+import { ANNUAL, OFFERED_PLANS, TRIAL, type Plan } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
 /**
  * Pricing — the decision. Three levers of conversion psychology, all honest:
  *  1. Decision-shrinker — every plan opens at $1, so the real ask is "worth a
  *     dollar?", not "$99/mo?".
- *  2. Price anchoring — a real annual toggle: 10 months billed = 2 months free,
- *     shown as the lower per-month-equivalent against the true monthly (a real
- *     discount, not a fabricated strikethrough).
+ *  2. Price anchoring — Creator's card names its real annual plan ("or $399 a
+ *     year", from `ANNUAL`). Pro has none. The old Monthly/Annual toggle priced
+ *     every plan at "12 months billed as 10", a plan Whop never sold; it is gone.
  *  3. Choreography — Pro is the one lit destination: the tone-step, the "Best
  *     value" flag, the single cream primary CTA, and the lone coral BorderBeam.
  *
@@ -25,79 +23,10 @@ import { cn } from "@/lib/utils";
  * fake urgency.
  */
 
-interface PriceView {
-  big: string;
-  suffix: string;
-  strike: string | null;
-  note: string | null;
-}
-
-function priceView(plan: Plan, annual: boolean): PriceView {
-  if (!annual) {
-    return { big: plan.price, suffix: plan.priceSuffix, strike: null, note: null };
-  }
-  const yearly = plan.monthlyPriceUsd * 10; // 12 months billed as 10 → 2 free
-  const perMonth = Math.round(yearly / 12);
-  return {
-    big: `$${perMonth}`,
-    suffix: "/mo",
-    strike: plan.price,
-    note: `billed $${yearly.toLocaleString("en-US")}/yr`,
-  };
-}
-
-function BillingToggle({
-  annual,
-  onChange,
-}: {
-  annual: boolean;
-  onChange: (annual: boolean) => void;
-}) {
-  return (
-    <div className="mt-8 flex items-center justify-center gap-3">
-      <div
-        role="group"
-        aria-label="Billing period"
-        className="inline-flex items-center rounded-full border border-border bg-surface-sunken p-1"
-      >
-        {[
-          { key: false, label: "Monthly" },
-          { key: true, label: "Annual" },
-        ].map((opt) => {
-          const active = annual === opt.key;
-          return (
-            <button
-              key={opt.label}
-              type="button"
-              onClick={() => onChange(opt.key)}
-              aria-pressed={active}
-              className={cn(
-                "rounded-full px-4 py-1.5 text-sm font-semibold transition-colors",
-                active
-                  ? "bg-action text-action-foreground"
-                  : "text-foreground-muted hover:text-foreground-secondary",
-              )}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-      <span
-        className={cn(
-          "text-xs font-semibold uppercase tracking-[0.1em] transition-opacity",
-          annual ? "text-foreground-secondary opacity-100" : "text-foreground-muted opacity-70",
-        )}
-      >
-        2 months free
-      </span>
-    </div>
-  );
-}
-
-function PlanCard({ plan, annual }: { plan: Plan; annual: boolean }) {
+function PlanCard({ plan }: { plan: Plan }) {
   const highlighted = Boolean(plan.highlighted);
-  const price = priceView(plan, annual);
+  // The one annual plan sold (Creator). Every other card keeps the slot empty so prices align.
+  const annualLine = plan.id === ANNUAL.planId ? `or ${ANNUAL.label}` : null;
 
   return (
     <article
@@ -132,17 +61,12 @@ function PlanCard({ plan, annual }: { plan: Plan; annual: boolean }) {
       {/* Price */}
       <div className="mt-5 flex items-baseline gap-2">
         <span className="text-4xl font-bold tracking-tight text-foreground">
-          {price.big}
+          {plan.price}
         </span>
-        <span className="text-base text-foreground-secondary">{price.suffix}</span>
-        {price.strike && (
-          <span className="text-sm text-foreground-muted line-through">
-            {price.strike}
-          </span>
-        )}
+        <span className="text-base text-foreground-secondary">{plan.priceSuffix}</span>
       </div>
       <p className="mt-1 min-h-[18px] text-xs text-foreground-muted">
-        {price.note ?? " "}
+        {annualLine ?? " "}
       </p>
 
       {/* Bullets — first is always the meter */}
@@ -182,8 +106,6 @@ function PlanCard({ plan, annual }: { plan: Plan; annual: boolean }) {
 }
 
 export function Pricing() {
-  const [annual, setAnnual] = useState(false);
-
   return (
     // Lifted ground — the brightest band in the arc, so the ask reads as the
     // destination rather than one more section.
@@ -196,15 +118,11 @@ export function Pricing() {
         />
       </Reveal>
 
-      <Reveal gesture="rise" delay={0.06}>
-        <BillingToggle annual={annual} onChange={setAnnual} />
-      </Reveal>
-
-      <Stagger className="mx-auto mt-12 grid max-w-5xl items-stretch gap-5 lg:grid-cols-2" step={0.08}>
+      <Stagger className="mx-auto mt-12 grid max-w-4xl items-stretch gap-5 lg:grid-cols-2" step={0.08}>
         {OFFERED_PLANS.map((plan) => (
           <StaggerItem key={plan.id} gesture="settle" className="flex">
             <div className="flex w-full">
-              <PlanCard plan={plan} annual={annual} />
+              <PlanCard plan={plan} />
             </div>
           </StaggerItem>
         ))}
