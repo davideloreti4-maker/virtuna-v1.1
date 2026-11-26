@@ -100,16 +100,21 @@ export async function POST(request: Request) {
     //    webhook overwrites the one `user_subscriptions` row (one per user), so the first
     //    membership would keep billing unseen. A running plan is changed on Whop, never by buying
     //    another one here. Checked before any Whop call, for every checkout: trial or not,
-    //    monthly or annual. Fail-open on a read error, as the trial check below: never block a
-    //    purchase on a flaky read.
+    //    monthly or annual. Fails CLOSED: a row we cannot read may hold a running membership, and
+    //    letting the checkout through is exactly the double billing this guard stops. The buyer
+    //    gets a retryable 503. (The trial check below shares this read, so it never runs on one
+    //    that failed.)
+    let running: boolean;
     try {
       const { data, error } = await readSubscription();
       if (error) throw error;
-      if (isRunningMembership(data)) {
-        return NextResponse.json({ error: "plan_running" }, { status: 409 });
-      }
+      running = isRunningMembership(data);
     } catch (err) {
-      console.error("[checkout] subscription read failed — allowing the checkout", err);
+      console.error("[checkout] subscription read failed — checkout refused, retryable", err);
+      return NextResponse.json({ error: "plan_check_failed" }, { status: 503 });
+    }
+    if (running) {
+      return NextResponse.json({ error: "plan_running" }, { status: 409 });
     }
 
     // 3b. ONE TRIAL PER ACCOUNT. `trial_used_at` is write-once history (stamped by the
@@ -120,8 +125,9 @@ export async function POST(request: Request) {
     //    The predicate lives in `lib/billing/trial-eligibility` because `/api/subscription`
     //    has to answer the SAME question for the UI — a CTA that promises a price this route
     //    then refuses is the chargeback shape we are avoiding.
-    //    Fail-open on a read error: never block a purchase to protect a $1 guard.
-    //    Annual has no trial: `trial` is ignored there, never an error.
+    //    It reuses the read step 3 already made and checked, so a failed read never reaches here;
+    //    the try stays as a guard for a throw in the predicate (fail-open: never block a purchase
+    //    to protect a $1 guard). Annual has no trial: `trial` is ignored there, never an error.
     let effectiveTrial = billing === "monthly" && trial === true;
     let trialDenied = false;
     if (effectiveTrial) {

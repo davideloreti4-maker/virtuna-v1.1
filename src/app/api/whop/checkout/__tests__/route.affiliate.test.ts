@@ -337,9 +337,15 @@ describe("otherwise the request to Whop is byte for byte today's", () => {
     expect(logged()).toBe("[checkout] referrer lookup failed: timeout");
   });
 
-  it("the subscription row cannot be read: no code (a failed read is not 'never subscribed')", async () => {
+  it("the subscription row cannot be read: no checkout at all (503 plan_check_failed), so no code either", async () => {
+    // Since one membership at a time (2026-11-26) the read fails CLOSED: a row that cannot be read
+    // may hold a running plan, and a second checkout would bill twice.
     h.db.state.failOn = "user_subscriptions";
-    await asToday(await post());
+    const res = await post();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "plan_check_failed" });
+    expect(sent).toEqual([]);
+    expect(rows()).toEqual([]);
   });
 
   it("Whop is not configured here (no company id): nothing is looked up at all (ruling 38)", async () => {

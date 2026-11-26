@@ -14,8 +14,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const PRODUCT_STARTER = "prod_full_starter";
 const TRIAL_STARTER = "plan_trial_starter";
 
-// The subscription row the route reads; each test sets it.
+// The subscription row the route reads; each test sets it. `subError` makes the read fail.
 let subRow: Record<string, unknown> | null = null;
+let subError: { message: string } | null = null;
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
@@ -28,7 +29,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from: vi.fn(() => ({
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn(async () => ({ data: subRow, error: null })),
+      maybeSingle: vi.fn(async () => ({ data: subError ? null : subRow, error: subError })),
     })),
   })),
 }));
@@ -59,6 +60,7 @@ async function post(body: unknown) {
 beforeEach(() => {
   vi.resetModules();
   subRow = null;
+  subError = null;
   process.env.WHOP_PRODUCT_ID_STARTER = PRODUCT_STARTER;
   process.env.WHOP_TRIAL_PLAN_ID_STARTER = TRIAL_STARTER;
   process.env.WHOP_API_KEY = "test_key";
@@ -293,5 +295,45 @@ describe("POST /api/whop/checkout — one membership at a time", () => {
     expect(res.status).toBe(200);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.body.plan_id).toBe(PRODUCT_STARTER);
+  });
+});
+
+describe("POST /api/whop/checkout — a row that cannot be read", () => {
+  it.each([
+    ["a trial", { planId: "starter", trial: true }],
+    ["a full-price checkout", { planId: "starter", trial: false }],
+  ])("%s: 503 plan_check_failed, retryable, and Whop is never called", async (_why, body) => {
+    const calls = mockWhopFetch();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    subError = { message: "connection lost" };
+    const res = await post(body);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "plan_check_failed" });
+    expect(calls).toHaveLength(0);
+    // Logged, without the buyer's id.
+    const logged = log.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+    expect(logged).toContain("[checkout] subscription read failed");
+    expect(logged).not.toContain("u1");
+    log.mockRestore();
+  });
+
+  it("a read that throws: the same 503", async () => {
+    const calls = mockWhopFetch();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { createClient } = await import("@/lib/supabase/server");
+    vi.mocked(createClient).mockImplementationOnce(async () =>
+      ({
+        auth: { getUser: async () => ({ data: { user: { id: "u1", email: "u1@test.local" } }, error: null }) },
+        from: () => ({
+          select() { return this; },
+          eq() { return this; },
+          maybeSingle: async () => { throw new Error("socket hang up"); },
+        }),
+      }) as never
+    );
+    const res = await post({ planId: "starter" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "plan_check_failed" });
+    expect(calls).toHaveLength(0);
   });
 });
