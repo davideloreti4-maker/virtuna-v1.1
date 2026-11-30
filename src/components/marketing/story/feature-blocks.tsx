@@ -54,7 +54,7 @@ interface Feature {
  * that reacted → the three levers. All four are 2× crops at 16:10 (the frame's
  * ratio), captured with animations disabled.
  */
-const FEATURES: readonly Feature[] = [
+export const FEATURES: readonly Feature[] = [
   {
     title: "Know before you post",
     body: "A clear score and the why behind it — so you never gamble on a guess again.",

@@ -152,7 +152,7 @@ function ResultCard() {
   );
 }
 
-const STEPS: readonly Step[] = [
+export const STEPS: readonly Step[] = [
   {
     n: "1",
     ordinal: "01",
