@@ -78,3 +78,33 @@ exports[`flag off: the base parts keep their legacy classes > sheet right keeps 
 exports[`flag off: the base parts keep their legacy classes > sheet top keeps its overlay and panel classes, and has no handle 1`] = `"bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-[var(--z-modal-backdrop)]"`;
 
 exports[`flag off: the base parts keep their legacy classes > sheet top keeps its overlay and panel classes, and has no handle 2`] = `"bg-background border-b data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=closed]:slide-out-to-top data-[state=open]:animate-in data-[state=open]:duration-500 data-[state=open]:slide-in-from-top ease-in-out fixed flex flex-col gap-4 h-auto inset-x-0 shadow-lg top-0 transition z-[var(--z-modal)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog full keeps its overlay, surface and classes 1`] = `"bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-[var(--z-modal-backdrop)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog full keeps its overlay, surface and classes 2`] = `"pointer-events: auto; backdrop-filter: blur(4px);"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog full keeps its overlay, surface and classes 3`] = `"border border-white/[0.06] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] data-[state=open]:zoom-in-95 duration-200 fixed left-[50%] max-h-[90vh] max-w-[90vw] overflow-auto rounded-xl shadow-xl top-[50%] translate-x-[-50%] translate-y-[-50%] w-[calc(100%-2rem)] z-[var(--z-modal)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog lg keeps its overlay, surface and classes 1`] = `"bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-[var(--z-modal-backdrop)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog lg keeps its overlay, surface and classes 2`] = `"pointer-events: auto; backdrop-filter: blur(4px);"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog lg keeps its overlay, surface and classes 3`] = `"border border-white/[0.06] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] data-[state=open]:zoom-in-95 duration-200 fixed left-[50%] max-w-lg rounded-xl shadow-xl top-[50%] translate-x-[-50%] translate-y-[-50%] w-[calc(100%-2rem)] z-[var(--z-modal)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog md keeps its overlay, surface and classes 1`] = `"bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-[var(--z-modal-backdrop)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog md keeps its overlay, surface and classes 2`] = `"pointer-events: auto; backdrop-filter: blur(4px);"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog md keeps its overlay, surface and classes 3`] = `"border border-white/[0.06] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] data-[state=open]:zoom-in-95 duration-200 fixed left-[50%] max-w-md rounded-xl shadow-xl top-[50%] translate-x-[-50%] translate-y-[-50%] w-[calc(100%-2rem)] z-[var(--z-modal)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog sm keeps its overlay, surface and classes 1`] = `"bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-[var(--z-modal-backdrop)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog sm keeps its overlay, surface and classes 2`] = `"pointer-events: auto; backdrop-filter: blur(4px);"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog sm keeps its overlay, surface and classes 3`] = `"border border-white/[0.06] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] data-[state=open]:zoom-in-95 duration-200 fixed left-[50%] max-w-sm rounded-xl shadow-xl top-[50%] translate-x-[-50%] translate-y-[-50%] w-[calc(100%-2rem)] z-[var(--z-modal)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog xl keeps its overlay, surface and classes 1`] = `"bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-[var(--z-modal-backdrop)]"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog xl keeps its overlay, surface and classes 2`] = `"pointer-events: auto; backdrop-filter: blur(4px);"`;
+
+exports[`flag off: the dialog keeps its legacy look > dialog xl keeps its overlay, surface and classes 3`] = `"border border-white/[0.06] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] data-[state=open]:zoom-in-95 duration-200 fixed left-[50%] max-w-xl rounded-xl shadow-xl top-[50%] translate-x-[-50%] translate-y-[-50%] w-[calc(100%-2rem)] z-[var(--z-modal)]"`;
