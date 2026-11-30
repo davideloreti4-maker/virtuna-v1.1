@@ -15,8 +15,6 @@ interface LoginPageProps {
     message?: string;
     /** `1` after an account is deleted (Settings, spec 2026-11-26-settings 2.4). */
     deleted?: string;
-    /** `password` after the password form refused a sign-in: the new look opens that form again. */
-    method?: string;
   }>;
 }
 
@@ -31,7 +29,6 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         next={params.next}
         message={params.message}
         deleted={params.deleted === "1"}
-        method={params.method}
       />
     );
   }

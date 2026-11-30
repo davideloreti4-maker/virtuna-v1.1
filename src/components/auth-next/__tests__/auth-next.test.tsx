@@ -165,15 +165,47 @@ describe("LoginNext", () => {
     expect(screen.getByLabelText("Email")).toHaveFocus();
   });
 
-  it("opens on the password form after it refused a sign-in, with the reason beside it", () => {
-    render(<LoginNext method="password" error="Invalid email or password. Please try again." />);
-    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
+  async function refusedPassword() {
+    loginAction.mockResolvedValue({ error: "Invalid email or password. Please try again." });
+    render(<LoginNext next="/library" />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nia@example.com" } });
+    fireEvent.click(passwordInstead()!);
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } });
+    const signIn = screen.getByRole("button", { name: "Sign in" });
+    signIn.focus(); // A tap on the button takes the cursor there, as in a browser.
+    await act(async () => {
+      fireEvent.submit(signIn.closest("form")!);
+    });
+  }
+
+  it("a refused password keeps the form and the typed email, says why, and puts the cursor on the password", async () => {
+    await refusedPassword();
+    const sent = loginAction.mock.lastCall?.[1] as FormData;
+    expect(sent.get("email")).toBe("nia@example.com");
+    expect(sent.get("next")).toBe("/library");
+
     expect(screen.getByRole("alert")).toHaveTextContent("Invalid email or password. Please try again.");
     expect(screen.getAllByLabelText("Email")).toHaveLength(1);
+    expect(screen.getByLabelText("Email")).toHaveValue("nia@example.com");
+    expect(screen.getByLabelText("Password")).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
-    // Page load never grabs the cursor (a phone would open its keyboard unasked).
-    expect(screen.getByLabelText("Email")).not.toHaveFocus();
-    expect(screen.getByRole("button", { name: "Use an email code instead" })).toBeInTheDocument();
+  });
+
+  it("leaves the password's refusal behind on the way back to the code form", async () => {
+    await refusedPassword();
+    expect(screen.getByRole("alert")).toHaveTextContent("Invalid email or password.");
+    fireEvent.click(screen.getByRole("button", { name: "Use an email code instead" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Email")).toHaveValue("nia@example.com");
+  });
+
+  it("opens Home, not another site, when next points off the site", async () => {
+    render(<LoginNext next="https://elsewhere.example/x" />);
+    await sendCodeTo("nia@example.com");
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("6-digit code"), { target: { value: "123456" } });
+    });
+    expect(replace).toHaveBeenCalledWith("/home");
   });
 
   it("has no accessibility violations", async () => {

@@ -11,6 +11,7 @@ import { Heading, Text } from "@/components/ui/typography";
 import { createClient } from "@/lib/supabase/client";
 import { EmailOtpForm } from "@/components/auth/email-otp-form";
 import { isInAppBrowserClient } from "@/lib/auth/in-app-browser";
+import { safeNext } from "@/lib/auth/safe-next";
 import { login } from "./actions";
 
 interface LoginFormProps {
@@ -90,7 +91,7 @@ export function LoginForm({ error, expired, next, message }: LoginFormProps) {
       <EmailOtpForm
         submitLabel="Continue"
         onAuthenticated={() => {
-          router.replace(next || "/home");
+          router.replace(safeNext(next));
           router.refresh();
         }}
       />

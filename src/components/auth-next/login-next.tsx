@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Clock, Info } from "lucide-react";
 
 import { login } from "@/app/(onboarding)/login/actions";
 import { isInAppBrowserClient } from "@/lib/auth/in-app-browser";
+import { safeNext } from "@/lib/auth/safe-next";
 
 import { AuthCard, AuthError, AuthHeading, Field, FootLink, GoogleButton, Notice, OrRule, PrimaryButton, TextAction } from "./auth-parts";
 import {
@@ -32,8 +33,6 @@ export interface LoginNextProps {
   next?: string;
   message?: string;
   deleted?: boolean;
-  /** `password` when the password form sent the visitor back here (a refused sign-in): it opens again. */
-  method?: string;
 }
 
 /**
@@ -44,12 +43,12 @@ export interface LoginNextProps {
  *
  * The card holds ONE email form at a time: the emailed code, or the password. Opening the password
  * swaps the form (it used to add a second Email field and a second main button under the first), and
- * the email typed in one is carried to the other.
+ * the email typed in one is carried to the other. A refused password stays on the password form
+ * (`PasswordForm`).
  */
-export function LoginNext({ error, expired, next, message, deleted, method }: LoginNextProps) {
+export function LoginNext({ error, expired, next, message, deleted }: LoginNextProps) {
   const router = useRouter();
-  const [, formAction, isPending] = useActionState(login, null);
-  const [mode, setMode] = useState<"code" | "password">(method === "password" ? "password" : "code");
+  const [mode, setMode] = useState<"code" | "password">("code");
   const [email, setEmail] = useState("");
   // While a code is out the card holds that one step: Google and the password step aside.
   const [codeOut, setCodeOut] = useState(false);
@@ -58,15 +57,6 @@ export function LoginNext({ error, expired, next, message, deleted, method }: Lo
   // removing it would flash a control Google will refuse.
   const [inAppBrowser, setInAppBrowser] = useState<boolean | null>(null);
   useEffect(() => setInAppBrowser(isInAppBrowserClient()), []);
-
-  // Opening the password form puts the cursor where the typing continues: the password when the email
-  // is already there, the email otherwise. Only on the visitor's own tap, never on page load (a
-  // phone would open its keyboard unasked).
-  const [focusOnOpen, setFocusOnOpen] = useState<"email" | "password" | null>(null);
-  const openPassword = () => {
-    setFocusOnOpen(email.trim() ? "password" : "email");
-    setMode("password");
-  };
 
   return (
     <>
@@ -90,7 +80,8 @@ export function LoginNext({ error, expired, next, message, deleted, method }: Lo
               onEmailChange={setEmail}
               onStageChange={(stage) => setCodeOut(stage === "code")}
               onAuthenticated={() => {
-                router.replace(next || "/home");
+                // `next` comes from the address: only a path on this site is opened (CR-01).
+                router.replace(safeNext(next));
                 router.refresh();
               }}
             />
@@ -101,44 +92,13 @@ export function LoginNext({ error, expired, next, message, deleted, method }: Lo
             )}
           </>
         ) : (
-          <form action={formAction} className="space-y-3">
-            <input type="hidden" name="next" value={next || "/home"} />
-            <Field
-              label={EMAIL}
-              name="email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              placeholder={EMAIL_PLACEHOLDER}
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoFocus={focusOnOpen === "email"}
-            />
-            <Field
-              label={PASSWORD}
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              autoFocus={focusOnOpen === "password"}
-            />
-            <div className="text-right">
-              <Link href="/forgot-password" className="rounded-md text-meta font-[560] text-foreground-secondary hover:text-foreground">
-                {FORGOT_LINK}
-              </Link>
-            </div>
-            {error && <AuthError>{error}</AuthError>}
-            <PrimaryButton type="submit" loading={isPending}>
-              {SIGN_IN}
-            </PrimaryButton>
-          </form>
+          <PasswordForm next={next} email={email} onEmailChange={setEmail} />
         )}
 
         {!codeOut && (
           <div className="mt-4 text-center">
             {mode === "code" ? (
-              <TextAction onClick={openPassword}>{PASSWORD_INSTEAD}</TextAction>
+              <TextAction onClick={() => setMode("password")}>{PASSWORD_INSTEAD}</TextAction>
             ) : (
               <TextAction onClick={() => setMode("code")}>{CODE_INSTEAD}</TextAction>
             )}
@@ -147,5 +107,57 @@ export function LoginNext({ error, expired, next, message, deleted, method }: Lo
       </AuthCard>
       <FootLink lead={NO_ACCOUNT} href="/signup" label={SIGN_UP} />
     </>
+  );
+}
+
+/**
+ * Email and password. The refusal belongs to this form: `login` hands the reason back (new look), so
+ * the page stays, the typed email stays, React empties the password, and the cursor goes back to it.
+ * Going back to the code form unmounts this one and leaves the refusal behind.
+ */
+function PasswordForm({ next, email, onEmailChange }: { next?: string; email: string; onEmailChange: (email: string) => void }) {
+  // It only opens on the visitor's tap (the page opens on the code form), so taking the cursor is
+  // never a page-load grab. It goes where the typing continues: the password when an email is there.
+  const [startAt] = useState(() => (email.trim() ? "password" : "email"));
+  const [refusal, formAction, isPending] = useActionState(login, null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (refusal?.error) passwordRef.current?.focus();
+  }, [refusal]);
+
+  return (
+    <form action={formAction} className="space-y-3">
+      <input type="hidden" name="next" value={next || "/home"} />
+      <Field
+        label={EMAIL}
+        name="email"
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        placeholder={EMAIL_PLACEHOLDER}
+        required
+        value={email}
+        onChange={(e) => onEmailChange(e.target.value)}
+        autoFocus={startAt === "email"}
+      />
+      <Field
+        ref={passwordRef}
+        label={PASSWORD}
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        required
+        autoFocus={startAt === "password"}
+      />
+      <div className="text-right">
+        <Link href="/forgot-password" className="rounded-md text-meta font-[560] text-foreground-secondary hover:text-foreground">
+          {FORGOT_LINK}
+        </Link>
+      </div>
+      {refusal?.error && <AuthError>{refusal.error}</AuthError>}
+      <PrimaryButton type="submit" loading={isPending}>
+        {SIGN_IN}
+      </PrimaryButton>
+    </form>
   );
 }

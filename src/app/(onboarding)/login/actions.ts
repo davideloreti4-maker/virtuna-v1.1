@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { safeNext } from "@/lib/auth/safe-next";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { createClient } from "@/lib/supabase/server";
 
 function mapLoginError(supabaseError: string): string {
@@ -20,10 +22,12 @@ function mapLoginError(supabaseError: string): string {
   return "Something went wrong. Please try again.";
 }
 
-export async function login(_prevState: unknown, formData: FormData) {
+/** Signs in and redirects; with the new look on, a refusal is returned to the form instead. */
+export async function login(_prevState: unknown, formData: FormData): Promise<{ error: string } | null> {
   const email = formData.get("email") as string;
   const password = formData.get("password") as string;
-  const next = (formData.get("next") as string) || "/home";
+  // `next` comes from the address, so only a path on this site is followed (CR-01).
+  const next = safeNext(formData.get("next") as string | null);
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
@@ -32,8 +36,11 @@ export async function login(_prevState: unknown, formData: FormData) {
   });
 
   if (error) {
-    // `method=password`: the new-look page opens its password form again (it shows the code form first).
-    redirect(`/login?error=${encodeURIComponent(mapLoginError(error.message))}&next=${encodeURIComponent(next)}&method=password`);
+    const reason = mapLoginError(error.message);
+    // New look: the reason goes back to the form, which stays as it is with the email typed. A redirect
+    // would rebuild the page (new address) and empty it.
+    if (NEW_LOOK_ENABLED) return { error: reason };
+    redirect(`/login?error=${encodeURIComponent(reason)}&next=${encodeURIComponent(next)}`);
   }
 
   // Detect first-time users and redirect to onboarding
