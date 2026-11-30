@@ -42,6 +42,8 @@ import {
 } from "@/lib/connected-accounts/connected-accounts-repo";
 import type { ProfileBundle } from "@/lib/scraping/types";
 import { createLogger } from "@/lib/logger";
+import { freeBuildRefusal } from "@/lib/billing/free-build";
+import { fillProfileFromBuild } from "@/lib/guide/profile-from-build";
 
 const log = createLogger({ module: "audience.calibrate" });
 
@@ -137,6 +139,10 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { audienceId, handle, type, platform, goalIntent, name, description } = parsed.data;
+
+  // ── (2b) One free build per account without trial or plan (funnel spec 3.3) ─
+  const refusal = await freeBuildRefusal(supabase, user);
+  if (refusal) return Response.json(refusal, { status: 402 });
 
   // Name the phases after the job this run is actually doing. `handle` is the same fact
   // calibrateFromScrape branches on, so the spine cannot drift from the pipeline.
@@ -319,6 +325,17 @@ export async function POST(request: Request): Promise<Response> {
 
         // reveal = the "it's real" showcase (§P.5): real scraped account + top posts.
         send("done", { audience: persistedAudience, reveal });
+
+        // Best-effort: the niche ("let Maven work it out") and the name, from the creator's own account.
+        try {
+          await fillProfileFromBuild(supabase, user.id, {
+            type,
+            interestTags: audienceInput.signature?.audience.interest_tags ?? [],
+            displayName: reveal?.profile?.displayName ?? null,
+          });
+        } catch (e) {
+          log.warn("profile fill failed", { err: e instanceof Error ? e.message : String(e) });
+        }
 
         // Best-effort: seed the first account_snapshots point (keyed to the connected
         // account) so the /start stat-row shows real point-in-time numbers immediately

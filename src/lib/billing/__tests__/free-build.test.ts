@@ -1,0 +1,63 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FREE_AUDIENCE_BUILDS, freeBuildRefusal } from "../free-build";
+
+/** Supabase stand-in: the subscription row and the count of calibrated audiences. */
+function fake(opts: { sub?: Record<string, unknown> | null; audiences?: number; subError?: unknown; countError?: unknown }) {
+  const queried: string[] = [];
+  return {
+    queried,
+    client: {
+      from(table: string) {
+        queried.push(table);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const b: any = {
+          select: () => b,
+          eq: () => b,
+          not: () => b,
+          maybeSingle: async () => ({ data: opts.sub ?? null, error: opts.subError ?? null }),
+          then: (resolve: (v: unknown) => void) => resolve({ count: opts.audiences ?? 0, error: opts.countError ?? null }),
+        };
+        return b;
+      },
+    },
+  };
+}
+
+const NOW = new Date("2026-11-26T12:00:00Z");
+const user = { id: "u1" };
+
+beforeEach(() => vi.stubEnv("BILLING_ENFORCE_QUOTA", "true"));
+afterEach(() => vi.unstubAllEnvs());
+
+describe("one free audience build per account", () => {
+  it("the first build is free", async () => {
+    expect(await freeBuildRefusal(fake({ audiences: 0 }).client as never, user, NOW)).toBeNull();
+  });
+
+  it("a second, without trial or plan, is the trial's door (402 body, reason trial_required, nothing counted)", async () => {
+    const refusal = await freeBuildRefusal(fake({ audiences: FREE_AUDIENCE_BUILDS }).client as never, user, NOW);
+    expect(refusal).toMatchObject({ error: "credit_quota_exceeded", reason: "trial_required", used: 0, limit: 0, inTrial: false, cost: 0, tier: "free" });
+    expect(refusal!.message).toMatch(/^\$1 unlocks the whole platform/);
+  });
+
+  it("a plan or a running trial: never capped, and the audiences are not even counted", async () => {
+    const paid = fake({ sub: { virtuna_tier: "starter" }, audiences: 4 });
+    expect(await freeBuildRefusal(paid.client as never, user, NOW)).toBeNull();
+    expect(paid.queried).toEqual(["user_subscriptions"]);
+    const trial = fake({ sub: { virtuna_tier: "free", trial_started_at: "2026-11-25T12:00:00Z", trial_ends_at: "2026-12-02T12:00:00Z" }, audiences: 4 });
+    expect(await freeBuildRefusal(trial.client as never, user, NOW)).toBeNull();
+  });
+
+  it("a failed read lets the build run (it is cheap; a blip must not wall a new creator)", async () => {
+    expect(await freeBuildRefusal(fake({ subError: { code: "XX000" } }).client as never, user, NOW)).toBeNull();
+    expect(await freeBuildRefusal(fake({ audiences: 3, countError: { code: "XX000" } }).client as never, user, NOW)).toBeNull();
+  });
+
+  it("enforcement off (local, preview): never capped, nothing read", async () => {
+    vi.stubEnv("BILLING_ENFORCE_QUOTA", "false");
+    const f = fake({ audiences: 9 });
+    expect(await freeBuildRefusal(f.client as never, user, NOW)).toBeNull();
+    expect(f.queried).toEqual([]);
+  });
+});

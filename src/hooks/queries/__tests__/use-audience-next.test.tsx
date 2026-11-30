@@ -6,11 +6,12 @@
  * app hears it: the window event `reportSession401` raises.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 
 import { SESSION_EXPIRED_EVENT, isSessionExpiredRefusal } from "@/lib/auth/session-expired";
+import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 
 import { useRemoveAudience, useRenameAudience, useSetDefaultAudience } from "../use-audience-next";
 import { announceAudienceChanged, readOnItsWay, useAudienceBuild, useAudienceChangedElsewhere, type BuildTimers } from "../use-audience-next";
@@ -793,5 +794,30 @@ describe("useAudienceBuild", () => {
       act(() => announceAudienceChanged());
       expect(heard).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("useAudienceBuild — the free build is spent (402)", () => {
+  it("raises the credit wall and goes back to idle: no failure sentence that blames the account", async () => {
+    const walls: unknown[] = [];
+    const hear = (e: Event) => walls.push((e as CustomEvent).detail);
+    window.addEventListener(CREDIT_WALL_EVENT, hear);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ error: "credit_quota_exceeded", message: "$1 unlocks the whole platform", tier: "free", used: 0, limit: 0, inTrial: false, reason: "trial_required", cost: 0 }),
+          { status: 402 },
+        ),
+      ),
+    );
+    const { result } = renderHook(() => useAudienceBuild(), { wrapper });
+    act(() => {
+      result.current.start(buildRequestOf("own", "nia.tests")!);
+    });
+    await waitFor(() => expect(result.current.state).toBeNull());
+    expect(walls).toHaveLength(1);
+    expect(walls[0]).toMatchObject({ reason: "trial_required" });
+    window.removeEventListener(CREDIT_WALL_EVENT, hear);
   });
 });

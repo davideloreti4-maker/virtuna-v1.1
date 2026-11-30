@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 
 import { SessionExpiredRefusal, reportSession401 } from "@/lib/auth/session-expired";
+import { reportCredit402 } from "@/lib/billing/credit-wall";
 import { NAME_MAX, SETTLE_MAX_MS, SLOW_AFTER_MS } from "@/lib/audience-next/audience-model";
 import type { BuildRequest } from "@/lib/audience-next/build-request";
 import { applyEvent, endOfStream, startBuild, type BuildState } from "@/lib/audience-next/build-state";
@@ -150,6 +151,7 @@ export function useAudienceChangedElsewhere(listener: () => void): void {
  * - Refused, no body, a throw before or while reading, or the stream closing with no outcome: failed, with
  *   the screen's own sentence. An expired session (a 401) is the app's session dialog's alone: the read goes
  *   back to idle, with no sentence that blames the account.
+ * - A 402 (the free build is spent): the credit wall is raised and the read goes back to idle, as for an expired session.
  * - `done` settles: the route still stores the account's figures and posts before it closes the stream, and
  *   the page that opens next shows them. So the read waits for the close, at most `SETTLE_MAX_MS`, then is
  *   done. A throw while settling ends only the wait: the audience is already stored.
@@ -238,7 +240,7 @@ export function useAudienceBuild(
         show(last);
         if (mounted.current) setSlow(false);
       };
-      /** The session is gone: back to idle, as before the start. */
+      /** The session is gone, or the free build is spent: back to idle, as before the start. */
       const idle = () => {
         if (!heard()) return;
         stopSlow();
@@ -268,6 +270,7 @@ export function useAudienceBuild(
           }
           if (!res.ok || !res.body) {
             if (!res.ok && reportSession401(res.status)) idle();
+            else if (res.status === 402 && reportCredit402(402, await res.json().catch(() => null))) idle();
             else end(endOfStream(s));
             return;
           }

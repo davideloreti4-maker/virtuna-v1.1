@@ -13,7 +13,7 @@
  *   - best-effort isolation: a posts-archive failure never breaks the done event
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ProfileBundle } from "@/lib/scraping/types";
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -466,5 +466,47 @@ describe("POST /api/audiences/calibrate — failure shapes", () => {
     expect(frames.find((f) => f.event === "fallback")).toBeTruthy();
     expect(mockGetOrCreateAccount).not.toHaveBeenCalled();
     expect(mockUpsertPosts).not.toHaveBeenCalled();
+  });
+});
+
+describe("the free build (funnel spec 3.3)", () => {
+  beforeEach(() => vi.stubEnv("BILLING_ENFORCE_QUOTA", "true"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  function supabaseWith(audienceCount: number) {
+    const base = makeSupabase("user-1");
+    return {
+      ...base,
+      from: () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const b: any = {
+          select: () => b,
+          eq: () => b,
+          not: () => b,
+          maybeSingle: async () => ({ data: null, error: null }),
+          then: (resolve: (v: unknown) => void) => resolve({ count: audienceCount, error: null }),
+        };
+        return b;
+      },
+    };
+  }
+
+  it("a second build without trial or plan: 402 with the wall's body, and nothing is scraped", async () => {
+    mockCreateClient.mockResolvedValue(supabaseWith(1));
+    const res = await callPOST(PERSONAL_BODY);
+    expect(res.status).toBe(402);
+    expect(await res.json()).toMatchObject({ error: "credit_quota_exceeded", reason: "trial_required" });
+    expect(mockCalibrate).not.toHaveBeenCalled();
+  });
+
+  it("the first build runs", async () => {
+    mockCreateClient.mockResolvedValue(supabaseWith(0));
+    mockCalibrate.mockResolvedValue(SUCCESS_RESULT);
+    mockCreateAudience.mockResolvedValue({ id: "aud-1" });
+    mockListAudiences.mockResolvedValue([]);
+    const res = await callPOST(PERSONAL_BODY);
+    expect(res.status).toBe(200);
+    await readSse(res);
+    expect(mockCalibrate).toHaveBeenCalledOnce();
   });
 });
