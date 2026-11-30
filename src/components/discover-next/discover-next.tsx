@@ -26,7 +26,7 @@ import { offerFor } from "@/lib/discover-next/pull";
 import { armPull, dropPull, keepPullOnlyAt } from "@/lib/discover-next/pull-intent";
 import { leaveGrid, takeGrid } from "@/lib/discover-next/return-point";
 import { isFollowed, type HubWatchlist } from "@/lib/discover-next/watchlist";
-import { guideQueryOf } from "@/lib/guide/guide-search";
+import { guideQueryOf, testableFirst } from "@/lib/guide/guide-search";
 import { GUIDE_PARAM } from "@/lib/guide/guide-steps";
 
 import { CollectionsPanel } from "./collections-panel";
@@ -121,20 +121,30 @@ export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverN
   // Guided (`?guide=1`): once, the search that finds the creator's niche in the library. The address is
   // written without `guide`, so Back and a reload keep the search, not the guide's arrival. The screen
   // does not record this write, so it follows it like any outside address: the field takes its `q`.
+  // While the grid is still the view the guide opened, the videos the Test reads come first (screen 8 says
+  // "Open the first one", screen 9 offers the Test); any other view is the grid's own order.
+  const [guidedHref] = useState(() =>
+    guideWords !== undefined && params.get(GUIDE_PARAM) === "1"
+      ? discoverHref({ ...DEFAULT_DISCOVER_VIEW, q: guideQueryOf(guideWords, hub.videos) })
+      : null,
+  );
   const guideApplied = useRef(false);
   useEffect(() => {
-    if (guideApplied.current || guideWords === undefined || params.get(GUIDE_PARAM) !== "1") return;
+    if (guideApplied.current || guidedHref === null) return;
     guideApplied.current = true;
-    const q = guideQueryOf(guideWords, hub.videos);
-    window.history.replaceState(null, "", discoverHref({ ...DEFAULT_DISCOVER_VIEW, q }));
-  }, [guideWords, params, hub.videos]);
+    window.history.replaceState(null, "", guidedHref);
+  }, [guidedHref]);
 
   // What the grid answers: the address's view with the search as typed.
   const typed = discoverSearchText(query);
   const shownView = useMemo<DiscoverView>(() => ({ ...view, q: typed }), [view, typed]);
   const gridHref = discoverHref(shownView);
   const niches = useMemo(() => nicheOptions(hub.videos), [hub.videos]);
-  const videos = useMemo(() => gridOf(hub.videos, shownView, niches), [hub.videos, shownView, niches]);
+  const guidedGrid = guidedHref !== null && gridHref === guidedHref;
+  const videos = useMemo(() => {
+    const grid = gridOf(hub.videos, shownView, niches);
+    return guidedGrid ? testableFirst(grid) : grid;
+  }, [hub.videos, shownView, niches, guidedGrid]);
   const niche = activeNiche(view.niche, niches);
   // The Collections chip: the collections on their shelves, narrowed by the search as typed.
   const shelves = useMemo(() => shelvesOf(hub.collections, typed), [hub.collections, typed]);

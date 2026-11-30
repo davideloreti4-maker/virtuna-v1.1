@@ -8,7 +8,7 @@
  * bottom-right on a desk; on Home at the top, clear of the composer.
  */
 import * as React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { useGuideDetails } from "@/hooks/queries/use-guide";
@@ -29,10 +29,14 @@ import { cn } from "@/lib/utils";
 import { BuildPill } from "./build-pill";
 import { CoachCard, type CoachAction } from "./coach-card";
 import { useGuideBuild } from "./guide-build-provider";
+import { useGuideReserve } from "./use-guide-dock";
 
-function Stack({ top, children }: { top: boolean; children: React.ReactNode }) {
+function Stack({ top, reserve, children }: { top: boolean; reserve: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGuideReserve(ref, reserve);
   return (
     <div
+      ref={ref}
       data-guide=""
       className={cn(
         "pointer-events-none fixed inset-x-3 flex flex-col gap-2 md:inset-x-auto md:right-6 md:w-[360px]",
@@ -134,7 +138,8 @@ export function GuideLayer(): React.JSX.Element | null {
 
   if (!card && !pill) return null;
   return (
-    <Stack top={onHome}>
+    // A card at the foot keeps the room it covers at the page's foot (a desk): the content scrolls clear.
+    <Stack top={onHome} reserve={!onHome && card !== null}>
       {pill}
       {card}
     </Stack>

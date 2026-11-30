@@ -1250,7 +1250,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // clip named like the last turn never changes, and which a brought video or a chat send also
   // set. A clip or brief staged during the run is the next run's and stays. A failed run clears
   // nothing: its Retry re-arms and re-reads both. Flag-off this is never written.
-  const nextRunInputsRef = useRef<{ file: File | null; brief: typeof testBrief } | null>(null);
+  // A link run's link is spent the same way: once carded it leaves the field (the guided hand-off from a
+  // video's page left it there with send live, a press from a second paid Test); a failed run keeps it,
+  // as its Retry re-reads the field.
+  const nextRunInputsRef = useRef<{ file: File | null; brief: typeof testBrief; url?: string } | null>(null);
 
   // New look: the clip a video run was started with is handed to the run's own page, which plays it
   // while the run simulates (a link run has no file). Once per run, when the run has its id: the
@@ -2641,6 +2644,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         if (sent) {
           setFile((f) => (f !== null && f === sent.file ? null : f));
           setTestBrief((b) => (b !== null && b === sent.brief ? null : b));
+          const spentUrl = sent.url;
+          if (spentUrl) setUrl((u) => (u.trim() === spentUrl ? "" : u));
         }
       } catch {
         if (inRunChat()) router.push(resultHref(id));
@@ -3184,7 +3189,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       sealThreadRef.current = runChatIdFromCookie();
       runNonceRef.current = newRunNonce();
       // New look (final review 1): a link run sends no file; the brief is its own.
-      if (NEW_LOOK_ENABLED) nextRunInputsRef.current = { file: null, brief: testBrief };
+      if (NEW_LOOK_ENABLED) nextRunInputsRef.current = { file: null, brief: testBrief, url: trimmedUrl };
       armFired();
       await stream
         .start({

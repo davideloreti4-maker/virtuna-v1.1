@@ -154,6 +154,9 @@ export function NextShell({ children }: { children: React.ReactNode }) {
               // their foot 24px, not for the safe area. Every other screen keeps what it had (a chat
               // docks its field over the safe area).
               onPlace && "max-md:pb-[env(safe-area-inset-bottom)]",
+              // A desk: while the guide's coach card floats at the foot, the room it covers (`useGuideReserve`),
+              // so the last row scrolls clear of it. Unset: none, as before. A phone keeps its own foot.
+              "md:pb-[var(--guide-reserve,0px)]",
             )}
             style={
               {

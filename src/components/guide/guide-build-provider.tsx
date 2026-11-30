@@ -60,7 +60,7 @@ interface Held {
 
 export function GuideBuildProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const router = useRouter();
-  const { toast } = useToast();
+  const { toast, dismiss } = useToast();
   const qc = useQueryClient();
   const { read } = useGuideDetails();
   const { mutateAsync: makeDefault } = useSetDefaultAudience();
@@ -111,14 +111,20 @@ export function GuideBuildProvider({ children }: { children: React.ReactNode }):
       if (line !== undefined) setNotice(line);
       void qc.invalidateQueries({ queryKey: GUIDE_KEY });
       if (watching.current) return;
-      toast({
+      // The app's usual toast time (the default); Open closes it, so it never covers the pages after.
+      const id = toast({
         variant: "default",
         title: GUIDE_WORDS.ready,
-        duration: 0,
-        action: { label: GUIDE_WORDS.open, onClick: () => router.push(AUDIENCE_HREF) },
+        action: {
+          label: GUIDE_WORDS.open,
+          onClick: () => {
+            dismiss(id);
+            router.push(AUDIENCE_HREF);
+          },
+        },
       });
     },
-    [qc, router, toast],
+    [qc, router, toast, dismiss],
   );
 
   /** Nothing was built, with no outcome: as before the start. */

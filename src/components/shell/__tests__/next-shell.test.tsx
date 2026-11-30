@@ -830,17 +830,23 @@ describe('NextShell — no bottom bar on a phone', () => {
     act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-  /** The classes that pad the foot of <main>. */
+  /** The classes that pad the foot of <main> on a phone (a desk's `md:` foot is not drawn below 768). */
   const mainFoot = () =>
     screen
       .getByRole('main')
       .className.split(/\s+/)
-      .filter((name) => /(^|:)pb-/.test(name));
+      .filter((name) => /(^|:)pb-/.test(name) && !name.startsWith('md:'));
   /** happy-dom applies no Tailwind, so what a phone draws is read from the classes: nothing under
    *  `hidden` (the sidebar is `hidden md:flex`) or `max-md:hidden` is drawn below 768. */
   const drawnOnPhone = (element: Element) => !element.closest('.hidden, .max-md\\:hidden');
   const navsOnPhone = () => screen.queryAllByRole('navigation', { hidden: true }).filter(drawnOnPhone);
   const newChatsOnPhone = () => screen.queryAllByRole('button', { name: 'New chat', hidden: true }).filter(drawnOnPhone);
+
+  it("on a desk <main> keeps at its foot the room the guide's coach card asks for (--guide-reserve; none when unset)", () => {
+    renderShell();
+    const desk = screen.getByRole('main').className.split(/\s+/).filter((name) => name.startsWith('md:pb-'));
+    expect(desk).toEqual(['md:pb-[var(--guide-reserve,0px)]']);
+  });
 
   it.each(PLACE_SCREENS)("%s: no bar, no pushed band; <main> keeps the safe area at its foot, not the bar's room", (place) => {
     pathname = place;

@@ -8,6 +8,7 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/feed" }));
 
 import { buildRequestOf, type BuildRequest } from "@/lib/audience-next/build-request";
+import { AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { renderWithClient } from "@/test/render-with-client";
 import { GuideBuildProvider, useGuideBuild } from "../guide-build-provider";
 
@@ -131,6 +132,22 @@ describe("GuideBuildProvider", () => {
     expect(defaults).toEqual([{ audienceId: "aud-1" }]);
     expect(await screen.findByText("Your 1,000 viewers are ready.")).toBeTruthy();
   });
+
+  it("the ready toast's Open goes to Audience and closes the toast", async () => {
+    await go(OWN);
+    expect(await screen.findByText("Your 1,000 viewers are ready.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(push).toHaveBeenCalledWith(AUDIENCE_HREF);
+    await waitFor(() => expect(screen.queryByText("Your 1,000 viewers are ready.")).toBeNull());
+  });
+
+  it("the ready toast closes by itself after the app's usual toast time", async () => {
+    await go(OWN);
+    expect(await screen.findByText("Your 1,000 viewers are ready.")).toBeTruthy();
+    await act(() => new Promise((r) => setTimeout(r, 4_000)));
+    expect(screen.getByText("Your 1,000 viewers are ready.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("Your 1,000 viewers are ready.")).toBeNull(), { timeout: 3_000 });
+  }, 15_000);
 
   it("no toast while the building screen watches (it opens Audience itself)", async () => {
     await go(OWN, true);

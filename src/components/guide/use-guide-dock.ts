@@ -29,3 +29,29 @@ export function useGuideDock(ref: RefObject<HTMLElement | null>): void {
     };
   }, [ref]);
 }
+
+/** The room a desk's page keeps at its foot for the coach card (read by the shell's <main> from md up). */
+export const GUIDE_RESERVE_VAR = "--guide-reserve";
+/** The card's distance from the window's foot on a desk (`md:bottom-6`), and a gap above it. */
+const RESERVE_EXTRA = 24 + 16;
+
+/**
+ * While `on`, publishes `ref`'s height plus `RESERVE_EXTRA` as `--guide-reserve` on <html>, so the page
+ * scrolls its last row clear of the card on a desk (the shell pads <main> with it from md up; a phone does
+ * not read it). Removed when off and on unmount.
+ */
+export function useGuideReserve(ref: RefObject<HTMLElement | null>, on: boolean): void {
+  useEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty(GUIDE_RESERVE_VAR, `${Math.ceil(el.getBoundingClientRect().height) + RESERVE_EXTRA}px`);
+    set();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(set);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty(GUIDE_RESERVE_VAR);
+    };
+  }, [ref, on]);
+}

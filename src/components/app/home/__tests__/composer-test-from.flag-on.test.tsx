@@ -12,7 +12,7 @@
  * storage client, and the flags (on, as the dev server runs).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode, type ReactElement } from "react";
 import { renderWithClient } from "@/test/render-with-client";
 
@@ -119,6 +119,37 @@ describe("a Test left by a video's page, on a blank new chat", () => {
     expect(testRequests()).toHaveLength(1);
     expect(testRequests()[0]!.body).toMatchObject({ input_mode: "tiktok_url", content_type: "video", tiktok_url: LINK });
     expect(takeTestFrom()).toBeNull();
+  });
+
+  it("once the Test's card is in, the link is gone from the field and a further send runs no second Test", async () => {
+    // The run answers and completes; the card request answers with a card.
+    const base = global.fetch;
+    global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === ANALYZE_ROUTE) {
+        calls.push({ url: ANALYZE_ROUTE, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
+        const frames = `event: started\ndata: {"id":"run-1"}\n\nevent: complete\ndata: {}\n\n`;
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(new TextEncoder().encode(frames));
+            c.close();
+          },
+        });
+        return { ok: true, status: 200, body, json: async () => ({}) } as unknown as Response;
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    leaveTestFrom({ url: LINK, platform: "tiktok" });
+    await land(<Composer />);
+    await waitFor(() => expect(calls.some((c) => c.url.includes("/api/tools/test/card"))).toBe(true));
+    const field = screen.getByTestId("thread-field");
+    const text = within(field).getByRole("textbox") as HTMLTextAreaElement;
+    await waitFor(() => expect(text.value).toBe(""));
+    const send = field.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(send).toBeDisabled();
+    fireEvent.click(send);
+    fireEvent.submit(send.closest("form")!);
+    await settle(150);
+    expect(testRequests()).toHaveLength(1);
   });
 
   it("nothing left: nothing sent", async () => {

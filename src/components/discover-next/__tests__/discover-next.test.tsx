@@ -732,6 +732,38 @@ describe("guided: the first search is the creator's words", () => {
     expect(addressWrites()).toEqual([]);
     expect(cards()).toHaveLength(4);
   });
+
+  // video(1) is Instagram, video(2) YouTube, video(3) TikTok: by views the Instagram one is first.
+  const MIXED = [
+    video(1, { spokenHook: "Budget meals for a week" }),
+    video(2, { spokenHook: "Three budget dinners" }),
+    video(3, { spokenHook: "My budget grocery haul", testable: true }),
+    video(4, { spokenHook: "Gym routine" }),
+  ];
+  const firstLines = () => cards().map((card) => card.textContent ?? "");
+
+  it("guided: the videos the Test reads come first, the rest after them in their order, none hidden", async () => {
+    renderHub({ href: "/feed?guide=1", videos: MIXED, guideWords: "budget meals for students" });
+    await waitFor(() => expect((field() as HTMLInputElement).value).toBe("budget"));
+    expect(cards()).toHaveLength(3);
+    expect(firstLines()[0]).toContain("My budget grocery haul");
+    expect(firstLines()[1]).toContain("Budget meals for a week");
+    expect(firstLines()[2]).toContain("Three budget dinners");
+  });
+
+  it("not guided, or once the creator searches for something else: the grid's own order", async () => {
+    renderHub({ href: "/feed?q=budget", videos: MIXED });
+    expect(firstLines()[0]).toContain("Budget meals for a week");
+    cleanup();
+    renderHub({ href: "/feed?guide=1", videos: MIXED, guideWords: "budget meals for students" });
+    await waitFor(() => expect((field() as HTMLInputElement).value).toBe("budget"));
+    typeInto("budget ");
+    typeInto("budget dinners");
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    typeInto("");
+    await waitFor(() => expect(cards()).toHaveLength(4));
+    expect(firstLines()[0]).toContain("Budget meals for a week");
+  });
 });
 
 // ─── Failure and loading ─────────────────────────────────────────────────────

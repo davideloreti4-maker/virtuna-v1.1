@@ -121,6 +121,53 @@ describe("GuideLayer", () => {
     expect(await screen.findByRole("region", { name: "Getting started · 1 of 4" })).toBeTruthy();
   });
 
+  describe("the desk's room for the card at the page's foot (--guide-reserve)", () => {
+    const reserve = () => document.documentElement.style.getPropertyValue("--guide-reserve");
+    beforeEach(() => {
+      // happy-dom lays nothing out: the card's stack measures 180px tall.
+      const real = HTMLElement.prototype.getBoundingClientRect;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-guide") ? ({ ...real.call(this), height: 180 } as DOMRect) : real.call(this);
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      document.documentElement.style.removeProperty("--guide-reserve");
+    });
+
+    it("while a card shows at the foot: its height, its 24px from the edge and a 16px gap; none once it is closed", async () => {
+      renderWithClient(<GuideLayer />);
+      await screen.findByRole("region", { name: "Getting started · 2 of 4" });
+      await waitFor(() => expect(reserve()).toBe("220px"));
+      fireEvent.click(screen.getByRole("button", { name: "Close the guide" }));
+      await waitFor(() => expect(reserve()).toBe(""));
+    });
+
+    it("none for the build pill alone, nor for Home's card (it sits at the top)", async () => {
+      pathname = "/feed";
+      guide = { ...guide, step: 5 };
+      build = { ...build, outcome: "running", startedAt: Date.now() };
+      const view = renderWithClient(<GuideLayer />);
+      await screen.findByRole("button", { name: /Building your audience/ });
+      expect(reserve()).toBe("");
+      view.unmount();
+
+      pathname = "/home";
+      guide = { ...guide, step: 3, dismissed: true };
+      build = { ...build, outcome: "ready" };
+      renderWithClient(<GuideLayer />);
+      await screen.findByRole("region", { name: "Getting started · 3 of 4" });
+      expect(reserve()).toBe("");
+    });
+
+    it("gone when the layer goes", async () => {
+      const view = renderWithClient(<GuideLayer />);
+      await waitFor(() => expect(reserve()).toBe("220px"));
+      view.unmount();
+      expect(reserve()).toBe("");
+    });
+  });
+
   it("no guide (step 0), or done (5): nothing on any screen", async () => {
     guide = { ...guide, step: 5 };
     renderWithClient(<GuideLayer />);
