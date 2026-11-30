@@ -208,7 +208,7 @@ const card = () => document.querySelector<HTMLElement>('[data-part="creator-card
 const cardLine = () => card().querySelector<HTMLElement>("[aria-live]")!;
 const readAgain = () => within(card()).getByRole("button", { name: "Read again" });
 const simulateButton = () => screen.getByRole("button", { name: "Simulate a video for their viewers" });
-const pullButton = () => screen.getByRole("button", { name: "Pull their best videos · 5 credits" });
+const pullButton = () => screen.getByRole("button", { name: "Pull their best videos" });
 const grid = () => screen.getByRole("list", { name: "Their videos" });
 const cards = () => within(grid()).getAllByRole("button");
 const toasts = () => screen.queryAllByRole("alert");
@@ -803,7 +803,7 @@ describe("CreatorNext — a video's sheet", () => {
     // A proven video's words carry the ▲; the day it was posted under its numbers.
     expect(within(sheet).getByText("12× their average").querySelector("svg")).not.toBeNull();
     expect(within(sheet).getByText("Posted 12 Jul")).toBeInTheDocument();
-    const remix = within(sheet).getByRole("button", { name: "Remix this · 10 credits" });
+    const remix = within(sheet).getByRole("button", { name: "Remix this" });
     expect(remix).toHaveAttribute("aria-haspopup", "dialog");
     fireEvent.click(remix);
     const ask = await screen.findByRole("dialog", { name: "What do you want to make from this?" });
@@ -847,7 +847,7 @@ describe("CreatorNext — a video's sheet", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(cards()[1]!);
     const other = await screen.findByRole("dialog", { name: "The joint nobody teaches you" });
-    expect(within(other).getByRole("button", { name: "Remix this · 10 credits" })).toBeInTheDocument();
+    expect(within(other).getByRole("button", { name: "Remix this" })).toBeInTheDocument();
   });
 });
 

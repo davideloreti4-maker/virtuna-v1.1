@@ -37,16 +37,17 @@ const primary = (name: RegExp) => screen.getByRole("button", { name });
 const lineOf = (row: HTMLElement, text: string) => [...row.querySelectorAll<HTMLElement>("p, span")].find((el) => el.textContent === text)!;
 
 describe("PackAnswer — hooks", () => {
-  it("not simulated: '3 hooks' and '1 credit each', empty gauges, primary 'Simulate all 3' with '3 credits'", () => {
+  it("not simulated: '3 hooks', no cost shown, empty gauges, primary 'Simulate all 3'", () => {
     const onSimulateAll = vi.fn();
     render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulate={() => {}} onSimulateAll={onSimulateAll} />);
     // Before any row is simulated the header counts the rows (thread feel §4.7).
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
     expect(screen.queryByText("Would stop to watch")).toBeNull();
-    expect(screen.getByText("1 credit each")).toBeInTheDocument();
+    // No cost anywhere (owner 2026-11-27): not in the header, not on the primary.
+    expect(document.body.textContent).not.toMatch(/credit/i);
     expect(screen.getAllByRole("button", { name: /^Simulate: / })).toHaveLength(3);
     const button = primary(/Simulate all 3/);
-    expect(button).toHaveTextContent("3 credits");
+    expect(button).toHaveAccessibleName("Simulate all 3");
     expect(button).toBeEnabled();
     fireEvent.click(button);
     expect(onSimulateAll).toHaveBeenCalledTimes(1);
@@ -64,13 +65,13 @@ describe("PackAnswer — hooks", () => {
     render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty], [1])} queue={null} onSimulate={() => {}} />);
     expect(screen.getByText("Would stop to watch")).toBeInTheDocument();
     expect(screen.queryByText("3 hooks")).toBeNull();
-    expect(screen.getByText("1 credit each")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/credit/i);
   });
 
   it("one hook, not simulated: '1 hook', singular", () => {
     render(<PackAnswer kind="hook" rows={hookRows([empty]).slice(0, 1)} queue={null} />);
     expect(screen.getByText("1 hook")).toBeInTheDocument();
-    expect(screen.getByText("1 credit each")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/credit/i);
   });
 
   it.each([
@@ -85,9 +86,9 @@ describe("PackAnswer — hooks", () => {
 
   it("counts only the rows not simulated: one done, two to go ('Simulate the rest')", () => {
     render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, empty])} queue={null} onSimulateAll={() => {}} />);
-    expect(primary(/^Simulate the rest/)).toHaveTextContent("2 credits");
+    expect(primary(/^Simulate the rest/)).toHaveAccessibleName("Simulate the rest");
     expect(screen.queryByText(/Simulate all/)).toBeNull();
-    expect(screen.getByText("1 credit each")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/credit/i);
   });
 
   it("queue running: no primary button, '2 of 3' shown", () => {
@@ -119,7 +120,7 @@ describe("PackAnswer — hooks", () => {
     // The scale, said once in the header instead of a "%" in each ring.
     expect(screen.getByText("out of 100")).toBeInTheDocument();
     const button = primary(/Script the best/);
-    expect(button).toHaveTextContent("2 credits");
+    expect(button).toHaveAccessibleName("Script the best");
     fireEvent.click(button);
     expect(onScript).toHaveBeenCalledWith(2);
   });
@@ -155,7 +156,7 @@ describe("PackAnswer — hooks", () => {
     fireEvent.click(gauge);
     expect(onSimulate).toHaveBeenCalledWith(HOOKS[1]);
     expect(within(rows()[0]!).queryByText("Couldn't simulate")).toBeNull();
-    expect(primary(/^Simulate the rest/)).toHaveTextContent("1 credit");
+    expect(primary(/^Simulate the rest/)).toHaveAccessibleName("Simulate the rest");
   });
 
   it("no handlers: buttons render disabled, nothing throws", () => {
@@ -215,11 +216,11 @@ describe("PackAnswer — ideas", () => {
     expect(onScript).toHaveBeenCalledWith(0);
   });
 
-  it("four not simulated: '4 ideas' and '1 credit each', 'Simulate all 4' with '4 credits'", () => {
+  it("four not simulated: '4 ideas', no cost shown, 'Simulate all 4'", () => {
     render(<PackAnswer kind="idea" rows={ideaRows([empty, empty, empty, empty])} queue={null} onSimulateAll={() => {}} />);
     expect(screen.getByText("4 ideas")).toBeInTheDocument();
-    expect(screen.getByText("1 credit each")).toBeInTheDocument();
-    expect(primary(/Simulate all 4/)).toHaveTextContent("4 credits");
+    expect(document.body.textContent).not.toMatch(/credit/i);
+    expect(primary(/Simulate all 4/)).toHaveAccessibleName("Simulate all 4");
     expect(screen.getAllByRole("button", { name: /^Simulate: / })).toHaveLength(4);
     expect(screen.getByRole("button", { name: "Simulate: Your To-Do List Is a Mood Board" })).toBeInTheDocument();
   });

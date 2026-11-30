@@ -60,8 +60,8 @@ describe("AccountAnswer, with everything", () => {
     expect(part("account-habits")).toHaveTextContent(/^21 of 30 videos are 30 s or shorter\. Three videos open with “How I…”\.$/);
 
     const primary = button()!;
-    expect(primary).toHaveAccessibleName("Ideas from what works, 1 credit");
-    expect(primary).toHaveTextContent("1 credit");
+    expect(primary).toHaveAccessibleName("Ideas from what works");
+    expect(primary).not.toHaveTextContent(/credit/i);
 
     expect(groupsInOrder()).toEqual(["account-who", "account-works", "account-fix", "account-habits"]);
     expect(part("account-habits")!.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
