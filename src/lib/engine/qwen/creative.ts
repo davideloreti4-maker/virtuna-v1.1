@@ -20,7 +20,11 @@
  */
 import type OpenAI from "openai";
 
-export const CREATIVE_TOOLS = ["hooks", "script", "ideas", "remix"] as const;
+/**
+ * `chat` moves the chat's own replies and tool choices (chat-agent-loop.ts, which keeps its own thinking rule);
+ * `web` binds the chat's web tools (web-tool.ts). Neither goes through `creative()`.
+ */
+export const CREATIVE_TOOLS = ["hooks", "script", "ideas", "remix", "chat", "web"] as const;
 export type CreativeTool = (typeof CREATIVE_TOOLS)[number];
 
 export const QWEN_CREATIVE_MODEL = process.env.QWEN_CREATIVE_MODEL ?? "qwen4-max";
