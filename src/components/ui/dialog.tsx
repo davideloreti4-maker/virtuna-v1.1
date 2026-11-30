@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 /**
  * Dialog root component. Controls open/close state.
@@ -50,6 +51,19 @@ const DialogPortal = DialogPrimitive.Portal;
  */
 const DialogClose = DialogPrimitive.Close;
 
+// The legacy look sets the backdrop blur and the dark surface as INLINE styles, which no class can
+// override. Under the new look its text tokens turn dark, so that surface made every dialog dark
+// on dark; the look is chosen with the flag here (as Card does), not with a `next:` variant.
+const LEGACY_OVERLAY_STYLE = {
+  backdropFilter: "blur(4px)",
+  WebkitBackdropFilter: "blur(4px)",
+} as const;
+
+const LEGACY_CONTENT_STYLE = {
+  backgroundColor: "rgba(17, 18, 20, 0.95)",
+  boxShadow: "0 20px 25px rgba(0,0,0,0.3), 0 10px 10px rgba(0,0,0,0.2), rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
+} as const;
+
 /**
  * Dialog overlay — blurred dark backdrop behind the dialog content.
  *
@@ -65,15 +79,14 @@ const DialogOverlay = React.forwardRef<
     ref={ref}
     className={cn(
       "fixed inset-0 z-[var(--z-modal-backdrop)] bg-black/60",
+      // Next look: the sheet's scrim, no blur (glass is for floating chrome only).
+      "next:bg-scrim",
       // Animations
       "data-[state=open]:animate-in data-[state=closed]:animate-out",
       "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
-    style={{
-      backdropFilter: "blur(4px)",
-      WebkitBackdropFilter: "blur(4px)",
-    }}
+    style={NEW_LOOK_ENABLED ? undefined : LEGACY_OVERLAY_STYLE}
     {...props}
   />
 ));
@@ -105,6 +118,9 @@ const dialogContentVariants = cva(
     "data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]",
     // Duration
     "duration-200",
+    // Next look (spec §7): the card surface and radius, the floating shadow (which carries the
+    // edge), no legacy hairline.
+    "next:rounded-3xl next:border-0 next:bg-surface next:shadow-[var(--shadow-float)]",
   ],
   {
     variants: {
@@ -141,7 +157,7 @@ export interface DialogContentProps
  * Dialog content panel — solid dark surface rendered over the overlay.
  *
  * Features:
- * - Opaque dark bg with inset shadow highlight (Raycast pattern)
+ * - Legacy: opaque dark bg with inset shadow highlight (Raycast pattern); new look: the card surface
  * - 5 size variants: sm, md (default), lg, xl, full
  * - Radix-managed focus trap and scroll lock (no manual implementation)
  * - Scale + fade animation on open/close via data-state
@@ -160,16 +176,13 @@ export interface DialogContentProps
 const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, size, children, ...props }, ref) => (
+>(({ className, size, children, style, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(dialogContentVariants({ size, className }))}
-      style={{
-        backgroundColor: "rgba(17, 18, 20, 0.95)",
-        boxShadow: "0 20px 25px rgba(0,0,0,0.3), 0 10px 10px rgba(0,0,0,0.2), rgba(255,255,255,0.1) 0px 1px 0px 0px inset",
-      }}
+      style={NEW_LOOK_ENABLED ? style : { ...LEGACY_CONTENT_STYLE, ...style }}
       {...props}
     >
       {children}
