@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import type { CalibrationEvidence } from "@/lib/audience/calibration";
 import type { Audience } from "@/lib/audience/audience-types";
 import { calibrationVocabulary } from "@/lib/audience/calibration-stages";
+import { reportCredit402 } from "@/lib/billing/credit-wall";
 import type { StageState } from "@/components/thread/progress-checklist";
 import { CalibrationProgress } from "./calibration-progress";
 import { Button } from "@/components/ui/button";
@@ -184,6 +185,12 @@ export function AudienceCreate({ initialDoor, prefillHandle, className }: Audien
         body: JSON.stringify(body),
       });
       if (!res.ok || !res.body) {
+        // The free audience build is spent (a 402 with the credit wall's body): the wall is the
+        // answer, not a failed read of the account. Back to the form with no error line.
+        if (res.status === 402 && reportCredit402(402, await res.json().catch(() => null))) {
+          if (!leftRef.current) setPhase("form");
+          return;
+        }
         failBack();
         return;
       }

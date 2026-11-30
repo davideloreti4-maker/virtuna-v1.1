@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock, back: vi.fn() }),
 }));
 
+import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 import { AudienceCreate, nameFromDescription } from "../audience-create";
 import NewAudiencePage from "@/app/(app)/audience/new/page";
 
@@ -374,6 +375,56 @@ describe("AudienceCreate — streaming reveal", () => {
       ),
     );
     expect(screen.getByText("Connect account")).toBeInTheDocument();
+  });
+});
+
+describe("AudienceCreate — the free build is spent (402)", () => {
+  const WALL_BODY = {
+    error: "credit_quota_exceeded",
+    message: "$1 unlocks the whole platform",
+    tier: "free",
+    used: 0,
+    limit: 0,
+    inTrial: false,
+    reason: "trial_required",
+    cost: 0,
+  };
+  let walls: unknown[];
+  const hear = (e: Event) => walls.push((e as CustomEvent).detail);
+
+  beforeEach(() => {
+    walls = [];
+    window.addEventListener(CREDIT_WALL_EVENT, hear);
+  });
+  afterEach(() => window.removeEventListener(CREDIT_WALL_EVENT, hear));
+
+  it("raises the credit wall and goes back to the form, with no error line", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(WALL_BODY), { status: 402 })));
+
+    render(<AudienceCreate />);
+    await typeHandle("zachking", "Your @handle");
+    await clickContinue();
+
+    await waitFor(() => expect(walls).toHaveLength(1));
+    expect(walls[0]).toMatchObject({ reason: "trial_required" });
+    await waitFor(() => expect(screen.getByLabelText("Your @handle")).toHaveValue("zachking"));
+    expect(screen.queryByTestId("create-error")).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue" })).not.toBeDisabled();
+  });
+
+  it("any other refused answer still fails back with the local line, and no wall", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "boom" }), { status: 500 })));
+
+    render(<AudienceCreate />);
+    await typeHandle("zachking", "Your @handle");
+    await clickContinue();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("create-error")).toHaveTextContent(
+        "Account not found. Check the handle — private accounts can't be read.",
+      ),
+    );
+    expect(walls).toHaveLength(0);
   });
 });
 
