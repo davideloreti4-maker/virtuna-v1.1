@@ -32,13 +32,19 @@ describe('P3 routing cut — redirect destinations', () => {
     expect(src).toMatch(/redirect\(\s*['"]\/home['"]\s*\)/);
     expect(src).not.toMatch(/redirect\(\s*['"]\/start['"]/);
   });
-  it.each(['start/page.tsx', 'calendar/page.tsx'])(
-    'still-hidden %s redirects to /home in one hop',
-    (p) => {
-      const src = read(p);
-      expect(src).toMatch(/redirect\(\s*['"]\/home['"]\s*\)/);
-    },
-  );
+  it('still-hidden calendar/page.tsx redirects to /home in one hop', () => {
+    expect(read('calendar/page.tsx')).toMatch(/redirect\(\s*['"]\/home['"]\s*\)/);
+  });
+  it('/start (now in the (funnel) group) is still hidden without the new look: /home in one hop, first', () => {
+    // The new look's funnel lives at (funnel)/start; with the flag off it keeps the old one-hop redirect, as the
+    // default export's first statement, before any session read.
+    const src = readFileSync(join(process.cwd(), 'src/app/(funnel)/start/page.tsx'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+    expect(src).toMatch(
+      /export default async function \w+\([^)]*\)\s*\{\s*if \(!NEW_LOOK_ENABLED\) redirect\(\s*['"]\/home['"]\s*\);/,
+    );
+  });
 });
 
 describe('Discover subtree — reactivated 2026-07-29, every entry point resolves', () => {
