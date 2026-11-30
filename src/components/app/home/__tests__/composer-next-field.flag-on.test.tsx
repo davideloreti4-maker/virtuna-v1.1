@@ -3172,7 +3172,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
   /** Row 2's sheet, and its "Script this one". */
   async function scriptRow2FromSheet() {
     fireEvent.click(screen.getByRole("button", { name: (name) => name.startsWith(`Open: ${HOOK_2!.slice(0, 30)}`) }));
-    fireEvent.click(await screen.findByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script this one" }));
   }
   /** The live turn: the one marked with a send. */
   const liveTurn = () => region().querySelector<HTMLElement>("[data-turn][data-send]");
@@ -3240,7 +3240,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     await chat.push("dispatch", { skill: "hooks" });
     await chat.push("stage", { name: "Generating", status: "done" });
     for (const block of MEAL_PREP_HOOKS) await chat.push("block", { block });
-    const primary = await within(region()).findByRole("button", { name: "Script the best, 2 credits" });
+    const primary = await within(region()).findByRole("button", { name: "Script the best" });
     expect(stopButton()).toBeNull(); // the field is finishing: the answer is in, the stream open
     fireEvent.click(primary);
     await waitMs(50);
@@ -3511,7 +3511,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     await waitMs(50);
     expect(requests("/api/threads/open")).toHaveLength(opensBefore);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script this one" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(chats()).toHaveLength(2));
     expect(bodyOf(chats()[1]!)).toMatchObject({ ask: "Write the script from this hook.", skill: "script", anchor: HOOK_2 });
@@ -3678,7 +3678,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     await read.release();
     await waitMs(50);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script this one" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(chats()).toHaveLength(2));
     expect(bodyOf(chats()[1]!)).toMatchObject({ ask: "Write the script from this hook.", skill: "script", anchor: HOOK_2 });
@@ -3743,7 +3743,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     await chat.push("dispatch", { skill: "ideas" });
     await chat.push("stage", { name: "Generating", status: "active" });
     // An older card's script button, while this run is still working.
-    fireEvent.click(await screen.findByRole("button", { name: "Script hook 2, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script hook 2" }));
     await waitFor(() => expect(chats()).toHaveLength(2));
     expect(chats()[0]!.init?.signal?.aborted).toBe(true);
     expect(bodyOf(chats()[1]!)).toMatchObject({ ask: "Write the script for hook 2.", anchor: h2 });
@@ -4035,7 +4035,7 @@ describe("thread feel (Task 4): a card's script button names its row (spec §4.7
     threadFixture = mealPrepThread("@nia.tests", { [h1!.trim()]: seal(30), [h2!.trim()]: seal(35), [h3!.trim()]: seal(28) });
     holdChat(); // the run stays the live turn, its question in its bubble
     await renderComposer();
-    fireEvent.click(await screen.findByRole("button", { name: "Script hook 2, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script hook 2" }));
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
     expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({
       ask: "Write the script for hook 2.",
@@ -4050,7 +4050,7 @@ describe("thread feel (Task 4): a card's script button names its row (spec §4.7
     const seal = (n: number) => ({ fraction: `${n / 10}/10 stop`, scrollQuote: "", personas: [], population: population(n), at: "2026-11-21T00:00:00.000Z" });
     threadFixture = mealPrepThread("@nia.tests", { [h1!.trim()]: seal(20), [h2!.trim()]: seal(25), [h3!.trim()]: seal(60) });
     await renderComposer();
-    fireEvent.click(await screen.findByRole("button", { name: "Script the best, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script the best" }));
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
     expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({ ask: "Write the script for hook 3.", anchor: h3 });
   });

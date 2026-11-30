@@ -98,11 +98,6 @@ function ArrowGlyph() {
   );
 }
 
-/** "N credits" (`price()`). */
-export function creditsLabel(n: number): string {
-  return `${n} credit${n === 1 ? "" : "s"}`;
-}
-
 /**
  * Drawn `padding: 0 10px 0 18px`; with an arrow `0 16px 0 18px` (`CTA1`, `CTA2`).
  *
@@ -116,32 +111,24 @@ const PRIMARY =
   "w-full justify-between gap-3 px-0 pl-[18px] tracking-[-0.014em] md:[[data-answer=card]_&]:w-auto md:[[data-answer=card]_&]:min-w-[248px]";
 
 /**
- * The card's one primary (`cta()`). A price makes it paid ("2 credits" in the `em`); a free one may
- * end on the arrow. A link with `href`, a button with `onClick`, and disabled with neither.
+ * The card's one primary (`cta()`). It never shows what an action costs (owner 2026-11-27: no credit
+ * cost anywhere in the product); it may end on the arrow. A link with `href`, a button with
+ * `onClick`, and disabled with neither.
  */
 export function AnswerPrimary({
   icon,
   label,
-  price,
   onClick,
   href,
   trailingArrow = false,
 }: {
   icon: React.ReactNode;
   label: string;
-  price?: number;
   onClick?: () => void;
   href?: string;
   trailingArrow?: boolean;
 }) {
-  const end =
-    price != null ? (
-      <em className="flex h-[30px] shrink-0 items-center rounded-md bg-[color-mix(in_srgb,var(--color-action-foreground)_14%,transparent)] px-[11px] text-meta font-semibold not-italic leading-none tabular-nums">
-        {creditsLabel(price)}
-      </em>
-    ) : trailingArrow ? (
-      <ArrowGlyph />
-    ) : null;
+  const end = trailingArrow ? <ArrowGlyph /> : null;
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-[9px]">
@@ -151,13 +138,11 @@ export function AnswerPrimary({
       {end}
     </>
   );
-  const className = cn(PRIMARY, price != null ? "pr-2.5" : "pr-4");
-  // Spoken as "Script the best, 2 credits": the two spans would otherwise run together.
-  const name = price != null ? `${label}, ${creditsLabel(price)}` : undefined;
+  const className = cn(PRIMARY, "pr-4");
 
   if (href) {
     return (
-      <Button asChild variant="primary" size="lg" className={className} aria-label={name}>
+      <Button asChild variant="primary" size="lg" className={className}>
         <Link href={href}>{body}</Link>
       </Button>
     );
@@ -168,7 +153,6 @@ export function AnswerPrimary({
       variant="primary"
       size="lg"
       className={className}
-      aria-label={name}
       onClick={onClick}
       disabled={!onClick}
     >

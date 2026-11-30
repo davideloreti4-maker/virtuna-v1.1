@@ -115,7 +115,7 @@ describe("/dev/discover", () => {
     expect(document.querySelector('[data-part="bar"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("link", { name: "Watch on TikTok, opens in a new tab" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Remix this · 10 credits" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remix this" })).toBeInTheDocument();
   });
 
   it("video-plain: no line, no multiple, beats without times, no original to open or remix", async () => {
@@ -125,7 +125,7 @@ describe("/dev/discover", () => {
     expect(screen.getByText("How it's built")).toBeInTheDocument();
     expect(document.querySelector('[data-part="bar"]')).toBeNull();
     expect(screen.queryByRole("link", { name: /^Watch/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Remix this · 10 credits" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remix this" })).toBeNull();
   });
 
   it("video-shaky: past 100, the quiet line, no beats", async () => {
@@ -219,7 +219,7 @@ describe("/dev/discover", () => {
     await shown("offer");
     expect(screen.getByRole("textbox", { name: "Search" })).toHaveValue("@kai.wanders");
     expect(pullOffer()).toHaveTextContent("Pull @kai.wanders's best videos");
-    expect(pullOffer()).toHaveTextContent("Ranked against their own average. 5 credits.");
+    expect(pullOffer()).toHaveTextContent("Ranked against their own average.");
     expect(within(pullOffer()!).getByRole("button", { name: "Pull" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Nothing from @kai.wanders in the library yet.");
   });
@@ -227,7 +227,8 @@ describe("/dev/discover", () => {
   it("offer-words: words the library has no video for: Pull videos about them", async () => {
     await shown("offer-words");
     expect(pullOffer()).toHaveTextContent("Pull videos about “sourdough starter”");
-    expect(pullOffer()).toHaveTextContent("5 credits");
+    expect(pullOffer()).toHaveTextContent("Read live.");
+    expect(pullOffer()).not.toHaveTextContent(/credit/i);
   });
 
   it("offer-link: a link that is not TikTok: the sentence, no Pull", async () => {
@@ -310,7 +311,7 @@ describe("/dev/discover", () => {
       "/audience/new?door=handle&handle=jay.makes",
     );
     expect(screen.queryByRole("button", { name: "Simulate a video for their viewers" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Pull their best videos · 5 credits" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pull their best videos" })).toBeInTheDocument();
     // The phone's More in the card (the desk's stands in the header).
     expect(within(creatorCard()!).getByRole("button", { name: "More: @jay.makes" })).toBeInTheDocument();
     // Twelve videos, biggest jump first: three proven (▲), two that beat their average (no ▲), the rest bare.
@@ -414,7 +415,7 @@ describe("/dev/discover", () => {
     // Another year's read carries its year: the longest line the card can hold.
     expect(creatorLine()).toBe(`@${handle} · TikTok · read\u00a030\u00a0Dec\u00a02025 · 8\u00a0videos`);
     expect(terms()).toEqual(["Followers", "Likes", "Posts", "Usual views"]);
-    expect(screen.getByRole("button", { name: "Pull their best videos · 5 credits" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pull their best videos" })).toBeInTheDocument();
     const names = theirCards().map((c) => c.getAttribute("aria-label") ?? "");
     expect(names).toHaveLength(8);
     expect(names.filter((name) => name.length === 200)).toHaveLength(1);
@@ -449,13 +450,13 @@ describe("/dev/discover", () => {
     expect(creatorCard()).toBeNull();
   });
 
-  it("creator-sheet: the first video's sheet, 12× their average, Remix this · 10 credits", async () => {
+  it("creator-sheet: the first video's sheet, 12× their average, Remix this", async () => {
     await shown("creator-sheet");
     // Named by the first video's caption (the biggest jump), without its hashtags.
     const sheet = screen.getByRole("dialog");
     expect(sheet).toHaveAccessibleName("I tried to build a desk with no tools");
     expect(within(sheet).getByText("12× their average")).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Remix this · 10 credits" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Remix this" })).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Watch on TikTok, opens in a new tab" })).toHaveAttribute(
       "href",
       expect.stringMatching(/^https:\/\/videos\.example\//),

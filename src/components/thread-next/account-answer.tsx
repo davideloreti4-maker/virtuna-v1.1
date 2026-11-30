@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 
-import { creditCost } from "@/lib/pricing";
 import { accountCardOf, type AccountCard } from "@/lib/thread-next/account-card";
 import { landStyle } from "@/lib/thread-next/landing";
 import type { AccountReadBlock } from "@/lib/tools/blocks";
@@ -26,7 +25,7 @@ import { BulbIcon } from "./field-icons";
  *   tile on Home: an empty tile reads as a broken picture, and taking it away would move the titles.
  * - "To fix": one plain sentence pair per line the run sent. None: no group.
  * - The habits line. Neither half: no line.
- * - "Ideas from what works" · "1 credit", the card's one primary: `onIdeas(ask)`; without it the
+ * - "Ideas from what works", the card's one primary (no cost shown, owner 2026-11-27): `onIdeas(ask)`; without it the
  *   button is drawn and does nothing. No videos: no button.
  * - In a landing (thread feel §4.3, `[data-thread-landing] .land`): the groups come in one after
  *   another, then the button (`accountLands`). The card itself takes its height at once.
@@ -41,8 +40,6 @@ import { BulbIcon } from "./field-icons";
  * caption (15 / 21 at 520) over the views (13 / 18, tabular), 9 between the two rows; a fix 15 / 21,
  * 6 between; the habits 13 / 19 in the secondary ink, 11 above and 14 under its hairline.
  */
-
-const IDEAS_PRICE = creditCost("ideas");
 
 /** A group's frame: the hairline above it and its padding. */
 const GROUP = "border-t border-border px-0.5 pb-3 pt-[11px]";
@@ -160,7 +157,6 @@ export function AccountAnswer({ block, onIdeas }: { block: AccountReadBlock; onI
             <AnswerPrimary
               icon={<BulbIcon size={20} aria-hidden className="shrink-0" />}
               label="Ideas from what works"
-              price={IDEAS_PRICE}
               onClick={onIdeas ? () => onIdeas(ask) : undefined}
             />
           </AnswerFoot>

@@ -5,11 +5,9 @@ import { useId, useLayoutEffect, useState } from "react";
 
 import { circles } from "@/components/result/audience-ring";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
-import { creditCost } from "@/lib/pricing";
 import { ringDots, type RingLayout } from "@/lib/result/ring-layout";
 import { cn } from "@/lib/utils";
 
-import { creditsLabel } from "./answer-card";
 import { ChevronIcon } from "./field-icons";
 
 /**
@@ -17,7 +15,7 @@ import { ChevronIcon } from "./field-icons";
  * as `axG`, `axG0`, `axGw` and `axGrun`): the product's signature on everything that can be
  * simulated as text. Four states:
  *
- * - empty: the track and the pulse glyph. Not simulated; a tap simulates (1 credit). The one state
+ * - empty: the track and the pulse glyph. Not simulated; a tap simulates (no cost shown, owner 2026-11-27). The one state
  *   that is a control, named after the text it simulates.
  * - waiting: the track alone, dimmed. Queued behind another run; not a control.
  * - running: the audience ring in small, half lit (`rl(s, 52)`), turning slowly. Not with reduced
@@ -387,7 +385,7 @@ const SLOT_CAPTION: Record<Exclude<GaugeState["kind"], "empty">, string> = {
  * opening ("Simulate the opening") and the remix hook ("Simulate the hook").
  *
  * - empty: ONE button, the whole slot (the drawing's hit area is the slot, `.ax-hit`): the empty
- *   gauge at 30, the label, and the price in the `em` ("1 credit", `creditCost("react")`). Named
+ *   gauge at 30, and the label (no price, owner 2026-11-27). Named
  *   "<label>: <the text it simulates>" (cut to 60 characters, as the gauge is), the price as its
  *   description.
  * - running / waiting / done: the small gauge at 30 (the ring, the dimmed track, the number) and
@@ -418,7 +416,6 @@ export function GaugeSlot({
   href?: string | null;
   className?: string;
 }) {
-  const priceId = useId();
   const numberId = useId();
   const shownBefore = useShownBefore(state.kind, state.kind === "done" && !!href);
   const row = "flex h-10 items-center gap-[9px] text-meta font-[570] text-foreground";
@@ -455,7 +452,6 @@ export function GaugeSlot({
       type="button"
       data-slot="empty"
       aria-label={`${label}: ${clipName(text)}`}
-      aria-describedby={priceId}
       disabled={!onSimulate}
       onClick={onSimulate}
       // An outlined button with the next-step chips' outline (the ink at 16%, inside): the control that
@@ -474,9 +470,6 @@ export function GaugeSlot({
         <EmptyArt size={30} />
       </span>
       <span>{label}</span>
-      <em id={priceId} className="font-medium not-italic text-foreground-muted">
-        {creditsLabel(creditCost("react"))}
-      </em>
     </button>
   );
 }

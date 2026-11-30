@@ -39,7 +39,7 @@ describe("HookSheetBody", () => {
     expect(proofLink).toHaveAttribute("target", "_blank");
     expect(proofLink).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByTestId("actions")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script this one" }));
     expect(onScript).toHaveBeenCalledTimes(1);
   });
 
@@ -157,12 +157,12 @@ describe("the gauge row", () => {
     expect(screen.queryByRole("link", { name: /^Open the result/ })).toBeNull();
   });
 
-  it("not simulated: Simulate · 1 credit fires the queue", () => {
+  it("not simulated: Simulate, no cost shown, fires the queue", () => {
     const onSimulate = vi.fn();
     render(<HookSheetBody hook={HOOK} gauge={gauge({ onSimulate })} actions={actions} />);
     const button = screen.getByRole("button", { name: /^Simulate: I spent \$40/ });
     expect(button).toHaveTextContent("Simulate");
-    expect(button).toHaveTextContent("1 credit");
+    expect(button).not.toHaveTextContent(/credit/i);
     fireEvent.click(button);
     expect(onSimulate).toHaveBeenCalledTimes(1);
   });
@@ -172,8 +172,8 @@ describe("the gauge row", () => {
     expect(screen.getByText("Couldn't simulate")).toBeInTheDocument();
     const button = screen.getByRole("button", { name: /^Simulate: / });
     expect(button).toBeEnabled();
-    // Its name replaces its content, so the failure is read as its description, beside the price.
-    expect(button).toHaveAccessibleDescription(/1 credit/);
+    // Its name replaces its content, so the failure is read as its description (no price beside it).
+    expect(button).not.toHaveAccessibleDescription(/credit/i);
     expect(button).toHaveAccessibleDescription(/Couldn't simulate/);
   });
 
@@ -203,7 +203,7 @@ describe("IdeaSheetBody", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Format" }).closest("section")).toHaveTextContent(
       "Talking head with an on-screen timer",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script this one" }));
     expect(onScript).toHaveBeenCalledTimes(1);
   });
 
