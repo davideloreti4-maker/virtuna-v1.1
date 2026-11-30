@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { useId } from "react";
 
-import { creditCost } from "@/lib/pricing";
 import type { HookCardBlock, HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
 import { foldLead } from "@/lib/thread-next/first-sentence";
 import { usableWhy } from "@/lib/thread-next/pick-line";
 import { cn } from "@/lib/utils";
 
-import { AnswerPrimary, PROSE, creditsLabel, keepHyphens } from "./answer-card";
+import { AnswerPrimary, PROSE, keepHyphens } from "./answer-card";
 import { EmptyArt, SmallGauge, clipName, stopWords, type GaugeState } from "./answer-gauge";
 import { ExternalIcon } from "./answer-icons";
 import { ChevronIcon, DocIcon } from "./field-icons";
@@ -21,7 +20,7 @@ import { ProofCover, proofStats } from "./remix-answer";
  * `.ax-src`, `.ax-shb`). Under the sheet's large text (the shell's heading):
  *
  * - The gauge row: the 52 gauge, then — simulated: "would stop to watch ›", a link to the result page
- *   (once its key is known; until then the words alone); not simulated: "Simulate" · "1 credit" (the
+ *   (once its key is known; until then the words alone); not simulated: "Simulate", no cost shown (the
  *   thread's queue); waiting or running: "Simulating"; failed: "Couldn't simulate" and Simulate. Copy and
  *   Save at the right (`actions`).
  * - A hook: "Proven" (the proof row; a link to its video in a new tab when it has one), "Visual"
@@ -29,7 +28,7 @@ import { ProofCover, proofStats } from "./remix-answer";
  *   Maven's pick), else its `mechanism`'s lead (`foldLead`: the first sentence, or the words that fit
  *   about two lines; "More" opens the rest in place).
  * - An idea: "The take" (whole), "Why it fits" (folded), "Format".
- * - The one primary "Script this one" · "2 credits".
+ * - The one primary "Script this one" (no cost shown).
  *
  * Never: fraction, band, scroll quote, target, rank, seed line, channel.
  */
@@ -48,7 +47,6 @@ export interface SheetGauge {
 const LABEL = "flex items-center gap-3 text-reading text-foreground-secondary";
 
 function SheetGaugeControl({ gauge }: { gauge: SheetGauge }) {
-  const priceId = useId();
   const failedId = useId();
   const numberId = useId();
   const { state, failed, text, href, onSimulate } = gauge;
@@ -94,7 +92,7 @@ function SheetGaugeControl({ gauge }: { gauge: SheetGauge }) {
       type="button"
       aria-label={`Simulate: ${clipName(text)}`}
       // The name replaces the content, so a failure is read as the description, beside the price.
-      aria-describedby={failed ? `${priceId} ${failedId}` : priceId}
+      aria-describedby={failed ? failedId : undefined}
       disabled={!onSimulate}
       onClick={onSimulate}
       // The same outlined button as a card's Simulate slot, at the sheet's gauge size: beside Copy and
@@ -109,10 +107,7 @@ function SheetGaugeControl({ gauge }: { gauge: SheetGauge }) {
       </span>
       <span className="flex flex-col">
         <span className="text-reading font-[570] text-foreground">
-          Simulate{" "}
-          <em id={priceId} className="font-medium not-italic text-foreground-muted">
-            {creditsLabel(creditCost("react"))}
-          </em>
+          Simulate
         </span>
         {failed && (
           <span id={failedId} className="text-meta text-foreground-secondary">
@@ -199,7 +194,6 @@ function SheetPrimary({ onScript }: { onScript?: () => void }) {
       <AnswerPrimary
         icon={<DocIcon size={20} aria-hidden className="shrink-0" />}
         label="Script this one"
-        price={creditCost("script")}
         onClick={onScript}
       />
     </div>

@@ -9,10 +9,8 @@
 import { describe, expect, it } from "vitest";
 
 import { MAX_BRIEF } from "@/components/discover/remix-brief-dialog";
-import { creditsLabel } from "@/components/thread-next/answer-card";
-import { creditCost } from "@/lib/pricing";
 
-import { PULL_PRICE, REMIX_BRIEF_MAX, REMIX_PLATFORMS, REMIX_PRICE, creditsWords, remixOffered } from "../remix";
+import { REMIX_BRIEF_MAX, REMIX_PLATFORMS, remixOffered } from "../remix";
 
 describe("REMIX_PLATFORMS", () => {
   it("holds TikTok alone: the remix route fetches the source video with the TikTok scraper, whatever platform it is sent", () => {
@@ -54,15 +52,3 @@ describe("the brief's cap", () => {
   });
 });
 
-describe("prices", () => {
-  it("come from the price table", () => {
-    expect(REMIX_PRICE).toBe(creditCost("remix"));
-    expect(PULL_PRICE).toBe(creditCost("discover"));
-  });
-
-  it("are written as the thread's cards write them", () => {
-    for (const n of [0, 1, 2, 5, 10, 100]) expect(creditsWords(n)).toBe(creditsLabel(n));
-    expect(creditsWords(1)).toBe("1 credit");
-    expect(creditsWords(10)).toBe("10 credits");
-  });
-});

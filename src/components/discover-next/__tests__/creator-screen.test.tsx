@@ -433,9 +433,9 @@ describe("CreatorScreen — the main button", () => {
     expect(a.onSimulate).not.toHaveBeenCalled();
   });
 
-  it("Pull their best videos · 5 credits calls onPull; a handle Maven cannot read has no Pull", () => {
+  it("Pull their best videos calls onPull; a handle Maven cannot read has no Pull", () => {
     const view = renderReady();
-    fireEvent.click(screen.getByRole("button", { name: "Pull their best videos · 5 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pull their best videos" }));
     expect(view.a.onPull).toHaveBeenCalledTimes(1);
     expect(view.a.onSimulate).not.toHaveBeenCalled();
     view.unmount();
@@ -448,7 +448,7 @@ describe("CreatorScreen — the main button", () => {
 
   it("Pull is a white pill on the resting shadow, as the card and the tiles stand; it lifts on hover and presses as a white control", () => {
     renderReady();
-    const pull = classes(screen.getByRole("button", { name: "Pull their best videos · 5 credits" }));
+    const pull = classes(screen.getByRole("button", { name: "Pull their best videos" }));
     // The ground the card and the figures' tiles stand on.
     expect(pull).toEqual(expect.arrayContaining(["next:bg-surface", "next:shadow-[var(--shadow-rest)]"]));
     // Hovered, the shadow lifts (Home's white cards); pressed, it shrinks a little (every control). The
@@ -511,7 +511,7 @@ describe("CreatorScreen — their videos", () => {
     // The card, the figures and the buttons stand.
     expect(within(left()).getAllByRole("term")).toHaveLength(4);
     expect(screen.getByRole("link", { name: "Build their audience" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pull their best videos · 5 credits" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pull their best videos" })).toBeInTheDocument();
   });
 
   it("no videos read, and read today: the sentence does not send them to the dimmed Read again", () => {

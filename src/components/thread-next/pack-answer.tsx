@@ -2,13 +2,12 @@
 
 import { useId, useState } from "react";
 
-import { creditCost } from "@/lib/pricing";
 import { afterRows, landStyle, rowLand } from "@/lib/thread-next/landing";
 import { leadOf } from "@/lib/thread-next/pack-lead";
 import type { RowProof } from "@/lib/thread-next/row-proof";
 import { cn } from "@/lib/utils";
 
-import { AnswerCard, AnswerFoot, AnswerPrimary, CardHeader, PROSE, creditsLabel, keepHyphens } from "./answer-card";
+import { AnswerCard, AnswerFoot, AnswerPrimary, CardHeader, PROSE, keepHyphens } from "./answer-card";
 import { PulseGlyph, SmallGauge, clipName, type GaugeState } from "./answer-gauge";
 import { ChevronIcon, DocIcon } from "./field-icons";
 
@@ -20,7 +19,7 @@ import { ChevronIcon, DocIcon } from "./field-icons";
  * - Header: the rows counted ("3 hooks", "4 ideas", "1 hook") while every row is empty and none has
  *   failed, then "Would stop to watch" as soon as one waits, runs, has its number or has failed
  *   (thread feel §4.7). At the right
- *   "1 credit each" while any row is not simulated (empty) and "out of 100" once every row is: the
+ *   nothing while any row is not simulated (no cost shown, owner 2026-11-27) and "out of 100" once every row is: the
  *   numbers' scale, said once instead of a "%" in each ring.
  * - Rows: the gauge, then the text (a hook's line; an idea's title and its one grey line). Under a
  *   hook's line, when it has one, the video it is built on (thread depth §3.3): its cover and
@@ -35,10 +34,10 @@ import { ChevronIcon, DocIcon } from "./field-icons";
  * - Under the leader's gauge, once every row is simulated: "Best" when it leads by 10 or more
  *   (`leadOf`), "Ahead" on a smaller lead (the row "Script hook K" and the sentence name; rows carry
  *   no numbers of their own), nothing on a tie.
- * - The one primary: "Simulate all N" with "N credits" (N = the rows not simulated) while any row
+ * - The one primary: "Simulate all N" (N = the rows not simulated; no cost shown) while any row
  *   is empty ("Simulate the rest" once some are simulated); while a queue runs, a thin progress line and "2 of 3" instead; once every row is
  *   simulated, "Script the best" (a clear best) or "Script hook K" / "Script idea K" (K = the
- *   highest, the first on a tie), "2 credits". A row that is running or waiting outside a queue
+ *   highest, the first on a tie). A row that is running or waiting outside a queue
  *   leaves the card without a primary until it lands.
  * - A failed row says "Couldn't simulate" under its text and keeps its empty gauge.
  *
@@ -204,7 +203,6 @@ export function PackAnswer({
   const emptyRows = rows.filter((r) => r.state.kind === "empty").length;
   // Not one row tried yet: a failed row is empty again, but the header must not swap back to the count.
   const untried = emptyRows === rows.length && !rows.some((r) => r.failed);
-  const simulatePrice = creditCost("react");
   const scriptRow = lead.allDone ? (lead.best ?? lead.top) : null;
   // The row the sentence and the primary name ("Hook 1 is ahead", "Script hook 1") is marked, since
   // rows carry no numbers of their own: "Best" on a clear lead, "Ahead" on a small one, nothing on a tie.
@@ -219,7 +217,6 @@ export function PackAnswer({
         <AnswerPrimary
           icon={<PulseGlyph size={20} className="shrink-0" />}
           label={emptyRows === rows.length ? `Simulate all ${emptyRows}` : "Simulate the rest"}
-          price={emptyRows * simulatePrice}
           onClick={onSimulateAll}
         />
       </AnswerFoot>
@@ -230,7 +227,6 @@ export function PackAnswer({
         <AnswerPrimary
           icon={<DocIcon size={20} aria-hidden className="shrink-0" />}
           label={lead.best !== null ? "Script the best" : `Script ${kind} ${scriptRow + 1}`}
-          price={creditCost("script")}
           onClick={onScript ? () => onScript(scriptRow) : undefined}
         />
       </AnswerFoot>
@@ -241,7 +237,7 @@ export function PackAnswer({
     <AnswerCard>
       <CardHeader
         left={untried ? `${rows.length} ${kind}${rows.length === 1 ? "" : "s"}` : "Would stop to watch"}
-        right={emptyRows > 0 ? `${creditsLabel(simulatePrice)} each` : lead.allDone && rows.length > 0 ? "out of 100" : undefined}
+        right={emptyRows === 0 && lead.allDone && rows.length > 0 ? "out of 100" : undefined}
       />
       <ul className="m-0 list-none p-0">
         {rows.map((row, i) => {

@@ -33,7 +33,7 @@ describe("TextResultView", () => {
     expect(useShellStore.getState().pushedTitle).toBe("Hook");
     expect(screen.getByText(HOOK)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script this one" }));
     expect(onScript).toHaveBeenCalledTimes(1);
     expect(screen.getByText("1,000")).toBeInTheDocument();
     expect(screen.getByText("viewers")).toBeInTheDocument();
@@ -182,13 +182,13 @@ describe("TextResultView", () => {
   it("an idea: titled Idea, with the primary", () => {
     render(<TextResultView state={result} as="idea" onScript={vi.fn()} />);
     expect(screen.getByRole("heading", { level: 1, name: "Idea" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Script this one, 2 credits" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Script this one" })).toBeInTheDocument();
   });
 
   it("a result with a number but no groups: the hero only, no ring and no groups card", () => {
     render(<TextResultView state={{ kind: "result", text: HOOK, model: textResultOf(population(25.8))! }} as="hook" onScript={vi.fn()} />);
     expect(screen.getByRole("img", { name: "26% would stop to watch" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Script this one, 2 credits" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Script this one" })).toBeInTheDocument();
     expect(document.querySelector("[data-text-result='ring']")).toBeNull();
     expect(document.querySelector("[data-text-result='groups']")).toBeNull();
     expect(screen.queryByText("1,000")).toBeNull();

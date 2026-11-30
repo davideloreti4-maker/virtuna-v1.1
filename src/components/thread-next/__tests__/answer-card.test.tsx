@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 
 /**
- * The card's parts (spec §3 rule 2): the one ink primary with its price in the `em`, the card and
+ * The card's parts (spec §3 rule 2): the one ink primary (no price, owner 2026-11-27), the card and
  * its header. Rendered for real. (The waiting row is gone: the wait is `run-status.test.tsx`'s.)
  */
 
@@ -15,15 +15,15 @@ import { AnswerCard, AnswerPrimary, CardHeader } from "../answer-card";
 afterEach(cleanup);
 
 describe("AnswerPrimary", () => {
-  it("a price reads 'N credits' in the em, one credit singular", () => {
-    const { rerender } = render(<AnswerPrimary icon={null} label="Simulate all 3" price={3} onClick={() => {}} />);
-    expect(screen.getByRole("button", { name: /Simulate all 3/ }).querySelector("em")).toHaveTextContent("3 credits");
-    rerender(<AnswerPrimary icon={null} label="Simulate all 1" price={1} onClick={() => {}} />);
-    expect(screen.getByRole("button", { name: /Simulate all 1/ }).querySelector("em")).toHaveTextContent(/^1 credit$/);
+  it("never shows a cost: the button is named for its label alone (owner 2026-11-27)", () => {
+    render(<AnswerPrimary icon={null} label="Simulate all 3" onClick={() => {}} />);
+    const button = screen.getByRole("button", { name: "Simulate all 3" });
+    expect(button.querySelector("em")).toBeNull();
+    expect(button).not.toHaveTextContent(/credit/);
   });
 
   it("the card's width on a phone; in a thread card from md, its content's width (248 at least)", () => {
-    render(<AnswerPrimary icon={null} label="Script the best" price={2} onClick={() => {}} />);
+    render(<AnswerPrimary icon={null} label="Script the best" onClick={() => {}} />);
     const classes = screen.getByRole("button", { name: /Script the best/ }).className.split(/\s+/);
     expect(classes).toContain("w-full");
     expect(classes).toEqual(
@@ -40,7 +40,7 @@ describe("AnswerPrimary", () => {
 
   it("calls onClick", () => {
     const onClick = vi.fn();
-    render(<AnswerPrimary icon={null} label="Script the best" price={2} onClick={onClick} />);
+    render(<AnswerPrimary icon={null} label="Script the best" onClick={onClick} />);
     fireEvent.click(screen.getByRole("button", { name: /Script the best/ }));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
@@ -52,7 +52,7 @@ describe("AnswerPrimary", () => {
   });
 
   it("with neither it is disabled", () => {
-    render(<AnswerPrimary icon={null} label="Script the best" price={2} />);
+    render(<AnswerPrimary icon={null} label="Script the best" />);
     const button = screen.getByRole("button", { name: /Script the best/ });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-disabled", "true");

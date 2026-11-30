@@ -5058,7 +5058,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                   onSelect={selectSkill}
                   priceOf={NO_PRICE}
                   anchorRef={slashAnchorRef}
-                  side={nextHomeShown ? "bottom" : "top"}
+                  side={nextHomeShown && !newChatShown ? "bottom" : "top"}
                 />
               ) : null
             }
@@ -5069,7 +5069,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             bar={fieldBar}
             onOpenMore={() => setMoreOpen(true)}
             // Home (spec 2026-11-23): the field as Home's card, the same toolbar, two lines of text.
-            home={nextHomeShown ? fieldBar : null}
+            home={nextHomeShown && !newChatShown ? fieldBar : null}
           />
         </div>
         {/* The evidence input stays mounted: More's "Read a file", `handleUserSelectTool("profile")`
@@ -5277,7 +5277,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           note={estimateNote(audienceProvenance(effectiveAudience), platformLens)}
           anchorRef={slashAnchorRef}
           // On Home the field sits near the top of the page: the desktop popover opens below it.
-          side={nextHomeShown ? "bottom" : "top"}
+          side={nextHomeShown && !newChatShown ? "bottom" : "top"}
         />
       ) : CONCEPT_V8_ENABLED ? (
         <>
