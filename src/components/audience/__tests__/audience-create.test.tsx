@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: pushMock, back: vi.fn() }),
 }));
 
+import { SESSION_EXPIRED_EVENT } from "@/lib/auth/session-expired";
 import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 import { AudienceCreate, nameFromDescription } from "../audience-create";
 import NewAudiencePage from "@/app/(app)/audience/new/page";
@@ -378,7 +379,7 @@ describe("AudienceCreate — streaming reveal", () => {
   });
 });
 
-describe("AudienceCreate — the free build is spent (402)", () => {
+describe("AudienceCreate — the free build is spent (402), or the session is gone (401)", () => {
   const WALL_BODY = {
     error: "credit_quota_exceeded",
     message: "$1 unlocks the whole platform",
@@ -390,13 +391,22 @@ describe("AudienceCreate — the free build is spent (402)", () => {
     cost: 0,
   };
   let walls: unknown[];
+  let sessions: number;
   const hear = (e: Event) => walls.push((e as CustomEvent).detail);
+  const hearSession = () => {
+    sessions += 1;
+  };
 
   beforeEach(() => {
     walls = [];
+    sessions = 0;
     window.addEventListener(CREDIT_WALL_EVENT, hear);
+    window.addEventListener(SESSION_EXPIRED_EVENT, hearSession);
   });
-  afterEach(() => window.removeEventListener(CREDIT_WALL_EVENT, hear));
+  afterEach(() => {
+    window.removeEventListener(CREDIT_WALL_EVENT, hear);
+    window.removeEventListener(SESSION_EXPIRED_EVENT, hearSession);
+  });
 
   it("raises the credit wall and goes back to the form, with no error line", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(WALL_BODY), { status: 402 })));
@@ -412,6 +422,19 @@ describe("AudienceCreate — the free build is spent (402)", () => {
     expect(screen.getByRole("button", { name: "Continue" })).not.toBeDisabled();
   });
 
+  it("a 401: the session dialog is raised and the screen goes back to the form, with no error line", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 })));
+
+    render(<AudienceCreate />);
+    await typeHandle("zachking", "Your @handle");
+    await clickContinue();
+
+    await waitFor(() => expect(sessions).toBe(1));
+    await waitFor(() => expect(screen.getByLabelText("Your @handle")).toHaveValue("zachking"));
+    expect(screen.queryByTestId("create-error")).toBeNull();
+    expect(walls).toHaveLength(0);
+  });
+
   it("any other refused answer still fails back with the local line, and no wall", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "boom" }), { status: 500 })));
 
@@ -425,6 +448,7 @@ describe("AudienceCreate — the free build is spent (402)", () => {
       ),
     );
     expect(walls).toHaveLength(0);
+    expect(sessions).toBe(0);
   });
 });
 
