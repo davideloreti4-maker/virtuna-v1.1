@@ -9,7 +9,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SQL = readFileSync(
-  path.join(process.cwd(), "supabase/migrations/20261126120000_creator_profile_start_answers.sql"),
+  path.join(process.cwd(), "supabase/migrations/20261127083450_creator_profile_start_answers.sql"),
   "utf8",
 );
 
