@@ -8,7 +8,6 @@ import { DocIcon } from "@/components/thread-next/field-icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
-import { creditCost } from "@/lib/pricing";
 import { ringDots } from "@/lib/result/ring-layout";
 import {
   TEXT_RESULT_TITLE,
@@ -253,7 +252,6 @@ function Result({
           <AnswerPrimary
             icon={<DocIcon size={20} aria-hidden className="shrink-0" />}
             label="Script this one"
-            price={creditCost("script")}
             onClick={onScript}
           />
         </div>

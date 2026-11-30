@@ -82,7 +82,7 @@ describe("the fixed strings", () => {
       why: "Why it works",
       more: "More",
       built: "How it's built",
-      remix: "Remix this · 10 credits",
+      remix: "Remix this",
       remixLimit: "Remix works with TikTok videos for now.",
       gone: "This video isn't in the library any more.",
       back: "Back to Discover",
@@ -112,7 +112,7 @@ describe("the fixed strings", () => {
   it("the Watchlist and the Follow sheet; following is free", () => {
     expect(DISCOVER_STRINGS.watchlist).toEqual({
       held: "Couldn't be read",
-      pull: "Pull their best videos · 5 credits",
+      pull: "Pull their best videos",
       openOnTikTok: "Open on TikTok",
       remove: "Remove",
       cancel: "Cancel",
@@ -146,7 +146,7 @@ describe("the fixed strings", () => {
       buildLine: "Then simulate your video for their viewers. About two minutes. Free.",
       simulate: "Simulate a video for their viewers",
       simulateFailed: "Couldn't switch the audience.",
-      pull: "Pull their best videos · 5 credits",
+      pull: "Pull their best videos",
       videos: "Their videos",
       order: "Biggest jump",
       noVideos: "No videos read yet. Read again to get their latest.",
@@ -158,7 +158,7 @@ describe("the fixed strings", () => {
     });
     // The words the row wrote before the page are the page's, unchanged.
     expect(DISCOVER_STRINGS.watchlist.held).toBe("Couldn't be read");
-    expect(DISCOVER_STRINGS.watchlist.pull).toBe("Pull their best videos · 5 credits");
+    expect(DISCOVER_STRINGS.watchlist.pull).toBe("Pull their best videos");
     expect(DISCOVER_STRINGS.creator.held).toBe(DISCOVER_STRINGS.watchlist.held);
     expect(DISCOVER_STRINGS.creator.pull).toBe(DISCOVER_STRINGS.watchlist.pull);
   });
@@ -272,9 +272,9 @@ describe("the creator's sentences", () => {
 describe("a pull's words, for a handle and for words", () => {
   it("the offer", () => {
     expect(pullTitle(HANDLE)).toBe("Pull @jay.makes's best videos");
-    expect(pullLine(HANDLE)).toBe("Ranked against their own average. 5 credits.");
+    expect(pullLine(HANDLE)).toBe("Ranked against their own average.");
     expect(pullTitle(WORDS)).toBe("Pull videos about “meal prep”");
-    expect(pullLine(WORDS)).toBe("5 credits");
+    expect(pullLine(WORDS)).toBe("Read live.");
   });
 
   it("running", () => {

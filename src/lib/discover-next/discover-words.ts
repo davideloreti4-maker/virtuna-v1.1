@@ -9,7 +9,6 @@
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import { viewsLabel } from "@/lib/multiple-words";
 
-import { PULL_PRICE, REMIX_PRICE, creditsWords } from "./remix";
 import { PLATFORM_NAMES } from "./video-words";
 
 /** Words written in more than one place, each written once. */
@@ -19,7 +18,7 @@ const FOLLOW = "Follow";
 const TRY_AGAIN = "Try again";
 const BACK_TO_DISCOVER = "Back to Discover";
 const HELD = "Couldn't be read";
-const PULL_THEIR_BEST = `Pull their best videos · ${creditsWords(PULL_PRICE)}`;
+const PULL_THEIR_BEST = "Pull their best videos";
 const NO_VIDEOS_YET = "No videos read yet.";
 
 export const DISCOVER_STRINGS = {
@@ -52,7 +51,7 @@ export const DISCOVER_STRINGS = {
     why: "Why it works",
     more: "More",
     built: "How it's built",
-    remix: `Remix this · ${creditsWords(REMIX_PRICE)}`,
+    remix: "Remix this",
     // In the main button's place on a video Remix does not work on (the engine reads TikTok links only).
     remixLimit: "Remix works with TikTok videos for now.",
     gone: "This video isn't in the library any more.",
@@ -269,10 +268,9 @@ export function pullTitle(topic: PullTopic): string {
   return topic.kind === "handle" ? `Pull ${at(topic.shown)}'s best videos` : `Pull videos ${about(topic)}`;
 }
 
-/** The offer's line, the price said before the tap. */
+/** The offer's line. No price (owner 2026-11-27: no credit cost anywhere in the product). */
 export function pullLine(topic: PullTopic): string {
-  const price = creditsWords(PULL_PRICE);
-  return topic.kind === "handle" ? `Ranked against their own average. ${price}.` : price;
+  return topic.kind === "handle" ? "Ranked against their own average." : "Read live.";
 }
 
 /** While a pull runs. No count, no percent. */

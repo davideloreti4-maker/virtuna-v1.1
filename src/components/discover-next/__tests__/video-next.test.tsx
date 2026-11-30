@@ -124,7 +124,7 @@ function renderVideo(props: React.ComponentProps<typeof VideoNext>) {
 }
 
 const saveButton = () => screen.getByRole("button", { name: "Save" });
-const mainButton = () => screen.queryByRole("button", { name: "Remix this · 10 credits" });
+const mainButton = () => screen.queryByRole("button", { name: "Remix this" });
 const REMIX_TITLE = "What do you want to make from this?";
 const REMIX_LIMIT = "Remix works with TikTok videos for now.";
 

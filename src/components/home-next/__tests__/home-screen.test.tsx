@@ -681,6 +681,17 @@ describe("HomeScreen — New chat (owner 2026-11-26: an empty chat, not Home)", 
     expect(screen.getByRole("button", { name: "Edit a video" })).toBeInTheDocument();
   });
 
+  it("the field is docked at the bottom, as inside a thread (owner 2026-11-27)", () => {
+    const { container } = render(<HomeScreen {...props({ mode: "chat" })} />);
+    const dock = container.querySelector('[data-part="dock"]') as HTMLElement;
+    expect(dock).not.toBeNull();
+    expect(dock).toContainElement(screen.getByTestId("slot"));
+    expect(dock).toHaveClass("sticky", "bottom-0", "bg-background", "pb-[30px]", "md:pb-[24px]");
+    // The dock comes after the heading and the quick actions: the last thing on the page.
+    const heading = screen.getByRole("heading", { level: 1, name: "New chat" });
+    expect(heading.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("with a skill picked the quick actions go", () => {
     renderHome({ mode: "chat", picked: true });
     expect(screen.queryByRole("list", { name: "Quick actions" })).toBeNull();
