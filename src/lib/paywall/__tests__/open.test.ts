@@ -51,6 +51,46 @@ describe("openPaywall (part 2's stub)", () => {
     await openPaywall({ reason: "trial_required", context: {}, pending });
     expect(pending).toHaveBeenCalledOnce();
   });
+
+  it("offline (the fetch throws): the action runs and the server decides", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    const pending = vi.fn();
+    await openPaywall({ reason: "trial_required", context: {}, pending });
+    expect(pending).toHaveBeenCalledOnce();
+  });
+
+  it("a double tap with a plan: the action runs once; after it settles a new call runs again", async () => {
+    subscription({ tier: "starter", isTrial: false });
+    const pending = vi.fn();
+    await Promise.all([
+      openPaywall({ reason: "trial_required", context: {}, pending }),
+      openPaywall({ reason: "trial_required", context: {}, pending }),
+    ]);
+    expect(pending).toHaveBeenCalledOnce();
+    await openPaywall({ reason: "trial_required", context: {}, pending });
+    expect(pending).toHaveBeenCalledTimes(2);
+  });
+
+  it("a double tap without a plan: the wall is raised once; after it settles a new call raises it again", async () => {
+    subscription({ tier: "free", isTrial: false });
+    await Promise.all([
+      openPaywall({ reason: "trial_required", context: {} }),
+      openPaywall({ reason: "trial_required", context: {} }),
+    ]);
+    expect(walls).toHaveLength(1);
+    await openPaywall({ reason: "trial_required", context: {} });
+    expect(walls).toHaveLength(2);
+  });
+
+  it("a throw from the action propagates and frees the next call", async () => {
+    subscription({ tier: "starter", isTrial: false });
+    await expect(
+      openPaywall({ reason: "trial_required", context: {}, pending: () => { throw new Error("boom"); } }),
+    ).rejects.toThrow("boom");
+    const pending = vi.fn();
+    await openPaywall({ reason: "trial_required", context: {}, pending });
+    expect(pending).toHaveBeenCalledOnce();
+  });
 });
 
 describe("paywallContextOf", () => {

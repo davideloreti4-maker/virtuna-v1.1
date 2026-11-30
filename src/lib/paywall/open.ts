@@ -5,6 +5,9 @@
  * The stub: a creator with a plan or a running trial gets the action at once (`pending`); one without gets
  * the existing wall (`maven:credit-wall`, the same dialog a server 402 opens) and the action does not run.
  * When the plan cannot be read, the action runs: the server is the authority and answers with its own 402.
+ *
+ * One at a time; a second call while one is open is ignored (it resolves without running its `pending` or
+ * raising the wall), so a double tap cannot run a paid action twice. A throw from `pending` propagates.
  */
 import { raiseCreditWall } from "@/lib/billing/credit-wall";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
@@ -41,10 +44,19 @@ async function hasPlan(): Promise<boolean | null> {
   }
 }
 
+/** True while one `openPaywall` is open (from its plan read until its `pending` settles). */
+let open = false;
+
 export async function openPaywall({ reason, pending }: OpenPaywallInput): Promise<void> {
-  if ((await hasPlan()) !== false) {
-    await pending?.();
-    return;
+  if (open) return;
+  open = true;
+  try {
+    if ((await hasPlan()) !== false) {
+      await pending?.();
+      return;
+    }
+    raiseCreditWall({ message: trialRequiredMessage(), tier: "free", used: 0, limit: 0, inTrial: false, reason, cost: 0 });
+  } finally {
+    open = false;
   }
-  raiseCreditWall({ message: trialRequiredMessage(), tier: "free", used: 0, limit: 0, inTrial: false, reason, cost: 0 });
 }
