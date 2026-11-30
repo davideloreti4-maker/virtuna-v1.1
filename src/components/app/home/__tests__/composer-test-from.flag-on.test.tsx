@@ -165,13 +165,19 @@ describe("a Test left by a video's page, on a blank new chat", () => {
     expect(testRequests()).toEqual([]);
   });
 
-  it("not a blank new chat: nothing taken, nothing sent", async () => {
+  it("not a blank new chat: taken and dropped, nothing sent; a blank new chat after it sends nothing", async () => {
     document.cookie = `${ACTIVE_THREAD_COOKIE}=t1; path=/`;
     openAnswer = { threadId: "t1", messages: [], simSeals: {} };
     leaveTestFrom({ url: LINK, platform: "tiktok" });
     await land(<Composer />);
     await settle(150);
     expect(testRequests()).toEqual([]);
-    expect(takeTestFrom()?.url).toBe(LINK);
+    // Within the hand-off's minute, a new chat: no Test nobody asked for (it was taken by the first read).
+    cleanup();
+    document.cookie = `${ACTIVE_THREAD_COOKIE}=${NEW_THREAD_SENTINEL}; path=/`;
+    openAnswer = { messages: [] };
+    await land(<Composer />);
+    await settle(150);
+    expect(testRequests()).toEqual([]);
   });
 });

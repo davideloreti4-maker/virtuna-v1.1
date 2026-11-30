@@ -45,6 +45,14 @@ describe("openPaywall (part 2's stub)", () => {
     expect((walls[0] as { message: string }).message).toMatch(/^\$1 unlocks the whole platform/);
   });
 
+  it("billing enforcement is off (usage.enforced false): a free creator's action runs, no wall", async () => {
+    subscription({ tier: "free", isTrial: false, usage: { used: 0, limit: 0, enforced: false } });
+    const pending = vi.fn();
+    await openPaywall({ reason: "trial_required", context: {}, pending });
+    expect(pending).toHaveBeenCalledOnce();
+    expect(walls).toEqual([]);
+  });
+
   it("the plan cannot be read: the action runs and the server, the authority, answers", async () => {
     subscription({}, 500);
     const pending = vi.fn();

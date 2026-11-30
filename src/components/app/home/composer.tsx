@@ -3306,18 +3306,21 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     void handleSubmit("remix");
   }, [rehydrating, trimmedUrl, handleSubmit]);
 
-  // New look: "Test on my viewers" from a video's page (`leaveTestFrom`, then a new chat). On a blank new
-  // chat, take it and run Home's own Test on the link, as a creator who pasted it and pressed send: one
-  // billed run, the walls are this composer's. Same two-commit shape as the remix above (the field gets the
-  // link first, the send goes once it holds it), StrictMode-safe through the ref. Never from an address.
+  // New look: "Test on my viewers" from a video's page (`leaveTestFrom`, then a new chat). Taken on the first
+  // read either way, so a chat that is not blank drops it (a new chat opened later must not run a paid Test
+  // nobody asked for). On a blank new chat, run Home's own Test on the link, as a creator who pasted it and
+  // pressed send: one billed run, the walls are this composer's. Same two-commit shape as the remix above
+  // (the field gets the link first, the send goes once it holds it), StrictMode-safe through the ref. Never
+  // from an address.
   const testFromRef = useRef<{ read: boolean; request: TestFrom | null; sent: boolean }>({ read: false, request: null, sent: false });
   useEffect(() => {
     if (!NEW_LOOK_ENABLED) return;
     const slot = testFromRef.current;
     if (!slot.read) {
       slot.read = true;
+      const taken = takeTestFrom();
       if (getActiveThreadCookie() !== NEW_THREAD_SENTINEL) return;
-      slot.request = takeTestFrom();
+      slot.request = taken;
     }
     const request = slot.request;
     if (request === null || slot.sent || rehydrating) return;

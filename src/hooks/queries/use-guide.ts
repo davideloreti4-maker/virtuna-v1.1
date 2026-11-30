@@ -21,7 +21,8 @@ export const GUIDE_KEY = ["guide"] as const;
 
 type GuideAction = { action: "reach"; step: GuideStep } | { action: "dismiss" } | { action: "resume" };
 
-async function readGuideApi(): Promise<GuideRead> {
+/** `GET /api/guide`; throws on a refusal. Exported for a caller that must read it fresh (`qc.fetchQuery`). */
+export async function readGuideApi(): Promise<GuideRead> {
   const res = await fetch("/api/guide");
   if (!res.ok) throw new Error(`guide read ${res.status}`);
   return (await res.json()) as GuideRead;

@@ -12,7 +12,7 @@ import { AUDIENCE_STRINGS, newChatsUse, stillReading } from "@/lib/audience-next
 import type { BuildRequest, NewDoor } from "@/lib/audience-next/build-request";
 import { isSessionExpiredRefusal } from "@/lib/auth/session-expired";
 import { shownState } from "@/lib/guide/guide-build-plan";
-import { AUDIENCE_HREF as GUIDE_AUDIENCE_HREF } from "@/lib/guide/guide-steps";
+import { AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { takeFirstBuild } from "@/lib/onboarding/first-build";
 
@@ -49,7 +49,6 @@ import { NewAudienceScreen } from "./new-audience-screen";
  */
 
 const S = AUDIENCE_STRINGS;
-const AUDIENCE_HREF = "/audience";
 
 /** Whose videos the evidence card names: none for a description (it has no account). */
 const WHOSE: Record<NewDoor, Whose | null> = { own: "your", other: "their", describe: null };
@@ -144,7 +143,7 @@ export function NewAudienceNext({
   const guideFinished = guided && (guide.outcome === "ready" || guide.outcome === "general");
   useEffect(() => {
     if (!guideFinished) return;
-    router.push(GUIDE_AUDIENCE_HREF);
+    router.push(AUDIENCE_HREF);
     router.refresh();
   }, [guideFinished, router]);
 
@@ -238,7 +237,8 @@ export function NewAudienceNext({
             mode="new"
             whose={"handle" in guide.state.request ? "your" : null}
             initial={initialOf("handle" in guide.state.request ? guide.state.request.handle : guide.state.request.name)}
-            onTryAgain={() => startGuide(guide.state!.request)}
+            // Never shown: `shownState` keeps a failed read drawn as running while the guide moves on.
+            onTryAgain={() => {}}
             keepOpen={null}
           />
         ) : state ? (

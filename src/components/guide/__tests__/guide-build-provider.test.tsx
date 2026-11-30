@@ -7,6 +7,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/feed" }));
 
+import { stillReading } from "@/lib/audience-next/audience-words";
 import { buildRequestOf, type BuildRequest } from "@/lib/audience-next/build-request";
 import { AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { renderWithClient } from "@/test/render-with-client";
@@ -14,8 +15,9 @@ import { GuideBuildProvider, useGuideBuild } from "../guide-build-provider";
 
 let guide: Record<string, unknown>;
 let builds: unknown[];
-/** What each build answers, in order: "done" | "failed" | "thin" | "spent" (the 402) | "held" (open until `release`). */
-let answers: Array<"done" | "failed" | "thin" | "spent" | "held">;
+/** What each build answers, in order: "done" | "failed" | "thin" | "spent" (the 402) | "held" (open until
+ *  `release`) | "lost" (the connection drops on this side: the stream throws, the server says nothing). */
+let answers: Array<"done" | "failed" | "thin" | "spent" | "held" | "lost">;
 let defaults: unknown[];
 /** Ends a "held" build with `done`. */
 let release: (() => void) | null;
@@ -39,6 +41,13 @@ function held(): Response {
     { status: 200 },
   );
 }
+function lost(): Response {
+  return new Response(new ReadableStream({ start: (c) => c.error(new TypeError("network connection was lost")) }), { status: 200 });
+}
+/** `GET /api/audiences`: General first, then the creator's rows oldest first (as the route lists them). */
+const GENERAL_ROW = { id: "general", is_general: true, is_preset: false, signature: null };
+const OLDER_ROW = { id: "aud-older", is_general: false, is_preset: false, signature: { v: 1 } };
+const OWN_ROW = { id: "aud-own", is_general: false, is_preset: false, signature: { v: 1 } };
 const SPENT = { error: "credit_quota_exceeded", message: "$1 unlocks the whole platform", tier: "free", used: 0, limit: 0, inTrial: false, reason: "trial_required", cost: 0 };
 
 beforeEach(() => {
@@ -58,8 +67,10 @@ beforeEach(() => {
         const answer = answers.shift() ?? "failed";
         if (answer === "spent") return new Response(JSON.stringify(SPENT), { status: 402 });
         if (answer === "held") return held();
+        if (answer === "lost") return lost();
         return sse(answer);
       }
+      if (url === "/api/audiences") return new Response(JSON.stringify({ audiences: [GENERAL_ROW, OLDER_ROW, OWN_ROW] }), { status: 200 });
       if (url === "/api/settings/last-audience") {
         defaults.push(JSON.parse(String(init?.body)));
         return new Response(null, { status: 204 });
@@ -228,6 +239,69 @@ describe("GuideBuildProvider", () => {
     expect(errors).not.toHaveBeenCalled();
     expect(defaults).toEqual([{ audienceId: "aud-1" }]);
     errors.mockRestore();
+  });
+
+  describe("the connection drops on this side (the phone put the browser away); the server may still be reading", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const guideReads = () => (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([u]) => String(u) === "/api/guide").length;
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+    it("not sent again; once the guide's read says the audience is made: ready, made the default, toasted", async () => {
+      answers = ["lost"];
+      await go(OWN);
+      await waitFor(() => expect(builds).toHaveLength(1));
+      await wait(1_000);
+      expect(probe()).toBe("running|");
+      const before = guideReads();
+      await wait(10_000);
+      expect(guideReads()).toBe(before + 1);
+      expect(probe()).toBe("running|");
+      guide = { ...guide, hasAudience: true };
+      await wait(10_000);
+      await waitFor(() => expect(probe()).toBe("ready|"));
+      expect(builds).toEqual([OWN]);
+      await waitFor(() => expect(defaults).toEqual([{ audienceId: "aud-own" }]));
+      expect(await screen.findByText("Your 1,000 viewers are ready.")).toBeTruthy();
+    });
+
+    it("never made within about two minutes: back to idle with the still-reading line, no wall, one read sent", async () => {
+      answers = ["lost", "done"];
+      await go(OWN);
+      await waitFor(() => expect(builds).toHaveLength(1));
+      await wait(110_000);
+      expect(probe()).toBe("running|");
+      await wait(15_000);
+      await waitFor(() => expect(probe()).toBe("idle|"));
+      expect(screen.getByText(stillReading("nia.cooks"))).toBeTruthy();
+      expect(builds).toEqual([OWN]);
+      expect(defaults).toEqual([]);
+      const reads = guideReads();
+      await wait(60_000);
+      expect(guideReads()).toBe(reads);
+      expect(builds).toEqual([OWN]);
+    });
+
+    it("the provider's own retry refused (402) when the audience was made meanwhile: ready, not left at the wall", async () => {
+      answers = ["failed", "spent"];
+      await go(OWN);
+      guide = { ...guide, hasAudience: true };
+      await waitFor(() => expect(probe()).toBe("ready|"));
+      expect(builds).toEqual([OWN, OWN]);
+      await waitFor(() => expect(defaults).toEqual([{ audienceId: "aud-own" }]));
+    });
+
+    it("the provider's own retry refused (402) and no audience: back to idle", async () => {
+      answers = ["failed", "spent"];
+      await go(OWN);
+      await waitFor(() => expect(builds).toHaveLength(2));
+      await waitFor(() => expect(probe()).toBe("idle|"));
+      expect(defaults).toEqual([]);
+    });
   });
 
   describe.each([

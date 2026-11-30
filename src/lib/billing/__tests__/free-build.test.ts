@@ -28,7 +28,10 @@ const NOW = new Date("2026-11-26T12:00:00Z");
 const user = { id: "u1" };
 
 beforeEach(() => vi.stubEnv("BILLING_ENFORCE_QUOTA", "true"));
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("one free audience build per account", () => {
   it("the first build is free", async () => {
@@ -50,8 +53,20 @@ describe("one free audience build per account", () => {
   });
 
   it("a failed read lets the build run (it is cheap; a blip must not wall a new creator)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await freeBuildRefusal(fake({ subError: { code: "XX000" } }).client as never, user, NOW)).toBeNull();
     expect(await freeBuildRefusal(fake({ audiences: 3, countError: { code: "XX000" } }).client as never, user, NOW)).toBeNull();
+  });
+
+  it("a failed read is logged through the app's logger, with the module and the error code only", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await freeBuildRefusal(fake({ subError: { code: "XX000" } }).client as never, user, NOW);
+    expect(errors).toHaveBeenCalledOnce();
+    const line = String(errors.mock.calls[0]?.[0]);
+    expect(line).toContain("billing.free-build");
+    expect(line).toContain("XX000");
+    expect(line).not.toContain(user.id);
+    errors.mockRestore();
   });
 
   it("enforcement off (local, preview): never capped, nothing read", async () => {

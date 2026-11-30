@@ -12,11 +12,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isQuotaEnforced, isTrialActive } from "@/lib/billing/quota";
+import { createLogger } from "@/lib/logger";
 import { CREDIT_QUOTA_EXCEEDED, type CreditQuotaExceeded } from "@/lib/billing/quota-error";
 import { trialRequiredMessage } from "@/lib/paywall/words";
 import { isPaidPlanId } from "@/lib/pricing";
 
 export const FREE_AUDIENCE_BUILDS = 1;
+
+const log = createLogger({ module: "billing.free-build" });
 
 const toDate = (v: unknown): Date | null => {
   if (typeof v !== "string") return null;
@@ -49,7 +52,7 @@ export async function freeBuildRefusal(
     if ((count ?? 0) < FREE_AUDIENCE_BUILDS) return null;
   } catch (e) {
     const code = (e as { code?: unknown })?.code ?? null;
-    console.error("[free-build] read failed — letting the build run", { code });
+    log.error("read failed, letting the build run", { code });
     return null;
   }
   return {

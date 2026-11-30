@@ -4,6 +4,7 @@
  * PART 2 SHIPS THIS AS A STUB; part 3 replaces the body with the real sheet and the pending-action replay.
  * The stub: a creator with a plan or a running trial gets the action at once (`pending`); one without gets
  * the existing wall (`maven:credit-wall`, the same dialog a server 402 opens) and the action does not run.
+ * While billing is not enforced, every creator gets the action, as the server lets it through.
  * When the plan cannot be read, the action runs: the server is the authority and answers with its own 402.
  *
  * One at a time; a second call while one is open is ignored (it resolves without running its `pending` or
@@ -32,12 +33,14 @@ export interface OpenPaywallInput {
   pending?: () => void | Promise<void>;
 }
 
-/** True with a plan or a running trial, false without, null when it cannot be read. */
+/** True with a plan or a running trial, or while billing is not enforced (`usage.enforced` false: the
+ *  server lets the free build through then too), false without, null when it cannot be read. */
 async function hasPlan(): Promise<boolean | null> {
   try {
     const res = await fetch("/api/subscription");
     if (!res.ok) return null;
-    const body = (await res.json()) as { tier?: unknown; isTrial?: unknown };
+    const body = (await res.json()) as { tier?: unknown; isTrial?: unknown; usage?: { enforced?: unknown } };
+    if (body.usage?.enforced === false) return true;
     return isPaidPlanId(body.tier) || body.isTrial === true;
   } catch {
     return null;

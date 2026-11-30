@@ -465,6 +465,36 @@ describe("useAudienceBuild", () => {
     expect(result.current.state?.sentence).toBe(S.accountNotFound);
   });
 
+  it("a server's error or refusal is not a lost connection; a throw, or a close with no outcome, is (`lost`)", async () => {
+    const error = begin();
+    await settle();
+    stream.send("error", { message: SYNTHESIS, retry: true });
+    await settle();
+    expect(error.result.current.state?.lost).toBeUndefined();
+    cleanup();
+
+    answer = () => ({ ok: false, status: 500, body: null }) as unknown as Response;
+    const refused = begin();
+    await settle();
+    expect(refused.result.current.state?.phase).toBe("failed");
+    expect(refused.result.current.state?.lost).toBeUndefined();
+    cleanup();
+  });
+
+  it.each([
+    ["the request throws", () => (answer = () => Promise.reject(new TypeError("Failed to fetch"))), () => {}],
+    ["a throw while reading", () => {}, () => stream.fail()],
+    ["the stream closing with no outcome", () => {}, () => stream.close()],
+  ])("%s: failed, marked lost (the server may still be reading)", async (_, before, after) => {
+    before();
+    const { result } = begin();
+    await settle();
+    after();
+    await settle();
+    expect(result.current.state?.phase).toBe("failed");
+    expect(result.current.state?.lost).toBe(true);
+  });
+
   it("a throw once the audience is made: done (the audience is stored; only the wait ended)", async () => {
     const { result } = begin();
     await settle();

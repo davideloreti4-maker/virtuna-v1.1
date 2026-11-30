@@ -9,6 +9,10 @@
  * creator who already has one) starts a guide that has not started.
  */
 
+import { BUILDING_HREF } from "@/lib/onboarding/start-profile";
+
+export { BUILDING_HREF };
+
 export type GuideStep = 0 | 1 | 2 | 3 | 4 | 5;
 export type GuideScreen = 1 | 2 | 3 | 4;
 
@@ -16,7 +20,6 @@ export const GUIDE_TOTAL = 4;
 export const GUIDE_DONE = 5;
 export const GUIDE_PARAM = "guide";
 
-export const BUILDING_HREF = "/audience/new?guide=1";
 export const AUDIENCE_HREF = "/audience";
 export const DISCOVER_GUIDE_HREF = "/feed?guide=1";
 
