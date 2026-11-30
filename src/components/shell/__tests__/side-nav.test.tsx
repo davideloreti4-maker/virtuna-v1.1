@@ -56,6 +56,7 @@ vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({ auth: { signOut } }),
 }));
 
+import { NEW_THREAD_SENTINEL, getActiveThreadCookie, setActiveThreadCookie } from '@/lib/threads/active-thread-cookie';
 import { SIDE_NAV_CHOICE_KEY } from '../nav-config';
 import { SideNav } from '../side-nav';
 import { useShellShortcuts } from '../use-shell-shortcuts';
@@ -214,6 +215,47 @@ describe('SideNav — places', () => {
     useBoardStore.setState({ activeThreadId: 'not-in-the-list' });
     renderNav();
     expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Home']);
+  });
+
+  // A chat is shown AT /home, so the plain link went nowhere: the creator clicked Home and stayed in
+  // the chat (seen live 2026-11-30). As in the drawer, Home from a chat leaves it for Home.
+  it('Home inside a chat leaves the chat for Home (not the empty new-chat screen)', () => {
+    setActiveThreadCookie('t3');
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true, newChat: false });
+    renderNav();
+    const home = screen.getByRole('link', { name: 'Home' });
+    expect(home).toHaveAttribute('href', '/home');
+
+    fireEvent.click(home);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith('/home');
+    expect(useBoardStore.getState().activeThreadId).toBeNull();
+    expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
+    expect(useShellStore.getState().newChat).toBe(false);
+  });
+
+  it('Home from the new-chat screen, or from another place, is the plain link: no chat is touched', () => {
+    setActiveThreadCookie('t3');
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true, newChat: false });
+    pathname = '/library';
+    const { unmount } = renderNav();
+    fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useBoardStore.getState().activeThreadId).toBe('t3');
+    expect(getActiveThreadCookie()).toBe('t3');
+    unmount();
+
+    // The new-chat screen (no chat on screen): Home only turns it back into Home.
+    pathname = '/home';
+    setActiveThreadCookie(NEW_THREAD_SENTINEL);
+    useBoardStore.setState({ activeThreadId: null });
+    useShellStore.setState({ threadOpen: false, newChat: true });
+    renderNav();
+    fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useShellStore.getState().newChat).toBe(false);
   });
 
   it('a thread left open while on another place does not unmark that place', () => {

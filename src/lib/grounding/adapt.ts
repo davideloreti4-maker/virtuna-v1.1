@@ -49,6 +49,7 @@
  */
 
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { creative } from "@/lib/engine/qwen/creative";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import {
   buildCorpusBlock,
@@ -101,7 +102,7 @@ export interface AdaptCorpusInput {
 }
 
 /** The adapt LLM call, injectable so unit tests exercise the plumbing without the network. */
-export type AdaptComplete = (system: string, user: string) => Promise<string>;
+export type AdaptComplete = (system: string, user: string, skill: GroundingSkill) => Promise<string>;
 export interface AdaptDeps {
   complete?: AdaptComplete;
 }
@@ -390,10 +391,11 @@ function parseStructures(raw: string, exampleCount: number): AdaptedStructure[] 
 
 // ─── Default LLM call ────────────────────────────────────────────────────────
 
-async function defaultComplete(system: string, user: string): Promise<string> {
+async function defaultComplete(system: string, user: string, skill: GroundingSkill): Promise<string> {
   const ai = getQwenClient();
+  // The skill's own switch (creative.ts): this brief is part of what the skill writes.
   const completion = await ai.chat.completions.create(
-    {
+    creative(skill, {
       model: QWEN_REASONING_MODEL,
       messages: [
         { role: "system", content: system },
@@ -403,8 +405,8 @@ async function defaultComplete(system: string, user: string): Promise<string> {
       temperature: 0,
       seed: QWEN_SEED,
       max_tokens: 1600,
-      enable_thinking: false, // DashScope extension — not in the OpenAI SDK types
-    } as never,
+      enable_thinking: false, // the flash path, when the skill is off (creative.ts)
+    }),
   );
   return completion.choices[0]?.message?.content ?? "";
 }
@@ -438,7 +440,7 @@ export async function adaptCorpusBlock(
 
   let structures: AdaptedStructure[];
   try {
-    const raw = await complete(SYSTEM_PROMPTS[skill], buildUserContent(input));
+    const raw = await complete(SYSTEM_PROMPTS[skill], buildUserContent(input), skill);
     structures = parseStructures(raw, examples.length);
   } catch (err) {
     console.warn(

@@ -198,7 +198,7 @@ describe("the pull page — arriving by its address", () => {
     renderPull();
     await settle();
     expect(offer()).toHaveTextContent("Pull @jay.makes's best videos");
-    expect(offer()).toHaveTextContent("Ranked against their own average. 5 credits.");
+    expect(offer()).toHaveTextContent("Ranked against their own average.");
     expect(pullButton()).toBeInTheDocument();
     expect(pulls()).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -229,7 +229,8 @@ describe("the pull page — arriving by its address", () => {
     renderPull({ subject: MEAL });
     await settle();
     expect(offer()).toHaveTextContent("Pull videos about “meal prep”");
-    expect(offer()).toHaveTextContent("5 credits");
+    expect(offer()).toHaveTextContent("Read live.");
+    expect(offer()).not.toHaveTextContent(/credit/i);
     expect(pulls()).toEqual([]);
   });
 
@@ -640,7 +641,7 @@ describe("the pull page — a pulled video's sheet", () => {
     expect(within(sheet).getByText("16× their average")).toBeInTheDocument();
     expect(within(sheet).getByText("18.4M views · 1.2M likes · 3.4K comments")).toBeInTheDocument();
     expect(sheet.querySelector('img[src="https://covers.example/jay.makes/1.jpg"]')).not.toBeNull();
-    expect(within(sheet).getByRole("button", { name: "Remix this · 10 credits" })).toHaveAttribute("aria-haspopup", "dialog");
+    expect(within(sheet).getByRole("button", { name: "Remix this" })).toHaveAttribute("aria-haspopup", "dialog");
     expect(within(sheet).getByRole("button", { name: "Save" })).toBeInTheDocument();
     const watch = within(sheet).getByRole("link", { name: "Watch on TikTok, opens in a new tab" });
     expect(watch).toHaveAttribute("href", TILE_A.videoUrl);
@@ -675,7 +676,7 @@ describe("the pull page — a pulled video's sheet", () => {
   it("Remix this closes the sheet and asks what to make; Remix leaves the video for a new chat and opens it; nothing is sent from here", async () => {
     setActiveThreadCookie("t-open");
     await opened();
-    fireEvent.click(screen.getByRole("button", { name: "Remix this · 10 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remix this" }));
     const ask = await screen.findByRole("dialog", { name: "What do you want to make from this?" });
     expect(screen.queryByRole("dialog", { name: LINE })).toBeNull();
     fireEvent.change(within(ask).getByRole("textbox"), { target: { value: "for my bakery" } });
@@ -690,7 +691,7 @@ describe("the pull page — a pulled video's sheet", () => {
 
   it("while one remix is on its way to Home, another card's Remix waits and leaves nothing", async () => {
     await opened();
-    fireEvent.click(screen.getByRole("button", { name: "Remix this · 10 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remix this" }));
     const ask = await screen.findByRole("dialog", { name: "What do you want to make from this?" });
     fireEvent.click(within(ask).getByRole("button", { name: "Remix" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
@@ -700,7 +701,7 @@ describe("the pull page — a pulled video's sheet", () => {
 
     fireEvent.click(within(grid()).getAllByRole("button")[1]!);
     const other = await screen.findByRole("dialog", { name: "Video by @jay.makes" });
-    const remix = within(other).getByRole("button", { name: "Remix this · 10 credits" });
+    const remix = within(other).getByRole("button", { name: "Remix this" });
     expect(remix).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(remix);
     await settle();
@@ -712,7 +713,7 @@ describe("the pull page — a pulled video's sheet", () => {
 
   it("the focus comes back to the card once the question is closed", async () => {
     const { card } = await opened();
-    fireEvent.click(screen.getByRole("button", { name: "Remix this · 10 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remix this" }));
     const ask = await screen.findByRole("dialog", { name: "What do you want to make from this?" });
     fireEvent.keyDown(ask, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -729,7 +730,7 @@ describe("the pull page — a pulled video's sheet", () => {
   it("a video with no web address: no Remix and no watch link", async () => {
     onPull = async () => json({ cached: false, tiles: [{ ...TILE_A, videoUrl: "" }] });
     const { sheet } = await opened();
-    expect(within(sheet).queryByRole("button", { name: "Remix this · 10 credits" })).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: "Remix this" })).toBeNull();
     expect(within(sheet).queryByRole("link")).toBeNull();
   });
 });

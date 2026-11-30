@@ -31,6 +31,7 @@
  *   - assembler.ts (assembleBundle)
  *   - compiled.ts (KC_SCRIPT_SYSTEM_PROMPT)
  *   - qwen/client.ts (getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED)
+ *   - qwen/creative.ts (creative: the big model when script is on)
  *   - flash/run-flash-text-mode.ts (runFlashTextMode)
  *   - flash/flash-aggregate.ts (aggregateFlash)
  *   - tools/blocks.ts (ScriptCardBlockSchema, ScriptCardBlock)
@@ -40,6 +41,7 @@ import { assembleBundle } from "@/lib/kc/assembler";
 import type { AssemblerInput } from "@/lib/kc/assembler";
 import { KC_SCRIPT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { creative } from "@/lib/engine/qwen/creative";
 // New Qwen call system (2026-07-22): the persona SIM is GONE from the generation path (fan-out from
 // hooks-runner). bandFromStops turns the single gen call's self-estimated OPENER /10 into the
 // projected band, sharing the SIM's 6/3 calibration SSOT. runFlashTextMode / aggregateFlash /
@@ -398,7 +400,7 @@ async function generateScriptStructured(
   let raw: string;
   try {
     const res = await ai.chat.completions.create(
-      {
+      creative("script", {
         model: QWEN_REASONING_MODEL,
         messages: [
           { role: "system", content: KC_SCRIPT_SYSTEM_PROMPT + outputContract },
@@ -407,9 +409,9 @@ async function generateScriptStructured(
         response_format: { type: "json_object" },
         temperature: 0,
         seed: QWEN_SEED,
-        enable_thinking: false, // DashScope extension — cast via `as never` below
+        enable_thinking: false, // the flash path, when script is off (creative.ts)
         max_tokens: 2000,       // safety rail: script beats est.
-      } as never,
+      }),
       { signal: controller.signal },
     );
     raw = res.choices[0]?.message?.content ?? "{}";

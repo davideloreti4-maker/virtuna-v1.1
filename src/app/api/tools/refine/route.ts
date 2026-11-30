@@ -55,6 +55,9 @@ import { plainDashes } from "@/lib/tools/plain-dashes";
 import type { HookCardBlock, IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 
+// The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
+export const maxDuration = 300;
+
 // ── Cap constants ─────────────────────────────────────────────────────────────
 const MAX_INSTRUCTION_LENGTH = 2000; // chars — WARNING-5
 const MAX_ANCHOR_LENGTH = 5000;      // anchor carries original card content — allow more

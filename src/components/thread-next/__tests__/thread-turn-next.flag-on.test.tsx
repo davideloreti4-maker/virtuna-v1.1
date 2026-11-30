@@ -251,7 +251,7 @@ describe("the hook pack's numbers and actions", () => {
 
   it("Simulate all queues the rows and shows the progress line in place of the primary", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
-    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3, 3 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3" }));
     await settle();
     expect(reacts()).toHaveLength(1);
     expect(screen.getByRole("progressbar", { name: "Simulating" })).toHaveAttribute("aria-valuetext", "1 of 3");
@@ -260,7 +260,7 @@ describe("the hook pack's numbers and actions", () => {
 
   it("while 'Simulate all' runs a landed number is not a link yet (leaving would stop the rows still waiting); it is once the batch ends", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN }, { threadId: "00000000-0000-4000-8000-0000000000bb" });
-    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3, 3 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3" }));
     await settle();
     await act(async () => reacts()[0]!.resolve(reacted(30)));
     await waitFor(() => expect(reacts()).toHaveLength(2));
@@ -277,7 +277,7 @@ describe("the hook pack's numbers and actions", () => {
   it("no chips while the answer's rows simulate (drawing P4); they come back once the batch ends", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
     expect(screen.getAllByRole("button", { name: /^Follow up: / })).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3, 3 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3" }));
     await settle();
     expect(screen.queryAllByRole("button", { name: /^Follow up: / })).toHaveLength(0);
     for (const [i, pct] of [30, 22, 45].entries()) {
@@ -290,7 +290,7 @@ describe("the hook pack's numbers and actions", () => {
   it("Script the best hands the best hook, its audience tag and its row (\"hook 3\") to the write-script handoff", () => {
     const writeScript = vi.fn();
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN }, { seals: SEALS_DONE, writeScript });
-    fireEvent.click(screen.getByRole("button", { name: "Script the best, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script the best" }));
     expect(writeScript).toHaveBeenCalledWith(HOOK_3, "lurker", "hook 3");
   });
 
@@ -299,14 +299,14 @@ describe("the hook pack's numbers and actions", () => {
     const near = (n: number) => ({ pct: 70, band: null, at: "2026-11-25T00:00:00Z", population: population(n) });
     // Hook 2 leads by 5: no clear best, so the primary names it.
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN }, { seals: { [HOOK_1]: near(30), [HOOK_2]: near(35), [HOOK_3]: near(28) }, writeScript });
-    fireEvent.click(screen.getByRole("button", { name: "Script hook 2, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script hook 2" }));
     expect(writeScript).toHaveBeenCalledWith(HOOK_2, "lurker", "hook 2");
   });
 
   it("outside the provider and the handoff the controls render disabled", () => {
     render(<ThreadTurn userTurn={ASK} blocks={HOOKS_TURN} />);
     for (const g of gauges()) expect(g).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Simulate all 3, 3 credits" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Simulate all 3" })).toBeDisabled();
   });
 });
 
@@ -408,7 +408,7 @@ describe("the idea pack", () => {
     expect(screen.queryByText(/A long angle about A/)).toBeNull();
     expect(screen.getByText("Angle of B")).toBeInTheDocument();
     expect(screen.getByText("It's close. Idea 1 is ahead by 5 points.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Script idea 1, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script idea 1" }));
     expect(writeScript).toHaveBeenCalledWith("Seed of A", "", "idea 1");
   });
 });
@@ -473,7 +473,7 @@ describe("the remix", () => {
     fireEvent.click(screen.getByRole("button", { name: `Simulate the hook: ${hookText}` }));
     await settle();
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: hookText, kind: "remix" }));
-    fireEvent.click(screen.getByRole("button", { name: "Script it, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script it" }));
     expect(writeScript).toHaveBeenCalledWith(hookText, "");
   });
 });
@@ -489,7 +489,7 @@ describe("step 2: a pack row opens its details", () => {
     const writeScript = vi.fn();
     const seals: WireSimSealMap = Object.fromEntries(MEAL_PREP_HOOKS.map((b, k) => [b.props.hookLine, seal([30, 22, 45][k]!)]));
     renderTurn(hooksTurn(), { seals, writeScript });
-    const primary = screen.getByRole("button", { name: "Script the best, 2 credits" });
+    const primary = screen.getByRole("button", { name: "Script the best" });
     fireEvent.click(primary);
     fireEvent.click(primary);
     expect(writeScript).toHaveBeenCalledTimes(1);
@@ -668,7 +668,7 @@ describe("step 2: a pack row opens its details", () => {
     renderTurn(hooksTurn(), { writeScript });
     const row = rowButton(HOOK_1);
     fireEvent.click(row);
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Script this one" }));
     expect(writeScript).toHaveBeenCalledWith(HOOK_1, "lurker");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.activeElement).toBe(row);
@@ -696,7 +696,7 @@ describe("step 2: a pack row opens its details", () => {
       "href",
       `/simulation/hook/${THREAD}/${await sealHashOf(title)}?as=idea`,
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Script this one" }));
     expect(writeScript).toHaveBeenCalledWith(IDEA_SHEET.props.seedHook, "");
   });
 
@@ -805,7 +805,7 @@ describe("a chat answer, and the blocks with no card of their own", () => {
     expect(container.querySelector('[data-part="account-who"]')).toHaveTextContent("@creator_one12.4K followers · 86 videos");
     expect(within(container.querySelector<HTMLElement>('[data-part="account-works"]')!).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByText("The middle loses people. Tighten it and cut the dead air.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ideas from what works, 1 credit" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ideas from what works" })).toBeInTheDocument();
     expect(screen.queryByText("Your account")).toBeNull();
     expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
     expect(screen.queryByText(OUTRO)).toBeNull();
@@ -819,7 +819,7 @@ describe("a chat answer, and the blocks with no card of their own", () => {
   it("its button sends the ask as an Ideas run through the thread's follow-up, once for a tap that lands twice", () => {
     const followup = vi.fn();
     renderTurn({ userTurn: "Read my account", blocks: [runHeader("account"), ACCOUNT_READ_FULL] }, { followup });
-    const button = screen.getByRole("button", { name: "Ideas from what works, 1 credit" });
+    const button = screen.getByRole("button", { name: "Ideas from what works" });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(followup).toHaveBeenCalledTimes(1);
@@ -833,7 +833,7 @@ describe("a chat answer, and the blocks with no card of their own", () => {
 
   it("without a follow-up handler its button is drawn and a press does nothing", () => {
     renderTurn({ userTurn: "Read my account", blocks: [runHeader("account"), ACCOUNT_READ_FULL] });
-    const button = screen.getByRole("button", { name: "Ideas from what works, 1 credit" });
+    const button = screen.getByRole("button", { name: "Ideas from what works" });
     expect(() => fireEvent.click(button)).not.toThrow();
   });
 
@@ -1101,7 +1101,7 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     expect(rows).toHaveLength(3);
     for (const row of rows) expect(row).toHaveClass("land");
     expect(rows.map(iOf)).toEqual(["0", "1", "2"]);
-    expect(iOf(screen.getByRole("button", { name: "Simulate all 3, 3 credits" }).closest(".land"))).toBe("3");
+    expect(iOf(screen.getByRole("button", { name: "Simulate all 3" }).closest(".land"))).toBe("3");
     const chips = screen.getByTestId("followup-row").closest(".land")!;
     expect(group.contains(chips)).toBe(true);
     expect(iOf(chips)).toBe("6");
@@ -1266,7 +1266,7 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     expect(card).not.toHaveClass("land");
     const places = ["account-who", "account-works", "account-fix", "account-habits"].map((p) => iOf(card.querySelector(`[data-part="${p}"]`)));
     expect(places).toEqual(["0", "1", "2", "3"]);
-    expect(iOf(screen.getByRole("button", { name: "Ideas from what works, 1 credit" }).closest(".land"))).toBe("4");
+    expect(iOf(screen.getByRole("button", { name: "Ideas from what works" }).closest(".land"))).toBe("4");
     expect(iOf(screen.getByTestId("followup-row").closest(".land"))).toBe("7");
   });
 

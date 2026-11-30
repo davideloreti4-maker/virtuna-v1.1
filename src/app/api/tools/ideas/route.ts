@@ -65,6 +65,9 @@ import type { IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import { resolveAllowScrape } from "@/lib/grounding/scrape-default";
 
+// The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
+export const maxDuration = 300;
+
 // ── Message cap constant ──────────────────────────────────────────────────────
 const MAX_MESSAGE_LENGTH = 2000; // chars — WARNING-5: enforced server-side, independent of client
 
