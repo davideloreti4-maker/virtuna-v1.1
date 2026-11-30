@@ -183,6 +183,36 @@ describe("GuideBuildProvider", () => {
     expect(builds).toEqual([OWN, OWN]);
   });
 
+  it("the same read started again after it is ready sends nothing, and the ready read stays shown", async () => {
+    function Phase() {
+      return <p data-testid="phase">{useGuideBuild().state?.phase ?? "form"}</p>;
+    }
+    renderWithClient(<GuideBuildProvider><Probe request={OWN} /><Phase /></GuideBuildProvider>);
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/guide"));
+    fireEvent.click(screen.getByRole("button", { name: "start" }));
+    await waitFor(() => expect(probe()).toBe("ready|"));
+    fireEvent.click(screen.getByRole("button", { name: "start" }));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(builds).toEqual([OWN]);
+    expect(probe()).toBe("ready|");
+    expect(screen.getByTestId("phase").textContent).toBe("done");
+  });
+
+  it("unmounted while a read runs: nothing is set after, nothing is logged", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    answers = ["held"];
+    const { unmount } = renderWithClient(<GuideBuildProvider><Probe request={OWN} /></GuideBuildProvider>);
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/guide"));
+    fireEvent.click(screen.getByRole("button", { name: "start" }));
+    await waitFor(() => expect(builds).toHaveLength(1));
+    unmount();
+    release?.();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(errors).not.toHaveBeenCalled();
+    expect(defaults).toEqual([{ audienceId: "aud-1" }]);
+    errors.mockRestore();
+  });
+
   describe.each([
     ["", false],
     [" (Strict Mode)", true],

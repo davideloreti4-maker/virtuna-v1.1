@@ -14,8 +14,9 @@
  * where the shell and the page mount together; a read started then would never show. Until the hook shows
  * the read, the held one is shown as running, so the screen never draws its form in between.
  *
- * A read that went back to idle (the free build is spent: the credit wall is up) ends the guided build
- * too: nothing shows as building, and a later start is sent.
+ * A read the building screen started is never sent again in this session (each is paid): a second start of
+ * it sends nothing and leaves what shows. A read that went back to idle (the free build is spent: the credit
+ * wall is up) ends the guided build too: nothing shows as building, and the same read may be started again.
  */
 import * as React from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -27,7 +28,7 @@ import { announceAudienceChanged, useAudienceBuild, useSetDefaultAudience } from
 import { GUIDE_KEY, useGuideDetails } from "@/hooks/queries/use-guide";
 import type { BuildRequest } from "@/lib/audience-next/build-request";
 import { startBuild, type BuildState } from "@/lib/audience-next/build-state";
-import { nextMoveAfter, type GuideOutcome } from "@/lib/guide/guide-build-plan";
+import { nextMoveAfter, requestKey, type GuideOutcome } from "@/lib/guide/guide-build-plan";
 import { AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { GUIDE_WORDS } from "@/lib/guide/guide-words";
 
@@ -78,6 +79,11 @@ export function GuideBuildProvider({ children }: { children: React.ReactNode }):
   const [held, setHeld] = useState<Held | null>(null);
   // As of the last call, not the last render: two starts can land before one render.
   const running = useRef(false);
+  // The reads the building screen started in this session (`requestKey`): each is a paid read, so the same
+  // one started again (the screen mounted again, or a start after it is ready) sends nothing. Retries and the
+  // words fallback are the provider's own. `started` is the one now on its way.
+  const startedKeys = useRef(new Set<string>());
+  const started = useRef<string | null>(null);
   // Tries of the read now running (`nextMoveAfter`'s `tried`): each new read counts from one.
   const tried = useRef(0);
   // The held read last sent: an effect run again (development) must not send it twice.
@@ -112,9 +118,12 @@ export function GuideBuildProvider({ children }: { children: React.ReactNode }):
     [qc, router, toast],
   );
 
-  /** Nothing is building any more, with no outcome: as before the start. */
+  /** Nothing was built, with no outcome: as before the start. */
   const idle = useCallback(() => {
     running.current = false;
+    // Not built (the credit wall, an ended session): the same read may be started again, after paying.
+    if (started.current !== null) startedKeys.current.delete(started.current);
+    started.current = null;
     setRequest(null);
     setOutcome("idle");
     setStartedAt(null);
@@ -124,6 +133,12 @@ export function GuideBuildProvider({ children }: { children: React.ReactNode }):
   const startGuide = useCallback(
     (first: BuildRequest | null) => {
       if (running.current) return;
+      if (first !== null) {
+        const key = requestKey(first);
+        if (startedKeys.current.has(key)) return;
+        startedKeys.current.add(key);
+        started.current = key;
+      }
       running.current = true;
       setNotice(null);
       if (first === null) setHeld({ request: null });
