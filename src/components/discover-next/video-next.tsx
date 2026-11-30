@@ -94,9 +94,10 @@ function ReadyVideo({ video }: { video: LibraryVideo }) {
         // A list that could not be read is still a choice: a press asks for it again.
         saveReady={save.ready || save.unread}
         onSave={save.toggle}
-        remixWaiting={waiting}
+        // Once either action has started, both buttons wait: the other one would do nothing.
+        remixWaiting={waiting || testWaiting}
         onRemix={() => gate(() => setAsking(true))}
-        testWaiting={testWaiting}
+        testWaiting={testWaiting || waiting}
         onTest={() => gate(startTest)}
       />
       <RemixSheet open={asking} onOpenChange={setAsking} onRemix={start} />

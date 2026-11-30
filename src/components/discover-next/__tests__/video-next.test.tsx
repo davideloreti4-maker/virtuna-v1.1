@@ -588,6 +588,35 @@ describe("VideoNext — the two actions", () => {
     expect(takeTestFrom()).toBeNull();
   });
 
+  it("after Test starts, Remix waits too: a tap opens no sheet", async () => {
+    renderVideo({ video: VIDEO });
+    fireEvent.click(testButton()!);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(mainButton()).toHaveAttribute("aria-disabled", "true");
+    expect(mainButton()).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(mainButton()!);
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(callsTo("/api/subscription")).toHaveLength(1);
+    expect(router.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("after Remix starts, Test waits too: a tap reads no plan", async () => {
+    renderVideo({ video: VIDEO });
+    fireEvent.click(mainButton()!);
+    await screen.findByRole("dialog", { name: REMIX_TITLE });
+    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(testButton()).toHaveAttribute("aria-disabled", "true");
+    expect(testButton()).toHaveAttribute("aria-busy", "true");
+    const reads = callsTo("/api/subscription").length;
+    fireEvent.click(testButton()!);
+    await act(async () => {});
+    expect(callsTo("/api/subscription")).toHaveLength(reads);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(takeTestFrom()).toBeNull();
+  });
+
   it("without a trial or plan: the wall, nothing left, no chat opened; Remix too", async () => {
     subscriptionAnswer = { tier: "free", isTrial: false };
     const walls: unknown[] = [];
