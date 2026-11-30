@@ -45,8 +45,6 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import { Composer } from "../composer";
-import { BILLABLE_BY_TOOL } from "../composer-controls";
-import { creditCost } from "@/lib/pricing";
 import { dropCardToRemixBlocks } from "@/lib/surfaces/drop-seed";
 import { useBoardStore } from "@/stores/board-store";
 import { ACTIVE_THREAD_COOKIE, NEW_THREAD_SENTINEL } from "@/lib/threads/active-thread-cookie";
@@ -162,7 +160,6 @@ const fieldBlock = () => field().parentElement!.parentElement!;
 const evidenceInput = () => document.querySelector('input[type="file"][accept*=".txt"]') as HTMLInputElement;
 /** The seeded remix card's gauge slot: on screen once the reloaded thread has drawn. */
 const remixSlot = () => screen.findByRole("button", { name: /^Simulate the hook: / });
-const priceOf = (tool: keyof typeof BILLABLE_BY_TOOL) => creditCost(BILLABLE_BY_TOOL[tool]!);
 
 /** The composer on the open thread, once its content has loaded: the field docked under it.
  *  (While the load is out the page is already the thread's: the loading outline, with the field
@@ -312,7 +309,8 @@ describe("the composer renders the new field under the flag", () => {
     expect(text()).toHaveAttribute("aria-label", "Paste a TikTok link");
     // Fix round 1, ruling A: under the flag the send button says what it does with Simulate.
     expect(send()).toHaveAttribute("aria-label", "Send to simulate");
-    expect(field().textContent).toContain(`· ${priceOf("test")}`);
+    // Owner 2026-11-26: the field never shows a credit cost.
+    expect(field().textContent).not.toMatch(/credit|· \d/);
     // Without a video or a link it cannot be sent.
     expect(send()).toBeDisabled();
 
@@ -461,11 +459,11 @@ describe("the composer renders the new field under the flag", () => {
     expect(requests("/api/tools/hooks")).toHaveLength(1);
   });
 
-  it("a skill picked in the menu shows on the toolbar's tag with its price", async () => {
+  it("a skill picked in the menu shows on the toolbar's tag, no price", async () => {
     await renderComposer();
     await pickSkill(/^Ideas/);
     expect(picked()).toBe("Ideas");
-    expect(within(pickedTag()!).getByRole("button", { name: "Ideas" }).textContent).toBe(`Ideas · ${priceOf("idea")}`);
+    expect(within(pickedTag()!).getByRole("button", { name: "Ideas" }).textContent).toBe("Ideas");
     expect(send()).toHaveAttribute("aria-label", "Generate ideas");
     expect(text().placeholder).toBe("A topic for ideas");
   });
@@ -963,13 +961,13 @@ describe("fix round 2", () => {
     expect(send()).toHaveAttribute("aria-label", "Read this evidence");
   });
 
-  it("Read my account picked from the menu reads \"Account · 5\" on the tag; the menu's row keeps its full name", async () => {
+  it("Read my account picked from the menu reads \"Account\" on the tag; the menu's row keeps its full name", async () => {
     await renderComposer();
     const sheet = await openSkills();
     expect(within(sheet).getByRole("button", { name: /^Read my account/ })).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole("button", { name: /^Read my account/ }));
     await waitFor(() => expect(picked()).toBe("Account"));
-    expect(within(pickedTag()!).getByRole("button", { name: "Account" }).textContent).toBe(`Account · ${priceOf("account")}`);
+    expect(within(pickedTag()!).getByRole("button", { name: "Account" }).textContent).toBe("Account");
     expect(send()).toHaveAttribute("aria-label", "Read my account");
   });
 });
@@ -4055,5 +4053,60 @@ describe("thread feel (Task 4): a card's script button names its row (spec §4.7
     fireEvent.click(await screen.findByRole("button", { name: "Script the best, 2 credits" }));
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
     expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({ ask: "Write the script for hook 3.", anchor: h3 });
+  });
+});
+
+// ── Production check 2026-11-26: leaving a simulation mid-run left the next chat's field busy ──
+// The run is let go on a thread switch (use-analysis-stream `detachToIdle`), so its request stays
+// open; the Test branch of handleSubmit awaited `stream.start`, which stayed pending with it, and
+// held `submitting` (the field's `busy`) in the next chat until the simulation ended.
+describe("a simulation left mid-run: the next chat's field is free", () => {
+  it("Test run in flight, switch chats: the field is not busy and sends; the run is not aborted", async () => {
+    let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const enc = new TextEncoder();
+    const base = global.fetch;
+    global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/analyze")) {
+        calls.push({ url, init });
+        const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+        return { ok: true, status: 200, body, json: async () => ({}) } as unknown as Response;
+      }
+      return base(input, init);
+    }) as typeof fetch;
+
+    threadFixture = historyThread();
+    await renderComposer();
+    await pickSkill("Simulate");
+    fireEvent.change(text(), { target: { value: "https://www.tiktok.com/@creator/video/7300000000000000001" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
+    act(() => controller!.enqueue(enc.encode(`event: started\ndata: ${JSON.stringify({ id: "a1" })}\n\n`)));
+    await waitFor(() => expect(send().getAttribute("aria-busy")).toBe("true"));
+
+    // Leave for another chat while the simulation runs.
+    threadFixture = { ...historyThread(), threadId: "t2" };
+    act(() => useBoardStore.getState().switchThread());
+    await waitFor(() => expect(send().getAttribute("aria-busy")).not.toBe("true"));
+
+    // The run goes on (its card is the server's, in the chat it started in)…
+    const analyzeInit = requests("/api/analyze")[0]!.init;
+    expect(analyzeInit?.signal?.aborted).toBe(false);
+
+    // …and the new chat's field takes a message.
+    await ensurePicked("Chat").catch(() => {});
+    fireEvent.change(text(), { target: { value: "What should I post next?" } });
+    await waitFor(() => expect(send()).not.toBeDisabled());
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/chat").length).toBeGreaterThan(0));
+
+    // The left run ends in the background: nothing of it is drawn here.
+    await act(async () => {
+      controller!.enqueue(enc.encode(`event: complete\ndata: ${JSON.stringify({ overall_score: 50 })}\n\n`));
+      controller!.close();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(requests("/api/tools/test/card")).toHaveLength(0);
+    expect(analyzeInit?.signal?.aborted).toBe(false);
   });
 });
