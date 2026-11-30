@@ -1,0 +1,206 @@
+/** @vitest-environment happy-dom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { StrictMode, useEffect, useLayoutEffect } from "react";
+
+vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/feed" }));
+
+import { buildRequestOf, type BuildRequest } from "@/lib/audience-next/build-request";
+import { renderWithClient } from "@/test/render-with-client";
+import { GuideBuildProvider, useGuideBuild } from "../guide-build-provider";
+
+let guide: Record<string, unknown>;
+let builds: unknown[];
+/** What each build answers, in order: "done" | "failed" | "thin" | "spent" (the 402) | "held" (open until `release`). */
+let answers: Array<"done" | "failed" | "thin" | "spent" | "held">;
+let defaults: unknown[];
+/** Ends a "held" build with `done`. */
+let release: (() => void) | null;
+
+const enc = new TextEncoder();
+const DONE_FRAME = `event: done\ndata: ${JSON.stringify({ audience: { id: "aud-1" } })}\n\n`;
+function sse(kind: "done" | "failed" | "thin"): Response {
+  const frame = kind === "done" ? DONE_FRAME : kind === "thin" ? `event: fallback\ndata: {"reason":"thin"}\n\n` : `event: error\ndata: {"message":"Calibration failed."}\n\n`;
+  return new Response(new ReadableStream({ start: (c) => (c.enqueue(enc.encode(frame)), c.close()) }), { status: 200 });
+}
+function held(): Response {
+  return new Response(
+    new ReadableStream({
+      start: (c) => {
+        release = () => {
+          c.enqueue(enc.encode(DONE_FRAME));
+          c.close();
+        };
+      },
+    }),
+    { status: 200 },
+  );
+}
+const SPENT = { error: "credit_quota_exceeded", message: "$1 unlocks the whole platform", tier: "free", used: 0, limit: 0, inTrial: false, reason: "trial_required", cost: 0 };
+
+beforeEach(() => {
+  push.mockReset();
+  builds = [];
+  defaults = [];
+  answers = ["done"];
+  release = null;
+  guide = { step: 1, dismissed: false, niche: "budget meals for students", nicheSource: "typed", tiktokHandle: "nia.cooks", platforms: ["tiktok"], goal: null, displayName: null, hasAudience: false, searchWords: "budget meals for students" };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/guide") return new Response(JSON.stringify(guide), { status: 200 });
+      if (url === "/api/audiences/calibrate") {
+        builds.push(JSON.parse(String(init?.body)));
+        const answer = answers.shift() ?? "failed";
+        if (answer === "spent") return new Response(JSON.stringify(SPENT), { status: 402 });
+        if (answer === "held") return held();
+        return sse(answer);
+      }
+      if (url === "/api/settings/last-audience") {
+        defaults.push(JSON.parse(String(init?.body)));
+        return new Response(null, { status: 204 });
+      }
+      return new Response("{}", { status: 200 });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const OWN = buildRequestOf("own", "nia.cooks")!;
+
+/** The building screen's part: it hands the provider the held request (or a form's), as `NewAudienceNext` does. */
+function Probe({ request, watching = false }: { request: BuildRequest | null; watching?: boolean }) {
+  const b = useGuideBuild();
+  const { start, watch } = b;
+  useEffect(() => {
+    watch(watching);
+  }, [watch, watching]);
+  return (
+    <>
+      <button type="button" onClick={() => start(request)}>
+        start
+      </button>
+      <p data-testid="probe">{`${b.outcome}|${b.notice ?? ""}`}</p>
+    </>
+  );
+}
+
+const probe = () => screen.getByTestId("probe").textContent;
+const go = async (request: BuildRequest | null, watching = false) => {
+  renderWithClient(<GuideBuildProvider><Probe request={request} watching={watching} /></GuideBuildProvider>);
+  await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/guide"));
+  fireEvent.click(screen.getByRole("button", { name: "start" }));
+};
+
+/** Each commit's `outcome:phase`, as the guided building screen would draw it. */
+let commits: string[];
+/** Mounted with the provider (the first visit: `/start` leads into the shell), it starts the held read from
+ *  its own layout effect, as part 1's guided `NewAudienceNext` does. No ref guard: the provider's own rule
+ *  must keep a second start from sending anything. */
+function OnMount({ request }: { request: BuildRequest }) {
+  const b = useGuideBuild();
+  useLayoutEffect(() => {
+    commits.push(`${b.outcome}:${b.state?.phase ?? "form"}`);
+  });
+  const { start } = b;
+  useLayoutEffect(() => {
+    start(request);
+  }, [start, request]);
+  return <p data-testid="probe">{`${b.outcome}|${b.notice ?? ""}`}</p>;
+}
+
+describe("GuideBuildProvider", () => {
+  it("nothing is built until the building screen hands it a read", async () => {
+    renderWithClient(<GuideBuildProvider><Probe request={OWN} /></GuideBuildProvider>);
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(builds).toEqual([]);
+    expect(probe()).toBe("idle|");
+  });
+
+  it("runs the read it is handed, makes it the default, and toasts when ready (the creator is elsewhere)", async () => {
+    await go(OWN);
+    await waitFor(() => expect(probe()).toBe("ready|"));
+    expect(builds).toEqual([OWN]);
+    expect(defaults).toEqual([{ audienceId: "aud-1" }]);
+    expect(await screen.findByText("Your 1,000 viewers are ready.")).toBeTruthy();
+  });
+
+  it("no toast while the building screen watches (it opens Audience itself)", async () => {
+    await go(OWN, true);
+    await waitFor(() => expect(probe()).toBe("ready|"));
+    expect(screen.queryByText("Your 1,000 viewers are ready.")).toBeNull();
+  });
+
+  it("a failure is retried once; a second failure falls back to their words, said in one line", async () => {
+    answers = ["failed", "failed", "done"];
+    await go(OWN);
+    await waitFor(() => expect(probe()).toBe("ready|We couldn't read @nia.cooks, so your viewers are built from your words."));
+    expect(builds.map((b) => ("handle" in (b as object) ? "account" : "words"))).toEqual(["account", "account", "words"]);
+  });
+
+  it("their words get their own retry: the tries count from one again", async () => {
+    answers = ["failed", "failed", "failed", "done"];
+    await go(OWN);
+    await waitFor(() => expect(probe()).toBe("ready|We couldn't read @nia.cooks, so your viewers are built from your words."));
+    expect(builds.map((b) => ("handle" in (b as object) ? "account" : "words"))).toEqual(["account", "account", "words", "words"]);
+  });
+
+  it("a thin account and no words: general viewers, said in one line, no retry", async () => {
+    guide = { ...guide, niche: null };
+    answers = ["thin"];
+    await go(OWN);
+    await waitFor(() => expect(probe()).toBe("general|We couldn't read @nia.cooks. Your viewers start as a general audience for now."));
+    expect(builds).toHaveLength(1);
+  });
+
+  it("nothing to build (start(null)): general viewers, nothing sent", async () => {
+    await go(null);
+    await waitFor(() => expect(probe()).toMatch(/^general\|/));
+    expect(builds).toEqual([]);
+  });
+
+  it("a second start while one runs sends nothing more", async () => {
+    await go(OWN);
+    fireEvent.click(screen.getByRole("button", { name: "start" }));
+    await waitFor(() => expect(probe()).toBe("ready|"));
+    expect(builds).toHaveLength(1);
+  });
+
+  it("the free build is spent (402): back to idle, so the pill clears and a later start is sent", async () => {
+    answers = ["spent", "done"];
+    await go(OWN);
+    await waitFor(() => expect(builds).toHaveLength(1));
+    await waitFor(() => expect(probe()).toBe("idle|"));
+    fireEvent.click(screen.getByRole("button", { name: "start" }));
+    await waitFor(() => expect(probe()).toBe("ready|"));
+    expect(builds).toEqual([OWN, OWN]);
+  });
+
+  describe.each([
+    ["", false],
+    [" (Strict Mode)", true],
+  ])("started from a child's layout effect on mount%s", (_, strict) => {
+    it("shows the running read from the first commit after the start, and sends one read", async () => {
+      commits = [];
+      answers = ["held"];
+      const tree = <GuideBuildProvider><OnMount request={OWN} /></GuideBuildProvider>;
+      renderWithClient(strict ? <StrictMode>{tree}</StrictMode> : tree);
+      // The commits before the start draw the form (nothing held yet); every one after it, the running read.
+      const first = commits.findIndex((c) => c !== "idle:form");
+      expect(first).toBeGreaterThan(0);
+      expect(commits.slice(first)).toEqual(commits.slice(first).map(() => "running:running"));
+      await waitFor(() => expect(builds).toHaveLength(1));
+      expect(commits).not.toContain("running:form");
+      release?.();
+      await waitFor(() => expect(probe()).toBe("ready|"));
+      expect(builds).toEqual([OWN]);
+    });
+  });
+});
