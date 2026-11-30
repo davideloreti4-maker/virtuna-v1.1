@@ -67,6 +67,9 @@ import type { HookCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import { resolveAllowScrape } from "@/lib/grounding/scrape-default";
 
+// The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
+export const maxDuration = 300;
+
 // ── Rate limit / cap constants ────────────────────────────────────────────────
 const RATE_LIMIT_WINDOW_SECS = 60;
 const RATE_LIMIT_MAX_MSGS = 5;
