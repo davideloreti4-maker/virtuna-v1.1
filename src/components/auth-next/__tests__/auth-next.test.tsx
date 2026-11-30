@@ -135,6 +135,47 @@ describe("LoginNext", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
+  it("swaps the code form for the password form: one Email field and one main button on the card", () => {
+    render(<LoginNext />);
+    fireEvent.click(passwordInstead()!);
+    expect(screen.getAllByLabelText("Email")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    expect(screen.queryByText(/6-digit code/)).toBeNull();
+    expect(google()).toBeInTheDocument();
+  });
+
+  it("carries the typed email into the password form, puts the cursor on the password, and back again", () => {
+    render(<LoginNext />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nia@example.com" } });
+    fireEvent.click(passwordInstead()!);
+    expect(screen.getByLabelText("Email")).toHaveValue("nia@example.com");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("name", "email");
+    expect(screen.getByLabelText("Password")).toHaveFocus();
+
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nia@maven.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use an email code instead" }));
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.getByLabelText("Email")).toHaveValue("nia@maven.test");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
+  it("puts the cursor on the email when the password form opens with no email typed", () => {
+    render(<LoginNext />);
+    fireEvent.click(passwordInstead()!);
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+  });
+
+  it("opens on the password form after it refused a sign-in, with the reason beside it", () => {
+    render(<LoginNext method="password" error="Invalid email or password. Please try again." />);
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
+    expect(screen.getByRole("alert")).toHaveTextContent("Invalid email or password. Please try again.");
+    expect(screen.getAllByLabelText("Email")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    // Page load never grabs the cursor (a phone would open its keyboard unasked).
+    expect(screen.getByLabelText("Email")).not.toHaveFocus();
+    expect(screen.getByRole("button", { name: "Use an email code instead" })).toBeInTheDocument();
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = render(<LoginNext deleted />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up

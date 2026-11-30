@@ -37,6 +37,7 @@ export const resendIn = (seconds: number) => `Resend in ${seconds}s`;
 export const CHANGE_EMAIL = "Change email";
 
 export const PASSWORD_INSTEAD = "Sign in with a password instead";
+export const CODE_INSTEAD = "Use an email code instead";
 export const FORGOT_LINK = "Forgot password?";
 export const SIGN_IN = "Sign in";
 export const CREATE_ACCOUNT = "Create account";

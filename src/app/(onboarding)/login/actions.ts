@@ -32,7 +32,8 @@ export async function login(_prevState: unknown, formData: FormData) {
   });
 
   if (error) {
-    redirect(`/login?error=${encodeURIComponent(mapLoginError(error.message))}&next=${encodeURIComponent(next)}`);
+    // `method=password`: the new-look page opens its password form again (it shows the code form first).
+    redirect(`/login?error=${encodeURIComponent(mapLoginError(error.message))}&next=${encodeURIComponent(next)}&method=password`);
   }
 
   // Detect first-time users and redirect to onboarding
