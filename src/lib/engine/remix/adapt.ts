@@ -15,6 +15,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { creative } from "@/lib/engine/qwen/creative";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { z } from "zod";
 import { KNOWLEDGE_CORE } from "@/lib/engine/apollo-core";
@@ -24,7 +25,9 @@ import type { AdaptInput, AdaptConcept, RemixCreatorFacts } from "./decode-types
 
 const log = createLogger({ module: "engine.remix.adapt" });
 
-const TIMEOUT_MS = 90_000; // 90s — adapt is lighter than omni; abort if DashScope stalls
+// 180s: with remix on in creative.ts the call thinks first (capped at 1,500 tokens) on qwen4-max; it was
+// 90s on flash. Still inside the remix routes' 300s.
+const TIMEOUT_MS = 180_000;
 const MAX_RETRIES = 1;     // 2 total attempts (attempt 0 + 1 repair)
 
 // =========================================================
@@ -489,7 +492,7 @@ export async function generateAdaptConcepts(input: AdaptInput): Promise<AdaptCon
         : "";
 
       const completion = await ai.chat.completions.create(
-        {
+        creative("remix", {
           // Same constant as pass2.ts and pipeline.ts. It DEFAULTS to qwen3.7-flash and is
           // env-overridable — the "qwen3.6-plus" this comment used to name has not been the
           // default since 2026-06-06. Which model actually runs decides how much the
@@ -519,9 +522,8 @@ export async function generateAdaptConcepts(input: AdaptInput): Promise<AdaptCon
           // (/api/remix/adapt, the drops pipe) keep the exact budget they run on today.
           // max_tokens is a CEILING, not a spend floor: an unused ceiling costs nothing.
           max_tokens: input.blueprint.beats.length > 0 ? 3000 : 1200,
-          // @ts-expect-error — DashScope extensions not in OpenAI SDK types
-          enable_thinking: false,
-        },
+          enable_thinking: false, // the flash path, when remix is off (creative.ts)
+        }),
         { signal: controller.signal },
       );
 

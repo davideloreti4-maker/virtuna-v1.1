@@ -57,6 +57,9 @@ import type { ScriptCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import { resolveAllowScrape } from "@/lib/grounding/scrape-default";
 
+// The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
+export const maxDuration = 300;
+
 // ── Cap constants ─────────────────────────────────────────────────────────────
 const MAX_MESSAGE_LENGTH = 2000; // chars — WARNING-5: server-side, independent of client
 const MAX_ANCHOR_LENGTH = 5000;  // anchor is a full hook line — allow more than a chat turn

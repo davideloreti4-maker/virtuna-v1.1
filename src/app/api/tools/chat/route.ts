@@ -58,6 +58,9 @@ import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { ARCHETYPES, type Archetype } from "@/lib/engine/wave3/persona-registry";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 
+// The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
+export const maxDuration = 300;
+
 /** Server-side persona-grounding shape — mirrors ChatPipelineInput.personaGrounding. */
 type PersonaGrounding = {
   archetype: Archetype;
