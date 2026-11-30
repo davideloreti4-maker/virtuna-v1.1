@@ -111,9 +111,17 @@ function renderHub({
   failures = OK,
   strict = false,
   container,
-}: { href?: string; videos?: CardVideo[]; failures?: { corpus: boolean; watchlist: boolean }; strict?: boolean; container?: HTMLElement } = {}) {
+  guideWords,
+}: {
+  href?: string;
+  videos?: CardVideo[];
+  failures?: { corpus: boolean; watchlist: boolean };
+  strict?: boolean;
+  container?: HTMLElement;
+  guideWords?: string | null;
+} = {}) {
   setAddress(href);
-  const ui = <DiscoverNext hub={hubOf(videos)} watchlist={NO_WATCHLIST} failures={failures} />;
+  const ui = <DiscoverNext hub={hubOf(videos)} watchlist={NO_WATCHLIST} failures={failures} guideWords={guideWords} />;
   return render(strict ? <StrictMode>{ui}</StrictMode> : ui, container ? { container } : undefined);
 }
 
@@ -697,6 +705,32 @@ describe("DiscoverNext — Back from a video lands on the same cards at the same
     renderHub({ href: "/feed?q=line", container: visit() });
     expect(field()).toHaveValue("line");
     expect(main.scrollTop).toBe(300);
+  });
+});
+
+// ─── The guide's first search ────────────────────────────────────────────────
+
+describe("guided: the first search is the creator's words", () => {
+  const BUDGET = [
+    video(1, { spokenHook: "Budget meals for a week" }),
+    video(2, { spokenHook: "Three budget dinners" }),
+    video(3, { spokenHook: "My budget grocery haul" }),
+    video(4, { spokenHook: "Gym routine" }),
+  ];
+
+  it("?guide=1 with guide words: the field and the address hold the search that finds their videos", async () => {
+    renderHub({ href: "/feed?guide=1", videos: BUDGET, guideWords: "budget meals for students" });
+    await waitFor(() => expect((field() as HTMLInputElement).value).toBe("budget"));
+    expect(window.location.search).toMatch(/^\?q=/);
+    expect(window.location.search).not.toContain("guide");
+    expect(cards()).toHaveLength(3);
+  });
+
+  it("no ?guide=1: the guide words change nothing", async () => {
+    renderHub({ href: "/feed", videos: BUDGET, guideWords: "budget meals for students" });
+    expect((field() as HTMLInputElement).value).toBe("");
+    expect(addressWrites()).toEqual([]);
+    expect(cards()).toHaveLength(4);
   });
 });
 

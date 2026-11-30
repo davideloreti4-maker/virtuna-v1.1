@@ -26,6 +26,8 @@ import { offerFor } from "@/lib/discover-next/pull";
 import { armPull, dropPull, keepPullOnlyAt } from "@/lib/discover-next/pull-intent";
 import { leaveGrid, takeGrid } from "@/lib/discover-next/return-point";
 import { isFollowed, type HubWatchlist } from "@/lib/discover-next/watchlist";
+import { guideQueryOf } from "@/lib/guide/guide-search";
+import { GUIDE_PARAM } from "@/lib/guide/guide-steps";
 
 import { CollectionsPanel } from "./collections-panel";
 import { FilterIcon } from "./discover-icons";
@@ -68,6 +70,8 @@ export interface DiscoverNextProps {
   watchlist: HubWatchlist;
   /** Which read failed on the server: each chip says so for its own. */
   failures: { corpus: boolean; watchlist: boolean };
+  /** The guide's words (funnel spec 3.3): set only on `?guide=1`; the first search is made from them. */
+  guideWords?: string | null;
 }
 
 /** How long after the last key the search goes to the address. */
@@ -93,7 +97,7 @@ function writeAddress(target: string, setWritten: (href: string) => void) {
   window.history.replaceState(null, "", target);
 }
 
-export function DiscoverNext({ hub, watchlist, failures }: DiscoverNextProps): React.JSX.Element {
+export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverNextProps): React.JSX.Element {
   const router = useRouter();
 
   // The address: the view.
@@ -113,6 +117,17 @@ export function DiscoverNext({ hub, watchlist, failures }: DiscoverNextProps): R
       setQuery(view.q);
     }
   }
+
+  // Guided (`?guide=1`): once, the search that finds the creator's niche in the library. The address is
+  // written without `guide`, so Back and a reload keep the search, not the guide's arrival. The screen
+  // does not record this write, so it follows it like any outside address: the field takes its `q`.
+  const guideApplied = useRef(false);
+  useEffect(() => {
+    if (guideApplied.current || guideWords === undefined || params.get(GUIDE_PARAM) !== "1") return;
+    guideApplied.current = true;
+    const q = guideQueryOf(guideWords, hub.videos);
+    window.history.replaceState(null, "", discoverHref({ ...DEFAULT_DISCOVER_VIEW, q }));
+  }, [guideWords, params, hub.videos]);
 
   // What the grid answers: the address's view with the search as typed.
   const typed = discoverSearchText(query);
