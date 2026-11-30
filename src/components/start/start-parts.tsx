@@ -30,9 +30,10 @@ export function Push() {
   return <div aria-hidden className="min-h-8 flex-1 md:flex-none" />;
 }
 
+/** The new look's error line (as `AuthError` in auth-next): ink and weight, not red. */
 export function FieldError({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <p id={id} role="alert" className="mt-2 text-meta text-error">
+    <p id={id} role="alert" className="mt-2 text-meta font-[560] text-foreground">
       {children}
     </p>
   );

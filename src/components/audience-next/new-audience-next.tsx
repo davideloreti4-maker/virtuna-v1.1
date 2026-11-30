@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 
@@ -183,10 +183,11 @@ export function NewAudienceNext({
     toast({ variant: "default", title: "handle" in request ? stillReading(request.handle) : S.stillBuilding });
   };
 
-  // Guided: the first build /start held starts once (see the header). The ref keeps development's second
-  // effect run from looking again; taking has already emptied the hold by then.
+  // Guided: the first build /start held starts once (see the header), before paint so the form does not show
+  // for one frame. The ref keeps development's second effect run from looking again; taking has already
+  // emptied the hold by then.
   const tookFirstBuild = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!guided || tookFirstBuild.current) return;
     tookFirstBuild.current = true;
     const request = takeFirstBuild(browserStorage("session"));

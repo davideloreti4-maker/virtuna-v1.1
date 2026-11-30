@@ -77,6 +77,8 @@ export function PlatformStep({ answers, onDone }: { answers: StartAnswers; onDon
     onDone({ platforms, tiktokHandle: found.tiktok, instagramHandle: found.instagram });
   };
 
+  const none = platforms.length === 0;
+
   return (
     <form
       noValidate
@@ -153,14 +155,22 @@ export function PlatformStep({ answers, onDone }: { answers: StartAnswers; onDon
       ) : null}
 
       <Push />
-      <Button type="submit" variant="primary" size="xl" className="w-full" disabled={platforms.length === 0}>
+      <Button type="submit" variant="primary" size="xl" className="w-full" disabled={none}>
         {W.continue}
       </Button>
-      {platforms.length > 0 ? (
-        <Button type="button" variant="quiet" size="md" className="mt-1.5 w-full" onClick={() => finish(false)}>
-          {W.skipHandle}
-        </Button>
-      ) : null}
+      {/* Always there so Continue does not move when a platform is picked; until then hidden and out of reach. */}
+      <Button
+        type="button"
+        variant="quiet"
+        size="md"
+        className={cn("mt-1.5 w-full", none && "invisible")}
+        disabled={none}
+        aria-hidden={none || undefined}
+        tabIndex={none ? -1 : undefined}
+        onClick={() => finish(false)}
+      >
+        {W.skipHandle}
+      </Button>
     </form>
   );
 }

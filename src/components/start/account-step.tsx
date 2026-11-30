@@ -8,7 +8,8 @@
  * - The sixth digit checks the code at once (nothing to review before pressing).
  * - Signed in (the code checked, or an account that came here signed in): the answers go to the profile
  *   (`saveStart`), then the creator goes where the server says, the first build held for the building screen.
- *   A failed save keeps them here with the button to try again; the session stays open.
+ *   A failed save keeps them here with the button to try again; the session stays open. A save refused as
+ *   signed out (401: the session ended meanwhile) goes back to the email, to sign in again with a new code.
  * - The line over the button says what is sent anyway (the setup and trial emails: transactional). Consent to
  *   anything else is the checkbox alone, unticked by default (German rules need an active yes); its value is
  *   what `email_consent` stores.
@@ -49,6 +50,9 @@ export function AccountStep({ answers, account }: { answers: StartAnswers; accou
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [emailConsent, setEmailConsent] = useState(false);
+  // The email the code could not be sent to (aria-invalid); and the session found ended by a save (401).
+  const [emailInvalid, setEmailInvalid] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   // What `save` sends: the box as it stands now, not as it stood in the render that started the code check.
   const consentRef = useRef(false);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -67,7 +71,7 @@ export function AccountStep({ answers, account }: { answers: StartAnswers; accou
 
   if (!complete) return null; // resolveStep never shows this step before every question is answered
 
-  const signedIn = account !== null || verified;
+  const signedIn = verified || (account !== null && !signedOut);
 
   async function save() {
     if (!complete) return;
@@ -77,6 +81,14 @@ export function AccountStep({ answers, account }: { answers: StartAnswers; accou
     const result = await saveStart(complete, consent);
     if (!result.ok) {
       setBusy(null);
+      if (result.status === 401) {
+        setVerified(false);
+        setSignedOut(true);
+        setStage("email");
+        setCode("");
+        setError(W.signInAgain);
+        return;
+      }
       setError(W.saveFailed);
       return;
     }
@@ -96,10 +108,12 @@ export function AccountStep({ answers, account }: { answers: StartAnswers; accou
   async function sendCode() {
     setBusy("sending");
     setError(null);
+    setEmailInvalid(false);
     const result = await sendOtp(email);
     setBusy(null);
     if (!result.ok) {
       setError(result.error ?? W.somethingWrong);
+      setEmailInvalid(true);
       return;
     }
     track("otp_start", { where: "start", resend: stage === "code" });
@@ -188,8 +202,9 @@ export function AccountStep({ answers, account }: { answers: StartAnswers; accou
     >
       <StepTitle title={W.accountTitle} />
       <ul aria-label={W.yourSetup} className="mt-3.5 flex flex-wrap gap-1.5">
-        {chips.map((chip) => (
-          <li key={chip} className="flex h-[30px] items-center rounded-lg bg-surface-sunken px-3 text-meta font-[560] text-foreground">
+        {chips.map((chip, i) => (
+          // By place: a niche may be worded like a goal.
+          <li key={i} className="flex h-[30px] items-center rounded-lg bg-surface-sunken px-3 text-meta font-[560] text-foreground">
             {chip}
           </li>
         ))}
@@ -219,10 +234,12 @@ export function AccountStep({ answers, account }: { answers: StartAnswers; accou
               placeholder={W.emailPlaceholder}
               value={email}
               readOnly={stage === "code"}
+              aria-invalid={emailInvalid || undefined}
               aria-describedby={error && stage === "email" ? ERROR_ID : undefined}
               onChange={(e) => {
                 setEmail(e.target.value);
                 setError(null);
+                setEmailInvalid(false);
               }}
               className={FIELD_INPUT}
             />
@@ -258,7 +275,11 @@ export function AccountStep({ answers, account }: { answers: StartAnswers; accou
                 type="button"
                 onClick={() => void sendCode()}
                 disabled={cooldown > 0 || busy !== null}
-                className="mt-2 self-start text-meta font-[560] text-foreground-secondary hover:text-foreground disabled:opacity-40"
+                // Counting down it is a line to read, not a faded control.
+                className={cn(
+                  "mt-2 self-start text-meta font-[560] text-foreground-secondary",
+                  cooldown > 0 ? null : "hover:text-foreground disabled:opacity-40",
+                )}
               >
                 {cooldown > 0 ? W.resendIn(cooldown) : W.resend}
               </button>
@@ -269,7 +290,7 @@ export function AccountStep({ answers, account }: { answers: StartAnswers; accou
 
       {error ? <FieldError id={ERROR_ID}>{error}</FieldError> : null}
       <Push />
-      <p className="mb-2.5 text-center text-label text-foreground-secondary">{W.consent}</p>
+      <p className="mb-2.5 text-left text-label text-foreground-secondary">{W.consent}</p>
       <Button type="submit" variant="primary" size="xl" className="w-full" disabled={primary.disabled}>
         {primary.label}
       </Button>

@@ -34,9 +34,11 @@ describe("saveStart", () => {
     },
   );
 
-  it("a failed answer or a network error is not ok", async () => {
+  it("a failed answer carries its status; a network error is not ok", async () => {
     answerWith(500, { error: "Failed to save" });
-    expect(await saveStart(ANSWERS, false)).toEqual({ ok: false });
+    expect(await saveStart(ANSWERS, false)).toEqual({ ok: false, status: 500 });
+    answerWith(401, { error: "Unauthorized" });
+    expect(await saveStart(ANSWERS, false)).toEqual({ ok: false, status: 401 });
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
     expect(await saveStart(ANSWERS, false)).toEqual({ ok: false });
   });

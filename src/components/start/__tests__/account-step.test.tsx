@@ -22,6 +22,7 @@ import { START_STORAGE_KEY, type StartAnswers } from "@/lib/onboarding/answers";
 import { FIRST_BUILD_KEY } from "@/lib/onboarding/first-build";
 
 import { AccountStep } from "../account-step";
+import { PICKED } from "../start-parts";
 import { START_WORDS as W } from "../start-words";
 
 const ANSWERS: StartAnswers = { platforms: ["tiktok"], tiktokHandle: "niacooks", niche: "budget meals for students", nicheSource: "typed", goal: "growth" };
@@ -66,7 +67,7 @@ describe("AccountStep", () => {
   });
 
   it("the consent box is unticked at first; ticked, the save carries it", async () => {
-    render(<AccountStep answers={ANSWERS} account={{ email: "nia@hey.com" }} />);
+    render(<AccountStep answers={ANSWERS} account={{ email: "nia@example.com" }} />);
     const box = screen.getByRole("checkbox", { name: W.consentBox });
     expect(box).not.toBeChecked();
     fireEvent.click(box);
@@ -79,7 +80,7 @@ describe("AccountStep", () => {
 
   it("the box stands above the code: it can be ticked before the sixth digit saves", async () => {
     render(<AccountStep answers={ANSWERS} account={null} />);
-    typeEmail("nia@hey.com");
+    typeEmail("nia@example.com");
     await act(async () => press(W.sendCode));
     fireEvent.click(screen.getByRole("checkbox", { name: W.consentBox }));
     await act(async () => typeCode("419207"));
@@ -101,15 +102,15 @@ describe("AccountStep", () => {
   it("email, code, saved: the building screen with the first build held, the visit cleared", async () => {
     render(<AccountStep answers={ANSWERS} account={null} />);
     expect(screen.getByRole("button", { name: W.sendCode })).toBeDisabled();
-    typeEmail("nia@hey.com");
+    typeEmail("nia@example.com");
     await act(async () => press(W.sendCode));
-    expect(sendOtp).toHaveBeenCalledWith("nia@hey.com");
+    expect(sendOtp).toHaveBeenCalledWith("nia@example.com");
     expect(screen.getByText(W.codeTitle)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: W.resendIn(45) })).toBeDisabled();
 
     await act(async () => typeCode("419 207"));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/audience/new?guide=1"));
-    expect(verifyOtp).toHaveBeenCalledWith("nia@hey.com", "419207");
+    expect(verifyOtp).toHaveBeenCalledWith("nia@example.com", "419207");
     expect(posts).toEqual([{ answers: ANSWERS, emailConsent: false }]);
     expect(JSON.parse(window.sessionStorage.getItem(FIRST_BUILD_KEY)!)).toEqual(BUILD);
     expect(window.localStorage.getItem(START_STORAGE_KEY)).toBeNull();
@@ -120,16 +121,79 @@ describe("AccountStep", () => {
   it("a code that could not be sent: the message, still on the email", async () => {
     vi.mocked(sendOtp).mockResolvedValueOnce({ ok: false, error: "Too many codes requested. Wait a minute, then try again." });
     render(<AccountStep answers={ANSWERS} account={null} />);
-    typeEmail("nia@hey.com");
+    typeEmail("nia@example.com");
     await act(async () => press(W.sendCode));
     expect(screen.getByRole("alert")).toHaveTextContent("Too many codes requested");
+    expect(screen.queryByText(W.codeTitle)).toBeNull();
+    const field = screen.getByLabelText(W.emailLabel);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAttribute("aria-describedby", screen.getByRole("alert").id);
+    typeEmail("nia@example.co");
+    expect(field).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("the box the next digit goes into carries the ink ring, not the rest shadow, while the field has the focus", async () => {
+    render(<AccountStep answers={ANSWERS} account={null} />);
+    typeEmail("nia@example.com");
+    await act(async () => press(W.sendCode));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(W.codeLabel)));
+    act(() => typeCode("41"));
+    const boxes = Array.from(document.querySelectorAll<HTMLElement>("[data-box]"));
+    expect(boxes[2]!.className).toContain(PICKED);
+    expect(boxes[2]!.className).not.toContain("shadow-[var(--shadow-control)]");
+    expect(boxes[1]!.className).toContain("shadow-[var(--shadow-control)]");
+    expect(boxes[1]!.className).not.toContain(PICKED);
+  });
+
+  it("the resend countdown reads plainly: disabled, but not faded", async () => {
+    render(<AccountStep answers={ANSWERS} account={null} />);
+    typeEmail("nia@example.com");
+    await act(async () => press(W.sendCode));
+    const resend = screen.getByRole("button", { name: W.resendIn(45) });
+    expect(resend).toBeDisabled();
+    expect(resend.className).toContain("text-foreground-secondary");
+    expect(resend.className).not.toContain("opacity");
+  });
+
+  it("a niche worded like a goal: both chips shown, no clashing keys", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<AccountStep answers={{ ...ANSWERS, niche: W.goal.brand_deals, goal: "brand_deals" }} account={null} />);
+    expect(screen.getAllByText(W.goal.brand_deals)).toHaveLength(2);
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+    errors.mockRestore();
+  });
+
+  it("signed out while the save was sent (401): back to the email, then the code saves", async () => {
+    answer = { status: 401, body: { error: "Unauthorized" } };
+    render(<AccountStep answers={ANSWERS} account={{ email: "nia@example.com" }} />);
+    await act(async () => press(W.continue));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(W.signInAgain));
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.queryByText(W.signedInAs("nia@example.com"))).toBeNull();
+
+    answer = { status: 200, body: { next: "/home", build: null } };
+    typeEmail("nia@example.com");
+    await act(async () => press(W.sendCode));
+    await act(async () => typeCode("419207"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/home"));
+    expect(posts).toHaveLength(2);
+  });
+
+  it("a code checked, then a 401 on the save: back to the email", async () => {
+    answer = { status: 401, body: { error: "Unauthorized" } };
+    render(<AccountStep answers={ANSWERS} account={null} />);
+    typeEmail("nia@example.com");
+    await act(async () => press(W.sendCode));
+    await act(async () => typeCode("419207"));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(W.signInAgain));
+    expect(screen.getByRole("button", { name: W.sendCode })).toBeEnabled();
     expect(screen.queryByText(W.codeTitle)).toBeNull();
   });
 
   it("a wrong code: the message, the boxes empty, nothing saved", async () => {
     vi.mocked(verifyOtp).mockResolvedValueOnce({ ok: false, error: "That code isn't right. Check the digits and try again." });
     render(<AccountStep answers={ANSWERS} account={null} />);
-    typeEmail("nia@hey.com");
+    typeEmail("nia@example.com");
     await act(async () => press(W.sendCode));
     await act(async () => typeCode("111111"));
     expect(screen.getByRole("alert")).toHaveTextContent("That code isn't right");
@@ -142,7 +206,7 @@ describe("AccountStep", () => {
     let finish!: (r: { ok: boolean }) => void;
     vi.mocked(verifyOtp).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
     render(<AccountStep answers={ANSWERS} account={null} />);
-    typeEmail("nia@hey.com");
+    typeEmail("nia@example.com");
     await act(async () => press(W.sendCode));
     const box = screen.getByRole("checkbox", { name: W.consentBox });
     fireEvent.click(box);
@@ -159,7 +223,7 @@ describe("AccountStep", () => {
   it("after a wrong code the code field has the focus again", async () => {
     vi.mocked(verifyOtp).mockResolvedValueOnce({ ok: false, error: "That code isn't right. Check the digits and try again." });
     render(<AccountStep answers={ANSWERS} account={null} />);
-    typeEmail("nia@hey.com");
+    typeEmail("nia@example.com");
     await act(async () => press(W.sendCode));
     const input = screen.getByLabelText(W.codeLabel);
     act(() => input.blur());
@@ -170,7 +234,7 @@ describe("AccountStep", () => {
 
   it("Change email goes back to the email", async () => {
     render(<AccountStep answers={ANSWERS} account={null} />);
-    typeEmail("nia@hey.com");
+    typeEmail("nia@example.com");
     await act(async () => press(W.sendCode));
     press(W.changeEmail);
     expect(screen.getByRole("button", { name: W.sendCode })).toBeEnabled();
@@ -179,7 +243,7 @@ describe("AccountStep", () => {
   it("a save that fails keeps them here; Continue tries again", async () => {
     answer = { status: 500, body: { error: "Failed to save" } };
     render(<AccountStep answers={ANSWERS} account={null} />);
-    typeEmail("nia@hey.com");
+    typeEmail("nia@example.com");
     await act(async () => press(W.sendCode));
     await act(async () => typeCode("419207"));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(W.saveFailed));
@@ -194,16 +258,16 @@ describe("AccountStep", () => {
 
   it.each(["https://evil.test/x", "//evil.test", "/\\evil.test"])("an answer to leave for %s is refused", async (next) => {
     answer = { status: 200, body: { next, build: null } };
-    render(<AccountStep answers={ANSWERS} account={{ email: "nia@hey.com" }} />);
+    render(<AccountStep answers={ANSWERS} account={{ email: "nia@example.com" }} />);
     await act(async () => press(W.continue));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(W.saveFailed));
     expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("signed in already: no email, Continue saves", async () => {
-    render(<AccountStep answers={ANSWERS} account={{ email: "nia@hey.com" }} />);
+    render(<AccountStep answers={ANSWERS} account={{ email: "nia@example.com" }} />);
     expect(screen.queryByLabelText(W.emailLabel)).toBeNull();
-    expect(screen.getByText(W.signedInAs("nia@hey.com"))).toBeInTheDocument();
+    expect(screen.getByText(W.signedInAs("nia@example.com"))).toBeInTheDocument();
     await act(async () => press(W.continue));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/audience/new?guide=1"));
     expect(sendOtp).not.toHaveBeenCalled();

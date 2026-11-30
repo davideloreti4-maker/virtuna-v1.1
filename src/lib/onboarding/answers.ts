@@ -7,7 +7,8 @@
  * `creator_profiles`. The type is shared by the funnel's five parts (master plan, "Answers type").
  *
  * Two readings of a value: `answersOf` keeps what it can (local storage, a half-done visit), and
- * `completeAnswersOf` refuses anything it would have to drop (the server's check, before a write).
+ * `completeAnswersOf` (the server's check, before a write) refuses an unanswered question or a handle or
+ * "account" it cannot keep; unknown or repeated platforms, and a niche sent with "account", it drops quietly.
  */
 import { HANDLE_PATTERN } from "@/lib/posted/posted";
 import { normalizeHandle } from "@/lib/schemas/competitor";
@@ -101,8 +102,9 @@ export function nicheAnswered(a: StartAnswers): boolean {
 }
 
 /**
- * Every question answered, and nothing in the value that would have to be dropped (a handle that cannot be
- * one, or for a platform not picked; "account" without a TikTok handle). Null otherwise.
+ * Every question answered, and no handle or "account" given that cannot be kept (a handle that cannot be one,
+ * or for a platform not picked; "account" without a TikTok handle). Null otherwise. Like `answersOf` it drops,
+ * without refusing, unknown or repeated platforms and a niche sent with "account".
  */
 export function completeAnswersOf(value: unknown): CompleteAnswers | null {
   if (!isObject(value)) return null;

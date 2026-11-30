@@ -13,7 +13,7 @@
  * the server streams it. A read on its way is remembered across pages (`readOnItsWay`): each one is a paid
  * read, and leaving a page inside the app does not stop it.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 
 import { SessionExpiredRefusal, reportSession401 } from "@/lib/auth/session-expired";
@@ -179,7 +179,9 @@ export function useAudienceBuild(
     made.current = onMade;
   }, [onMade]);
 
-  useEffect(() => {
+  // A layout effect: a caller's own layout effect may start a read on mount (the guided first build), and
+  // runs after this one, before any passive effect would have set it.
+  useLayoutEffect(() => {
     // Set on mount, not only cleared on unmount: a remount in development runs this again.
     mounted.current = true;
     return () => {

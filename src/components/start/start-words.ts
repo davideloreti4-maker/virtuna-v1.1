@@ -27,7 +27,7 @@ export const START_WORDS = {
   nicheLine: "In your own words. Your outliers, scripts and viewers come from this.",
   nicheLabel: "What your videos are about",
   nichePlaceholder: "e.g. budget meals for students",
-  nicheExamples: "e.g. “gym tips for beginners”, “my van life”, “skincare under $20”",
+  nicheExamples: "“gym tips for beginners”, “my van life”, “skincare under $20”",
   nicheShort: "Write a few words about your videos.",
   or: "or",
   workItOut: "Let Maven work it out",
@@ -64,5 +64,6 @@ export const START_WORDS = {
   consent: "We'll email you about your setup and trial. Unsubscribe anytime.",
   consentBox: "Email me tips and reminders about my trial",
   saveFailed: "Couldn't save your setup. Try again.",
+  signInAgain: "You were signed out. Enter your email to get a new code.",
   somethingWrong: "Something went wrong. Try again.",
 } as const;

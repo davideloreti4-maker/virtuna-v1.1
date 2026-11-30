@@ -39,8 +39,9 @@ export function CodeBoxes({
             key={i}
             data-box={i}
             className={cn(
-              "flex h-14 items-center justify-center rounded-2xl bg-surface text-2xl font-bold tabular-nums text-foreground shadow-[var(--shadow-control)]",
-              focused && i === at && PICKED,
+              "flex h-14 items-center justify-center rounded-2xl bg-surface text-2xl font-bold tabular-nums text-foreground",
+              // One or the other: tailwind-merge does not see both as shadows, and the compiled order lets the rest win.
+              focused && i === at ? PICKED : "shadow-[var(--shadow-control)]",
             )}
           >
             {value[i] ?? ""}

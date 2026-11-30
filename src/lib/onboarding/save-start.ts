@@ -9,7 +9,8 @@ import type { BuildRequest } from "@/lib/audience-next/build-request";
 
 import type { CompleteAnswers } from "./answers";
 
-export type SaveResult = { ok: true; next: string; build: BuildRequest | null } | { ok: false };
+/** `status`: the route's own refusal (401 = signed out); absent when there was no answer or it was not usable. */
+export type SaveResult = { ok: true; next: string; build: BuildRequest | null } | { ok: false; status?: number };
 
 const SAME_SITE_PATH = /^\/(?![/\\])/;
 const BASE = "https://same-site.invalid";
@@ -30,7 +31,7 @@ export async function saveStart(answers: CompleteAnswers, emailConsent: boolean)
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ answers, emailConsent }),
     });
-    if (!res.ok) return { ok: false };
+    if (!res.ok) return { ok: false, status: res.status };
     const body = (await res.json()) as { next?: unknown; build?: unknown };
     if (typeof body.next !== "string" || !isSameSitePath(body.next)) return { ok: false };
     const build = body.build && typeof body.build === "object" ? (body.build as BuildRequest) : null;

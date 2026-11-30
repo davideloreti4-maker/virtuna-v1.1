@@ -64,13 +64,13 @@ describe("/start", () => {
   });
 
   it("flag on, signed in without onboarding: the flow with their email", async () => {
-    user = { id: "user-1", email: "nia@hey.com" };
+    user = { id: "user-1", email: "nia@example.com" };
     const { Page } = await load(true);
-    expect(((await Page()) as FlowElement).props.account).toEqual({ email: "nia@hey.com" });
+    expect(((await Page()) as FlowElement).props.account).toEqual({ email: "nia@example.com" });
   });
 
   it("flag on, onboarded: the app", async () => {
-    user = { id: "user-1", email: "nia@hey.com" };
+    user = { id: "user-1", email: "nia@example.com" };
     onboardedAt = "2026-11-26T10:00:00Z";
     const { Page } = await load(true);
     await expect(Page()).rejects.toThrow("redirect:/home");

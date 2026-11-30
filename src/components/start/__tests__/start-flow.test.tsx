@@ -57,6 +57,21 @@ describe("Where do you post?", () => {
     expect(shown()).toEqual(["platform"]);
   });
 
+  it("Skip the handle keeps its place before a platform is picked, out of reach until then", async () => {
+    await open();
+    expect(screen.queryByRole("button", { name: W.skipHandle })).toBeNull();
+    const skip = screen.getByText(W.skipHandle).closest("button")!;
+    expect(skip).toBeDisabled();
+    expect(skip).toHaveAttribute("aria-hidden", "true");
+    expect(skip).toHaveAttribute("tabindex", "-1");
+    expect(skip.className).toContain("invisible");
+    press("TikTok");
+    const shownSkip = screen.getByRole("button", { name: W.skipHandle });
+    expect(shownSkip).toBe(skip);
+    expect(shownSkip).toBeEnabled();
+    expect(shownSkip.className).not.toContain("invisible");
+  });
+
   it("TikTok with a handle: on to the niche, the answers kept, the step in the address", async () => {
     await open();
     press("TikTok");
