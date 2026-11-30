@@ -5,11 +5,12 @@
  *
  * `useGuide()` is the shared interface (master plan): `{ step, advance, dismiss }`. `useGuideDetails()`
  * adds what the shell's layer and the screens need: the whole read, `reach(step)` (raise to a screen's
- * step), `resume()`, `finish()` (5). Every change is optimistic and sent; a failed send is left for the
- * next read to correct (the guide is help, not a gate). A failed read is no guide: nothing is shown.
+ * step), `resume()`, `finish()` (5). Every change is optimistic and sent; a failed send (network or a
+ * non-2xx answer) re-reads at once so the server's value comes back (the guide is help, not a gate). A
+ * failed read is no guide: nothing is shown.
  */
 import { useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { track } from "@/lib/analytics/funnel-events";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
@@ -26,10 +27,15 @@ async function readGuideApi(): Promise<GuideRead> {
   return (await res.json()) as GuideRead;
 }
 
-function send(body: GuideAction): void {
-  void fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {
-    /* the next read corrects it */
-  });
+/** Sends a change; on any failure, re-reads so the optimistic value is replaced by the server's. */
+function send(qc: QueryClient, body: GuideAction): void {
+  fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then((res) => {
+      if (!res.ok) throw new Error(`guide send ${res.status}`);
+    })
+    .catch(() => {
+      void qc.invalidateQueries({ queryKey: GUIDE_KEY });
+    });
 }
 
 function useGuideState() {
@@ -37,8 +43,14 @@ function useGuideState() {
   const query = useQuery({ queryKey: GUIDE_KEY, queryFn: readGuideApi, staleTime: 60_000, enabled: NEW_LOOK_ENABLED });
   const read = query.data ?? null;
 
+  // Cancelling first keeps an in-flight refetch from overwriting the patch. Only with a read in hand:
+  // cancelling the first read would leave no guide and nothing to fetch it again.
   const patch = useCallback(
-    (next: Partial<GuideRead>) => qc.setQueryData<GuideRead>(GUIDE_KEY, (cur) => (cur ? { ...cur, ...next } : cur)),
+    (next: Partial<GuideRead>) => {
+      if (!qc.getQueryData<GuideRead>(GUIDE_KEY)) return;
+      void qc.cancelQueries({ queryKey: GUIDE_KEY });
+      qc.setQueryData<GuideRead>(GUIDE_KEY, (cur) => (cur ? { ...cur, ...next } : cur));
+    },
     [qc],
   );
 
@@ -48,20 +60,20 @@ function useGuideState() {
       if (!cur || step < 1 || step <= cur.step) return;
       patch({ step });
       if (step <= GUIDE_TOTAL) track("guide_step", { step });
-      send({ action: "reach", step });
+      send(qc, { action: "reach", step });
     },
     [qc, patch],
   );
 
   const dismiss = useCallback(() => {
     patch({ dismissed: true });
-    send({ action: "dismiss" });
-  }, [patch]);
+    send(qc, { action: "dismiss" });
+  }, [qc, patch]);
 
   const resume = useCallback(() => {
     patch({ dismissed: false });
-    send({ action: "resume" });
-  }, [patch]);
+    send(qc, { action: "resume" });
+  }, [qc, patch]);
 
   return { qc, read, reach, dismiss, resume };
 }

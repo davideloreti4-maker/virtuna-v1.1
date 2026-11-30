@@ -12,14 +12,19 @@ import React from "react";
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { setFunnelSink } from "@/lib/analytics/funnel-events";
-import { useGuide, useGuideDetails } from "../use-guide";
+import { GUIDE_KEY, useGuide, useGuideDetails } from "../use-guide";
 
 let posts: unknown[];
 let guide: Record<string, unknown>;
 let events: Array<{ event: string; payload: unknown }>;
+let client: QueryClient;
+/** What the stubbed POST answers. */
+let postStatus: number;
 
 beforeEach(() => {
   posts = [];
+  postStatus = 204;
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   events = [];
   guide = { step: 1, dismissed: false, niche: "budget meals", nicheSource: "typed", tiktokHandle: "nia", platforms: ["tiktok"], goal: "growth", displayName: null, hasAudience: false, searchWords: "budget meals" };
   setFunnelSink((e) => events.push({ event: e.event, payload: e.payload }));
@@ -28,7 +33,7 @@ beforeEach(() => {
     vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if ((init?.method ?? "GET") === "POST") {
         posts.push(JSON.parse(String(init?.body)));
-        return new Response(null, { status: 204 });
+        return new Response(null, { status: postStatus });
       }
       return new Response(JSON.stringify(guide), { status: 200 });
     }),
@@ -41,10 +46,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** One QueryClient per test (made in `beforeEach`), shared by every render of the wrapper. */
 function wrapper({ children }: { children: React.ReactNode }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return React.createElement(QueryClientProvider, { client }, children);
 }
+
+const getCalls = () => vi.mocked(fetch).mock.calls.filter(([, init]) => (init?.method ?? "GET") === "GET").length;
 
 describe("useGuide (the shared interface)", () => {
   it("reads the step; advance raises it by one, sends it, and fires guide_step", async () => {
@@ -81,6 +88,7 @@ describe("useGuideDetails", () => {
     const { result } = renderHook(() => useGuideDetails(), { wrapper });
     await waitFor(() => expect(result.current.read?.step).toBe(3));
     act(() => result.current.reach(2));
+    expect(client.getQueryData<{ step: number }>(GUIDE_KEY)?.step).toBe(3);
     expect(result.current.read?.step).toBe(3);
     expect(posts).toEqual([]);
   });
@@ -95,9 +103,50 @@ describe("useGuideDetails", () => {
   });
 
   it("a failed read is no guide (null), never an error on screen", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    const failing = vi.fn(async () => new Response("{}", { status: 500 }));
+    vi.stubGlobal("fetch", failing);
     const { result } = renderHook(() => useGuideDetails(), { wrapper });
-    await waitFor(() => expect(result.current.read).toBeNull());
+    await waitFor(() => expect(failing).toHaveBeenCalled());
+    await waitFor(() => expect(client.getQueryState(GUIDE_KEY)?.status).toBe("error"));
+    expect(result.current.read).toBeNull();
     expect(result.current.active).toBe(false);
+  });
+
+  it("a refused send re-reads, and the step returns to the server's value", async () => {
+    postStatus = 500;
+    const { result } = renderHook(() => useGuideDetails(), { wrapper });
+    await waitFor(() => expect(result.current.read?.step).toBe(1));
+    expect(getCalls()).toBe(1);
+    act(() => result.current.reach(2));
+    expect(client.getQueryData<{ step: number }>(GUIDE_KEY)?.step).toBe(2); // optimistic first
+    expect(posts).toEqual([{ action: "reach", step: 2 }]);
+    await waitFor(() => expect(getCalls()).toBe(2));
+    await waitFor(() => expect(result.current.read?.step).toBe(1));
+  });
+
+  it("a read in flight cannot overwrite an optimistic change", async () => {
+    const { result } = renderHook(() => useGuideDetails(), { wrapper });
+    await waitFor(() => expect(result.current.read?.step).toBe(1));
+    let answer: (r: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    void client.invalidateQueries({ queryKey: GUIDE_KEY }); // a refetch starts, still answering step 1
+    await waitFor(() => expect(getCalls()).toBe(2));
+    act(() => result.current.reach(2));
+    answer(new Response(JSON.stringify(guide), { status: 200 }));
+    await waitFor(() => expect(result.current.read?.step).toBe(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(result.current.read?.step).toBe(2);
+  });
+
+  it("a send that never reaches the server re-reads too", async () => {
+    const { result } = renderHook(() => useGuideDetails(), { wrapper });
+    await waitFor(() => expect(result.current.active).toBe(true));
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      throw new TypeError("network down");
+    });
+    act(() => result.current.dismiss());
+    expect(client.getQueryData<{ dismissed: boolean }>(GUIDE_KEY)?.dismissed).toBe(true);
+    await waitFor(() => expect(getCalls()).toBe(2));
+    await waitFor(() => expect(result.current.active).toBe(true));
   });
 });
