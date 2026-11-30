@@ -47,7 +47,7 @@ interface NamedOutput {
   detail: string;
 }
 
-const NAMED_OUTPUTS: readonly NamedOutput[] = [
+export const NAMED_OUTPUTS: readonly NamedOutput[] = [
   {
     // NOTE: this label must NOT contain "simulat" — the LOCKED <h2>"The
     // Simulation" is the single /simulat/i match the 03-00 test resolves; a

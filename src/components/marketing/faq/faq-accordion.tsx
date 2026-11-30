@@ -40,7 +40,7 @@ interface FaqItem {
   a: string;
 }
 
-const FAQ_ITEMS: readonly FaqItem[] = [
+export const FAQ_ITEMS: readonly FaqItem[] = [
   {
     id: "faq-how-it-works",
     q: "How does it actually know if my video will perform?",

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Header, Footer } from "@/components/layout";
+import { LandingNext } from "@/components/marketing/next/landing-next";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import {
   Hero,
   HowItWorks,
@@ -41,6 +43,9 @@ export const metadata: Metadata = {
  * has no max-w-5xl inner measure — it owns its own surface.
  */
 export default function HomePage() {
+  // New look: the landing drawn the new way (same story, same words; see landing-next.tsx).
+  if (NEW_LOOK_ENABLED) return <LandingNext />;
+
   return (
     <MotionConfigShell>
       <Header />
