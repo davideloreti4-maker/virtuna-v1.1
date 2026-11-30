@@ -135,6 +135,7 @@ import { threadAudienceOf } from "@/lib/thread-next/thread-audience";
 import { reloadedSeals } from "@/lib/thread-next/seal-reload";
 import { takeScriptFrom } from "@/lib/thread-next/script-from";
 import { takeRemixFrom, type RemixFrom } from "@/lib/thread-next/remix-from";
+import { takeTestFrom, type TestFrom } from "@/lib/thread-next/test-from";
 import { REMIX_PLATFORMS } from "@/lib/discover-next/remix";
 import { useShellStore } from "@/stores/shell-store";
 import { answerIsIn } from "@/lib/thread-next/answer-in";
@@ -3298,6 +3299,29 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     slot.sent = true;
     remixBriefRef.current = request.brief ? { url: request.url, brief: request.brief } : null;
     void handleSubmit("remix");
+  }, [rehydrating, trimmedUrl, handleSubmit]);
+
+  // New look: "Test on my viewers" from a video's page (`leaveTestFrom`, then a new chat). On a blank new
+  // chat, take it and run Home's own Test on the link, as a creator who pasted it and pressed send: one
+  // billed run, the walls are this composer's. Same two-commit shape as the remix above (the field gets the
+  // link first, the send goes once it holds it), StrictMode-safe through the ref. Never from an address.
+  const testFromRef = useRef<{ read: boolean; request: TestFrom | null; sent: boolean }>({ read: false, request: null, sent: false });
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED) return;
+    const slot = testFromRef.current;
+    if (!slot.read) {
+      slot.read = true;
+      if (getActiveThreadCookie() !== NEW_THREAD_SENTINEL) return;
+      slot.request = takeTestFrom();
+    }
+    const request = slot.request;
+    if (request === null || slot.sent || rehydrating) return;
+    if (trimmedUrl !== request.url) {
+      setUrl(request.url);
+      return;
+    }
+    slot.sent = true;
+    void handleSubmit("test");
   }, [rehydrating, trimmedUrl, handleSubmit]);
 
   const onSubmitForm = (e: React.FormEvent) => {
