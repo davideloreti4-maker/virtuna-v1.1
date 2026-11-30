@@ -3,7 +3,8 @@
  * fixed string on its screens, and the sentences that count or name something. The screens take
  * their words from here and from the rules' own word functions (`card.ts`, `video-words.ts`,
  * `niches.ts`); a test holds all of them to the words never on screen (outlier, teardown, source,
- * channel, scrape, track, usual, thread, Test). Pure.
+ * channel, scrape, track, usual, thread, Test), but for the video page's "Test on my viewers", the
+ * app's Test by its name. Pure.
  */
 
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
@@ -52,6 +53,9 @@ export const DISCOVER_STRINGS = {
     more: "More",
     built: "How it's built",
     remix: "Remix this",
+    // The page's first action (funnel spec 3.3): the app's Test on the video's link. "Test" is the word
+    // the creator picks in Home's composer, so it is said here, the one place Discover names it.
+    test: "Test on my viewers",
     // In the main button's place on a video Remix does not work on (the engine reads TikTok links only).
     remixLimit: "Remix works with TikTok videos for now.",
     gone: "This video isn't in the library any more.",

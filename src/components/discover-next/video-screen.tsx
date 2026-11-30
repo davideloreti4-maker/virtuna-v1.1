@@ -4,6 +4,7 @@ import * as React from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 
+import { useGuideDock } from "@/components/guide/use-guide-dock";
 import { usePushedTitle } from "@/components/result/use-pushed-title";
 import { BookmarkIcon, ExternalIcon } from "@/components/thread-next/answer-icons";
 import { LoopIcon } from "@/components/thread-next/field-icons";
@@ -14,7 +15,7 @@ import { beatsView, type BeatsView } from "@/lib/discover-next/beats";
 import { cardLine, cardName } from "@/lib/discover-next/card";
 import { DISCOVER_PATH } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
-import { remixOffered } from "@/lib/discover-next/remix";
+import { remixOffered, testOffered } from "@/lib/discover-next/remix";
 import type { LibraryVideo } from "@/lib/discover-next/video";
 import { multipleWords, splitWhy, videoMeta, watchLabel, webAddress } from "@/lib/discover-next/video-words";
 import { cn } from "@/lib/utils";
@@ -27,16 +28,17 @@ import { CoverImage } from "./video-card";
 
 /**
  * A library video's page (spec 3.3; drawing frame 3): a pushed page titled "Video", with no player.
- * Presentational: the container (`video-next.tsx`) holds Save and Remix.
+ * Presentational: the container (`video-next.tsx`) holds Save, Test and Remix.
  *
  *   phone                                   desktop (a 980 column, as the result page)
  *   ┌ cover ─────────────── [save] [↗] ┐    ┌ cover ──────── [save] [↗] ┐  ┌ Why it works ──────┐
  *   │ ▲ 16× their average             │    │                           │  └────────────────────┘
  *   │ the line (the page's h2)        │    │ ▲ 16× their average       │  ┌ How it's built 0:51┐
  *   │ @nia.cooks · 25M views · …      │    │ the line                  │  └────────────────────┘
- *   └─────────────────────────────────┘    └───────────────────────────┘  [ Remix this · 10 credits ]
- *   Why it works · How it's built
- *   [ Remix this · 10 credits ]  (docked)
+ *   └─────────────────────────────────┘    └───────────────────────────┘  [ Test on my viewers ]
+ *   Why it works · How it's built                                          [ Remix this ]
+ *   [ Test on my viewers ]  (docked)
+ *   [ Remix this ]
  *
  * - The cover: the multiple and what it is measured against, the spoken line as the heading (the `<h1>`
  *   is the header's "Video"), and the meta, all on the shade over its lower part, in `COVER_LOOK`'s
@@ -50,9 +52,11 @@ import { CoverImage } from "./video-card";
  *   on what it opened. No text: no card.
  * - How it's built: the length at the right, one bar cut at the beats in proportion, the beats numbered
  *   with their start. Beats without times: the list alone. No beats: no card.
- * - The main button, only where Remix is offered (`remixOffered`): ink, the price said before the tap,
- *   docked at the foot on a phone (the page keeps room under its last card), in the right column on a
- *   desk. While the run starts it waits (`aria-disabled`, `aria-busy`: it keeps the focus).
+ * - The actions: "Test on my viewers" where it is offered (`testOffered`, and the container gives `onTest`),
+ *   the ink button; "Remix this" second where Remix is offered (`remixOffered`), secondary; alone, Remix
+ *   stays the ink button as before. Docked at the foot on a phone (the page keeps room under its last card;
+ *   the dock's height is published for the coach card, `useGuideDock`), in the right column on a desk.
+ *   While a run starts its button waits (`aria-disabled`, `aria-busy`: it keeps the focus).
  * - Gone: the sentence and Back to Discover, and the original's link when a saved row of the video still
  *   holds it (the video left the library; the creator saved it to keep it). Failed: the sentence and Try
  *   again. Loading: the outline.
@@ -76,10 +80,14 @@ export type VideoScreenProps =
        *  False only while the list is on its first read. */
       saveReady: boolean;
       onSave(): void;
-      /** The remix is starting: the main button waits. */
+      /** The remix is starting: its button waits. */
       remixWaiting: boolean;
-      /** The main button: the container asks what to make. */
+      /** "Remix this": the container asks what to make. */
       onRemix(): void;
+      /** "Test on my viewers" is starting: its button waits. */
+      testWaiting?: boolean;
+      /** "Test on my viewers"; not given: no button. */
+      onTest?(): void;
     };
 
 /** The page's two columns from 768 (as the result page's), one column under it. */
@@ -214,33 +222,59 @@ function BuiltCard({ beats }: { beats: BeatsView }) {
   );
 }
 
-function RemixButton({ waiting, onRemix }: { waiting: boolean; onRemix(): void }) {
+function ActionButton({
+  label,
+  waiting,
+  onPress,
+  primary,
+  popup,
+  icon,
+}: {
+  label: string;
+  waiting: boolean;
+  onPress(): void;
+  primary: boolean;
+  popup?: boolean;
+  icon?: React.ReactNode;
+}) {
   return (
-    // Docked on a phone: fixed at the foot on the ground colour, above the safe area. In the right
-    // column from 768.
-    <div className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[var(--z-sticky)] max-md:bg-background max-md:px-4 max-md:pb-[max(16px,env(safe-area-inset-bottom))] max-md:pt-3">
-      <Button
-        type="button"
-        variant="primary"
-        size="lg"
-        aria-haspopup="dialog"
-        aria-disabled={waiting || undefined}
-        aria-busy={waiting || undefined}
-        onClick={(e) => {
-          if (waiting) return;
-          // Safari does not focus a button on a tap: focused here, so the sheet has it to hand back.
-          e.currentTarget.focus();
-          onRemix();
-        }}
-        className="w-full gap-2 next:rounded-full aria-disabled:opacity-40"
-      >
-        <LoopIcon aria-hidden />
-        {S.remix}
-      </Button>
-    </div>
+    <Button
+      type="button"
+      variant={primary ? "primary" : "secondary"}
+      size="lg"
+      aria-haspopup={popup ? "dialog" : undefined}
+      aria-disabled={waiting || undefined}
+      aria-busy={waiting || undefined}
+      onClick={(e) => {
+        if (waiting) return;
+        // Safari does not focus a button on a tap: focused here, so a sheet has it to hand back.
+        e.currentTarget.focus();
+        onPress();
+      }}
+      className="w-full gap-2 next:rounded-full aria-disabled:opacity-40"
+    >
+      {icon}
+      {label}
+    </Button>
   );
 }
 
+type Action = { waiting: boolean; onPress(): void };
+
+/** The page's actions: docked at the foot on a phone (its height published for the coach card), in the right column from 768. */
+function Actions({ test, remix }: { test: Action | null; remix: Action | null }) {
+  const dock = useRef<HTMLDivElement>(null);
+  useGuideDock(dock);
+  return (
+    <div
+      ref={dock}
+      className="flex flex-col gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[var(--z-sticky)] max-md:bg-background max-md:px-4 max-md:pb-[max(16px,env(safe-area-inset-bottom))] max-md:pt-3"
+    >
+      {test && <ActionButton label={S.test} waiting={test.waiting} onPress={test.onPress} primary />}
+      {remix && <ActionButton label={S.remix} waiting={remix.waiting} onPress={remix.onPress} primary={!test} popup icon={<LoopIcon aria-hidden />} />}
+    </div>
+  );
+}
 
 function Page({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
   return (
@@ -308,14 +342,21 @@ export function VideoScreen(props: VideoScreenProps): React.JSX.Element {
   // A video with an original link on a platform Remix does not work on: one quiet line where the button
   // would be, so the missing button is explained. No link at all: nothing there, as before.
   const remixLimited = !offered && webAddress(video.videoUrl) !== null;
+  const testing: Action | null =
+    props.onTest && testOffered(video.platform, video.videoUrl) ? { waiting: props.testWaiting ?? false, onPress: props.onTest } : null;
+  const remixing: Action | null = offered ? { waiting: props.remixWaiting, onPress: props.onRemix } : null;
 
   return (
     <Page>
       <div
         className={cn(
           "px-4 pt-[9px] md:px-8 md:pb-12 md:pt-8",
-          // Room under the last card for the docked button on a phone.
-          offered ? "pb-[calc(env(safe-area-inset-bottom)+96px)]" : "pb-[calc(env(safe-area-inset-bottom)+40px)]",
+          // Room under the last card for the docked buttons on a phone.
+          testing && remixing
+            ? "pb-[calc(env(safe-area-inset-bottom)+152px)]"
+            : offered || testing
+              ? "pb-[calc(env(safe-area-inset-bottom)+96px)]"
+              : "pb-[calc(env(safe-area-inset-bottom)+40px)]",
         )}
       >
         <div className={COLUMNS}>
@@ -326,7 +367,7 @@ export function VideoScreen(props: VideoScreenProps): React.JSX.Element {
           <div className="flex min-w-0 flex-col gap-4">
             {why && <WhyCard why={why} />}
             {beats && <BuiltCard beats={beats} />}
-            {offered && <RemixButton waiting={props.remixWaiting} onRemix={props.onRemix} />}
+            {(testing || remixing) && <Actions test={testing} remix={remixing} />}
             {remixLimited && (
               <p data-part="remix-limit" className="px-1 text-meta text-foreground-secondary">
                 {S.remixLimit}

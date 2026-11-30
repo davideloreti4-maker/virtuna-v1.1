@@ -1,6 +1,8 @@
 /**
- * Remix and the prices Discover says before the tap. Pure.
+ * Remix and "Test on my viewers": where each is offered. Pure.
  */
+
+import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
 
 import { webAddress } from "./video-words";
 
@@ -15,6 +17,11 @@ export const REMIX_PLATFORMS: ReadonlySet<string> = new Set(["tiktok"]);
 /** Remix is offered on a video of such a platform with a web address to hand the engine. */
 export function remixOffered(platform: string | null | undefined, videoUrl: string | null | undefined): boolean {
   return REMIX_PLATFORMS.has((platform ?? "").trim().toLowerCase()) && webAddress(videoUrl) !== null;
+}
+
+/** "Test on my viewers" (funnel spec 3.3): a TikTok video whose link the Test's link mode reads. */
+export function testOffered(platform: string | null | undefined, videoUrl: string | null | undefined): boolean {
+  return (platform ?? "").trim().toLowerCase() === "tiktok" && TIKTOK_URL_PATTERN.test((videoUrl ?? "").trim());
 }
 
 /** The longest brief the Remix sheet takes: the Remix dialog's `MAX_BRIEF` (a client module this
