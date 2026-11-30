@@ -52,7 +52,10 @@ export function CoachCard({ step, total, title, body, actions, onDismiss }: Coac
           </button>
         )}
       </div>
-      <p className="mt-1.5 text-ui leading-[1.45] text-foreground">{body}</p>
+      {/* Polite: the layer keeps this card and changes its sentence as the creator moves between screens. */}
+      <p aria-live="polite" className="mt-1.5 text-ui leading-[1.45] text-foreground">
+        {body}
+      </p>
       {actions.length > 0 && (
         <div className="mt-3 flex flex-col gap-2">
           {actions.map((a, i) => (

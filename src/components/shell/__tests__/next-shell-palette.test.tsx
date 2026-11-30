@@ -17,7 +17,7 @@ import { useSidebarStore } from "@/stores/sidebar-store";
 vi.setConfig({ testTimeout: 20_000 });
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() };
-vi.mock("next/navigation", () => ({ usePathname: () => "/library", useRouter: () => router }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/library", useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {

@@ -58,7 +58,8 @@ export function elapsedWords(ms: number): string {
 }
 
 export function pillLabel(ms: number): string {
-  return `Building your audience, ${elapsedWords(ms)} so far. Open it.`;
+  // Starts with what the pill shows ("Viewers 1:12"), so the name a voice user says finds it.
+  return `${GUIDE_WORDS.pill} ${elapsedWords(ms)}. Building your audience. Open it.`;
 }
 
 /** The general notice, for the build plan's lines. */

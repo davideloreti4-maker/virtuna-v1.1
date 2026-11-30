@@ -18,7 +18,7 @@ vi.setConfig({ testTimeout: 20_000 });
 
 const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
 let pathname = '/edit/e1';
-vi.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () => router }));
+vi.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () => router, useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/hooks/queries', () => ({
   useThreadList: () => ({ data: [], isLoading: false }),
   useArchiveThread: () => ({ mutateAsync: vi.fn() }),

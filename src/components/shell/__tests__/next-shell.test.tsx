@@ -21,6 +21,8 @@ let pathname = '/library';
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useRouter: () => router,
+  // The guide's layer reads the address's search.
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const GYM = { id: 't1', title: 'Three hooks for the gym video', updated_at: '2026-11-18T10:00:00Z', created_at: '2026-11-18T09:00:00Z', pinned_at: null };

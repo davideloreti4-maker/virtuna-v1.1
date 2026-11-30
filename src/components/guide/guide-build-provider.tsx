@@ -17,6 +17,8 @@
  * A read the building screen started is never sent again in this session (each is paid): a second start of
  * it sends nothing and leaves what shows. A read that went back to idle (the free build is spent: the credit
  * wall is up) ends the guided build too: nothing shows as building, and the same read may be started again.
+ * The same read still on its way from a page the creator left (a reload) is not sent: a toast says Maven is
+ * still reading it, as the unguided form says.
  */
 import * as React from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -25,6 +27,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "@/components/ui/toast";
 import { announceAudienceChanged, useAudienceBuild, useSetDefaultAudience } from "@/hooks/queries/use-audience-next";
+import { AUDIENCE_STRINGS, stillReading } from "@/lib/audience-next/audience-words";
 import { GUIDE_KEY, useGuideDetails } from "@/hooks/queries/use-guide";
 import type { BuildRequest } from "@/lib/audience-next/build-request";
 import { startBuild, type BuildState } from "@/lib/audience-next/build-state";
@@ -157,9 +160,13 @@ export function GuideBuildProvider({ children }: { children: React.ReactNode }):
       }
       reset();
       // False: the same read is already on its way from a page the creator left; this provider would not hear it.
-      if (!start(h.request)) idle();
+      // The building screen shows its form again, and a toast says so, as the unguided form does.
+      if (start(h.request)) return;
+      idle();
+      const r = h.request;
+      toast({ variant: "default", title: "handle" in r ? stillReading(r.handle) : AUDIENCE_STRINGS.stillBuilding });
     },
-    [reset, start, finish, idle],
+    [reset, start, finish, idle, toast],
   );
 
   // After every layout effect of this commit (the read hook's mount marker among them).

@@ -58,6 +58,8 @@ export interface BuildingViewProps {
   /** `Try another account`, or for a description `Change the description`. */
   tryAnotherLabel?: string;
   onClose?(): void;
+  /** The quiet line under the steps; null hides it (the guide offers "Look around" instead). Default `S.keepOpen`. */
+  keepOpen?: string | null;
 }
 
 const S = AUDIENCE_STRINGS;
@@ -246,7 +248,9 @@ export function BuildingView(props: BuildingViewProps) {
         {/* Polite: the slow line is read out when it comes. */}
         <div aria-live="polite" className="flex flex-col gap-0.5">
           {slow && running && <p className="text-meta text-foreground-secondary">{S.slow}</p>}
-          <p className="text-meta text-foreground-muted">{S.keepOpen}</p>
+          {(props.keepOpen === undefined ? S.keepOpen : props.keepOpen) && (
+            <p className="text-meta text-foreground-muted">{props.keepOpen === undefined ? S.keepOpen : props.keepOpen}</p>
+          )}
         </div>
       </div>
       {whose && evidence && evidence.count > 0 && <EvidenceCard whose={whose} count={evidence.count} covers={evidence.covers} />}

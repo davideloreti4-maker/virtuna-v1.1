@@ -4,12 +4,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 
+import { useGuideBuild } from "@/components/guide/guide-build-provider";
 import { useToast } from "@/components/ui/toast";
 import { announceAudienceChanged, useAudienceBuild, useSetDefaultAudience } from "@/hooks/queries/use-audience-next";
 import { initialOf, type Whose } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS, newChatsUse, stillReading } from "@/lib/audience-next/audience-words";
 import type { BuildRequest, NewDoor } from "@/lib/audience-next/build-request";
 import { isSessionExpiredRefusal } from "@/lib/auth/session-expired";
+import { shownState } from "@/lib/guide/guide-build-plan";
+import { AUDIENCE_HREF as GUIDE_AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { takeFirstBuild } from "@/lib/onboarding/first-build";
 
@@ -40,6 +43,9 @@ import { NewAudienceScreen } from "./new-audience-screen";
  * - Guided (`/audience/new?guide=1`, the funnel's first visit, plan 01-start-and-profile): the first build
  *   /start held is taken from session storage on the first mount and started at once, so the creator watches
  *   it build here. Taking removes it: a reload shows the form and never sends a second paid read.
+ *   Part 2: the read is handed to the shell's guided build (`useGuideBuild`), which outlives this page (Look
+ *   around), retries once and falls back; this screen shows it without "Keep this page open" and opens
+ *   Audience when it is ready.
  */
 
 const S = AUDIENCE_STRINGS;
@@ -126,6 +132,21 @@ export function NewAudienceNext({
     [makeDefault],
   );
   const build = useAudienceBuild(undefined, onMade);
+  // Guided (funnel part 2): the read is the shell's (`GuideBuildProvider`), so it goes on while the creator
+  // looks around; this screen hands it the read and shows it. Unguided: the screen's own read, as before.
+  const guide = useGuideBuild();
+  const { watch: watchGuide, start: startGuide } = guide;
+  useEffect(() => {
+    if (!guided) return;
+    watchGuide(true);
+    return () => watchGuide(false);
+  }, [guided, watchGuide]);
+  const guideFinished = guided && (guide.outcome === "ready" || guide.outcome === "general");
+  useEffect(() => {
+    if (!guideFinished) return;
+    router.push(GUIDE_AUDIENCE_HREF);
+    router.refresh();
+  }, [guideFinished, router]);
 
   const [door, setDoor] = useState<NewDoor>(initialDoor);
   const [handle, setHandle] = useState(prefill);
@@ -178,6 +199,10 @@ export function NewAudienceNext({
   };
 
   const submit = (request: BuildRequest) => {
+    if (guided) {
+      startGuide(request);
+      return;
+    }
     if (build.start(request)) return;
     // Already on its way from a visit the creator left: nothing is sent, and the form stays.
     toast({ variant: "default", title: "handle" in request ? stillReading(request.handle) : S.stillBuilding });
@@ -206,7 +231,17 @@ export function NewAudienceNext({
       onSubmit={submit}
       fieldRef={attachField}
       building={
-        state ? (
+        guided && guide.state ? (
+          <BuildingView
+            state={shownState(guide.state)}
+            slow={guide.slow}
+            mode="new"
+            whose={"handle" in guide.state.request ? "your" : null}
+            initial={initialOf("handle" in guide.state.request ? guide.state.request.handle : guide.state.request.name)}
+            onTryAgain={() => startGuide(guide.state!.request)}
+            keepOpen={null}
+          />
+        ) : state ? (
           <BuildingView
             state={state}
             slow={slow}

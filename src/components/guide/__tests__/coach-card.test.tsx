@@ -55,7 +55,8 @@ describe("BuildPill", () => {
     const open = vi.fn();
     render(<BuildPill startedAt={Date.now()} onOpen={open} />);
     act(() => vi.advanceTimersByTime(72_000));
-    const pill = screen.getByRole("button", { name: /Building your audience, 1:12 so far/ });
+    // Its name starts with what it shows, "Viewers 1:12" (a voice user says what they see).
+    const pill = screen.getByRole("button", { name: /^Viewers 1:12\. Building your audience/ });
     fireEvent.click(pill);
     expect(open).toHaveBeenCalledOnce();
   });

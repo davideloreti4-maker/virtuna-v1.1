@@ -7,13 +7,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/audience/new" }));
 
+import { GuideBuildProvider } from "@/components/guide/guide-build-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import { buildRequestOf } from "@/lib/audience-next/build-request";
 import { FIRST_BUILD_KEY, holdFirstBuild } from "@/lib/onboarding/first-build";
@@ -37,12 +38,20 @@ beforeEach(() => {
         const body = new ReadableStream<Uint8Array>({ start: (c) => void streams.push(c) });
         return { ok: true, status: 200, body } as unknown as Response;
       }
+      if (key === "GET /api/guide") {
+        return new Response(
+          JSON.stringify({ step: 1, dismissed: false, niche: "budget meals for students", nicheSource: "typed", tiktokHandle: "nia.guided", platforms: ["tiktok"], goal: "growth", displayName: null, hasAudience: false, searchWords: "budget meals for students" }),
+          { status: 200 },
+        );
+      }
       return new Response(JSON.stringify({ success: true }), { status: 200 });
     }),
   );
 });
 
 afterEach(async () => {
+  // Unmounted first: the shell's guided build would answer a closed read with a retry, a new read on its way.
+  cleanup();
   // A read left open would stay "on its way" for the next test (the record outlives a page): end it.
   for (const c of streams) {
     try {
@@ -54,7 +63,6 @@ afterEach(async () => {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
-  cleanup();
   vi.unstubAllGlobals();
 });
 
@@ -63,7 +71,9 @@ function show(guided: boolean, { strict = false }: { strict?: boolean } = {}) {
   const tree = (
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <NewAudienceNext initialDoor="own" prefill="" inUse={false} guided={guided} />
+        <GuideBuildProvider>
+          <NewAudienceNext initialDoor="own" prefill="" inUse={false} guided={guided} />
+        </GuideBuildProvider>
       </ToastProvider>
     </QueryClientProvider>
   );
@@ -122,5 +132,70 @@ describe("NewAudienceNext, guided", () => {
     await act(async () => {});
     expect(sent()).toHaveLength(0);
     expect(window.sessionStorage.getItem(FIRST_BUILD_KEY)).toBeNull();
+  });
+  it("guided: no 'Keep this page open' (the coach card offers Look around)", async () => {
+    holdFirstBuild(window.sessionStorage, buildRequestOf("own", "nia.guided")!);
+    show(true);
+    await act(async () => {});
+    expect(screen.queryByText("Keep this page open.")).toBeNull();
+  });
+
+  it("guided: the read is the shell's — leaving the screen does not end what the screen shows elsewhere", async () => {
+    holdFirstBuild(window.sessionStorage, buildRequestOf("own", "nia.guided")!);
+    const view = show(true);
+    await act(async () => {});
+    expect(sent()).toHaveLength(1);
+    // The screen goes (Look around); the provider (the shell) stays. Nothing more is sent, and the stream
+    // that is still open belongs to the provider, which this test's afterEach closes.
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <GuideBuildProvider>
+            <p>Discover</p>
+          </GuideBuildProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => {});
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("guided: when the read is done, the screen opens Audience itself (no toast)", async () => {
+    holdFirstBuild(window.sessionStorage, buildRequestOf("own", "nia.guided")!);
+    show(true);
+    await act(async () => {});
+    const enc = new TextEncoder();
+    await act(async () => {
+      streams[0]!.enqueue(enc.encode(`event: done\ndata: {"audience":{"id":"aud-1"}}\n\n`));
+      streams[0]!.close();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(router.push).toHaveBeenCalledWith("/audience");
+    expect(screen.queryByText("Your 1,000 viewers are ready.")).toBeNull();
+  });
+
+  it("guided, nothing held (a reload): the form's Build audience goes through the shell's read", async () => {
+    show(true);
+    await act(async () => {});
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "nia.again" } });
+    fireEvent.click(screen.getByRole("button", { name: /Build audience/ }));
+    await act(async () => {});
+    expect(sent()).toEqual([{ key: CALIBRATE, body: buildRequestOf("own", "nia.again") }]);
+  });
+
+  it("guided: the same read still on its way from a visit the creator left: nothing sent, the form, and a toast says Maven is still reading it", async () => {
+    const request = buildRequestOf("own", "nia.guided")!;
+    holdFirstBuild(window.sessionStorage, request);
+    const first = show(true);
+    await act(async () => {});
+    expect(sent()).toHaveLength(1);
+    // The whole app goes (a full reload): the read is still on its way; /start holds the same one again.
+    first.unmount();
+    holdFirstBuild(window.sessionStorage, request);
+    show(true);
+    await act(async () => {});
+    expect(sent()).toHaveLength(1);
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    expect(await screen.findByText("Maven is still reading @nia.guided.")).toBeInTheDocument();
   });
 });
