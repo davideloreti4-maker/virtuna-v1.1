@@ -80,12 +80,12 @@ describe("the fixed words", () => {
       youEarn: "YOU EARN",
       sharedBy: "SHARED BY",
       howItWorks: "How it works",
-      shareText: "Simulate your videos before you post them. Try Maven:",
+      shareText: "Simulate your videos before you post them. Try Attila:",
       loadFailed: "Couldn't load Earn. Try again.",
       tryAgain: "Try again",
       loading: "Loading",
       qrName: "QR code of your link",
-      fileName: "maven-earn.png",
+      fileName: "attila-earn.png",
     });
   });
 });

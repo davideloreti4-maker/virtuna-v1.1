@@ -138,7 +138,7 @@ describe("runChatPipeline personaGrounding [runner]", () => {
     );
     // A trigger phrase from the registry is woven in (in-voice instruction).
     expect(systemMsg.content).toContain(ARCHETYPE_TRIGGERS.tough_crowd.stop[0]!);
-    // A viewer talks in its own voice: not Maven's chat voice rule, but the viewer's, last and once.
+    // A viewer talks in its own voice: not Attila's chat voice rule, but the viewer's, last and once.
     expect(systemMsg.content).not.toContain(CHAT_VOICE_RULE);
     expect(systemMsg.content.endsWith(VIEWER_VOICE_RULE)).toBe(true);
     expect(systemMsg.content.split(VIEWER_VOICE_RULE)).toHaveLength(2);

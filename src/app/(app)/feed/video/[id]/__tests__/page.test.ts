@@ -100,7 +100,7 @@ describe("/feed/video/[id] with the flag on", () => {
     expect(element.props.video).toBe(VIDEO);
     expect(element.props.failed).toBeFalsy();
     expect(readCalls).toEqual([VIDEO_ID]);
-    expect(metadata.title).toBe("Video | Maven");
+    expect(metadata.title).toBe("Video | Attila");
   });
 
   it("a video that is not in the library: the page's gone state, not a 404", async () => {

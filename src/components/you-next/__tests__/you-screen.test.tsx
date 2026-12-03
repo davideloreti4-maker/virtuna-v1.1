@@ -94,7 +94,7 @@ describe("YouScreen: what it shows", () => {
     expect(who).toHaveAccessibleName("Edit name and photo: Nia Test @nia.tests · 12.4K followers");
   });
 
-  it("what Maven read: the sentence, the line, the foot, and the line under the card", () => {
+  it("what Attila read: the sentence, the line, the foot, and the line under the card", () => {
     render(<YouScreen {...props()} />);
     const card = readSection();
     expect(card).toHaveTextContent("Budget meal prep for students.");
@@ -117,7 +117,7 @@ describe("YouScreen: what it shows", () => {
     // The drawing's middle phone: no Accounts heading and no "Connect an account" row.
     expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect an account" })).toBeNull();
-    expect(screen.getByText("Connect your account. Maven reads what you make and writes like it.")).toBeInTheDocument();
+    expect(screen.getByText("Connect your account. Attila reads what you make and writes like it.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     expect(field("TikTok @handle")).toHaveFocus();
     // In place, in the top card: above "In your words".
@@ -197,11 +197,11 @@ describe("YouScreen: what it shows", () => {
     expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(1);
   });
 
-  it("an account Maven has not read yet: the line with the primary account's handle and one link, Set up audience", () => {
+  it("an account Attila has not read yet: the line with the primary account's handle and one link, Set up audience", () => {
     // The primary is listed second here: the line names it, not the first row.
     render(<YouScreen {...props({ read: null, accounts: [INSTAGRAM, TIKTOK] })} />);
     const card = readSection();
-    expect(card).toHaveTextContent("Maven hasn't read @nia.tests yet. It reads an account when you set up its audience.");
+    expect(card).toHaveTextContent("Attila hasn't read @nia.tests yet. It reads an account when you set up its audience.");
     expect(within(card).getAllByRole("link")).toHaveLength(1);
     expect(within(card).getByRole("link", { name: "Set up audience" })).toHaveAttribute("href", "/audience/new");
     // Nothing was read, so nothing to correct below, and nothing to connect.

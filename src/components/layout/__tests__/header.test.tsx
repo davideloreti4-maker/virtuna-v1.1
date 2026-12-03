@@ -9,7 +9,7 @@ import { Header } from "@/components/layout/header";
  * NAV-01 + NAV-03 unit coverage for the flat-matte marketing <Header>.
  *
  * Behaviors under test (PLAN 01-04, UI-SPEC §Component Inventory item 2):
- *  - NAV-01: renders the MavenLogo ("Maven" wordmark) brand
+ *  - NAV-01: renders the MavenLogo ("Attila" wordmark) brand
  *  - NAV-01: "Try it free" CTA href is exactly /go (MARKETING_CTA_URL) — the conversion
  *    path. It pointed at /signup until 2026-08-04, a form with no money moment in it.
  *  - NAV-01: "Sign in" link href is exactly /login (LOGIN_URL)
@@ -22,10 +22,10 @@ import { Header } from "@/components/layout/header";
  */
 describe("<Header>", () => {
   describe("brand (NAV-01)", () => {
-    it("renders the MavenLogo via the 'Maven' wordmark", () => {
+    it("renders the MavenLogo via the 'Attila' wordmark", () => {
       render(<Header />);
-      // The MavenLogo wordmark renders the brand text "Maven".
-      expect(screen.getAllByText("Maven").length).toBeGreaterThanOrEqual(1);
+      // The MavenLogo wordmark renders the brand text "Attila".
+      expect(screen.getAllByText("Attila").length).toBeGreaterThanOrEqual(1);
     });
   });
 

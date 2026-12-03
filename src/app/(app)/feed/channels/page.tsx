@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ChannelsClient } from "./channels-client";
 
 export const metadata: Metadata = {
-  title: "Channels | Maven",
+  title: "Channels | Attila",
   description: "Watch TikTok creators to build your persistent Videos feed.",
 };
 

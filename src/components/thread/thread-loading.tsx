@@ -10,7 +10,7 @@
  * spine (progress-checklist.tsx), and it showed:
  *
  *  - The rehydrate skeleton was a CENTERED constellation over centered placeholder lines, dropped
- *    into a column whose real content is left-aligned prose under a "Maven" label with a
+ *    into a column whose real content is left-aligned prose under a "Attila" label with a
  *    right-aligned user bubble. Nothing it drew was where the thing it stood in for would be, so
  *    the settle read as a layout jump rather than as content arriving. It now mirrors the real turn
  *    geometry (ThreadShell / ThreadUserTurn / ThreadAssistantTurn) — a user bubble on the right, a
@@ -36,13 +36,13 @@ export interface ThreadLoadingSkeletonProps {
   caption?: string;
 }
 
-/** The answer's label in the outline. New look: the thread's own label (the mark and "Maven",
+/** The answer's label in the outline. New look: the thread's own label (the mark and "Attila",
  *  sentence case), as a plain span: a placeholder heads nothing. */
 function MavenEyebrow() {
   if (NEW_LOOK_ENABLED) return <AssistantLabel as="span" />;
   return (
     <span className="text-caption font-medium uppercase tracking-[0.05em] text-foreground-muted/70">
-      Maven
+      Attila
     </span>
   );
 }
@@ -65,7 +65,7 @@ export function ThreadLoadingSkeleton({
             <Skeleton className="h-9 w-[52%] max-w-[80%] rounded-2xl" />
           </div>
 
-          {/* The assistant's: the real "Maven" eyebrow (it is a constant, so there is nothing to
+          {/* The assistant's: the real "Attila" eyebrow (it is a constant, so there is nothing to
               guess) over prose lines in descending widths — the shape a written answer has. */}
           <div className="flex flex-col gap-2">
             <MavenEyebrow />

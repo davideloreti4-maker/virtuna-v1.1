@@ -36,13 +36,13 @@ import {
 
 /**
  * You (spec 2026-11-24 §3; the drawing `.scratch/next-look/part-you/drawing/you-drawing.png`),
- * presentational: who, what Maven read, seven rows in the creator's words, the accounts, Settings.
+ * presentational: who, what Attila read, seven rows in the creator's words, the accounts, Settings.
  * It sends nothing; the container's handlers save and say whether it went through. Which row is open,
  * the drafts and the busy/failed marks are this screen's own state.
  *
  * "From your account" has three states (rulings 5 and 11): a read → the read card, with the read's
  * own handle and time, whatever the accounts are; no read and no account → the card "Connect your
- * account" (no heading); no read and an account → "Maven hasn't read @{primary} yet…" with one link,
+ * account" (no heading); no read and an account → "Attila hasn't read @{primary} yet…" with one link,
  * "Set up audience". While the accounts did not load, none of the last two is offered.
  *
  * The connect form (`ConnectRow`) opens in place, in one place at a time (the drawing's

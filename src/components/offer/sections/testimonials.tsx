@@ -14,7 +14,7 @@ import { FreeEntryCta } from "@/components/offer/free-entry-cta";
  * Two rewrites of the empty state, and the second one is the point:
  *  1. Gray skeleton BARS — a loading affordance. Three of them read as "this
  *     page is broken / nobody uses this" at the moment a visitor is deciding.
- *  2. "These seats are open" + "Maven is new… rather than borrow trust with
+ *  2. "These seats are open" + "Attila is new… rather than borrow trust with
  *     quotes we wrote ourselves" — honest, but it ANNOUNCED having no customers
  *     in the middle of the persuasion arc. Nobody asked.
  *

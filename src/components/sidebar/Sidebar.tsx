@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Sidebar — lean flat-warm shell (Maven Rework P1, D-10..D-16)
+ * Sidebar — lean flat-warm shell (Attila Rework P1, D-10..D-16)
  *
  * Sections (top → bottom):
  *  ⊕ New Thread     — coral primary CTA, ⌘N shortcut; opens the /home composer (which IS the home)
@@ -584,7 +584,7 @@ export function Sidebar() {
           )}
         >
           {!effectiveCollapsed && (
-            <Link href="/" className="tap-44 group text-foreground pl-2" aria-label="Maven home">
+            <Link href="/" className="tap-44 group text-foreground pl-2" aria-label="Attila home">
               <MavenMark size={26} />
             </Link>
           )}

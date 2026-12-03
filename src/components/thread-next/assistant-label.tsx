@@ -1,7 +1,7 @@
 import { MavenMark } from "@/components/brand/maven-logo";
 
 /**
- * The answer's "Maven" label (new look, spec 2026-11-20 §4.4; reference
+ * The answer's "Attila" label (new look, spec 2026-11-20 §4.4; reference
  * `.scratch/next-look/part3/design/field.html`, `.f1-who`): the small mark and the word above each
  * answer. The word is in the secondary ink; the mark is the brand's coral (`--color-accent`), as the
  * answer-system drawing approved on 2026-11-21 draws it (`answers.html`, `.who .ic`). That drawing
@@ -15,7 +15,7 @@ import { MavenMark } from "@/components/brand/maven-logo";
  * apart, 14 from md.
  *
  * Rendered by `ThreadAssistantTurn` (`src/components/thread/thread-shell.tsx`) under the flag. It
- * keeps the turn's `<h2>` "Maven" (the F-14 heading contract); the mark is hidden from screen
+ * keeps the turn's `<h2>` "Attila" (the F-14 heading contract); the mark is hidden from screen
  * readers, so the heading's name stays the word.
  */
 
@@ -41,7 +41,7 @@ export function AssistantLabel({ as: Tag = "h2" }: { as?: "h2" | "span" }) {
       className="inline-flex h-[18px] items-center gap-1.5 self-start text-meta font-[560] text-foreground-secondary"
     >
       <MarkGlyph />
-      Maven
+      Attila
     </Tag>
   );
 }

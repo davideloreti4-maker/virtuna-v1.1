@@ -7,7 +7,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { NEXT_HUB_DESCRIPTION, nextHub } from "./next-hub";
 
 export const metadata: Metadata = {
-  title: "Discover | Maven",
+  title: "Discover | Attila",
   description: NEW_LOOK_ENABLED
     ? NEXT_HUB_DESCRIPTION
     : "Proven outliers, curated collections, and the creators you watch — Remix any winner into a Read.",

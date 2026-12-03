@@ -51,7 +51,7 @@ export function isStartStep(value: unknown): value is StartStep {
 }
 
 /**
- * A handle as Maven keeps it: without "@", lower case, taken out of a profile link when one is pasted; null
+ * A handle as Attila keeps it: without "@", lower case, taken out of a profile link when one is pasted; null
  * when it cannot be one. TikTok's rule is the app's (`HANDLE_PATTERN`, the one the audience build takes).
  */
 export function cleanHandle(platform: Platform, raw: string): string | null {

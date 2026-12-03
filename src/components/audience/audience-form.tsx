@@ -350,7 +350,7 @@ export function AudienceForm({ existing, initialMode, accounts = [], preselect, 
           options={GOAL_INTENT_OPTIONS}
           value={goalIntent}
           onChange={(v) => setGoalIntent(v as GoalIntent)}
-          placeholder="Goal intent (how Maven weights the audience)"
+          placeholder="Goal intent (how Attila weights the audience)"
         />
       </div>
 

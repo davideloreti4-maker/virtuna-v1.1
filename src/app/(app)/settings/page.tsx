@@ -14,7 +14,7 @@ import {
 } from "@/lib/connected-accounts/connected-accounts-repo";
 
 export const metadata: Metadata = {
-  title: "Settings | Maven",
+  title: "Settings | Attila",
   description: "Manage your account settings and preferences",
 };
 
@@ -58,7 +58,7 @@ export default async function Settings({ searchParams }: PageProps) {
     : "profile";
 
   // Referrals tab — Pro-gated; only fetch the code + stats when the user is eligible.
-  // (Demoted here from the retired /grow hub — it's Maven's growth mechanic, not creator
+  // (Demoted here from the retired /grow hub — it's Attila's growth mechanic, not creator
   // content value, so it lives with account/billing.)
   const supabase = await createClient();
   const {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-import { MavenMark } from "@/components/brand/maven-logo";
+import { MavenLogo } from "@/components/brand/maven-logo";
 import { EARN_STRINGS } from "@/lib/earn/earn-words";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +10,7 @@ import { QrCode } from "./qr";
 import { SHARE_LOOK, deliverCardImage, renderCardImage, type CardData } from "./save-card";
 
 /**
- * The share card (plan 2026-11-24-earn, step A; ruling 10; the drawing's `.share`): Maven's mark, YOU EARN
+ * The share card (plan 2026-11-24-earn, step A; ruling 10; the drawing's `.share`): Attila's mark, YOU EARN
  * and the rate, SHARED BY and the creator's name (left out when there is none), the QR code of the link,
  * the code under it. Dark in both themes: it is an object to share, not chrome, so its colours are the
  * card's own (`SHARE_LOOK`), inline. The numbers are `save-card.ts`'s layout, so the saved image is this
@@ -27,8 +27,7 @@ export function ShareCard({ link, code, name, ratePct }: CardData) {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex h-[22px] min-w-0 items-center gap-2">
-          <MavenMark size={13} className="shrink-0" />
-          <span className="text-title font-bold leading-[22px]">Maven</span>
+          <MavenLogo size={11.5} />
         </div>
         <div className="shrink-0 text-right">
           <p className="text-label font-[560] leading-[18px] tracking-[0.06em]" style={soft}>

@@ -284,8 +284,8 @@ export function CalibrationFlow({ audience, onDone, onSkip, prefillHandle, prefi
           <h2 className="text-xl font-semibold text-foreground">Calibrate audience</h2>
           <p className="mt-1 text-sm text-foreground-secondary">
             {isPersonal
-              ? "Maven reads your public follower data to shape who reacts in your Reads."
-              : "Describe your target audience so Maven can build who reacts in your Reads."}
+              ? "Attila reads your public follower data to shape who reacts in your Reads."
+              : "Describe your target audience so Attila can build who reacts in your Reads."}
           </p>
         </div>
 
@@ -399,7 +399,7 @@ export function CalibrationFlow({ audience, onDone, onSkip, prefillHandle, prefi
             </p>
             <p className="text-sm text-foreground-secondary mt-1">
               {fallbackMsg ||
-                `We couldn't read enough from ${handleForMsg} to calibrate a personal audience, so Maven is using General for now. Try again when your account has more public activity.`}
+                `We couldn't read enough from ${handleForMsg} to calibrate a personal audience, so Attila is using General for now. Try again when your account has more public activity.`}
             </p>
           </div>
         </div>

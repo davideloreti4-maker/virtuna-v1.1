@@ -12,7 +12,7 @@ import { AUDIENCE_STRINGS, readAgainLine } from "@/lib/audience-next/audience-wo
  * 768):
  *
  *   Read again                                    the sheet's heading (the focus lands here on open)
- *   Maven reads @nia.tests again and rebuilds the groups. About two minutes.
+ *   Attila reads @nia.tests again and rebuilds the groups. About two minutes.
  *   [ Read again ]                                ink
  *     Cancel
  *

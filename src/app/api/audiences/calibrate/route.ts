@@ -206,7 +206,7 @@ export async function POST(request: Request): Promise<Response> {
             send("error", {
               message:
                 calibrationResult.message ??
-                "Maven can only build an audience from a TikTok account right now.",
+                "Attila can only build an audience from a TikTok account right now.",
               retry: false,
             });
             return;
@@ -234,7 +234,7 @@ export async function POST(request: Request): Promise<Response> {
           send("fallback", {
             reason: "thin",
             message:
-              `We couldn't read enough from @${handle ?? name} to calibrate a personal audience, so Maven is using General for now. Try again when your account has more public activity.`,
+              `We couldn't read enough from @${handle ?? name} to calibrate a personal audience, so Attila is using General for now. Try again when your account has more public activity.`,
           });
           return;
         }

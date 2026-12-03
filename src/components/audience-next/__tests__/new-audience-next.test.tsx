@@ -479,7 +479,7 @@ describe("NewAudienceNext: the page left while the read runs", () => {
     expect(sent(PUT_DEFAULT)).toEqual([]);
   });
 
-  it("came back while it still runs: Build for the same handle sends nothing, the form stays, a toast says Maven is still reading it", async () => {
+  it("came back while it still runs: Build for the same handle sends nothing, the form stays, a toast says Attila is still reading it", async () => {
     const { leave } = await startLeavable();
     leave();
     show("own");
@@ -492,7 +492,7 @@ describe("NewAudienceNext: the page left while the read runs", () => {
     expect(screen.queryByRole("heading", { level: 2, name: S.building })).toBeNull();
   });
 
-  it("a description already being built: the toast says Maven is still building that audience", async () => {
+  it("a description already being built: the toast says Attila is still building that audience", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const tree = (here: boolean) => (
       <QueryClientProvider client={client}>

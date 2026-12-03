@@ -123,7 +123,7 @@ describe.each(["phone", "desk"] as const)("FollowSheet (%s)", (view) => {
     expect(onFollow).toHaveBeenCalledWith("nia.cooks");
   });
 
-  it("while Maven reads the account: Reading @handle, the field read-only, Follow waiting; a second submit sends nothing", () => {
+  it("while Attila reads the account: Reading @handle, the field read-only, Follow waiting; a second submit sends nothing", () => {
     const { onFollow, rerender } = renderSheet();
     typeIn("@jay.makes");
     submit();
@@ -137,7 +137,7 @@ describe.each(["phone", "desk"] as const)("FollowSheet (%s)", (view) => {
     expect(onFollow).toHaveBeenCalledTimes(1);
   });
 
-  it("while Maven reads, the sheet holds: Escape does not close it", () => {
+  it("while Attila reads, the sheet holds: Escape does not close it", () => {
     const { onOpenChange } = renderSheet({ kind: "reading", handle: "jay.makes" });
     fireEvent.keyDown(field(), { key: "Escape" });
     expect(onOpenChange).not.toHaveBeenCalledWith(false);

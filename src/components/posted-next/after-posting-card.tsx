@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
  * to 5). Presentational: the container (`after-posting.tsx`) reads and sends.
  *
  *   After posting                                     ···
- *   [ Maven said      ]  [ It got           ]
+ *   [ Attila said      ]  [ It got           ]
  *   [ 67%             ]  [ 31K              ]
  *   [ would stop to…  ]  [ views            ]
  *                        [ 1.8× your usual  ]   green from 1.5×, coral up to 0.6×, else secondary ink
@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
  * - The day words come from `now`, which the caller takes in the browser (ruling 9).
  */
 
-/** What Maven said, in the words its page uses ("% would stop to watch", "% watch to the end"). */
+/** What Attila said, in the words its page uses ("% would stop to watch", "% watch to the end"). */
 const SAID_WORDS: Record<Posted["said"]["measure"], string> = {
   stop: "would stop to watch",
   end: "watch to the end",

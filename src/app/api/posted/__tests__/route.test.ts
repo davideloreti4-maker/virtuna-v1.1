@@ -1,6 +1,6 @@
 /**
  * POST /api/posted (add a posted link) and GET /api/posted (one piece's link), plan 2026-11-24-after-posting,
- * Task 2, with ruling 12 (every write through the service client). Real: the handlers, what Maven said
+ * Task 2, with ruling 12 (every write through the service client). Real: the handlers, what Attila said
  * (`pieceSaid`), the rules and the repository. Stood in for: the build-time flag, the session client's auth
  * call, the database behind the service client (`fake-db.ts` + `fake-tables.ts`) and the scraper (which these
  * two must never touch). Every id, handle and link is made up.
@@ -246,7 +246,7 @@ describe("the shared rate limit", () => {
 // ─── POST ────────────────────────────────────────────────────────────────────
 
 describe("POST /api/posted", () => {
-  it("a text piece: 201 with the posted piece; stored once, for the caller, with what Maven said; the post is not read", async () => {
+  it("a text piece: 201 with the posted piece; stored once, for the caller, with what Attila said; the post is not read", async () => {
     const res = await addText({ url: `  ${LINK} ` });
     expect(res.status).toBe(201);
     const text = await res.text();

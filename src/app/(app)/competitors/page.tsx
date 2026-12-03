@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export const metadata: Metadata = {
-  title: "Competitors | Maven",
+  title: "Competitors | Attila",
   description: "Add and compare the competitors behind your Discover watchlist.",
 };
 

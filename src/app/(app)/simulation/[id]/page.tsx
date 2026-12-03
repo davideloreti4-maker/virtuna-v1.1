@@ -7,7 +7,7 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-export const metadata: Metadata = { title: "Simulation | Maven" };
+export const metadata: Metadata = { title: "Simulation | Attila" };
 
 /**
  * `/simulation/[id]`: the result page of a video simulation (spec §8). New look only: with the flag

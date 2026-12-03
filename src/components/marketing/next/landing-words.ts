@@ -11,7 +11,7 @@ import { TRIAL } from "@/lib/pricing";
 
 export const START = `Start for ${TRIAL.price}`;
 export const SIGN_IN = "Sign in";
-export const HOME_LABEL = "Maven home";
+export const HOME_LABEL = "Attila home";
 export const NAV_LABEL = "Primary";
 
 export const HERO_TITLE = "Know if it'll pop before you post";
@@ -24,7 +24,7 @@ export const STEPS_TITLE = "How it works";
 
 export const OUTPUT_EYEBROW = "The output";
 export const OUTPUT_TITLE = "The Simulation";
-export const OUTPUT_LINE = "Paste a TikTok and Maven returns the full picture: the shape of your prediction, before you post.";
+export const OUTPUT_LINE = "Paste a TikTok and Attila returns the full picture: the shape of your prediction, before you post.";
 
 export const FEATURES_EYEBROW = "Features";
 export const FEATURES_TITLE = "Everything you need to know before you post";

@@ -4,7 +4,7 @@
  * A reference (part 3, Task 11; spec §12.2, X96, X98): a video whose style a creator's take is to be cut in, read once into a
  * style and dropped. Either way it goes into R2 as a temporary take of the creator's, at `u/<user>/takes/<id>/source`, named
  * `reference.mp4` (or `.mov`), never after who made it or what the creator's file was called (A-I2).
- * - `{url}`: a TikTok link, an outlier from Maven or one the creator pastes. It is fetched as Remix fetches one
+ * - `{url}`: a TikTok link, an outlier from Attila or one the creator pastes. It is fetched as Remix fetches one
  *   (`fetchReference`) and its analysis started in reference mode (the job's input `{reference: true}`). `id` is watched at
  *   `/api/edit/references/<id>`.
  * - `{name, bytes, type}`: a file of the creator's own, signed for as a take is (`POST /api/edit/takes`): its row is written

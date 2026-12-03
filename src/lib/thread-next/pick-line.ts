@@ -1,9 +1,9 @@
 /**
- * pick-line.ts — which hook Maven would post, and why (spec 2026-11-25-maven-pick-design.md §3).
+ * pick-line.ts — which hook Attila would post, and why (spec 2026-11-25-maven-pick-design.md §3).
  *
  * The hooks writer ranks its hooks (`rank` 1 is its own first choice) and gives each one plain reason
  * (`why`). Under a pack of hooks, before the numbers are in, the line says which one it would post and
- * that reason: "Maven would post hook 1. It dares a friend by name, so you wait to hear why." Once
+ * that reason: "Attila would post hook 1. It dares a friend by name, so you wait to hear why." Once
  * every row is simulated the measured line takes the place ("Hook 2 leads by 5 points."): the numbers
  * win, even when they name another hook.
  *
@@ -103,5 +103,5 @@ export function pickLine(rows: readonly PickRow[]): string | null {
   }
   if (!pick) return null;
   const why = usableWhy(pick.row.why, pick.row.text);
-  return why ? `Maven would post hook ${pick.place}. ${why}` : null;
+  return why ? `Attila would post hook ${pick.place}. ${why}` : null;
 }

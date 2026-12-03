@@ -113,9 +113,9 @@ export const DISCOVER_STRINGS = {
     title: "Creator",
     readAgain: "Read again",
     reading: "Reading…",
-    readToday: "Read today. Maven reads a creator once a day.",
+    readToday: "Read today. Attila reads a creator once a day.",
     held: HELD,
-    heldLine: "Maven couldn't read this account. Read again, or remove it.",
+    heldLine: "Attila couldn't read this account. Read again, or remove it.",
     build: "Build their audience",
     buildLine: "Then simulate your video for their viewers. About two minutes. Free.",
     simulate: "Simulate a video for their viewers",
@@ -234,7 +234,7 @@ export function creatorMore(handle: string): string {
   return `${DISCOVER_STRINGS.video.more}: ${at(handle)}`;
 }
 
-/** The Follow sheet while Maven reads the account. */
+/** The Follow sheet while Attila reads the account. */
 export function readingHandle(handle: string): string {
   return `Reading ${at(handle)}`;
 }

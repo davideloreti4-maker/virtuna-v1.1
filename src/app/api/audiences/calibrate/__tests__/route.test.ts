@@ -448,7 +448,7 @@ describe("POST /api/audiences/calibrate — failure shapes", () => {
   it("platform_unsupported → error with retry:false and the domain's own message", async () => {
     mockCalibrate.mockResolvedValue({
       error: "platform_unsupported",
-      message: "Maven can only build an audience from a TikTok account right now.",
+      message: "Attila can only build an audience from a TikTok account right now.",
     });
     const res = await callPOST({ ...PERSONAL_BODY, platform: "instagram" });
     const frames = await readSse(res);

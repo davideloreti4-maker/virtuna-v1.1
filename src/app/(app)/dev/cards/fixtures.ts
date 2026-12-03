@@ -552,7 +552,7 @@ export const ACCOUNT_BLOCK: AccountReadBlock = {
     handle: "maven.creator",
     profile: {
       handle: "maven.creator",
-      displayName: "Maven Creator",
+      displayName: "Attila Creator",
       avatarUrl: IMG("avatar", 120, 120),
       verified: true,
       followerCount: 148_200,

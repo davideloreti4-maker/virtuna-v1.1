@@ -203,7 +203,7 @@ describe("the hub's pull row: a @handle", () => {
     expect(offer()).toBeNull();
   });
 
-  it.each(["@", "@j", "@kai wanders"])("a handle that is empty or not one Maven can read: no row (%j)", (q) => {
+  it.each(["@", "@j", "@kai wanders"])("a handle that is empty or not one Attila can read: no row (%j)", (q) => {
     renderHub({ href: `/feed?q=${encodeURIComponent(q)}` });
     expect(offer()).toBeNull();
     expect(pullButton()).toBeNull();
