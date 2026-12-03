@@ -25,7 +25,7 @@ import { ProofCover, proofStats } from "./remix-answer";
  *   Save at the right (`actions`).
  * - A hook: "Proven" (the proof row; a link to its video in a new tab when it has one), "Visual"
  *   (`onScreen`), "Why it works": the writer's plain reason whole when it has a usable one (`usableWhy`,
- *   Maven's pick), else its `mechanism`'s lead (`foldLead`: the first sentence, or the words that fit
+ *   Attila's pick), else its `mechanism`'s lead (`foldLead`: the first sentence, or the words that fit
  *   about two lines; "More" opens the rest in place).
  * - An idea: "The take" (whole), "Why it fits" (folded), "Format".
  * - The one primary "Script this one" (no cost shown).
@@ -212,7 +212,7 @@ export function HookSheetBody({
   onScript?: () => void;
 }) {
   const mechanism = hook.mechanism.trim();
-  // Maven's pick (spec 2026-11-25-maven-pick-design.md §3.2): the writer's plain reason, short by rule,
+  // Attila's pick (spec 2026-11-25-maven-pick-design.md §3.2): the writer's plain reason, short by rule,
   // so it is shown whole; a pack written before it has none and keeps its folded mechanism.
   const why = usableWhy(hook.why, hook.hookLine);
   const visual = hook.visualHook?.onScreen?.trim();

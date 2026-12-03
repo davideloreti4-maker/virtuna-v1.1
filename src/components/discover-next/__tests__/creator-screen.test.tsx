@@ -108,7 +108,7 @@ function creator(over: Partial<CreatorPage> = {}): CreatorPage {
 /** A creator whose read failed with nothing kept, as the server read hands it on. */
 const HELD: Partial<CreatorPage> = { held: true, name: null, bio: null, avatarUrl: null, figures: [], videos: [] };
 
-/** A handle Maven cannot read (longer than a TikTok handle): no Pull, no profile link. */
+/** A handle Attila cannot read (longer than a TikTok handle): no Pull, no profile link. */
 const UNREADABLE = "a.handle.far.too.long.for.maven";
 
 function actions(over: Partial<CreatorActions> = {}): CreatorActions {
@@ -433,7 +433,7 @@ describe("CreatorScreen — the main button", () => {
     expect(a.onSimulate).not.toHaveBeenCalled();
   });
 
-  it("Pull their best videos calls onPull; a handle Maven cannot read has no Pull", () => {
+  it("Pull their best videos calls onPull; a handle Attila cannot read has no Pull", () => {
     const view = renderReady();
     fireEvent.click(screen.getByRole("button", { name: "Pull their best videos" }));
     expect(view.a.onPull).toHaveBeenCalledTimes(1);
@@ -541,7 +541,7 @@ describe("CreatorScreen — Read again", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).not.toHaveAttribute("aria-busy");
     expect(classes(button)).toContain("opacity-40");
-    expect(button).toHaveAccessibleDescription("Read today. Maven reads a creator once a day.");
+    expect(button).toHaveAccessibleDescription("Read today. Attila reads a creator once a day.");
     // Said to a screen reader only: the container says it to everyone when pressed.
     expect(classes(document.getElementById(button.getAttribute("aria-describedby")!))).toContain("sr-only");
     fireEvent.click(button);
@@ -569,7 +569,7 @@ describe("CreatorScreen — Read again", () => {
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(classes(button)).not.toContain("opacity-40");
     expect(button).not.toHaveAttribute("aria-describedby");
-    expect(screen.queryByText("Read today. Maven reads a creator once a day.")).toBeNull();
+    expect(screen.queryByText("Read today. Attila reads a creator once a day.")).toBeNull();
   });
 });
 
@@ -586,7 +586,7 @@ describe("CreatorScreen — a creator that could not be read", () => {
     expect(card().querySelector('[data-part="bio"]')).toBeNull();
     expect(cardMore()).toBeInTheDocument();
     expect(headerMore()).toBeInTheDocument();
-    expect(screen.getByText("Maven couldn't read this account. Read again, or remove it.")).toBeInTheDocument();
+    expect(screen.getByText("Attila couldn't read this account. Read again, or remove it.")).toBeInTheDocument();
     // No figures, no main button, no Pull, no videos.
     expect(document.querySelector("dl")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
@@ -708,7 +708,7 @@ describe("CreatorScreen — More", () => {
     expect(classes(place)).toContain("empty:hidden");
   });
 
-  it("a handle Maven cannot read: Remove alone, with the focus", () => {
+  it("a handle Attila cannot read: Remove alone, with the focus", () => {
     renderReady({ handle: UNREADABLE });
     open(within(card()).getByRole("button", { name: `More: @${UNREADABLE}` }));
     expect(screen.getByRole("dialog", { name: `@${UNREADABLE}` })).toBeInTheDocument();

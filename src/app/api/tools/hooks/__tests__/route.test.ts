@@ -306,7 +306,7 @@ describe("POST /api/tools/hooks (SSE route)", () => {
     expect(streamedProps.model).toBe("sim1-flash");
   });
 
-  // Maven's pick (spec 2026-11-25-maven-pick-design.md): the line under a live pack reads the writer's
+  // Attila's pick (spec 2026-11-25-maven-pick-design.md): the line under a live pack reads the writer's
   // reason off the face. Dropped from the content map, it would appear only after the fold.
   it("streams each card's plain reason (why) with the face; a card without one sends none", async () => {
     const { createClient } = await import("@/lib/supabase/server");

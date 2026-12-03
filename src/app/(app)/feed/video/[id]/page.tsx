@@ -8,7 +8,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Video | Maven",
+  title: "Video | Attila",
 };
 
 /**

@@ -209,7 +209,7 @@ describe("Drawer: opening and what it holds", () => {
     expect(hairlines).toHaveLength(2);
 
     const order = [
-      rows.getByText("Maven"),
+      rows.getByText("Attila"),
       rows.getByRole("button", { name: "New chat" }),
       rows.getByRole("link", { name: "Home" }),
       rows.getByRole("link", { name: "Discover" }),
@@ -231,9 +231,9 @@ describe("Drawer: opening and what it holds", () => {
     order.slice(1).forEach((element, i) => {
       expect(order[i]!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
-    // Maven is the brand, not a way anywhere.
-    expect(rows.getByText("Maven").closest("a, button")).toBeNull();
-    expect(rows.queryByRole("heading", { name: "Maven" })).toBeNull();
+    // Attila is the brand, not a way anywhere.
+    expect(rows.getByText("Attila").closest("a, button")).toBeNull();
+    expect(rows.queryByRole("heading", { name: "Attila" })).toBeNull();
     // The dialog is the container: no second navigation landmark beside the sidebar's.
     expect(rows.queryByRole("navigation")).toBeNull();
   });

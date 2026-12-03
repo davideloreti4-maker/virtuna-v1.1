@@ -30,21 +30,21 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://virtuna.ai"),
-  title: "Maven | AI Content Intelligence for TikTok Creators",
+  title: "Attila | AI Content Intelligence for TikTok Creators",
   description:
     "Know what will go viral before you post. AI-powered predictions, trend intelligence, and audience insights for TikTok creators.",
   openGraph: {
-    title: "Maven | AI Content Intelligence for TikTok Creators",
+    title: "Attila | AI Content Intelligence for TikTok Creators",
     description:
       "Know what will go viral before you post. AI-powered predictions and audience insights for TikTok creators.",
     url: "https://virtuna.ai",
-    siteName: "Maven",
+    siteName: "Attila",
     locale: "en_US",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Maven | AI Content Intelligence for TikTok Creators",
+    title: "Attila | AI Content Intelligence for TikTok Creators",
     description:
       "Know what will go viral before you post. AI-powered predictions and audience insights for TikTok creators.",
   },

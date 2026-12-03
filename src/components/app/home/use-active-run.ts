@@ -153,7 +153,7 @@ const streamOf = (c: RunCandidate): string => c.stream ?? c.skill;
  * `setFollowupText` — refilling ONE field of an otherwise empty hook.
  *
  * Counting that as content made the emptied stream claim the tail again, so the thread rendered
- * the just-folded run TWICE: the persisted turn with its cards, then a second Maven block with the
+ * the just-folded run TWICE: the persisted turn with its cards, then a second Attila block with the
  * same past-tense intro, no cards, no receipt, and the same closing line — plus a duplicate of the
  * user's own bubble. It never cleared, because `reset()` also cleared `isDone`, so the
  * run-completion effect had nothing left to fire on.

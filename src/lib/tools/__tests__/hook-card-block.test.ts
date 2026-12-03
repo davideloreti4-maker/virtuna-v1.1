@@ -89,7 +89,7 @@ describe('hook-card block — validateBlock', () => {
   });
 });
 
-// Maven's pick (spec 2026-11-25-maven-pick-design.md §2): the writer's plain reason rides the block,
+// Attila's pick (spec 2026-11-25-maven-pick-design.md §2): the writer's plain reason rides the block,
 // optional, and never costs a card. The validated block keeps it (an unknown key would be stripped).
 describe('hook-card block — why', () => {
   const REASON = 'It dares a friend by name, so you wait to hear why.';

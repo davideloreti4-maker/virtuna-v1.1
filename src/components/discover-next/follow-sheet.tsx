@@ -14,9 +14,9 @@ import { SheetShell } from "./sheet-shell";
  * is free, so no price is said. Presentational: the container follows and hands back what is happening.
  *
  * - The field takes the focus on open; each opening starts empty (the form mounts with the open sheet).
- * - A text that is not a TikTok @handle or link Maven can read is refused under the field (the field
+ * - A text that is not a TikTok @handle or link Attila can read is refused under the field (the field
  *   marked and described by it, the focus kept there); nothing is sent.
- * - While Maven reads the account (`status` reading): "Reading @handle", the field read-only, Follow
+ * - While Attila reads the account (`status` reading): "Reading @handle", the field read-only, Follow
  *   waiting, and the sheet holds against Escape, the scrim and the handle (the answer needs a sheet to
  *   land in). A second submit sends nothing.
  * - A failure is said in the sheet; the field can be changed and sent again. When the account could not
@@ -33,7 +33,7 @@ export interface FollowSheetProps {
   open: boolean;
   onOpenChange(open: boolean): void;
   status: FollowStatus;
-  /** A handle Maven can read, without its "@". */
+  /** A handle Attila can read, without its "@". */
   onFollow(handle: string): void;
   /** Where the focus goes on close when what opened the sheet has left the page. */
   returnFocus?: () => HTMLElement | null;

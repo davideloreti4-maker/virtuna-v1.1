@@ -12,7 +12,7 @@ import type { CardVideo } from "./hub-data";
 /** The platforms by their names. */
 export const PLATFORM_NAMES = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" } as const;
 
-/** The watch link of a video on a platform Maven does not name. */
+/** The watch link of a video on a platform Attila does not name. */
 export const WATCH_ORIGINAL = "Watch the original";
 
 export interface MultipleWords {

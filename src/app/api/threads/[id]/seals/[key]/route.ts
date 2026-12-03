@@ -3,7 +3,7 @@
  * `/simulation/hook/[threadId]/[key]` (thread answers step 2, spec §4).
  *
  * The key is `sealHashOf(text)` (the same function every link uses); the seal is found by hashing each
- * text seal of the thread (`textSealOfKey`, shared with what Maven said about a posted piece). Answers `{ text, at, population, open }`; 401 signed out; 404 for everything else
+ * text seal of the thread (`textSealOfKey`, shared with what Attila said about a posted piece). Answers `{ text, at, population, open }`; 401 signed out; 404 for everything else
  * the page must not show (flag off, a funnel visitor, a malformed id or key, a thread that is not the
  * caller's, an unknown key, a video seal, a seal with no population number). Any status: an archived
  * thread's result stays its creator's. A database error is a 500 whose text goes to the server log only.

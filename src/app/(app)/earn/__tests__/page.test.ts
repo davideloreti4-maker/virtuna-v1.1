@@ -44,7 +44,7 @@ describe("/earn", () => {
     const { Page, EarnNext, metadata } = await load(true);
     const element = (await Page()) as ReactElement;
     expect(isValidElement(element) && element.type).toBe(EarnNext);
-    expect(metadata.title).toBe("Earn | Maven");
+    expect(metadata.title).toBe("Earn | Attila");
   });
 
   it("a /go visitor (anonymous): to You, whose card asks for an account (no link without one)", async () => {

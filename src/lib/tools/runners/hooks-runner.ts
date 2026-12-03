@@ -166,7 +166,7 @@ const PROJECTION_RULE = ` "personaStops" is YOUR honest estimate, as the writer,
 
 /**
  * MAVEN'S PICK (spec 2026-11-25-maven-pick-design.md §2) — one plain reason per hook, for the creator:
- * the new look shows the first-ranked hook's under the pack ("Maven would post hook 1. …") and each
+ * the new look shows the first-ranked hook's under the pack ("Attila would post hook 1. …") and each
  * hook's in its sheet. `mechanism` stays the writer's own reasoning. Asked in the same call, in all
  * three contracts; the parser tolerates its absence, so a model that ignores it still ships its hooks.
  */
@@ -514,7 +514,7 @@ async function generateHooksStructured(
     hooks.push({
       hookLine: r.hookLine,
       mechanism: typeof r.mechanism === "string" ? r.mechanism : "",
-      // Maven's pick: a missing or non-string reason is "" and no error, so a run whose model ignores
+      // Attila's pick: a missing or non-string reason is "" and no error, so a run whose model ignores
       // the field still returns its hooks.
       why: typeof r.why === "string" ? r.why.trim() : "",
       // N-2 (Stage A): the model has emitted the adjacent sourceIndex DIGITS here ("0",
@@ -857,7 +857,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
         // deriveAudienceArchetype(SIM personas); with no SIM it comes from the assignment binding.
         audienceArchetype: target?.archetype ?? "",
         mechanism: candidate.hook.mechanism,
-        // Maven's pick: only when the writer gave one, so a run without it keeps the card's old shape.
+        // Attila's pick: only when the writer gave one, so a run without it keeps the card's old shape.
         ...(candidate.hook.why ? { why: candidate.hook.why } : {}),
         seedHook: candidate.hook.seedHook,
         rank,

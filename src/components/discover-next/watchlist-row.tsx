@@ -18,7 +18,7 @@ import { RemoveStep } from "./remove-step";
 /**
  * One followed creator on the Watchlist chip (spec 3.5; drawing frame 5): the picture (or the initial
  * on a sunken disc), "@handle", the line ("162M followers · 12 proven", or "Couldn't be read"), and at
- * the right up to three covers Maven stores. Presentational: the container sends.
+ * the right up to three covers Attila stores. Presentational: the container sends.
  *
  *   the row (one button)                          its menu (named "@handle")       the question
  *   (J) @jay.makes                  [▯][▯][▯]       Pull their best videos · 5 …     Remove @jay.makes?
@@ -32,7 +32,7 @@ import { RemoveStep } from "./remove-step";
  * - The whole row is the button that opens the menu (`RowMenuLayer`'s own trigger, in place of the
  *   three dots): on a phone a small bottom sheet, from 768 a menu standing on the row. A tap focuses
  *   it; every close hands the focus back to it.
- * - Pull and Open on TikTok only for a handle Maven can read; Remove only for a row resting on records
+ * - Pull and Open on TikTok only for a handle Attila can read; Remove only for a row resting on records
  *   the read could name. A row with nothing to offer is not a button.
  * - Remove clears the creator for good, so it is asked once more (`RemoveStep`), with the focus on
  *   Cancel, and the confirming Remove ignores every press for 500 ms after the question appears (as

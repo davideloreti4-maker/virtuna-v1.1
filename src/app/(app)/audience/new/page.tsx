@@ -15,7 +15,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = {
-  title: "New audience | Maven",
+  title: "New audience | Attila",
 };
 
 const DOOR_VALUES: readonly CreateDoor[] = ["connect", "handle", "describe"];

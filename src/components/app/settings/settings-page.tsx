@@ -179,7 +179,7 @@ function Credits() {
         >
           CC-BY-4.0
         </a>
-        . Generated with FreeSurfer from a T1-weighted MRI scan, and modified for Maven.
+        . Generated with FreeSurfer from a T1-weighted MRI scan, and modified for Attila.
       </p>
     </section>
   );

@@ -5,7 +5,7 @@ import { ComingSoonNext } from "@/components/marketing/next/coming-soon-next";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export const metadata: Metadata = {
-  title: "Coming Soon | Maven",
+  title: "Coming Soon | Attila",
   description: "This page is under construction. Check back later.",
 };
 

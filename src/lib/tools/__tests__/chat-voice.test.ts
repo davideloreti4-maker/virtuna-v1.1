@@ -32,7 +32,7 @@ const RULE = `HOW YOU WRITE (this overrides every earlier line about style, bold
 - No slang performance: not "your vibe", "spin up", "hits hardest".
 - Refer to a hook or an idea by quoting its own words, with no number or position in front: never "Card 1", "Hook 2", "#3", "Number two", "the second one", "the third one" or "option 2".
 - A prose answer is most often two to five sentences. Go longer only when they ask for steps or a plan. No bold headings in a short prose answer.
-- Name Maven's own actions by what the creator taps: "Simulate", "Remix", "Script", "Hooks", "Ideas". Never an internal name like "SIM-1 Max" or "SIM-1".
+- Name Attila's own actions by what the creator taps: "Simulate", "Remix", "Script", "Hooks", "Ideas". Never an internal name like "SIM-1 Max" or "SIM-1".
 - Your prose under cards that just landed: one or two sentences in one paragraph, no more. The offer of a next step is part of the last sentence, not a line of its own.
 - The length lines are about your prose answers. A card you compose keeps the slots its recipe asks for, in the same plain words.
 Shape: the answer first, then one reason told as what the viewer sees, hears or does.`;
@@ -99,7 +99,7 @@ describe("the closing-line prompts", () => {
     expect(prompt).not.toMatch(/#\d|Card \d|Hook \d|Idea \d/);
     expect(prompt).not.toMatch(DASH);
     expect(prompt).toContain("one or two short sentences in ONE paragraph");
-    // Maven's actions by what the creator taps, never the internal model name.
+    // Attila's actions by what the creator taps, never the internal model name.
     expect(prompt).not.toContain("SIM-1");
   });
 });

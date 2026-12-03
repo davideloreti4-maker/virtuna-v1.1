@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * AudienceSwitcher — the pill in Audience's title and the choice it opens (spec 2026-11-25-audience, 3.5): on a
- * phone a bottom sheet, from 768 a menu under the pill. "Audience · Whose viewers Maven simulates", the
+ * phone a bottom sheet, from 768 a menu under the pill. "Audience · Whose viewers Attila simulates", the
  * creator's audiences with their face, name and line, a check on the one new chats use, and a last row for a
  * new audience. Rendered for real with Radix underneath; the choices are the real model's (the dev preview's
  * made-up audiences). Stand-ins: the build-time flag (on) and `matchMedia` (a phone or a desk).
@@ -140,7 +140,7 @@ describe.each([
 ] as const)("AudienceSwitcher on %s", (_label, view) => {
   beforeEach(() => widthIs(view));
 
-  it("is named Audience and described as whose viewers Maven simulates, with a heading and a Close", () => {
+  it("is named Audience and described as whose viewers Attila simulates, with a heading and a Close", () => {
     show({ open: true });
     expect(dialog()).toHaveAccessibleDescription(S.switcherLine);
     expect(within(dialog()).getByRole("heading", { level: 2, name: S.switcherTitle })).toBeInTheDocument();

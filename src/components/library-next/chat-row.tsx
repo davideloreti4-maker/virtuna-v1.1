@@ -41,7 +41,7 @@ export { fallbackTitle, rowLine } from "./row-line";
  *   no separator before it (`PostedPhoneLine`, Home's too). From 768 the column "After posting" has the
  *   numbers and the mark, so the line is what the row said before with "posted" for "simulated"
  *   ("3 hooks · posted 4d ago"). Each fact is heard once: the line on a phone, the line and the column
- *   on a desk. Nothing else in the row changes colour, and the gauge stays what Maven said.
+ *   on a desk. Nothing else in the row changes colour, and the gauge stays what Attila said.
  * - `menu`: the row's More control (`RowMenu`, handed in by the container); never inside the button,
  *   and above its `::after`, so a tap on it never opens the row.
  */
@@ -86,7 +86,7 @@ export interface ChatRowData {
   frame: string | null;
   /** The stored path of the chat's own video: its first frame, when there is no `frame`. */
   still: string | null;
-  /** describes: "66% would stop to watch" | "38% watch to the end". What Maven said, posted or not. */
+  /** describes: "66% would stop to watch" | "38% watch to the end". What Attila said, posted or not. */
   gauge: { number: number; describes: string; href: string | null } | null;
   /** After posting; null or absent for a chat with no posted piece. */
   posted?: RowPosted | null;

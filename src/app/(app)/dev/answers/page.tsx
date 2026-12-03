@@ -7,7 +7,7 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
 /**
  * /dev/answers — the thread's answer cards in each state of the approved drawing
  * (`.scratch/next-look/part3/answers/answer-system.png`; single renders `answers/renders/ax-*.png`),
- * drawn from the shared fixtures inside the real "Maven" turn, in a column of the drawing's width
+ * drawn from the shared fixtures inside the real "Attila" turn, in a column of the drawing's width
  * (the phone's 361, the desktop's 720), so a full-window screenshot lines up with the drawing. For
  * looking at it; nothing here sends anything. Dev-only: the /dev layout 404s it in production,
  * and with the flag off it does not exist.
@@ -25,8 +25,8 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  *   composed answer; the chat answer above it in the drawing is not a card)
  * - p7: the hook's result page, from `HOOK_1_POPULATION` · p7l: loading · p7n: not found
  * - p6: hook 1 opened, simulated (P6) · p6b: the same, not simulated · p6i: an idea opened
- * - Maven's pick (spec 2026-11-25-maven-pick-design.md): p3 (and p4) the line under the pack,
- *   "Maven would post hook 1." and its reason · p5 the same pack fully simulated, the measured line in
+ * - Attila's pick (spec 2026-11-25-maven-pick-design.md): p3 (and p4) the line under the pack,
+ *   "Attila would post hook 1." and its reason · p5 the same pack fully simulated, the measured line in
  *   its place · p3n the pack with no reasons, no line · p6 / p6b the reason whole in hook 1's sheet
  * - Not drawn, for looking at: p9b the video's row still loading · p10b the script's opening
  *   simulated · p11b three remixes on the pager

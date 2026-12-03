@@ -16,7 +16,7 @@ import { DevYou, type DevYouState } from "./dev-you";
  * - open: the same with "How you sound" open (the middle phone)
  * - no-account: everything told, no account · read: nothing told, one account with a read
  * - read-no-account: everything told, a read, every account disconnected (one quiet "Connect an account")
- * - not-read: nothing told, one account Maven has not read yet ("Set up audience", rulings 5 and 11)
+ * - not-read: nothing told, one account Attila has not read yet ("Set up audience", rulings 5 and 11)
  * - failed: everything told, "What you sell" open after a refused save (saves keep refusing)
  * - loading · signup (a /go visitor)
  */

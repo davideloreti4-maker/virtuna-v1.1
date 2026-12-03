@@ -4,7 +4,7 @@
  * become cards. Pure.
  *
  * - An input is a creator (a @handle or a TikTok profile link, read as TikTok writes it), a link to
- *   another platform (nothing to pull: the screen says only TikTok can be read), or words. A handle Maven
+ *   another platform (nothing to pull: the screen says only TikTok can be read), or words. A handle Attila
  *   cannot read, a lone "@" among them, offers nothing: a pull costs credits, and the server would only
  *   fail it.
  * - The length is counted as the server counts it (`/api/discover`: UTF-16 units), so nothing the screen

@@ -3,7 +3,7 @@
  *
  * The key is `sealHashOf(text)`, so the seal is found by hashing each text seal of the chat. Only a seal
  * the text result page serves can match: no video depth, and a number (`stopNumberOf`). One function for
- * `GET /api/threads/[id]/seals/[key]` (the page) and for what Maven said about a posted piece
+ * `GET /api/threads/[id]/seals/[key]` (the page) and for what Attila said about a posted piece
  * (`src/lib/posted/piece-said.ts`), so the two cannot disagree on which seal a key means.
  *
  * Pure: no React, no I/O.

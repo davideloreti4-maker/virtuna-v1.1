@@ -52,7 +52,7 @@ import { GRID } from "./videos-panel";
  * - The main button: with no audience of theirs, a link to the new-audience page with the handle filled
  *   in; with one, the button that simulates for it, which waits while the choice is sent
  *   (`aria-disabled`, not `disabled`: it keeps the focus). The line under it describes it.
- * - Pull only for a handle Maven can read.
+ * - Pull only for a handle Attila can read.
  * - Their videos are the last read's, in the order given (biggest jump first). Each card is a button
  *   opening its sheet, with the views alone at its foot: every card here is theirs. None read: one
  *   sentence where the grid would be, which sends them to Read again only when it can be pressed.

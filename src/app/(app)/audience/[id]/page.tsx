@@ -43,7 +43,7 @@ import { readAudiencePage } from "@/lib/audience-next/read-audience-page";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export const metadata = {
-  title: "Audience | Maven",
+  title: "Audience | Attila",
 };
 
 function toView(a: ConnectedAccount): AccountView {

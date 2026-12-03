@@ -110,7 +110,7 @@ describe("Earn: what it shows (ruling 10)", () => {
     renderPage();
     await ready();
     const card = shareCard();
-    expect(card.textContent).toBe("MavenYOU EARN50%SHARED BYNia CarterK349Z4QP");
+    expect(card.textContent).toBe("AttilaYOU EARN50%SHARED BYNia CarterK349Z4QP");
     expect(within(card).getByRole("img", { name: "QR code of your link" })).toBeInTheDocument();
     expect(button("Save image")).toBeInTheDocument();
   });
@@ -119,7 +119,7 @@ describe("Earn: what it shows (ruling 10)", () => {
     page = { ...PAGE, name: null };
     renderPage();
     await ready();
-    expect(shareCard().textContent).toBe("MavenYOU EARN50%K349Z4QP");
+    expect(shareCard().textContent).toBe("AttilaYOU EARN50%K349Z4QP");
   });
 
   it("nothing earned and nobody joined: the EARNINGS card says No earnings yet", async () => {
@@ -179,7 +179,7 @@ describe("Earn: Copy and Share", () => {
     renderPage();
     await ready();
     fireEvent.click(button("Share"));
-    expect(share).toHaveBeenCalledWith({ text: "Simulate your videos before you post them. Try Maven:", url: PAGE.link });
+    expect(share).toHaveBeenCalledWith({ text: "Simulate your videos before you post them. Try Attila:", url: PAGE.link });
   });
 
   it("closing the share sheet is not an error", async () => {
@@ -223,10 +223,10 @@ describe("Earn: Save image", () => {
     await ready();
     await waitFor(() => expect(canvases.length).toBeGreaterThan(0));
     expect(canvases[0]!.width).toBe(1080);
-    expect(textsOf(recorded.calls)).toEqual(["Maven", "YOU EARN", "50%", "SHARED BY", "Nia Carter", "K349Z4QP"]);
+    expect(textsOf(recorded.calls)).toEqual(["YOU EARN", "50%", "SHARED BY", "Nia Carter", "K349Z4QP"]);
   });
 
-  it("where the browser can share a file: the share sheet with maven-earn.png", async () => {
+  it("where the browser can share a file: the share sheet with attila-earn.png", async () => {
     const share = vi.fn(async () => {});
     onNavigator("share", share);
     onNavigator("canShare", vi.fn(() => true));
@@ -237,17 +237,17 @@ describe("Earn: Save image", () => {
     });
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const [{ files }] = share.mock.calls[0] as unknown as [{ files: File[] }];
-    expect(files.map((f) => f.name)).toEqual(["maven-earn.png"]);
+    expect(files.map((f) => f.name)).toEqual(["attila-earn.png"]);
     expect(downloads).toEqual([]);
   });
 
-  it("where it cannot: a download named maven-earn.png", async () => {
+  it("where it cannot: a download named attila-earn.png", async () => {
     renderPage();
     await ready();
     await act(async () => {
       fireEvent.click(button("Save image"));
     });
-    await waitFor(() => expect(downloads).toEqual(["maven-earn.png"]));
+    await waitFor(() => expect(downloads).toEqual(["attila-earn.png"]));
   });
 });
 

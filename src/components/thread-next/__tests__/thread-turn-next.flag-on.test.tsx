@@ -171,10 +171,10 @@ function expectNoNarration() {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe("a reloaded hooks turn", () => {
-  it("shows the bubble, the Maven label and ONE card; no intro, receipt, outro, agent sentence or forward chip", () => {
+  it("shows the bubble, the Attila label and ONE card; no intro, receipt, outro, agent sentence or forward chip", () => {
     const { container } = renderTurn({ userTurn: ASK, blocks: HOOKS_TURN, ambientBaseIndex: 0 });
     expect(screen.getByText(ASK)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Maven" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Attila" })).toBeInTheDocument();
     expect(cards(container)).toHaveLength(1);
     expect(gauges()).toHaveLength(3);
     expect(screen.queryByText(AGENT_LINE)).toBeNull();
@@ -310,15 +310,15 @@ describe("the hook pack's numbers and actions", () => {
   });
 });
 
-// Maven's pick (spec 2026-11-25-maven-pick-design.md §3.1): the line comes from the stored blocks'
+// Attila's pick (spec 2026-11-25-maven-pick-design.md §3.1): the line comes from the stored blocks'
 // `rank` and `why`, in the measured line's place.
-describe("Maven's pick under a stored pack", () => {
+describe("Attila's pick under a stored pack", () => {
   const pick = () => document.querySelector<HTMLElement>('[data-part="pack-pick"]');
   const WHY_1 = MEAL_PREP_HOOKS[0]!.props.why!;
 
   it("a stored pack with reasons: the line under the card, above the chips, naming the first-ranked hook", () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
-    expect(pick()).toHaveTextContent(`Maven would post hook 1. ${WHY_1}`);
+    expect(pick()).toHaveTextContent(`Attila would post hook 1. ${WHY_1}`);
     expect(cards()[0]!.compareDocumentPosition(pick()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pick()!.compareDocumentPosition(screen.getByTestId("followup-row")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -326,14 +326,14 @@ describe("Maven's pick under a stored pack", () => {
   it("the writer's first choice stored in row 2: the line names hook 2", () => {
     const [a, b, c] = MEAL_PREP_HOOKS as [typeof MEAL_PREP_HOOKS[0], typeof MEAL_PREP_HOOKS[0], typeof MEAL_PREP_HOOKS[0]];
     renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), b, a, c] });
-    expect(pick()).toHaveTextContent(`Maven would post hook 2. ${WHY_1}`);
+    expect(pick()).toHaveTextContent(`Attila would post hook 2. ${WHY_1}`);
   });
 
   it("an old stored pack, written before the reasons: no line, as before", () => {
     const old = MEAL_PREP_HOOKS.map(({ type, props: { why: _why, ...props } }) => ({ type, props }));
     renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), ...old, md(OUTRO)] });
     expect(pick()).toBeNull();
-    expect(screen.queryByText(/Maven would post/)).toBeNull();
+    expect(screen.queryByText(/Attila would post/)).toBeNull();
   });
 
   it("every row simulated: the measured line in its place, though it names another hook", () => {

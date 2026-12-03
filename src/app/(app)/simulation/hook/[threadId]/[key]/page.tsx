@@ -9,7 +9,7 @@ interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export const metadata: Metadata = { title: "Simulation | Maven" };
+export const metadata: Metadata = { title: "Simulation | Attila" };
 
 /**
  * `/simulation/hook/[threadId]/[key]` (`?as=idea|opening`): the result page of a text simulation

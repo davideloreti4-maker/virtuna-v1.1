@@ -9,7 +9,7 @@
  * per-account read, and every change, takes live rows only (`removed_at is null`); only `linksInLastDay`
  * counts removed rows too, so removing a link never lowers the day's cap.
  *
- * What Maven said (`said_*`) is written once, by `insertPost`: `updatePost` cannot change it, nor the piece,
+ * What Attila said (`said_*`) is written once, by `insertPost`: `updatePost` cannot change it, nor the piece,
  * the person or the removal (`PostPatch`). Error messages carry the database's message, never the pasted link.
  */
 
@@ -35,7 +35,7 @@ function fail(what: string, error: { message: string }): never {
 
 // ─── Writes ─────────────────────────────────────────────────────────────────
 
-/** A new link: the piece, what Maven said about it, and the link as pasted (already through `parsePostLink`). */
+/** A new link: the piece, what Attila said about it, and the link as pasted (already through `parsePostLink`). */
 export interface NewPost {
   threadId: string | null;
   pieceKey: string;
@@ -68,7 +68,7 @@ export async function insertPost(client: Db, userId: string, post: NewPost): Pro
   return data;
 }
 
-/** What a read may change. Never the person, the piece, what Maven said, when it was linked, or its removal. */
+/** What a read may change. Never the person, the piece, what Attila said, when it was linked, or its removal. */
 export type PostPatch = Partial<
   Pick<
     PiecePostRow,

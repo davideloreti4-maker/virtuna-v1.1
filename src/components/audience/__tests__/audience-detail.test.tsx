@@ -217,7 +217,7 @@ describe("General (the protected baseline)", () => {
   it("renders the 10-name cast read-only — no edit, no danger, baseline facts", () => {
     render(<AudienceDetail audience={general} account={null} {...rest} />);
     // Header meta AND hero provenance both state the baseline fact.
-    expect(screen.getAllByText(/Maven's baseline/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Attila's baseline/i).length).toBeGreaterThan(0);
     expect(screen.getByText("Maya")).toBeInTheDocument();
     expect(screen.getByText("Dev")).toBeInTheDocument();
     expect(screen.getByText(/1,000 viewers · 10 personas/i)).toBeInTheDocument();
@@ -262,7 +262,7 @@ describe("PopulationField", () => {
 
   it("renders ~1,000 dots split by share", () => {
     const { container } = render(
-      <PopulationField shares={[0.5, 0.5]} provenance="Maven's baseline" />,
+      <PopulationField shares={[0.5, 0.5]} provenance="Attila's baseline" />,
     );
     const dots = container.querySelectorAll("circle");
     expect(dots.length).toBe(1000);

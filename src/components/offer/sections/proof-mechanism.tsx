@@ -78,7 +78,7 @@ export function ProofMechanism() {
         <SectionHeading
           eyebrow="Why trust it"
           title="Not a guess. A simulation."
-          sub="Maven doesn't read vibes off a thumbnail. It watches your video frame by frame, then runs viewer profiles built from real engagement patterns — so the verdict is reasoned, and you can see the reasoning."
+          sub="Attila doesn't read vibes off a thumbnail. It watches your video frame by frame, then runs viewer profiles built from real engagement patterns — so the verdict is reasoned, and you can see the reasoning."
         />
       </Reveal>
 
@@ -152,7 +152,7 @@ export function ProofMechanism() {
               And the fix comes with a receipt
             </p>
             <p className="mt-3 text-[14px] leading-relaxed text-foreground-secondary">
-              When a fix maps to a pattern the corpus has already seen work, Maven shows you the
+              When a fix maps to a pattern the corpus has already seen work, Attila shows you the
               video that ran it — the creator, the hook it used, and what it did for them.
             </p>
           </div>

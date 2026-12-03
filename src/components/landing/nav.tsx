@@ -95,7 +95,7 @@ export function Nav() {
           scrolled ? "h-14" : "h-16",
         )}
       >
-        <Link href="/trial" aria-label="Maven — home">
+        <Link href="/trial" aria-label="Attila — home">
           <Wordmark />
         </Link>
 

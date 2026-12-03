@@ -260,7 +260,7 @@ function ChatBubble({
   return (
     <div className="flex flex-col gap-1">
       <span className={READING_LABEL}>
-        Maven
+        Attila
       </span>
       {/* `.md` (globals.css) owns the markdown structure. It replaces both the dead
           `reading-chat-prose` class (never defined anywhere) and the hand-rolled element

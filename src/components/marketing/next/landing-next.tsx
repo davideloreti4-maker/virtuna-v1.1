@@ -178,7 +178,7 @@ function Hero() {
         <div className="w-[90%] md:w-[86%]">
           <Shot
             src="/images/landing/hero-read.png"
-            alt="A reading in Maven: a 71 virality score, 62% watch-through, the biggest drop at 0:08, and how far the video gets pushed"
+            alt="A reading in Attila: a 71 virality score, 62% watch-through, the biggest drop at 0:08, and how far the video gets pushed"
             sizes="(min-width: 1120px) 900px, 90vw"
             ratio="aspect-[16/9]"
             priority
@@ -189,7 +189,7 @@ function Hero() {
             <div className="relative aspect-[780/1688] overflow-hidden rounded-[21px] md:rounded-[27px]">
               <Image
                 src="/images/landing/phone-thread.png"
-                alt="Maven on a phone: a hook card scored Strong, 7 of 10 viewers stopped, with the room's reaction"
+                alt="Attila on a phone: a hook card scored Strong, 7 of 10 viewers stopped, with the room's reaction"
                 fill
                 sizes="(min-width: 768px) 190px, 20vw"
                 className="object-cover object-top"
