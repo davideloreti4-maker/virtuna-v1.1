@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 // Without it the tab of a dead link carried the marketing page's title.
-export const metadata: Metadata = { title: "Page not found | Maven" };
+export const metadata: Metadata = { title: "Page not found | Attila" };
 
 /**
  * Global 404 page, rendered by Next.js for any unmatched route (the root layout provides the
@@ -27,7 +27,7 @@ export default function NotFound() {
         <AuthHeading title="This page doesn't exist" line="The link may be old, or the address has a typo." />
         <div className="flex justify-center">
           <Button variant="primary" size="md" asChild>
-            <Link href="/home">Open Maven</Link>
+            <Link href="/home">Open Attila</Link>
           </Button>
         </div>
       </AuthFrame>
