@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CREATIVE_MAX_TOKENS, CREATIVE_THINKING_BUDGET, QWEN_CREATIVE_MODEL, creative, creativeOn, type QwenParams } from "../creative";
+import { CREATIVE_MAX_TOKENS, CREATIVE_THINKING_BUDGET, CREATIVE_TOOLS, QWEN_CREATIVE_MODEL, creative, creativeOn, type QwenParams } from "../creative";
 
 const flash: QwenParams = {
   model: "qwen3.7-flash",
@@ -42,11 +42,12 @@ describe("creative", () => {
 
   it("turns every tool off with an empty list", () => {
     vi.stubEnv("QWEN_CREATIVE_TOOLS", "");
-    expect((["hooks", "script", "ideas", "remix"] as const).map(creativeOn)).toEqual([false, false, false, false]);
+    expect(CREATIVE_TOOLS.map(creativeOn)).toEqual(CREATIVE_TOOLS.map(() => false));
   });
 
   it("has every tool on when the list is not set", () => {
     expect(process.env.QWEN_CREATIVE_TOOLS).toBeUndefined();
-    expect((["hooks", "script", "ideas", "remix"] as const).map(creativeOn)).toEqual([true, true, true, true]);
+    expect(CREATIVE_TOOLS.map(creativeOn)).toEqual(CREATIVE_TOOLS.map(() => true));
+    expect(CREATIVE_TOOLS).toEqual(["hooks", "script", "ideas", "remix", "chat", "web"]);
   });
 });
