@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Header, Footer } from "@/components/layout";
-import { LandingNext } from "@/components/marketing/next/landing-next";
+import { AttilaLanding } from "@/components/marketing/attila/landing";
+import { WORDS } from "@/components/marketing/attila/words";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import {
   Hero,
@@ -15,11 +16,16 @@ import {
   FinalCtaBand,
 } from "@/components/marketing";
 
-export const metadata: Metadata = {
+const LEGACY_METADATA: Metadata = {
   title: "Attila — Know if it'll pop before you post",
   description:
     "Attila simulates how your audience reacts to a TikTok before you post it — so you know if it'll pop, and why.",
 };
+
+/** The new look's landing carries its own title and description (words.ts); the legacy page keeps its own. */
+export function generateMetadata(): Metadata {
+  return NEW_LOOK_ENABLED ? { ...WORDS.meta } : LEGACY_METADATA;
+}
 
 /**
  * Single-scroll marketing landing for Attila — Phase 4 complete.
@@ -43,8 +49,8 @@ export const metadata: Metadata = {
  * has no max-w-5xl inner measure — it owns its own surface.
  */
 export default function HomePage() {
-  // New look: the landing drawn the new way (same story, same words; see landing-next.tsx).
-  if (NEW_LOOK_ENABLED) return <LandingNext />;
+  // New look: the Attila landing (src/components/marketing/attila). LandingNext stays until the owner's word.
+  if (NEW_LOOK_ENABLED) return <AttilaLanding />;
 
   return (
     <MotionConfigShell>

@@ -1,0 +1,506 @@
+/*
+ * The hero: the headline, the line under it, the action, then the app's window standing across the line between the
+ * paper and the ink band (prototype page.css "design pass 6" + "hero film").
+ *
+ * Inside the window the class names are the prototype's own, as plain (global) names under the module's .stage, so
+ * the film engine (Task 5, ported from page.js) can find them with root.querySelector and write more of them.
+ * The window is drawn in the app's design px (1280 x 980 wide, 393 x 800 on a phone) and scaled as one piece to the
+ * stage's width. This file holds the first frame (the sidebar and Home); the film's other scenes come with Task 5.
+ */
+
+.hero {
+  --hg: var(--g);
+  position: relative;
+  padding: 36px var(--hg) 0;
+  text-align: center;
+}
+.h1 {
+  position: relative;
+  z-index: 2;
+  max-width: 11em;
+  margin: 0 auto;
+  font-size: 46px;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  color: var(--text);
+  text-wrap: balance;
+}
+.sub {
+  position: relative;
+  z-index: 2;
+  max-width: 34em;
+  margin: 16px auto 0;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--mute);
+  text-wrap: pretty;
+}
+.go { position: relative; z-index: 2; max-width: 380px; margin: 24px auto 0; }
+.go > a { width: 100%; }
+@media (min-width: 960px) {
+  .hero { padding-top: 76px; }
+  .h1 { max-width: 11.6em; font-size: 98px; line-height: 0.95; letter-spacing: -0.048em; }
+  .sub { max-width: 660px; margin-top: 26px; font-size: 19px; line-height: 28px; text-wrap: balance; }
+  .go { width: max-content; max-width: none; margin-top: 32px; }
+  .go > a { width: auto; padding: 0 34px; }
+}
+
+/* the window, across the line between the paper and the ink band */
+.hs { position: relative; margin: 28px calc(-1 * var(--hg)) 0; padding: 0 var(--hg); }
+/* the ink half under the window (its dots put on the page's grid by grid-align.tsx, from half way down) */
+.hs::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: 0;
+  background-color: var(--ink);
+  background-image: var(--dots-ink);
+  background-size: 24px 24px;
+  background-position: var(--dx, 0) var(--dy, 0);
+}
+.tilt { position: relative; z-index: 2; max-width: 1180px; margin: 0 auto; transform-origin: 50% 0; }
+.stage {
+  --fx-e: cubic-bezier(0.215, 0.61, 0.355, 1);
+  --fx-in: 0.42s;
+  --fx-out: 0.24s;
+  --fx-ink: #121211;
+  --fx-ink2: rgba(18, 18, 17, 0.6);
+  --fx-ink3: rgba(18, 18, 17, 0.46);
+  --fx-sunk: rgba(18, 18, 17, 0.06);
+  --fx-line: rgba(17, 17, 16, 0.06);
+  --fx-below: #ec4a35;
+  --fx-below-soft: #fde9e4;
+  --fx-scrim: rgba(0, 0, 0, 0.42);
+  --fx-rest: 0 0 0 1px var(--fx-line), 0 1px 1px rgba(0, 0, 0, 0.03), 0 10px 26px -12px rgba(0, 0, 0, 0.1), 0 34px 60px -34px rgba(0, 0, 0, 0.14);
+  --fx-ctl: 0 0 0 1px var(--fx-line), 0 2px 6px -2px rgba(0, 0, 0, 0.12);
+  position: relative;
+  display: flow-root;
+  margin: 0 auto;
+  border-radius: 30px;
+  background: var(--paper);
+  box-shadow: 0 40px 70px -36px rgba(0, 0, 0, 0.6);
+  text-align: left;
+}
+/* the stage's shape, so nothing under it moves while the film plays */
+.body { position: relative; aspect-ratio: 393 / 800; }
+@media (min-width: 521px) and (max-width: 959px) { .stage { max-width: 440px; } }
+@media (min-width: 960px) {
+  .hs { margin-top: 44px; }
+  .stage {
+    width: 1180px;
+    max-width: 100%;
+    border-radius: 16px;
+    background: #f4f3f0;
+    box-shadow: 0 70px 120px -50px rgba(0, 0, 0, 0.6);
+  }
+  .body { aspect-ratio: 1280 / 980; }
+}
+
+/* ── the window ── */
+.stage :global(.hf-view) {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  container-type: inline-size;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* scaled to the stage's width: tan(atan2(a, b)) is a / b as a plain number (the engine's fit() sets the same in px) */
+.stage :global(.hf-win) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 393px;
+  height: 800px;
+  transform: scale(tan(atan2(100cqw, 393px)));
+  transform-origin: 0 0;
+  font-family: inherit;
+  font-optical-sizing: none;
+  font-weight: 430;
+  font-size: 15px;
+  line-height: 21px;
+  letter-spacing: -0.009em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fx-ink);
+  text-align: left;
+}
+.stage :global(.hf-win svg) { display: block; }
+.stage :global(.hf-main) { position: absolute; inset: 16px; }
+.stage :global(.hf-side) { display: none; }
+@media (min-width: 960px) {
+  .stage :global(.hf-win) { width: 1280px; height: 980px; transform: scale(tan(atan2(100cqw, 1280px))); }
+  .stage :global(.hf-main) { inset: 0 0 0 248px; }
+  .stage :global(.hf-side) { display: block; }
+}
+
+/* the sidebar (the app at 1440: 248 wide; the brand row, New chat, six places, Recent, the account) */
+.stage :global(.hf-side) { position: absolute; left: 0; top: 0; bottom: 0; width: 248px; }
+.stage :global(.hf-brand) { position: absolute; left: 24px; right: 23px; top: 24px; height: 22px; display: flex; align-items: center; }
+.stage :global(.hf-brand) > span:first-child svg { width: auto; height: 19.5px; }
+.stage :global(.hf-brand) > svg:last-child { width: 19px; height: 19px; margin-left: auto; color: var(--fx-ink3); }
+.stage :global(.hf-nc) {
+  position: absolute;
+  left: 14px;
+  top: 65px;
+  width: 220px;
+  height: 43px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 16px 0 14px;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: var(--fx-ctl);
+}
+.stage :global(.hf-nc) svg { width: 18px; height: 18px; flex: none; }
+.stage :global(.hf-nc) b { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.012em; }
+.stage :global(.hf-nc) kbd { margin-left: auto; font-family: inherit; font-size: 12.5px; line-height: 18px; color: var(--fx-ink3); }
+.stage :global(.hf-nav),
+.stage :global(.hf-rec) { position: absolute; left: 14px; width: 220px; margin: 0; padding: 0; list-style: none; }
+.stage :global(.hf-nav) { top: 121px; }
+.stage :global(.hf-nav) li {
+  height: 36px;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 480;
+  letter-spacing: -0.012em;
+  color: var(--fx-ink2);
+  transition: background-color 0.2s, color 0.2s;
+}
+.stage :global(.hf-nav) svg { width: 19px; height: 19px; flex: none; }
+.stage :global(.hf-home .hf-nh) { background: rgba(25, 25, 24, 0.075); color: var(--fx-ink); }
+.stage :global(.hf-rl) { position: absolute; left: 26px; top: 378px; margin: 0; font-size: 13px; line-height: 21px; font-weight: 560; letter-spacing: 0; color: var(--fx-ink3); }
+.stage :global(.hf-rec) { top: 406px; }
+.stage :global(.hf-rec) li {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--fx-ink2);
+}
+.stage :global(.hf-rec) li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the chat the film opens joins the list when it is sent, lit while it is open */
+.stage :global(.hf-rec .hf-rn) { height: 0; opacity: 0; transition: height 0.3s var(--fx-e), opacity 0.3s var(--fx-e); }
+.stage :global(.hf-new .hf-rec .hf-rn) { height: 36px; opacity: 1; background: rgba(25, 25, 24, 0.075); color: var(--fx-ink); font-weight: 560; }
+.stage :global(.hf-me) { position: absolute; left: 22px; bottom: 21px; display: flex; align-items: center; gap: 10px; }
+.stage :global(.hf-me) i {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--fx-ctl);
+  font-style: normal;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 560;
+  color: var(--fx-ink2);
+}
+.stage :global(.hf-me) b { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.012em; }
+
+/* ── a scene: a layer over the window's main area ── */
+.stage :global(.fx-scene) {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  font-weight: 430;
+  font-size: 15px;
+  line-height: 21px;
+  letter-spacing: 0;
+  color: var(--fx-ink);
+  text-align: left;
+}
+.stage :global(.fx-scene[data-st="pre"]) { visibility: hidden; }
+.stage :global(.fx-scene[data-st="out"]) {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity var(--fx-out) var(--fx-e), transform var(--fx-out) var(--fx-e);
+}
+.stage :global(.fx-fit) { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.stage :global(.fx-fit) svg { display: block; }
+/* parts arrive one after the other: --i is the place in the line */
+.stage :global(.fx-in) { opacity: 0; transform: translateY(8px); }
+.stage :global(.fx-scene[data-st="on"] .fx-in),
+.stage :global(.fx-scene[data-st="out"] .fx-in) { opacity: 1; transform: none; }
+.stage :global(.fx-scene[data-st="on"] .fx-in) {
+  transition: opacity var(--fx-in) var(--fx-e) calc(var(--i, 0) * 55ms), transform var(--fx-in) var(--fx-e) calc(var(--i, 0) * 55ms);
+}
+
+/* ── Home (phone layout; the wide one below). 13 px text keeps the app's line height, calc(18 / 13) ── */
+.stage :global(.fx-a .fx-fit) { width: 361px; height: 506.4px; left: 0; top: 130.8px; }
+.stage :global(.fx-me) {
+  position: absolute;
+  left: 5px;
+  top: 0.5px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--fx-ctl);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 560;
+  color: var(--fx-ink2);
+}
+.stage :global(.fx-hi) {
+  position: absolute;
+  left: 4px;
+  top: 52px;
+  margin: 0;
+  font-size: 30px;
+  line-height: 35px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.stage :global(.fx-field) { position: absolute; z-index: 1; left: 0; top: 99px; width: 361px; height: 122px; }
+.stage :global(.fx-ftop) { position: absolute; left: 0; top: 0; width: 100%; height: 70px; border-radius: 32px 32px 0 0; background: #fff; }
+.stage :global(.fx-ftop)::after {
+  content: "";
+  position: absolute;
+  inset: -1px -1px 0;
+  border: 1px solid var(--fx-line);
+  border-bottom: 0;
+  border-radius: 33px 33px 0 0;
+  opacity: 0;
+  transition: opacity 0.09s linear;
+}
+.stage :global(.fx-pick) {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 12px;
+  border-radius: 16px;
+  background: var(--fx-ink);
+  color: #fff;
+  font-size: 13px;
+  line-height: calc(18 / 13);
+  font-weight: 560;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  transform-origin: 0 50%;
+  transition: opacity var(--fx-in) var(--fx-e), transform var(--fx-in) var(--fx-e);
+}
+.stage :global(.fx-pick) > span:last-child { width: 24px; height: 24px; display: grid; place-items: center; }
+.stage :global(.fx-pick) svg { width: 13px; height: 13px; }
+/* the field grows by a line when a skill is chosen: its shape and what it holds move down as one, the cap stays */
+.stage :global(.fx-fsh) { position: absolute; inset: 0; border-radius: 32px; background: #fff; box-shadow: var(--fx-rest); transition: transform var(--fx-in) var(--fx-e); }
+.stage :global(.fx-fin) { position: absolute; inset: 0; transition: transform var(--fx-in) var(--fx-e); }
+.stage :global(.fx-text) {
+  position: absolute;
+  left: 18px;
+  top: 17px;
+  right: 18px;
+  height: 22px;
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.stage :global(.fx-ph) { position: absolute; left: 0; top: 0; color: var(--fx-ink2); transition: opacity 0.2s var(--fx-e); }
+.stage :global(.fx-typed) { position: absolute; left: 0; top: 0; opacity: 0; }
+.stage :global(.fx-cover) { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; opacity: 0; }
+.stage :global(.fx-cover)::before {
+  content: "";
+  position: absolute;
+  left: 0.5px;
+  top: 1px;
+  width: 1.5px;
+  height: 20px;
+  border-radius: 1px;
+  background: var(--fx-ink);
+}
+.stage :global(.fx-row) { position: absolute; left: 14px; right: 14px; top: 74px; height: 36px; display: flex; align-items: center; gap: 8px; }
+.stage :global(.fx-plus) { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--fx-sunk); }
+.stage :global(.fx-plus) svg { width: 17px; height: 17px; }
+.stage :global(.fx-aud) {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  border-radius: 18px;
+  background: var(--fx-sunk);
+  font-size: 13px;
+  line-height: calc(18 / 13);
+  font-weight: 560;
+  white-space: nowrap;
+}
+.stage :global(.fx-aud)::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fx-ink); }
+.stage :global(.fx-aud) svg { width: 14px; height: 14px; transform: rotate(90deg); color: var(--fx-ink2); }
+.stage :global(.fx-send) {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fx-sunk);
+  color: var(--fx-ink3);
+  transition: transform 0.16s var(--fx-e);
+}
+.stage :global(.fx-send) svg { width: 17px; height: 17px; }
+.stage :global(.fx-send) > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fx-ink);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.26s var(--fx-e);
+}
+.stage :global(.fx-skills) {
+  position: absolute;
+  left: 0;
+  top: 233px;
+  width: 361px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  transition: opacity 0.2s var(--fx-e), transform 0.2s var(--fx-e);
+}
+.stage :global(.fx-skills) > li { display: flex; }
+.stage :global(.fx-skill) {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 12px 14px 13px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: var(--fx-rest);
+  transition: transform 0.2s var(--fx-e);
+}
+.stage :global(.fx-skill)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--fx-ink);
+  opacity: 0;
+  transition: opacity 0.2s var(--fx-e);
+}
+.stage :global(.fx-ic) { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--fx-sunk); }
+.stage :global(.fx-ic) svg { width: 17px; height: 17px; }
+.stage :global(.fx-ic) > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fx-ink);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.2s var(--fx-e);
+}
+.stage :global(.fx-skill) b { margin-top: 8px; font-size: 16px; line-height: 22.4px; font-weight: 640; letter-spacing: -0.01em; }
+.stage :global(.fx-skill) > span:last-child { font-size: 13px; line-height: calc(18 / 13); color: var(--fx-ink2); }
+.stage :global(.fx-more) {
+  position: absolute;
+  left: 0;
+  top: 485.4px;
+  width: 361px;
+  height: 21px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 21px;
+  letter-spacing: -0.009em;
+  color: var(--fx-ink2);
+  transition: opacity 0.2s var(--fx-e), transform 0.2s var(--fx-e);
+}
+.stage :global(.fx-recent) { position: absolute; left: 0; top: 275px; width: 361px; opacity: 0; transform: translateY(8px); }
+.stage :global(.fx-rh) { height: 36px; padding: 0 4px; display: flex; align-items: center; justify-content: space-between; }
+.stage :global(.fx-rh) b { font-size: 15px; line-height: 21px; font-weight: 640; }
+.stage :global(.fx-rh) span { font-size: 13px; line-height: calc(18 / 13); font-weight: 560; color: var(--fx-ink2); }
+.stage :global(.fx-recent) ul { margin: 4px 0 0; padding: 0 16px; list-style: none; border-radius: 24px; background: #fff; box-shadow: var(--fx-rest); }
+.stage :global(.fx-recent) li { height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; white-space: nowrap; }
+.stage :global(.fx-recent) li + li { height: 53px; border-top: 1px solid var(--fx-line); }
+.stage :global(.fx-recent) li b { font-size: 15px; line-height: 21px; font-weight: 560; letter-spacing: -0.009em; }
+.stage :global(.fx-recent) li span { font-size: 13px; line-height: calc(18 / 13); color: var(--fx-ink2); }
+/* Home as it moves (the engine sets these): a skill is chosen, its name lands in the field, the words are typed, send wakes */
+.stage :global(.fx-a.fx-lit .fx-skill.fx-hot) { transform: scale(0.975); }
+.stage :global(.fx-a.fx-lit .fx-skill.fx-hot)::after,
+.stage :global(.fx-a.fx-lit .fx-skill.fx-hot .fx-ic > span) { opacity: 1; }
+.stage :global(.fx-a.fx-picked .fx-skills),
+.stage :global(.fx-a.fx-picked .fx-more) { opacity: 0; transform: translateY(6px); }
+.stage :global(.fx-a.fx-picked .fx-recent) {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--fx-in) var(--fx-e) 0.17s, transform var(--fx-in) var(--fx-e) 0.17s;
+}
+.stage :global(.fx-a.fx-picked .fx-fsh),
+.stage :global(.fx-a.fx-picked .fx-fin) { transform: translateY(38px); }
+.stage :global(.fx-a.fx-picked .fx-ftop)::after { opacity: 1; }
+.stage :global(.fx-a.fx-picked .fx-pick) { opacity: 1; transform: none; transition-delay: 0.08s; }
+.stage :global(.fx-a.fx-picked .fx-ph) { opacity: 0; }
+.stage :global(.fx-a.fx-picked .fx-typed),
+.stage :global(.fx-a.fx-picked .fx-cover) { opacity: 1; }
+.stage :global(.fx-a.fx-ready .fx-send) > span { opacity: 1; }
+.stage :global(.fx-a.fx-press .fx-send) { transform: scale(0.9); }
+.stage :global(.fx-a.fx-idle .fx-cover)::before { animation: fx-blink 1s steps(1) infinite; }
+.stage :global(.fx-a.fx-sent .fx-cover)::before { opacity: 0; }
+@keyframes fx-blink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0; }
+}
+
+/* ── from 960 px: Home in the app's desktop layout, centred in the main area ── */
+@media (min-width: 960px) {
+  .stage :global(.fx-a .fx-fit) { width: 980px; height: 363.4px; left: 26px; top: 282px; }
+  .stage :global(.fx-hi) { left: 0; top: 0; width: 980px; text-align: center; font-size: 36px; line-height: 40px; }
+  .stage :global(.fx-me) { display: none; }
+  .stage :global(.fx-field) { left: 130px; top: 68px; width: 720px; height: 126px; }
+  .stage :global(.fx-pick) { left: 20px; top: 14px; }
+  .stage :global(.fx-text) { left: 24px; right: 24px; top: 19px; }
+  .stage :global(.fx-row) { left: 20px; right: 20px; top: 76px; }
+  .stage :global(.fx-skills) { top: 212px; width: 980px; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .stage :global(.fx-skill) { padding: 16px 18px; }
+  .stage :global(.fx-more) { top: 338.4px; width: 980px; }
+  .stage :global(.fx-recent) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage *,
+  .stage *::before,
+  .stage *::after { transition: none !important; animation: none !important; }
+}
