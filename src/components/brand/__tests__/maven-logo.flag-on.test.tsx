@@ -21,25 +21,26 @@ describe("MavenMark, new look", () => {
     return { svg, pts: points(svg.querySelector("path")!.getAttribute("d")!) };
   };
 
-  it("keeps the legacy 2.5:1 box, so call sites lay out the same", () => {
+  it("draws in the mark's own box, as wide as the mark (not the legacy 2.5:1 one)", () => {
     const { svg } = draw();
-    expect(svg.getAttribute("width")).toBe("50");
     expect(svg.getAttribute("height")).toBe("20");
     const [, , w, h] = svg.getAttribute("viewBox")!.split(" ").map(Number);
-    expect(w! / h!).toBe(2.5);
+    expect(Number(svg.getAttribute("width"))).toBeCloseTo((20 * w!) / h!, 1);
+    expect(w! / h!).toBeCloseTo(1.15, 2);
   });
 
-  it("is symmetric about the centre line", () => {
+  it("is symmetric about the centre line, x = 50", () => {
     const { pts } = draw();
     const has = (x: number, y: number) => pts.some(([px, py]) => Math.abs(px - x) < 0.051 && Math.abs(py - y) < 0.051);
-    for (const [x, y] of pts) expect(has(240 - x, y), `mirror of ${x},${y}`).toBe(true);
+    for (const [x, y] of pts) expect(has(100 - x, y), `mirror of ${x},${y}`).toBe(true);
   });
 
-  it("closes the V in one point on the centre line, not two", () => {
+  it("ends in one sharp point on the centre line, not two", () => {
     const { pts } = draw();
     const lowest = Math.max(...pts.map(([, y]) => y));
-    const atBottom = pts.filter(([, y]) => lowest - y < 2);
-    expect(atBottom).toEqual([[120, lowest]]);
+    // The path starts and ends on the point, so it is listed twice: count distinct points.
+    const atBottom = [...new Set(pts.filter(([, y]) => lowest - y < 2).map((p) => p.join(",")))];
+    expect(atBottom).toEqual([`50,${lowest}`]);
   });
 
   it("fits inside its box", () => {

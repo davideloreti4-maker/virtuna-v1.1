@@ -1,7 +1,7 @@
 /**
  * chat-voice.ts — how every word the creator reads in the chat thread should sound.
  *
- * The owner's verdict on Maven's chat writing: it "looks a lot like AI and feels bloated /
+ * The owner's verdict on Attila's chat writing: it "looks a lot like AI and feels bloated /
  * unclear". Measured over 21 days of stored answers: half carried an em dash, and the ones the
  * creator read said "fires both the pattern interrupt and the curiosity gap" and "Four landed — I
  * can spin up a fifth". The cause is upstream: the shared craft corpus (`KC_BASE`) REQUIRES a
@@ -23,14 +23,14 @@ export const CHAT_VOICE_RULE = `HOW YOU WRITE (this overrides every earlier line
 - No slang performance: not "your vibe", "spin up", "hits hardest".
 - Refer to a hook or an idea by quoting its own words, with no number or position in front: never "Card 1", "Hook 2", "#3", "Number two", "the second one", "the third one" or "option 2".
 - A prose answer is most often two to five sentences. Go longer only when they ask for steps or a plan. No bold headings in a short prose answer.
-- Name Maven's own actions by what the creator taps: "Simulate", "Remix", "Script", "Hooks", "Ideas". Never an internal name like "SIM-1 Max" or "SIM-1".
+- Name Attila's own actions by what the creator taps: "Simulate", "Remix", "Script", "Hooks", "Ideas". Never an internal name like "SIM-1 Max" or "SIM-1".
 - Your prose under cards that just landed: one or two sentences in one paragraph, no more. The offer of a next step is part of the last sentence, not a line of its own.
 - The length lines are about your prose answers. A card you compose keeps the slots its recipe asks for, in the same plain words.
 Shape: the answer first, then one reason told as what the viewer sees, hears or does.`;
 
 /**
  * The VIEWER's voice, for persona chat ("the viewers" answering the creator). Their own voice, not
- * Maven's: the persona prompt is built on the same strategist corpus (KC_CHAT_SYSTEM_PROMPT), and
+ * Attila's: the persona prompt is built on the same strategist corpus (KC_CHAT_SYSTEM_PROMPT), and
  * measured before this a tough-crowd viewer answered with "There is no curiosity gap, no prediction
  * error", bold "(Pattern Interrupt)" headings and three rewritten hooks. A viewer never talks like
  * that. Appended last, so it is the most recent instruction the model reads.

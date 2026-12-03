@@ -61,7 +61,7 @@ import { paintTheme, readThemeChoice } from "@/lib/theme/theme";
 /**
  * The answer states on fixtures, for /dev/answers (`page.tsx`). The cards, the gauges, the turn,
  * the bubble and the chips are the real parts. Text numbers come from fixture seals through the
- * real `stopNumberOf`; the line under a pack is the thread's own `PackSentence` (Maven's pick before
+ * real `stopNumberOf`; the line under a pack is the thread's own `PackSentence` (Attila's pick before
  * the numbers, the measured sentence once every row has one); the video's numbers come from the
  * recorded run `middle` through the real `videoStateOf`, the model `/simulation/[id]` renders. Every
  * handler does nothing, so the controls look as they do in a thread; nothing is sent.
@@ -119,7 +119,7 @@ const sealed = (key: string): GaugeState => {
 const RESULT_HREF = "/dev/answers?state=p7";
 
 /** The pack's rows as the thread builds them: a hook's proven video through the real `rowProofOf`, its
- *  rank and plain reason for the line under the pack (Maven's pick). */
+ *  rank and plain reason for the line under the pack (Attila's pick). */
 const hookRows = (states: (key: string, i: number) => GaugeState, blocks: readonly HookCardBlock[] = MEAL_PREP_HOOKS): PackRow[] =>
   blocks.map((b, i) => {
     const state = states(b.props.hookLine, i);
@@ -179,7 +179,7 @@ interface DevTurn {
   ask: string;
   video?: UserTurnVideo | null;
   answer: React.ReactNode;
-  /** Under the card: the pack's line (`PackSentence`: Maven's pick or the computed sentence), as the thread's turn draws it. */
+  /** Under the card: the pack's line (`PackSentence`: Attila's pick or the computed sentence), as the thread's turn draws it. */
   sentence?: React.ReactNode;
   chips: ChatTurnKind | null;
 }

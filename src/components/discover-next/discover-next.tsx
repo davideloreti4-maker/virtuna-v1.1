@@ -53,11 +53,11 @@ import { WatchlistNext } from "./watchlist-next";
  *   lands on the grid that was on screen. On arrival the hub takes the point once, for its own
  *   address only: it shows that many cards and puts the scroll back before the browser paints.
  * - The pull row (`PullOffer`) above the grid, for a search the library cannot answer alone: a creator
- *   not followed yet, words it holds no video for, or a link Maven cannot read (said, never offered).
+ *   not followed yet, words it holds no video for, or a link Attila cannot read (said, never offered).
  *   Its Pull arms the intent and opens the pull page; nothing is sent from here.
  * - The library could not be read: its sentence and Try again (`router.refresh()`); the other chips
  *   are unaffected.
- * - Collections: Maven's collections on their four shelves, narrowed by name as the creator types;
+ * - Collections: Attila's collections on their four shelves, narrowed by name as the creator types;
  *   the library's failure is said there too. Watchlist: the creators followed, narrowed by the search,
  *   with Follow, Pull and Remove (`watchlist-next.tsx`); its empty state's quiet button opens the whole
  *   library on Videos.
@@ -236,7 +236,7 @@ export function DiscoverNext({ hub, watchlist, failures }: DiscoverNextProps): R
   const applied: FilterChoice = { niche, platform: view.platform, order: view.order };
 
   // The pull row above the grid, for what is typed: a creator not followed yet, words the library holds
-  // nothing for (searched whole, filters aside), or a link Maven cannot read (said, never offered).
+  // nothing for (searched whole, filters aside), or a link Attila cannot read (said, never offered).
   const offer = useMemo(
     () =>
       onVideos && !failures.corpus

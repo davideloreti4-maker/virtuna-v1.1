@@ -261,7 +261,7 @@ describe.each(["phone", "desk"] as const)("WatchlistRow — the menu (%s)", (vie
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("a handle Maven cannot read: no Pull and no Open on TikTok; the focus on Remove", () => {
+  it("a handle Attila cannot read: no Pull and no Open on TikTok; the focus on Remove", () => {
     renderRow({ handle: "Chris Bumstead" });
     fireEvent.click(screen.getByRole("button", { name: "@Chris Bumstead" }));
     expect(rows()).toEqual(["Remove"]);

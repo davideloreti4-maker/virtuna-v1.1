@@ -7,8 +7,8 @@
  * (the whole point of using the /dev/cards renderer here).
  *
  * Framed as a peek into the app: a mini thread that plays like a LIVE chat —
- * the visitor's message types in, Maven answers (avatar + a streamed reply),
- * then the card builds inside Maven's turn — all inside browser-window chrome.
+ * the visitor's message types in, Attila answers (avatar + a streamed reply),
+ * then the card builds inside Attila's turn — all inside browser-window chrome.
  * Non-interactive (pointer-events off on the card) — the Save / Simulate
  * actions are the real card's, not the landing's CTAs. Providers: a throwaway
  * QueryClient (SaveAffordance mounts a react-query hook); nothing fires without
@@ -17,8 +17,8 @@
  * ── The guided build-motion (the wow) ──────────────────────────────────────
  * When the hero scrolls into view it plays ONCE, ~5s:
  *   typing   → the visitor's bubble types "test this video for me"
- *   thinking → the Maven avatar + a thinking pulse resolve
- *   replying → Maven streams a one-line reply, like a real assistant
+ *   thinking → the Attila avatar + a thinking pulse resolve
+ *   replying → Attila streams a one-line reply, like a real assistant
  *   reading  → a self-contained "reading" overlay: a craft ring DRAWS to 77 as
  *              a NumberTicker counts up (owns its own SVG — survives any card redesign)
  *   reveal   → the overlay lifts and the REAL card assembles top-down
@@ -133,7 +133,7 @@ export function ProductRender() {
           </span>
           <span className="mx-auto flex items-center gap-1.5 rounded-md bg-background px-3 py-1 text-[11px] text-foreground-muted">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-            maven.numenmachines.com
+            attilalabs.com
           </span>
         </div>
 
@@ -154,7 +154,7 @@ export function ProductRender() {
               </span>
             </div>
 
-            {/* Maven turn — avatar + label, then a streamed reply, then the card */}
+            {/* Attila turn — avatar + label, then a streamed reply, then the card */}
             <AnimatePresence>
               {showMaven && (
                 <motion.div
@@ -166,7 +166,7 @@ export function ProductRender() {
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div className="flex h-4 items-center gap-2">
                       <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-foreground-muted">
-                        Maven
+                        Attila
                       </span>
                       {phase === "thinking" && (
                         <span className="flex gap-1">
@@ -216,7 +216,7 @@ export function ProductRender() {
                           <VideoTestCardRenderer block={TEST_CARD_FIXTURE} />
                         </motion.div>
 
-                        {/* Reading overlay — self-contained "Maven is reading" beat.
+                        {/* Reading overlay — self-contained "Attila is reading" beat.
                             Owns its own ring geometry (never reads the card's layout). */}
                         <AnimatePresence>
                           {phase === "reading" && (

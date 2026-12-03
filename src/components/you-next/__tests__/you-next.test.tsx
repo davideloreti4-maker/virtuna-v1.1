@@ -343,7 +343,7 @@ describe("YouNext", () => {
   });
 
   it("no account before: after a connect that worked, the connect card is never shown again", async () => {
-    const LINE = "Connect your account. Maven reads what you make and writes like it.";
+    const LINE = "Connect your account. Attila reads what you make and writes like it.";
     server.you = { accounts: [], followers: null, read: null };
     answer = (call) => {
       if (call.url !== "/api/connected-accounts/connect") return defaultAnswer(call);
@@ -380,15 +380,15 @@ describe("YouNext", () => {
     renderYou();
     await ready();
     expect(screen.getByRole("button", { name: /^Edit name and photo: Nia Test No account connected$/ })).toBeInTheDocument();
-    expect(screen.getByText("Connect your account. Maven reads what you make and writes like it.")).toBeInTheDocument();
+    expect(screen.getByText("Connect your account. Attila reads what you make and writes like it.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
   });
 
-  it("an account Maven has not read yet: the card that says so, with Set up audience", async () => {
+  it("an account Attila has not read yet: the card that says so, with Set up audience", async () => {
     server.you = { ...server.you, read: null };
     renderYou();
     await ready();
-    expect(screen.getByText("Maven hasn't read @nia.tests yet. It reads an account when you set up its audience.")).toBeInTheDocument();
+    expect(screen.getByText("Attila hasn't read @nia.tests yet. It reads an account when you set up its audience.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Set up audience" })).toHaveAttribute("href", "/audience/new");
   });
 

@@ -1,5 +1,5 @@
 /**
- * chat-hooks-why.test.ts — Maven's pick through the CHAT AGENT's own path to a hooks run (spec
+ * chat-hooks-why.test.ts — Attila's pick through the CHAT AGENT's own path to a hooks run (spec
  * 2026-11-25-maven-pick-design.md): the agent calls `generate_hooks`, the real skill runs the real
  * hooks runner, and the cards the loop streams (`onBlock`, what the chat route sends as `block`) and
  * returns (`skillRuns`, what the route persists) keep each hook's `why`. A field dropped anywhere on

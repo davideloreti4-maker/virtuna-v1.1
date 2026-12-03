@@ -31,7 +31,7 @@ export const EARN_STRINGS = {
   sharedBy: "SHARED BY",
   howItWorks: "How it works",
   /** What Share sends with the link. */
-  shareText: "Simulate your videos before you post them. Try Maven:",
+  shareText: "Simulate your videos before you post them. Try Attila:",
   loadFailed: "Couldn't load Earn. Try again.",
   tryAgain: "Try again",
   /** Announced while the page loads (not shown). */
@@ -39,7 +39,7 @@ export const EARN_STRINGS = {
   /** The QR code's accessible name. */
   qrName: "QR code of your link",
   /** The saved card's file name. */
-  fileName: "maven-earn.png",
+  fileName: "attila-earn.png",
 } as const;
 
 const count = new Intl.NumberFormat("en-US");

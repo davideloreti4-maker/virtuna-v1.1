@@ -64,7 +64,7 @@ describe("/feed/channels, flag off: as before", () => {
 
   it("keeps its title and description", async () => {
     const { metadata } = await load(false);
-    expect(metadata.title).toBe("Channels | Maven");
+    expect(metadata.title).toBe("Channels | Attila");
     expect(metadata.description).toBe("Watch TikTok creators to build your persistent Videos feed.");
   });
 });

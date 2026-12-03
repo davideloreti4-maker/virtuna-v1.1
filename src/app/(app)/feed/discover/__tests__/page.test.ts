@@ -110,7 +110,7 @@ describe("/feed/discover, flag off: as before", () => {
 
   it("keeps its title and description", async () => {
     const { metadata } = await load(false);
-    expect(metadata.title).toBe("Pull | Maven");
+    expect(metadata.title).toBe("Pull | Attila");
     expect(metadata.description).toBe("Surface the outliers already beating their own baseline — then Remix the winner.");
   });
 
@@ -194,7 +194,7 @@ describe("/feed/discover, flag on: the new pull page", () => {
 
   it("keeps its title; its description is the hub's", async () => {
     const { metadata } = await load(true);
-    expect(metadata.title).toBe("Pull | Maven");
+    expect(metadata.title).toBe("Pull | Attila");
     expect(metadata.description).toBe("Proven videos to make your own.");
   });
 

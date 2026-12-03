@@ -197,7 +197,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
       <div className={cn("mb-2 flex items-center", collapsed ? "flex-col gap-2" : "h-[38px] justify-between pl-2.5")}>
         <Link
           href="/"
-          aria-label="Maven home"
+          aria-label="Attila home"
           className={cn("flex h-[34px] items-center rounded-lg text-foreground", SHELL_FOCUS, collapsed && "w-[40px] justify-center")}
         >
           <MavenLogo size={16} wordmark={collapsed ? "none" : "maven"} />

@@ -58,7 +58,7 @@ describe("the select list", () => {
 });
 
 describe("insertPost", () => {
-  it("writes the piece, what Maven said and the link for the caller, and returns the stored row", async () => {
+  it("writes the piece, what Attila said and the link for the caller, and returns the stored row", async () => {
     const db = fakeDb();
     const row = await insertPost(db.client, USER, piece());
     expect(row).toMatchObject({

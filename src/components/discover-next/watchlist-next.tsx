@@ -127,7 +127,7 @@ export function WatchlistNext({ watchlist, failed: readFailed, query, libraryCou
     if (!next) setFollowStatus(null);
   };
   // Awaited rather than handed callbacks: a mutation's own callbacks are dropped once this chip has
-  // gone (Back while Maven reads), and the follow still lands then. The toast and the router stand
+  // gone (Back while Attila reads), and the follow still lands then. The toast and the router stand
   // above the chip, so the creator still hears it and the watchlist is still read again.
   const follow = async (handle: string) => {
     if (following.current) return;

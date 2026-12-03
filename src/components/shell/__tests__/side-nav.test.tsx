@@ -134,7 +134,7 @@ describe('SideNav — places', () => {
   it('lists the four places in the desktop order, after the brand: Library sits next to the threads, then You, then Earn', () => {
     renderNav();
     expect(within(nav()).getAllByRole('link').map(nameOf)).toEqual([
-      'Maven home', 'Home', 'Discover', 'Audience', 'Library', 'You', 'Earn',
+      'Attila home', 'Home', 'Discover', 'Audience', 'Library', 'You', 'Earn',
     ]);
   });
 

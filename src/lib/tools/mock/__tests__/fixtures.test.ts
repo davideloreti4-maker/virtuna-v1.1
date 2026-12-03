@@ -38,7 +38,7 @@ describe("mock fixtures — schema validity", () => {
   });
 });
 
-// Maven's pick (spec 2026-11-25-maven-pick-design.md): a mock hooks run shows the line under its pack
+// Attila's pick (spec 2026-11-25-maven-pick-design.md): a mock hooks run shows the line under its pack
 // and the plain reason in each hook's sheet, as a real run does, so every mock hook carries a usable
 // `why` and keeps it through the schema.
 describe("mock fixtures — the hooks' plain reasons", () => {

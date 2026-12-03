@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 /**
  * RetentionCurve — the page's signature element.
  *
- * Maven's whole claim is that it can name the exact second an audience leaves.
+ * Attila's whole claim is that it can name the exact second an audience leaves.
  * The retention curve is the instrument that says so, and it is the one object
  * in this product's world that belongs to no other landing page. On the page it
  * appears as the receipts' before/after sparklines and as the final CTA's

@@ -154,15 +154,15 @@ const row = (rank: number | undefined, why: string | null | undefined, simulated
 
 describe("pickLine", () => {
   it("names the first-ranked row and gives its reason", () => {
-    expect(pickLine([row(1, REASON), row(2, "Another reason."), row(3, "A third.")])).toBe(`Maven would post hook 1. ${REASON}`);
+    expect(pickLine([row(1, REASON), row(2, "Another reason."), row(3, "A third.")])).toBe(`Attila would post hook 1. ${REASON}`);
   });
 
   it("the number is the first-ranked row's place on the card, not its rank", () => {
-    expect(pickLine([row(2, "Second choice."), row(1, REASON), row(3, "Third choice.")])).toBe(`Maven would post hook 2. ${REASON}`);
+    expect(pickLine([row(2, "Second choice."), row(1, REASON), row(3, "Third choice.")])).toBe(`Attila would post hook 2. ${REASON}`);
   });
 
   it("the reason is shown as a sentence", () => {
-    expect(pickLine([row(1, "it names a cost"), row(2, "")])).toBe("Maven would post hook 1. It names a cost.");
+    expect(pickLine([row(1, "it names a cost"), row(2, "")])).toBe("Attila would post hook 1. It names a cost.");
   });
 
   it("no line when the first-ranked row has no usable reason, even if another row has one", () => {
@@ -174,7 +174,7 @@ describe("pickLine", () => {
   it("no line when the first-ranked row's reason is its own hook", () => {
     const hook = "I spent $40 on meal prep and it tasted like regret.";
     expect(pickLine([row(1, "i spent $40 on meal prep and it tasted like regret", false, hook), row(2, REASON, false, "Hook two.")])).toBeNull();
-    expect(pickLine([row(1, REASON, false, hook), row(2, "B c d.", false, "Hook two.")])).toBe(`Maven would post hook 1. ${REASON}`);
+    expect(pickLine([row(1, REASON, false, hook), row(2, "B c d.", false, "Hook two.")])).toBe(`Attila would post hook 1. ${REASON}`);
   });
 
   it("no line when the first-ranked row's reason is junk", () => {
@@ -193,16 +193,16 @@ describe("pickLine", () => {
   });
 
   it("the line stays while some rows are not simulated, the picked one included or not", () => {
-    expect(pickLine([row(1, REASON, true), row(2, "B.", true), row(3, "C.")])).toBe(`Maven would post hook 1. ${REASON}`);
-    expect(pickLine([row(1, REASON), row(2, "B.", true), row(3, "C.", true)])).toBe(`Maven would post hook 1. ${REASON}`);
+    expect(pickLine([row(1, REASON, true), row(2, "B.", true), row(3, "C.")])).toBe(`Attila would post hook 1. ${REASON}`);
+    expect(pickLine([row(1, REASON), row(2, "B.", true), row(3, "C.", true)])).toBe(`Attila would post hook 1. ${REASON}`);
   });
 
   it("rows with no rank are never picked; with no rank at all there is no line", () => {
-    expect(pickLine([row(undefined, "Unranked."), row(1, REASON)])).toBe(`Maven would post hook 2. ${REASON}`);
+    expect(pickLine([row(undefined, "Unranked."), row(1, REASON)])).toBe(`Attila would post hook 2. ${REASON}`);
     expect(pickLine([row(undefined, REASON), row(undefined, "B.")])).toBeNull();
   });
 
   it("two rows ranked first: the first of them on the card", () => {
-    expect(pickLine([row(2, "B."), row(1, REASON), row(1, "Other first.")])).toBe(`Maven would post hook 2. ${REASON}`);
+    expect(pickLine([row(2, "B."), row(1, REASON), row(1, "Other first.")])).toBe(`Attila would post hook 2. ${REASON}`);
   });
 });

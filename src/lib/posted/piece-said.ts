@@ -1,5 +1,5 @@
 /**
- * piece-said.ts — what Maven said about a piece, on the server, for its owner only (plan
+ * piece-said.ts — what Attila said about a piece, on the server, for its owner only (plan
  * 2026-11-24-after-posting, Task 2). Copied once into `piece_posts` when the link is added.
  *
  * SERVER ONLY in use (it takes a Supabase client; the routes give it the service client, so every select
@@ -38,7 +38,7 @@ type Db = SupabaseClient<Database>;
 /** Which piece: a text one by its chat and result-page key, or a video by its analysis id. */
 export type PieceRef = { kind: "text"; threadId: string; key: string } | { kind: "video"; analysisId: string };
 
-/** The piece and what Maven said about it, as `insertPost` takes them (all but the link). */
+/** The piece and what Attila said about it, as `insertPost` takes them (all but the link). */
 export type PieceSaid = Omit<NewPost, "postUrl">;
 
 export type PieceSaidResult = { found: true; piece: PieceSaid } | { found: false; why: "not_found" | "no_number" };

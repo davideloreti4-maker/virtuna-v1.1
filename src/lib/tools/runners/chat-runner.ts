@@ -358,7 +358,7 @@ export async function runChatPipeline(
     ? `${baseSystem}\n\n${corpusReferenceBlock}`
     : baseSystem;
   // Open chat answers the creator, so the chat voice rule goes last (chat-voice.ts). A persona is a
-  // viewer talking in its own voice: Maven's rule does not apply to it, the viewer's does.
+  // viewer talking in its own voice: Attila's rule does not apply to it, the viewer's does.
   const systemContent = personaGrounding
     ? `${groundedSystem}\n\n${VIEWER_VOICE_RULE}`
     : withChatVoice(groundedSystem);

@@ -48,7 +48,7 @@ describe("rowLine", () => {
     expect(rowLine(source({ followerCount: 1 }))).toBe("1 follower");
   });
 
-  it("adds the proven count when Maven holds proven videos of the creator", () => {
+  it("adds the proven count when Attila holds proven videos of the creator", () => {
     expect(rowLine(source({ followerCount: 86_000_000, provenCount: 13 }))).toBe("86M followers · 13 proven");
   });
 
@@ -182,7 +182,7 @@ describe("profileHref", () => {
 });
 
 describe("pullInput", () => {
-  it("what a row's Pull sends to the pull page: the handle with its @, for a handle Maven can read", () => {
+  it("what a row's Pull sends to the pull page: the handle with its @, for a handle Attila can read", () => {
     expect(pullInput("jay.makes")).toBe("@jay.makes");
     expect(pullInput("@Jay.Makes")).toBe("@jay.makes");
   });

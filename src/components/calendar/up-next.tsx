@@ -30,7 +30,7 @@ export function UpNext({
         <div className="min-w-0 flex-1">
           <p className="m-0 text-[14px] font-medium text-foreground">Nothing coming up yet.</p>
           <p className="m-0 mt-0.5 font-mono text-[10px] text-foreground-muted">
-            Pick a tested idea, then a day — Maven suggests the slot that keeps your rhythm.
+            Pick a tested idea, then a day — Attila suggests the slot that keeps your rhythm.
           </p>
         </div>
         <button

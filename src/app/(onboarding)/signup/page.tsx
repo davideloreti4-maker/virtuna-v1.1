@@ -4,7 +4,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { SignupForm } from "./signup-form";
 
 export const metadata: Metadata = {
-  title: "Sign Up | Maven",
+  title: "Sign Up | Attila",
 };
 
 interface SignupPageProps {

@@ -57,7 +57,7 @@ describe("pullSubjectOf: what an input asks to pull", () => {
   });
 
   it.each(["@", " @ ", "@j", "@jay makes", "@jay!makes", `@${"j".repeat(25)}`, "https://www.tiktok.com/t/ZT8abc"])(
-    "a handle that is empty or not one Maven can read offers nothing: %j",
+    "a handle that is empty or not one Attila can read offers nothing: %j",
     (raw) => {
       expect(pullSubjectOf(raw)).toBeNull();
     },

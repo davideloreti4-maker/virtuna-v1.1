@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 export const metadata: Metadata = {
-  title: 'Analyze | Maven',
-  description: "Analyze your TikTok content with Maven's prediction engine.",
+  title: 'Analyze | Attila',
+  description: "Analyze your TikTok content with Attila's prediction engine.",
 };
 
 /**

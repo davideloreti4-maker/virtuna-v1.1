@@ -2,7 +2,7 @@
 
 /**
  * Where do you post? (funnel spec §3.2, screen 2): TikTok and/or Instagram as two tiles, an optional handle for
- * each picked one, and "Skip the handle". The TikTok handle is what lets Maven read the account (the hint says
+ * each picked one, and "Skip the handle". The TikTok handle is what lets Attila read the account (the hint says
  * so); Instagram's is kept for later, the build does not read Instagram.
  */
 import { useId, useState, type ReactNode } from "react";

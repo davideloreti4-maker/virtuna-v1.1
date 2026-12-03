@@ -6,7 +6,7 @@
  * (a constant fork at its export), so history, the live tail and `/dev/cards` all draw through it.
  *
  *     the user turn (slice 1's bubble, a reloaded video's tile above it)
- *     → the "Maven" label
+ *     → the "Attila" label
  *     → the error and Retry (today's copy), when the run failed
  *     → while the run is live (thread feel §4.2): the line that says what it is doing ("Thinking"
  *       before the run is named; then the words of the stage it reports, and how long such a run
@@ -15,7 +15,7 @@
  *       the line. A plain chat answer's text as it streams, word by word (`StreamedAnswer`)
  *     → after: one part per result (`partsOf`): a card per pack, script, remix, video and account
  *       read, a chat answer's text (Copy under the last text part once the turn has ended, rulings
- *       17), the interactive legacy blocks, the fallback card for the rest; under a pack, Maven's
+ *       17), the interactive legacy blocks, the fallback card for the rest; under a pack, Attila's
  *       pick before the numbers are in (hooks), then the one computed sentence
  *     → the two chips, under the last answer only
  *
@@ -133,7 +133,7 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
   const kind: TextKind = part.kind === "hooks" ? "hook" : "idea";
   const as: TextResultAs = part.kind === "hooks" ? "hook" : "idea";
   // A hook's row carries the video it is built on (thread depth §3.3), and the writer's rank and plain
-  // reason for the line under the pack (Maven's pick); an idea's carries none of them.
+  // reason for the line under the pack (Attila's pick); an idea's carries none of them.
   const plain: PackRow[] =
     part.kind === "hooks"
       ? part.items.map(({ block }) => ({

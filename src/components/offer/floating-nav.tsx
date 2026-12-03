@@ -11,7 +11,7 @@ import { useFreeEntry } from "@/components/offer/free-entry-cta";
 
 /**
  * FloatingNav — the /go top bar as a clean, premium floating island: a wider,
- * detached pill centered at the top, the real Maven brand mark (the gull) on
+ * detached pill centered at the top, the real Attila brand mark (the gull) on
  * the left and a burger menu on the right. Matte only: a hairline border, a
  * soft DARK shadow (non-zero Y, not a glow), backdrop blur via inline style
  * (Lightning CSS strips the class form).
@@ -95,10 +95,10 @@ export function FloatingNav() {
           )}
           style={{ backdropFilter: "blur(12px)" }}
         >
-          {/* Brand — the real Maven gull mark + wordmark; click scrolls to top. */}
+          {/* Brand — the real Attila gull mark + wordmark; click scrolls to top. */}
           <button
             type="button"
-            aria-label="Maven — back to top"
+            aria-label="Attila — back to top"
             onClick={() =>
               window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" })
             }

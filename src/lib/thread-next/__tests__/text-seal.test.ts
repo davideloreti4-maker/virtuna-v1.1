@@ -1,6 +1,6 @@
 /**
  * The stored text simulation behind a result page's key (`textSealOfKey`), shared by the hook result
- * endpoint and what Maven said about a posted piece. Pure; the real `sealHashOf` and `stopNumberOf`.
+ * endpoint and what Attila said about a posted piece. Pure; the real `sealHashOf` and `stopNumberOf`.
  */
 import { describe, expect, it } from "vitest";
 

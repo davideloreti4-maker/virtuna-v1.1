@@ -23,7 +23,7 @@ import { RemoveStep } from "./remove-step";
  *                Remove                            Cancel
  *                                                  [ Remove ]
  *
- * - Open on TikTok (a new tab) only for a handle Maven can read; Remove only when the page rests on
+ * - Open on TikTok (a new tab) only for a handle Attila can read; Remove only when the page rests on
  *   records it can clear. Neither: no button at all.
  * - The first item takes the focus when the layer opens; every close hands it back to More.
  * - Remove clears the creator for good, so it is asked once more (`RemoveStep`), with the focus on

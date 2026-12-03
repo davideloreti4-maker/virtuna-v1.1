@@ -10,7 +10,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { DiscoverClient } from "./discover-client";
 
 export const metadata: Metadata = {
-  title: "Pull | Maven",
+  title: "Pull | Attila",
   description: NEW_LOOK_ENABLED
     ? DISCOVER_STRINGS.hub.description
     : "Surface the outliers already beating their own baseline — then Remix the winner.",

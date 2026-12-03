@@ -670,7 +670,7 @@ describe("Watchlist — Follow a creator", () => {
     expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow a creator"]);
   });
 
-  it("the chip leaves before the answer (Back while Maven reads): the toast and the read again still happen", async () => {
+  it("the chip leaves before the answer (Back while Attila reads): the toast and the read again still happen", async () => {
     const held = deferred<Response>();
     onIngest = () => held.promise;
     renderChip();

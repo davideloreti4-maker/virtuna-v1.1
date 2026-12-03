@@ -1,4 +1,4 @@
-import { MavenMark } from "@/components/brand/maven-logo";
+import { MavenLogo } from "@/components/brand/maven-logo";
 import { FreeEntryCta } from "@/components/offer/free-entry-cta";
 
 /**
@@ -13,8 +13,7 @@ export function OfferFooter() {
     <footer className="border-t border-border">
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-10 sm:flex-row">
         <span className="flex items-center gap-2.5 text-sm text-foreground-muted">
-          <MavenMark size={16} />
-          <span className="font-semibold text-foreground-secondary">Maven</span>
+          <MavenLogo size={13} className="text-foreground-secondary" />
           <span className="text-foreground-muted/70">— a Numen Machines product</span>
         </span>
 

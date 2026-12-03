@@ -1,19 +1,19 @@
 /**
  * save-card.ts — "Save image" (plan 2026-11-24-earn, step A): the share card drawn on a canvas 1080 wide,
  * made a PNG, and handed to the phone's share sheet where the browser can share a file, else downloaded as
- * `maven-earn.png`.
+ * `attila-earn.png`.
  *
  * The card is an object to share, not chrome: it is dark in both themes, so its colours are fixed here
  * (`SHARE_LOOK`), in the one file of this folder allowed literals, and the on-screen card
  * (`share-card.tsx`) takes them from here. The layout below is the on-screen card's, at 360 wide, drawn at
- * three times (`IMAGE_SCALE`); the QR comes from the same matrix (`qr.tsx`) and Maven's mark from the same
+ * three times (`IMAGE_SCALE`); the QR comes from the same matrix (`qr.tsx`) and Attila's mark from the same
  * path (`maven-logo.tsx`).
  *
  * The drawing is one function, `drawCard(ctx, card, fontFamily)`, so a test can read what it drew on a
  * stand-in 2D context. The QR modules are drawn on whole pixels (the module size is rounded down and the
  * code centred on its plate), so neighbouring runs leave no seam for a scanner to trip on.
  */
-import { MARK_PATH_NEXT, MARK_VIEWBOX_NEXT } from "@/components/brand/maven-logo";
+import { LOCKUP_NEXT, MARK_PATH_NEXT, WORDMARK_PATH_NEXT } from "@/components/brand/maven-logo";
 import { EARN_STRINGS } from "@/lib/earn/earn-words";
 
 import { QR_QUIET, qrMatrix, qrRuns } from "./qr";
@@ -49,9 +49,8 @@ const PAD = 20;
 const RADIUS = 20;
 const LABEL_LINE = 18; // "YOU EARN", "SHARED BY" (12 / 18)
 const BIG_LINE = 26; // "50%", the name (22 / 26)
-const BRAND_LINE = 22; // "Maven" (16 / 22)
-const MARK_HEIGHT = 13;
-const MARK_GAP = 8;
+const BRAND_LINE = 22; // the logo's line
+const LOCKUP_HEIGHT = 14; // the logo (share-card.tsx draws MavenLogo at size 11.5: 1.23 x 11.5)
 const TOP = LABEL_LINE + BIG_LINE; // the top row: YOU EARN over 50%
 const AFTER_TOP = 26;
 const AFTER_NAME = 22;
@@ -80,7 +79,7 @@ function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.closePath();
 }
 
-/** Traces an SVG path of absolute M, L, C and Z commands (the mark's) on the context. */
+/** Traces an SVG path of absolute M, L, C and Z commands (the mark's and the name's) on the context. */
 function tracePath(ctx: CanvasRenderingContext2D, d: string): void {
   const tokens = d.match(/[A-Za-z]|-?\d*\.?\d+/g) ?? [];
   const num = (i: number) => Number(tokens[i]);
@@ -140,20 +139,24 @@ export function drawCard(ctx: CanvasRenderingContext2D, card: CardData, fontFami
   ctx.fillStyle = SHARE_LOOK.card;
   ctx.fill();
 
-  // Maven's mark and name, top left: the mark 13 tall in its 2.5:1 box, centred on the 22px line.
-  const [vbX, vbY, , vbH] = MARK_VIEWBOX_NEXT.split(" ").map(Number) as [number, number, number, number];
-  const k = MARK_HEIGHT / vbH;
-  const markTop = PAD + (BRAND_LINE - MARK_HEIGHT) / 2;
+  // Attila's logo, top left: the mark and ATTILA in one drawing (the app's lockup), centred on the 22px line.
+  const u = LOCKUP_HEIGHT / LOCKUP_NEXT.height; // px per font unit
   ctx.save();
-  ctx.translate((PAD - vbX * k) * s, (markTop - vbY * k) * s);
-  ctx.scale(k * s, k * s);
+  ctx.translate(PAD * s, (PAD + (BRAND_LINE - LOCKUP_HEIGHT) / 2) * s);
+  ctx.scale(u * s, u * s);
+  ctx.translate(0, -LOCKUP_NEXT.top);
+  ctx.save();
+  ctx.translate(LOCKUP_NEXT.mark.x, LOCKUP_NEXT.mark.y);
+  ctx.scale(LOCKUP_NEXT.mark.scale, LOCKUP_NEXT.mark.scale);
   tracePath(ctx, MARK_PATH_NEXT);
   ctx.fillStyle = SHARE_LOOK.mark;
   ctx.fill();
   ctx.restore();
-  ctx.font = font(700, 16);
-  tracking(-0.01, 16);
-  text("Maven", PAD + MARK_HEIGHT * 2.5 + MARK_GAP, PAD + BRAND_LINE / 2, "left", SHARE_LOOK.ink);
+  ctx.translate(LOCKUP_NEXT.wordX, 0);
+  tracePath(ctx, WORDMARK_PATH_NEXT);
+  ctx.fillStyle = SHARE_LOOK.ink;
+  ctx.fill();
+  ctx.restore();
 
   // YOU EARN over the rate, top right.
   ctx.font = font(560, 12);

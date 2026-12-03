@@ -19,7 +19,7 @@ export const START_WORDS = {
   handleLabel: (p: Platform) => `Your ${PLATFORM_NAME[p]} handle`,
   optional: "(optional)",
   handleHint:
-    "Maven builds your own 1,000 viewers from your videos while you look around. Without it, you start with your niche's audience.",
+    "Attila builds your own 1,000 viewers from your videos while you look around. Without it, you start with your niche's audience.",
   handleBad: (p: Platform) => `That doesn't look like a ${PLATFORM_NAME[p]} handle.`,
   skipHandle: "Skip the handle",
 
@@ -30,11 +30,11 @@ export const START_WORDS = {
   nicheExamples: "“gym tips for beginners”, “my van life”, “skincare under $20”",
   nicheShort: "Write a few words about your videos.",
   or: "or",
-  workItOut: "Let Maven work it out",
+  workItOut: "Let Attila work it out",
   workItOutLine: (handle: string) => `From your videos on @${handle}`,
 
   goalTitle: "What do you want most from your next 90 days?",
-  goalLine: "Maven sets your first steps around it.",
+  goalLine: "Attila sets your first steps around it.",
   // The app's own primary_goal set, asked in these words (master plan, "Answers type"); also the chips on screen 5.
   goal: {
     growth: "More views and followers",

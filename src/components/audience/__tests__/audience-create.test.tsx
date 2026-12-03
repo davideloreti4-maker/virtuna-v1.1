@@ -340,7 +340,7 @@ describe("AudienceCreate — streaming reveal", () => {
   });
 
   it("platform_unsupported keeps the route's wording too", async () => {
-    const serverCopy = "Maven can only build an audience from a TikTok account right now.";
+    const serverCopy = "Attila can only build an audience from a TikTok account right now.";
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(

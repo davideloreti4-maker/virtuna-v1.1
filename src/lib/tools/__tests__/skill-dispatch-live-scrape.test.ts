@@ -6,7 +6,7 @@
  * (`/api/tools/{ideas,hooks,script}`). `skill-dispatch.ts` calls the pipelines directly and passed
  * no `allowScrape` at all, and the runners forward `input.allowScrape` with no env fallback — so the
  * flag was invisible to every generator run started from chat. With the flag ON and "everything on
- * for testing", asking Maven in chat for ideas still answered from the corpus, and no measurement of
+ * for testing", asking Attila in chat for ideas still answered from the corpus, and no measurement of
  * the live path taken through chat could ever have been true.
  *
  * Own file because the runner mocks below would otherwise leak into the hermetic dispatcher suite,

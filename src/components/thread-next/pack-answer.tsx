@@ -71,7 +71,7 @@ export interface PackRow {
   proof?: RowProof | null;
   /** A hook's place in the writer's ranking (1 is its first choice), for the line under the pack; not drawn on the row. */
   rank?: number;
-  /** A hook's plain reason as the writer gave it (Maven's pick), for the line under the pack; not drawn on the row. */
+  /** A hook's plain reason as the writer gave it (Attila's pick), for the line under the pack; not drawn on the row. */
   why?: string | null;
 }
 

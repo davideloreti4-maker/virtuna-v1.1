@@ -217,7 +217,7 @@ describe("Skills with the field, wired as the composer wires it", () => {
           onRemoveEvidence={() => {}}
           onDropFile={() => {}}
           errors={[]}
-          placeholder="Message Maven"
+          placeholder="Message Attila"
           ariaLabel="Ask anything about your content"
           sendLabel="Send message"
           anchorRef={anchorRef}
