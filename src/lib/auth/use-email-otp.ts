@@ -12,9 +12,9 @@ import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, sendOtp, verifyOtp } from "@/lib/a
 
 export type OtpStage = "email" | "code";
 
-export function useEmailOtp(onAuthenticated: () => void) {
+export function useEmailOtp(onAuthenticated: () => void, initialEmail = "") {
   const [stage, setStage] = useState<OtpStage>("email");
-  const [email, setEmailRaw] = useState("");
+  const [email, setEmailRaw] = useState(initialEmail);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);

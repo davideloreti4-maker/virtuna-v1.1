@@ -5,6 +5,7 @@ import {
   REFERRAL_COOKIE_MAX_AGE,
 } from "@/lib/referral/constants";
 import { recordSignInReferral } from "@/lib/earn/referral-row";
+import { safeNext } from "@/lib/auth/safe-next";
 
 /**
  * OAuth PKCE code exchange handler.
@@ -12,36 +13,8 @@ import { recordSignInReferral } from "@/lib/earn/referral-row";
  * Supabase redirects here after OAuth (Google) sign-in.
  * Exchanges the authorization code for a session, processes
  * referral cookies, and redirects to the intended destination.
+ * `next` passes `safeNext` (CR-01, `@/lib/auth/safe-next`).
  */
-
-/**
- * CR-01 — Open-redirect guard for the client-supplied `next` param.
- *
- * `new URL(next, origin)` does NOT pin the host: a protocol-relative
- * (`//evil.com`), backslash (`/\evil.com`), or absolute (`https://evil.com`)
- * value overrides the origin entirely, so the post-login redirect would
- * escape to an arbitrary host. We only accept a root-relative same-origin
- * path: exactly one leading `/`, no `//`, no backslashes, and (defense in
- * depth) a resolved URL whose origin still matches. Anything else falls
- * back to /home.
- */
-export function safeNext(raw: string | null, origin: string): string {
-  if (!raw) return "/home";
-  // Must be root-relative: single leading slash, no protocol-relative "//",
-  // no backslash (browsers treat "\" as "/" in URLs, so "/\evil.com" escapes).
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) {
-    return "/home";
-  }
-  // Defense-in-depth: confirm the resolved URL stays on origin.
-  try {
-    const resolved = new URL(raw, origin);
-    if (resolved.origin !== origin) return "/home";
-    return resolved.pathname + resolved.search + resolved.hash;
-  } catch {
-    return "/home";
-  }
-}
-
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const code = searchParams.get("code");
