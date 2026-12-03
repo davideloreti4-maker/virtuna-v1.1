@@ -2,14 +2,14 @@
 /**
  * save-card (plan 2026-11-24-earn, step A): the share card drawn on a canvas 1080 wide (the same layout,
  * the QR from the same matrix), made a PNG, and handed to the share sheet where the browser can share a
- * file, else downloaded as `maven-earn.png`. Real: the drawing, the layout, the QR matrix (`uqr`). Stood
+ * file, else downloaded as `attila-earn.png`. Real: the drawing, the layout, the QR matrix (`uqr`). Stood
  * in for: the canvas (its 2D context and `toBlob`) and `navigator.share` / `canShare`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { MARK_PATH_NEXT } from "@/components/brand/maven-logo";
+import { MARK_PATH_NEXT, WORDMARK_PATH_NEXT } from "@/components/brand/maven-logo";
 
 import { qrMatrix, qrRuns } from "../qr";
 import { CARD_WIDTH, IMAGE_SCALE, IMAGE_WIDTH, SHARE_LOOK, cardHeight, deliverCardImage, drawCard, renderCardImage, type CardData } from "../save-card";
@@ -37,9 +37,9 @@ describe("drawCard: what is drawn", () => {
     return calls;
   };
 
-  it("the card's words, in order, in the app's font", () => {
+  it("the card's words, in order, in the app's font (the name in the logo is drawn, not typed)", () => {
     const calls = draw();
-    expect(textsOf(calls)).toEqual(["Maven", "YOU EARN", "50%", "SHARED BY", "Nia Carter", "K349Z4QP"]);
+    expect(textsOf(calls)).toEqual(["YOU EARN", "50%", "SHARED BY", "Nia Carter", "K349Z4QP"]);
     for (const c of calls.filter((x) => x.op === "fillText")) expect(c.font).toContain(FAMILY);
   });
 
@@ -80,7 +80,7 @@ describe("drawCard: what is drawn", () => {
     expect(right - left).toBeLessThanOrEqual(n * size);
   });
 
-  it("Maven's mark: the new look's path, every curve of it, in the accent", () => {
+  it("Attila's mark: the new look's path, every curve of it, in the accent", () => {
     const calls = draw();
     const curves = calls.filter((c) => c.op === "bezierCurveTo");
     expect(curves).toHaveLength((MARK_PATH_NEXT.match(/C/g) ?? []).length);
@@ -88,14 +88,23 @@ describe("drawCard: what is drawn", () => {
     expect(markFill).toBeGreaterThan(calls.indexOf(curves.at(-1)!));
   });
 
+  it("Attila's name: ATTILA's outline, every line of it, in ink, after the mark", () => {
+    const calls = draw();
+    const markFill = calls.findIndex((c) => c.op === "fill" && c.fillStyle === SHARE_LOOK.mark);
+    const nameFill = calls.findIndex((c, i) => i > markFill && c.op === "fill" && c.fillStyle === SHARE_LOOK.ink);
+    expect(nameFill).toBeGreaterThan(markFill);
+    const lines = calls.slice(markFill, nameFill).filter((c) => c.op === "lineTo");
+    expect(lines).toHaveLength((WORDMARK_PATH_NEXT.match(/L/g) ?? []).length);
+  });
+
   it("no name: no SHARED BY, and the code still drawn", () => {
-    expect(textsOf(draw({ ...CARD, name: null }))).toEqual(["Maven", "YOU EARN", "50%", "K349Z4QP"]);
+    expect(textsOf(draw({ ...CARD, name: null }))).toEqual(["YOU EARN", "50%", "K349Z4QP"]);
   });
 
   it("a name too long for the card is cut to fit, with an ellipsis", () => {
     const long = "Bartholomew Montgomery-Featherstonehaugh the Third";
     const calls = draw({ ...CARD, name: long });
-    const drawn = textsOf(calls)[4]!;
+    const drawn = textsOf(calls)[3]!;
     expect(drawn.endsWith("…")).toBe(true);
     expect(long.startsWith(drawn.slice(0, -1))).toBe(true);
     const size = 22 * IMAGE_SCALE;
@@ -153,21 +162,21 @@ describe("deliverCardImage: the share sheet, else a download", () => {
   });
   afterEach(() => document.removeEventListener("click", onClick));
 
-  it("where the browser can share the file: the share sheet with maven-earn.png, no download", async () => {
+  it("where the browser can share the file: the share sheet with attila-earn.png, no download", async () => {
     const share = vi.fn(async () => {});
     const canShare = vi.fn(() => true);
     expect(await deliverCardImage(blob, { share, canShare } as unknown as Navigator)).toBe("shared");
     const { files } = (share.mock.calls[0] as unknown as [{ files: File[] }])[0];
     expect(files).toHaveLength(1);
-    expect([files[0]!.name, files[0]!.type]).toEqual(["maven-earn.png", "image/png"]);
+    expect([files[0]!.name, files[0]!.type]).toEqual(["attila-earn.png", "image/png"]);
     expect(canShare).toHaveBeenCalledWith({ files });
     expect(downloads).toEqual([]);
   });
 
-  it("where it cannot (or has no share at all): a download named maven-earn.png", async () => {
+  it("where it cannot (or has no share at all): a download named attila-earn.png", async () => {
     expect(await deliverCardImage(blob, { canShare: () => false, share: vi.fn() } as unknown as Navigator)).toBe("downloaded");
     expect(await deliverCardImage(blob, {} as Navigator)).toBe("downloaded");
-    expect(downloads.map((d) => d.name)).toEqual(["maven-earn.png", "maven-earn.png"]);
+    expect(downloads.map((d) => d.name)).toEqual(["attila-earn.png", "attila-earn.png"]);
     expect(downloads[0]!.href).toMatch(/^blob:/);
     expect(document.querySelector("a[download]")).toBeNull();
   });
@@ -185,6 +194,6 @@ describe("deliverCardImage: the share sheet, else a download", () => {
       throw new DOMException("Must be handling a user gesture", "NotAllowedError");
     });
     expect(await deliverCardImage(blob, { share, canShare: () => true } as unknown as Navigator)).toBe("downloaded");
-    expect(downloads.map((d) => d.name)).toEqual(["maven-earn.png"]);
+    expect(downloads.map((d) => d.name)).toEqual(["attila-earn.png"]);
   });
 });

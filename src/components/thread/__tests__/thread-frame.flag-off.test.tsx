@@ -101,6 +101,6 @@ describe("flag off: the thread frame as before", () => {
         <p>On it.</p>
       </ThreadAssistantTurn>,
     );
-    expect(screen.getByRole("heading", { level: 2, name: "Maven" }).className).toContain("uppercase");
+    expect(screen.getByRole("heading", { level: 2, name: "Attila" }).className).toContain("uppercase");
   });
 });

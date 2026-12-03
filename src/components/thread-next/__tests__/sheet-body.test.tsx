@@ -30,7 +30,7 @@ describe("HookSheetBody", () => {
     const onScript = vi.fn();
     render(<HookSheetBody hook={HOOK} gauge={gauge()} actions={actions} onScript={onScript} />);
     expect(h3s()).toEqual(["Proven", "Visual", "Why it works"]);
-    // Maven's pick: the writer's plain reason, not its working note (was: the `mechanism`).
+    // Attila's pick: the writer's plain reason, not its working note (was: the `mechanism`).
     expect(screen.getByText("Everyone has wasted money on food, so you want the cheap fix.")).toBeInTheDocument();
     expect(screen.queryByText(/wellness culture/)).toBeNull();
     expect(screen.getByText("Sad grey food next to textbooks")).toBeInTheDocument();
@@ -73,7 +73,7 @@ describe("HookSheetBody", () => {
   it("a why-it-works that is one long sentence is folded at a whole word, and More opens all of it", () => {
     const long =
       "The contrarian prediction error contradicts the mundane expectation of 'meal prep' by introducing an absurd, high-production spectacle (a cooking robot), leveraging the cross-niche curiosity viewer's attraction to scale and weirdness before pivoting to the actual student context.";
-    // A hook without a reason (an older pack): its `mechanism`, folded. (HOOK has a reason since Maven's pick.)
+    // A hook without a reason (an older pack): its `mechanism`, folded. (HOOK has a reason since Attila's pick.)
     render(<HookSheetBody hook={{ ...HOOK, why: undefined, mechanism: long }} gauge={gauge()} actions={actions} />);
     const section = screen.getByRole("heading", { level: 3, name: "Why it works" }).parentElement!;
     expect(section).not.toHaveTextContent("student context");
@@ -90,7 +90,7 @@ describe("HookSheetBody", () => {
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
-  // Maven's pick (spec 2026-11-25-maven-pick-design.md §3.2): a usable reason is shown whole, as a sentence.
+  // Attila's pick (spec 2026-11-25-maven-pick-design.md §3.2): a usable reason is shown whole, as a sentence.
   it("a usable reason is shown whole, as a sentence, with no More, and the mechanism is not shown", () => {
     // 124 characters: longer than a fold's lead (120), so a fold would have cut it.
     const why = "you see someone admit they wasted forty dollars, and you want to know what they did instead before you make the same mistake";

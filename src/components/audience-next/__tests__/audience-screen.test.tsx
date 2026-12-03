@@ -99,10 +99,10 @@ describe("AudienceScreen: an audience, what it shows", () => {
     expect(texts.getAllByRole("button", { name: "More" })).toHaveLength(2);
 
     const videos = within(block("videos")!);
-    expect(videos.getByRole("heading", { name: "Your videos Maven read" })).toBeTruthy();
+    expect(videos.getByRole("heading", { name: "Your videos Attila read" })).toBeTruthy();
     // No count beside the heading, shown or said: the archive can hold more than one read's posts, so its
     // number disagrees with the source line's "12 videos".
-    expect(videos.getByRole("heading", { name: "Your videos Maven read" }).parentElement!.textContent).toBe("Your videos Maven read");
+    expect(videos.getByRole("heading", { name: "Your videos Attila read" }).parentElement!.textContent).toBe("Your videos Attila read");
     expect(videos.queryByText(/^\d+( read)?$/)).toBeNull();
     const rows = videos.getAllByRole("listitem").filter((li) => li.hasAttribute("data-video"));
     expect(rows).toHaveLength(3);
@@ -472,7 +472,7 @@ describe("AudienceScreen: no audience yet, failure, loading, building", () => {
     expect(ring.querySelectorAll("text")).toHaveLength(0);
     expect(screen.getByText("These are general viewers")).toBeTruthy();
     expect(
-      screen.getByText("Read your TikTok account and Maven simulates for the people who watch you. About two minutes, free."),
+      screen.getByText("Read your TikTok account and Attila simulates for the people who watch you. About two minutes, free."),
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Build my audience" }).getAttribute("href")).toBe("/audience/new?door=connect");
     expect(screen.getByRole("link", { name: "Describe one instead" }).getAttribute("href")).toBe("/audience/new?door=describe");

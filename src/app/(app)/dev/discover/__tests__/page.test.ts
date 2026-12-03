@@ -291,7 +291,7 @@ describe("/dev/discover", () => {
   const values = () => within(column()).queryAllByRole("definition").map((d) => d.textContent);
   const theirCards = () => within(screen.getByRole("list", { name: "Their videos" })).getAllByRole("button");
   const badges = () => theirCards().map((c) => c.querySelector('[data-part="badge"]')?.textContent ?? null);
-  const READ_TODAY = "Read today. Maven reads a creator once a day.";
+  const READ_TODAY = "Read today. Attila reads a creator once a day.";
   /** Made-up reads and waits take 1.5 s here: the clock is the test's from this point. */
   const timed = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
@@ -382,7 +382,7 @@ describe("/dev/discover", () => {
     expect(creatorLine()).toBe("Couldn't be read");
     expect(creatorCard()!.querySelector("[data-face] img")).toBeNull();
     expect(creatorCard()!.querySelector('[data-part="bio"]')).toBeNull();
-    expect(screen.getByText("Maven couldn't read this account. Read again, or remove it.")).toBeInTheDocument();
+    expect(screen.getByText("Attila couldn't read this account. Read again, or remove it.")).toBeInTheDocument();
     expect(document.querySelector("dl")).toBeNull();
     expect(screen.queryByRole("link", { name: "Build their audience" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Their videos" })).toBeNull();

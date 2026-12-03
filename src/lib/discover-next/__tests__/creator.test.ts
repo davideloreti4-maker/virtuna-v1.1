@@ -166,7 +166,7 @@ describe("a video of a read as a card", () => {
     expect(creatorVideoOf(row({ description: null }), "jay.makes")?.spokenHook).toBeNull();
   });
 
-  it("a cover only when Maven stores it", () => {
+  it("a cover only when Attila stores it", () => {
     expect(creatorVideoOf(row(), "jay.makes")?.coverUrl).toBe(COVER);
     expect(creatorVideoOf(row({ cover_url: "https://p16-sign.tiktokcdn.example/obj/v1.jpg?x-expires=1" }), "jay.makes")?.coverUrl).toBeNull();
     expect(creatorVideoOf(row({ cover_url: null }), "jay.makes")?.coverUrl).toBeNull();

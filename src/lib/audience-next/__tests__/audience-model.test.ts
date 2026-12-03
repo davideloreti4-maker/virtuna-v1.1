@@ -390,7 +390,7 @@ describe("the figures", () => {
   });
 });
 
-describe("the videos Maven read", () => {
+describe("the videos Attila read", () => {
   it("none for an audience with no posts, and none for a described one", () => {
     expect(ownPage().videos).toBeNull();
     expect(pageOf({ audience: A.described(), posts: A.posts([1, 2, 3]) }).videos).toBeNull();
@@ -398,7 +398,7 @@ describe("the videos Maven read", () => {
 
   it("the three most viewed, pinned ones listed too; no count of posts (the archive can hold more than one read)", () => {
     const page = ownPage({ posts: A.posts([500, 259_000, 1_000, 80_000, 3_000], [1]) });
-    expect(page.videos!.heading).toBe("Your videos Maven read");
+    expect(page.videos!.heading).toBe("Your videos Attila read");
     expect(page.videos).not.toHaveProperty("count");
     expect(page.videos!.rows.map((r) => r.views)).toEqual(["259K", "80K", "3K"]);
     expect(page.videos!.rows.map((r) => r.key)).toEqual(["7300000000000000011", "7300000000000000013", "7300000000000000014"]);
@@ -480,7 +480,7 @@ describe("the videos Maven read", () => {
 
   it("another creator's: their videos and their usual", () => {
     const page = pageOf({ audience: A.other(), posts: A.posts([1_900, 1_000, 300]) });
-    expect(page.videos!.heading).toBe("Their videos Maven read");
+    expect(page.videos!.heading).toBe("Their videos Attila read");
     expect(page.videos!.rows[0]!.times).toEqual({ words: "1.9× their usual", tone: "above" });
   });
 

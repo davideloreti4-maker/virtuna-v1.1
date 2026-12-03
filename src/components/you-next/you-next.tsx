@@ -23,7 +23,7 @@ import { SAVE_FAILED, accountLine, accountName, disconnectFailed, isGoal, primar
 
 /**
  * You with its data (plan 2026-11-24-you): the name and photo (`useProfile`), the facts, niche and
- * goal (`useCreatorProfile`), the accounts and what Maven read (`useYou`). Every save sends one row's
+ * goal (`useCreatorProfile`), the accounts and what Attila read (`useYou`). Every save sends one row's
  * keys through the app's hooks, which change the shared entries at once and resolve only once those
  * hold what was saved (the screen closes the row then). Nothing here spends credits: the requests are
  * reads, the saves, the photo, and a connect (a free profile read).

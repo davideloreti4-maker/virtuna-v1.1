@@ -5,7 +5,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 /**
  * Onboarding layout — minimal centered layout for auth and welcome pages.
- * No sidebar, no header. Dark background with centered content and the Maven logo.
+ * No sidebar, no header. Dark background with centered content and the Attila logo.
  */
 export default function OnboardingLayout({
   children,
@@ -15,7 +15,7 @@ export default function OnboardingLayout({
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
       <div className="mb-8">
-        <Link href="/" className="text-foreground" aria-label="Maven home">
+        <Link href="/" className="text-foreground" aria-label="Attila home">
           <MavenLogo size={28} />
         </Link>
       </div>

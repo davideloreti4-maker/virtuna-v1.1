@@ -12,11 +12,11 @@ import { cn } from "@/lib/utils";
  * the shipped card.
  *
  * It used to hold two empty 9:16 placeholders labelled "a flat post's analytics"
- * and "the Maven verdict". The first was unbuildable honestly (we can't produce
+ * and "the Attila verdict". The first was unbuildable honestly (we can't produce
  * someone's TikTok analytics), and two boxes split the eye. One real artifact,
  * captioned, argues harder than a matched pair of drawings.
  *
- * The Maven side is the one lit element (a single coral liveness dot); the blind
+ * The Attila side is the one lit element (a single coral liveness dot); the blind
  * side stays muted, reading as the "before" you want to leave.
  */
 
@@ -106,7 +106,7 @@ export function Transformation() {
           <div className="mt-8 flex flex-col gap-6">
             <ContrastList kicker="Posting blind" rows={BLIND} tone="blind" />
             <div className="h-px w-full bg-border" />
-            <ContrastList kicker="Posting with Maven" rows={KNOWN} tone="known" />
+            <ContrastList kicker="Posting with Attila" rows={KNOWN} tone="known" />
           </div>
         </div>
 

@@ -22,7 +22,7 @@ import { readAudiencePage } from "@/lib/audience-next/read-audience-page";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export const metadata = {
-  title: NEW_LOOK_ENABLED ? "Audience | Maven" : "Your audiences | Maven",
+  title: NEW_LOOK_ENABLED ? "Audience | Attila" : "Your audiences | Attila",
 };
 
 /**

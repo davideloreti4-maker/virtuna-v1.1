@@ -238,7 +238,7 @@ describe("VideoNext — the cover", () => {
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("another platform's name; a platform Maven does not name: Watch the original", () => {
+  it("another platform's name; a platform Attila does not name: Watch the original", () => {
     const view = renderVideo({ video: { ...VIDEO, platform: "instagram" } });
     expect(screen.getByRole("link", { name: "Watch on Instagram, opens in a new tab" })).toBeInTheDocument();
     view.unmount();

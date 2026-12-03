@@ -33,7 +33,7 @@ describe("/edit/[id]", () => {
     const element = (await Page(params(ID))) as ReactElement<{ id: string }>;
     expect(isValidElement(element) && element.type).toBe(EditorScreen);
     expect(element.props.id).toBe(ID);
-    expect(metadata.title).toBe("Edit | Maven");
+    expect(metadata.title).toBe("Edit | Attila");
   });
 
   it("mounts the editor anew for another edit", async () => {

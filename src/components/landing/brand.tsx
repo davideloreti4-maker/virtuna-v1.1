@@ -1,55 +1,34 @@
+import {
+  LOCKUP_MARK_TRANSFORM_NEXT,
+  LOCKUP_NEXT,
+  LOCKUP_VIEWBOX_NEXT,
+  LOCKUP_WORD_TRANSFORM_NEXT,
+  MARK_PATH_NEXT,
+  WORDMARK_PATH_NEXT,
+} from "@/components/brand/maven-logo";
 import { cn } from "@/lib/utils";
 
 /**
- * The mark. A rounded aperture with a falling line inside it — the retention
- * curve, which is the page's signature and the product's actual instrument.
- * Tying the mark to the signature means the logo, the hero and the receipts all
- * say the same thing in three sizes.
- *
- * Cream, not accent. The app's dosage rule does sanction the brand mark as an
- * accent use, but spending it here would put coral in the fixed nav on every
- * scroll position of the page, permanently competing with the CTA beside it.
+ * The /trial page's logo: the Attila lockup (the mark and ATTILA in Krona One, as outlines), the same
+ * drawing as the app's `MavenLogo`. Cream, not accent: on this page coral in the fixed nav would compete
+ * with the CTA beside it at every scroll position, so the mark takes the text colour too.
  */
-export function BrandMark({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 24"
-      className={cn("h-[22px] w-[22px]", className)}
-      fill="none"
-    >
-      <rect
-        x="1.75"
-        y="1.75"
-        width="20.5"
-        height="20.5"
-        rx="6.5"
-        stroke="currentColor"
-        strokeOpacity="0.45"
-        strokeWidth="1.25"
-      />
-      <path
-        d="M5.75 8.25c2.4.35 3.75 1.2 4.85 3.1 1.1 1.9 3.1 3.6 7.65 4.4"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 export function Wordmark({ className }: { className?: string }) {
+  const height = 18.5; // capitals 12px tall, as the 17px wordmark it replaces
   return (
-    <span
-      className={cn("flex items-center gap-2.5 text-[color:var(--lp-fg)]", className)}
-    >
-      <BrandMark />
-      <span
-        className="text-[17px] font-semibold tracking-[-0.02em]"
-        style={{ fontFamily: "var(--lp-font-display)" }}
+    <span className={cn("flex items-center text-[color:var(--lp-fg)]", className)}>
+      <svg
+        width={(height * LOCKUP_NEXT.width) / LOCKUP_NEXT.height}
+        height={height}
+        viewBox={LOCKUP_VIEWBOX_NEXT}
+        fill="currentColor"
+        className="shrink-0"
+        aria-hidden="true"
       >
-        Maven
-      </span>
+        <path d={MARK_PATH_NEXT} transform={LOCKUP_MARK_TRANSFORM_NEXT} />
+        <path d={WORDMARK_PATH_NEXT} transform={LOCKUP_WORD_TRANSFORM_NEXT} />
+      </svg>
+      <span className="sr-only">Attila</span>
     </span>
   );
 }

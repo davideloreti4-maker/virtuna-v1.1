@@ -13,7 +13,7 @@ const LINE = "text-pretty text-ui leading-[22px] text-foreground proportional-nu
  * "Hook 3 leads by 15 points.", "It's close. Hook 1 is ahead by 7 points." or "It's a tie.", and nothing until every row (of 2 or more)
  * has one (`leadSentence`).
  *
- * Before that, under a pack of hooks, Maven's pick (spec 2026-11-25-maven-pick-design.md §3.1): "Maven
+ * Before that, under a pack of hooks, Attila's pick (spec 2026-11-25-maven-pick-design.md §3.1): "Attila
  * would post hook 1." and the writer's plain reason for its first-ranked hook (`pickLine`), until every
  * row is simulated; then the measured line takes the place, also when it names another hook. Ideas
  * have none. In a landing the pick comes in after the card's button and before the chips (the measured

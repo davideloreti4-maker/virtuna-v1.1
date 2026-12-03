@@ -2,7 +2,7 @@
 
 /**
  * The thread frame under the new look (plan 2026-11-20, thread field, Task 4): the user's message
- * as a bubble with an optional video tile above it, the "Maven" label above each answer, and the
+ * as a bubble with an optional video tile above it, the "Attila" label above each answer, and the
  * next-step chips as quiet pills under the last answer only.
  *
  * Real components throughout. Stand-ins are browser APIs only: object URLs and the video element's
@@ -213,7 +213,7 @@ describe("flag on: the live turn's tile (the composer's staged file)", () => {
 describe("flag on: the thread column", () => {
   // Thread answers step 1 (Task 6): the desktop thread header now sits above the column, so the
   // column starts 22 under it (`.desk .thread` padding-top), and its parts sit as the answer-system
-  // drawing spaces them: a question ends 12 above the "Maven" label on a phone (`.ax-msgs` gap), 14
+  // drawing spaces them: a question ends 12 above the "Attila" label on a phone (`.ax-msgs` gap), 14
   // from md (`.desk .thread` gap). The bubble's own -2 bottom margin (`NextUserTurn`) is why the
   // column's gap is 14 / 16.
   it("is the field's column: 720 at most, its edges on the field's (6 inside the composer's 10 on the phone, none from 640), 12 / 22 above, 16 below, parts 14 / 16 apart", () => {
@@ -264,14 +264,14 @@ describe("flag on: the thread column", () => {
   });
 });
 
-describe("flag on: the Maven label", () => {
-  it("keeps the turn's h2 \"Maven\" and drops the legacy caps", () => {
+describe("flag on: the Attila label", () => {
+  it("keeps the turn's h2 \"Attila\" and drops the legacy caps", () => {
     render(
       <ThreadAssistantTurn>
         <p>Pulled hooks for @mrbeast.</p>
       </ThreadAssistantTurn>,
     );
-    const heading = screen.getByRole("heading", { level: 2, name: "Maven" });
+    const heading = screen.getByRole("heading", { level: 2, name: "Attila" });
     expect(heading.className).not.toContain("uppercase");
     expect(heading.className).toContain("text-foreground-secondary");
     // Untracked, as drawn: the app-wide `h2` rule (-0.02em, unlayered) would beat a utility.
@@ -290,7 +290,7 @@ describe("flag on: the Maven label", () => {
         <p>An answer</p>
       </ThreadAssistantTurn>,
     );
-    const heading = screen.getByRole("heading", { level: 2, name: "Maven" });
+    const heading = screen.getByRole("heading", { level: 2, name: "Attila" });
     expect((heading.parentElement as HTMLElement).className.split(/\s+/)).toEqual(expect.arrayContaining(["gap-2", "md:gap-3.5"]));
     expect((heading.nextElementSibling as HTMLElement).className.split(/\s+/)).toEqual(expect.arrayContaining(["gap-3", "md:gap-3.5"]));
   });
@@ -301,7 +301,7 @@ describe("flag on: the Maven label", () => {
         <p>On it.</p>
       </ThreadAssistantTurn>,
     );
-    expect(screen.getByRole("heading", { level: 2, name: "Maven" }).className).toContain("uppercase");
+    expect(screen.getByRole("heading", { level: 2, name: "Attila" }).className).toContain("uppercase");
   });
 });
 

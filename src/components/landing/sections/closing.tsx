@@ -23,11 +23,11 @@ export function FounderNote() {
           <p className="lp-eyebrow">A note from the founder</p>
           <p className="lp-body mt-5 text-[15px]">
             Every creator I know has a cut they still believe in that the feed
-            buried. Every tool describes what happened — Maven says what&rsquo;s
+            buried. Every tool describes what happened — Attila says what&rsquo;s
             about to. (Placeholder copy.)
           </p>
           <p className="lp-mono mt-6 text-[12px] text-[color:var(--lp-fg-3)]">
-            — Founder, Maven
+            — Founder, Attila
           </p>
         </div>
       </Reveal>
@@ -115,7 +115,7 @@ export function Footer() {
         <div className="flex flex-col gap-2">
           <Wordmark />
           <p className="lp-mono text-[11px] text-[color:var(--lp-fg-3)]">
-            © 2026 Maven. All rights reserved.
+            © 2026 Attila Labs. All rights reserved.
           </p>
         </div>
         <nav className="flex flex-wrap items-center gap-6" aria-label="Footer">

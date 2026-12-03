@@ -1,7 +1,7 @@
 /**
  * audience-model.ts — the Audience page's model (spec 2026-11-25-audience, sections 3 and 4): which audience
  * `/audience` shows, what kind it is, its ten groups with the ring's own counts, where it came from, the
- * account's figures, the read's two texts, the videos Maven read, and the switcher's rows.
+ * account's figures, the read's two texts, the videos Attila read, and the switcher's rows.
  *
  * Pure: no React, no Next, no Supabase, no repository import (`__tests__/purity.test.ts` holds it). The clock
  * is given (`now`). What leaves here is serialisable (no Map, no Date): the server read hands it to the client.
@@ -24,7 +24,7 @@ import { AUDIENCE_STRINGS, choiceLine, readOn, sourceLine, timesUsual, topicChip
 
 export const AUDIENCE_RING = { r1: 62, R: 138 } as const; // the text result's ring (TEXT_RING): a 286 box
 export const USUAL_FROM_POSTS = 3; // "Usual views" and "× your usual" from three read posts up, pinned ones left out
-export const TOP_VIDEOS = 3; // rows under "Your videos Maven read"
+export const TOP_VIDEOS = 3; // rows under "Your videos Attila read"
 export const GROUPS_FIRST = 4; // rows before "All 10"
 export const COVERS_SHOWN = 4; // covers on the building state's card
 export const NAME_MAX = 80; // the longest name an audience takes (`PATCH /api/audiences/[id]`'s limit)

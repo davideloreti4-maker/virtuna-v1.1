@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Maven's pick (spec 2026-11-25-maven-pick-design.md): the live hooks turn draws from `toBlocks()`,
+ * Attila's pick (spec 2026-11-25-maven-pick-design.md): the live hooks turn draws from `toBlocks()`,
  * which builds each card's props field by field, so a prop parsed off the wire and not copied there
  * is dropped in silence, and the line under a live pack would appear only after the fold. The real
  * hook reads a real SSE body; the one stand-in is the network (`fetch`).

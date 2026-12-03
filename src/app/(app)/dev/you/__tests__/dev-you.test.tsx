@@ -82,10 +82,10 @@ describe("/dev/you's states", () => {
     expect(accountRows()).toHaveLength(2);
   });
 
-  it("not-read: one account Maven has not read yet", () => {
+  it("not-read: one account Attila has not read yet", () => {
     render(<DevYou state="not-read" />);
     const card = screen.getByRole("heading", { name: "From your account" }).parentElement!;
-    expect(card).toHaveTextContent("Maven hasn't read @nia.tests yet. It reads an account when you set up its audience.");
+    expect(card).toHaveTextContent("Attila hasn't read @nia.tests yet. It reads an account when you set up its audience.");
     expect(within(card).getByRole("link", { name: "Set up audience" })).toHaveAttribute("href", "/audience/new");
     expect(accountRows()).toHaveLength(2);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -126,7 +126,7 @@ describe("/dev/you's states", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("a connect from the card adds the account on local state: Accounts appears with the focus on Connect an account, Maven has not read it", async () => {
+  it("a connect from the card adds the account on local state: Accounts appears with the focus on Connect an account, Attila has not read it", async () => {
     vi.useFakeTimers();
     render(<DevYou state="empty" />);
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
@@ -139,7 +139,7 @@ describe("/dev/you's states", () => {
     expect(accountRows()[0]).toHaveTextContent("@nia.testsPrimary");
     expect(screen.getByRole("button", { name: "Connect an account" })).toHaveFocus();
     expect(who()).toHaveTextContent("@nia.tests");
-    expect(screen.getByRole("heading", { name: "From your account" }).parentElement).toHaveTextContent("Maven hasn't read @nia.tests yet.");
+    expect(screen.getByRole("heading", { name: "From your account" }).parentElement).toHaveTextContent("Attila hasn't read @nia.tests yet.");
     expect(screen.queryByText(/^Connect your account/)).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -152,7 +152,7 @@ describe("/dev/you's states", () => {
 
   it("signup: the anonymous visitor's card, no control", () => {
     render(<DevYou state="signup" />);
-    expect(screen.getByText("Create an account to tell Maven about you.")).toBeInTheDocument();
+    expect(screen.getByText("Create an account to tell Attila about you.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
     expect(useShellStore.getState().pushedTitle).toBe("You");
   });

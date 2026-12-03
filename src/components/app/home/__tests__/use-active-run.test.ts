@@ -9,7 +9,7 @@
  * refills exactly one field of an otherwise empty hook.
  *
  * If that lone field counts as content, the emptied stream re-claims the tail and the thread shows
- * the just-folded run twice: the persisted turn with its cards, then a second Maven block with the
+ * the just-folded run twice: the persisted turn with its cards, then a second Attila block with the
  * same intro and the same closing line but no cards and no receipt — and a duplicate of the user's
  * own bubble above it. It never clears, because `reset()` cleared `isDone` too, so the
  * run-completion effect has nothing left to fire on.

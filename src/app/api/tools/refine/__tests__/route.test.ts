@@ -263,7 +263,7 @@ describe("POST /api/tools/refine (SSE route)", () => {
     expect(hookBlock?.props.band).toBe("Strong"); // from runner, not request body
   });
 
-  // Maven's pick (fix round 1, review M1): the refined card's live face carries the writer's plain
+  // Attila's pick (fix round 1, review M1): the refined card's live face carries the writer's plain
   // reason, as the hooks route's does, so its sheet reads the same before and after a reload.
   it("Test 3b: the refined card's content frame carries its why", async () => {
     const { createClient } = await import("@/lib/supabase/server");

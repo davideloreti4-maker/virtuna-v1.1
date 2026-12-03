@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 
 /**
- * The line under a pack (`PackSentence`): Maven's pick before the numbers are in (spec
+ * The line under a pack (`PackSentence`): Attila's pick before the numbers are in (spec
  * 2026-11-25-maven-pick-design.md §3.1), the measured line once every row is simulated (spec
  * 2026-11-21 §3 rule 6). Real markup from the drawing's fixtures; the numbers come from the fixture
  * seals through the real `stopNumberOf`, as the thread reads them.
@@ -31,9 +31,9 @@ const pick = () => document.querySelector<HTMLElement>('[data-part="pack-pick"]'
 const HOOK_1_WHY = MEAL_PREP_HOOKS[0]!.props.why!;
 
 describe("the line under a pack of hooks", () => {
-  it("before simulating: Maven would post the first-ranked hook, and why", () => {
+  it("before simulating: Attila would post the first-ranked hook, and why", () => {
     render(<PackSentence kind="hook" rows={hookRows(() => empty)} />);
-    expect(pick()).toHaveTextContent(`Maven would post hook 1. ${HOOK_1_WHY}`);
+    expect(pick()).toHaveTextContent(`Attila would post hook 1. ${HOOK_1_WHY}`);
     expect(pick()!.tagName).toBe("P");
   });
 
@@ -49,12 +49,12 @@ describe("the line under a pack of hooks", () => {
   it("names the first-ranked row by its place, wherever it sits", () => {
     const swapped = [MEAL_PREP_HOOKS[1]!, MEAL_PREP_HOOKS[0]!, MEAL_PREP_HOOKS[2]!];
     render(<PackSentence kind="hook" rows={hookRows(() => empty, swapped)} />);
-    expect(pick()).toHaveTextContent(`Maven would post hook 2. ${HOOK_1_WHY}`);
+    expect(pick()).toHaveTextContent(`Attila would post hook 2. ${HOOK_1_WHY}`);
   });
 
   it("stays while some rows are simulated", () => {
     render(<PackSentence kind="hook" rows={hookRows((i) => (i === 0 ? sealedAt(0) : i === 1 ? { kind: "running" } : { kind: "waiting" }))} />);
-    expect(pick()).toHaveTextContent(`Maven would post hook 1. ${HOOK_1_WHY}`);
+    expect(pick()).toHaveTextContent(`Attila would post hook 1. ${HOOK_1_WHY}`);
   });
 
   it("once every row is simulated the measured line takes its place, though it names another hook", () => {

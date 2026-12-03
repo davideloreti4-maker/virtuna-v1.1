@@ -5,7 +5,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = {
-  title: "Get started | Maven",
+  title: "Get started | Attila",
 };
 
 /**

@@ -105,7 +105,7 @@ import { HORIZONTAL_ENABLED } from '@/lib/flags/horizontal';
 import { AMBIENT_V2_ENABLED } from '@/lib/flags/ambient-v2';
 import { ACTIVE_THREAD_COOKIE, NEW_THREAD_SENTINEL } from '@/lib/threads/active-thread-cookie';
 
-const D21 = 'Maven reads TikTok videos for now';
+const D21 = 'Attila reads TikTok videos for now';
 
 // ── General-verb (07-04) test scaffolding ────────────────────────────────────
 // A General-mode audience (non-UUID id so handleSelectAudience skips the thread PATCH).

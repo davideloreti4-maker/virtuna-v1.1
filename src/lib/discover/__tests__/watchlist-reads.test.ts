@@ -4,7 +4,7 @@
  * (`tracked_accounts` and `user_competitors` → `competitor_profiles`).
  *
  * The new Discover adds four fields to a row: the records Remove clears (`trackedIds`,
- * `competitorId`), up to three covers Maven stores (`covers`) and the count of measured videos at 3×
+ * `competitorId`), up to three covers Attila stores (`covers`) and the count of measured videos at 3×
  * or more (`provenCount`); and one to the whole read, `incomplete`, when an ownership read failed.
  * The old Discover still renders every other field, so the first block pins today's fields on one
  * fixture, written from the code before the new fields.
@@ -457,7 +457,7 @@ describe("getWatchlistData: proven videos (3× or more)", () => {
   });
 });
 
-describe("getWatchlistData: covers Maven stores", () => {
+describe("getWatchlistData: covers Attila stores", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("asks the measured videos for their date and their stored cover", async () => {

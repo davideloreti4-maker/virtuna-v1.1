@@ -10,12 +10,12 @@ import { YOU_FACT_LIMITS, type YouFactKey } from "@/lib/you/facts";
 
 export const SAVE_FAILED = "Couldn't save. Try again.";
 export const READ_HINT = "Something off? Say it below. Your words win.";
-export const CONNECT_LINE = "Connect your account. Maven reads what you make and writes like it.";
-export const VOICE_HINT = "Describe it. Don't paste a post: Maven would copy its topic.";
+export const CONNECT_LINE = "Connect your account. Attila reads what you make and writes like it.";
+export const VOICE_HINT = "Describe it. Don't paste a post: Attila would copy its topic.";
 // Chosen by this plan (open point C1):
 export const LOAD_FAILED = "Couldn't load this page.";
 export const ACCOUNTS_FAILED = "Couldn't load your accounts.";
-export const SIGN_UP_LINE = "Create an account to tell Maven about you.";
+export const SIGN_UP_LINE = "Create an account to tell Attila about you.";
 export const NO_NICHE = "No niche matches.";
 export const NAME_LABEL = "Name";
 export const CHANGE_PHOTO = "Change photo";
@@ -24,11 +24,11 @@ export const WHO_EDIT = "Edit name and photo: ";
 export const SEARCH_NICHES = "Search niches";
 /** The existing Settings warning, without its dash and its "frozen personas". */
 export const DISCONNECT_LINE = "This removes its analytics history. Audiences you calibrated from it stay, unlinked. This can't be undone.";
-// Ruling 5: an account is connected but Maven has not read it yet (the read comes from setting up
+// Ruling 5: an account is connected but Attila has not read it yet (the read comes from setting up
 // that account's audience). The card says this in place of the read, with one link to `/audience/new`.
 export const SET_UP_AUDIENCE = "Set up audience";
 export const notReadLine = (handle: string): string =>
-  `Maven hasn't read @${handle} yet. It reads an account when you set up its audience.`;
+  `Attila hasn't read @${handle} yet. It reads an account when you set up its audience.`;
 /** A connect whose request never came back (a dropped request): the existing dialog's sentence. */
 export const CONNECT_OFFLINE = "Couldn't connect. Check your connection and try again.";
 

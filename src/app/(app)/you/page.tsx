@@ -8,12 +8,12 @@ import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "You | Maven",
-  description: "What Maven knows about you.",
+  title: "You | Attila",
+  description: "What Attila knows about you.",
 };
 
 /**
- * /you — what Maven knows about the creator (spec 2026-11-24). New look only: with the flag off it
+ * /you — what Attila knows about the creator (spec 2026-11-24). New look only: with the flag off it
  * does not exist. Signed out: nothing (the (app) layout and the middleware send the visitor to log
  * in). A /go visitor (an anonymous session): one card asking them to create an account; nothing on
  * it reads or saves, so no creator_profiles row is ever made for them.

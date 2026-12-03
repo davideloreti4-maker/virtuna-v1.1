@@ -145,7 +145,7 @@ describe("/competitors", () => {
     const { Page, metadata } = await board(false);
     expect(await Page()).toBeNull();
     expect(sessionReads).toBe(1);
-    expect(metadata.title).toBe("Competitors | Maven");
+    expect(metadata.title).toBe("Competitors | Attila");
   });
 });
 
@@ -161,7 +161,7 @@ describe("/competitors/compare", () => {
     const { Page, metadata } = await compare(false);
     expect(await Page(comparing)).toBeNull();
     expect(sessionReads).toBe(1);
-    expect(metadata.title).toBe("Compare | Competitors | Maven");
+    expect(metadata.title).toBe("Compare | Competitors | Attila");
   });
 });
 
@@ -213,21 +213,21 @@ describe("/competitors/[handle], flag on", () => {
 
   it("its title: the handle the address names, bare and lower case", async () => {
     const { generateMetadata } = await creator(true);
-    expect((await generateMetadata(at("%40Jay.Makes"))).title).toBe("@jay.makes | Maven");
-    expect((await generateMetadata(at("jay.makes"))).title).toBe("@jay.makes | Maven");
+    expect((await generateMetadata(at("%40Jay.Makes"))).title).toBe("@jay.makes | Attila");
+    expect((await generateMetadata(at("jay.makes"))).title).toBe("@jay.makes | Attila");
   });
 
   it("an address with no handle in it: titled Creator, as the page itself is", async () => {
     const { generateMetadata } = await creator(true);
     for (const segment of ["%40", "@", "%20", "%40%40", "%20%40%20"]) {
-      expect((await generateMetadata(at(segment))).title).toBe("Creator | Maven");
+      expect((await generateMetadata(at(segment))).title).toBe("Creator | Attila");
     }
   });
 
   it("a malformed escape throws nothing: read as written", async () => {
     read = async () => ({ state: "gone" });
     const { Page, parts, generateMetadata } = await creator(true);
-    expect((await generateMetadata(at("%E0%A4%A"))).title).toBe("@%e0%a4%a | Maven");
+    expect((await generateMetadata(at("%E0%A4%A"))).title).toBe("@%e0%a4%a | Attila");
     const element = (await Page(at("%E0%A4%A"))) as Element;
     expect(element.type).toBe(parts.CreatorNext);
     expect(element.props.read).toEqual({ state: "gone" });
@@ -245,7 +245,7 @@ describe("/competitors/[handle], flag off", () => {
 
   it("its title as before", async () => {
     const { generateMetadata } = await creator(false);
-    expect((await generateMetadata(at("jay.makes"))).title).toBe("@jay.makes | Competitors | Maven");
+    expect((await generateMetadata(at("jay.makes"))).title).toBe("@jay.makes | Competitors | Attila");
   });
 });
 

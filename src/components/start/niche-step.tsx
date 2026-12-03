@@ -2,7 +2,7 @@
 
 /**
  * What are your videos about? (funnel spec §3.2, screen 3): one field in their own words, 2 to 60 characters;
- * no list (ruling 7). With a TikTok handle also "Let Maven work it out": the niche is then worded from the
+ * no list (ruling 7). With a TikTok handle also "Let Attila work it out": the niche is then worded from the
  * audience build when it returns (part 2). Enter goes on; Shift+Enter is not needed in a 60-character field.
  */
 import { useId, useState } from "react";

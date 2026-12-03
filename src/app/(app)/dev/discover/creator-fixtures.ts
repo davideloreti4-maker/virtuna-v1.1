@@ -93,7 +93,7 @@ function readRows(handle: string, rows: readonly VideoRow[], at: string, median:
   }));
 }
 
-/** The page keeps only the covers Maven stores (`isStoredCover`), and a dev fixture stores none; so the
+/** The page keeps only the covers Attila stores (`isStoredCover`), and a dev fixture stores none; so the
  *  cards take the made-up library's drawn covers in their place (its seventh does not load: the tile). */
 const drawn = (page: CreatorPage, from = 0): CreatorPage => ({
   ...page,

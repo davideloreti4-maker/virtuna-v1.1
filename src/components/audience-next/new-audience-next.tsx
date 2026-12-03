@@ -23,7 +23,7 @@ import { NewAudienceScreen } from "./new-audience-screen";
  *   chooses the row and may bring the handle.
  * - Build audience starts the read (`useAudienceBuild`); a second press sends nothing. While it runs the
  *   page asks to stay open (the hook holds it). The same read already on its way from a visit the creator
- *   left: nothing is sent, the form stays, and a toast says Maven is still reading it.
+ *   left: nothing is sent, the form stays, and a toast says Attila is still reading it.
  * - The audience made while the page was gone: once the write answers, the audience page now on screen is
  *   asked to read itself again (`announceAudienceChanged`).
  * - The audience made: it becomes the one new chats use at once, told by the read itself (`onMade`), so this

@@ -11,7 +11,7 @@ import { DISCOVER_STRINGS, seeAll } from "@/lib/discover-next/discover-words";
 import { CollectionCard } from "./collection-card";
 
 /**
- * The Collections chip (spec 3.4; drawing frame 4): Maven's collections on their four shelves.
+ * The Collections chip (spec 3.4; drawing frame 4): Attila's collections on their four shelves.
  * Presentational: the container (`discover-next.tsx`) puts the collections on their shelves and
  * narrows them by the search (`shelvesOf`).
  *

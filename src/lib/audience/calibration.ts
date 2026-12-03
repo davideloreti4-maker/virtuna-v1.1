@@ -302,7 +302,7 @@ export async function calibrateFromScrape(
   if (platform !== "tiktok" && platform !== "custom") {
     return {
       error: "platform_unsupported",
-      message: `Maven can only build an audience from a TikTok account right now. ${platform === "instagram" ? "Instagram" : "YouTube"} is supported for connecting your account's analytics, but not yet for calibration.`,
+      message: `Attila can only build an audience from a TikTok account right now. ${platform === "instagram" ? "Instagram" : "YouTube"} is supported for connecting your account's analytics, but not yet for calibration.`,
     };
   }
 

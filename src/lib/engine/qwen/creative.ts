@@ -1,5 +1,5 @@
 /**
- * creative.ts — the one seam that moves Maven's writing calls to the big model (spec
+ * creative.ts — the one seam that moves Attila's writing calls to the big model (spec
  * `docs/superpowers/specs/2026-11-30-qwen-unlock-design.md`, U1 + U5).
  *
  * A writing call's params go through `creative(tool, params)`. For a tool that is on, the model becomes

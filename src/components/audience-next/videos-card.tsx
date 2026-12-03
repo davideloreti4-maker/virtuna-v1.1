@@ -8,7 +8,7 @@ import { postsAbout, viewsLabel } from "@/lib/audience-next/audience-words";
 import { cn } from "@/lib/utils";
 
 /**
- * The videos Maven read (spec 3.2.8): "Your videos Maven read" ("Their …"), with no count beside it (the
+ * The videos Attila read (spec 3.2.8): "Your videos Attila read" ("Their …"), with no count beside it (the
  * archive can hold more than one read's posts, so its number would disagree with the source line); the
  * three most viewed as rows: the caption's first line (two lines at most), at the right the views and
  * under them the multiple of the usual in its tone; under the rows what the account posts about, as chips

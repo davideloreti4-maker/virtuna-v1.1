@@ -68,7 +68,7 @@ describe("FactRow, open", () => {
 
   it("How you sound says not to paste a post, and the field is described by it", () => {
     render(<FactRow {...props({ open: true, label: VOICE.label, hint: VOICE.hint, limit: VOICE.limit, placeholder: VOICE.placeholder })} />);
-    const hint = screen.getByText("Describe it. Don't paste a post: Maven would copy its topic.");
+    const hint = screen.getByText("Describe it. Don't paste a post: Attila would copy its topic.");
     expect(screen.getByRole("textbox", { name: "How you sound" }).getAttribute("aria-describedby")).toContain(hint.id);
   });
 
