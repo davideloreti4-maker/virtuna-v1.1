@@ -10,8 +10,8 @@ describe("guide words", () => {
   });
 
   it("screen 1 says what is read: the account or the words", () => {
-    expect(coachBody(1, base)).toBe("Maven is watching your videos to build 1,000 viewers who act like yours. About 2 minutes.");
-    expect(coachBody(1, { ...base, source: "words" })).toBe("Maven is building 1,000 viewers from your words. About 2 minutes.");
+    expect(coachBody(1, base)).toBe("Attila is watching your videos to build 1,000 viewers who act like yours. About 2 minutes.");
+    expect(coachBody(1, { ...base, source: "words" })).toBe("Attila is building 1,000 viewers from your words. About 2 minutes.");
   });
 
   it("screen 2 names the account, or the words, or says it is general; a fallback's notice replaces the lead", () => {

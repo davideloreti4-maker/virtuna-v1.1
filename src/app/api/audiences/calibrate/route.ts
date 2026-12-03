@@ -326,7 +326,7 @@ export async function POST(request: Request): Promise<Response> {
         // reveal = the "it's real" showcase (§P.5): real scraped account + top posts.
         send("done", { audience: persistedAudience, reveal });
 
-        // Best-effort: the niche ("let Maven work it out") and the name, from the creator's own account.
+        // Best-effort: the niche ("let Attila work it out") and the name, from the creator's own account.
         try {
           await fillProfileFromBuild(supabase, user.id, {
             type,

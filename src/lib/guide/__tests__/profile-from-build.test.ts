@@ -27,7 +27,7 @@ function fake(profile: Record<string, unknown> | null) {
 const tags = ["meal_prep", "budget cooking"];
 
 describe("the profile filled by a finished build", () => {
-  it("'let Maven work it out': the niche comes from the audience, the name from the account", async () => {
+  it("'let Attila work it out': the niche comes from the audience, the name from the account", async () => {
     const f = fake({ niche: null, niche_source: "account", display_name: null });
     await fillProfileFromBuild(f.client as never, "u1", { type: "personal", interestTags: tags, displayName: "Nia Cooks" });
     expect(f.updates).toEqual([{ niche: "meal prep, budget cooking", display_name: "Nia Cooks" }]);

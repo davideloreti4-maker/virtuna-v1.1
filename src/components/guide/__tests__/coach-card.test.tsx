@@ -19,7 +19,7 @@ describe("CoachCard", () => {
         step={1}
         total={4}
         title="Getting started"
-        body="Maven is building 1,000 viewers from your words. About 2 minutes."
+        body="Attila is building 1,000 viewers from your words. About 2 minutes."
         actions={[
           { label: "Watch it build", onClick: watch },
           { label: "Look around", onClick: look },

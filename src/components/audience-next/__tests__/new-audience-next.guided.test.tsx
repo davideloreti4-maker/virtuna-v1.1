@@ -183,7 +183,7 @@ describe("NewAudienceNext, guided", () => {
     expect(sent()).toEqual([{ key: CALIBRATE, body: buildRequestOf("own", "nia.again") }]);
   });
 
-  it("guided: the same read still on its way from a visit the creator left: nothing sent, the form, and a toast says Maven is still reading it", async () => {
+  it("guided: the same read still on its way from a visit the creator left: nothing sent, the form, and a toast says Attila is still reading it", async () => {
     const request = buildRequestOf("own", "nia.guided")!;
     holdFirstBuild(window.sessionStorage, request);
     const first = show(true);
@@ -196,6 +196,6 @@ describe("NewAudienceNext, guided", () => {
     await act(async () => {});
     expect(sent()).toHaveLength(1);
     expect(screen.getByRole("textbox")).toBeInTheDocument();
-    expect(await screen.findByText("Maven is still reading @nia.guided.")).toBeInTheDocument();
+    expect(await screen.findByText("Attila is still reading @nia.guided.")).toBeInTheDocument();
   });
 });

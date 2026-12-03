@@ -35,8 +35,8 @@ export function coachBody(screen: GuideScreen, c: CoachContext): string {
   switch (screen) {
     case 1:
       return c.source === "account"
-        ? "Maven is watching your videos to build 1,000 viewers who act like yours. About 2 minutes."
-        : "Maven is building 1,000 viewers from your words. About 2 minutes.";
+        ? "Attila is watching your videos to build 1,000 viewers who act like yours. About 2 minutes."
+        : "Attila is building 1,000 viewers from your words. About 2 minutes.";
     case 2: {
       if (c.notice) return `${c.notice} ${TAIL}`;
       if (c.source === "general") return `${GENERAL} ${TAIL}`;

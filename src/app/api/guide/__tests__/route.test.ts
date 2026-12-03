@@ -100,7 +100,7 @@ describe("GET /api/guide", () => {
     });
   });
 
-  it("no niche yet ('let Maven work it out'): the audience's interest tags are the search words", async () => {
+  it("no niche yet ('let Attila work it out'): the audience's interest tags are the search words", async () => {
     const fake = fakeSupabase({
       userId: "u1",
       profile: { guide_step: 1, guide_dismissed_at: "2026-11-26T10:00:00Z", niche: null, niche_source: "account", tiktok_handle: "nia" },

@@ -4,7 +4,7 @@
  *
  * The read also says whether the creator has an audience of their own (a calibrated row: not General,
  * not a preset, with a signature) and the words Discover's first search uses: their niche, or, when they
- * let Maven work it out and the build has not filled it yet, the audience's interest tags.
+ * let Attila work it out and the build has not filled it yet, the audience's interest tags.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 

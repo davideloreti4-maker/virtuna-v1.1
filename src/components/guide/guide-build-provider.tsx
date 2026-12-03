@@ -17,7 +17,7 @@
  * A read the building screen started is never sent again in this session (each is paid): a second start of
  * it sends nothing and leaves what shows. A read that went back to idle (the free build is spent: the credit
  * wall is up) ends the guided build too: nothing shows as building, and the same read may be started again.
- * The same read still on its way from a page the creator left (a reload) is not sent: a toast says Maven is
+ * The same read still on its way from a page the creator left (a reload) is not sent: a toast says Attila is
  * still reading it, as the unguided form says.
  *
  * Only a failure the server reported is retried (or falls back). A read that ended on this side with no word

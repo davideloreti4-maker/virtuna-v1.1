@@ -1,6 +1,6 @@
 /**
  * After a successful build of the creator's OWN account (funnel spec 3.2): the niche, when they chose
- * "Let Maven work it out" (`niche_source = 'account'`) and it is still empty, from the audience's interest
+ * "Let Attila work it out" (`niche_source = 'account'`) and it is still empty, from the audience's interest
  * tags; the display name, when empty, from the TikTok profile. Never overwrites what is there. Best-effort:
  * the caller catches.
  */
