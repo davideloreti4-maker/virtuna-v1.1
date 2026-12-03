@@ -40,7 +40,7 @@ function rowPostedOf(posted: Posted): RowPosted {
   return { phone: { lead, rest, numbers, mark }, cell: { top: cell.top, under: cell.under, tone: usual } };
 }
 
-/** One chat as its row: the endpoint's summary in the screen's words. The gauge is always what Maven
+/** One chat as its row: the endpoint's summary in the screen's words. The gauge is always what Attila
  *  said, posted or not. */
 export function rowOf(chat: LibraryChat): ChatRowData {
   const { summary } = chat;

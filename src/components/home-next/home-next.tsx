@@ -56,7 +56,7 @@ export function recentRows(threads: ThreadSummary[] | undefined): HomeRecentRow[
 
 /** Recent from Library's summary: the chats `recentChats` picked, each as
  *  Library draws it (tile, title, line, gauge), through Library's own mapping. A posted chat's line
- *  is Library's too, its mark included (after posting); the gauge stays what Maven said. */
+ *  is Library's too, its mark included (after posting); the gauge stays what Attila said. */
 export function summaryRows(chats: readonly LibraryChat[]): HomeRecentRow[] {
   return chats.map((chat) => {
     const row = rowOf(chat);

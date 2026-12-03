@@ -5,7 +5,7 @@
  *
  * Owns the 760px column rhythm (matches Reading) and turn framing:
  *  - User turn: right-aligned echo of the submitted composer draft (optimistic).
- *  - Assistant turn: quiet Maven label + children slot.
+ *  - Assistant turn: quiet Attila label + children slot.
  *
  * Flat-warm + matte; zero accent in shell chrome (dosage LOCKED).
  */
@@ -76,7 +76,7 @@ export function ThreadShell({ userTurn, before, children, className, userVideoFi
  * above `h2` is claimed here — the page owns `h1`, and a shell that renders inside someone
  * else's page must not mint a second one.
  *
- * The assistant's heading is the "Maven" label that was already on screen, promoted from a
+ * The assistant's heading is the "Attila" label that was already on screen, promoted from a
  * `<span>` — same text, same classes, zero visual change. The user's is `sr-only`: the bubble
  * is the message, and a heading that repeats it would be read twice.
  */
@@ -119,7 +119,7 @@ export function ThreadAssistantTurn({
   return (
     <div className="flex flex-col gap-1">
       <h2 className="text-caption font-medium uppercase tracking-[0.05em] text-foreground-muted">
-        Maven
+        Attila
       </h2>
       <div className="flex flex-col gap-3">{children}</div>
     </div>

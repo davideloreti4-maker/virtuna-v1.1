@@ -23,7 +23,7 @@ import { VideosCard } from "./videos-card";
 
 /**
  * Audience (spec 2026-11-25-audience, sections 3.1 to 3.3, 3.7 and 3.9; the drawing's phone frames): one
- * page about the audience Maven simulates for. Presentational: the container reads nothing
+ * page about the audience Attila simulates for. Presentational: the container reads nothing
  * here and the screen sends nothing; every action is a handler.
  *
  *   phone                                  (a desk, from a body 920 wide: the same blocks in two columns,
@@ -36,7 +36,7 @@ import { VideosCard } from "./videos-card";
  *   [ Simulate a video for them  → ]
  *   Groups ········ share of your viewers  groups (four rows, then "All 10")
  *   What works with them / What falls flat texts
- *   Your videos Maven read                 videos (no count beside the heading)
+ *   Your videos Attila read                 videos (no count beside the heading)
  *
  * Every block is a direct child of the body with `data-block`, in the phone's order; a block with nothing to
  * show is not drawn. States: an audience, none yet (the pale ring and the invitation), loading (the outline),
@@ -221,7 +221,7 @@ function AudienceBody({ page, props }: { page: AudiencePage; props: AudienceScre
   );
 }
 
-/** No audience of the creator's own (spec 3.7): the pale ring, what Maven simulates for now, the one step. */
+/** No audience of the creator's own (spec 3.7): the pale ring, what Attila simulates for now, the one step. */
 function NoneBody() {
   return (
     <>

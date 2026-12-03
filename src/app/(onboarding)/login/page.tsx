@@ -4,7 +4,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {
-  title: "Sign In | Maven",
+  title: "Sign In | Attila",
 };
 
 interface LoginPageProps {

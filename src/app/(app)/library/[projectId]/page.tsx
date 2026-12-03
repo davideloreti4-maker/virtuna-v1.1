@@ -6,7 +6,7 @@ import { PageShell } from "@/components/surfaces/surface-header";
 import { ProjectDetail } from "@/components/saved/project-detail";
 
 export const metadata: Metadata = {
-  title: "Project | Maven",
+  title: "Project | Attila",
   description: "A Library project — the hooks, scripts and Reads you filed together.",
 };
 

@@ -46,7 +46,7 @@ function props(over: Partial<ThreadFieldProps> = {}): ThreadFieldProps {
     onRemoveEvidence: vi.fn(),
     onDropFile: vi.fn(),
     errors: [],
-    placeholder: "Message Maven",
+    placeholder: "Message Attila",
     ariaLabel: "Ask anything about your content",
     sendLabel: "Send message",
     onOpenMore: vi.fn(),

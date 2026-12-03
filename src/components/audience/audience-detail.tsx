@@ -235,9 +235,9 @@ export function AudienceDetail({
     if (synced) metaParts.push(`Synced ${synced}`);
   } else if (audience) {
     if (audience.is_general) {
-      metaParts.push("Maven's baseline", "Same for every user");
+      metaParts.push("Attila's baseline", "Same for every user");
     } else if (audience.is_preset) {
-      metaParts.push("Ready-made mix", "Authored by Maven");
+      metaParts.push("Ready-made mix", "Authored by Attila");
     } else if (audience.mode === "general") {
       metaParts.push("Authored template");
     } else {
@@ -255,7 +255,7 @@ export function AudienceDetail({
 
   const heroProvenance = audience
     ? audience.is_general
-      ? "Maven's baseline"
+      ? "Attila's baseline"
       : account || audience.calibration?.source === "scrape"
         ? "Generated from account data"
         : "Generated from your description"

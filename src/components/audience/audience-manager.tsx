@@ -179,7 +179,7 @@ export function AudienceManager({ className, accounts = [] }: AudienceManagerPro
           >
             {`You're using `}
             <strong className="text-foreground">General</strong>
-            {` — Maven's universal audience. Calibrate a personal audience from your own @handle, or start from a template, to test against the people who actually watch you.`}
+            {` — Attila's universal audience. Calibrate a personal audience from your own @handle, or start from a template, to test against the people who actually watch you.`}
           </SurfaceEmptyState>
         )}
 

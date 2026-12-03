@@ -198,13 +198,13 @@ export interface BuiltFrom {
 export function getBuiltFrom(audience: Audience): BuiltFrom {
   if (audience.is_general) {
     return {
-      label: "Maven's baseline",
+      label: "Attila's baseline",
       sub: "Same for every user",
       needsAction: false,
     };
   }
   if (audience.is_preset) {
-    return { label: "Ready-made mix", sub: "Authored by Maven", needsAction: false };
+    return { label: "Ready-made mix", sub: "Authored by Attila", needsAction: false };
   }
 
   // A signature alone does NOT prove a scrape: the authored custom audiences (Marcus, Maya)

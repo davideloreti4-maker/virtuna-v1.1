@@ -1,5 +1,5 @@
 /**
- * PRICING — the single source of truth for what Maven costs and what each plan buys.
+ * PRICING — the single source of truth for what Attila costs and what each plan buys.
  *
  * Owner-locked 2026-07-19: three paid plans, no free plan on the page, a $1 / 3-day trial
  * on ALL THREE — and the meter is CREDITS. One pool per plan; every paid action draws from

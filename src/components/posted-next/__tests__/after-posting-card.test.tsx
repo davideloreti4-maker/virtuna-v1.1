@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * AfterPostingCard — the "After posting" card on a result page (plan 2026-11-24-after-posting, Task 3;
- * spec §3.2 and §3.3; drawing frames 3 to 5): what Maven said next to what the post got, the account's
+ * spec §3.2 and §3.3; drawing frames 3 to 5): what Attila said next to what the post got, the account's
  * usual in its tone's colour, the counts, the foot with the post's own link, the reading and the
  * unread states, and the menu that removes the link (asked once more). Rendered for real with Radix
  * underneath. Stand-ins: `matchMedia` (the phone's sheet or the desk's menu), and, where a test times
@@ -62,10 +62,10 @@ function clock() {
 const later = (ms: number) => vi.advanceTimersByTime(ms);
 
 describe("AfterPostingCard — final", () => {
-  it("Maven said and It got side by side, the usual under the views, the counts, the foot", () => {
+  it("Attila said and It got side by side, the usual under the views, the counts, the foot", () => {
     renderCard(posted());
     expect(within(card()).getByRole("heading", { level: 2, name: "After posting" })).toBeInTheDocument();
-    expect(tile("Maven said").textContent).toBe("Maven said67%would stop to watch");
+    expect(tile("Attila said").textContent).toBe("Attila said67%would stop to watch");
     expect(tile("It got").textContent).toBe("It got31Kviews1.8× your usual");
     expect(within(card()).getByText("2.1K likes · 84 comments · 310 shares · 420 saves")).toBeInTheDocument();
     expect(within(card()).getByText((_, el) => el?.tagName === "P" && el.textContent === "Posted Fri 20 Nov on TikTok, @nia.cooks · final numbers")).toBeInTheDocument();
@@ -114,9 +114,9 @@ describe("AfterPostingCard — final", () => {
     expect(text()).toContain("Posted on TikTok · final numbers");
   });
 
-  it("a video: Maven said what the page says, % watch to the end", () => {
+  it("a video: Attila said what the page says, % watch to the end", () => {
     renderCard(posted({ said: { number: 46, measure: "end" } }));
-    expect(tile("Maven said").textContent).toBe("Maven said46%watch to the end");
+    expect(tile("Attila said").textContent).toBe("Attila said46%watch to the end");
   });
 
   it("singular: 1 view", () => {
@@ -150,7 +150,7 @@ describe("AfterPostingCard — reading", () => {
     expect(status).toHaveAttribute("aria-live", "polite");
     expect(status.textContent).toBe("Reading the postThis takes about a minute.");
     expect(within(card()).queryByText("It got")).toBeNull();
-    expect(within(card()).queryByText("Maven said")).toBeNull();
+    expect(within(card()).queryByText("Attila said")).toBeNull();
     expect(text()).not.toContain("TikTok");
     expect(more()).toBeInTheDocument();
   });

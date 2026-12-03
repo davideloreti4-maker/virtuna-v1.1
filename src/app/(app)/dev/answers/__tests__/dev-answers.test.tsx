@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * /dev/answers draws each state of the answer-system drawing from the fixtures, inside the real
- * "Maven" turn, with the real pack. Nothing here sends anything.
+ * "Attila" turn, with the real pack. Nothing here sends anything.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -23,7 +23,7 @@ afterEach(() => {
 describe("/dev/answers states", () => {
   it("p3: three hooks, not simulated", () => {
     render(<DevAnswers state="p3" skin="light" frames={null} />);
-    expect(screen.getByRole("heading", { name: "Maven" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Attila" })).toBeInTheDocument();
     expect(screen.getByText("3 hooks for a video about meal prep for busy students")).toBeInTheDocument();
     // The pack's header counts its rows until one is simulated (thread feel §4.7).
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
@@ -326,7 +326,7 @@ describe("/dev/answers: the wait", () => {
 
   it("w1: the line \"Thinking\" alone, no card", () => {
     render(<DevAnswers state="w1" skin="light" frames={null} />);
-    expect(screen.getByRole("heading", { name: "Maven" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Attila" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/^Thinking$/);
     expect(outline()).toBeNull();
     expect(cards()).toHaveLength(0);
@@ -399,7 +399,7 @@ describe("/dev/answers: the wait", () => {
       expect(rows.map((r) => r.style.getPropertyValue("--i"))).toEqual(["0", "1", "2"]);
       expect(screen.getByRole("button", { name: /Simulate all 3/ }).closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
       expect(screen.getByTestId("followup-row").closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("6");
-      // Maven's pick comes in after the button and before the chips.
+      // Attila's pick comes in after the button and before the chips.
       expect(document.querySelector<HTMLElement>('[data-part="pack-pick"]')!.style.getPropertyValue("--i")).toBe("4");
       fireEvent.click(screen.getByRole("button", { name: /Simulate all 3/ }));
       fireEvent.click(screen.getByRole("button", { name: "Follow up: More hooks" }));
@@ -411,11 +411,11 @@ describe("/dev/answers: the wait", () => {
   });
 });
 
-// Maven's pick (spec 2026-11-25-maven-pick-design.md §3), for looking at: the line under the pack before
+// Attila's pick (spec 2026-11-25-maven-pick-design.md §3), for looking at: the line under the pack before
 // the numbers, the measured line after, none without reasons; the plain reason in the hook's sheet.
-describe("/dev/answers: Maven's pick", () => {
+describe("/dev/answers: Attila's pick", () => {
   const pick = () => document.querySelector<HTMLElement>('[data-part="pack-pick"]');
-  const LINE = "Maven would post hook 1. Everyone has wasted money on food, so you want the cheap fix.";
+  const LINE = "Attila would post hook 1. Everyone has wasted money on food, so you want the cheap fix.";
 
   it("p3: the pack with reasons, not simulated: the line under the card", () => {
     render(<DevAnswers state="p3" skin="light" frames={null} />);
@@ -438,7 +438,7 @@ describe("/dev/answers: Maven's pick", () => {
     render(<DevAnswers state="p3n" skin="light" frames={null} />);
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
     expect(pick()).toBeNull();
-    expect(screen.queryByText(/Maven would post|leads by|is ahead by|a tie/)).toBeNull();
+    expect(screen.queryByText(/Attila would post|leads by|is ahead by|a tie/)).toBeNull();
   });
 
   it("p6b: hook 1's sheet shows its plain reason whole under Why it works", () => {

@@ -16,13 +16,13 @@ import {
 } from "@/components/marketing";
 
 export const metadata: Metadata = {
-  title: "Maven — Know if it'll pop before you post",
+  title: "Attila — Know if it'll pop before you post",
   description:
-    "Maven simulates how your audience reacts to a TikTok before you post it — so you know if it'll pop, and why.",
+    "Attila simulates how your audience reacts to a TikTok before you post it — so you know if it'll pop, and why.",
 };
 
 /**
- * Single-scroll marketing landing for Maven — Phase 4 complete.
+ * Single-scroll marketing landing for Attila — Phase 4 complete.
  *
  * Server component (no client directive). Owns the full single-scroll chrome:
  * a flat-matte header + a main of anchored story sections + a footer (the

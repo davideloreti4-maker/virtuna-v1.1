@@ -6,7 +6,7 @@
  * add-affordance. Two ways to schedule, both routed through the workspace:
  *   - DRAG a backlog idea (or an already-planned post) onto a day, or
  *   - TAP a backlog idea (placement mode) then tap a day — works on touch.
- * While placing, Maven RINGS its recommended days (recommendedDays heuristic).
+ * While placing, Attila RINGS its recommended days (recommendedDays heuristic).
  *
  * Honesty spine: the tone-dot is the REAL frozen Flash reaction (personasToCardFace over
  * the snapshotted personas) — never a fabricated reaction. Compact on mobile, expands on `lg`.
@@ -37,7 +37,7 @@ export function MonthGrid({
   todayDay: number | null; // null when the viewed month isn't the "today" month
   plan: Record<number, PlannedPost>;
   placing: boolean; // a backlog idea is picked up → empty days become tappable targets
-  recommended: number[]; // Maven's suggested days (rings, while placing)
+  recommended: number[]; // Attila's suggested days (rings, while placing)
   onDropDay: (day: number) => void; // a card was dropped on this day (schedule or move)
   onDragStartPost: (rowId: string) => void; // a planned post started dragging (move)
   onDragEndPost: () => void;
@@ -100,7 +100,7 @@ export function MonthGrid({
                 planned
                   ? `${monthShort} ${day}: ${post!.title}`
                   : placing
-                    ? `Place on ${monthShort} ${day}${isRec ? " — Maven's pick" : ""}`
+                    ? `Place on ${monthShort} ${day}${isRec ? " — Attila's pick" : ""}`
                     : `${monthShort} ${day}: no post planned`
               }
               className={cn(

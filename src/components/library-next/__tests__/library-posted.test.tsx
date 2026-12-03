@@ -305,7 +305,7 @@ describe("LibraryNext — the Posted chip", () => {
 // ─── The rows ────────────────────────────────────────────────────────────────
 
 describe("LibraryNext — a posted chat's row", () => {
-  it("each state's line; the stage word Posted; the gauge is still what Maven said", async () => {
+  it("each state's line; the stage word Posted; the gauge is still what Attila said", async () => {
     page = () => [
       postedChat("p1", "Stop buying snacks, do this", postedPiece(ago(96))),
       postedChat("p2", "Dorm kitchen tour", postedPiece(ago(6 * 24), { numbers: { views: 3_100, likes: 1, comments: 1, shares: 1, saves: 1 }, usual: { ratio: 0.4, tone: "below" } })),
@@ -332,7 +332,7 @@ describe("LibraryNext — a posted chat's row", () => {
     for (const title of ["Stop buying snacks, do this", "Lentils, three ways", "Night shift snacks"]) {
       expect(within(rowButton(title)).getByText("Posted")).toHaveClass("hidden", "md:block");
     }
-    // The gauge: what Maven said, linked to the piece's result.
+    // The gauge: what Attila said, linked to the piece's result.
     expect(screen.getByRole("link", { name: "Open the result: Stop buying snacks, do this" })).toHaveAccessibleDescription("67% would stop to watch");
   });
 
@@ -526,7 +526,7 @@ describe("LibraryNext — the row menu's posted item", () => {
     expect(rowButton("Meal prep")).toHaveFocus();
   });
 
-  it("Remove posted link asks once more; Remove sends DELETE /api/posted/{id} with the focus on More; the list is read again and the row is back to what Maven said", async () => {
+  it("Remove posted link asks once more; Remove sends DELETE /api/posted/{id} with the focus on More; the list is read again and the row is back to what Attila said", async () => {
     vi.useFakeTimers({ toFake: ["performance"] });
     let removed = false;
     page = () => [removed ? simulatedChat("p1", "Stop buying snacks, do this") : postedChat("p1", "Stop buying snacks, do this", postedPiece(ago(96)))];

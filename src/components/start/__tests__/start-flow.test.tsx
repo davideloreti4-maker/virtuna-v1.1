@@ -101,7 +101,7 @@ describe("Where do you post?", () => {
     fireEvent.change(screen.getByLabelText(/Your TikTok handle/), { target: { value: "niacooks" } });
     press(W.skipHandle);
     expect(kept()).toEqual({ platforms: ["tiktok", "instagram"], nicheSource: "typed", step: "niche" });
-    expect(screen.queryByRole("button", { name: /Let Maven work it out/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Let Attila work it out/ })).toBeNull();
   });
 
   it("Back on the first step goes to the landing page", async () => {
@@ -126,10 +126,10 @@ describe("What are your videos about?", () => {
     expect(kept()).toMatchObject({ niche: "budget meals for students", nicheSource: "typed", step: "goal" });
   });
 
-  it("with a TikTok handle, Maven may work it out from the account", async () => {
+  it("with a TikTok handle, Attila may work it out from the account", async () => {
     await open("/start", { ...TIKTOK, step: "niche" });
     expect(screen.getByText(W.workItOutLine("niacooks"))).toBeInTheDocument();
-    press(/Let Maven work it out/);
+    press(/Let Attila work it out/);
     expect(title()).toBe(W.goalTitle);
     expect(kept()).toEqual({ ...TIKTOK, nicheSource: "account", step: "goal" });
   });

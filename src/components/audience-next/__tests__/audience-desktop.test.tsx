@@ -2,7 +2,7 @@
 /**
  * Audience on a desk (spec 2026-11-25-audience, 3.4; the right half of the drawing's desktop frame): from a
  * body 920 wide, two columns in Library's 1012 column. Left: where it came from, the figures, the read's two
- * texts, the videos Maven read. Right, 432 wide: the ring, the buttons under it, then the groups. The DOM
+ * texts, the videos Attila read. Right, 432 wide: the ring, the buttons under it, then the groups. The DOM
  * keeps the phone's order (ring, source, figures, actions, groups, texts, videos), so a screen reader and the
  * keyboard read the page the same way at every width: the right column's blocks float, each under the last.
  *

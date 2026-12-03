@@ -1,5 +1,5 @@
 /**
- * hooks-why.test.ts — Maven's pick (spec 2026-11-25-maven-pick-design.md §2): the hooks writer asks
+ * hooks-why.test.ts — Attila's pick (spec 2026-11-25-maven-pick-design.md §2): the hooks writer asks
  * for one plain reason per hook (`why`) in the same call, and the runner carries it onto the card.
  *
  * The runner is real. The stand-ins are its I/O: the Qwen client (the one model call), and the

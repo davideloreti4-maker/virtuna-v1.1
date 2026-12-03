@@ -38,7 +38,7 @@ export type { SavedRowData } from "./saved-row";
  * - States: loading (header, chips and six quiet rows, busy), failed, nothing at all, a filter
  *   with nothing, a search with nothing.
  * - Departures from the reference (spec §7): no record ("9 of 12 right"); a fifth chip, Saved; no
- *   empty gauge on a draft; ink gauges, a posted row's included (what Maven said); the line says what
+ *   empty gauge on a draft; ink gauges, a posted row's included (what Attila said); the line says what
  *   is inside.
  * - After posting (plan 2026-11-24-after-posting): the chip Posted, and the table's column "After
  *   posting". Five chips do not fit on a phone of 320 to 393: the row scrolls sideways, no scrollbar,

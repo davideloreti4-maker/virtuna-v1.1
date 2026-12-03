@@ -95,7 +95,7 @@ describe("/audience/[id], flag off: as before", () => {
 
   it("keeps its title", async () => {
     const { metadata } = await load(false);
-    expect(metadata.title).toBe("Audience | Maven");
+    expect(metadata.title).toBe("Audience | Attila");
   });
 });
 
@@ -138,7 +138,7 @@ describe("/audience/[id], flag on: the new Audience, pushed", () => {
 
   it("keeps the title Audience", async () => {
     const { metadata } = await load(true);
-    expect(metadata.title).toBe("Audience | Maven");
+    expect(metadata.title).toBe("Audience | Attila");
   });
 
   it("signed out: nothing, and nothing read", async () => {

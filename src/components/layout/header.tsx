@@ -15,12 +15,12 @@ interface HeaderProps {
 }
 
 /**
- * Header — flat-matte sticky chrome for the Maven marketing landing
+ * Header — flat-matte sticky chrome for the Attila marketing landing
  * (NAV-01, NAV-03 · CONTEXT D-19/D-20/D-21 · UI-SPEC Component Inventory item 2).
  *
  * A flat OPAQUE sticky bar (no glass, no blur, no inset shine, no drop
  * shadow) resting on a tone-step surface + a hairline bottom border. Contents:
- * the MavenLogo gull + "Maven" wordmark, 3–4 in-page anchor links, a terracotta
+ * the MavenLogo gull + "Attila" wordmark, 3–4 in-page anchor links, a terracotta
  * "Try it free" primary CTA → /go (the conversion path), and a subtle "Sign in" ghost link → /login.
  *
  * Mobile (NAV-03): a lightweight useState disclosure (NOT a heavyweight Radix
@@ -125,7 +125,7 @@ export function Header({ className }: HeaderProps) {
         {/* Brand — MavenLogo (cream via currentColor) linking to the hero anchor. */}
         <Link
           href="#hero"
-          aria-label="Maven home"
+          aria-label="Attila home"
           className={cn("flex items-center text-foreground", FOCUS_RING)}
         >
           <MavenLogo size={26} />

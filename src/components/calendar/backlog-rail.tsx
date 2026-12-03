@@ -66,7 +66,7 @@ export function BacklogRail({
 
       {activeTab === "ideas" && pool.length > 0 && (
         <p className="px-3.5 pb-0.5 pt-2 font-mono text-[9px] leading-[1.4] text-foreground-muted">
-          <span className="text-[color:var(--color-accent-text)]">★</span> = Maven’s pick
+          <span className="text-[color:var(--color-accent-text)]">★</span> = Attila’s pick
         </p>
       )}
 
@@ -76,7 +76,7 @@ export function BacklogRail({
             <p className="px-3 py-6 text-center text-[12px] leading-[1.5] text-foreground-muted">
               {warming
                 ? "Testing today’s ideas on your people…"
-                : "Every tested idea is on the calendar. Maven warms a fresh batch each day."}
+                : "Every tested idea is on the calendar. Attila warms a fresh batch each day."}
             </p>
           ) : (
             pool.map((idea) => {

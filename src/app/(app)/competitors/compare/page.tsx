@@ -12,7 +12,7 @@ import { redirect } from "next/navigation";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export const metadata: Metadata = {
-  title: "Compare | Competitors | Maven",
+  title: "Compare | Competitors | Attila",
 };
 
 export interface ComparisonData {

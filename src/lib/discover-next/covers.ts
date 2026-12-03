@@ -1,5 +1,5 @@
 /**
- * A cover Maven stores: the Watchlist draws only these. The ingest rehosts covers and avatars into
+ * A cover Attila stores: the Watchlist draws only these. The ingest rehosts covers and avatars into
  * public Supabase Storage while the platform's signature is still valid
  * (`src/lib/channels/ingest.ts`, `src/lib/scraping/rehost-cover.ts`); a signed platform address
  * expires and 403s, so it is never drawn. Pure.

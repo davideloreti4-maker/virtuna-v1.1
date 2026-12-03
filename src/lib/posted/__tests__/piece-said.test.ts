@@ -1,5 +1,5 @@
 /**
- * What Maven said about a piece (`pieceSaid`, plan 2026-11-24-after-posting, Task 2). Real: the function,
+ * What Attila said about a piece (`pieceSaid`, plan 2026-11-24-after-posting, Task 2). Real: the function,
  * the seal lookup the hook result page uses (`textSealOfKey`), `stopNumberOf`, the thread's pieces
  * (`piecesOf`) and the video page's number (`audienceOf`, `headlineOf`) over RECORDED runs. Stood in for:
  * the database (`fake-tables.ts`). Every id is made up.

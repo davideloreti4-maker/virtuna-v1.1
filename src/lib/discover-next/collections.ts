@@ -1,5 +1,5 @@
 /**
- * Collections (spec 3.4): Maven's curated collections on four shelves for the hub's Collections chip,
+ * Collections (spec 3.4): Attila's curated collections on four shelves for the hub's Collections chip,
  * and one collection's page.
  *
  * A slug is unique only within its shelf (the table's key is the video, the shelf and the slug, and

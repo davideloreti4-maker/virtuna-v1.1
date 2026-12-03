@@ -57,11 +57,11 @@ const TABLE = {
   loadFailed: "Couldn't load your audience.",
   tryAgain: "Try again",
   noneTitle: "These are general viewers",
-  noneText: "Read your TikTok account and Maven simulates for the people who watch you. About two minutes, free.",
+  noneText: "Read your TikTok account and Attila simulates for the people who watch you. About two minutes, free.",
   buildMine: "Build my audience",
   describeInstead: "Describe one instead",
   switcherTitle: "Audience",
-  switcherLine: "Whose viewers Maven simulates",
+  switcherLine: "Whose viewers Attila simulates",
   newAudience: "New audience",
   newAudienceLine: "From an account or a description",
   rename: "Rename",
@@ -105,7 +105,7 @@ const TABLE = {
   stepNext: "next",
   keepOpen: "Keep this page open.",
   back: "Back",
-  stillBuilding: "Maven is still building that audience.",
+  stillBuilding: "Attila is still building that audience.",
 };
 
 describe("AUDIENCE_STRINGS", () => {
@@ -125,8 +125,8 @@ describe("the words made from parts", () => {
     expect(seenIn("your")).toBe("Seen in your numbers");
     expect(seenIn("their")).toBe("Seen in their numbers");
     expect(seenIn("the")).toBe("Seen in the numbers");
-    expect(videosTitle("your")).toBe("Your videos Maven read");
-    expect(videosTitle("their")).toBe("Their videos Maven read");
+    expect(videosTitle("your")).toBe("Your videos Attila read");
+    expect(videosTitle("their")).toBe("Their videos Attila read");
     expect(fromVideos("your")).toBe("From your videos");
     expect(fromVideos("their")).toBe("From their videos");
     expect(readCount(12)).toBe("12 read");
@@ -193,9 +193,9 @@ describe("the words made from parts", () => {
     expect(renameLabel("@nia.tests")).toBe("Rename @nia.tests");
     expect(moreLabel("@nia.tests")).toBe("More: @nia.tests");
     expect(pillLabel("@nia.tests")).toBe("Audience: @nia.tests");
-    expect(stillReading("nia.tests")).toBe("Maven is still reading @nia.tests.");
-    expect(stillReading("@nia.tests")).toBe("Maven is still reading @nia.tests.");
-    expect(readAgainLine("nia.tests")).toBe("Maven reads @nia.tests again and rebuilds the groups. About two minutes.");
+    expect(stillReading("nia.tests")).toBe("Attila is still reading @nia.tests.");
+    expect(stillReading("@nia.tests")).toBe("Attila is still reading @nia.tests.");
+    expect(readAgainLine("nia.tests")).toBe("Attila reads @nia.tests again and rebuilds the groups. About two minutes.");
     expect(thinWhy("nia.tests")).toBe("@nia.tests doesn't have enough public videos to read yet.");
     expect(thinWhy(null)).toBe("There weren't enough videos for that description yet.");
   });
@@ -215,7 +215,7 @@ describe("the words never said", () => {
     for (const bad of ["Test it", "a thread", "Calibrating", "personas", "Sync now", "source", "Simulated", "Audiences", "General"]) {
       expect(refused(bad), bad).toBe(true);
     }
-    for (const good of ["general viewers", "Simulate a video for them", "Maven simulates", "Audience"]) {
+    for (const good of ["general viewers", "Simulate a video for them", "Attila simulates", "Audience"]) {
       expect(refused(good), good).toBe(false);
     }
   });

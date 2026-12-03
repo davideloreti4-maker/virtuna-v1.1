@@ -88,7 +88,7 @@ describe("/audience/new, flag off: as before", () => {
 
   it("keeps its title", async () => {
     const { metadata } = await load(false);
-    expect(metadata.title).toBe("New audience | Maven");
+    expect(metadata.title).toBe("New audience | Attila");
   });
 
   it("loading: the old skeleton", async () => {
@@ -159,7 +159,7 @@ describe("/audience/new, flag on: the new page", () => {
 
   it("keeps the same title", async () => {
     const { metadata } = await load(true);
-    expect(metadata.title).toBe("New audience | Maven");
+    expect(metadata.title).toBe("New audience | Attila");
   });
 
   it("loading: the new page's outline", async () => {

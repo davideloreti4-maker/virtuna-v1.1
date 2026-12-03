@@ -9,7 +9,7 @@ import { getSkill, type ToolId } from "@/components/app/home/composer-controls";
  *  one line of the field's text on a 393 phone). Simulate (`test`) has its own pair below; a
  *  tool missing here falls back to the composer's PLACEHOLDER_BY_TOOL. */
 export const NEXT_PLACEHOLDER_BY_TOOL: Partial<Record<ToolId, string>> & { chat: string } = {
-  chat: "Message Maven",
+  chat: "Message Attila",
   hooks: "A topic for your hooks",
   idea: "A topic for ideas",
   explore: "A niche to explore",

@@ -39,12 +39,12 @@ afterEach(() => {
 });
 
 describe("flag on: the offer window's sample thread", () => {
-  it("keeps the legacy bubble and the legacy Maven label", async () => {
+  it("keeps the legacy bubble and the legacy Attila label", async () => {
     render(<HeroProductWindow />);
     const bubble = await screen.findByText("test this video for me", { selector: "p" });
     expect(bubble.className).toContain("bg-white/[0.055]");
     expect(bubble.className).not.toContain("bg-surface-sunken");
-    const label = screen.getByRole("heading", { level: 2, name: "Maven", hidden: true });
+    const label = screen.getByRole("heading", { level: 2, name: "Attila", hidden: true });
     expect(label.className).toContain("uppercase");
     expect(screen.queryByRole("img", { name: /^Video/, hidden: true })).toBeNull();
   });

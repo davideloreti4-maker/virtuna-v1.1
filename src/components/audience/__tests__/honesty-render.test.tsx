@@ -233,7 +233,7 @@ describe("Built from states the real provenance (SPEC §4)", () => {
   it("General is not a managed card — it is stated as the default baseline instead", () => {
     const a = baseAudience({ id: "general", name: "General", is_general: true });
     expect(getBuiltFrom(a)).toMatchObject({
-      label: "Maven's baseline",
+      label: "Attila's baseline",
       sub: "Same for every user",
       needsAction: false,
     });

@@ -1,6 +1,6 @@
 /**
  * GET /api/you — what the You page needs that no existing request gives (plan 2026-11-24-you):
- * the caller's connected accounts, the primary one's followers and what Maven read
+ * the caller's connected accounts, the primary one's followers and what Attila read
  * (`src/lib/you/you-read.ts`). 404 with the flag off; 401 signed out; 500 on a database error,
  * whose text goes to the server log only (the repository is public). A /go visitor (anonymous) is
  * answered from their own rows, as the profile routes answer them. Read-only GET: no csrfGuard.

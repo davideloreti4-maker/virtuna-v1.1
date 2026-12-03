@@ -36,11 +36,11 @@ export const AUDIENCE_STRINGS = {
   loadFailed: "Couldn't load your audience.",
   tryAgain: "Try again",
   noneTitle: "These are general viewers",
-  noneText: "Read your TikTok account and Maven simulates for the people who watch you. About two minutes, free.",
+  noneText: "Read your TikTok account and Attila simulates for the people who watch you. About two minutes, free.",
   buildMine: "Build my audience",
   describeInstead: "Describe one instead",
   switcherTitle: "Audience",
-  switcherLine: "Whose viewers Maven simulates",
+  switcherLine: "Whose viewers Attila simulates",
   newAudience: "New audience",
   newAudienceLine: "From an account or a description",
   rename: "Rename",
@@ -85,7 +85,7 @@ export const AUDIENCE_STRINGS = {
   keepOpen: "Keep this page open.",
   back: "Back",
   // A build from a description already on its way, met again from another page (a toast).
-  stillBuilding: "Maven is still building that audience.",
+  stillBuilding: "Attila is still building that audience.",
 } as const;
 
 const S = AUDIENCE_STRINGS;
@@ -121,8 +121,8 @@ export const groupCount = (count: number): string => `${COUNT.format(count)} of 
 /** "Seen in your numbers" / "Seen in their numbers" / "Seen in the numbers". */
 export const seenIn = (whose: Whose): string => `Seen in ${whose} numbers`;
 
-/** "Your videos Maven read" / "Their videos Maven read". */
-export const videosTitle = (whose: Whose): string => `${whose[0]!.toUpperCase()}${whose.slice(1)} videos Maven read`;
+/** "Your videos Attila read" / "Their videos Attila read". */
+export const videosTitle = (whose: Whose): string => `${whose[0]!.toUpperCase()}${whose.slice(1)} videos Attila read`;
 
 /** "20× your usual", "1.9× their usual", "under 0.1× your usual": After posting's rounding. */
 export function timesUsual(ratio: number, whose: Whose): string {
@@ -190,11 +190,11 @@ export const moreLabel = (name: string): string => `${S.more}: ${name}`;
 /** The pill's name (it shows the name and a caret: what it does is said here): "Audience: @nia.tests". */
 export const pillLabel = (name: string): string => `${S.switcherTitle}: ${name}`;
 
-/** A read of this account already on its way, met again from another page (a toast): "Maven is still reading @nia.tests.". */
-export const stillReading = (handle: string): string => `Maven is still reading ${at(handle)}.`;
+/** A read of this account already on its way, met again from another page (a toast): "Attila is still reading @nia.tests.". */
+export const stillReading = (handle: string): string => `Attila is still reading ${at(handle)}.`;
 
-/** Read again's question: "Maven reads @nia.tests again and rebuilds the groups. About two minutes.". */
-export const readAgainLine = (handle: string): string => `Maven reads ${at(handle)} again and rebuilds the groups. About two minutes.`;
+/** Read again's question: "Attila reads @nia.tests again and rebuilds the groups. About two minutes.". */
+export const readAgainLine = (handle: string): string => `Attila reads ${at(handle)} again and rebuilds the groups. About two minutes.`;
 
 /** The building state's card: "From your videos" / "From their videos". */
 export const fromVideos = (whose: Whose): string => `From ${whose} videos`;

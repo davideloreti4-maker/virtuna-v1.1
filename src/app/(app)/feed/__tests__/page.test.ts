@@ -166,7 +166,7 @@ describe("/feed, flag off: as before", () => {
 
   it("keeps its title and description", async () => {
     const { metadata } = await load(false);
-    expect(metadata.title).toBe("Discover | Maven");
+    expect(metadata.title).toBe("Discover | Attila");
     expect(metadata.description).toBe(OLD_DESCRIPTION);
   });
 
@@ -259,7 +259,7 @@ describe("/feed, flag on: the new Discover", () => {
 
   it("describes what it now is, under the same title", async () => {
     const { metadata } = await load(true);
-    expect(metadata.title).toBe("Discover | Maven");
+    expect(metadata.title).toBe("Discover | Attila");
     expect(metadata.description).toBe("Proven videos to make your own.");
   });
 

@@ -238,11 +238,11 @@ otp_expiry = 3600
 # BOTH must render {{ .Token }}. Templates live in-repo so the change is reviewed
 # and repeatable instead of a dashboard click nobody can audit.
 [auth.email.template.confirmation]
-subject = "Your Maven code"
+subject = "Your Attila code"
 content_path = "./supabase/templates/otp-confirmation.html"
 
 [auth.email.template.magic_link]
-subject = "Your Maven code"
+subject = "Your Attila code"
 content_path = "./supabase/templates/otp-magic-link.html"
 
 # Uncomment to customize notification email template

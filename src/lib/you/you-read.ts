@@ -1,10 +1,10 @@
 /**
  * you-read.ts — what the You page shows that no existing client request gives (plan 2026-11-24-you,
- * Task 2): the creator's connected accounts, the followers of the primary one, and what Maven read
+ * Task 2): the creator's connected accounts, the followers of the primary one, and what Attila read
  * from their account. SERVER ONLY. Reads only, through the caller's session client: row-level
  * security scopes every table to its owner, and every query also filters by `user_id` by hand.
  *
- * What Maven read: the newest audience linked to the primary account (`source_account_id`) whose
+ * What Attila read: the newest audience linked to the primary account (`source_account_id`) whose
  * `creator_persona` says something, else the newest calibrated personal audience. Only the persona's
  * two description fields are selected (as JSON paths): `writing_style_sample` is a verbatim caption
  * and never leaves the database.

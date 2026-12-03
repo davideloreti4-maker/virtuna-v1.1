@@ -52,7 +52,7 @@ export const SHOTS = {
     src: "/images/offer/step-paste.webp",
     width: 1520,
     height: 434,
-    alt: "The Maven composer with a TikTok link pasted in and the Test action selected",
+    alt: "The Attila composer with a TikTok link pasted in and the Test action selected",
     mobile: { src: "/images/offer/step-paste-sm.webp", width: 780, height: 402 },
   },
   react: {
@@ -66,7 +66,7 @@ export const SHOTS = {
     src: "/images/offer/step-verdict.webp",
     width: 1520,
     height: 926,
-    alt: "A Maven verdict: craft score 77, hook 87, credibility 80, clarity 72, substance 70, and the video's frames with a flagged 0:06 drop",
+    alt: "An Attila verdict: craft score 77, hook 87, credibility 80, clarity 72, substance 70, and the video's frames with a flagged 0:06 drop",
     mobile: { src: "/images/offer/step-verdict-sm.webp", width: 780, height: 946 },
   },
   fixes: {
@@ -122,7 +122,7 @@ export function ProductShot({
           </span>
           <span className="mx-auto flex items-center gap-1.5 rounded-md bg-background px-3 py-1 text-[11px] text-foreground-muted">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-            maven.numenmachines.com
+            attilalabs.com
           </span>
         </div>
       )}

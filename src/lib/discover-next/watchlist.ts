@@ -12,7 +12,7 @@ import { DISCOVER_STRINGS, followers, provenTally } from "./discover-words";
 /** What the hub draws of the watchlist read: its rows, and whether the read was whole. */
 export type HubWatchlist = Pick<WatchlistData, "sources" | "incomplete">;
 
-/** A TikTok handle Maven can read: lower-case letters, digits, dots and underscores, 2 to 24 of them. */
+/** A TikTok handle Attila can read: lower-case letters, digits, dots and underscores, 2 to 24 of them. */
 export const HANDLE_PATTERN = /^[a-z0-9._]{2,24}$/;
 
 /** The covers a row draws at its right. */
@@ -22,7 +22,7 @@ export const ROW_COVERS = 3;
 const bare = (handle: string | null | undefined): string => (handle ?? "").trim().replace(/^@+/, "").toLowerCase();
 
 /**
- * Under the handle: "162M followers", "· 12 proven" when Maven holds measured videos of the creator at
+ * Under the handle: "162M followers", "· 12 proven" when Attila holds measured videos of the creator at
  * 3× or more, or "Couldn't be read" for a creator whose read failed with nothing kept. Null when there is
  * nothing to say (a count of 0 is a read that found none, not a number to print).
  */
@@ -46,7 +46,7 @@ export function filterRows<T extends Pick<WatchlistSource, "handle" | "name">>(s
 }
 
 /**
- * What the Follow sheet sends: the handle of a TikTok @handle or profile link, when it is one Maven can
+ * What the Follow sheet sends: the handle of a TikTok @handle or profile link, when it is one Attila can
  * read; else null (nothing is sent, and the sheet says what it takes).
  */
 export function followInput(text: string): string | null {
@@ -62,13 +62,13 @@ export function isFollowed(sources: readonly Pick<WatchlistSource, "handle" | "m
   return sources.some((s) => bare(s.handle) === wanted || (s.mergedFrom != null && bare(s.mergedFrom) === wanted));
 }
 
-/** The creator's TikTok profile, for a handle Maven can read; else null (no link is offered). */
+/** The creator's TikTok profile, for a handle Attila can read; else null (no link is offered). */
 export function profileHref(handle: string | null | undefined): string | null {
   const h = bare(handle);
   return HANDLE_PATTERN.test(h) ? `https://www.tiktok.com/@${h}` : null;
 }
 
-/** What a row's Pull hands the pull page ("@jay.makes"), for a handle Maven can read; else null (no Pull). */
+/** What a row's Pull hands the pull page ("@jay.makes"), for a handle Attila can read; else null (no Pull). */
 export function pullInput(handle: string | null | undefined): string | null {
   const h = bare(handle);
   return HANDLE_PATTERN.test(h) ? `@${h}` : null;
