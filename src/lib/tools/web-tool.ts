@@ -15,10 +15,16 @@
  * Never throws: every failure comes back as `{ ok: false, error }`, which the model explains in plain words.
  */
 import { QWEN_CREATIVE_MODEL } from "@/lib/engine/qwen/creative";
+import { createLogger } from "@/lib/logger";
+
+const log = createLogger({ module: "tools.web" });
 
 export const RESPONSES_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/responses";
-/** One lookup's ceiling: inside the chat route's 300 s with a skill run beside it. */
-export const WEB_TIMEOUT_MS = 90_000;
+/**
+ * One lookup's ceiling. Measured lookups take 9 to 20 s; two in a row plus a qwen4-max skill run (up to
+ * about 80 s) and the chat's own rounds must fit inside the chat route's 300 s.
+ */
+export const WEB_TIMEOUT_MS = 45_000;
 /** Web calls a chat turn may make: each costs up to a minute and tens of thousands of tokens. */
 export const MAX_WEB_CALLS = 2;
 /** The answer handed back to the chat model, in characters. */
@@ -113,8 +119,15 @@ export async function runWebTool(
 ): Promise<WebResult> {
   const request = webRequest(name, args);
   if ("error" in request) return { ok: false, error: request.error };
+  // Every failure past the arguments is logged: the model turns it into a polite sentence, so without this
+  // a broken key or a DashScope outage would never show in the logs. Never the question (the creator's words).
+  const failed = (error: string, detail: Record<string, unknown> = {}): WebResult => {
+    log.warn("web lookup failed", { tool: name, error, ...detail });
+    return { ok: false, error };
+  };
   const key = deps.apiKey ?? process.env.DASHSCOPE_API_KEY;
-  if (!key) return { ok: false, error: "web lookups are not set up" };
+  if (!key) return failed("web lookups are not set up");
+  const started = Date.now();
   try {
     const res = await (deps.fetch ?? fetch)(RESPONSES_URL, {
       method: "POST",
@@ -122,12 +135,15 @@ export async function runWebTool(
       body: JSON.stringify(request.body),
       signal: AbortSignal.timeout(deps.timeoutMs ?? WEB_TIMEOUT_MS),
     });
-    if (!res.ok) return { ok: false, error: `the web lookup failed (${res.status})` };
+    if (!res.ok) return failed(`the web lookup failed (${res.status})`);
     const answer = answerOf(await res.json().catch(() => null));
-    if (!answer) return { ok: false, error: "the web lookup came back empty" };
+    if (!answer) return failed("the web lookup came back empty");
     return { ok: true, answer: answer.slice(0, MAX_ANSWER_CHARS) };
   } catch (err) {
     const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-    return { ok: false, error: timedOut ? "the web lookup took too long" : "the web lookup failed" };
+    return failed(timedOut ? "the web lookup took too long" : "the web lookup failed", {
+      cause: err instanceof Error ? err.name : "unknown",
+      ms: Date.now() - started,
+    });
   }
 }

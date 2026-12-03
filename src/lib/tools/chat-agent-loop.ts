@@ -1326,8 +1326,12 @@ export async function runChatAgentStream(
         const delta = chunk.choices?.[0]?.delta;
         if (!delta) continue;
         if (delta.content && roundText.length < textCap) {
+          // A round that speaks after an earlier round spoke opens a new paragraph. The model says it is
+          // checking, calls a tool, and answers next round; the two ran together ("anything.Two", live).
+          const content =
+            roundText === "" && /\S$/.test(fullText) && /^\S/.test(delta.content) ? `\n\n${delta.content}` : delta.content;
           const room = textCap - roundText.length;
-          const slice = delta.content.length > room ? delta.content.slice(0, room) : delta.content;
+          const slice = content.length > room ? content.slice(0, room) : content;
           roundText += slice;
           sink(slice);
         }

@@ -4,7 +4,7 @@
  * real code. A live call is in the PR's check, not here.
  */
 import { describe, expect, it, vi } from "vitest";
-import { RESPONSES_URL, answerOf, runWebTool, webRequest } from "../web-tool";
+import { MAX_WEB_CALLS, RESPONSES_URL, WEB_TIMEOUT_MS, answerOf, runWebTool, webRequest } from "../web-tool";
 
 const reply = (body: unknown, status = 200) =>
   vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })) as unknown as typeof fetch;
@@ -66,5 +66,24 @@ describe("runWebTool", () => {
     expect(await runWebTool("web_search", { question: "x" }, { fetch: slow, apiKey: "k" })).toEqual({ ok: false, error: "the web lookup took too long" });
     expect(await runWebTool("web_search", { question: "x" }, { fetch: reply(answered), apiKey: "" })).toEqual({ ok: false, error: "web lookups are not set up" });
     expect(await runWebTool("read_page", { url: "ftp://x" }, { fetch: reply(answered), apiKey: "k" })).toEqual({ ok: false, error: "only http and https links can be read" });
+  });
+
+  it("logs a failed lookup, without the creator's question", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await runWebTool("web_search", { question: "my secret launch plan" }, { fetch: reply({ error: "quota" }, 403), apiKey: "k" });
+      expect(warn).toHaveBeenCalledTimes(1);
+      const line = String(warn.mock.calls[0]![0]);
+      expect(line).toContain("web_search");
+      expect(line).toContain("403");
+      expect(line).not.toContain("my secret launch plan");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("gives a lookup well under the chat route's 300 s, even two in a row beside a skill run", () => {
+    // Measured lookups take 9 to 20 s; two of them plus a qwen4-max skill run (up to ~80 s) must fit in 300 s.
+    expect(WEB_TIMEOUT_MS * MAX_WEB_CALLS + 80_000).toBeLessThanOrEqual(180_000);
   });
 });
