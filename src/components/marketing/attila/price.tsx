@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import styles from "./landing.module.css";
 import { Check } from "./price/check";
 import { Compare } from "./price/compare";
+import { Pieces } from "./price/pieces";
 import { PlanPick } from "./price/plan-pick";
 import p from "./price.module.css";
 import { firstPick, priceWords, type PlanCard, type PriceWords } from "./price-words";
@@ -70,8 +71,8 @@ function Card({ card }: { card: PlanCard }) {
 
 /**
  * The offer: the title and the trial terms (once), the plan cards (Creator, Pro, and the year once pricing has it; on a
- * phone one at a time, picked by `PlanPick`), the line under them, the compare table (on a phone the same plan's
- * column), what hiring the same costs, and the reminder once it is real. `words` is `priceWords()` on the page; a test
+ * phone one at a time, picked by `PlanPick`), the line under them, three pieces of the app, the compare table (on a phone
+ * the same plan's column), what hiring the same costs, and the reminder once it is real. `words` is `priceWords()` on the page; a test
  * hands in the billing values to draw the year.
  */
 export function Price({ words }: { words?: PriceWords } = {}) {
@@ -92,6 +93,8 @@ export function Price({ words }: { words?: PriceWords } = {}) {
         ))}
       </div>
       <p className={p.free}>{w.underCards}</p>
+
+      <Pieces />
 
       <Compare compare={w.compare} />
 

@@ -181,6 +181,205 @@
   .pick button { transition: none; }
 }
 
+/* ── The app's pieces under the cards (price/pieces.tsx; prototype d10/bottom `.card.trial`, `.pcs`): an ink card with
+   three white pieces of the app, each over its caption; stacked on a phone, in a row from 1024 px. Inside them the
+   app's own type and ink (hero.module.css .stage --fx-*). price/pieces-engine.ts moves them: nothing here transitions ── */
+.pieces {
+  --fx-ink: #121211;
+  --fx-ink2: rgba(18, 18, 17, 0.6);
+  --fx-ink3: rgba(18, 18, 17, 0.46);
+  --fx-line: rgba(17, 17, 16, 0.06);
+  --fx-scrim: rgba(0, 0, 0, 0.42);
+  margin-top: 40px;
+  padding: 24px 20px;
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--cream);
+}
+.pieces :global(.ap-pcs) { display: grid; gap: 24px; }
+.pieces :global(.ap-pc) { display: grid; grid-template-rows: minmax(0, 1fr) auto; margin: 0; }
+.pieces :global(.ap-pc figcaption) { margin-top: 12px; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.015em; color: var(--cream); }
+
+/* a white surface of the app */
+.pieces :global(.ap) {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--white);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 18px 40px -24px rgba(0, 0, 0, 0.55);
+  color: var(--fx-ink);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.009em;
+  text-align: left;
+}
+
+/* the result: the video, the ring of who watch to the end, Open simulation */
+.pieces :global(.ap-res) { display: flex; flex-direction: column; padding: 14px; }
+.pieces :global(.ap-top) { display: flex; flex: 1; align-items: center; gap: 14px; margin-bottom: 14px; }
+.pieces :global(.ap-v) {
+  flex: none;
+  width: 96px;
+  height: 171px;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--fx-line), 0 8px 16px -8px var(--fx-scrim);
+}
+.pieces :global(.ap-v img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pieces :global(.ap-gau) { position: relative; flex: none; width: 132px; height: 132px; margin: 0 auto; }
+.pieces :global(.ap-gau svg) { display: block; width: 132px; height: 132px; }
+.pieces :global(.ap-gtr) { stroke: rgba(18, 18, 17, 0.09); }
+.pieces :global(.ap-gar) { stroke: var(--fx-ink); }
+.pieces :global(.ap-gau p) {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.pieces :global(.ap-gau b) { font-size: 42px; line-height: 42px; font-weight: 700; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.pieces :global(.ap-gau small) { margin-left: 1px; font-size: 18px; font-weight: 560; letter-spacing: -0.02em; color: var(--fx-ink3); }
+/* "watch to / the end", on two lines as the app sets it */
+.pieces :global(.ap-gau p > span) {
+  max-width: 9ch;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 15px;
+  letter-spacing: 0;
+  color: var(--fx-ink2);
+  text-wrap: balance;
+}
+.pieces :global(.ap-open) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  margin-top: auto;
+  padding: 0 16px 0 18px;
+  border-radius: 13px;
+  background: #151312;
+  color: #fff;
+  box-shadow: 0 10px 20px -12px rgba(0, 0, 0, 0.5);
+}
+.pieces :global(.ap-open svg) { width: 17px; height: 17px; flex: none; }
+.pieces :global(.ap-open svg:last-child) { margin-left: auto; opacity: 0.7; }
+.pieces :global(.ap-open b) { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+
+/* the hooks: "Would stop to watch", three openings, each ring filled to its score (its pulse icon until it is scored) */
+.pieces :global(.ap-hk) { padding: 2px 14px 4px; }
+.pieces :global(.ap-hkt) {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0 10px;
+  font-size: 12.5px;
+  line-height: 17px;
+  letter-spacing: 0;
+  color: var(--fx-ink2);
+}
+.pieces :global(.ap-hr) {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 11px 0;
+  border-top: 1px solid var(--fx-line);
+}
+.pieces :global(.ap-hr p) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 19.5px;
+  font-weight: 540;
+  letter-spacing: -0.012em;
+}
+.pieces :global(.ap-ring) { position: relative; width: 40px; height: 40px; }
+.pieces :global(.ap-ring svg) { display: block; width: 40px; height: 40px; }
+.pieces :global(.ap-rtr) { stroke: rgba(18, 18, 17, 0.08); }
+.pieces :global(.ap-rar) { stroke: var(--fx-ink); }
+.pieces :global(.ap-ring i),
+.pieces :global(.ap-ring b) { position: absolute; inset: 0; display: grid; place-items: center; }
+.pieces :global(.ap-ring i) { opacity: 0; }
+.pieces :global(.ap-ring i svg) { width: 15px; height: 15px; color: var(--fx-ink3); }
+.pieces :global(.ap-ring b) { font-size: 14px; font-weight: 680; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+
+/* the niche: the ask, Attila (the chat's signature), three proven videos */
+.pieces :global(.ap-pv) { padding: 14px; }
+.pieces :global(.ap-pv .ch-u) { display: flex; justify-content: flex-end; }
+.pieces :global(.ap-pv .ch-u span) {
+  max-width: 86%;
+  padding: 8px 13px;
+  border-radius: 18px;
+  background: rgba(18, 18, 17, 0.07);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.pieces :global(.ap-pv .ch-m) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 2px 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fx-ink2);
+}
+.pieces :global(.ap-pv .ch-m b) { font-weight: 560; }
+.pieces :global(.ap-pv .amk) { width: 14px; height: 12px; flex: none; color: var(--coral); }
+.pieces :global(.ap-pvg) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pieces :global(.ap-pvc img) {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #d9d4cd;
+}
+.pieces :global(.ap-pvc b) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 7px;
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 580;
+  letter-spacing: -0.01em;
+}
+.pieces :global(.ap-pvc > span) {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: rgba(18, 18, 17, 0.42);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pieces :global(.ap-pvc em) {
+  display: block;
+  margin-top: 1px;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.pieces :global(.ap-pvc em i) { font-style: normal; font-size: 0.72em; vertical-align: 0.12em; }
+.pieces :global(.ap-pvc em span) { font-weight: 450; color: var(--fx-ink2); }
+
+@media (min-width: 1024px) {
+  .pieces { margin-top: 56px; padding: 40px 44px 44px; border-radius: 28px; }
+  .pieces :global(.ap-pcs) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .pieces :global(.ap-pc figcaption) { margin-top: 14px; font-size: 15.5px; }
+}
+
 /* ── Compare plans (price/compare.tsx; prototype d10/bottom `.ct`): groups of rows, a check for what each plan has. On a
    phone one plan at a time as label | value rows, picked by its own switcher (in step with the cards' one through
    #price[data-plan]); from 1024 px a full table, Pro's column tinted, the header row sticky under the page's header ── */

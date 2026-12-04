@@ -51,6 +51,17 @@ export const WORDS = {
       { what: "Your audience’s reaction before you post", price: "Never possible. Until now." },
     ],
     costLastName: "Attila",
+    // The three app pieces under the plan cards (price/pieces.tsx): each piece's caption, then the app's own words
+    // inside them (the result's ring, the hooks card, the ask for proven videos and their "10× usual").
+    pieces: {
+      captions: ["Your audience, before you post", "Hooks that stop the scroll", "What’s blowing up in your niche"],
+      open: "Open simulation",
+      watchToEnd: "watch to the end",
+      wouldStop: "Would stop to watch",
+      per100: "of every 100 viewers",
+      ask: "Find proven meal prep videos",
+      usual: "usual",
+    },
     // The plan cards (price-words.ts builds them). Plan names, prices, credit counts and savings come from pricing:
     // the functions take them as they are shown ("1,500", "$189", "Creator").
     plans: {
