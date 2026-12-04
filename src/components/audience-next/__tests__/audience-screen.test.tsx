@@ -577,18 +577,20 @@ describe("Face", () => {
 
 describe("VideosCard: covers", () => {
   const COVER = "https://proj.supabase.co/storage/v1/object/public/covers/account/tiktok/1.jpg";
+  /** The cover's small copy (`coverThumbUrl`): what a tile asks for first. */
+  const SMALL = "https://proj.supabase.co/storage/v1/object/public/covers/thumbs/account/tiktok/1.webp";
   const withCovers = (covers: (string | null)[]): AudiencePage => ({
     ...OWN,
     videos: { ...OWN.videos!, rows: OWN.videos!.rows.map((r, i) => ({ ...r, cover: covers[i] ?? null })) },
   });
   const thumbs = () => Array.from(block("videos")!.querySelectorAll<HTMLElement>("[data-video] [data-thumb]"));
 
-  it("each row leads with a 9:16 tile; a stored cover is drawn in it, without a referrer", () => {
+  it("each row leads with a 9:16 tile; a stored cover is drawn in it as its small copy, without a referrer", () => {
     showing(withCovers([COVER, null, null]));
     const tiles = thumbs();
     expect(tiles).toHaveLength(3);
     const img = tiles[0]!.querySelector("img")!;
-    expect(img.getAttribute("src")).toBe(COVER);
+    expect(img.getAttribute("src")).toBe(SMALL);
     expect(img.getAttribute("alt")).toBe("");
     expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(hasClasses(tiles[0]!, "h-[58px]", "w-[44px]", "rounded-lg")).toBe(true);
@@ -596,12 +598,23 @@ describe("VideosCard: covers", () => {
     expect(tiles[1]!.querySelector("img")).toBeNull();
   });
 
-  it("a cover that fails to load leaves the blank tile, never a broken image", () => {
+  it("a small copy that fails gives way to the original; an original that fails leaves the blank tile, never a broken image", () => {
     showing(withCovers([COVER]));
     const tile = thumbs()[0]!;
     fireEvent.error(tile.querySelector("img")!);
+    expect(tile.querySelector("img")!.getAttribute("src")).toBe(COVER);
+    fireEvent.error(tile.querySelector("img")!);
     expect(tile.querySelector("img")).toBeNull();
     expect(thumbs()).toHaveLength(3);
+  });
+
+  // 2026-12-04: no account read had stored a cover yet, so every card led with three blank boxes.
+  it("with no cover on the card: no tiles, the captions start at the row's edge", () => {
+    showing(withCovers([null, null, null]));
+    expect(thumbs()).toEqual([]);
+    const rows = Array.from(block("videos")!.querySelectorAll<HTMLElement>("[data-video]"));
+    expect(rows).toHaveLength(3);
+    expect(rows.every((row) => row.firstElementChild!.tagName === "P")).toBe(true);
   });
 });
 
