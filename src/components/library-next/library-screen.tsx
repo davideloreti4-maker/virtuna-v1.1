@@ -497,13 +497,14 @@ export function LibraryScreen({
           <IconButton ref={buttonRef} aria-label="Search" onClick={openSearch} className={cn("md:hidden", open && "hidden")}>
             <SearchIcon />
           </IconButton>
-          {/* One pill: the lens, the field, the cross. The cross is a flex item, not placed
-              absolutely: on touch `.tap-44` sets `position: relative` from unlayered CSS. */}
+          {/* One field: the lens, the field, the cross. A 10 box, 320 wide on a desk, as Discover's search
+              (owner 2026-12-04). The cross is a flex item, not placed absolutely: on touch `.tap-44` sets
+              `position: relative` from unlayered CSS. */}
           <div
             role="search"
             data-part="search"
             className={cn(
-              "h-11 cursor-text items-center gap-2.5 rounded-lg bg-surface-sunken pl-3.5 pr-1 md:w-[280px] md:flex-none",
+              "h-11 cursor-text items-center gap-2.5 rounded-xl bg-surface-sunken pl-3.5 pr-1 md:w-[320px] md:flex-none",
               open ? "flex flex-1" : "hidden md:flex",
             )}
             onClick={(e) => {

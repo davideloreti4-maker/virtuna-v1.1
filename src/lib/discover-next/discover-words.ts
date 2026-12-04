@@ -26,7 +26,9 @@ export const DISCOVER_STRINGS = {
   hub: {
     title: "Discover",
     description: "Proven videos to make your own.",
-    searchPlaceholder: "Search videos, or paste a @handle",
+    // Fits a 360-wide phone's field (252 of room at 375; the longer "Search videos, …" needed 263 and was cut,
+    // seen live 2026-12-04). The Videos tab under it already says what is searched.
+    searchPlaceholder: "Search, or paste a @handle",
     searchName: "Search",
     clearSearch: "Clear search",
     filter: "Filter",
@@ -323,4 +325,25 @@ export function pulledNumbers({ views, likes, comments }: { views?: number | nul
     })
     .filter((p): p is string => p !== null);
   return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/** The small words a title keeps lower-case inside a name (never its first or last word). */
+const SMALL_WORDS = new Set(["a", "an", "and", "at", "for", "in", "of", "on", "the", "to", "with"]);
+
+/**
+ * A curated collection's name as the new look draws it. The import wrote the same things three ways ("Skit/
+ * Humor", "Breakdowns / Explainers", "Clone // Body Double") and capitalised by hand ("Man on Street" beside
+ * "Man On Street"): one spaced slash, "w/" said as "with", the small words lower-case inside a name. The
+ * stored name is untouched (the old look still draws it); only the words change, never the slug.
+ */
+export function collectionName(raw: string): string {
+  const words = raw
+    .replace(/\bw\/\s*/gi, "with ")
+    .replace(/\s*\/{1,2}\s*/g, " / ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ");
+  return words
+    .map((word, i) => (i > 0 && i < words.length - 1 && SMALL_WORDS.has(word.toLowerCase()) ? word.toLowerCase() : word))
+    .join(" ");
 }

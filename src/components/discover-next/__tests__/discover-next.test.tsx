@@ -597,7 +597,7 @@ describe("DiscoverNext — search as you type", () => {
 
   it("the field is named and says what it takes", () => {
     renderHub();
-    expect(field()).toHaveAttribute("placeholder", "Search videos, or paste a @handle");
+    expect(field()).toHaveAttribute("placeholder", "Search, or paste a @handle");
   });
 });
 
