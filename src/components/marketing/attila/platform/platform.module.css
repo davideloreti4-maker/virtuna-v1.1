@@ -1,10 +1,10 @@
 /*
- * The platform (prototype s5.css "1 · the platform"): the six chapters, each its title, its line and its panel's
- * final frame. In this task the chapters stack at every width (the 1024–1199 layout: 680 x 640 panels from 1024 px);
- * the sticky story from 1200 px and the panels' motion come with Tasks 6 and 7.
+ * The platform (prototype s5.css "1 · the platform"): a scroll story from 1200 px (six titles on the left, one sticky
+ * 680 x 640 stage on the right that crossfades to the active chapter's panel); below it the chapters stack, 680 x 640
+ * panels from 1024 px, full width below that.
  *
- * Inside the panels the class names are the prototype's own, as plain (global) names under the module's .platform, so
- * the panel engines (ported from s5.js) can find them and write more of them with innerHTML.
+ * The class names are the prototype's own, as plain (global) names under the module's .platform, so the panel engines
+ * (ported from s5.js) can find them.
  */
 
 .title { max-width: 15ch; }
@@ -12,11 +12,43 @@
 .platform :global(.pf-ch + .pf-ch) { margin-top: 72px; }
 .platform :global(.pf-tx h3) { font-size: 24px; line-height: 29px; font-weight: 640; letter-spacing: -0.03em; color: var(--text); }
 .platform :global(.pf-tx p) { margin-top: 6px; max-width: 34ch; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: pretty; }
-.platform :global(.pf-pn) { margin-top: 20px; }
+.platform :global(.pf-pn) { margin-top: 20px; scroll-margin: 76px 0 16px; }
+.platform :global(.pf-rail) { display: none; }
+/* a title is a button (the way in to its chapter) that reads as the title */
+.platform :global(.pf-tx button) { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; }
+.platform :global(.pf-tx button:focus-visible) { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
 /* from 1024 px the panels take their stage size */
 @media (min-width: 1024px) {
   .platform { margin-top: 56px; }
   .platform :global(.pf-pn) { height: 640px; max-width: 680px; }
+}
+/* from 1200 px, the story: the runway is six steps of scroll; the pinned grid holds the titles and the stage */
+@media (min-width: 1200px) {
+  .platform { margin-top: 64px; height: calc(6 * 62vh + 640px); }
+  .platform :global(.pf-pin) { position: sticky; top: max(88px, calc(50vh - 320px)); height: 640px; display: grid; grid-template-columns: minmax(0, 1fr) 680px; grid-template-rows: 1fr repeat(6, auto) 1fr; column-gap: 64px; }
+  .platform :global(.pf-ch) { display: contents; }
+  .platform :global(.pf-ch:nth-of-type(1) .pf-tx) { grid-row: 2; }
+  .platform :global(.pf-ch:nth-of-type(2) .pf-tx) { grid-row: 3; }
+  .platform :global(.pf-ch:nth-of-type(3) .pf-tx) { grid-row: 4; }
+  .platform :global(.pf-ch:nth-of-type(4) .pf-tx) { grid-row: 5; }
+  .platform :global(.pf-ch:nth-of-type(5) .pf-tx) { grid-row: 6; }
+  .platform :global(.pf-ch:nth-of-type(6) .pf-tx) { grid-row: 7; }
+  .platform :global(.pf-tx) { position: relative; grid-column: 1; padding: 12px 0 12px 28px; }
+  /* the whole title block takes the click */
+  .platform :global(.pf-tx button) { cursor: pointer; }
+  .platform :global(.pf-tx button::after) { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+  .platform :global(.pf-tx button:focus-visible) { outline: none; }
+  .platform :global(.pf-tx button:focus-visible::after) { outline: 2px solid var(--text); outline-offset: 0; }
+  .platform :global(.pf-tx h3) { font-size: 20px; line-height: 26px; letter-spacing: -0.025em; color: var(--faint); transition: color 0.35s ease; }
+  .platform :global(.pf-tx p) { margin-top: 4px; max-width: 32ch; font-size: 15px; line-height: 22px; color: rgba(25, 25, 24, 0.3); transition: color 0.35s ease; }
+  .platform :global(.pf-ch.on .pf-tx h3) { color: var(--text); }
+  .platform :global(.pf-ch.on .pf-tx p) { color: var(--mute); }
+  /* the progress line: the runway scrolled so far (--p, set by the story) */
+  .platform :global(.pf-rail) { display: block; grid-column: 1; grid-row: 2 / 8; justify-self: start; position: relative; width: 2px; border-radius: 1px; background: var(--line); }
+  .platform :global(.pf-rail b) { position: absolute; left: 0; top: 0; width: 2px; height: calc(var(--p, 0) * 100%); border-radius: 1px; background: var(--text); }
+  /* the stage: every panel in the same place, only the active one shown */
+  .platform :global(.pf-pn) { grid-column: 2; grid-row: 1 / -1; height: 640px; max-width: none; margin: 0; opacity: 0; visibility: hidden; transition: opacity 0.5s ease, visibility 0s linear 0.5s; }
+  .platform :global(.pf-ch.on .pf-pn) { opacity: 1; visibility: visible; transition: opacity 0.5s ease; }
 }
 
 /* 1.1 · your audience: the groups and the sheet a group opens, in one white surface split by a hairline */
@@ -27,7 +59,8 @@
 .platform :global(.vw-lh b) { font-size: 15px; font-weight: 630; letter-spacing: -0.015em; color: var(--text); }
 /* phones: the ten groups as the app's pills (name and share), the open one in ink */
 .platform :global(.vw-rows) { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 6px 4px; }
-.platform :global(.vw-r) { display: inline-flex; align-items: baseline; gap: 6px; padding: 7px 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); text-align: left; transition: background-color 0.3s, color 0.3s, box-shadow 0.3s; }
+.platform :global(.vw-r) { display: inline-flex; align-items: baseline; gap: 6px; padding: 7px 12px; border: 0; border-radius: 999px; background: none; box-shadow: inset 0 0 0 1px var(--line); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color 0.3s, color 0.3s, box-shadow 0.3s; }
+.platform :global(.vw-r:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
 .platform :global(.vw-r i) { display: none; width: 7px; height: 7px; border-radius: 50%; background: rgba(25, 25, 24, 0.26); transition: background-color 0.3s; }
 .platform :global(.vw-r b) { font-size: 13.5px; line-height: 18px; font-weight: 580; letter-spacing: -0.012em; white-space: nowrap; }
 .platform :global(.vw-r q) { display: none; }
@@ -40,6 +73,9 @@
 .platform :global(.vw-top b) { font-size: 22px; line-height: 27px; font-weight: 650; letter-spacing: -0.032em; }
 .platform :global(.vw-top span) { font-size: 13px; line-height: 18px; color: var(--mute); white-space: nowrap; }
 .platform :global(.vw-dots) { display: block; width: 100%; height: 30px; margin-top: 12px; }
+.platform :global(.vw-dots path) { vector-effect: non-scaling-stroke; }
+.platform :global(.vw-dots .pale) { stroke: rgba(25, 25, 24, 0.09); stroke-width: 2.2; }
+.platform :global(.vw-dots .ink) { stroke: var(--text); stroke-width: 2.75; }
 .platform :global(.vw-sh blockquote) { margin-top: 16px; font-size: 21px; line-height: 27px; font-weight: 560; letter-spacing: -0.024em; text-wrap: pretty; }
 .platform :global(.vw-dl) { display: grid; margin-top: 12px; }
 .platform :global(.vw-dl > div) { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
@@ -85,8 +121,13 @@
 .platform :global(.dp-r .s) { grid-column: 1; grid-row: 2; align-self: start; font-size: 12px; line-height: 15px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .platform :global(.dp-r .s.out) { color: var(--coral-deep); }
 .platform :global(.dp-r svg) { grid-column: 2; grid-row: 1 / span 2; justify-self: start; display: block; width: auto; height: 26px; overflow: visible; }
+/* ink = still watching, coral = just left, pale = gone */
+.platform :global(.dp-r .ink) { stroke: var(--text); }
+.platform :global(.dp-r .hot) { stroke: var(--coral); }
+.platform :global(.dp-r .gone) { stroke: rgba(25, 25, 24, 0.12); }
 .platform :global(.dp-say) { min-height: 42px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; color: var(--mute); text-wrap: pretty; }
 .platform :global(.dp-say b) { margin-right: 5px; font-weight: 640; color: var(--text); font-variant-numeric: tabular-nums; }
+.platform :global(.dp-say b:empty) { display: none; }
 @media (min-width: 1024px) {
   .platform :global(.dp) { display: flex; flex-direction: column; height: 100%; padding: 26px 32px 20px; }
   .platform :global(.dp-top) { grid-template-columns: 64px minmax(0, 1fr); gap: 22px; }
