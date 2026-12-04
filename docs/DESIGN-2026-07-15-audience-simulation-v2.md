@@ -356,6 +356,29 @@ runs the honest-lean rollup. Wiring those is additive (same `reactPopulation` + 
 prop). A full **authenticated** live session (real DB audience with v2 axes) was not run — the real-signature
 script + the real-component browser render cover the pipeline; the authed path is a follow-up.
 
+### 8.4 · Per-person stop bar — groups stop flipping as one (2026-12-04, proposal — owner ruling pending)
+
+§8.1's "too binary" was only half fixed: the formula was rebalanced, but every individual still stopped at
+ONE shared bar (`p > 0.5`). Measured on prod's 42 stored text seals: **29% of group rows read exactly 0% or
+100%** ("Regulars: 0% would stop"; 14 video seals were excluded, their groups are 1-2 reactors each). Replay
+(37 seals whose signature is recoverable; content vectors re-fitted to reproduce each seal's stored counts,
+median 7 of ~1,000 people off) shows why: a group's individuals sit ~0.27 logit apart (σ = 0.14 jitter)
+while its mean sits a median 0.45 from the bar, so 42% of groups sit more than 2 sd from it — the whole
+group lands on one side together.
+
+Change: each individual's bar is `sigmoid(τ · logit(u))`, `u` a fixed seeded uniform per person from a
+second stream (`STOP_BAR_SPREAD` τ = 0.2). Same inputs ⇒ same bars, and one person keeps one bar across
+hooks on the same audience. Measured before → after:
+
+| input | exact 0/100 group rows | headline shift (mean / mean abs / max) |
+|---|---|---|
+| replay of 37 prod seals × 3 fits | 29.4% → 4.8% | +1.4 / 2.9 / 8.4 pts |
+| 24 real-characterized hooks, General baseline (test fixture) | 20.4% → 4.6% | +3.4 / 3.8 / 8.1 pts |
+
+Rejected: a straight draw against `p` (τ = 1). The logits are small, so it puts 97% of rows between 20%
+and 70% and squeezes every headline into ~27-56% (prod range today 9-74), moving some by ~28-32 points. Widening σ
+grades groups less per point of headline shift (σ = 0.25: 8.6% extremes for a similar 3.4-pt mean shift).
+
 ## 9 · Relationship to the in-flight branch
 
 `feat/per-persona-ideas-script` (3 commits, NOT pushed): the shipped **ideas targeting** is

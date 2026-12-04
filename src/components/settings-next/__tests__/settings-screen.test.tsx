@@ -47,8 +47,9 @@ describe("SettingsScreen: the page", () => {
 
   it("ends with the licence credit for the brain, each name a link", () => {
     render(<SettingsScreen {...props()} />);
-    const foot = screen.getByText(/The brain in The Room:/);
-    expect(foot).toHaveTextContent('The brain in The Room: "Brain" by dgallichan, CC BY 4.0.');
+    // "The Room" was the old look's name for the brain view; the new look shows it as a result's Brain panel.
+    const foot = screen.getByText(/The 3D brain:/);
+    expect(foot).toHaveTextContent('The 3D brain: "Brain" by dgallichan, CC BY 4.0.');
     const links = within(foot).getAllByRole("link");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "https://sketchfab.com/3d-models/brain-cadd2bde67404c43b2359a6a3281d84a",

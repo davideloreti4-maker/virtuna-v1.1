@@ -1102,11 +1102,12 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
-/* Next look, type (spec §4.2): running text at weight 430 (Inter is variable), and every
-   number tabular, so figures do not shift as they count or update. */
+/* Next look, type (spec §4.2): running text at weight 430 (Inter is variable). Figures that count
+   or update are tabular where they are drawn (`tabular-nums` on the element), never here: in Inter
+   `tnum` also makes the hyphen a digit wide, and every hyphen in running text read "wonder - struck"
+   (owner 2026-12-04; next-look-figures.test.ts). */
 :where([data-look="next"]) body {
   font-weight: 430;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Dark weights. Light text on a dark ground reads heavier than the same weight in ink on paper, so
