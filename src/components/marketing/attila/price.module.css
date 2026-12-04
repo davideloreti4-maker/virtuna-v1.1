@@ -1,160 +1,189 @@
 /*
- * The offer and the price (prototype s5.css "3 · the offer and the price"): the plan card(s), the shared list, what
- * hiring the same costs, the reminder. Tokens come from the landing's root (landing.module.css).
+ * The offer and the price (prototype d10/bottom page.css "1 · the price"): the trial terms, the plan cards and the
+ * phone's switcher, the line under them, what hiring the same costs, the reminder. Tokens come from the landing's root
+ * (landing.module.css). The motion is the app's (hero/film-script.ts): 0.42 s in, 0.24 s out.
  */
 
 .title { max-width: 14ch; }
+.terms { margin-top: 14px; font-size: 17px; line-height: 26px; color: var(--mute); text-wrap: pretty; }
 
-/* the cards: two columns once the yearly card exists; until then one centred column of at most 560 px */
-.cards { display: grid; gap: 16px; margin-top: 40px; }
-.one { max-width: 560px; margin-left: auto; margin-right: auto; }
-.card { position: relative; padding: 26px 22px 24px; border-radius: 24px; }
-
-/* the plan to start on: ink, a tab on top, the trial price large, the trial as a timeline */
-.monthly {
-  margin-top: 34px;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  background: var(--ink);
-  color: var(--cream);
+/* a phone shows one plan at a time: the switcher (price/plan-pick.tsx) picks it, Pro first */
+.pick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 28px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(25, 25, 24, 0.06);
 }
+.pick button {
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  color: var(--mute);
+  cursor: pointer;
+  transition:
+    background-color 0.24s cubic-bezier(0, 0, 0.58, 1),
+    color 0.24s cubic-bezier(0, 0, 0.58, 1),
+    box-shadow 0.24s cubic-bezier(0, 0, 0.58, 1);
+}
+.pick button[aria-checked="true"] {
+  background: var(--white);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(25, 25, 24, 0.1);
+}
+.pick button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* the plans: on a phone one stack (the tallest sets the height, so a switch moves nothing under it) showing the plan
+   on #price[data-plan]; from 1024 px one column per card, rows lined up across the cards (subgrid) */
+.plans { display: grid; margin-top: 16px; }
+.plan {
+  grid-area: 1 / 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 22px 26px;
+  border-radius: 24px;
+  background: var(--white);
+  box-shadow: var(--edge);
+  color: var(--text);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.24s cubic-bezier(0, 0, 0.58, 1), visibility 0s linear 0.24s;
+}
+[data-plan="starter"] .plans > [data-card="starter"],
+[data-plan="pro"] .plans > [data-card="pro"],
+[data-plan="yearly"] .plans > [data-card="yearly"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.42s cubic-bezier(0, 0, 0.58, 1) 0.06s;
+}
+
+/* Pro: ink, its badge a pill inside the card on a phone, a tab on top of it from 1024 px */
+.ink { background: var(--ink); color: var(--cream); box-shadow: none; }
 .tab {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: 34px;
-  border-radius: 24px 24px 0 0;
+  align-self: flex-start;
+  height: 26px;
+  margin-bottom: 14px;
+  padding: 0 11px;
+  border-radius: 999px;
   background: #34332f;
   color: var(--cream);
-  font-size: 13px;
-  line-height: 34px;
+  font-size: 12.5px;
+  line-height: 26px;
   font-weight: 600;
   letter-spacing: -0.005em;
   text-align: center;
 }
-.k { display: flex; align-items: center; gap: 10px; font-size: 15px; line-height: 20px; font-weight: 600; }
-.monthly .k { color: var(--cream-mute); }
-.price { display: flex; align-items: baseline; gap: 12px; margin-top: 14px; }
-.price b {
-  font-size: 76px;
-  line-height: 70px;
-  font-weight: 660;
-  letter-spacing: -0.06em;
-  font-variant-numeric: tabular-nums;
-}
-.price span { font-size: 17px; line-height: 22px; font-weight: 520; }
-.monthly .price span { color: var(--cream-mute); }
-.price s { margin-left: 8px; color: var(--faint); text-decoration-thickness: 1.5px; }
-.then { margin-top: 8px; font-size: 16px; line-height: 22px; }
-.then b { font-weight: 650; }
-.btn { width: 100%; margin-top: 22px; }
-.line { box-shadow: inset 0 0 0 1.5px rgba(25, 25, 24, 0.22); color: var(--text); }
-@media (hover: hover) { .line:hover { background: var(--sunk); } }
 
-.tl {
-  position: relative;
-  display: grid;
-  gap: 14px;
-  margin-top: 24px;
-  padding-top: 22px;
-  border-top: 1px solid var(--ink-line);
-  list-style: none;
-}
-.tl li {
-  position: relative;
-  display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
-  gap: 10px;
-  padding-left: 20px;
-  font-size: 14.5px;
-  line-height: 20px;
-}
-.tl li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 6px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--cream);
-}
-.tl li + li::after {
-  content: "";
-  position: absolute;
-  left: 3.5px;
-  bottom: calc(100% - 4px);
-  width: 1px;
-  height: 18px;
-  background: var(--ink-line);
-}
-.tl li:not(:first-child)::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--cream-mute); }
-.tl b { font-weight: 620; }
-.tl span { color: var(--cream-mute); }
-
-/* the year: white, the monthly price struck through and what the year comes to */
-.yearly { background: var(--white); box-shadow: var(--edge); }
+.head h3 { font-size: 20px; line-height: 26px; font-weight: 640; letter-spacing: -0.025em; }
+.head p { margin-top: 4px; font-size: 14.5px; line-height: 20px; color: var(--mute); text-wrap: pretty; }
+.ink .head p { color: var(--cream-mute); }
 .save {
+  display: inline-block;
+  margin-left: 8px;
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--sunk);
   font-size: 12.5px;
   line-height: 16px;
   font-weight: 600;
+  letter-spacing: -0.005em;
+  vertical-align: 3px;
   color: var(--text);
 }
-.yearly .then { color: var(--mute); }
-.yearly .then b { color: var(--text); }
-.yearly .tl { border-top-color: var(--line); }
-.yearly .tl li::before { background: var(--text); }
-.yearly .tl li + li::after { background: var(--line); }
-.yearly .tl li:not(:first-child)::before { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(25, 25, 24, 0.4); }
-.yearly .tl span { color: var(--mute); }
 
-.free { margin-top: 18px; font-size: 14.5px; line-height: 20px; color: var(--mute); }
-.one + .free { max-width: 560px; margin-left: auto; margin-right: auto; text-align: center; }
+.price { display: flex; align-items: baseline; gap: 8px; margin-top: 22px; }
+.price b {
+  font-size: 52px;
+  line-height: 52px;
+  font-weight: 660;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.price span { font-size: 16px; line-height: 22px; font-weight: 520; color: var(--mute); }
+.ink .price span { color: var(--cream-mute); }
+.price s { margin-left: 8px; color: var(--faint); text-decoration-thickness: 1.5px; }
+.billing { min-height: 20px; margin-top: 6px; font-size: 14px; line-height: 20px; color: var(--mute); }
+.ink .billing { color: var(--cream-mute); }
+.billing b { font-weight: 650; color: var(--text); }
+
+/* the card's button (start-link.tsx): a little lower than the page's main button; .plan raises it over .btn */
+.plan .btn { width: 100%; height: 50px; margin-top: 18px; font-size: 16px; }
+
+/* what is included: a heading ("What's included" / "Everything in Creator, plus:"), then a short list */
+.inc { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
+.ink .inc { border-top-color: var(--ink-line); }
+.incH { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.005em; }
+.list { display: grid; align-content: start; gap: 12px; margin-top: 14px; list-style: none; }
+.list li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 15px;
+  line-height: 21px;
+  text-wrap: pretty;
+}
+.ck { width: 18px; height: 18px; margin-top: 1px; color: var(--text); }
+.ink .ck { color: var(--cream); }
+
+.free { margin-top: 18px; text-align: center; font-size: 14.5px; line-height: 20px; color: var(--mute); }
 
 @media (min-width: 1024px) {
-  .cards { gap: 24px; margin-top: 64px; }
-  .two { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: stretch; }
-  .monthly, .yearly { display: flex; flex-direction: column; margin-top: 38px; }
-  .monthly .tl, .yearly .tl { margin-top: auto; }
-  .monthly .btn, .yearly .btn { margin-bottom: 24px; }
-  .card { padding: 36px 36px 32px; border-radius: 28px; }
-  .monthly { border-top-left-radius: 0; border-top-right-radius: 0; }
-  .tab { height: 38px; border-radius: 28px 28px 0 0; font-size: 13.5px; line-height: 38px; }
-  .price b { font-size: 104px; line-height: 92px; }
-  .price span { font-size: 18px; }
-  .then { font-size: 17px; }
-  .btn { margin-top: 28px; }
+  .pick { display: none; }
+  /* at most 360 px a card (three fill the 1120 px column); two sit in the middle */
+  .plans {
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto);
+    column-gap: 20px;
+    max-width: calc(var(--n) * 360px + (var(--n) - 1) * 20px);
+    margin: 76px auto 0;
+  }
+  .plan {
+    grid-area: auto;
+    grid-row: span 5;
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    padding: 32px 30px;
+    border-radius: 28px;
+    opacity: 1;
+    visibility: visible;
+    transition: none;
+  }
+  .ink { border-top-left-radius: 0; border-top-right-radius: 0; }
+  .tab {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: 38px;
+    margin: 0;
+    padding: 0;
+    border-radius: 28px 28px 0 0;
+    font-size: 13.5px;
+    line-height: 38px;
+  }
+  .price b { font-size: 60px; line-height: 60px; }
   .free { margin-top: 22px; }
 }
 
-/* everything in it: one shared list, small line icons, three by two */
-.ev { margin-top: 72px; }
-.ev h3, .pay h3 { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -0.03em; }
-.ev ul { display: grid; gap: 22px; margin-top: 24px; list-style: none; }
-.ev li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 14px; }
-.evI { grid-row: 1 / span 2; width: 24px; height: 24px; margin-top: 1px; color: var(--text); }
-.ev b { font-size: 16px; line-height: 22px; font-weight: 620; letter-spacing: -0.015em; }
-.ev span { font-size: 14.5px; line-height: 21px; color: var(--mute); text-wrap: pretty; }
-@media (min-width: 1024px) {
-  .ev { margin-top: 120px; }
-  .ev h3, .pay h3 { font-size: 32px; line-height: 38px; letter-spacing: -0.032em; }
-  .ev ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 40px 48px;
-    margin-top: 40px;
-    padding-top: 40px;
-    border-top: 1px solid var(--line);
-  }
-  .ev b { font-size: 17px; }
-  .ev span { font-size: 15px; line-height: 22px; }
+@media (prefers-reduced-motion: reduce) {
+  .plan,
+  [data-plan] .plans > [data-card],
+  .pick button { transition: none; }
 }
 
 /* what hiring the same costs today: a plain table whose last row is ours, in ink */
 .pay { margin-top: 72px; }
+.pay h3 { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -0.03em; }
 .payT { margin-top: 20px; }
 .payT > div {
   display: grid;
@@ -187,6 +216,7 @@
 .reminder b { font-weight: 620; color: var(--text); }
 @media (min-width: 1024px) {
   .pay { display: grid; grid-template-columns: 340px minmax(0, 1fr); column-gap: 72px; margin-top: 120px; }
+  .pay h3 { font-size: 32px; line-height: 38px; letter-spacing: -0.032em; }
   .payT { margin-top: 0; }
   .payT > div { padding: 18px 0; font-size: 17px; }
   .payT > .us { padding: 22px 26px; font-size: 19px; }

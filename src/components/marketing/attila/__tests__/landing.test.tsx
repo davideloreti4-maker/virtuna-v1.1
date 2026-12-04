@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { TRIAL } from "@/lib/pricing";
 import { AttilaLanding } from "../landing";
@@ -20,9 +20,16 @@ describe("AttilaLanding", () => {
   it("sends every main button to /start as a plain link", () => {
     render(<AttilaLanding />);
     const starts = screen.getAllByRole("link", { name: WORDS.action.start });
-    expect(starts.length).toBeGreaterThanOrEqual(3); // hero, price card, close
+    expect(starts.length).toBeGreaterThanOrEqual(2); // hero, close (the plan cards name their plan: price.test.tsx)
     for (const a of starts) expect(a).toHaveAttribute("href", "/start");
-    expect(screen.getByRole("link", { name: `Start for ${TRIAL.price}` })).toHaveAttribute("href", "/start");
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByRole("link", { name: `Start for ${TRIAL.price}` })).toHaveAttribute("href", "/start");
+    // the plan cards say the same words and start their own plan
+    const cards = within(document.getElementById("price")!).getAllByRole("article");
+    expect(cards.length).toBeGreaterThanOrEqual(2);
+    for (const card of cards) {
+      expect(within(card).getByRole("link").getAttribute("href")).toMatch(/^\/start\?plan=(starter|pro)(&cycle=annual)?$/);
+    }
   });
 
   it("has a target for each header anchor", () => {

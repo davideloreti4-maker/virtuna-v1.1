@@ -23,13 +23,31 @@ export type PricingSource = {
   OFFERED_PLANS?: readonly { id: string }[];
 };
 
+/** The monthly plans the landing sells (Studio never). */
+export type LandingPlanId = "starter" | "pro";
+
 export type PlanCard = {
-  id: "starter" | "pro" | "yearly";
+  id: LandingPlanId | "yearly";
   name: string; badge: string | null; saving: string | null; tagline: string;
-  price: string; per: string; struck: string | null; billing: string;
-  action: string; href: string; ink: boolean;
+  price: string; per: string; struck: string | null;
+  /** The note above the button; `billingAmount`, when set, is its opening words, shown in bold ("$399" billed today). */
+  billing: string; billingAmount: string | null;
+  /** The button: its words, the plan it starts (the year: the plan paid yearly) and `startHref(plan, annual)`. */
+  action: string; plan: LandingPlanId; annual: boolean; href: string;
+  ink: boolean;
   includedTitle: string; included: readonly string[];
 };
+
+/** The plan a phone shows first (its switcher's pick before anyone touches it): Pro, or the first card without Pro. */
+export function firstPick(ids: readonly string[]): string {
+  return ids.includes("pro") ? "pro" : (ids[0] ?? "pro");
+}
+
+/** Where a start button goes: the funnel, told which plan (and the yearly cycle) was picked when one was. */
+export function startHref(plan?: LandingPlanId, annual = false): string {
+  return plan ? `/start?plan=${plan}${annual ? "&cycle=annual" : ""}` : "/start";
+}
+
 /** A compare-table cell: words, or true = ✓ / false = —. */
 export type CompareCell = string | boolean;
 /** One value per column (`cells`), or one value for every plan (`all`). */
@@ -49,7 +67,7 @@ export type PriceWords = {
 };
 
 type SourcePlan = PricingSource["PLANS"][number];
-type MonthlyPlan = SourcePlan & { id: "starter" | "pro" };
+type MonthlyPlan = SourcePlan & { id: LandingPlanId };
 
 /** The monthly plans the landing sells: Creator and Pro. Studio never. */
 const isLandingPlan = (p: SourcePlan): p is MonthlyPlan => p.id === "starter" || p.id === "pro";
@@ -81,8 +99,8 @@ export function buildPriceWords(src: PricingSource): PriceWords {
 
   const cards: PlanCard[] = shown.map((p) => ({
     id: p.id, name: p.name, badge: p.badge ?? null, saving: null, tagline: curly(p.tagline),
-    price: p.price, per: pw.per, struck: null, billing: pw.billedMonthly,
-    action: headerAction, href: `/start?plan=${p.id}`, ink: p.id === "pro",
+    price: p.price, per: pw.per, struck: null, billing: pw.billedMonthly, billingAmount: null,
+    action: headerAction, plan: p.id, annual: false, href: startHref(p.id), ink: p.id === "pro",
     ...(p.id === "starter"
       ? {
           includedTitle: pw.includedTitle,
@@ -100,13 +118,14 @@ export function buildPriceWords(src: PricingSource): PriceWords {
   // The year: one plan (ANNUAL.planId) paid at once, no trial.
   const base = ANNUAL && src.PLANS.find((p) => p.id === ANNUAL.planId);
   if (ANNUAL && !base) throw new Error(`pricing: ANNUAL names plan ${ANNUAL.planId}, which is not in PLANS`);
+  if (base && !isLandingPlan(base)) throw new Error(`pricing: ANNUAL names plan ${base.id}, which the landing does not sell`);
   if (ANNUAL && base) {
     const saving = usd(base.monthlyPriceUsd * 12 - ANNUAL.yearlyPriceUsd);
     cards.push({
       id: "yearly", name: pw.yearly.name, badge: null, saving: pw.yearly.saving(saving), tagline: pw.yearly.tagline(base.name),
       price: usd(Math.floor(ANNUAL.yearlyPriceUsd / 12)), per: pw.per, struck: base.price,
-      billing: pw.yearly.billedToday(ANNUAL.price), action: pw.yearly.action,
-      href: `/start?plan=${ANNUAL.planId}&cycle=annual`, ink: false,
+      billing: pw.yearly.billedToday(ANNUAL.price), billingAmount: ANNUAL.price, action: pw.yearly.action,
+      plan: base.id, annual: true, href: startHref(base.id, true), ink: false,
       includedTitle: pw.plusTitle(base.name),
       included: [pw.yearly.less(saving, base.name), pw.yearly.refill(num(creditsOf(base))), pw.yearly.noTrial],
     });

@@ -65,7 +65,7 @@ describe("plan cards", () => {
     expect(w.plans.map((p) => p.id)).toEqual(["starter", "pro", "yearly"]);
     const [c, p, y] = w.plans;
     expect(w.trialLine).toBe("Monthly plans start with 7 days for $1: 100 credits, then the plan price. Cancel anytime.");
-    expect(c).toMatchObject({ price: "$49", per: "a month", billing: "Billed monthly", action: "Start for $1", href: "/start?plan=starter", ink: false, includedTitle: "What’s included" });
+    expect(c).toMatchObject({ price: "$49", per: "a month", billing: "Billed monthly", billingAmount: null, action: "Start for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false, includedTitle: "What’s included" });
     expect(c!.included).toEqual([
       "500 credits a month, about 50 full simulations",
       "Your video played to 1,000 viewers built from your account",
@@ -73,11 +73,12 @@ describe("plan cards", () => {
       "Hooks, scripts and remixes, tested on your audience",
       "Your strategist, 24/7",
     ]);
-    expect(p).toMatchObject({ badge: "Best value", ink: true, href: "/start?plan=pro", includedTitle: "Everything in Creator, plus:" });
+    expect(p).toMatchObject({ badge: "Best value", ink: true, plan: "pro", annual: false, href: "/start?plan=pro", includedTitle: "Everything in Creator, plus:" });
     expect(p!.included).toEqual(["3× the credits: 1,500 a month, about 150 full simulations", "Priority support"]);
     expect(y).toMatchObject({
       name: "Yearly", saving: "Save $189", tagline: "The Creator plan, paid once a year.", price: "$33", per: "a month",
-      struck: "$49", billing: "$399 billed today", action: "Get the year", href: "/start?plan=starter&cycle=annual",
+      struck: "$49", billing: "$399 billed today", billingAmount: "$399", action: "Get the year",
+      plan: "starter", annual: true, href: "/start?plan=starter&cycle=annual",
     });
     expect(y!.included).toEqual(["$189 less than twelve months of Creator", "Your 500 credits refill every month", "No trial: the year starts today"]);
   });
@@ -184,6 +185,10 @@ describe("plan cards", () => {
       { label: "A script", all: "3 credits" },
       { label: "A hooks pack", all: "2 credits" },
     ]);
+  });
+
+  it("refuses a year on a plan the landing does not sell", () => {
+    expect(() => buildPriceWords({ ...BILLING, ANNUAL: { planId: "studio", price: "$4,990", yearlyPriceUsd: 4990 } })).toThrow(/does not sell/);
   });
 
   it("shows only the offered plans once pricing lists them", () => {

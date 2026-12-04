@@ -36,6 +36,23 @@ describe("StartLink", () => {
     expect(screen.getByRole("link", { name: WORDS.action.open })).toHaveAttribute("href", "/home");
   });
 
+  it("starts a plan card's plan, in the card's words", () => {
+    render(<StartLink variant="cream" plan="pro" label="Start for $1" />);
+    expect(screen.getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=pro");
+  });
+
+  it("asks for the year when the card is the annual one", () => {
+    render(<StartLink variant="line" plan="starter" annual label="Get the year" />);
+    expect(screen.getByRole("link", { name: "Get the year" })).toHaveAttribute("href", "/start?plan=starter&cycle=annual");
+  });
+
+  it("opens the app on a plan card too, for a signed-in visitor", () => {
+    document.cookie = "sb-x-auth-token=1; path=/";
+    render(<StartLink variant="cream" plan="pro" label="Start for $1" />);
+    expect(screen.getByRole("link", { name: WORDS.action.open })).toHaveAttribute("href", "/home");
+    expect(screen.queryByRole("link", { name: "Start for $1" })).toBeNull();
+  });
+
   it("is not fooled by the sign-in helper cookie, which exists before anyone is signed in", () => {
     document.cookie = "sb-x-auth-token-code-verifier=1; path=/";
     render(<StartLink variant="ink" />);

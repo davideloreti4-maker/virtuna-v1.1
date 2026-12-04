@@ -43,16 +43,6 @@ export const WORDS = {
   },
   proof: { title: "Creators who see it first." },
   offer: {
-    everything: "Everything in Attila",
-    items: [
-      { title: "Your audience, before you post", line: "1,000 viewers built from your account watch your video first." },
-      { title: "The second they scroll, and the fix", line: "Who leaves, when, and exactly what to change." },
-      { title: "What’s blowing up in your niche", line: "The viral videos in your space, and why they worked." },
-      { title: "Any viral video, made yours", line: "Turned into your script, shot by shot." },
-      { title: "Hooks that stop the scroll", line: "Five openings for every idea, tested on your audience." },
-      { title: "Your strategist, 24/7", line: "Ask anything about your account, your audience or your next video." },
-    ],
-    startHere: "Start here",
     costTitle: "What creators pay for this today",
     cost: [
       { what: "A content strategist", price: "$150–300 an hour" },
@@ -64,6 +54,8 @@ export const WORDS = {
     // The plan cards (price-words.ts builds them). Plan names, prices, credit counts and savings come from pricing:
     // the functions take them as they are shown ("1,500", "$189", "Creator").
     plans: {
+      /** The phone's switcher (price/plan-pick.tsx): its name for screen readers. */
+      pick: "Plans",
       per: "a month",
       billedMonthly: "Billed monthly",
       includedTitle: "What’s included",
