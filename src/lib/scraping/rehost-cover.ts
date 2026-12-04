@@ -12,6 +12,7 @@
  * URL already in our bucket is returned unchanged (a re-scrape re-uploads to the same stable key).
  */
 import { createLogger } from "@/lib/logger";
+import { coverThumbPath } from "@/lib/covers/thumb";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const log = createLogger({ module: "scraping.rehost-cover" });
@@ -111,6 +112,7 @@ async function rehostImage(
       log.warn("image upload failed", { error: error.message, key, bucket });
       return null;
     }
+    if (bucket === COVERS_BUCKET) await storeCoverThumb(service, path, buf);
     const { data } = service.storage.from(bucket).getPublicUrl(path);
     return data.publicUrl ?? null;
   } catch (err) {
@@ -118,6 +120,27 @@ async function rehostImage(
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * A cover's small copy beside it (`thumbs/<key>.webp`, see `src/lib/covers/thumb.ts`), from the bytes
+ * just stored. Best effort: a copy that cannot be made or stored is logged and skipped; the cards fall
+ * back to the original (`useCoverSource`) and the backfill (`scripts/backfill-cover-thumbs.ts`) can make
+ * it later. The resizer is loaded on first use, so a rehost of an avatar never loads it.
+ */
+async function storeCoverThumb(service: SupabaseClient, path: string, original: Buffer): Promise<void> {
+  try {
+    const { makeCoverThumb } = await import("./cover-thumb");
+    const thumb = await makeCoverThumb(original);
+    const { error } = await service.storage.from(COVERS_BUCKET).upload(coverThumbPath(path), thumb, {
+      contentType: "image/webp",
+      upsert: true,
+      cacheControl: "31536000",
+    });
+    if (error) log.warn("cover thumb upload failed", { error: error.message, path });
+  } catch (err) {
+    log.warn("cover thumb not made", { error: String(err), path });
   }
 }
 

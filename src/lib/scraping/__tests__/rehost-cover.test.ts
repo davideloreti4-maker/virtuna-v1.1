@@ -18,16 +18,21 @@ import {
   AVATARS_BUCKET,
 } from "../rehost-cover";
 
-/** Minimal SupabaseClient stub recording uploads; getPublicUrl echoes a real public-URL shape. */
-function makeService(opts: { uploadError?: string } = {}) {
+/** Minimal SupabaseClient stub recording uploads; getPublicUrl echoes a real public-URL shape.
+ *  `bodies` keeps what each upload carried (its bytes and content type) for the thumb tests;
+ *  `failWhere` fails only the uploads whose path matches. */
+function makeService(opts: { uploadError?: string; failWhere?: RegExp } = {}) {
   const uploads: Array<{ bucket: string; path: string }> = [];
+  const bodies: Array<{ path: string; bytes: Buffer; contentType?: string }> = [];
   const service = {
     storage: {
       from(bucket: string) {
         return {
-          async upload(path: string) {
+          async upload(path: string, body?: Buffer, options?: { contentType?: string }) {
             uploads.push({ bucket, path });
-            return { error: opts.uploadError ? { message: opts.uploadError } : null };
+            if (body) bodies.push({ path, bytes: Buffer.from(body), contentType: options?.contentType });
+            const failed = opts.uploadError ?? (opts.failWhere?.test(path) ? "thumb upload refused" : undefined);
+            return { error: failed ? { message: failed } : null };
           },
           getPublicUrl(path: string) {
             return {
@@ -40,7 +45,7 @@ function makeService(opts: { uploadError?: string } = {}) {
       },
     },
   };
-  return { service: service as unknown as SupabaseClient, uploads };
+  return { service: service as unknown as SupabaseClient, uploads, bodies };
 }
 
 /** A fetch Response stub for an image body. */
@@ -262,5 +267,61 @@ describe("rehostAccountAvatar / rehostAccountCovers — the creator's own accoun
   it("covers: an empty list makes no call", async () => {
     const { service } = makeService();
     expect(await rehostAccountCovers(service, "tiktok", [])).toEqual([]);
+  });
+});
+
+// The small copy (2026-12-04): Discover's grid, collections, Watchlist and Home's carousel drew the
+// 1080×1920 original (~160 KB JPEG, up to 1.2 MB PNG) at 36-290px. A cover rehosted from real image
+// bytes is now stored twice: the original as before, and a webp `COVER_THUMB_WIDTH` wide under
+// `thumbs/` (where `coverThumbUrl` looks). Real bytes, the real resizer; only fetch and storage are stubbed.
+describe("rehostCover — the small copy", () => {
+  async function realJpeg(width = 1080, height = 1920): Promise<Uint8Array<ArrayBuffer>> {
+    const { default: sharp } = await import("sharp");
+    const buf = await sharp({ create: { width, height, channels: 3, background: { r: 40, g: 90, b: 160 } } })
+      .jpeg()
+      .toBuffer();
+    // Its own exactly-sized buffer: the stub hands back `bytes.buffer` whole.
+    const bytes = new Uint8Array(new ArrayBuffer(buf.byteLength));
+    bytes.set(buf);
+    return bytes;
+  }
+
+  it("stores the original and, beside it under thumbs/, a webp the thumb's width wide", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(imageResponse("image/jpeg", await realJpeg()));
+    const { service, uploads, bodies } = makeService();
+    const out = await rehostCover(service, ALLOWED, "corpus/tiktok/7592682859895229727");
+    expect(uploads).toEqual([
+      { bucket: COVERS_BUCKET, path: "corpus/tiktok/7592682859895229727.jpg" },
+      { bucket: COVERS_BUCKET, path: "thumbs/corpus/tiktok/7592682859895229727.webp" },
+    ]);
+    const thumb = bodies.find((b) => b.path.startsWith("thumbs/"))!;
+    expect(thumb.contentType).toBe("image/webp");
+    const { default: sharp } = await import("sharp");
+    const { COVER_THUMB_WIDTH } = await import("@/lib/covers/thumb");
+    expect((await sharp(thumb.bytes).metadata()).width).toBe(COVER_THUMB_WIDTH);
+    // The address callers store is still the original's.
+    expect(out).toBe(`https://proj.supabase.co/storage/v1/object/public/${COVERS_BUCKET}/corpus/tiktok/7592682859895229727.jpg`);
+  });
+
+  it("a small copy that fails to store costs nothing: the original's address comes back", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(imageResponse("image/jpeg", await realJpeg()));
+    const { service } = makeService({ failWhere: /^thumbs\// });
+    expect(await rehostCover(service, ALLOWED, "tiktok/1")).toBe(
+      `https://proj.supabase.co/storage/v1/object/public/${COVERS_BUCKET}/tiktok/1.jpg`,
+    );
+  });
+
+  it("bytes the resizer cannot read: the original is stored, no small copy is tried", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(imageResponse("image/jpeg"));
+    const { service, uploads } = makeService();
+    expect(await rehostCover(service, ALLOWED, "tiktok/2")).not.toBeNull();
+    expect(uploads.map((u) => u.path)).toEqual(["tiktok/2.jpg"]);
+  });
+
+  it("an avatar gets no small copy (its own bucket, already small)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(imageResponse("image/jpeg", await realJpeg(720, 720)));
+    const { service, uploads } = makeService();
+    await rehostAvatar(service, ALLOWED, "khaby.lame");
+    expect(uploads).toEqual([{ bucket: AVATARS_BUCKET, path: "competitor/khaby.lame.jpg" }]);
   });
 });

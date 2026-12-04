@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import Link from "next/link";
 
+import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { collectionHref } from "@/lib/discover-next/discover-view";
 import { videosCount } from "@/lib/discover-next/discover-words";
 import type { CollectionCard as CollectionCardData } from "@/lib/discover-next/hub-data";
@@ -23,20 +24,19 @@ export interface CollectionCardProps {
   collection: CollectionCardData;
 }
 
-/** One cover of the three, or the neutral tile when there is none or it did not load. */
+/** One cover of the three (its small copy, then the original), or the neutral tile when there is none or it did not load. */
 function Cover({ src, className }: { src: string | undefined; className?: string }) {
-  // The address that failed: another address tries again.
-  const [failed, setFailed] = useState<string | null>(null);
+  const cover = useCoverSource(src, { thumb: true });
   return (
     <span className={cn("relative block min-h-0 overflow-hidden bg-surface-sunken", className)}>
-      {src && failed !== src ? (
+      {cover.src ? (
         // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
         <img
-          src={src}
+          src={cover.src}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailed(src)}
+          onError={cover.onError}
           className="absolute inset-0 size-full object-cover"
         />
       ) : (

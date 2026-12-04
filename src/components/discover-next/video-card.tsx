@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import Link from "next/link";
 
+import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { badgeOf, cardMetaParts, cardName, lineOf, shownViews } from "@/lib/discover-next/card";
 import { viewsWords } from "@/lib/discover-next/discover-words";
 import type { CardVideo } from "@/lib/discover-next/hub-data";
@@ -42,20 +43,28 @@ export const CARD_BOX =
 /**
  * A video's cover filling its box, or the neutral tile when there is none or it did not load (the box's
  * words stay readable on either). One for the cards, the video's page and a pulled video's sheet. `lazy`
- * for the cards of a grid; a page's own cover loads at once.
+ * for the cards of a grid; a page's own cover loads at once. `thumb` for a card: the cover's small copy
+ * first (`useCoverSource`), the original after; a page's own large cover asks for the original.
  */
-export function CoverImage({ src, lazy = false }: { src: string | null; lazy?: boolean }): React.JSX.Element {
-  // The address that failed: a new address (a re-render with another video) tries again.
-  const [failed, setFailed] = useState<string | null>(null);
-  if (!src || failed === src) return <span data-part="tile" aria-hidden className="absolute inset-0 bg-surface-sunken" />;
+export function CoverImage({
+  src,
+  lazy = false,
+  thumb = false,
+}: {
+  src: string | null;
+  lazy?: boolean;
+  thumb?: boolean;
+}): React.JSX.Element {
+  const cover = useCoverSource(src, { thumb });
+  if (!cover.src) return <span data-part="tile" aria-hidden className="absolute inset-0 bg-surface-sunken" />;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a cover address (stored, or the platform's own; it can expire): next/image has nothing to optimise
     <img
-      src={src}
+      src={cover.src}
       alt=""
       loading={lazy ? "lazy" : undefined}
       decoding="async"
-      onError={() => setFailed(src)}
+      onError={cover.onError}
       className="absolute inset-0 size-full object-cover"
     />
   );
@@ -86,7 +95,7 @@ export function VideoCardFace({ video, id, foot = "byline" }: { video: CardVideo
   const count = shownViews(video.views);
   return (
     <>
-      <CoverImage src={video.coverUrl} lazy />
+      <CoverImage src={video.coverUrl} lazy thumb />
       <span aria-hidden className="absolute inset-x-0 bottom-0" style={{ height: SHADE_HEIGHT, background: SHADE_BACKGROUND }} />
       {badge && (
         <span

@@ -1,4 +1,7 @@
+"use client";
+
 import { Play } from "@phosphor-icons/react";
+import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { cn } from "@/lib/utils";
 
 export interface CoverFillProps {
@@ -11,6 +14,8 @@ export interface CoverFillProps {
   alt?: string;
   /** Extra classes merged onto the <img> (e.g. a group-hover opacity transition). */
   className?: string;
+  /** Drawn small: ask for the cover's small copy first, the original after (`useCoverSource`). */
+  thumb?: boolean;
 }
 
 /**
@@ -26,7 +31,8 @@ export interface CoverFillProps {
  * Extracted from the grounded hook proof receipt (hook-card-block) so Account Read covers and
  * Discover outlier tiles degrade the same graceful way instead of collapsing to an empty tile.
  */
-export function CoverFill({ coverUrl, playSize = 16, alt = "", className }: CoverFillProps) {
+export function CoverFill({ coverUrl, playSize = 16, alt = "", className, thumb = false }: CoverFillProps) {
+  const cover = useCoverSource(coverUrl, { thumb });
   return (
     <>
       <span
@@ -35,16 +41,14 @@ export function CoverFill({ coverUrl, playSize = 16, alt = "", className }: Cove
       >
         <Play size={playSize} weight="fill" />
       </span>
-      {coverUrl ? (
+      {cover.src ? (
         // eslint-disable-next-line @next/next/no-img-element -- ephemeral CDN cover, not a static asset
         <img
-          src={coverUrl}
+          src={cover.src}
           alt={alt}
           loading="lazy"
           className={cn("absolute inset-0 h-full w-full object-cover", className)}
-          onError={(e) => {
-            e.currentTarget.style.display = "none";
-          }}
+          onError={cover.onError}
         />
       ) : null}
     </>

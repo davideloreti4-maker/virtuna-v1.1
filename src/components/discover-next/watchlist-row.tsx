@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowSquareOut, DownloadSimple, UserMinus } from "@phosphor-icons/react";
 
 import { MENU_ITEM, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
+import { useCoverSource } from "@/lib/covers/use-cover-source";
 import type { WatchlistSource } from "@/lib/discover/watchlist-reads";
 import { creatorHref, creatorPageHandle } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
@@ -77,32 +78,36 @@ function Picture({ src, handle }: { src: string | null; handle: string }) {
   );
 }
 
-/** Up to three covers, 36 by 48; one that does not load is the neutral tile. */
+/** One cover, 36 by 48: its small copy, then the original, then the neutral tile. */
+function CoverTile({ src, className }: { src: string; className?: string }) {
+  const cover = useCoverSource(src, { thumb: true });
+  return (
+    <span className={cn("relative h-12 w-9 overflow-hidden rounded-md bg-surface-sunken", className)}>
+      {cover.src ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
+        <img
+          src={cover.src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={cover.onError}
+          className="absolute inset-0 size-full object-cover"
+        />
+      ) : (
+        <span data-part="tile" className="absolute inset-0 bg-surface-sunken" />
+      )}
+    </span>
+  );
+}
+
+/** Up to three covers; one that does not load is the neutral tile. */
 function Covers({ covers }: { covers: string[] }) {
-  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   if (covers.length === 0) return null;
   return (
     <span data-part="covers" aria-hidden="true" className="flex shrink-0 gap-1">
       {covers.map((src, i) => (
-        <span
-          key={src}
-          // A phone of 320 keeps room for the handle: the third cover waits for 360.
-          className={cn("relative h-12 w-9 overflow-hidden rounded-md bg-surface-sunken", i === 2 && "max-[359px]:hidden")}
-        >
-          {failed.has(src) ? (
-            <span data-part="tile" className="absolute inset-0 bg-surface-sunken" />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
-            <img
-              src={src}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onError={() => setFailed((now) => new Set(now).add(src))}
-              className="absolute inset-0 size-full object-cover"
-            />
-          )}
-        </span>
+        // A phone of 320 keeps room for the handle: the third cover waits for 360.
+        <CoverTile key={src} src={src} className={i === 2 ? "max-[359px]:hidden" : undefined} />
       ))}
     </span>
   );
