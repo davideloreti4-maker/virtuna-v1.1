@@ -10,7 +10,7 @@ import type { AudiencePage } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import { cn } from "@/lib/utils";
 
-import { Face, PlatformLine } from "./face";
+import { Face, PlatformLine, unbroken } from "./face";
 
 /**
  * Where the audience came from (spec 3.2.3): the face, the account's handle or the audience's name (two
@@ -94,7 +94,7 @@ export function SourceCard({ page, onReadAgain }: { page: AudiencePage; onReadAg
           {/* Nothing known about the source (no platform, date or count): no line. */}
           {line !== "" && (
             <p className="text-meta text-foreground-secondary tabular-nums">
-              <PlatformLine line={line} platform={page.face.platform} />
+              <PlatformLine line={unbroken(line)} platform={page.face.platform} />
             </p>
           )}
         </div>

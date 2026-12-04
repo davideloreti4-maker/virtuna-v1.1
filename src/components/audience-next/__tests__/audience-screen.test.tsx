@@ -18,6 +18,9 @@ import { MenuButton } from "@/components/shell/menu-button";
 import { useShellStore } from "@/stores/shell-store";
 
 import { AudienceNextLoading, AudienceScreen, type AudienceScreenProps } from "../audience-screen";
+
+/** A line's text with its non-breaking spaces read as spaces (`PlatformLine` keeps each part on one line). */
+const spaced = (text: string | null): string | null => text?.replace(/\u00a0/g, " ") ?? null;
 import { Face } from "../face";
 
 afterEach(() => {
@@ -562,7 +565,15 @@ describe("Face", () => {
     const line = within(source).getByText("TikTok · read 14 Aug · 12 videos");
     const logo = line.querySelector("[data-platform-logo]")!;
     expect(logo.getAttribute("data-platform-logo")).toBe("tiktok");
-    expect(logo.nextSibling!.textContent).toBe("TikTok · read 14 Aug · 12 videos");
+    expect(spaced(logo.nextSibling!.textContent)).toBe("TikTok · read 14 Aug · 12 videos");
+  });
+
+  it("the line breaks only between its parts, the dot kept with the part before it (seen live 2026-12-04: \"read 25\" / \"Nov\")", () => {
+    showing(OWN);
+    const line = within(block("source")!).getByText("TikTok · read 14 Aug · 12 videos");
+    const text = line.querySelector("[data-platform-logo]")!.nextSibling!.textContent!;
+    // The ordinary spaces are the only places a line may break.
+    expect(text.split(" ")).toEqual(["TikTok\u00a0·", "read\u00a014\u00a0Aug\u00a0·", "12\u00a0videos"]);
   });
 
   it("another creator's line: the mark sits before the platform's name, mid-line", () => {
@@ -570,8 +581,8 @@ describe("Face", () => {
     showing(other);
     const line = within(block("source")!).getByText("Another creator · TikTok · 8 videos");
     const logo = line.querySelector("[data-platform-logo]")!;
-    expect(logo.previousSibling!.textContent).toBe("Another creator · ");
-    expect(logo.nextSibling!.textContent).toBe("TikTok · 8 videos");
+    expect(spaced(logo.previousSibling!.textContent)).toBe("Another creator · ");
+    expect(spaced(logo.nextSibling!.textContent)).toBe("TikTok · 8 videos");
   });
 });
 

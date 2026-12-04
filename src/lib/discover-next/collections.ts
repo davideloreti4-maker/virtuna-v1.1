@@ -10,7 +10,7 @@
 
 import type { CollectionCategory, DiscoverCorpus } from "@/lib/discover/corpus-reads";
 
-import { DISCOVER_STRINGS } from "./discover-words";
+import { DISCOVER_STRINGS, collectionName } from "./discover-words";
 import { toCardVideo, type CardVideo, type CollectionCard } from "./hub-data";
 
 /** The shelves, in the order the chip draws them, with their names. */
@@ -75,5 +75,5 @@ export function collectionPageOf(corpus: DiscoverCorpus, slug: string, shelf?: s
     const video = Object.prototype.hasOwnProperty.call(corpus.teardowns, id) ? corpus.teardowns[id] : undefined;
     return video ? [toCardVideo(video)] : [];
   });
-  return { slug: found.slug, name: found.name, category: found.category, videos };
+  return { slug: found.slug, name: collectionName(found.name), category: found.category, videos };
 }

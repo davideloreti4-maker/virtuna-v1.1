@@ -342,7 +342,7 @@ lockup: the heavier mark set against its ink, then "Maven" at 680, -0.04em).
 | Large figure | `text-figure-lg font-bold` | 76 / 72 |
 
 Radius (tightened 2026-11-26 toward the Claude app; re-valued in `:root[data-look="next"]`, the
-`@theme` scale is untouched): thumbnail, chip, icon button `rounded-lg` 8 · button `rounded-xl` 10 ·
+`@theme` scale is untouched): thumbnail, chip, icon button `rounded-lg` 8 · button, page search field `rounded-xl` 10 ·
 tile `rounded-2xl` 12 · card, bubble, toast `rounded-3xl` 16 · sheet top, message field `rounded-4xl` 20.
 `rounded-full` is for avatars, dots, the sheet handle and a few round controls (the jump button, a
 thumbnail's remove cross), not for chips, icon buttons or buttons: a button keeps the Button's own radius
