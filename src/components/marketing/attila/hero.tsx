@@ -3,6 +3,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { MavenLogo } from "@/components/brand/maven-logo";
 import { cn } from "@/lib/utils";
 
+import { NAMED_END, shareWord, tcode } from "./hero/film-script";
+import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
 import { SAMPLE } from "./sample";
 import { StartLink } from "./start-link";
@@ -255,11 +257,12 @@ function Home() {
 /** The window's description for screen readers: what the film shows, from the example account's numbers. */
 function filmLabel() {
   const end = Math.round((SAMPLE.curve.at(-1) ?? 0) * 1000);
+  const early = shareWord(1 - (SAMPLE.curve[NAMED_END] ?? 0)).toLowerCase();
   const scores = SAMPLE.hooks.slice(0, 3).map((x) => x.score);
   return (
-    `Attila at work on an example account’s last video: ${end} of 1,000 simulated viewers watched to the end and a ` +
-    `third left by 0:03. The Brain panel lights up at 0:07, the Audience panel shows who left, and in the chat Attila ` +
-    `scores three new openings: ${scores.slice(0, -1).join(", ")} and ${scores.at(-1)}.`
+    `Attila at work on an example account’s last video: ${end} of 1,000 simulated viewers watched to the end and ` +
+    `${early} left by ${tcode(NAMED_END)}. The Brain panel lights up at 0:07, the Audience panel shows who left, and in ` +
+    `the chat Attila scores three new openings: ${scores.slice(0, -1).join(", ")} and ${scores.at(-1)}.`
   );
 }
 
@@ -267,14 +270,15 @@ function filmLabel() {
  * The hero: the headline, the line under it, the action (no line above the headline, none under the button), then
  * the app's window with the film's first frame as plain HTML, so the first screen paints before any script.
  *
- * Hooks for the film engine (Task 5): `[data-film-window]` is the stage (page.js `.fx-stage`); inside it `.hf-view >
- * .hf-win` is the window the engine scales and fills (page.js `WIN`), `.hf-main` holds the scenes, `.fx-a` is Home
- * with the prototype's class names (`.fx-typed`, `.fx-cover`, `.fx-fit`, …). The engine sets `hf-d` / `hf-p` and
- * builds the result and chat scenes itself; `.hs-tilt` is the tilt's frame; `[data-ink-half]` aligns the ink half.
+ * `HeroFilm` (client) moves it: `[data-film-window]` is the stage (page.js `.fx-stage`); inside it `.hf-view > .hf-win`
+ * is the window the film engine scales and fills (page.js `WIN`), `.hf-main` holds the scenes, `.fx-a` is Home with the
+ * prototype's class names (`.fx-typed`, `.fx-cover`, `.fx-fit`, …). The engine sets `hf-d` / `hf-p` and writes the
+ * result and chat scenes itself; `.hs-tilt` is the tilt's frame; `[data-ink-half]` aligns the ink half.
  */
 export function Hero() {
   return (
     <section className={h.hero} aria-labelledby="attila-hero">
+      <HeroFilm />
       <h1 id="attila-hero" className={h.h1}>
         {WORDS.hero.title}
       </h1>
