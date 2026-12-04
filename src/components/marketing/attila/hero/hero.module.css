@@ -109,6 +109,13 @@
   }
   .body { aspect-ratio: 1280 / 980; }
 }
+/* the pause control's spot when it has keyboard focus (landing.module.css .pz; d10/top page.css `.hs > .pz`): on a
+   phone just under the window's bottom-left corner, clear of "Example account" at the right; from 960 px at the right
+   edge of the 44 px between the button and the window */
+.pzHero { top: calc(100% + 12px); left: max(var(--hg), calc((100% - 440px) / 2)); }
+@media (min-width: 960px) {
+  .pzHero { top: -38px; left: auto; right: max(var(--hg), calc((100% - 1180px) / 2)); }
+}
 
 /* ── the window ── */
 .stage :global(.hf-view) {
@@ -998,6 +1005,13 @@
 @keyframes hf-in {
   from { opacity: 0; translate: 0 6px; }
 }
+
+/* the visitor paused the page (pause.ts; PausedAttr marks the landing root): the window's loops hold where they are */
+[data-paused] .stage :global(.fx-a.fx-idle .fx-cover)::before,
+[data-paused] .stage :global(.vf-dots i),
+[data-paused] .stage :global(.vf-scan i),
+[data-paused] .stage :global(.vf-sh),
+[data-paused] .stage :global(.hf-idle .hf-ccv)::before { animation-play-state: paused; }
 
 @media (prefers-reduced-motion: reduce) {
   .stage *,

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { NAMED_END, shareWord, tcode } from "./hero/film-script";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
+import { PauseControl } from "./pause-control";
 import { SAMPLE } from "./sample";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
@@ -273,7 +274,8 @@ function filmLabel() {
  * `HeroFilm` (client) moves it: `[data-film-window]` is the stage (page.js `.fx-stage`); inside it `.hf-view > .hf-win`
  * is the window the film engine scales and fills (page.js `WIN`), `.hf-main` holds the scenes, `.fx-a` is Home with the
  * prototype's class names (`.fx-typed`, `.fx-cover`, `.fx-fit`, …). The engine sets `hf-d` / `hf-p` and writes the
- * result and chat scenes itself; `.hs-tilt` is the tilt's frame; `[data-ink-half]` aligns the ink half.
+ * result and chat scenes itself; `.hs-tilt` is the tilt's frame; `[data-ink-half]` aligns the ink half. The pause
+ * control (keyboard only) sits beside the window, after the button in the tab order; the film obeys it (hero-film.tsx).
  */
 export function Hero() {
   return (
@@ -287,6 +289,7 @@ export function Hero() {
         <StartLink variant="ink" />
       </div>
       <div className={h.hs} data-ink-half="">
+        <PauseControl className={h.pzHero} />
         <div className={cn(h.tilt, "hs-tilt")}>
           <div className={cn(h.stage, "fx-stage")} data-film-window="" role="img" aria-label={filmLabel()}>
             <div className={h.body} aria-hidden="true" />

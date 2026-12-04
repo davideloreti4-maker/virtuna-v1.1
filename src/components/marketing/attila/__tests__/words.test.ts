@@ -14,6 +14,9 @@ describe("WORDS", () => {
     expect(WORDS.action.start).toBe("Simulate my audience");
     expect(text).not.toMatch(/Build my 1,000 viewers|Free to build|creator cheat code|Maven/i);
   });
+  it("names the pause control's two states", () => {
+    expect(WORDS.pause).toEqual({ pause: "Pause animation", play: "Play animation" });
+  });
   it("sells nothing the app cannot do for everyone today", () => {
     expect(text).not.toMatch(/Edit the take|Keep score|learns your account/i);
   });

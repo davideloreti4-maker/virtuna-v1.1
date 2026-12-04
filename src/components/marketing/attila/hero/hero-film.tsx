@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
+import { usePaused } from "../pause";
 import { usePrefersReducedMotion, useInView } from "../use-in-view";
 import { createAudienceDots } from "./audience-dots";
 import { createFilm, type Film } from "./film-engine";
@@ -45,8 +46,8 @@ function startTilt(tilt: HTMLElement) {
 
 /**
  * The hero film's client part, mounted inside the hero next to the server's first frame: the canvas of the audience
- * around the window, the film in the window (it plays only while the window is on screen), and the tilt. With reduced
- * motion: the film's final frame, the dots at rest, no tilt.
+ * around the window, the film in the window (it plays only while the window is on screen and the page is not paused:
+ * pause.ts), and the tilt. With reduced motion: the film's final frame, the dots at rest, no tilt.
  */
 export function HeroFilm() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -59,6 +60,7 @@ export function HeroFilm() {
   }, []);
   const reduced = usePrefersReducedMotion();
   const inView = useInView(stageRef);
+  const paused = usePaused();
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -81,9 +83,9 @@ export function HeroFilm() {
   useEffect(() => {
     const film = filmRef.current;
     if (!film || reduced) return;
-    if (inView) film.play();
+    if (inView && !paused) film.play();
     else film.pause();
-  }, [inView, reduced]);
+  }, [inView, reduced, paused]);
 
   return <canvas ref={attach} className={h.hd} aria-hidden="true" />;
 }

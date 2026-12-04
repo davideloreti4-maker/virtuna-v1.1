@@ -65,6 +65,8 @@ export const WORDS = {
     ],
   },
   close: { title: "Your next video could be the one.", line: "Know how your audience reacts before you post." },
+  // the pause control's label while the page plays / while it is paused (pause-control.tsx)
+  pause: { pause: "Pause animation", play: "Play animation" },
   // Only pages the app has (words.test.ts checks). On 2026-12-04 there is no /privacy, /terms or imprint
   // page; add { label: "Privacy", href: "/privacy" } etc. in the pull request that adds the page.
   footer: { company: "Attila Labs", links: [] as readonly { label: string; href: string }[] },

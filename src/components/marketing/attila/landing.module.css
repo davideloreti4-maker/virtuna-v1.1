@@ -179,6 +179,40 @@
   .creamBtn:hover { background: #f6f2eb; }
 }
 
+/* ── the pause control (pause-control.tsx; WCAG 2.2.2; prototype d10/top page.css .pz). Not shown on the page (owner,
+   2026-12-04): visually hidden (the standard 1 x 1 clipped rule) until it has keyboard focus, like a skip link; then a
+   32 px round paper-white control, hairline, soft shadow, ink glyph, above the section. Each section gives it its spot
+   (top / left / right) with its own class. ── */
+.pz {
+  position: absolute;
+  z-index: 6;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(25, 25, 24, 0.1);
+  border-radius: 50%;
+  background: #fdfdfc;
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(25, 25, 24, 0.06), 0 6px 14px -6px rgba(25, 25, 24, 0.22);
+}
+.pz:not(:focus) {
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  box-shadow: none;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pz:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.pz svg { display: block; width: 12px; height: 12px; }
+
 /* ── the floating action on phones (float-start.tsx; prototype .pill): ink, with a hairline so it still reads over the
    ink bands. Hidden while `inert` (the server renders it so); none from 960 px ── */
 .float {

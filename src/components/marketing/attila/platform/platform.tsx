@@ -5,6 +5,8 @@ import { type ComponentType, useCallback, useEffect, useRef, useState, useSyncEx
 import { cn } from "@/lib/utils";
 
 import styles from "../landing.module.css";
+import { usePaused } from "../pause";
+import { PauseControl } from "../pause-control";
 import { usePrefersReducedMotion } from "../use-in-view";
 import { WORDS } from "../words";
 import { AudiencePanel } from "./panels/audience";
@@ -21,7 +23,8 @@ import type { PanelProps } from "./use-panel-engine";
  * six titles on the left and one sticky 680 x 640 stage on the right that crossfades to the active chapter's panel;
  * the scroll through the runway (about a screen per chapter) picks the title, and a title is also a way in. Below
  * 1200 px the chapters stack and each panel plays while it is on screen. Only the active (desktop) or visible
- * (stacked) panel plays; with reduced motion every panel holds its final frame.
+ * (stacked) panel plays, and none while the page is paused (pause.ts; the story's one pause control, keyboard only, sits
+ * at the stage's top-right corner); with reduced motion every panel holds its final frame.
  *
  * The panels' words are the app's own screens for the example account; the page's words (titles, lines, the brain's
  * caption) come from words.ts. Each panel is its own file in panels/, with its player beside it.
@@ -65,6 +68,7 @@ const lowestBit = (mask: number) => 31 - Math.clz32(mask & -mask);
 /** The platform: the head, then the six chapters (title, line, panel), as a scroll story from 1200 px. */
 export function Platform() {
   const reduced = usePrefersReducedMotion();
+  const paused = usePaused();
   const desk = useDesk();
   const storyRef = useRef<HTMLDivElement | null>(null);
   const pinRef = useRef<HTMLDivElement | null>(null);
@@ -148,13 +152,14 @@ export function Platform() {
       </h2>
       <div ref={storyRef} className={pf.platform} data-active={active}>
         <div ref={pinRef} className="pf-pin">
+          <PauseControl className={pf.pz} />
           <i className="pf-rail" aria-hidden="true">
             <b />
           </i>
           {CHAPTERS.map((c, i) => {
             const { cls, Panel } = PANELS[c.id];
             const on = i === active;
-            const play = !reduced && (desk ? onStage && on : (seen & (1 << i)) !== 0);
+            const play = !reduced && !paused && (desk ? onStage && on : (seen & (1 << i)) !== 0);
             return (
               <article key={c.id} className={cn("pf-ch", on && "on")} data-i={i} data-chapter={c.id}>
                 <div className="pf-tx">
