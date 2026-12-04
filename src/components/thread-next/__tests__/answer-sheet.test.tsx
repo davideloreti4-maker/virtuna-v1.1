@@ -174,7 +174,7 @@ describe("AnswerSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open row" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.className).toContain("w-[560px]");
-    expect(dialog.className).toContain("bg-surface");
+    expect(dialog.className).toContain("bg-float");
   });
 });
 

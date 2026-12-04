@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { HeroShowcase } from "@/components/offer/hero-showcase";
 import { OutcomeReceipt } from "@/components/offer/outcome-receipt";
 import { FreeEntryCta } from "@/components/offer/free-entry-cta";
@@ -17,6 +18,8 @@ import { FinalCta } from "@/components/offer/sections/final-cta";
 import { OfferFooter } from "@/components/offer/sections/footer";
 import { GRAIN_URL } from "@/components/offer/atmosphere";
 import { FunnelView } from "@/components/analytics/funnel-view";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import { homeWithQuery } from "@/lib/landing/redirect-home";
 
 export const metadata: Metadata = {
   title: "Attila — Know if your video will pop before you post",
@@ -30,7 +33,14 @@ export const metadata: Metadata = {
  * arc (transformation → pricing → FAQ → CTA).
  */
 
-export default function OfferPage() {
+export default async function OfferPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // New look: this door leads to the landing at /, keeping the query (ref, src). Flag off: as before.
+  if (NEW_LOOK_ENABLED) redirect(homeWithQuery(await searchParams));
+
   return (
     <main>
       {/* The top of the funnel (DESIGN §8) — the denominator of demo_view → checkout_paid. */}

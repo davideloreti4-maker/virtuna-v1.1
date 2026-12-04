@@ -10,11 +10,14 @@
  *
  * Only rows Remix can take: the Remix route fetches the source with the TikTok scraper, so a card is
  * a TikTok video with a link (`remixOffered`). On top of the shelf's own bar (`isDropReady`: a durable
- * still, views, a >3× receipt, a handle), the hook must be the spoken one — a template ("[X] did Y")
- * is not a line a card can say.
+ * still, views, a >3× receipt, a handle), the hook must be a spoken line by Discover's card rules
+ * (`cardLine`): a template ("[X] did Y") or the extractor's note where a video has none
+ * ("(None - inferred from caption)", "[Music Only]") is not a line a card can say. 49 of the 305
+ * TikTok rows in the pool were one of those on 2026-12-04, and Home printed them as captions.
  */
 
 import type { SharedMatchRow } from "@/lib/grounding/corpus";
+import { cardLine } from "@/lib/discover-next/card";
 import { basisOf } from "@/lib/multiple-words";
 import { remixOffered } from "@/lib/discover-next/remix";
 import { isDropReady, selectDailyDrops } from "./drop-select";
@@ -41,26 +44,9 @@ export interface OutlierPick {
   handle: string;
 }
 
-/**
- * Is this a line someone said? Two things are stored in `spoken_hook` that nobody said, and a card that
- * shows either reads as broken (both seen live on Home, 2026-12-04):
- * - the decode's note where nothing was spoken — "(None - inferred from visual text overlay)",
- *   "[no speech]", "None": it opens with a bracket or is a bare none-word;
- * - a template with its slots — "My [authority figure] thought [$ amount] was enough": a square-bracketed
- *   slot anywhere. Speech has no square brackets.
- * A real line can mention "none" or hold a parenthesis later on.
- */
-export function isSpokenLine(hook: string | null | undefined): boolean {
-  const line = hook?.trim() ?? "";
-  if (line === "") return false;
-  // A note opens with a bracket; a template holds a [slot] anywhere.
-  if (/^[([]/.test(line) || /\[[^\]]*\]/.test(line)) return false;
-  return !/^(none|n\/a|null|no speech|no spoken hook)\.?$/i.test(line);
-}
-
 /** Can the carousel show this row, and can its Remix run? */
 export function isPickable(row: SharedMatchRow): boolean {
-  return isDropReady(row) && isSpokenLine(row.spoken_hook) && remixOffered(row.platform, row.video_url);
+  return isDropReady(row) && cardLine(row.spoken_hook) !== null && remixOffered(row.platform, row.video_url);
 }
 
 /** Today's six, the same for everyone: the shelf's structural round-robin, rotated by the UTC day. */
@@ -70,7 +56,7 @@ export function dailyOutlierPicks(rows: SharedMatchRow[], dayIndex: number): Out
   const pickable = rows.filter(isPickable).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return selectDailyDrops(pickable, PICK_COUNT, dayIndex).map((row) => ({
     contentId: row.id,
-    hook: row.spoken_hook!.trim(),
+    hook: cardLine(row.spoken_hook)!,
     coverUrl: row.cover_url!,
     videoUrl: row.video_url!,
     views: compactViews(row.views ?? 0),

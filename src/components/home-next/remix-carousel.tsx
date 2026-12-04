@@ -144,7 +144,7 @@ export function RemixCarousel<T extends RemixDrop>({ drops, status, onRemix, rem
 function DropCard<T extends RemixDrop>({ drop, onRemix, remixing }: { drop: T; onRemix(drop: T): void; remixing: boolean }) {
   const still = (
     <>
-      <CoverFill coverUrl={drop.coverUrl} playSize={16} />
+      <CoverFill coverUrl={drop.coverUrl} playSize={16} thumb />
       {/* A low fade at the foot of the still, so a caption burned into the video never collides with
           the figure (seen live 2026-12-04: "showcasing dex ai" across "▶ 4K"). */}
       <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-scrim to-transparent" />

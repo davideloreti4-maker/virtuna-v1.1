@@ -226,14 +226,14 @@ describe("ThreadField on Home: the card", () => {
     expect(text()).toHaveAttribute("rows", "1");
   });
 
-  it("is a solid card in both places, never glass (rebuild 2026-11-26)", () => {
+  it("is a solid floating layer in both places, never glass (rebuild 2026-11-26)", () => {
     const { unmount } = renderField();
     expect(screen.getByTestId("thread-field").style.backdropFilter).toBe("");
-    expect(screen.getByTestId("thread-field")).toHaveClass("bg-surface", "rounded-4xl");
+    expect(screen.getByTestId("thread-field")).toHaveClass("bg-float", "rounded-4xl");
     unmount();
     renderField({ bar: null });
     expect(screen.getByTestId("thread-field").style.backdropFilter).toBe("");
-    expect(screen.getByTestId("thread-field")).toHaveClass("bg-surface", "rounded-4xl");
+    expect(screen.getByTestId("thread-field")).toHaveClass("bg-float", "rounded-4xl");
   });
 });
 

@@ -188,7 +188,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
       aria-label="App navigation"
       style={{ width: collapsed ? SIDE_NAV_RAIL : SIDE_NAV_WIDTH }}
       className={cn(
-        "fixed inset-y-0 left-0 z-[var(--z-sidebar)] hidden flex-col gap-0.5 border-r border-border bg-[var(--color-sidebar)] px-2 pb-2 pt-3 md:flex",
+        "fixed inset-y-0 left-0 z-[var(--z-sidebar)] hidden flex-col gap-0.5 border-r border-border dark:border-transparent bg-[var(--color-sidebar)] px-2 pb-2 pt-3 md:flex",
         "transition-[width] duration-150 ease-[var(--ease-out-cubic)] motion-reduce:transition-none",
         collapsed && "items-center",
       )}
@@ -333,7 +333,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
           <DropdownMenuContent
             side="top"
             align="start"
-            className="z-[var(--z-modal)] min-w-[200px] rounded-2xl border-0 bg-surface p-1.5 text-foreground shadow-[var(--shadow-float)]!"
+            className="z-[var(--z-modal)] min-w-[200px] rounded-2xl border-0 bg-float p-1.5 text-foreground shadow-[var(--shadow-float)]!"
           >
             <DropdownMenuItem className={MENU_ITEM} onSelect={() => router.push("/settings")}>
               <GearSix size={16} aria-hidden />

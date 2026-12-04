@@ -69,7 +69,7 @@ export const EditorField = forwardRef<FieldHandle, Props>(function EditorField({
         element.focus({ preventScroll: true });
         element.setSelectionRange(element.value.length, element.value.length);
       }}
-      className={cn("flex min-h-[52px] items-center gap-2 rounded-[26px] bg-surface py-2 pl-[18px] pr-2 shadow-[var(--shadow-float)]", disabled && "opacity-60")}
+      className={cn("flex min-h-[52px] items-center gap-2 rounded-[26px] bg-float py-2 pl-[18px] pr-2 shadow-[var(--shadow-float)]", disabled && "opacity-60")}
     >
       {moment && (
         // The moment, first in the pill (drawing `.field .at`): 10 from the pill's edge, 9 from the words. Pressed, it goes, and

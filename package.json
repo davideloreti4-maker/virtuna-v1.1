@@ -82,6 +82,7 @@
     "recharts": "3.9.1",
     "rehype-sanitize": "^6.0.0",
     "remotion": "4.0.545",
+    "sharp": "^0.34.5",
     "sugar-high": "^0.9.5",
     "tailwind-merge": "^3.4.0",
     "three": "^0.182.0",
