@@ -5,6 +5,7 @@ import { GridAlign } from "./grid-align";
 import { Header } from "./header";
 import { Hero } from "./hero";
 import styles from "./landing.module.css";
+import { LandingView } from "./landing-view";
 import { Platform } from "./platform/platform";
 import { Price } from "./price";
 import { Proof } from "./proof";
@@ -13,7 +14,8 @@ import { Questions } from "./questions";
 /**
  * The Attila landing at / (new look). Paper, then the ink band under the hero's window, the platform, proof (only
  * once it is real), the offer, the questions, and the ink close with the footer. Every section is a server component;
- * the action links (start-link.tsx) and the grid alignment are the only client parts so far.
+ * the action links (start-link.tsx), the grid alignment and the `landing_view` beat (landing-view.tsx) are the only
+ * client parts so far.
  */
 export function AttilaLanding() {
   return (
@@ -32,6 +34,7 @@ export function AttilaLanding() {
       </main>
       <Footer />
       <GridAlign />
+      <LandingView />
     </div>
   );
 }

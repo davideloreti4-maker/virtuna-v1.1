@@ -18,6 +18,8 @@
 
 /** Funnel events in order. Adding one here is the only way to emit it — `track` is typed to this. */
 export const FUNNEL_EVENTS = [
+  // the landing at / (2026-12-04)
+  "landing_view",
   // pre-account, on /go
   "demo_view",
   "demo_pick",
@@ -91,6 +93,10 @@ export interface FunnelPayload {
   stimulus?: string;
   /** Milliseconds since `demo_view`. Time-to-aha is budgeted (~10s to beat 1, ~45s to the wall). */
   sinceViewMs?: number;
+  /** The referral code from the landing URL's `?ref=`, where the visitor arrived with one. */
+  ref?: string;
+  /** The traffic source from the landing URL's `?src=` (e.g. `tt`), where the link carried one. */
+  src?: string;
   [key: string]: string | number | boolean | undefined;
 }
 
