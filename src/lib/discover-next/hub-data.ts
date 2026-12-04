@@ -9,6 +9,8 @@
 
 import type { CollectionCategory, CorpusVideo, DiscoverCorpus } from "@/lib/discover/corpus-reads";
 
+import { testOffered } from "./remix";
+
 /** One library video as a card draws it and a search reads it. */
 export interface CardVideo {
   id: string;
@@ -39,6 +41,8 @@ export interface CardVideo {
   formats: string[];
   /** The line is the post's caption (a video pulled live has no spoken line): shown as written. */
   captioned?: boolean;
+  /** Its page offers "Test on my viewers" (`testOffered`): set on the hub's videos (`hubDataOf`). */
+  testable?: boolean;
 }
 
 /** One collection as its card draws it. */
@@ -107,7 +111,8 @@ export function hubDataOf(corpus: DiscoverCorpus): HubData {
     const video = Object.prototype.hasOwnProperty.call(corpus.teardowns, id) ? corpus.teardowns[id] : undefined;
     if (!video?.proven) continue;
     listed.add(id);
-    videos.push(toCardVideo(video, formats.get(id)));
+    // The hub's cards say whether their page offers the Test (the guided grid puts those first).
+    videos.push({ ...toCardVideo(video, formats.get(id)), testable: testOffered(video.platform, video.videoUrl) });
   }
   const collections = corpus.collections.map(
     (c): CollectionCard => ({

@@ -1,9 +1,11 @@
 "use client";
 
-import { useLayoutEffect } from "react";
+import { Suspense, useLayoutEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/app/auth-guard";
 import { useCommandItems } from "@/components/app/use-command-items";
+import { GuideBuildProvider } from "@/components/guide/guide-build-provider";
+import { GuideLayer } from "@/components/guide/guide-layer";
 import { CommandPalette } from "@/components/primitives/CommandPalette";
 import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
 import { useIsMobileHydrated } from "@/hooks/useIsMobile";
@@ -108,74 +110,87 @@ export function NextShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthGuard>
-      <div className="h-screen overflow-hidden bg-background">
-        <SideNav actions={actions} />
+      <GuideBuildProvider>
+        <div className="h-screen overflow-hidden bg-background">
+          <SideNav actions={actions} />
 
-        {!onPlace && !ownHeader && (
-          // The band is exactly what <main> reserves (MOBILE_NAV_BAND below the safe area), from the
-          // same constant, so the two cannot drift; the 40px row is centred in it. A column flex,
-          // not a row: as a row item the header would shrink to its content and lose its width.
-          <div
-            className="fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex flex-col justify-center bg-background px-4 md:hidden"
-            style={{
-              height: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)`,
-              paddingTop: "env(safe-area-inset-top)",
-            }}
-          >
-            <PushedHeader
-              // A thread's title names the screen; a screen that names itself from its data sets
-              // `pushedTitle` (the result page); the others carry their own heading.
-              title={inThread ? threadTitle : pushedTitle}
-              // Under the title in a thread: who it is for (thread answers step 1, Task 6).
-              subtitle={inThread && threadAudience ? `For ${threadAudience}` : undefined}
-              // A screen named through `pushedTitle` has no heading of its own on the phone: this is
-              // it. Nor does a thread any more: its page heading is the desktop thread header's
-              // title, which is not shown on a phone (and this band is not shown from md up).
-              titleAs={inThread || pushedTitle ? "h1" : "div"}
-              onBack={back}
-              leading={menuInBand ? <MenuButton variant="lines" /> : undefined}
-              // As in the reference: a new chat is one tap away on every pushed screen.
-              trailing={
-                <IconButton aria-label="New chat" onClick={actions.newThread}>
-                  <ComposeIcon aria-hidden />
-                </IconButton>
-              }
-            />
-          </div>
-        )}
-
-        <main
-          className={cn(
-            "relative h-full overflow-auto pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))] md:pt-0",
-            // A place's last row scrolls clear of the phone's home indicator: the four screens pad
-            // their foot 24px, not for the safe area. Every other screen keeps what it had (a chat
-            // docks its field over the safe area).
-            onPlace && "max-md:pb-[env(safe-area-inset-bottom)]",
+          {!onPlace && !ownHeader && (
+            // The band is exactly what <main> reserves (MOBILE_NAV_BAND below the safe area), from the
+            // same constant, so the two cannot drift; the 40px row is centred in it. A column flex,
+            // not a row: as a row item the header would shrink to its content and lose its width.
+            <div
+              className="fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex flex-col justify-center bg-background px-4 md:hidden"
+              style={{
+                height: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)`,
+                paddingTop: "env(safe-area-inset-top)",
+              }}
+            >
+              <PushedHeader
+                // A thread's title names the screen; a screen that names itself from its data sets
+                // `pushedTitle` (the result page); the others carry their own heading.
+                title={inThread ? threadTitle : pushedTitle}
+                // Under the title in a thread: who it is for (thread answers step 1, Task 6).
+                subtitle={inThread && threadAudience ? `For ${threadAudience}` : undefined}
+                // A screen named through `pushedTitle` has no heading of its own on the phone: this is
+                // it. Nor does a thread any more: its page heading is the desktop thread header's
+                // title, which is not shown on a phone (and this band is not shown from md up).
+                titleAs={inThread || pushedTitle ? "h1" : "div"}
+                onBack={back}
+                leading={menuInBand ? <MenuButton variant="lines" /> : undefined}
+                // As in the reference: a new chat is one tap away on every pushed screen.
+                trailing={
+                  <IconButton aria-label="New chat" onClick={actions.newThread}>
+                    <ComposeIcon aria-hidden />
+                  </IconButton>
+                }
+              />
+            </div>
           )}
-          style={
-            {
-              marginLeft: `${offset}px`,
-              "--mobile-nav-band": `${MOBILE_NAV_BAND}px`,
-              transition: reducedMotion ? undefined : "margin-left 150ms var(--ease-out-cubic)",
-            } as React.CSSProperties
-          }
-        >
-          {children}
-        </main>
 
-        {/* Once, for every opener: the four places' pictures and a chat's menu open it through the
-            shell store. Phone only; it closes itself from 768. */}
-        <Drawer actions={actions} />
+          <main
+            className={cn(
+              "relative h-full overflow-auto pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))] md:pt-0",
+              // A place's last row scrolls clear of the phone's home indicator: the four screens pad
+              // their foot 24px, not for the safe area. Every other screen keeps what it had (a chat
+              // docks its field over the safe area).
+              // And while the guide's coach card floats at the foot, the room it covers (`useGuideReserve`),
+              // so the last row scrolls clear of it, on a phone as on a desk. Unset: none, as before.
+              onPlace
+                ? "max-md:pb-[calc(env(safe-area-inset-bottom)+var(--guide-reserve,0px))]"
+                : "max-md:pb-[var(--guide-reserve,0px)]",
+              "md:pb-[var(--guide-reserve,0px)]",
+            )}
+            style={
+              {
+                marginLeft: `${offset}px`,
+                "--mobile-nav-band": `${MOBILE_NAV_BAND}px`,
+                transition: reducedMotion ? undefined : "margin-left 150ms var(--ease-out-cubic)",
+              } as React.CSSProperties
+            }
+          >
+            {children}
+          </main>
 
-        <CommandPalette
-          open={commandOpen}
-          onOpenChange={setCommandOpen}
-          items={commandItems}
-          placeholder="Search threads…"
-          // A place named exactly comes first: "You" + Enter opens You, not a chat titled "…you…".
-          exactFirst
-        />
-      </div>
+          {/* Once, for every opener: the four places' pictures and a chat's menu open it through the
+              shell store. Phone only; it closes itself from 768. */}
+          <Drawer actions={actions} />
+
+          <CommandPalette
+            open={commandOpen}
+            onOpenChange={setCommandOpen}
+            items={commandItems}
+            placeholder="Search threads…"
+            // A place named exactly comes first: "You" + Enter opens You, not a chat titled "…you…".
+            exactFirst
+          />
+
+          {/* The guided first look's coach card and build pill (funnel spec 3.3). It reads the address's
+              search, so it waits in its own boundary. */}
+          <Suspense fallback={null}>
+            <GuideLayer />
+          </Suspense>
+        </div>
+      </GuideBuildProvider>
     </AuthGuard>
   );
 }

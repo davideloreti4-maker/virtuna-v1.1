@@ -64,6 +64,7 @@ describe("toCardVideo", () => {
     });
   });
 
+
   it("no formats given: none", () => {
     expect(toCardVideo(corpusVideo("a")).formats).toEqual([]);
   });
@@ -85,6 +86,16 @@ describe("hubDataOf", () => {
     const videos = [corpusVideo("a"), corpusVideo("b"), corpusVideo("c")];
     const hub = hubDataOf(corpusOf(videos, ["b", "a", "b", "c", "a"]));
     expect(hub.videos.map((v) => v.id)).toEqual(["b", "a", "c"]);
+  });
+
+  it("each card says whether its page offers the Test: a TikTok video with a TikTok link, and no other", () => {
+    const videos = [
+      corpusVideo("a"),
+      corpusVideo("b", { platform: "instagram", videoUrl: "https://www.instagram.com/reel/b" }),
+      corpusVideo("c", { videoUrl: null }),
+    ];
+    const hub = hubDataOf(corpusOf(videos, ["a", "b", "c"]));
+    expect(hub.videos.map((v) => [v.id, v.testable])).toEqual([["a", true], ["b", false], ["c", false]]);
   });
 
   it("a feed id with no video, or whose video is not proven, is dropped", () => {

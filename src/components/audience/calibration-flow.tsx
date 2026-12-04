@@ -20,6 +20,8 @@ import { ConstellationMark } from "@/components/brand/constellation-mark";
 import { CalibrationProgress } from "./calibration-progress";
 import type { StageState } from "@/components/thread/progress-checklist";
 import { calibrationVocabulary } from "@/lib/audience/calibration-stages";
+import { reportSession401 } from "@/lib/auth/session-expired";
+import { reportCredit402 } from "@/lib/billing/credit-wall";
 import { READING_CARD } from "@/components/reading/reading-section";
 import { cn } from "@/lib/utils";
 import { WarningCircle } from "@phosphor-icons/react";
@@ -153,6 +155,16 @@ export function CalibrationFlow({ audience, onDone, onSkip, prefillHandle, prefi
       });
 
       if (!res.ok || !res.body) {
+        // An expired session (the app's session dialog) or the free audience build spent (a 402 with
+        // the credit wall's body): that dialog or the wall is the answer, not a failed read of the
+        // account. Back to the form, prefilled, with no error.
+        if (
+          (!res.ok && reportSession401(res.status)) ||
+          (res.status === 402 && reportCredit402(402, await res.json().catch(() => null)))
+        ) {
+          setPhase("idle");
+          return;
+        }
         setPhase("error");
         setErrorMsg("Calibration failed. Check the handle and try again.");
         return;

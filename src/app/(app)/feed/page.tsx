@@ -49,7 +49,7 @@ function refreshedLabel(newestPostAt: string | null): string {
 export default async function DiscoverRoute({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; guide?: string }>;
 }) {
   const supabase = await createClient();
   const {
@@ -57,7 +57,10 @@ export default async function DiscoverRoute({
   } = await supabase.auth.getUser();
 
   if (!user) return null;
-  if (NEW_LOOK_ENABLED) return nextHub(supabase);
+  if (NEW_LOOK_ENABLED) {
+    const { guide } = await searchParams;
+    return nextHub(supabase, { userId: user.id, guide: guide === "1" });
+  }
 
   const { tab } = await searchParams;
   const initialTab: DiscoverTab = TAB_SET.has(tab as DiscoverTab)

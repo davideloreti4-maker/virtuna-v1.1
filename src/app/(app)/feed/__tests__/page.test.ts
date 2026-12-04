@@ -21,6 +21,7 @@ vi.setConfig({ testTimeout: 60_000 });
 let user: { id: string } | null = { id: "u-1" };
 let corpusRead: () => Promise<DiscoverCorpus>;
 let watchlistRead: () => Promise<WatchlistData>;
+let guideRead: (userId: string) => Promise<{ searchWords: string | null }>;
 
 const OLD_DESCRIPTION = "Proven outliers, curated collections, and the creators you watch — Remix any winner into a Read.";
 
@@ -110,6 +111,7 @@ async function load(flag: boolean) {
   }));
   vi.doMock("@/lib/discover/watchlist-reads", () => ({ getWatchlistData: () => watchlistRead() }));
   vi.doMock("@/components/discover/discover-hub", () => ({ DiscoverHub: () => null }));
+  vi.doMock("@/lib/guide/guide-read", () => ({ readGuide: (_: unknown, userId: string) => guideRead(userId) }));
   const page = await import("../page");
   const loading = await import("../loading");
   const parts = {
@@ -131,6 +133,7 @@ function reset() {
   user = { id: "u-1" };
   corpusRead = async () => CORPUS;
   watchlistRead = async () => WATCHLIST;
+  guideRead = async () => ({ searchWords: "budget meals" });
 }
 reset();
 
@@ -143,6 +146,7 @@ afterEach(() => {
     "@/lib/discover/corpus-reads",
     "@/lib/discover/watchlist-reads",
     "@/components/discover/discover-hub",
+    "@/lib/guide/guide-read",
   ]) {
     vi.doUnmock(name);
   }
@@ -205,6 +209,39 @@ describe("/feed, flag on: the new Discover", () => {
     const { Page } = await load(true);
     const hub = childOf((await Page(search({ tab: "watchlist", q: "meal" }))) as Element);
     expect(Object.keys(hub.props).sort()).toEqual(["failures", "hub", "watchlist"]);
+  });
+
+  it("?guide=1: the guide's words, read for the signed-in creator, are handed to the screen", async () => {
+    const asked: string[] = [];
+    guideRead = async (userId) => {
+      asked.push(userId);
+      return { searchWords: "budget meals" };
+    };
+    const { Page } = await load(true);
+    const hub = childOf((await Page(search({ guide: "1" }))) as Element);
+    expect(asked).toEqual(["u-1"]);
+    expect(hub.props.guideWords).toBe("budget meals");
+  });
+
+  it("?guide=1 with a failed guide read: the screen is guided, with no words", async () => {
+    guideRead = async () => {
+      throw new Error("guide down");
+    };
+    const { Page } = await load(true);
+    const hub = childOf((await Page(search({ guide: "1" }))) as Element);
+    expect(hub.props).toHaveProperty("guideWords", null);
+  });
+
+  it("not guided: the guide is not read", async () => {
+    let read = false;
+    guideRead = async () => {
+      read = true;
+      return { searchWords: "x" };
+    };
+    const { Page } = await load(true);
+    const hub = childOf((await Page(search({ guide: "0" }))) as Element);
+    expect(read).toBe(false);
+    expect(hub.props).not.toHaveProperty("guideWords");
   });
 
   it("a failed library read still renders: the empty hub, the watchlist, and the failure said", async () => {
