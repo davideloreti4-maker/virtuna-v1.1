@@ -97,3 +97,38 @@ describe("FilterPanel — a choice that matches nothing", () => {
     expect(onApply).toHaveBeenCalledWith({ niche: "food", platform: null, order: "views" });
   });
 });
+
+describe("FilterPanel — the order lives in one place", () => {
+  /** From 768: the menu on the Filter button, with the order's own menu beside it. */
+  const onADesk = () =>
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === "(min-width: 768px)",
+          media: query,
+          onchange: null,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+          dispatchEvent: () => false,
+        }) as MediaQueryList,
+    );
+
+  it("on a phone the sheet holds the Order row (the page has no other order control there)", async () => {
+    renderPanel(true, () => 3);
+    const sheet = await screen.findByRole("dialog", { name: "Filter" });
+    expect(within(sheet).getByRole("group", { name: "Order" })).toBeInTheDocument();
+  });
+
+  it("on a desk the menu has no Order row (the order menu stands beside Filter, seen twice 2026-12-04); the order applied stays", async () => {
+    onADesk();
+    const onApply = vi.fn();
+    renderPanel(true, () => 3, onApply);
+    const menu = await screen.findByRole("dialog", { name: "Filter" });
+    expect(within(menu).queryByRole("group", { name: "Order" })).toBeNull();
+    fireEvent.click(within(menu).getByRole("button", { name: "Food" }));
+    fireEvent.click(within(menu).getByRole("button", { name: "Show 3 videos" }));
+    expect(onApply).toHaveBeenCalledWith({ niche: "food", platform: null, order: "views" });
+  });
+});
