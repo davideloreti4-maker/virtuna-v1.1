@@ -3,7 +3,7 @@
  * its meta line, and its accessible name. Pure.
  */
 
-import { timesLabel, viewsLabel } from "@/lib/multiple-words";
+import { isNicheBasis, timesLabel, viewsLabel } from "@/lib/multiple-words";
 
 import type { CardVideo } from "./hub-data";
 
@@ -48,10 +48,12 @@ export function handleOf(handle: string | null | undefined): string | null {
 
 /**
  * The badge at the card's top left: on a proven video ("100×+" past 100), and on a creator's own video that
- * beat their usual (`beat`), which the card draws without the ▲.
+ * beat their usual (`beat`), which the card draws without the ▲. None for a multiple against the niche
+ * (`isNicheBasis`, owner 2026-12-04: views only); the card still shows its views.
  */
-export function badgeOf(video: Pick<CardVideo, "proven" | "extreme" | "multiplier" | "beat">): string | null {
+export function badgeOf(video: Pick<CardVideo, "proven" | "extreme" | "multiplier" | "beat" | "baselineLabel">): string | null {
   if (!video.proven && !video.beat) return null;
+  if (isNicheBasis(video.baselineLabel)) return null;
   if (video.extreme) return "100×+";
   return video.multiplier !== null && Number.isFinite(video.multiplier) ? timesLabel(video.multiplier) : null;
 }

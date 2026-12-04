@@ -109,6 +109,12 @@ describe("badgeOf", () => {
     expect(badgeOf(card({ multiplier: 100, extreme: true }))).toBe("100×+");
   });
 
+  // Owner 2026-12-04: views only for a multiple against the niche — the card keeps its views, no badge.
+  it("a niche baseline: no badge, extreme or not", () => {
+    expect(badgeOf(card({ multiplier: 27, baselineLabel: "vs niche" }))).toBeNull();
+    expect(badgeOf(card({ multiplier: 2594, extreme: true, baselineLabel: "vs niche" }))).toBeNull();
+  });
+
   it("proven with no number (never stored so): no badge", () => {
     expect(badgeOf(card({ multiplier: null }))).toBeNull();
   });

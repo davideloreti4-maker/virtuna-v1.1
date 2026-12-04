@@ -47,8 +47,14 @@ export interface RemixCarouselProps<T extends RemixDrop> {
   remixingId?: string | null;
 }
 
-/** "3.4×" under 10, "17×" from 10 up (the corpus range is 3× to 50×), as the old shelf says it. */
+/** Discover's `EXTREME_FROM` (`lib/discover-next/pull.ts`), held here so this client part does not import
+ *  that module's server reads; a test holds the two equal. */
+export const CAROUSEL_EXTREME_FROM = 100;
+
+/** "3.4×" under 10, "17×" from 10 up, as the old shelf says it; from 100 Discover's "100×+": past it a small
+ *  account makes the number shaky (a curated row reads 10889.5×, owner 2026-12-04). */
 export function multiplierWord(m: number): string {
+  if (m >= CAROUSEL_EXTREME_FROM) return "100×+";
   return m >= 10 ? `${Math.round(m)}×` : `${m.toFixed(1)}×`;
 }
 

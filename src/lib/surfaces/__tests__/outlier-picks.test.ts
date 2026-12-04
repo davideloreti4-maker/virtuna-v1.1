@@ -27,7 +27,8 @@ function row(over: Partial<SharedMatchRow> = {}): SharedMatchRow {
     views: 1_250_000,
     follower_count: null,
     outlier_multiplier: 7.5,
-    baseline_label: null,
+    // A curated row's basis: the card's "N× usual" is true of it (owner 2026-12-04).
+    baseline_label: "vs their usual views",
     engagement_rate: null,
     posted_at: null,
     proof_captured_at: null,
@@ -114,5 +115,25 @@ describe("dailyOutlierPicks", () => {
 
   it("nothing pickable: no cards", () => {
     expect(dailyOutlierPicks([row({ spoken_hook: null })], 1)).toEqual([]);
+  });
+});
+
+// Owner 2026-12-04: the carousel's card says "N× usual", which is true only of a multiple measured
+// against the creator's usual views. Any other basis is still picked, with its views and no receipt:
+// a niche one (the batch it was scraped with, never printed anywhere) and a follower one (true, but
+// "their followers" has no room beside Remix on a phone's card).
+describe("the receipt on a pick: only an average baseline", () => {
+  it.each([
+    ["vs their usual views", true],
+    ["vs median views", true],
+    ["vs followers", false],
+    ["vs niche", false],
+    [null, false],
+  ] as const)("%j: multiplier %s", (baseline_label, shown) => {
+    const [pick] = dailyOutlierPicks([row({ baseline_label, outlier_multiplier: 73.77, views: 3_600_000 })], 1);
+    expect(pick).toBeDefined();
+    expect(pick!.views).toBe("3.6M");
+    if (shown) expect(pick!.multiplier).toBe(73.77);
+    else expect(pick).not.toHaveProperty("multiplier");
   });
 });

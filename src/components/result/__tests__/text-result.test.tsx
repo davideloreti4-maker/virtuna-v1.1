@@ -37,7 +37,7 @@ describe("TextResultView", () => {
     expect(onScript).toHaveBeenCalledTimes(1);
     expect(screen.getByText("1,000")).toBeInTheDocument();
     expect(screen.getByText("viewers")).toBeInTheDocument();
-    expect(screen.getByText("Each dot is a viewer. Dark ones would stop.")).toBeInTheDocument();
+    expect(screen.getByText("Each dot is a viewer. Solid ones would stop.")).toBeInTheDocument();
     const list = screen.getByRole("heading", { level: 2, name: "Would stop, by group" }).parentElement!;
     expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Savers9% of your audience100%",
@@ -99,11 +99,11 @@ describe("TextResultView", () => {
     expect(bar("lurker")).toBe("52%");
     expect(bar("loyalist")).toBe("1%");
     const caption = () => document.querySelector("[data-text-result='ring'] figcaption")!.textContent;
-    expect(caption()).toBe("Each dot is a viewer. Dark ones would stop.");
+    expect(caption()).toBe("Each dot is a viewer. Solid ones would stop.");
     fireEvent.click(screen.getByRole("button", { name: /^Regulars/ }));
     expect(caption()).toBe("Regulars · 18% of your audience");
     fireEvent.click(screen.getByRole("button", { name: /^Regulars/ }));
-    expect(caption()).toBe("Each dot is a viewer. Dark ones would stop.");
+    expect(caption()).toBe("Each dot is a viewer. Solid ones would stop.");
   });
 
   it("a row picked while the ring is off screen brings the ring back into view; on screen, or letting go, it does not", () => {

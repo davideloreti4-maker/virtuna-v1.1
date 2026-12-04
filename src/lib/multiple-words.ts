@@ -20,6 +20,16 @@ export function basisOf(label: string | null | undefined): string | null {
   return null;
 }
 
+/**
+ * Is this multiple measured against the niche: the batch of videos it was scraped with, not the
+ * creator's own audience? Such a ratio says nothing about the creator and moves with the size of the
+ * scrape, so it is never printed: views only (owner 2026-12-04). 90 corpus rows carry it (36 over 3×,
+ * up to 2594×); before this they printed a bare "N×".
+ */
+export function isNicheBasis(label: string | null | undefined): boolean {
+  return /\bniche\b/i.test(label ?? "");
+}
+
 /** "5.2×" under ten, "40×" from ten: a decimal on a two-digit multiplier says nothing ("40.2×"). */
 export function timesLabel(m: number): string {
   return `${m >= 10 ? Math.round(m) : Number(m.toFixed(1))}×`;

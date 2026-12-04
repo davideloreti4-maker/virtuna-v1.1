@@ -4,7 +4,7 @@
  * two parts, and the one rule for a web address. Pure.
  */
 
-import { basisOf, timesLabel, viewsLabel } from "@/lib/multiple-words";
+import { basisOf, isNicheBasis, timesLabel, viewsLabel } from "@/lib/multiple-words";
 
 import { handleOf, shownViews } from "./card";
 import type { CardVideo } from "./hub-data";
@@ -22,9 +22,11 @@ export interface MultipleWords {
   shaky: boolean;
 }
 
-/** The multiple in words, for a proven video, and for a creator's own video that beat their usual (`beat`). */
+/** The multiple in words, for a proven video, and for a creator's own video that beat their usual (`beat`).
+ *  None for a multiple against the niche (`isNicheBasis`, owner 2026-12-04: views only). */
 export function multipleWords(video: Pick<CardVideo, "proven" | "extreme" | "multiplier" | "baselineLabel" | "beat">): MultipleWords | null {
   if (!video.proven && !video.beat) return null;
+  if (isNicheBasis(video.baselineLabel)) return null;
   const basis = basisOf(video.baselineLabel);
   const on = basis ? ` ${basis}` : "";
   if (video.extreme) return { text: `more than 100×${on}`, shaky: true };

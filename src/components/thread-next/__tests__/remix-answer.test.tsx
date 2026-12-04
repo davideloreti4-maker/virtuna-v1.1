@@ -13,7 +13,7 @@ import { axe } from "vitest-axe";
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import type { GaugeState } from "../answer-gauge";
-import { RemixAnswer } from "../remix-answer";
+import { RemixAnswer, proofStats } from "../remix-answer";
 import { BLUEPRINT_ANSWER, REMIX_CAMERA, REMIX_DECODED, REMIX_FILMED, proof, remix } from "./fixtures/answers";
 
 afterEach(cleanup);
@@ -45,7 +45,8 @@ describe("RemixAnswer — one remix", () => {
     ["Typical reach", "10× their average · 154K views"],
     ["vs followers", "10× their followers · 154K views"],
     ["their followers", "10× their followers · 154K views"],
-    ["vs the niche", "10× · 154K views"],
+    // Owner 2026-12-04: a multiple against the niche is never printed — views only.
+    ["vs the niche", "154K views"],
     [null, "10× · 154K views"],
   ] as const)("a stored basis %j reads as \"%s\"", (baselineLabel, line) => {
     const r = remix("A hook", { proof: proof({ handle: "lacapture", views: 154000, multiplier: 10.4, baselineLabel }) });
@@ -534,5 +535,22 @@ describe("RemixAnswer — How to film it", () => {
     const { container } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} loadBeats={() => Promise.resolve(BLUEPRINT_ANSWER)} />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+// The proof's stats line, shared by a hook's sheet, the remix card and the composed card. Owner
+// 2026-12-04: a multiple against the niche (the batch a video was scraped with) is never printed.
+describe("proofStats", () => {
+  it("names the basis it can: their average, their followers", () => {
+    expect(proofStats(proof({ handle: "a", multiplier: 10, views: 154_000, baselineLabel: "vs their usual views" }))).toBe("10× their average · 154K views");
+    expect(proofStats(proof({ handle: "a", multiplier: 73.77, views: 3_600_000, baselineLabel: "vs followers" }))).toBe("74× their followers · 3.6M views");
+  });
+
+  it("a niche baseline: views only", () => {
+    expect(proofStats(proof({ handle: "a", multiplier: 2594, views: 21_000, baselineLabel: "vs niche" }))).toBe("21K views");
+  });
+
+  it("a niche baseline and no views: nothing", () => {
+    expect(proofStats(proof({ handle: "a", multiplier: 12, views: null, baselineLabel: "vs niche" }))).toBeNull();
   });
 });

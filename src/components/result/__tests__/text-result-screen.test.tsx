@@ -18,6 +18,7 @@ import { HOOK_1_POPULATION, MEAL_PREP_HOOKS } from "@/components/thread-next/__t
 import type { TextResultAs } from "@/lib/result/text-result";
 import { sealHashOf } from "@/lib/thread-next/seal-hash";
 import { useBoardStore } from "@/stores/board-store";
+import { SESSION_EXPIRED_EVENT } from "@/lib/auth/session-expired";
 import { TextResultScreen } from "../text-result-screen";
 
 const THREAD = "00000000-0000-4000-8000-0000000000bb";
@@ -35,8 +36,22 @@ function answer(status: number, body: unknown) {
   return fetchMock;
 }
 
+/** Answers by URL, in turn: each URL's next status/body, the last one repeating. */
+function answerInTurn(byUrl: Record<string, Array<[number, unknown]>>) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    const path = Object.keys(byUrl).find((prefix) => url.startsWith(prefix));
+    const queue = path ? byUrl[path]! : [[404, { error: "Not found" }] as [number, unknown]];
+    const [status, body] = queue.length > 1 ? queue.shift()! : queue[0]!;
+    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 function renderScreen(as: TextResultAs = "hook") {
-  const client = new QueryClient();
+  // No wait between retries (the hook sets how many; the delay is the client's).
+  const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
   return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
@@ -73,6 +88,40 @@ describe("TextResultScreen", () => {
     renderScreen();
     expect(await screen.findByText("This simulation isn't here.")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a 401 then the seal (the session refreshing as the page opens): the result, never \"isn't here\"", async () => {
+    const SEAL = `/api/threads/${THREAD}/seals/${KEY}`;
+    const fetchMock = answerInTurn({
+      [SEAL]: [[401, { error: "Unauthorized" }], [200, { text: HOOK, at: "2026-11-21T00:00:00.000Z", population: HOOK_1_POPULATION, open: true }]],
+      "/api/posted": [[200, { posted: null }]],
+    });
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    renderScreen();
+    expect(await screen.findByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(screen.queryByText("This simulation isn't here.")).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === SEAL)).toHaveLength(2);
+    expect(expired).not.toHaveBeenCalled();
+    window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
+  it("a 401 that stays: asked three times, then the app's signed-out dialog, never \"isn't here\"", async () => {
+    const fetchMock = answer(401, { error: "Unauthorized" });
+    const expired = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    renderScreen();
+    await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText("This simulation isn't here.")).toBeNull();
+    window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
+  it("a 500: asked once more, then not here (the page has no other state for it)", async () => {
+    const fetchMock = answer(500, { error: "Server error" });
+    renderScreen();
+    expect(await screen.findByText("This simulation isn't here.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("a seal whose population has no number: not here either", async () => {
