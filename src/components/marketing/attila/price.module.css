@@ -181,6 +181,89 @@
   .pick button { transition: none; }
 }
 
+/* ── Compare plans (price/compare.tsx; prototype d10/bottom `.ct`): groups of rows, a check for what each plan has. On a
+   phone one plan at a time as label | value rows, picked by its own switcher (in step with the cards' one through
+   #price[data-plan]); from 1024 px a full table, Pro's column tinted, the header row sticky under the page's header ── */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.compare { margin-top: 72px; }
+.compareTitle { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -0.03em; text-wrap: balance; }
+/* the table's switcher: a little lower and closer than the cards' one (.pick) */
+.pickTable { margin-top: 18px; }
+.pickTable button { height: 36px; font-size: 14.5px; }
+
+.table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 15px; line-height: 21px; }
+.table th,
+.table td { padding: 0; text-align: left; vertical-align: top; }
+.table tbody th[scope="row"] { font-weight: 450; color: var(--text); text-wrap: pretty; }
+.table td { font-weight: 560; font-variant-numeric: tabular-nums; }
+.table .ck { display: block; }
+.no { color: var(--faint); font-weight: 450; }
+.group th { border-bottom: 1px solid var(--line); font-size: 13px; line-height: 18px; font-weight: 600; letter-spacing: 0; color: var(--mute); }
+
+@media (max-width: 1023px) {
+  /* the switcher names the plan, so the header row is for screen readers only */
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .table tbody,
+  .table tr { display: block; }
+  .table tr:not(.group) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42%;
+    gap: 16px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .group th { display: block; padding: 30px 0 10px; }
+  /* the label column and the picked plan's column; a value for every plan ("all") always shows */
+  [data-plan="starter"] .table :is([data-col="pro"], [data-col="yearly"]),
+  [data-plan="pro"] .table :is([data-col="starter"], [data-col="yearly"]),
+  [data-plan="yearly"] .table :is([data-col="starter"], [data-col="pro"]) { display: none; }
+}
+
+@media (min-width: 1024px) {
+  .compare { margin-top: 128px; }
+  .compareTitle { font-size: 32px; line-height: 38px; letter-spacing: -0.032em; }
+  /* equal columns, as the prototype draws them */
+  .table { table-layout: fixed; margin-top: 32px; }
+  .table th,
+  .table td { padding: 14px 20px; }
+  .table tr:not(.group) { border-bottom: 1px solid var(--line); }
+  .table tbody th[scope="row"] { padding-left: 0; }
+  /* the header row sticks under the page's 64 px header; its line is a shadow so it sticks too (a collapsed border
+     stays with the table) */
+  .table thead th {
+    position: sticky;
+    z-index: 3;
+    top: 64px;
+    padding: 16px 20px 14px;
+    box-shadow: inset 0 -1px 0 rgba(25, 25, 24, 0.16);
+    background: var(--paper);
+    font-size: 17px;
+    line-height: 22px;
+    font-weight: 640;
+    letter-spacing: -0.02em;
+  }
+  .table thead th:first-child { padding-left: 0; }
+  .table thead small {
+    display: block;
+    margin-top: 2px;
+    font-size: 13.5px;
+    line-height: 18px;
+    font-weight: 450;
+    letter-spacing: 0;
+    color: var(--mute);
+  }
+  /* Pro, the highlighted plan, carries a light tint all the way down */
+  .table [data-col="pro"] { background: #f1f0ec; }
+  .group th { padding: 36px 0 12px; }
+}
+
 /* what hiring the same costs today: a plain table whose last row is ours, in ink */
 .pay { margin-top: 72px; }
 .pay h3 { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -0.03em; }

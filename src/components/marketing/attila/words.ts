@@ -85,6 +85,13 @@ export const WORDS = {
     // The compare table (price-words.ts fills in the numbers).
     compare: {
       title: "Compare plans",
+      /** The phone's switcher above the table (price/plan-pick.tsx): its name for screen readers. */
+      pick: "Plan shown in the table",
+      /** The label column's header, for screen readers only (prototype d10/bottom). */
+      what: "What you get",
+      /** What a ✓ and a — say to a screen reader. */
+      included: "Included",
+      notIncluded: "Not included",
       perYear: "a year",
       money: {
         title: "Credits and billing",

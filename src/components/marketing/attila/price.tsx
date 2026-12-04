@@ -3,29 +3,13 @@ import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
+import { Check } from "./price/check";
+import { Compare } from "./price/compare";
 import { PlanPick } from "./price/plan-pick";
 import p from "./price.module.css";
 import { firstPick, priceWords, type PlanCard, type PriceWords } from "./price-words";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
-
-/** The included list's check (prototype d10/bottom `.ck`). */
-function Check() {
-  return (
-    <svg
-      className={p.ck}
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4.5 10.5l3.5 3.5 7.5-8" />
-    </svg>
-  );
-}
 
 /** The note above the button; the yearly amount in bold ("**$399** billed today"). */
 function Billing({ card: { billing, billingAmount } }: { card: PlanCard }) {
@@ -86,8 +70,9 @@ function Card({ card }: { card: PlanCard }) {
 
 /**
  * The offer: the title and the trial terms (once), the plan cards (Creator, Pro, and the year once pricing has it; on a
- * phone one at a time, picked by `PlanPick`), the line under them, what hiring the same costs, and the reminder once it
- * is real. `words` is `priceWords()` on the page; a test hands in the billing values to draw the year.
+ * phone one at a time, picked by `PlanPick`), the line under them, the compare table (on a phone the same plan's
+ * column), what hiring the same costs, and the reminder once it is real. `words` is `priceWords()` on the page; a test
+ * hands in the billing values to draw the year.
  */
 export function Price({ words }: { words?: PriceWords } = {}) {
   const w = words ?? priceWords();
@@ -107,6 +92,8 @@ export function Price({ words }: { words?: PriceWords } = {}) {
         ))}
       </div>
       <p className={p.free}>{w.underCards}</p>
+
+      <Compare compare={w.compare} />
 
       <div className={p.pay}>
         <h3 id="attila-cost">{offer.costTitle}</h3>

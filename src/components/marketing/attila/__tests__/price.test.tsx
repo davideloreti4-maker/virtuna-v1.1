@@ -88,6 +88,9 @@ describe("price", () => {
 
 describe("the phone's plan switcher", () => {
   const section = () => document.getElementById("price")!;
+  /** The cards' switcher (the compare table has its own, tested below). */
+  const radio = (name: string) =>
+    within(screen.getByRole("radiogroup", { name: WORDS.offer.plans.pick })).getByRole("radio", { name });
 
   it("offers one choice per card, Pro picked, and the section shows Pro before any script runs", () => {
     const w = buildPriceWords(BILLING);
@@ -102,26 +105,26 @@ describe("the phone's plan switcher", () => {
 
   it("puts the picked plan on the section, so the cards (and the compare table) show it", () => {
     render(<Price words={buildPriceWords(BILLING)} />);
-    fireEvent.click(screen.getByRole("radio", { name: "Yearly" }));
+    fireEvent.click(radio("Yearly"));
     expect(section()).toHaveAttribute("data-plan", "yearly");
-    expect(screen.getByRole("radio", { name: "Yearly" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: "Pro" })).toHaveAttribute("aria-checked", "false");
-    fireEvent.click(screen.getByRole("radio", { name: "Creator" }));
+    expect(radio("Yearly")).toHaveAttribute("aria-checked", "true");
+    expect(radio("Pro")).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(radio("Creator"));
     expect(section()).toHaveAttribute("data-plan", "starter");
   });
 
   it("moves with the arrow keys, wrapping at the ends, and takes the focus along", () => {
     render(<Price words={buildPriceWords(BILLING)} />);
-    const pro = screen.getByRole("radio", { name: "Pro" });
+    const pro = radio("Pro");
     act(() => pro.focus());
     fireEvent.keyDown(pro, { key: "ArrowRight" });
-    const year = screen.getByRole("radio", { name: "Yearly" });
+    const year = radio("Yearly");
     expect(section()).toHaveAttribute("data-plan", "yearly");
     expect(document.activeElement).toBe(year);
     expect(year.tabIndex).toBe(0);
     fireEvent.keyDown(year, { key: "ArrowRight" });
     expect(section()).toHaveAttribute("data-plan", "starter");
-    fireEvent.keyDown(screen.getByRole("radio", { name: "Creator" }), { key: "ArrowLeft" });
+    fireEvent.keyDown(radio("Creator"), { key: "ArrowLeft" });
     expect(section()).toHaveAttribute("data-plan", "yearly");
     fireEvent.keyDown(year, { key: "ArrowDown" });
     expect(section()).toHaveAttribute("data-plan", "starter");
@@ -131,5 +134,104 @@ describe("the phone's plan switcher", () => {
     const { container } = render(<Price words={buildPriceWords(BILLING)} />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up (the repo's other axe tests say the same)
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("the compare table", () => {
+  const section = () => document.getElementById("price")!;
+  const table = () => screen.getByRole("table", { name: WORDS.offer.compare.title });
+
+  it("renders the compare table from the price words", () => {
+    render(<Price />);
+    const t = screen.getByRole("table", { name: "Compare plans" });
+    const w = priceWords();
+    for (const c of w.compare.columns) expect(within(t).getByRole("columnheader", { name: new RegExp(c.name) })).toBeInTheDocument();
+    for (const g of w.compare.groups) for (const r of g.rows) expect(within(t).getByRole("rowheader", { name: r.label })).toBeInTheDocument();
+    expect(within(t).getAllByLabelText("Included").length).toBeGreaterThan(0);
+  });
+
+  it("draws one column per plan with its price, a group header per group, and a value for every plan in every row", () => {
+    const w = buildPriceWords(BILLING);
+    render(<Price words={w} />);
+    const t = table();
+    const ids = w.compare.columns.map((c) => c.id);
+    expect(ids).toEqual(["starter", "pro", "yearly"]);
+
+    const heads = within(t).getAllByRole("columnheader");
+    expect(heads.map((h) => h.dataset.col)).toEqual(["label", ...ids]);
+    for (const [i, c] of w.compare.columns.entries()) {
+      expect(heads[i + 1]).toHaveTextContent(c.name);
+      expect(heads[i + 1]).toHaveTextContent(c.price); // "$49 a month", "$399 a year": from pricing
+    }
+
+    // one row group per group, opened by its title across the whole width
+    const bodies = t.querySelectorAll("tbody");
+    expect(bodies).toHaveLength(w.compare.groups.length);
+    for (const [i, g] of w.compare.groups.entries()) {
+      const head = bodies[i]!.querySelector("tr > th[scope='rowgroup']")!;
+      expect(head).toHaveTextContent(g.title);
+      expect(head).toHaveAttribute("colspan", String(ids.length + 1));
+      expect(bodies[i]!.querySelectorAll("th[scope='row']")).toHaveLength(g.rows.length);
+    }
+
+    // every cell says which column it is, so a phone can show one plan
+    for (const cell of t.querySelectorAll("th, td")) expect(cell).toHaveAttribute("data-col");
+
+    const cellsOf = (label: string) => [...within(t).getByRole("rowheader", { name: label }).parentElement!.querySelectorAll("td")];
+    // words as words, true as a check, false as a dash; each value in its plan's column
+    const credits = cellsOf("Credits each month");
+    expect(credits.map((c) => c.dataset.col)).toEqual(ids);
+    expect(credits.map((c) => c.textContent)).toEqual(["500", "1,500", "500"]);
+    expect(cellsOf("How it starts").map((c) => c.textContent)).toEqual(["7 days for $1, 100 credits", "7 days for $1, 100 credits", "No trial"]);
+    const support = cellsOf("Priority support");
+    expect(support.map((c) => within(c).queryByLabelText("Included") !== null)).toEqual([false, true, false]);
+    expect(support.map((c) => within(c).queryByLabelText("Not included") !== null)).toEqual([true, false, true]);
+    expect(cellsOf("Your strategist, 24/7").every((c) => within(c).queryByLabelText("Included"))).toBe(true);
+
+    // a value for every plan: one cell across all the plan columns
+    const simulation = cellsOf("A full simulation");
+    expect(simulation).toHaveLength(1);
+    expect(simulation[0]).toHaveTextContent("10 credits");
+    expect(simulation[0]).toHaveAttribute("colspan", String(ids.length));
+    expect(simulation[0]).toHaveAttribute("data-col", "all");
+  });
+
+  it("has the two monthly columns only without the year", () => {
+    const { ANNUAL: _, ...main } = BILLING;
+    render(<Price words={buildPriceWords(main)} />);
+    const heads = within(table()).getAllByRole("columnheader");
+    expect(heads.map((h) => h.dataset.col)).toEqual(["label", "starter", "pro"]);
+    expect(within(table()).getByRole("rowheader", { name: "A script" }).nextElementSibling).toHaveAttribute("colspan", "2");
+  });
+
+  it("sits under the cards' line, after the cards", () => {
+    const w = buildPriceWords(BILLING);
+    render(<Price words={w} />);
+    const free = screen.getByText(w.underCards);
+    expect(free.compareDocumentPosition(table()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps its phone switcher and the cards' switcher in step through the section's pick", () => {
+    render(<Price words={buildPriceWords(BILLING)} />);
+    const cardsPick = screen.getByRole("radiogroup", { name: WORDS.offer.plans.pick });
+    const tablePick = screen.getByRole("radiogroup", { name: WORDS.offer.compare.pick });
+    const checked = (g: HTMLElement) => within(g).getByRole("radio", { checked: true }).textContent;
+    expect([checked(cardsPick), checked(tablePick)]).toEqual(["Pro", "Pro"]);
+
+    fireEvent.click(within(tablePick).getByRole("radio", { name: "Yearly" }));
+    expect(section()).toHaveAttribute("data-plan", "yearly");
+    expect([checked(cardsPick), checked(tablePick)]).toEqual(["Yearly", "Yearly"]);
+    expect(within(cardsPick).getByRole("radio", { name: "Yearly" }).tabIndex).toBe(0);
+
+    fireEvent.click(within(cardsPick).getByRole("radio", { name: "Creator" }));
+    expect(section()).toHaveAttribute("data-plan", "starter");
+    expect([checked(cardsPick), checked(tablePick)]).toEqual(["Creator", "Creator"]);
+
+    const creator = within(tablePick).getByRole("radio", { name: "Creator" });
+    act(() => creator.focus());
+    fireEvent.keyDown(creator, { key: "ArrowLeft" });
+    expect(section()).toHaveAttribute("data-plan", "yearly");
+    expect(document.activeElement).toBe(within(tablePick).getByRole("radio", { name: "Yearly" }));
+    expect(checked(cardsPick)).toBe("Yearly");
   });
 });
