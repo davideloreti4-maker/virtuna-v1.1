@@ -161,20 +161,6 @@ describe("createFilm", () => {
     }
   });
 
-  it("reports the count as the result reveals it: 1,000, down to 460 as it lands, back to 1,000 when Home comes round", () => {
-    const film = createFilm(stage, { reduced: false });
-    const seen: number[] = [];
-    film.onCount((n) => seen.push(n));
-    film.play();
-    runTo(T.TOTAL - T.L0 - 0.1);
-    expect(seen[0]).toBe(1000);
-    expect(seen.at(-1)).toBe(460);
-    for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeLessThanOrEqual(seen[i - 1]!);
-    vi.advanceTimersByTime(300);
-    expect(seen.at(-1)).toBe(1000);
-    film.destroy();
-  });
-
   it("refits on a resize only when the width changed (iOS showing or hiding its URL bar changes the height alone)", () => {
     /* happy-dom has no layout: the window's size and the stage's width are set by hand */
     const size = { w: 1440, h: 900, stage: 1000 };

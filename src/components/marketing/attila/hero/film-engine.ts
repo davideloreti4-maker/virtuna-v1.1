@@ -22,12 +22,10 @@ import {
   fmt,
   GLIDE,
   INOUT,
-  landedAt,
   LAND,
   LEAD,
   liveAt,
   NAMED_END,
-  NCOUNT,
   PAN0,
   PAN_S,
   sceneEnd,
@@ -45,9 +43,6 @@ export type Film = {
   destroy(): void;
   /** The result at rest with Audience open (what reduced motion shows). */
   finalFrame(): void;
-  /** The count as the result reveals it (1,000, rolling to 460 as the result lands, held to the loop's end); called at
-      once with the current value. Returns the unsubscribe. */
-  onCount(cb: (n: number) => void): () => void;
 };
 
 const PHONE_H = 800;
@@ -113,7 +108,7 @@ function grab(A: HTMLElement, B: HTMLElement, C: HTMLElement, d: boolean) {
 type Els = ReturnType<typeof grab>;
 
 /** The film when the window's markup is not there: nothing to move. */
-const NOOP: Film = { play() {}, pause() {}, destroy() {}, finalFrame() {}, onCount: () => () => {} };
+const NOOP: Film = { play() {}, pause() {}, destroy() {}, finalFrame() {} };
 
 export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film {
   const stage = root;
@@ -145,8 +140,6 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
   let raf = 0;
   let rz = 0;
   let last: number | null = null;
-  let count = 1000;
-  const subs = new Set<(n: number) => void>();
 
   const put = <V extends string | number | boolean>(k: string, v: V, fn: (v: V) => void) => {
     if (cur[k] !== v) {
@@ -156,11 +149,6 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
   };
   const flag = (key: string, node: Element, cls: string, on: boolean) => put(key, on, (v) => node.classList.toggle(cls, v));
   const op = (k: string, node: HTMLElement | SVGElement, v: number) => put(k, v.toFixed(3), (x) => (node.style.opacity = x));
-  const emit = (n: number) => {
-    if (n === count) return;
-    count = n;
-    subs.forEach((cb) => cb(n));
-  };
 
   /* the later screens, for one layout */
   const build = (d: boolean) => {
@@ -434,7 +422,6 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     chat(s0 === 2 ? lt : s0 === 0 && st[2] === "out" ? T.TOTAL - T.C0 : -1);
     put("fx", s0 === 0 ? "a" : s0 === 2 ? "ch" : beat, (v) => (stage.dataset.fx = v));
     video(tt, s0 === 1 && st[1] === "on");
-    emit(landedAt(tt * 1000));
   };
   /* no motion: the result at rest with Audience open (on a phone the first card, the sentence and the switch) */
   const rest = () => {
@@ -442,7 +429,6 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     step(T.ST + 1.5);
     noPan = false;
     put("fx", "c", (v) => (stage.dataset.fx = v));
-    emit(NCOUNT);
   };
   const paint = () => (held ? rest() : step(liveAt(f)));
 
@@ -507,18 +493,12 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
       held = true;
       rest();
     },
-    onCount(cb) {
-      subs.add(cb);
-      cb(count);
-      return () => subs.delete(cb);
-    },
     destroy() {
       if (destroyed) return;
       stop();
       destroyed = true;
       if (rz) cancelAnimationFrame(rz);
       window.removeEventListener("resize", onResize);
-      subs.clear();
       /* back to the server's first frame */
       el?.B.remove();
       el?.C.remove();
