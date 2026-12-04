@@ -17,7 +17,7 @@ describe("Platform", () => {
   });
   it("opens a group's sheet when a group is chosen", () => {
     render(<Platform />);
-    fireEvent.click(screen.getAllByRole("button", { name: /Tough crowd/ })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: /Fast scrollers/ })[0]!);
     expect(screen.getAllByText("“Show me the food in the first second or I’m gone.”").length).toBeGreaterThan(0);
   });
 
@@ -30,11 +30,11 @@ describe("Platform", () => {
   });
   it("opens another group with its own words when it is tapped", () => {
     render(<Platform />);
-    fireEvent.click(screen.getByRole("button", { name: /^Regulars/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Loyal followers/ }));
     expect(screen.getByText("“I make whatever she posts on Sunday for the whole week.”")).toBeTruthy();
     expect(screen.getByText("Stayed to the end")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Regulars/ })).toHaveClass("on");
-    expect(screen.getByRole("button", { name: /^Tough crowd/ })).not.toHaveClass("on");
+    expect(screen.getByRole("button", { name: /^Loyal followers/ })).toHaveClass("on");
+    expect(screen.getByRole("button", { name: /^Fast scrollers/ })).not.toHaveClass("on");
   });
   it("plays nothing before it is seen", () => {
     const { container } = render(<Platform />);

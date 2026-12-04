@@ -10,7 +10,7 @@
 import { BY_SHARE, dotsPath, FIRST_GONE, fmt, rnd, tc } from "../panel-kit";
 import { NOOP_ENGINE, type PanelEngine } from "../use-panel-engine";
 
-/** The group it opens on and comes back to: the first, by share, of the groups gone by 0:03 (Tough crowd, the people
+/** The group it opens on and comes back to: the first, by share, of the groups gone by 0:03 (Fast scrollers, the people
     behind "a third leave by 0:03"). */
 export const START = BY_SHARE.findIndex((g) => g.goneBy === FIRST_GONE);
 /** A group's turn while it walks, the hold after a tap, the sheet's fade (ms). */

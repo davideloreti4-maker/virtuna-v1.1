@@ -29,7 +29,7 @@ const ask = () => {
     fix: root.querySelector(".sg-fix")!.closest(".sg-st")!.classList.contains("on"),
   };
 };
-const P1 = "A third left before anything was on screen. You say hello first, and four groups don’t wait: Tough crowd, Savers, Passers-by and Purposeful viewers.";
+const P1 = "A third left before anything was on screen. You say hello first, and four groups don’t wait: Fast scrollers, Savers, From other niches and Searchers.";
 const P2 = "Open on the receipt instead, and say hello later.";
 const DONE = { q: "Why did they scroll at 0:03?", answer: true, p1: P1, p2: P2, curve: true, fix: true };
 

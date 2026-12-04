@@ -8,7 +8,7 @@ import { BY_SHARE, NAME } from "../panel-kit";
 import { type PanelProps, usePanelEngine } from "../use-panel-engine";
 import { createAudience, sheetOf, START } from "./audience-engine";
 
-/* The markup, at rest on Tough crowd (also the final frame). React renders it once; the player moves it. Every field
+/* The markup, at rest on Fast scrollers (also the final frame). React renders it once; the player moves it. Every field
    the player writes is one text node, so what it writes back on destroy is exactly this. */
 const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivElement | null> }) {
   const s = sheetOf(START);
