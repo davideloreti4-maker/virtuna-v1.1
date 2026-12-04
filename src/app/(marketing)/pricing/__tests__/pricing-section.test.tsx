@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 
 import { PricingSection } from "../pricing-section";
 import { PLANS, TRIAL, getPlan } from "@/lib/pricing";
@@ -99,6 +99,15 @@ describe("<PricingSection /> — the price on the button is the price we charge"
     expect(screen.queryByText(TRIAL.microcopy)).toBeNull();
     expect(screen.queryByText(/every plan starts at \$1/i)).toBeNull();
     expect(screen.getByText(/already used your \$1 trial/i)).toBeTruthy();
+  });
+
+  it("gives every plan the 1,000-viewer simulation (owner ruling 2026-12-04)", async () => {
+    mockSubscription({ trialUsed: false });
+    render(<PricingSection />);
+
+    const row = (await screen.findByText("Population depth")).closest("tr")!;
+    const cells = within(row).getAllByRole("cell").slice(1); // first cell is the row's name
+    expect(cells.map((c) => c.textContent)).toEqual(PLANS.map(() => "1,000 viewers"));
   });
 
   it("still offers the dollar to a signed-OUT visitor — no account, no history", async () => {

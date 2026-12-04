@@ -14,6 +14,10 @@
 .platform :global(.pf-tx p) { margin-top: 6px; max-width: 34ch; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: pretty; }
 .platform :global(.pf-pn) { margin-top: 20px; scroll-margin: 76px 0 16px; }
 .platform :global(.pf-rail) { display: none; }
+/* the pause control's spot when it has keyboard focus (landing.module.css .pz): stacked, at the top-right of the first
+   chapter, beside its short title; from 1200 px inside the stage's top-right corner (the pin is sticky there) */
+.platform :global(.pf-pin) { position: relative; }
+.pz { top: 0; right: 0; }
 /* a title is a button (the way in to its chapter) that reads as the title */
 .platform :global(.pf-tx button) { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; }
 .platform :global(.pf-tx button:focus-visible) { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 4px; }
@@ -49,6 +53,7 @@
   /* the stage: every panel in the same place, only the active one shown */
   .platform :global(.pf-pn) { grid-column: 2; grid-row: 1 / -1; height: 640px; max-width: none; margin: 0; opacity: 0; visibility: hidden; transition: opacity 0.5s ease, visibility 0s linear 0.5s; }
   .platform :global(.pf-ch.on .pf-pn) { opacity: 1; visibility: visible; transition: opacity 0.5s ease; }
+  .pz { top: 8px; right: 8px; }
 }
 
 /* 1.1 · your audience: the groups and the sheet a group opens, in one white surface split by a hairline */

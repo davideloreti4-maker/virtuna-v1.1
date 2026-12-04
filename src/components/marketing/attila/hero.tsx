@@ -6,12 +6,15 @@ import { cn } from "@/lib/utils";
 import { NAMED_END, shareWord, tcode } from "./hero/film-script";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
+import { PauseControl } from "./pause-control";
 import { SAMPLE } from "./sample";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
-/* ── the film's first frame: the app's own screen for the example account, at rest on Home ──
-   Its words are the app's (what the window shows), not the page's; the film (Task 5) types and moves them. */
+/* ── the app's own screen for the example account: the sidebar and Home ──
+   Its words are the app's (what the window shows), not the page's; the film types and moves them. The film opens on
+   the result, so the server's frame is the sidebar as it stands then ("My last video" in Recent) with Home hidden:
+   the result arrives with the app's own entrance once the film engine runs, and Home comes round in the loop. */
 const FIRST = SAMPLE.creator.name.split(" ")[0] ?? SAMPLE.creator.name;
 const INITIALS = SAMPLE.creator.name
   .split(" ")
@@ -129,6 +132,16 @@ function Ic({ g, sw = 1.75 }: { g: keyof typeof I; sw?: number }) {
 
 const at = (i: number) => ({ "--i": i }) as CSSProperties;
 
+/* Without scripts the film never runs and the window would stay empty: Home at rest instead, the sidebar lit on Home
+   (the window's frame before the film opened on the result), for no-JS visitors and link previews. The window's
+   names are global (.fx-stage and the prototype's), so a plain style reaches them; --fx-pick is hero.module.css's. */
+const NO_SCRIPT = [
+  ".fx-stage .fx-a{visibility:visible!important}",
+  ".fx-stage .fx-a .fx-in{opacity:1!important;transform:none!important}",
+  ".fx-stage .hf-nh{background:var(--fx-pick)!important;color:var(--fx-ink)!important}",
+  ".fx-stage .hf-rn{height:0!important;opacity:0!important}",
+].join("");
+
 /** The window's sidebar (page.js `side()`): the lockup, New chat, the six places, Recent, the account. Wide only. */
 function Side() {
   return (
@@ -169,10 +182,10 @@ function Side() {
   );
 }
 
-/** Home at the film's first frame (page.js `homeHtml()`): the greeting, the field, the four skills. */
+/** Home (page.js `homeHtml()`): the greeting, the field, the four skills. Hidden until the loop comes round to it. */
 function Home() {
   return (
-    <div className="fx-scene fx-a" data-st="on">
+    <div className="fx-scene fx-a" data-st="pre">
       <div className="fx-fit">
         <span className="fx-me fx-in" style={at(0)}>
           {INITIALS}
@@ -268,17 +281,21 @@ function filmLabel() {
 
 /**
  * The hero: the headline, the line under it, the action (no line above the headline, none under the button), then
- * the app's window with the film's first frame as plain HTML, so the first screen paints before any script.
+ * the app's window as plain HTML (its sidebar and Home), so the first screen paints before any script.
  *
  * `HeroFilm` (client) moves it: `[data-film-window]` is the stage (page.js `.fx-stage`); inside it `.hf-view > .hf-win`
  * is the window the film engine scales and fills (page.js `WIN`), `.hf-main` holds the scenes, `.fx-a` is Home with the
  * prototype's class names (`.fx-typed`, `.fx-cover`, `.fx-fit`, …). The engine sets `hf-d` / `hf-p` and writes the
- * result and chat scenes itself; `.hs-tilt` is the tilt's frame; `[data-ink-half]` aligns the ink half.
+ * result and chat scenes itself; `.hs-tilt` is the tilt's frame; `[data-ink-half]` aligns the ink half. The pause
+ * control (keyboard only) sits beside the window, after the button in the tab order; the film obeys it (hero-film.tsx).
  */
 export function Hero() {
   return (
     <section className={h.hero} aria-labelledby="attila-hero">
       <HeroFilm />
+      <noscript>
+        <style>{NO_SCRIPT}</style>
+      </noscript>
       <h1 id="attila-hero" className={h.h1}>
         {WORDS.hero.title}
       </h1>
@@ -287,11 +304,12 @@ export function Hero() {
         <StartLink variant="ink" />
       </div>
       <div className={h.hs} data-ink-half="">
+        <PauseControl className={h.pzHero} />
         <div className={cn(h.tilt, "hs-tilt")}>
           <div className={cn(h.stage, "fx-stage")} data-film-window="" role="img" aria-label={filmLabel()}>
             <div className={h.body} aria-hidden="true" />
             <div className="hf-view" aria-hidden="true">
-              <div className="hf-win hf-home">
+              <div className="hf-win hf-new">
                 <Side />
                 <div className="hf-main">
                   <Home />

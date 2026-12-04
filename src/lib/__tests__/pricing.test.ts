@@ -64,6 +64,17 @@ describe("pricing — owner-locked plans", () => {
     }
   });
 
+  it("includes the 1,000-viewer simulation in every plan (owner ruling 2026-12-04)", () => {
+    // Creator, the entry plan, carries it; Pro and Studio inherit it ("Everything in …").
+    const creator = getPlan("starter").bullets;
+    expect(creator).toContain("The 1,000-viewer simulation");
+    expect(creator).not.toContain("Your room of 10 personas reacts");
+    // Pro no longer sells it as its own upgrade.
+    expect(getPlan("pro").bullets.some((b) => /population depth/i.test(b))).toBe(false);
+    expect(getPlan("pro").bullets).toContain("Everything in Creator");
+    expect(getPlan("studio").bullets).toContain("Everything in Pro");
+  });
+
   it("offers the $1 / 3-day trial (owner-locked: on ALL three plans)", () => {
     expect(TRIAL.price).toBe("$1");
     expect(TRIAL.days).toBe(3);

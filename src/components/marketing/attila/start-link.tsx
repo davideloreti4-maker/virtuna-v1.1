@@ -5,7 +5,7 @@ import { useSyncExternalStore, type ComponentPropsWithoutRef } from "react";
 import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
-import { priceWords } from "./price-words";
+import { priceWords, startHref, type LandingPlanId } from "./price-words";
 import { WORDS } from "./words";
 
 /**
@@ -22,32 +22,46 @@ export function hasSessionCookie(cookie: string): boolean {
 const VARIANT = {
   ink: styles.inkBtn,
   cream: styles.creamBtn,
+  /** The yearly card's outlined button. */
+  line: styles.lineBtn,
   header: styles.headerBtn,
   float: cn(styles.inkBtn, styles.float),
 } as const;
 const stay = () => () => {};
 
-type StartLinkProps = { variant: keyof typeof VARIANT } & Omit<ComponentPropsWithoutRef<"a">, "href" | "children">;
+type StartLinkProps = {
+  variant: keyof typeof VARIANT;
+  /** A plan card's: the plan it starts, whether yearly, and its words ("Start for $1", "Get the year"). */
+  plan?: LandingPlanId;
+  annual?: boolean;
+  label?: string;
+} & Omit<ComponentPropsWithoutRef<"a">, "href" | "children">;
 
 /**
  * The page's one action: a plain link to /start, so it works before any script has loaded. Once the page runs, a
  * visitor who is already signed in gets "Open Attila" to the app instead (the server always renders /start).
  *
- * The page's main buttons (ink: the hero; cream: the price card, the close) carry `data-start-main`; the floating
- * button (float-start.tsx) hides while one is on screen. The header's button and the floating one itself do not count.
+ * A plan card's button names its plan: `/start?plan=pro`, or `…&cycle=annual` for the year (the funnel can honour the
+ * pick later; today /start ignores the query), in the card's words. Signed in, it too opens the app.
+ *
+ * The page's main buttons (ink: the hero, the paper plan cards; cream: the ink plan card, the close) carry
+ * `data-start-main`; the floating button (float-start.tsx) hides while one is on screen (and over every plan card,
+ * `data-price-card`). The header's button and the floating one itself do not count.
  */
-export function StartLink({ className, variant, ...rest }: StartLinkProps) {
+export function StartLink({ className, variant, plan, annual, label, ...rest }: StartLinkProps) {
   const signedIn = useSyncExternalStore(stay, () => hasSessionCookie(document.cookie), () => false);
-  const label = signedIn ? WORDS.action.open : variant === "header" ? priceWords().headerAction : WORDS.action.start;
-  const main = variant === "ink" || variant === "cream";
+  const words = signedIn
+    ? WORDS.action.open
+    : (label ?? (variant === "header" ? priceWords().headerAction : WORDS.action.start));
+  const main = variant === "ink" || variant === "cream" || variant === "line";
   return (
     <a
       {...rest}
-      href={signedIn ? "/home" : "/start"}
+      href={signedIn ? "/home" : startHref(plan, annual)}
       className={cn(styles.btn, VARIANT[variant], className)}
       data-start-main={main ? "" : undefined}
     >
-      {label}
+      {words}
     </a>
   );
 }

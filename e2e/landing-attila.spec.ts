@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 
-import { T } from "../src/components/marketing/attila/hero/film-script";
+import { CURVE, LEAD, NAMED_END, shareWord, T, tcode } from "../src/components/marketing/attila/hero/film-script";
+import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
 
 /*
@@ -8,10 +9,10 @@ import { WORDS } from "../src/components/marketing/attila/words";
  *   NEXT_PUBLIC_NEW_LOOK=true pnpm build && pnpm exec next start -H 127.0.0.1 -p 3047
  *   E2E_BASE_URL=http://localhost:3047 npx playwright test --config=e2e/playwright.config.ts --project=landing
  *
- * Areas: the first screen, the hero film, the platform, the panels, the floating button, reduced motion, the doors
- * (/go, /trial), speed. The checks are the prototype's (vf-check.cjs, lp-check.cjs) as the build tasks ported them to
- * this page, plus the plan's own. Full Chromium, not the headless shell: the brain's panel draws with WebGL 2, which
- * the shell does not have.
+ * Areas: the first screen, the hero film, the page without JavaScript, the band, the pause, the price, the platform,
+ * the panels, the floating button, reduced motion, the doors (/go, /trial), speed. The checks are the prototype's
+ * (vf-check.cjs, lp-check.cjs) as the build tasks ported them to this page, plus the plans' own. Full Chromium, not the
+ * headless shell: the brain's panel draws with WebGL 2, which the shell does not have.
  */
 test.use({ channel: "chromium", colorScheme: "light" });
 
@@ -131,7 +132,11 @@ const into = (page: Page, sel: string) =>
 /** The way to a panel at this size: its chapter on the desktop story, its place on the stacked page. */
 const toPanel = (page: Page, s: Size, chapter: number, sel: string) => (s.name === "desktop" ? go(page, chapter) : into(page, sel));
 
-/* ── the film's clock ── */
+/* ── the film's clock ──
+   BEATS are moments on T, the app's loop with Home at 0 (film-script.ts). The film plays that loop turned round: its
+   own clock starts at the landing, after a hold of LEAD on the landing's first frame (liveAt), so a moment t on T is
+   `onClock(t)` on the film's clock, and the film reaches the beats in that order: landed first, Home and the wait after
+   the chat, when the loop comes round. */
 
 const BEATS = {
   home: 2.2,
@@ -142,10 +147,17 @@ const BEATS = {
   audience: T.ST + 1.6,
   chat: T.C0 + 6.6,
 };
+type Beat = keyof typeof BEATS;
+const onClock = (t: number) => (t >= T.L0 ? t - T.L0 : t - T.L0 + T.TOTAL);
+/** The beats in the order the film reaches them. */
+const IN_ORDER = (Object.entries(BEATS) as [Beat, number][]).sort((a, b) => onClock(a[1]) - onClock(b[1]));
+
+/** The app's sentence for the named scene, from the curve: "A third leave by 0:03." */
+const SENTENCE = `${shareWord(1 - (CURVE[NAMED_END] ?? 0))} leave by ${tcode(NAMED_END)}.`;
 
 /**
- * Opens / with Playwright's clock paused, so the film's moments are exact: it starts at T.GAP (0.14 s, so the server's
- * Home does not blink at hydration) once its window is on screen, and `to(t)` moves it to t seconds.
+ * Opens / with Playwright's clock paused, so the film's moments are exact: its clock stands at -LEAD (the hold on the
+ * landing's first frame) once its window is on screen, and `to(t)` moves it forward to the moment t on T.
  */
 async function holdFilm(page: Page) {
   const errors: string[] = [];
@@ -154,13 +166,84 @@ async function holdFilm(page: Page) {
   await page.clock.pauseAt(Date.now() + 2000);
   await page.goto("/", { waitUntil: "load" });
   await page.locator("[data-film-window][data-total]").waitFor({ state: "attached" });
-  let at: number = T.GAP;
+  let at = -LEAD;
   const to = async (t: number) => {
-    await page.clock.runFor(Math.round((t - at) * 1000));
-    at = t;
+    const f = onClock(t);
+    if (f < at) throw new Error(`the film's clock only runs forward: ${f.toFixed(2)} s is before ${at.toFixed(2)} s`);
+    await page.clock.runFor(Math.round((f - at) * 1000));
+    at = f;
   };
   return { to, errors };
 }
+
+/**
+ * Whether the first element under `sel` whose text is `text` can be seen: laid out, visible, every ancestor's opacity
+ * multiplied above 0.95, and (with `inside`) within that element's box. Playwright's own visibility ignores opacity.
+ */
+const seen = (page: Page, sel: string, text: string, inside?: string) =>
+  page.evaluate(
+    ([sel, text, inside]) => {
+      const box = inside ? document.querySelector(inside)?.getBoundingClientRect() : null;
+      return [...document.querySelectorAll<HTMLElement>(sel)]
+        .filter((n) => n.textContent?.trim() === text)
+        .some((n) => {
+          const r = n.getBoundingClientRect();
+          if (!(r.width > 0 && r.height > 0) || getComputedStyle(n).visibility !== "visible") return false;
+          if (box && (r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5 || r.left < box.left - 0.5 || r.right > box.right + 0.5)) return false;
+          let o = 1;
+          for (let e: HTMLElement | null = n; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+          return o > 0.95;
+        });
+    },
+    [sel, text, inside ?? ""] as const,
+  );
+
+/** The pause controls on the page: their labels and whether any can be seen on screen (more than 1 x 1, unclipped). */
+const pauseControls = (page: Page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLButtonElement>('button[aria-label="Pause animation"], button[aria-label="Play animation"]')];
+    return {
+      n: all.length,
+      onScreen: all.filter((b) => {
+        const r = b.getBoundingClientRect();
+        const cs = getComputedStyle(b);
+        return r.width > 1 && r.height > 1 && cs.clipPath === "none" && r.bottom > 0 && r.top < innerHeight;
+      }).length,
+    };
+  });
+
+/** The band's comparison: its clock, whether it ended, the left card's verdict and hours, the right card's chip. */
+const bandOf = (page: Page) =>
+  page.evaluate(() => {
+    const b = document.querySelector<HTMLElement>("[data-band]")!;
+    const strength = (n: Element) => {
+      let o = 1;
+      for (let e: Element | null = n; e && e !== b; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+      return +o.toFixed(2);
+    };
+    const flop = [...b.querySelectorAll(".bd-old .bd-stt")].at(-1)!;
+    const done = b.querySelector(".bd-done")!;
+    return {
+      t: b.dataset.t,
+      ended: b.hasAttribute("data-ended"),
+      hours: b.querySelector(".bd-hrs")!.textContent,
+      flop: flop.textContent,
+      flopAt: strength(flop),
+      done: done.textContent?.trim(),
+      doneAt: strength(done),
+      controls: document.querySelectorAll('#why button[aria-label="Pause animation"], #why button[aria-label="Play animation"]').length,
+    };
+  });
+
+/** The band at its end: the clock at 9.2 s, 48 h, both verdicts at full strength, no pause control. */
+const BAND_END = { t: "9.20", ended: true, hours: "48 h", flop: "It flopped.", flopAt: 1, done: WORDS.why.done, doneAt: 1, controls: 0 };
+
+/** Scrolls the band's top well past 65% of the screen (to 25%), where it starts. */
+const bandIntoView = (page: Page) =>
+  page.evaluate(() => {
+    const r = document.querySelector("[data-band]")!.getBoundingClientRect();
+    scrollBy({ top: r.top - innerHeight * 0.25, behavior: "instant" });
+  });
 
 const tiltOf = (page: Page) =>
   page.evaluate(() => {
@@ -168,49 +251,6 @@ const tiltOf = (page: Page) =>
     if (t === "none") return 0;
     const m = new DOMMatrixReadOnly(t);
     return +((Math.atan2(m.m23, m.m22) * 180) / Math.PI).toFixed(2);
-  });
-
-/** The audience dots around the window (canvas data-dots/leave/gone/coral), read with the tilt taken off. */
-const dotsOf = (page: Page) =>
-  page.evaluate(() => {
-    const cv = document.querySelector<HTMLCanvasElement>("canvas")!;
-    const tl = document.querySelector<HTMLElement>(".hs-tilt")!;
-    const was = tl.style.transform;
-    tl.style.transform = "none";
-    const wr = document.querySelector("[data-film-window]")!.getBoundingClientRect();
-    const cr = cv.getBoundingClientRect();
-    const rr = document.querySelector("[data-landing]")!.getBoundingClientRect();
-    tl.style.transform = was;
-    /* a grid point just left of the window, half way down it, and the point between grid points beside it */
-    const gx = (v: number) => Math.floor((v - rr.left - 12) / 24) * 24 + 12 + rr.left;
-    const gy = (v: number) => Math.round((v - rr.top - 12) / 24) * 24 + 12 + rr.top;
-    const x = gx(wr.left - 2);
-    const y = gy(wr.top + wr.height / 2);
-    const g = cv.getContext("2d")!;
-    const k = cv.width / cr.width;
-    const cx = Math.round((x - cr.left) * k);
-    const cy = Math.round((y - cr.top) * k);
-    const on = g.getImageData(cx, cy, 1, 1).data[3]!;
-    const off = g.getImageData(Math.round(cx + 12 * k), Math.round(cy + 12 * k), 1, 1).data[3]!;
-    /* nothing drawn under the window's rectangle */
-    const ix = Math.round((wr.left + 30 - cr.left) * k);
-    const iy = Math.round((wr.top + 30 - cr.top) * k);
-    const iw = Math.round((wr.width - 60) * k);
-    const ih = Math.round(Math.min(wr.height - 60, cr.bottom - wr.top - 60) * k);
-    const inner = g.getImageData(ix, iy, iw, ih).data;
-    let under = 0;
-    for (let i = 3; i < inner.length; i += 4) if (inner[i]) under++;
-    const d = cv.dataset;
-    return {
-      dots: Number(d.dots),
-      leave: Number(d.leave),
-      gone: Number(d.gone),
-      coral: Number(d.coral),
-      onGrid: on > 0,
-      offGrid: off === 0,
-      under,
-      z: `${getComputedStyle(cv).zIndex}<${getComputedStyle(tl).zIndex}`,
-    };
   });
 
 /** What each scene of the film shows: the beat, the scenes' states, the count and the words around it. */
@@ -399,12 +439,15 @@ test.describe("first screen", () => {
         if (s.name === "desktop") await expect(page.locator("[data-film-window]")).toBeInViewport({ ratio: 0.2 });
       });
 
-      test("every main button opens /start", async ({ page }) => {
+      test("every main button opens /start: the hero's and the close's as it is, each plan card's with its plan", async ({ page }) => {
         await open(page);
-        const links = await page.getByRole("link", { name: "Simulate my audience" }).all();
-        /* the hero's, the price card's and the close's at least: an empty list would pass the loop */
-        expect(links.length).toBeGreaterThanOrEqual(3);
+        const links = await page.getByRole("link", { name: WORDS.action.start }).all();
+        /* the hero's and the close's at least (and the floating one on a phone): an empty list would pass the loop */
+        expect(links.length).toBeGreaterThanOrEqual(2);
         for (const a of links) expect(await a.getAttribute("href")).toBe("/start");
+        /* in page order: the hero, the plan cards (on a phone the ones not picked stand hidden in place), the close */
+        const main = await page.locator("a[data-start-main]").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+        expect(main).toEqual(["/start", ...priceWords().plans.map((c) => c.href), "/start"]);
       });
 
       test("the header, the hero's words, the ink band and the close, in that order", async ({ page }) => {
@@ -440,14 +483,24 @@ test.describe("first screen", () => {
         await expect(band.locator("p").filter({ hasText: WORDS.trust.builtOn }).locator("svg")).toHaveCount(WORDS.trust.models.length);
         await expect(band.getByRole("heading", { level: 2 })).toHaveText(WORDS.why.title);
         await expect(band.getByText(WORDS.why.body, { exact: true })).toBeVisible();
-        for (const [i, row] of WORDS.why.rows.entries()) await expect(band.locator("ol").nth(i).locator("li")).toHaveText([...row.steps]);
+        /* the two cards, each named for screen readers, their three steps in order */
+        for (const row of WORDS.why.rows) await expect(band.getByRole("group", { name: row.label, exact: true }).locator(".bd-stt")).toHaveText([...row.steps]);
 
         const close = page.locator('section[aria-labelledby="attila-close"]');
         await expect(close.getByRole("heading", { level: 2 })).toHaveText(WORDS.close.title);
         await expect(close.getByText(WORDS.close.line, { exact: true })).toBeVisible();
         await expect(close.getByRole("link", { name: WORDS.action.start })).toHaveAttribute("href", "/start");
         await expect(close.locator("p").last()).toHaveText(/\$\d/);
-        await expect(page.getByRole("contentinfo")).toContainText(WORDS.footer.company);
+        const foot = page.getByRole("contentinfo");
+        /* the footer: the header's anchors, Sign in, the © line */
+        const footLinks = foot.getByRole("navigation", { name: WORDS.footer.navLabel }).getByRole("link");
+        await expect(footLinks).toHaveText([...WORDS.footer.nav.map((a) => a.label), WORDS.header.signIn]);
+        expect(await footLinks.evaluateAll((as) => as.slice(0, -1).map((a) => a.getAttribute("href")))).toEqual(WORDS.footer.nav.map((a) => a.href));
+        await expect(foot.locator("small")).toHaveText(WORDS.footer.copyright);
+        /* the questions: the first one open at rest, the others shut */
+        const opened = await page.locator("#questions details").evaluateAll((ds) => ds.map((d) => (d as HTMLDetailsElement).open));
+        expect(opened.length).toBe(WORDS.questions.items.length + 1);
+        expect(opened).toEqual(opened.map((_, i) => i === 0));
 
         const order = await page.evaluate(() =>
           ["h1", "#why", "#platform", "#price", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
@@ -515,14 +568,43 @@ test.describe("hero film", () => {
         expect(a).not.toBeNull();
       });
 
+      test("the film opens on the result: within 2 s of load the window shows 460 and the sentence; no dots round it", async ({ page }) => {
+        const errors = await open(page);
+        /* from the load event: the count rolled to 460 and "A third leave by 0:03." in full, inside the window */
+        const handle = await page.waitForFunction(
+          (sentence) => {
+            const st = document.querySelector("[data-film-window]");
+            if (st?.querySelector("[data-film-count]")?.textContent !== "460") return false;
+            const sr = st.getBoundingClientRect();
+            const ok = [...st.querySelectorAll<HTMLElement>("b, p, span")].some((n) => {
+              if (n.textContent?.trim() !== sentence) return false;
+              const r = n.getBoundingClientRect();
+              if (!(r.height > 0) || r.top < sr.top - 0.5 || r.bottom > sr.bottom + 0.5 || getComputedStyle(n).visibility !== "visible") return false;
+              let o = 1;
+              for (let e: HTMLElement | null = n; e && e !== st; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+              return o > 0.95;
+            });
+            const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+            return ok && { fromStart: Math.round(performance.now()), fromLoad: Math.round(performance.now() - (nav?.loadEventEnd ?? 0)) };
+          },
+          SENTENCE,
+          { timeout: 2000, polling: "raf" },
+        );
+        const at = (await handle.jsonValue()) as { fromStart: number; fromLoad: number };
+        console.log(`${s.name}: 460 and "${SENTENCE}" ${at.fromLoad} ms after load (${at.fromStart} ms after the start)`);
+        expect(await page.locator('section[aria-labelledby="attila-hero"] canvas').count(), "no canvas round the window").toBe(0);
+        expect(await page.locator("canvas").count(), "no canvas on the first screen at all").toBe(0);
+        expect(errors).toEqual([]);
+      });
+
       test("every beat holds what it should", async ({ page }) => {
         const { to, errors } = await holdFilm(page);
-        const r: Record<string, Awaited<ReturnType<typeof beatOf>>> = {};
-        for (const [k, t] of Object.entries(BEATS)) {
+        const r = {} as Record<Beat, Awaited<ReturnType<typeof beatOf>>>;
+        for (const [k, t] of IN_ORDER) {
           await to(t);
           r[k] = await beatOf(page);
         }
-        const { home, wait, landed, playing: play, brain, audience, chat } = r as Record<keyof typeof BEATS, Awaited<ReturnType<typeof beatOf>>>;
+        const { home, wait, landed, playing: play, brain, audience, chat } = r;
         expect(home, "Home: on, 'my last video' typed").toMatchObject({ fx: "a", home: "on", typed: "my last video" });
         expect(wait, "the wait").toMatchObject({ fx: "b", res: "on" });
         expect(wait.building).toMatch(/Building your 1,000 viewers/);
@@ -542,30 +624,6 @@ test.describe("hero film", () => {
         expect(chat, "chat: scored 64, 52, 41, the answer and the composer in view").toMatchObject({ fx: "ch", chat: "on", scores: "64,52,41", hooksIn: true, composer: true });
         expect(chat.ask).toMatch(/Fix the first 3 seconds/);
         expect(errors).toEqual([]);
-      });
-
-      test("the audience dots: on the page's grid behind the window; 54% leave in coral as the count rolls", async ({ page, browser }) => {
-        const { to } = await holdFilm(page);
-        await to(1.8);
-        const start = await dotsOf(page);
-        await to(T.L0 + 0.45);
-        const drop = await dotsOf(page);
-        await to(T.L0 + 3);
-        const end = await dotsOf(page);
-        expect(start.dots).toBeGreaterThan(s.name === "desktop" ? 600 : 120);
-        expect(Math.abs(start.leave / start.dots - 0.54)).toBeLessThan(0.01);
-        expect(start).toMatchObject({ onGrid: true, offGrid: true, under: 0, z: "1<2", gone: 0, coral: 0 });
-        expect(drop.coral).toBeGreaterThan(0);
-        expect(drop.gone).toBe(drop.coral);
-        expect(end.gone).toBe(end.leave);
-        expect(end.coral).toBe(0);
-
-        const ctx = await browser.newContext({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr, reducedMotion: "reduce", colorScheme: "light" });
-        const calm = await ctx.newPage();
-        await ready(calm);
-        await calm.waitForTimeout(400);
-        expect(await dotsOf(calm), "reduced motion: none leave, none coral").toMatchObject({ gone: 0, coral: 0 });
-        await ctx.close();
       });
 
       if (s.name === "phone")
@@ -682,13 +740,253 @@ test.describe("hero film", () => {
               inside: win.left >= st.left - 0.5 && win.right <= st.right + 0.5 && Math.abs(win.left - st.left) < 1,
             };
           });
-        const seen = [await measure()];
-        for (const t of Object.values(BEATS)) {
+        const all = [await measure()];
+        for (const [, t] of IN_ORDER) {
           await to(t);
-          seen.push(await measure());
+          all.push(await measure());
         }
-        for (const r of seen) expect(r).toEqual({ sw: expect.any(Number), inside: true });
-        expect(Math.max(...seen.map((r) => r.sw))).toBeLessThanOrEqual(w);
+        for (const r of all) expect(r).toEqual({ sw: expect.any(Number), inside: true });
+        expect(Math.max(...all.map((r) => r.sw))).toBeLessThanOrEqual(w);
+      });
+    });
+  }
+});
+
+/* ══ without JavaScript: the window shows Home at rest (hero.tsx's <noscript> style) ══ */
+
+test.describe("without JavaScript", () => {
+  for (const s of SIZES) {
+    test.describe(s.name, () => {
+      test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr, javaScriptEnabled: false });
+
+      test("the hero's window shows Home, its parts at full strength, the sidebar lit on Home", async ({ page }) => {
+        await page.goto("/");
+        const st = page.locator("[data-film-window]");
+        await expect(st.locator(".fx-a")).toHaveCSS("visibility", "visible");
+        await expect(st.locator(".fx-a .fx-hi")).toBeVisible();
+        await expect(st.locator(".fx-a .fx-hi")).toHaveCSS("opacity", "1");
+        await expect(st.locator(".fx-a .fx-skills li").first()).toHaveCSS("opacity", "1");
+        if (s.name === "desktop") await expect(st.locator(".hf-nh")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        /* the film never ran: no result, no count; no pause control without the page running */
+        await expect(st.locator("[data-film-count]")).toHaveCount(0);
+        await expect(page.locator('button[aria-label="Pause animation"]')).toHaveCount(0);
+      });
+    });
+  }
+});
+
+/* ══ the band: everyone else's two days against Attila, played once as it comes into view ══ */
+
+test.describe("band", () => {
+  for (const s of SIZES) {
+    test.describe(s.name, () => {
+      atSize(s);
+
+      test("waits at its start out of view; in view it plays once to 'It flopped.' and 'Done'; its pause control goes", async ({ page }) => {
+        const errors = await ready(page);
+        await page.waitForTimeout(600);
+        const start = await bandOf(page);
+        expect(start, "out of view it waits at its start").toMatchObject({ t: "0.00", ended: false, hours: "0 h", flop: "It flopped.", done: WORDS.why.done, controls: 1 });
+        expect(start.flopAt, "the verdict dim until its moment").toBeLessThan(0.5);
+        await bandIntoView(page);
+        await page.locator("[data-band][data-ended]").waitFor({ state: "attached", timeout: 15000 });
+        await expect.poll(() => bandOf(page), { timeout: 2000 }).toEqual(BAND_END);
+        expect(await seen(page, "[data-band] .bd-stt", "It flopped.")).toBe(true);
+        expect(await seen(page, "[data-band] .bd-done", WORDS.why.done)).toBe(true);
+        expect(errors).toEqual([]);
+      });
+
+      test("a pause control with keyboard focus at the end stays until focus leaves it; focus never falls to the page", async ({ page }) => {
+        const errors = await ready(page);
+        await bandIntoView(page);
+        const control = page.locator('#why button[aria-label="Pause animation"]');
+        await control.focus();
+        await page.locator("[data-band][data-ended]").waitFor({ state: "attached", timeout: 15000 });
+        await expect(control).toBeFocused();
+        expect(await bandOf(page)).toEqual({ ...BAND_END, controls: 1 });
+
+        await page.keyboard.press("Tab");
+        await expect.poll(async () => (await bandOf(page)).controls, { timeout: 2000 }).toBe(0);
+        expect(await page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), "focus moved on, not to the page").toBe(true);
+        expect(errors).toEqual([]);
+      });
+    });
+  }
+});
+
+/* ══ the pause (WCAG 2.2.2): keyboard only, hidden from the mouse ══ */
+
+test.describe("pause", () => {
+  for (const s of SIZES) {
+    test.describe(s.name, () => {
+      atSize(s);
+
+      test("Tab reaches the hero's pause and shows it; Enter pauses the page, Enter again plays it; the mouse never sees one", async ({ page }) => {
+        const errors = await ready(page);
+        const clock = () => page.locator("[data-film-window]").getAttribute("data-t");
+        const root = page.locator('[data-landing="attila"]');
+        const hero = page.locator('section[aria-labelledby="attila-hero"]');
+
+        /* with the mouse only: over the window, a click on the paper, a scroll; no control on screen anywhere */
+        expect((await pauseControls(page)).n, "the hero's, the band's and the platform's").toBe(3);
+        await page.mouse.move(s.width / 2, s.height * 0.7);
+        await page.mouse.move(s.width - 20, 120);
+        await page.locator("h1").click();
+        expect((await pauseControls(page)).onScreen).toBe(0);
+        for (let i = 0; i < 4; i++) {
+          await page.mouse.wheel(0, s.height);
+          await page.waitForTimeout(250);
+          expect((await pauseControls(page)).onScreen, `scrolled ${i + 1} screens`).toBe(0);
+        }
+
+        /* the keyboard, on a fresh page: Tab from the top until the hero's control has focus */
+        await page.reload();
+        await page.locator("[data-film-window][data-total]").waitFor({ state: "attached" });
+        await page.keyboard.press("Tab");
+        let n = 1;
+        const onHeroPause = () =>
+          page.evaluate(() => {
+            const a = document.activeElement;
+            return !!a?.closest('section[aria-labelledby="attila-hero"]') && a?.getAttribute("aria-label") === "Pause animation";
+          });
+        while (!(await onHeroPause()) && n < 40) {
+          await page.keyboard.press("Tab");
+          n++;
+        }
+        expect(await onHeroPause(), `focused after ${n} tabs`).toBe(true);
+        const btn = hero.getByRole("button", { name: WORDS.pause.pause });
+        const box = (await btn.boundingBox())!;
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(32);
+        await expect(btn).toBeInViewport();
+        expect((await pauseControls(page)).onScreen, "only the focused one shows").toBe(1);
+
+        await page.keyboard.press("Enter");
+        const paused = hero.getByRole("button", { name: WORDS.pause.play });
+        await expect(paused).toBeFocused();
+        await expect(paused).not.toHaveAttribute("aria-pressed");
+        await expect(root).toHaveAttribute("data-paused", "");
+        const t1 = await clock();
+        await page.waitForTimeout(1200);
+        expect(await clock(), "the film holds while paused").toBe(t1);
+
+        await page.keyboard.press("Enter");
+        await expect(hero.getByRole("button", { name: WORDS.pause.pause })).toBeFocused();
+        await expect(root).not.toHaveAttribute("data-paused");
+        await page.waitForTimeout(1200);
+        expect(await clock(), "and runs again").not.toBe(t1);
+
+        /* focus leaves: the control is gone from the screen again */
+        await page.locator("h1").click();
+        expect((await pauseControls(page)).onScreen).toBe(0);
+        expect(errors).toEqual([]);
+      });
+    });
+  }
+});
+
+/* ══ the price: the trial terms once, the plan cards, the phone's switchers, the compare table ══ */
+
+test.describe("price", () => {
+  const W = priceWords();
+  const ids = W.plans.map((c) => c.id);
+  /** The cards and the table's plan columns that show, the section's pick, and each switcher's checked choice. */
+  const priceOf = (page: Page) =>
+    page.evaluate(
+      ({ ids, labels: [cardsLabel, tableLabel] }) => {
+        const sec = document.querySelector<HTMLElement>("#price")!;
+        const shown = (n: Element) => {
+          const cs = getComputedStyle(n);
+          return cs.display !== "none" && cs.visibility === "visible" && n.getBoundingClientRect().width > 0;
+        };
+        const checked = (label: string) =>
+          sec.querySelector(`[role="radiogroup"][aria-label="${label}"] [aria-checked="true"]`)?.textContent ?? null;
+        return {
+          plan: sec.dataset.plan,
+          cards: [...sec.querySelectorAll<HTMLElement>("[data-price-card]")].filter(shown).map((n) => n.dataset.card),
+          columns: ids.filter((id) => [...sec.querySelectorAll(`table [data-col="${id}"]`)].some(shown)),
+          pickers: [...sec.querySelectorAll('[role="radiogroup"]')].filter(shown).length,
+          cardsPick: checked(cardsLabel),
+          tablePick: checked(tableLabel),
+          sideways: document.documentElement.scrollWidth - innerWidth,
+        };
+      },
+      { ids, labels: [WORDS.offer.plans.pick, WORDS.offer.compare.pick] as const },
+    );
+
+  test.describe("desktop", () => {
+    atSize(SIZES[1]);
+    test("the trial terms once, above the cards; every card side by side with its own start link; the whole table", async ({ page }) => {
+      const errors = await ready(page);
+      await page.locator("#price").scrollIntoViewIfNeeded();
+      const terms = page.getByText(W.trialLine, { exact: true });
+      await expect(terms).toHaveCount(1);
+      await expect(terms).toBeVisible();
+      const cards = page.locator("[data-price-card]");
+      await expect(cards.locator("h3")).toHaveText(W.plans.map((c) => c.name));
+      await expect(page.locator("#price")).toContainText(`${W.trialDays} days`);
+      const boxes = await cards.evaluateAll((ns) =>
+        ns.map((n) => {
+          const r = n.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, text: n.textContent ?? "" };
+        }),
+      );
+      const tb = (await terms.boundingBox())!;
+      for (const [i, b] of boxes.entries()) {
+        expect(b.top, "side by side").toBeCloseTo(boxes[0]!.top, 0);
+        expect(b.left).toBeGreaterThanOrEqual(i ? boxes[i - 1]!.right : 0);
+        expect(b.right).toBeLessThanOrEqual(1440);
+        expect(b.top, "under the trial terms").toBeGreaterThan(tb.y + tb.height);
+        expect(b.text, "no trial terms on a card").not.toContain(W.trialLine);
+        expect(b.text).not.toMatch(/days for/);
+      }
+      for (const c of W.plans) await expect(page.locator(`[data-price-card][data-card="${c.id}"] a`)).toHaveAttribute("href", c.href);
+      expect(W.plans.filter((c) => !c.annual).map((c) => c.href)).toEqual(["/start?plan=starter", "/start?plan=pro"]);
+      await page.locator("#price table").scrollIntoViewIfNeeded();
+      expect(await priceOf(page)).toMatchObject({ plan: "pro", cards: ids, columns: ids, pickers: 0, sideways: 0 });
+      expect(errors).toEqual([]);
+    });
+  });
+
+  test.describe("phone", () => {
+    atSize(SIZES[0]);
+    test("the switcher shows Pro; Creator shows Creator's card and the table's Creator column; the switchers stay in step", async ({ page }) => {
+      const errors = await ready(page);
+      const cardsPick = page.getByRole("radiogroup", { name: WORDS.offer.plans.pick });
+      const tablePick = page.getByRole("radiogroup", { name: WORDS.offer.compare.pick });
+      await cardsPick.scrollIntoViewIfNeeded();
+      await expect(page.getByText(W.trialLine, { exact: true })).toHaveCount(1);
+      expect(await priceOf(page)).toEqual({ plan: "pro", cards: ["pro"], columns: ["pro"], pickers: 2, cardsPick: "Pro", tablePick: "Pro", sideways: 0 });
+
+      await cardsPick.getByRole("radio", { name: "Creator" }).click();
+      await expect(page.locator('[data-price-card][data-card="starter"]')).toBeVisible();
+      await expect(page.locator('[data-price-card][data-card="starter"] a')).toHaveAttribute("href", "/start?plan=starter");
+      await expect(page.locator('[data-price-card][data-card="pro"]')).toBeHidden();
+      await page.waitForTimeout(600);
+      expect(await priceOf(page)).toEqual({ plan: "starter", cards: ["starter"], columns: ["starter"], pickers: 2, cardsPick: "Creator", tablePick: "Creator", sideways: 0 });
+      await tablePick.scrollIntoViewIfNeeded();
+      await expect(page.locator('#price thead th[data-col="starter"]')).toBeVisible();
+      await expect(page.locator('#price thead th[data-col="pro"]')).toBeHidden();
+
+      /* and back from the table's switcher: the cards follow */
+      await tablePick.getByRole("radio", { name: "Pro" }).click();
+      await page.waitForTimeout(600);
+      expect(await priceOf(page)).toEqual({ plan: "pro", cards: ["pro"], columns: ["pro"], pickers: 2, cardsPick: "Pro", tablePick: "Pro", sideways: 0 });
+      await page.mouse.wheel(0, 20000);
+      await page.waitForTimeout(500);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "no sideways scroll").toBe(0);
+      expect(errors).toEqual([]);
+    });
+  });
+
+  for (const [w, phone] of [[1023, true], [1024, false]] as const) {
+    test.describe(`${w} wide`, () => {
+      test.use({ viewport: { width: w, height: 800 } });
+      test(`${phone ? "below 1024 one plan at a time, picked" : "from 1024 every plan, no switchers"}`, async ({ page }) => {
+        await ready(page);
+        await page.locator("#price").scrollIntoViewIfNeeded();
+        expect(await priceOf(page)).toMatchObject(
+          phone ? { cards: ["pro"], columns: ["pro"], pickers: 2, sideways: 0 } : { cards: ids, columns: ids, pickers: 0, sideways: 0 },
+        );
       });
     });
   }
@@ -708,17 +1006,17 @@ test.describe("platform", () => {
         const a = await audienceOf(page);
         expect(await playing(page)).toEqual([]);
         await page.waitForTimeout(4600);
-        expect([a.name, (await audienceOf(page)).name]).toEqual(["Tough crowd", "Tough crowd"]);
+        expect([a.name, (await audienceOf(page)).name]).toEqual(["Fast scrollers", "Fast scrollers"]);
         expect(await playing(page)).toEqual([]);
       });
 
-      test("the audience: ten groups adding to 100%, opens on Tough crowd, walks on by itself, a tap opens a group", async ({ page }) => {
+      test("the audience: ten groups adding to 100%, opens on Fast scrollers, walks on by itself, a tap opens a group", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
         await toPanel(page, s, 0, ".vw");
         await page.waitForTimeout(300);
         const a1 = await audienceOf(page);
-        expect(a1).toMatchObject({ rows: 10, share: 100, name: "Tough crowd", last: "Gone by 0:03" });
+        expect(a1).toMatchObject({ rows: 10, share: 100, name: "Fast scrollers", last: "Gone by 0:03" });
         expect(a1.q).toMatch(/first second/);
         await page.waitForTimeout(4700);
         expect(await audienceOf(page)).toMatchObject({ on: 5, name: "Savers" });
@@ -728,7 +1026,7 @@ test.describe("platform", () => {
         const h = await sheet();
         await page.locator(".vw-r").nth(0).click();
         await page.waitForTimeout(400);
-        expect(await audienceOf(page)).toMatchObject({ on: 0, name: "Regulars", last: "Stayed to the end" });
+        expect(await audienceOf(page)).toMatchObject({ on: 0, name: "Loyal followers", last: "Stayed to the end" });
         expect(await sheet()).toBe(h);
       });
 
@@ -1030,7 +1328,8 @@ test.describe("floating button", () => {
       await expect(float).toHaveAttribute("href", "/start");
       await expect(float).toHaveText(WORDS.action.start);
 
-      await page.locator("[data-price-card]").first().scrollIntoViewIfNeeded();
+      /* the card a phone shows (the others stand hidden in the same place) */
+      await page.locator("[data-price-card]").filter({ visible: true }).first().scrollIntoViewIfNeeded();
       await expect(float).toHaveAttribute("inert");
       await expect.poll(() => shown(page)).toBe(false);
     });
@@ -1095,6 +1394,25 @@ test.describe("reduced motion", () => {
         expect(errors).toEqual([]);
       });
 
+      test("the band at its end from the start, and no pause control anywhere on the page", async ({ page }) => {
+        const errors = await ready(page);
+        await page.waitForTimeout(300);
+        expect(await bandOf(page), "out of view, before any scroll").toEqual(BAND_END);
+        await expect(page.locator("[data-film-count]")).toHaveText("460");
+        for (let y = 0; y < 30; y++) {
+          expect((await pauseControls(page)).n, `no pause control, ${y} screens down`).toBe(0);
+          const end = await page.evaluate(() => {
+            scrollBy({ top: innerHeight, behavior: "instant" });
+            return Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight;
+          });
+          await page.waitForTimeout(150);
+          if (end) break;
+        }
+        expect((await pauseControls(page)).n).toBe(0);
+        expect(await seen(page, "[data-band] .bd-stt", "It flopped.")).toBe(true);
+        expect(errors).toEqual([]);
+      });
+
       test("the platform: every panel holds its last frame, the 3D brain drawn and warm, nothing plays, no clip", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
@@ -1102,7 +1420,7 @@ test.describe("reduced motion", () => {
         await page.waitForTimeout(300);
         const a1 = await audienceOf(page);
         await page.waitForTimeout(4700);
-        expect([a1.name, (await audienceOf(page)).name]).toEqual(["Tough crowd", "Tough crowd"]);
+        expect([a1.name, (await audienceOf(page)).name]).toEqual(["Fast scrollers", "Fast scrollers"]);
         expect(await playing(page)).toEqual([]);
 
         await toPanel(page, s, 1, ".dp");
@@ -1162,7 +1480,7 @@ test.describe("doors", () => {
 
 type Vitals = Window & { __lcp: number; __cls: number };
 
-test("speed on a slow phone: largest paint under 2.5 s, layout shift under 0.05", async ({ page, context }) => {
+test("speed on a slow phone: largest paint by 2.0 s, layout shift 0.01 at most", async ({ page, context }) => {
   await page.setViewportSize({ width: 393, height: 852 });
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -1178,7 +1496,7 @@ test("speed on a slow phone: largest paint under 2.5 s, layout shift under 0.05"
   await page.goto("/", { waitUntil: "load" }); await page.waitForTimeout(3000);
   const [lcp, cls] = await page.evaluate(() => [(window as unknown as Vitals).__lcp, (window as unknown as Vitals).__cls]);
   console.log(`slow phone: LCP ${Math.round(lcp!)} ms, CLS ${cls!.toFixed(4)}`);
-  expect(lcp).toBeLessThan(2500);
-  expect(cls).toBeLessThan(0.05);
+  expect(lcp).toBeLessThanOrEqual(2000);
+  expect(cls).toBeLessThanOrEqual(0.01);
   expect(await heavy.settled(), "no three.js and no cortex.glb before the first scroll").toEqual([]);
 });

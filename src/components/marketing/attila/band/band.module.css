@@ -1,0 +1,216 @@
+/*
+ * The band's side-by-side (prototype landing-2026-11-24/d10/top/page.css 1098–1191): everyone else's two days, muted on
+ * the ink, against Attila's few seconds on the app's paper. Under the band's paragraph, 64 / 84 px down (the live
+ * timelines sat 48 / 72 down; the rest is room for the pause control). Phone: the cards stack; from 960 px side by side.
+ *
+ * The parts have plain (global) class names under .cmp so band-engine.ts can find them. Every rule draws the FINAL frame
+ * (what the server sends, what reduced motion shows); while the band plays, the engine sets each part's earlier state
+ * inline.
+ */
+
+.box { position: relative; margin-top: 64px; }
+/* the pause control's spot when it has keyboard focus (landing.module.css .pz): above the comparison's top-right corner.
+   Its focus ring in cream: the base ring is ink, which the ink band swallows */
+.pz { top: -44px; right: 0; }
+.box .pz:focus-visible { outline-color: var(--cream); }
+.cmp { display: grid; gap: 12px; }
+
+/* the two sides: everyone else (muted, on the ink) and Attila (the app's paper) */
+.cmp :global(.bd-side) { position: relative; min-width: 0; padding: 16px 16px 18px; border-radius: 20px; }
+.cmp :global(.bd-old) {
+  background: rgba(236, 231, 222, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(236, 231, 222, 0.1);
+  color: rgba(236, 231, 222, 0.78);
+}
+.cmp :global(.bd-new) { background: var(--paper); color: var(--text); box-shadow: 0 30px 60px -32px rgba(0, 0, 0, 0.7); }
+.cmp :global(.bd-sh) { display: flex; align-items: center; justify-content: space-between; height: 28px; }
+.cmp :global(.bd-sh p) { margin: 0; font-size: 14px; line-height: 20px; font-weight: 560; letter-spacing: 0; }
+.cmp :global(.bd-old .bd-sh p) { color: rgba(236, 231, 222, 0.6); }
+.cmp :global(.bd-clk) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 560;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: rgba(236, 231, 222, 0.6);
+}
+.cmp :global(.bd-clk svg) {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.cmp :global(.bd-hnd) { transform-box: view-box; transform-origin: 50% 50%; }
+.cmp :global(.bd-clk b) { min-width: 2.6em; text-align: right; font-weight: 560; }
+.cmp :global(.bd-done) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border-radius: 14px;
+  background: rgba(25, 25, 24, 0.06);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.cmp :global(.bd-done svg) {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* the steps: a dot each, a line between them that fills as a step is done */
+.cmp :global(.bd-steps) { display: grid; gap: 14px; margin: 12px 0 0; padding: 0; list-style: none; }
+.cmp :global(.bd-st) { position: relative; padding-left: 28px; }
+.cmp :global(.bd-dot) {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.6px currentColor;
+}
+.cmp :global(.bd-old .bd-dot) { opacity: 0.55; }
+.cmp :global(.bd-dot > i) { position: absolute; inset: 0; border-radius: 50%; background: currentColor; }
+.cmp :global(.bd-seg) { position: absolute; left: 5.25px; top: 20px; bottom: -10px; width: 1.5px; }
+.cmp :global(.bd-seg::before) { content: ""; position: absolute; inset: 0; background: currentColor; opacity: 0.2; }
+.cmp :global(.bd-seg > span) { position: absolute; inset: 0; background: currentColor; transform-origin: 50% 0; }
+.cmp :global(.bd-old .bd-seg > span) { opacity: 0.5; }
+/* the steps' words in the live timelines' type (560), a size down beside their pictures */
+.cmp :global(.bd-stt) { margin: 0; font-size: 17px; line-height: 22px; font-weight: 560; letter-spacing: -0.018em; }
+.cmp :global(.bd-stt.bd-big) { font-size: 20px; line-height: 26px; font-weight: 640; letter-spacing: -0.02em; }
+.cmp :global(.bd-old .bd-stt.bd-big) { font-weight: 600; }
+.cmp :global(.bd-vis) { margin-top: 8px; }
+
+/* step 1: the same video. Everyone else posts it; Attila shows it to the 1,000 */
+.cmp :global(.bd-v-post),
+.cmp :global(.bd-v-test) { display: flex; align-items: center; gap: 14px; }
+.cmp :global(.bd-ph),
+.cmp :global(.bd-tb) { position: relative; flex: none; width: 40px; height: 71px; overflow: hidden; border-radius: 8px; }
+.cmp :global(.bd-ph img),
+.cmp :global(.bd-tb img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cmp :global(.bd-ph) { box-shadow: 0 0 0 1.5px rgba(236, 231, 222, 0.26); }
+.cmp :global(.bd-ph img) { opacity: 0.7; }
+.cmp :global(.bd-tb) { box-shadow: 0 0 0 1px rgba(17, 17, 16, 0.06), 0 8px 16px -8px rgba(0, 0, 0, 0.42); }
+.cmp :global(.bd-pill) {
+  position: relative;
+  display: block;
+  width: 84px;
+  height: 30px;
+  border-radius: 15px;
+  background: rgba(236, 231, 222, 0.12);
+  font-size: 13px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: center;
+}
+.cmp :global(.bd-pill > span) { position: absolute; inset: 0; }
+.cmp :global(.bd-p0) { opacity: 0; }
+.cmp :global(.bd-mc) { flex: 1; min-width: 0; }
+.cmp :global(.bd-crv) { position: relative; height: 50px; }
+.cmp :global(.bd-crv svg) { position: absolute; left: 0; top: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+/* the line's end: r 4 in ink with a 2 px paper ring (an element, so the stretched SVG cannot squash it) */
+.cmp :global(.bd-dt) {
+  position: absolute;
+  left: calc(100% - 5px);
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: #121211;
+}
+.cmp :global(.bd-say) { margin: 6px 0 0; font-size: 15.5px; line-height: 20px; font-weight: 640; letter-spacing: -0.016em; }
+
+/* step 2. Everyone else waits two days: the views line stays flat. Attila fixes the opening and tests it again */
+.cmp :global(.bd-ax) { display: block; font-size: 11.5px; line-height: 14px; letter-spacing: 0; color: rgba(236, 231, 222, 0.42); }
+.cmp :global(.bd-chart) { position: relative; height: 24px; margin-top: 2px; }
+.cmp :global(.bd-base) { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: rgba(236, 231, 222, 0.18); }
+.cmp :global(.bd-flat) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(236, 231, 222, 0.55);
+  transform-origin: 0 50%;
+}
+/* the line's head rides at the right end of a track as wide as the chart, slid left by the time still to run */
+.cmp :global(.bd-run) { position: absolute; inset: 0; }
+.cmp :global(.bd-head) {
+  position: absolute;
+  right: -3.5px;
+  bottom: 0.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(236, 231, 222, 0.85);
+}
+.cmp :global(.bd-tl) {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 11.5px;
+  line-height: 14px;
+  letter-spacing: 0;
+  color: rgba(236, 231, 222, 0.42);
+  font-variant-numeric: tabular-nums;
+}
+.cmp :global(.bd-hk) {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 11px 14px 11px 12px;
+  border-radius: 16px;
+  background: var(--white);
+  box-shadow: 0 0 0 1px rgba(17, 17, 16, 0.06), 0 1px 1px rgba(0, 0, 0, 0.03), 0 10px 26px -12px rgba(0, 0, 0, 0.1);
+}
+.cmp :global(.bd-g44) { position: relative; width: 44px; height: 44px; }
+.cmp :global(.bd-g44 svg) { display: block; width: 44px; height: 44px; }
+.cmp :global(.bd-g44 b) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14.5px;
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.cmp :global(.bd-q) { margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 560; letter-spacing: -0.012em; }
+.cmp :global(.bd-qs) { margin: 3px 0 0; font-size: 12.5px; line-height: 17px; letter-spacing: 0; color: var(--mute); }
+
+@media (min-width: 960px) {
+  .box { margin-top: 84px; }
+  .cmp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .cmp :global(.bd-side) { padding: 24px 28px 28px; border-radius: 24px; }
+  .cmp :global(.bd-sh p) { font-size: 15px; }
+  .cmp :global(.bd-steps) { gap: 18px; margin-top: 18px; }
+  .cmp :global(.bd-seg) { bottom: -14px; }
+  .cmp :global(.bd-stt) { font-size: 19px; line-height: 24px; letter-spacing: -0.02em; }
+  .cmp :global(.bd-stt.bd-big) { font-size: 24px; line-height: 30px; letter-spacing: -0.022em; }
+  .cmp :global(.bd-vis) { margin-top: 10px; }
+  .cmp :global(.bd-ph),
+  .cmp :global(.bd-tb) { width: 44px; height: 78px; border-radius: 9px; }
+  .cmp :global(.bd-chart) { height: 34px; }
+  /* side by side, each step as tall on both sides so they read across */
+  .cmp :global(.bd-s1) { min-height: 112px; }
+  .cmp :global(.bd-s2) { min-height: 100px; }
+}
