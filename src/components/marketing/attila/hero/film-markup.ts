@@ -136,9 +136,9 @@ const moment = () =>
 const tabs = () => '<div class="vf-tabs"><span>Brain</span><span>Engagement</span><span class="on">Audience</span></div>';
 
 /* ── Audience (audience-panel.tsx). The ten groups in the app's order (not the page's), with the shares and leave times of
-   the example account: four groups gone by 0:03 (the named scene, coral), Sharers by 0:07, Scouts by 0:17, the rest stay
+   the example account: four groups gone by 0:03 (the named scene, coral), Sharers by 0:07, Niche experts by 0:17, the rest stay
    to the end (460 of 1,000). A group is gone once the playhead passes its time (group-state.ts). ── */
-const RING_ORDER = ["Commenters", "Savers", "Quiet watchers", "Sharers", "Tough crowd", "Purposeful viewers", "Deep fans", "Scouts", "Regulars", "Passers-by"];
+const RING_ORDER = ["Commenters", "Savers", "Silent viewers", "Sharers", "Fast scrollers", "Searchers", "Shoppers", "Niche experts", "Loyal followers", "From other niches"];
 export type RingGroup = { name: string; share: number; left: number | null };
 const rank = (n: string) => {
   const i = RING_ORDER.indexOf(n);

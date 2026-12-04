@@ -34,13 +34,13 @@ describe("the second they scroll", () => {
   it("says what happens, from the sample: who is gone at each second, and the brief's last line", () => {
     expect(SAY).toEqual([
       [0, "", "Everyone is watching."],
-      [3, "0:03", "Tough crowd, Savers, Passers-by and Purposeful viewers are gone."],
+      [3, "0:03", "Fast scrollers, Savers, From other niches and Searchers are gone."],
       [7, "0:07", "Sharers have left."],
-      [17, "0:17", "Scouts have left."],
+      [17, "0:17", "Niche experts have left."],
       [28.6, "0:29", LAST],
     ]);
     expect(root.getAttribute("aria-label")).toBe(
-      "Nia’s 29-second video playing to her 1,000 viewers in ten groups. Four groups are gone by 0:03, Sharers by 0:07, Scouts by 0:17. 460 watch to the end.",
+      "Nia’s 29-second video playing to her 1,000 viewers in ten groups. Four groups are gone by 0:03, Sharers by 0:07, Niche experts by 0:17. 460 watch to the end.",
     );
   });
 
@@ -71,7 +71,7 @@ describe("the second they scroll", () => {
     expect(early.left).toEqual(["Left by 0:03", "Left by 0:03", "Left by 0:03", "Left by 0:03"]);
     expect(early.n).toBeGreaterThan(600);
     expect(early.n).toBeLessThan(700);
-    expect(early.say).toBe("0:03 Tough crowd, Savers, Passers-by and Purposeful viewers are gone.");
+    expect(early.say).toBe("0:03 Fast scrollers, Savers, From other niches and Searchers are gone.");
     expect(early.hot).toBeGreaterThan(0);
     /* the end of the pass */
     vi.advanceTimersByTime(DUR + 200 - 4000);
