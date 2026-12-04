@@ -92,11 +92,12 @@ export function DiscoverScreen({
               {DISCOVER_STRINGS.hub.title}
             </h1>
           </div>
-          {/* One pill: the lens, the field, the cross, the mark. The buttons are flex items, not placed
+          {/* One field: the lens, the field, the cross, the mark. A 10 box, as Library's search and the
+              buttons beside it (owner 2026-12-04: not a pill). The buttons are flex items, not placed
               absolutely: on touch `.tap-44` sets `position: relative` from unlayered CSS. */}
           <div
             role="search"
-            className="mt-2 flex h-11 cursor-text items-center gap-2.5 rounded-full bg-surface-sunken pl-3.5 pr-1 md:mt-0 md:w-[320px] md:flex-none"
+            className="mt-2 flex h-11 cursor-text items-center gap-2.5 rounded-xl bg-surface-sunken pl-3.5 pr-1 md:mt-0 md:w-[320px] md:flex-none"
             onClick={(e) => {
               if (e.target === e.currentTarget) field.current?.focus();
             }}
@@ -127,7 +128,7 @@ export function DiscoverScreen({
                 type="button"
                 aria-label={DISCOVER_STRINGS.hub.clearSearch}
                 onClick={clear}
-                className="tap-44 flex size-9 shrink-0 items-center justify-center rounded-full text-foreground-secondary transition-colors duration-150 hover:text-foreground"
+                className="tap-44 flex size-9 shrink-0 items-center justify-center rounded-lg text-foreground-secondary transition-colors duration-150 hover:text-foreground"
               >
                 <CloseIcon size={16} strokeWidth={2} aria-hidden />
               </button>
@@ -143,7 +144,7 @@ export function DiscoverScreen({
                   e.currentTarget.focus();
                   onFilter(e.currentTarget);
                 }}
-                className="tap-44 flex size-9 shrink-0 items-center justify-center rounded-full text-foreground-secondary transition-colors duration-150 hover:text-foreground md:hidden"
+                className="tap-44 flex size-9 shrink-0 items-center justify-center rounded-lg text-foreground-secondary transition-colors duration-150 hover:text-foreground md:hidden"
               >
                 <FilterIcon size={19} aria-hidden />
               </button>

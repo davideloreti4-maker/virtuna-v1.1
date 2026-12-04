@@ -8,6 +8,7 @@ import { badgeOf, cardMetaParts, cardName } from "../card";
 import {
   DISCOVER_STRINGS,
   audienceBuilt,
+  collectionName,
   creatorLine,
   creatorMore,
   filterLine,
@@ -50,7 +51,7 @@ describe("the fixed strings", () => {
     expect(DISCOVER_STRINGS.hub).toEqual({
       title: "Discover",
       description: "Proven videos to make your own.",
-      searchPlaceholder: "Search videos, or paste a @handle",
+      searchPlaceholder: "Search, or paste a @handle",
       searchName: "Search",
       clearSearch: "Clear search",
       filter: "Filter",
@@ -385,5 +386,35 @@ describe("the words never on screen", () => {
       expect(`a ${word} b`).toMatch(BANNED);
     }
     expect("Simulate the hook").not.toMatch(BANNED);
+  });
+});
+
+describe("collectionName: the curated names, drawn one way (seen live 2026-12-04)", () => {
+  it("one slash between phrases, spaced, whatever the import wrote (/, / , //)", () => {
+    expect(collectionName("Episodic Series/Social Show")).toBe("Episodic Series / Social Show");
+    expect(collectionName("Breakdowns / Explainers")).toBe("Breakdowns / Explainers");
+    expect(collectionName("Clone // Body Double")).toBe("Clone / Body Double");
+    expect(collectionName("Ranking/Rating/Tier List")).toBe("Ranking / Rating / Tier List");
+    expect(collectionName("Faceless Clipping (Movie/TV/Podcasts)")).toBe("Faceless Clipping (Movie / TV / Podcasts)");
+  });
+
+  it("\"w/\" is said as \"with\"", () => {
+    expect(collectionName("Screen Recording w/ Motion")).toBe("Screen Recording with Motion");
+  });
+
+  it("the small words lower-case inside a name, never first or last", () => {
+    expect(collectionName("Man On Street (Single Interview)")).toBe("Man on Street (Single Interview)");
+    expect(collectionName("Man on Street (Multiple Interview)")).toBe("Man on Street (Multiple Interview)");
+    expect(collectionName("Day In The Life")).toBe("Day in the Life");
+    expect(collectionName("Look Up At Camera // Top Down")).toBe("Look Up at Camera / Top Down");
+    expect(collectionName("Many Of Same Prop")).toBe("Many of Same Prop");
+    expect(collectionName("Jump In")).toBe("Jump In");
+    expect(collectionName("The Zoom In")).toBe("The Zoom In");
+  });
+
+  it("everything else as written", () => {
+    for (const name of ["A vs B Comparison", "Q&A", "Hero’s Journey", "3P Crash Zoom", "Skit (Lip-Sync)", "Sudden Danger 1P POV"]) {
+      expect(collectionName(name)).toBe(name);
+    }
   });
 });

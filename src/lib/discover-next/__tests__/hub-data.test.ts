@@ -117,6 +117,16 @@ describe("hubDataOf", () => {
     expect(hub.videos.find((v) => v.id === "b")!.formats).toEqual(["Talking head"]);
   });
 
+  it("names are drawn the new look's way, on the cards and in a video's formats (`collectionName`)", () => {
+    const collections = [
+      collection({ slug: "man-on-street", name: "Man On Street (Single Interview)", category: "editing_styles", itemIds: ["a"] }),
+      collection({ slug: "skit-humor", name: "Skit/Humor", category: "formats", itemIds: ["a"] }),
+    ];
+    const hub = hubDataOf(corpusOf([corpusVideo("a")], ["a"], collections));
+    expect(hub.collections.map((c) => c.name)).toEqual(["Man on Street (Single Interview)", "Skit / Humor"]);
+    expect(hub.videos[0]!.formats).toEqual(["Skit / Humor"]);
+  });
+
   it("maps each collection: its count and at most three covers", () => {
     const collections = [
       collection({

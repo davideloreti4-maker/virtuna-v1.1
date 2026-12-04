@@ -100,6 +100,11 @@ describe("nicheOptions", () => {
     expect(nicheOptions(videos)).toEqual([{ key: "food", label: "Food", count: 1 }]);
   });
 
+  it("Other comes last, however many videos it holds (seen live 2026-12-04 between Food and Career)", () => {
+    const videos = [v("other"), v("other"), v("other"), v("food"), v("food"), v("travel")];
+    expect(nicheOptions(videos).map((o) => o.key)).toEqual(["food", "travel", "other"]);
+  });
+
   it("a video with no niche is in no option", () => {
     expect(nicheOptions([v(null), v(""), v("  ")])).toEqual([]);
     expect(nicheOptions([])).toEqual([]);

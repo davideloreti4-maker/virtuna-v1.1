@@ -49,6 +49,16 @@ export function PlatformLine({ line, platform }: { line: string; platform: FaceM
   );
 }
 
+/** A " · " line that breaks only between its parts: each part's own spaces do not break, and the dot keeps
+ *  to the part before it ("TikTok · read 25 Nov ·" / "12 videos", never "read 25" / "Nov"). For a line that
+ *  may wrap (the source card's); a truncated one (the switcher's) has no use for it. */
+export function unbroken(text: string): string {
+  return text
+    .split(" · ")
+    .map((part) => part.replace(/ /g, "\u00a0"))
+    .join("\u00a0· ");
+}
+
 function FaceDisc({ face, size, className }: { face: FaceModel; size: number; className?: string }) {
   // The address that failed; a new address is tried again.
   const [failed, setFailed] = useState<string | null>(null);
