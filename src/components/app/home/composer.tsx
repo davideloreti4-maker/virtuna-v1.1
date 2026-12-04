@@ -312,7 +312,12 @@ const NO_PRICE = (_tool?: ToolId): null => null;
 // space. Tailwind only builds class names it finds whole in the source, so the two are written
 // out, not derived: the 30 and the 24 in both are pinned by the composer test "the dock and the
 // reserve agree" (composer-next-field.flag-on.test.tsx).
-const NEXT_DOCK = "pointer-events-none absolute inset-x-0 bottom-0 pb-[30px] md:pb-[24px]";
+// `z-[var(--z-sticky)]`: the thread scrolls under the dock, and parts of it are raised (a hooks card's
+// score column is `relative z-[1]`); at `z-index: auto` the dock painted under them, so the rings
+// drew over the field (walkthrough 2026-12-04). The sticky layer (200) stays under the sidebar (250),
+// the phone's header band (250) and every menu, sheet and toast (400 up).
+const NEXT_DOCK =
+  "pointer-events-none absolute inset-x-0 bottom-0 z-[var(--z-sticky)] pb-[30px] md:pb-[24px]";
 // `relative`: the column paints above the dock's base (`NEXT_DOCK_BASE`), which comes first.
 const NEXT_DOCK_COLUMN = "relative w-full max-w-[752px] mx-auto px-4";
 const NEXT_THREAD_RESERVE = "pb-[calc(var(--field-reserve)+30px)] md:pb-[calc(var(--field-reserve)+24px)]";
@@ -5526,6 +5531,11 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             NEW_LOOK_ENABLED ? NEXT_THREAD_RESERVE : showV8Chips ? "pb-[240px]" : "pb-[184px]",
             NEW_LOOK_ENABLED && NEXT_THREAD_SCROLL_PAD,
             NEW_LOOK_ENABLED && NEXT_THREAD_ROOM_TRIM,
+            // New look: the region is the box of the absolutely placed parts inside it (the
+            // `sr-only` labels). Unpositioned, they took an ancestor outside it as their box, hung
+            // below the window and made <main> scroll past the thread's end, the thread and the
+            // field going off screen with it (walkthrough 2026-12-04, 757px on a 1280×800 window).
+            NEW_LOOK_ENABLED && "relative",
           )}
           style={
             {
