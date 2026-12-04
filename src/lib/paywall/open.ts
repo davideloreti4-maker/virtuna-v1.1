@@ -58,7 +58,9 @@ export async function openPaywall({ reason, pending }: OpenPaywallInput): Promis
       await pending?.();
       return;
     }
-    raiseCreditWall({ message: trialRequiredMessage(), tier: "free", used: 0, limit: 0, inTrial: false, reason, cost: 0 });
+    // A signed-in creator's wall (`isDemo: false`): the dialog shows them the no-plan or just-activated
+    // wall, not the anonymous demo's (the guide runs only for an account made through /start).
+    raiseCreditWall({ message: trialRequiredMessage(), tier: "free", used: 0, limit: 0, inTrial: false, isDemo: false, reason, cost: 0 });
   } finally {
     open = false;
   }
