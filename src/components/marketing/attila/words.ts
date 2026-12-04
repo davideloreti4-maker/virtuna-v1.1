@@ -61,6 +61,81 @@ export const WORDS = {
       { what: "Your audience’s reaction before you post", price: "Never possible. Until now." },
     ],
     costLastName: "Attila",
+    // The plan cards (price-words.ts builds them). Plan names, prices, credit counts and savings come from pricing:
+    // the functions take them as they are shown ("1,500", "$189", "Creator").
+    plans: {
+      per: "a month",
+      billedMonthly: "Billed monthly",
+      includedTitle: "What’s included",
+      plusTitle: (plan: string) => `Everything in ${plan}, plus:`,
+      creditsLine: (credits: string, simulations: string) => `${credits} credits a month, about ${simulations} full simulations`,
+      // the cheapest card's list after its credits line: what every plan includes (owner ruling 2026-12-04)
+      everyPlan: [
+        "Your video played to 1,000 viewers built from your account",
+        "The second they scroll, and who leaves",
+        "Hooks, scripts and remixes, tested on your audience",
+        "Your strategist, 24/7",
+      ],
+      moreCredits: (times: number, credits: string, simulations: string) =>
+        `${times}× the credits: ${credits} a month, about ${simulations} full simulations`,
+      prioritySupport: "Priority support",
+      yearly: {
+        name: "Yearly",
+        saving: (amount: string) => `Save ${amount}`,
+        tagline: (plan: string) => `The ${plan} plan, paid once a year.`,
+        billedToday: (price: string) => `${price} billed today`,
+        action: "Get the year",
+        less: (amount: string, plan: string) => `${amount} less than twelve months of ${plan}`,
+        refill: (credits: string) => `Your ${credits} credits refill every month`,
+        noTrial: "No trial: the year starts today",
+      },
+    },
+    // The compare table (price-words.ts fills in the numbers).
+    compare: {
+      title: "Compare plans",
+      perYear: "a year",
+      money: {
+        title: "Credits and billing",
+        credits: "Credits each month",
+        simulations: "Full simulations each month",
+        about: (n: string) => `About ${n}`,
+        starts: "How it starts",
+        trial: (days: number, price: string, credits: string) => `${days} days for ${price}, ${credits} credits`,
+        noTrial: "No trial",
+        billing: "Billing",
+        monthly: "Monthly, cancel anytime",
+        yearly: (price: string) => `${price} once a year`,
+      },
+      test: {
+        title: "Test before you post",
+        rows: [
+          "Your video played to 1,000 viewers built from your account",
+          "The second they scroll, and who leaves",
+          "What holds attention, second by second",
+          "Who your viewers are, in their own words",
+        ],
+      },
+      make: {
+        title: "Make the next one",
+        rows: [
+          "What’s blowing up in your niche",
+          "Any viral video, made yours as a script",
+          "Hooks tested on your audience",
+          "Your strategist, 24/7",
+        ],
+      },
+      account: { title: "Account", seats: "Seats", support: "Priority support" },
+      buy: {
+        title: "What credits buy, on every plan",
+        score: "A full simulation",
+        remix: "A remix of a viral video",
+        script: "A script",
+        hooks: "A hooks pack",
+        chat: "Chat with your strategist",
+        chatCost: "Included, no credits",
+        cost: (n: number) => (n === 1 ? `${n} credit` : `${n} credits`),
+      },
+    },
   },
   questions: {
     title: "Questions",

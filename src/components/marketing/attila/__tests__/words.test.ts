@@ -7,8 +7,9 @@ describe("WORDS", () => {
   const text = JSON.stringify(WORDS);
   it("types no price, trial length or credit count (those come from pricing)", () => {
     // The cost table's prices are what hiring people costs, not ours: the one place a typed price is right.
+    // The word "credits" is fine ("What credits buy, on every plan"); a count of them ("50 credits", "1 credit") is not.
     const ours = JSON.stringify({ ...WORDS, offer: { ...WORDS.offer, cost: [] } });
-    expect(ours).not.toMatch(/\$\d|\b\d+ days\b|\bcredits\b/);
+    expect(ours).not.toMatch(/\$\d|\b\d+ days\b|\b\d[\d,]*\s*credits?\b/);
   });
   it("uses the owner's button words and none of the retired ones", () => {
     expect(WORDS.action.start).toBe("Simulate my audience");

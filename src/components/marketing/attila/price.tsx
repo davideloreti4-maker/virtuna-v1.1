@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
 import p from "./price.module.css";
-import { priceWords, type TimelineRow } from "./price-words";
+import { priceWords } from "./price-words";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
@@ -40,36 +40,13 @@ const ICONS: readonly ReactNode[] = [
   </>,
 ];
 
-/** `text` with the first `strong` in it set bold ("then <b>$49</b> a month"). */
-function bold(text: string, strong: string) {
-  const i = text.indexOf(strong);
-  if (i < 0) return text;
-  return (
-    <>
-      {text.slice(0, i)}
-      <b>{strong}</b>
-      {text.slice(i + strong.length)}
-    </>
-  );
-}
-
-function Timeline({ rows }: { rows: readonly TimelineRow[] }) {
-  return (
-    <ol className={p.tl}>
-      {rows.map((r) => (
-        <li key={r.when}>
-          <b>{r.when}</b>
-          <span>{r.what}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** The offer: the plan card(s), the shared list, what hiring the same costs, and the reminder once it is real. */
+/**
+ * The offer: the trial card, the shared list, what hiring the same costs, and the reminder once it is real.
+ * Interim (landing refine, Task 4): the card shows the trial and its terms only; Task 5 replaces it with the plan cards
+ * from `priceWords().plans`.
+ */
 export function Price() {
   const w = priceWords();
-  const y = w.yearly;
   const { offer } = WORDS;
   return (
     <section id="price" className={styles.sec} aria-labelledby="attila-price">
@@ -77,36 +54,15 @@ export function Price() {
         {w.offerTitle}
       </h2>
 
-      <div className={cn(p.cards, y ? p.two : p.one)}>
+      <div className={cn(p.cards, p.one)}>
         <article className={cn(p.card, p.monthly)} data-price-card="">
           <span className={p.tab}>{offer.startHere}</span>
-          <p className={p.k}>{w.monthlyLabel}</p>
           <p className={p.price}>
             <b>{w.trialPrice}</b>
-            <span>{w.trialFor}</span>
           </p>
-          <p className={p.then}>{bold(w.then, w.monthly)}</p>
+          <p className={p.then}>{w.trialLine}</p>
           <StartLink variant="cream" className={p.btn} />
-          <Timeline rows={w.monthlyTimeline} />
         </article>
-        {y && (
-          <article className={cn(p.card, p.yearly)} data-price-card="">
-            <p className={p.k}>
-              {y.label} <span className={p.save}>{y.saving}</span>
-            </p>
-            <p className={p.price}>
-              <b>{y.perMonth}</b>
-              <span>
-                a month<s>{y.struck}</s>
-              </span>
-            </p>
-            <p className={p.then}>{bold(y.billed, y.billed.split(" ")[0] ?? "")}</p>
-            <a href="/start" className={cn(styles.btn, p.btn, p.line)}>
-              {y.action}
-            </a>
-            <Timeline rows={y.timeline} />
-          </article>
-        )}
       </div>
       <p className={p.free}>{w.underCards}</p>
 
