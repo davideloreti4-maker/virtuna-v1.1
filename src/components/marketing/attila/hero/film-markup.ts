@@ -39,7 +39,7 @@ const nid = (p: string) => `${p}${++uid}`;
 const TITLE = "My last video";
 const HANDLE = SAMPLE.creator.handle;
 /** "A third leave by 0:03." — the app's sentence for the named scene, from the curve (the band's Attila card says it too) */
-export const SENTENCE =`${shareWord(1 - (CURVE[NAMED_END] ?? 0))} leave by ${tcode(NAMED_END)}.`;
+export const SENTENCE = `${shareWord(1 - (CURVE[NAMED_END] ?? 0))} leave by ${tcode(NAMED_END)}.`;
 /** What happens in the named scene, under the sentence (the cost table's moment, price/cost.tsx, says it too). */
 export const SCENE_LINE = "She says hello and explains the week before any food shows on screen.";
 
@@ -62,7 +62,7 @@ const PLAY =
 const MARK = `<svg class="mk" viewBox="8.43 19.5 83.14 72" aria-hidden="true"><path fill="currentColor" d="${MARK_PATH_NEXT}"/></svg>`;
 
 /* ── the line (curve.tsx): rounded corners of 4, the named scene's coral, band, fill, ticks, the end dot, the playhead ── */
-export const rpoly =(P: readonly (readonly [number, number])[], r = 4) => {
+export const rpoly = (P: readonly (readonly [number, number])[], r = 4) => {
   const [x00, y00] = P[0]!;
   let d = `M${f1(x00)} ${f1(y00)}`;
   for (let i = 1; i < P.length - 1; i++) {
