@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { mapExtractionResponse, isUsableTeardown, type ExtractionInput } from "../extract";
+import { buildPayload, mapExtractionResponse, isUsableTeardown, type ExtractionInput } from "../extract";
+import { MEASURED_NOTES, REAL_LINES } from "./measured-notes";
 import { classifyFacet, slugifyFacet } from "../types";
 
 const input = (over: Partial<ExtractionInput> = {}): ExtractionInput => ({
@@ -107,5 +108,49 @@ describe("mapExtractionResponse", () => {
   it("tolerates a totally malformed response", () => {
     expect(mapExtractionResponse(null, [input()])).toHaveLength(1);
     expect(mapExtractionResponse({ nope: 1 }, [input()])[0]!.spokenHook).toBeNull();
+  });
+});
+
+describe("the spoken hook is a line somebody said, or null — never a note (2026-12-04)", () => {
+  const withHook = (spokenHook: unknown) =>
+    mapExtractionResponse(
+      { teardowns: [{ spokenHook, hookTemplate: "Stop buying [product category].", hookArchetype: "Contrarian" }] },
+      [input({ opening: null })],
+    )[0]!;
+
+  it.each(MEASURED_NOTES)("a note the model returned (%j) parses to null", (note) => {
+    const t = withHook(note);
+    expect(t.spokenHook).toBeNull();
+    // Only the note goes: the rest of the teardown is kept, so the row still teaches its structure.
+    expect(t.hookTemplate).toBe("Stop buying [product category].");
+    expect(t.hookArchetype).toBe("contrarian");
+  });
+
+  it.each(REAL_LINES)("a real line (%j) is kept", (line) => {
+    expect(withHook(line).spokenHook).toBe(line);
+  });
+
+  it("a null spoken hook, which the contract now allows, stays null", () => {
+    expect(withHook(null).spokenHook).toBeNull();
+  });
+
+  it("a teardown whose only signal was a note is not usable, so it is never cached as one", () => {
+    const [t] = mapExtractionResponse({ teardowns: [{ spokenHook: "[Music Only]" }] }, [input()]);
+    expect(isUsableTeardown(t!)).toBe(false);
+  });
+
+  it("a video with no transcript hands the model no note it could copy back as the line", () => {
+    const payload = buildPayload([input({ opening: null })]);
+    // The old payload printed "(none — infer from caption/on-screen)" where the line goes; it was
+    // copied back verbatim and stored. Nothing in the payload may parse as a spoken line slot.
+    expect(payload).not.toContain("(none");
+    expect(payload).not.toMatch(/opening \(spoken\/transcript\):/);
+    expect(payload).toContain("no transcript for this video");
+  });
+
+  it("a video with a transcript hands the model its opening", () => {
+    expect(buildPayload([input({ opening: "Stop buying protein bars." })])).toContain(
+      "opening (spoken/transcript): Stop buying protein bars.",
+    );
   });
 });

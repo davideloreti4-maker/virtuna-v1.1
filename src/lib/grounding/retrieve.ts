@@ -23,6 +23,7 @@ import { MIN_OUTLIER_MULTIPLIER } from "./outlier-gate";
 import { getCorpusClient, matchSharedTeardowns, type SharedMatchRow } from "./corpus";
 import { embedQueryText } from "./embedder";
 import { selectStructuralExamples } from "./rank";
+import { spokenLine } from "./spoken-line";
 import type { GroundingSkill } from "./prompt";
 import { parseIdeaFacet, parseTeardownTemplate, type FitLabel, type RetrievedExample } from "./types";
 
@@ -260,7 +261,8 @@ export function isAdmissible(row: SharedMatchRow): boolean {
 }
 
 export function hasReusableSignal(row: SharedMatchRow): boolean {
-  if (row.spoken_hook || row.hook_template) return true;
+  // A note stored as the spoken hook ("[Music Only]") is no signal: it never reaches a prompt.
+  if (spokenLine(row.spoken_hook) || row.hook_template) return true;
 
   const idea = parseIdeaFacet(row.idea);
   if (idea && (idea.seed || idea.angle || idea.belief || idea.reality)) return true;
@@ -309,7 +311,9 @@ export function matchRowToExample(row: SharedMatchRow): RetrievedExample {
     // uncatalogued row, and on the scrape path, which has no Sandcastles collections at all.
     hookTechniques: Array.isArray(row.hook_techniques) ? row.hook_techniques.filter(Boolean) : [],
     niche: row.niche,
-    spokenHook: row.spoken_hook,
+    // Rows stored before the extractor gate can still hold a note ("(None - inferred from caption)"):
+    // it stops here, the boundary into every prompt and the chat's cited source cards.
+    spokenHook: spokenLine(row.spoken_hook),
     hookTemplate: row.hook_template,
     template: parseTeardownTemplate(row.template),
     idea: parseIdeaFacet(row.idea),

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { getCachedDecode, storeDecode } from "@/lib/decode/decode-cache";
+import { MEASURED_NOTES } from "@/lib/grounding/__tests__/measured-notes";
 
 const decode = {
   hookPattern: "h",
@@ -68,6 +69,21 @@ describe("getCachedDecode", () => {
     const out = await getCachedDecode("123", { client: c as never });
     expect(out?.source).toBe("caption-only");
     expect(out?.spokenHook).toBeNull();
+  });
+
+  it.each(MEASURED_NOTES)("never serves a note stored as the spoken hook (%j)", async (note) => {
+    const c = fakeClient([
+      {
+        hook_template: "h",
+        teardown: { structure: "s", theTurn: "t", emotionalBeat: "e" },
+        spoken_hook: note,
+        hook_source: null,
+      },
+    ]);
+    const out = await getCachedDecode("123", { client: c as never });
+    expect(out?.spokenHook).toBeNull();
+    // A note is no evidence of a transcript either: a legacy row without hook_source reads caption-only.
+    expect(out?.source).toBe("caption-only");
   });
 
   it("returns null on a miss", async () => {

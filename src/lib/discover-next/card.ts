@@ -3,31 +3,17 @@
  * its meta line, and its accessible name. Pure.
  */
 
+import { spokenLine } from "@/lib/grounding/spoken-line";
 import { timesLabel, viewsLabel } from "@/lib/multiple-words";
 
 import type { CardVideo } from "./hub-data";
 
-/** A fill-in slot or a note: any [...], {...} or <...> part. */
-const SLOT = /\[[^\]]*\]|\{[^}]*\}|<[^>]*>/;
-/** A whole line that only says there is none. */
-const NO_LINE = /^(?:null|none|n\/a)$/i;
-/** A note in round brackets at the start: "(None - …)", "(no spoken audio; …)", "(Inferred): …". */
-const NOTE = /^\((?:none\b|no |inferred\b)/i;
-
 /**
- * The spoken line a card shows, or null for none (the placeholders measured on the live
- * library 2026-11-25). Whitespace collapsed and trimmed; none when it is empty, holds no letter,
- * holds a slot, is only "null" / "none" / "n/a", or opens on a note in round brackets. A line that
- * opens on another bracketed word ("(coughs) Was that a cough?") is real speech and is kept.
+ * The spoken line a card shows, or null for none: `spokenLine`, the one rule every reader of
+ * `spoken_hook` shares (placeholders measured on the live library 2026-11-25 and 2026-12-04).
  */
 export function cardLine(spokenHook: string | null | undefined): string | null {
-  const line = (spokenHook ?? "").replace(/\s+/g, " ").trim();
-  if (!line) return null;
-  if (!/\p{L}/u.test(line)) return null;
-  if (SLOT.test(line)) return null;
-  if (NO_LINE.test(line)) return null;
-  if (NOTE.test(line)) return null;
-  return line;
+  return spokenLine(spokenHook);
 }
 
 /**

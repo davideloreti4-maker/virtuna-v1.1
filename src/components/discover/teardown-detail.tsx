@@ -33,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CoverFill } from "@/components/primitives/CoverFill";
 import { getTeardownDetail, type TeardownDetail } from "@/app/actions/discover/teardown";
 import { cn } from "@/lib/utils";
+import { spokenLine } from "@/lib/grounding/spoken-line";
 import { humanizeSlug } from "@/lib/text/humanize-slug";
 import type { CorpusVideo } from "@/lib/discover/corpus-reads";
 import { useRemixLaunch } from "./use-remix-launch";
@@ -115,7 +116,8 @@ export function TeardownDetailDialog({
 
   if (!video) return null;
 
-  const hook = video.spokenHook || video.template || "Untitled teardown";
+  // A note stored as the hook ("[Music Only]") is not the creator's words: fall back to the template.
+  const hook = spokenLine(video.spokenHook) || video.template || "Untitled teardown";
   const age = fmtAge(video.postedAt);
   const taxonomy = [
     humanizeSlug(detail?.format ?? null),

@@ -23,6 +23,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/service";
 import { rehostCover } from "@/lib/scraping/rehost-cover";
+import { spokenLine } from "./spoken-line";
 import type {
   SourcePool,
   HookSource,
@@ -154,7 +155,8 @@ function serializeOutlier(input: OutlierTeardownInsert): Record<string, unknown>
     visual_hook: input.visualHook ?? null,
     editing_style: input.editingStyle ?? null,
     signature_series: input.signatureSeries ?? null,
-    spoken_hook: input.spokenHook ?? null,
+    // The one gate every writer passes (extractor, live decode, later passes): a note is never stored.
+    spoken_hook: spokenLine(input.spokenHook),
     hook_template: input.hookTemplate ?? null,
     hook_source: input.hookSource ?? null,
     idea: input.idea ?? null,
@@ -246,7 +248,8 @@ function serializePersonal(input: PersonalTeardownInsert): Record<string, unknow
     visual_hook: input.visualHook ?? null,
     editing_style: input.editingStyle ?? null,
     signature_series: input.signatureSeries ?? null,
-    spoken_hook: input.spokenHook ?? null,
+    // The one gate every writer passes (extractor, live decode, later passes): a note is never stored.
+    spoken_hook: spokenLine(input.spokenHook),
     hook_template: input.hookTemplate ?? null,
     hook_source: input.hookSource ?? null,
     idea: input.idea ?? null,

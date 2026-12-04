@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { corpusRowToAdaptInput } from "../drop-adapt-input";
 import type { SharedMatchRow } from "@/lib/grounding/corpus";
+import { MEASURED_NOTES } from "@/lib/grounding/__tests__/measured-notes";
 
 const base: SharedMatchRow = {
   id: "t1",
@@ -96,5 +97,16 @@ describe("corpusRowToAdaptInput", () => {
     expect(
       corpusRowToAdaptInput({ ...base, hook_template: "  ", spoken_hook: "" }, "n"),
     ).toBeNull();
+  });
+});
+
+describe("a note stored as the spoken hook is no hook pattern (2026-12-04)", () => {
+  it.each(MEASURED_NOTES)("with no madlib, a row whose line is a note (%j) maps to nothing", (note) => {
+    expect(corpusRowToAdaptInput({ ...base, hook_template: null, spoken_hook: note }, "n")).toBeNull();
+  });
+
+  it("with no madlib, a real line is the hook pattern", () => {
+    const input = corpusRowToAdaptInput({ ...base, hook_template: null, spoken_hook: "  Stop  buying protein bars. " }, "n");
+    expect(input?.hook_pattern).toBe("Stop buying protein bars.");
   });
 });
