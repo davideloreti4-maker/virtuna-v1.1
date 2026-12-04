@@ -62,6 +62,26 @@ describe("isPickable", () => {
   ])("not %s", (_, over) => {
     expect(isPickable(row(over))).toBe(false);
   });
+
+  // The extractor wrote a note where a video has no spoken line; the carousel printed one word for
+  // word on Home ("(None - inferred from visual text overlay)", 2026-12-04). Each case below is a
+  // `spoken_hook` measured in the live pick pool that day (49 of 305 rows were notes or templates).
+  it.each([
+    "(None - inferred from visual text overlay)",
+    "(none — infer from caption/on-screen)",
+    "(None - Visual Hook Only)",
+    "(Inferred): Google Omni with no restrictions on Higgsfield!",
+    "[No spoken dialogue]",
+    "[Music Only]",
+    "[No speech; text written on screen: 54 colors]",
+    "[Topic] Isn't Just About [Common Belief]—It's About [Hidden Reality] Too.",
+  ])("not a note or a template where the spoken line should be: %s", (spoken_hook) => {
+    expect(isPickable(row({ spoken_hook }))).toBe(false);
+  });
+
+  it("a real line that opens on a stage direction in round brackets is still a line", () => {
+    expect(isPickable(row({ spoken_hook: "(coughs) Was that a cough?" }))).toBe(true);
+  });
 });
 
 describe("dailyOutlierPicks", () => {
@@ -98,6 +118,19 @@ describe("dailyOutlierPicks", () => {
         expect(pool.some((r) => r.id === pick.contentId)).toBe(true);
       }
     }
+  });
+
+  it("a card never says a note, whatever the day", () => {
+    const notes = Array.from({ length: 30 }, () => row({ spoken_hook: "(None - inferred from caption)" }));
+    const mixed = [...pool, ...notes];
+    for (let day = 0; day < 20; day++) {
+      for (const pick of dailyOutlierPicks(mixed, day)) expect(pick.hook).not.toMatch(/^\(none/i);
+    }
+  });
+
+  it("the line is drawn with its spaces collapsed", () => {
+    const [pick] = dailyOutlierPicks([row({ spoken_hook: "  Wait   for\n it " })], 1);
+    expect(pick?.hook).toBe("Wait for it");
   });
 
   it("nothing pickable: no cards", () => {

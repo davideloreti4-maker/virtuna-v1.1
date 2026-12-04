@@ -491,13 +491,13 @@
   color-scheme: dark;
 
   /* Claude's dark palette, measured on claude.ai 2026-12-04 (its --cds-* sheet): neutral greys,
-     no warm cast. Ground #191919 (surface-1), sidebar #1f1f1f (surface-2), a card is white 3%
-     over the ground (#202020), a floating layer sits lighter at #303030 (surface-popover: the
-     message field, menus, dialogs). Text is white at .93 / .57 / .40; hover and selected are
+     no warm cast. Ground #191919 (surface-1); sidebar and card #1f1f1f (surface-2, the tone of
+     its project and artifact cards); a floating layer sits lighter at #303030 (surface-popover:
+     the message field, menus, dialogs). Text is white at .93 / .57 / .40; hover and selected are
      white 7.5% and 15% (ghost-hover, ghost-selected); the primary fill is #efefef. */
   --color-background: #191919;
   --color-sidebar: #1f1f1f;
-  --color-surface: #202020;
+  --color-surface: #1f1f1f;
   --color-float: #303030;
   --color-surface-elevated: #303030;
   --color-surface-sunken: rgba(255, 255, 255, 0.06);
@@ -520,19 +520,27 @@
   --color-glass: rgba(48, 48, 48, 0.8);
   --color-scrim: rgba(0, 0, 0, 0.6);
 
-  /* Dark: depth is a step in tone (ground 19, card 20, floating layer 30), not a shadow; the
-     shadows are claude.ai's dark sm / md / lg under the hairline, no glow, no inset shine. The
-     button has no shadow; a zero shadow, not `none`, because the value sits inside Tailwind's
-     box-shadow list. */
-  --shadow-rest: 0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.24);
-  --shadow-lift: 0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.07), 0 6px 16px rgba(0, 0, 0, 0.24);
+  /* Dark: depth is a step in tone (ground 19, card 1f, floating layer 30), not a shadow. A card is
+     flat, as claude.ai's are: its edge is Claude's 4% border (--cds-border), no drop shadow;
+     hovered, the hairline comes up to 8%. A control on the ground keeps the hairline and loses
+     its drop. Only a floating layer casts a shadow (Claude's dark lg). No glow, no inset shine.
+     The button has no shadow; a zero shadow, not `none`, because the value sits inside
+     Tailwind's box-shadow list. */
+  --shadow-rest: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-lift: 0 0 0 1px var(--color-border);
   --shadow-press: 0 0 0 1px var(--color-border);
-  --shadow-control: 0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-control: 0 0 0 1px var(--color-border);
   --shadow-float: 0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24);
   --shadow-button: 0 0 0 0 transparent;
   --shadow-sheet: 0 -20px 50px rgba(0, 0, 0, 0.6);
-}
 
+  /* Dark drops every weight a step (see "Dark weights" below). Tailwind's named weights read
+     these; the arbitrary ones are remapped by class. */
+  --font-weight-medium: 460;
+  --font-weight-semibold: 540;
+  --font-weight-bold: 620;
+  --font-weight-extrabold: 700;
+}
 
 /* More contrast, new look. The legacy block at the end of this file sets white hairlines on
    `:root`; it cannot outrank the scope above, so the new look states its own. Muted text joins
@@ -1097,12 +1105,31 @@ select:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
-/* Light text on a dark ground reads heavier than the same weight in ink on paper, so dark running
-   text drops a step (as claude.ai does: 400 -> 360). Only the inherited body weight: a label's or a
-   title's explicit weight stays. */
+/* Dark weights. Light text on a dark ground reads heavier than the same weight in ink on paper, so
+   in dark every weight drops a step, as claude.ai's dark UI does (measured 2026-12-04: text 400,
+   controls 435, labels 520). Running text inherits 400 from the body; Tailwind's named weights are
+   re-valued in the dark block (--font-weight-*); the arbitrary weights the app writes are remapped
+   here, one rule per value, matched on the class name so the `next:` and `focus-visible:` forms
+   follow. Unlayered, so they beat the utilities. next-look-dark-weights.test.ts fails when the app
+   writes a weight this list does not map. */
 :where([data-look="next"][data-theme="dark"]) body {
   font-weight: 400;
 }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[430]"] { font-weight: 400; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[480]"] { font-weight: 435; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[520]"] { font-weight: 480; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[540]"] { font-weight: 490; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[560]"] { font-weight: 500; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[570]"] { font-weight: 510; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[600]"] { font-weight: 540; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[620]"] { font-weight: 560; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[630]"] { font-weight: 560; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[640]"] { font-weight: 560; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[650]"] { font-weight: 580; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[660]"] { font-weight: 580; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[680]"] { font-weight: 600; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[700]"] { font-weight: 620; }
+:where([data-look="next"][data-theme="dark"]) [class*="font-[720]"] { font-weight: 640; }
 
 /* ============================================
  * SCROLLBARS — hidden app-wide (matte / seamless-surface rule)
@@ -1378,6 +1405,10 @@ select:focus-visible,
   text-align: left;
 }
 .md th { font-weight: 600; color: var(--color-foreground); }
+
+/* Dark weights (see the dark body rule): a model's headings, bold and table heads drop a step too.
+   After the rules above, at the same specificity, so it wins by order. */
+:where([data-look="next"][data-theme="dark"]) :is(.md h1, .md h2, .md h3, .md h4, .md h5, .md h6, .md strong, .md th) { font-weight: 540; }
 
 /* ─────────────────────────────────────────────────────────────────────────────
    .tap-44 — the TOUCH TARGET floor, without touching layout.
