@@ -5,12 +5,12 @@ import { cn } from "@/lib/utils";
 import styles from "./landing.module.css";
 import { Check } from "./price/check";
 import { Compare } from "./price/compare";
+import { Cost } from "./price/cost";
 import { Pieces } from "./price/pieces";
 import { PlanPick } from "./price/plan-pick";
 import p from "./price.module.css";
 import { firstPick, priceWords, type PlanCard, type PriceWords } from "./price-words";
 import { StartLink } from "./start-link";
-import { WORDS } from "./words";
 
 /** The note above the button; the yearly amount in bold ("**$399** billed today"). */
 function Billing({ card: { billing, billingAmount } }: { card: PlanCard }) {
@@ -72,12 +72,11 @@ function Card({ card }: { card: PlanCard }) {
 /**
  * The offer: the title and the trial terms (once), the plan cards (Creator, Pro, and the year once pricing has it; on a
  * phone one at a time, picked by `PlanPick`), the line under them, three pieces of the app, the compare table (on a phone
- * the same plan's column), what hiring the same costs, and the reminder once it is real. `words` is `priceWords()` on the page; a test
- * hands in the billing values to draw the year.
+ * the same plan's column), what hiring the same costs beside the Attila piece that does each job, and the reminder once
+ * it is real. `words` is `priceWords()` on the page; a test hands in the billing values to draw the year.
  */
 export function Price({ words }: { words?: PriceWords } = {}) {
   const w = words ?? priceWords();
-  const { offer } = WORDS;
   const ids = w.plans.map((c) => c.id);
   return (
     <section id="price" className={styles.sec} aria-labelledby="attila-price" data-plan={firstPick(ids)}>
@@ -98,21 +97,7 @@ export function Price({ words }: { words?: PriceWords } = {}) {
 
       <Compare compare={w.compare} />
 
-      <div className={p.pay}>
-        <h3 id="attila-cost">{offer.costTitle}</h3>
-        <div className={p.payT} role="table" aria-labelledby="attila-cost">
-          {offer.cost.map((c) => (
-            <div key={c.what} role="row">
-              <span role="cell">{c.what}</span>
-              <b role="cell">{c.price}</b>
-            </div>
-          ))}
-          <div role="row" className={p.us}>
-            <span role="cell">{offer.costLastName}</span>
-            <b role="cell">{w.costLast}</b>
-          </div>
-        </div>
-      </div>
+      <Cost last={w.costLast} />
 
       {w.reminder && (
         <p className={p.reminder}>

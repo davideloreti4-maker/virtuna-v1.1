@@ -22,10 +22,11 @@ const watching = (t: number) => {
 const GONE = BY_SHARE.filter((g) => g.goneBy === FIRST_GONE).map((g) => g.name);
 const LEFT = Math.round((1 - (SAMPLE.curve[FIRST_GONE] ?? 1)) * 1000);
 const AT = tc(FIRST_GONE);
-const ASK = `Why did they scroll at ${AT}?`;
-/* Attila's answer, two typed lines; each sentence ends with a full stop */
-const P1 = `A third left before anything was on screen. You say hello first, and ${countWord(GONE.length)} groups don’t wait: ${listOf(GONE)}.`;
-const P2 = "Open on the receipt instead, and say hello later.";
+/** Her question, and Attila's answer in two typed lines (each sentence ends with a full stop). The price section's cost
+    table (price/cost.tsx) shows the same chat. */
+export const ASK = `Why did they scroll at ${AT}?`;
+export const P1 = `A third left before anything was on screen. You say hello first, and ${countWord(GONE.length)} groups don’t wait: ${listOf(GONE)}.`;
+export const P2 = "Open on the receipt instead, and say hello later.";
 const LABEL = `${NAME} asks Attila why her viewers scrolled at ${AT} of her last video. Attila answers: a third left before anything was on screen, while she said hello, and ${countWord(GONE.length)} groups did not wait. It suggests opening on the receipt instead.`;
 
 /* the curve: the share still watching over the clip, its first seconds in coral */

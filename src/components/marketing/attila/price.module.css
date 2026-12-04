@@ -463,44 +463,254 @@
   .group th { padding: 36px 0 12px; }
 }
 
-/* what hiring the same costs today: a plain table whose last row is ours, in ink */
-.pay { margin-top: 72px; }
-.pay h3 { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -0.03em; }
-.payT { margin-top: 20px; }
-.payT > div {
+/* ── What creators pay today (price/cost.tsx; prototype d10/bottom `#cost`): each fact and its price, and beside it, in
+   one ink "Attila" column, the piece of the app that does that job; the column ends with Attila's price. On a phone
+   each cost over its own ink tile, then Attila's price on its own. Inside the pieces the app's own type and ink
+   (hero.module.css .stage --fx-*). price/cost-engine.ts moves them: nothing here transitions ── */
+.cost {
+  --fx-ink: #121211;
+  --fx-ink2: rgba(18, 18, 17, 0.6);
+  --fx-ink3: rgba(18, 18, 17, 0.46);
+  --fx-sunk: rgba(18, 18, 17, 0.06);
+  --fx-line: rgba(17, 17, 16, 0.06);
+  --fx-below: #ec4a35;
+  --fx-below-soft: #fde9e4;
+  --fx-scrim: rgba(0, 0, 0, 0.42);
+  margin-top: 88px;
+}
+.costTitle { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -0.03em; color: var(--text); text-wrap: balance; }
+.cost :global(.cs-cmp) { display: grid; margin-top: 24px; }
+.cost :global(.cs-row) { display: grid; }
+.cost :global(.cs-row + .cs-row) { margin-top: 20px; }
+.cost :global(.cs-pay) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
+  gap: 4px 16px;
   align-items: baseline;
-  padding: 15px 0;
+  padding: 16px 0 12px;
   border-top: 1px solid var(--line);
-  font-size: 15.5px;
+  font-size: 16px;
   line-height: 22px;
 }
-.payT > div > b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.payT > div:nth-child(4) > b { font-weight: 560; color: var(--mute); }
-@media (max-width: 1023px) {
-  .payT > div:nth-child(4) { grid-template-columns: 1fr; gap: 2px; }
-  .payT > div:nth-child(4) > b { text-align: left; }
-}
-.payT > .us {
-  margin-top: 10px;
+.cost :global(.cs-pay span) { font-weight: 500; }
+.cost :global(.cs-pay b) { font-weight: 640; text-align: right; font-variant-numeric: tabular-nums; }
+.cost :global(.cs-never) { grid-template-columns: 1fr; }
+.cost :global(.cs-never b) { text-align: left; font-weight: 560; color: var(--mute); }
+.cost :global(.cs-att) { padding: 12px; border-radius: 20px; background: var(--ink); color: var(--cream); }
+.cost :global(.amk) { width: 14px; height: 12px; flex: none; color: var(--coral); }
+/* the column's end: Attila and its price */
+.cost :global(.cs-tot .cs-pay) { display: none; }
+.cost :global(.cs-tot .cs-att) {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
   padding: 18px 20px;
-  border-top: 0;
   border-radius: 16px;
-  background: var(--ink);
-  color: var(--cream);
   font-size: 17px;
+  line-height: 22px;
 }
-.payT > .us > span { font-weight: 640; }
-.payT > .us > b { font-weight: 660; }
+.cost :global(.cs-tot .cs-att > span) { display: flex; align-items: center; gap: 9px; font-weight: 640; }
+.cost :global(.cs-tot .amk) { width: 16px; height: 14px; align-self: center; }
+.cost :global(.cs-tot .cs-att > b) { font-weight: 660; font-variant-numeric: tabular-nums; }
+
+/* a white surface of the app */
+.cost :global(.cs-ap) {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--white);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 18px 40px -24px rgba(0, 0, 0, 0.55);
+  color: var(--fx-ink);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.009em;
+  text-align: left;
+}
+
+/* the strategist: her question, Attila's answer streaming in */
+.cost :global(.cs-sg) { padding: 14px 16px 16px; }
+.cost :global(.cs-sg .ch-u) { display: flex; justify-content: flex-end; }
+.cost :global(.cs-sg .ch-u span) {
+  max-width: 86%;
+  padding: 8px 13px;
+  border-radius: 18px;
+  background: rgba(18, 18, 17, 0.07);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.cost :global(.cs-sg .ch-m) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 2px 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fx-ink2);
+}
+.cost :global(.cs-sg .ch-m b) { font-weight: 560; }
+.cost :global(.cs-sg-p) { font-size: 14.5px; line-height: 21px; letter-spacing: -0.012em; text-wrap: pretty; }
+.cost :global(.cs-sg-p2) { margin-top: 8px; font-weight: 600; }
+
+/* the script: its length, the timed lines (the last on one line) */
+.cost :global(.cs-sc) { padding: 12px 16px 8px; }
+.cost :global(.cs-sch) { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 2px 4px; }
+.cost :global(.cs-sch b) { font-size: 15px; line-height: 20px; font-weight: 630; letter-spacing: -0.015em; }
+.cost :global(.cs-sch span) { font-size: 13px; line-height: 18px; color: var(--fx-ink2); font-variant-numeric: tabular-nums; }
+.cost :global(.cs-sl) { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; align-items: start; }
+.cost :global(.cs-sl > *) { margin: 6px 0; }
+.cost :global(.cs-sl > span) {
+  padding-left: 2px;
+  font-size: 12.5px;
+  line-height: 20px;
+  color: rgba(18, 18, 17, 0.42);
+  font-variant-numeric: tabular-nums;
+}
+.cost :global(.cs-sl > div) { padding-left: 12px; border-left: 1.5px solid rgba(18, 18, 17, 0.09); }
+.cost :global(.cs-sl p) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+}
+.cost :global(.cs-sl:last-child p) { -webkit-line-clamp: 1; }
+
+/* the audience: one group's sheet, its share of the 1,000 as dots */
+.cost :global(.cs-au) { padding: 14px 16px 6px; }
+.cost :global(.cs-aut) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.cost :global(.cs-aut b) { font-size: 18px; line-height: 23px; font-weight: 650; letter-spacing: -0.03em; }
+.cost :global(.cs-aut span) {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--fx-ink2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cost :global(.cs-dots) { display: block; width: 100%; height: 34px; margin-top: 10px; }
+.cost :global(.cs-dots path) { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cost :global(.cs-dots .pale) { stroke: rgba(25, 25, 24, 0.1); stroke-width: 2.2; }
+.cost :global(.cs-dots .ink) { stroke: var(--fx-ink); stroke-width: 2.75; }
+.cost :global(.cs-au blockquote) {
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 21px;
+  font-weight: 560;
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
+}
+.cost :global(.cs-au dl) { margin-top: 6px; }
+.cost :global(.cs-au dl > div) {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--fx-line);
+}
+.cost :global(.cs-au dt) { font-size: 12.5px; line-height: 18px; color: var(--fx-ink2); }
+.cost :global(.cs-au dd) { font-size: 13.5px; line-height: 18px; font-weight: 540; letter-spacing: -0.01em; }
+.cost :global(.cs-au dd.gone) { color: var(--coral-deep); }
+
+/* the moment: the frame where they leave, the sentence, the line with its drop */
+.cost :global(.cs-mo) { display: flex; gap: 14px; padding: 12px; }
+.cost :global(.cs-mof) {
+  position: relative;
+  flex: none;
+  width: 66px;
+  height: 117px;
+  overflow: hidden;
+  border-radius: 11px;
+  box-shadow: 0 0 0 1px var(--fx-line), 0 8px 16px -8px var(--fx-scrim);
+}
+.cost :global(.cs-mof img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cost :global(.cs-mof i) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.32);
+  color: #fff;
+}
+.cost :global(.cs-mof i svg) { width: 13px; height: 13px; margin-left: 1px; }
+.cost :global(.cs-mor) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cost :global(.cs-mos) { font-size: 16px; line-height: 21px; font-weight: 640; letter-spacing: -0.02em; }
+.cost :global(.cs-mol) { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--fx-ink2); text-wrap: pretty; }
+.cost :global(.cs-moc) { position: relative; height: 40px; margin-top: auto; }
+/* drawn at the box's size by the player; stretched to it until then */
+.cost :global(.cs-moc svg) { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.cost :global(.cs-mband) { fill: var(--fx-below-soft); }
+.cost :global(.cs-marea) { fill: var(--fx-sunk); }
+.cost :global(.cs-mtick) { fill: none; stroke: var(--fx-ink3); stroke-width: 1; }
+.cost :global(.cs-mln),
+.cost :global(.cs-mcol) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.cost :global(.cs-mln) { stroke: var(--fx-ink); stroke-width: 2; }
+.cost :global(.cs-mcol) { stroke: var(--fx-below); stroke-width: 2.5; }
+.cost :global(.cs-mdt) { fill: var(--fx-ink); stroke: #fff; stroke-width: 2; }
+.cost :global(.cs-mot) {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 14px;
+  letter-spacing: 0;
+  color: var(--fx-ink3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* from 1024 px: the facts on the left, the Attila column (600 px) beside them, a row per fact */
+@media (min-width: 1024px) {
+  .cost { margin-top: 136px; }
+  .costTitle { font-size: 32px; line-height: 38px; letter-spacing: -0.032em; }
+  .cost :global(.cs-cmp) { grid-template-columns: minmax(0, 1fr) 600px; margin-top: 44px; }
+  .cost :global(.cs-row) { display: contents; }
+  .cost :global(.cs-row + .cs-row) { margin-top: 0; }
+  .cost :global(.cs-pay) {
+    align-items: center;
+    align-content: center;
+    padding: 0 40px 0 0;
+    font-size: 17px;
+    line-height: 24px;
+  }
+  .cost :global(.cs-never) { grid-template-columns: minmax(0, 1fr) auto; }
+  .cost :global(.cs-never span) { max-width: 15em; }
+  .cost :global(.cs-never b) { text-align: right; }
+  .cost :global(.cs-row:nth-last-child(2) .cs-pay) { border-bottom: 1px solid var(--line); }
+  .cost :global(.cs-att) { padding: 12px 24px; border-radius: 0; }
+  .cost :global(.cs-row:first-child .cs-att) { padding-top: 24px; border-radius: 24px 24px 0 0; }
+  .cost :global(.cs-row:first-child .cs-pay) { padding-top: 12px; }
+  .cost :global(.cs-row:nth-last-child(2) .cs-att) { padding-bottom: 24px; }
+  .cost :global(.cs-tot .cs-pay) { display: block; border-top: 0; }
+  .cost :global(.cs-tot .cs-att) {
+    position: relative;
+    padding: 26px 28px 24px;
+    border-radius: 0 0 24px 24px;
+    font-size: 19px;
+    line-height: 26px;
+  }
+  .cost :global(.cs-tot .cs-att::before) {
+    content: "";
+    position: absolute;
+    left: 28px;
+    right: 28px;
+    top: 0;
+    height: 1px;
+    background: var(--ink-line);
+  }
+  .cost :global(.cs-sg-p) { font-size: 15px; line-height: 21px; }
+  .cost :global(.cs-sl p) { font-size: 14.5px; }
+}
+
+/* the reminder, once it is real: under the Attila column from 1024 px */
 .reminder { margin-top: 36px; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: pretty; }
 .reminder b { font-weight: 620; color: var(--text); }
 @media (min-width: 1024px) {
-  .pay { display: grid; grid-template-columns: 340px minmax(0, 1fr); column-gap: 72px; margin-top: 120px; }
-  .pay h3 { font-size: 32px; line-height: 38px; letter-spacing: -0.032em; }
-  .payT { margin-top: 0; }
-  .payT > div { padding: 18px 0; font-size: 17px; }
-  .payT > .us { padding: 22px 26px; font-size: 19px; }
-  .reminder { margin-top: 44px; margin-left: 412px; font-size: 17px; }
+  .reminder { margin-top: 44px; margin-left: calc(100% - 600px); font-size: 17px; }
 }

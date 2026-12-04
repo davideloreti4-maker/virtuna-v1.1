@@ -51,6 +51,13 @@ export const WORDS = {
       { what: "Your audience’s reaction before you post", price: "Never possible. Until now." },
     ],
     costLastName: "Attila",
+    // The app's own labels on the pieces beside the costs (price/cost.tsx). What is inside them is the live panels':
+    // the strategist's question and answer, the script's lines, the group's sheet and the moment, from sample.ts.
+    costPieces: {
+      script: "Script",
+      scrollsWhen: "Scrolls when",
+      inLast: (name: string) => `In ${name}’s last video`,
+    },
     // The three app pieces under the plan cards (price/pieces.tsx): each piece's caption, then the app's own words
     // inside them (the result's ring, the hooks card, the ask for proven videos and their "10× usual").
     pieces: {
