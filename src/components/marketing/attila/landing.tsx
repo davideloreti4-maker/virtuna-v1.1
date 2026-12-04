@@ -1,5 +1,6 @@
 import { Band } from "./band";
 import { Close } from "./close";
+import { FloatStart } from "./float-start";
 import { Footer } from "./footer";
 import { GridAlign } from "./grid-align";
 import { Header } from "./header";
@@ -14,8 +15,8 @@ import { Questions } from "./questions";
 /**
  * The Attila landing at / (new look). Paper, then the ink band under the hero's window, the platform, proof (only
  * once it is real), the offer, the questions, and the ink close with the footer. Every section is a server component;
- * the action links (start-link.tsx), the grid alignment and the `landing_view` beat (landing-view.tsx) are the only
- * client parts so far.
+ * the action links (start-link.tsx), the grid alignment, the `landing_view` beat (landing-view.tsx) and the floating
+ * action on phones (float-start.tsx, last so it paints over the page) are the only client parts so far.
  */
 export function AttilaLanding() {
   return (
@@ -35,6 +36,7 @@ export function AttilaLanding() {
       <Footer />
       <GridAlign />
       <LandingView />
+      <FloatStart />
     </div>
   );
 }

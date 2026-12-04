@@ -78,7 +78,7 @@ export function Price() {
       </h2>
 
       <div className={cn(p.cards, y ? p.two : p.one)}>
-        <article className={cn(p.card, p.monthly)}>
+        <article className={cn(p.card, p.monthly)} data-price-card="">
           <span className={p.tab}>{offer.startHere}</span>
           <p className={p.k}>{w.monthlyLabel}</p>
           <p className={p.price}>
@@ -90,7 +90,7 @@ export function Price() {
           <Timeline rows={w.monthlyTimeline} />
         </article>
         {y && (
-          <article className={cn(p.card, p.yearly)}>
+          <article className={cn(p.card, p.yearly)} data-price-card="">
             <p className={p.k}>
               {y.label} <span className={p.save}>{y.saving}</span>
             </p>

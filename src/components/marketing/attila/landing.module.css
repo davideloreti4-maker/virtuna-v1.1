@@ -25,6 +25,8 @@
   --dots-ink: radial-gradient(circle at 12px 12px, rgba(236, 231, 222, 0.065) 1px, transparent 1.4px);
   /* the page's side gutter */
   --g: max(16px, env(safe-area-inset-left, 0px));
+  /* the prototype's easing for things that arrive (page.css --spring) */
+  --spring: cubic-bezier(0.2, 0.9, 0.2, 1);
 
   color-scheme: light;
   min-height: 100vh;
@@ -169,6 +171,33 @@
 @media (hover: hover) {
   .inkBtn:hover, .headerBtn:hover { background: #2e2e2c; }
   .creamBtn:hover { background: #f6f2eb; }
+}
+
+/* ── the floating action on phones (float-start.tsx; prototype .pill): ink, with a hairline so it still reads over the
+   ink bands. Hidden while `inert` (the server renders it so); none from 960 px ── */
+.float {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  padding: 0 20px 0 24px;
+  box-shadow: 0 0 0 1px rgba(236, 231, 222, 0.14), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, 24px);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.42s var(--spring), opacity 0.25s;
+}
+.float:not([inert]) {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.float:not([inert]):active { transform: translate(-50%, 0) scale(0.985); }
+@media (prefers-reduced-motion: reduce) {
+  .float { transform: translate(-50%, 0); transition: opacity 0.25s; }
+}
+@media (min-width: 960px) {
+  .float { display: none; }
 }
 
 /* ── the middle of the page (platform, proof, price, questions): one column with the page's gutter ── */
