@@ -35,6 +35,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
 
+// The shell's guided build (tested in `guide-build-provider.test.tsx`): here the page reads its outcome as the
+// provider hands it. Outside a guided build it is idle, as with no provider at all.
+let guideBuildOutcome: "idle" | "running" | "ready" | "general" = "idle";
+vi.mock("@/components/guide/guide-build-provider", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/components/guide/guide-build-provider")>();
+  return { ...real, useGuideBuild: () => ({ ...real.useGuideBuild(), outcome: guideBuildOutcome }) };
+});
+
 import { VideoNext, VideoNextLoading } from "../video-next";
 
 // ─── Fixtures (made-up) ──────────────────────────────────────────────────────
@@ -155,6 +163,7 @@ beforeEach(() => {
   onRemix = async () => new Response("", { status: 200 });
   subscriptionAnswer = { tier: "starter", isTrial: false };
   guideAnswer = null;
+  guideBuildOutcome = "idle";
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
   vi.spyOn(window, "matchMedia").mockImplementation(
@@ -636,6 +645,47 @@ describe("VideoNext — the two actions", () => {
     } finally {
       window.removeEventListener(CREDIT_WALL_EVENT, hear);
     }
+  });
+
+  it("while the creator's first audience still builds: Test waits and says why (no plan read); Remix opens; once built, Test runs", async () => {
+    const HELD = "Opens once your 1,000 viewers are built.";
+    guideBuildOutcome = "running";
+    const view = renderVideo({ video: VIDEO });
+    const line = screen.getByText(HELD);
+    expect(testButton()).toHaveAttribute("aria-disabled", "true");
+    expect(testButton()).not.toHaveAttribute("aria-busy");
+    expect(testButton()).toHaveAttribute("aria-describedby", line.id);
+    // The line sits in the dock with the buttons, over them.
+    expect(line.compareDocumentPosition(testButton()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(testButton()!);
+    await act(async () => {});
+    expect(callsTo("/api/subscription")).toHaveLength(0);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(takeTestFrom()).toBeNull();
+    // Remix does not wait for the audience.
+    expect(mainButton()).not.toHaveAttribute("aria-disabled");
+
+    guideBuildOutcome = "ready";
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <VideoNext video={VIDEO} />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(HELD)).toBeNull();
+    expect(testButton()).not.toHaveAttribute("aria-disabled");
+    expect(testButton()).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(testButton()!);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(takeTestFrom()?.url).toBe(VIDEO_URL);
+  });
+
+  it("not guided, or the guided build ended on general viewers: Test is open", () => {
+    guideBuildOutcome = "general";
+    renderVideo({ video: VIDEO });
+    expect(testButton()).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByText(/viewers are built/)).toBeNull();
   });
 
   it("on the guide's last step, the Test finishes the guide", async () => {

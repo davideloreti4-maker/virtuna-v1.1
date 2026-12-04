@@ -153,9 +153,11 @@ export function NextShell({ children }: { children: React.ReactNode }) {
               // A place's last row scrolls clear of the phone's home indicator: the four screens pad
               // their foot 24px, not for the safe area. Every other screen keeps what it had (a chat
               // docks its field over the safe area).
-              onPlace && "max-md:pb-[env(safe-area-inset-bottom)]",
-              // A desk: while the guide's coach card floats at the foot, the room it covers (`useGuideReserve`),
-              // so the last row scrolls clear of it. Unset: none, as before. A phone keeps its own foot.
+              // And while the guide's coach card floats at the foot, the room it covers (`useGuideReserve`),
+              // so the last row scrolls clear of it, on a phone as on a desk. Unset: none, as before.
+              onPlace
+                ? "max-md:pb-[calc(env(safe-area-inset-bottom)+var(--guide-reserve,0px))]"
+                : "max-md:pb-[var(--guide-reserve,0px)]",
               "md:pb-[var(--guide-reserve,0px)]",
             )}
             style={

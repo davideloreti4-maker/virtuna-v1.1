@@ -17,6 +17,7 @@ vi.mock("../guide-build-provider", () => ({
 }));
 
 import { renderWithClient } from "@/test/render-with-client";
+import { useShellStore } from "@/stores/shell-store";
 import { GuideLayer } from "../guide-layer";
 
 let guide: Record<string, unknown>;
@@ -80,14 +81,66 @@ describe("GuideLayer", () => {
     expect(screen.queryByRole("region")).toBeNull();
   });
 
-  it("Home: a dismissed guide can be resumed where it was left", async () => {
+  it("Home: a guide left mid-way offers to go on where it was left", async () => {
     pathname = "/home";
-    guide = { ...guide, step: 3, dismissed: true };
+    guide = { ...guide, step: 3 };
     renderWithClient(<GuideLayer />);
     await screen.findByRole("region", { name: "Getting started · 3 of 4" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(posts).toContainEqual({ action: "resume" });
     expect(push).toHaveBeenCalledWith("/feed?guide=1");
+    expect(posts).toEqual([]);
+  });
+
+  it("Home: its X closes the guide for good, as every card's does", async () => {
+    pathname = "/home";
+    guide = { ...guide, step: 3 };
+    renderWithClient(<GuideLayer />);
+    await screen.findByRole("region", { name: "Getting started · 3 of 4" });
+    fireEvent.click(screen.getByRole("button", { name: "Close the guide" }));
+    expect(posts).toContainEqual({ action: "dismiss" });
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("Home with a chat open: no Continue card over the chat; back on Home itself, it shows", async () => {
+    pathname = "/home";
+    guide = { ...guide, step: 3 };
+    useShellStore.setState({ threadOpen: true });
+    try {
+      const view = renderWithClient(<GuideLayer />);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+      expect(screen.queryByRole("region")).toBeNull();
+      act(() => useShellStore.setState({ threadOpen: false }));
+      view.rerender(<GuideLayer />);
+      expect(await screen.findByRole("region", { name: "Getting started · 3 of 4" })).toBeTruthy();
+    } finally {
+      useShellStore.setState({ threadOpen: false });
+    }
+  });
+
+  it("Home: a closed guide shows nothing there again", async () => {
+    pathname = "/home";
+    guide = { ...guide, step: 3, dismissed: true };
+    renderWithClient(<GuideLayer />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("while the build still runs, Audience's and a video's cards say the 1,000 are not there yet", async () => {
+    build = { ...build, outcome: "running", startedAt: Date.now(), request: { handle: "nia.cooks", type: "personal", name: "@nia.cooks" } };
+    const view = renderWithClient(<GuideLayer />);
+    const audience = await screen.findByRole("region", { name: "Getting started · 2 of 4" });
+    expect(audience.textContent).toContain("Your 1,000 viewers are still being built.");
+    expect(audience.textContent).not.toContain("These are your 1,000 viewers");
+
+    pathname = "/feed/video/v1";
+    guide = { ...guide, step: 4 };
+    view.rerender(<GuideLayer />);
+    const video = await screen.findByRole("region", { name: "Getting started · 4 of 4" });
+    expect(video.textContent).toContain("Your 1,000 viewers are still being built. Once they're ready, test it on them.");
   });
 
   it("/start's arrival for a creator who has an audience (/audience?guide=1) starts the guide at 2", async () => {
@@ -153,7 +206,7 @@ describe("GuideLayer", () => {
       view.unmount();
 
       pathname = "/home";
-      guide = { ...guide, step: 3, dismissed: true };
+      guide = { ...guide, step: 3 };
       build = { ...build, outcome: "ready" };
       renderWithClient(<GuideLayer />);
       await screen.findByRole("region", { name: "Getting started · 3 of 4" });

@@ -25,7 +25,12 @@ export interface CoachContext {
   source: "account" | "words" | "general";
   notice: string | null;
   query: string;
+  /** The guided build still runs: the Audience and video cards say the 1,000 are not there yet. */
+  building?: boolean;
 }
+
+/** Said while the guided build runs, on a screen that would otherwise speak of the 1,000 as made. */
+const STILL_BUILDING = "Your 1,000 viewers are still being built.";
 
 export function stepLabel(title: string, step: number, total: number): string {
   return `${title} · ${step} of ${total}`;
@@ -38,6 +43,7 @@ export function coachBody(screen: GuideScreen, c: CoachContext): string {
         ? "Attila is watching your videos to build 1,000 viewers who act like yours. About 2 minutes."
         : "Attila is building 1,000 viewers from your words. About 2 minutes.";
     case 2: {
+      if (c.building) return `${STILL_BUILDING} They show here once they're ready.`;
       if (c.notice) return `${c.notice} ${TAIL}`;
       if (c.source === "general") return `${GENERAL} ${TAIL}`;
       const from = c.source === "account" && c.handle ? `@${c.handle}` : "your words";
@@ -48,6 +54,8 @@ export function coachBody(screen: GuideScreen, c: CoachContext): string {
         ? `Videos that beat their creator's average, for “${c.query}”. Open the first one.`
         : "Videos that beat their creator's average. Open the first one.";
     case 4:
+      // While they build, the Test waits (a Test now would read general viewers, not their 1,000).
+      if (c.building) return `${STILL_BUILDING} Once they're ready, test it on them. Or remix it into your own script now.`;
       return "Would your 1,000 watch it to the end? Test it on them, or remix it into your own script. No filming needed.";
   }
 }

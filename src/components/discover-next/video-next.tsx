@@ -4,6 +4,7 @@ import * as React from "react";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { useGuideBuild } from "@/components/guide/guide-build-provider";
 import { useThreadActions } from "@/components/shell/use-thread-actions";
 import { useGuideDetails } from "@/hooks/queries/use-guide";
 import { useSavedItemByRef } from "@/hooks/queries/use-saved-items";
@@ -26,7 +27,8 @@ import { VideoScreen } from "./video-screen";
  * - Both actions go through `openPaywall` first (part 2's stub; part 3's sheet): the action is its pending
  *   step, and a second press while one is open is ignored there, so a double tap cannot run it twice.
  * - Test on my viewers leaves the link for a new chat (`leaveTestFrom`) and opens one; Home's composer runs
- *   its own Test. While Home opens its button waits, and a second press leaves nothing more.
+ *   its own Test. While Home opens its button waits, and a second press leaves nothing more. While the
+ *   creator's first audience is still being built (the shell's guided build), it waits for it (`testHeld`).
  * - Remix: the main button asks what to make (`RemixSheet`); its answer leaves the video for a new chat
  *   (`leaveRemixFrom`: the link, its platform, the brief) and opens one (the shell's `newThreadAt`). Home's
  *   composer then runs its own Remix on the link, so the request shows as the creator's turn, the run is
@@ -64,6 +66,9 @@ function ReadyVideo({ video }: { video: LibraryVideo }) {
   const starting = useRef(false);
   const { read: guideRead, finish } = useGuideDetails();
   const [testWaiting, setTestWaiting] = useState(false);
+  // The creator's first audience is still being built (the guided first look): a Test now would read the
+  // general viewers, not the 1,000 the guide promises, so it waits for them. Remix does not.
+  const testHeld = useGuideBuild().outcome === "running";
 
   const start = (brief: string | null) => {
     if (starting.current || waiting) return;
@@ -98,6 +103,8 @@ function ReadyVideo({ video }: { video: LibraryVideo }) {
         remixWaiting={waiting || testWaiting}
         onRemix={() => gate(() => setAsking(true))}
         testWaiting={testWaiting || waiting}
+        // Held: the button itself takes no press.
+        testHeld={testHeld}
         onTest={() => gate(startTest)}
       />
       <RemixSheet open={asking} onOpenChange={setAsking} onRemix={start} />

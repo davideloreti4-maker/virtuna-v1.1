@@ -28,6 +28,16 @@ describe("guide words", () => {
     expect(coachBody(3, base)).toBe("Videos that beat their creator's average. Open the first one.");
   });
 
+  it("while the build runs, screens 2 and 4 say the 1,000 are still being built (no time left claimed)", () => {
+    expect(coachBody(2, { ...base, building: true })).toBe("Your 1,000 viewers are still being built. They show here once they're ready.");
+    expect(coachBody(4, { ...base, building: true })).toBe(
+      "Your 1,000 viewers are still being built. Once they're ready, test it on them. Or remix it into your own script now.",
+    );
+    // Screen 1 is the building screen itself, and screen 3 names no audience: unchanged.
+    expect(coachBody(1, { ...base, building: true })).toBe(coachBody(1, base));
+    expect(coachBody(3, { ...base, building: true })).toBe(coachBody(3, base));
+  });
+
   it("screen 4", () => {
     expect(coachBody(4, base)).toBe("Would your 1,000 watch it to the end? Test it on them, or remix it into your own script. No filming needed.");
   });

@@ -56,6 +56,9 @@ export const DISCOVER_STRINGS = {
     // The page's first action (funnel spec 3.3): the app's Test on the video's link. "Test" is the word
     // the creator picks in Home's composer, so it is said here, the one place Discover names it.
     test: "Test on my viewers",
+    // Over the Test while the creator's first audience still builds (the guided first look): it waits, as
+    // it would otherwise read general viewers. Never says how long (the build claims no time left).
+    testHeld: "Opens once your 1,000 viewers are built.",
     // In the main button's place on a video Remix does not work on (the engine reads TikTok links only).
     remixLimit: "Remix works with TikTok videos for now.",
     gone: "This video isn't in the library any more.",

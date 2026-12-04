@@ -86,6 +86,8 @@ export type VideoScreenProps =
       onRemix(): void;
       /** "Test on my viewers" is starting: its button waits. */
       testWaiting?: boolean;
+      /** The creator's first audience is still being built: the Test waits for it, and one line says so. */
+      testHeld?: boolean;
       /** "Test on my viewers"; not given: no button. */
       onTest?(): void;
     };
@@ -225,6 +227,8 @@ function BuiltCard({ beats }: { beats: BeatsView }) {
 function ActionButton({
   label,
   waiting,
+  held,
+  describedBy,
   onPress,
   primary,
   popup,
@@ -232,21 +236,26 @@ function ActionButton({
 }: {
   label: string;
   waiting: boolean;
+  /** Not open yet (`testHeld`): it does nothing and points at the line that says why. */
+  held?: boolean;
+  describedBy?: string;
   onPress(): void;
   primary: boolean;
   popup?: boolean;
   icon?: React.ReactNode;
 }) {
+  const off = waiting || held === true;
   return (
     <Button
       type="button"
       variant={primary ? "primary" : "secondary"}
       size="lg"
       aria-haspopup={popup ? "dialog" : undefined}
-      aria-disabled={waiting || undefined}
+      aria-disabled={off || undefined}
       aria-busy={waiting || undefined}
+      aria-describedby={held ? describedBy : undefined}
       onClick={(e) => {
-        if (waiting) return;
+        if (off) return;
         // Safari does not focus a button on a tap: focused here, so a sheet has it to hand back.
         e.currentTarget.focus();
         onPress();
@@ -259,18 +268,34 @@ function ActionButton({
   );
 }
 
-type Action = { waiting: boolean; onPress(): void };
+type Action = { waiting: boolean; held?: boolean; onPress(): void };
+
+/** A phone's room under the last card for 0, 1 or 2 docked buttons; with the held line over the Test,
+ *  one line of meta text and the gap more. Whole class names, so Tailwind sees each. */
+const FOOT = [
+  "pb-[calc(env(safe-area-inset-bottom)+40px)]",
+  "pb-[calc(env(safe-area-inset-bottom)+96px)]",
+  "pb-[calc(env(safe-area-inset-bottom)+152px)]",
+] as const;
+const HELD_FOOT = [FOOT[0], "pb-[calc(env(safe-area-inset-bottom)+124px)]", "pb-[calc(env(safe-area-inset-bottom)+180px)]"] as const;
 
 /** The page's actions: docked at the foot on a phone (its height published for the coach card), in the right column from 768. */
 function Actions({ test, remix }: { test: Action | null; remix: Action | null }) {
   const dock = useRef<HTMLDivElement>(null);
+  const heldId = React.useId();
   useGuideDock(dock);
   return (
     <div
       ref={dock}
       className="flex flex-col gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[var(--z-sticky)] max-md:bg-background max-md:px-4 max-md:pb-[max(16px,env(safe-area-inset-bottom))] max-md:pt-3"
     >
-      {test && <ActionButton label={S.test} waiting={test.waiting} onPress={test.onPress} primary />}
+      {/* Over the held Test, which points at it (`aria-describedby`): read with the button. */}
+      {test?.held && (
+        <p id={heldId} data-part="test-held" className="px-1 text-meta text-foreground-secondary">
+          {S.testHeld}
+        </p>
+      )}
+      {test && <ActionButton label={S.test} waiting={test.waiting} held={test.held} describedBy={heldId} onPress={test.onPress} primary />}
       {remix && <ActionButton label={S.remix} waiting={remix.waiting} onPress={remix.onPress} primary={!test} popup icon={<LoopIcon aria-hidden />} />}
     </div>
   );
@@ -343,7 +368,9 @@ export function VideoScreen(props: VideoScreenProps): React.JSX.Element {
   // would be, so the missing button is explained. No link at all: nothing there, as before.
   const remixLimited = !offered && webAddress(video.videoUrl) !== null;
   const testing: Action | null =
-    props.onTest && testOffered(video.platform, video.videoUrl) ? { waiting: props.testWaiting ?? false, onPress: props.onTest } : null;
+    props.onTest && testOffered(video.platform, video.videoUrl)
+      ? { waiting: props.testWaiting ?? false, held: props.testHeld === true, onPress: props.onTest }
+      : null;
   const remixing: Action | null = offered ? { waiting: props.remixWaiting, onPress: props.onRemix } : null;
 
   return (
@@ -352,11 +379,7 @@ export function VideoScreen(props: VideoScreenProps): React.JSX.Element {
         className={cn(
           "px-4 pt-[9px] md:px-8 md:pb-12 md:pt-8",
           // Room under the last card for the docked buttons on a phone.
-          testing && remixing
-            ? "pb-[calc(env(safe-area-inset-bottom)+152px)]"
-            : offered || testing
-              ? "pb-[calc(env(safe-area-inset-bottom)+96px)]"
-              : "pb-[calc(env(safe-area-inset-bottom)+40px)]",
+          (testing?.held ? HELD_FOOT : FOOT)[(testing ? 1 : 0) + (remixing ? 1 : 0)],
         )}
       >
         <div className={COLUMNS}>

@@ -842,10 +842,13 @@ describe('NextShell — no bottom bar on a phone', () => {
   const navsOnPhone = () => screen.queryAllByRole('navigation', { hidden: true }).filter(drawnOnPhone);
   const newChatsOnPhone = () => screen.queryAllByRole('button', { name: 'New chat', hidden: true }).filter(drawnOnPhone);
 
-  it("on a desk <main> keeps at its foot the room the guide's coach card asks for (--guide-reserve; none when unset)", () => {
+  it("on a desk and on a phone <main> keeps at its foot the room the guide's coach card asks for (--guide-reserve; none when unset)", () => {
+    pathname = '/feed/video/v1';
     renderShell();
     const desk = screen.getByRole('main').className.split(/\s+/).filter((name) => name.startsWith('md:pb-'));
     expect(desk).toEqual(['md:pb-[var(--guide-reserve,0px)]']);
+    // A phone: the same room (the four places add it to the safe area, below).
+    expect(mainFoot()).toEqual(['max-md:pb-[var(--guide-reserve,0px)]']);
   });
 
   it.each(PLACE_SCREENS)("%s: no bar, no pushed band; <main> keeps the safe area at its foot, not the bar's room", (place) => {
@@ -856,7 +859,8 @@ describe('NextShell — no bottom bar on a phone', () => {
     expect(back()).toBeNull();
     expect(menu()).toBeNull();
     expect(document.querySelector('header')).toBeNull();
-    expect(mainFoot()).toEqual(['max-md:pb-[env(safe-area-inset-bottom)]']);
+    // The safe area, and the guide's room while its card floats at the foot (0 when unset).
+    expect(mainFoot()).toEqual(['max-md:pb-[calc(env(safe-area-inset-bottom)+var(--guide-reserve,0px))]']);
   });
 
   it.each([
@@ -864,7 +868,7 @@ describe('NextShell — no bottom bar on a phone', () => {
     ['a pushed page', '/settings', false],
     ['a page Discover pushes', '/feed/video/v1', false],
     ['a pushed page under a place', '/audience/new', false],
-  ] as const)('%s (%s): no bar; the band as before, its New chat the only one drawn; no foot on <main>', (_what, path, chat) => {
+  ] as const)("%s (%s): no bar; the band as before, its New chat the only one drawn; no foot on <main> but the guide's room (0 when unset)", (_what, path, chat) => {
     pathname = path;
     useShellStore.setState({ threadOpen: chat });
     useBoardStore.setState({ activeThreadId: chat ? 't1' : null });
@@ -872,7 +876,7 @@ describe('NextShell — no bottom bar on a phone', () => {
     expect(barNav()).toBeNull();
     expect(navsOnPhone()).toEqual([]);
     expect(newChatsOnPhone()).toEqual([within(pushedHeader()).getByRole('button', { name: 'New chat' })]);
-    expect(mainFoot()).toEqual([]);
+    expect(mainFoot()).toEqual(['max-md:pb-[var(--guide-reserve,0px)]']);
   });
 
   it.each(PLACE_SCREENS)(

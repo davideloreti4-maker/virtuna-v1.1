@@ -84,6 +84,7 @@ describe("the fixed strings", () => {
       built: "How it's built",
       remix: "Remix this",
       test: "Test on my viewers",
+      testHeld: "Opens once your 1,000 viewers are built.",
       remixLimit: "Remix works with TikTok videos for now.",
       gone: "This video isn't in the library any more.",
       back: "Back to Discover",
