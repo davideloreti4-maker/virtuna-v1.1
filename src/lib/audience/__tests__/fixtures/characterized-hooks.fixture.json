@@ -1,0 +1,484 @@
+{
+  "_about": "REAL characterizeContent output (qwen3.7-flash, temp 0, seed, thinking off), 2026-12-04, scored against GENERAL_BASELINE_SIGNATURE.audience.topic_vocab. The hooks were written for this probe; none is user content. Used by population.test.ts as realistic content input: uniform-random content vectors are much harsher than what the model emits (63% vs 20% of group rows at exactly 0/100 under the old hard cut), so they mis-measure the per-person stop bar.",
+  "hooks": [
+    {
+      "hook": "I tried every viral TikTok cleaning hack for a week — only one actually worked",
+      "vector": {
+        "topics": {
+          "relatable": 0.9,
+          "educational": 0.85,
+          "practical": 0.8,
+          "story": 0.7,
+          "novelty": 0.6,
+          "humor": 0.3,
+          "spectacle": 0.2,
+          "transformation": 0.4,
+          "satisfying": 0.5,
+          "aspirational": 0.2
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.6,
+        "hype": 0.7,
+        "slowness": 0.3
+      }
+    },
+    {
+      "hook": "POV: you finally tell your boss what you really think",
+      "vector": {
+        "topics": {
+          "relatable": 0.9,
+          "humor": 0.8,
+          "aspirational": 0.7,
+          "story": 0.6,
+          "spectacle": 0.1,
+          "transformation": 0.2,
+          "satisfying": 0.5,
+          "educational": 0.1,
+          "novelty": 0.3,
+          "practical": 0.2
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.4,
+        "hype": 0.6,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "This 30-second trick will change how you fold fitted sheets forever",
+      "vector": {
+        "topics": {
+          "practical": 0.9,
+          "relatable": 0.8,
+          "educational": 0.7,
+          "satisfying": 0.5,
+          "transformation": 0.4,
+          "humor": 0.1,
+          "spectacle": 0.1,
+          "story": 0.1,
+          "novelty": 0.3,
+          "aspirational": 0.2
+        },
+        "hookStrength": 0.75,
+        "novelty": 0.3,
+        "hype": 0.85,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "Watch this guy build a full cabin with hand tools in the middle of a snowstorm",
+      "vector": {
+        "topics": {
+          "spectacle": 0.9,
+          "story": 0.7,
+          "educational": 0.6,
+          "aspirational": 0.5,
+          "novelty": 0.8,
+          "relatable": 0.2,
+          "humor": 0.1,
+          "transformation": 0.4,
+          "satisfying": 0.3,
+          "practical": 0.3
+        },
+        "hookStrength": 0.95,
+        "novelty": 0.85,
+        "hype": 0.6,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "Here's why your sourdough keeps failing (it's not your starter)",
+      "vector": {
+        "topics": {
+          "educational": 0.9,
+          "relatable": 0.8,
+          "practical": 0.7,
+          "story": 0.3
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.4,
+        "hype": 0.6,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "Day 1 of learning piano at 45",
+      "vector": {
+        "topics": {
+          "relatable": 0.8,
+          "aspirational": 0.7,
+          "story": 0.6,
+          "educational": 0.5,
+          "transformation": 0.4,
+          "practical": 0.3,
+          "humor": 0.1,
+          "spectacle": 0.1,
+          "satisfying": 0.2,
+          "novelty": 0.3
+        },
+        "hookStrength": 0.65,
+        "novelty": 0.3,
+        "hype": 0.2,
+        "slowness": 0.8
+      }
+    },
+    {
+      "hook": "The one budgeting rule that got me out of $40k debt in two years",
+      "vector": {
+        "topics": {
+          "relatable": 0.8,
+          "educational": 0.9,
+          "practical": 0.95,
+          "aspirational": 0.7,
+          "story": 0.6
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.3,
+        "hype": 0.75,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "Nobody talks about how lonely your late twenties are",
+      "vector": {
+        "topics": {
+          "relatable": 0.95,
+          "story": 0.7,
+          "aspirational": 0.1,
+          "humor": 0.2,
+          "spectacle": 0,
+          "transformation": 0.3,
+          "satisfying": 0.1,
+          "educational": 0.4,
+          "novelty": 0.6,
+          "practical": 0.2
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.6,
+        "hype": 0.3,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "I asked 100 strangers what they regret most",
+      "vector": {
+        "topics": {
+          "relatable": 0.8,
+          "story": 0.9,
+          "educational": 0.3,
+          "aspirational": 0.1,
+          "humor": 0.2,
+          "spectacle": 0.4,
+          "transformation": 0.5,
+          "satisfying": 0.2,
+          "novelty": 0.6,
+          "practical": 0.1
+        },
+        "hookStrength": 0.75,
+        "novelty": 0.6,
+        "hype": 0.4,
+        "slowness": 0.3
+      }
+    },
+    {
+      "hook": "Rating every gas station hot dog in Texas",
+      "vector": {
+        "topics": {
+          "relatable": 0.8,
+          "humor": 0.7,
+          "spectacle": 0.3,
+          "satisfying": 0.6,
+          "educational": 0.2,
+          "novelty": 0.5,
+          "practical": 0.4,
+          "aspirational": 0.1
+        },
+        "hookStrength": 0.75,
+        "novelty": 0.5,
+        "hype": 0.6,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "A slow, quiet morning routine — no talking, just rain",
+      "vector": {
+        "topics": {
+          "relatable": 0.8,
+          "satisfying": 0.7,
+          "aspirational": 0.5,
+          "story": 0.3,
+          "humor": 0.1,
+          "spectacle": 0.1,
+          "transformation": 0.2,
+          "educational": 0.1,
+          "novelty": 0.2,
+          "practical": 0.4
+        },
+        "hookStrength": 0.6,
+        "novelty": 0.3,
+        "hype": 0.1,
+        "slowness": 0.9
+      }
+    },
+    {
+      "hook": "Stop doing crunches. Do this instead.",
+      "vector": {
+        "topics": {
+          "practical": 0.9,
+          "educational": 0.8,
+          "relatable": 0.7,
+          "transformation": 0.6,
+          "humor": 0.2,
+          "spectacle": 0.1,
+          "satisfying": 0.3,
+          "story": 0.1,
+          "novelty": 0.4,
+          "aspirational": 0.5
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.4,
+        "hype": 0.7,
+        "slowness": 0.1
+      }
+    },
+    {
+      "hook": "This changed my life and it will change yours. Guaranteed.",
+      "vector": {
+        "topics": {
+          "aspirational": 0.9,
+          "educational": 0.7,
+          "practical": 0.6,
+          "story": 0.3,
+          "relatable": 0.2,
+          "humor": 0.1,
+          "spectacle": 0.1,
+          "transformation": 0.8,
+          "satisfying": 0.2,
+          "novelty": 0.4
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.3,
+        "hype": 0.95,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "My grandma reacts to modern slang",
+      "vector": {
+        "topics": {
+          "relatable": 0.8,
+          "humor": 0.9,
+          "story": 0.6,
+          "spectacle": 0.3,
+          "novelty": 0.4,
+          "aspirational": 0.1,
+          "educational": 0.2,
+          "satisfying": 0.2,
+          "transformation": 0.1,
+          "practical": 0.1
+        },
+        "hookStrength": 0.75,
+        "novelty": 0.4,
+        "hype": 0.2,
+        "slowness": 0.3
+      }
+    },
+    {
+      "hook": "How the Romans built roads that still exist today",
+      "vector": {
+        "topics": {
+          "educational": 0.9,
+          "spectacle": 0.3,
+          "story": 0.4,
+          "practical": 0.2,
+          "relatable": 0.1,
+          "humor": 0,
+          "transformation": 0.1,
+          "satisfying": 0.2,
+          "novelty": 0.5,
+          "aspirational": 0.1
+        },
+        "hookStrength": 0.7,
+        "novelty": 0.6,
+        "hype": 0.3,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "Unboxing the cheapest phone on Amazon",
+      "vector": {
+        "topics": {
+          "relatable": 0.8,
+          "spectacle": 0.3,
+          "educational": 0.6,
+          "novelty": 0.5,
+          "practical": 0.7
+        },
+        "hookStrength": 0.75,
+        "novelty": 0.4,
+        "hype": 0.6,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "Explaining quantum entanglement with two socks",
+      "vector": {
+        "topics": {
+          "educational": 0.9,
+          "novelty": 0.8,
+          "relatable": 0.7,
+          "humor": 0.6,
+          "spectacle": 0.2,
+          "satisfying": 0.3,
+          "transformation": 0.1,
+          "story": 0.4,
+          "practical": 0.5,
+          "aspirational": 0.1
+        },
+        "hookStrength": 0.75,
+        "novelty": 0.8,
+        "hype": 0.3,
+        "slowness": 0.4
+      }
+    },
+    {
+      "hook": "I quit my job to become a full-time beekeeper — month 6 update",
+      "vector": {
+        "topics": {
+          "story": 0.9,
+          "aspirational": 0.7,
+          "relatable": 0.3,
+          "educational": 0.4,
+          "spectacle": 0.2,
+          "humor": 0.1,
+          "transformation": 0.6,
+          "satisfying": 0.2,
+          "novelty": 0.5,
+          "practical": 0.3
+        },
+        "hookStrength": 0.8,
+        "novelty": 0.5,
+        "hype": 0.6,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "The satisfying sound of restoring a rusty 1960s knife",
+      "vector": {
+        "topics": {
+          "satisfying": 0.95,
+          "transformation": 0.85,
+          "spectacle": 0.3,
+          "educational": 0.4,
+          "relatable": 0.2,
+          "humor": 0,
+          "story": 0.1,
+          "novelty": 0.2,
+          "practical": 0.6,
+          "aspirational": 0.1
+        },
+        "hookStrength": 0.75,
+        "novelty": 0.2,
+        "hype": 0.1,
+        "slowness": 0.3
+      }
+    },
+    {
+      "hook": "Things in your kitchen you should throw out today",
+      "vector": {
+        "topics": {
+          "practical": 0.9,
+          "educational": 0.7,
+          "relatable": 0.6,
+          "satisfying": 0.4,
+          "story": 0.1,
+          "humor": 0.1,
+          "spectacle": 0.1,
+          "transformation": 0.2,
+          "aspirational": 0.3,
+          "novelty": 0.2
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.3,
+        "hype": 0.6,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "Me trying to parallel park while my dad watches",
+      "vector": {
+        "topics": {
+          "relatable": 0.9,
+          "humor": 0.85,
+          "story": 0.6
+        },
+        "hookStrength": 0.75,
+        "novelty": 0.3,
+        "hype": 0.1,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "A 20-minute deep dive into the history of the paperclip",
+      "vector": {
+        "topics": {
+          "educational": 0.9,
+          "story": 0.6,
+          "relatable": 0.7,
+          "novelty": 0.3,
+          "spectacle": 0.1,
+          "humor": 0.2,
+          "satisfying": 0.1,
+          "transformation": 0.1,
+          "practical": 0.4,
+          "aspirational": 0.1
+        },
+        "hookStrength": 0.3,
+        "novelty": 0.4,
+        "hype": 0.1,
+        "slowness": 0.8
+      }
+    },
+    {
+      "hook": "You're holding your coffee cup wrong",
+      "vector": {
+        "topics": {
+          "relatable": 0.9,
+          "educational": 0.7,
+          "practical": 0.6,
+          "humor": 0.3,
+          "spectacle": 0.1,
+          "transformation": 0.2,
+          "satisfying": 0.1,
+          "story": 0.1,
+          "novelty": 0.4,
+          "aspirational": 0.1
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.4,
+        "hype": 0.6,
+        "slowness": 0.2
+      }
+    },
+    {
+      "hook": "Turning my tiny balcony into a jungle — before and after",
+      "vector": {
+        "topics": {
+          "transformation": 0.95,
+          "spectacle": 0.7,
+          "aspirational": 0.6,
+          "satisfying": 0.8,
+          "practical": 0.4,
+          "relatable": 0.3,
+          "story": 0.2,
+          "educational": 0.1,
+          "novelty": 0.3,
+          "humor": 0
+        },
+        "hookStrength": 0.85,
+        "novelty": 0.3,
+        "hype": 0.4,
+        "slowness": 0.2
+      }
+    }
+  ]
+}
