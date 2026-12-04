@@ -6,8 +6,11 @@
  * (`audienceOf`, `headlineOf`, `videoStateOf`) the video tests compare with. Stood in for: the build-time
  * flag, the session client's auth call, and the database behind both Supabase clients. The database
  * stand-in is a small in-memory PostgREST: it filters, orders, pages, caps (`max_rows`) and projects
- * rows the way the real one does for the calls this route makes, compares times to the microsecond as
- * Postgres compares `timestamptz`, refuses a column the table does not have, and records every call.
+ * rows the way the real one does for the calls this route makes, embeds a thread's messages and posted
+ * links through their `thread_id` (filtered, ordered and counted as asked), compares times to the
+ * microsecond as Postgres compares `timestamptz`, refuses a column the table does not have, and records
+ * every call. It caps embedded rows at `max_rows` too: whether PostgREST does is not documented, so the
+ * stand-in takes the case the code must survive.
  *
  * Fixture ids are made up; message bodies are the thread's real block fixtures; video runs are the
  * RECORDED rows of `lib/result/__tests__/fixtures`.
@@ -51,6 +54,14 @@ const fake = vi.hoisted(() => {
   type Row = Record<string, unknown>;
   type Filter = { op: string; column: string; value: unknown };
   type Cond = { kind: "and" | "or"; parts: Cond[] } | { kind: "op"; column: string; op: string; value: string };
+  /** A resource embedded in a select (`alias:table(columns)`), with its own filters and order. */
+  interface Embed {
+    alias: string;
+    table: string;
+    columns: string;
+    filters: Filter[];
+    order: Array<[string, boolean]>;
+  }
   interface Recorded {
     client: "session" | "service";
     table: string;
@@ -61,7 +72,15 @@ const fake = vi.hoisted(() => {
     order: Array<[string, boolean]>;
     limit: number | null;
     range: [number, number] | null;
+    embeds: Embed[];
+    /** The ids of the rows the read answered (top level). */
+    returned: unknown[];
+    /** How many reads had been answered when this one was made: 0 for a read that waited on none. */
+    answeredBefore: number;
   }
+
+  /** A child table's column that points at its parent's id (the foreign keys embedding follows). */
+  const RELATION: Record<string, Record<string, string>> = { threads: { messages: "thread_id", piece_posts: "thread_id" } };
 
   /** The columns of the tables read here (`src/types/database.types.ts`, abridged; `piece_posts` is read
    *  from its migration below). */
@@ -91,6 +110,7 @@ const fake = vi.hoisted(() => {
     failOn: null as string | null,
     maxRows: 1000,
     queries: [] as Recorded[],
+    answered: 0,
   };
 
   const TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/;
@@ -166,12 +186,59 @@ const fake = vi.hoisted(() => {
     }
   };
 
-  const run = (q: Recorded) => {
-    if (state.failOn === q.table) return { data: null, error: { message: "connection reset by peer" }, count: null };
-    const fields = q.columns
-      .split(",")
+  const sortBy = (rows: Row[], order: Array<[string, boolean]>): Row[] =>
+    [...rows].sort((a, b) => {
+      for (const [column, ascending] of order) {
+        const av = a[column];
+        const bv = b[column];
+        if (av == null || bv == null) {
+          if (av == null && bv == null) continue;
+          // Postgres: NULLS LAST ascending, NULLS FIRST descending.
+          return (av == null ? 1 : -1) * (ascending ? 1 : -1);
+        }
+        const d = compare(av, bv);
+        if (d !== 0) return ascending ? d : -d;
+      }
+      return 0;
+    });
+
+  /** A select's top-level items: plain columns, and embedded resources (`alias:table(columns)`). */
+  const EMBED = /^(?:(\w+):)?(\w+)\(([\s\S]*)\)$/;
+  const itemsOf = (columns: string) =>
+    splitTop(columns)
       .map((s) => s.trim())
-      .filter(Boolean)
+      .filter(Boolean);
+  const embedsOf = (columns: string): Embed[] =>
+    itemsOf(columns).flatMap((item) => {
+      const m = EMBED.exec(item);
+      return m ? [{ alias: m[1] ?? m[2]!, table: m[2]!, columns: m[3]!.trim(), filters: [], order: [] }] : [];
+    });
+
+  /** The embedded rows of `row`: the child table's rows that point at it, filtered, ordered, capped. */
+  const embedded = (parent: string, row: Row, e: Embed): unknown => {
+    const key = RELATION[parent]![e.table]!;
+    const children = sortBy(
+      (state.tables[e.table] ?? []).filter((child) => child[key] === row.id && e.filters.every((f) => passes(child, f))),
+      e.order,
+    );
+    if (e.columns === "count") return [{ count: children.length }];
+    const columns = e.columns.split(",").map((c) => c.trim());
+    return children.slice(0, state.maxRows).map((child) => Object.fromEntries(columns.map((c) => [c, structuredClone(child[c] ?? null)])));
+  };
+
+  const run = (q: Recorded) => {
+    state.answered += 1;
+    if (state.failOn === q.table || q.embeds.some((e) => e.table === state.failOn)) {
+      return { data: null, error: { message: "connection reset by peer" }, count: null };
+    }
+    for (const e of q.embeds) {
+      if (!RELATION[q.table]?.[e.table]) return { data: null, error: { message: `no relationship between ${q.table} and ${e.table}` }, count: null };
+      const used = [...(e.columns === "count" ? [] : e.columns.split(",").map((c) => c.trim())), ...e.filters.map((f) => f.column), ...e.order.map(([c]) => c)];
+      const unknown = used.find((c) => !(SCHEMA[e.table] ?? []).includes(c));
+      if (unknown) return { data: null, error: { message: `column ${e.table}.${unknown} does not exist` }, count: null };
+    }
+    const fields = itemsOf(q.columns)
+      .filter((item) => !EMBED.test(item))
       .map((item) => {
         const m = /^(?:(\w+):)?(\w+)(?:->(\w+))?$/.exec(item);
         if (!m) throw new Error(`stand-in: cannot read select item "${item}"`);
@@ -190,45 +257,43 @@ const fake = vi.hoisted(() => {
     const matching = (state.tables[q.table] ?? []).filter(
       (row) => q.filters.every((f) => passes(row, f)) && conds.every((c) => holds(row, c)),
     );
-    const sorted = [...matching].sort((a, b) => {
-      for (const [column, ascending] of q.order) {
-        const av = a[column];
-        const bv = b[column];
-        if (av == null || bv == null) {
-          if (av == null && bv == null) continue;
-          // Postgres: NULLS LAST ascending, NULLS FIRST descending.
-          return (av == null ? 1 : -1) * (ascending ? 1 : -1);
-        }
-        const d = compare(av, bv);
-        if (d !== 0) return ascending ? d : -d;
-      }
-      return 0;
-    });
+    const sorted = sortBy(matching, q.order);
     const [from, to] = q.range ?? [0, (q.limit ?? Number.MAX_SAFE_INTEGER) - 1];
     const rows = sorted.slice(from, to + 1).slice(0, state.maxRows);
-    const data = rows.map((row) =>
-      Object.fromEntries(
+    q.returned = rows.map((row) => row.id);
+    const data = rows.map((row) => ({
+      ...Object.fromEntries(
         fields.map(({ key, column, path }) => {
           const value = row[column] ?? null;
           const picked = path === null ? value : value && typeof value === "object" ? ((value as Row)[path] ?? null) : null;
           return [key, structuredClone(picked)];
         }),
       ),
-    );
+      ...Object.fromEntries(q.embeds.map((e) => [e.alias, embedded(q.table, row, e)])),
+    }));
     return { data, error: null, count: q.count ? matching.length : null };
   };
 
   const from = (client: Recorded["client"], table: string) => {
-    const q: Recorded = { client, table, columns: "", count: null, filters: [], or: [], order: [], limit: null, range: null };
+    const q: Recorded = { client, table, columns: "", count: null, filters: [], or: [], order: [], limit: null, range: null, embeds: [], returned: [], answeredBefore: state.answered };
     state.queries.push(q);
+    /** The embedding a dotted name (`piece_posts.user_id`) or a `referencedTable` addresses: by its alias. */
+    const embedNamed = (alias: string) => {
+      const e = q.embeds.find((x) => x.alias === alias);
+      if (!e) throw new Error(`stand-in: the select embeds no "${alias}"`);
+      return e;
+    };
     const add = (op: string, column: string, value: unknown) => {
-      q.filters.push({ op, column, value });
+      const dot = column.indexOf(".");
+      if (dot >= 0) embedNamed(column.slice(0, dot)).filters.push({ op, column: column.slice(dot + 1), value });
+      else q.filters.push({ op, column, value });
       return builder;
     };
     const builder = {
       select(columns: string, opts?: { count?: string }) {
         q.columns = columns;
         q.count = opts?.count ?? null;
+        q.embeds = embedsOf(columns);
         return builder;
       },
       eq: (column: string, value: unknown) => add("eq", column, value),
@@ -241,8 +306,8 @@ const fake = vi.hoisted(() => {
         q.or.push(filters);
         return builder;
       },
-      order(column: string, opts?: { ascending?: boolean }) {
-        q.order.push([column, opts?.ascending ?? true]);
+      order(column: string, opts?: { ascending?: boolean; referencedTable?: string }) {
+        (opts?.referencedTable ? embedNamed(opts.referencedTable).order : q.order).push([column, opts?.ascending ?? true]);
         return builder;
       },
       limit(n: number) {
@@ -434,6 +499,13 @@ async function expected(
 }
 
 const reads = (table: string) => fake.state.queries.filter((q) => q.table === table);
+/** How a read embeds `table`'s rows (not its count): columns, filters and order. */
+const embedOf = (q: (typeof fake.state.queries)[number], table: string) => {
+  const e = q.embeds.find((x) => x.table === table && x.columns !== "count");
+  return e && { columns: e.columns.split(",").map((c) => c.trim()), filters: e.filters.map((f) => [f.op, f.column, f.value]), order: e.order };
+};
+/** The thread ids every read of `table` answered, in order. */
+const returnedBy = (table: string) => reads(table).flatMap((q) => q.returned);
 const filtersOf = (table: string, i = 0) => reads(table)[i]!.filters.map((f) => [f.op, f.column, f.value]);
 const call = (GET: Get, query = "") => GET(new Request(`http://localhost/api/threads/library${query}`));
 const pageOf = async (res: Response) => (await res.json()) as LibraryPage;
@@ -445,6 +517,7 @@ beforeEach(() => {
   fake.state.failOn = null;
   fake.state.maxRows = 1000;
   fake.state.queries = [];
+  fake.state.answered = 0;
   seed({});
 });
 
@@ -563,8 +636,13 @@ describe("a page of chats", () => {
       // Without a search the title is not filtered on (untitled chats that hold something are listed).
       expect(filtersOf("threads", i).some(([, column]) => column === "title")).toBe(false);
     }
-    // Messages carry no user column: they are read only for the thread ids the scoped select returned.
-    expect(filtersOf("messages")).toEqual(expect.arrayContaining([["in", "thread_id", [mine.id]]]));
+    // Messages carry no user column: they come only inside the rows the scoped selects answered (no
+    // read of their own), and so do the posted links, which are scoped by `user_id` besides.
+    expect(returnedBy("threads")).toEqual([mine.id]);
+    expect(reads("messages")).toEqual([]);
+    for (const i of [0, 1]) {
+      expect(embedOf(reads("threads")[i]!, "piece_posts")!.filters).toEqual(expect.arrayContaining([["eq", "user_id", USER]]));
+    }
     // Every table read goes through the server's service client, as `listOpenThreads` reads.
     expect(fake.state.queries.every((q) => q.client === "service")).toBe(true);
   });
@@ -780,7 +858,7 @@ describe("search", () => {
 // ─── 8. Messages ─────────────────────────────────────────────────────────────
 
 describe("the messages", () => {
-  it("are read in one select for the page's chat ids, oldest first; a chat with no message is an empty chat", async () => {
+  it("come in each chat's own row, oldest first, with how many it holds; a chat with no message is an empty chat", async () => {
     const GET = await load(true);
     const both = thread({ id: uuid(1), updated: stamp(1) });
     const none = thread({ id: uuid(2), updated: stamp(2) });
@@ -794,24 +872,28 @@ describe("the messages", () => {
     expect(page.chats[0]!.summary.lead).toBe("remix");
     expect(page.chats[1]!.summary).toEqual(await wire(chatSummaryOf([], {})));
 
-    expect(reads("messages")).toHaveLength(1);
-    const q = reads("messages")[0]!;
-    expect(q.columns.split(",").map((s) => s.trim())).toEqual(["thread_id", "body", "created_at"]);
-    expect(q.filters).toEqual([{ op: "in", column: "thread_id", value: [both.id, none.id] }]);
-    expect(q.order[0]).toEqual(["created_at", true]);
+    // No read of their own: the chats' read embeds them, oldest first (equal times: by id), and counts them.
+    expect(reads("messages")).toEqual([]);
+    for (const q of reads("threads")) {
+      expect(embedOf(q, "messages")).toEqual({ columns: ["body", "created_at"], filters: [], order: [["created_at", true], ["id", true]] });
+      expect(q.embeds.filter((e) => e.table === "messages" && e.columns === "count")).toHaveLength(1);
+    }
   });
 
   it("past the server's row cap the rest are still read (Supabase answers at most max_rows rows)", async () => {
     const GET = await load(true);
     fake.state.maxRows = 2;
-    const chat = thread({ id: uuid(1) });
+    const chat = thread({ id: uuid(1), updated: stamp(1) });
+    const whole = thread({ id: uuid(2), updated: stamp(2) });
     const bodies = [bare(md("Hooks please")), HOOKS_BODY, bare(md("And a script")), bare(SCRIPT_AI), bare(REMIX_CAMERA)];
-    seed({ threads: [chat], messages: messagesOf(chat.id, bodies) });
+    seed({ threads: [chat, whole], messages: [...messagesOf(chat.id, bodies), ...messagesOf(whole.id, [HOOKS_BODY])] });
 
     const page = await pageOf(await call(GET));
-    expect(page.chats).toEqual([await expected(chat, bodies)]);
+    expect(page.chats).toEqual([await expected(chat, bodies), await expected(whole, [HOOKS_BODY])]);
     expect(page.chats[0]!.summary.counts).toMatchObject({ hooks: 3, scripts: 1, remixes: 1 });
+    // Only the chat the cap cut short (2 of its 5 came embedded) is read again, by itself, two at a time.
     expect(reads("messages")).toHaveLength(3);
+    for (const q of reads("messages")) expect(q.filters).toEqual([{ op: "in", column: "thread_id", value: [chat.id] }]);
   });
 
   it("a page with no chat reads no message", async () => {
@@ -1304,7 +1386,7 @@ describe("pinned chats first", () => {
     expect(reads("threads")[0]).toMatchObject({ limit: 31, order: [["updated_at", false], ["id", false]] });
   });
 
-  it("a pinned chat older than the page's thirty is read and summarised with them: one read of the messages, one of the runs", async () => {
+  it("a pinned chat older than the page's thirty is read and summarised with them: its messages in its row, one read of the runs", async () => {
     const GET = await load(true);
     const row = recorded(middle);
     const recent = Array.from({ length: 31 }, (_, i) => thread({ id: uuid(i + 1), updated: stamp(i) }));
@@ -1323,8 +1405,9 @@ describe("pinned chats first", () => {
     // `next` is the page's own: its thirtieth chat by last message.
     expect(cursorText(page.next!)).toBe(`${recent[29]!.updated_at}|${recent[29]!.id}`);
 
-    expect(reads("messages")).toHaveLength(1);
-    expect(filtersOf("messages")).toEqual([["in", "thread_id", [pinnedOld.id, ...recent.slice(0, 30).map((t) => t.id)]]]);
+    expect(reads("messages")).toEqual([]);
+    expect(pinnedReads()[0]!.returned).toEqual([pinnedOld.id]);
+    expect(embedOf(pinnedReads()[0]!, "messages")).toBeDefined();
     expect(reads("analysis_results")).toHaveLength(1);
     expect(filtersOf("analysis_results")).toEqual([
       ["eq", "user_id", USER],
@@ -1332,7 +1415,7 @@ describe("pinned chats first", () => {
     ]);
   });
 
-  it("a pinned chat that is also among the newest thirty is listed once, at the head; its messages and runs are read once", async () => {
+  it("a pinned chat that is also among the newest thirty is listed once, at the head; its runs are read once", async () => {
     const GET = await load(true);
     const row = recorded(middle);
     // Among the newest thirty, written to after b: by last message it would be second.
@@ -1348,8 +1431,10 @@ describe("pinned chats first", () => {
     const page = await pageOf(await call(GET));
     expect(idsOf(page)).toEqual([a.id, b.id, c.id]);
     expect(page.chats.map((chat) => chat.pinned)).toEqual([true, false, false]);
-    expect(filtersOf("messages")).toEqual([["in", "thread_id", [a.id, b.id, c.id]]]);
-    expect(reads("messages")).toHaveLength(1);
+    // Its row (with its messages) comes in both reads; it is summarised once, and no message is read
+    // on its own.
+    expect(returnedBy("threads").filter((id) => id === a.id)).toHaveLength(2);
+    expect(reads("messages")).toEqual([]);
     expect(reads("analysis_results")).toHaveLength(1);
     expect(filtersOf("analysis_results")).toEqual([
       ["eq", "user_id", USER],
@@ -1409,8 +1494,9 @@ describe("pinned chats first", () => {
         ]),
       );
     }
-    // Nothing of theirs is read: their messages are never asked for.
-    expect(filtersOf("messages")).toEqual([["in", "thread_id", [mine.id]]]);
+    // Nothing of theirs is read: no row of theirs is answered, so neither are their messages.
+    expect(returnedBy("threads")).toEqual([mine.id]);
+    expect(reads("messages")).toEqual([]);
   });
 
   it("more pins than the cap: the thirty pinned last head the first page, the others keep their place by last message; no chat is lost over the pages", async () => {
@@ -1609,24 +1695,30 @@ describe("posted pieces", () => {
     expect(JSON.stringify(page.chats[1])).toBe(JSON.stringify(await expected(plain, [HOOKS_BODY])));
   });
 
-  it("is read in one select for the page's chats, scoped to the caller, through the service client", async () => {
+  it("come in each chat's own row, scoped to the caller, linked last first, through the service client", async () => {
     const GET = await load(true);
     const pinned = thread({ id: uuid(3), updated: stamp(9), pinned: stamp(5) });
     const a = thread({ id: uuid(1), updated: stamp(1) });
     const b = thread({ id: uuid(2), updated: stamp(2) });
     seed({ threads: [a, b, pinned], posts: [postRow(1, { thread_id: a.id })] });
     await call(GET);
-    // Beside it, the first page's one-row "any posted link?" (`anyPosted`).
-    const pageReads = reads("piece_posts").filter((read) => read.columns !== "id");
-    expect(pageReads).toHaveLength(1);
-    const q = pageReads[0]!;
-    expect(q.client).toBe("service");
-    expect(q.columns).toBe(PIECE_POST_SELECT);
-    expect(q.filters.map((f) => [f.op, f.column, f.value])).toEqual([
-      ["eq", "user_id", USER],
-      ["is", "removed_at", null],
-      ["in", "thread_id", [pinned.id, a.id, b.id]],
-    ]);
+    // No read of their own: only the first page's one-row "any posted link?" (`anyPosted`).
+    expect(reads("piece_posts").map((read) => read.columns)).toEqual(["id"]);
+    expect(reads("threads")).toHaveLength(2);
+    for (const q of reads("threads")) {
+      expect(q.client).toBe("service");
+      expect(embedOf(q, "piece_posts")).toEqual({
+        columns: PIECE_POST_SELECT.split(",").map((c) => c.trim()),
+        filters: [
+          ["eq", "user_id", USER],
+          ["is", "removed_at", null],
+        ],
+        order: [
+          ["created_at", false],
+          ["id", false],
+        ],
+      });
+    }
   });
 
   it("two posted pieces in one chat: the one linked last, with its own number and link", async () => {
@@ -1717,6 +1809,30 @@ describe("posted pieces", () => {
       ["posted", "unread"],
     ]);
     expect(page.chats[2]!.summary.posted?.usual).toEqual({ ratio: 2.1, tone: "above" });
+  });
+
+  // 2026-12-04: the functions run in iad1 and the database in eu-west-1, so every read that waits on
+  // another is a transatlantic round trip. Messages and posted links come in the chats' read.
+  it("a first page is one round for its chats with what they hold, its pins and anyPosted; only the runs wait", async () => {
+    const GET = await load(true);
+    const row = recorded(middle);
+    const chat = thread({ id: uuid(1), updated: stamp(1), seals: { [row.id]: videoSealOf(row) } });
+    const pinned = thread({ id: uuid(2), updated: stamp(90), pinned: stamp(5) });
+    seed({
+      threads: [chat, pinned],
+      messages: [...messagesOf(chat.id, [bare(video(row.id))]), ...messagesOf(pinned.id, [HOOKS_BODY])],
+      runs: [runRow(row)],
+      posts: [postRow(1, { thread_id: pinned.id, piece_key: await sealHashOf(HOOK_1) })],
+    });
+
+    const page = await pageOf(await call(GET));
+    expect(page.chats.map((c) => [c.id, c.summary.stage])).toEqual([
+      [pinned.id, "posted"],
+      [chat.id, "simulated"],
+    ]);
+    const first = fake.state.queries.filter((q) => q.answeredBefore === 0);
+    expect(first.map((q) => q.table).sort()).toEqual(["piece_posts", "threads", "threads"]);
+    expect(fake.state.queries.filter((q) => q.answeredBefore > 0).map((q) => q.table)).toEqual(["analysis_results"]);
   });
 
   it("the answer never holds the pasted link, the kept reads or the stored row's other columns", async () => {
