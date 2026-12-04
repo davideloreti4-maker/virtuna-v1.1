@@ -209,6 +209,22 @@ describe("createFilm", () => {
     }
   });
 
+  /* With scripts the window opens on the result (Home hidden, above); when scripts never run, a <noscript> style
+     shows Home at rest as the window's frame (the sidebar lit on Home), so no-JS visitors and link previews see a
+     filled window. happy-dom cannot run a page without scripts: the rules themselves are the contract here, and the
+     browser check (JavaScript off) is the proof. */
+  it("shows Home at rest when scripts never run", () => {
+    const html = renderToStaticMarkup(createElement(Hero));
+    const css = /<noscript><style>([\s\S]*?)<\/style><\/noscript>/.exec(html)?.[1] ?? "";
+    const rule = (sel: RegExp) => new RegExp(`${sel.source}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    expect(rule(/\.fx-stage \.fx-a/)).toMatch(/visibility:\s*visible/);
+    expect(rule(/\.fx-stage \.fx-a \.fx-in/)).toMatch(/opacity:\s*1\b/);
+    expect(rule(/\.fx-stage \.fx-a \.fx-in/)).toMatch(/transform:\s*none/);
+    expect(rule(/\.fx-stage \.hf-nh/)).toMatch(/background:\s*var\(--fx-pick\)/);
+    expect(rule(/\.fx-stage \.hf-rn/)).toMatch(/height:\s*0/);
+    expect(rule(/\.fx-stage \.hf-rn/)).toMatch(/opacity:\s*0/);
+  });
+
   it("leaves the server's first frame and nothing scheduled when destroyed", () => {
     const first = { win: $(".hf-win")!.className, home: $(".fx-a")!.dataset.st };
     const film = createFilm(stage, { reduced: false });

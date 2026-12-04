@@ -132,6 +132,16 @@ function Ic({ g, sw = 1.75 }: { g: keyof typeof I; sw?: number }) {
 
 const at = (i: number) => ({ "--i": i }) as CSSProperties;
 
+/* Without scripts the film never runs and the window would stay empty: Home at rest instead, the sidebar lit on Home
+   (the window's frame before the film opened on the result), for no-JS visitors and link previews. The window's
+   names are global (.fx-stage and the prototype's), so a plain style reaches them; --fx-pick is hero.module.css's. */
+const NO_SCRIPT = [
+  ".fx-stage .fx-a{visibility:visible!important}",
+  ".fx-stage .fx-a .fx-in{opacity:1!important;transform:none!important}",
+  ".fx-stage .hf-nh{background:var(--fx-pick)!important;color:var(--fx-ink)!important}",
+  ".fx-stage .hf-rn{height:0!important;opacity:0!important}",
+].join("");
+
 /** The window's sidebar (page.js `side()`): the lockup, New chat, the six places, Recent, the account. Wide only. */
 function Side() {
   return (
@@ -283,6 +293,9 @@ export function Hero() {
   return (
     <section className={h.hero} aria-labelledby="attila-hero">
       <HeroFilm />
+      <noscript>
+        <style>{NO_SCRIPT}</style>
+      </noscript>
       <h1 id="attila-hero" className={h.h1}>
         {WORDS.hero.title}
       </h1>

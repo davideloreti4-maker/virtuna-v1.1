@@ -77,6 +77,8 @@
   --fx-scrim: rgba(0, 0, 0, 0.42);
   --fx-rest: 0 0 0 1px var(--fx-line), 0 1px 1px rgba(0, 0, 0, 0.03), 0 10px 26px -12px rgba(0, 0, 0, 0.1), 0 34px 60px -34px rgba(0, 0, 0, 0.14);
   --fx-ctl: 0 0 0 1px var(--fx-line), 0 2px 6px -2px rgba(0, 0, 0, 0.12);
+  /* the sidebar's lit row (the place or the chat that is open; hero.tsx's no-script style uses it too) */
+  --fx-pick: rgba(25, 25, 24, 0.075);
   position: relative;
   display: flow-root;
   margin: 0 auto;
@@ -198,7 +200,7 @@
   transition: background-color 0.2s, color 0.2s;
 }
 .stage :global(.hf-nav) svg { width: 19px; height: 19px; flex: none; }
-.stage :global(.hf-home .hf-nh) { background: rgba(25, 25, 24, 0.075); color: var(--fx-ink); }
+.stage :global(.hf-home .hf-nh) { background: var(--fx-pick); color: var(--fx-ink); }
 .stage :global(.hf-rl) { position: absolute; left: 26px; top: 378px; margin: 0; font-size: 13px; line-height: 21px; font-weight: 560; letter-spacing: 0; color: var(--fx-ink3); }
 .stage :global(.hf-rec) { top: 406px; }
 .stage :global(.hf-rec) li {
@@ -216,7 +218,7 @@
 .stage :global(.hf-rec) li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the chat the film opens joins the list when it is sent, lit while it is open */
 .stage :global(.hf-rec .hf-rn) { height: 0; opacity: 0; transition: height 0.3s var(--fx-e), opacity 0.3s var(--fx-e); }
-.stage :global(.hf-new .hf-rec .hf-rn) { height: 36px; opacity: 1; background: rgba(25, 25, 24, 0.075); color: var(--fx-ink); font-weight: 560; }
+.stage :global(.hf-new .hf-rec .hf-rn) { height: 36px; opacity: 1; background: var(--fx-pick); color: var(--fx-ink); font-weight: 560; }
 .stage :global(.hf-me) { position: absolute; left: 22px; bottom: 21px; display: flex; align-items: center; gap: 10px; }
 .stage :global(.hf-me) i {
   width: 30px;
