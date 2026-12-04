@@ -315,7 +315,9 @@ phone has no bottom tab bar: the left drawer, an opaque panel, is its one way ar
 ### Next look: type, radius, parts
 
 Inter only. Four weights: `font-[430]` text, `font-[560]` label, `font-[640]` title, `font-bold`
-numbers and screen titles. Every number is tabular.
+numbers and screen titles. A number that counts or updates is tabular (`tabular-nums` on its element).
+Running text keeps proportional figures: in Inter tabular figures also make the hyphen a digit wide
+(owner 2026-12-04).
 In dark every weight drops a step: light on dark reads heavier, and claude.ai's dark UI runs text
 400, controls 435, labels 520. Running text inherits 400; `font-medium` / `semibold` / `bold` /
 `extrabold` are 460 / 540 / 620 / 700 (re-valued `--font-weight-*`); the arbitrary weights are
@@ -369,7 +371,8 @@ the first block's layout parts (`FirstCard`, `WideFrame`, `LineFrame` in `first-
 - Tokens only; `result-guard.test.ts` enforces it. Glass exists in one place, the play mark on
   the video (`PlayMark` in `player.tsx`, blur as an inline style).
 - The video is in focus: on a phone the first card holds the video, the count under it, then the
-  line with the strip; on a wide window the video stands large at the left with the count under it
+  line with the strip; on a wide window the video stands large at the left with the count under it, and stays in view while
+  the panels scroll (sticky, from a 740-tall window, where it fits; owner 2026-12-04),
   and the sentence has the right column's first card to itself. The gauge is not on this page.
 - The numbers are counts of 1,000 viewers (`count.ts`: a stored share times ten, rounded): under
   the video, in the pinned player and on Engagement. A count is never read off the headline's

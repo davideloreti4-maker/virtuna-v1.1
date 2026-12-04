@@ -14,9 +14,9 @@ import { RADIUS, TILE } from "./player";
  * times (`LineFrame`).
  *
  * Wide window (`WideFrame`, the mock's `simD` and `.desk` rules): a 980 grid centred in the content
- * area, 32 under the header row. Left the tile (372) and 18 under it its line; 20 to its right a 588
- * column with 16 between its parts: the sentence's card, "After posting", the line's card, the rest
- * (the switch and the panel).
+ * area, 32 under the header row. Left the tile (372) and 18 under it its line, held in view while the
+ * page scrolls (from a 740-tall window, where it fits); 20 to its right a 588 column with 16 between its
+ * parts: the sentence's card, "After posting", the line's card, the rest (the switch and the panel).
  */
 
 /** The plot's height: 100 in the phone's card, 104 in the wide window's line card. */
@@ -185,7 +185,9 @@ export function WideFrame({
   return (
     <div data-result={name} className="px-8 pb-12 pt-8">
       <div className="mx-auto grid max-w-[980px] grid-cols-[minmax(0,372fr)_minmax(0,588fr)] items-start gap-5">
-        <div data-part="tile-column" className="min-w-0">
+        {/* The video stays in view while the panels scroll (owner 2026-12-04: the left half went blank).
+            Only where it fits: the column is at most ~700 tall (a 980 grid), so from a 740 window. */}
+        <div data-part="tile-column" className="min-w-0 [@media(min-height:740px)]:sticky [@media(min-height:740px)]:top-8">
           {tile}
           <div data-part="under" className={cn("mt-[18px]", UNDER)}>
             {under}

@@ -161,9 +161,10 @@ export const DELETE_FAILED = "Couldn't finish deleting your account. Try again."
 
 /* ── 2.5 Foot ─────────────────────────────────────────────────────────────── */
 
-/** The licence credit for The Room's brain (CC BY 4.0 asks for it): `The brain in The Room: "Brain" by dgallichan, CC BY 4.0.` */
+/** The licence credit for the 3D brain a result's Brain panel draws (CC BY 4.0 asks for it):
+ *  `The 3D brain: "Brain" by dgallichan, CC BY 4.0.` ("The Room" was the old look's name for it.) */
 export const LICENCE = {
-  lead: "The brain in The Room: ",
+  lead: "The 3D brain: ",
   work: { text: '"Brain"', href: "https://sketchfab.com/3d-models/brain-cadd2bde67404c43b2359a6a3281d84a" },
   by: " by ",
   author: { text: "dgallichan", href: "https://sketchfab.com/dgallichan" },
