@@ -7,7 +7,7 @@
  * of the time), holds the end for 3, then starts again. Each viewer leaves at a second read off the curve. The DOM is
  * written only when something changes.
  */
-import { SAMPLE } from "../../sample";
+import { EXAMPLE_CLIP, SAMPLE } from "../../sample";
 import { BY_SHARE, CLIP, countWord, dotsPath, END, FIRST_GONE, fmt, listOf, tc } from "../panel-kit";
 import { NOOP_ENGINE, type PanelEngine } from "../use-panel-engine";
 
@@ -19,8 +19,7 @@ const DIM = 260;
 const HOT = 1.4;
 /** From here the count says "watched to the end" (video seconds). */
 const END_AT = CLIP - 0.4;
-/** The example clip, played at the speed that makes its 9 seconds last the pass. */
-export const CLIP_SRC = "/landing/creator.mp4";
+/** The example clip (EXAMPLE_CLIP) plays at the speed that makes its 9 seconds last the pass. */
 const RATE = 9 / 11;
 
 /** A moment of the pass (0..1) as a second of the video. */
@@ -167,7 +166,7 @@ export function createScroll(root: HTMLElement): PanelEngine {
       vid.preload = "auto";
       vid.setAttribute("aria-hidden", "true");
       vid.addEventListener("playing", shown);
-      vid.src = CLIP_SRC;
+      vid.src = EXAMPLE_CLIP;
       vidBox.append(vid);
     }
     vid.loop = false;

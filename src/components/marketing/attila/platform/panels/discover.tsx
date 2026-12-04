@@ -5,7 +5,7 @@ import { memo, type RefObject, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { SAMPLE } from "../../sample";
+import { provenPic, SAMPLE } from "../../sample";
 import { NAME } from "../panel-kit";
 import { type PanelProps, usePanelEngine } from "../use-panel-engine";
 import { createDiscover } from "./discover-engine";
@@ -22,7 +22,7 @@ function Track({ list, back }: { list: typeof PROVEN; back?: boolean }) {
       {cards.map(([c, dup], i) => (
         <article key={i} className="dv-c" aria-hidden={dup || undefined}>
           <div className="dv-i">
-            <Image src={`/landing/${c.img}.jpg`} alt="" fill sizes="(min-width: 1024px) 184px, 136px" />
+            <Image src={provenPic(c.img)} alt="" fill sizes="(min-width: 1024px) 184px, 136px" />
           </div>
           <h3>{c.title}</h3>
           <div className="dv-f">

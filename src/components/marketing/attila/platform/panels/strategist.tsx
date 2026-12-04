@@ -44,7 +44,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
     <div ref={rootRef} className="sg" role="group" aria-label={LABEL}>
       <div className="sg-th">
         <div className="sg-ctx">
-          <Image src="/landing/clip-f2.jpg" alt="" width={72} height={96} />
+          <Image src="/landing/clip-f2.webp" alt="" width={72} height={96} />
           <p>
             <b>{`A third leave by ${AT}.`}</b>
             <span>{`Your last video. ${END} of 1,000 watched to the end.`}</span>

@@ -5,6 +5,7 @@ import { memo, type RefObject, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { EXAMPLE_CLIP_POSTER } from "../../sample";
 import { BY_SHARE, capital, CLIP, countWord, END, FIRST_GONE, fmt, NAME, tc } from "../panel-kit";
 import { type PanelProps, usePanelEngine } from "../use-panel-engine";
 import { COLS, createScroll, headAt, rowAt, rowLabel, rowPaths, ROWS } from "./scroll-engine";
@@ -33,7 +34,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
       <div className="dp-top">
         {/* the clip's poster (its first frame), as the prototype's still shows it; the player lays the clip over it */}
         <div className="dp-vid">
-          <Image src="/landing/creator.jpg" alt="" fill sizes="64px" />
+          <Image src={EXAMPLE_CLIP_POSTER} alt="" fill sizes="64px" />
         </div>
         <div className="dp-c">
           <p className="dp-n">

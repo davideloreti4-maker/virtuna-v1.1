@@ -5,7 +5,7 @@ import { memo, type ReactNode, type RefObject, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { SAMPLE } from "../../sample";
+import { provenPic, SAMPLE } from "../../sample";
 import { countWord, listOf, NAME } from "../panel-kit";
 import { type PanelProps, usePanelEngine } from "../use-panel-engine";
 import { Said, SEND_ICON, SIM_ICON, Who } from "./chat";
@@ -55,7 +55,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
             <div className="ch-pv">
               {SHOWN.map((p) => (
                 <div key={p.img} className="ch-pc">
-                  <Image src={`/landing/${p.img}.jpg`} alt="" width={240} height={300} sizes="(min-width: 1024px) 200px, 110px" />
+                  <Image src={provenPic(p.img)} alt="" width={240} height={300} sizes="(min-width: 1024px) 200px, 110px" />
                   <b>{p.title}</b>
                   <span>{p.by}</span>
                   <em>
@@ -72,7 +72,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
             <Who />
             <div className="ch-card ch-rx">
               <div className="ch-src">
-                <Image src={`/landing/${SOURCE.img}.jpg`} alt="" width={76} height={100} />
+                <Image src={provenPic(SOURCE.img)} alt="" width={76} height={100} />
                 <p>
                   <b>{SOURCE.by}</b>
                   <span>{`${SOURCE.times}× their average · ${SAMPLE.remix.views} views`}</span>

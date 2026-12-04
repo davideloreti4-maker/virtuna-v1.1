@@ -9,10 +9,10 @@
  * three seconds stretched as in panel 2), holds the end for 1.8 s, then starts again. Made, it holds 0:07, focus at
  * its highest (also its final frame). The DOM is written only when something changes.
  */
-import { type Keys, SAMPLE } from "../../sample";
+import { EXAMPLE_CLIP, type Keys, SAMPLE } from "../../sample";
 import { changes, CLIP, clipPlayer, END, FIRST_GONE, keep, rafClock, tc } from "../panel-kit";
 import { NOOP_ENGINE, type PanelEngine } from "../use-panel-engine";
-import { CLIP_SRC, warp } from "./scroll-engine";
+import { warp } from "./scroll-engine";
 
 /** A pass: the video in PLAY ms, then its end held for HOLD. */
 export const PLAY = 12000;
@@ -100,7 +100,7 @@ export function createBrain(root: HTMLElement, onT?: (t: number) => void): Panel
     ["style", "class", "width", "x1", "x2", "cx", "cy"],
     [time, read, ...R.map((r) => r.word!)],
   );
-  const clip = clipPlayer(root.querySelector<HTMLElement>(".br-vid"), CLIP_SRC, RATE);
+  const clip = clipPlayer(root.querySelector<HTMLElement>(".br-vid"), EXAMPLE_CLIP, RATE);
   const w = changes();
 
   let t = 0; /* ms since this play started */

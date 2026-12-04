@@ -8,19 +8,26 @@
  */
 import { MARK_PATH_NEXT } from "@/components/brand/maven-logo";
 
-import { SAMPLE } from "../sample";
+import { EXAMPLE_CLIP, EXAMPLE_CLIP_POSTER, SAMPLE } from "../sample";
 import { ASK, CC, CLIP, CURVE, NAMED, NAMED_END, NCOUNT, SCENES, shareWord, tcode, TYPED } from "./film-script";
 
-/** Where the film's pictures are served (Task 8 converts and may rename them: change them here only). */
+/** Where the film's pictures are served (public/landing; change them here only). */
 export const PICS = {
-  clip: "/landing/creator.mp4",
-  poster: "/landing/creator.jpg",
+  clip: EXAMPLE_CLIP,
+  poster: EXAMPLE_CLIP_POSTER,
   /** a scene's frame: seven evenly spaced frames of the clip */
-  scene: (k: number) => `/landing/vf-s${k}.jpg`,
+  scene: (k: number) => `/landing/vf-s${k}.webp`,
   /** the named scene's frame (0:02) */
-  moment: "/landing/clip-f2.jpg",
-  brainRest: "/landing/hf-brain-rest.jpg",
-  brainLit: "/landing/hf-brain-at7.jpg",
+  moment: "/landing/clip-f2.webp",
+  brainRest: "/landing/hf-brain-rest.webp",
+  brainLit: "/landing/hf-brain-at7.webp",
+} as const;
+/** The files' own sizes, written on each <img> (every box below also fixes its size in hero.module.css). */
+const WH = {
+  poster: 'width="432" height="768"',
+  scene: 'width="144" height="256"',
+  moment: 'width="360" height="640"',
+  brain: 'width="502" height="384"',
 } as const;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -104,12 +111,12 @@ const stripHtml = (W: number, H: number) => {
   return `<div class="vf-sr" style="width:${W}px;height:${H}px">${SCENES.map(([t0, t1], k) => {
     const w = Math.max(5, x(t1) - x(t0) - (k < last ? 3 : 0));
     const n = Math.max(1, Math.round(w / (H * 0.62)));
-    return `<div style="left:${f1(x(t0))}px;width:${f1(w)}px"><div class="vf-st">${Array.from({ length: n }, () => `<img src="${PICS.scene(k)}" alt="">`).join("")}</div>${k === NAMED ? '<span class="vf-mk"></span>' : ""}</div>`;
+    return `<div style="left:${f1(x(t0))}px;width:${f1(w)}px"><div class="vf-st">${Array.from({ length: n }, () => `<img src="${PICS.scene(k)}" ${WH.scene} alt="">`).join("")}</div>${k === NAMED ? '<span class="vf-mk"></span>' : ""}</div>`;
   }).join("")}</div>`;
 };
 /* the wait's strip (running.tsx WaitStrip): seven equal tiles that fill as frames arrive */
 const waitStrip = (W: number, H: number) =>
-  `<div class="vf-sw" style="width:${W}px;height:${H}px">${SCENES.map((_, k) => `<div class="vf-st"><span class="vf-sh"></span><img src="${PICS.scene(k)}" alt=""></div>`).join("")}</div>`;
+  `<div class="vf-sw" style="width:${W}px;height:${H}px">${SCENES.map((_, k) => `<div class="vf-st"><span class="vf-sh"></span><img src="${PICS.scene(k)}" ${WH.scene} alt=""></div>`).join("")}</div>`;
 /* LineFrame (first-block.tsx): the plot with the playhead's chip over it, the strip 8 under it, the two times */
 const lineFrame = (W: number, H: number, SH: number) =>
   `<div class="vf-lf" style="width:${W}px"><div class="vf-plot" style="height:${H}px">` +
@@ -119,13 +126,13 @@ const lineFrame = (W: number, H: number, SH: number) =>
 /* the tile: the clip while it waits and while it plays; at rest its first frame and the play mark (no clip at all
    with reduced motion). backdrop-filter is written inline: the CSS pipeline here drops it from stylesheets. */
 const tile = (still: boolean) =>
-  `<div class="vf-tile">${still ? "" : `<video src="${PICS.clip}" poster="${PICS.poster}" muted loop playsinline preload="metadata"></video>`}<img class="vf-pic" src="${PICS.poster}" alt=""><span class="vf-shade"></span><span class="vf-pm" style="-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)">${PLAY}</span></div>`;
+  `<div class="vf-tile">${still ? "" : `<video src="${PICS.clip}" poster="${PICS.poster}" muted loop playsinline preload="metadata"></video>`}<img class="vf-pic" src="${PICS.poster}" ${WH.poster} alt=""><span class="vf-shade"></span><span class="vf-pm" style="-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)">${PLAY}</span></div>`;
 /* under the tile: the wait's words and clock, then in the same place the count (data-film-count: the browser checks read it) */
 const under = () =>
   `<div class="vf-un"><p class="vf-bl"><span class="vf-bt">Building your 1,000 viewers<span class="vf-dots"><i></i><i></i><i></i></span></span><span class="vf-ck">0:00</span></p>` +
   `<p class="vf-ct"><span class="vf-n" data-film-count="">1,000</span><span class="vf-w">of 1,000 watched to the end</span></p></div>`;
 const moment = () =>
-  `<div class="vf-mo"><span class="vf-mf"><img src="${PICS.moment}" alt=""><span>${PLAY}</span></span><span><b>${SENTENCE}</b><span>${SCENE_LINE}</span></span></div>`;
+  `<div class="vf-mo"><span class="vf-mf"><img src="${PICS.moment}" ${WH.moment} alt=""><span>${PLAY}</span></span><span><b>${SENTENCE}</b><span>${SCENE_LINE}</span></span></div>`;
 const tabs = () => '<div class="vf-tabs"><span>Brain</span><span>Engagement</span><span class="on">Audience</span></div>';
 
 /* ── Audience (audience-panel.tsx). The ten groups in the app's order (not the page's), with the shares and leave times of
@@ -300,7 +307,7 @@ const brainPanel = (d: boolean) => {
   const lw = d ? 96 : 112;
   const W = (d ? 277 : 325) - lw - 74 - 20;
   return (
-    `<div class="hf-br"><div class="vf-card hf-bs"><img class="hf-bi" src="${PICS.brainRest}" alt=""><img class="hf-bi hf-bl" src="${PICS.brainLit}" alt="">` +
+    `<div class="hf-br"><div class="vf-card hf-bs"><img class="hf-bi" src="${PICS.brainRest}" ${WH.brain} alt=""><img class="hf-bi hf-bl" src="${PICS.brainLit}" ${WH.brain} alt="">` +
     `<span class="hf-bc"></span><span class="hf-lg"><span>calm</span><i></i><span>active</span></span></div>` +
     `<div class="vf-card hf-sg"><p>At ${tcode(CLIP)} · the dashed line is at rest</p><div>${SIG.map(([n, m, , v], k) => `<div class="hf-sr"><span class="hf-sn" style="width:${lw}px"><b>${n}</b><span>${m}</span></span>${sigSvg(k, W)}<span class="hf-sw">${restWord(v[CLIP]!)}</span></div>`).join("")}</div></div></div>` +
     '<p class="hf-cap">A model of attention, not a scan.</p>'
@@ -344,7 +351,7 @@ const chatLine = (W: number, H: number) => {
 const resultCard = (d: boolean) => {
   const W = d ? 688 : 329;
   return (
-    `<div class="hf-rc"><div class="hf-rct"><span class="hf-rcv"><img src="${PICS.poster}" alt=""></span>${gauge(d ? 140 : 120, d ? 14 : 12)}</div>` +
+    `<div class="hf-rc"><div class="hf-rct"><span class="hf-rcv"><img src="${PICS.poster}" ${WH.poster} alt=""></span>${gauge(d ? 140 : 120, d ? 14 : 12)}</div>` +
     `<div class="hf-rcl">${chatLine(W, d ? 76 : 64)}<p><span>0:00</span><span>${tcode(CLIP)}</span></p></div><p class="hf-rcs">${SENTENCE}</p>` +
     `<div class="hf-open">${ic(I.expand, 2)}<b>Open simulation</b>${ic(I.arrow, 2)}</div></div>`
   );

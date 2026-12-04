@@ -125,8 +125,8 @@ function BrainStage({ feed }: { feed: FeedStore }) {
   return (
     <div ref={box} className={cn("br-gl", ready && "gl")}>
       <div className="br-fb" aria-hidden="true" style={HEAT}>
-        <Image src="/landing/brain-m-light-rest.png" alt="" fill sizes={PICTURE_SIZES} />
-        <Image className="lit" src="/landing/brain-m-light.png" alt="" fill sizes={PICTURE_SIZES} />
+        <Image src="/landing/brain-m-light-rest.webp" alt="" fill sizes={PICTURE_SIZES} />
+        <Image className="lit" src="/landing/brain-m-light.webp" alt="" fill sizes={PICTURE_SIZES} />
       </div>
       {show && (
         <>
@@ -152,7 +152,7 @@ const Markup = memo(function Markup({ rootRef, feed }: { rootRef: RefObject<HTML
         <div className="br-head">
           {/* the clip's frame at 0:07; the player lays the clip over it while it plays */}
           <div className="br-vid">
-            <Image src="/landing/clip-f7.jpg" alt="" fill sizes="76px" />
+            <Image src="/landing/clip-f7.webp" alt="" fill sizes="76px" />
           </div>
           <div className="br-now">
             <p className="br-at">

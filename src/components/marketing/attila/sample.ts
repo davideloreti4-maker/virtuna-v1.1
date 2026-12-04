@@ -23,9 +23,21 @@ export type Group = {
 /** A signal's level at whole seconds, [second, level]; 0 = its resting level. Eased between keys. */
 export type Keys = readonly (readonly [number, number])[];
 
+/**
+ * The example clip, the stand-in until the owner picks one: the hero film, panel 2 and the brain chapter all load it
+ * from here. Its stills are frames of this clip (the poster below, clip-f2/clip-f7, vf-s0..6), and panels 2 and 3 play
+ * it at rates set for its 9 seconds (scroll-engine, brain-engine): a new clip needs those redone with it.
+ */
+export const EXAMPLE_CLIP = "/landing/creator.mp4";
+/** The example clip's first frame: its poster, and the still the film and panel 2 show before it plays. */
+export const EXAMPLE_CLIP_POSTER = "/landing/creator.webp";
+
+/** A proven video's picture, from its `img` name. */
+export const provenPic = (img: string) => `/landing/${img}.webp`;
+
 /** A proven video in her niche, as the app's Home row shows it. */
 export type Proven = {
-  /** Its picture: /landing/<img>.jpg. */
+  /** Its picture's name: provenPic(img). */
   readonly img: string;
   /** Its views against its creator's usual (10 = ten times). */
   readonly times: number;
