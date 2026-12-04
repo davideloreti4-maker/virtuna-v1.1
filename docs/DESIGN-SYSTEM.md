@@ -254,7 +254,7 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 |---|---|---|---|
 | `--color-background` | ground | `#f9f9f7` | `#191919` |
 | `--color-sidebar` | the desktop sidebar's panel, edged by a hairline | `#f2f1ee` | `#1f1f1f` |
-| `--color-surface` | card | `#ffffff` | `#202020` |
+| `--color-surface` | card | `#ffffff` | `#1f1f1f` |
 | `--color-float` | floating layer: message field, popover and menu, dialog, sheet, toast (it wears the float shadow) | `#ffffff` | `#303030` |
 | `--color-surface-elevated` | raised control on a card, tooltip | `#f0efec` | `#303030` |
 | `--color-surface-sunken` | tint fill: secondary button, chip, search field | `rgba(25, 25, 24, 0.05)` | `rgba(255, 255, 255, 0.06)` |
@@ -282,8 +282,10 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 
 Dark is claude.ai's palette (measured from its `--cds-*` sheet, 2026-12-04): neutral greys with no
 warm cast, white text at .93 / .57 / .40, hover and selected at white 7.5% / 15%. Two fills carry
-depth: a card (`bg-surface`) sits one faint step above the ground, a floating layer (`bg-float`)
-sits clearly lighter, as Claude's message field and menus do. In light both are white. Anything
+depth: a card (`bg-surface`, `#1f1f1f`, the sidebar's tone) sits one faint step above the ground
+and is flat (Claude's 4% edge, no drop shadow), a floating layer (`bg-float`) sits clearly lighter
+and is the only thing that casts a shadow, as Claude's message field and menus do. The sidebar has
+no edge line in dark (its tone is the edge), and the message field's controls are ghosts. In light both are white. Anything
 that wears `--shadow-float` takes `bg-float`; a part inside it painted "the panel's colour" (a
 segment's lit option, a cut-out ring) takes it too.
 
@@ -296,10 +298,10 @@ coral.
 
 | Token | Use | Light | Dark |
 |---|---|---|---|
-| `--shadow-rest` | card | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px -6px rgba(0, 0, 0, 0.08)` | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.24)` |
-| `--shadow-lift` | card hovered (desktop) | `0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 28px -10px rgba(0, 0, 0, 0.14)` | `0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.07), 0 6px 16px rgba(0, 0, 0, 0.24)` |
+| `--shadow-rest` | card | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px -6px rgba(0, 0, 0, 0.08)` | `0 0 0 1px rgba(255, 255, 255, 0.04)` |
+| `--shadow-lift` | card hovered (desktop) | `0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 28px -10px rgba(0, 0, 0, 0.14)` | `0 0 0 1px var(--color-border)` |
 | `--shadow-press` | pressed | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06)` | `0 0 0 1px var(--color-border)` |
-| `--shadow-control` | control resting on the ground: icon button, chip, New chat | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06)` | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.24)` |
+| `--shadow-control` | control resting on the ground: icon button, chip, New chat | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06)` | `0 0 0 1px var(--color-border)` |
 | `--shadow-float` | message field, popover and menu, desktop dialog, toast (on `bg-float`) | `0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16)` | `0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24)` |
 | `--shadow-button` | primary button | `inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.45)` | `0 0 0 0 transparent` |
 | `--shadow-sheet` | sheet | `0 -20px 50px rgba(0, 0, 0, 0.3)` | `0 -20px 50px rgba(0, 0, 0, 0.6)` |
@@ -314,8 +316,11 @@ phone has no bottom tab bar: the left drawer, an opaque panel, is its one way ar
 
 Inter only. Four weights: `font-[430]` text, `font-[560]` label, `font-[640]` title, `font-bold`
 numbers and screen titles. Every number is tabular.
-In dark, running text (the body's inherited weight) drops to 400: light on dark reads heavier
-(claude.ai does the same, 400 to 360). Explicit weights do not change.
+In dark every weight drops a step: light on dark reads heavier, and claude.ai's dark UI runs text
+400, controls 435, labels 520. Running text inherits 400; `font-medium` / `semibold` / `bold` /
+`extrabold` are 460 / 540 / 620 / 700 (re-valued `--font-weight-*`); the arbitrary weights are
+remapped by class in `globals.css` ("Dark weights": label 560 → 500, title 640 → 560, 480 → 435,
+and so on), guarded by `next-look-dark-weights.test.ts`. A new arbitrary weight needs its row.
 
 Sidebar (desktop, redesign 2026-11-26, measured against claude.ai): a panel in `--color-sidebar`
 with a `border-border` hairline on its right edge; rows 34 tall, 14px (`text-reading`) at 480, text

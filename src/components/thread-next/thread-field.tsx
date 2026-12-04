@@ -110,8 +110,9 @@ const SQUARE =
   "tap-44 inline-flex h-8 shrink-0 items-center justify-center rounded-md duration-150 " +
   "transition-[color,background-color,box-shadow,scale] motion-safe:active:scale-[0.96]";
 
-/** The quiet outline every unpressed toolbar control wears: a 12% inset hairline. */
-const OUTLINE = "shadow-[inset_0_0_0_1px_var(--color-border-hover)]";
+/** The quiet outline every unpressed toolbar control wears: a 12% inset hairline. Dark has none:
+ *  claude.ai's message-field controls are ghosts there (no edge until hovered or pressed). */
+const OUTLINE = "shadow-[inset_0_0_0_1px_var(--color-border-hover)] dark:shadow-none";
 
 /** The video choice's two buttons (Simulate · Edit): 32 tall, radius 8, 14px. Unpressed, a ghost
  *  in the secondary ink; pressed, a soft tint with the hairline, full ink at label weight. */
