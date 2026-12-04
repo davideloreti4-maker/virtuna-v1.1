@@ -4,7 +4,7 @@
  * Query, the provenance contexts. Stood in for: the clipboard and the network (`fetch`).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
@@ -45,10 +45,75 @@ describe("Copy", () => {
     await waitFor(() => expect(screen.queryByText("Copied")).toBeNull(), { timeout: 2500 });
   });
 
-  it("no clipboard (an insecure page): nothing happens, nothing throws", () => {
+  it("no clipboard and no older way: no 'Copied', nothing throws", () => {
     render(<CopyHarness />);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(screen.queryByText("Copied")).toBeNull();
+  });
+
+  // 2026-12-04: an embedded browser refused the Clipboard API ("Write permission denied") and Copy did
+  // nothing at all. In-app browsers (TikTok's, Instagram's) can do the same.
+  describe("when the clipboard refuses", () => {
+    /** The older way, as a browser has it: `execCommand("copy")` copies whatever is selected. */
+    let execCommand: ReturnType<typeof vi.fn>;
+    let selected: string | null;
+    const withOlderWay = (works: boolean) => {
+      selected = null;
+      execCommand = vi.fn((command: string) => {
+        const field = document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : document.querySelector("textarea");
+        selected = field ? field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0) : null;
+        return works && command === "copy";
+      });
+      Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true, writable: true });
+    };
+    afterEach(() => {
+      delete (document as unknown as Record<string, unknown>).execCommand;
+    });
+    const refusing = () =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn().mockRejectedValue(new DOMException("Write permission denied.", "NotAllowedError")) },
+        configurable: true,
+      });
+
+    it("the older way copies the whole text, says 'Copied', leaves no field behind and the focus where it was", async () => {
+      refusing();
+      withOlderWay(true);
+      render(<CopyHarness />);
+      const button = screen.getByRole("button", { name: "Copy" });
+      button.focus();
+      await act(async () => {
+        fireEvent.click(button);
+      });
+      expect(execCommand).toHaveBeenCalledWith("copy");
+      expect(selected).toBe(HOOK);
+      expect(screen.getByText("Copied")).toBeInTheDocument();
+      expect(document.querySelector("textarea")).toBeNull();
+      expect(button).toHaveFocus();
+    });
+
+    it("no clipboard at all (an insecure page): the older way, at once", () => {
+      withOlderWay(true);
+      render(<CopyHarness />);
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+      expect(selected).toBe(HOOK);
+      expect(screen.getByText("Copied")).toBeInTheDocument();
+    });
+
+    it("both refuse: failed, not copied, until a try that works", async () => {
+      refusing();
+      withOlderWay(false);
+      const { result } = renderHook(() => useCopyText(HOOK));
+      await act(async () => {
+        result.current.copy();
+      });
+      expect(result.current).toMatchObject({ copied: false, failed: true });
+
+      withOlderWay(true);
+      await act(async () => {
+        result.current.copy();
+      });
+      expect(result.current).toMatchObject({ copied: true, failed: false });
+    });
   });
 });
 

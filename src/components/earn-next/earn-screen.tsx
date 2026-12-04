@@ -133,7 +133,8 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
   const howId = useId();
   const earningsId = useId();
   const copyRef = useRef<HTMLButtonElement>(null);
-  const { copied, copy } = useCopyText(page.link);
+  const fieldRef = useRef<HTMLInputElement>(null);
+  const { copied, failed, copy } = useCopyText(page.link);
   const hasShareSheet = useHasShareSheet();
   const card = { link: page.link, code: page.code, name: page.name, ratePct: ratePct() };
   const saveImage = useSaveCardImage(card);
@@ -145,6 +146,12 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
     const active = document.activeElement;
     if (retried && (!active || active === document.body)) copyRef.current?.focus();
   }, [retried]);
+
+  // Copy could not write the link (`useCopyText`'s `failed`): the field takes the focus, which selects
+  // the link (its own onFocus), so a long-press or the keyboard copies it.
+  useEffect(() => {
+    if (failed) fieldRef.current?.focus();
+  }, [failed]);
 
   const share = () => {
     // Closing the sheet rejects with AbortError: nothing to say.
@@ -168,6 +175,7 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
             <p className="mt-1 text-ui text-foreground-secondary">{rateSubtitle()}</p>
             <div className="mt-4 flex h-14 items-center gap-1 rounded-xl bg-surface-sunken pl-4 pr-1.5 next:rounded-2xl">
               <input
+                ref={fieldRef}
                 readOnly
                 value={page.link}
                 aria-label={EARN_STRINGS.yourLink}
@@ -180,8 +188,13 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
               </Button>
             </div>
             <span role="status" className="sr-only">
-              {copied ? EARN_STRINGS.copied : ""}
+              {copied ? EARN_STRINGS.copied : failed ? EARN_STRINGS.copyFailed : ""}
             </span>
+            {failed && (
+              <p data-part="copy-failed" aria-hidden className="mt-2 px-1 text-meta text-foreground-secondary">
+                {EARN_STRINGS.copyFailed}
+              </p>
+            )}
             {hasShareSheet && (
               <Button type="button" variant="secondary" onClick={share} className={cn(BUTTON, "mt-2 w-full")}>
                 {EARN_STRINGS.share}

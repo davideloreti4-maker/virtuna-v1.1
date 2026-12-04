@@ -74,6 +74,7 @@ describe("the fixed words", () => {
       yourLink: "Your link",
       copy: "Copy",
       copied: "Copied",
+      copyFailed: "Couldn't copy here. The link is selected.",
       share: "Share",
       saveImage: "Save image",
       youEarn: "YOU EARN",

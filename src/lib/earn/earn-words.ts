@@ -24,6 +24,8 @@ export const EARN_STRINGS = {
   yourLink: "Your link",
   copy: "Copy",
   copied: "Copied",
+  /** Neither way of copying worked (an in-app browser can refuse both): the link is selected instead. */
+  copyFailed: "Couldn't copy here. The link is selected.",
   share: "Share",
   saveImage: "Save image",
   youEarn: "YOU EARN",

@@ -179,6 +179,26 @@ describe("Earn: Copy and Share", () => {
     await waitFor(() => expect(button("Copy")).toBeInTheDocument(), { timeout: 3_000 });
   });
 
+  // 2026-12-04: a browser that refuses the clipboard left Copy doing nothing at all. In-app browsers
+  // (TikTok's, Instagram's), where creators open links, can refuse both ways of copying.
+  it("Copy where the browser refuses both ways: the link is selected in its field, and said so", async () => {
+    onNavigator("clipboard", { writeText: vi.fn(async () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError"))) });
+    Object.defineProperty(document, "execCommand", { value: vi.fn(() => false), configurable: true, writable: true });
+    try {
+      renderPage();
+      await ready();
+      fireEvent.click(button("Copy"));
+      await waitFor(() => expect(field()).toHaveFocus());
+      const input = field() as HTMLInputElement;
+      expect(input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)).toBe(PAGE.link);
+      expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy here. The link is selected.");
+      expect(document.querySelector('[data-part="copy-failed"]')).toHaveTextContent("Couldn't copy here. The link is selected.");
+      expect(button("Copy")).toBeInTheDocument();
+    } finally {
+      delete (document as unknown as Record<string, unknown>).execCommand;
+    }
+  });
+
   it("no share sheet in this browser: no Share button", async () => {
     renderPage();
     await ready();
