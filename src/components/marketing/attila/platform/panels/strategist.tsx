@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { memo, type RefObject, useRef } from "react";
 
-import { SAMPLE } from "../../sample";
+import { EXAMPLE_CLIP_MOMENT, SAMPLE } from "../../sample";
 import { BY_SHARE, CLIP, countWord, END, FIRST_GONE, listOf, NAME, tc } from "../panel-kit";
 import { type PanelProps, usePanelEngine } from "../use-panel-engine";
 import { Said, SEND_ICON, SIM_ICON, Who } from "./chat";
@@ -44,7 +44,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
     <div ref={rootRef} className="sg" role="group" aria-label={LABEL}>
       <div className="sg-th">
         <div className="sg-ctx">
-          <Image src="/landing/clip-f2.webp" alt="" width={72} height={96} />
+          <Image src={EXAMPLE_CLIP_MOMENT} alt="" width={72} height={96} />
           <p>
             <b>{`A third leave by ${AT}.`}</b>
             <span>{`Your last video. ${END} of 1,000 watched to the end.`}</span>

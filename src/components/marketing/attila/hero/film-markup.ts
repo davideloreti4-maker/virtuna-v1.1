@@ -8,7 +8,7 @@
  */
 import { MARK_PATH_NEXT } from "@/components/brand/maven-logo";
 
-import { EXAMPLE_CLIP, EXAMPLE_CLIP_POSTER, SAMPLE } from "../sample";
+import { EXAMPLE_CLIP, EXAMPLE_CLIP_MOMENT, EXAMPLE_CLIP_POSTER, SAMPLE } from "../sample";
 import { ASK, CC, CLIP, CURVE, NAMED, NAMED_END, NCOUNT, SCENES, shareWord, tcode, TYPED } from "./film-script";
 
 /** Where the film's pictures are served (public/landing; change them here only). */
@@ -18,7 +18,7 @@ export const PICS = {
   /** a scene's frame: seven evenly spaced frames of the clip */
   scene: (k: number) => `/landing/vf-s${k}.webp`,
   /** the named scene's frame (0:02) */
-  moment: "/landing/clip-f2.webp",
+  moment: EXAMPLE_CLIP_MOMENT,
   brainRest: "/landing/hf-brain-rest.webp",
   brainLit: "/landing/hf-brain-at7.webp",
 } as const;

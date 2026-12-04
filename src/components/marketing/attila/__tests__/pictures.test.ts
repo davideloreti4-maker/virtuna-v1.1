@@ -29,6 +29,11 @@ describe("the landing's pictures", () => {
     expect(missing).toEqual([]);
   });
 
+  it("writes each picture's path in one place only", () => {
+    const twice = literal.filter((p, i) => literal.indexOf(p) !== i);
+    expect(twice).toEqual([]);
+  });
+
   it("builds paths from data only where this test resolves them", () => {
     const builders = sources.filter(({ text }) => /\/landing\/[\w.-]*\$\{/.test(text)).map(({ f }) => f);
     expect(builders.sort()).toEqual(["hero/film-markup.ts", "sample.ts"]);

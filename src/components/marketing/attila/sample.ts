@@ -31,6 +31,8 @@ export type Keys = readonly (readonly [number, number])[];
 export const EXAMPLE_CLIP = "/landing/creator.mp4";
 /** The example clip's first frame: its poster, and the still the film and panel 2 show before it plays. */
 export const EXAMPLE_CLIP_POSTER = "/landing/creator.webp";
+/** The example clip's frame at 0:02, the scene a third leave in: the film's moment and the strategist's thread show it. */
+export const EXAMPLE_CLIP_MOMENT = "/landing/clip-f2.webp";
 
 /** A proven video's picture, from its `img` name. */
 export const provenPic = (img: string) => `/landing/${img}.webp`;
