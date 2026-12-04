@@ -83,15 +83,15 @@ export type CreatorScreenProps =
   | { state: "failed"; onRetry(): void }
   | ({ state: "ready"; creator: CreatorPage } & CreatorActions);
 
-/** The two wide buttons: full width, round (the Audience page's). The sides give the longest label
+/** The two wide buttons: full width, the Button's own radius (the Audience page's; no pills, owner 2026-12-04). The sides give the longest label
  *  ("Simulate a video for their viewers") the room to stay on one line on a narrow phone; where it still
  *  wraps, its lines are centred. */
-const PILL = "w-full px-4 text-center next:rounded-full";
+const BUTTON = "w-full px-4 text-center";
 
-/** Pull: a white pill, the ground the creator's card and the figures' tiles stand on, not the secondary
+/** Pull: a white button, the ground the creator's card and the figures' tiles stand on, not the secondary
  *  tint. Hovered, its shadow lifts, as Home's white cards do; pressed, it shrinks as every control does (the
  *  button's own). Its ground stays white through both: these replace the variant's grey ones. */
-const WHITE_PILL = "next:bg-surface next:shadow-[var(--shadow-rest)] next:hover:bg-surface next:hover:shadow-[var(--shadow-lift)] next:active:bg-surface";
+const WHITE_BUTTON = "next:bg-surface next:shadow-[var(--shadow-rest)] next:hover:bg-surface next:hover:shadow-[var(--shadow-lift)] next:active:bg-surface";
 
 /** The page's two columns, by the body's width (the body is the container they ask): one column under 760,
  *  the creator's blocks first; from 760 the creator at the left (about 287 or more) and their videos at the
@@ -142,13 +142,13 @@ function MainAction({ creator, simulating, onSimulate }: { creator: CreatorPage;
           onClick={() => {
             if (!simulating) onSimulate();
           }}
-          className={cn(PILL, "aria-busy:cursor-progress aria-busy:opacity-70")}
+          className={cn(BUTTON, "aria-busy:cursor-progress aria-busy:opacity-70")}
         >
           {S.simulate}
           <ArrowGlyph />
         </Button>
       ) : (
-        <Button asChild variant="primary" size="lg" className={PILL}>
+        <Button asChild variant="primary" size="lg" className={BUTTON}>
           <Link href={audienceFromHref(creator.handle)} prefetch={false} aria-describedby={lineId}>
             {S.build}
             <ArrowGlyph />
@@ -297,7 +297,7 @@ export function CreatorScreen(props: CreatorScreenProps): React.JSX.Element {
               {creator.figures.length > 0 && <Figures figures={creator.figures} />}
               <MainAction creator={creator} simulating={simulating} onSimulate={onSimulate} />
               {pullInput(handle) !== null && (
-                <Button type="button" variant="secondary" size="lg" onClick={onPull} className={cn(PILL, WHITE_PILL)}>
+                <Button type="button" variant="secondary" size="lg" onClick={onPull} className={cn(BUTTON, WHITE_BUTTON)}>
                   {S.pull}
                 </Button>
               )}

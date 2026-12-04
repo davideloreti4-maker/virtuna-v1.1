@@ -260,7 +260,7 @@ function ActionButton({
         e.currentTarget.focus();
         onPress();
       }}
-      className="w-full gap-2 next:rounded-full aria-disabled:opacity-40"
+      className="w-full gap-2 aria-disabled:opacity-40"
     >
       {icon}
       {label}

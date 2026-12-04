@@ -25,7 +25,7 @@
  */
 
 import { Skeleton } from '@/components/ui/skeleton';
-import { AssistantLabel } from '@/components/thread-next/assistant-label';
+import { AudienceMark } from '@/components/thread-next/audience-mark';
 import { NEW_LOOK_ENABLED } from '@/lib/flags/new-look';
 import { cn } from '@/lib/utils';
 
@@ -36,10 +36,10 @@ export interface ThreadLoadingSkeletonProps {
   caption?: string;
 }
 
-/** The answer's label in the outline. New look: the thread's own label (the mark and "Attila",
- *  sentence case), as a plain span: a placeholder heads nothing. */
+/** The answer's place in the outline. New look: no name above an answer (owner 2026-12-04), so the
+ *  outline shows the chat's working mark where the answer will start; a placeholder heads nothing. */
 function MavenEyebrow() {
-  if (NEW_LOOK_ENABLED) return <AssistantLabel as="span" />;
+  if (NEW_LOOK_ENABLED) return <AudienceMark state="working" className="my-0.5" />;
   return (
     <span className="text-caption font-medium uppercase tracking-[0.05em] text-foreground-muted/70">
       Attila

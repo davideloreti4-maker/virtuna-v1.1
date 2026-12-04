@@ -276,10 +276,12 @@ function Result({
           className={cn("m-0 flex flex-col items-center gap-1.5 overflow-hidden rounded-3xl pb-4 pt-3.5 shadow-[var(--shadow-rest)]", STAGE)}
         >
           <TextRing model={model} looking={looking} />
-          {/* With a group looked at, the other groups' dark dots are stepped back, so the general
-              caption would be false: it names the group's place in the audience instead. */}
+          {/* With a group looked at, the other groups' solid dots are stepped back, so the general
+              caption would be false: it names the group's place in the audience instead. "Solid", not
+              "dark" (2026-12-04): a stopping dot is drawn in the foreground ink, which is light on the
+              dark theme, so "dark" was false there. */}
           <figcaption className="px-4 text-center text-meta text-foreground-secondary tabular-nums">
-            {focused ? `${focused.name} · ${focused.share}% of your audience` : "Each dot is a viewer. Dark ones would stop."}
+            {focused ? `${focused.name} · ${focused.share}% of your audience` : "Each dot is a viewer. Solid ones would stop."}
           </figcaption>
         </figure>
       </div>

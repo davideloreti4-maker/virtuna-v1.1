@@ -32,8 +32,8 @@ export interface GetPaidProps {
 }
 
 const S = GET_PAID_STRINGS;
-/** The page's buttons and field: 48 tall, round, 15. */
-const PILL = "h-12 px-5 text-ui next:rounded-full";
+/** The page's buttons and field: 48 tall, 15; the buttons take the Button's own radius (no pills, owner 2026-12-04). */
+const BUTTON = "h-12 px-5 text-ui";
 
 /** The words of a refusal: by the field, Whop not finding the name is its own line. */
 function wordsOf(refusal: EnrolRefusal, byField: boolean): string {
@@ -122,7 +122,7 @@ export function GetPaid({ whop, onEnrol, className }: GetPaidProps): React.JSX.E
                     setError(null);
                     focusNext.current = "field";
                   }}
-                  className="h-11 shrink-0 px-4 text-ui next:rounded-full"
+                  className="h-11 shrink-0 px-4 text-ui"
                 >
                   {S.change}
                 </Button>
@@ -137,7 +137,7 @@ export function GetPaid({ whop, onEnrol, className }: GetPaidProps): React.JSX.E
                   aria-disabled={busy || undefined}
                   aria-describedby={error ? errorId : undefined}
                   onClick={() => void enrol(undefined, false)}
-                  className={cn(PILL, "mt-3 w-full aria-disabled:opacity-40")}
+                  className={cn(BUTTON, "mt-3 w-full aria-disabled:opacity-40")}
                 >
                   {S.setUp}
                 </Button>
@@ -191,7 +191,7 @@ export function GetPaid({ whop, onEnrol, className }: GetPaidProps): React.JSX.E
                     variant="primary"
                     aria-busy={busy || undefined}
                     aria-disabled={busy || undefined}
-                    className={cn(PILL, "shrink-0 aria-disabled:opacity-40")}
+                    className={cn(BUTTON, "shrink-0 aria-disabled:opacity-40")}
                   >
                     {S.save}
                   </Button>

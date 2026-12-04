@@ -61,7 +61,7 @@ export function PullOffer({ target, onPull, actionRef, aside, className }: PullO
       size="sm"
       aria-describedby={`${id}-title ${id}-line`}
       onClick={onPull}
-      className="shrink-0 justify-self-end px-4 next:rounded-full"
+      className="shrink-0 justify-self-end px-4"
     >
       {S.button}
     </Button>

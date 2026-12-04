@@ -456,8 +456,9 @@ describe("CreatorScreen — the main button", () => {
     expect(pull).toEqual(expect.arrayContaining(["next:hover:shadow-[var(--shadow-lift)]", "next:motion-safe:active:scale-[0.98]"]));
     expect(pull).toEqual(expect.arrayContaining(["next:hover:bg-surface", "next:active:bg-surface"]));
     for (const tint of ["next:bg-surface-sunken", "next:hover:bg-active", "next:active:bg-active"]) expect(pull).not.toContain(tint);
-    // The same height, corners and type as the main button beside it.
-    expect(pull).toEqual(expect.arrayContaining(["next:h-[50px]", "next:rounded-full", "next:text-ui", "next:font-[640]"]));
+    // The same height, corners and type as the main button beside it: the Button's own 10 (no pills, owner 2026-12-04).
+    expect(pull).toEqual(expect.arrayContaining(["next:h-[50px]", "next:rounded-xl", "next:text-ui", "next:font-[640]"]));
+    expect(pull).not.toContain("next:rounded-full");
   });
 });
 

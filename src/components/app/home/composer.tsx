@@ -123,6 +123,7 @@ import {
   videoPlaceholder,
 } from "@/components/thread-next/field-copy";
 import { HomeNext } from "@/components/home-next/home-next";
+import { homeSkillOf } from "@/components/home-next/skill-chips";
 // ── The editor's door (plan 2026-11-24-editor-screens-a, Task 16): new look only ──
 import { sendToEditor, simulates, stageableVideo, videoSkillOf } from "@/components/editor/start-edit";
 import { useEditOpen } from "@/components/editor/use-edit-open";
@@ -5095,7 +5096,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                   onSelect={selectSkill}
                   priceOf={NO_PRICE}
                   anchorRef={slashAnchorRef}
-                  side={nextHomeShown && !newChatShown ? "bottom" : "top"}
+                  // Above the field everywhere: on Home it is docked at the bottom too (owner 2026-12-04).
+                  side="top"
                 />
               ) : null
             }
@@ -5105,8 +5107,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             moreOpen={moreOpen}
             bar={fieldBar}
             onOpenMore={() => setMoreOpen(true)}
-            // Home (spec 2026-11-23): the field as Home's card, the same toolbar, two lines of text.
-            home={nextHomeShown && !newChatShown ? fieldBar : null}
+            // Home's field is the thread's (owner 2026-12-04: docked on every screen, one field), so the
+            // field's Home variant (two lines of text) is not used any more.
           />
         </div>
         {/* The evidence input stays mounted: More's "Read a file", `handleUserSelectTool("profile")`
@@ -5313,8 +5315,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // The legacy note's facts in plain words (it reads "calibrated on X, extrapolating").
           note={estimateNote(audienceProvenance(effectiveAudience), platformLens)}
           anchorRef={slashAnchorRef}
-          // On Home the field sits near the top of the page: the desktop popover opens below it.
-          side={nextHomeShown && !newChatShown ? "bottom" : "top"}
+          // Above the field everywhere: Home docks it at the bottom too (owner 2026-12-04).
+          side="top"
         />
       ) : CONCEPT_V8_ENABLED ? (
         <>
@@ -5436,13 +5438,26 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // A balance only where it means something: a paid plan or a trial pool with a countable
           // limit (`readingsBalanceLabel`'s rule). An account with no plan still runs its skills.
           credits={shownBalance(usage, billingTier, isTrial)}
-          // The cards go while a skill is picked and while the "/" list is open over them.
-          picked={activeTool !== DEFAULT_TOOL || slashActive}
+          // The armed skill's chip shows pressed and its starters show (owner 2026-12-04); the chips
+          // step aside while the "/" list is open over the field.
+          activeSkill={homeSkillOf(activeTool)}
+          slashOpen={slashActive}
           onPickSkill={(id) => {
             handleUserSelectTool(id);
-            // Edit's card opens the video picker inside the tap: iOS drops a picker opened any later.
+            // Edit's chip opens the video picker inside the tap: iOS drops a picker opened any later.
             if (id === "edit") videoPickerRef.current?.click();
           }}
+          onClearSkill={() => handleUserSelectTool(DEFAULT_TOOL)}
+          onFill={(text) => {
+            // Focus inside the tap (iOS opens the keyboard only then), the caret after the text once
+            // it is in.
+            const textarea = slashAnchorRef.current?.querySelector("textarea");
+            textarea?.focus();
+            setUrl(text);
+            requestAnimationFrame(() => textarea?.setSelectionRange(text.length, text.length));
+          }}
+          // Simulate's upload starter: the picker, inside the tap (the skill is already armed).
+          onUpload={() => videoPickerRef.current?.click()}
           editOpen={editOpen}
           // "More skills": the field's own More sheet; a pick there arms as a pill tap does.
           onMore={() => setMoreOpen(true)}

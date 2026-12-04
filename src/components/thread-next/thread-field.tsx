@@ -21,9 +21,10 @@ import { ChevronIcon, CloseIcon, DocIcon, SendIcon, SkillsIcon, StopIcon } from 
  *
  * Rebuilt 2026-11-26 on the Claude app's composer: one solid card (radius 20, padding 12, the
  * card shadow, lifted while focused), the text alone on its first row at full width, and one
- * toolbar under it, the same on Home and in a thread:
+ * toolbar under it, the same on Home, New chat and in a thread (docked at the bottom on all three
+ * since 2026-12-04):
  *
- *   row 1   the text (one line in a thread, two on Home)
+ *   row 1   the text, one line
  *   row 2   +  ·  Skills  ·  Audience: @handle  ·  send
  *
  * No skill pills (owner, 2026-11-26: "remove all the skills buttons … audience and skills shown").
@@ -31,7 +32,7 @@ import { ChevronIcon, CloseIcon, DocIcon, SendIcon, SkillsIcon, StopIcon } from 
  * `MoreSheet`); once one is picked the same place is a soft tag, "Hooks · 1", with a cross that
  * puts back chat. The audience control names the audience the next run reads for and opens its
  * sheet. Controls are 32 tall at radius 8 (20 − 12, concentric): `+` outlined, send an ink square
- * (faded while off). On Home the cards under the field are a second way to pick a skill.
+ * (faded while off). On Home and New chat the skill chips above the field are a second way to pick a skill.
  *
  * For an account the editor is open to (plan 2026-11-24-editor-screens-a, Task 16) a video is simulated or edited: the
  * skill menu lists Edit beside Simulate, and a staged video shows the two as a choice above the text (`bar.videoSkill`). The caller may hand in the check a video passes to be staged (`validateVideo`:
@@ -47,9 +48,6 @@ export interface FieldBar {
    *  `simulate` false: Simulate cannot take this file (past its 200 MB). */
   videoSkill?: { picked: "test" | "edit"; simulate: boolean; onPick(id: "test" | "edit"): void } | null;
 }
-
-/** The field on Home: the same toolbar; the text starts two lines tall. */
-export type FieldHome = FieldBar;
 
 export interface ThreadFieldProps {
   value: string; onChange(value: string): void;
@@ -80,15 +78,13 @@ export interface ThreadFieldProps {
   /** The skill menu is open (the Skills control's `aria-expanded`; a tap on it while the menu is
    *  open only closes it). Required: the toggle depends on it. */
   moreOpen: boolean;
-  /** The toolbar's audience and picked skill, in a thread. On Home `home` carries the same. */
+  /** The toolbar's audience and picked skill. */
   bar?: FieldBar | null;
   /** Added in review: the text is invalid (`aria-invalid`), e.g. a non-TikTok link for Simulate. */
   invalid?: boolean;
-  /** Home (see the top of this file): the toolbar's audience and skill, and two lines of text. */
-  home?: FieldHome | null;
   /** The editor is open to this account (plan 2026-11-24-editor-screens-a). The menu lists Edit; kept for callers. */
   editOpen?: boolean;
-  /** The video picker's input, for a caller that opens it inside its own tap (Home's Edit card). */
+  /** The video picker's input, for a caller that opens it inside its own tap (Home's Edit chip). */
   pickerRef?: React.RefObject<HTMLInputElement | null>;
   /** The check a picked or dropped video passes before it is staged; Simulate's (`validateVideoFile`) unless given. */
   validateVideo?(file: File): string | null;
@@ -125,7 +121,7 @@ const toolClass = (selected: boolean) =>
     ? `${TOOL_BASE} bg-active font-[560] text-foreground ${OUTLINE}`
     : `${TOOL_BASE} font-[480] text-foreground-secondary hover:bg-hover hover:text-foreground`;
 
-/** The two things a staged video can be sent to, as Home's choice lists them (`FieldHome.videoSkill`). */
+/** The two things a staged video can be sent to, as the choice above the text lists them (`FieldBar.videoSkill`). */
 const VIDEO_SKILLS = [
   { id: "test", label: "Simulate" },
   { id: "edit", label: "Edit" },
@@ -209,8 +205,7 @@ export function ThreadField({
   onOpenMore,
   moreOpen,
   invalid,
-  bar: threadBar = null,
-  home = null,
+  bar = null,
   pickerRef: givenPicker,
   validateVideo = validateVideoFile,
 }: ThreadFieldProps): React.JSX.Element {
@@ -219,8 +214,6 @@ export function ThreadField({
   const ownPicker = useRef<HTMLInputElement>(null);
   const pickerRef = givenPicker ?? ownPicker;
   const plusRef = useRef<HTMLButtonElement>(null);
-  // What the toolbar shows besides + and send. Home's and a thread's are the same shape.
-  const bar = home ?? threadBar;
   // A refused file's message (wrong type, too large). The composer's own errors come in `errors`.
   const [pickError, setPickError] = useState<string | null>(null);
   // It belongs to the moment the file was refused: a change of skill (a menu pick, the tag's
@@ -251,7 +244,7 @@ export function ThreadField({
     el.style.height = needed > 0 ? `${Math.min(needed, TEXT_MAX_HEIGHT)}px` : "";
   }, [value]);
 
-  // A skill picked (the menu, a Home card) arrives as `bar.picked`: focus goes to the next step.
+  // A skill picked (the menu, a skill chip) arrives as `bar.picked`: focus goes to the next step.
   // Simulate or Edit with no video: +, because the text would open the phone's keyboard.
   const pickedLabel = bar?.picked?.label ?? null;
   const lastPicked = useRef(pickedLabel);
@@ -422,7 +415,7 @@ export function ThreadField({
   const text = (
     <textarea
       ref={textRef}
-      rows={home ? 2 : 1}
+      rows={1}
       value={value}
       onChange={(e) => {
         setPickError(null);

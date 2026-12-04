@@ -105,7 +105,7 @@ function renderHomeNext(
   render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
-        <HomeNext field={<div data-testid="slot" />} credits={null} picked={false} onPickSkill={onPickSkill} onMore={onMore} {...over} />
+        <HomeNext field={<div data-testid="slot" />} credits={null} activeSkill={null} onPickSkill={onPickSkill} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} onMore={onMore} {...over} />
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -240,9 +240,9 @@ describe("HomeNext", () => {
 
   const renderHome = renderHomeNext;
 
-  it("More skills reaches the composer's onMore (final fix A1)", async () => {
+  it("the More chip reaches the composer's onMore (final fix A1; a chip since 2026-12-04)", async () => {
     const { onMore } = renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "More skills" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(onMore).toHaveBeenCalledTimes(1);
     await screen.findByRole("button", { name: "Meal prep for busy students" });
   });
@@ -344,7 +344,7 @@ describe("HomeNext", () => {
   });
 });
 
-describe("HomeNext — Money made (Earn, step C; rulings 18 and 24)", () => {
+describe("HomeNext — Money made (Earn, step C; rulings 18 and 24; in the line under the greeting since 2026-12-04)", () => {
   /** What `GET /api/earn` answers, in turn (the last one again once the others are used): a page, a status, or an answer on its way. */
   let earnAnswers: Array<EarnPage | number | Promise<EarnPage | number>>;
   const PAGE: EarnPage = { link: "https://maven.example.test/?ref=K349Z4QP", code: "K349Z4QP", name: "Nia Carter", joined: 2, whop: null };
@@ -385,24 +385,19 @@ describe("HomeNext — Money made (Earn, step C; rulings 18 and 24)", () => {
   const earnRequests = () => requested().filter((url) => url.startsWith("/api/earn"));
   const settle = (ms = 50) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 
-  it("holds the row's space while Earn has not answered, then the row lands in it: Money made, $0 / $65k, a link to Earn", async () => {
+  it("says nothing while Earn has not answered, then lands in the line: $0 of $65k earned, a link to Earn", async () => {
     let answer!: (page: EarnPage) => void;
     earnAnswers = [new Promise<EarnPage>((resolve) => (answer = resolve))];
     renderHomeNext();
     await waitFor(() => expect(earnRequests()).toHaveLength(1));
-    const holding = moneyPart()!;
-    expect(holding).toHaveAttribute("aria-hidden", "true");
-    expect(holding.firstElementChild).toHaveClass("h-12");
+    expect(moneyPart()).toBeNull();
     expect(moneyLink()).toBeNull();
 
     await act(async () => answer(PAGE));
     const link = await screen.findByRole("link", { name: "Money made: $0 of $65k" });
     expect(link).toHaveAttribute("href", "/earn");
-    expect(link).toHaveTextContent(/^Money made\s*\$0 \/ \$65k$/);
-    // In the place that was held: the same element, no jump.
-    expect(moneyPart()).toBe(holding);
-    expect(holding).not.toHaveAttribute("aria-hidden");
-    expect(link).toHaveClass("h-12");
+    expect(link.textContent?.replace(/\u00a0/g, " ")).toBe("$0 of $65k earned");
+    expect(moneyPart()).toBe(link);
   });
 
   it("the goal is built from its constant: $65k (owner 2026-11-26), where the rate was", async () => {
@@ -430,12 +425,9 @@ describe("HomeNext — Money made (Earn, step C; rulings 18 and 24)", () => {
     renderHomeNext();
     const link = await screen.findByRole("link", { name: "Money made. Goal $65k" });
     expect(link).toHaveAttribute("href", "/earn");
-    expect(link).toHaveTextContent(/^Money made\s*Goal \$65k$/);
+    expect(link).toHaveTextContent(/^Goal \$65k$/);
     expect(link.textContent).not.toContain("$0");
     expect(screen.queryByRole("link", { name: /^Money made:/ })).toBeNull();
-    // In the row's own place, as tall as any other.
-    expect(moneyPart()!.contains(link)).toBe(true);
-    expect(link).toHaveClass("h-12");
   });
 
   it.each<[string, EarnPage["whop"]]>([
@@ -482,8 +474,6 @@ describe("HomeNext — Money made (Earn, step C; rulings 18 and 24)", () => {
     expect(screen.queryByText(/couldn't/i)).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
-    // The field back where it is without the row.
-    expect(screen.getByTestId("slot").parentElement).toHaveClass("mt-3", "md:mt-7");
   });
 
   // Review M3: Home unmounts and mounts with every chat opened and left.
@@ -496,9 +486,8 @@ describe("HomeNext — Money made (Earn, step C; rulings 18 and 24)", () => {
     cleanup();
 
     renderHomeNext({}, qc);
-    // From its first render: Home as it is without the row.
+    // From its first render: Home as it is without the money.
     expect(moneyPart()).toBeNull();
-    expect(screen.getByTestId("slot").parentElement).toHaveClass("mt-3", "md:mt-7");
     await settle(100);
     expect(earnRequests()).toHaveLength(1);
     expect(moneyPart()).toBeNull();
@@ -888,7 +877,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     render(
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <HomeNext field={<div data-testid="slot" />} credits={null} picked={false} onPickSkill={vi.fn()} onMore={vi.fn()} />
+          <HomeNext field={<div data-testid="slot" />} credits={null} activeSkill={null} onPickSkill={vi.fn()} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} onMore={vi.fn()} />
         </ToastProvider>
       </QueryClientProvider>,
     );

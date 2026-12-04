@@ -87,7 +87,7 @@ function PlanChoice({ trialAvailable, onStart }: { trialAvailable: boolean; onSt
           started.current = true;
           onStart(plan.id);
         }}
-        className="mt-3 w-full next:rounded-full"
+        className="mt-3 w-full"
       >
         {startPlanLabel(plan, trialAvailable)}
       </Button>

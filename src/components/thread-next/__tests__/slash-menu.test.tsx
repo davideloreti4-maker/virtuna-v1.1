@@ -13,8 +13,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import type { ToolId } from "@/components/app/home/composer-controls";
-import { HOME_SKILLS } from "@/components/home-next/home-screen";
-import { MORE_SKILLS } from "../more-sheet";
+import { MORE_SKILLS, SKILL_MENU } from "../more-sheet";
 import { SLASH_SKILLS, SlashMenu, slashMatches, type SlashMenuProps } from "../slash-menu";
 
 const ids = (query: string) => slashMatches(query).map((skill) => skill.id);
@@ -51,12 +50,12 @@ describe("slashMatches", () => {
     expect(ids("zz")).toEqual([]);
   });
 
-  it("its copy is Home's cards' and More's rows', word for word", () => {
-    // Edit is in no "/" list: the list is open to everyone and the editor is not; it is reached by its card and the field's pill.
-    for (const home of HOME_SKILLS.filter((skill) => skill.id !== "edit")) {
-      const skill = SLASH_SKILLS.find((s) => s.id === home.id);
-      expect(skill?.label).toBe(home.label);
-      expect(skill?.line).toBe(home.line);
+  it("its copy is the skill menu's rows', word for word", () => {
+    // Edit is in no "/" list: the list is open to everyone and the editor is not; it is reached by its chip and the field's pill.
+    for (const menu of SKILL_MENU.filter((skill) => skill.id !== "edit")) {
+      const skill = SLASH_SKILLS.find((s) => s.id === menu.id);
+      expect(skill?.label).toBe(menu.label);
+      expect(skill?.line).toBe(menu.line);
     }
     for (const more of MORE_SKILLS) {
       const skill = SLASH_SKILLS.find((s) => s.id === more.id);

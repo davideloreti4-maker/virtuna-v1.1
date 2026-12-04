@@ -40,8 +40,9 @@ export interface FindingCardProps {
   onClose(): void;
 }
 
-/** The second row's buttons: 36 tall and round (drawing `.sb2`), at their own width, 44 to tap. */
-const ACTION = "tap-44 h-9 shrink-0 rounded-full px-4 next:rounded-full next:font-[560]";
+/** The second row's buttons: 36 tall (drawing `.sb2`), the Button's own radius under the new look (no pills, owner
+ *  2026-12-04), at their own width, 44 to tap. */
+const ACTION = "tap-44 h-9 shrink-0 rounded-full px-4 next:font-[560]";
 
 export function FindingCard({ finding, sentence, fix, index, count, disabled, onFix, onKeep, onShow, onNext, onClose }: FindingCardProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -72,7 +73,7 @@ export function FindingCard({ finding, sentence, fix, index, count, disabled, on
         <div data-part="fix" className="mt-[11px]">
           <Button
             variant="primary" size="sm" disabled={disabled} onClick={() => onFix(fix)}
-            className="tap-44 h-auto min-h-9 w-full whitespace-normal rounded-full px-4 py-2 text-center leading-5 next:rounded-full"
+            className="tap-44 h-auto min-h-9 w-full whitespace-normal rounded-full px-4 py-2 text-center leading-5"
           >
             {fix.label}
           </Button>

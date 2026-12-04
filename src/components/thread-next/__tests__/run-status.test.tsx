@@ -34,8 +34,14 @@ describe("RunStatus", () => {
     expect(status).toHaveAttribute("aria-live", "polite");
     expect(status).toHaveTextContent("Writing hooks");
     expect(status).toHaveTextContent("about 20 s");
-    // The words carry the light that passes over them; the note sits after them, in the muted ink.
-    expect(screen.getByText("Writing hooks")).toHaveClass("run-words");
+    // The working mark leads the words (owner 2026-12-04); the words stay still, in the secondary ink
+    // (no light passing over them any more); the note sits after them, in the muted ink.
+    const mark = status.querySelector('[data-part="audience-mark"]')!;
+    expect(mark).toHaveAttribute("data-state", "working");
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(mark.compareDocumentPosition(screen.getByText("Writing hooks")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Writing hooks")).toHaveClass("text-foreground-secondary");
+    expect(screen.getByText("Writing hooks")).not.toHaveClass("run-words");
     const note = screen.getByText("about 20 s");
     expect(note).toHaveClass("text-foreground-muted", "text-meta");
     expect(screen.getByText("Writing hooks").compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
