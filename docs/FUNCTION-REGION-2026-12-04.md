@@ -2,6 +2,13 @@
 
 **Recommendation: yes. Add `"regions": ["dub1"]` to `vercel.json`. Check the Upstash Redis region first.**
 
+> **Outcome (2026-12-04): done in #615** (merged as `3022c385`; #613's one-round-trip Library loader
+> shipped just before it). API responses carry `x-vercel-id: fra1::dub1::…`. The log query in section 6,
+> run on the first traffic after the deploy: function calls now arrive at `DUB`, REST `origin_time` p50
+> **29 ms** (p90 73 ms) and auth p50 **25 ms** (p90 37 ms), against `IAD` p50 312 ms and 310 ms in the hour
+> before; no `IAD` traffic since. Still open: the Upstash Redis region (not checked), and the cost
+> change once the Pro trial ends.
+
 The functions run in `iad1` (Washington, D.C.), Vercel's default. The database, auth and storage
 (Supabase project `qyxvxleheckijapurisj`) are in `eu-west-1` (Dublin). Supabase's own logs show that
 every call from a production function spends about **0.3 s** in transit, and most routes make several
