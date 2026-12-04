@@ -17,6 +17,14 @@ describe("WORDS", () => {
   it("names the pause control's two states", () => {
     expect(WORDS.pause).toEqual({ pause: "Pause animation", play: "Play animation" });
   });
+  it("names the band's parts", () => {
+    expect(WORDS.why).toMatchObject({ posted: "Posted", views: "Views", done: "Done", hoursLabel: "Hours since posting" });
+    expect(WORDS.why.hours(0)).toBe("0 h");
+    expect(WORDS.why.hours(48)).toBe("48 h");
+    expect(WORDS.why.testedAgain(64)).toBe("Tested again: 64 of every 100 would stop to watch.");
+    /* the step names are the live rows'; each row ends on its verdict */
+    expect(WORDS.why.rows.map((r) => r.steps.at(-1))).toEqual(["It flopped.", "Post the one that hits."]);
+  });
   it("sells nothing the app cannot do for everyone today", () => {
     expect(text).not.toMatch(/Edit the take|Keep score|learns your account/i);
   });

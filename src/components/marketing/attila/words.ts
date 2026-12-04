@@ -16,10 +16,19 @@ export const WORDS = {
   why: {
     title: "Everyone else finds out after they post.",
     body: "You post, wait two days, and the numbers tell you it flopped. The creators who made it learned what their audience wants the slow way: years of that. Attila shows you before you post.",
+    // the band's two cards (band.tsx): each row's steps, the last one its verdict
     rows: [
-      { label: "Everyone else", steps: ["Post", "Wait two days", "It flopped"] },
-      { label: "With Attila", steps: ["Show it to your 1,000", "Fix the first 3 seconds", "Post the one that hits"] },
+      { label: "Everyone else", steps: ["Post", "Wait two days", "It flopped."] },
+      { label: "With Attila", steps: ["Show it to your 1,000", "Fix the first 3 seconds", "Post the one that hits."] },
     ],
+    // inside the cards: the posted pill and the views line's ends, the left card's clock (and its name for screen
+    // readers), Attila's chip once it is done, and the line under the best opening
+    posted: "Posted",
+    views: "Views",
+    done: "Done",
+    hours: (h: number) => `${h} h`,
+    hoursLabel: "Hours since posting",
+    testedAgain: (n: number) => `Tested again: ${n} of every 100 would stop to watch.`,
   },
   platform: {
     title: "Everything you need to make it. In one app.",
