@@ -18,6 +18,7 @@
 
 import type { SharedMatchRow } from "@/lib/grounding/corpus";
 import { cardLine } from "@/lib/discover-next/card";
+import { basisOf } from "@/lib/multiple-words";
 import { remixOffered } from "@/lib/discover-next/remix";
 import { isDropReady, selectDailyDrops } from "./drop-select";
 import { compactViews } from "./live-cards";
@@ -27,7 +28,7 @@ export const PICK_COUNT = 6;
 
 /** The columns a pick is chosen and drawn from (`selectStructuralExamples` reads the hook fields). */
 export const PICK_COLUMNS =
-  "id, platform, platform_video_id, video_url, cover_url, creator_handle, views, outlier_multiplier, spoken_hook, hook_template, hook_archetype";
+  "id, platform, platform_video_id, video_url, cover_url, creator_handle, views, outlier_multiplier, baseline_label, spoken_hook, hook_template, hook_archetype";
 
 /** One card, as the carousel draws it (`RemixDrop`'s shape) plus the handle for its receipt. */
 export interface OutlierPick {
@@ -36,7 +37,10 @@ export interface OutlierPick {
   coverUrl: string;
   videoUrl: string;
   views: string;
-  multiplier: number;
+  /** Its multiple, only when it is measured against the creator's usual views: the card says "N× usual",
+   *  true of that basis alone (owner 2026-12-04). A follower or niche multiple, or one with no basis: absent,
+   *  and the card prints no receipt (its views are on the still). */
+  multiplier?: number;
   handle: string;
 }
 
@@ -56,7 +60,7 @@ export function dailyOutlierPicks(rows: SharedMatchRow[], dayIndex: number): Out
     coverUrl: row.cover_url!,
     videoUrl: row.video_url!,
     views: compactViews(row.views ?? 0),
-    multiplier: row.outlier_multiplier!,
+    ...(basisOf(row.baseline_label) === "their average" ? { multiplier: row.outlier_multiplier! } : {}),
     handle: row.creator_handle!.trim(),
   }));
 }

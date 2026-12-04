@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { BILLABLE_BY_TOOL, type ToolId } from "@/components/app/home/composer-controls";
 import { HomeScreen, type HomeMoney, type HomeRecentRow } from "@/components/home-next/home-screen";
+import { homeSkillOf } from "@/components/home-next/skill-chips";
 import { MenuButton } from "@/components/shell/menu-button";
 import { AudienceSheet } from "@/components/thread-next/audience-sheet";
 import {
@@ -223,12 +224,15 @@ export function DevHome({
         // The drawer's opener with a face of its own: the preview has no account to publish one.
         opener={<MenuButton variant="picture" face={{ picture: null, initials: start.noName ? "?" : "NL" }} />}
         credits={start.unlimited ? null : 30}
-        picked={picked}
+        activeSkill={homeSkillOf(tool)}
         onPickSkill={setTool}
+        onClearSkill={() => setTool("chat")}
+        onFill={setValue}
+        onUpload={() => {}}
         recent={start.noChats ? [] : start.plain ? RECENT_PLAIN : RECENT}
         onOpenThread={() => {}}
         recentOnDesktop={recentOnDesktop}
-        // "More skills" opens the composer's More sheet on /home; nothing here.
+        // The More chip opens the composer's More sheet on /home; nothing here.
         onMore={() => {}}
         field={
           <ThreadField
@@ -271,7 +275,7 @@ export function DevHome({
             anchorRef={anchorRef}
             onOpenMore={() => {}}
             moreOpen={false}
-            home={{
+            bar={{
               audience: { label: audience.name, open: sheetOpen, onOpen: () => setSheetOpen(true) },
               picked: picked ? { label: fieldSkillLabel(tool), price: priceOf(tool) } : null,
               onClearPicked: () => setTool("chat"),
@@ -292,7 +296,7 @@ export function DevHome({
         lens={lens}
         onLensChange={setLens}
         anchorRef={anchorRef}
-        side="bottom"
+        side="top"
       />
     </div>
   );

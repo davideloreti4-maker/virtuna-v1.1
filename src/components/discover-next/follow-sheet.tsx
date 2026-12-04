@@ -103,7 +103,7 @@ function FollowForm({ status, onFollow, fieldRef }: { status: FollowStatus; onFo
         size="lg"
         aria-disabled={reading || undefined}
         aria-busy={reading || undefined}
-        className="mt-3 w-full next:rounded-full aria-disabled:opacity-60"
+        className="mt-3 w-full aria-disabled:opacity-60"
       >
         {S.button}
       </Button>

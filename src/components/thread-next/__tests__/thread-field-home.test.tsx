@@ -1,9 +1,10 @@
 /** @vitest-environment happy-dom */
 
 /**
- * ThreadField's Home layout — the same field drawn as a card in the page: no pills and no More
- * (four cards under it are the skills), a two-line text, a bottom row of "+", the audience and
- * send, and a picked skill as a dark pill above the text. Rendered for real.
+ * ThreadField with its toolbar (`bar`), as Home, New chat and a thread draw it (one field on every
+ * screen since 2026-12-04, when Home's two-line variant went): no pills and no More (the chips above
+ * the field are the skills), a bottom row of "+", the audience and send, and a picked skill as a tag
+ * in Skills' place. Rendered for real.
  *
  * Stand-ins are browser APIs only, as in `thread-field.test.tsx`: the OS file picker (the hidden
  * input's `click`), object URLs and the video element. The callbacks are the component's props:
@@ -18,14 +19,14 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 import { BILLABLE_BY_TOOL, type ToolId } from "@/components/app/home/composer-controls";
 import { creditCost } from "@/lib/pricing";
 import { fieldSkillLabel, HOME_PLACEHOLDER_BY_TOOL } from "../field-copy";
-import { ThreadField, type FieldHome, type ThreadFieldProps } from "../thread-field";
+import { ThreadField, type FieldBar, type ThreadFieldProps } from "../thread-field";
 
 const priceOf = (tool: ToolId): number | null => {
   const action = BILLABLE_BY_TOOL[tool];
   return action ? creditCost(action) : null;
 };
 
-function home(over: Partial<FieldHome> = {}): FieldHome {
+function home(over: Partial<FieldBar> = {}): FieldBar {
   return {
     audience: { label: "@nia.tests", open: false, onOpen: vi.fn() },
     picked: null,
@@ -59,7 +60,7 @@ function props(over: Partial<ThreadFieldProps> = {}): ThreadFieldProps {
     sendLabel: "Send message",
     onOpenMore: vi.fn(),
     moreOpen: false,
-    home: home(),
+    bar: home(),
     ...over,
   };
 }
@@ -89,15 +90,15 @@ afterEach(() => {
 describe("ThreadField on Home: no skill pills, here or in a thread (2026-11-26)", () => {
   const PILLS = ["Simulate", "Hooks", "Script", "Remix", "More"];
 
-  it("with `home`, no pills and no More: Skills opens the menu", () => {
+  it("with a bar, no pills and no More: Skills opens the menu", () => {
     const { p } = renderField();
     for (const name of PILLS) expect(screen.queryByRole("button", { name })).toBeNull();
     fireEvent.click(button("Skills"));
     expect(p.onOpenMore).toHaveBeenCalledTimes(1);
   });
 
-  it("without `home`, the same: no pills, Skills instead", () => {
-    renderField({ home: null });
+  it("without a bar, the same: no pills, Skills instead", () => {
+    renderField({ bar: null });
     for (const name of PILLS) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(button("Skills")).toBeInTheDocument();
   });
@@ -106,29 +107,29 @@ describe("ThreadField on Home: no skill pills, here or in a thread (2026-11-26)"
 describe("ThreadField on Home: the audience", () => {
   it("is a button named for the audience that opens a dialog, and says whether it is open", () => {
     const onOpen = vi.fn();
-    const p = props({ home: home({ audience: { label: "@nia.tests", open: false, onOpen } }) });
+    const p = props({ bar: home({ audience: { label: "@nia.tests", open: false, onOpen } }) });
     const { rerender } = render(<ThreadField {...p} />);
     const audience = button("Audience: @nia.tests");
     expect(audience).toHaveAttribute("aria-haspopup", "dialog");
     expect(audience).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(audience);
     expect(onOpen).toHaveBeenCalledTimes(1);
-    rerender(<ThreadField {...p} home={home({ audience: { label: "@nia.tests", open: true, onOpen } })} />);
+    rerender(<ThreadField {...p} bar={home({ audience: { label: "@nia.tests", open: true, onOpen } })} />);
     expect(button("Audience: @nia.tests")).toHaveAttribute("aria-expanded", "true");
   });
 });
 
 describe("ThreadField on Home: the picked skill", () => {
   it("shows on the toolbar, under the text, in Skills' place: the price drawn short and said in words", () => {
-    const { p, rerender } = renderField({ tool: "hooks", home: home({ picked: { label: "Hooks", price: 1 } }) });
+    const { p, rerender } = renderField({ tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 } }) });
     expect(text().compareDocumentPosition(picked()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Skills" })).toBeNull();
     expect(pickedLabel()).toHaveTextContent(/^Hooks · 1$/);
     expect(pickedLabel()).toHaveAccessibleDescription("1 credit");
-    rerender(<ThreadField {...p} tool="test" home={home({ picked: { label: "Simulate", price: 10 } })} />);
+    rerender(<ThreadField {...p} tool="test" bar={home({ picked: { label: "Simulate", price: 10 } })} />);
     expect(pickedLabel()).toHaveTextContent(/^Simulate · 10$/);
     expect(pickedLabel()).toHaveAccessibleDescription("10 credits");
-    rerender(<ThreadField {...p} tool="chat" home={home({ picked: { label: "Chat", price: null } })} />);
+    rerender(<ThreadField {...p} tool="chat" bar={home({ picked: { label: "Chat", price: null } })} />);
     expect(pickedLabel()).toHaveTextContent(/^Chat$/);
   });
 
@@ -139,7 +140,7 @@ describe("ThreadField on Home: the picked skill", () => {
 
   it("its cross is named for the skill, clears it and puts focus in the text", () => {
     const onClearPicked = vi.fn();
-    renderField({ tool: "hooks", home: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
+    renderField({ tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
     const cross = button("Remove Hooks");
     expect(picked()).toContainElement(cross);
     fireEvent.click(cross);
@@ -149,7 +150,7 @@ describe("ThreadField on Home: the picked skill", () => {
 
   it("Backspace in an empty text clears the picked skill and is not passed on", () => {
     const onClearPicked = vi.fn();
-    const { p } = renderField({ tool: "hooks", home: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
+    const { p } = renderField({ tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
     const notCancelled = fireEvent.keyDown(text(), { key: "Backspace" });
     expect(onClearPicked).toHaveBeenCalledTimes(1);
     expect(p.onKeyDown).not.toHaveBeenCalled();
@@ -158,7 +159,7 @@ describe("ThreadField on Home: the picked skill", () => {
 
   it("Backspace with text typed is a normal key: passed on, the skill stays", () => {
     const onClearPicked = vi.fn();
-    const { p } = renderField({ value: "a", tool: "hooks", home: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
+    const { p } = renderField({ value: "a", tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
     fireEvent.keyDown(text(), { key: "Backspace" });
     expect(p.onKeyDown).toHaveBeenCalledTimes(1);
     expect(onClearPicked).not.toHaveBeenCalled();
@@ -166,7 +167,7 @@ describe("ThreadField on Home: the picked skill", () => {
 
   it("a held Backspace that ran out of text does not take the picked skill with it", () => {
     const onClearPicked = vi.fn();
-    const { p } = renderField({ tool: "hooks", home: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
+    const { p } = renderField({ tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
     fireEvent.keyDown(text(), { key: "Backspace", repeat: true });
     expect(onClearPicked).not.toHaveBeenCalled();
     expect(p.onKeyDown).toHaveBeenCalledTimes(1);
@@ -176,12 +177,12 @@ describe("ThreadField on Home: the picked skill", () => {
     const { p } = renderField();
     fireEvent.keyDown(text(), { key: "Backspace" });
     expect(p.onKeyDown).toHaveBeenCalledTimes(1);
-    expect(p.home!.onClearPicked).not.toHaveBeenCalled();
+    expect(p.bar!.onClearPicked).not.toHaveBeenCalled();
   });
 
   it("other keys in an empty text with a skill picked are passed on", () => {
     const onClearPicked = vi.fn();
-    const { p } = renderField({ tool: "hooks", home: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
+    const { p } = renderField({ tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 }, onClearPicked }) });
     fireEvent.keyDown(text(), { key: "Enter" });
     expect(p.onKeyDown).toHaveBeenCalledTimes(1);
     expect(onClearPicked).not.toHaveBeenCalled();
@@ -192,36 +193,36 @@ describe("ThreadField on Home: picking a skill moves focus to the next step", ()
   it("a skill that takes words: the text", () => {
     const { p, rerender } = renderField();
     expect(document.activeElement).not.toBe(text());
-    rerender(<ThreadField {...p} tool="hooks" home={home({ picked: { label: "Hooks", price: 1 } })} />);
+    rerender(<ThreadField {...p} tool="hooks" bar={home({ picked: { label: "Hooks", price: 1 } })} />);
     expect(document.activeElement).toBe(text());
   });
 
   it("Simulate with no video: + (the text would open the phone's keyboard)", () => {
     const { p, rerender } = renderField();
-    rerender(<ThreadField {...p} tool="test" home={home({ picked: { label: "Simulate", price: 10 } })} />);
+    rerender(<ThreadField {...p} tool="test" bar={home({ picked: { label: "Simulate", price: 10 } })} />);
     expect(document.activeElement).toBe(button("Add a video"));
   });
 
   it("Simulate with a video already staged: the text", () => {
     const { p, rerender } = renderField({ video: clip() });
-    rerender(<ThreadField {...p} tool="test" home={home({ picked: { label: "Simulate", price: 10 } })} />);
+    rerender(<ThreadField {...p} tool="test" bar={home({ picked: { label: "Simulate", price: 10 } })} />);
     expect(document.activeElement).toBe(text());
   });
 
   it("a rerender that keeps the same skill does not take focus back", () => {
-    const { p, rerender } = renderField({ tool: "hooks", home: home({ picked: { label: "Hooks", price: 1 } }) });
+    const { p, rerender } = renderField({ tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 } }) });
     button("Audience: @nia.tests").focus();
-    rerender(<ThreadField {...p} value="m" tool="hooks" home={home({ picked: { label: "Hooks", price: 1 } })} />);
+    rerender(<ThreadField {...p} value="m" tool="hooks" bar={home({ picked: { label: "Hooks", price: 1 } })} />);
     expect(document.activeElement).toBe(button("Audience: @nia.tests"));
   });
 });
 
 describe("ThreadField on Home: the card", () => {
-  it("the text is two lines at rest (the thread's is one)", () => {
+  it("the text is one line at rest, with or without a bar (Home's two-line text went 2026-12-04)", () => {
     const { unmount } = renderField();
-    expect(text()).toHaveAttribute("rows", "2");
+    expect(text()).toHaveAttribute("rows", "1");
     unmount();
-    renderField({ home: null });
+    renderField({ bar: null });
     expect(text()).toHaveAttribute("rows", "1");
   });
 
@@ -230,7 +231,7 @@ describe("ThreadField on Home: the card", () => {
     expect(screen.getByTestId("thread-field").style.backdropFilter).toBe("");
     expect(screen.getByTestId("thread-field")).toHaveClass("bg-float", "rounded-4xl");
     unmount();
-    renderField({ home: null });
+    renderField({ bar: null });
     expect(screen.getByTestId("thread-field").style.backdropFilter).toBe("");
     expect(screen.getByTestId("thread-field")).toHaveClass("bg-float", "rounded-4xl");
   });
@@ -275,7 +276,7 @@ describe("ThreadField on Home: what it shares with the thread's field", () => {
 
 describe("ThreadField on Home: names", () => {
   it("every control has a name, with a skill picked and a video staged", () => {
-    renderField({ tool: "test", video: clip(), home: home({ picked: { label: "Simulate", price: 10 } }) });
+    renderField({ tool: "test", video: clip(), bar: home({ picked: { label: "Simulate", price: 10 } }) });
     for (const b of screen.getAllByRole("button")) {
       expect((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()).not.toBe("");
     }
@@ -293,7 +294,7 @@ const audiencePrefix = () => {
 describe("ThreadField on Home: Simulate with no video says what to do (A2)", () => {
   it("+ is an ink pill reading Add video, same name, same picker, and focus lands on it after the pick", () => {
     const { p, rerender } = renderField();
-    rerender(<ThreadField {...p} tool="test" home={simulatePicked()} />);
+    rerender(<ThreadField {...p} tool="test" bar={simulatePicked()} />);
     const add = button("Add a video");
     expect(add).toHaveTextContent(/^Add video$/);
     expect(add).toHaveClass("bg-action", "text-action-foreground", "rounded-md", "h-8", "tap-44");
@@ -305,15 +306,15 @@ describe("ThreadField on Home: Simulate with no video says what to do (A2)", () 
   });
 
   it("a staged video brings the round + back", () => {
-    renderField({ tool: "test", video: clip(), home: simulatePicked() });
+    renderField({ tool: "test", video: clip(), bar: simulatePicked() });
     expect(button("Add a video")).not.toHaveTextContent("Add video");
     expect(screen.queryByText("Add video")).toBeNull();
   });
 
   it("the pill turning back into the circle keeps a keyboard user's focus on it", () => {
-    const { p, rerender } = renderField({ tool: "test", home: simulatePicked() });
+    const { p, rerender } = renderField({ tool: "test", bar: simulatePicked() });
     button("Add a video").focus();
-    rerender(<ThreadField {...p} tool="test" video={clip()} home={simulatePicked()} />);
+    rerender(<ThreadField {...p} tool="test" video={clip()} bar={simulatePicked()} />);
     expect(screen.queryByText("Add video")).toBeNull();
     expect(document.activeElement).toBe(button("Add a video"));
   });
@@ -322,13 +323,13 @@ describe("ThreadField on Home: Simulate with no video says what to do (A2)", () 
     ["chat", null],
     ["hooks", { label: "Hooks", price: 1 }],
   ] as const)("another skill (%s) keeps the round +", (tool, pick) => {
-    renderField({ tool, home: home({ picked: pick }) });
+    renderField({ tool, bar: home({ picked: pick }) });
     expect(screen.queryByText("Add video")).toBeNull();
     expect(button("Add a video")).not.toHaveClass("bg-action");
   });
 
   it("the thread's field says the same: Simulate with no video makes + read Add video there too", () => {
-    renderField({ tool: "test", home: null });
+    renderField({ tool: "test", bar: null });
     expect(button("Add a video")).toHaveTextContent(/^Add video$/);
   });
 });
@@ -341,7 +342,7 @@ describe("ThreadField on Home: the audience control keeps the handle whole (A3)"
   });
 
   it("the handle truncates rather than wrapping when the row is crowded (Add video and a picked skill)", () => {
-    renderField({ tool: "test", home: simulatePicked() });
+    renderField({ tool: "test", bar: simulatePicked() });
     expect(audiencePrefix().parentElement).toHaveClass("min-w-0", "truncate");
     expect(button("Audience: @nia.tests")).toHaveClass("min-w-0");
     expect(button("Audience: @nia.tests")).toHaveAccessibleName("Audience: @nia.tests");
@@ -350,7 +351,7 @@ describe("ThreadField on Home: the audience control keeps the handle whole (A3)"
 
 describe("ThreadField on Home: the picked pill's cross answers the pointer (A10)", () => {
   it("has a hover tint and darkens its ink on the soft tag", () => {
-    renderField({ tool: "hooks", home: home({ picked: { label: "Hooks", price: 1 } }) });
+    renderField({ tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 } }) });
     expect(button("Remove Hooks")).toHaveClass("hover:bg-active", "hover:text-foreground");
   });
 });
@@ -362,7 +363,7 @@ describe("ThreadField on Home: the messages line up with the text (A5)", () => {
     expect(messages()).toHaveClass("px-1.5");
     expect(text()).toHaveClass("px-1.5");
     unmount();
-    renderField({ home: null, errors: ["That upload didn't go through."] });
+    renderField({ bar: null, errors: ["That upload didn't go through."] });
     expect(messages()).toHaveClass("px-1.5");
     expect(text()).toHaveClass("px-1.5");
   });
@@ -371,7 +372,7 @@ describe("ThreadField on Home: the messages line up with the text (A5)", () => {
 describe("ThreadField on Home: a tap on the audience while its popover is open only closes it (B6)", () => {
   it("pointerdown then click with the popover open does not reopen it; a keyboard click does", () => {
     const onOpen = vi.fn();
-    renderField({ home: home({ audience: { label: "@nia.tests", open: true, onOpen } }) });
+    renderField({ bar: home({ audience: { label: "@nia.tests", open: true, onOpen } }) });
     fireEvent.pointerDown(button("Audience: @nia.tests"));
     fireEvent.click(button("Audience: @nia.tests"), { detail: 1 }); // a pointer click
     expect(onOpen).not.toHaveBeenCalled();
@@ -381,7 +382,7 @@ describe("ThreadField on Home: a tap on the audience while its popover is open o
 
   it("with the popover closed a pointer tap opens it", () => {
     const onOpen = vi.fn();
-    renderField({ home: home({ audience: { label: "@nia.tests", open: false, onOpen } }) });
+    renderField({ bar: home({ audience: { label: "@nia.tests", open: false, onOpen } }) });
     fireEvent.pointerDown(button("Audience: @nia.tests"));
     fireEvent.click(button("Audience: @nia.tests"), { detail: 1 });
     expect(onOpen).toHaveBeenCalledTimes(1);
@@ -390,7 +391,7 @@ describe("ThreadField on Home: a tap on the audience while its popover is open o
 
 describe("ThreadField on Home: send says what the picked skill costs (B6)", () => {
   it("while a skill is picked, send is described by the pill's text", () => {
-    renderField({ tool: "hooks", canSend: true, value: "meal prep", sendLabel: "Generate hooks", home: home({ picked: { label: "Hooks", price: 1 } }) });
+    renderField({ tool: "hooks", canSend: true, value: "meal prep", sendLabel: "Generate hooks", bar: home({ picked: { label: "Hooks", price: 1 } }) });
     expect(button("Generate hooks")).toHaveAccessibleDescription("Hooks · 1 credit");
   });
 

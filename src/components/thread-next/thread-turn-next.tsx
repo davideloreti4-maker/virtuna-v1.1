@@ -76,6 +76,7 @@ import type { TextResultAs } from "@/lib/result/text-result";
 
 import { AccountAnswer, accountLands } from "./account-answer";
 import { NextAssistantTurn } from "./assistant-label";
+import { AudienceMark } from "./audience-mark";
 import type { GaugeState } from "./answer-gauge";
 import { AnswerOutline } from "./answer-outline";
 import { PackSentence } from "./answer-sentence";
@@ -526,6 +527,12 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
   const lastText = texts[texts.length - 1] ?? null;
   const copyText = !isStreaming && lastText ? texts.map((p) => p.text.trim()).filter(Boolean).join("\n\n") : null;
 
+  // The chat's mark (owner 2026-12-04, spec 2026-12-04 §5): working under an answer still being
+  // written (a plain answer's streaming words, or a run's closing line once its cards are in); resting
+  // under the latest finished answer, the one turn that takes the follow-up chips (`showFollowups`).
+  const writing = isStreaming && waitFor === null && shown.length > 0;
+  const resting = showFollowups && !isStreaming && !hasError && waitFor === null && shown.length > 0;
+
   return (
     <>
       {userTurn?.trim() ? <ThreadUserTurn text={userTurn.trim()} video={videoOfTurn(blocks)} /> : null}
@@ -558,6 +565,7 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
               )}
             </LandingGroup>
           )}
+          {writing || resting ? <AudienceMark state={writing ? "working" : "rest"} className="mt-0.5" /> : null}
         </NextAssistantTurn>
       )}
     </>

@@ -5,12 +5,14 @@ import { useState } from "react";
 import type { EvidenceItem, RunEvidence } from "@/lib/tools/evidence";
 import { cn } from "@/lib/utils";
 
+import { AudienceMark } from "./audience-mark";
+
 /**
  * The wait (thread feel §4.2; film `.st`, `.ch`, `.ev`). Replaces the waiting row's three dots.
  *
  * - `RunStatus`: one line that says what the run is doing ("Writing hooks"; "Thinking" before the
- *   run is named), with a slow light passing over its words (`.run-words`; still under reduced
- *   motion), and at its right end, in the muted ink, how long such a run takes ("about 20 s", then
+ *   run is named), led by the working chat mark (`AudienceMark`, owner 2026-12-04: it replaced the
+ *   light that passed over the words), and at its right end, in the muted ink, how long such a run takes ("about 20 s", then
  *   "taking longer"). A polite status, so it is read when its words change. Outside a card it is the
  *   answer's text line (15 / 21); inside an outline (`inCard`) it takes the card header's place with
  *   the header's geometry (`CardHeader`: 10 / 2 / 8 around a 21 line, 13 / 540).
@@ -33,7 +35,14 @@ const OUTSIDE = "flex items-center justify-between gap-3 text-ui leading-[21px]"
 export function RunStatus({ words, note, inCard = false }: { words: string; note?: string | null; inCard?: boolean }) {
   return (
     <div role="status" aria-live="polite" data-part="run-status" className={inCard ? IN_CARD : OUTSIDE}>
-      <span className="run-words min-w-0 truncate">{words}</span>
+      {/* The working mark leads the words (owner 2026-12-04): it is what moves; the words stay still,
+          in the secondary ink. */}
+      <span className="flex min-w-0 items-center gap-2">
+        <AudienceMark state="working" />
+        <span data-part="run-words" className="min-w-0 truncate text-foreground-secondary">
+          {words}
+        </span>
+      </span>
       {note ? <span className="shrink-0 whitespace-nowrap text-meta font-[430] text-foreground-muted tabular-nums">{note}</span> : null}
     </div>
   );

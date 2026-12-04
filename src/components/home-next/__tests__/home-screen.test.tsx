@@ -1,8 +1,9 @@
 /** @vitest-environment happy-dom */
 
 /**
- * HomeScreen — Home as drawn (spec 2026-11-23 §3), rendered for real. Every value comes in as a
- * prop, so nothing is stubbed; the field is a plain slot.
+ * HomeScreen — Home as drawn (spec 2026-11-23 §3, refined 2026-12-04: the field docked, the skill
+ * chips above it, the money in the line under the greeting), rendered for real. Every value comes in
+ * as a prop, so nothing is stubbed; the field is a plain slot.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,11 +12,11 @@ import { axe } from "vitest-axe";
 
 import { MenuButton } from "@/components/shell/menu-button";
 
-import { HOME_SKILLS, HomeScreen, PICK_SETTLE_MS, pickClock, type HomeMoney, type HomeRecentRow, type HomeScreenProps } from "../home-screen";
+import { HomeScreen, type HomeMoney, type HomeRecentRow, type HomeScreenProps } from "../home-screen";
+import { SKILL_STARTERS } from "../skill-chips";
 
 afterEach(() => {
   cleanup();
-  pickClock.now = () => performance.now();
 });
 
 const RECENT = [
@@ -31,8 +32,11 @@ function props(over: Partial<HomeScreenProps> = {}): HomeScreenProps {
     opener: <MenuButton variant="picture" face={{ picture: null, initials: "NL" }} />,
     credits: 30,
     field: <div data-testid="slot" />,
-    picked: false,
+    activeSkill: null,
     onPickSkill: vi.fn(),
+    onClearSkill: vi.fn(),
+    onFill: vi.fn(),
+    onUpload: vi.fn(),
     recent: RECENT,
     onOpenThread: vi.fn(),
     recentOnDesktop: false,
@@ -47,8 +51,10 @@ const renderHome = (over: Partial<HomeScreenProps> = {}) => {
   return p;
 };
 
-const CARDS = ["Simulate", "Hooks", "Script", "Remix"];
+const CHIPS = ["Simulate", "Hooks", "Script", "Remix", "More"];
 const recentSection = () => screen.getByRole("heading", { name: "Recent" }).closest("section");
+const chipList = () => screen.getByRole("list", { name: "Skills" });
+const dockOf = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="dock"]')!;
 
 describe("HomeScreen — greeting and field", () => {
   it("the greeting is the page's only h1", () => {
@@ -58,39 +64,39 @@ describe("HomeScreen — greeting and field", () => {
     expect(headings[0]).toHaveTextContent("Good evening.");
   });
 
-  it("renders the field once, before the cards", () => {
-    renderHome();
+  it("renders the field once, in a dock docked at the bottom of the screen (owner 2026-12-04)", () => {
+    const { container } = render(<HomeScreen {...props()} />);
     expect(screen.getAllByTestId("slot")).toHaveLength(1);
-    const slot = screen.getByTestId("slot");
-    const firstCard = screen.getByRole("button", { name: "Simulate" });
-    expect(slot.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const dock = dockOf(container);
+    expect(dock).toContainElement(screen.getByTestId("slot"));
+    expect(dock).toHaveClass("sticky", "bottom-0", "bg-background", "pb-[30px]", "md:pb-[24px]");
+    // The page above it grows, so the dock sits at the bottom of the screen when the page is short.
+    const page = container.querySelector<HTMLElement>('[data-part="page"]')!;
+    expect(page).toHaveClass("flex-1");
+    expect(page.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page).not.toContainElement(screen.getByTestId("slot"));
   });
 });
 
-describe("HomeScreen — the four skill cards", () => {
-  it("lists Simulate, Hooks, Script, Remix in that order, each described by its line", () => {
+describe("HomeScreen — the skill chips (owner 2026-12-04: they replaced the cards)", () => {
+  it("lists Simulate, Hooks, Script, Remix and More, in that order, in the dock directly above the field", () => {
+    const { container } = render(<HomeScreen {...props()} />);
+    const list = chipList();
+    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(CHIPS);
+    expect(dockOf(container)).toContainElement(list);
+    expect(list.compareDocumentPosition(screen.getByTestId("slot")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // One row that scrolls sideways on a phone; it never wraps.
+    expect(list).toHaveClass("overflow-x-auto");
+    expect(list).not.toHaveClass("flex-wrap");
+  });
+
+  it("no cards and no 'More skills' line any more", () => {
     renderHome();
-    const cards = CARDS.map((name) => screen.getByRole("button", { name }));
-    for (let i = 1; i < cards.length; i += 1) {
-      expect(cards[i - 1]!.compareDocumentPosition(cards[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-    expect(screen.getByRole("button", { name: "Simulate" })).toHaveAccessibleDescription("See who keeps watching");
-    expect(screen.getByRole("button", { name: "Hooks" })).toHaveAccessibleDescription("Openings for an idea");
-    expect(screen.getByRole("button", { name: "Script" })).toHaveAccessibleDescription("A full script, timed");
-    expect(screen.getByRole("button", { name: "Remix" })).toHaveAccessibleDescription("Rebuild a proven video");
+    expect(screen.queryByRole("button", { name: "More skills" })).toBeNull();
+    expect(screen.queryByText("See who keeps watching")).toBeNull();
   });
 
-  it("the skill list is the five, with the ids the composer arms (Edit shown only where the editor is open)", () => {
-    expect(HOME_SKILLS.map((s) => [s.id, s.label])).toEqual([
-      ["test", "Simulate"],
-      ["edit", "Edit"],
-      ["hooks", "Hooks"],
-      ["script", "Script"],
-      ["remix", "Remix"],
-    ]);
-  });
-
-  it("a tap on a card picks its skill", () => {
+  it("a tap on a chip picks its skill", () => {
     const p = renderHome();
     fireEvent.click(screen.getByRole("button", { name: "Remix" }));
     expect(p.onPickSkill).toHaveBeenCalledWith("remix");
@@ -98,10 +104,93 @@ describe("HomeScreen — the four skill cards", () => {
     expect(p.onPickSkill).toHaveBeenLastCalledWith("test");
   });
 
-  it("with a skill picked the cards are gone and Recent stays", () => {
-    renderHome({ picked: true });
-    for (const name of CARDS) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  it("the armed skill's chip is pressed; a tap on it goes back to plain chat; the others switch", () => {
+    const p = renderHome({ activeSkill: "hooks" });
+    expect(screen.getByRole("button", { name: "Hooks" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Script" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
+    expect(p.onClearSkill).toHaveBeenCalledTimes(1);
+    expect(p.onPickSkill).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Script" }));
+    expect(p.onPickSkill).toHaveBeenCalledWith("script");
+  });
+
+  it("More opens the More sheet (a dialog)", () => {
+    const p = renderHome();
+    const more = screen.getByRole("button", { name: "More" });
+    expect(more).toHaveAttribute("aria-haspopup", "dialog");
+    fireEvent.click(more);
+    expect(p.onMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("Edit is a chip only for an account the editor is open to", () => {
+    renderHome();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    cleanup();
+    renderHome({ editOpen: true });
+    expect(within(chipList()).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Simulate",
+      "Hooks",
+      "Script",
+      "Remix",
+      "Edit",
+      "More",
+    ]);
+  });
+
+  it("the chips stay while a skill is armed, and so does Recent", () => {
+    renderHome({ activeSkill: "script" });
+    for (const name of CHIPS) expect(screen.getByRole("button", { name })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Recent", level: 2 })).toBeInTheDocument();
+  });
+
+  it("while the '/' list is open over the field the chips and starters step aside; the field stays", () => {
+    renderHome({ activeSkill: "hooks", slashOpen: true });
+    expect(screen.queryByRole("list", { name: "Skills" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();
+    expect(screen.getByTestId("slot")).toBeInTheDocument();
+  });
+
+  it("the dock's content is the field's 720 column, centred", () => {
+    renderHome();
+    expect(chipList().parentElement).toHaveClass("mx-auto", "w-full", "max-w-[720px]");
+  });
+});
+
+describe("HomeScreen — starters (owner 2026-12-04)", () => {
+  it("plain chat: no starters", () => {
+    renderHome();
+    expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();
+  });
+
+  it("Hooks armed: its three starters above the chips; a tap fills the field with the words", () => {
+    const p = renderHome({ activeSkill: "hooks" });
+    const list = screen.getByRole("list", { name: "Starters" });
+    const rows = within(list).getAllByRole("button");
+    expect(rows.map((b) => b.textContent)).toEqual(SKILL_STARTERS.hooks!.map((s) => s.label));
+    expect(list.compareDocumentPosition(chipList()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(rows[1]!);
+    expect(p.onFill).toHaveBeenCalledWith(SKILL_STARTERS.hooks![1]!.label);
+    // Nothing is sent from a starter: it fills, the creator sends.
+    expect(p.onPickSkill).not.toHaveBeenCalled();
+  });
+
+  it("Simulate armed: one starter that opens the video picker", () => {
+    const p = renderHome({ activeSkill: "test" });
+    fireEvent.click(within(screen.getByRole("list", { name: "Starters" })).getByRole("button", { name: "Upload a video to simulate" }));
+    expect(p.onUpload).toHaveBeenCalledTimes(1);
+    expect(p.onFill).not.toHaveBeenCalled();
+  });
+
+  it("Remix armed: a link to proven videos in Discover", () => {
+    renderHome({ activeSkill: "remix" });
+    const link = within(screen.getByRole("list", { name: "Starters" })).getByRole("link", { name: "Browse proven videos in Discover" });
+    expect(link).toHaveAttribute("href", "/feed");
+  });
+
+  it("Edit armed: none (its chip opens the picker)", () => {
+    renderHome({ activeSkill: "edit", editOpen: true });
+    expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();
   });
 });
 
@@ -270,21 +359,6 @@ describe("HomeScreen — Recent from Library's summary (Library plan, Task 7)", 
     expect(within(itemOf("Morning routine, no cuts")).queryByRole("link")).toBeNull();
   });
 
-  it("a tap on a gauge inside the window after a card pick is dropped too", () => {
-    let now = 10_000;
-    pickClock.now = () => now;
-    const p = props({ recent: SUMMED });
-    const { rerender } = render(<HomeScreen {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
-    rerender(<HomeScreen {...p} picked />);
-    now += PICK_SETTLE_MS - 1;
-    const link = screen.getByRole("link", { name: "Open the result: Meal prep for busy students" });
-    const reached = vi.fn();
-    link.addEventListener("click", reached);
-    expect(fireEvent.click(link)).toBe(false);
-    expect(reached).not.toHaveBeenCalled();
-  });
-
   it("has no axe violations", async () => {
     const { container } = render(<HomeScreen {...props({ recent: SUMMED })} />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
@@ -346,24 +420,6 @@ describe("HomeScreen — the phone's top row", () => {
   });
 });
 
-describe("HomeScreen — More skills (final fix A1)", () => {
-  it("is one button under the cards, named More skills, that opens a dialog", () => {
-    const p = renderHome();
-    const more = screen.getByRole("button", { name: "More skills" });
-    expect(more).toHaveAttribute("aria-haspopup", "dialog");
-    expect(more).toHaveClass("tap-44", "text-ui", "text-foreground-secondary", "hover:text-foreground", "mt-2");
-    const lastCard = screen.getByRole("button", { name: "Remix" });
-    expect(lastCard.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(more);
-    expect(p.onMore).toHaveBeenCalledTimes(1);
-  });
-
-  it("is gone while a skill is picked, as the cards are", () => {
-    renderHome({ picked: true });
-    expect(screen.queryByRole("button", { name: "More skills" })).toBeNull();
-  });
-});
-
 describe("HomeScreen — Recent is not stretched across a wide page (A9)", () => {
   it("from md up it is capped at the field's width and centred", () => {
     renderHome({ recentOnDesktop: true });
@@ -371,217 +427,92 @@ describe("HomeScreen — Recent is not stretched across a wide page (A9)", () =>
   });
 });
 
-describe("HomeScreen — a double tap on a card does not open a chat (B6)", () => {
-  // The cards go on a pick and Recent slides up into their place: the second tap lands on a row.
-  function pickThenTap(gap: number, target: () => HTMLElement) {
-    let now = 10_000;
-    pickClock.now = () => now;
-    const p = props();
-    const { rerender } = render(<HomeScreen {...p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
-    expect(p.onPickSkill).toHaveBeenCalledWith("hooks");
-    rerender(<HomeScreen {...p} picked />);
-    now += gap;
-    const el = target();
-    const notCancelled = fireEvent.click(el);
-    return { p, notCancelled };
-  }
-  const row = () => screen.getByRole("button", { name: "Meal prep for busy students" });
-  const library = () => screen.getByRole("link", { name: "Library" });
-
-  it("a tap on a Recent row inside the window after a pick is dropped", () => {
-    const { p } = pickThenTap(PICK_SETTLE_MS - 1, row);
-    expect(p.onOpenThread).not.toHaveBeenCalled();
-  });
-
-  it("a tap on Library inside the window is dropped too (it never reaches the link, no navigation)", () => {
-    const reached = vi.fn();
-    const { notCancelled } = pickThenTap(PICK_SETTLE_MS - 1, () => {
-      const link = library();
-      link.addEventListener("click", reached);
-      return link;
-    });
-    expect(reached).not.toHaveBeenCalled();
-    expect(notCancelled).toBe(false);
-  });
-
-  it("once the window has passed the row opens its chat", () => {
-    const { p } = pickThenTap(PICK_SETTLE_MS, row);
-    expect(p.onOpenThread).toHaveBeenCalledWith("t1");
-  });
-
-  it("with no pick at all a row opens at once", () => {
-    pickClock.now = () => 0;
-    const p = renderHome();
-    fireEvent.click(row());
-    expect(p.onOpenThread).toHaveBeenCalledWith("t1");
-  });
-});
-
-describe("HomeScreen — Money made (Earn, step C; rulings 18 and 24; the goal, 2026-11-26)", () => {
+describe("HomeScreen — the money, in the line under the greeting (owner 2026-12-04; data rules 18 and 24)", () => {
   const shown = (amount: string | null): HomeMoney => ({ state: "shown", amount, goal: "$65k" });
   const MONEY = shown("$0");
   const LOADING: HomeMoney = { state: "loading" };
-  /** The field's block as it was before the row existed (HEAD `9478c611`): 12 under the greeting, 28 from md up. */
-  const FIELD_BEFORE_THE_ROW = "mx-auto mt-3 w-full max-w-[720px] md:mt-7";
+  const FACE = { picture: null, initials: "NL", platform: "tiktok" as const, handle: "nia.cooks" };
   const moneyLink = () => screen.getByRole("link", { name: "Money made: $0 of $65k" });
-  const moneyPart = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="money"]');
-  const figures = (link: HTMLElement) => link.querySelector<HTMLElement>('[data-part="money-figures"]')!;
-  const fieldBlock = () => screen.getByTestId("slot").parentElement!;
+  const identity = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="identity"]');
 
-  it("is one link to Earn, named Money made: $0 of $65k: the label, then at the right $0 / $65k and a chevron; no rate", () => {
+  it("is one link to Earn, named Money made: $0 of $65k, reading '$0 of $65k earned' and a chevron; no rate", () => {
     renderHome({ money: MONEY });
     const link = moneyLink();
     expect(link).toHaveAttribute("href", "/earn");
-    expect(link).toHaveTextContent(/^Money made\s*\$0 \/ \$65k$/);
-    expect(link.textContent).not.toMatch(/Earn|%/);
-    expect(within(link).getByText("Money made")).toBeInTheDocument();
-    expect(within(link).getByText("$0")).toBeInTheDocument();
-    // The amount and the goal sit together at the right, where the rate was; the chevron last.
-    expect(figures(link)).toHaveTextContent(/^\$0 \/ \$65k$/);
-    expect(figures(link)).toHaveClass("ml-auto");
-    const chevron = link.querySelector("svg");
-    expect(chevron).toHaveAttribute("aria-hidden");
-    expect(figures(link).contains(chevron)).toBe(true);
-    expect(within(link).getByText("$0").compareDocumentPosition(chevron!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // One link: nothing else in it to tap.
+    expect(link.textContent?.replace(/\u00a0/g, " ")).toBe("$0 of $65k earned");
+    expect(link.textContent).not.toMatch(/Earn |%/);
+    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden");
     expect(within(link).queryAllByRole("link")).toHaveLength(0);
-    expect(within(link).queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("is no card any more: no surface, no 48-tall row", () => {
+    renderHome({ money: MONEY });
+    expect(moneyLink()).not.toHaveClass("bg-surface", "h-12", "rounded-2xl");
   });
 
   it("says the amount it is given, against the goal", () => {
     renderHome({ money: shown("$1,240.50") });
     const link = screen.getByRole("link", { name: "Money made: $1,240.50 of $65k" });
-    expect(within(link).getByText("$1,240.50")).toBeInTheDocument();
-    expect(figures(link)).toHaveTextContent(/^\$1,240\.50 \/ \$65k$/);
+    expect(within(link).getByText("$1,240.50")).toHaveClass("font-[560]", "text-foreground");
   });
 
-  it("sits between the greeting and the field, in the field's bounds", () => {
+  it("sits in the line under the greeting, after the handle, with a dot between", () => {
+    const { container } = render(<HomeScreen {...props({ money: MONEY, face: FACE })} />);
+    const line = identity(container)!;
+    expect(screen.getByRole("heading", { level: 1 }).nextElementSibling).toBe(line);
+    expect(line).toHaveTextContent(/^@nia\.cooks·\$0.of \$65k earned$/);
+    const handle = line.querySelector('[data-part="handle"]')!;
+    expect(handle.compareDocumentPosition(moneyLink()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("no handle: the money alone in the line", () => {
     const { container } = render(<HomeScreen {...props({ money: MONEY })} />);
-    const link = moneyLink();
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(link.compareDocumentPosition(screen.getByTestId("slot")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // As wide as the field's card at every width: the same centred 720 column.
-    const part = moneyPart(container)!;
-    expect(part).toHaveClass("mx-auto", "w-full", "max-w-[720px]");
-    expect(fieldBlock()).toHaveClass("mx-auto", "w-full", "max-w-[720px]");
-    expect(link).toHaveClass("w-full");
+    const line = identity(container)!;
+    expect(line.querySelector('[data-part="handle"]')).toBeNull();
+    expect(line).toContainElement(moneyLink());
+    expect(line.textContent).not.toContain("·");
   });
 
-  it("is drawn as Home's cards: the surface, the card radius, the resting shadow; the type of Home's rows; no colour", () => {
-    renderHome({ money: MONEY });
-    const link = moneyLink();
-    expect(link).toHaveClass("bg-surface", "rounded-2xl", "shadow-[var(--shadow-rest)]", "hover:shadow-[var(--shadow-lift)]");
-    expect(within(link).getByText("Money made")).toHaveClass("text-ui", "text-foreground-secondary");
-    // The amount in Home's emphasis; the goal in the secondary ink; the digits in columns.
-    expect(within(link).getByText("$0")).toHaveClass("font-[640]", "text-foreground");
-    expect(within(link).getByText("/ $65k", { exact: false })).toHaveClass("text-foreground-secondary");
-    expect(within(link).getByText("$0").parentElement).toHaveClass("text-ui", "tabular-nums");
-    // Nothing coral or green: no accent, no tone colour, anywhere in the row.
-    for (const el of [link, ...link.querySelectorAll("*")]) {
-      expect(el.getAttribute("class") ?? "").not.toMatch(/accent|coral|green|emerald|above|below|success/);
+  it("ink only: nothing coral or green in the line", () => {
+    const { container } = render(<HomeScreen {...props({ money: MONEY, face: FACE })} />);
+    const line = identity(container)!;
+    for (const el of [line, ...line.querySelectorAll("*")]) {
+      expect(el.getAttribute("class") ?? "").not.toMatch(/accent|coral|green|emerald|success/);
     }
   });
 
-  it.each(["$0", "$24.50", "$1,240.50", "$1,234,567.89"])(
-    "is a 48 tall target, one line, at every width: the label gives way, the figures (%s / $65k) never do",
-    (amount) => {
-      renderHome({ money: shown(amount) });
-      const link = screen.getByRole("link", { name: `Money made: ${amount} of $65k` });
-      expect(link).toHaveClass("h-12", "items-center");
-      expect(within(link).getByText("Money made")).toHaveClass("min-w-0", "truncate");
-      expect(figures(link)).toHaveClass("shrink-0");
-      expect(within(link).getByText(amount).parentElement).toHaveClass("whitespace-nowrap");
-      // Nothing takes the figures away at any width.
-      for (const el of [figures(link), ...figures(link).querySelectorAll("*")]) {
-        expect(el.getAttribute("class") ?? "").not.toMatch(/hidden|invisible|sr-only|opacity-0/);
-      }
-    },
-  );
-
   // Ruling 24c: an enrolled creator whose number could not be read is not told "$0".
-  it("with no amount (it could not be read): Money made and the goal alone; named Money made. Goal $65k", () => {
+  it("with no amount (it could not be read): the goal alone; named Money made. Goal $65k", () => {
     renderHome({ money: shown(null) });
     const link = screen.getByRole("link", { name: "Money made. Goal $65k" });
     expect(link).toHaveAttribute("href", "/earn");
-    expect(link).toHaveTextContent(/^Money made\s*Goal \$65k$/);
+    expect(link).toHaveTextContent(/^Goal \$65k$/);
     expect(link.textContent).not.toContain("$0");
-    expect(screen.queryByRole("link", { name: /^Money made:/ })).toBeNull();
-    // The same row otherwise: as tall, the figures at the right with the chevron.
-    expect(link).toHaveClass("h-12", "w-full", "bg-surface", "rounded-2xl");
-    expect(figures(link)).toHaveTextContent(/^Goal \$65k$/);
-    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden");
-  });
-
-  // Ruling 24b: the prop says what it means.
-  it("loading: its space is kept, empty and silent, as tall as the row; the answer lands in the same element", () => {
-    const { container, rerender } = render(<HomeScreen {...props({ money: LOADING })} />);
-    const holding = moneyPart(container)!;
-    expect(holding).not.toBeNull();
-    expect(holding).toHaveAttribute("aria-hidden", "true");
-    expect(holding.textContent).toBe("");
-    expect(screen.queryByRole("link", { name: /^Money made/ })).toBeNull();
-    const held = holding.firstElementChild!;
-    expect(held).toHaveClass("h-12");
-    const field = screen.getByTestId("slot");
-    const fieldClassWhileHeld = fieldBlock().className;
-
-    // The answer lands in the same place: the same element, the same margins, the same height.
-    rerender(<HomeScreen {...props({ money: MONEY })} />);
-    expect(moneyPart(container)).toBe(holding);
-    expect(holding).not.toHaveAttribute("aria-hidden");
-    expect(moneyLink()).toHaveClass("h-12");
-    expect(holding.contains(moneyLink())).toBe(true);
-    expect(fieldBlock().className).toBe(fieldClassWhileHeld);
-    // The field is the element it was (its text and its focus stay).
-    expect(screen.getByTestId("slot")).toBe(field);
   });
 
   it.each<[string, Partial<HomeScreenProps>]>([
+    ["loading", { money: LOADING }],
     ["nothing passed", {}],
-    ["undefined", { money: undefined }],
     ["null", { money: null }],
-  ])("%s: no row and no kept space, Home as it was before the row", (_name, over) => {
-    const { container } = render(<HomeScreen {...props(over)} />);
-    expect(moneyPart(container)).toBeNull();
+  ])("%s: no money in the line; the handle alone", (_name, over) => {
+    const { container } = render(<HomeScreen {...props({ ...over, face: FACE })} />);
     expect(screen.queryByRole("link", { name: /^Money made/ })).toBeNull();
-    expect(screen.queryByText("Money made")).toBeNull();
-    // Nothing between the greeting and the field's block, and the block's gaps are the approved ones.
-    expect(screen.getByRole("heading", { level: 1 }).nextElementSibling).toBe(fieldBlock());
-    expect(fieldBlock().className).toBe(FIELD_BEFORE_THE_ROW);
+    expect(identity(container)).toHaveTextContent(/^@nia\.cooks$/);
   });
 
-  it("loading, then nothing (a refusal): the space goes and the field stays the element it was", () => {
-    const { container, rerender } = render(<HomeScreen {...props({ money: LOADING })} />);
-    const field = screen.getByTestId("slot");
-    const block = fieldBlock();
-    rerender(<HomeScreen {...props({ money: null })} />);
-    expect(moneyPart(container)).toBeNull();
-    expect(screen.getByTestId("slot")).toBe(field);
-    expect(fieldBlock()).toBe(block);
-    expect(block.className).toBe(FIELD_BEFORE_THE_ROW);
+  it("loading with no handle: no line at all", () => {
+    const { container } = render(<HomeScreen {...props({ money: LOADING })} />);
+    expect(identity(container)).toBeNull();
   });
 
-  it.each<[string, HomeMoney]>([
-    ["shown", MONEY],
-    ["shown with no amount", shown(null)],
-    ["loading", LOADING],
-  ])("%s, it takes the greeting's gap above it and the field sits closer below", (_name, money) => {
-    const { container } = render(<HomeScreen {...props({ money })} />);
-    expect(moneyPart(container)).toHaveClass("mt-3", "md:mt-7");
-    expect(fieldBlock()).toHaveClass("mt-3", "md:mt-4");
-    expect(fieldBlock()).not.toHaveClass("md:mt-7");
-  });
-
-  it("stays while a skill is picked (it is above the field, not among the cards)", () => {
-    renderHome({ money: MONEY, picked: true });
+  it("stays while a skill is armed", () => {
+    renderHome({ money: MONEY, activeSkill: "hooks" });
     expect(moneyLink()).toBeInTheDocument();
   });
 
   it("has no axe violations: shown, with no amount, or loading", async () => {
     for (const money of [MONEY, shown(null), LOADING]) {
-      const { container } = render(<HomeScreen {...props({ money, recent: [] })} />);
+      const { container } = render(<HomeScreen {...props({ money, face: FACE, recent: [] })} />);
       // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
       expect(await axe(container)).toHaveNoViolations();
       cleanup();
@@ -590,40 +521,20 @@ describe("HomeScreen — Money made (Earn, step C; rulings 18 and 24; the goal, 
 });
 
 describe("HomeScreen — order", () => {
-  it("reads top row, greeting, field, cards, Recent", () => {
-    renderHome();
-    const order = [
-      screen.getByRole("button", { name: "Open menu" }),
-      screen.getByRole("heading", { level: 1 }),
-      screen.getByTestId("slot"),
-      screen.getByRole("button", { name: "Simulate" }),
-      screen.getByRole("heading", { name: "Recent" }),
-    ];
-    for (let i = 1; i < order.length; i += 1) {
-      expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-  });
-
-  it("with the row: top row, greeting, Money made, field, cards, Recent", () => {
-    renderHome({ money: { state: "shown", amount: "$0", goal: "$65k" } });
+  it("reads top row, greeting, money, carousel, Recent, then the dock: chips, field", () => {
+    renderHome({ money: { state: "shown", amount: "$0", goal: "$65k" }, remixes: <div data-testid="carousel" /> });
     const order = [
       screen.getByRole("button", { name: "Open menu" }),
       screen.getByRole("heading", { level: 1 }),
       screen.getByRole("link", { name: "Money made: $0 of $65k" }),
-      screen.getByTestId("slot"),
-      screen.getByRole("button", { name: "Simulate" }),
+      screen.getByTestId("carousel"),
       screen.getByRole("heading", { name: "Recent" }),
+      chipList(),
+      screen.getByTestId("slot"),
     ];
     for (let i = 1; i < order.length; i += 1) {
       expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-  });
-});
-
-describe("HomeScreen — the skills sit in the field's column (owner 2026-11-26)", () => {
-  it("from md up the skills row is as wide as the field (720), centred, not the page's 980", () => {
-    renderHome();
-    expect(screen.getByRole("list", { name: "Skills" })).toHaveClass("mx-auto", "w-full", "max-w-[720px]");
   });
 });
 
@@ -645,55 +556,58 @@ describe("HomeScreen — the creator's face (owner 2026-11-26)", () => {
   });
 });
 
-describe("HomeScreen — New chat (owner 2026-11-26: an empty chat, not Home)", () => {
+describe("HomeScreen — New chat (owner 2026-11-26: an empty chat, not Home; refined 2026-12-04)", () => {
   const money: HomeMoney = { state: "shown", amount: "$0", goal: "$65k" };
 
-  it("draws a heading, the field and the quick actions; no greeting, Money made, carousel or Recent", () => {
+  it("draws a heading, the skill chips and the field; no greeting, money, carousel or Recent", () => {
     const { container } = render(
       <HomeScreen {...props({ mode: "chat", money, remixes: <div data-testid="carousel" />, recentOnDesktop: true })} />,
     );
-    expect(screen.getByRole("heading", { level: 1, name: "New chat" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "What are we making?" })).toBeInTheDocument();
     expect(screen.queryByText("Good morning, Nia.")).toBeNull();
     expect(container.querySelector('[data-part="money"]')).toBeNull();
     expect(screen.queryByTestId("carousel")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Recent" })).toBeNull();
     expect(screen.getByTestId("slot")).toBeInTheDocument();
-    const actions = screen.getByRole("list", { name: "Quick actions" });
-    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Simulate a video",
-      "Write hooks",
-      "Write a script",
-      "Remix a proven video",
-      "More",
-    ]);
+    // The same chips as Home's, centred and wrapping here.
+    expect(within(chipList()).getAllByRole("button").map((b) => b.textContent)).toEqual(CHIPS);
+    expect(chipList()).toHaveClass("flex-wrap", "justify-center");
   });
 
-  it("a quick action picks its skill; More opens the More sheet", () => {
+  it("a chip picks its skill; More opens the More sheet", () => {
     const p = renderHome({ mode: "chat" });
-    fireEvent.click(screen.getByRole("button", { name: "Write hooks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
     expect(p.onPickSkill).toHaveBeenCalledWith("hooks");
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(p.onMore).toHaveBeenCalledTimes(1);
   });
 
-  it("Edit is a quick action only for an account the editor is open to", () => {
+  it("Edit is a chip only for an account the editor is open to", () => {
     renderHome({ mode: "chat", editOpen: true });
-    expect(screen.getByRole("button", { name: "Edit a video" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("with a skill armed, its chip pressed and its starters under the chips, in the middle of the page", () => {
+    const { container } = render(<HomeScreen {...props({ mode: "chat", activeSkill: "script" })} />);
+    expect(screen.getByRole("button", { name: "Script" })).toHaveAttribute("aria-pressed", "true");
+    const starters = screen.getByRole("list", { name: "Starters" });
+    expect(chipList().compareDocumentPosition(starters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dockOf(container)).not.toContainElement(starters);
   });
 
   it("the field is docked at the bottom, as inside a thread (owner 2026-11-27)", () => {
     const { container } = render(<HomeScreen {...props({ mode: "chat" })} />);
-    const dock = container.querySelector('[data-part="dock"]') as HTMLElement;
-    expect(dock).not.toBeNull();
+    const dock = dockOf(container);
     expect(dock).toContainElement(screen.getByTestId("slot"));
     expect(dock).toHaveClass("sticky", "bottom-0", "bg-background", "pb-[30px]", "md:pb-[24px]");
-    // The dock comes after the heading and the quick actions: the last thing on the page.
-    const heading = screen.getByRole("heading", { level: 1, name: "New chat" });
+    // The dock comes after the heading and the chips: the last thing on the page.
+    const heading = screen.getByRole("heading", { level: 1, name: "What are we making?" });
     expect(heading.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dock).not.toContainElement(chipList());
   });
 
-  it("with a skill picked the quick actions go", () => {
-    renderHome({ mode: "chat", picked: true });
-    expect(screen.queryByRole("list", { name: "Quick actions" })).toBeNull();
+  it("while the '/' list is open the chips step aside", () => {
+    renderHome({ mode: "chat", slashOpen: true });
+    expect(screen.queryByRole("list", { name: "Skills" })).toBeNull();
   });
 });

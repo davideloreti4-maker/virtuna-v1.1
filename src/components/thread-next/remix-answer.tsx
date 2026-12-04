@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { BackIcon } from "@/components/shell/icons";
 import { useCoverSource } from "@/lib/covers/use-cover-source";
-import { basisOf, timesLabel, viewsLabel } from "@/lib/multiple-words";
+import { basisOf, isNicheBasis, timesLabel, viewsLabel } from "@/lib/multiple-words";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
 import { remixBeatsOf, remixFilmOf, type RemixBeatRow, type RemixFilm } from "@/lib/thread-next/remix-film";
@@ -53,11 +53,12 @@ import { ChevronIcon, DocIcon } from "./field-icons";
 /** A step this long or shorter fits half the phone's card on one line ("The shot", "Visual Hook"). */
 const SHORT_STEP = 14;
 
-/** "10× their average · 154K views", "5.2× · 21K views", "21K views", or null when it has neither. */
+/** "10× their average · 154K views", "5.2× · 21K views", "21K views", or null when it has neither. A
+ *  multiple against the niche is never printed (`isNicheBasis`): views only. */
 export function proofStats(proof: HookProof): string | null {
   const parts: string[] = [];
   const m = proof.multiplier;
-  if (typeof m === "number" && Number.isFinite(m)) {
+  if (typeof m === "number" && Number.isFinite(m) && !isNicheBasis(proof.baselineLabel)) {
     const basis = basisOf(proof.baselineLabel);
     parts.push(`${timesLabel(m)}${basis ? ` ${basis}` : ""}`);
   }

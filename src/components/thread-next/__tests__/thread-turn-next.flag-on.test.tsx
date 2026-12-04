@@ -1288,3 +1288,48 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     expect(container.querySelector("[data-thread-landing]")).toBeNull();
   });
 });
+
+// Owner ruling 2026-12-04 (spec 2026-12-04 §5): no name above an answer; the chat's audience mark
+// works beside the wait's words and under an answer still being written, and rests under the latest
+// finished answer only (the turn that takes the follow-up chips).
+describe("the chat's mark", () => {
+  const marks = (container: HTMLElement) => [...container.querySelectorAll<SVGElement>('[data-part="audience-mark"]')];
+
+  it("waiting before any word: one working mark, leading \"Thinking\"", () => {
+    const { container } = renderTurn({ userTurn: "hi", blocks: [], live: { skill: "chat", isStreaming: true, stages: [] } });
+    const status = screen.getByRole("status");
+    expect(marks(container)).toHaveLength(1);
+    expect(status).toContainElement(marks(container)[0]!);
+    expect(marks(container)[0]).toHaveAttribute("data-state", "working");
+  });
+
+  it("a plain answer streaming: one working mark under its words; once ended, one resting mark", () => {
+    const live = { skill: "chat" as const, isStreaming: true, stages: [] };
+    const { container, rerender } = renderTurn({ userTurn: "hi", blocks: [md("Post three")], live });
+    expect(marks(container)).toHaveLength(1);
+    expect(marks(container)[0]).toHaveAttribute("data-state", "working");
+    expect(screen.getByText("three").compareDocumentPosition(marks(container)[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    rerender({ userTurn: "hi", blocks: [md("Post three times a week.")], live: { ...live, isStreaming: false } });
+    expect(marks(container)).toHaveLength(1);
+    expect(marks(container)[0]).toHaveAttribute("data-state", "rest");
+  });
+
+  it("a finished answer rests its mark after everything else in the turn, the chips included", () => {
+    const { container } = renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
+    const mark = marks(container)[0]!;
+    expect(marks(container)).toHaveLength(1);
+    expect(mark).toHaveAttribute("data-state", "rest");
+    expect(screen.getByTestId("followup-row").compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("an earlier answer (no chips: not the latest) has no mark", () => {
+    const { container } = renderTurn({ userTurn: ASK, blocks: HOOKS_TURN, showFollowups: false });
+    expect(marks(container)).toHaveLength(0);
+  });
+
+  it("no visible name: the turn's heading is the hidden \"Attila\"", () => {
+    renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
+    expect(screen.getByRole("heading", { level: 2, name: "Attila" })).toHaveClass("sr-only");
+  });
+});

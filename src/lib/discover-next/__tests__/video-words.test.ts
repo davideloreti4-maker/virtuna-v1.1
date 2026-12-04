@@ -40,6 +40,12 @@ describe("multipleWords", () => {
     expect(multipleWords(card({ multiplier: 8, baselineLabel: "vs followers" }))).toEqual({ text: "8× their followers", shaky: false });
   });
 
+  // Owner 2026-12-04: views only for a multiple against the niche.
+  it("a niche baseline: nothing, extreme or not", () => {
+    expect(multipleWords(card({ baselineLabel: "vs niche" }))).toBeNull();
+    expect(multipleWords(card({ multiplier: 2594, extreme: true, baselineLabel: "vs niche" }))).toBeNull();
+  });
+
   it("any other baseline: the multiple alone", () => {
     expect(multipleWords(card({ baselineLabel: "vs own" }))).toEqual({ text: "16×", shaky: false });
   });

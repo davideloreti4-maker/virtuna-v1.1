@@ -122,7 +122,7 @@ function Body({
         onClick={() => {
           if (!none) onShow();
         }}
-        className="mt-6 w-full tabular-nums next:rounded-full aria-disabled:cursor-default aria-disabled:opacity-40"
+        className="mt-6 w-full tabular-nums aria-disabled:cursor-default aria-disabled:opacity-40"
       >
         {showVideos(count)}
       </Button>

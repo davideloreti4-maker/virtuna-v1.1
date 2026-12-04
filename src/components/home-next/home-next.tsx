@@ -137,10 +137,19 @@ export interface HomeNextProps {
   /** The remix carousel, drawn by the composer (it owns the drops' warm and the Remix handoff). */
   remixes?: React.ReactNode;
   credits: number | null;
-  picked: boolean;
+  /** The armed skill (its chip pressed, its starters shown), or null for plain chat. */
+  activeSkill: HomeSkillId | null;
+  /** The "/" list is open over the field: the chips and starters step aside. */
+  slashOpen?: boolean;
   onPickSkill(id: HomeSkillId): void;
+  /** The armed skill's chip tapped again: back to plain chat. */
+  onClearSkill(): void;
+  /** A starter's text into the field. */
+  onFill(text: string): void;
+  /** The upload starter: the video picker, inside the tap. */
+  onUpload(): void;
   onMore(): void;
-  /** The editor is open to this account: Home shows its six cards (plan 2026-11-24-editor-screens-a). */
+  /** The editor is open to this account: Home shows the Edit chip (plan 2026-11-24-editor-screens-a). */
   editOpen?: boolean;
   /** "chat": the empty chat "New chat" opens; "home" (default): Home. */
   mode?: "home" | "chat";
@@ -167,7 +176,20 @@ export function faceOf(profile: ProfileFace | undefined): HomeFace | null {
   };
 }
 
-export function HomeNext({ field, remixes, credits, picked, onPickSkill, onMore, editOpen = false, mode = "home" }: HomeNextProps): React.JSX.Element {
+export function HomeNext({
+  field,
+  remixes,
+  credits,
+  activeSkill,
+  slashOpen = false,
+  onPickSkill,
+  onClearSkill,
+  onFill,
+  onUpload,
+  onMore,
+  editOpen = false,
+  mode = "home",
+}: HomeNextProps): React.JSX.Element {
   // Until the profile has answered, the heading holds: "Good morning." growing a name a moment
   // later reads as a flicker on the first screen.
   // Only while the first attempt is out: the query stays pending through its retries, and a
@@ -220,8 +242,12 @@ export function HomeNext({ field, remixes, credits, picked, onPickSkill, onMore,
       opener={<MenuButton variant="picture" />}
       credits={credits}
       field={field}
-      picked={picked}
+      activeSkill={activeSkill}
+      slashOpen={slashOpen}
       onPickSkill={onPickSkill}
+      onClearSkill={onClearSkill}
+      onFill={onFill}
+      onUpload={onUpload}
       recent={recent}
       onOpenThread={openRecent}
       // The sidebar's own Recent is on screen only while it is open.

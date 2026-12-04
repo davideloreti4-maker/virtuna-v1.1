@@ -94,7 +94,7 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
             size="lg"
             aria-haspopup="dialog"
             onClick={() => setPlansOpen(true)}
-            className="mt-3.5 w-full next:rounded-full"
+            className="mt-3.5 w-full"
           >
             {SEE_PLANS}
           </Button>
@@ -125,7 +125,7 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
         </p>
         <p className={pastDue ? URGENT : LINE}>{planLine(view)}</p>
         {pastDue ? (
-          <Button asChild variant="primary" size="lg" className="mt-3 w-full gap-2 next:rounded-full">
+          <Button asChild variant="primary" size="lg" className="mt-3 w-full gap-2">
             <a href={manageHref} {...NEW_TAB} aria-label={opensWhop(UPDATE_ON_WHOP)}>
               {UPDATE_ON_WHOP}
               <ArrowSquareOut size={18} aria-hidden />

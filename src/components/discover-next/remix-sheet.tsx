@@ -54,7 +54,7 @@ function RemixForm({ onRemix }: { onRemix(brief: string | null): void }) {
         // 16 on the phone: iOS zooms the page into a field set smaller. 15 from 768.
         className="block w-full resize-none rounded-2xl bg-surface-sunken px-4 py-3 text-title leading-[1.4] text-foreground placeholder:text-foreground-muted md:text-ui"
       />
-      <Button type="submit" variant="primary" size="lg" className="mt-3 w-full next:rounded-full">
+      <Button type="submit" variant="primary" size="lg" className="mt-3 w-full">
         {S.button}
       </Button>
     </form>
