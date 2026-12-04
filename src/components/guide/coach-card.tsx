@@ -33,7 +33,7 @@ export function CoachCard({ step, total, title, body, actions, onDismiss }: Coac
       role="region"
       aria-labelledby={`${id}-label`}
       data-coach-step={step}
-      className="pointer-events-auto rounded-[22px] bg-surface p-4 shadow-[var(--shadow-float)]"
+      className="pointer-events-auto rounded-[22px] bg-float p-4 shadow-[var(--shadow-float)]"
     >
       <div className="flex items-start justify-between gap-3">
         <p id={`${id}-label`} className="text-meta font-[620] text-foreground-secondary">

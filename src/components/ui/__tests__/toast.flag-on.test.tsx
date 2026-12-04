@@ -46,7 +46,7 @@ describe('flag on: the toast is the new look floating panel', () => {
     expect(panel.style.boxShadow).toBe('');
     expect(panel.getAttribute('style') ?? '').not.toMatch(/rgba?\(|#[0-9a-f]{3,8}\b|backdrop/i);
     const classes = classesOf(panel);
-    expect(classes).toEqual(expect.arrayContaining(['bg-surface', 'rounded-3xl', 'shadow-[var(--shadow-float)]', 'text-foreground']));
+    expect(classes).toEqual(expect.arrayContaining(['bg-float', 'rounded-3xl', 'shadow-[var(--shadow-float)]', 'text-foreground']));
     // Never the legacy utility (it carries the legacy value), never a tinted panel or a border colour.
     expect(classes).not.toContain('shadow-float');
     expect(classes).not.toContain('shadow-lg');

@@ -333,7 +333,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
           <DropdownMenuContent
             side="top"
             align="start"
-            className="z-[var(--z-modal)] min-w-[200px] rounded-2xl border-0 bg-surface p-1.5 text-foreground shadow-[var(--shadow-float)]!"
+            className="z-[var(--z-modal)] min-w-[200px] rounded-2xl border-0 bg-float p-1.5 text-foreground shadow-[var(--shadow-float)]!"
           >
             <DropdownMenuItem className={MENU_ITEM} onSelect={() => router.push("/settings")}>
               <GearSix size={16} aria-hidden />

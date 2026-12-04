@@ -139,7 +139,7 @@ describe('flag on: Dialog', () => {
     const { content } = open();
     expect(content.style.backgroundColor).toBe('');
     expect(content.style.boxShadow).toBe('');
-    expect(content.className).toContain('next:bg-surface');
+    expect(content.className).toContain('next:bg-float');
     expect(content.className).toContain('next:shadow-[var(--shadow-float)]');
   });
 

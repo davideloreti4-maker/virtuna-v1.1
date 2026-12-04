@@ -31,7 +31,7 @@ describe("JumpButton", () => {
     const button = screen.getByRole("button", { name: "Go to the latest" });
     const classes = button.className.split(/\s+/);
     expect(classes).toEqual(
-      expect.arrayContaining(["size-[34px]", "rounded-full", "bg-surface", "text-foreground", "shadow-[var(--shadow-float)]"]),
+      expect.arrayContaining(["size-[34px]", "rounded-full", "bg-float", "text-foreground", "shadow-[var(--shadow-float)]"]),
     );
     const arrow = button.querySelector("svg")!;
     expect(arrow).toHaveAttribute("aria-hidden", "true");

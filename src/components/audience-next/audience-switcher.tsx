@@ -214,7 +214,7 @@ export function AudienceSwitcher({ name, choices, open, onOpenChange, onPick, on
           aria-labelledby={titleId}
           aria-describedby={lineId}
           {...focus}
-          className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-4xl border-0 bg-surface p-0 px-4 pb-3 pt-1 text-foreground shadow-[var(--shadow-float)]!"
+          className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-4xl border-0 bg-float p-0 px-4 pb-3 pt-1 text-foreground shadow-[var(--shadow-float)]!"
         >
           {body(
             <h2 id={titleId} className={TITLE}>

@@ -64,6 +64,13 @@ const TEXT: Pair[] = [
   ['secondary text on a tinted control on a card', '--color-foreground-secondary', ['--color-surface-sunken', '--color-surface']],
   ['secondary text on a tinted control on the ground', '--color-foreground-secondary', ['--color-surface-sunken', '--color-background']],
   ['secondary text on the glass bar over the ground', '--color-foreground-secondary', ['--color-glass', '--color-background']],
+  ['text on a floating layer (message field, menu, dialog)', '--color-foreground', ['--color-float']],
+  ['secondary text on a floating layer', '--color-foreground-secondary', ['--color-float']],
+  ['secondary text on a tinted control on a floating layer', '--color-foreground-secondary', ['--color-surface-sunken', '--color-float']],
+  ['secondary text on a hovered row in a menu', '--color-foreground-secondary', ['--color-hover', '--color-float']],
+  // A lit row in a menu: in dark its quiet words go to full strength (more-sheet.tsx, LIT_QUIET);
+  // secondary on white 15% over the float fill is 3.9:1.
+  ['text on a lit row in a menu', '--color-foreground', ['--color-active', '--color-float']],
   ['"above" as text on a card', '--color-above', ['--color-surface']],
   ['"above" on its pill', '--color-above', ['--color-above-soft', '--color-surface']],
   ['"below" text on a card', '--color-below-text', ['--color-surface']],
@@ -77,12 +84,13 @@ const GRAPHIC: Pair[] = [
   ['muted on a card', '--color-foreground-muted', ['--color-surface']],
   ['muted on the ground', '--color-foreground-muted', ['--color-background']],
   ['muted on the sidebar', '--color-foreground-muted', ['--color-sidebar']],
+  ['muted (placeholder) on a floating layer', '--color-foreground-muted', ['--color-float']],
 ];
 
 /** Names @theme must know, so Tailwind generates their utilities. */
 const NEW_NAMES = [
   '--color-track', '--color-gauge-track', '--color-above', '--color-above-soft', '--color-below', '--color-below-text',
-  '--color-below-soft', '--color-glass', '--color-scrim',
+  '--color-below-soft', '--color-glass', '--color-scrim', '--color-float',
   '--text-ui', '--text-meta', '--text-figure', '--text-figure-lg',
   '--radius-4xl', '--shadow-sheet',
 ] as const;

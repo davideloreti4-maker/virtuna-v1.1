@@ -120,7 +120,7 @@ const dialogContentVariants = cva(
     "duration-200",
     // Next look (spec §7): the card surface and radius, the floating shadow (which carries the
     // edge), no legacy hairline.
-    "next:rounded-3xl next:border-0 next:bg-surface next:shadow-[var(--shadow-float)]",
+    "next:rounded-3xl next:border-0 next:bg-float next:shadow-[var(--shadow-float)]",
   ],
   {
     variants: {

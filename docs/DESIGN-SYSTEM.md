@@ -252,20 +252,21 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 
 | Token | Role | Light | Dark |
 |---|---|---|---|
-| `--color-background` | ground | `#f9f9f7` | `#191918` |
-| `--color-sidebar` | the desktop sidebar's panel, edged by a hairline | `#f2f1ee` | `#1f1f1e` |
-| `--color-surface` | card | `#ffffff` | `#232322` |
-| `--color-surface-elevated` | raised control on a card, tooltip | `#f0efec` | `#2c2c2a` |
+| `--color-background` | ground | `#f9f9f7` | `#191919` |
+| `--color-sidebar` | the desktop sidebar's panel, edged by a hairline | `#f2f1ee` | `#1f1f1f` |
+| `--color-surface` | card | `#ffffff` | `#202020` |
+| `--color-float` | floating layer: message field, popover and menu, dialog, sheet, toast (it wears the float shadow) | `#ffffff` | `#303030` |
+| `--color-surface-elevated` | raised control on a card, tooltip | `#f0efec` | `#303030` |
 | `--color-surface-sunken` | tint fill: secondary button, chip, search field | `rgba(25, 25, 24, 0.05)` | `rgba(255, 255, 255, 0.06)` |
-| `--color-border` | hairline | `rgba(25, 25, 24, 0.08)` | `rgba(255, 255, 255, 0.09)` |
-| `--color-border-hover` | hairline, hovered | `rgba(25, 25, 24, 0.14)` | `rgba(255, 255, 255, 0.15)` |
-| `--color-foreground` | text, icons | `#191918` | `#ededeb` |
-| `--color-foreground-secondary` | secondary text | `rgba(25, 25, 24, 0.64)` | `rgba(237, 237, 235, 0.6)` |
-| `--color-foreground-muted` | placeholder, unit, disabled | `rgba(25, 25, 24, 0.48)` | `rgba(237, 237, 235, 0.4)` |
-| `--color-action` | primary button | `#191918` | `#ededeb` |
-| `--color-action-foreground` | text on the primary button | `#ffffff` | `#191918` |
-| `--color-hover` | overlay tint on hover | `rgba(25, 25, 24, 0.045)` | `rgba(255, 255, 255, 0.06)` |
-| `--color-active` | overlay tint, pressed or selected | `rgba(25, 25, 24, 0.075)` | `rgba(255, 255, 255, 0.11)` |
+| `--color-border` | hairline | `rgba(25, 25, 24, 0.08)` | `rgba(255, 255, 255, 0.08)` |
+| `--color-border-hover` | hairline, hovered | `rgba(25, 25, 24, 0.14)` | `rgba(255, 255, 255, 0.14)` |
+| `--color-foreground` | text, icons | `#191918` | `#efefef` |
+| `--color-foreground-secondary` | secondary text | `rgba(25, 25, 24, 0.64)` | `rgba(255, 255, 255, 0.57)` |
+| `--color-foreground-muted` | placeholder, unit, disabled | `rgba(25, 25, 24, 0.48)` | `rgba(255, 255, 255, 0.4)` |
+| `--color-action` | primary button | `#191918` | `#efefef` |
+| `--color-action-foreground` | text on the primary button | `#ffffff` | `#191919` |
+| `--color-hover` | overlay tint on hover | `rgba(25, 25, 24, 0.045)` | `rgba(255, 255, 255, 0.075)` |
+| `--color-active` | overlay tint, pressed or selected | `rgba(25, 25, 24, 0.075)` | `rgba(255, 255, 255, 0.15)` |
 | `--color-track` | empty part of a gauge or progress line | `rgba(18, 18, 17, 0.07)` | `rgba(255, 255, 255, 0.09)` |
 | `--color-gauge-track` | empty part of a thread gauge, the pack's progress line and the mini curve | `rgba(18, 18, 17, 0.12)` | `rgba(255, 255, 255, 0.17)` |
 | `--color-above` | 6+ above usual, graphic and text | `#17783b` | `#62d892` |
@@ -273,11 +274,18 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 | `--color-below` | 6+ below usual, graphic | `#ec4a35` | `#ff5f4c` |
 | `--color-below-text` | 6+ below usual, text | `#c5371f` | `#ff8778` |
 | `--color-below-soft` | its pill background | `#fde9e4` | `rgba(255, 98, 80, 0.16)` |
-| `--color-glass` | floating chrome fill | `rgba(255, 255, 255, 0.78)` | `rgba(35, 35, 34, 0.8)` |
+| `--color-glass` | floating chrome fill | `rgba(255, 255, 255, 0.78)` | `rgba(48, 48, 48, 0.8)` |
 | `--color-scrim` | behind a sheet | `rgba(0, 0, 0, 0.42)` | `rgba(0, 0, 0, 0.6)` |
 
 `--color-accent` stays `#FF6363` and is the brand mark only. `--color-success` aliases
 `--color-above`; `--color-error` aliases `--color-below-text`.
+
+Dark is claude.ai's palette (measured from its `--cds-*` sheet, 2026-12-04): neutral greys with no
+warm cast, white text at .93 / .57 / .40, hover and selected at white 7.5% / 15%. Two fills carry
+depth: a card (`bg-surface`) sits one faint step above the ground, a floating layer (`bg-float`)
+sits clearly lighter, as Claude's message field and menus do. In light both are white. Anything
+that wears `--shadow-float` takes `bg-float`; a part inside it painted "the panel's colour" (a
+segment's lit option, a cut-out ring) takes it too.
 
 Rules: one meaning per colour (green and coral only say "against your usual"; ink is action).
 `--color-foreground-muted` never carries information on its own. `--color-below` is for arcs,
@@ -288,11 +296,11 @@ coral.
 
 | Token | Use | Light | Dark |
 |---|---|---|---|
-| `--shadow-rest` | card | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px -6px rgba(0, 0, 0, 0.08)` | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 24px -8px rgba(0, 0, 0, 0.4)` |
-| `--shadow-lift` | card hovered (desktop) | `0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 28px -10px rgba(0, 0, 0, 0.14)` | `0 0 0 1px var(--color-border-hover), 0 1px 2px rgba(0, 0, 0, 0.2), 0 12px 32px -8px rgba(0, 0, 0, 0.5)` |
+| `--shadow-rest` | card | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px -6px rgba(0, 0, 0, 0.08)` | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.24)` |
+| `--shadow-lift` | card hovered (desktop) | `0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 28px -10px rgba(0, 0, 0, 0.14)` | `0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.07), 0 6px 16px rgba(0, 0, 0, 0.24)` |
 | `--shadow-press` | pressed | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06)` | `0 0 0 1px var(--color-border)` |
 | `--shadow-control` | control resting on the ground: icon button, chip, New chat | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06)` | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.24)` |
-| `--shadow-float` | message field, popover and menu, desktop dialog, toast | `0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16)` | `0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.2), 0 12px 32px -8px rgba(0, 0, 0, 0.6)` |
+| `--shadow-float` | message field, popover and menu, desktop dialog, toast (on `bg-float`) | `0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16)` | `0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24)` |
 | `--shadow-button` | primary button | `inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.45)` | `0 0 0 0 transparent` |
 | `--shadow-sheet` | sheet | `0 -20px 50px rgba(0, 0, 0, 0.3)` | `0 -20px 50px rgba(0, 0, 0, 0.6)` |
 

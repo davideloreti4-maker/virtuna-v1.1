@@ -176,7 +176,7 @@ export function FilterPanel({ open, onOpenChange, anchor, niches, applied, count
           collisionPadding={12}
           aria-labelledby={titleId}
           {...focus}
-          className="z-[var(--z-modal)] max-h-[min(640px,var(--radix-popover-content-available-height))] w-[380px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-3xl border-0 bg-surface p-5 text-foreground shadow-[var(--shadow-float)]!"
+          className="z-[var(--z-modal)] max-h-[min(640px,var(--radix-popover-content-available-height))] w-[380px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-3xl border-0 bg-float p-5 text-foreground shadow-[var(--shadow-float)]!"
         >
           <h2 id={titleId} className={TITLE}>
             {DISCOVER_STRINGS.filter.title}
