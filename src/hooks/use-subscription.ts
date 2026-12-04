@@ -60,6 +60,31 @@ function toSubscriptionData(json: Record<string, unknown>): SubscriptionData {
   };
 }
 
+/**
+ * The one `GET /api/subscription` out at a time. Every part of a page that shows the plan or the
+ * credits mounts this hook (the sidebar or the phone's drawer, the composer, the credit-wall listener,
+ * Settings), and each asked on its own: 2-3 identical requests per page, each three database round
+ * trips (2026-12-04: Settings on a phone held its Plan card empty until the slowest, at 3.6 s). Those
+ * asked at the same moment now share one. Cleared once it settles, so a later mount asks again (as
+ * fresh as before); `fresh` (a refetch, after a payment or a spend) never joins one already out,
+ * whose answer may predate the change.
+ */
+let shared: Promise<Record<string, unknown>> | null = null;
+
+function readSubscription(fresh = false): Promise<Record<string, unknown>> {
+  if (shared && !fresh) return shared;
+  const request: Promise<Record<string, unknown>> = fetch("/api/subscription")
+    .then(async (res) => {
+      if (!res.ok) throw new Error("Failed to fetch subscription");
+      return (await res.json()) as Record<string, unknown>;
+    })
+    .finally(() => {
+      if (shared === request) shared = null;
+    });
+  shared = request;
+  return request;
+}
+
 export function useSubscription() {
   const [data, setData] = useState<SubscriptionData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -67,11 +92,9 @@ export function useSubscription() {
   const [isPolling, setIsPolling] = useState(false);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const fetchSubscription = useCallback(async () => {
+  const fetchSubscription = useCallback(async (fresh = false) => {
     try {
-      const res = await fetch("/api/subscription");
-      if (!res.ok) throw new Error("Failed to fetch subscription");
-      const json = await res.json();
+      const json = await readSubscription(fresh);
       setData(toSubscriptionData(json));
       setError(null);
     } catch (err) {
@@ -93,7 +116,7 @@ export function useSubscription() {
   }, []);
 
   const refetch = useCallback(async () => {
-    await fetchSubscription();
+    await fetchSubscription(true);
   }, [fetchSubscription]);
 
   const pollForTierChange = useCallback(
