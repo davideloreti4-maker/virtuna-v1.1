@@ -285,7 +285,7 @@ export const PLANS: readonly Plan[] = [
       "500 credits a month — about 50 full Readings",
       "Every skill: Readings, hooks, ideas, scripts, explore",
       "Retention curve: the exact moment viewers drop",
-      "Your room of 10 personas reacts",
+      "The 1,000-viewer simulation",
     ],
   },
   {
@@ -302,7 +302,6 @@ export const PLANS: readonly Plan[] = [
     bullets: [
       "1,500 credits a month — about 150 full Readings",
       "Everything in Creator",
-      "Population depth — a 1,000-viewer simulation",
       "Priority support",
     ],
   },
