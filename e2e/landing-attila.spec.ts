@@ -482,7 +482,6 @@ test.describe("first screen", () => {
         await expect(close.getByRole("link", { name: WORDS.action.start })).toHaveAttribute("href", "/start");
         await expect(close.locator("p").last()).toHaveText(/\$\d/);
         const foot = page.getByRole("contentinfo");
-        await expect(foot).toContainText(WORDS.footer.company);
         /* the footer: the header's anchors, Sign in, the © line */
         const footLinks = foot.getByRole("navigation", { name: WORDS.footer.navLabel }).getByRole("link");
         await expect(footLinks).toHaveText([...WORDS.footer.nav.map((a) => a.label), WORDS.header.signIn]);

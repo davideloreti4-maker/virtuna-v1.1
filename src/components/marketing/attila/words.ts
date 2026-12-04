@@ -175,7 +175,6 @@ export const WORDS = {
   // `links` are legal pages, only pages the app has (words.test.ts checks). On 2026-12-04 there is no /privacy, /terms
   // or imprint page; add { label: "Privacy", href: "/privacy" } etc. in the pull request that adds the page.
   footer: {
-    company: "Attila Labs",
     copyright: "© 2026 Attila Labs",
     nav: NAV,
     navLabel: "Footer",
