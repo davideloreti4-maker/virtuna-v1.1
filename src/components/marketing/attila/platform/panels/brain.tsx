@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { type CSSProperties, memo, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Component, type CSSProperties, memo, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -12,9 +12,40 @@ import { CLIP, countWord, FIRST_GONE, NAME, tc } from "../panel-kit";
 import { type PanelProps, usePanelEngine } from "../use-panel-engine";
 import { BRAIN_AT, createBrain, curveOf, heatOf, levelsAt, READ, readAt, restWord, SIGNALS, X, Y } from "./brain-engine";
 
-/* The app's 3D brain (three.js and the 1.8 MB mesh): its own chunk, fetched once the panel is within a screen, never
-   rendered on the server. */
-const BrainCanvas = dynamic(() => import("./brain-canvas"), { ssr: false });
+type CanvasProps = { t: number; moving: boolean; onReady: () => void; onFail: () => void };
+const giveUp = (why: string, error: unknown) => console.warn(`[landing] The 3D brain ${why}; the still brain stays.`, error);
+
+/** What stands in for the 3D brain when its chunk cannot be fetched (offline, or a deploy changed it under the page). */
+function Unavailable({ onFail }: CanvasProps) {
+  useEffect(onFail, [onFail]);
+  return null;
+}
+
+/* The app's 3D brain (three.js and the 1.8 MB mesh): its own chunk, fetched once the panel is near, never rendered on
+   the server. A chunk that cannot be fetched leaves the still brain, not a broken page. */
+const BrainCanvas = dynamic<CanvasProps>(
+  () =>
+    import("./brain-canvas").catch((error: unknown) => {
+      giveUp("could not be fetched", error);
+      return { default: Unavailable };
+    }),
+  { ssr: false },
+);
+
+/** Keeps a failure while the 3D brain draws (the mesh does not load, the GPU refuses a context) inside the brain. */
+class Fallible extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    giveUp("failed while drawing", error);
+    this.props.onFail();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 /* focus at its lowest (0:23) */
 const FOCUS_LOW = SAMPLE.attention.focus.reduce((m, k) => (k[1] < m[1] ? k : m))[0];
@@ -24,17 +55,18 @@ const AT = levelsAt(BRAIN_AT);
 const HEAT = { "--heat": heatOf(AT).toFixed(3) } as CSSProperties;
 const PICTURE_SIZES = "(min-width: 1024px) 600px, 330px";
 
-/** What the 3D brain is shown: the second the panel stands at, and whether it may move. A small store, so the player
-    (plain DOM) hands the second over without re-rendering the panel's markup. */
-type Feed = { t: number; moving: boolean };
+/** What the 3D brain is shown: the second the panel stands at, whether it may move, and the story's word on how near it
+    is (PanelProps.near). A small store, so the player (plain DOM) hands the second over without re-rendering the
+    panel's markup. */
+type Feed = { t: number; moving: boolean; near: boolean | undefined };
 function makeFeed() {
-  let v: Feed = { t: BRAIN_AT, moving: false };
+  let v: Feed = { t: BRAIN_AT, moving: false, near: undefined };
   const subs = new Set<() => void>();
   return {
     get: () => v,
     set(p: Partial<Feed>) {
       const n = { ...v, ...p };
-      if (n.t === v.t && n.moving === v.moving) return;
+      if (n.t === v.t && n.moving === v.moving && n.near === v.near) return;
       v = n;
       subs.forEach((f) => f());
     },
@@ -61,15 +93,21 @@ const hasWebGL2 = () => {
 };
 
 /**
- * The brain: the app's still renders (rest, and lit by `--heat`) until the 3D brain draws, and for good without WebGL.
- * The 3D brain mounts once the panel is within a screen; a sheet over it keeps every touch and wheel for the page.
+ * The brain: the app's still renders (rest, and lit by `--heat`) until the 3D brain draws, and for good without WebGL
+ * or when the 3D brain fails. The 3D brain mounts once the panel is within a screen and, on desktop, the story says its
+ * chapter is near; once mounted it stays. A sheet over it keeps every touch and wheel for the page.
  */
 function BrainStage({ feed }: { feed: FeedStore }) {
-  const { t, moving } = useSyncExternalStore(feed.subscribe, feed.get, feed.get);
+  const { t, moving, near } = useSyncExternalStore(feed.subscribe, feed.get, feed.get);
   const box = useRef<HTMLDivElement | null>(null);
   const [mode, setMode] = useState<"far" | "gl" | "still">("far");
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
+  const onFail = useCallback(() => setMode("still"), []);
+  /* mounted once, it stays (the story moving on does not throw away a drawn brain) */
+  const [kept, setKept] = useState(false);
+  const show = mode === "gl" && (kept || near !== false);
+  if (show && !kept) setKept(true);
   useEffect(() => {
     const el = box.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -90,10 +128,12 @@ function BrainStage({ feed }: { feed: FeedStore }) {
         <Image src="/landing/brain-m-light-rest.png" alt="" fill sizes={PICTURE_SIZES} />
         <Image className="lit" src="/landing/brain-m-light.png" alt="" fill sizes={PICTURE_SIZES} />
       </div>
-      {mode === "gl" && (
+      {show && (
         <>
           <div className="br-cv" aria-hidden="true">
-            <BrainCanvas t={t} moving={moving} onReady={onReady} />
+            <Fallible onFail={onFail}>
+              <BrainCanvas t={t} moving={moving} onReady={onReady} onFail={onFail} />
+            </Fallible>
           </div>
           <i className="br-shield" aria-hidden="true" />
         </>
@@ -176,7 +216,7 @@ export function BrainPanel(props: PanelProps) {
   const [feed] = useState(makeFeed);
   const create = useCallback((root: HTMLElement) => createBrain(root, (t) => feed.set({ t })), [feed]);
   usePanelEngine(ref, create, props);
-  const { active, reduced } = props;
-  useEffect(() => feed.set({ moving: active && !reduced }), [feed, active, reduced]);
+  const { active, reduced, near } = props;
+  useEffect(() => feed.set({ moving: active && !reduced, near }), [feed, active, reduced, near]);
   return <Markup rootRef={ref} feed={feed} />;
 }

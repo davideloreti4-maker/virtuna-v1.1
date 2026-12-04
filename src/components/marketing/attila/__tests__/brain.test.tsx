@@ -2,11 +2,14 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/* WebGL is a browser boundary: the canvas is replaced by a marker that shows what it was handed. */
+/* WebGL is a browser boundary: the canvas is replaced by a marker that shows what it was handed (or, when `fails`, the
+   way a canvas fails while drawing: the mesh does not load, or the GPU refuses a context). */
+const canvas = vi.hoisted(() => ({ fails: false }));
 vi.mock("@/components/audience-lens/CortexCanvas", () => ({
-  default: (p: { t: number; look: string; reducedMotion: boolean; onReady?: () => void }) => (
-    <i data-testid="cortex" data-t={p.t} data-look={p.look} data-still={String(p.reducedMotion)} onClick={p.onReady} />
-  ),
+  default: (p: { t: number; look: string; reducedMotion: boolean; onReady?: () => void }) => {
+    if (canvas.fails) throw new Error("Could not load /brain/cortex.glb");
+    return <i data-testid="cortex" data-t={p.t} data-look={p.look} data-still={String(p.reducedMotion)} onClick={p.onReady} />;
+  },
 }));
 /* counts when the brain's chunk is fetched. A module loads once per file, so the tests below run in order: two that
    must not load it, then the first that does. */
@@ -96,5 +99,49 @@ describe("the brain panel", () => {
     expect(screen.getByTestId("cortex").dataset.still).toBe("false");
     rerender(<BrainPanel active reduced />);
     expect(screen.getByTestId("cortex").dataset.still).toBe("true");
+  });
+
+  it("waits for its chapter when the story says how near it is (desktop), and comes when it is near", async () => {
+    webgl(true);
+    const { rerender } = render(<BrainPanel active={false} reduced={false} near={false} />);
+    comeNear(); // within a screen: on desktop that is the whole stage, whichever chapter is active
+    await act(async () => {});
+    expect(screen.queryByTestId("cortex")).toBeNull();
+    rerender(<BrainPanel active={false} reduced={false} near />);
+    expect(await screen.findByTestId("cortex")).toBeTruthy();
+    /* once made, it stays */
+    rerender(<BrainPanel active={false} reduced={false} near={false} />);
+    expect(screen.getByTestId("cortex")).toBeTruthy();
+  });
+
+  it("lets a first render without the story's word (hydration, before it knows the screen is wide) open no door", async () => {
+    webgl(true);
+    const { rerender } = render(<BrainPanel active={false} reduced={false} />);
+    rerender(<BrainPanel active={false} reduced={false} near={false} />);
+    comeNear();
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(screen.queryByTestId("cortex")).toBeNull();
+  });
+
+  it("keeps the still brain when the 3D brain fails while drawing, and throws nothing past the panel", async () => {
+    webgl(true);
+    canvas.fails = true;
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { container } = render(<BrainPanel active={false} reduced={false} />);
+    comeNear();
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
+    });
+    canvas.fails = false;
+    expect(container.querySelectorAll('.br-fb img[src*="brain-m-light"]')).toHaveLength(2);
+    expect(container.querySelector(".br-gl")!.classList.contains("gl")).toBe(false);
+    expect(screen.queryByTestId("cortex")).toBeNull();
+    expect(container.querySelector(".br-cv")).toBeNull();
+    expect(screen.getByText("Focus is at its highest.")).toBeTruthy();
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("3D brain"), expect.anything());
+    err.mockRestore();
   });
 });

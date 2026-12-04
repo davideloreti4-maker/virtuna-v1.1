@@ -172,7 +172,7 @@ export function Platform() {
                   className={cn("pf-pn", cls)}
                   data-playing={play || undefined}
                 >
-                  <Panel active={play} reduced={reduced} />
+                  <Panel active={play} reduced={reduced} near={desk ? onStage && Math.abs(i - active) <= 1 : undefined} />
                 </div>
               </article>
             );

@@ -3,8 +3,10 @@
 import { type RefObject, useEffect, useRef } from "react";
 
 /** What every platform panel gets from the story: play now (its chapter is the one on stage, or it is on screen), and
-    the visitor's reduced-motion setting. */
-export type PanelProps = { active: boolean; reduced: boolean };
+    the visitor's reduced-motion setting. `near` is the story's word on desktop, where every panel stands in the one
+    stage: its chapter, or one next to it, is the active one while the story is on screen. Undefined when the chapters
+    stack, where a panel's own position says how near it is. */
+export type PanelProps = { active: boolean; reduced: boolean; near?: boolean };
 
 /** A panel's player, made on the panel's server markup. `finalFrame()` holds what reduced motion shows; `destroy()`
     puts the server markup back and leaves nothing scheduled (React's Strict Mode makes and destroys one in dev). */
