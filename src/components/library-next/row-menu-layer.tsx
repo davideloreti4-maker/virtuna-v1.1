@@ -182,7 +182,7 @@ export function RowMenuLayer({
           aria-labelledby={titleId}
           data-row-menu=""
           {...focus}
-          className="z-[var(--z-modal)] w-[264px] max-w-[calc(100vw-24px)] rounded-3xl border-0 bg-surface p-0 px-2 pb-2 text-foreground shadow-[var(--shadow-float)]!"
+          className="z-[var(--z-modal)] w-[264px] max-w-[calc(100vw-24px)] rounded-3xl border-0 bg-float p-0 px-2 pb-2 text-foreground shadow-[var(--shadow-float)]!"
         >
           {body((children) => (
             <h2 id={titleId} className="min-w-0 truncate text-ui font-[640] text-foreground">

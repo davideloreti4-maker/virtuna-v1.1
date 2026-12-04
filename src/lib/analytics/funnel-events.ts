@@ -55,6 +55,7 @@ export const FUNNEL_EVENTS = [
   "prediction_checked",
   "renewal_notice_seen",
   "trial_converted",
+  "guide_step", // a guided screen's coach card reached (1–4), funnel spec 3.3
 ] as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];

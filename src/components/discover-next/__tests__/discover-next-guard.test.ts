@@ -13,8 +13,9 @@ import { join, relative, resolve } from "node:path";
 //      mutation hook, nothing from `@/hooks/queries` or `@/app/actions`. Only the containers
 //      (`*-next.tsx`, `use-*.ts`) reach the server.
 //   4. The containers reach it only through what Discover is allowed: of `@/hooks/queries`,
-//      `use-saved-items`, `use-channels` and `use-audience-next` (the creator's page chooses their
-//      audience for new chats); of the old Discover, only `use-remix-launch`; of the
+//      `use-saved-items`, `use-channels`, `use-audience-next` (the creator's page chooses their
+//      audience for new chats) and `use-guide` (the video page's first action finishes the guided
+//      first look, and the paywall reads the creator's words from it); of the old Discover, only `use-remix-launch`; of the
 //      server actions, only `competitors/remove`; nothing else from the old Discover, channel,
 //      competitor or feed folders. A `fetch` and an `/api/` address only in `use-pull.ts`, and
 //      there only `/api/discover` (the paid pull, one request, one place to read it).
@@ -76,6 +77,7 @@ const ALLOWED = [
   "@/hooks/queries/use-saved-items",
   "@/hooks/queries/use-channels",
   "@/hooks/queries/use-audience-next",
+  "@/hooks/queries/use-guide",
   "@/components/discover/use-remix-launch",
   "@/app/actions/competitors/remove",
 ];

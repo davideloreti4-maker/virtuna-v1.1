@@ -135,6 +135,7 @@ import { threadAudienceOf } from "@/lib/thread-next/thread-audience";
 import { reloadedSeals } from "@/lib/thread-next/seal-reload";
 import { takeScriptFrom } from "@/lib/thread-next/script-from";
 import { takeRemixFrom, type RemixFrom } from "@/lib/thread-next/remix-from";
+import { takeTestFrom, type TestFrom } from "@/lib/thread-next/test-from";
 import { REMIX_PLATFORMS } from "@/lib/discover-next/remix";
 import { useShellStore } from "@/stores/shell-store";
 import { answerIsIn } from "@/lib/thread-next/answer-in";
@@ -1249,7 +1250,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // clip named like the last turn never changes, and which a brought video or a chat send also
   // set. A clip or brief staged during the run is the next run's and stays. A failed run clears
   // nothing: its Retry re-arms and re-reads both. Flag-off this is never written.
-  const nextRunInputsRef = useRef<{ file: File | null; brief: typeof testBrief } | null>(null);
+  // A link run's link is spent the same way: once carded it leaves the field (the guided hand-off from a
+  // video's page left it there with send live, a press from a second paid Test); a failed run keeps it,
+  // as its Retry re-reads the field.
+  const nextRunInputsRef = useRef<{ file: File | null; brief: typeof testBrief; url?: string } | null>(null);
 
   // New look: the clip a video run was started with is handed to the run's own page, which plays it
   // while the run simulates (a link run has no file). Once per run, when the run has its id: the
@@ -2640,6 +2644,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         if (sent) {
           setFile((f) => (f !== null && f === sent.file ? null : f));
           setTestBrief((b) => (b !== null && b === sent.brief ? null : b));
+          const spentUrl = sent.url;
+          if (spentUrl) setUrl((u) => (u.trim() === spentUrl ? "" : u));
         }
       } catch {
         if (inRunChat()) router.push(resultHref(id));
@@ -3183,7 +3189,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       sealThreadRef.current = runChatIdFromCookie();
       runNonceRef.current = newRunNonce();
       // New look (final review 1): a link run sends no file; the brief is its own.
-      if (NEW_LOOK_ENABLED) nextRunInputsRef.current = { file: null, brief: testBrief };
+      if (NEW_LOOK_ENABLED) nextRunInputsRef.current = { file: null, brief: testBrief, url: trimmedUrl };
       armFired();
       await stream
         .start({
@@ -3298,6 +3304,32 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     slot.sent = true;
     remixBriefRef.current = request.brief ? { url: request.url, brief: request.brief } : null;
     void handleSubmit("remix");
+  }, [rehydrating, trimmedUrl, handleSubmit]);
+
+  // New look: "Test on my viewers" from a video's page (`leaveTestFrom`, then a new chat). Taken on the first
+  // read either way, so a chat that is not blank drops it (a new chat opened later must not run a paid Test
+  // nobody asked for). On a blank new chat, run Home's own Test on the link, as a creator who pasted it and
+  // pressed send: one billed run, the walls are this composer's. Same two-commit shape as the remix above
+  // (the field gets the link first, the send goes once it holds it), StrictMode-safe through the ref. Never
+  // from an address.
+  const testFromRef = useRef<{ read: boolean; request: TestFrom | null; sent: boolean }>({ read: false, request: null, sent: false });
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED) return;
+    const slot = testFromRef.current;
+    if (!slot.read) {
+      slot.read = true;
+      const taken = takeTestFrom();
+      if (getActiveThreadCookie() !== NEW_THREAD_SENTINEL) return;
+      slot.request = taken;
+    }
+    const request = slot.request;
+    if (request === null || slot.sent || rehydrating) return;
+    if (trimmedUrl !== request.url) {
+      setUrl(request.url);
+      return;
+    }
+    slot.sent = true;
+    void handleSubmit("test");
   }, [rehydrating, trimmedUrl, handleSubmit]);
 
   const onSubmitForm = (e: React.FormEvent) => {

@@ -22,6 +22,8 @@ let pathname = '/simulation/run-1';
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useRouter: () => router,
+  // The guide's layer reads the address's search.
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/hooks/queries', () => ({
   useThreadList: () => ({ data: [], isLoading: false }),

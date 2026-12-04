@@ -6,11 +6,12 @@
  * app hears it: the window event `reportSession401` raises.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 
 import { SESSION_EXPIRED_EVENT, isSessionExpiredRefusal } from "@/lib/auth/session-expired";
+import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 
 import { useRemoveAudience, useRenameAudience, useSetDefaultAudience } from "../use-audience-next";
 import { announceAudienceChanged, readOnItsWay, useAudienceBuild, useAudienceChangedElsewhere, type BuildTimers } from "../use-audience-next";
@@ -464,6 +465,36 @@ describe("useAudienceBuild", () => {
     expect(result.current.state?.sentence).toBe(S.accountNotFound);
   });
 
+  it("a server's error or refusal is not a lost connection; a throw, or a close with no outcome, is (`lost`)", async () => {
+    const error = begin();
+    await settle();
+    stream.send("error", { message: SYNTHESIS, retry: true });
+    await settle();
+    expect(error.result.current.state?.lost).toBeUndefined();
+    cleanup();
+
+    answer = () => ({ ok: false, status: 500, body: null }) as unknown as Response;
+    const refused = begin();
+    await settle();
+    expect(refused.result.current.state?.phase).toBe("failed");
+    expect(refused.result.current.state?.lost).toBeUndefined();
+    cleanup();
+  });
+
+  it.each([
+    ["the request throws", () => (answer = () => Promise.reject(new TypeError("Failed to fetch"))), () => {}],
+    ["a throw while reading", () => {}, () => stream.fail()],
+    ["the stream closing with no outcome", () => {}, () => stream.close()],
+  ])("%s: failed, marked lost (the server may still be reading)", async (_, before, after) => {
+    before();
+    const { result } = begin();
+    await settle();
+    after();
+    await settle();
+    expect(result.current.state?.phase).toBe("failed");
+    expect(result.current.state?.lost).toBe(true);
+  });
+
   it("a throw once the audience is made: done (the audience is stored; only the wait ended)", async () => {
     const { result } = begin();
     await settle();
@@ -793,5 +824,30 @@ describe("useAudienceBuild", () => {
       act(() => announceAudienceChanged());
       expect(heard).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("useAudienceBuild — the free build is spent (402)", () => {
+  it("raises the credit wall and goes back to idle: no failure sentence that blames the account", async () => {
+    const walls: unknown[] = [];
+    const hear = (e: Event) => walls.push((e as CustomEvent).detail);
+    window.addEventListener(CREDIT_WALL_EVENT, hear);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ error: "credit_quota_exceeded", message: "$1 unlocks the whole platform", tier: "free", used: 0, limit: 0, inTrial: false, reason: "trial_required", cost: 0 }),
+          { status: 402 },
+        ),
+      ),
+    );
+    const { result } = renderHook(() => useAudienceBuild(), { wrapper });
+    act(() => {
+      result.current.start(buildRequestOf("own", "nia.tests")!);
+    });
+    await waitFor(() => expect(result.current.state).toBeNull());
+    expect(walls).toHaveLength(1);
+    expect(walls[0]).toMatchObject({ reason: "trial_required" });
+    window.removeEventListener(CREDIT_WALL_EVENT, hear);
   });
 });

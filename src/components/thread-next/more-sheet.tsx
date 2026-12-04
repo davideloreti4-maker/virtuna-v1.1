@@ -97,7 +97,7 @@ export function LensControl({ lens, onLensChange }: { lens: Lens; onLensChange(l
           className={cn(
             "tap-44 flex items-center justify-center rounded-md text-reading font-[560] leading-none transition-colors duration-150",
             lens === id
-              ? "bg-surface text-foreground shadow-[var(--shadow-control)]"
+              ? "bg-float text-foreground shadow-[var(--shadow-control)]"
               : "text-foreground-secondary hover:text-foreground",
           )}
         >
@@ -153,16 +153,21 @@ function Row({
       <IconDisc icon={icon} />
       <span className="min-w-0 flex-1">
         <span id={`${id}-name`} className="block text-ui font-[560] text-foreground">{label}</span>
-        <span id={`${id}-line`} className="block text-meta text-foreground-secondary">{line}</span>
+        <span id={`${id}-line`} className={cn("block text-meta text-foreground-secondary", selected && LIT_QUIET)}>{line}</span>
       </span>
       {price != null && (
-        <span id={`${id}-price`} className="shrink-0 text-meta text-foreground-secondary">
+        <span id={`${id}-price`} className={cn("shrink-0 text-meta text-foreground-secondary", selected && LIT_QUIET)}>
           {creditsLabel(price)}
         </span>
       )}
     </button>
   );
 }
+
+/* Dark: the lit row (white 15%) on the sheet's lighter fill leaves secondary text at 3.9:1, under
+   the 4.5 floor; on the lit row the quiet words go to full strength instead
+   (next-look-contrast.test.ts, "a lit row in a menu"). Light keeps them secondary (it passes). */
+const LIT_QUIET = "dark:text-foreground";
 
 function MoreBody({
   title,
@@ -236,7 +241,7 @@ export function MoreSheet(props: MoreSheetProps): React.JSX.Element {
           collisionPadding={12}
           aria-labelledby={titleId}
           {...popoverFocus}
-          className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[393px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl border-0 bg-surface p-0 px-4 pb-4 pt-1 text-foreground shadow-[var(--shadow-float)]"
+          className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[393px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl border-0 bg-float p-0 px-4 pb-4 pt-1 text-foreground shadow-[var(--shadow-float)]!"
         >
           <MoreBody
             {...props}

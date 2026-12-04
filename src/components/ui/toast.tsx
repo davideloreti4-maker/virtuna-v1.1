@@ -95,7 +95,7 @@ const VARIANT_CLASSES: Record<
  * near-black inline fill under `text-foreground`) is ink on black in the light theme.
  */
 const NEXT_PANEL =
-  "relative flex items-start gap-3 rounded-3xl bg-surface py-3 pl-4 pr-2 text-foreground shadow-[var(--shadow-float)]";
+  "relative flex items-start gap-3 rounded-3xl bg-float py-3 pl-4 pr-2 text-foreground shadow-[var(--shadow-float)]";
 
 const NEXT_ICON: Record<ToastVariant, string> = {
   default: "text-foreground-secondary",

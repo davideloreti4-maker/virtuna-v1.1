@@ -71,7 +71,7 @@ describe("the fixed strings", () => {
     expect(DISCOVER_STRINGS.platforms).toEqual({ tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" });
   });
 
-  it("a video's page and the Remix sheet, the price said before the tap", () => {
+  it("a video's page and the Remix sheet", () => {
     expect(DISCOVER_STRINGS.video).toEqual({
       title: "Video",
       shaky: "A small account makes this number shaky.",
@@ -83,6 +83,8 @@ describe("the fixed strings", () => {
       more: "More",
       built: "How it's built",
       remix: "Remix this",
+      test: "Test on my viewers",
+      testHeld: "Opens once your 1,000 viewers are built.",
       remixLimit: "Remix works with TikTok videos for now.",
       gone: "This video isn't in the library any more.",
       back: "Back to Discover",
@@ -319,8 +321,12 @@ describe("the words never on screen", () => {
     formats: [],
   };
 
+  // The one exception, pinned whole: "Test on my viewers" names the app's Test, the mode the creator
+  // picks in Home's composer, as the video page's first action (funnel spec 3.3).
+  const { test: testAction, ...videoWords } = DISCOVER_STRINGS.video;
+
   const results = [
-    ...stringsOf(DISCOVER_STRINGS),
+    ...stringsOf({ ...DISCOVER_STRINGS, video: videoWords }),
     provenVideos(372),
     provenVideos(1),
     videosCount(15),
@@ -361,6 +367,10 @@ describe("the words never on screen", () => {
     ...["tiktok", "instagram", "youtube", "other", null].flatMap((p) => [platformName(p) ?? "", watchLabel(p)]),
     ...["content-creation", "comedy", "self-improvement", "health-fitness", "beauty-fashion", "education-science", "relationships-family", "art-design", "other"].map(nicheLabel),
   ];
+
+  it('names Test once, in the video page\'s "Test on my viewers" alone', () => {
+    expect(testAction).toBe("Test on my viewers");
+  });
 
   it("has words to look at", () => {
     expect(results.filter(Boolean).length).toBeGreaterThan(80);

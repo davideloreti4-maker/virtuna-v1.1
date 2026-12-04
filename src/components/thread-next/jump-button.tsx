@@ -39,7 +39,7 @@ export function JumpButton({ shown, onClick }: { shown: boolean; onClick(): void
       type="button"
       aria-label="Go to the latest"
       onClick={onClick}
-      className="tap-44 pointer-events-auto inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-surface text-foreground shadow-[var(--shadow-float)] transition-[scale] duration-150 motion-safe:active:scale-[0.98]"
+      className="tap-44 pointer-events-auto inline-flex size-[34px] shrink-0 items-center justify-center rounded-full bg-float text-foreground shadow-[var(--shadow-float)] transition-[scale] duration-150 motion-safe:active:scale-[0.98]"
     >
       <DownArrow size={17} aria-hidden />
     </button>

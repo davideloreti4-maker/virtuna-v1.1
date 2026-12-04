@@ -2,10 +2,11 @@
 
 /**
  * VideoNext: a library video's page (spec 3.3; drawing frame 3). The real container, screen, desktop
- * header, Remix sheet, Save (over the app's saved-items hooks and a real QueryClient) and Remix (the
- * hand-off to a new chat, `remix-from`, and the shell's `newThreadAt`). Stand-ins only at the edges:
- * `fetch` (the saved list and its writes; a remix request would show there), the router, `matchMedia` (a
- * phone) and the build-time flag. Every handle, id and link is made up.
+ * header, Remix sheet, Save (over the app's saved-items hooks and a real QueryClient), Test on my viewers
+ * and Remix (the real `openPaywall`, the hand-offs to a new chat, `test-from` and `remix-from`, and the
+ * shell's `newThreadAt`). Stand-ins only at the edges: `fetch` (the saved list and its writes, the plan,
+ * the guide; a remix request would show there), the router, `matchMedia` (a phone) and the build-time
+ * flag. Every handle, id and link is made up.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,8 +14,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ToastProvider } from "@/components/ui/toast";
+import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 import type { LibraryVideo } from "@/lib/discover-next/video";
+import type { GuideRead } from "@/lib/guide/guide-read";
 import { takeRemixFrom } from "@/lib/thread-next/remix-from";
+import { takeTestFrom } from "@/lib/thread-next/test-from";
 import { NEW_THREAD_SENTINEL, clearActiveThreadCookie, getActiveThreadCookie, setActiveThreadCookie } from "@/lib/threads/active-thread-cookie";
 import { SHADE_HEIGHT } from "../cover-look";
 import type { SavedItem } from "@/lib/shelf/shelf-repo";
@@ -31,6 +35,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
 
+// The shell's guided build (tested in `guide-build-provider.test.tsx`): here the page reads its outcome as the
+// provider hands it. Outside a guided build it is idle, as with no provider at all.
+let guideBuildOutcome: "idle" | "running" | "ready" | "general" = "idle";
+vi.mock("@/components/guide/guide-build-provider", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/components/guide/guide-build-provider")>();
+  return { ...real, useGuideBuild: () => ({ ...real.useGuideBuild(), outcome: guideBuildOutcome }) };
+});
+
 import { VideoNext, VideoNextLoading } from "../video-next";
 
 // ─── Fixtures (made-up) ──────────────────────────────────────────────────────
@@ -39,6 +51,7 @@ const VIDEO_ID = "0b6f3c1e-8f2a-4c55-9d3e-2a7b1c4d5e6f";
 const LINE = "I ran an experiment to see if the pool really smells of chlorine";
 const LEAD = "The spoken hook sets up a question. The visual answers it at once.";
 const REST = "Viewers stay to see the reveal. The ending loops back to the start.";
+const VIDEO_URL = "https://www.tiktok.com/@nia.cooks/video/1";
 
 const VIDEO: LibraryVideo = {
   id: VIDEO_ID,
@@ -54,7 +67,7 @@ const VIDEO: LibraryVideo = {
   proven: true,
   extreme: false,
   formats: [],
-  videoUrl: "https://videos.example/nia.cooks/1",
+  videoUrl: VIDEO_URL,
   whyItWorks: `${LEAD} ${REST}`,
   beats: [
     { name: "Hypothesis", startSec: 0, endSec: 6 },
@@ -76,6 +89,10 @@ let listFailures: number;
 /** How a save is answered (a status other than 201 refuses it). */
 let saveStatus: number;
 let onRemix: () => Promise<Response>;
+/** How /api/subscription answers: the plan `openPaywall` reads. */
+let subscriptionAnswer: { tier: string; isTrial: boolean };
+/** How /api/guide answers; null: the read fails (no guide). */
+let guideAnswer: GuideRead | null;
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = new URL(String(input), "http://localhost");
@@ -99,6 +116,11 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return json({ items: savedList });
   }
   if (url.pathname === REMIX_ROUTE && method === "POST") return onRemix();
+  if (url.pathname === "/api/subscription") return json(subscriptionAnswer);
+  if (url.pathname === "/api/guide") {
+    if (method === "POST") return json({ ok: true });
+    return guideAnswer ? json(guideAnswer) : json({}, 500);
+  }
   return json({}, 404);
 });
 
@@ -106,6 +128,8 @@ const remixCalls = () =>
   fetchMock.mock.calls
     .filter(([input]) => new URL(String(input), "http://localhost").pathname === REMIX_ROUTE)
     .map(([, init]) => ({ headers: init?.headers, body: JSON.parse(String(init!.body)) as unknown }));
+const callsTo = (path: string, method = "GET") =>
+  fetchMock.mock.calls.filter(([input, init]) => new URL(String(input), "http://localhost").pathname === path && (init?.method ?? "GET") === method);
 const savedWrites = () =>
   fetchMock.mock.calls.filter(([input, init]) => new URL(String(input), "http://localhost").pathname === "/api/saved" && init?.method === "POST");
 
@@ -137,6 +161,9 @@ beforeEach(() => {
   listFailures = 0;
   saveStatus = 201;
   onRemix = async () => new Response("", { status: 200 });
+  subscriptionAnswer = { tier: "starter", isTrial: false };
+  guideAnswer = null;
+  guideBuildOutcome = "idle";
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
   vi.spyOn(window, "matchMedia").mockImplementation(
@@ -165,6 +192,7 @@ afterEach(() => {
   else delete (window.history as { length?: number }).length;
   // A hand-off or a pointer left by one test must not reach the next.
   takeRemixFrom();
+  takeTestFrom();
   clearActiveThreadCookie();
   useBoardStore.setState({ activeThreadId: null });
   router.push.mockReset();
@@ -233,7 +261,7 @@ describe("VideoNext — the cover", () => {
   it("the watch link opens the original in a new tab, named by its platform", () => {
     renderVideo({ video: VIDEO });
     const link = screen.getByRole("link", { name: "Watch on TikTok, opens in a new tab" });
-    expect(link).toHaveAttribute("href", "https://videos.example/nia.cooks/1");
+    expect(link).toHaveAttribute("href", VIDEO_URL);
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
@@ -444,7 +472,7 @@ describe("VideoNext — Remix", () => {
     fireEvent.change(brief(), { target: { value: "  for gym students  " } });
     fireEvent.click(screen.getByRole("button", { name: "Remix" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
-    expect(takeRemixFrom()).toEqual({ url: "https://videos.example/nia.cooks/1", platform: "tiktok", brief: "for gym students" });
+    expect(takeRemixFrom()).toEqual({ url: VIDEO_URL, platform: "tiktok", brief: "for gym students" });
     // A new chat: the pointer is the new-chat sentinel, no chat is active.
     expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
     expect(useBoardStore.getState().activeThreadId).toBeNull();
@@ -476,7 +504,7 @@ describe("VideoNext — Remix", () => {
     await openRemix();
     fireEvent.click(screen.getByRole("button", { name: "Remix" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
-    expect(takeRemixFrom()).toEqual({ url: "https://videos.example/nia.cooks/1", platform: "tiktok", brief: null });
+    expect(takeRemixFrom()).toEqual({ url: VIDEO_URL, platform: "tiktok", brief: null });
   });
 
   it("a platform Remix does not work on (Instagram, YouTube: the engine reads TikTok links only; another): one quiet line in its place, no button; Save and the watch link stay", () => {
@@ -500,6 +528,186 @@ describe("VideoNext — Remix", () => {
     renderVideo({ video: { ...VIDEO, platform: "instagram", videoUrl: null } });
     expect(mainButton()).toBeNull();
     expect(screen.queryByText(REMIX_LIMIT)).toBeNull();
+  });
+});
+
+describe("VideoNext — the two actions", () => {
+  const testButton = () => screen.queryByRole("button", { name: "Test on my viewers" });
+  const isInk = (el: HTMLElement) => el.className.split(/\s+/).includes("bg-action");
+
+  it("draws Test on my viewers first, the ink button, and Remix this second; neither says a price", () => {
+    renderVideo({ video: VIDEO });
+    const test = testButton()!;
+    const remix = mainButton()!;
+    expect(test.compareDocumentPosition(remix) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(isInk(test)).toBe(true);
+    expect(isInk(remix)).toBe(false);
+    expect(test.textContent).toBe("Test on my viewers");
+    expect(remix.textContent).toBe("Remix this");
+    // The two in one dock, and no price or credits in its words.
+    expect(test.parentElement).toBe(remix.parentElement);
+    expect(test.parentElement!.textContent).not.toMatch(/credit|\d|\$|€/i);
+  });
+
+  it("a link Test cannot read (not TikTok's own): Remix alone, the ink button as before", () => {
+    renderVideo({ video: { ...VIDEO, videoUrl: "https://videos.example/nia.cooks/1" } });
+    expect(testButton()).toBeNull();
+    expect(isInk(mainButton()!)).toBe(true);
+  });
+
+  it("another platform: no Test either", () => {
+    renderVideo({ video: { ...VIDEO, platform: "instagram", videoUrl: "https://www.instagram.com/reel/abc/" } });
+    expect(testButton()).toBeNull();
+    expect(mainButton()).toBeNull();
+  });
+
+  it("with a plan: Test leaves the link for a new chat and opens one; its button then waits", async () => {
+    renderVideo({ video: VIDEO });
+    fireEvent.click(testButton()!);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(takeTestFrom()?.url).toBe(VIDEO_URL);
+    expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
+    // Home's composer runs the Test: nothing is sent from here, and the Remix sheet did not open.
+    expect(remixCalls()).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(testButton()).toHaveAttribute("aria-disabled", "true");
+    expect(testButton()).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("a trial counts as a plan", async () => {
+    subscriptionAnswer = { tier: "free", isTrial: true };
+    renderVideo({ video: VIDEO });
+    fireEvent.click(testButton()!);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(takeTestFrom()?.url).toBe(VIDEO_URL);
+  });
+
+  it("a double tap runs the Test once: the plan is read once, one chat is opened, one link left", async () => {
+    renderVideo({ video: VIDEO });
+    fireEvent.click(testButton()!);
+    fireEvent.click(testButton()!);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(callsTo("/api/subscription")).toHaveLength(1);
+    // A tap on the waiting button, and Remix's after it: nothing more is opened.
+    fireEvent.click(testButton()!);
+    await act(async () => {});
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(callsTo("/api/subscription")).toHaveLength(1);
+    expect(takeTestFrom()?.url).toBe(VIDEO_URL);
+    expect(takeTestFrom()).toBeNull();
+  });
+
+  it("after Test starts, Remix waits too: a tap opens no sheet", async () => {
+    renderVideo({ video: VIDEO });
+    fireEvent.click(testButton()!);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(mainButton()).toHaveAttribute("aria-disabled", "true");
+    expect(mainButton()).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(mainButton()!);
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(callsTo("/api/subscription")).toHaveLength(1);
+    expect(router.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("after Remix starts, Test waits too: a tap reads no plan", async () => {
+    renderVideo({ video: VIDEO });
+    fireEvent.click(mainButton()!);
+    await screen.findByRole("dialog", { name: REMIX_TITLE });
+    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(testButton()).toHaveAttribute("aria-disabled", "true");
+    expect(testButton()).toHaveAttribute("aria-busy", "true");
+    const reads = callsTo("/api/subscription").length;
+    fireEvent.click(testButton()!);
+    await act(async () => {});
+    expect(callsTo("/api/subscription")).toHaveLength(reads);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(takeTestFrom()).toBeNull();
+  });
+
+  it("without a trial or plan: the wall, nothing left, no chat opened; Remix too", async () => {
+    subscriptionAnswer = { tier: "free", isTrial: false };
+    const walls: unknown[] = [];
+    const hear = (e: Event) => walls.push((e as CustomEvent).detail);
+    window.addEventListener(CREDIT_WALL_EVENT, hear);
+    try {
+      renderVideo({ video: VIDEO });
+      fireEvent.click(testButton()!);
+      await waitFor(() => expect(walls).toHaveLength(1));
+      fireEvent.click(mainButton()!);
+      await waitFor(() => expect(walls).toHaveLength(2));
+      expect(walls[0]).toMatchObject({ reason: "trial_required" });
+      expect(router.push).not.toHaveBeenCalled();
+      expect(takeTestFrom()).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull(); // the Remix sheet did not open
+      expect(testButton()).not.toHaveAttribute("aria-disabled");
+    } finally {
+      window.removeEventListener(CREDIT_WALL_EVENT, hear);
+    }
+  });
+
+  it("while the creator's first audience still builds: Test waits and says why (no plan read); Remix opens; once built, Test runs", async () => {
+    const HELD = "Opens once your 1,000 viewers are built.";
+    guideBuildOutcome = "running";
+    const view = renderVideo({ video: VIDEO });
+    const line = screen.getByText(HELD);
+    expect(testButton()).toHaveAttribute("aria-disabled", "true");
+    expect(testButton()).not.toHaveAttribute("aria-busy");
+    expect(testButton()).toHaveAttribute("aria-describedby", line.id);
+    // The line sits in the dock with the buttons, over them.
+    expect(line.compareDocumentPosition(testButton()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(testButton()!);
+    await act(async () => {});
+    expect(callsTo("/api/subscription")).toHaveLength(0);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(takeTestFrom()).toBeNull();
+    // Remix does not wait for the audience.
+    expect(mainButton()).not.toHaveAttribute("aria-disabled");
+
+    guideBuildOutcome = "ready";
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <VideoNext video={VIDEO} />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(HELD)).toBeNull();
+    expect(testButton()).not.toHaveAttribute("aria-disabled");
+    expect(testButton()).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(testButton()!);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(takeTestFrom()?.url).toBe(VIDEO_URL);
+  });
+
+  it("not guided, or the guided build ended on general viewers: Test is open", () => {
+    guideBuildOutcome = "general";
+    renderVideo({ video: VIDEO });
+    expect(testButton()).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByText(/viewers are built/)).toBeNull();
+  });
+
+  it("on the guide's last step, the Test finishes the guide", async () => {
+    guideAnswer = {
+      step: 4,
+      dismissed: false,
+      niche: "cooking",
+      nicheSource: "typed",
+      tiktokHandle: "nia.cooks",
+      platforms: ["tiktok"],
+      goal: null,
+      displayName: null,
+      hasAudience: true,
+      searchWords: "cooking",
+    };
+    renderVideo({ video: VIDEO });
+    await waitFor(() => expect(callsTo("/api/guide")).toHaveLength(1));
+    await waitFor(() => expect(client.getQueryData(["guide"])).not.toBeUndefined());
+    fireEvent.click(testButton()!);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    const sent = callsTo("/api/guide", "POST").map(([, init]) => JSON.parse(String(init!.body)) as unknown);
+    expect(sent).toEqual([{ action: "reach", step: 5 }]);
   });
 });
 
