@@ -46,9 +46,42 @@ export function SaveButton({ saved, onToggle }: { saved: boolean; onToggle?: () 
   );
 }
 
-/** Writes `text` to the clipboard; `copied` for 1.6 s after. No clipboard (an insecure page): nothing. */
-export function useCopyText(text: string): { copied: boolean; copy: () => void } {
+/**
+ * Copies `text` the older way: a hidden field's selection and `execCommand("copy")`. In-app browsers
+ * (TikTok's, Instagram's, where creators open links) can refuse the Clipboard API and still allow this.
+ * True when the browser says it copied. The focus goes back where it was.
+ */
+function copyBySelection(text: string): boolean {
+  if (typeof document === "undefined" || typeof document.execCommand !== "function") return false;
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.readOnly = true;
+  field.setAttribute("aria-hidden", "true");
+  field.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  document.body.appendChild(field);
+  field.select();
+  field.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    // A browser that throws rather than answering false: not copied.
+  }
+  field.remove();
+  focused?.focus();
+  return copied;
+}
+
+/**
+ * Writes `text` to the clipboard; `copied` for 1.6 s after. When the Clipboard API is missing (an
+ * insecure page) or refuses (2026-12-04: an embedded browser said "Write permission denied" and Copy
+ * did nothing at all), the older way (`copyBySelection`). `failed` when neither copied, until the next
+ * try: the caller says so (Earn selects its link), rather than a button that silently does nothing.
+ */
+export function useCopyText(text: string): { copied: boolean; failed: boolean; copy: () => void } {
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -57,17 +90,27 @@ export function useCopyText(text: string): { copied: boolean; copy: () => void }
     [],
   );
   const copy = useCallback(() => {
-    if (typeof navigator === "undefined" || !navigator.clipboard) return;
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setCopied(true);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => setCopied(false), COPIED_MS);
-      },
-      () => {},
-    );
+    const done = () => {
+      setFailed(false);
+      setCopied(true);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+    };
+    const fallback = () => {
+      if (copyBySelection(text)) {
+        done();
+        return;
+      }
+      setCopied(false);
+      setFailed(true);
+    };
+    if (typeof navigator === "undefined" || !navigator.clipboard) {
+      fallback();
+      return;
+    }
+    navigator.clipboard.writeText(text).then(done, fallback);
   }, [text]);
-  return { copied, copy };
+  return { copied, failed, copy };
 }
 
 /** `SaveAffordance`'s state, without its look: saved, and the toggle (save, or remove a row we can name; nothing while busy). */
