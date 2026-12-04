@@ -29,6 +29,11 @@ describe("WORDS", () => {
   it("sells nothing the app cannot do for everyone today", () => {
     expect(text).not.toMatch(/Edit the take|Keep score|learns your account/i);
   });
+  it("gives the footer the header's anchors and the company's © line", () => {
+    expect(WORDS.footer.nav).toEqual(WORDS.header.nav);
+    expect(WORDS.footer.copyright).toBe("© 2026 Attila Labs");
+    expect(WORDS.footer.navLabel).not.toBe(WORDS.header.navLabel); // two navigation landmarks, two names
+  });
   it("links the footer only to pages the app has", () => {
     // Every page.tsx under src/app, as the URL it serves: route groups like (marketing) are not in the URL.
     const appDir = fileURLToPath(new URL("../../../../app", import.meta.url));

@@ -1,11 +1,14 @@
 // src/components/marketing/attila/words.ts
+/** The page's three anchors: the header's and the footer's. */
+const NAV = [{ label: "Platform", href: "#platform" }, { label: "Pricing", href: "#price" }, { label: "Questions", href: "#questions" }] as const;
+
 /** Every word on the landing except prices (those: price-words.ts). A copy change is a change to this file only. */
 export const WORDS = {
   meta: {
     title: "Attila: know how your audience reacts before you post",
     description: "Attila plays your video to 1,000 viewers built from your account. See who watches, who scrolls, and why. Fix it. Then post the one that hits.",
   },
-  header: { nav: [{ label: "Platform", href: "#platform" }, { label: "Pricing", href: "#price" }, { label: "Questions", href: "#questions" }], signIn: "Sign in", home: "Attila home", navLabel: "Main" },
+  header: { nav: NAV, signIn: "Sign in", home: "Attila home", navLabel: "Main" },
   action: { start: "Simulate my audience", open: "Open Attila" },
   hero: {
     title: "Know how your audience reacts before you post.",
@@ -168,7 +171,14 @@ export const WORDS = {
   close: { title: "Your next video could be the one.", line: "Know how your audience reacts before you post." },
   // the pause control's label while the page plays / while it is paused (pause-control.tsx)
   pause: { pause: "Pause animation", play: "Play animation" },
-  // Only pages the app has (words.test.ts checks). On 2026-12-04 there is no /privacy, /terms or imprint
-  // page; add { label: "Privacy", href: "/privacy" } etc. in the pull request that adds the page.
-  footer: { company: "Attila Labs", links: [] as readonly { label: string; href: string }[] },
+  // The footer: the header's anchors, then Sign in (the header's words and href), a hairline, the © line.
+  // `links` are legal pages, only pages the app has (words.test.ts checks). On 2026-12-04 there is no /privacy, /terms
+  // or imprint page; add { label: "Privacy", href: "/privacy" } etc. in the pull request that adds the page.
+  footer: {
+    company: "Attila Labs",
+    copyright: "© 2026 Attila Labs",
+    nav: NAV,
+    navLabel: "Footer",
+    links: [] as readonly { label: string; href: string }[],
+  },
 } as const;

@@ -343,12 +343,13 @@
   .proofR { margin-top: 20px; font-size: 15px; }
 }
 
-/* ── questions: the heading at the left, an accordion with hairlines, a plus that turns ── */
+/* ── questions: the heading at the left, an accordion with hairlines; each row ends in a round toggle (prototype
+   d10/bottom .pl): a plus at rest, a cross on an ink disc when open ── */
 .qaList { margin-top: 28px; border-bottom: 1px solid var(--line); }
 .qaList details { border-top: 1px solid var(--line); }
 .qaList summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 20px;
+  grid-template-columns: minmax(0, 1fr) 30px;
   gap: 16px;
   align-items: center;
   padding: 20px 0;
@@ -361,23 +362,36 @@
 }
 .qaList summary::-webkit-details-marker { display: none; }
 .qaList summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
-.plus { position: relative; width: 20px; height: 20px; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.plus::before,
-.plus::after {
+.toggle {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(25, 25, 24, 0.14);
+}
+.toggle::before,
+.toggle::after {
   content: "";
   position: absolute;
-  left: 3px;
-  right: 3px;
-  top: 9.25px;
+  left: 9px;
+  right: 9px;
+  top: 14.25px;
   height: 1.5px;
   border-radius: 1px;
   background: var(--text);
 }
-.plus::after { transform: rotate(90deg); }
-.qaList details[open] .plus { transform: rotate(45deg); }
+.toggle::after { transform: rotate(90deg); }
+.qaList details[open] .toggle { background: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.qaList details[open] .toggle::before,
+.qaList details[open] .toggle::after { background: var(--cream); }
+.qaList details[open] .toggle::before { transform: rotate(45deg); }
+.qaList details[open] .toggle::after { transform: rotate(135deg); }
+@media (hover: hover) {
+  .qaList details:not([open]) summary:hover .toggle { background: var(--sunk); }
+}
 .qaList details p {
-  max-width: 60ch;
-  padding: 0 36px 22px 0;
+  max-width: 58ch;
+  padding: 0 46px 22px 0;
   font-size: 15.5px;
   line-height: 23px;
   color: var(--mute);
@@ -386,8 +400,48 @@
 @media (min-width: 1024px) {
   .qa { display: grid; grid-template-columns: 340px minmax(0, 1fr); column-gap: 72px; align-items: start; }
   .qaList { margin-top: 0; }
-  .qaList summary { padding: 26px 0; font-size: 19px; line-height: 26px; }
-  .qaList details p { padding-bottom: 28px; font-size: 16.5px; line-height: 25px; }
+  .qaList summary { grid-template-columns: minmax(0, 1fr) 34px; padding: 26px 0; font-size: 19px; line-height: 26px; }
+  .toggle { width: 34px; height: 34px; }
+  .toggle::before,
+  .toggle::after { left: 10.5px; right: 10.5px; top: 16.25px; }
+  .qaList details p { padding: 0 72px 28px 0; font-size: 16.5px; line-height: 25px; }
+}
+/* the motion, only for visitors who allow it (the app's curves, hero/film-script.ts): the toggle fills and turns; the
+   answer opens in 0.42 s and fades in where the browser can animate a <details> to its own height (::details-content
+   and interpolate-size). Elsewhere, and under reduced motion, it just opens. */
+@media (prefers-reduced-motion: no-preference) {
+  .toggle {
+    transition:
+      background-color 0.42s cubic-bezier(0, 0, 0.58, 1),
+      box-shadow 0.42s cubic-bezier(0, 0, 0.58, 1);
+  }
+  .toggle::before,
+  .toggle::after {
+    transition:
+      transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 0.42s cubic-bezier(0, 0, 0.58, 1);
+  }
+  @supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    .qaList details { interpolate-size: allow-keywords; }
+    /* closing: the row folds in 0.42 s while the answer fades out in 0.24 s; content-visibility holds it until then */
+    .qaList details::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      opacity: 0;
+      transition:
+        block-size 0.42s cubic-bezier(0, 0, 0.58, 1),
+        opacity 0.24s cubic-bezier(0, 0, 0.58, 1),
+        content-visibility 0.42s allow-discrete;
+    }
+    .qaList details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+      transition:
+        block-size 0.42s cubic-bezier(0, 0, 0.58, 1),
+        opacity 0.42s cubic-bezier(0, 0, 0.58, 1) 0.06s,
+        content-visibility 0.42s allow-discrete;
+    }
+  }
 }
 
 /* ── the close: one ink band, a big headline, a cream button and its line; the footer on the same ink ── */
@@ -420,29 +474,45 @@
   .micro { font-size: 14px; }
 }
 
-/* the footer, on the close's ink (its own band, so the page's <footer> stays outside <main>) */
+/* the footer, on the close's ink (its own band, so the page's <footer> stays outside <main>; prototype d10/bottom .ft):
+   a hairline, the lockup and the four links, a hairline, the © line */
 .foot { padding: 96px var(--g) 0; }
 .ft {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 24px 0 120px;
+  /* on phones the floating action (float-start.tsx) needs the room under the © line */
+  padding: 32px 0 120px;
   border-top: 1px solid var(--ink-line);
-  font-size: 13.5px;
-  line-height: 20px;
-  color: var(--cream-mute);
 }
-.ft .logo { height: 20px; color: var(--cream); }
+.ft .logo { width: max-content; color: var(--cream); }
 .ft .logo svg { height: 17.4px; }
-.ftLinks { display: flex; flex-wrap: wrap; gap: 6px 22px; }
-.ftLinks a { color: var(--cream-mute); transition: color 0.2s; }
-.ftLinks a:hover { color: var(--cream); }
-.ft small { flex: 0 0 100%; font-size: 12.5px; line-height: 18px; color: rgba(236, 231, 222, 0.42); }
+.ftNav { display: grid; grid-template-columns: repeat(2, max-content); gap: 12px 40px; }
+.ftNav a {
+  border-radius: 4px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--cream-mute);
+  transition: color 0.2s;
+}
+.ftNav a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+@media (hover: hover) {
+  .ftNav a:hover { color: var(--cream); }
+}
+.ft small {
+  padding-top: 20px;
+  border-top: 1px solid var(--ink-line);
+  font-size: 13px;
+  line-height: 18px;
+  color: rgba(236, 231, 222, 0.42);
+}
 @media (min-width: 960px) {
   .foot { padding-top: 160px; }
-  .ft { padding-bottom: 48px; }
+  .ft { grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: 40px; padding: 44px 0 48px; }
+  .ftNav { display: flex; gap: 40px; }
+  .ft small { grid-column: 1 / -1; padding-top: 24px; }
 }
