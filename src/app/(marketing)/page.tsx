@@ -49,7 +49,7 @@ export function generateMetadata(): Metadata {
  * has no max-w-5xl inner measure — it owns its own surface.
  */
 export default function HomePage() {
-  // New look: the Attila landing (src/components/marketing/attila). LandingNext stays until the owner's word.
+  // New look: the Attila landing (src/components/marketing/attila).
   if (NEW_LOOK_ENABLED) return <AttilaLanding />;
 
   return (
