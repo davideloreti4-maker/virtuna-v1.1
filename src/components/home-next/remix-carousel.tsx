@@ -139,6 +139,9 @@ function DropCard<T extends RemixDrop>({ drop, onRemix, remixing }: { drop: T; o
   const still = (
     <>
       <CoverFill coverUrl={drop.coverUrl} playSize={16} />
+      {/* A low fade at the foot of the still, so a caption burned into the video never collides with
+          the figure (seen live 2026-12-04: "showcasing dex ai" across "▶ 4K"). */}
+      <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-scrim to-transparent" />
       {/* Its real reach, on the still. The scrim under a light figure, as the field's video tile. */}
       <span className="absolute bottom-1.5 left-1.5 rounded-sm bg-scrim px-1.5 py-0.5 text-label font-[560] leading-4 tabular-nums text-action-foreground dark:text-foreground">
         <span aria-hidden>▶ </span>

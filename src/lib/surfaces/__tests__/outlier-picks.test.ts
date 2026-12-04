@@ -52,6 +52,10 @@ describe("isPickable", () => {
     expect(isPickable(row())).toBe(true);
   });
 
+  it("a spoken line that merely mentions 'none' or holds brackets later is still a hook", () => {
+    expect(isPickable(row({ spoken_hook: "None of my friends believed this (until now)" }))).toBe(true);
+  });
+
   it.each<[string, Partial<SharedMatchRow>]>([
     ["Instagram (Remix fetches TikTok only)", { platform: "instagram", video_url: "https://www.instagram.com/reel/x" }],
     ["no link to remix", { video_url: null }],
@@ -59,6 +63,14 @@ describe("isPickable", () => {
     ["a receipt of 3× or less", { outlier_multiplier: 3 }],
     ["a still that is not rehosted", { cover_url: "https://p16.tiktokcdn.com/x.jpg" }],
     ["no handle", { creator_handle: null }],
+    // Seen live on Home 2026-12-04: the decode's note where no line was spoken, shown as a hook.
+    ["a placeholder for a hook nobody spoke (parenthesised)", { spoken_hook: "(None - inferred from visual text overlay)" }],
+    ["a placeholder for a hook nobody spoke (bracketed)", { spoken_hook: "[no speech]" }],
+    ["a bare 'None'", { spoken_hook: "None" }],
+    ["a bare 'N/A'", { spoken_hook: " n/a " }],
+    // Seen live 2026-12-04, after the first fix: a template's slots stored as the spoken line.
+    ["a template with a slot in it", { spoken_hook: "My [authority figure] thought [$ amount] was enough" }],
+    ["a template with one slot at the end", { spoken_hook: "Hi, I'm Ryan, and I brought the [Flavor Profile]" }],
   ])("not %s", (_, over) => {
     expect(isPickable(row(over))).toBe(false);
   });

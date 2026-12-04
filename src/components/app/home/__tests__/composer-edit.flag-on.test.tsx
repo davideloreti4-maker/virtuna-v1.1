@@ -116,12 +116,11 @@ const askedOf = (path: string) => asked.filter((one) => one.url === path);
 const threadSends = () => asked.filter((one) => ["/api/tools/", "/api/analyze", "/api/threads/new", "/api/threads/user-turn"].some((path) => one.url.includes(path)));
 
 describe("Home's door to the editor", () => {
-  it("shows six cards to an account the editor is open to; Edit opens the picker inside the tap and waits for a video", async () => {
+  it("shows the Edit chip to an account the editor is open to; Edit opens the picker inside the tap and waits for a video", async () => {
     await renderHome();
     const edit = await screen.findByRole("button", { name: "Edit" });
-    const cards = within(screen.getByRole("list", { name: "Skills" })).getAllByRole("button");
-    expect(cards.map((card) => document.getElementById(card.getAttribute("aria-labelledby") ?? "")?.textContent)).toEqual(["Simulate", "Edit", "Hooks", "Script", "Remix", "More"]);
-    expect(screen.queryByRole("button", { name: "More skills" })).toBeNull();
+    const chips = within(screen.getByRole("list", { name: "Skills" })).getAllByRole("button");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Simulate", "Hooks", "Script", "Remix", "Edit", "More"]);
     const click = vi.spyOn(picker(), "click");
     fireEvent.click(edit);
     expect(click).toHaveBeenCalledTimes(1);
@@ -191,7 +190,8 @@ describe("Home's door to the editor", () => {
     expect(within(await choice()).getByRole("button", { name: "Edit" })).toHaveAttribute("aria-pressed", "true");
     expect(within(field()).getByRole("button", { name: "Send to edit" })).toBeDisabled();
     expect(within(field()).getByRole("button", { name: "Send to edit" })).toHaveAttribute("aria-busy", "true");
-    expect(screen.queryByRole("list", { name: "Skills" })).toBeNull();
+    // The Edit chip stays pressed: Home has not gone back to plain chat under the send.
+    expect(within(screen.getByRole("list", { name: "Skills" })).getByRole("button", { name: "Edit" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.submit(field());
     fireEvent.keyDown(text(), { key: "Enter" });
     await settle(60);
@@ -261,13 +261,13 @@ describe("Home's door to the editor", () => {
     expect(askedOf("/api/edit/takes")).toHaveLength(2);
   });
 
-  it("shows no door to an account it is not open to: the four cards, More skills, and Simulate's own limits", async () => {
+  it("shows no door to an account it is not open to: no Edit chip, More still there, and Simulate's own limits", async () => {
     open = false;
     await renderHome();
     await waitFor(() => expect(asked.some((one) => one.url.includes("/api/edit/open"))).toBe(true));
     await settle();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-    expect(screen.getByRole("button", { name: "More skills" })).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Skills" })).getByRole("button", { name: "More" })).toBeInTheDocument();
     pick(take());
     expect(within(field()).getByRole("alert").textContent).toMatch(/^File too large/);
     expect(screen.queryByTestId("field-video")).toBeNull();
