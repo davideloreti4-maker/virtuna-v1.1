@@ -1469,6 +1469,25 @@ describe("final review: the dock and the reserve agree (8)", () => {
   });
 });
 
+// Walkthrough 2026-12-04, both measured in prod (jsdom has no layout, so the browser was the
+// measurement; these pin the two classes that fixed it):
+// (1) A hooks card's score column is `relative z-[1]`; with the dock at `z-index: auto`, the rings
+//     scrolling under the field painted on top of it.
+// (2) The thread region was not positioned, so the `sr-only` labels inside it (absolute) took an
+//     ancestor outside it as their box: they hung below the window and made <main> scroll 757px past
+//     the thread's end, carrying the thread and the field off screen.
+describe("walkthrough: the field's dock and the thread's own scroll", () => {
+  it("the dock stacks over the thread's raised parts (the sticky layer, under the sidebar and any menu)", async () => {
+    await renderComposer();
+    expect(screen.getByTestId("next-field-dock").className.split(/\s+/)).toContain("z-[var(--z-sticky)]");
+  });
+
+  it("the thread region is the box of its own absolutely placed parts, so they scroll inside it", async () => {
+    await renderComposer();
+    expect(screen.getByTestId("composer-thread-region").className.split(/\s+/)).toContain("relative");
+  });
+});
+
 describe("residual fix: a run's inputs are recorded where it is armed", () => {
   const link = "https://www.tiktok.com/@creator/video/7460113355847362834";
   /** Simulate selected, a clip picked and sent; resolves once its seal's card POST and reload ran. */
