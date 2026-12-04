@@ -168,6 +168,30 @@ describe("the band on the page", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("keeps its control past the end while it has focus, so focus never drops to the page; drops it once focus leaves", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    const show = observe();
+    const { container } = render(
+      <>
+        <Band />
+        <a href="#next">next</a>
+      </>,
+    );
+    const root = container.querySelector<HTMLElement>("[data-band]")!;
+    show(true, true);
+    const control = screen.getByRole("button", { name: "Pause animation" });
+    act(() => control.focus());
+    act(() => vi.advanceTimersByTime((BAND.end + 1) * 1000));
+    expect(root).toHaveAttribute("data-ended");
+    expect(control).toBeInTheDocument();
+    expect(control).toHaveFocus();
+
+    const next = screen.getByRole("link", { name: "next" });
+    act(() => next.focus());
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(next).toHaveFocus();
+  });
+
   it("shows the final frame with reduced motion, with no control", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: q.includes("prefers-reduced-motion"),

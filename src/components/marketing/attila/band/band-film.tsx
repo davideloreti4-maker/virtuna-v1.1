@@ -13,7 +13,8 @@ import b from "./band.module.css";
  * The band's client part, mounted beside the comparison's server markup (its final frame). The engine shows the start
  * at once; the band plays once, from when the comparison's top passes 65% of the screen, holds while it is off screen or
  * the page is paused (pause.ts), and stays at its end. Its pause control (keyboard only, above the comparison's
- * top-right corner) is there only while the band can still move. With reduced motion: the final frame, no control.
+ * top-right corner) is there only while the band can still move, or while it has focus: one focused at the end stays
+ * until focus leaves it, so focus never drops to the page. With reduced motion: the final frame, no control.
  */
 export function BandFilm() {
   const rootRef = useRef<HTMLElement | null>(null);
@@ -26,6 +27,7 @@ export function BandFilm() {
   const onScreen = useInView(rootRef);
   const paused = usePaused();
   const [ended, setEnded] = useState(false);
+  const [focused, setFocused] = useState(false);
   const band = useRef<Band | null>(null);
   const started = useRef(false);
 
@@ -52,7 +54,7 @@ export function BandFilm() {
   return (
     <>
       <span ref={attach} hidden data-band-anchor="" />
-      {!ended && <PauseControl className={b.pz} />}
+      {(!ended || focused) && <PauseControl className={b.pz} onFocusChange={setFocused} />}
     </>
   );
 }
