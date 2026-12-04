@@ -64,7 +64,7 @@ export function CoachCard({ step, total, title, body, actions, onDismiss }: Coac
               type="button"
               variant={a.variant ?? (i === 0 ? "primary" : "secondary")}
               size="lg"
-              className="w-full next:rounded-full"
+              className="w-full"
               onClick={a.onClick}
             >
               {a.label}

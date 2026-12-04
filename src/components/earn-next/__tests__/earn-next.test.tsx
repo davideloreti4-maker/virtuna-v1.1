@@ -63,10 +63,10 @@ const button = (name: string) => screen.getByRole("button", { name });
 const shareCard = () => document.querySelector<HTMLElement>("[data-share-card]")!;
 
 describe("Earn: what it shows (ruling 10)", () => {
-  it("the top: Your Earnings, $0 over the goal, the rate in the card's subtitle, and how many creators joined", async () => {
+  it("the top: Earn, $0 over the goal, the rate in the card's subtitle, and how many creators joined", async () => {
     renderPage();
     await ready();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your Earnings");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Earn");
     const amountLine = screen.getByRole("heading", { level: 1 }).nextElementSibling!;
     expect(amountLine.textContent).toBe("$0 / $65k goal");
     expect(screen.getByText("50% of each referred creator's first month.")).toBeInTheDocument();
@@ -89,7 +89,19 @@ describe("Earn: what it shows (ruling 10)", () => {
     renderPage();
     await ready();
     expect(useShellStore.getState().pushedTitle).toBe("Earn");
-    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Your Earnings"]);
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Earn"]);
+  });
+
+  // Owner 2026-12-04: the heading is You's and Settings' — 30 bold, from md up only (the phone's header says it),
+  // and the section label is sentence case, not an all-caps eyebrow.
+  it("the h1 is You's and Settings': 30 bold, shown from md up only; the Earnings label is sentence case", async () => {
+    renderPage();
+    await ready();
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1).toHaveClass("hidden", "md:block", "text-3xl", "font-bold", "leading-[35px]");
+    const label = screen.getByRole("heading", { level: 2, name: "Earnings" });
+    expect(label).toHaveClass("text-ui", "font-[640]", "text-foreground");
+    expect(label).not.toHaveClass("uppercase");
   });
 
   it("Your link: the link in a field, Copy; How it works: the three lines in order", async () => {

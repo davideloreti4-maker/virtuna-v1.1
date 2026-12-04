@@ -189,8 +189,8 @@ function PostedMenu({ onRemove }: { onRemove(): void }) {
   );
 }
 
-/** The drawing's `.btn` on a card: 44 tall, round, 20 at the sides, 15. */
-const PILL = "px-5 text-ui next:rounded-full";
+/** The drawing's `.btn` on a card: 44 tall, 20 at the sides, 15, the Button's own radius (no pills, owner 2026-12-04). */
+const BUTTON = "px-5 text-ui";
 
 /** Could not be read: the sentence, Try again and Remove; Remove asked once more, here on the card. */
 function Unread({ removing, onTryAgain, onRemove }: { removing: boolean; onTryAgain(): void; onRemove(): void }) {
@@ -239,21 +239,21 @@ function Unread({ removing, onTryAgain, onRemove }: { removing: boolean; onTryAg
               aria-disabled={removing || undefined}
               aria-busy={removing || undefined}
               onClick={confirm}
-              className={cn(PILL, "aria-disabled:opacity-40")}
+              className={cn(BUTTON, "aria-disabled:opacity-40")}
             >
               {POSTED_STRINGS.remove}
             </Button>
-            <Button ref={cancelRef} type="button" variant="quiet" onClick={cancel} className={PILL}>
+            <Button ref={cancelRef} type="button" variant="quiet" onClick={cancel} className={BUTTON}>
               {POSTED_STRINGS.cancel}
             </Button>
           </div>
         </>
       ) : (
         <div className="mt-3 flex gap-2">
-          <Button type="button" variant="primary" onClick={onTryAgain} className={PILL}>
+          <Button type="button" variant="primary" onClick={onTryAgain} className={BUTTON}>
             {POSTED_STRINGS.tryAgain}
           </Button>
-          <Button ref={removeRef} type="button" variant="quiet" onClick={ask} className={PILL}>
+          <Button ref={removeRef} type="button" variant="quiet" onClick={ask} className={BUTTON}>
             {POSTED_STRINGS.remove}
           </Button>
         </div>

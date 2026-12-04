@@ -125,7 +125,6 @@ export function WatchlistPanel({
           size="lg"
           aria-haspopup="dialog"
           onClick={(e) => onFollow(e.currentTarget)}
-          className="next:rounded-full"
         >
           {S.follow}
         </Button>

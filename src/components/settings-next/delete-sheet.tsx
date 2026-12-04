@@ -74,8 +74,8 @@ export interface DeleteSheetProps {
 type Face = "blocked" | "confirm";
 
 const BODY = "text-ui text-foreground-secondary";
-const MAIN = "w-full next:rounded-full";
-const QUIET = "mt-1.5 w-full text-ui next:rounded-full";
+const MAIN = "w-full";
+const QUIET = "mt-1.5 w-full text-ui";
 
 export function DeleteSheet({ open, onOpenChange, view, email, manageHref, onDelete, onRecheckPlan, returnFocus }: DeleteSheetProps): React.JSX.Element {
   const id = useId();

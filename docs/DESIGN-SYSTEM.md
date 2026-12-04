@@ -332,7 +332,8 @@ Radius (tightened 2026-11-26 toward the Claude app; re-valued in `:root[data-loo
 `@theme` scale is untouched): thumbnail, chip, icon button `rounded-lg` 8 · button `rounded-xl` 10 ·
 tile `rounded-2xl` 12 · card, bubble, toast `rounded-3xl` 16 · sheet top, message field `rounded-4xl` 20.
 `rounded-full` is for avatars, dots, the sheet handle and a few round controls (the jump button, a
-thumbnail's remove cross), not for chips or icon buttons.
+thumbnail's remove cross), not for chips, icon buttons or buttons: a button keeps the Button's own radius
+(owner 2026-12-04, after 21 pill overrides had crept back; guard `src/components/ui/__tests__/no-pill-buttons.test.ts`).
 
 Parts (`src/components/ui`): `Card` and `Tile`, `Button` (`primary`, `secondary`, `quiet`; `lg`
 is 50 tall, `xl` is 56), `IconButton`, `Chip`, `Badge` (the tag), `Sheet`. Shell
