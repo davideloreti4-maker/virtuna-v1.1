@@ -47,6 +47,12 @@ describe("SessionExpiredListener", () => {
     expect(screen.getByRole("dialog").textContent).toMatch(/nothing was charged/i);
   });
 
+  it("names no run: a page's read is refused the same way (a result page, 2026-12-04)", () => {
+    render(<SessionExpiredListener />);
+    raise();
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/\brun\b/i);
+  });
+
   /**
    * The listener is the ONLY thing standing between the user and their unsent draft. It must not
    * navigate on its own — AuthGuard is the declared single owner of that (WR-04) — so the way to
