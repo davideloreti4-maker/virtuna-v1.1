@@ -27,6 +27,7 @@ describe("the new look's names for the ten groups", () => {
 
   it("a slug outside the ten keeps the old fallback, in sentence case", () => {
     expect(groupName("night_owl_viewer")).toBe("Night owl viewer");
+    expect(groupName("constructor")).toBe("Constructor");
   });
 
   it("leaves the flag-off names alone", () => {
