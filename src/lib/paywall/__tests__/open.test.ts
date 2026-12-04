@@ -41,7 +41,8 @@ describe("openPaywall (part 2's stub)", () => {
     await openPaywall({ reason: "trial_required", context: { niche: "budget meals" }, pending });
     expect(pending).not.toHaveBeenCalled();
     expect(walls).toHaveLength(1);
-    expect(walls[0]).toMatchObject({ reason: "trial_required", tier: "free", used: 0, limit: 0, inTrial: false });
+    // isDemo false: a signed-in creator's wall (the no-plan or just-activated wall), not the /go demo's.
+    expect(walls[0]).toMatchObject({ reason: "trial_required", tier: "free", used: 0, limit: 0, inTrial: false, isDemo: false });
     expect((walls[0] as { message: string }).message).toMatch(/^\$1 unlocks the whole platform/);
   });
 

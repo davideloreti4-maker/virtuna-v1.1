@@ -127,6 +127,8 @@ describe("activation entitlement — who gets the free card", () => {
     );
 
     expect(verdict.allowed).toBe(false);
+    // Not entitled → the ordinary wall for a user with no plan: the trial door (spec 6a).
+    expect(verdict.reason).toBe("trial_required");
   });
 
   it("is spent after one delivered run", async () => {
@@ -143,6 +145,7 @@ describe("activation entitlement — who gets the free card", () => {
     );
 
     expect(verdict.allowed).toBe(false);
+    expect(verdict.reason).toBe("trial_required");
   });
 
   it("does not leak to any other action", async () => {

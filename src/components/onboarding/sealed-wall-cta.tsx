@@ -17,7 +17,7 @@ import { getPlan, TRIAL } from "@/lib/pricing";
  * against /api/subscription is that guard — any non-free tier on a sealed (⇒ anonymous)
  * session means "paid, unlinked", and the CTA becomes the claim step directly.
  *
- * The $1 SKU is the Creator trial (§0b③ IS the trial's deal: 50 credits, 3 days); price
+ * The $1 SKU is the Creator trial (§0b③ IS the trial's deal: 100 credits, 7 days); price
  * strings come from the pricing SSOT, never literals.
  */
 

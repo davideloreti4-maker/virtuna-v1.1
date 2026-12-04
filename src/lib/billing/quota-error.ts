@@ -4,7 +4,7 @@
  * Every paid route answers a spent allowance with `402 Payment Required` and this body. The
  * client used to throw away everything but the slug (`throw new Error(err.error)`), so the one
  * moment in the whole product where we have to say something precise and generous — "your $1
- * trial's 50 credits are spent, your Creator allowance starts on the 16th" — came out as the
+ * trial's 100 credits are spent, your Creator allowance starts on the 16th" — came out as the
  * word `credit_quota_exceeded` in an error line. This carries the payload instead.
  *
  * Client-safe: a type and a type-guard, no server imports, no `process.env`.
@@ -30,8 +30,14 @@ export interface CreditQuotaExceeded {
   used: number;
   /** The allowance that was hit. Null only for a fair-use refusal (unlimited tier). */
   limit: number | null;
-  /** True = they spent the 50-credit $1-trial pool, NOT their plan's allowance. */
+  /** True = they spent the $1-trial pool (TRIAL.credits), NOT their plan's allowance. */
   inTrial: boolean;
+  /**
+   * True = the anonymous /go demo entitlement decided this refusal; false = a signed-in user.
+   * Tells the two `trial_required` walls apart. Optional only because bodies sent before the
+   * field existed lack it — those were all anonymous.
+   */
+  isDemo?: boolean;
   /**
    * Which wall was hit.
    *  - `allowance`  — the period allowance is spent.
@@ -40,9 +46,12 @@ export interface CreditQuotaExceeded {
    *    situation from the other two and the highest-intent moment in the product: they are
    *    not a customer who ran out, they are a stranger who just watched their free read and
    *    is one dollar from the rest of it.
-   *  - `trial_required` — the /go visitor asked for something the free demo never included
-   *    (any skill but the Test). NOT a balance: their free Test may still be untouched, so a
-   *    wall that says "that was your free test" here would be a lie. The answer is the trial.
+   *  - `trial_required` — no trial and no plan. Either the /go visitor asked for something the
+   *    free demo never included (any skill but the Test; `isDemo` true), or a signed-in user on
+   *    tier `free` outside a trial asked for any paid action (spec 6a; `isDemo` false — never
+   *    started a trial, or it ended without a plan). NOT a balance: an anonymous visitor's free
+   *    Test may still be untouched, so a wall that says "that was your free test" here would be
+   *    a lie. The answer is the trial (or, once it is used, the plans).
    *
    * ⚠️ `demo_used` has always crossed the wire (quotaRefusalBody forwards `verdict.reason`
    * verbatim, and quota.ts sets it for every anonymous refusal) — this union simply never

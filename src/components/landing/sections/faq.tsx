@@ -16,7 +16,7 @@ import { Reveal } from "../reveal";
 const FAQS = [
   {
     q: "What exactly do I get for $1?",
-    a: "The entire product for 3 days: 50 credits, every skill, your own audience personas. A full video read costs 10 credits, so the trial covers five complete reads — enough to test a real week of content.",
+    a: "The entire product for 7 days: 100 credits, every skill, your own audience personas. A full video read costs 10 credits, so the trial covers ten complete reads — enough to test a real week of content.",
   },
   {
     q: "How does the simulation work?",
@@ -27,8 +27,8 @@ const FAQS = [
     a: "TikTok, Instagram Reels and YouTube Shorts. Short vertical video behaves the same way everywhere: the first seconds decide, and that's what Attila measures.",
   },
   {
-    q: "What happens after the 3 days?",
-    a: "Your trial converts to the plan you picked — $49/mo unless you chose otherwise — and your credits refill. Cancel before day 3 and the total cost stays $1.",
+    q: "What happens after the 7 days?",
+    a: "Your trial converts to the plan you picked — $49/mo unless you chose otherwise — and your credits refill. Cancel before day 8 and the total cost stays $1.",
   },
   {
     q: "Do I need to connect my account?",
@@ -56,7 +56,7 @@ export function Faq() {
           <p className="lp-eyebrow">FAQ</p>
           <h2 className="lp-h2 mt-5 max-w-[12ch]">Fair questions</h2>
           <p className="lp-body mt-5 max-w-[36ch]">
-            The short version: $1, three days, everything unlocked, cancel in
+            The short version: $1, seven days, everything unlocked, cancel in
             two taps.
           </p>
         </Reveal>

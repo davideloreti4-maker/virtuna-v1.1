@@ -7,7 +7,7 @@ import { DELETE_ACCOUNT, MANAGE_HREF, PASSWORD_FAILED } from "@/components/setti
 import type { PlanView } from "@/lib/settings/plan-view";
 import { useThemeChoice } from "@/lib/theme/use-theme";
 
-import { CANCELLED, DEV_EMAIL, IN_TRIAL, NO_PLAN, NO_PLAN_TRIAL_USED, PAID, PAST_DUE, STUDIO } from "./fixtures";
+import { ANNUAL_PLAN, CANCELLED, DEV_EMAIL, IN_TRIAL, NO_PLAN, NO_PLAN_TRIAL_USED, PAID, PAST_DUE, STUDIO } from "./fixtures";
 
 /**
  * Settings on fixtures and local handlers, for /dev/settings (`page.tsx`). Nothing is sent: a password
@@ -17,6 +17,7 @@ import { CANCELLED, DEV_EMAIL, IN_TRIAL, NO_PLAN, NO_PLAN_TRIAL_USED, PAID, PAST
  */
 export type DevSettingsState =
   | "paid"
+  | "annual"
   | "none"
   | "none-used"
   | "trial"
@@ -33,6 +34,7 @@ export type DevSettingsState =
   | "delete-whop";
 
 const VIEW: Partial<Record<DevSettingsState, PlanView>> = {
+  annual: ANNUAL_PLAN,
   none: NO_PLAN,
   "none-used": NO_PLAN_TRIAL_USED,
   trial: IN_TRIAL,

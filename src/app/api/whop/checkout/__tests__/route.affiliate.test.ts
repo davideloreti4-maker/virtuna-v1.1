@@ -124,8 +124,13 @@ const TODAY = JSON.stringify({
   redirect_url: `${APP}/settings?tab=billing&checkout=success`,
 });
 const WITH_NIA = `${TODAY.slice(0, -1)},"affiliate_code":"nia.cooks"}`;
-const ANSWER = { checkoutConfigId: "chk_123", planId: "starter", trialApplied: false, trialDenied: false };
+const ANSWER = { checkoutConfigId: "chk_123", planId: "starter", billing: "monthly", trialApplied: false, trialDenied: false };
 const rows = () => h.db.state.tables.referral_clicks!;
+/**
+ * Since one membership at a time (2026-11-26) every checkout reads the buyer's own row, by the
+ * session, before anything else; "nothing is looked up" means nothing beyond that one read.
+ */
+const ONLY_OWN_ROW = [expect.objectContaining({ table: "user_subscriptions", op: "select", client: "session" })];
 const calls = (table: string) => h.db.state.calls.filter((c) => c.table === table);
 const logged = () => log.mock.calls.map((c: unknown[]) => c.map(String).join(" ")).join("\n");
 /** One request, to today's address, with today's bytes; today's answer; and no referral row. */
@@ -233,7 +238,7 @@ describe("otherwise the request to Whop is byte for byte today's", () => {
   it("no cookie at all: nothing is looked up, no service client is made", async () => {
     await asToday(await post(undefined, null));
     expect(h.serviceMade).toBe(0);
-    expect(h.db.state.calls).toEqual([]);
+    expect(h.db.state.calls).toEqual(ONLY_OWN_ROW);
   });
 
   it("other cookies, no referral cookie", async () => {
@@ -249,7 +254,7 @@ describe("otherwise the request to Whop is byte for byte today's", () => {
   ])("a malformed cookie (%s): nothing is looked up", async (_why, code) => {
     await asToday(await post(undefined, linkCookies(code)));
     expect(h.serviceMade).toBe(0);
-    expect(h.db.state.calls).toEqual([]);
+    expect(h.db.state.calls).toEqual(ONLY_OWN_ROW);
   });
 
   it("an unknown code", async () => {
@@ -269,11 +274,21 @@ describe("otherwise the request to Whop is byte for byte today's", () => {
 
   it.each([
     ["a membership, once", { whop_membership_id: "mem_test1", whop_user_id: "user_test1", virtuna_tier: "free", status: "cancelled" }],
-    ["a paying customer who upgrades", { whop_membership_id: "mem_test1", whop_user_id: "user_test1", virtuna_tier: "starter", status: "active" }],
+    ["a lapsed paying customer", { whop_membership_id: "mem_test1", whop_user_id: "user_test1", virtuna_tier: "free", status: "expired" }],
     ["a trial used", { trial_used_at: "2026-06-01T00:00:00Z", virtuna_tier: "free", status: "active" }],
   ])("a buyer with a subscription history (%s): only a first purchase is attributed", async (_why, row) => {
     h.db.state.tables.user_subscriptions!.push({ user_id: BUYER, ...row });
     await asToday(await post());
+  });
+
+  it("a referred buyer whose plan is running: 409 plan_running, nothing sent to Whop, no referrer looked up", async () => {
+    h.db.state.tables.user_subscriptions!.push({ user_id: BUYER, whop_membership_id: "mem_test1", whop_user_id: "user_test1", virtuna_tier: "starter", status: "active" });
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "plan_running" });
+    expect(sent).toEqual([]);
+    expect(h.db.state.calls).toEqual(ONLY_OWN_ROW);
+    expect(rows()).toEqual([]);
   });
 
   it("an account older than the link's opening", async () => {
@@ -322,16 +337,22 @@ describe("otherwise the request to Whop is byte for byte today's", () => {
     expect(logged()).toBe("[checkout] referrer lookup failed: timeout");
   });
 
-  it("the subscription row cannot be read: no code (a failed read is not 'never subscribed')", async () => {
+  it("the subscription row cannot be read: no checkout at all (503 plan_check_failed), so no code either", async () => {
+    // Since one membership at a time (2026-11-26) the read fails CLOSED: a row that cannot be read
+    // may hold a running plan, and a second checkout would bill twice.
     h.db.state.failOn = "user_subscriptions";
-    await asToday(await post());
+    const res = await post();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "plan_check_failed" });
+    expect(sent).toEqual([]);
+    expect(rows()).toEqual([]);
   });
 
   it("Whop is not configured here (no company id): nothing is looked up at all (ruling 38)", async () => {
     delete process.env.WHOP_COMPANY_ID;
     await asToday(await post());
     expect(h.serviceMade).toBe(0);
-    expect(h.db.state.calls).toEqual([]);
+    expect(h.db.state.calls).toEqual(ONLY_OWN_ROW);
   });
 
   it("a trial checkout, not referred: as before too", async () => {

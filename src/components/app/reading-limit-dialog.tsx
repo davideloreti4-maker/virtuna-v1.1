@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ExternalLink } from "lucide-react";
 
 import { CheckoutModal } from "@/components/app/checkout-modal";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -14,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
-import { PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, type PaidPlanId } from "@/lib/pricing";
+import { LOWEST_OFFERED_PLAN, OFFERED_PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, type PaidPlanId } from "@/lib/pricing";
 import { useCalibratedAudience } from "@/hooks/use-calibrated-audience";
 import { track } from "@/lib/analytics/funnel-events";
 
@@ -71,13 +72,31 @@ interface ReadingLimitDialogProps {
   renewsAt?: string | null;
 }
 
-/** The next plan up from `tier`, or null at the top (Studio) / off-plan. */
+/**
+ * The next plan FOR SALE up from `tier` (`OFFERED_PLANS`), or null at the top of what is sold (Pro),
+ * on a plan no longer sold (Studio: nothing above it, and it is never offered), or off-plan.
+ */
 function nextPlanUp(tier: string): PaidPlanId | null {
   if (!isPaidPlanId(tier)) return null;
-  const i = PLANS.findIndex((p) => p.id === tier);
-  const next = PLANS[i + 1];
+  const i = OFFERED_PLANS.findIndex((p) => p.id === tier);
+  if (i < 0) return null;
+  const next = OFFERED_PLANS[i + 1];
   return next ? next.id : null;
 }
+
+/**
+ * The no-plan wall for an account whose trial ENDED without a plan: the server's sentence is the
+ * trial's ("$1 unlocks …"), which is not on offer to them (one trial per account) — so the wall says
+ * what is, next to its "Upgrade · $49/month".
+ */
+const TRIAL_ENDED = `Your trial has ended. Plans from ${LOWEST_OFFERED_PLAN.price} a month.`;
+
+/**
+ * A plan that RUNS is changed on Whop, never bought a second time: the checkout refuses a second
+ * membership (409 `plan_running`) because it billed twice. So the next-plan-up offer is this link.
+ */
+const CHANGE_ON_WHOP = "Change plan on Whop";
+const WHOP_MEMBERSHIPS = "https://whop.com/hub/memberships";
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleDateString("en-US", { month: "long", day: "numeric" });
@@ -91,7 +110,7 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // `trial_used_at` survives it, by design). Only the first is still owed a dollar.
   // This component is dynamically imported and rendered only once a 402 has landed, so the
   // fetch costs nothing until a customer is actually standing at the wall.
-  const { trialUsed } = useSubscription();
+  const { trialUsed, status } = useSubscription();
   // Only read for the personalised branch below; the dialog is dynamically imported and mounts
   // only after a 402, so this fetch costs nothing until someone is actually at the wall.
   const { audience: calibrated } = useCalibratedAudience();
@@ -107,11 +126,22 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // The same visitor, one step earlier: they tapped something the free demo never included, and
   // their free Test may still be sitting untouched. "That's your free test used" would be false
   // here, and "You don't have a plan yet" answers a question nobody asked — name the situation.
-  const trialRequired = quota.reason === "trial_required";
+  //
+  // ANONYMOUS ONLY. Since spec 6a (2026-11-26) a SIGNED-IN user with no trial and no plan is also
+  // refused with `trial_required` (it used to read `allowance` with limit 0). For them this wall
+  // keeps its old behaviour — the no-plan wall, and the activation wall below when they have
+  // just spent their free card — so only the demo's refusal (`isDemo` true) is this branch. A
+  // body without `isDemo` predates the field and was only ever sent to anonymous visitors.
+  const trialRequired = quota.reason === "trial_required" && quota.isDemo !== false;
   // No upsell inside a trial (they already paid) and none at the fair-use ceiling (there is
   // nothing above Studio) — those two walls end in a date, never a checkout.
-  const upgrade = quota.inTrial || fairUse ? null : nextPlanUp(quota.tier);
+  const nextUp = quota.inTrial || fairUse ? null : nextPlanUp(quota.tier);
   const noPlan = !plan;
+  // A plan that runs (the checkout's own test: active or past due) gets no checkout: the next plan up
+  // is a link to Whop instead, without the "{plan} gives you …" line. A plan that has stopped may buy.
+  const planRuns = !noPlan && (status === "active" || status === "past_due");
+  const upgrade = planRuns ? null : nextUp;
+  const changeOnWhop = planRuns && nextUp !== null;
 
   // JUST ACTIVATED — the creator who finished onboarding and spent their one free card: a
   // calibrated audience they own, no plan, and no trial history.
@@ -130,6 +160,8 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // Ordering the FACT here keeps all three in agreement instead of only the heading.
   const justActivated =
     noPlan && !trialUsed && !quota.inTrial && !fairUse && !demo && !trialRequired && Boolean(calibrated);
+  // TRIAL ENDED — no plan, the trial used, and none of the walls above: the $1 is not theirs to have.
+  const trialEnded = noPlan && trialUsed && !quota.inTrial && !fairUse && !demo && !trialRequired;
   const personaCount = calibrated?.personas?.length ?? 0;
   const audienceName = calibrated?.name ?? null;
 
@@ -183,6 +215,8 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
                   {audienceName ? ` in ${audienceName}’s room` : " in your room"}. The trial opens
                   the rest — every skill, tested against all of them.
                 </>
+              ) : trialEnded ? (
+                TRIAL_ENDED
               ) : (
                 quota.message
               )}
@@ -240,6 +274,20 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
                 Upgrade to {getPlan(upgrade).name}
               </Button>
             )}
+
+            {changeOnWhop && (
+              <Button variant="primary" asChild>
+                <a
+                  href={WHOP_MEMBERSHIPS}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${CHANGE_ON_WHOP}, opens Whop in a new tab`}
+                >
+                  {CHANGE_ON_WHOP}
+                  <ExternalLink className="h-4 w-4" aria-hidden />
+                </a>
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -251,8 +299,8 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
           planId={checkoutPlan}
           // Only a customer with no plan AND no trial history enters through the $1 trial. An
           // existing subscriber upgrading pays the plan price — handing them a second $1 trial
-          // would be a free month, and (per the webhook's stamp-once guard) a fresh 5-Reading
-          // cap on top. A returning ex-subscriber is in the same position.
+          // would be a free month, and (per the webhook's stamp-once guard) a fresh trial pool
+          // (TRIAL.credits) on top. A returning ex-subscriber is in the same position.
           trial={noPlan && !trialUsed}
           onComplete={() => {
             setCheckoutPlan(null);

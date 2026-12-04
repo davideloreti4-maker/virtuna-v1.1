@@ -18,6 +18,8 @@ function sub(over: Partial<SubscriptionInput> = {}): SubscriptionInput {
     cancelAtPeriodEnd: false,
     currentPeriodEnd: "2026-12-14T10:00:00.000Z",
     usage: { limit: 500, remaining: 312, renewsAt: "2026-12-14T10:00:00.000Z" },
+    billing: "monthly",
+    annualAvailable: true,
     ...over,
   };
 }
@@ -102,7 +104,7 @@ describe("planViewOf", () => {
         isTrial: true,
         trialEndsAt: "2026-11-29T08:00:00.000Z",
         trialUsed: true,
-        usage: { limit: 50, remaining: 30, renewsAt: "2026-11-29T08:00:00.000Z" },
+        usage: { limit: 100, remaining: 30, renewsAt: "2026-11-29T08:00:00.000Z" },
       }),
       live({ status: "trialing", renewsAt: "2026-11-29T08:00:00.000Z" }),
       NOW,
@@ -113,7 +115,7 @@ describe("planViewOf", () => {
       price: "$49 a month",
       state: "trial",
       on: "29 Nov",
-      credits: { left: 30, limit: 50, resetsOn: "29 Nov" },
+      credits: { left: 30, limit: 100, resetsOn: "29 Nov" },
     });
   });
 
@@ -127,7 +129,7 @@ describe("planViewOf", () => {
   });
 
   it("a trial on tier free (should not happen): no plan to name, so none", () => {
-    expect(planViewOf(sub({ tier: "free", isTrial: true }), null, NOW)).toEqual<PlanView>({ kind: "none", trialAvailable: false });
+    expect(planViewOf(sub({ tier: "free", isTrial: true }), null, NOW)).toEqual<PlanView>({ kind: "none", trialAvailable: false, annualAvailable: true });
   });
 
   it("Studio: unlimited credits, $499 a month", () => {
@@ -137,6 +139,21 @@ describe("planViewOf", () => {
       NOW,
     );
     expect(view).toEqual<PlanView>({ kind: "plan", name: "Studio", price: "$499 a month", state: "renews", on: "2 Dec", credits: "unlimited" });
+  });
+
+  it("Creator billed yearly: $399 a year, renews on the period's end, the same monthly credits", () => {
+    expect(planViewOf(sub({ billing: "annual" }), live(), NOW)).toEqual<PlanView>({
+      kind: "plan",
+      name: "Creator",
+      price: "$399 a year",
+      state: "renews",
+      on: "14 Dec",
+      credits: { left: 312, limit: 500, resetsOn: "14 Dec" },
+    });
+  });
+
+  it("annual names the year's price only on Creator (the one annual plan)", () => {
+    expect(planViewOf(sub({ tier: "pro", billing: "annual" }), null, NOW)).toMatchObject({ name: "Pro", price: "$99 a month" });
   });
 
   it("Pro: its name and price", () => {
@@ -154,17 +171,26 @@ describe("planViewOf", () => {
   });
 
   it("no plan, trial unused", () => {
-    expect(planViewOf(sub({ tier: "free", trialUsed: false, usage: null }), null, NOW)).toEqual<PlanView>({ kind: "none", trialAvailable: true });
+    expect(planViewOf(sub({ tier: "free", trialUsed: false, usage: null }), null, NOW)).toEqual<PlanView>({ kind: "none", trialAvailable: true, annualAvailable: true });
+  });
+
+  it("no plan, the annual plan not configured: the view says so (the sheet hides Creator yearly)", () => {
+    expect(planViewOf(sub({ tier: "free", trialUsed: false, annualAvailable: false }), null, NOW)).toEqual<PlanView>({
+      kind: "none",
+      trialAvailable: true,
+      annualAvailable: false,
+    });
   });
 
   it("no plan, trial used", () => {
-    expect(planViewOf(sub({ tier: "free", trialUsed: true }), null, NOW)).toEqual<PlanView>({ kind: "none", trialAvailable: false });
+    expect(planViewOf(sub({ tier: "free", trialUsed: true }), null, NOW)).toEqual<PlanView>({ kind: "none", trialAvailable: false, annualAvailable: true });
   });
 
   it("no plan never reads the status (an account with no row says active)", () => {
     expect(planViewOf(sub({ tier: "free", status: "active", trialUsed: false }), live(), NOW)).toEqual<PlanView>({
       kind: "none",
       trialAvailable: true,
+      annualAvailable: true,
     });
     expect(planViewOf(sub({ tier: "free", status: "past_due", trialUsed: false }), null, NOW)).toMatchObject({ kind: "none" });
   });
@@ -195,8 +221,8 @@ describe("canDelete", () => {
   const base = { kind: "plan", name: "Creator", price: "$49 a month", on: "14 Dec", credits: null } as const;
 
   it("no plan: yes", () => {
-    expect(canDelete({ kind: "none", trialAvailable: true })).toBe(true);
-    expect(canDelete({ kind: "none", trialAvailable: false })).toBe(true);
+    expect(canDelete({ kind: "none", trialAvailable: true, annualAvailable: true })).toBe(true);
+    expect(canDelete({ kind: "none", trialAvailable: false, annualAvailable: false })).toBe(true);
   });
 
   it("a cancelled plan: yes", () => {

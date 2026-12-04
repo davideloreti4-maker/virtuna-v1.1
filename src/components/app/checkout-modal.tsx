@@ -9,8 +9,20 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { getPlan, TRIAL, type PaidPlanId } from "@/lib/pricing";
+import { ANNUAL, getPlan, TRIAL, type BillingCycle, type PaidPlanId } from "@/lib/pricing";
 import { track } from "@/lib/analytics/funnel-events";
+
+/**
+ * The checkout's answer to a second membership (409 `plan_running`, one membership at a time): a
+ * running plan is changed on Whop, never bought twice. A caller may pass its own words for it.
+ */
+export const PLAN_RUNNING_MESSAGE = "You already have a plan. Change it on Whop.";
+
+/**
+ * The checkout's answer when it could not read the buyer's plan (503 `plan_check_failed`: it fails
+ * closed before any Whop call). Retryable, so it says so, not the raw status text.
+ */
+export const PLAN_CHECK_FAILED_MESSAGE = "We couldn't check your plan. Try again in a minute.";
 
 interface CheckoutModalProps {
   open: boolean;
@@ -18,11 +30,18 @@ interface CheckoutModalProps {
   /** Persisted tier id. The dialog shows the plan's PUBLIC name (`starter` → "Creator"). */
   planId: PaidPlanId;
   /**
-   * Buy the $1 / 3-day trial SKU instead of the full-price plan. The API resolves this to
-   * a different Whop plan; if that plan isn't configured it falls back to full price, so
+   * Buy the $1 trial SKU (`TRIAL.days` days) instead of the full-price plan. The API resolves
+   * this to a different Whop plan; if that plan isn't configured it falls back to full price, so
    * a buyer is never charged less than what the button promised.
    */
   trial?: boolean;
+  /**
+   * How the plan is billed: monthly (default) or annual (Creator only, paid at once — the API
+   * ignores `trial` for it). Sent in the request.
+   */
+  billing?: BillingCycle;
+  /** The words for a refused second plan (409 `plan_running`); defaults to `PLAN_RUNNING_MESSAGE`. */
+  planRunningMessage?: string;
   /**
    * The onboarding funnel's checkout (the sealed drill's $1 wall). Forwarded to the API so
    * any full-page redirect out of the embed lands back on /home — an anonymous visitor has
@@ -43,12 +62,16 @@ export function CheckoutModal({
   onClose,
   planId,
   trial = false,
+  billing = "monthly",
+  planRunningMessage = PLAN_RUNNING_MESSAGE,
   funnel = false,
   heading,
   subheading,
   onComplete,
 }: CheckoutModalProps) {
   const plan = getPlan(planId);
+  // The annual plan (Creator only) is paid at once and never has the trial: its own words.
+  const annual = billing === "annual";
   const [checkoutConfigId, setCheckoutConfigId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,8 +94,24 @@ export function CheckoutModal({
         const res = await fetch("/api/whop/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planId, trial, funnel }),
+          body: JSON.stringify({ planId, trial, billing, funnel }),
         });
+
+        if (res.status === 409) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          if (body?.error === "plan_running") {
+            setError(planRunningMessage);
+            return;
+          }
+        }
+
+        if (res.status === 503) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          if (body?.error === "plan_check_failed") {
+            setError(PLAN_CHECK_FAILED_MESSAGE);
+            return;
+          }
+        }
 
         if (!res.ok) {
           throw new Error(`Failed to create checkout session: ${res.statusText}`);
@@ -89,7 +128,7 @@ export function CheckoutModal({
     };
 
     fetchCheckoutConfig();
-  }, [open, planId, trial, funnel]);
+  }, [open, planId, trial, billing, funnel, planRunningMessage]);
 
   // Reset state when modal closes
   useEffect(() => {
@@ -129,14 +168,18 @@ export function CheckoutModal({
       <DialogContent size="lg" className="p-0 overflow-hidden">
         <DialogHeader className="p-6 pb-4">
           <DialogTitle>
-            {trialApplied
+            {annual
+              ? `Start ${plan.name} yearly`
+              : trialApplied
               ? (heading ?? `Start ${plan.name} for ${TRIAL.price}`)
               : trial
                 ? `Get ${plan.name}`
                 : `Upgrade to ${plan.name}`}
           </DialogTitle>
           <DialogDescription>
-            {trialApplied
+            {annual
+              ? `${ANNUAL.label}, billed once. Cancel any time on Whop.`
+              : trialApplied
               ? (subheading ??
                 `${TRIAL.price} for ${TRIAL.days} days, then ${plan.price}${plan.priceSuffix}. Cancel anytime.`)
               : trial

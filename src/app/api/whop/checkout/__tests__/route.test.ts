@@ -14,8 +14,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const PRODUCT_STARTER = "prod_full_starter";
 const TRIAL_STARTER = "plan_trial_starter";
 
-// The subscription row the route reads; each test sets it.
+// The subscription row the route reads; each test sets it. `subError` makes the read fail.
 let subRow: Record<string, unknown> | null = null;
+let subError: { message: string } | null = null;
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
@@ -28,7 +29,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from: vi.fn(() => ({
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn(async () => ({ data: subRow, error: null })),
+      maybeSingle: vi.fn(async () => ({ data: subError ? null : subRow, error: subError })),
     })),
   })),
 }));
@@ -59,6 +60,7 @@ async function post(body: unknown) {
 beforeEach(() => {
   vi.resetModules();
   subRow = null;
+  subError = null;
   process.env.WHOP_PRODUCT_ID_STARTER = PRODUCT_STARTER;
   process.env.WHOP_TRIAL_PLAN_ID_STARTER = TRIAL_STARTER;
   process.env.WHOP_API_KEY = "test_key";
@@ -183,5 +185,155 @@ describe("POST /api/whop/checkout — where the buyer lands after paying", () =>
     expect(String(calls[0]!.body.redirect_url)).toContain(
       "/settings?tab=billing&checkout=success"
     );
+  });
+});
+
+describe("POST /api/whop/checkout — what is for sale", () => {
+  const ANNUAL_STARTER = "plan_annual_starter";
+
+  beforeEach(() => {
+    process.env.WHOP_ANNUAL_PLAN_ID_STARTER = ANNUAL_STARTER;
+    process.env.WHOP_PRODUCT_ID_PRO = "prod_full_pro";
+  });
+  afterEach(() => {
+    delete process.env.WHOP_ANNUAL_PLAN_ID_STARTER;
+    delete process.env.WHOP_PRODUCT_ID_PRO;
+  });
+
+  it("refuses Studio: it is not sold", async () => {
+    const calls = mockWhopFetch();
+    process.env.WHOP_PRODUCT_ID_STUDIO = "prod_full_studio";
+    try {
+      const res = await post({ planId: "studio" });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "plan_not_offered" });
+      expect(calls).toHaveLength(0);
+    } finally {
+      delete process.env.WHOP_PRODUCT_ID_STUDIO;
+    }
+  });
+
+  it("refuses annual on Pro: only Creator has an annual plan", async () => {
+    const calls = mockWhopFetch();
+    const res = await post({ planId: "pro", billing: "annual" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "annual_unavailable" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a billing cycle that does not exist", async () => {
+    const calls = mockWhopFetch();
+    const res = await post({ planId: "starter", billing: "weekly" });
+    expect(res.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("annual Creator buys the annual plan, ignores `trial`, and says billing annual", async () => {
+    const calls = mockWhopFetch();
+    subRow = null; // the trial is still available, and still not applied
+    const res = await post({ planId: "starter", billing: "annual", trial: true });
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(calls[0]!.body.plan_id).toBe(ANNUAL_STARTER);
+    expect(json).toEqual({
+      checkoutConfigId: "chk_123",
+      planId: "starter",
+      billing: "annual",
+      trialApplied: false,
+      trialDenied: false,
+    });
+  });
+
+  it("annual with the annual plan unset: the 503 'unavailable', never the monthly plan", async () => {
+    const calls = mockWhopFetch();
+    delete process.env.WHOP_ANNUAL_PLAN_ID_STARTER;
+    const res = await post({ planId: "starter", billing: "annual" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "Checkout is unavailable for this plan" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("monthly is the default, and the response says so", async () => {
+    const calls = mockWhopFetch();
+    const res = await post({ planId: "pro" });
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(calls[0]!.body.plan_id).toBe("prod_full_pro");
+    expect(json.billing).toBe("monthly");
+  });
+});
+
+describe("POST /api/whop/checkout — one membership at a time", () => {
+  it.each([
+    ["active", { trial: true }],
+    ["active", { trial: false }],
+    ["past_due", { trial: false }],
+    ["active", { billing: "annual" }],
+  ])("a %s membership (%o): 409 plan_running, and Whop is never called", async (status, extra) => {
+    process.env.WHOP_ANNUAL_PLAN_ID_STARTER = "plan_annual_starter";
+    try {
+      const calls = mockWhopFetch();
+      subRow = { whop_membership_id: "mem_test1", whop_product_id: PRODUCT_STARTER, status, virtuna_tier: "starter" };
+      const res = await post({ planId: "starter", ...extra });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: "plan_running" });
+      expect(calls).toHaveLength(0);
+    } finally {
+      delete process.env.WHOP_ANNUAL_PLAN_ID_STARTER;
+    }
+  });
+
+  it.each([
+    ["cancelled", { whop_membership_id: "mem_test1", status: "cancelled", virtuna_tier: "free" }],
+    ["expired", { whop_membership_id: "mem_test1", status: "expired", virtuna_tier: "free" }],
+    ["an active row with no membership (never bought)", { status: "active", virtuna_tier: "free" }],
+    ["no row", null],
+  ])("%s: may buy", async (_why, row) => {
+    const calls = mockWhopFetch();
+    subRow = row;
+    const res = await post({ planId: "starter", trial: false });
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.body.plan_id).toBe(PRODUCT_STARTER);
+  });
+});
+
+describe("POST /api/whop/checkout — a row that cannot be read", () => {
+  it.each([
+    ["a trial", { planId: "starter", trial: true }],
+    ["a full-price checkout", { planId: "starter", trial: false }],
+  ])("%s: 503 plan_check_failed, retryable, and Whop is never called", async (_why, body) => {
+    const calls = mockWhopFetch();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    subError = { message: "connection lost" };
+    const res = await post(body);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "plan_check_failed" });
+    expect(calls).toHaveLength(0);
+    // Logged, without the buyer's id.
+    const logged = log.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+    expect(logged).toContain("[checkout] subscription read failed");
+    expect(logged).not.toContain("u1");
+    log.mockRestore();
+  });
+
+  it("a read that throws: the same 503", async () => {
+    const calls = mockWhopFetch();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { createClient } = await import("@/lib/supabase/server");
+    vi.mocked(createClient).mockImplementationOnce(async () =>
+      ({
+        auth: { getUser: async () => ({ data: { user: { id: "u1", email: "u1@test.local" } }, error: null }) },
+        from: () => ({
+          select() { return this; },
+          eq() { return this; },
+          maybeSingle: async () => { throw new Error("socket hang up"); },
+        }),
+      }) as never
+    );
+    const res = await post({ planId: "starter" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "plan_check_failed" });
+    expect(calls).toHaveLength(0);
   });
 });

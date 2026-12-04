@@ -9,12 +9,13 @@ import { CheckoutModal } from "@/components/app/checkout-modal";
 import { createClient } from "@/lib/supabase/client";
 import { useSubscription } from "@/hooks/use-subscription";
 import { hasAccessToTier } from "@/lib/whop/config";
-import { PLANS, TRIAL, getPlan, creditsLabel, type PaidPlanId } from "@/lib/pricing";
+import { OFFERED_PLANS, TRIAL, getPlan, creditsLabel, type PaidPlanId } from "@/lib/pricing";
 
 /**
- * The /pricing page. Owner-locked 2026-07-13: three paid plans — Creator $49 · Pro $99
- * (best value) · Studio $499 — every one of them startable for $1 for 3 days. There is no
- * free plan: the $1 trial is the way in.
+ * The /pricing page. Owner-locked 2026-07-13, Studio taken off sale 2026-11-26: two paid
+ * plans — Creator $49 · Pro $99 (best value) — every one of them startable for $1 for 7 days.
+ * There is no free plan: the $1 trial is the way in. The cards and the table list
+ * `OFFERED_PLANS`; Studio stays in `PLANS` for the customers who already have it.
  *
  * Prices, names, the meter and the bullets all come from the pricing SSOT
  * (`src/lib/pricing.ts`). Nothing on this page hardcodes a number — change the SSOT and
@@ -27,12 +28,22 @@ import { PLANS, TRIAL, getPlan, creditsLabel, type PaidPlanId } from "@/lib/pric
  * customer read "Start for $1" and met $99 in the embed. Everything trial-flavoured here —
  * the CTA, the microcopy, the subhead — is gated on `trialUsed` for that reason. It is not a
  * copy preference; an offer you will not honour is the shape a chargeback takes.
+ *
+ * A RUNNING plan (a paid tier that is active or past due, or a $1 trial) is changed on Whop, not
+ * here: `/api/whop/checkout` answers 409 to a second checkout. So every other card shows a
+ * "Change plan on Whop" link instead of a checkout button; the current plan keeps "Current plan".
  */
+
+const WHOP_MEMBERSHIPS = "https://whop.com/hub/memberships";
+const CHANGE_ON_WHOP = "Change plan on Whop";
+
+/** The plans this page sells (Creator, Pro). */
+type OfferedPlanId = Exclude<PaidPlanId, "studio">;
 
 interface PricingFeature {
   name: string;
   /** Per-plan cell: `true`/`false` for a tick/cross, or a string for a value. */
-  values: Record<PaidPlanId, boolean | string>;
+  values: Record<OfferedPlanId, boolean | string>;
 }
 
 /** The meter cell: "500" / "1,500" / "Unlimited" — the row label carries the unit. */
@@ -48,36 +59,31 @@ const features: PricingFeature[] = [
     values: {
       starter: creditsCell("starter"),
       pro: creditsCell("pro"),
-      studio: creditsCell("studio"),
     },
   },
   {
     name: "Virality score + the why",
-    values: { starter: true, pro: true, studio: true },
+    values: { starter: true, pro: true },
   },
   {
     name: "Retention curve — where viewers drop",
-    values: { starter: true, pro: true, studio: true },
+    values: { starter: true, pro: true },
   },
   {
     name: "Your room reacts",
-    values: { starter: "10 personas", pro: "10 personas", studio: "10 personas" },
+    values: { starter: "10 personas", pro: "10 personas" },
   },
   {
     name: "Population depth",
-    values: { starter: false, pro: "1,000 viewers", studio: "1,000 viewers" },
+    values: { starter: false, pro: "1,000 viewers" },
   },
   {
     name: "Seats",
-    values: { starter: "1", pro: "1", studio: "5" },
-  },
-  {
-    name: "API access",
-    values: { starter: false, pro: false, studio: true },
+    values: { starter: "1", pro: "1" },
   },
   {
     name: "Support",
-    values: { starter: "Standard", pro: "Priority", studio: "Dedicated" },
+    values: { starter: "Standard", pro: "Priority" },
   },
 ];
 
@@ -95,7 +101,9 @@ export function PricingSection() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<PaidPlanId | null>(null);
   const [checkoutSuccess, setCheckoutSuccess] = useState<PaidPlanId | null>(null);
-  const { tier, trialUsed, pollForTierChange, isPolling } = useSubscription();
+  const { tier, status, isTrial, trialUsed, pollForTierChange, isPolling } = useSubscription();
+  // The billing section's predicate, plus the trial: a plan that runs is changed on Whop.
+  const planRuns = isTrial || (tier !== "free" && (status === "active" || status === "past_due"));
 
   // Only a signed-in account HAS a trial history. A signed-out visitor is offered the dollar
   // because, as far as anything on this page can know, it is still theirs to take.
@@ -119,6 +127,30 @@ export function PricingSection() {
       return (
         <Button variant={variant} size="lg" className="w-full" asChild>
           <Link href={`/signup?plan=${planTier}`}>Start for {TRIAL.price}</Link>
+        </Button>
+      );
+    }
+
+    // A plan runs → the current one says so; every other plan is changed on Whop (a second
+    // checkout would be refused with 409).
+    if (planRuns) {
+      if (tier === planTier) {
+        return (
+          <Button variant={variant} size="lg" className="w-full" disabled>
+            Current plan
+          </Button>
+        );
+      }
+      return (
+        <Button variant="secondary" size="lg" className="w-full" asChild>
+          <a
+            href={WHOP_MEMBERSHIPS}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${CHANGE_ON_WHOP}, opens Whop in a new tab`}
+          >
+            {CHANGE_ON_WHOP}
+          </a>
         </Button>
       );
     }
@@ -150,7 +182,7 @@ export function PricingSection() {
 
   return (
     <section className="py-24">
-      <div className="mx-auto max-w-6xl px-6">
+      <div className="mx-auto max-w-4xl px-6">
         {/* Header */}
         <FadeIn>
           <div className="text-center mb-16">
@@ -190,10 +222,10 @@ export function PricingSection() {
           </div>
         )}
 
-        {/* The three plans */}
+        {/* The plans for sale */}
         <FadeIn delay={0.1}>
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-3 mb-16">
-            {PLANS.map((plan) => (
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 mb-16">
+            {OFFERED_PLANS.map((plan) => (
               <div
                 key={plan.id}
                 className={
@@ -247,7 +279,7 @@ export function PricingSection() {
                   <th className="py-4 px-6 text-left text-sm font-medium text-foreground-muted">
                     Feature
                   </th>
-                  {PLANS.map((plan) => (
+                  {OFFERED_PLANS.map((plan) => (
                     <th
                       key={plan.id}
                       className={
@@ -274,9 +306,9 @@ export function PricingSection() {
                     <td className="py-4 px-6 text-sm text-foreground">
                       {feature.name}
                     </td>
-                    {PLANS.map((plan) => (
+                    {OFFERED_PLANS.map((plan) => (
                       <td key={plan.id} className="py-4 px-6 text-center">
-                        <FeatureValue value={feature.values[plan.id]} />
+                        <FeatureValue value={feature.values[plan.id as OfferedPlanId]} />
                       </td>
                     ))}
                   </tr>
@@ -292,7 +324,7 @@ export function PricingSection() {
           open={!!checkoutPlan}
           onClose={() => setCheckoutPlan(null)}
           planId={checkoutPlan}
-          // Every plan is sold as the $1 / 3-day trial that converts into it — but only to an
+          // Every plan is sold as the $1 / 7-day trial that converts into it — but only to an
           // account that still has its trial. Asking for one the server will refuse makes the
           // dialog open on the wrong heading and correct itself a beat later.
           trial={trialAvailable}

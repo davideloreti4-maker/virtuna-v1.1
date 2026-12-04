@@ -2,8 +2,8 @@
 /**
  * Provision the whole Whop catalogue from pricing.ts.
  *
- * Creates, for each tier: one product, one full-price plan, and one $1/3-day trial plan.
- * Then creates the webhook and captures its signing secret (returned ONLY on creation —
+ * Creates, for each tier: one product, one full-price plan, and one $1/7-day trial plan; for
+ * Creator also the annual plan ($399 a year, paid at once, no trial). Then creates the webhook and captures its signing secret (returned ONLY on creation —
  * a later read will not give it back, so this script is the one chance to capture it).
  *
  * The owner still has to sign up and finish Whop's payout/KYC onboarding by hand; that is
@@ -12,6 +12,15 @@
  *
  * Usage:
  *   WHOP_API_KEY=...  [WHOP_COMPANY_ID=biz_...]  node provision-whop.mjs [--apply]
+ *
+ * An existing catalogue only lacking the annual plan:
+ *   WHOP_API_KEY=...  WHOP_STARTER_PRODUCT_ID=prod_...  node provision-whop.mjs --annual-only [--apply]
+ * creates the Creator annual plan on that product and nothing else.
+ *
+ * Trial plans that already exist (made when the trial was 3 days) are EDITED in place in the
+ * Whop dashboard (7 trial days, title and description "$1 for 7 days, then $X/month"), never
+ * re-created: the app knows one trial id per tier, and a new id would leave in-flight trials
+ * renewing under an id it no longer recognises.
  *
  * Runs as a DRY RUN by default and prints exactly what it would create. Pass --apply to
  * actually create. Writes the resulting env vars to whop-env.json.
@@ -37,8 +46,8 @@ if (!KEY) {
  * "Creator" — never print the id to a customer).
  *
  * The trial is NOT a separate Whop primitive: it is the same monthly plan carrying an
- * initial_price of $1 plus a 3-day trial_period_days. Whop charges an initial fee up front
- * and only delays the SUBSCRIPTION, which is precisely "$1 today, full price on day 4".
+ * initial_price of $1 plus a 7-day trial_period_days. Whop charges an initial fee up front
+ * and only delays the SUBSCRIPTION, which is precisely "$1 today, full price on day 8".
  */
 const TIERS = [
   { id: "starter", name: "Creator", price: 49, blurb: "500 credits/month — about 50 full Readings." },
@@ -46,8 +55,13 @@ const TIERS = [
   { id: "studio", name: "Studio", price: 499, blurb: "Unlimited credits (fair use), 5 seats, API access, dedicated support." },
 ];
 
-const TRIAL = { price: 1, days: 3 };
+// Mirrors TRIAL (days 7) and ANNUAL ($399 a year, Creator only) in src/lib/pricing.ts; a plain
+// .mjs cannot import the TypeScript module, so change both places together.
+const TRIAL = { price: 1, days: 7 };
+const ANNUAL = { tier: "starter", price: 399 };
 const MONTHLY_DAYS = 30;
+const YEARLY_DAYS = 365;
+const ANNUAL_ONLY = process.argv.includes("--annual-only");
 const APP_URL = process.env.APP_URL ?? "https://numenmachines.com";
 const WEBHOOK_URL = `${APP_URL}/api/webhooks/whop`;
 
@@ -109,7 +123,46 @@ async function resolveCompanyId() {
   );
 }
 
-const out = { products: {}, plans: {}, trialPlans: {}, webhook: null };
+const out = { products: {}, plans: {}, trialPlans: {}, annualPlans: {}, webhook: null };
+
+/** The Creator annual plan body: $399 once a year, no trial, no initial fee. */
+function annualBody(productId, tier) {
+  return {
+    product_id: productId,
+    plan_type: "renewal",
+    currency: "usd",
+    visibility: "visible",
+    renewal_price: ANNUAL.price,
+    billing_period: YEARLY_DAYS,
+    title: `${tier.name} — $${ANNUAL.price} a year`, // <=30 chars
+    description: `${tier.name} — $${ANNUAL.price} a year, paid at once. 500 credits a month. Cancel anytime.`,
+  };
+}
+
+async function createAnnual(productId, tier) {
+  console.log(`  annual    → $${ANNUAL.price}/yr, no trial, no initial fee`);
+  let annualId = `plan_<${tier.id}_annual>`;
+  if (APPLY) {
+    const p = await api("POST", "/plans", annualBody(productId, tier));
+    annualId = p.id;
+    console.log(`              created ${annualId}`);
+  }
+  out.annualPlans[tier.id] = annualId;
+}
+
+if (ANNUAL_ONLY) {
+  const productId = process.env.WHOP_STARTER_PRODUCT_ID;
+  if (!productId) {
+    console.error("--annual-only needs WHOP_STARTER_PRODUCT_ID=prod_… (the Creator product in the Whop dashboard)");
+    process.exit(1);
+  }
+  const tier = TIERS.find((t) => t.id === ANNUAL.tier);
+  console.log(`\n${APPLY ? "\x1b[41m\x1b[97m APPLY \x1b[0m" : "\x1b[46m\x1b[30m DRY RUN \x1b[0m"} — the Creator annual plan only\n`);
+  console.log(`\x1b[1m${tier.name}\x1b[0m (product ${productId})`);
+  await createAnnual(productId, tier);
+  console.log(`\n  WHOP_ANNUAL_PLAN_ID_STARTER=${out.annualPlans[tier.id]}\n`);
+  process.exit(0);
+}
 
 console.log(`\n${APPLY ? "\x1b[41m\x1b[97m APPLY \x1b[0m — creating real objects" : "\x1b[46m\x1b[30m DRY RUN \x1b[0m — nothing will be created (pass --apply to commit)"}\n`);
 
@@ -157,7 +210,7 @@ for (const tier of TIERS) {
   }
   out.plans[tier.id] = fullId;
 
-  // ---- $1 / 3-day trial plan --------------------------------------------
+  // ---- $1 / 7-day trial plan --------------------------------------------
   const trialTitle = `${tier.name} — $${TRIAL.price} for ${TRIAL.days} days`; // <=30 chars
   const trialBody = {
     product_id: productId,
@@ -182,6 +235,9 @@ for (const tier of TIERS) {
     console.log(`              created ${trialId}`);
   }
   out.trialPlans[tier.id] = trialId;
+
+  // ---- annual plan (Creator only) ----------------------------------------
+  if (tier.id === ANNUAL.tier) await createAnnual(productId, tier);
   console.log();
 }
 
@@ -218,6 +274,7 @@ const env = {
   WHOP_TRIAL_PLAN_ID_STARTER: out.trialPlans.starter,
   WHOP_TRIAL_PLAN_ID_PRO: out.trialPlans.pro,
   WHOP_TRIAL_PLAN_ID_STUDIO: out.trialPlans.studio,
+  WHOP_ANNUAL_PLAN_ID_STARTER: out.annualPlans.starter,
   WHOP_WEBHOOK_SECRET: out.webhook?.secret ?? "<from webhook creation>",
   WHOP_API_KEY: "<the key you generated>",
 };

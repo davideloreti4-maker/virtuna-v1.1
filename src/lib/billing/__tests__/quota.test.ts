@@ -7,6 +7,7 @@ import {
   currentUtcDayStart,
   isQuotaEnforced,
   isTrialActive,
+  nextPeriodReset,
   type TrialWindow,
 } from "../quota";
 import { CREDIT_COSTS, DEMO_CREDITS, UNLIMITED_DAILY_CREDIT_CEILING } from "@/lib/pricing";
@@ -16,7 +17,7 @@ import { CREDIT_COSTS, DEMO_CREDITS, UNLIMITED_DAILY_CREDIT_CEILING } from "@/li
  *   1. INERT until BILLING_ENFORCE_QUOTA=true (no Whop plans exist yet, so enforcing would
  *      lock out every existing user — all of whom are tier `free`),
  *   2. it FAILS OPEN — a flaky count must never cost a paying customer their action,
- *   3. the $1 TRIAL POOL (50 credits, every plan) wins over the plan's allowance — the leech
+ *   3. the $1 TRIAL POOL (100 credits, every plan) wins over the plan's allowance — the leech
  *      guard. Without it $1 buys 1,500 Pro credits, or unlimited on Studio,
  *   4. admission is COST-AWARE: 3 credits left affords a 1-credit hooks pack, not a
  *      10-credit Reading, and
@@ -112,10 +113,10 @@ const U1 = { id: "u1" };
 const ANON = { id: "anon", is_anonymous: true };
 
 const NOW = new Date("2026-07-13T12:00:00Z");
-/** A trial that started an hour ago and runs the full 3 days. */
+/** A trial that started an hour ago and runs the full 7 days. */
 const ACTIVE_TRIAL: TrialWindow = {
   trialStartedAt: new Date("2026-07-13T11:00:00Z"),
-  trialEndsAt: new Date("2026-07-16T11:00:00Z"),
+  trialEndsAt: new Date("2026-07-20T11:00:00Z"),
 };
 /** A trial that has already converted. */
 const EXPIRED_TRIAL: TrialWindow = {
@@ -134,33 +135,33 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the $1 trial pool — 50 credits, every plan (leech guard)", () => {
-  it("caps a Creator trial at 50 credits, not the plan's 500", async () => {
-    const { client: c1 } = stubClient({ rpc: 40 });
-    const at40 = await checkCreditQuota(c1, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
-    expect(at40.limit).toBe(50);
-    expect(at40.inTrial).toBe(true);
-    expect(at40.allowed).toBe(true); // 40 + 10 fits exactly
+describe("the $1 trial pool — 100 credits, every plan (leech guard)", () => {
+  it("caps a Creator trial at 100 credits, not the plan's 500", async () => {
+    const { client: c1 } = stubClient({ rpc: 90 });
+    const at90 = await checkCreditQuota(c1, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
+    expect(at90.limit).toBe(100);
+    expect(at90.inTrial).toBe(true);
+    expect(at90.allowed).toBe(true); // 90 + 10 fits exactly
 
-    const { client: c2 } = stubClient({ rpc: 41 });
-    const at41 = await checkCreditQuota(c2, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
-    expect(at41.allowed).toBe(false); // the 6th Reading of a $1 trial is refused
-    expect(at41.reason).toBe("allowance");
+    const { client: c2 } = stubClient({ rpc: 91 });
+    const at91 = await checkCreditQuota(c2, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
+    expect(at91.allowed).toBe(false); // the 11th Reading of a $1 trial is refused
+    expect(at91.reason).toBe("allowance");
   });
 
-  it("caps a Pro trial at 50, not 1,500 — $1 must not buy ~$22 of engine spend", async () => {
-    const { client } = stubClient({ rpc: 50 });
+  it("caps a Pro trial at 100, not 1,500 — $1 must not buy ~$22 of engine spend", async () => {
+    const { client } = stubClient({ rpc: 100 });
     const verdict = await checkCreditQuota(client, U1, "pro", "score", READING, ACTIVE_TRIAL, NOW);
-    expect(verdict.limit).toBe(50);
+    expect(verdict.limit).toBe(100);
     expect(verdict.allowed).toBe(false);
   });
 
-  it("caps a STUDIO trial at 50 — 'unlimited' must never leak into a trial", async () => {
+  it("caps a STUDIO trial at 100 — 'unlimited' must never leak into a trial", async () => {
     // The nastiest hole: Studio's allowance is null (unlimited), and null routes to the
     // fair-use path. If the trial cap did not win, $1 would buy 300 credits every day.
-    const { client } = stubClient({ rpc: 50 });
+    const { client } = stubClient({ rpc: 100 });
     const verdict = await checkCreditQuota(client, U1, "studio", "score", READING, ACTIVE_TRIAL, NOW);
-    expect(verdict.limit).toBe(50);
+    expect(verdict.limit).toBe(100);
     expect(verdict.inTrial).toBe(true);
     expect(verdict.allowed).toBe(false);
   });
@@ -178,7 +179,7 @@ describe("the $1 trial pool — 50 credits, every plan (leech guard)", () => {
     const { client } = stubClient({ rpc: 600 });
     const verdict = await checkCreditQuota(client, U1, "pro", "score", READING, EXPIRED_TRIAL, NOW);
     expect(verdict.inTrial).toBe(false);
-    expect(verdict.limit).toBe(1500); // not 50 — a paying Pro is not still on the trial pool
+    expect(verdict.limit).toBe(1500); // not 100 — a paying Pro is not still on the trial pool
     expect(verdict.allowed).toBe(true);
   });
 
@@ -235,6 +236,99 @@ describe("monthly allowances (outside a trial)", () => {
     const verdict = await checkCreditQuota(client, U1, "free", "hooks", HOOKS, NO_TRIAL, NOW);
     expect(verdict.limit).toBe(0);
     expect(verdict.allowed).toBe(false);
+  });
+});
+
+/**
+ * SPEC 6a — the refusal a paywall catches. A signed-in user with no trial and no plan is refused
+ * every paid action with `trial_required` (the funnel's `openPaywall` listens for exactly that
+ * reason). It used to be `allowance` — a zero balance — which no paywall was listening for.
+ */
+describe("a signed-in user with no trial and no plan → trial_required (spec 6a)", () => {
+  const PAID_ACTIONS = [
+    ["score", READING],
+    ["hooks", HOOKS],
+    ["ideas", CREDIT_COSTS.ideas],
+    ["script", CREDIT_COSTS.script],
+    ["explore_scrape", CREDIT_COSTS.explore_scrape],
+  ] as const;
+
+  for (const [action, cost] of PAID_ACTIONS) {
+    it(`refuses "${action}" with trial_required, used 0, limit 0`, async () => {
+      const { client } = stubClient({ rpc: 0 });
+      const verdict = await checkCreditQuota(client, U1, "free", action, cost, NO_TRIAL, NOW);
+      expect(verdict.allowed).toBe(false);
+      expect(verdict.reason).toBe("trial_required");
+      expect(verdict.used).toBe(0);
+      expect(verdict.limit).toBe(0);
+      expect(verdict.isDemo).toBe(false);
+      expect(verdict.inTrial).toBe(false);
+    });
+  }
+
+  it("refuses whatever the action costs — even a zero-priced check", async () => {
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(client, U1, "free", "hooks", 0, NO_TRIAL, NOW);
+    expect(verdict.allowed).toBe(false);
+    expect(verdict.reason).toBe("trial_required");
+  });
+
+  it("does not read the meter — it is a door, not a balance", async () => {
+    // Recorded spend from an old trial must not turn this into a balance question (or put a
+    // non-zero `used` on a wall that is about having no plan at all).
+    const { client, rpc } = stubClient({ rpc: 250 });
+    const verdict = await checkCreditQuota(client, U1, "free", "score", READING, NO_TRIAL, NOW);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(verdict.used).toBe(0);
+  });
+
+  it("a user whose trial ended without a plan gets the same reason", async () => {
+    const { client } = stubClient({ rpc: 40 });
+    const verdict = await checkCreditQuota(client, U1, "free", "score", READING, EXPIRED_TRIAL, NOW);
+    expect(verdict.reason).toBe("trial_required");
+    expect(verdict.allowed).toBe(false);
+    expect(verdict.used).toBe(0);
+    expect(verdict.limit).toBe(0);
+  });
+
+  it("leaves a trial user on the trial pool", async () => {
+    const { client } = stubClient({ rpc: 95 });
+    const verdict = await checkCreditQuota(client, U1, "starter", "score", READING, ACTIVE_TRIAL, NOW);
+    expect(verdict.inTrial).toBe(true);
+    expect(verdict.limit).toBe(100);
+    expect(verdict.reason).toBe("allowance");
+  });
+
+  it("leaves a paying user on their allowance", async () => {
+    const { client } = stubClient({ rpc: 495 });
+    const verdict = await checkCreditQuota(client, U1, "starter", "score", READING, NO_TRIAL, NOW);
+    expect(verdict.limit).toBe(500);
+    expect(verdict.used).toBe(495);
+    expect(verdict.reason).toBe("allowance");
+  });
+
+  it("leaves the anonymous visitor on the demo", async () => {
+    const { client } = stubClient({ rpc: 0, priorRuns: 0 });
+    const test = await checkCreditQuota(client, ANON, "free", "score", READING, NO_TRIAL, NOW);
+    expect(test.isDemo).toBe(true);
+    expect(test.allowed).toBe(true);
+    expect(test.limit).toBe(DEMO_CREDITS);
+
+    const { client: c2 } = stubClient({ rpc: 0 });
+    const other = await checkCreditQuota(c2, ANON, "free", "hooks", HOOKS, NO_TRIAL, NOW);
+    expect(other.isDemo).toBe(true);
+    expect(other.reason).toBe("trial_required");
+    expect(other.limit).toBe(DEMO_CREDITS);
+  });
+
+  it("keeps enforcement as it is: flag off → enforced=false, so the route lets it through", async () => {
+    process.env.BILLING_ENFORCE_QUOTA = "false";
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(client, U1, "free", "score", READING, NO_TRIAL, NOW);
+    expect(verdict.enforced).toBe(false);
+    // The honest answer is still recorded, as for every other wall.
+    expect(verdict.allowed).toBe(false);
+    expect(verdict.reason).toBe("trial_required");
   });
 });
 
@@ -357,6 +451,52 @@ describe("billing period", () => {
       p_user_id: "u1",
       p_since: "2026-06-28T14:00:00.000Z",
     });
+  });
+
+  it("tells an ANNUAL plan its next MONTHLY reset, not the yearly renewal", async () => {
+    // Whop's renewal is a year out; the allowance resets on the same day-of-month every month.
+    const yearOut = new Date("2027-06-28T14:00:00Z");
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(client, U1, "starter", "score", READING, NO_TRIAL, NOW, yearOut);
+    expect(verdict.periodStart.toISOString()).toBe("2026-06-28T14:00:00.000Z");
+    expect(verdict.renewsAt?.toISOString()).toBe("2026-07-28T14:00:00.000Z");
+  });
+
+  it("keeps a MONTHLY plan's reset at its renewal (unchanged)", async () => {
+    const renews = new Date("2026-07-28T14:00:00Z");
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(client, U1, "starter", "score", READING, NO_TRIAL, NOW, renews);
+    expect(verdict.renewsAt?.toISOString()).toBe(renews.toISOString());
+  });
+
+  it("keeps a TRIAL's reset at the day it converts (unchanged)", async () => {
+    const { client } = stubClient({ rpc: 0 });
+    const verdict = await checkCreditQuota(
+      client,
+      U1,
+      "starter",
+      "score",
+      READING,
+      ACTIVE_TRIAL,
+      NOW,
+      new Date("2027-07-20T11:00:00Z")
+    );
+    expect(verdict.renewsAt?.toISOString()).toBe(ACTIVE_TRIAL.trialEndsAt!.toISOString());
+  });
+
+  it("caps the next reset at the renewal, clamps short months, and is null with no row", () => {
+    // The last month of an annual plan: the next anchor IS the renewal.
+    expect(nextPeriodReset(new Date("2027-06-01T00:00:00Z"), new Date("2027-06-28T14:00:00Z"))?.toISOString()).toBe(
+      "2027-06-28T14:00:00.000Z"
+    );
+    // A 31st anchor: January's period runs to 28 Feb, not 3 March.
+    expect(nextPeriodReset(new Date("2027-02-05T00:00:00Z"), new Date("2027-12-31T00:00:00Z"))?.toISOString()).toBe(
+      "2027-02-28T00:00:00.000Z"
+    );
+    // A stale renewal (already past) is returned as before.
+    const stale = new Date("2026-03-10T00:00:00Z");
+    expect(nextPeriodReset(new Date("2026-07-13T00:00:00Z"), stale)?.toISOString()).toBe(stale.toISOString());
+    expect(nextPeriodReset(NOW, null)).toBeNull();
   });
 
   it("computes midnight UTC for the fair-use window", () => {
@@ -488,7 +628,7 @@ describe("the demo entitlement (/go funnel)", () => {
   it("hands an anonymous visitor who has PAID the TRIAL pool, not the demo", async () => {
     // The funnel's post-checkout, pre-claim window: the subscription is stamped while the
     // session is still anonymous. Reading the demo onto them would refuse the verdict they
-    // just bought, and refuse it at 10 credits instead of the trial's 50.
+    // just bought, and refuse it at 10 credits instead of the trial's 100.
     const { client } = stubClient({ rpc: 0 });
     const verdict = await checkCreditQuota(
       client,
@@ -501,7 +641,7 @@ describe("the demo entitlement (/go funnel)", () => {
     );
     expect(verdict.isDemo).toBe(false);
     expect(verdict.inTrial).toBe(true);
-    expect(verdict.limit).toBe(50);
+    expect(verdict.limit).toBe(100);
     expect(verdict.allowed).toBe(true);
     // …and still metered, flag or no flag: $1 without an email must not buy the engine.
     expect(verdict.enforced).toBe(true);

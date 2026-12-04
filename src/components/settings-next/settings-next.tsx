@@ -7,13 +7,13 @@ import { CheckoutModal } from "@/components/app/checkout-modal";
 import { Card } from "@/components/ui/card";
 import { useChangePassword } from "@/hooks/queries/use-profile";
 import { useSubscription } from "@/hooks/use-subscription";
-import type { PaidPlanId } from "@/lib/pricing";
+import type { BillingCycle, PaidPlanId } from "@/lib/pricing";
 import { planViewOf, type LiveInput } from "@/lib/settings/plan-view";
 import { createClient } from "@/lib/supabase/client";
 import { useThemeChoice } from "@/lib/theme/use-theme";
 
 import { SettingsScreen, type DeleteResult, type PasswordResult, type PlanRead } from "./settings-screen";
-import { MANAGE_HREF, PASSWORD_FAILED, PASSWORD_MIN, PASSWORD_TOO_SHORT } from "./settings-words";
+import { MANAGE_HREF, PASSWORD_FAILED, PASSWORD_MIN, PASSWORD_TOO_SHORT, PLAN_RUNNING } from "./settings-words";
 
 /**
  * Settings under the new look with its data and handlers (spec
@@ -24,7 +24,8 @@ import { MANAGE_HREF, PASSWORD_FAILED, PASSWORD_MIN, PASSWORD_TOO_SHORT } from "
  *   read (`GET /api/settings/plan-state`), as one view (`planViewOf`). The card is ready once the
  *   stored plan is read; the live read refines it when it lands (a failed one counts as unknown, and
  *   the stored plan stands). Both are read again when the delete sheet asks, after a refusal because
- *   a plan renews, and after a checkout.
+ *   a plan renews, and after a checkout. The checkout gets the plan, the trial and the cycle (monthly or
+ *   annual); a second plan it refuses (409 `plan_running`) is said in its own place.
  * - The account: the signed-in user's email and whether it signs in with Google, read once. Until
  *   then the page's outline stands, so neither the email row nor the delete sheet's title changes
  *   under the reader.
@@ -67,7 +68,7 @@ export function SettingsNext(): React.JSX.Element {
   const [account, setAccount] = useState<Account | null>(null);
   const [live, setLive] = useState<LiveInput>(null);
   const [retrying, setRetrying] = useState(false);
-  const [checkout, setCheckout] = useState<{ planId: PaidPlanId; trial: boolean } | null>(null);
+  const [checkout, setCheckout] = useState<{ planId: PaidPlanId; trial: boolean; billing: BillingCycle } | null>(null);
 
   // Only the newest live read is kept: an older answer that lands late is dropped.
   const liveSeq = useRef(0);
@@ -170,7 +171,7 @@ export function SettingsNext(): React.JSX.Element {
         onLogOut={() => {
           void createClient().auth.signOut();
         }}
-        onStartPlan={(planId, trial) => setCheckout({ planId, trial })}
+        onStartPlan={(planId, trial, billing) => setCheckout({ planId, trial, billing })}
         onDelete={onDelete}
         onRecheckPlan={onRecheckPlan}
         manageHref={MANAGE_HREF}
@@ -180,6 +181,8 @@ export function SettingsNext(): React.JSX.Element {
           open
           planId={checkout.planId}
           trial={checkout.trial}
+          billing={checkout.billing}
+          planRunningMessage={PLAN_RUNNING}
           onClose={() => setCheckout(null)}
           onComplete={() => void recheck()}
         />

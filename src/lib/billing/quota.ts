@@ -31,7 +31,7 @@
  *     count × 10, the original meter.
  *
  * TWO WINDOWS, and the trial wins:
- *   - inside the $1 / 3-day trial → the pool is `TRIAL.credits` (50) on EVERY plan, counted
+ *   - inside the $1 / 7-day trial → the pool is `TRIAL.credits` (100) on EVERY plan, counted
  *     from the instant the trial started. This is the leech guard: without it $1 buys 1,500
  *     Pro credits (~$22 of engine spend), or unlimited on Studio.
  *   - after it converts → the plan's allowance for the current BILLING period, counted from
@@ -148,6 +148,24 @@ export function currentPeriodStart(now: Date = new Date(), periodEnd: Date | nul
   return anchoredIn(now.getUTCFullYear(), now.getUTCMonth() - 1, periodEnd);
 }
 
+/**
+ * When the current allowance next resets: the monthly anchor after `currentPeriodStart`,
+ * capped at `periodEnd`.
+ *
+ * The allowance is monthly on every plan, the annual one included, so an annual buyer's
+ * credits reset on the same day-of-month as their renewal, not once a year. For a monthly
+ * plan the next anchor IS the renewal, so this equals `periodEnd`; a stale `periodEnd` (in
+ * the past) is returned as is, as before.
+ *
+ * Null when there is no subscription row to anchor to.
+ */
+export function nextPeriodReset(now: Date = new Date(), periodEnd: Date | null = null): Date | null {
+  if (!periodEnd || Number.isNaN(periodEnd.getTime())) return null;
+  const start = currentPeriodStart(now, periodEnd);
+  const next = anchoredIn(start.getUTCFullYear(), start.getUTCMonth() + 1, periodEnd);
+  return next < periodEnd ? next : periodEnd;
+}
+
 /** Midnight UTC today — the fair-use window for "unlimited" tiers. */
 export function currentUtcDayStart(now: Date = new Date()): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -183,8 +201,10 @@ export interface QuotaVerdict {
    *  - `allowance`      — the period allowance (or the trial pool) is spent.
    *  - `fair_use`       — the daily ceiling behind "unlimited".
    *  - `demo_used`      — the anonymous visitor's ONE free Test is already delivered.
-   *  - `trial_required` — an anonymous visitor asked for something the demo never included.
-   *    Not a balance at all: it is the $1 door, and their free Test may still be untouched.
+   *  - `trial_required` — no trial and no plan: an anonymous visitor asked for something the
+   *    demo never included, or a signed-in user on tier `free` outside a trial asked for any
+   *    paid action (spec 6a). Not a balance at all: it is the $1 door (or, once the trial is
+   *    used, the plans), and an anonymous visitor's free Test may still be untouched.
    */
   reason: "allowance" | "fair_use" | "demo_used" | "trial_required" | null;
   /**
@@ -269,7 +289,7 @@ async function countLegacyAnalysisRows(
 /**
  * Can this user afford the NEXT action, priced at `cost` credits?
  *
- * Two windows, and the trial wins: while the $1 trial runs, the pool is TRIAL.credits (50)
+ * Two windows, and the trial wins: while the $1 trial runs, the pool is TRIAL.credits (100)
  * counted from the moment the trial started — NOT the plan's monthly allowance, and NOT
  * unlimited on Studio. Once it converts, it is the plan's allowance for the current billing
  * period.
@@ -302,7 +322,7 @@ export async function checkCreditQuota(
   // holds a trial or a paid tier is a CUSTOMER: the funnel's own flow puts them there —
   // checkout stamps the subscription while the session is still anonymous (the email claim
   // comes afterwards) — and reading the demo onto them would refuse the very verdict they just
-  // paid for, on 10 credits instead of the trial's 50.
+  // paid for, on 10 credits instead of the trial's TRIAL.credits.
   const isDemo = isAnonymous && !inTrial && tier === "free";
   // Anonymous spend is metered ALWAYS. `BILLING_ENFORCE_QUOTA` exists so paying customers are
   // not locked out before the plans are buyable — it is not a licence for unbounded free
@@ -311,10 +331,11 @@ export async function checkCreditQuota(
   const enforced = isAnonymous || isQuotaEnforced();
 
   // The trial pool is counted from the trial's start; a plan's allowance from its billing
-  // anchor. The trial's "renewal" is the day it converts.
+  // anchor. The trial's "renewal" is the day it converts; a plan's is the next monthly anchor
+  // (an annual plan's allowance still resets monthly, not on the yearly renewal).
   const periodStart =
     inTrial && trial.trialStartedAt ? trial.trialStartedAt : currentPeriodStart(now, periodEnd);
-  const renewsAt = inTrial ? trial.trialEndsAt : periodEnd;
+  const renewsAt = inTrial ? trial.trialEndsAt : nextPeriodReset(now, periodEnd);
 
   const base = { enforced, tier, inTrial, periodStart, renewsAt, isDemo };
 
@@ -338,6 +359,17 @@ export async function checkCreditQuota(
     // `null` = not entitled (never calibrated, or already used it). Fall through to the normal
     // allowance so the refusal is the ordinary one, in the ordinary units.
     if (verdict) return verdict;
+  }
+
+  // ── NO TRIAL, NO PLAN: the $1 door (spec 6a) ────────────────────────────────────────────────
+  // A signed-in user on tier `free` outside a trial — never started one, or it ended without a
+  // plan — is refused EVERY paid action with `trial_required`, the reason the paywall listens
+  // for. It used to fall through to the allowance below (0 for free) and read as `allowance`, a
+  // zero balance, which is the wrong door. No count: like the demo's trial wall it is not a
+  // balance question, so `used: 0`, `limit: 0`, whatever the action costs. `enforced` is applied
+  // by the caller exactly as for every other wall.
+  if (!isAnonymous && !inTrial && tier === "free") {
+    return { ...base, allowed: false, used: 0, limit: 0, reason: "trial_required" };
   }
 
   const limit = creditAllowanceFor(tier, { inTrial });
@@ -383,8 +415,8 @@ type VerdictBase = Omit<QuotaVerdict, "allowed" | "used" | "limit" | "reason">;
 /**
  * THE DEMO ENTITLEMENT — one free Test, and the trial for everything else.
  *
- * Owner, 2026-07-27: *"we give the demo to the user for free but to unlock the complete
- * result/value they need to start their 3 day trial and unlock the complete platform."*
+ * Owner, 2026-07-27: the demo is free; the complete result and the rest of the platform are
+ * what the $1 trial (TRIAL.days) unlocks.
  *
  * Two rules, and they are not the same rule:
  *
@@ -551,11 +583,16 @@ export async function getCreditQuotaVerdict(
   let periodEnd: Date | null = null;
 
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("user_subscriptions")
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
+
+    // A RETURNED error is as much a failed read as a thrown one. Read as "no row", it made the
+    // tier `free` — and a paying customer was refused with `trial_required` on a DB blip. Send
+    // it down the same fail-open (fail-closed for anonymous) path as a throw.
+    if (error) throw error;
 
     const row = data as Record<string, unknown> | null;
 
@@ -572,9 +609,12 @@ export async function getCreditQuotaVerdict(
     // outage: we cannot tell the two apart without this row, and one lost paid run beats
     // handing every stranger an unmetered engine.
     const isAnonymous = user.is_anonymous === true;
+    // Code + message only — never the user id, and never a PostgREST `details` field that could
+    // echo row values.
+    const e = (error ?? {}) as { code?: unknown; message?: unknown };
     console.error(
       `[quota] tier lookup failed — failing ${isAnonymous ? "CLOSED (anonymous)" : "open"}`,
-      error
+      { code: e.code ?? null, message: typeof e.message === "string" ? e.message : String(error) }
     );
     return {
       enforced: isAnonymous || isQuotaEnforced(),

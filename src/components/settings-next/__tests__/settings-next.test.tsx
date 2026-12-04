@@ -30,6 +30,7 @@ let subscription: Record<string, unknown>;
 let liveAnswer: () => Response | Promise<Response>;
 let deleteAnswer: () => Response | Promise<Response>;
 let passwordAnswer: () => Response;
+let checkoutAnswer: () => Response;
 let assign: ReturnType<typeof vi.fn<(url: string | URL) => void>>;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -59,6 +60,7 @@ beforeEach(() => {
   liveAnswer = () => json(RENEWING);
   deleteAnswer = () => json({ deleted: true });
   passwordAnswer = () => json({ success: true });
+  checkoutAnswer = () => json({ checkoutConfigId: null, trialApplied: true });
   auth.getUser.mockReset().mockResolvedValue({ data: { user: { id: "acct-nia", email: "nia@example.com", app_metadata: { providers: ["email"] } } }, error: null });
   auth.signOut.mockReset().mockResolvedValue({ error: null });
   assign = vi.fn<(url: string | URL) => void>();
@@ -83,7 +85,7 @@ beforeEach(() => {
         case "PATCH /api/settings/account/password":
           return passwordAnswer();
         case "POST /api/whop/checkout":
-          return json({ checkoutConfigId: null, trialApplied: true });
+          return checkoutAnswer();
         default:
           return json({ error: "Not found" }, 404);
       }
@@ -181,7 +183,7 @@ describe("SettingsNext: the plan, from both reads", () => {
     subscription = { ...FREE };
     liveAnswer = () => json({ membership: null });
     renderSettings();
-    expect(await screen.findByText("Try any plan for $1: 50 credits over 3 days.")).toBeInTheDocument();
+    expect(await screen.findByText("Try any plan for $1: 100 credits over 7 days.")).toBeInTheDocument();
     expect(planCard().getByText("No plan")).toBeInTheDocument();
   });
 
@@ -270,7 +272,7 @@ describe("SettingsNext: log out, and a plan's checkout", () => {
     await screen.findByRole("dialog", { name: "Choose a plan" });
     await act(async () => press(screen.getByRole("button", { name: "Start Creator for $1" })));
     expect(await screen.findByRole("dialog", { name: "Start Creator for $1" })).toBeInTheDocument();
-    await waitFor(() => expect(sent("POST", "/api/whop/checkout").map((c) => c.body)).toEqual([{ planId: "starter", trial: true, funnel: false }]));
+    await waitFor(() => expect(sent("POST", "/api/whop/checkout").map((c) => c.body)).toEqual([{ planId: "starter", trial: true, billing: "monthly", funnel: false }]));
   });
 
   it("the trial used: the checkout at full price", async () => {
@@ -281,7 +283,72 @@ describe("SettingsNext: log out, and a plan's checkout", () => {
     press(planCard().getByRole("button", { name: "See plans" }));
     await screen.findByRole("dialog", { name: "Choose a plan" });
     await act(async () => press(screen.getByRole("button", { name: /^Start Creator · / })));
-    await waitFor(() => expect(sent("POST", "/api/whop/checkout").map((c) => c.body)).toEqual([{ planId: "starter", trial: false, funnel: false }]));
+    await waitFor(() => expect(sent("POST", "/api/whop/checkout").map((c) => c.body)).toEqual([{ planId: "starter", trial: false, billing: "monthly", funnel: false }]));
+  });
+
+  it("the annual plan not configured (annualAvailable false): no Creator yearly in the sheet", async () => {
+    subscription = { ...FREE, annualAvailable: false };
+    liveAnswer = () => json({ membership: null });
+    renderSettings();
+    await screen.findByText(/^Try any plan/);
+    press(planCard().getByRole("button", { name: "See plans" }));
+    await screen.findByRole("dialog", { name: "Choose a plan" });
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Creator 500 credits a month $49", "Pro 1,500 credits a month $99"]);
+  });
+
+  it("Creator yearly: the checkout for the annual plan, without the trial", async () => {
+    subscription = { ...FREE, annualAvailable: true };
+    liveAnswer = () => json({ membership: null });
+    checkoutAnswer = () => json({ checkoutConfigId: null, trialApplied: false, billing: "annual" });
+    renderSettings();
+    await screen.findByText(/^Try any plan/);
+    press(planCard().getByRole("button", { name: "See plans" }));
+    await screen.findByRole("dialog", { name: "Choose a plan" });
+    press(screen.getByRole("radio", { name: /^Creator yearly / }));
+    await act(async () => press(screen.getByRole("button", { name: "Start Creator · $399 a year" })));
+    const checkout = await screen.findByRole("dialog", { name: "Start Creator yearly" });
+    expect(checkout).toHaveAccessibleDescription("$399 a year, billed once. Cancel any time on Whop.");
+    await waitFor(() => expect(sent("POST", "/api/whop/checkout").map((c) => c.body)).toEqual([{ planId: "starter", trial: false, billing: "annual", funnel: false }]));
+  });
+
+  it("a plan already running (409 plan_running): the checkout says to change it on Whop", async () => {
+    subscription = { ...FREE, trialUsed: true };
+    liveAnswer = () => json({ membership: null });
+    checkoutAnswer = () => json({ error: "plan_running" }, 409);
+    renderSettings();
+    await screen.findByText(/^Plans from/);
+    press(planCard().getByRole("button", { name: "See plans" }));
+    await screen.findByRole("dialog", { name: "Choose a plan" });
+    await act(async () => press(screen.getByRole("button", { name: /^Start Creator · \$49/ })));
+    const checkout = within(await screen.findByRole("dialog", { name: "Upgrade to Creator" }));
+    expect(await checkout.findByText("You already have a plan. Change it on Whop.")).toBeInTheDocument();
+  });
+});
+
+describe("SettingsNext: Cancel your plan", () => {
+  it.each([
+    ["a renewing plan: the row", { ...CREATOR }, RENEWING, true],
+    ["the trial: the row", { ...CREATOR, isTrial: true, trialEndsAt: "2026-11-29T08:00:00.000Z" }, { membership: { status: "trialing", cancelAtPeriodEnd: false, renewsAt: "2026-11-29T08:00:00.000Z" } }, true],
+    ["payment failed: the row", { ...CREATOR, status: "past_due" }, { membership: { status: "past_due", cancelAtPeriodEnd: false, renewsAt: null } }, true],
+    ["a plan cancelled on Whop: no row (nothing to cancel)", { ...CREATOR }, CANCELLED_LIVE, false],
+    ["no plan: no row", { ...FREE }, { membership: null }, false],
+  ] as const)("%s", async (_case, stored, liveRead, shown) => {
+    subscription = stored;
+    liveAnswer = () => json(liveRead);
+    renderSettings();
+    await waitFor(() => expect(screen.getByRole("region", { name: "Plan" }).querySelector('[data-plan="ready"]')).not.toBeNull());
+    // The live read has landed once its call is answered; the row follows it.
+    await waitFor(() => expect(sent("GET", "/api/settings/plan-state")).toHaveLength(1));
+    await waitFor(() =>
+      expect(planCard().queryByRole("link", { name: "Cancel your plan, opens Whop in a new tab" }) !== null).toBe(shown),
+    );
+  });
+
+  it("an annual plan reads $399 a year, and can be cancelled", async () => {
+    subscription = { ...CREATOR, billing: "annual" };
+    renderSettings();
+    expect(await screen.findByText("$399 a year · renews 14 Dec")).toBeInTheDocument();
+    expect(planCard().getByRole("link", { name: "Cancel your plan, opens Whop in a new tab" })).toHaveAttribute("href", "https://whop.com/hub/memberships");
   });
 });
 

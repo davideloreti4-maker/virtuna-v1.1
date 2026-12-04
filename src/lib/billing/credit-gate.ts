@@ -40,6 +40,8 @@ export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): strin
   //
   // They asked for something the demo never included. The demo is intact; do not imply they
   // spent it, and do not name a price for one skill — what the dollar buys is the platform.
+  // The same sentence for a signed-in user with no trial and no plan (spec 6a): their wall is
+  // the trial's door too, not a zero balance.
   if (verdict.reason === "trial_required") {
     return `${TRIAL.price} unlocks the whole platform for ${TRIAL.days} days — every skill, ${TRIAL.credits} credits.`;
   }
@@ -49,13 +51,13 @@ export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): strin
     return `That was your free test. ${TRIAL.price} unlocks the whole platform for ${TRIAL.days} days — the simulation verdict included, plus ${TRIAL.credits} credits.`;
   }
   if (verdict.inTrial) {
-    return `Your $1 trial includes ${verdict.limit} credits. Your full plan allowance starts when the trial converts.`;
+    return `Your ${TRIAL.price} trial includes ${verdict.limit} credits. Your full plan allowance starts when the trial converts.`;
   }
   if (verdict.reason === "fair_use") {
     return `You've hit today's fair-use ceiling of ${UNLIMITED_DAILY_CREDIT_CEILING} credits. It resets at midnight UTC.`;
   }
   if (verdict.limit === 0) {
-    return `Start a plan — the $1 trial includes ${TRIAL.credits} credits.`;
+    return `Start a plan — the ${TRIAL.price} trial includes ${TRIAL.credits} credits.`;
   }
   // Admission block vs spent allowance are DIFFERENT facts, and the balance line is on
   // screen next to this sentence: "used all 500" while it reads "3 of 500 left" is a lie.
@@ -75,6 +77,9 @@ export function quotaRefusalBody(verdict: QuotaVerdict, cost: number) {
     used: verdict.used,
     limit: verdict.limit,
     inTrial: verdict.inTrial,
+    // Tells the anonymous demo's `trial_required` from a signed-in user's (spec 6a): the wall
+    // dialog shows a signed-in user the no-plan / activation wall, not the demo's.
+    isDemo: verdict.isDemo,
     reason: verdict.reason ?? "allowance",
     cost,
   };

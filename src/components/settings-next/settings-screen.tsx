@@ -7,7 +7,7 @@ import { SignOut } from "@phosphor-icons/react";
 import { usePushedTitle } from "@/components/result/use-pushed-title";
 import { Card } from "@/components/ui/card";
 import { RowButton } from "@/components/you-next/row-parts";
-import type { PaidPlanId } from "@/lib/pricing";
+import type { BillingCycle, PaidPlanId } from "@/lib/pricing";
 import type { ThemeChoice } from "@/lib/theme/theme";
 import { cn } from "@/lib/utils";
 
@@ -54,8 +54,8 @@ export interface SettingsScreenProps {
   onTheme(choice: ThemeChoice): void;
   onPassword(password: string): Promise<PasswordResult>;
   onLogOut(): void;
-  /** Opens Whop's checkout for a plan (the container mounts CheckoutModal). */
-  onStartPlan(planId: PaidPlanId, trial: boolean): void;
+  /** Opens Whop's checkout for a plan, monthly or annual (the container mounts CheckoutModal). */
+  onStartPlan(planId: PaidPlanId, trial: boolean, billing: BillingCycle): void;
   onDelete(): Promise<DeleteResult>;
   /** Called when the delete sheet asks the plan to be read again (page shown again). */
   onRecheckPlan(): void;

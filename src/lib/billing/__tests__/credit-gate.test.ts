@@ -121,9 +121,8 @@ describe("the walls get different sentences — and different doors", () => {
   };
 
   it("trial → a date, in trial vocabulary", () => {
-    const msg = quotaRefusalMessage({ ...base, inTrial: true, limit: 50 });
-    expect(msg).toContain("$1 trial");
-    expect(msg).toContain("50 credits");
+    const msg = quotaRefusalMessage({ ...base, inTrial: true, limit: 100 });
+    expect(msg).toBe("Your $1 trial includes 100 credits. Your full plan allowance starts when the trial converts.");
   });
 
   it("fair-use → midnight UTC, never an upsell", () => {
@@ -135,8 +134,7 @@ describe("the walls get different sentences — and different doors", () => {
 
   it("no plan → the $1 door in", () => {
     const msg = quotaRefusalMessage({ ...base, tier: "free", limit: 0 });
-    expect(msg).toContain("Start a plan");
-    expect(msg).toContain("$1 trial");
+    expect(msg).toBe("Start a plan — the $1 trial includes 100 credits.");
   });
 
   it("anonymous demo spent → the $1, NOT the plan page", () => {
@@ -189,9 +187,7 @@ describe("the walls get different sentences — and different doors", () => {
       { ...base, tier: "free", isDemo: true, limit: DEMO_CREDITS, used: 0, reason: "trial_required" },
       1
     );
-    expect(msg).toContain("$1");
-    expect(msg).toContain("whole platform");
-    expect(msg).toContain("3 days");
+    expect(msg).toBe("$1 unlocks the whole platform for 7 days — every skill, 100 credits.");
     expect(msg).not.toContain("free test");
     expect(msg).not.toContain("Start a plan");
   });
@@ -205,14 +201,14 @@ describe("the walls get different sentences — and different doors", () => {
       used: DEMO_CREDITS,
       reason: "demo_used",
     });
-    expect(msg).toContain("free test");
-    expect(msg).toContain("whole platform");
-    expect(msg).toContain("3 days");
+    expect(msg).toBe(
+      "That was your free test. $1 unlocks the whole platform for 7 days — the simulation verdict included, plus 100 credits."
+    );
   });
 });
 
 /**
- * THE DEMO ENTITLEMENT — one free Test, and the 3-day trial for everything else.
+ * THE DEMO ENTITLEMENT — one free Test, and the $1 trial for everything else.
  *
  * Owner, 2026-07-27: *"we give the demo to the user for free but to unlock the complete
  * result/value they need to start their 3 day trial and unlock the complete platform."*
@@ -332,12 +328,12 @@ describe("the demo entitlement — one free Test, the trial for the rest", () =>
     expect(refusal).toBeNull();
     expect(verdict.isDemo).toBe(false);
     expect(verdict.inTrial).toBe(true);
-    expect(verdict.limit).toBe(50); // TRIAL.credits — not DEMO_CREDITS
+    expect(verdict.limit).toBe(100); // TRIAL.credits — not DEMO_CREDITS
   });
 
   it("still meters that paid-but-anonymous session — $1 must not buy the engine", async () => {
     const { client } = stubAnonClient({
-      credits: 50,
+      credits: 100, // the whole trial pool, spent
       row: {
         virtuna_tier: "starter",
         trial_started_at: "2026-01-01T00:00:00Z",
@@ -352,11 +348,129 @@ describe("the demo entitlement — one free Test, the trial for the rest", () =>
 
   it("leaves a signed-up free-tier user on their own wall — the demo is anonymous-only", async () => {
     // Blast radius: every existing user is tier `free`. A demo keyed on anything but
-    // `is_anonymous` would hand all of them a free Test.
+    // `is_anonymous` would hand all of them a free Test. Their wall is the trial door (spec 6a),
+    // not the demo's.
     const { client } = stubAnonClient({ priorRuns: 0 });
     const { refusal, verdict } = await creditGate(client, U1, "score");
     expect(refusal).not.toBeNull();
     expect(verdict.isDemo).toBe(false);
-    expect((await refusal!.json()).reason).toBe("allowance");
+    expect((await refusal!.json()).reason).toBe("trial_required");
+  });
+});
+
+/**
+ * SPEC 6a — a signed-in user with no trial and no plan gets the 402 the paywall catches:
+ * reason `trial_required`, on every paid action, in the trial's words.
+ */
+describe("the 402 a paywall catches — signed in, no trial, no plan", () => {
+  const ACTIONS = ["score", "hooks", "ideas", "script", "read", "react", "explore"] as const;
+
+  for (const action of ACTIONS) {
+    it(`refuses "${action}" with trial_required in the trial's words`, async () => {
+      const client = stubClient(null, 0); // no subscription row at all
+      const { refusal } = await creditGate(client, U1, action);
+      expect(refusal).not.toBeNull();
+      expect(refusal!.status).toBe(402);
+      const body = await refusal!.json();
+      expect(isCreditQuotaExceeded(body)).toBe(true);
+      expect(body.reason).toBe("trial_required");
+      expect(body.used).toBe(0);
+      expect(body.limit).toBe(0);
+      expect(body.message).toBe("$1 unlocks the whole platform for 7 days — every skill, 100 credits.");
+    });
+  }
+
+  it("a user whose trial ended with no plan gets the same refusal", async () => {
+    const client = stubClient(
+      {
+        virtuna_tier: "free",
+        trial_started_at: "2026-01-01T00:00:00Z",
+        trial_ends_at: "2026-01-08T00:00:00Z",
+      },
+      60
+    );
+    const { refusal } = await creditGate(client, U1, "hooks");
+    const body = await refusal!.json();
+    expect(body.reason).toBe("trial_required");
+    expect(body.used).toBe(0);
+    expect(body.limit).toBe(0);
+  });
+
+  it("a trial user is unchanged — the trial pool's own wall", async () => {
+    const client = stubClient(
+      {
+        virtuna_tier: "starter",
+        trial_started_at: "2026-01-01T00:00:00Z",
+        trial_ends_at: "2099-01-08T00:00:00Z",
+      },
+      100
+    );
+    const body = await (await creditGate(client, U1, "hooks")).refusal!.json();
+    expect(body.reason).toBe("allowance");
+    expect(body.inTrial).toBe(true);
+    expect(body.limit).toBe(100);
+  });
+
+  it("a paying user is unchanged — through while within the plan", async () => {
+    const client = stubClient({ virtuna_tier: "starter" }, 10);
+    expect((await creditGate(client, U1, "score")).refusal).toBeNull();
+  });
+
+  it("says in the body that it is NOT the demo, so the wall dialog can tell the two apart", async () => {
+    const body = await (await creditGate(stubClient(null, 0), U1, "hooks")).refusal!.json();
+    expect(body.isDemo).toBe(false);
+    const { client } = stubAnonClient();
+    const anonBody = await (await creditGate(client, ANON, "hooks")).refusal!.json();
+    expect(anonBody.reason).toBe("trial_required");
+    expect(anonBody.isDemo).toBe(true);
+  });
+
+  it("a subscription read that RETURNS an error fails open — never trial_required for a payer", async () => {
+    // supabase-js reports most failures as `{ data: null, error }`, not a throw. Read as "no
+    // row", that is tier `free` → trial_required, i.e. a paying customer walled on a DB blip.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = {
+      rpc: vi.fn(() => Promise.resolve({ data: 0, error: null })),
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn(() =>
+          Promise.resolve({ data: null, error: { code: "08006", message: "conn lost" } })
+        ),
+      })),
+    } as unknown as SupabaseClient;
+
+    const { refusal, verdict } = await creditGate(client, U1, "score");
+    expect(refusal).toBeNull();
+    expect(verdict.allowed).toBe(true);
+    expect(verdict.reason).toBeNull();
+    // The log carries no user id.
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("u1");
+  });
+
+  it("the same returned error still fails CLOSED for an anonymous visitor", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = {
+      rpc: vi.fn(() => Promise.resolve({ data: 0, error: null })),
+      from: vi.fn(() => ({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn(() =>
+          Promise.resolve({ data: null, error: { code: "08006", message: "conn lost" } })
+        ),
+      })),
+    } as unknown as SupabaseClient;
+
+    const { refusal } = await creditGate(client, ANON, "hooks");
+    expect(refusal).not.toBeNull();
+    expect((await refusal!.json()).reason).toBe("trial_required");
+  });
+
+  it("is not refused while enforcement is off — as for every other wall", async () => {
+    process.env.BILLING_ENFORCE_QUOTA = "false";
+    const client = stubClient(null, 0);
+    const { refusal, verdict } = await creditGate(client, U1, "hooks");
+    expect(refusal).toBeNull();
+    expect(verdict.reason).toBe("trial_required");
   });
 });

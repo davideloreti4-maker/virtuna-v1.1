@@ -1,4 +1,4 @@
-import { PLANS, TRIAL, creditsLabel } from "@/lib/pricing";
+import { OFFERED_PLANS, TRIAL, creditsLabel } from "@/lib/pricing";
 import { Section } from "../section";
 import { Reveal } from "../reveal";
 import { PrimaryCta, TRIAL_MICROCOPY } from "../cta";
@@ -7,8 +7,8 @@ import { PrimaryCta, TRIAL_MICROCOPY } from "../cta";
  * Pricing — one decision, then the fine print.
  *
  * The page sells exactly one thing: the $1 trial. So there is ONE focal card —
- * with the page's only lit border, a sanctioned accent job — and the three
- * monthly plans appear only as the honest answer to "and then what?", rendered
+ * with the page's only lit border, a sanctioned accent job — and the
+ * monthly plans for sale appear only as the honest answer to "and then what?", rendered
  * deliberately quiet underneath. Three equal plan cards with three CTAs is the
  * layout for a considered purchase; this page's buyer is deciding whether to
  * spend a dollar.
@@ -19,7 +19,7 @@ import { PrimaryCta, TRIAL_MICROCOPY } from "../cta";
  */
 
 const TRIAL_BULLETS = [
-  `${TRIAL.credits} credits — enough for 5 full video reads`,
+  `${TRIAL.credits} credits — enough for 10 full video reads`,
   "Every skill unlocked: reads, hooks, ideas, scripts",
   "Personas calibrated to your niche",
   "Cancel in two taps — the total stays $1",
@@ -49,7 +49,7 @@ export function Pricing() {
       eyebrow="Pricing"
       title={
         <>
-          Three days. One dollar.
+          Seven days. One dollar.
           <br />
           <span className="lp-em text-[color:var(--lp-fg-2)]">Everything.</span>
         </>
@@ -119,8 +119,8 @@ export function Pricing() {
         <p className="lp-eyebrow mt-16 text-center">
           After day {TRIAL.days} — keep the plan you picked, or cancel
         </p>
-        <div className="mx-auto mt-6 grid max-w-3xl gap-4 sm:grid-cols-3">
-          {PLANS.map((plan) => (
+        <div className="mx-auto mt-6 grid max-w-3xl gap-4 sm:grid-cols-2">
+          {OFFERED_PLANS.map((plan) => (
             <div
               key={plan.id}
               className="rounded-xl border border-[color:var(--lp-line)] px-5 py-4 text-left transition-colors duration-200 hover:border-[color:var(--lp-line-strong)]"

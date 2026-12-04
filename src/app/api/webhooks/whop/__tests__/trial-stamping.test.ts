@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 /**
- * THE TRIAL WINDOW IS STAMPED ONCE — the day-4 conversion, without waiting for day 4.
+ * THE TRIAL WINDOW IS STAMPED ONCE — the day-8 conversion, without waiting for day 8.
  *
  * A $1 trial SKU renews into its plan at the plan's price under the SAME Whop plan id, and
  * Whop re-sends `membership_went_valid` when it does. If that second delivery re-stamped the
- * window, the customer would get a fresh 50-credit trial every billing cycle — and worse, a
- * now-paying Pro would be re-capped at 50 credits instead of their 1,500. The bug pays out in
+ * window, the customer would get a fresh 100-credit trial every billing cycle — and worse, a
+ * now-paying Pro would be re-capped at 100 credits instead of their 1,500. The bug pays out in
  * both directions at once.
  *
  * The live check for this needs 2026-07-30 and a real conversion. The branch does not: the
@@ -20,6 +20,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const TRIAL_SKU = "plan_trial_starter";
 const FULL_SKU = "prod_full_starter";
+const ANNUAL_SKU = "plan_annual_starter";
 const USER = "cab41c2e-63ae-414e-be94-c1f6074bd676";
 const MEMBERSHIP = "mem_o3mXSuod9Gxteg";
 
@@ -76,6 +77,7 @@ beforeEach(() => {
   vi.stubEnv("WHOP_WEBHOOK_SECRET", "test-secret");
   vi.stubEnv("WHOP_TRIAL_PLAN_ID_STARTER", TRIAL_SKU);
   vi.stubEnv("WHOP_PRODUCT_ID_STARTER", FULL_SKU);
+  vi.stubEnv("WHOP_ANNUAL_PLAN_ID_STARTER", ANNUAL_SKU);
 });
 
 afterEach(() => {
@@ -83,7 +85,7 @@ afterEach(() => {
 });
 
 describe("the $1 trial window is stamped exactly once", () => {
-  it("stamps the window on the FIRST grant, 3 days wide", async () => {
+  it("stamps the window on the FIRST grant, TRIAL.days (7) wide", async () => {
     existingRow = null; // never subscribed
 
     await post(TRIAL_SKU);
@@ -96,12 +98,12 @@ describe("the $1 trial window is stamped exactly once", () => {
     });
     const started = new Date(upserted!.trial_started_at as string).getTime();
     const ends = new Date(upserted!.trial_ends_at as string).getTime();
-    expect((ends - started) / (24 * 60 * 60 * 1000)).toBe(3);
+    expect((ends - started) / (24 * 60 * 60 * 1000)).toBe(7);
     // History, written at the same moment — this is what denies a second $1 forever.
     expect(upserted!.trial_used_at).toBe(upserted!.trial_started_at);
   });
 
-  /** THE DAY-4 CASE. */
+  /** THE DAY-8 CASE. */
   it("does NOT re-stamp when the trial converts — same membership, same SKU", async () => {
     existingRow = {
       whop_membership_id: MEMBERSHIP,
@@ -129,7 +131,7 @@ describe("the $1 trial window is stamped exactly once", () => {
 
     await post(FULL_SKU);
 
-    // A stale window would cap a paying customer at 50 credits instead of their allowance.
+    // A stale window would cap a paying customer at 100 credits instead of their allowance.
     expect(upserted).toMatchObject({
       trial_started_at: null,
       trial_ends_at: null,
@@ -138,6 +140,23 @@ describe("the $1 trial window is stamped exactly once", () => {
     });
     // `trial_used_at` is NOT among them: it is history, and clearing it would hand the
     // account a second $1 trial.
+    expect(upserted).not.toHaveProperty("trial_used_at");
+  });
+
+  it("grants Creator on the ANNUAL plan, with no trial window (paid at once)", async () => {
+    existingRow = null;
+
+    await post(ANNUAL_SKU);
+
+    expect(upserted).toMatchObject({
+      user_id: USER,
+      virtuna_tier: "starter",
+      status: "active",
+      whop_product_id: ANNUAL_SKU,
+    });
+    expect(upserted!.trial_started_at ?? null).toBeNull();
+    expect(upserted!.trial_ends_at ?? null).toBeNull();
+    expect(upserted!.is_trial ?? false).toBe(false);
     expect(upserted).not.toHaveProperty("trial_used_at");
   });
 

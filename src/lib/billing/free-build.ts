@@ -29,7 +29,7 @@ const toDate = (v: unknown): Date | null => {
 
 export async function freeBuildRefusal(
   supabase: SupabaseClient,
-  user: { id: string },
+  user: { id: string; is_anonymous?: boolean },
   now: Date = new Date(),
 ): Promise<(CreditQuotaExceeded & { error: string }) | null> {
   if (!isQuotaEnforced()) return null;
@@ -62,6 +62,9 @@ export async function freeBuildRefusal(
     used: 0,
     limit: 0,
     inTrial: false,
+    // Whose wall it is: an anonymous /go visitor's (the demo's wall) or a signed-in creator's (the
+    // no-plan or just-activated wall). Without it the dialog takes the body for the demo's.
+    isDemo: user.is_anonymous === true,
     reason: "trial_required",
     cost: 0,
   };

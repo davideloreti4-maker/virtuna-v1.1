@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TRIAL } from "@/lib/pricing";
 import { Hero } from "@/components/landing/hero";
 import { Nav } from "@/components/landing/nav";
 import { StickyBar } from "@/components/landing/sticky-bar";
@@ -16,7 +17,7 @@ import { FinalCta, Footer, FounderNote } from "@/components/landing/sections/clo
 export const metadata: Metadata = {
   title: "Attila — Find the second they scroll away, before you post",
   description:
-    "Attila simulates how a thousand viewers react to your video second by second, then hands back the exact frame they drop at and the cut that fixes it. $1 for 3 days.",
+    `Attila simulates how a thousand viewers react to your video second by second, then hands back the exact frame they drop at and the cut that fixes it. ${TRIAL.price} for ${TRIAL.days} days.`,
 };
 
 /**

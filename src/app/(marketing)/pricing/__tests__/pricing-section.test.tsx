@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 
 import { PricingSection } from "../pricing-section";
-import { PLANS, TRIAL, getPlan } from "@/lib/pricing";
+import { OFFERED_PLANS, TRIAL, getPlan } from "@/lib/pricing";
 
 /**
  * /pricing must never promise a price checkout will refuse.
@@ -72,7 +72,7 @@ describe("<PricingSection /> — the price on the button is the price we charge"
 
     await waitFor(() => {
       expect(screen.getAllByRole("button", { name: `Start for ${TRIAL.price}` })).toHaveLength(
-        PLANS.length
+        OFFERED_PLANS.length
       );
     });
   });
@@ -87,7 +87,7 @@ describe("<PricingSection /> — the price on the button is the price we charge"
         screen.getByRole("button", { name: `Upgrade · ${getPlan("pro").price}/month` })
       ).toBeTruthy();
     });
-    for (const plan of PLANS) {
+    for (const plan of OFFERED_PLANS) {
       expect(
         screen.getByRole("button", { name: `Upgrade · ${plan.price}/month` })
       ).toBeTruthy();
@@ -101,6 +101,54 @@ describe("<PricingSection /> — the price on the button is the price we charge"
     expect(screen.getByText(/already used your \$1 trial/i)).toBeTruthy();
   });
 
+  it("lists only the plans for sale — no Studio card, column or Studio-only rows", async () => {
+    mockSubscription({ trialUsed: false });
+    render(<PricingSection />);
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: `Start for ${TRIAL.price}` })).toHaveLength(2);
+    });
+    expect(screen.queryByText(getPlan("studio").name)).toBeNull();
+    expect(screen.queryByText(getPlan("studio").price)).toBeNull();
+    expect(screen.queryByText("API access")).toBeNull();
+    for (const plan of OFFERED_PLANS) {
+      expect(screen.getByRole("columnheader", { name: plan.name })).toBeTruthy();
+    }
+  });
+
+  it.each([
+    ["a running Creator", { tier: "starter", status: "active", trialUsed: true }],
+    ["a past-due Creator", { tier: "starter", status: "past_due", trialUsed: true }],
+    ["a Creator trial", { tier: "starter", status: "active", isTrial: true, trialUsed: true }],
+  ])("%s: no checkout on Pro, a link to change it on Whop; Creator is the current plan", async (_, sub) => {
+    mockSubscription(sub);
+    render(<PricingSection />);
+
+    const change = await screen.findByRole("link", { name: "Change plan on Whop, opens Whop in a new tab" });
+    expect(change).toHaveAttribute("href", "https://whop.com/hub/memberships");
+    expect(change).toHaveAttribute("target", "_blank");
+    expect(screen.getAllByRole("link", { name: /Change plan on Whop/ })).toHaveLength(OFFERED_PLANS.length - 1);
+    expect(screen.getByRole("button", { name: "Current plan" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Upgrade|Start for/ })).toBeNull();
+    expect(screen.queryByTestId("checkout")).toBeNull();
+  });
+
+  it("a running Pro: Creator is changed on Whop too, Pro is the current plan", async () => {
+    mockSubscription({ tier: "pro", status: "active", trialUsed: true });
+    render(<PricingSection />);
+    await screen.findByRole("link", { name: "Change plan on Whop, opens Whop in a new tab" });
+    expect(screen.getByRole("button", { name: "Current plan" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Included" })).toBeNull();
+  });
+
+  it("a stopped plan (paid tier, cancelled): no Whop link, the old buttons", async () => {
+    mockSubscription({ tier: "starter", status: "cancelled", trialUsed: true });
+    render(<PricingSection />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Current plan" })).toBeTruthy());
+    expect(screen.queryByRole("link", { name: /Change plan on Whop/ })).toBeNull();
+    expect(screen.getByRole("button", { name: `Upgrade · ${getPlan("pro").price}/month` })).toBeTruthy();
+  });
+
   it("still offers the dollar to a signed-OUT visitor — no account, no history", async () => {
     signedIn = false;
     mockSubscription({ trialUsed: true }); // irrelevant: nobody is signed in
@@ -108,7 +156,7 @@ describe("<PricingSection /> — the price on the button is the price we charge"
 
     await waitFor(() => {
       expect(screen.getAllByRole("link", { name: `Start for ${TRIAL.price}` })).toHaveLength(
-        PLANS.length
+        OFFERED_PLANS.length
       );
     });
   });

@@ -15,7 +15,7 @@ import type { PlanView } from "@/lib/settings/plan-view";
 import { useShellStore } from "@/stores/shell-store";
 
 import { SettingsScreen, type PasswordResult } from "../settings-screen";
-import { CANCELLED, IN_TRIAL, MANAGE_HREF, NO_PLAN, NO_PLAN_TRIAL_USED, PAID, PAST_DUE, STUDIO, later, press, props, ready, widthIs } from "./fixtures";
+import { ANNUAL_PLAN, CANCELLED, IN_TRIAL, MANAGE_HREF, NO_PLAN, NO_PLAN_TRIAL_USED, PAID, PAST_DUE, STUDIO, later, press, props, ready, widthIs } from "./fixtures";
 
 const rowButton = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}\\b`) });
 const planCard = () => within(screen.getByRole("region", { name: "Plan" }));
@@ -73,18 +73,21 @@ describe("SettingsScreen: the plan card", () => {
     note: string | null;
     meter: [number, number] | null;
     way: "manage" | "update" | "plans";
+    /** The "Cancel your plan" row: for a plan that will bill again (renews, past due, trial). */
+    cancel: boolean;
   }
   const TABLE: Row[] = [
-    { state: "paid, renewing", view: PAID, name: "Creator", pill: "Active", line: "$49 a month · renews 14 Dec", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: [312, 500], way: "manage" },
-    { state: "cancelled, still running", view: CANCELLED, name: "Creator", pill: "Cancelled", line: "Ends 14 Dec. Nothing more is billed.", credits: "312 of 500 credits left", note: "Until 14 Dec", meter: [312, 500], way: "manage" },
-    { state: "payment failed", view: PAST_DUE, name: "Creator", pill: "Payment failed", line: "Whop couldn't take the payment. Update your card there to keep your credits.", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: null, way: "update" },
-    { state: "in the trial", view: IN_TRIAL, name: "Creator", pill: "Trial", line: "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel.", credits: "30 of 50 trial credits left", note: "Ends 29 Nov", meter: [30, 50], way: "manage" },
-    { state: "Studio", view: STUDIO, name: "Studio", pill: "Active", line: "$499 a month · renews 2 Dec", credits: "Unlimited credits", note: null, meter: null, way: "manage" },
-    { state: "no plan, trial unused", view: NO_PLAN, name: "No plan", pill: null, line: "Try any plan for $1: 50 credits over 3 days.", credits: null, note: null, meter: null, way: "plans" },
-    { state: "no plan, trial used", view: NO_PLAN_TRIAL_USED, name: "No plan", pill: null, line: "Plans from $49 a month.", credits: null, note: null, meter: null, way: "plans" },
+    { state: "paid, renewing", view: PAID, name: "Creator", pill: "Active", line: "$49 a month · renews 14 Dec", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: [312, 500], way: "manage", cancel: true },
+    { state: "Creator billed yearly", view: ANNUAL_PLAN, name: "Creator", pill: "Active", line: "$399 a year · renews 14 Nov", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: [312, 500], way: "manage", cancel: true },
+    { state: "cancelled, still running", view: CANCELLED, name: "Creator", pill: "Cancelled", line: "Ends 14 Dec. Nothing more is billed.", credits: "312 of 500 credits left", note: "Until 14 Dec", meter: [312, 500], way: "manage", cancel: false },
+    { state: "payment failed", view: PAST_DUE, name: "Creator", pill: "Payment failed", line: "Whop couldn't take the payment. Update your card there to keep your credits.", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: null, way: "update", cancel: true },
+    { state: "in the trial", view: IN_TRIAL, name: "Creator", pill: "Trial", line: "$1 for 7 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel.", credits: "30 of 100 trial credits left", note: "Ends 29 Nov", meter: [30, 100], way: "manage", cancel: true },
+    { state: "Studio", view: STUDIO, name: "Studio", pill: "Active", line: "$499 a month · renews 2 Dec", credits: "Unlimited credits", note: null, meter: null, way: "manage", cancel: true },
+    { state: "no plan, trial unused", view: NO_PLAN, name: "No plan", pill: null, line: "Try any plan for $1: 100 credits over 7 days.", credits: null, note: null, meter: null, way: "plans", cancel: false },
+    { state: "no plan, trial used", view: NO_PLAN_TRIAL_USED, name: "No plan", pill: null, line: "Plans from $49 a month.", credits: null, note: null, meter: null, way: "plans", cancel: false },
   ];
 
-  it.each(TABLE)("$state", ({ view, name, pill, line, credits, note, meter, way }) => {
+  it.each(TABLE)("$state", ({ view, name, pill, line, credits, note, meter, way, cancel }) => {
     render(<SettingsScreen {...props({ plan: ready(view) })} />);
     const card = planCard();
     expect(card.getByText(name)).toBeInTheDocument();
@@ -111,6 +114,30 @@ describe("SettingsScreen: the plan card", () => {
     const update = card.queryByRole("link", { name: "Update on Whop, opens Whop in a new tab" });
     const plans = card.queryByRole("button", { name: "See plans" });
     expect([manage !== null, update !== null, plans !== null]).toEqual([way === "manage", way === "update", way === "plans"]);
+    expect(card.queryByRole("link", { name: "Cancel your plan, opens Whop in a new tab" }) !== null).toBe(cancel);
+  });
+
+  it("Cancel your plan is the card's last row: a link to Whop's memberships in a new tab, with where and how", () => {
+    render(<SettingsScreen {...props()} />);
+    const links = planCard().getAllByRole("link");
+    expect(links.map((a) => a.getAttribute("aria-label"))).toEqual([
+      "Manage on Whop, opens Whop in a new tab",
+      "Cancel your plan, opens Whop in a new tab",
+    ]);
+    const link = links[1]!;
+    expect(link).toHaveAttribute("href", "https://whop.com/hub/memberships");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveAccessibleDescription("On Whop, in two taps");
+    expect(within(link).getByText("Cancel your plan")).toBeInTheDocument();
+  });
+
+  it("payment failed: Cancel your plan follows the credits, after Update on Whop", () => {
+    render(<SettingsScreen {...props({ plan: ready(PAST_DUE) })} />);
+    expect(planCard().getAllByRole("link").map((a) => a.getAttribute("aria-label"))).toEqual([
+      "Update on Whop, opens Whop in a new tab",
+      "Cancel your plan, opens Whop in a new tab",
+    ]);
   });
 
   it("Manage on Whop is a link to Whop in a new tab, with what it is for", () => {

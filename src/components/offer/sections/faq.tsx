@@ -78,7 +78,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   {
     id: "faq-free-trial",
     q: "Is there a free trial?",
-    a: "Your first Test is free — right from this page, no account. You get the full craft read on your own video. The simulation verdict on it (the room's reaction, the why, the fix) unlocks for $1, which also starts 3 days of the plan you pick with 50 credits — enough for 5 full Readings. On day 4 it renews at the plan price unless you cancel, and you can cancel any time from settings.",
+    a: "Your first Test is free — right from this page, no account. You get the full craft read on your own video. The simulation verdict on it (the room's reaction, the why, the fix) unlocks for $1, which also starts 7 days of the plan you pick with 100 credits — enough for 10 full Readings. On day 8 it renews at the plan price unless you cancel, and you can cancel any time from settings.",
   },
   {
     id: "faq-duration",

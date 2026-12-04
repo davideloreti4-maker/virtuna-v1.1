@@ -1,13 +1,13 @@
 import { cn } from "@/lib/utils";
 import { SectionHeading } from "@/components/marketing/section-heading";
-import { PLANS, TRIAL } from "@/lib/pricing";
+import { OFFERED_PLANS, TRIAL } from "@/lib/pricing";
 
 import { PricingCard } from "./pricing-card";
 
 /**
- * Pricing teaser — the three paid plans, read straight off the pricing SSOT
- * (`src/lib/pricing.ts`). Owner-locked 2026-07-13: Creator $49 · Pro $99 (best value) ·
- * Studio $499, each startable for $1 for 3 days.
+ * Pricing teaser — the paid plans for sale, read straight off the pricing SSOT
+ * (`src/lib/pricing.ts`, `OFFERED_PLANS`). Owner-locked 2026-07-13, Studio off sale
+ * 2026-11-26: Creator $49 · Pro $99 (best value), each startable for $1 for 7 days.
  *
  * There is no free plan on the page any more: the $1 trial IS the way in. So the section
  * promises a cheap try, not a free tier — and every CTA says what it costs.
@@ -29,9 +29,9 @@ export function PricingTeaser({ className }: { className?: string }) {
         spent a dollar.
       </p>
 
-      {/* 3-up grid — side by side on md+, stacked on mobile (D-08). */}
-      <div className="mt-12 grid grid-cols-1 gap-8 md:grid-cols-3">
-        {PLANS.map((plan) => (
+      {/* Side by side on md+, stacked on mobile (D-08). */}
+      <div className="mt-12 grid max-w-4xl grid-cols-1 gap-8 md:grid-cols-2">
+        {OFFERED_PLANS.map((plan) => (
           <PricingCard
             key={plan.id}
             name={plan.name}

@@ -1,9 +1,10 @@
 /** @vitest-environment happy-dom */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import { ReadingLimitDialog } from "@/components/app/reading-limit-dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
+import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
 
 /**
  * THE WALL. Four walls, and they must NOT offer the same way out — the trial one especially.
@@ -25,17 +26,19 @@ vi.mock("@/components/app/checkout-modal", () => ({
 const hooks = vi.hoisted(() => ({
   calibrated: null as { name: string; personas: unknown[] } | null,
   trialUsed: false,
+  status: "active",
 }));
 vi.mock("@/hooks/use-calibrated-audience", () => ({
   useCalibratedAudience: () => ({ audience: hooks.calibrated, loading: false }),
 }));
 vi.mock("@/hooks/use-subscription", () => ({
-  useSubscription: () => ({ trialUsed: hooks.trialUsed, usage: null }),
+  useSubscription: () => ({ trialUsed: hooks.trialUsed, status: hooks.status, usage: null }),
 }));
 
 beforeEach(() => {
   hooks.calibrated = null;
   hooks.trialUsed = false;
+  hooks.status = "active";
 });
 
 const wall = (over: Partial<CreditQuotaExceeded> = {}): CreditQuotaExceeded => ({
@@ -67,9 +70,9 @@ describe("the quota wall", () => {
         open
         quota={wall({
           inTrial: true,
-          limit: 50,
-          used: 50,
-          message: "Your $1 trial includes 50 credits.",
+          limit: 100,
+          used: 100,
+          message: "Your $1 trial includes 100 credits.",
         })}
         renewsAt="2026-07-16T11:00:00.000Z"
         onClose={vi.fn()}
@@ -105,16 +108,51 @@ describe("the quota wall", () => {
     expect(screen.getAllByText(/Start a plan to run a Reading/i)).toHaveLength(1);
   });
 
-  it("offers a spent Creator the next plan up, and says when theirs resets", () => {
+  it.each(["active", "past_due"])(
+    "a spent Creator whose plan runs (%s): the next plan is changed on Whop, never a second checkout",
+    (status) => {
+      hooks.status = status;
+      render(
+        <ReadingLimitDialog open quota={wall()} renewsAt="2026-08-01T00:00:00.000Z" onClose={vi.fn()} />
+      );
+
+      const link = screen.getByRole("link", { name: "Change plan on Whop, opens Whop in a new tab" });
+      expect(link.getAttribute("href")).toBe("https://whop.com/hub/memberships");
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      // No checkout door at all: a second membership is refused (409) and once billed twice.
+      expect(screen.queryByRole("button", { name: /upgrade|start for/i })).toBeNull();
+      expect(screen.queryByText(/gives you/i)).toBeNull();
+      // "Wait until the 1st" is a real answer, and it costs them nothing — so say it.
+      expect(screen.getByText(/reset August 1/i)).toBeTruthy();
+    }
+  );
+
+  it("a spent Creator whose plan has stopped (cancelled): the next plan up, priced in credits, through the checkout", async () => {
+    hooks.status = "cancelled";
     render(
       <ReadingLimitDialog open quota={wall()} renewsAt="2026-08-01T00:00:00.000Z" onClose={vi.fn()} />
     );
 
-    expect(screen.getByRole("button", { name: /upgrade to pro/i })).toBeTruthy();
-    // "Wait until the 1st" is a real answer, and it costs them nothing — so say it.
-    expect(screen.getByText(/reset August 1/i)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /change plan on whop/i })).toBeNull();
     // ...and the offer is priced in the unit being sold.
-    expect(screen.getByText(/1,500 credits a month/i)).toBeTruthy();
+    expect(screen.getByText(/Pro gives you 1,500 credits a month/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /upgrade to pro/i }));
+    const checkout = await screen.findByTestId("checkout");
+    expect(checkout.getAttribute("data-plan")).toBe("pro");
+    expect(checkout.getAttribute("data-trial")).toBe("false");
+  });
+
+  it("no plan: the checkout as before, and no Whop link", () => {
+    render(
+      <ReadingLimitDialog
+        open
+        quota={wall({ tier: "free", limit: 0, used: 0, message: "Start a plan to run a Reading." })}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /change plan on whop/i })).toBeNull();
   });
 
   it("gives a Studio team at the fair-use ceiling a TIME — no upsell, no misleading reset date", () => {
@@ -142,6 +180,28 @@ describe("the quota wall", () => {
     expect(screen.queryByText(/reset August 1/i)).toBeNull();
   });
 
+  it("offers a spent Pro no plan above it, nor a Whop link: Studio is not sold", () => {
+    render(
+      <ReadingLimitDialog
+        open
+        quota={wall({ tier: "pro", limit: 1500, used: 1500, message: "You've used all 1,500 credits on your plan this month." })}
+        renewsAt="2026-08-01T00:00:00.000Z"
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /change plan on whop/i })).toBeNull();
+    expect(screen.queryByText(/Studio/)).toBeNull();
+    expect(screen.getByText(/reset August 1/i)).toBeTruthy();
+  });
+
+  it("offers an existing Studio plan nothing to buy (never a step down to Creator)", () => {
+    render(<ReadingLimitDialog open quota={wall({ tier: "studio", limit: null, used: 0 })} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /change plan on whop/i })).toBeNull();
+    expect(screen.queryByText(/Creator gives you/i)).toBeNull();
+  });
+
   it("names the /go visitor's actual situation — never 'you don't have a plan yet'", () => {
     // The funnel's highest-intent moment. An anonymous visitor is tier `free` with no plan, so
     // they used to fall into the no-plan branch and get a heading about not having a plan —
@@ -155,7 +215,7 @@ describe("the quota wall", () => {
           limit: 10,
           used: 10,
           reason: "demo_used",
-          message: "That was your free test. $1 unlocks the simulation and 50 credits for 3 days.",
+          message: "That was your free test. $1 unlocks the simulation and 100 credits for 7 days.",
         })}
         onClose={vi.fn()}
       />
@@ -181,7 +241,7 @@ describe("the quota wall", () => {
           used: 0,
           cost: 1,
           reason: "trial_required",
-          message: "$1 unlocks the whole platform for 3 days — every skill, 50 credits.",
+          message: "$1 unlocks the whole platform for 7 days — every skill, 100 credits.",
         })}
         onClose={vi.fn()}
       />
@@ -200,7 +260,7 @@ describe("the quota wall", () => {
     render(
       <ReadingLimitDialog
         open
-        quota={wall({ tier: "studio", inTrial: true, limit: 50, used: 50 })}
+        quota={wall({ tier: "studio", inTrial: true, limit: 100, used: 100 })}
         onClose={vi.fn()}
       />
     );
@@ -228,7 +288,7 @@ describe("the quota wall", () => {
             used: 10,
             cost: 10,
             reason: "demo_used",
-            message: "That was your free test. $1 unlocks the whole platform for 3 days.",
+            message: "That was your free test. $1 unlocks the whole platform for 7 days.",
           })}
           onClose={vi.fn()}
         />
@@ -254,7 +314,7 @@ describe("the quota wall", () => {
             used: 0,
             cost: 1,
             reason: "trial_required",
-            message: "$1 unlocks the whole platform for 3 days — every skill, 50 credits.",
+            message: "$1 unlocks the whole platform for 7 days — every skill, 100 credits.",
           })}
           onClose={vi.fn()}
         />
@@ -278,7 +338,7 @@ describe("the quota wall", () => {
             used: 0,
             cost: 1,
             reason: "allowance",
-            message: "Start a plan — the $1 trial includes 50 credits.",
+            message: "Start a plan — the $1 trial includes 100 credits.",
           })}
           onClose={vi.fn()}
         />
@@ -287,6 +347,81 @@ describe("the quota wall", () => {
       expect(screen.getByRole("heading", { name: /9 more people to write for/i })).toBeTruthy();
       expect(screen.getByText(/written for one of the 10 people/i)).toBeTruthy();
       expect(screen.getByRole("button", { name: /write for all 10/i })).toBeTruthy();
+    });
+  });
+
+  /**
+   * SPEC 6a — a SIGNED-IN user with no trial and no plan is now refused with `trial_required`
+   * (it used to be `allowance`, limit 0). The body's `isDemo: false` says it is not the /go
+   * demo, so they keep the walls they had: the activation wall after their free card, else the
+   * no-plan wall. Only the anonymous demo's `trial_required` is "That one needs the trial".
+   */
+  describe("a signed-in user's trial_required is not the demo's", () => {
+    const TRIAL_SENTENCE = "$1 unlocks the whole platform for 7 days — every skill, 100 credits.";
+    const signedIn = wall({
+      tier: "free",
+      limit: 0,
+      used: 0,
+      cost: 1,
+      reason: "trial_required",
+      isDemo: false,
+      message: TRIAL_SENTENCE,
+    });
+
+    beforeEach(() => __resetFunnel());
+
+    it("shows a calibrated creator who spent the free card the activation wall, and tracks it", () => {
+      hooks.calibrated = { name: "@zachking", personas: Array.from({ length: 10 }) };
+
+      render(<ReadingLimitDialog open quota={signedIn} onClose={vi.fn()} />);
+
+      expect(screen.getByRole("heading", { name: /9 more people to write for/i })).toBeTruthy();
+      expect(screen.getByText(/written for one of the 10 people/i)).toBeTruthy();
+      expect(screen.getByRole("button", { name: /write for all 10/i })).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: /needs the trial/i })).toBeNull();
+
+      const walls = __funnelBuffer().filter((e) => e.event === "activation_wall_shown");
+      expect(walls).toHaveLength(1);
+      expect(walls[0]!.payload.personaCount).toBe(10);
+    });
+
+    it("shows an uncalibrated signed-in user the no-plan wall, with the trial's sentence", () => {
+      render(<ReadingLimitDialog open quota={signedIn} onClose={vi.fn()} />);
+
+      expect(screen.getByRole("heading", { name: /don't have a plan yet/i })).toBeTruthy();
+      expect(screen.getByText(TRIAL_SENTENCE)).toBeTruthy();
+      expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
+      expect(__funnelBuffer().some((e) => e.event === "activation_wall_shown")).toBe(false);
+    });
+
+    it("a trial that ENDED without a plan: says so and names the plans' price, never the server's $1 sentence", () => {
+      hooks.trialUsed = true;
+
+      render(<ReadingLimitDialog open quota={signedIn} onClose={vi.fn()} />);
+
+      expect(screen.getByRole("heading", { name: /don't have a plan yet/i })).toBeTruthy();
+      expect(screen.getByText("Your trial has ended. Plans from $49 a month.")).toBeTruthy();
+      expect(screen.queryByText(TRIAL_SENTENCE)).toBeNull();
+      expect(screen.queryByText(/\$1 unlocks/)).toBeNull();
+      expect(screen.getByRole("button", { name: "Upgrade · $49/month" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /start for \$1/i })).toBeNull();
+    });
+
+    it("leaves the anonymous demo's trial_required as it was, audience or not", () => {
+      hooks.calibrated = { name: "@zachking", personas: Array.from({ length: 10 }) };
+
+      render(
+        <ReadingLimitDialog
+          open
+          quota={{ ...signedIn, limit: 10, isDemo: true }}
+          onClose={vi.fn()}
+        />
+      );
+
+      expect(screen.getByRole("heading", { name: /needs the trial/i })).toBeTruthy();
+      expect(screen.queryByText(/written for one of the/i)).toBeNull();
+      expect(screen.queryByRole("button", { name: /write for all/i })).toBeNull();
+      expect(__funnelBuffer().some((e) => e.event === "activation_wall_shown")).toBe(false);
     });
   });
 });

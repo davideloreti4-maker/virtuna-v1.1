@@ -1,15 +1,18 @@
 /**
  * PRICING — the single source of truth for what Attila costs and what each plan buys.
  *
- * Owner-locked 2026-07-19: three paid plans, no free plan on the page, a $1 / 3-day trial
- * on ALL THREE — and the meter is CREDITS. One pool per plan; every paid action draws from
+ * Owner-locked 2026-07-19: three paid plans, no free plan on the page, a $1 trial on every
+ * plan sold — and the meter is CREDITS. One pool per plan; every paid action draws from
  * it at a public per-action price (CREDIT_COSTS). "Reading" survives as the NAME of the
  * flagship action — a full simulation — which costs 10 credits, so the plan allowances are
  * the same capacity the 2026-07-13 Readings model sold (50 → 500, 150 → 1,500).
  *
- *   Creator  $49/mo    500 credits
+ *   Creator  $49/mo    500 credits    (or $399 a year, paid at once: ANNUAL)
  *   Pro      $99/mo  1,500 credits   ← best value
- *   Studio  $499/mo  unlimited (fair-use ceiling) + seats + API
+ *   Studio  $499/mo  unlimited (fair-use ceiling) + seats + API   — NOT SOLD since 2026-11-26
+ *
+ * Owner, 2026-11-26: the trial is **$1 for 7 days, 100 credits**; Studio is hidden from sale
+ * (`offered: false`; existing Studio memberships keep working); Creator gains an annual plan.
  *
  * WHY CREDITS, not Readings-only and not an opaque usage meter: half the product is now
  * skills that are not Readings (hooks, ideas, scripts, explore, reads) and all of them cost
@@ -145,8 +148,8 @@ export const UNLIMITED_DAILY_CREDIT_CEILING = 300;
 /**
  * THE DEMO ENTITLEMENT — what an ANONYMOUS visitor gets before the $1.
  *
- * Owner, 2026-07-27: *"we give the demo to the user for free but to unlock the complete
- * result/value they need to start their 3 day trial and unlock the complete platform."*
+ * Owner, 2026-07-27: the demo is free, and the complete result and the rest of the platform are
+ * what the $1 trial unlocks.
  *
  * So it is ONE free Test — a genuine engine run on the visitor's own video, paid for by us —
  * and NOTHING else. Every other skill, and the simulation verdict on that very run, is what
@@ -217,30 +220,54 @@ export const ACTIVATION_RUNS = 1;
 /** Credit-equivalent, for the 402 body's units only. Never a spendable balance. */
 export const ACTIVATION_CREDITS = CREDIT_COSTS[ACTIVATION_ACTION];
 
-/** The $1 trial, offered on every plan. */
+/**
+ * The $1 trial, offered on every monthly plan that is sold (never on ANNUAL). Owner ruling
+ * 2026-11-26: $1 for 7 days, card at the start (a Whop trial plan that renews into the monthly
+ * plan), 100 credits. When the pool runs out before the plan starts on day 8 there is no second
+ * checkout: the plan starts on its date.
+ */
 export const TRIAL = {
   /** What the card is charged today. */
   price: "$1",
   /** How long the trial runs before it converts to the plan's monthly price. */
-  days: 3,
+  days: 7,
   /**
-   * THE TRIAL POOL — owner-locked 2026-07-19. A $1 trial buys at most **50 credits**
-   * (5 full Readings' worth), on EVERY plan, regardless of the plan's monthly allowance.
+   * THE TRIAL POOL — a $1 trial buys at most **100 credits** (10 full Readings' worth), on
+   * EVERY plan, regardless of the plan's monthly allowance (the 16 Nov ruling's pool).
    *
-   * This is leech protection, and it is the whole reason the trial is safe to offer on all
-   * three plans: without it, $1 would buy 1,500 Pro credits (~$22 of engine spend) or an
-   * unbounded number on Studio. The trial's job is to prove the product on a few real
-   * videos, not to hand over a month of capacity for a dollar.
+   * This is leech protection, and it is the whole reason the trial is safe to offer: without
+   * it, $1 would buy 1,500 Pro credits (~$22 of engine spend) or an unbounded number on Studio.
+   * The trial's job is to prove the product on a few real videos, not to hand over a month of
+   * capacity for a dollar.
    */
-  credits: 50,
+  credits: 100,
   /** The badge on every pricing card. */
-  badge: "$1 for 3 days",
+  badge: "$1 for 7 days",
   /**
    * The risk-reducer under every CTA. It has to carry BOTH surprises a buyer could
-   * otherwise hit: the pool is capped at 50 credits, and it renews at the plan price.
+   * otherwise hit: the pool is capped, and it renews at the plan price.
    * Burying either one is how you earn chargebacks.
    */
-  microcopy: "$1 for 3 days · 50 credits, then the plan price — cancel anytime",
+  microcopy: "$1 for 7 days · 100 credits, then the plan price — cancel anytime",
+} as const;
+
+/** How a plan is billed: monthly (the default, and the only cycle with a trial) or annual. */
+export type BillingCycle = "monthly" | "annual";
+
+/**
+ * THE ANNUAL PLAN — Creator only, $399 a year, paid at once, no $1 trial (owner, 2026-11-26).
+ * Offered next to $49 a month. Credits on annual are the plan's same 500 a month: the allowance
+ * resets monthly from the membership's day, as it does for monthly. `perMonth` is $399 / 12
+ * rounded down; `saving` is against twelve monthly payments ($588).
+ */
+export const ANNUAL = {
+  planId: "starter",
+  price: "$399",
+  priceSuffix: "/yr",
+  yearlyPriceUsd: 399,
+  perMonth: "$33",
+  saving: "32%",
+  label: "$399 a year",
 } as const;
 
 export interface Plan {
@@ -269,6 +296,11 @@ export interface Plan {
   tagline: string;
   /** 3–4 bullets. First bullet is always the meter — that is what they're buying. */
   bullets: readonly string[];
+  /**
+   * Is it sold? Every place that lists plans to buy reads `OFFERED_PLANS`. A plan not offered
+   * stays in `PLANS` for its tier name, existing subscribers' plan card and its quota.
+   */
+  offered: boolean;
 }
 
 export const PLANS: readonly Plan[] = [
@@ -287,6 +319,7 @@ export const PLANS: readonly Plan[] = [
       "Retention curve: the exact moment viewers drop",
       "Your room of 10 personas reacts",
     ],
+    offered: true,
   },
   {
     id: "pro",
@@ -305,6 +338,7 @@ export const PLANS: readonly Plan[] = [
       "Population depth — a 1,000-viewer simulation",
       "Priority support",
     ],
+    offered: true,
   },
   {
     id: "studio",
@@ -321,8 +355,16 @@ export const PLANS: readonly Plan[] = [
       "5 seats for your team",
       "API access + dedicated support",
     ],
+    // Hidden from sale (owner, 2026-11-26). Existing Studio memberships keep working.
+    offered: false,
   },
 ] as const;
+
+/** The plans for sale, in display order: Creator, Pro. Studio is not offered. */
+export const OFFERED_PLANS: readonly Plan[] = PLANS.filter((p) => p.offered);
+
+/** The plan for sale with the lowest monthly price (Creator), for "Plans from $49 a month". */
+export const LOWEST_OFFERED_PLAN: Plan = OFFERED_PLANS.reduce((low, p) => (p.monthlyPriceUsd < low.monthlyPriceUsd ? p : low));
 
 const PLAN_BY_ID: Record<PaidPlanId, Plan> = PLANS.reduce(
   (acc, p) => ({ ...acc, [p.id]: p }),
@@ -354,7 +396,7 @@ export interface CreditBalance {
 }
 
 /**
- * "380 of 500 credits left" / "30 of 50 trial credits left" / "Unlimited credits" — one
+ * "380 of 500 credits left" / "30 of 100 trial credits left" / "Unlimited credits" — one
  * phrasing, used by every surface that shows a balance (settings, the composer, the paywall).
  *
  * Counts DOWN, not up: what a customer wants to know is what they have left, not what they

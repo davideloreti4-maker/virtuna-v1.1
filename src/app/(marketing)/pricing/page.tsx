@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 /**
  * The description is BUILT from `TRIAL`, not typed out, because the typed-out version was wrong
  * in both of its claims: it promised "a 7-day free Pro trial" against a trial that is $1 and
- * runs 3 days. Every visible surface on this page already reads `TRIAL` and was correct — the
+ * then ran fewer days (it runs `TRIAL.days` now). Every visible surface on this page already reads `TRIAL` and was correct — the
  * FAQ, the CTA, the microcopy — so the stale copy survived in the one string the page never
  * renders and nobody re-reads. It is also the string with the widest reach: metadata is what a
  * search result and a shared link show, so it reaches people who never open the page.

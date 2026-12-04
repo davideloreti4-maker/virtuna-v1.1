@@ -44,6 +44,14 @@ describe("one free audience build per account", () => {
     expect(refusal!.message).toMatch(/^\$1 unlocks the whole platform/);
   });
 
+  it("says whose wall it is: a signed-in creator's (isDemo false), an anonymous visitor's (isDemo true)", async () => {
+    // Without it the wall dialog takes a trial_required body for the anonymous demo's wall.
+    const signedIn = await freeBuildRefusal(fake({ audiences: FREE_AUDIENCE_BUILDS }).client as never, user, NOW);
+    expect(signedIn!.isDemo).toBe(false);
+    const anonymous = await freeBuildRefusal(fake({ audiences: FREE_AUDIENCE_BUILDS }).client as never, { ...user, is_anonymous: true }, NOW);
+    expect(anonymous!.isDemo).toBe(true);
+  });
+
   it("a plan or a running trial: never capped, and the audiences are not even counted", async () => {
     const paid = fake({ sub: { virtuna_tier: "starter" }, audiences: 4 });
     expect(await freeBuildRefusal(paid.client as never, user, NOW)).toBeNull();

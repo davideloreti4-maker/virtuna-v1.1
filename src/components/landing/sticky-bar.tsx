@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { TRIAL } from "@/lib/pricing";
 import { PrimaryCta } from "./cta";
 
 /**
@@ -42,7 +43,7 @@ export function StickyBar() {
             Try everything for $1
           </p>
           <p className="lp-mono mt-0.5 text-[10px] text-[color:var(--lp-fg-3)]">
-            3 days · cancel anytime
+            {TRIAL.days} days · cancel anytime
           </p>
         </div>
         <PrimaryCta size="md" className="shrink-0" />
