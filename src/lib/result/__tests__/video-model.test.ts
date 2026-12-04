@@ -216,8 +216,8 @@ describe("groupsAt: ten groups, by weight", () => {
     const a = audience("early");
     const rows = groupsAt(a, verdictOf(a), a.clipS);
     expect(rows.map((r) => r.name)).toEqual([
-      "Commenters", "Savers", "Quiet watchers", "Sharers", "Tough crowd",
-      "Purposeful viewers", "Deep fans", "Scouts", "Regulars", "Passers-by",
+      "Commenters", "Savers", "Silent viewers", "Sharers", "Fast scrollers",
+      "Searchers", "Shoppers", "Niche experts", "Loyal followers", "From other niches",
     ]);
   });
 
@@ -374,9 +374,9 @@ describe("format", () => {
   });
 
   it("writes group names in sentence case", () => {
-    expect(groupName("tough_crowd")).toBe("Tough crowd");
-    expect(groupName("lurker")).toBe("Quiet watchers");
-    expect(groupName("cross_niche_curiosity")).toBe("Passers-by");
+    expect(groupName("tough_crowd")).toBe("Fast scrollers");
+    expect(groupName("lurker")).toBe("Silent viewers");
+    expect(groupName("cross_niche_curiosity")).toBe("From other niches");
   });
 });
 

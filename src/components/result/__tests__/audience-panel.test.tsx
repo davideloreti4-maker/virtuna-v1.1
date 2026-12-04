@@ -70,18 +70,18 @@ describe("AudiencePanel, rows", () => {
   it("early at rest: who left (earliest first), then who stayed, with the time they left by", () => {
     mount(early);
     expect(rowsOf("Left")).toEqual([
-      ["Tough crowd", "Left by 0:03"],
-      ["Purposeful viewers", "Left by 0:03"],
+      ["Fast scrollers", "Left by 0:03"],
+      ["Searchers", "Left by 0:03"],
       ["Savers", "Left by 0:07"],
-      ["Deep fans", "Left by 0:14"],
-      ["Scouts", "Left by 0:14"],
-      ["Passers-by", "Left by 0:14"],
+      ["Shoppers", "Left by 0:14"],
+      ["Niche experts", "Left by 0:14"],
+      ["From other niches", "Left by 0:14"],
     ]);
     expect(rowsOf("Stayed")).toEqual([
       ["Commenters", "To the end"],
-      ["Quiet watchers", "To the end"],
+      ["Silent viewers", "To the end"],
       ["Sharers", "To the end"],
-      ["Regulars", "To the end"],
+      ["Loyal followers", "To the end"],
     ]);
     expect(screen.queryByRole("heading", { name: "Watching" })).toBeNull();
   });
@@ -89,7 +89,7 @@ describe("AudiencePanel, rows", () => {
   it("exactly the two groups that leave in the named scene are coral, dot and words", () => {
     mount(early);
     const coral = allRows().filter((li) => li.dataset.look === "coral");
-    expect(coral.map((li) => li.querySelector("[data-name]")!.textContent)).toEqual(["Tough crowd", "Purposeful viewers"]);
+    expect(coral.map((li) => li.querySelector("[data-name]")!.textContent)).toEqual(["Fast scrollers", "Searchers"]);
     for (const li of coral) expect(li.querySelector("[data-word]")!.className).toContain("text-below-text");
     for (const li of allRows().filter((row) => row.dataset.look !== "coral")) {
       expect(li.innerHTML).not.toContain("below");
@@ -101,7 +101,7 @@ describe("AudiencePanel, rows", () => {
     const dotOf = (name: string) =>
       allRows().find((li) => li.querySelector("[data-name]")!.textContent === name)!.querySelector("[data-dot]")!;
     expect(dotOf("Savers").getAttribute("data-dot")).toBe("heavy");
-    expect(dotOf("Regulars").getAttribute("data-dot")).toBe("light");
+    expect(dotOf("Loyal followers").getAttribute("data-dot")).toBe("light");
   });
 
   it("no percentages and no head counts in a row", () => {
@@ -120,7 +120,7 @@ describe("AudiencePanel, rows", () => {
     const rows = allRows().map((li) => [li.querySelector("[data-name]")!.textContent, li.querySelector("[data-word]")!.textContent]);
     expect(rows.slice(-2)).toEqual([
       ["Sharers", "Not in this run"],
-      ["Purposeful viewers", "Not in this run"],
+      ["Searchers", "Not in this run"],
     ]);
     expect(allRows().filter((li) => li.dataset.look === "absent")).toHaveLength(2);
     expect(allRows().some((li) => li.dataset.look === "coral")).toBe(false);
@@ -152,8 +152,8 @@ describe("AudiencePanel, the playhead", () => {
     expect(screen.queryByRole("heading", { name: "Stayed" })).toBeNull();
     // Who will leave is still listed under "Left", but still watching.
     expect(rowsOf("Left").slice(0, 2)).toEqual([
-      ["Tough crowd", "Watching"],
-      ["Purposeful viewers", "Watching"],
+      ["Fast scrollers", "Watching"],
+      ["Searchers", "Watching"],
     ]);
     expect(allRows().some((li) => li.dataset.look === "coral")).toBe(false);
     expect(wedges().some((g) => g.dataset.look === "coral")).toBe(false);
@@ -163,7 +163,7 @@ describe("AudiencePanel, the playhead", () => {
     mount(early);
     seek(3.5);
     const coral = allRows().filter((li) => li.dataset.look === "coral");
-    expect(coral.map((li) => li.querySelector("[data-name]")!.textContent)).toEqual(["Tough crowd", "Purposeful viewers"]);
+    expect(coral.map((li) => li.querySelector("[data-name]")!.textContent)).toEqual(["Fast scrollers", "Searchers"]);
     expect(wedges().filter((g) => g.dataset.look === "coral").map((g) => g.dataset.wedge)).toEqual([
       "tough_crowd",
       "purposeful_viewer",

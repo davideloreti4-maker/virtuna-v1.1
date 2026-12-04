@@ -24,15 +24,15 @@ describe("textResultOf", () => {
   it("ten groups by their display names, highest percent first, as the drawing lists them", () => {
     expect(model().groups.map((g) => [g.name, g.share, g.percent])).toEqual([
       ["Savers", 9, 100],
-      ["Quiet watchers", 14, 52],
-      ["Scouts", 6, 42],
-      ["Passers-by", 8, 38],
+      ["Silent viewers", 14, 52],
+      ["Niche experts", 6, 42],
+      ["From other niches", 8, 38],
       ["Sharers", 12, 36],
-      ["Tough crowd", 9, 27],
+      ["Fast scrollers", 9, 27],
       ["Commenters", 12, 6],
-      ["Purposeful viewers", 6, 5],
-      ["Deep fans", 6, 3],
-      ["Regulars", 18, 1],
+      ["Searchers", 6, 5],
+      ["Shoppers", 6, 3],
+      ["Loyal followers", 18, 1],
     ]);
     expect(model().groups.map((g) => g.name)).not.toContain("Quiet Watchers");
   });

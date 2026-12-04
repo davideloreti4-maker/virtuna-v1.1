@@ -5,7 +5,7 @@
  * Side by side the two cards are columns 1 : 1.15, 16 apart, and the ring (a 258 box) sits in the
  * first. At the design width (588) that card is 266 wide: the ring with 4 on each side. A little
  * narrower and the ring shrinks to keep that 4; below 570 the rows' card can no longer hold
- * "Purposeful viewers" beside "Left by 0:03", so the panel stacks (the phone's layout).
+ * the longest name beside "Left by 0:03" (measured with "Purposeful viewers", longer than any name now), so the panel stacks (the phone's layout).
  */
 
 /** The desktop ring's box: twice its outer radius (124) plus the dots' reach. */

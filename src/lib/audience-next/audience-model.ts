@@ -51,7 +51,7 @@ export interface AccountRef {
 
 export interface PageGroup {
   group: Archetype;
-  name: string; // groupName(group): "Quiet watchers"
+  name: string; // groupName(group): "Silent viewers"
   line: string | null; // the read's one-liner (signature persona `blurb`), outer quotes removed; the UI adds “ ”
   count: number; // its dots on the ring; all of them add up to 1,000
   percent: number; // Math.round(count / 10)

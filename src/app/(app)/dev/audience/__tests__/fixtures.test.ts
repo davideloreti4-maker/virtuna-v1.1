@@ -80,7 +80,7 @@ describe("the scan itself", () => {
 describe("the fixtures", () => {
   it("the own page's groups are the model's: largest share first, counts from the ring", () => {
     const [first, second] = DEV_PAGES.own.page.groups;
-    expect(first).toMatchObject({ group: "lurker", name: "Quiet watchers", count: 130, percent: 13 });
+    expect(first).toMatchObject({ group: "lurker", name: "Silent viewers", count: 130, percent: 13 });
     expect(first!.line).toBe("I'll watch the whole thing and never say a word.");
     expect(second).toMatchObject({ name: "Commenters", count: 110, percent: 11 });
     expect(DEV_PAGES.own.page.source.line).toBe("TikTok · read 14 Aug · 12 videos");
