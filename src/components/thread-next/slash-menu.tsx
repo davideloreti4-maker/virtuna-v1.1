@@ -95,12 +95,12 @@ function SkillRow({
         marked ? "bg-surface-sunken" : "hover:bg-surface-sunken",
       )}
     >
-      {/* More's icon disc. On the highlighted row (and a hovered one) it turns to the surface, so
+      {/* More's icon disc. On the highlighted row (and a hovered one) it turns to the menu's own fill, so
           it stays a disc on the sunken fill instead of dissolving into it. */}
       <span
         className={cn(
           "flex size-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors duration-150",
-          marked ? "bg-surface" : "bg-surface-sunken group-hover/row:bg-surface",
+          marked ? "bg-float" : "bg-surface-sunken group-hover/row:bg-float",
         )}
       >
         <Icon size={18} aria-hidden />
@@ -140,7 +140,7 @@ export function SlashMenu({ query, onSelect, priceOf, anchorRef, side }: SlashMe
         onOpenAutoFocus={keep}
         onCloseAutoFocus={keep}
         onInteractOutside={keep}
-        className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-4xl border-0 bg-surface p-2 text-foreground shadow-[var(--shadow-float)]"
+        className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-4xl border-0 bg-float p-2 text-foreground shadow-[var(--shadow-float)]!"
       >
         {matches.length > 0 ? (
           matches.map((skill, i) => (

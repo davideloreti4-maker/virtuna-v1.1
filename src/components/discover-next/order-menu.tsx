@@ -65,7 +65,7 @@ export function OrderMenu({ order, onOrder }: OrderMenuProps): React.JSX.Element
           items().find((item) => item.getAttribute("aria-checked") === "true")?.focus();
         }}
         onKeyDown={move}
-        className="z-[var(--z-modal)] w-[200px] rounded-3xl border-0 bg-surface p-1.5 text-foreground shadow-[var(--shadow-float)]!"
+        className="z-[var(--z-modal)] w-[200px] rounded-3xl border-0 bg-float p-1.5 text-foreground shadow-[var(--shadow-float)]!"
       >
         <div ref={itemsRef} className="flex flex-col gap-0.5">
           {DISCOVER_ORDERS.map((o) => (

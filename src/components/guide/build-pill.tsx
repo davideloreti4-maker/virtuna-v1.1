@@ -18,7 +18,7 @@ export function BuildPill({ startedAt, onOpen }: { startedAt: number | null; onO
       type="button"
       onClick={onOpen}
       aria-label={pillLabel(elapsed)}
-      className="pointer-events-auto inline-flex h-9 items-center gap-2 self-start rounded-full bg-surface px-3.5 text-meta font-[620] text-foreground shadow-[var(--shadow-float)] md:self-end"
+      className="pointer-events-auto inline-flex h-9 items-center gap-2 self-start rounded-full bg-float px-3.5 text-meta font-[620] text-foreground shadow-[var(--shadow-float)] md:self-end"
     >
       <span aria-hidden className="size-2 rounded-full bg-foreground motion-safe:animate-pulse" />
       {GUIDE_WORDS.pill}

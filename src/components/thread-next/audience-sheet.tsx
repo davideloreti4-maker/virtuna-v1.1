@@ -143,7 +143,7 @@ export function AudienceSheet(props: AudienceSheetProps): React.JSX.Element {
           collisionPadding={12}
           aria-labelledby={titleId}
           {...focus.popoverFocus}
-          className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-4xl border-0 bg-surface p-0 px-4 pb-4 pt-1 text-foreground shadow-[var(--shadow-float)]"
+          className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-4xl border-0 bg-float p-0 px-4 pb-4 pt-1 text-foreground shadow-[var(--shadow-float)]!"
         >
           <AudienceBody
             {...props}
