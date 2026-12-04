@@ -315,7 +315,9 @@ phone has no bottom tab bar: the left drawer, an opaque panel, is its one way ar
 ### Next look: type, radius, parts
 
 Inter only. Four weights: `font-[430]` text, `font-[560]` label, `font-[640]` title, `font-bold`
-numbers and screen titles. Every number is tabular.
+numbers and screen titles. A number that counts or updates is tabular (`tabular-nums` on its element).
+Running text keeps proportional figures: in Inter tabular figures also make the hyphen a digit wide
+(owner 2026-12-04).
 In dark every weight drops a step: light on dark reads heavier, and claude.ai's dark UI runs text
 400, controls 435, labels 520. Running text inherits 400; `font-medium` / `semibold` / `bold` /
 `extrabold` are 460 / 540 / 620 / 700 (re-valued `--font-weight-*`); the arbitrary weights are
@@ -342,10 +344,11 @@ lockup: the heavier mark set against its ink, then "Maven" at 680, -0.04em).
 | Large figure | `text-figure-lg font-bold` | 76 / 72 |
 
 Radius (tightened 2026-11-26 toward the Claude app; re-valued in `:root[data-look="next"]`, the
-`@theme` scale is untouched): thumbnail, chip, icon button `rounded-lg` 8 · button `rounded-xl` 10 ·
+`@theme` scale is untouched): thumbnail, chip, icon button `rounded-lg` 8 · button, page search field `rounded-xl` 10 ·
 tile `rounded-2xl` 12 · card, bubble, toast `rounded-3xl` 16 · sheet top, message field `rounded-4xl` 20.
 `rounded-full` is for avatars, dots, the sheet handle and a few round controls (the jump button, a
-thumbnail's remove cross), not for chips or icon buttons.
+thumbnail's remove cross), not for chips, icon buttons or buttons: a button keeps the Button's own radius
+(owner 2026-12-04, after 21 pill overrides had crept back; guard `src/components/ui/__tests__/no-pill-buttons.test.ts`).
 
 Parts (`src/components/ui`): `Card` and `Tile`, `Button` (`primary`, `secondary`, `quiet`; `lg`
 is 50 tall, `xl` is 56), `IconButton`, `Chip`, `Badge` (the tag), `Sheet`. Shell
@@ -368,7 +371,8 @@ the first block's layout parts (`FirstCard`, `WideFrame`, `LineFrame` in `first-
 - Tokens only; `result-guard.test.ts` enforces it. Glass exists in one place, the play mark on
   the video (`PlayMark` in `player.tsx`, blur as an inline style).
 - The video is in focus: on a phone the first card holds the video, the count under it, then the
-  line with the strip; on a wide window the video stands large at the left with the count under it
+  line with the strip; on a wide window the video stands large at the left with the count under it, and stays in view while
+  the panels scroll (sticky, from a 740-tall window, where it fits; owner 2026-12-04),
   and the sentence has the right column's first card to itself. The gauge is not on this page.
 - The numbers are counts of 1,000 viewers (`count.ts`: a stored share times ten, rounded): under
   the video, in the pinned player and on Engagement. A count is never read off the headline's
@@ -434,7 +438,11 @@ The thread between a send and its answer (spec
   send is armed where its run really starts, and each send has a number (`data-send`) so the right
   turn is found. "Go to the latest" (`JumpButton`) shows when more than 150 px of the answer is under
   the field.
-- **The wait.** One status line (`RunStatus`): "Thinking" until the run is named, then the run's own
+- **The chat's mark** (owner 2026-12-04, spec `2026-12-04-home-newchat-chat-mark-design.md` §5): no
+  name and no brand mark above an answer (the turn's `<h2>` "Attila" is `sr-only`). `AudienceMark`,
+  seven dots in ink (never coral), is the chat's presence: working (dots lighting in turn) at the head
+  of the wait's line and under an answer still being written; resting under the latest answer only.
+- **The wait.** One status line (`RunStatus`): the working mark, then "Thinking" until the run is named, then the run's own
   words from the stage it reports (`statusWords`; the table is in the spec, section 4.2) and, at the
   right, how long such a run takes ("about 20 s", then "taking longer"). No dots, no counting clock,
   never "Simulating your audience". Hooks, ideas, a script and a remix draw their card at once as an
@@ -447,8 +455,9 @@ The thread between a send and its answer (spec
 - **A score** that lands on a gauge in view draws its arc and counts up in 700 ms; a stored score is
   at rest. **A plain answer** fades its new words in as they stream, and has Copy under its last text
   part once it has ended.
-- **Motion classes** (`globals.css`, used only here): `land`, `run-words`, `ghost-bar`, `gauge-draw`,
-  `word-in`. `run-words` and `ghost-bar` loop only while a run is live. Nothing animates height, width,
+- **Motion classes** (`globals.css`, used only here): `land`, `audience-mark` (working), `ghost-bar`,
+  `gauge-draw`, `word-in`. The working mark and `ghost-bar` loop only while a run is live; the words of
+  the wait no longer shimmer (`run-words` is retired, owner 2026-12-04). Nothing animates height, width,
   top or left: a card takes its size at once and its parts fade in. Each class has its rest state under
   reduced motion.
 - **The field** shows Stop until the answer is in. A run the chat dispatched keeps its stream open after

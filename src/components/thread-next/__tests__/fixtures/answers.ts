@@ -421,7 +421,7 @@ export function segmentsPopulation(
 }
 
 /** Hook 1's real run as drawn (`AXGR`: share of the audience, % that would stop; weighted 30). "Quiet
- *  Watchers" is an old era's stored display name: the page shows "Quiet watchers" (`groupName`). */
+ *  Watchers" is an old era's stored display name: the page shows "Silent viewers" (`groupName`). */
 export const HOOK_1_POPULATION: PopulationAggregate = segmentsPopulation(
   [
     ["loyalist", 0.18, 1],

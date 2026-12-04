@@ -65,6 +65,8 @@ const READY = {
   creator_handle: "a",
   views: 880_000,
   outlier_multiplier: 4.2,
+  // A curated row's basis: the card's "N× usual" is true of it (owner 2026-12-04).
+  baseline_label: "vs their usual views",
   spoken_hook: "Stop meal prepping on Sundays",
   hook_template: null,
   hook_archetype: "contrarian",

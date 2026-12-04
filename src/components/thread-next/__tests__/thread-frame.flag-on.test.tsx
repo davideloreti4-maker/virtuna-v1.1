@@ -264,35 +264,33 @@ describe("flag on: the thread column", () => {
   });
 });
 
-describe("flag on: the Attila label", () => {
-  it("keeps the turn's h2 \"Attila\" and drops the legacy caps", () => {
+describe("flag on: no name above an answer (owner 2026-12-04)", () => {
+  it("keeps the turn's h2 \"Attila\" for heading navigation, visually hidden, with no mark in it", () => {
     render(
       <ThreadAssistantTurn>
         <p>Pulled hooks for @mrbeast.</p>
       </ThreadAssistantTurn>,
     );
     const heading = screen.getByRole("heading", { level: 2, name: "Attila" });
-    expect(heading.className).not.toContain("uppercase");
-    expect(heading.className).toContain("text-foreground-secondary");
-    // Untracked, as drawn: the app-wide `h2` rule (-0.02em, unlayered) would beat a utility.
-    expect(heading.style.letterSpacing).toBe("0px");
-    // The mark is the brand's coral (answer-system drawing 2026-11-21, `.who .ic`); the word stays grey.
-    expect(heading.querySelector("svg")?.getAttribute("class")).toContain("text-accent");
+    expect(heading).toHaveClass("sr-only");
+    expect(heading.querySelector("svg")).toBeNull();
+    // Nothing coral anywhere in the turn: the brand mark is gone from the thread.
+    expect(document.querySelector(".text-accent")).toBeNull();
     expect(screen.getByText("Pulled hooks for @mrbeast.")).toBeTruthy();
   });
 
-  // Answer-system drawing 2026-11-21 (`.ax-msgs` gap 12 with `.tq-card` margin -4 on a phone,
-  // `.desk .thread` gap 14 on a desk): the answer starts 8 under the label, 14 from md; its parts
-  // (card, sentence, chips) sit 12 apart, 14 from md.
-  it("the answer starts 8 under the label (14 from md), its parts 12 apart (14 from md)", () => {
+  // The answer's parts (card, sentence, chips) sit 12 apart, 14 from md; the hidden heading takes no
+  // place among them.
+  it("the answer's parts sit 12 apart (14 from md), the hidden heading among them taking no room", () => {
     render(
       <ThreadAssistantTurn>
         <p>An answer</p>
       </ThreadAssistantTurn>,
     );
     const heading = screen.getByRole("heading", { level: 2, name: "Attila" });
-    expect((heading.parentElement as HTMLElement).className.split(/\s+/)).toEqual(expect.arrayContaining(["gap-2", "md:gap-3.5"]));
-    expect((heading.nextElementSibling as HTMLElement).className.split(/\s+/)).toEqual(expect.arrayContaining(["gap-3", "md:gap-3.5"]));
+    const turn = heading.parentElement as HTMLElement;
+    expect(turn.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "flex-col", "gap-3", "md:gap-3.5"]));
+    expect(turn).toContainElement(screen.getByText("An answer"));
   });
 
   it("the offer page's opt-out keeps the legacy label", () => {

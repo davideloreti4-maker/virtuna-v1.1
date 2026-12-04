@@ -32,11 +32,17 @@ export default defineConfig({
     },
     {
       name: 'chromium',
+      testIgnore: /landing-attila\.spec\.ts/,
       use: {
         viewport: { width: 1440, height: 900 },
         storageState: './e2e/auth/state.json',
       },
       dependencies: ['setup'],
+    },
+    {
+      // The Attila landing at / (new look): signed out, so no stored session and no setup step.
+      name: 'landing',
+      testMatch: /landing-attila\.spec\.ts/,
     },
   ],
 });

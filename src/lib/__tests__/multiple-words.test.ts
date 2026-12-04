@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { basisOf, timesLabel, viewsLabel } from "../multiple-words";
+import { basisOf, isNicheBasis, timesLabel, viewsLabel } from "../multiple-words";
 
 describe("basisOf: the stored label read for its meaning, never printed", () => {
   it.each([
@@ -28,6 +28,18 @@ describe("basisOf: the stored label read for its meaning, never printed", () => 
     expect(basisOf("")).toBeNull();
     expect(basisOf(null)).toBeNull();
     expect(basisOf(undefined)).toBeNull();
+  });
+});
+
+// Owner 2026-12-04: a multiple measured against the niche (the batch a video was scraped with) says
+// nothing about the creator, so it is never printed: views only.
+describe("isNicheBasis: a multiple against the niche is not shown", () => {
+  it.each(["vs niche", "VS NICHE", " vs niche "])("%j is the niche", (label) => {
+    expect(isNicheBasis(label)).toBe(true);
+  });
+
+  it.each(["vs their usual views", "vs followers", "vs own", "", null, undefined])("%j is not", (label) => {
+    expect(isNicheBasis(label)).toBe(false);
   });
 });
 

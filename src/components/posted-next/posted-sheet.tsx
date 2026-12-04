@@ -119,7 +119,7 @@ function PostedForm({ fieldRef, busy, onSend }: { fieldRef: React.RefObject<HTML
         size="lg"
         aria-disabled={busy || undefined}
         aria-busy={busy || undefined}
-        className="mt-3 w-full next:rounded-full aria-disabled:opacity-40"
+        className="mt-3 w-full aria-disabled:opacity-40"
       >
         {POSTED_STRINGS.submit}
       </Button>

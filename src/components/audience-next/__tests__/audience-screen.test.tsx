@@ -18,6 +18,9 @@ import { MenuButton } from "@/components/shell/menu-button";
 import { useShellStore } from "@/stores/shell-store";
 
 import { AudienceNextLoading, AudienceScreen, type AudienceScreenProps } from "../audience-screen";
+
+/** A line's text with its non-breaking spaces read as spaces (`PlatformLine` keeps each part on one line). */
+const spaced = (text: string | null): string | null => text?.replace(/\u00a0/g, " ") ?? null;
 import { Face } from "../face";
 
 afterEach(() => {
@@ -562,7 +565,15 @@ describe("Face", () => {
     const line = within(source).getByText("TikTok · read 14 Aug · 12 videos");
     const logo = line.querySelector("[data-platform-logo]")!;
     expect(logo.getAttribute("data-platform-logo")).toBe("tiktok");
-    expect(logo.nextSibling!.textContent).toBe("TikTok · read 14 Aug · 12 videos");
+    expect(spaced(logo.nextSibling!.textContent)).toBe("TikTok · read 14 Aug · 12 videos");
+  });
+
+  it("the line breaks only between its parts, the dot kept with the part before it (seen live 2026-12-04: \"read 25\" / \"Nov\")", () => {
+    showing(OWN);
+    const line = within(block("source")!).getByText("TikTok · read 14 Aug · 12 videos");
+    const text = line.querySelector("[data-platform-logo]")!.nextSibling!.textContent!;
+    // The ordinary spaces are the only places a line may break.
+    expect(text.split(" ")).toEqual(["TikTok\u00a0·", "read\u00a014\u00a0Aug\u00a0·", "12\u00a0videos"]);
   });
 
   it("another creator's line: the mark sits before the platform's name, mid-line", () => {
@@ -570,25 +581,27 @@ describe("Face", () => {
     showing(other);
     const line = within(block("source")!).getByText("Another creator · TikTok · 8 videos");
     const logo = line.querySelector("[data-platform-logo]")!;
-    expect(logo.previousSibling!.textContent).toBe("Another creator · ");
-    expect(logo.nextSibling!.textContent).toBe("TikTok · 8 videos");
+    expect(spaced(logo.previousSibling!.textContent)).toBe("Another creator · ");
+    expect(spaced(logo.nextSibling!.textContent)).toBe("TikTok · 8 videos");
   });
 });
 
 describe("VideosCard: covers", () => {
   const COVER = "https://proj.supabase.co/storage/v1/object/public/covers/account/tiktok/1.jpg";
+  /** The cover's small copy (`coverThumbUrl`): what a tile asks for first. */
+  const SMALL = "https://proj.supabase.co/storage/v1/object/public/covers/thumbs/account/tiktok/1.webp";
   const withCovers = (covers: (string | null)[]): AudiencePage => ({
     ...OWN,
     videos: { ...OWN.videos!, rows: OWN.videos!.rows.map((r, i) => ({ ...r, cover: covers[i] ?? null })) },
   });
   const thumbs = () => Array.from(block("videos")!.querySelectorAll<HTMLElement>("[data-video] [data-thumb]"));
 
-  it("each row leads with a 9:16 tile; a stored cover is drawn in it, without a referrer", () => {
+  it("each row leads with a 9:16 tile; a stored cover is drawn in it as its small copy, without a referrer", () => {
     showing(withCovers([COVER, null, null]));
     const tiles = thumbs();
     expect(tiles).toHaveLength(3);
     const img = tiles[0]!.querySelector("img")!;
-    expect(img.getAttribute("src")).toBe(COVER);
+    expect(img.getAttribute("src")).toBe(SMALL);
     expect(img.getAttribute("alt")).toBe("");
     expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(hasClasses(tiles[0]!, "h-[58px]", "w-[44px]", "rounded-lg")).toBe(true);
@@ -596,12 +609,23 @@ describe("VideosCard: covers", () => {
     expect(tiles[1]!.querySelector("img")).toBeNull();
   });
 
-  it("a cover that fails to load leaves the blank tile, never a broken image", () => {
+  it("a small copy that fails gives way to the original; an original that fails leaves the blank tile, never a broken image", () => {
     showing(withCovers([COVER]));
     const tile = thumbs()[0]!;
     fireEvent.error(tile.querySelector("img")!);
+    expect(tile.querySelector("img")!.getAttribute("src")).toBe(COVER);
+    fireEvent.error(tile.querySelector("img")!);
     expect(tile.querySelector("img")).toBeNull();
     expect(thumbs()).toHaveLength(3);
+  });
+
+  // 2026-12-04: no account read had stored a cover yet, so every card led with three blank boxes.
+  it("with no cover on the card: no tiles, the captions start at the row's edge", () => {
+    showing(withCovers([null, null, null]));
+    expect(thumbs()).toEqual([]);
+    const rows = Array.from(block("videos")!.querySelectorAll<HTMLElement>("[data-video]"));
+    expect(rows).toHaveLength(3);
+    expect(rows.every((row) => row.firstElementChild!.tagName === "P")).toBe(true);
   });
 });
 

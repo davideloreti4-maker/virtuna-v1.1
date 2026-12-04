@@ -18,13 +18,14 @@ import { ShareCard, useSaveCardImage } from "./share-card";
 
 /**
  * Earn (spec 2026-11-24-earn; plan steps A and B; rulings 10, 16, 17 and 23), modelled on Stanley's earnings
- * page: the title "Your Earnings"; the amount (Home's "Money made" rule) over a muted "/ $65k goal" and
+ * page: the title "Earn"; the amount (Home's "Money made" rule) over a muted "/ $65k goal" and
  * how many creators joined; two equal cards (phone: stacked): "Get paid for every creator you bring" (the
  * link with Copy inside the field, Share where the browser has a share sheet, the share card with "Save
- * image") and, beside it, the payouts card (Whop enrolment) over "How it works"; then "EARNINGS", a card
+ * image") and, beside it, the payouts card (Whop enrolment) over "How it works"; then "Earnings", a card
  * with an empty state or three plain stats; then the fine print.
  *
- * The page's `h1` is visible at every width; the phone's pushed header names the screen too ("Earn").
+ * The page's `h1` is You's and Settings' (owner 2026-12-04): 30 bold, from md up only; on a phone the pushed header
+ * names the screen ("Earn"), so it is not said twice. The section label is sentence case, as theirs are.
  *
  * The screen sends no request: Copy is the clipboard, Share and Save image the browser's share sheet, and
  * enrolling is `onEnrol` (the container's).
@@ -37,11 +38,14 @@ export interface EarnScreenProps {
   onEnrol?(username: string | undefined): Promise<EnrolRefusal | null>;
 }
 
-/** Buttons: 48 tall, round, 15. */
-const PILL = "h-12 px-5 text-ui next:rounded-full";
+/** Buttons: 48 tall, 15 (the Button's own radius: no pills, owner 2026-12-04). */
+const BUTTON = "h-12 px-5 text-ui";
 const COLUMNS = "mt-6 grid gap-3 md:grid-cols-2 md:items-start";
 const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
-const LABEL = "text-caption font-semibold uppercase tracking-[0.08em] text-foreground-secondary";
+/** A section's heading, as You's and Settings' are. */
+const LABEL = "px-1 text-ui font-[640] text-foreground";
+/** As an `<h1>` the app-wide `h1` tracking (unlayered) would beat a utility: inline. */
+const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em" };
 
 /** Whether this browser has a share sheet. False on the server and in the first render, so the markup matches. */
 const noSubscription = () => () => {};
@@ -57,7 +61,9 @@ function Frame({ busy, children }: { busy?: boolean; children: React.ReactNode }
   return (
     <div data-testid="earn-next" className="flex w-full flex-1 flex-col">
       <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1040px] flex-col px-4 pb-12 pt-1 md:px-8 md:pb-16 md:pt-11">
-        <h1 className="text-heading font-semibold text-foreground">{EARN_STRINGS.pageTitle}</h1>
+        <h1 className="hidden pb-2 text-3xl font-bold leading-[35px] text-foreground md:block" style={HEADING_STYLE}>
+          {EARN_STRINGS.title}
+        </h1>
         {children}
       </div>
     </div>
@@ -127,7 +133,8 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
   const howId = useId();
   const earningsId = useId();
   const copyRef = useRef<HTMLButtonElement>(null);
-  const { copied, copy } = useCopyText(page.link);
+  const fieldRef = useRef<HTMLInputElement>(null);
+  const { copied, failed, copy } = useCopyText(page.link);
   const hasShareSheet = useHasShareSheet();
   const card = { link: page.link, code: page.code, name: page.name, ratePct: ratePct() };
   const saveImage = useSaveCardImage(card);
@@ -139,6 +146,12 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
     const active = document.activeElement;
     if (retried && (!active || active === document.body)) copyRef.current?.focus();
   }, [retried]);
+
+  // Copy could not write the link (`useCopyText`'s `failed`): the field takes the focus, which selects
+  // the link (its own onFocus), so a long-press or the keyboard copies it.
+  useEffect(() => {
+    if (failed) fieldRef.current?.focus();
+  }, [failed]);
 
   const share = () => {
     // Closing the sheet rejects with AbortError: nothing to say.
@@ -162,6 +175,7 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
             <p className="mt-1 text-ui text-foreground-secondary">{rateSubtitle()}</p>
             <div className="mt-4 flex h-14 items-center gap-1 rounded-xl bg-surface-sunken pl-4 pr-1.5 next:rounded-2xl">
               <input
+                ref={fieldRef}
                 readOnly
                 value={page.link}
                 aria-label={EARN_STRINGS.yourLink}
@@ -174,17 +188,22 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
               </Button>
             </div>
             <span role="status" className="sr-only">
-              {copied ? EARN_STRINGS.copied : ""}
+              {copied ? EARN_STRINGS.copied : failed ? EARN_STRINGS.copyFailed : ""}
             </span>
+            {failed && (
+              <p data-part="copy-failed" aria-hidden className="mt-2 px-1 text-meta text-foreground-secondary">
+                {EARN_STRINGS.copyFailed}
+              </p>
+            )}
             {hasShareSheet && (
-              <Button type="button" variant="secondary" onClick={share} className={cn(PILL, "mt-2 w-full")}>
+              <Button type="button" variant="secondary" onClick={share} className={cn(BUTTON, "mt-2 w-full")}>
                 {EARN_STRINGS.share}
               </Button>
             )}
             <hr className="my-5 border-0 border-t border-border" />
             <div data-earn-share className="mx-auto w-full max-w-[280px]">
               <ShareCard {...card} />
-              <Button type="button" variant="secondary" onClick={() => void saveImage()} className={cn(PILL, "mt-3 w-full")}>
+              <Button type="button" variant="secondary" onClick={() => void saveImage()} className={cn(BUTTON, "mt-3 w-full")}>
                 {EARN_STRINGS.saveImage}
               </Button>
             </div>

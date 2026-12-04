@@ -266,8 +266,8 @@ describe("the composer renders the new field under the flag", () => {
     expect(screen.queryByTestId("composer-armed-skill")).toBeNull();
     // Thread answers step 1 (Task 6): the room is gone, so the phone's room slot is not mounted.
     expect(screen.queryByTestId("audience-header-slot")).toBeNull();
-    // At rest: chat, "Message Attila", today's field and send names.
-    expect(text().placeholder).toBe("Message Attila");
+    // At rest: chat, "Reply…" (no name in a chat, owner 2026-12-04), today's field and send names.
+    expect(text().placeholder).toBe("Reply…");
     expect(text()).toHaveAttribute("aria-label", "Ask anything about your content");
     expect(send()).toHaveAttribute("aria-label", "Send message");
     expect(send()).toBeDisabled();
@@ -288,7 +288,7 @@ describe("the composer renders the new field under the flag", () => {
     expect(bodyOf(requests("/api/tools/hooks")[0]!).ask).toBe("meal prep for busy students");
     // The one-shot: the field is back to chat.
     await waitFor(() => expect(picked()).toBeNull());
-    expect(text().placeholder).toBe("Message Attila");
+    expect(text().placeholder).toBe("Reply…");
     expect(requests("/api/tools/chat")).toHaveLength(0);
   });
 
@@ -298,7 +298,7 @@ describe("the composer renders the new field under the flag", () => {
     expect(picked()).toBe("Script");
     clearSkill("Script");
     expect(picked()).toBeNull();
-    expect(text().placeholder).toBe("Message Attila");
+    expect(text().placeholder).toBe("Reply…");
   });
 
   it("Simulate selects the video test (`test`): its placeholder, its price, and a link runs the video read", async () => {
@@ -395,7 +395,7 @@ describe("the composer renders the new field under the flag", () => {
     // Synchronously, in the same tap: no await between the click and the picker.
     expect(click).toHaveBeenCalledTimes(1);
     // It is not the General `profile` verb: nothing is selected, the field stays chat.
-    expect(text().placeholder).toBe("Message Attila");
+    expect(text().placeholder).toBe("Reply…");
   });
 
   it("a staged evidence file shows as a chip, and send runs the profile read (the form path)", async () => {
@@ -803,7 +803,7 @@ describe("fix round 1: copy under the flag", () => {
       expect(picked()).toBe(label);
       clearSkill(label); // the tag's cross: back to chat
     }
-    expect(text().placeholder).toBe("Message Attila");
+    expect(text().placeholder).toBe("Reply…");
   });
 
   it("no TikTok-link error while a video is staged", async () => {
@@ -944,7 +944,7 @@ describe("fix round 2", () => {
     fireEvent.change(evidenceInput(), { target: { files: [new File(["png"], "shot.png", { type: "image/png" })] } });
     expect(picked()).toBeNull();
     expect(send()).toHaveAttribute("aria-label", "Read this evidence");
-    expect(text().placeholder).toBe("Message Attila");
+    expect(text().placeholder).toBe("Reply…");
 
     fireEvent.click(send());
     await waitFor(() => expect(requests("/api/tools/profile")).toHaveLength(1));
@@ -1469,6 +1469,25 @@ describe("final review: the dock and the reserve agree (8)", () => {
   });
 });
 
+// Walkthrough 2026-12-04, both measured in prod (jsdom has no layout, so the browser was the
+// measurement; these pin the two classes that fixed it):
+// (1) A hooks card's score column is `relative z-[1]`; with the dock at `z-index: auto`, the rings
+//     scrolling under the field painted on top of it.
+// (2) The thread region was not positioned, so the `sr-only` labels inside it (absolute) took an
+//     ancestor outside it as their box: they hung below the window and made <main> scroll 757px past
+//     the thread's end, carrying the thread and the field off screen.
+describe("walkthrough: the field's dock and the thread's own scroll", () => {
+  it("the dock stacks over the thread's raised parts (the sticky layer, under the sidebar and any menu)", async () => {
+    await renderComposer();
+    expect(screen.getByTestId("next-field-dock").className.split(/\s+/)).toContain("z-[var(--z-sticky)]");
+  });
+
+  it("the thread region is the box of its own absolutely placed parts, so they scroll inside it", async () => {
+    await renderComposer();
+    expect(screen.getByTestId("composer-thread-region").className.split(/\s+/)).toContain("relative");
+  });
+});
+
 describe("residual fix: a run's inputs are recorded where it is armed", () => {
   const link = "https://www.tiktok.com/@creator/video/7460113355847362834";
   /** Simulate selected, a clip picked and sent; resolves once its seal's card POST and reload ran. */
@@ -1620,7 +1639,7 @@ describe("residual fix: a run's inputs are recorded where it is armed", () => {
 
     // Back to chat while Explore still streams, a message, Enter.
     clearSkill("Explore");
-    await waitFor(() => expect(text().placeholder).toBe("Message Attila"));
+    await waitFor(() => expect(text().placeholder).toBe("Reply…"));
     fireEvent.change(text(), { target: { value: "and one more thing" } });
     fireEvent.keyDown(text(), { key: "Enter" });
     await settle();

@@ -9,7 +9,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 
-import { RemixCarousel, multiplierWord, type RemixDrop } from "../remix-carousel";
+import { EXTREME_FROM } from "@/lib/discover-next/pull";
+
+import { CAROUSEL_EXTREME_FROM, RemixCarousel, multiplierWord, type RemixDrop } from "../remix-carousel";
 
 afterEach(cleanup);
 
@@ -157,7 +159,17 @@ describe("multiplierWord", () => {
     [9.94, "9.9×"],
     [10, "10×"],
     [17.6, "18×"],
+    [99.4, "99×"],
+    // Past 100 a small account makes the number shaky: Discover's "100×+" (owner 2026-12-04, seen live: 10889.5×).
+    [100, "100×+"],
+    [10889.5, "100×+"],
   ])("%d reads %s", (m, words) => {
     expect(multiplierWord(m)).toBe(words);
+  });
+});
+
+describe("the carousel's 100×+ is Discover's", () => {
+  it("the same threshold as Discover's EXTREME_FROM", () => {
+    expect(CAROUSEL_EXTREME_FROM).toBe(EXTREME_FROM);
   });
 });

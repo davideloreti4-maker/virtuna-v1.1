@@ -92,7 +92,7 @@ export function PulledSheet({
           onClick={() => {
             if (!remixWaiting) onRemix();
           }}
-          className="mt-5 w-full gap-2 next:rounded-full aria-disabled:opacity-40"
+          className="mt-5 w-full gap-2 aria-disabled:opacity-40"
         >
           <LoopIcon aria-hidden />
           {S.remix}

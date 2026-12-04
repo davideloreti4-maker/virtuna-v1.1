@@ -170,7 +170,8 @@ describe("collectionPageOf", () => {
   });
 
   it("a slug on two shelves: each shelf opens its own", () => {
-    expect(collectionPageOf(corpus, "skit", "formats")!.name).toBe("Skit/Humor");
+    // The page draws the name the new look's way (`collectionName`): "Skit/Humor" is stored.
+    expect(collectionPageOf(corpus, "skit", "formats")!.name).toBe("Skit / Humor");
     expect(collectionPageOf(corpus, "skit", "visual_hooks")!.name).toBe("Skit cold open");
   });
 

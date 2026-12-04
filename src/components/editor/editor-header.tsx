@@ -67,7 +67,7 @@ export function EditorHeader({ title, bare = false, canUndo, canRedo, onUndo, on
           <Button
             variant="primary" size="sm" disabled={!exportOn} onClick={onExport}
             className={cn(
-              "tap-44 order-4 h-10 shrink-0 rounded-full px-[18px] text-ui next:rounded-full",
+              "tap-44 order-4 h-10 shrink-0 rounded-full px-[18px] text-ui",
               "disabled:bg-surface-sunken disabled:text-foreground-muted disabled:opacity-100 disabled:shadow-none next:disabled:opacity-100 next:disabled:shadow-none",
             )}
           >

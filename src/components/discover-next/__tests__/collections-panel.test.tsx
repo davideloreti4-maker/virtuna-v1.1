@@ -230,11 +230,14 @@ describe("Collections — a card", () => {
     expect(one.querySelectorAll('[data-part="tile"]')).toHaveLength(2);
   });
 
-  it("a cover that does not load becomes the neutral tile", () => {
+  it("a cover is asked for as its small copy, then as the original, and becomes the neutral tile when neither loads", () => {
     renderChip();
     const card = screen.getByRole("link", { name: "Day In The Life" });
-    const broken = [...card.querySelectorAll("img")].find((img) => img.getAttribute("src") === BROKEN)!;
-    fireEvent.error(broken);
+    const smallCopy = BROKEN.replace("/covers/broken.jpg", "/covers/thumbs/broken.webp");
+    const first = [...card.querySelectorAll("img")].find((img) => img.getAttribute("src") === smallCopy)!;
+    fireEvent.error(first);
+    const second = [...card.querySelectorAll("img")].find((img) => img.getAttribute("src") === BROKEN)!;
+    fireEvent.error(second);
     expect(card.querySelectorAll("img")).toHaveLength(1);
     expect(card.querySelectorAll('[data-part="tile"]')).toHaveLength(2);
   });

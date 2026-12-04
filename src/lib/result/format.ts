@@ -1,5 +1,5 @@
 import { archetypeDisplayName } from "@/lib/audience/archetype-names";
-import type { Archetype } from "@/lib/engine/wave3/persona-registry";
+import { GROUP_NAME } from "./group-names";
 
 /** Seconds as `m:ss`, rounded to the whole second. */
 export function timecode(seconds: number): string {
@@ -7,8 +7,12 @@ export function timecode(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** A viewer group's name in sentence case ("Tough crowd"), as the new look writes it. */
-export function groupName(group: Archetype): string {
+/**
+ * A viewer group's name as the new look writes it ("Fast scrollers"). Any slug: one outside the ten (stored rows
+ * with such slugs exist, #282) keeps the old fallback, the slug title-cased, in sentence case.
+ */
+export function groupName(group: string): string {
+  if (Object.prototype.hasOwnProperty.call(GROUP_NAME, group)) return GROUP_NAME[group as keyof typeof GROUP_NAME];
   return archetypeDisplayName(group)
     .split(" ")
     .map((word, i) => (i === 0 ? word : word.toLowerCase()))

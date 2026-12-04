@@ -59,7 +59,8 @@ export interface NicheOption {
   count: number;
 }
 
-/** The niches that have videos and the address can hold: most videos first, ties by name. */
+/** The niches that have videos and the address can hold: most videos first, ties by name; "Other" last,
+ *  whatever its count (it is the bin, not a niche to browse). */
 export function nicheOptions(videos: readonly { niche: string | null }[]): NicheOption[] {
   const counts = new Map<string, number>();
   for (const video of videos) {
@@ -68,5 +69,5 @@ export function nicheOptions(videos: readonly { niche: string | null }[]): Niche
   }
   return [...counts]
     .map(([key, count]) => ({ key, label: nicheLabel(key), count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "en"));
+    .sort((a, b) => Number(a.key === "other") - Number(b.key === "other") || b.count - a.count || a.label.localeCompare(b.label, "en"));
 }

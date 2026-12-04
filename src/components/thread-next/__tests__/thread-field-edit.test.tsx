@@ -11,9 +11,9 @@ import { createRef } from "react";
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import type { ToolId } from "@/components/app/home/composer-controls";
-import { ThreadField, type FieldHome, type ThreadFieldProps } from "../thread-field";
+import { ThreadField, type FieldBar, type ThreadFieldProps } from "../thread-field";
 
-const home = (over: Partial<FieldHome> = {}): FieldHome => ({ audience: { label: "@nia.tests", open: false, onOpen: vi.fn() }, picked: null, onClearPicked: vi.fn(), ...over });
+const home = (over: Partial<FieldBar> = {}): FieldBar => ({ audience: { label: "@nia.tests", open: false, onOpen: vi.fn() }, picked: null, onClearPicked: vi.fn(), ...over });
 const props = (over: Partial<ThreadFieldProps> = {}): ThreadFieldProps => ({
   value: "", onChange: vi.fn(), onKeyDown: vi.fn(), onSubmit: vi.fn((e: React.FormEvent<HTMLFormElement>) => e.preventDefault()),
   // Simulate costs 10 and Edit nothing, as the composer's `priceOfTool` says of them.
@@ -43,7 +43,7 @@ afterEach(() => {
 describe("the field on Home with the editor open: a staged video", () => {
   it("offers Simulate or Edit in the picked skill's place, Simulate off for a file it cannot take", () => {
     const onPick = vi.fn();
-    render(<ThreadField {...props({ tool: "edit", sendLabel: "Send to edit", video: take(300), home: home({ picked: { label: "Edit", price: null }, videoSkill: { picked: "edit", simulate: false, onPick } }) })} />);
+    render(<ThreadField {...props({ tool: "edit", sendLabel: "Send to edit", video: take(300), bar: home({ picked: { label: "Edit", price: null }, videoSkill: { picked: "edit", simulate: false, onPick } }) })} />);
     expect(within(choice()).getAllByRole("button").map((chip) => chip.getAttribute("aria-label"))).toEqual(["Simulate", "Edit"]);
     expect(within(choice()).getByRole("button", { name: "Edit" })).toHaveAttribute("aria-pressed", "true");
     expect(within(choice()).getByRole("button", { name: "Simulate" })).toBeDisabled();
@@ -54,7 +54,7 @@ describe("the field on Home with the editor open: a staged video", () => {
 
   it("switches between the two, and keeps saying what Simulate spends", () => {
     const onPick = vi.fn();
-    render(<ThreadField {...props({ tool: "test", sendLabel: "Send to simulate", video: take(20), home: home({ picked: { label: "Simulate", price: 10 }, videoSkill: { picked: "test", simulate: true, onPick } }) })} />);
+    render(<ThreadField {...props({ tool: "test", sendLabel: "Send to simulate", video: take(20), bar: home({ picked: { label: "Simulate", price: 10 }, videoSkill: { picked: "test", simulate: true, onPick } }) })} />);
     const simulate = within(choice()).getByRole("button", { name: "Simulate" });
     expect(simulate).toHaveAttribute("aria-pressed", "true");
     expect(simulate).toHaveTextContent(/^Simulate · 10 credits$/);
@@ -70,19 +70,19 @@ describe("the field on Home with the editor open: a staged video", () => {
   });
 
   it("is the picked skill's tag, as before, where the editor is not open or no video is staged", () => {
-    const { unmount } = render(<ThreadField {...props({ tool: "test", video: take(20), home: home({ picked: { label: "Simulate", price: 10 } }) })} />);
+    const { unmount } = render(<ThreadField {...props({ tool: "test", video: take(20), bar: home({ picked: { label: "Simulate", price: 10 } }) })} />);
     expect(screen.queryByRole("group", { name: "What to do with this video" })).toBeNull();
     expect(pickedLabel()).toHaveTextContent(/^Simulate · 10$/);
     unmount();
-    render(<ThreadField {...props({ tool: "edit", home: home({ picked: { label: "Edit", price: null }, videoSkill: null }) })} />);
+    render(<ThreadField {...props({ tool: "edit", bar: home({ picked: { label: "Edit", price: null }, videoSkill: null }) })} />);
     expect(screen.queryByRole("group", { name: "What to do with this video" })).toBeNull();
     expect(pickedLabel()).toHaveTextContent(/^Edit$/);
   });
 
   it("with Edit picked and no video yet, + says the next step, and takes the focus", () => {
-    const base = props({ home: home() });
+    const base = props({ bar: home() });
     const { rerender } = render(<ThreadField {...base} />);
-    rerender(<ThreadField {...base} tool="edit" home={home({ picked: { label: "Edit", price: null } })} />);
+    rerender(<ThreadField {...base} tool="edit" bar={home({ picked: { label: "Edit", price: null } })} />);
     const plus = screen.getByRole("button", { name: "Add a video" });
     expect(plus).toHaveTextContent(/^Add video$/);
     expect(document.activeElement).toBe(plus);
@@ -92,12 +92,12 @@ describe("the field on Home with the editor open: a staged video", () => {
 describe("the field with the editor open: what it stages", () => {
   it("stages a take past Simulate's 200 MB when told the edit tool's check, and refuses it with Simulate's", () => {
     const onVideoChange = vi.fn();
-    const { unmount } = render(<ThreadField {...props({ home: home(), onVideoChange, validateVideo: () => null })} />);
+    const { unmount } = render(<ThreadField {...props({ bar: home(), onVideoChange, validateVideo: () => null })} />);
     fireEvent.change(screen.getByLabelText("Choose a video file"), { target: { files: [take(300)] } });
     expect(onVideoChange).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("alert")).toBeNull();
     unmount();
-    render(<ThreadField {...props({ home: home(), onVideoChange })} />);
+    render(<ThreadField {...props({ bar: home(), onVideoChange })} />);
     fireEvent.change(screen.getByLabelText("Choose a video file"), { target: { files: [take(300)] } });
     expect(onVideoChange).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("alert").textContent).toMatch(/File too large/);
@@ -105,7 +105,7 @@ describe("the field with the editor open: what it stages", () => {
 
   it("says the caller's own sentence for a file its check refuses", () => {
     const onVideoChange = vi.fn();
-    render(<ThreadField {...props({ home: home(), onVideoChange, validateVideo: () => "A video to edit is at most 2 GB." })} />);
+    render(<ThreadField {...props({ bar: home(), onVideoChange, validateVideo: () => "A video to edit is at most 2 GB." })} />);
     fireEvent.change(screen.getByLabelText("Choose a video file"), { target: { files: [take(300)] } });
     expect(onVideoChange).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("A video to edit is at most 2 GB.");

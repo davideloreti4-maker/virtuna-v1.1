@@ -161,6 +161,9 @@ importers:
       remotion:
         specifier: 4.0.545
         version: 4.0.545(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      sharp:
+        specifier: ^0.34.5
+        version: 0.34.5
       sugar-high:
         specifier: ^0.9.5
         version: 0.9.5

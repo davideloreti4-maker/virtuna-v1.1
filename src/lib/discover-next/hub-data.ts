@@ -9,6 +9,7 @@
 
 import type { CollectionCategory, CorpusVideo, DiscoverCorpus } from "@/lib/discover/corpus-reads";
 
+import { collectionName } from "./discover-words";
 import { testOffered } from "./remix";
 
 /** One library video as a card draws it and a search reads it. */
@@ -91,9 +92,10 @@ function formatsById(corpus: DiscoverCorpus): Map<string, string[]> {
   const byId = new Map<string, string[]>();
   for (const collection of corpus.collections) {
     if (collection.category !== "formats") continue;
+    const name = collectionName(collection.name);
     for (const id of collection.itemIds) {
       const names = byId.get(id) ?? [];
-      if (!names.includes(collection.name)) names.push(collection.name);
+      if (!names.includes(name)) names.push(name);
       byId.set(id, names);
     }
   }
@@ -117,7 +119,7 @@ export function hubDataOf(corpus: DiscoverCorpus): HubData {
   const collections = corpus.collections.map(
     (c): CollectionCard => ({
       slug: c.slug,
-      name: c.name,
+      name: collectionName(c.name),
       category: c.category,
       count: c.itemIds.length,
       covers: c.coverUrls.slice(0, COLLECTION_COVERS),

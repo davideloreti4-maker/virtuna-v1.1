@@ -125,7 +125,8 @@ describe("/feed/collection/[slug] with the flag on", () => {
     const { Page, parts, metadata } = await load(true);
     const element = (await Page(at("skit", { shelf: "formats" }))) as Element;
     expect(isValidElement(element) && element.type).toBe(parts.CollectionNext);
-    expect(element.props.collection).toMatchObject({ slug: "skit", name: "Skit/Humor", category: "formats" });
+    // Stored "Skit/Humor", drawn the new look's way (`collectionName`).
+    expect(element.props.collection).toMatchObject({ slug: "skit", name: "Skit / Humor", category: "formats" });
     expect(element.props.collection!.videos.map((v) => [v.id, v.proven])).toEqual([
       ["v1", true],
       ["v2", false],

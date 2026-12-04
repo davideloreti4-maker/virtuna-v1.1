@@ -63,7 +63,6 @@ describe("the fixed words", () => {
   it("are the ones ruling 10 and the plan name", () => {
     expect(EARN_STRINGS).toEqual({
       title: "Earn",
-      pageTitle: "Your Earnings",
       cardTitle: "Get paid for every creator you bring",
       earningsLabel: "Earnings",
       emptyTitle: "No earnings yet",
@@ -75,6 +74,7 @@ describe("the fixed words", () => {
       yourLink: "Your link",
       copy: "Copy",
       copied: "Copied",
+      copyFailed: "Couldn't copy here. The link is selected.",
       share: "Share",
       saveImage: "Save image",
       youEarn: "YOU EARN",

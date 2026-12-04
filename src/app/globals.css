@@ -969,27 +969,29 @@
 
 /* The chat's feel (docs/superpowers/specs/2026-11-25-thread-feel-design.md, §4.2 to §4.5): a card's
  * rows rising in when an answer lands (`.land` inside `[data-thread-landing]`, the thread's own name:
- * the result page keys on `data-landing`; staggered by `--i` after `--landed`), the light over the
- * run's words, the sweep over the outline's bars, a fresh score's arc drawing (the value path's
- * length is 100), and a streamed word fading in. Used only by the new look's thread parts; each
- * rests under reduced motion. */
+ * the result page keys on `data-landing`; staggered by `--i` after `--landed`), the working chat mark
+ * (`.audience-mark`, its dots lighting in turn; owner 2026-12-04 — it replaced the light that passed
+ * over the run's words), the sweep over the outline's bars, a fresh score's arc drawing (the value
+ * path's length is 100), and a streamed word fading in. Used only by the new look's thread parts;
+ * each rests under reduced motion. */
 @keyframes thread-rise { from { opacity: 0; transform: translateY(6px); } }
-@keyframes thread-light { from { background-position: 130% 0; } to { background-position: -110% 0; } }
 @keyframes thread-sweep { from { background-position: 120% 0; } to { background-position: -100% 0; } }
 @keyframes gauge-draw { from { stroke-dasharray: 0 100; } }
 @keyframes word-in { from { opacity: 0; } }
+@keyframes crowd-light {
+  0%, 46%, 100% { opacity: 0.22; transform: scale(0.8); }
+  18% { opacity: 1; transform: scale(1); }
+}
 
 [data-thread-landing] .land {
   animation: thread-rise 420ms var(--ease-out) both;
   animation-delay: calc(var(--landed, 0ms) + var(--i, 0) * 70ms);
 }
-.run-words {
-  background-image: linear-gradient(90deg, var(--color-foreground-secondary) 0%, var(--color-foreground-secondary) 38%, var(--color-foreground) 50%, var(--color-foreground-secondary) 62%, var(--color-foreground-secondary) 100%);
-  background-size: 240% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: thread-light 2s linear infinite;
+.audience-mark[data-state="working"] circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.22;
+  animation: crowd-light 1960ms ease-in-out infinite;
 }
 .ghost-bar {
   background-image: linear-gradient(90deg, var(--color-surface-sunken) 0%, color-mix(in srgb, var(--color-foreground) 3%, transparent) 45%, var(--color-surface-sunken) 90%);
@@ -1000,7 +1002,9 @@
 .word-in { animation: word-in 240ms ease both; }
 @media (prefers-reduced-motion: reduce) {
   [data-thread-landing] .land, .gauge-draw, .word-in, .ghost-bar { animation: none; }
-  .run-words { animation: none; background-image: none; color: var(--color-foreground-secondary); }
+  /* Still, half lit: it still reads as "working" beside its words. */
+  .audience-mark[data-state="working"] circle { animation: none; transform: none; opacity: 0.35; }
+  .audience-mark[data-state="working"] circle:nth-child(odd) { opacity: 1; }
 }
 
 /* ============================================
@@ -1098,11 +1102,12 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
-/* Next look, type (spec §4.2): running text at weight 430 (Inter is variable), and every
-   number tabular, so figures do not shift as they count or update. */
+/* Next look, type (spec §4.2): running text at weight 430 (Inter is variable). Figures that count
+   or update are tabular where they are drawn (`tabular-nums` on the element), never here: in Inter
+   `tnum` also makes the hyphen a digit wide, and every hyphen in running text read "wonder - struck"
+   (owner 2026-12-04; next-look-figures.test.ts). */
 :where([data-look="next"]) body {
   font-weight: 430;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Dark weights. Light text on a dark ground reads heavier than the same weight in ink on paper, so

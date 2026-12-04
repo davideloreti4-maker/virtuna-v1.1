@@ -8,10 +8,9 @@
 import { EARN_RULE, WHOP_WAIT_DAYS, type EarnRule } from "./earn";
 
 export const EARN_STRINGS = {
-  /** The phone's pushed header, and the sidebar's name. */
+  /** The page's heading (from md up), the phone's pushed header, and the sidebar's name: one name, as You and Settings
+   *  (owner 2026-12-04; it was "Your Earnings"). */
   title: "Earn",
-  /** The page's own heading. */
-  pageTitle: "Your Earnings",
   /** The left card's title. */
   cardTitle: "Get paid for every creator you bring",
   earningsLabel: "Earnings",
@@ -25,6 +24,8 @@ export const EARN_STRINGS = {
   yourLink: "Your link",
   copy: "Copy",
   copied: "Copied",
+  /** Neither way of copying worked (an in-app browser can refuse both): the link is selected instead. */
+  copyFailed: "Couldn't copy here. The link is selected.",
   share: "Share",
   saveImage: "Save image",
   youEarn: "YOU EARN",

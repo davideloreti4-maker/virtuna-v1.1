@@ -249,6 +249,19 @@ export async function postsOfThreads(client: Db, userId: string, threadIds: read
   return data ?? [];
 }
 
+/** Whether the caller has any live post linked to a chat: one row asked for, its id only. */
+export async function hasChatPosts(client: Db, userId: string): Promise<boolean> {
+  const { data, error } = await client
+    .from("piece_posts")
+    .select("id")
+    .eq("user_id", userId)
+    .is("removed_at", null)
+    .not("thread_id", "is", null)
+    .limit(1);
+  if (error) fail("read", error);
+  return (data?.length ?? 0) > 0;
+}
+
 /**
  * The caller's live posts a read is owed for now (`isDue`), oldest linked first. The select leaves out settled
  * posts and gone ones (ruling 14: a post with numbers whose reads failed is still read again, more slowly);

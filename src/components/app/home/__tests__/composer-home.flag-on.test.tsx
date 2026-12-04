@@ -171,8 +171,10 @@ const field = () => screen.getByTestId("thread-field");
 const inField = () => within(field());
 const text = () => inField().getByRole("textbox") as HTMLTextAreaElement;
 const shell = () => screen.getByTestId("composer-shell");
-/** A skill card (named for its skill alone). */
-const card = (name: (typeof SKILLS)[number]) => screen.getByRole("button", { name });
+/** The skill chips above the field (owner 2026-12-04: they replaced the cards). */
+const chips = () => screen.queryByRole("list", { name: "Skills" });
+/** A skill chip (named for its skill alone). */
+const card = (name: (typeof SKILLS)[number] | "More") => within(chips()!).getByRole("button", { name });
 const picked = () => field().querySelector('[data-part="picked-skill"]');
 /** The picked skill as the field states it (its tag's description, also send's): "Hooks". No price (owner 2026-11-26: the field never shows what a send costs). */
 const pickedName = () => picked()?.querySelector("[hidden]")?.textContent;
@@ -249,7 +251,7 @@ afterEach(() => {
 });
 
 describe("Home: /home with no chat open", () => {
-  it("shows the greeting, the field as Home's card and the four skills; nothing of the old arrival, no dock", async () => {
+  it("shows the greeting, the skill chips and the field docked under them; nothing of the old arrival", async () => {
     await renderHome();
     expect(shell()).toHaveAttribute("data-layout", "home");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Good (morning|afternoon|evening)/);
@@ -258,10 +260,15 @@ describe("Home: /home with no chat open", () => {
     for (const id of ["composer-chips-row", "arrival-room-line", "next-field-dock"]) {
       expect(screen.queryByTestId(id)).toBeNull();
     }
-    // The field has no pills and no More: the cards are the skills.
-    for (const name of SKILLS) expect(inField().queryByRole("button", { name })).toBeNull();
+    // The field is docked (owner 2026-12-04), the chips directly above it, and it is the thread's
+    // field: one line of text, not Home's two.
+    const dock = screen.getByTestId("home-next").querySelector('[data-part="dock"]')!;
+    expect(dock.contains(field())).toBe(true);
+    expect(dock.contains(chips())).toBe(true);
+    expect(text().getAttribute("rows")).toBe("1");
+    // The field has no pills and no More of its own: the chips are the skills.
+    for (const name of [...SKILLS, "More"]) expect(inField().queryByRole("button", { name })).toBeNull();
     expect(field().querySelectorAll("[aria-pressed]")).toHaveLength(0);
-    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
   // Owner 2026-11-26: the old Home's shelf is back as a carousel above the field, from the collection:
@@ -307,23 +314,46 @@ describe("Home: /home with no chat open", () => {
     expect(spending()).toHaveLength(0);
   });
 
-  it("a card picks its skill: the field names it (no price), the cards go, the text has focus; its cross puts them back", async () => {
+  it("a chip picks its skill: the field names it (no price), the chip is pressed, its starters show; its cross undoes it", async () => {
     await renderHome();
     fireEvent.click(card("Hooks"));
     expect(pickedName()).toBe("Hooks");
     // The tag draws the skill alone, no price (owner 2026-11-26); its button is named for the skill.
     expect(within(picked() as HTMLElement).getByRole("button", { name: "Hooks" }).textContent).toBe("Hooks");
     expect(text().placeholder).toBe("What's the video about?");
-    // The cards go (the field's own tag, named for the skill, is not a card).
-    for (const name of SKILLS)
-      expect(screen.queryAllByRole("button", { name }).filter((b) => !b.closest('[data-part="picked-skill"]'))).toHaveLength(0);
-    expect(document.activeElement).toBe(text());
+    // The chips stay (owner 2026-12-04), the picked one pressed; the starters show.
+    expect(card("Hooks")).toHaveAttribute("aria-pressed", "true");
+    expect(card("Script")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("list", { name: "Starters" })).toBeInTheDocument();
 
     fireEvent.click(inField().getByRole("button", { name: "Remove Hooks" }));
     expect(picked()).toBeNull();
-    for (const name of SKILLS) expect(card(name)).toBeInTheDocument();
+    expect(card("Hooks")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();
     expect(text().placeholder).toBe("Ask anything, or pick a skill");
     // A pick spends nothing: no run, no chat made.
+    await settle(100);
+    expect(spending()).toEqual([]);
+  });
+
+  it("a tap on the pressed chip puts the field back to plain chat", async () => {
+    await renderHome();
+    fireEvent.click(card("Script"));
+    expect(pickedName()).toBe("Script");
+    fireEvent.click(card("Script"));
+    expect(picked()).toBeNull();
+    expect(text().placeholder).toBe("Ask anything, or pick a skill");
+  });
+
+  it("a starter fills the field with its words and puts the cursor there; nothing is sent", async () => {
+    await renderHome();
+    fireEvent.click(card("Hooks"));
+    const starter = within(screen.getByRole("list", { name: "Starters" })).getAllByRole("button")[0]!;
+    const words = starter.textContent!;
+    fireEvent.click(starter);
+    expect(text().value).toBe(words);
+    expect(document.activeElement).toBe(text());
+    expect(pickedName()).toBe("Hooks");
     await settle(100);
     expect(spending()).toEqual([]);
   });
@@ -480,13 +510,13 @@ describe("Home: /home with no chat open", () => {
     expect(requests("/api/threads/new")).toHaveLength(1);
   });
 
-  it("`/` opens the skills downward, under the field near the top of the page: Simulate first, no old labels", async () => {
+  it("`/` opens the skills upward, above the docked field (owner 2026-12-04): Simulate first, no old labels", async () => {
     await renderHome();
     text().focus();
     fireEvent.change(text(), { target: { value: "/" } });
     const menu = await screen.findByRole("dialog", { name: "Skills" });
     await settle();
-    expect(menu).toHaveAttribute("data-side", "bottom");
+    expect(menu).toHaveAttribute("data-side", "top");
     const rows = within(menu).getAllByRole("button");
     expect(rows[0]).toHaveAccessibleName("Simulate");
     expect(rows[0]).toHaveAttribute("data-enter", "true");
@@ -581,9 +611,9 @@ describe("Home: /home with no chat open", () => {
 
 // ── The final fix round (brief 2026-11-23) ───────────────────────────────────
 describe("Home: the final fix round", () => {
-  it("A1: More skills opens the Skills menu; Ideas picked there is the field's tag, nothing sent", async () => {
+  it("A1: the More chip opens the Skills menu; Ideas picked there is the field's tag, nothing sent", async () => {
     await renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "More skills" }));
+    fireEvent.click(card("More"));
     const menu = await screen.findByRole("dialog", { name: "Skills" });
     fireEvent.click(within(menu).getByRole("button", { name: /^Ideas/ }));
     expect(pickedName()).toBe("Ideas");
@@ -629,19 +659,14 @@ describe("Home: the final fix round", () => {
     expect(within(field()).getByRole("alert")).toHaveTextContent(/Your session expired\..* No credits used\.$/);
   });
 
-  it("A7: while the / list is open the cards (and More skills) are not shown; clearing it brings them back", async () => {
+  it("A7: while the / list is open the chips are not shown; clearing it brings them back", async () => {
     await renderHome();
     text().focus();
     fireEvent.change(text(), { target: { value: "/" } });
     await screen.findByRole("dialog", { name: "Skills" });
-    // The list's own rows carry the same names: a card is one outside the dialog.
-    const cardsShown = () =>
-      SKILLS.filter((name) => screen.queryAllByRole("button", { name }).some((b) => !b.closest('[role="dialog"]')));
-    expect(cardsShown()).toEqual([]);
-    expect(screen.queryByRole("button", { name: "More skills" })).toBeNull();
+    expect(chips()).toBeNull();
     fireEvent.change(text(), { target: { value: "" } });
-    expect(cardsShown()).toEqual([...SKILLS]);
-    expect(screen.getByRole("button", { name: "More skills" })).toBeInTheDocument();
+    for (const name of [...SKILLS, "More" as const]) expect(card(name)).toBeInTheDocument();
   });
 
   it("B2: a reload into a chat names it at once: while the load is out the board points at the cookie's chat", async () => {

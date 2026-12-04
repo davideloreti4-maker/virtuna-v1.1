@@ -16,8 +16,8 @@ import { useWide } from "./use-wide";
 /**
  * The filter (spec 3.2; drawing frame 2): Niche, Platform and Order as rows of chips, and "Show N
  * videos". One body, two stands: on a phone a bottom sheet (opened from the mark at the field's end),
- * from 768 a menu standing on the Filter button (modal, as a row's menu in Library). Presentational:
- * the container counts and applies.
+ * from 768 a menu standing on the Filter button (modal, as a row's menu in Library), without the Order
+ * row there: the order's own menu stands beside Filter. Presentational: the container counts and applies.
  *
  * - What is tapped is held as a choice until "Show N videos", which counts that choice and applies it.
  *   A choice that would show nothing waits ("Show 0 videos", `aria-disabled`): it cannot be applied.
@@ -73,6 +73,7 @@ function Body({
   countOf,
   onShow,
   firstRef,
+  withOrder,
 }: {
   choice: FilterChoice;
   onChoice(next: FilterChoice): void;
@@ -80,6 +81,9 @@ function Body({
   countOf(choice: FilterChoice): number;
   onShow(): void;
   firstRef: React.RefObject<HTMLButtonElement | null>;
+  /** The Order row: the phone's sheet only. From 768 the order has its own menu beside Filter, and a
+   *  second order control in the menu was the same choice twice (2026-12-04). */
+  withOrder: boolean;
 }) {
   const S = DISCOVER_STRINGS;
   const count = countOf(choice);
@@ -106,13 +110,15 @@ function Body({
           </Chip>
         ))}
       </Group>
-      <Group label={S.filter.order}>
-        {DISCOVER_ORDERS.map((o) => (
-          <Chip key={o} surface="card" selected={choice.order === o} onClick={() => onChoice({ ...choice, order: o })}>
-            {S.orders[o]}
-          </Chip>
-        ))}
-      </Group>
+      {withOrder && (
+        <Group label={S.filter.order}>
+          {DISCOVER_ORDERS.map((o) => (
+            <Chip key={o} surface="card" selected={choice.order === o} onClick={() => onChoice({ ...choice, order: o })}>
+              {S.orders[o]}
+            </Chip>
+          ))}
+        </Group>
+      )}
       {/* `aria-disabled`, not `disabled`: the button keeps the focus, and says why it waits. */}
       <Button
         type="button"
@@ -122,7 +128,7 @@ function Body({
         onClick={() => {
           if (!none) onShow();
         }}
-        className="mt-6 w-full tabular-nums next:rounded-full aria-disabled:cursor-default aria-disabled:opacity-40"
+        className="mt-6 w-full tabular-nums aria-disabled:cursor-default aria-disabled:opacity-40"
       >
         {showVideos(count)}
       </Button>
@@ -161,7 +167,7 @@ export function FilterPanel({ open, onOpenChange, anchor, niches, applied, count
   };
 
   // An element, not yet drawn: the sheet and the menu draw their content only while open.
-  const body = <Body choice={choice} onChoice={setChoice} niches={niches} countOf={countOf} onShow={show} firstRef={firstRef} />;
+  const body = <Body choice={choice} onChoice={setChoice} niches={niches} countOf={countOf} onShow={show} firstRef={firstRef} withOrder={!wide} />;
 
   if (wide) {
     return (

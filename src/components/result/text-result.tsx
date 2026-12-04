@@ -84,7 +84,7 @@ function Missing() {
  * block puts them (Inter: ascent 0.96875, content 1.2109 per em): 1.9 and 21.7 from the centre.
  *
  * With a group looked at: its percent in the number's place (the "%" small, as the gauge's) and its
- * name under it, 12 so the longest ("Purposeful viewers") stays inside the innermost dots.
+ * name under it, 12 so the longest ("From other niches") stays inside the innermost dots.
  */
 function RingCentre({ group }: { group: TextGroup | null }) {
   return (
@@ -276,10 +276,12 @@ function Result({
           className={cn("m-0 flex flex-col items-center gap-1.5 overflow-hidden rounded-3xl pb-4 pt-3.5 shadow-[var(--shadow-rest)]", STAGE)}
         >
           <TextRing model={model} looking={looking} />
-          {/* With a group looked at, the other groups' dark dots are stepped back, so the general
-              caption would be false: it names the group's place in the audience instead. */}
+          {/* With a group looked at, the other groups' solid dots are stepped back, so the general
+              caption would be false: it names the group's place in the audience instead. "Solid", not
+              "dark" (2026-12-04): a stopping dot is drawn in the foreground ink, which is light on the
+              dark theme, so "dark" was false there. */}
           <figcaption className="px-4 text-center text-meta text-foreground-secondary tabular-nums">
-            {focused ? `${focused.name} · ${focused.share}% of your audience` : "Each dot is a viewer. Dark ones would stop."}
+            {focused ? `${focused.name} · ${focused.share}% of your audience` : "Each dot is a viewer. Solid ones would stop."}
           </figcaption>
         </figure>
       </div>

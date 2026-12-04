@@ -60,10 +60,11 @@ export function SessionExpiredListener() {
               to be false after a send: the composer clears optimistically ~150ms in, before any
               response lands, and the words move into the thread. They are still on screen, which
               is the guarantee not-navigating actually buys — so the sentence claims that and no
-              more. */}
+              more. It names no run either: a page's read (a result page) is refused the same way
+              (2026-12-04). */}
           <DialogDescription>
-            Your session ended before that run started, so nothing was charged. Sign in again to
-            pick up where you left off.
+            Your session ended, so nothing was charged. Sign in again to pick up where you left
+            off.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

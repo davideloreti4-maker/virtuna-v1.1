@@ -27,7 +27,8 @@ function row(over: Partial<SharedMatchRow> = {}): SharedMatchRow {
     views: 1_250_000,
     follower_count: null,
     outlier_multiplier: 7.5,
-    baseline_label: null,
+    // A curated row's basis: the card's "N× usual" is true of it (owner 2026-12-04).
+    baseline_label: "vs their usual views",
     engagement_rate: null,
     posted_at: null,
     proof_captured_at: null,
@@ -52,6 +53,10 @@ describe("isPickable", () => {
     expect(isPickable(row())).toBe(true);
   });
 
+  it("a spoken line that merely mentions 'none' or holds brackets later is still a hook", () => {
+    expect(isPickable(row({ spoken_hook: "None of my friends believed this (until now)" }))).toBe(true);
+  });
+
   it.each<[string, Partial<SharedMatchRow>]>([
     ["Instagram (Remix fetches TikTok only)", { platform: "instagram", video_url: "https://www.instagram.com/reel/x" }],
     ["no link to remix", { video_url: null }],
@@ -59,6 +64,14 @@ describe("isPickable", () => {
     ["a receipt of 3× or less", { outlier_multiplier: 3 }],
     ["a still that is not rehosted", { cover_url: "https://p16.tiktokcdn.com/x.jpg" }],
     ["no handle", { creator_handle: null }],
+    // Seen live on Home 2026-12-04: the decode's note where no line was spoken, shown as a hook.
+    ["a placeholder for a hook nobody spoke (parenthesised)", { spoken_hook: "(None - inferred from visual text overlay)" }],
+    ["a placeholder for a hook nobody spoke (bracketed)", { spoken_hook: "[no speech]" }],
+    ["a bare 'None'", { spoken_hook: "None" }],
+    ["a bare 'N/A'", { spoken_hook: " n/a " }],
+    // Seen live 2026-12-04, after the first fix: a template's slots stored as the spoken line.
+    ["a template with a slot in it", { spoken_hook: "My [authority figure] thought [$ amount] was enough" }],
+    ["a template with one slot at the end", { spoken_hook: "Hi, I'm Ryan, and I brought the [Flavor Profile]" }],
   ])("not %s", (_, over) => {
     expect(isPickable(row(over))).toBe(false);
   });
@@ -135,5 +148,25 @@ describe("dailyOutlierPicks", () => {
 
   it("nothing pickable: no cards", () => {
     expect(dailyOutlierPicks([row({ spoken_hook: null })], 1)).toEqual([]);
+  });
+});
+
+// Owner 2026-12-04: the carousel's card says "N× usual", which is true only of a multiple measured
+// against the creator's usual views. Any other basis is still picked, with its views and no receipt:
+// a niche one (the batch it was scraped with, never printed anywhere) and a follower one (true, but
+// "their followers" has no room beside Remix on a phone's card).
+describe("the receipt on a pick: only an average baseline", () => {
+  it.each([
+    ["vs their usual views", true],
+    ["vs median views", true],
+    ["vs followers", false],
+    ["vs niche", false],
+    [null, false],
+  ] as const)("%j: multiplier %s", (baseline_label, shown) => {
+    const [pick] = dailyOutlierPicks([row({ baseline_label, outlier_multiplier: 73.77, views: 3_600_000 })], 1);
+    expect(pick).toBeDefined();
+    expect(pick!.views).toBe("3.6M");
+    if (shown) expect(pick!.multiplier).toBe(73.77);
+    else expect(pick).not.toHaveProperty("multiplier");
   });
 });

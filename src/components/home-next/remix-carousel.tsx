@@ -47,8 +47,14 @@ export interface RemixCarouselProps<T extends RemixDrop> {
   remixingId?: string | null;
 }
 
-/** "3.4×" under 10, "17×" from 10 up (the corpus range is 3× to 50×), as the old shelf says it. */
+/** Discover's `EXTREME_FROM` (`lib/discover-next/pull.ts`), held here so this client part does not import
+ *  that module's server reads; a test holds the two equal. */
+export const CAROUSEL_EXTREME_FROM = 100;
+
+/** "3.4×" under 10, "17×" from 10 up, as the old shelf says it; from 100 Discover's "100×+": past it a small
+ *  account makes the number shaky (a curated row reads 10889.5×, owner 2026-12-04). */
 export function multiplierWord(m: number): string {
+  if (m >= CAROUSEL_EXTREME_FROM) return "100×+";
   return m >= 10 ? `${Math.round(m)}×` : `${m.toFixed(1)}×`;
 }
 
@@ -138,7 +144,10 @@ export function RemixCarousel<T extends RemixDrop>({ drops, status, onRemix, rem
 function DropCard<T extends RemixDrop>({ drop, onRemix, remixing }: { drop: T; onRemix(drop: T): void; remixing: boolean }) {
   const still = (
     <>
-      <CoverFill coverUrl={drop.coverUrl} playSize={16} />
+      <CoverFill coverUrl={drop.coverUrl} playSize={16} thumb />
+      {/* A low fade at the foot of the still, so a caption burned into the video never collides with
+          the figure (seen live 2026-12-04: "showcasing dex ai" across "▶ 4K"). */}
+      <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-scrim to-transparent" />
       {/* Its real reach, on the still. The scrim under a light figure, as the field's video tile. */}
       <span className="absolute bottom-1.5 left-1.5 rounded-sm bg-scrim px-1.5 py-0.5 text-label font-[560] leading-4 tabular-nums text-action-foreground dark:text-foreground">
         <span aria-hidden>▶ </span>

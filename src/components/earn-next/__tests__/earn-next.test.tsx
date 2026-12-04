@@ -63,10 +63,10 @@ const button = (name: string) => screen.getByRole("button", { name });
 const shareCard = () => document.querySelector<HTMLElement>("[data-share-card]")!;
 
 describe("Earn: what it shows (ruling 10)", () => {
-  it("the top: Your Earnings, $0 over the goal, the rate in the card's subtitle, and how many creators joined", async () => {
+  it("the top: Earn, $0 over the goal, the rate in the card's subtitle, and how many creators joined", async () => {
     renderPage();
     await ready();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your Earnings");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Earn");
     const amountLine = screen.getByRole("heading", { level: 1 }).nextElementSibling!;
     expect(amountLine.textContent).toBe("$0 / $65k goal");
     expect(screen.getByText("50% of each referred creator's first month.")).toBeInTheDocument();
@@ -89,7 +89,19 @@ describe("Earn: what it shows (ruling 10)", () => {
     renderPage();
     await ready();
     expect(useShellStore.getState().pushedTitle).toBe("Earn");
-    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Your Earnings"]);
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Earn"]);
+  });
+
+  // Owner 2026-12-04: the heading is You's and Settings' — 30 bold, from md up only (the phone's header says it),
+  // and the section label is sentence case, not an all-caps eyebrow.
+  it("the h1 is You's and Settings': 30 bold, shown from md up only; the Earnings label is sentence case", async () => {
+    renderPage();
+    await ready();
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1).toHaveClass("hidden", "md:block", "text-3xl", "font-bold", "leading-[35px]");
+    const label = screen.getByRole("heading", { level: 2, name: "Earnings" });
+    expect(label).toHaveClass("text-ui", "font-[640]", "text-foreground");
+    expect(label).not.toHaveClass("uppercase");
   });
 
   it("Your link: the link in a field, Copy; How it works: the three lines in order", async () => {
@@ -165,6 +177,26 @@ describe("Earn: Copy and Share", () => {
     expect(writeText).toHaveBeenCalledWith(PAGE.link);
     expect(screen.getByRole("status")).toHaveTextContent("Copied");
     await waitFor(() => expect(button("Copy")).toBeInTheDocument(), { timeout: 3_000 });
+  });
+
+  // 2026-12-04: a browser that refuses the clipboard left Copy doing nothing at all. In-app browsers
+  // (TikTok's, Instagram's), where creators open links, can refuse both ways of copying.
+  it("Copy where the browser refuses both ways: the link is selected in its field, and said so", async () => {
+    onNavigator("clipboard", { writeText: vi.fn(async () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError"))) });
+    Object.defineProperty(document, "execCommand", { value: vi.fn(() => false), configurable: true, writable: true });
+    try {
+      renderPage();
+      await ready();
+      fireEvent.click(button("Copy"));
+      await waitFor(() => expect(field()).toHaveFocus());
+      const input = field() as HTMLInputElement;
+      expect(input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)).toBe(PAGE.link);
+      expect(screen.getByRole("status")).toHaveTextContent("Couldn't copy here. The link is selected.");
+      expect(document.querySelector('[data-part="copy-failed"]')).toHaveTextContent("Couldn't copy here. The link is selected.");
+      expect(button("Copy")).toBeInTheDocument();
+    } finally {
+      delete (document as unknown as Record<string, unknown>).execCommand;
+    }
   });
 
   it("no share sheet in this browser: no Share button", async () => {

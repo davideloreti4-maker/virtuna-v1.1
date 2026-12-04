@@ -67,7 +67,7 @@ describe("fallbackOf", () => {
   });
 
   it("reaction distribution, a panel: group · verdict per reaction", () => {
-    expect(fallbackOf(reactionDistribution("panel"))).toEqual({ title: "Students", lines: ["Quiet watchers · stop", "Tough crowd · scroll"] });
+    expect(fallbackOf(reactionDistribution("panel"))).toEqual({ title: "Students", lines: ["Silent viewers · stop", "Fast scrollers · scroll"] });
   });
 
   it("prediction gauge: the scenario, then the drivers", () => {
@@ -78,7 +78,7 @@ describe("fallbackOf", () => {
   });
 
   it("persona chat turn: the group's name, then the text", () => {
-    expect(fallbackOf(personaChatTurn())).toEqual({ title: "Quiet watchers", lines: ["I would stay if the price came first."] });
+    expect(fallbackOf(personaChatTurn())).toEqual({ title: "Silent viewers", lines: ["I would stay if the price came first."] });
   });
 
   it("brought card: the stimulus, no quote (no scrollQuote on a new card)", () => {

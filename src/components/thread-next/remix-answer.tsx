@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { BackIcon } from "@/components/shell/icons";
-import { basisOf, timesLabel, viewsLabel } from "@/lib/multiple-words";
+import { useCoverSource } from "@/lib/covers/use-cover-source";
+import { basisOf, isNicheBasis, timesLabel, viewsLabel } from "@/lib/multiple-words";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
 import { remixBeatsOf, remixFilmOf, type RemixBeatRow, type RemixFilm } from "@/lib/thread-next/remix-film";
@@ -52,11 +53,12 @@ import { ChevronIcon, DocIcon } from "./field-icons";
 /** A step this long or shorter fits half the phone's card on one line ("The shot", "Visual Hook"). */
 const SHORT_STEP = 14;
 
-/** "10× their average · 154K views", "5.2× · 21K views", "21K views", or null when it has neither. */
+/** "10× their average · 154K views", "5.2× · 21K views", "21K views", or null when it has neither. A
+ *  multiple against the niche is never printed (`isNicheBasis`): views only. */
 export function proofStats(proof: HookProof): string | null {
   const parts: string[] = [];
   const m = proof.multiplier;
-  if (typeof m === "number" && Number.isFinite(m)) {
+  if (typeof m === "number" && Number.isFinite(m) && !isNicheBasis(proof.baselineLabel)) {
     const basis = basisOf(proof.baselineLabel);
     parts.push(`${timesLabel(m)}${basis ? ` ${basis}` : ""}`);
   }
@@ -64,14 +66,14 @@ export function proofStats(proof: HookProof): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+/** The proven video's cover, 40 by 56: its small copy first, then the original (`useCoverSource`), then the empty box. */
 export function ProofCover({ src }: { src: string | null }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const show = !!src && failed !== src;
+  const cover = useCoverSource(src, { thumb: true });
   return (
     <span data-part="cover" className="relative block h-14 w-10 shrink-0 overflow-hidden rounded-md bg-surface-sunken">
-      {show && (
+      {cover.src && (
         // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
-        <img src={src} alt="" onError={() => setFailed(src)} className="block size-full object-cover" />
+        <img src={cover.src} alt="" onError={cover.onError} className="block size-full object-cover" />
       )}
     </span>
   );
