@@ -90,6 +90,40 @@ describe("createFilm", () => {
     film.destroy();
   });
 
+  it("refits on a resize only when the width changed (iOS showing or hiding its URL bar changes the height alone)", () => {
+    /* happy-dom has no layout: the window's size and the stage's width are set by hand */
+    const size = { w: 1440, h: 900, stage: 1000 };
+    const own = (o: object, k: string, get: () => number) => Object.defineProperty(o, k, { configurable: true, get });
+    own(window, "innerWidth", () => size.w);
+    own(window, "innerHeight", () => size.h);
+    own(stage, "clientWidth", () => size.stage);
+    try {
+      const film = createFilm(stage, { reduced: false });
+      const win = $(".hf-win")!;
+      expect(win.style.transform).toBe("scale(0.78125)");
+      /* a fit measures the typed words letter by letter, one Range each */
+      const ranges = vi.spyOn(document, "createRange");
+      const resize = () => {
+        window.dispatchEvent(new Event("resize"));
+        vi.advanceTimersByTime(16);
+      };
+
+      size.h = 820;
+      resize();
+      expect(ranges).not.toHaveBeenCalled();
+
+      size.w = 1280;
+      size.stage = 800;
+      resize();
+      expect(ranges).toHaveBeenCalled();
+      expect(win.style.transform).toBe("scale(0.62500)");
+      film.destroy();
+    } finally {
+      for (const k of ["innerWidth", "innerHeight"]) delete (window as unknown as Record<string, unknown>)[k];
+      delete (stage as unknown as Record<string, unknown>).clientWidth;
+    }
+  });
+
   it("leaves the server's first frame and nothing scheduled when destroyed", () => {
     const film = createFilm(stage, { reduced: false });
     film.play();

@@ -187,7 +187,11 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     }
     return out;
   };
+  /* the widths the last fit was made for: everything fit() measures follows the window's and the stage's width */
+  let fitFor = "";
+  const widths = () => `${window.innerWidth}:${stage.clientWidth}`;
   const fit = () => {
+    fitFor = widths();
     const d = window.innerWidth >= 960;
     if (d !== desk) build(d);
     const e = el!;
@@ -457,7 +461,12 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
       paint();
     });
   };
-  window.addEventListener("resize", refit);
+  /* iOS shows and hides its URL bar with a resize of the height alone: no refit (≈80 Range reads) for that */
+  const onResize = () => {
+    if (widths() !== fitFor) refit();
+  };
+  window.addEventListener("resize", onResize);
+  /* the fonts arriving change the words' widths, not the window's: always refit */
   void document.fonts?.ready.then(refit);
 
   stage.dataset.total = T.TOTAL.toFixed(2);
@@ -490,7 +499,7 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
       stop();
       destroyed = true;
       if (rz) cancelAnimationFrame(rz);
-      window.removeEventListener("resize", refit);
+      window.removeEventListener("resize", onResize);
       subs.clear();
       /* back to the server's first frame */
       el?.B.remove();

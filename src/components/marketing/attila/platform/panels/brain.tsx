@@ -103,7 +103,11 @@ function BrainStage({ feed }: { feed: FeedStore }) {
   const [mode, setMode] = useState<"far" | "gl" | "still">("far");
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
-  const onFail = useCallback(() => setMode("still"), []);
+  /* a failure after onReady must also take `.gl` off, or the still stays hidden behind a canvas that is gone */
+  const onFail = useCallback(() => {
+    setMode("still");
+    setReady(false);
+  }, []);
   /* mounted once, it stays (the story moving on does not throw away a drawn brain) */
   const [kept, setKept] = useState(false);
   const show = mode === "gl" && (kept || near !== false);

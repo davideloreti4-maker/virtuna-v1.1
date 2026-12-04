@@ -14,6 +14,7 @@
  *   1. demo_view    → checkout_paid   the milestone
  *   2. demo_pick    → demo_fix_open   does the demo land its aha, or is it decorative?
  *   3. checkout_paid → gap_shown      the cancellation predictor
+ * With the new look on, /go redirects to / and `landing_view` is the top of the funnel (landing_view → checkout_paid).
  */
 
 /** Funnel events in order. Adding one here is the only way to emit it — `track` is typed to this. */

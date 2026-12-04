@@ -401,7 +401,10 @@ test.describe("first screen", () => {
 
       test("every main button opens /start", async ({ page }) => {
         await open(page);
-        for (const a of await page.getByRole("link", { name: "Simulate my audience" }).all()) expect(await a.getAttribute("href")).toBe("/start");
+        const links = await page.getByRole("link", { name: "Simulate my audience" }).all();
+        /* the hero's, the price card's and the close's at least: an empty list would pass the loop */
+        expect(links.length).toBeGreaterThanOrEqual(3);
+        for (const a of links) expect(await a.getAttribute("href")).toBe("/start");
       });
 
       test("the header, the hero's words, the ink band and the close, in that order", async ({ page }) => {

@@ -22,9 +22,20 @@ const LEGACY_METADATA: Metadata = {
     "Attila simulates how your audience reacts to a TikTok before you post it — so you know if it'll pop, and why.",
 };
 
-/** The new look's landing carries its own title and description (words.ts); the legacy page keeps its own. */
+/**
+ * The new look's landing carries its own title and description (words.ts), in the tab and in a shared link; the legacy
+ * page keeps its own. Next replaces the root layout's openGraph and twitter objects whole when a page sets them, so
+ * the root's other share fields are restated here. No `images`: the segment's opengraph-image fills them.
+ */
 export function generateMetadata(): Metadata {
-  return NEW_LOOK_ENABLED ? { ...WORDS.meta } : LEGACY_METADATA;
+  if (!NEW_LOOK_ENABLED) return LEGACY_METADATA;
+  const { title, description } = WORDS.meta;
+  return {
+    title,
+    description,
+    openGraph: { title, description, url: "https://attilalabs.com", siteName: "Attila", locale: "en_US", type: "website" },
+    twitter: { card: "summary_large_image", title, description },
+  };
 }
 
 /**

@@ -144,4 +144,24 @@ describe("the brain panel", () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("3D brain"), expect.anything());
     err.mockRestore();
   });
+
+  it("brings the still brain back when the 3D brain fails after it was shown", async () => {
+    webgl(true);
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { container, rerender } = render(<BrainPanel active={false} reduced={false} />);
+    comeNear();
+    const c = await screen.findByTestId("cortex");
+    act(() => c.click()); // onReady: the 3D brain is shown, the still hidden
+    expect(container.querySelector(".br-gl")!.classList.contains("gl")).toBe(true);
+    /* its chapter plays: the canvas draws again, and this time it throws */
+    canvas.fails = true;
+    rerender(<BrainPanel active reduced={false} />);
+    await act(async () => {});
+    canvas.fails = false;
+    expect(container.querySelector(".br-cv")).toBeNull();
+    expect(container.querySelector(".br-gl")!.classList.contains("gl")).toBe(false);
+    expect(container.querySelectorAll('.br-fb img[src*="brain-m-light"]')).toHaveLength(2);
+    err.mockRestore();
+  });
 });

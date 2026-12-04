@@ -48,11 +48,17 @@
 }
 
 /* The app sets overflow-x: hidden on html and body, which turns them into scroll containers and breaks
-   position: sticky (the header, and the platform story from Task 6). clip cuts the same overflow without that. */
+   position: sticky (the header, and the platform story from Task 6). clip cuts the same overflow without that.
+   color-scheme: the app's dark setting puts `dark` on <html> (scrollbars, form chrome); the landing is light only. */
 :global(html:has([data-landing="attila"])),
 :global(body:has([data-landing="attila"])) {
   overflow-x: clip;
   background: #f9f9f7;
+  color-scheme: light;
+}
+/* the dark rule (:root[data-look="next"][data-theme="dark"], 0-3-0) outranks the one above (0-1-1); this one is 0-4-0 */
+:global(:root[data-look="next"][data-theme="dark"]:has([data-landing="attila"])) {
+  color-scheme: light;
 }
 
 /* an ink band: the same 24 px grid in cream; --dx / --dy (grid-align.tsx) put its dots on the page's grid */

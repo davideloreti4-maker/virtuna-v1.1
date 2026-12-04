@@ -78,7 +78,7 @@ type Sample = {
 };
 
 export const SAMPLE: Sample = {
-  creator: { name: "Nia Carter", handle: "@niacooks", niche: "meal prep for students" },
+  creator: { name: "Nia Carter", handle: "@nia.preps.daily", niche: "meal prep for students" },
   clipSeconds: 29,
   curve: [
     1, 1, 0.99, 0.67, 0.625, 0.595, 0.57, 0.55, 0.535, 0.522, 0.512, 0.503, 0.495, 0.487, 0.48,
@@ -111,9 +111,9 @@ export const SAMPLE: Sample = {
     wandering: [[0, 0.35], [2, 0.62], [3, 0.55], [5, 0], [7, -0.55], [11, -0.45], [16, -0.1], [20, 0.25], [23, 0.56], [26, 0.34], [29, 0.1]],
   },
   proven: [
-    { img: "c15", times: 10, title: "I fed four people for a week on $40.", by: "@lowbudget" },
-    { img: "c8", times: 27, title: "One pot of noodles, five lunches, $6 total.", by: "@ren.eats" },
-    { img: "c5", times: 16, title: "Date night at home for $12.", by: "@two.plates" },
+    { img: "c15", times: 10, title: "I fed four people for a week on $40.", by: "@tenbuck.kitchen" },
+    { img: "c8", times: 27, title: "One pot of noodles, five lunches, $6 total.", by: "@ren.wok.nights" },
+    { img: "c5", times: 16, title: "Date night at home for $12.", by: "@twoplates.onepan" },
     { img: "c2", times: 34, title: "POV: it’s the night before payday." },
     { img: "c4", times: 12, title: "Ranking every cereal I can afford." },
     { img: "c11", times: 21, title: "Cooking for one, with a very judgy cat." },
