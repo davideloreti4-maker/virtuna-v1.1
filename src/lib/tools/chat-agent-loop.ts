@@ -38,6 +38,8 @@ import { describeRunOutput, isChatCardsOnScreenEnabled } from "@/lib/tools/on-sc
 import { SEARCH_CORPUS_TOOL, executeCorpusSearch } from "@/lib/grounding/corpus-tool";
 import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
+import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
+import { CREATIVE_THINKING_BUDGET, QWEN_CREATIVE_MODEL, creativeOn } from "@/lib/engine/qwen/creative";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
 import { stripLeakedReasoning, capRunawayProse } from "@/lib/tools/reasoning-leak";
 import { withChatVoice } from "@/lib/tools/chat-voice";
@@ -421,6 +423,11 @@ export interface ChatAgentStreamDeps {
   retrieve?: typeof retrieveCachedExamples;
   model?: string;
   seed?: number;
+  /**
+   * The web tools' runner (web-tool.ts). Unset: the real one, bound when `web` is on in creative.ts and the
+   * turn can make things (an `unbound` turn never gets it). `null`: not bound.
+   */
+  web?: WebRunner | null;
   maxRounds?: number;
   /** Paid-engine leash: skill invocations per turn (skills hit the paid engine). */
   maxSkillRuns?: number;
@@ -528,6 +535,7 @@ function toolUseDirective(
   skills: readonly SkillTool[] = SKILL_TOOLS,
   cardsSlot = false,
   composedCards = false,
+  web = false,
 ): string {
   const { generators, analysis } = splitSkills(skills);
   // NAME ONLY WHAT IS BOUND. An anonymous /go visitor gets `skills: FREE_SKILL_TOOLS`, which is EMPTY
@@ -625,7 +633,16 @@ function toolUseDirective(
       "imply the corpus contains them, and never dress a craft reference as evidence. Cite only " +
       "creators and numbers the tool actually returned."
     : "";
-  return base + composeLine + groundLine;
+  // Named only when bound, like every tool above. The web answers facts; the generators still make the product.
+  const webLine = web
+    ? " LIVE WEB: call web_search for a fact that changes or that you cannot know (a price, news, a launch, " +
+      "what is trending this week, a creator's or a brand's latest), and read_page when the creator gives a link. " +
+      "Use them only when the answer needs such a fact, at most twice a turn. Do NOT search for advice or craft you can " +
+      "answer yourself (how often to post, what makes a hook work, how to film), and never to write ideas, hooks or " +
+      "scripts (the tools above make those). A lookup takes a while, so say in a few words that you are checking before " +
+      "you call it. Say where a fact came from, and never state a number the lookup did not return."
+    : "";
+  return base + composeLine + groundLine + webLine;
 }
 
 /**
@@ -1038,9 +1055,13 @@ export async function runChatAgentStream(
   if (model === undefined || seed === undefined) {
     /* eslint-disable-next-line @typescript-eslint/no-require-imports */
     const client = require("@/lib/engine/qwen/client");
-    model = model ?? (unbound ? client.QWEN_UNBOUND_CHAT_MODEL : client.QWEN_REASONING_MODEL);
+    // The big model for a turn that can make things, when `chat` is on (creative.ts); a turn that can only
+    // refuse (`unbound`) keeps its own cheap model.
+    model = model ?? (unbound ? client.QWEN_UNBOUND_CHAT_MODEL : creativeOn("chat") ? QWEN_CREATIVE_MODEL : client.QWEN_REASONING_MODEL);
     seed = seed ?? client.QWEN_SEED;
   }
+  // The web tools: only for a turn that can make things, and only when `web` is on (creative.ts).
+  const web: WebRunner | null = deps.web !== undefined ? deps.web : !unbound && creativeOn("web") ? runWebTool : null;
 
   const byName = new Map(skills.map((s) => [s.name, s]));
   // request_input is always bound (free — it just shows an inline field); the corpus tool only when
@@ -1058,6 +1079,7 @@ export async function runChatAgentStream(
     REVISE_REMIX_TOOL,
     ...(input.grounding ? [SEARCH_CORPUS_TOOL] : []),
     ...(input.composedCards ? [EMIT_CARD_TOOL] : []),
+    ...(web ? [WEB_SEARCH_TOOL, READ_PAGE_TOOL] : []),
   ];
 
   // The caller's prompt grounds voice/chat; the loop appends the tool-use directive (it owns the tools).
@@ -1065,7 +1087,7 @@ export async function runChatAgentStream(
   // The chat voice rule goes LAST: everything this loop streams is read by the creator, and the
   // caller's craft corpus asks for named mechanisms the rule overrides (chat-voice.ts).
   const systemContent = withChatVoice(
-    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing)}`,
+    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing, !!web)}`,
   );
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
   const messages: Array<Record<string, unknown>> = [
@@ -1136,6 +1158,8 @@ export async function runChatAgentStream(
   const searchGovernor = createSearchGovernor();
   const toolCalls: ChatAgentStreamResult["toolCalls"] = [];
   let paidRuns = 0;
+  /** Web lookups made this turn (MAX_WEB_CALLS). */
+  let webCalls = 0;
   let fullText = "";
   /**
    * The same text, minus every round that ran BEFORE the first card landed (F-1). This is what a
@@ -1196,10 +1220,15 @@ export async function runChatAgentStream(
     // costs the round that asked for it, so a model that searches once per round reaches the cap
     // with nothing composed: measured at production's 4 rounds, flash finished 1 of 6 asks that
     // way. Withdrawing the tool is what turns the final round into "compose now".
-    const roundTools =
-      searchGovernor.exhausted() || round === maxRounds
-        ? tools.filter((t) => (t as { function?: { name?: string } }).function?.name !== "search_corpus")
-        : tools;
+    //
+    // The web tools follow the same rule: withdrawn once this turn's lookups are spent, and on the last round.
+    const lastRound = round === maxRounds;
+    const roundTools = tools.filter((t) => {
+      const name = (t as { function?: { name?: string } }).function?.name ?? "";
+      if (name === "search_corpus") return !(searchGovernor.exhausted() || lastRound);
+      if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || lastRound);
+      return true;
+    });
 
     const stream = await streamComplete({
       model,
@@ -1263,6 +1292,8 @@ export async function runChatAgentStream(
        * It still STREAMS: withholding tokens would mean buffering, which is not what was ruled.
        */
       enable_thinking: chatThinkingEnabled(composing),
+      // On the big model, thinking is capped as the writing calls' is (creative.ts).
+      ...(model === QWEN_CREATIVE_MODEL && chatThinkingEnabled(composing) ? { thinking_budget: CREATIVE_THINKING_BUDGET } : {}),
     });
 
     // Accumulate the round: text streams straight through; tool-call fragments accumulate by index.
@@ -1295,8 +1326,12 @@ export async function runChatAgentStream(
         const delta = chunk.choices?.[0]?.delta;
         if (!delta) continue;
         if (delta.content && roundText.length < textCap) {
+          // A round that speaks after an earlier round spoke opens a new paragraph. The model says it is
+          // checking, calls a tool, and answers next round; the two ran together ("anything.Two", live).
+          const content =
+            roundText === "" && /\S$/.test(fullText) && /^\S/.test(delta.content) ? `\n\n${delta.content}` : delta.content;
           const room = textCap - roundText.length;
-          const slice = delta.content.length > room ? delta.content.slice(0, room) : delta.content;
+          const slice = content.length > room ? content.slice(0, room) : content;
           roundText += slice;
           sink(slice);
         }
@@ -1614,6 +1649,28 @@ export async function runChatAgentStream(
           ran: result.ok === true,
           ...(result.error ? { note: result.error } : {}),
         });
+        messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+        continue;
+      }
+
+      // The web tools (web-tool.ts): free to the creator, leashed per turn, answered as data. Before the skill
+      // lookup for the same reason as revise_remix above.
+      if (web && WEB_TOOL_NAMES.has(call.name)) {
+        let parsed: Record<string, unknown> = {};
+        try {
+          const raw: unknown = JSON.parse(call.args || "{}");
+          if (raw && typeof raw === "object" && !Array.isArray(raw)) parsed = raw as Record<string, unknown>;
+        } catch {
+          /* webRequest says what is missing */
+        }
+        if (webCalls >= MAX_WEB_CALLS) {
+          toolCalls.push({ name: call.name, ran: false, note: "web limit reached" });
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: false, error: "no more web lookups this turn: answer from what you found" }) });
+          continue;
+        }
+        webCalls++;
+        const result = await web(call.name as WebToolName, parsed);
+        toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
         messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
         continue;
       }

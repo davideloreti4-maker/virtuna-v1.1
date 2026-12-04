@@ -135,6 +135,79 @@ describe("LoginNext", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
+  it("swaps the code form for the password form: one Email field and one main button on the card", () => {
+    render(<LoginNext />);
+    fireEvent.click(passwordInstead()!);
+    expect(screen.getAllByLabelText("Email")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    expect(screen.queryByText(/6-digit code/)).toBeNull();
+    expect(google()).toBeInTheDocument();
+  });
+
+  it("carries the typed email into the password form, puts the cursor on the password, and back again", () => {
+    render(<LoginNext />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nia@example.com" } });
+    fireEvent.click(passwordInstead()!);
+    expect(screen.getByLabelText("Email")).toHaveValue("nia@example.com");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("name", "email");
+    expect(screen.getByLabelText("Password")).toHaveFocus();
+
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nia@maven.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use an email code instead" }));
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.getByLabelText("Email")).toHaveValue("nia@maven.test");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
+  it("puts the cursor on the email when the password form opens with no email typed", () => {
+    render(<LoginNext />);
+    fireEvent.click(passwordInstead()!);
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+  });
+
+  async function refusedPassword() {
+    loginAction.mockResolvedValue({ error: "Invalid email or password. Please try again." });
+    render(<LoginNext next="/library" />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nia@example.com" } });
+    fireEvent.click(passwordInstead()!);
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } });
+    const signIn = screen.getByRole("button", { name: "Sign in" });
+    signIn.focus(); // A tap on the button takes the cursor there, as in a browser.
+    await act(async () => {
+      fireEvent.submit(signIn.closest("form")!);
+    });
+  }
+
+  it("a refused password keeps the form and the typed email, says why, and puts the cursor on the password", async () => {
+    await refusedPassword();
+    const sent = loginAction.mock.lastCall?.[1] as FormData;
+    expect(sent.get("email")).toBe("nia@example.com");
+    expect(sent.get("next")).toBe("/library");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Invalid email or password. Please try again.");
+    expect(screen.getAllByLabelText("Email")).toHaveLength(1);
+    expect(screen.getByLabelText("Email")).toHaveValue("nia@example.com");
+    expect(screen.getByLabelText("Password")).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
+
+  it("leaves the password's refusal behind on the way back to the code form", async () => {
+    await refusedPassword();
+    expect(screen.getByRole("alert")).toHaveTextContent("Invalid email or password.");
+    fireEvent.click(screen.getByRole("button", { name: "Use an email code instead" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Email")).toHaveValue("nia@example.com");
+  });
+
+  it("opens Home, not another site, when next points off the site", async () => {
+    render(<LoginNext next="https://elsewhere.example/x" />);
+    await sendCodeTo("nia@example.com");
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("6-digit code"), { target: { value: "123456" } });
+    });
+    expect(replace).toHaveBeenCalledWith("/home");
+  });
+
   it("has no accessibility violations", async () => {
     const { container } = render(<LoginNext deleted />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up

@@ -29,7 +29,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://virtuna.ai"),
+  metadataBase: new URL("https://attilalabs.com"),
   title: "Attila | AI Content Intelligence for TikTok Creators",
   description:
     "Know what will go viral before you post. AI-powered predictions, trend intelligence, and audience insights for TikTok creators.",
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     title: "Attila | AI Content Intelligence for TikTok Creators",
     description:
       "Know what will go viral before you post. AI-powered predictions and audience insights for TikTok creators.",
-    url: "https://virtuna.ai",
+    url: "https://attilalabs.com",
     siteName: "Attila",
     locale: "en_US",
     type: "website",
