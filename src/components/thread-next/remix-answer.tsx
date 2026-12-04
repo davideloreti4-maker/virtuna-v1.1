@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { BackIcon } from "@/components/shell/icons";
+import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { basisOf, timesLabel, viewsLabel } from "@/lib/multiple-words";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
@@ -64,14 +65,14 @@ export function proofStats(proof: HookProof): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+/** The proven video's cover, 40 by 56: its small copy first, then the original (`useCoverSource`), then the empty box. */
 export function ProofCover({ src }: { src: string | null }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const show = !!src && failed !== src;
+  const cover = useCoverSource(src, { thumb: true });
   return (
     <span data-part="cover" className="relative block h-14 w-10 shrink-0 overflow-hidden rounded-md bg-surface-sunken">
-      {show && (
+      {cover.src && (
         // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
-        <img src={src} alt="" onError={() => setFailed(src)} className="block size-full object-cover" />
+        <img src={cover.src} alt="" onError={cover.onError} className="block size-full object-cover" />
       )}
     </span>
   );

@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 
+import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { afterRows, landStyle, rowLand } from "@/lib/thread-next/landing";
 import { leadOf } from "@/lib/thread-next/pack-lead";
 import type { RowProof } from "@/lib/thread-next/row-proof";
@@ -118,11 +119,12 @@ function ProgressLine({ queue }: { queue: PackQueue }) {
  * no picture at all, and the words stay.
  */
 function RowCover({ src }: { src: string }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (failed === src) return null;
+  // Its small copy first, then the original (`useCoverSource`).
+  const cover = useCoverSource(src, { thumb: true });
+  if (!cover.src) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
-    <img src={src} alt="" onError={() => setFailed(src)} className="block h-[22px] w-4 shrink-0 rounded-xs bg-surface-sunken object-cover" />
+    <img src={cover.src} alt="" onError={cover.onError} className="block h-[22px] w-4 shrink-0 rounded-xs bg-surface-sunken object-cover" />
   );
 }
 

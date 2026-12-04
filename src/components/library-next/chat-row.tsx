@@ -114,6 +114,26 @@ export const TABLE_GRID_MENU = cn(
   TABLE_TIGHT,
   TABLE_ROOMY,
 );
+/** The same without "After posting": while no chat listed has a posted piece, its head would stand
+ *  over an empty column (2026-12-04: no one had posted one yet), and the title takes its room. */
+const TABLE_GRID_NO_AFTER = cn(
+  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px]",
+  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px]",
+  TABLE_TIGHT,
+  TABLE_ROOMY,
+);
+const TABLE_GRID_MENU_NO_AFTER = cn(
+  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_38px]",
+  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_44px]",
+  TABLE_TIGHT,
+  TABLE_ROOMY,
+);
+
+/** The table's grid: with More or not, with "After posting" or not. */
+export function tableGridOf({ menu, after }: { menu: boolean; after: boolean }): string {
+  if (after) return menu ? TABLE_GRID_MENU : TABLE_GRID;
+  return menu ? TABLE_GRID_MENU_NO_AFTER : TABLE_GRID_NO_AFTER;
+}
 
 /** The tile's box: 42 × 56, the drawing's hairline. */
 const TILE = "h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken shadow-[0_0_0_1px_var(--color-border)]";
@@ -280,13 +300,24 @@ function AfterCell({ posted }: { posted: RowPosted | null | undefined }) {
   );
 }
 
-export function ChatRow({ chat, onOpen, menu }: { chat: ChatRowData; onOpen(id: string): void; menu?: React.ReactNode }) {
+export function ChatRow({
+  chat,
+  onOpen,
+  menu,
+  after = true,
+}: {
+  chat: ChatRowData;
+  onOpen(id: string): void;
+  menu?: React.ReactNode;
+  /** The table's column "After posting" (`tableGridOf`); off while no chat listed has a posted piece. */
+  after?: boolean;
+}) {
   const uid = useId();
   const described = chat.pinned ? `${uid}-pin ${uid}-line` : `${uid}-line`;
   const { posted } = chat;
   return (
     // `group/row`: the More control (RowMenu) shows on a desk while the row is hovered or focused.
-    <li className={cn("group/row relative flex items-center gap-3 md:grid", menu ? TABLE_GRID_MENU : TABLE_GRID)}>
+    <li className={cn("group/row relative flex items-center gap-3 md:grid", tableGridOf({ menu: Boolean(menu), after }))}>
       <button
         type="button"
         aria-labelledby={`${uid}-title`}
@@ -328,7 +359,7 @@ export function ChatRow({ chat, onOpen, menu }: { chat: ChatRowData; onOpen(id: 
       <span data-part="gauge" className={cn("pointer-events-none relative z-[1] flex shrink-0", !chat.gauge && "max-md:hidden")}>
         {chat.gauge && <ChatGauge gauge={chat.gauge} title={chat.title} />}
       </span>
-      <AfterCell posted={chat.posted} />
+      {after && <AfterCell posted={chat.posted} />}
       {/* On the phone pulled 12 into the card's right padding (16), the row's 12 gap to the gauge
           kept: the title keeps that room. */}
       {menu && <span className="relative z-[1] flex shrink-0 max-md:-mr-3">{menu}</span>}
