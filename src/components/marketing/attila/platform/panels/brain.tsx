@@ -1,0 +1,182 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Image from "next/image";
+import { type CSSProperties, memo, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+import { cn } from "@/lib/utils";
+
+import { SAMPLE } from "../../sample";
+import { WORDS } from "../../words";
+import { CLIP, countWord, FIRST_GONE, NAME, tc } from "../panel-kit";
+import { type PanelProps, usePanelEngine } from "../use-panel-engine";
+import { BRAIN_AT, createBrain, curveOf, heatOf, levelsAt, READ, readAt, restWord, SIGNALS, X, Y } from "./brain-engine";
+
+/* The app's 3D brain (three.js and the 1.8 MB mesh): its own chunk, fetched once the panel is within a screen, never
+   rendered on the server. */
+const BrainCanvas = dynamic(() => import("./brain-canvas"), { ssr: false });
+
+/* focus at its lowest (0:23) */
+const FOCUS_LOW = SAMPLE.attention.focus.reduce((m, k) => (k[1] < m[1] ? k : m))[0];
+const LABEL = `${NAME}’s video playing beside a model of her viewers’ attention. In the first ${countWord(FIRST_GONE)} seconds their minds drift and a third of them leave; at ${tc(BRAIN_AT)} focus is at its highest; at ${tc(FOCUS_LOW)} at its lowest.`;
+/* the moment the markup stands at (0:07), and the still picture's warmth there */
+const AT = levelsAt(BRAIN_AT);
+const HEAT = { "--heat": heatOf(AT).toFixed(3) } as CSSProperties;
+const PICTURE_SIZES = "(min-width: 1024px) 600px, 330px";
+
+/** What the 3D brain is shown: the second the panel stands at, and whether it may move. A small store, so the player
+    (plain DOM) hands the second over without re-rendering the panel's markup. */
+type Feed = { t: number; moving: boolean };
+function makeFeed() {
+  let v: Feed = { t: BRAIN_AT, moving: false };
+  const subs = new Set<() => void>();
+  return {
+    get: () => v,
+    set(p: Partial<Feed>) {
+      const n = { ...v, ...p };
+      if (n.t === v.t && n.moving === v.moving) return;
+      v = n;
+      subs.forEach((f) => f());
+    },
+    subscribe(f: () => void) {
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+      };
+    },
+  };
+}
+type FeedStore = ReturnType<typeof makeFeed>;
+
+/** Whether the browser can draw the 3D brain (three.js needs WebGL 2). The probe's context is let go at once. */
+const hasWebGL2 = () => {
+  let gl: WebGL2RenderingContext | null = null;
+  try {
+    gl = document.createElement("canvas").getContext("webgl2");
+  } catch {
+    return false;
+  }
+  gl?.getExtension?.("WEBGL_lose_context")?.loseContext();
+  return !!gl;
+};
+
+/**
+ * The brain: the app's still renders (rest, and lit by `--heat`) until the 3D brain draws, and for good without WebGL.
+ * The 3D brain mounts once the panel is within a screen; a sheet over it keeps every touch and wheel for the page.
+ */
+function BrainStage({ feed }: { feed: FeedStore }) {
+  const { t, moving } = useSyncExternalStore(feed.subscribe, feed.get, feed.get);
+  const box = useRef<HTMLDivElement | null>(null);
+  const [mode, setMode] = useState<"far" | "gl" | "still">("far");
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        setMode(hasWebGL2() ? "gl" : "still");
+      },
+      { rootMargin: "100% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div ref={box} className={cn("br-gl", ready && "gl")}>
+      <div className="br-fb" aria-hidden="true" style={HEAT}>
+        <Image src="/landing/brain-m-light-rest.png" alt="" fill sizes={PICTURE_SIZES} />
+        <Image className="lit" src="/landing/brain-m-light.png" alt="" fill sizes={PICTURE_SIZES} />
+      </div>
+      {mode === "gl" && (
+        <>
+          <div className="br-cv" aria-hidden="true">
+            <BrainCanvas t={t} moving={moving} onReady={onReady} />
+          </div>
+          <i className="br-shield" aria-hidden="true" />
+        </>
+      )}
+    </div>
+  );
+}
+
+/* The markup at 0:07 (also the final frame). React renders it once; the player moves it. Every field the player writes
+   is one text node, so what it writes back on destroy is exactly this. */
+const Markup = memo(function Markup({ rootRef, feed }: { rootRef: RefObject<HTMLDivElement | null>; feed: FeedStore }) {
+  const x = X(BRAIN_AT).toFixed(2);
+  return (
+    <>
+      <div ref={rootRef} className="br" role="img" aria-label={LABEL}>
+        <div className="br-head">
+          {/* the clip's frame at 0:07; the player lays the clip over it while it plays */}
+          <div className="br-vid">
+            <Image src="/landing/clip-f7.jpg" alt="" fill sizes="76px" />
+          </div>
+          <div className="br-now">
+            <p className="br-at">
+              At{" "}
+              <b className="num" data-f="t">
+                {tc(BRAIN_AT)}
+              </b>
+              <span className="br-key">
+                calm
+                <i />
+                active
+              </span>
+            </p>
+            <p className="br-read" data-f="read">
+              {READ[readAt(BRAIN_AT)]![1]}
+            </p>
+            <div className="br-bar">
+              <i data-f="bar" style={{ width: `${((BRAIN_AT / CLIP) * 100).toFixed(2)}%` }} />
+            </div>
+          </div>
+        </div>
+        <BrainStage feed={feed} />
+        <div className="br-rows">
+          {SIGNALS.map((s, k) => {
+            const v = AT[k]!;
+            const id = `attila-brc${k}`;
+            return (
+              <div key={s.name} className="br-row">
+                <p>
+                  <b>{s.name}</b>
+                  <span>{s.what}</span>
+                </p>
+                <svg viewBox="0 0 132 40" aria-hidden="true">
+                  <defs>
+                    <clipPath id={id}>
+                      <rect x="-4" y="-12" width={(X(BRAIN_AT) + 4).toFixed(2)} height="64" />
+                    </clipPath>
+                  </defs>
+                  <line className="rest" x1="4" x2="128" y1="20" y2="20" />
+                  <path className="all" d={curveOf(s.keys)} />
+                  <path className="past" d={curveOf(s.keys)} clipPath={`url(#${id})`} />
+                  <line className="mk" x1={x} x2={x} y1="1" y2="39" />
+                  <circle className="dot" r="3.3" cx={x} cy={Y(v).toFixed(2)} />
+                </svg>
+                <em>{restWord(v)}</em>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <p className="br-note">
+        {WORDS.platform.chapters[2].caption} <span>Brain surface: “Brain” by dgallichan, CC BY 4.0.</span>
+      </p>
+    </>
+  );
+});
+
+/** 3 · what holds attention: her video beside the four signals and the app's 3D brain, second by second. */
+export function BrainPanel(props: PanelProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [feed] = useState(makeFeed);
+  const create = useCallback((root: HTMLElement) => createBrain(root, (t) => feed.set({ t })), [feed]);
+  usePanelEngine(ref, create, props);
+  const { active, reduced } = props;
+  useEffect(() => feed.set({ moving: active && !reduced }), [feed, active, reduced]);
+  return <Markup rootRef={ref} feed={feed} />;
+}

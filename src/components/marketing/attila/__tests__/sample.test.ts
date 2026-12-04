@@ -28,4 +28,24 @@ describe("SAMPLE", () => {
   it("has five openings, best first", () => {
     expect(SAMPLE.hooks.map((h) => h.score)).toEqual([64, 52, 41, 38, 33]);
   });
+
+  it("keys its four attention signals over the whole clip, with focus highest at 0:07 and lowest at 0:23", () => {
+    for (const keys of Object.values(SAMPLE.attention)) {
+      expect(keys[0]![0]).toBe(0);
+      expect(keys.at(-1)![0]).toBe(SAMPLE.clipSeconds);
+      for (let i = 1; i < keys.length; i++) expect(keys[i]![0]).toBeGreaterThan(keys[i - 1]![0]);
+    }
+    const focus = SAMPLE.attention.focus;
+    const by = (pick: (a: number, b: number) => boolean) => focus.reduce((m, k) => (pick(k[1], m[1]) ? k : m))[0];
+    expect(by((a, b) => a > b)).toBe(7);
+    expect(by((a, b) => a < b)).toBe(23);
+  });
+
+  it("has eight proven videos; the chat's three carry their creators, and the remix is the first one's", () => {
+    expect(SAMPLE.proven).toHaveLength(8);
+    expect(SAMPLE.proven.slice(0, 3).every((p) => p.by?.startsWith("@"))).toBe(true);
+    expect(SAMPLE.remix.source.startsWith(SAMPLE.proven[0]!.title)).toBe(true);
+    expect(SAMPLE.remix.beats).toHaveLength(4);
+    for (const s of SAMPLE.remix.script) expect(s.line).toMatch(/\.$/);
+  });
 });

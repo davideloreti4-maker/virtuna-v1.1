@@ -20,6 +20,20 @@ export type Group = {
   goneBy: number | null;
 };
 
+/** A signal's level at whole seconds, [second, level]; 0 = its resting level. Eased between keys. */
+export type Keys = readonly (readonly [number, number])[];
+
+/** A proven video in her niche, as the app's Home row shows it. */
+export type Proven = {
+  /** Its picture: /landing/<img>.jpg. */
+  readonly img: string;
+  /** Its views against its creator's usual (10 = ten times). */
+  readonly times: number;
+  readonly title: string;
+  /** Its creator, for the three the chat shows. */
+  readonly by?: string;
+};
+
 type Sample = {
   readonly creator: { readonly name: string; readonly handle: string; readonly niche: string };
   readonly clipSeconds: number;
@@ -31,6 +45,22 @@ type Sample = {
   readonly hooks: readonly { readonly text: string; readonly score: number }[];
   /** What the hero film types: on Home, then in the chat. */
   readonly film: { readonly typed: string; readonly ask: string };
+  /**
+   * What holds attention: four signals, each the modelled activity of one system against its own resting level.
+   * Wandering runs high while she says hello (0:00 to 0:03, when a third leave); focus peaks at 0:07 and is lowest
+   * at 0:23. Each runs from 0:00 to the end of the clip.
+   */
+  readonly attention: { readonly eyes: Keys; readonly focus: Keys; readonly feeling: Keys; readonly wandering: Keys };
+  /** Proven videos in her niche, best known first; the chat shows the first three, the remix takes the first. */
+  readonly proven: readonly Proven[];
+  /** Make it yours: what the remixed video says, its views, the hook's four beats, then her timed script after the opening. */
+  readonly remix: {
+    readonly source: string;
+    readonly views: string;
+    readonly beats: readonly string[];
+    readonly length: string;
+    readonly script: readonly { readonly at: string; readonly line: string }[];
+  };
 };
 
 export const SAMPLE: Sample = {
@@ -60,4 +90,32 @@ export const SAMPLE: Sample = {
     { text: "I tried to cook a gourmet meal using only a kettle.", score: 33 },
   ],
   film: { typed: "my last video", ask: "Fix the first 3 seconds" },
+  attention: {
+    eyes: [[0, 0.05], [2, 0], [3.5, 0.25], [5, 0.7], [7, 0.85], [10, 0.55], [16, 0.5], [20, 0.35], [23, 0.18], [26, 0.32], [29, 0.4]],
+    focus: [[0, 0], [2, -0.16], [3, -0.1], [5, 0.6], [7, 0.95], [10, 0.62], [15, 0.3], [19, 0], [23, -0.42], [26, -0.16], [29, 0]],
+    feeling: [[0, 0.1], [3, 0.04], [6, 0.3], [8, 0.42], [12, 0.55], [16, 0.45], [20, 0.25], [24, 0.14], [29, 0.3]],
+    wandering: [[0, 0.35], [2, 0.62], [3, 0.55], [5, 0], [7, -0.55], [11, -0.45], [16, -0.1], [20, 0.25], [23, 0.56], [26, 0.34], [29, 0.1]],
+  },
+  proven: [
+    { img: "c15", times: 10, title: "I fed four people for a week on $40.", by: "@lowbudget" },
+    { img: "c8", times: 27, title: "One pot of noodles, five lunches, $6 total.", by: "@ren.eats" },
+    { img: "c5", times: 16, title: "Date night at home for $12.", by: "@two.plates" },
+    { img: "c2", times: 34, title: "POV: it’s the night before payday." },
+    { img: "c4", times: 12, title: "Ranking every cereal I can afford." },
+    { img: "c11", times: 21, title: "Cooking for one, with a very judgy cat." },
+    { img: "c7", times: 9, title: "My $3 café breakfast, made at home." },
+    { img: "c13", times: 14, title: "The grocery run I do before work." },
+  ],
+  remix: {
+    source: "I fed four people for a week on $40. Here is every receipt.",
+    views: "154K",
+    beats: ["The receipt", "The $40 rule", "One shop", "Five dinners"],
+    length: "1:00",
+    script: [
+      { at: "0:03", line: "My flatmates are nursing students. They think food is optional. I am not. So I went to the store with forty dollars in cash and a list that doesn’t include joy." },
+      { at: "0:15", line: "Most people buy chicken. Chicken costs money. I bought lentils. Two kilos. And rice. And eggs. That is it. It is not exciting. It is fuel." },
+      { at: "0:40", line: "We ate. We lived. The math works. You can do this if you stop buying snacks." },
+      { at: "0:50", line: "Comment your weekly grocery budget. I will tell you if it is realistic." },
+    ],
+  },
 };

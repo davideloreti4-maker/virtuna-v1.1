@@ -150,9 +150,13 @@
 .platform :global(.br-read) { min-height: 40px; margin-top: 4px; font-size: 15px; line-height: 20px; font-weight: 580; letter-spacing: -0.014em; text-wrap: balance; transition: opacity 0.25s ease; }
 .platform :global(.br-read.sw) { opacity: 0; }
 .platform :global(.br-bar) { margin-top: 6px; }
-.platform :global(.br-gl) { position: relative; height: 220px; }
-.platform :global(.br-gl canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.7s ease-out; }
-.platform :global(.br-gl.gl canvas) { opacity: 1; }
+.platform :global(.br-gl) { position: relative; height: 220px; overflow: hidden; }
+/* the app's 3D brain: its canvas fits the specimen to its height, so it stands 1.6 times the stage's height (clipped)
+   to take about three quarters of the stage, as the prototype's fit does; it fades in once it has drawn */
+.platform :global(.br-cv) { position: absolute; left: 0; right: 0; top: -9%; height: 118%; opacity: 0; transition: opacity 0.7s ease-out; }
+.platform :global(.br-gl.gl .br-cv) { opacity: 1; }
+/* every touch and wheel over the brain is the page's (the canvas's turn-by-hand would hold them) */
+.platform :global(.br-shield) { position: absolute; inset: 0; }
 .platform :global(.br-gl)::before { content: ""; position: absolute; left: 26%; right: 26%; bottom: 9%; height: 8%; border-radius: 50%; background: radial-gradient(closest-side, rgba(52, 38, 28, 0.16), rgba(52, 38, 28, 0)); }
 .platform :global(.br-fb) { position: absolute; inset: 2% 6% 8%; transition: opacity 0.5s; }
 .platform :global(.br-fb img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -188,7 +192,7 @@
 
 /* 1.4 · what's blowing up: proven videos drift on the paper itself (no surface) */
 .platform :global(.dv) { margin: 0 calc(-1 * var(--g)) 0 calc(-1 * var(--g)); overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
-.platform :global(.dv-tr) { display: flex; gap: 12px; width: max-content; padding: 2px 0 4px; }
+.platform :global(.dv-tr) { display: flex; gap: 12px; width: max-content; padding: 2px 0 4px; will-change: transform; }
 .platform :global(.dv-back) { display: none; }
 .platform :global(.dv-c) { flex: none; width: 156px; }
 .platform :global(.dv-i) { position: relative; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 14px; background: #d9d4cd; }
@@ -313,6 +317,10 @@
 .platform :global(.sg-fix) { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--sunk); }
 .platform :global(.sg-fix p) { font-size: 15.5px; line-height: 21px; font-weight: 620; letter-spacing: -0.02em; }
 .platform :global(.sg-fix .ch-sim) { height: 32px; margin-top: 8px; line-height: 32px; background: var(--white); }
+/* the fix's "Simulate the new opening" is a real link (to /start), drawn as the app's chip */
+.platform :global(.sg-fix a.ch-sim) { color: inherit; text-decoration: none; transition: box-shadow 0.15s ease; }
+.platform :global(.sg-fix a.ch-sim:hover) { box-shadow: inset 0 0 0 1px rgba(25, 25, 24, 0.3); }
+.platform :global(.sg-fix a.ch-sim:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
 .platform :global(.sg-cmp) { display: none; align-items: center; justify-content: space-between; gap: 12px; margin: 0 12px 12px; padding: 10px 10px 10px 16px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); font-size: 15.5px; line-height: 22px; color: var(--faint); }
 @media (min-width: 1024px) {
   .platform :global(.sg) { height: 100%; }
@@ -381,7 +389,8 @@
 }
 
 
-/* the second row starts half a row along, where its drift begins (the prototype's paused first frame; motion: Task 7) */
+/* the second row starts half a row along, where its drift begins (the prototype's paused first frame); the player
+   moves both rows while the chapter plays */
 @media (min-width: 1024px) {
   .platform :global(.dv-back) { transform: translateX(calc(-50% - 6px)); }
 }
