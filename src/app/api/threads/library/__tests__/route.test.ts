@@ -520,6 +520,8 @@ describe("a page of chats", () => {
         await expected(empty, []),
       ],
       next: null,
+      // The first page says whether any chat has a posted link (none here).
+      anyPosted: false,
     });
     // The summaries say what they should, so the equality above is not two empty objects agreeing.
     expect(page.chats[1]!.summary).toMatchObject({ stage: "simulated", lead: "hooks", sim: { number: 30, measure: "stop" } });
@@ -814,10 +816,11 @@ describe("the messages", () => {
 
   it("a page with no chat reads no message", async () => {
     const GET = await load(true);
-    expect(await pageOf(await call(GET))).toEqual({ chats: [], next: null });
+    expect(await pageOf(await call(GET))).toEqual({ chats: [], next: null, anyPosted: false });
     expect(reads("messages")).toEqual([]);
     expect(reads("analysis_results")).toEqual([]);
-    expect(reads("piece_posts")).toEqual([]);
+    // Only the first page's one-row "any posted link?" (`anyPosted`), no chat's posts.
+    expect(reads("piece_posts").map((q) => q.columns)).toEqual(["id"]);
   });
 });
 
@@ -1278,6 +1281,7 @@ describe("pinned chats first", () => {
         await expected(older, []),
       ],
       next: null,
+      anyPosted: false,
     });
     // No heading, no divider: only each chat's own `pinned`.
     expect(page.chats.map((c) => c.pinned)).toEqual([true, true, true, false, false]);
@@ -1612,8 +1616,10 @@ describe("posted pieces", () => {
     const b = thread({ id: uuid(2), updated: stamp(2) });
     seed({ threads: [a, b, pinned], posts: [postRow(1, { thread_id: a.id })] });
     await call(GET);
-    expect(reads("piece_posts")).toHaveLength(1);
-    const q = reads("piece_posts")[0]!;
+    // Beside it, the first page's one-row "any posted link?" (`anyPosted`).
+    const pageReads = reads("piece_posts").filter((read) => read.columns !== "id");
+    expect(pageReads).toHaveLength(1);
+    const q = pageReads[0]!;
     expect(q.client).toBe("service");
     expect(q.columns).toBe(PIECE_POST_SELECT);
     expect(q.filters.map((f) => [f.op, f.column, f.value])).toEqual([
@@ -1648,6 +1654,50 @@ describe("posted pieces", () => {
     });
     const [only] = (await pageOf(await call(GET))).chats;
     expect(only!.summary).toMatchObject({ stage: "simulated", posted: null });
+  });
+
+  // 2026-12-04: Posted filters only the pages loaded; with no posted link anywhere it paged through
+  // every page for nothing. The first page now says whether any chat of the caller's has one.
+  describe("anyPosted, on the first page", () => {
+    it("true once a chat of the caller's has a live posted link, though that chat is not on the page", async () => {
+      const GET = await load(true);
+      seed({ threads: [thread({ id: uuid(1) })], posts: [postRow(1, { thread_id: uuid(77) })] });
+      expect((await pageOf(await call(GET))).anyPosted).toBe(true);
+    });
+
+    it("false with only a removed link, another person's, or one on no chat", async () => {
+      const GET = await load(true);
+      seed({
+        threads: [thread({ id: uuid(1) })],
+        posts: [postRow(1, { removed_at: stamp(10) }), postRow(2, { user_id: OTHER }), postRow(3, { thread_id: null })],
+      });
+      expect((await pageOf(await call(GET))).anyPosted).toBe(false);
+    });
+
+    it("is one row asked for, scoped to the caller, through the service client", async () => {
+      const GET = await load(true);
+      seed({ threads: [thread({ id: uuid(1) })] });
+      await call(GET);
+      const q = reads("piece_posts").find((read) => read.columns === "id")!;
+      expect(q.client).toBe("service");
+      expect(q.limit).toBe(1);
+      expect(q.filters.map((f) => [f.op, f.column, f.value])).toEqual([
+        ["eq", "user_id", USER],
+        ["is", "removed_at", null],
+        ["not.is", "thread_id", null],
+      ]);
+    });
+
+    it("a later page neither says it nor asks", async () => {
+      const GET = await load(true);
+      seed({ threads: Array.from({ length: 31 }, (_, i) => thread({ id: uuid(i + 1), updated: stamp(i) })), posts: [postRow(1)] });
+      const first = await pageOf(await call(GET));
+      expect(first.anyPosted).toBe(true);
+      const before = reads("piece_posts").filter((read) => read.columns === "id").length;
+      const second = await pageOf(await call(GET, `?cursor=${first.next}`));
+      expect(second).not.toHaveProperty("anyPosted");
+      expect(reads("piece_posts").filter((read) => read.columns === "id")).toHaveLength(before);
+    });
   });
 
   it("every state of a posted piece makes the chat posted: reading, so far, final, not read", async () => {

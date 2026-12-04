@@ -43,9 +43,12 @@ import { RowMenu } from "./row-menu";
  * - The chip filters what is loaded. While the chip has fewer than a screenful (12) and older pages
  *   exist, older pages come on their own, at most four after each thing the creator does (a chip, a
  *   search, a Show more that brought nothing, an address that changed from outside); then "Show
- *   more" asks for one page a tap. A page can hold fewer than 30 chats, even none, and still have a
- *   next (empty chats are left out on the server), so this holds for All too, and an empty line is
- *   shown only once no older page exists.
+ *   more" asks for one page a tap. While the chip has no row at all they keep coming, to the last
+ *   page if need be (2026-12-04: a blank list under a lone "Show more" took six taps to say "Nothing
+ *   posted yet."; accounts hold a page or two, the largest sixteen). Posted asks for none when the
+ *   first page says no chat has a posted link (`LibraryPage.anyPosted`). A page can hold fewer than
+ *   30 chats, even none, and still have a next (empty chats are left out on the server), so this
+ *   holds for All too, and an empty line is shown only once no older page exists.
  * - The search asks the server 250 ms after the last key; clearing returns to every chat at once,
  *   from the cache. While a search loads, the rows before stay, marked busy, and no empty line is
  *   decided from them.
@@ -108,7 +111,7 @@ import { RowMenu } from "./row-menu";
 const SEARCH_WAIT_MS = 250;
 /** A screenful of rows for the chip: fewer, and older pages come on their own. */
 const AUTO_FILL = 12;
-/** At most this many pages come on their own after each thing the creator does. */
+/** At most this many pages come on their own after each thing the creator does, while the chip has a row. */
 const AUTO_PAGES = 4;
 /** How long a removed piece's "Removed. Undo" line stays before its delete is sent. */
 const REMOVE_WAIT_MS = 6_000;
@@ -658,15 +661,18 @@ export function LibraryNext(): React.JSX.Element {
   // and not one for a text still being typed. Only then are an empty line and more pages decided.
   const settled = !isPlaceholderData && typed === asked;
   const budget = budgetOf(burst, pages, filter);
+  // Posted with no posted link anywhere (the first page says): no older page holds one.
+  const noOlderPosted = filter === "posted" && pages[0]?.anyPosted === false;
+  const olderPages = hasNextPage && !noOlderPosted;
   const autoLoad =
     filter !== "saved" &&
     data !== undefined &&
     settled &&
-    hasNextPage &&
+    olderPages &&
     !isFetchNextPageError &&
     budget !== null &&
     shown.length < budget.goal &&
-    pages.length - budget.start < AUTO_PAGES;
+    (pages.length - budget.start < AUTO_PAGES || shown.length === 0);
 
   // One page at a time: the next goes once the one before is in. Re-run on each page that arrives
   // (`pages.length`): a quick answer's "fetching" and "done" reach React in one batch, so
@@ -1005,7 +1011,7 @@ export function LibraryNext(): React.JSX.Element {
         onRetry={() => void (filter === "saved" ? saved.refetch() : refetch())}
         chats={rows}
         saved={savedRows}
-        hasMore={settled && hasNextPage}
+        hasMore={settled && olderPages}
         loadingMore={isFetchingNextPage}
         onMore={onMore}
         onOpenChat={openChat}

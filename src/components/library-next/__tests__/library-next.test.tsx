@@ -617,24 +617,63 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     expect(libraryCalls()).toHaveLength(8);
   });
 
-  it("with no match at all in the burst: no empty line while older pages exist, only Show more", async () => {
+  // 2026-12-04: the four-page rule left a blank list under a lone "Show more" (six taps on prod before
+  // "Nothing posted yet."). With no row for the chip, the pages keep coming, behind the loading rows.
+  it("with no match at all, older pages keep coming on their own, loading meanwhile, to the empty line", async () => {
     books = { "": bookOf(Array.from({ length: 12 }, (_, n) => mixed(n + 1, 0))) };
     renderLibrary();
     await screen.findByRole("button", { name: "Plain p1-c0" });
     fireEvent.click(chip("Simulated"));
-    await waitFor(() => expect(libraryCalls()).toHaveLength(5));
-    await settle();
+    // Past the four: still loading, never a blank list with Show more.
+    await waitFor(() => expect(libraryCalls().length).toBeGreaterThan(5));
+    expect(chatList()).toHaveAttribute("aria-busy", "true");
+    expect(showMore()).toBeNull();
 
-    expect(screen.queryByText("Nothing simulated yet.")).toBeNull();
-    expect(showMore()).not.toBeNull();
-
-    // The tap brings none: four more on their own (the tap's page and four), then Show more again.
-    fireEvent.click(showMore()!);
-    await waitFor(() => expect(libraryCalls()).toHaveLength(10));
+    expect(await screen.findByText("Nothing simulated yet.")).toBeInTheDocument();
     await settle();
-    expect(libraryCalls()).toHaveLength(10);
-    expect(screen.queryByText("Nothing simulated yet.")).toBeNull();
+    expect(libraryCalls()).toHaveLength(12);
+    expect(showMore()).toBeNull();
+  });
+
+  it("the first match ends it: then the four-page rule and Show more, as before", async () => {
+    books = { "": bookOf([...Array.from({ length: 6 }, (_, n) => mixed(n + 1, 0)), mixed(7, 1), ...Array.from({ length: 5 }, (_, n) => mixed(n + 8, 0))]) };
+    renderLibrary();
+    await screen.findByRole("button", { name: "Plain p1-c0" });
+    fireEvent.click(chip("Simulated"));
+    await screen.findByRole("button", { name: "Simulated p7-s0" });
+    await settle();
+    // Page 7 brought the first. The burst is past its four pages, so no more come: Show more.
+    expect(libraryCalls()).toHaveLength(7);
     expect(showMore()).not.toBeNull();
+    expect(screen.queryByText("Nothing simulated yet.")).toBeNull();
+  });
+
+  it("Posted, when the first page says no chat has a posted link: no older page asked for, the empty line at once", async () => {
+    const book = bookOf(Array.from({ length: 12 }, (_, n) => mixed(n + 1, 2)));
+    book[""] = { ...(book[""] as LibraryPage), anyPosted: false };
+    books = { "": book };
+    renderLibrary();
+    await screen.findByRole("button", { name: "Simulated p1-s0" });
+    await settle();
+    const before = libraryCalls().length;
+
+    fireEvent.click(chip("Posted"));
+    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you simulated.")).toBeInTheDocument();
+    await settle();
+    expect(libraryCalls()).toHaveLength(before);
+    expect(showMore()).toBeNull();
+  });
+
+  it("Posted, when the first page says one has: the older pages are looked through as for any chip", async () => {
+    const book = bookOf(Array.from({ length: 3 }, (_, n) => mixed(n + 1, 2)));
+    book[""] = { ...(book[""] as LibraryPage), anyPosted: true };
+    books = { "": book };
+    renderLibrary();
+    await screen.findByRole("button", { name: "Simulated p1-s0" });
+    fireEvent.click(chip("Posted"));
+    // None posted in these pages after all (a link on a chat since deleted): read to the end, then the line.
+    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you simulated.")).toBeInTheDocument();
+    expect(libraryCalls()).toHaveLength(3);
   });
 
   it("All with a full first page asks for nothing on its own", async () => {
@@ -823,11 +862,12 @@ describe("LibraryNext — its chip and search live in the address", () => {
     await settle();
     expect(libraryCalls()).toHaveLength(5);
 
-    // Drafts has none: four pages more come on their own, from where the loading stood.
+    // Drafts has none: older pages come on their own, from where the loading stood, to the last
+    // (no row for the chip: they keep coming), and then its empty line.
     navigate("/library?filter=drafts");
-    await waitFor(() => expect(libraryCalls()).toHaveLength(9));
+    expect(await screen.findByText("No drafts.")).toBeInTheDocument();
     await settle();
-    expect(libraryCalls()).toHaveLength(9);
+    expect(libraryCalls()).toHaveLength(12);
     expect(addressWrites()).not.toHaveBeenCalled();
   });
 });
