@@ -131,7 +131,7 @@ describe("/dev/answers states", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Hook" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Would stop, by group" })).toBeInTheDocument();
-    expect(screen.getByText("Quiet watchers")).toBeInTheDocument();
+    expect(screen.getByText("Silent viewers")).toBeInTheDocument();
   });
 
   it("p7l: loading; p7n: not here", () => {

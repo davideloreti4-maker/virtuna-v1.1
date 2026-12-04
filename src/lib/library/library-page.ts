@@ -11,16 +11,25 @@
  *     them, so a chat is listed once. Its `next` is the read by last message's alone, as before:
  *     later pages hold a pinned chat in its place by last message (one pinned past the cap is lost
  *     to none of them), and the screen drops a chat it already lists.
- *  2. `messages`: every message of the page's chats in one select, oldest first. Another select
- *     follows only when the server's row cap (`max_rows`, 1,000 on Supabase) cut the answer short.
- *  3. `analysis_results`: the caller's runs behind the page's video cards in one select, skipped when
+ *  2. `messages`, in each chat's own row (embedded through `messages.thread_id`): its messages,
+ *     oldest first, and how many it holds. A chat that came back with fewer than it holds (a server
+ *     row cap, `max_rows`, 1,000 on Supabase) is read again by itself, paged by `readBodies`.
+ *  3. `piece_posts` (after posting, plan 2026-11-24-after-posting), in each chat's own row too: the
+ *     caller's live posted links of the chat, linked last first. A chat with one is at stage "posted"
+ *     and carries it as it leaves the server (`toPosted`: never the pasted link or the kept reads);
+ *     with several, the one linked last. Its `sim` (the gauge) stays what Attila said.
+ *  4. `analysis_results`: the caller's runs behind the page's video cards in one select, skipped when
  *     the page holds no video: whether each run still exists, its stored video path, its stored
  *     frames, and, only when some video on the page has no seal, the run's time and heatmap (what a
  *     video's number needs).
- *  4. `piece_posts` (after posting, plan 2026-11-24-after-posting): the caller's live posted links of
- *     the page's chats in one select, beside the messages. A chat with one is at stage "posted" and
- *     carries it as it leaves the server (`toPosted`: never the pasted link or the kept reads); with
- *     several, the one linked last. Its `sim` (the gauge) stays what Attila said.
+ *
+ * Why 2 and 3 ride in the chats' read (2026-12-04): the functions run in iad1 and the database is in
+ * eu-west-1, so each read that waits on another costs a transatlantic round trip. A page is one round
+ * for the chats with what they hold (beside it, on the first page, the pinned chats and `anyPosted`),
+ * then one for the runs when the page has a video. Before, messages and posted links were a round of
+ * their own between the two. The price: the row read past the page (to know whether there is a next)
+ * and a pinned chat that is also among the newest come with what they hold too; neither is listed or
+ * summarised twice.
  *
  * Then each chat is summarised once by `chatSummaryOf`, over a seal map in which a deleted run's seal
  * is left out and an unsealed run gets the seal the card route would have written. An untitled chat
@@ -30,12 +39,12 @@
  *
  * Ownership: the service client bypasses row-level security, so every select is scoped by hand, as
  * `listOpenThreads` does: threads, runs and posted links by `user_id`; messages (which have no user
- * column) by the ids of the threads the scoped thread select returned.
+ * column) through the scoped thread rows they are embedded in, or, read again, by those rows' ids.
  */
 
 import type { HeatmapPayload } from "@/lib/engine/types";
 import { toPosted, type PiecePostRow, type Posted } from "@/lib/posted/posted";
-import { hasChatPosts, postsOfThreads } from "@/lib/posted/posted-repo";
+import { PIECE_POST_SELECT, hasChatPosts } from "@/lib/posted/posted-repo";
 import { createServiceClient } from "@/lib/supabase/service";
 import { sealHashOf } from "@/lib/thread-next/seal-hash";
 import { readSimSeals, type SimSeal, type SimSealMap, type SimSealVideo } from "@/lib/threads/sim-seals";
@@ -220,7 +229,18 @@ async function readRuns(db: Db, userId: string, ids: readonly string[], withNumb
 /** Rows asked for per select. The server may answer fewer (its `max_rows`); the count says if more. */
 const MESSAGES_PER_SELECT = 1000;
 
-/** Each chat's stored message bodies, oldest first. */
+/**
+ * A chat's row with what it holds: its messages (`body` and `created_at`, ordered in the select),
+ * how many it holds (`messages_held`, the same embedding counted), and its posted links (every column,
+ * as `posted-repo` reads them, filtered and ordered in the select).
+ */
+const CHAT_COLUMNS =
+  `id, title, updated_at, pinned_at, sim_seals, messages(body, created_at), messages_held:messages(count), piece_posts(${PIECE_POST_SELECT})` as const;
+
+/**
+ * Each chat's stored message bodies, oldest first, read on their own and paged. Only for a chat whose
+ * embedded messages came back short of the count beside them (the server's row cap).
+ */
 async function readBodies(db: Db, threadIds: readonly string[]): Promise<Map<string, unknown[]>> {
   const bodies = new Map<string, unknown[]>(threadIds.map((id) => [id, []]));
   let total: number | null = null;
@@ -294,14 +314,21 @@ export async function readLibraryPage(
 
   // 1. The chats: the caller's open ones (every read starts from this scope). Without a search,
   // untitled ones too: whether they hold anything is known only once their messages are read (a
-  // video-only chat often has no title).
+  // video-only chat often has no title). Each row carries (2.) its messages, oldest first, and how
+  // many it holds, and (3.) the caller's live posted links of it, linked last first.
   const callersChats = () => {
     let threads = db
       .from("threads")
-      .select("id, title, updated_at, pinned_at, sim_seals")
+      .select(CHAT_COLUMNS)
       .eq("user_id", userId)
       .eq("type", "open")
-      .is("reading_id", null);
+      .is("reading_id", null)
+      .order("created_at", { referencedTable: "messages", ascending: true })
+      .order("id", { referencedTable: "messages", ascending: true })
+      .eq("piece_posts.user_id", userId)
+      .is("piece_posts.removed_at", null)
+      .order("created_at", { referencedTable: "piece_posts", ascending: false })
+      .order("id", { referencedTable: "piece_posts", ascending: false });
     if (search) {
       threads = threads
         .not("title", "is", null)
@@ -347,13 +374,12 @@ export async function readLibraryPage(
   const ordered = [...pinned, ...page.filter((row) => !pinnedIds.has(row.id))];
   if (ordered.length === 0) return { chats: [], next, ...first };
 
-  // 2. What they hold, and (4.) their posted links, linked last first: a chat's first is its own.
-  const ids = ordered.map((row) => row.id);
-  const [bodiesById, posts] = await Promise.all([readBodies(db, ids), postsOfThreads(db, userId, ids)]);
-  const postedOf = new Map<string, PiecePostRow>();
-  for (const post of posts) if (post.thread_id !== null && !postedOf.has(post.thread_id)) postedOf.set(post.thread_id, post);
+  // 2. What they hold: as embedded, but read again for a chat the row cap cut short. 3. Its posted
+  // link, the one linked last (the first embedded).
+  const short = ordered.filter((row) => row.messages.length < (row.messages_held[0]?.count ?? 0));
+  const reread = short.length > 0 ? await readBodies(db, short.map((row) => row.id)) : null;
   const chats = ordered.map((row) => {
-    const bodies = bodiesById.get(row.id) ?? [];
+    const bodies = reread?.get(row.id) ?? row.messages.map((message) => message.body);
     const videos = piecesOf(bodies).flatMap((p) => (p.kind === "video" ? [p.analysisId] : []));
     return { row, bodies, seals: readSimSeals(row), videos };
   });
@@ -404,7 +430,7 @@ export async function readLibraryPage(
         videoPath = typeof path === "string" && path.length > 0 ? path : null;
       }
 
-      const post = postedOf.get(row.id);
+      const post = row.piece_posts[0];
       return {
         id: row.id,
         title,

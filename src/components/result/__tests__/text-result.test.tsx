@@ -41,15 +41,15 @@ describe("TextResultView", () => {
     const list = screen.getByRole("heading", { level: 2, name: "Would stop, by group" }).parentElement!;
     expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Savers9% of your audience100%",
-      "Quiet watchers14% of your audience52%",
-      "Scouts6% of your audience42%",
-      "Passers-by8% of your audience38%",
+      "Silent viewers14% of your audience52%",
+      "Niche experts6% of your audience42%",
+      "From other niches8% of your audience38%",
       "Sharers12% of your audience36%",
-      "Tough crowd9% of your audience27%",
+      "Fast scrollers9% of your audience27%",
       "Commenters12% of your audience6%",
-      "Purposeful viewers6% of your audience5%",
-      "Deep fans6% of your audience3%",
-      "Regulars18% of your audience1%",
+      "Searchers6% of your audience5%",
+      "Shoppers6% of your audience3%",
+      "Loyal followers18% of your audience1%",
     ]);
     expect(screen.queryByText("Quiet Watchers")).toBeNull();
     // No Share control (the "Sharers" row is a group, not one).
@@ -82,12 +82,12 @@ describe("TextResultView", () => {
     expect(centre()).toBe("100%Savers");
 
     // Another row takes over; one group at a time.
-    fireEvent.click(screen.getByRole("button", { name: /^Regulars/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Loyal followers/ }));
     expect(savers).toHaveAttribute("aria-pressed", "false");
     expect(wedges().filter((w) => !w.hasAttribute("data-dimmed")).map((w) => w.dataset.wedge)).toEqual(["loyalist"]);
-    expect(centre()).toBe("1%Regulars");
+    expect(centre()).toBe("1%Loyal followers");
 
-    fireEvent.click(screen.getByRole("button", { name: /^Regulars/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Loyal followers/ }));
     expect(wedges().some((w) => w.hasAttribute("data-dimmed"))).toBe(false);
     expect(centre()).toBe("1,000viewers");
   });
@@ -100,9 +100,9 @@ describe("TextResultView", () => {
     expect(bar("loyalist")).toBe("1%");
     const caption = () => document.querySelector("[data-text-result='ring'] figcaption")!.textContent;
     expect(caption()).toBe("Each dot is a viewer. Solid ones would stop.");
-    fireEvent.click(screen.getByRole("button", { name: /^Regulars/ }));
-    expect(caption()).toBe("Regulars · 18% of your audience");
-    fireEvent.click(screen.getByRole("button", { name: /^Regulars/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Loyal followers/ }));
+    expect(caption()).toBe("Loyal followers · 18% of your audience");
+    fireEvent.click(screen.getByRole("button", { name: /^Loyal followers/ }));
     expect(caption()).toBe("Each dot is a viewer. Solid ones would stop.");
   });
 
@@ -120,12 +120,12 @@ describe("TextResultView", () => {
     expect(scroll).not.toHaveBeenCalled();
 
     place(-600, -260); // scrolled away, above
-    fireEvent.click(screen.getByRole("button", { name: /^Scouts/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Niche experts/ }));
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll).toHaveBeenCalledWith({ block: "center", behavior: "smooth" });
 
     // Letting go of the picked row does not move the page.
-    fireEvent.click(screen.getByRole("button", { name: /^Scouts/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Niche experts/ }));
     expect(scroll).toHaveBeenCalledTimes(1);
 
     // A tap on a wedge never scrolls: the ring is under the finger.
@@ -138,8 +138,8 @@ describe("TextResultView", () => {
     const areas = [...document.querySelectorAll<SVGPathElement>("[data-text-result='ring'] [data-wedge-area]")];
     expect(areas).toHaveLength(10);
     fireEvent.click(areas.find((a) => a.dataset.wedgeArea === "lurker")!);
-    expect(screen.getByRole("button", { name: /^Quiet watchers/ })).toHaveAttribute("aria-pressed", "true");
-    expect(document.querySelector("[data-text-result='centre']")!.textContent).toBe("52%Quiet watchers");
+    expect(screen.getByRole("button", { name: /^Silent viewers/ })).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector("[data-text-result='centre']")!.textContent).toBe("52%Silent viewers");
     // The areas are for a pointer only: the picture stays out of the accessibility tree.
     expect(areas[0]!.closest("svg")).toHaveAttribute("aria-hidden", "true");
   });
@@ -147,7 +147,7 @@ describe("TextResultView", () => {
   it("a mouse over a row looks without picking; leaving lets go; a finger's pointer does not look", () => {
     render(<TextResultView state={result} as="hook" />);
     const dimmed = () => document.querySelectorAll("[data-text-result='ring'] [data-dimmed]").length;
-    const scouts = screen.getByRole("button", { name: /^Scouts/ });
+    const scouts = screen.getByRole("button", { name: /^Niche experts/ });
     fireEvent.pointerEnter(scouts, { pointerType: "touch" });
     expect(dimmed()).toBe(0);
     fireEvent.pointerEnter(scouts, { pointerType: "mouse" });

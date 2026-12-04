@@ -33,7 +33,7 @@ import type {
 } from "@/lib/tools/blocks";
 import type { PredictionGaugeBlock, ProfileReadBlock, ReactionDistributionBlock } from "@/lib/tools/profile-blocks";
 import type { ComposedCardBlock, Slot } from "@/lib/tools/composed-card-schema";
-import { archetypeDisplayName } from "@/lib/audience/archetype-names";
+import { groupName } from "@/lib/result/format";
 import { formatCount } from "@/lib/competitors-utils";
 
 export interface FallbackLines {
@@ -42,15 +42,6 @@ export interface FallbackLines {
 }
 
 export const FALLBACK_TITLE = "Answer";
-
-/** "Quiet Watchers" → "Quiet watchers" (the product writes sentence case). */
-function sentenceCase(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
-}
-
-function groupName(archetype: string): string {
-  return sentenceCase(archetypeDisplayName(archetype));
-}
 
 function slotLines(slot: Slot): string[] {
   switch (slot.kind) {

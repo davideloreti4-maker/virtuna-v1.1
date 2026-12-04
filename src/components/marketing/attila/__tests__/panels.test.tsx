@@ -27,7 +27,7 @@ describe("finished panels under reduced motion", () => {
     render(<StrategistPanel active={false} reduced />);
     const [p1, p2] = screen.getAllByTestId("answer-sentence");
     expect(p1!.textContent).toBe(
-      "A third left before anything was on screen. You say hello first, and four groups don’t wait: Tough crowd, Savers, Passers-by and Purposeful viewers.",
+      "A third left before anything was on screen. You say hello first, and four groups don’t wait: Fast scrollers, Savers, From other niches and Searchers.",
     );
     expect(p2!.textContent).toBe("Open on the receipt instead, and say hello later.");
     expect(screen.getByText("0:03 · 330 left")).toBeTruthy();

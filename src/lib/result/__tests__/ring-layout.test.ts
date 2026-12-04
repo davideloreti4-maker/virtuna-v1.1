@@ -61,7 +61,7 @@ describe("ringDots", () => {
     expect(absent).toHaveLength(2);
     for (const wedge of absent) {
       expect(wedge.dots.length).toBeGreaterThan(0);
-      // Thinner than the lightest group in the run (Passers-by, 1.5%: 15 dots).
+      // Thinner than the lightest group in the run (From other niches, 1.5%: 15 dots).
       expect(wedge.dots.length).toBeLessThan(15);
     }
   });
@@ -123,13 +123,13 @@ describe("wedgeLooks", () => {
     const layout = ringDots(wedgesOf(rows), PHONE);
     const looks = wedgeLooks(rows, layout);
     const byName = Object.fromEntries(rows.map((r, i) => [r.name, looks[i]!]));
-    for (const name of ["Commenters", "Quiet watchers", "Sharers", "Regulars"]) {
+    for (const name of ["Commenters", "Silent viewers", "Sharers", "Loyal followers"]) {
       expect(byName[name]!.on).toBe(layout.wedges[rows.findIndex((r) => r.name === name)]!.dots.length);
       expect(byName[name]!.coral).toBe(false);
     }
     expect(looks.filter((l) => l.coral)).toHaveLength(2);
-    expect(byName["Tough crowd"]).toMatchObject({ on: 0, coral: true });
-    expect(byName["Purposeful viewers"]).toMatchObject({ on: 0, coral: true });
+    expect(byName["Fast scrollers"]).toMatchObject({ on: 0, coral: true });
+    expect(byName["Searchers"]).toMatchObject({ on: 0, coral: true });
     expect(byName["Savers"]).toMatchObject({ on: 0, coral: false });
   });
 

@@ -84,7 +84,7 @@ function Missing() {
  * block puts them (Inter: ascent 0.96875, content 1.2109 per em): 1.9 and 21.7 from the centre.
  *
  * With a group looked at: its percent in the number's place (the "%" small, as the gauge's) and its
- * name under it, 12 so the longest ("Purposeful viewers") stays inside the innermost dots.
+ * name under it, 12 so the longest ("From other niches") stays inside the innermost dots.
  */
 function RingCentre({ group }: { group: TextGroup | null }) {
   return (

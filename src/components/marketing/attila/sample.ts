@@ -1,7 +1,7 @@
 /**
  * The example account the landing shows: one creator, one 29-second video, and the numbers the app's
  * own result page shows for it. The hero film and the platform panels all read from here, so they
- * always tell the same story: 1,000 viewers, four groups gone by 0:03, Sharers by 0:07, Scouts by
+ * always tell the same story: 1,000 viewers, four groups gone by 0:03, Sharers by 0:07, Niche experts by
  * 0:17, 460 watch to the end. Ported from the approved prototype (landing-2026-11-24/v3).
  */
 
@@ -85,16 +85,16 @@ export const SAMPLE: Sample = {
     0.474, 0.469, 0.465, 0.462, 0.46, 0.46, 0.46, 0.46, 0.46, 0.46, 0.46, 0.46, 0.46, 0.46, 0.46,
   ],
   groups: [
-    { name: "Regulars", share: 16, stays: 64, quote: "I make whatever she posts on Sunday for the whole week.", staysFor: "A whole week planned from one shop.", scrollsWhen: "It is one recipe with no plan around it.", goneBy: null },
-    { name: "Quiet watchers", share: 14, stays: 38, quote: "If the food looks good, I’ll watch it for 10 seconds.", staysFor: "Food that looks good on a small budget.", scrollsWhen: "The middle drags.", goneBy: null },
+    { name: "Loyal followers", share: 16, stays: 64, quote: "I make whatever she posts on Sunday for the whole week.", staysFor: "A whole week planned from one shop.", scrollsWhen: "It is one recipe with no plan around it.", goneBy: null },
+    { name: "Silent viewers", share: 14, stays: 38, quote: "If the food looks good, I’ll watch it for 10 seconds.", staysFor: "Food that looks good on a small budget.", scrollsWhen: "The middle drags.", goneBy: null },
     { name: "Commenters", share: 12, stays: 45, quote: "Where do you shop? Nothing is that cheap near me!", staysFor: "A price they can argue with.", scrollsWhen: "There is nothing to answer.", goneBy: null },
     { name: "Sharers", share: 12, stays: 33, quote: "I send it to my flatmates when the price is right.", staysFor: "A total they can send to a friend.", scrollsWhen: "The price comes late.", goneBy: 7 },
-    { name: "Tough crowd", share: 9, stays: 6, quote: "Show me the food in the first second or I’m gone.", staysFor: "A finished plate in the first frame.", scrollsWhen: "Anyone says hello first.", goneBy: 3 },
+    { name: "Fast scrollers", share: 9, stays: 6, quote: "Show me the food in the first second or I’m gone.", staysFor: "A finished plate in the first frame.", scrollsWhen: "Anyone says hello first.", goneBy: 3 },
     { name: "Savers", share: 9, stays: 41, quote: "Saving this so I can copy the shopping list.", staysFor: "Exact amounts and the full list.", scrollsWhen: "The list is not on screen.", goneBy: 3 },
-    { name: "Passers-by", share: 8, stays: 4, quote: "I only stop if something grabs me right away.", staysFor: "Movement and a number in the first second.", scrollsWhen: "The first second is a face talking.", goneBy: 3 },
-    { name: "Purposeful viewers", share: 7, stays: 35, quote: "I came for the recipe, not the intro.", staysFor: "Steps and quantities, fast.", scrollsWhen: "The story comes before the recipe.", goneBy: 3 },
-    { name: "Deep fans", share: 4, stays: 78, quote: "I’ve cooked every week she has posted.", staysFor: "Anything she makes.", scrollsWhen: "Almost never.", goneBy: null },
-    { name: "Scouts", share: 9, stays: 17, quote: "I’m looking for ideas for my own videos.", staysFor: "A format they can borrow.", scrollsWhen: "They have the idea and the rest is detail.", goneBy: 17 },
+    { name: "From other niches", share: 8, stays: 4, quote: "I don’t cook. I only stop if something grabs me right away.", staysFor: "Movement and a number in the first second.", scrollsWhen: "The first second is a face talking.", goneBy: 3 },
+    { name: "Searchers", share: 7, stays: 35, quote: "I came for the recipe, not the intro.", staysFor: "Steps and quantities, fast.", scrollsWhen: "The story comes before the recipe.", goneBy: 3 },
+    { name: "Shoppers", share: 4, stays: 78, quote: "I need a week of lunches for under $40. Show me the plan.", staysFor: "A full week’s plan with the total.", scrollsWhen: "There is no total.", goneBy: null },
+    { name: "Niche experts", share: 9, stays: 17, quote: "I’ve prepped for years. Show me a trick I don’t know.", staysFor: "A trick they have not seen.", scrollsWhen: "It is rice and chicken again.", goneBy: 17 },
   ],
   hooks: [
     { text: "$40. Four people. One week. I didn’t lose my mind.", score: 64 },
