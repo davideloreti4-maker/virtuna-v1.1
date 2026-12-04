@@ -365,6 +365,21 @@ describe("PackAnswer — a hook shows the video it is built on", () => {
     expect(proof).toHaveTextContent("@dij.arc · 21K views");
   });
 
+  it("a stored cover is asked for as its small copy, then as the original, then the words alone", () => {
+    const stored = "https://x.supabase.co/storage/v1/object/public/covers/corpus/tiktok/7526979104285953336.jpg";
+    render(<PackAnswer kind="hook" rows={withProof([{ cover: stored, line: "@_thereal4u · 2.8M views" }])} queue={null} />);
+    const proof = proofOf(rows()[0]!)!;
+    expect(proof.querySelector("img")).toHaveAttribute(
+      "src",
+      "https://x.supabase.co/storage/v1/object/public/covers/thumbs/corpus/tiktok/7526979104285953336.webp",
+    );
+    fireEvent.error(proof.querySelector("img")!);
+    expect(proof.querySelector("img")).toHaveAttribute("src", stored);
+    fireEvent.error(proof.querySelector("img")!);
+    expect(proof.querySelector("img")).toBeNull();
+    expect(proof).toHaveTextContent("@_thereal4u · 2.8M views");
+  });
+
   it("without proof (absent or null): nothing, the row's markup as today", () => {
     const { container: today } = render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onOpen={() => {}} />);
     const before = markup(today);

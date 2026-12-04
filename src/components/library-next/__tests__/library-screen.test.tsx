@@ -587,8 +587,9 @@ describe("LibraryScreen — the list", () => {
     const head = container.querySelector('[data-part="table-head"]');
     expect(head).toHaveClass("hidden", "md:grid");
     expect(head).toHaveTextContent("Stage");
-    // After posting: a column after Simulated.
-    expect(Array.from(head!.children).map((cell) => cell.textContent)).toEqual(["", "", "Stage", "Simulated", "After posting"]);
+    // No chat listed has a posted piece: no "After posting" over an empty column (2026-12-04).
+    expect(Array.from(head!.children).map((cell) => cell.textContent)).toEqual(["", "", "Stage", "Simulated"]);
+    expect(container.querySelector('[data-part="after"]')).toBeNull();
     expect(within(screen.getByRole("button", { name: "Remix: the $100,000 challenge" })).getByText("Draft")).toHaveClass(
       "hidden",
       "md:block",
@@ -603,6 +604,34 @@ describe("LibraryScreen — the list", () => {
     const li = within(screen.getByRole("list", { name: "Chats" })).getAllByRole("listitem")[0]!;
     const grid = (el: Element) => el.className.split(/\s+/).filter((c) => c.includes("grid-cols-") || c.includes("gap-x-"));
     expect(grid(head)).toEqual(grid(li));
+    // No posted chat listed: no "After posting" column; the title takes its room.
+    expect(grid(head)).toEqual(
+      expect.arrayContaining([
+        "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_38px]",
+        "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_44px]",
+      ]),
+    );
+  });
+
+  it('"After posting" comes with the first posted chat listed: in the head, a cell in every row, one grid with it', () => {
+    const posted: ChatRowData = {
+      ...CHATS[0]!,
+      id: "p1",
+      title: "Stop buying snacks, do this",
+      stageWord: "Posted",
+      posted: {
+        phone: { lead: "Posted 4d ago", rest: "31K views", numbers: true, mark: { text: "1.8× your usual", tone: "above" } },
+        cell: { top: "31K views", under: "1.8× your usual", tone: "above" },
+      },
+    };
+    const { container } = renderLibrary({ chats: [posted, ...CHATS], renderRowMenu: (chat) => <button type="button">{`More: ${chat.title}`}</button> });
+    const head = container.querySelector('[data-part="table-head"]')!;
+    expect(Array.from(head.children).map((cell) => cell.textContent)).toEqual(["", "", "Stage", "Simulated", "After posting"]);
+    const rows = within(screen.getByRole("list", { name: "Chats" })).getAllByRole("listitem");
+    expect(rows.map((li) => li.querySelector('[data-part="after"]') !== null)).toEqual(rows.map(() => true));
+    expect(rows[0]!.querySelector('[data-part="after"]')).toHaveTextContent("31K views");
+    const grid = (el: Element) => el.className.split(/\s+/).filter((c) => c.includes("grid-cols-"));
+    expect(grid(head)).toEqual(grid(rows[1]!));
     expect(grid(head)).toEqual(
       expect.arrayContaining([
         "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_92px_38px]",

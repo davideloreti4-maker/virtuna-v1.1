@@ -12,7 +12,7 @@ import type { LibraryFilter } from "@/lib/library/library-view";
 import { POSTED_STRINGS } from "@/lib/posted/posted-words";
 import { cn } from "@/lib/utils";
 
-import { ChatRow, TABLE_GRID, TABLE_GRID_MENU, type ChatRowData } from "./chat-row";
+import { ChatRow, tableGridOf, type ChatRowData } from "./chat-row";
 import { SearchIcon } from "./library-icons";
 import { SavedRow, type SavedRowData } from "./saved-row";
 
@@ -29,7 +29,7 @@ export type { SavedRowData } from "./saved-row";
  *   phone                                desktop (beside the sidebar, a 980 column)
  *   Library ···················· (⌕)     Library ·············· [⌕ Search      ]
  *   All · Drafts · Simulated · Posted ·› All · Drafts · Simulated · Posted · Saved
- *   one card of rows                     one card: a table, Stage · Simulated · After posting
+ *   one card of rows                     one card: a table, Stage · Simulated (· After posting)
  *   Show more                            Show more
  *
  * - The phone's search is a round button; a tap turns the header into the field with a cross.
@@ -41,7 +41,8 @@ export type { SavedRowData } from "./saved-row";
  *   empty gauge on a draft; ink gauges, a posted row's included (what Attila said); the line says what
  *   is inside.
  * - After posting (plan 2026-11-24-after-posting): the chip Posted, and the table's column "After
- *   posting". Five chips do not fit on a phone of 320 to 393: the row scrolls sideways, no scrollbar,
+ *   posting", drawn while a chat listed has a posted piece (else an empty column). Five chips do not
+ *   fit on a phone of 320 to 393: the row scrolls sideways, no scrollbar,
  *   and the selected chip is scrolled into view before the first paint (only the row moves).
  */
 
@@ -241,7 +242,8 @@ export function LibraryScreen({
   }, [filter]);
 
   const searched = query.trim();
-  const grid = renderRowMenu ? TABLE_GRID_MENU : TABLE_GRID;
+  const after = chats.some((chat) => Boolean(chat.posted));
+  const grid = tableGridOf({ menu: Boolean(renderRowMenu), after });
   const showMore = state === "ready" && hasMore && filter !== "saved";
 
   // "Show more" goes once the last page is in; the focus it held would drop to the page. It moves
@@ -419,7 +421,7 @@ export function LibraryScreen({
   } else {
     body = (
       <Card>
-        {/* The table's head, from 768 (the reference's, "After posting" included). */}
+        {/* The table's head, from 768 (the reference's; "After posting" while a row has one). */}
         <div
           aria-hidden
           data-part="table-head"
@@ -429,7 +431,7 @@ export function LibraryScreen({
           <span />
           <span>Stage</span>
           <span>Simulated</span>
-          <span>{POSTED_STRINGS.column}</span>
+          {after && <span>{POSTED_STRINGS.column}</span>}
         </div>
         <ul
           ref={listRef}
@@ -467,7 +469,7 @@ export function LibraryScreen({
           }}
         >
           {chats.map((chat) => (
-            <ChatRow key={chat.id} chat={chat} onOpen={onOpenChat} menu={renderRowMenu?.(chat)} />
+            <ChatRow key={chat.id} chat={chat} onOpen={onOpenChat} menu={renderRowMenu?.(chat)} after={after} />
           ))}
         </ul>
       </Card>

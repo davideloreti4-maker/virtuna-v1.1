@@ -35,7 +35,7 @@
 
 import type { HeatmapPayload } from "@/lib/engine/types";
 import { toPosted, type PiecePostRow, type Posted } from "@/lib/posted/posted";
-import { postsOfThreads } from "@/lib/posted/posted-repo";
+import { hasChatPosts, postsOfThreads } from "@/lib/posted/posted-repo";
 import { createServiceClient } from "@/lib/supabase/service";
 import { sealHashOf } from "@/lib/thread-next/seal-hash";
 import { readSimSeals, type SimSeal, type SimSealMap, type SimSealVideo } from "@/lib/threads/sim-seals";
@@ -89,6 +89,12 @@ export interface LibraryChat {
 export interface LibraryPage {
   chats: LibraryChat[];
   next: string | null;
+  /**
+   * The first page only (no cursor): whether the caller has any live posted link on a chat. The chip
+   * Posted filters only the pages loaded (`library-next.tsx`); with none at all it has nothing to page
+   * through for, and says so at once. Later pages leave it out.
+   */
+  anyPosted?: boolean;
 }
 
 type Db = ReturnType<typeof createServiceClient>;
@@ -309,8 +315,9 @@ export async function readLibraryPage(
     // Older, or the same time and a smaller id. Quoted: a stored time holds `:` and `.`.
     byTime = byTime.or(`updated_at.lt."${after.updatedAt}",and(updated_at.eq."${after.updatedAt}",id.lt."${after.id}")`);
   }
-  // On the first page, beside it, the pinned ones (the same scope and search).
-  const [timeRead, pinRead] = await Promise.all([
+  // On the first page, beside it, the pinned ones (the same scope and search), and whether any chat
+  // of the caller's has a posted link (`LibraryPage.anyPosted`).
+  const [timeRead, pinRead, anyPosted] = await Promise.all([
     byTime
       .order("updated_at", { ascending: false })
       .order("id", { ascending: false })
@@ -322,7 +329,9 @@ export async function readLibraryPage(
           .order("pinned_at", { ascending: false })
           .order("id", { ascending: false })
           .limit(LIBRARY_PINNED_MAX),
+    after ? null : hasChatPosts(db, userId),
   ]);
+  const first = anyPosted === null ? {} : { anyPosted };
   if (timeRead.error) throw new Error(`threads read failed: ${timeRead.error.message}`);
   if (pinRead?.error) throw new Error(`threads read failed: ${pinRead.error.message}`);
 
@@ -336,7 +345,7 @@ export async function readLibraryPage(
   const pinned = pinRead?.data ?? [];
   const pinnedIds = new Set(pinned.map((row) => row.id));
   const ordered = [...pinned, ...page.filter((row) => !pinnedIds.has(row.id))];
-  if (ordered.length === 0) return { chats: [], next };
+  if (ordered.length === 0) return { chats: [], next, ...first };
 
   // 2. What they hold, and (4.) their posted links, linked last first: a chat's first is its own.
   const ids = ordered.map((row) => row.id);
@@ -415,5 +424,5 @@ export async function readLibraryPage(
     }),
   );
 
-  return { chats: listed.filter((chat): chat is LibraryChat => chat !== null), next };
+  return { chats: listed.filter((chat): chat is LibraryChat => chat !== null), next, ...first };
 }
