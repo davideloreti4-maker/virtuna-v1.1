@@ -235,6 +235,16 @@ const bandOf = (page: Page) =>
     };
   });
 
+/** The band at its end: the clock at 9.2 s, 48 h, both verdicts at full strength, no pause control. */
+const BAND_END = { t: "9.20", ended: true, hours: "48 h", flop: "It flopped.", flopAt: 1, done: WORDS.why.done, doneAt: 1, controls: 0 };
+
+/** Scrolls the band's top well past 65% of the screen (to 25%), where it starts. */
+const bandIntoView = (page: Page) =>
+  page.evaluate(() => {
+    const r = document.querySelector("[data-band]")!.getBoundingClientRect();
+    scrollBy({ top: r.top - innerHeight * 0.25, behavior: "instant" });
+  });
+
 const tiltOf = (page: Page) =>
   page.evaluate(() => {
     const t = getComputedStyle(document.querySelector(".hs-tilt")!).transform;
@@ -778,15 +788,26 @@ test.describe("band", () => {
         const start = await bandOf(page);
         expect(start, "out of view it waits at its start").toMatchObject({ t: "0.00", ended: false, hours: "0 h", flop: "It flopped.", done: WORDS.why.done, controls: 1 });
         expect(start.flopAt, "the verdict dim until its moment").toBeLessThan(0.5);
-        /* its top well past 65% of the screen */
-        await page.evaluate(() => {
-          const r = document.querySelector("[data-band]")!.getBoundingClientRect();
-          scrollBy({ top: r.top - innerHeight * 0.25, behavior: "instant" });
-        });
-        await page.waitForTimeout(9500);
-        expect(await bandOf(page)).toEqual({ t: "9.20", ended: true, hours: "48 h", flop: "It flopped.", flopAt: 1, done: WORDS.why.done, doneAt: 1, controls: 0 });
+        await bandIntoView(page);
+        await page.locator("[data-band][data-ended]").waitFor({ state: "attached", timeout: 15000 });
+        await expect.poll(() => bandOf(page), { timeout: 2000 }).toEqual(BAND_END);
         expect(await seen(page, "[data-band] .bd-stt", "It flopped.")).toBe(true);
         expect(await seen(page, "[data-band] .bd-done", WORDS.why.done)).toBe(true);
+        expect(errors).toEqual([]);
+      });
+
+      test("a pause control with keyboard focus at the end stays until focus leaves it; focus never falls to the page", async ({ page }) => {
+        const errors = await ready(page);
+        await bandIntoView(page);
+        const control = page.locator('#why button[aria-label="Pause animation"]');
+        await control.focus();
+        await page.locator("[data-band][data-ended]").waitFor({ state: "attached", timeout: 15000 });
+        await expect(control).toBeFocused();
+        expect(await bandOf(page)).toEqual({ ...BAND_END, controls: 1 });
+
+        await page.keyboard.press("Tab");
+        await expect.poll(async () => (await bandOf(page)).controls, { timeout: 2000 }).toBe(0);
+        expect(await page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), "focus moved on, not to the page").toBe(true);
         expect(errors).toEqual([]);
       });
     });
@@ -1376,7 +1397,7 @@ test.describe("reduced motion", () => {
       test("the band at its end from the start, and no pause control anywhere on the page", async ({ page }) => {
         const errors = await ready(page);
         await page.waitForTimeout(300);
-        expect(await bandOf(page), "out of view, before any scroll").toEqual({ t: "9.20", ended: true, hours: "48 h", flop: "It flopped.", flopAt: 1, done: WORDS.why.done, doneAt: 1, controls: 0 });
+        expect(await bandOf(page), "out of view, before any scroll").toEqual(BAND_END);
         await expect(page.locator("[data-film-count]")).toHaveText("460");
         for (let y = 0; y < 30; y++) {
           expect((await pauseControls(page)).n, `no pause control, ${y} screens down`).toBe(0);
