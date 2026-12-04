@@ -133,7 +133,7 @@ describe("/feed/collection/[slug] with the flag on", () => {
     ]);
     expect(element.props.failed).toBeFalsy();
     expect(reads).toBe(1);
-    expect(metadata.title).toBe("Collection | Maven");
+    expect(metadata.title).toBe("Collection | Attila");
   });
 
   it("a slug on two shelves: the shelf in the address decides", async () => {

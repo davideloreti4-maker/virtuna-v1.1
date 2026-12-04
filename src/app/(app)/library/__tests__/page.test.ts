@@ -62,7 +62,7 @@ describe("/library, flag off: as before", () => {
 
   it("keeps its description", async () => {
     const { metadata } = await load(false);
-    expect(metadata.title).toBe("Library | Maven");
+    expect(metadata.title).toBe("Library | Attila");
     expect(metadata.description).toBe(
       "Everything you've saved — Reads, ideas, hooks, scripts, outliers — ready to pull back into a thread.",
     );
@@ -105,7 +105,7 @@ describe("/library, flag on: the new Library", () => {
 
   it("describes what it now is", async () => {
     const { metadata } = await load(true);
-    expect(metadata.title).toBe("Library | Maven");
+    expect(metadata.title).toBe("Library | Attila");
     expect(metadata.description).toBe("Your chats, what is in them and how they did.");
   });
 

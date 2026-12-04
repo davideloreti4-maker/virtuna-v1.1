@@ -573,7 +573,7 @@ describe("words and captions", () => {
   const words = (edit: Edit) => (edit.assets[0]!.kind === "video" ? edit.assets[0]!.words! : []);
 
   it("fixes a word's text", () => {
-    expect(words(done([{ op: "word.set", asset: "take", index: 2, text: "Maven" }]))[2]).toEqual({ text: "Maven", startMs: 8920, endMs: 9400 });
+    expect(words(done([{ op: "word.set", asset: "take", index: 2, text: "Attila" }]))[2]).toEqual({ text: "Attila", startMs: 8920, endMs: 9400 });
     // A word is stored as NFC: a letter typed as a base and a combining mark becomes the one letter (final fix wave).
     expect(words(done([{ op: "word.set", asset: "take", index: 2, text: "nai\u0308ve" }]))[2]?.text).toBe("naïve");
   });

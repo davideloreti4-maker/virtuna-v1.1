@@ -20,11 +20,11 @@ const FAQS = [
   },
   {
     q: "How does the simulation work?",
-    a: "Maven builds a panel of viewers modelled on your niche and has them watch your video second by second. Their attention is scored continuously — where it breaks, you get a timestamp, a reason, and a fix.",
+    a: "Attila builds a panel of viewers modelled on your niche and has them watch your video second by second. Their attention is scored continuously — where it breaks, you get a timestamp, a reason, and a fix.",
   },
   {
     q: "Which platforms does it cover?",
-    a: "TikTok, Instagram Reels and YouTube Shorts. Short vertical video behaves the same way everywhere: the first seconds decide, and that's what Maven measures.",
+    a: "TikTok, Instagram Reels and YouTube Shorts. Short vertical video behaves the same way everywhere: the first seconds decide, and that's what Attila measures.",
   },
   {
     q: "What happens after the 7 days?",
@@ -32,7 +32,7 @@ const FAQS = [
   },
   {
     q: "Do I need to connect my account?",
-    a: "No. Paste a link or upload a draft — Maven never needs your login, and it works on videos you haven't posted yet. That's the point.",
+    a: "No. Paste a link or upload a draft — Attila never needs your login, and it works on videos you haven't posted yet. That's the point.",
   },
   {
     q: "What's a credit?",

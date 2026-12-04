@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  * from the constant means the next change to the trial's terms cannot leave this behind.
  */
 export const metadata: Metadata = {
-  title: "Pricing | Maven",
+  title: "Pricing | Attila",
   description: `Choose the plan that fits your creator journey. Every plan starts at ${TRIAL.price} for ${TRIAL.days} days, then renews at the plan price unless you cancel.`,
 };
 

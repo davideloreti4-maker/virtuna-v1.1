@@ -93,7 +93,7 @@ describe("TextResultScreen", () => {
     sessionStorage.clear();
     answer(200, { text: HOOK, at: "2026-11-21T00:00:00.000Z", population: HOOK_1_POPULATION, open: true });
     renderScreen();
-    await screen.findByRole("button", { name: "Script this one, 2 credits" });
+    await screen.findByRole("button", { name: "Script this one" });
     expect(sessionStorage.length).toBe(0);
     expect(router.push).not.toHaveBeenCalled();
   });
@@ -103,7 +103,7 @@ describe("TextResultScreen", () => {
     sessionStorage.clear();
     answer(200, { text: HOOK, at: "2026-11-21T00:00:00.000Z", population: HOOK_1_POPULATION, open: true });
     renderScreen();
-    fireEvent.click(await screen.findByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script this one" }));
     const left = JSON.parse(sessionStorage.getItem("maven:script-from")!) as Record<string, unknown>;
     expect(left).toMatchObject({ threadId: THREAD, text: HOOK });
     expect(typeof left.at).toBe("number");

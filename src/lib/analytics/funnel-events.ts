@@ -31,6 +31,9 @@ export const FUNNEL_EVENTS = [
   "reveal_shown", // the withheld fix, honored before anything is asked
   "otp_start",
   "otp_done",
+  // /start (funnel 2026-11-26, part 1): a step shown, the answers written to the profile.
+  "start_step",
+  "profile_saved",
   // the real platform
   "start_landed",
   "handle_submit",
@@ -50,6 +53,7 @@ export const FUNNEL_EVENTS = [
   "prediction_checked",
   "renewal_notice_seen",
   "trial_converted",
+  "guide_step", // a guided screen's coach card reached (1–4), funnel spec 3.3
 ] as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];

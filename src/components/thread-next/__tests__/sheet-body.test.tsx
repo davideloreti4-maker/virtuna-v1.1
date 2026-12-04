@@ -30,7 +30,7 @@ describe("HookSheetBody", () => {
     const onScript = vi.fn();
     render(<HookSheetBody hook={HOOK} gauge={gauge()} actions={actions} onScript={onScript} />);
     expect(h3s()).toEqual(["Proven", "Visual", "Why it works"]);
-    // Maven's pick: the writer's plain reason, not its working note (was: the `mechanism`).
+    // Attila's pick: the writer's plain reason, not its working note (was: the `mechanism`).
     expect(screen.getByText("Everyone has wasted money on food, so you want the cheap fix.")).toBeInTheDocument();
     expect(screen.queryByText(/wellness culture/)).toBeNull();
     expect(screen.getByText("Sad grey food next to textbooks")).toBeInTheDocument();
@@ -39,7 +39,7 @@ describe("HookSheetBody", () => {
     expect(proofLink).toHaveAttribute("target", "_blank");
     expect(proofLink).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByTestId("actions")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script this one" }));
     expect(onScript).toHaveBeenCalledTimes(1);
   });
 
@@ -73,7 +73,7 @@ describe("HookSheetBody", () => {
   it("a why-it-works that is one long sentence is folded at a whole word, and More opens all of it", () => {
     const long =
       "The contrarian prediction error contradicts the mundane expectation of 'meal prep' by introducing an absurd, high-production spectacle (a cooking robot), leveraging the cross-niche curiosity viewer's attraction to scale and weirdness before pivoting to the actual student context.";
-    // A hook without a reason (an older pack): its `mechanism`, folded. (HOOK has a reason since Maven's pick.)
+    // A hook without a reason (an older pack): its `mechanism`, folded. (HOOK has a reason since Attila's pick.)
     render(<HookSheetBody hook={{ ...HOOK, why: undefined, mechanism: long }} gauge={gauge()} actions={actions} />);
     const section = screen.getByRole("heading", { level: 3, name: "Why it works" }).parentElement!;
     expect(section).not.toHaveTextContent("student context");
@@ -90,7 +90,7 @@ describe("HookSheetBody", () => {
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
-  // Maven's pick (spec 2026-11-25-maven-pick-design.md §3.2): a usable reason is shown whole, as a sentence.
+  // Attila's pick (spec 2026-11-25-maven-pick-design.md §3.2): a usable reason is shown whole, as a sentence.
   it("a usable reason is shown whole, as a sentence, with no More, and the mechanism is not shown", () => {
     // 124 characters: longer than a fold's lead (120), so a fold would have cut it.
     const why = "you see someone admit they wasted forty dollars, and you want to know what they did instead before you make the same mistake";
@@ -157,12 +157,12 @@ describe("the gauge row", () => {
     expect(screen.queryByRole("link", { name: /^Open the result/ })).toBeNull();
   });
 
-  it("not simulated: Simulate · 1 credit fires the queue", () => {
+  it("not simulated: Simulate, no cost shown, fires the queue", () => {
     const onSimulate = vi.fn();
     render(<HookSheetBody hook={HOOK} gauge={gauge({ onSimulate })} actions={actions} />);
     const button = screen.getByRole("button", { name: /^Simulate: I spent \$40/ });
     expect(button).toHaveTextContent("Simulate");
-    expect(button).toHaveTextContent("1 credit");
+    expect(button).not.toHaveTextContent(/credit/i);
     fireEvent.click(button);
     expect(onSimulate).toHaveBeenCalledTimes(1);
   });
@@ -172,8 +172,8 @@ describe("the gauge row", () => {
     expect(screen.getByText("Couldn't simulate")).toBeInTheDocument();
     const button = screen.getByRole("button", { name: /^Simulate: / });
     expect(button).toBeEnabled();
-    // Its name replaces its content, so the failure is read as its description, beside the price.
-    expect(button).toHaveAccessibleDescription(/1 credit/);
+    // Its name replaces its content, so the failure is read as its description (no price beside it).
+    expect(button).not.toHaveAccessibleDescription(/credit/i);
     expect(button).toHaveAccessibleDescription(/Couldn't simulate/);
   });
 
@@ -203,7 +203,7 @@ describe("IdeaSheetBody", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Format" }).closest("section")).toHaveTextContent(
       "Talking head with an on-screen timer",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(screen.getByRole("button", { name: "Script this one" }));
     expect(onScript).toHaveBeenCalledTimes(1);
   });
 

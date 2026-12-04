@@ -3,13 +3,13 @@
  * fixed string on its screens, and the sentences that count or name something. The screens take
  * their words from here and from the rules' own word functions (`card.ts`, `video-words.ts`,
  * `niches.ts`); a test holds all of them to the words never on screen (outlier, teardown, source,
- * channel, scrape, track, usual, thread, Test). Pure.
+ * channel, scrape, track, usual, thread, Test), but for the video page's "Test on my viewers", the
+ * app's Test by its name. Pure.
  */
 
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import { viewsLabel } from "@/lib/multiple-words";
 
-import { PULL_PRICE, REMIX_PRICE, creditsWords } from "./remix";
 import { PLATFORM_NAMES } from "./video-words";
 
 /** Words written in more than one place, each written once. */
@@ -19,7 +19,7 @@ const FOLLOW = "Follow";
 const TRY_AGAIN = "Try again";
 const BACK_TO_DISCOVER = "Back to Discover";
 const HELD = "Couldn't be read";
-const PULL_THEIR_BEST = `Pull their best videos · ${creditsWords(PULL_PRICE)}`;
+const PULL_THEIR_BEST = "Pull their best videos";
 const NO_VIDEOS_YET = "No videos read yet.";
 
 export const DISCOVER_STRINGS = {
@@ -52,7 +52,13 @@ export const DISCOVER_STRINGS = {
     why: "Why it works",
     more: "More",
     built: "How it's built",
-    remix: `Remix this · ${creditsWords(REMIX_PRICE)}`,
+    remix: "Remix this",
+    // The page's first action (funnel spec 3.3): the app's Test on the video's link. "Test" is the word
+    // the creator picks in Home's composer, so it is said here, the one place Discover names it.
+    test: "Test on my viewers",
+    // Over the Test while the creator's first audience still builds (the guided first look): it waits, as
+    // it would otherwise read general viewers. Never says how long (the build claims no time left).
+    testHeld: "Opens once your 1,000 viewers are built.",
     // In the main button's place on a video Remix does not work on (the engine reads TikTok links only).
     remixLimit: "Remix works with TikTok videos for now.",
     gone: "This video isn't in the library any more.",
@@ -110,9 +116,9 @@ export const DISCOVER_STRINGS = {
     title: "Creator",
     readAgain: "Read again",
     reading: "Reading…",
-    readToday: "Read today. Maven reads a creator once a day.",
+    readToday: "Read today. Attila reads a creator once a day.",
     held: HELD,
-    heldLine: "Maven couldn't read this account. Read again, or remove it.",
+    heldLine: "Attila couldn't read this account. Read again, or remove it.",
     build: "Build their audience",
     buildLine: "Then simulate your video for their viewers. About two minutes. Free.",
     simulate: "Simulate a video for their viewers",
@@ -231,7 +237,7 @@ export function creatorMore(handle: string): string {
   return `${DISCOVER_STRINGS.video.more}: ${at(handle)}`;
 }
 
-/** The Follow sheet while Maven reads the account. */
+/** The Follow sheet while Attila reads the account. */
 export function readingHandle(handle: string): string {
   return `Reading ${at(handle)}`;
 }
@@ -269,10 +275,9 @@ export function pullTitle(topic: PullTopic): string {
   return topic.kind === "handle" ? `Pull ${at(topic.shown)}'s best videos` : `Pull videos ${about(topic)}`;
 }
 
-/** The offer's line, the price said before the tap. */
+/** The offer's line. No price (owner 2026-11-27: no credit cost anywhere in the product). */
 export function pullLine(topic: PullTopic): string {
-  const price = creditsWords(PULL_PRICE);
-  return topic.kind === "handle" ? `Ranked against their own average. ${price}.` : price;
+  return topic.kind === "handle" ? "Ranked against their own average." : "Read live.";
 }
 
 /** While a pull runs. No count, no percent. */

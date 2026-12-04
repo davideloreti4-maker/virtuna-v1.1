@@ -34,11 +34,11 @@ export async function generateMetadata({
   // Under the new look: the handle the address names; an address with none ("@") is titled as the page is.
   if (NEW_LOOK_ENABLED) {
     const bare = creatorHandleOf((await params).handle);
-    return { title: `${bare ? `@${bare}` : DISCOVER_STRINGS.creator.title} | Maven` };
+    return { title: `${bare ? `@${bare}` : DISCOVER_STRINGS.creator.title} | Attila` };
   }
   const { handle } = await params;
   return {
-    title: `@${handle} | Competitors | Maven`,
+    title: `@${handle} | Competitors | Attila`,
   };
 }
 

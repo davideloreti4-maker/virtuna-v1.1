@@ -7,7 +7,7 @@ import { LibraryNext, LibraryNextLoading } from "@/components/library-next/libra
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export const metadata: Metadata = {
-  title: "Library | Maven",
+  title: "Library | Attila",
   // New look (plan 2026-11-23-library): Library is the list of the creator's chats.
   description: NEW_LOOK_ENABLED
     ? "Your chats, what is in them and how they did."

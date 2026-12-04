@@ -211,7 +211,7 @@ export function HeroProductWindow() {
   return (
     <QueryClientProvider client={qc}>
       <p className="sr-only">
-        A sample of the product: the Test card Maven returns for a video —
+        A sample of the product: the Test card Attila returns for a video —
         craft {CRAFT}, with the working beats and the fixes — and beside it the
         simulated room&apos;s read: {WINDOW_TEMPLATE.verdict.value}{" "}
         {WINDOW_TEMPLATE.verdict.label}.
@@ -243,7 +243,7 @@ export function HeroProductWindow() {
           </span>
           <span className="mx-auto flex items-center gap-1.5 rounded-md bg-background px-3 py-1 text-[11px] text-foreground-muted">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-            maven.numenmachines.com
+            attilalabs.com
           </span>
           <span className="text-[11px] text-foreground-muted">Sample read</span>
         </div>
@@ -277,7 +277,7 @@ export function HeroProductWindow() {
                 )}
               </AnimatePresence>
 
-              {/* Maven turn — the REAL `ThreadAssistantTurn`: a quiet label and the content, with
+              {/* Attila turn — the REAL `ThreadAssistantTurn`: a quiet label and the content, with
                   NO avatar and NO bubble. The window carried an invented coral "M" disc and wrapped
                   the reply in a chat bubble; the platform has neither, and the owner reads the
                   difference instantly. Using the shipped components means it cannot drift again. */}
@@ -335,7 +335,7 @@ export function HeroProductWindow() {
                             <VideoTestCardRenderer block={TEST_CARD_FIXTURE} />
                           </motion.div>
 
-                          {/* Reading overlay — self-contained "Maven is reading" beat.
+                          {/* Reading overlay — self-contained "Attila is reading" beat.
                               Owns its own ring geometry (never reads the card's layout). */}
                           <AnimatePresence>
                             {phase === "reading" && (

@@ -74,7 +74,7 @@ describe("SkillsPanel", () => {
     // active="chat" ⇒ nothing armed ⇒ routing reads ON.
     expect(row).toHaveAttribute("aria-checked", "true");
     // The subline and the disclaimer paragraph it replaced are both gone.
-    expect(row.textContent).not.toMatch(/Maven picks the skill/);
+    expect(row.textContent).not.toMatch(/Attila picks the skill/);
     expect(screen.queryByText(/You never have to pick/i)).toBeNull();
   });
 

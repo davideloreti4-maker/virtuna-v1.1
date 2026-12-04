@@ -4,6 +4,7 @@ import { render } from '@testing-library/react';
 import { badgeVariants } from '../badge';
 import { buttonVariants } from '../button';
 import { Card, CardContent, CardFooter, CardHeader } from '../card';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../dialog';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../sheet';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -70,5 +71,29 @@ describe('flag off: the base parts keep their legacy classes', () => {
     expect(legacy(overlay!.className)).toMatchSnapshot();
     expect(legacy(content!.className)).toMatchSnapshot();
     expect(document.querySelector('[data-slot="sheet-handle"]')).toBeNull();
+  });
+});
+
+// Recorded BEFORE the dialog got its new look (2026-11-30). Flag off it must keep its dark inline
+// surface, its blurred black backdrop and its legacy classes.
+const DIALOG_SIZES = ['sm', 'md', 'lg', 'xl', 'full'] as const;
+
+describe('flag off: the dialog keeps its legacy look', () => {
+  it.each(DIALOG_SIZES)('dialog %s keeps its overlay, surface and classes', (size) => {
+    render(
+      <Dialog open>
+        <DialogContent size={size}>
+          <DialogTitle>t</DialogTitle>
+          <DialogDescription>d</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    const content = document.querySelector('[role="dialog"]') as HTMLElement;
+    const overlay = content.previousElementSibling as HTMLElement;
+    expect(legacy(overlay.className)).toMatchSnapshot();
+    expect(overlay.getAttribute('style')).toMatchSnapshot();
+    expect(legacy(content.className)).toMatchSnapshot();
+    expect(content.style.backgroundColor).toBe('rgba(17, 18, 20, 0.95)');
+    expect(content.style.boxShadow).not.toBe('');
   });
 });

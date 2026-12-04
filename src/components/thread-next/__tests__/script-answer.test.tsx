@@ -55,13 +55,13 @@ describe("ScriptAnswer", () => {
     expect(screen.queryByText("0:03")).toBeNull();
   });
 
-  it("the opening's slot: 'Simulate the opening' and '1 credit', named after the opening, calls onSimulate", () => {
+  it("the opening's slot: 'Simulate the opening', no cost shown, named after the opening, calls onSimulate", () => {
     const onSimulate = vi.fn();
     render(<ScriptAnswer block={SCRIPT_AI} opener={{ state: empty, onSimulate }} />);
     const slot = screen.getByRole("button", { name: /^Simulate the opening: I fed 10 million viral videos/ });
     expect(slot).toHaveTextContent("Simulate the opening");
-    expect(slot).toHaveTextContent("1 credit");
-    expect(slot).toHaveAccessibleDescription("1 credit");
+    expect(slot).not.toHaveTextContent(/credit/i);
+    expect(slot).not.toHaveAccessibleDescription();
     // The slot sits under the opening beat.
     expect(beats()[0]!.contains(slot)).toBe(true);
     fireEvent.click(slot);

@@ -1,7 +1,7 @@
 /**
  * FEATURED_VIDEO — the one real clip the /go page is built around.
  *
- * The page tells a single continuous story: here is a real video, here is what Maven said
+ * The page tells a single continuous story: here is a real video, here is what Attila said
  * about it, here is what happened when the creator acted on that read. The fold sells the
  * OUTCOME (231 → 183,000 views, the same video recut); the render below shows the READ that
  * produced it. Both surfaces read from this module, so the two can never drift apart.

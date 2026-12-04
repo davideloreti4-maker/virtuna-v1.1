@@ -266,8 +266,8 @@ describe("the composer renders the new field under the flag", () => {
     expect(screen.queryByTestId("composer-armed-skill")).toBeNull();
     // Thread answers step 1 (Task 6): the room is gone, so the phone's room slot is not mounted.
     expect(screen.queryByTestId("audience-header-slot")).toBeNull();
-    // At rest: chat, "Message Maven", today's field and send names.
-    expect(text().placeholder).toBe("Message Maven");
+    // At rest: chat, "Message Attila", today's field and send names.
+    expect(text().placeholder).toBe("Message Attila");
     expect(text()).toHaveAttribute("aria-label", "Ask anything about your content");
     expect(send()).toHaveAttribute("aria-label", "Send message");
     expect(send()).toBeDisabled();
@@ -288,7 +288,7 @@ describe("the composer renders the new field under the flag", () => {
     expect(bodyOf(requests("/api/tools/hooks")[0]!).ask).toBe("meal prep for busy students");
     // The one-shot: the field is back to chat.
     await waitFor(() => expect(picked()).toBeNull());
-    expect(text().placeholder).toBe("Message Maven");
+    expect(text().placeholder).toBe("Message Attila");
     expect(requests("/api/tools/chat")).toHaveLength(0);
   });
 
@@ -298,7 +298,7 @@ describe("the composer renders the new field under the flag", () => {
     expect(picked()).toBe("Script");
     clearSkill("Script");
     expect(picked()).toBeNull();
-    expect(text().placeholder).toBe("Message Maven");
+    expect(text().placeholder).toBe("Message Attila");
   });
 
   it("Simulate selects the video test (`test`): its placeholder, its price, and a link runs the video read", async () => {
@@ -395,7 +395,7 @@ describe("the composer renders the new field under the flag", () => {
     // Synchronously, in the same tap: no await between the click and the picker.
     expect(click).toHaveBeenCalledTimes(1);
     // It is not the General `profile` verb: nothing is selected, the field stays chat.
-    expect(text().placeholder).toBe("Message Maven");
+    expect(text().placeholder).toBe("Message Attila");
   });
 
   it("a staged evidence file shows as a chip, and send runs the profile read (the form path)", async () => {
@@ -803,18 +803,18 @@ describe("fix round 1: copy under the flag", () => {
       expect(picked()).toBe(label);
       clearSkill(label); // the tag's cross: back to chat
     }
-    expect(text().placeholder).toBe("Message Maven");
+    expect(text().placeholder).toBe("Message Attila");
   });
 
   it("no TikTok-link error while a video is staged", async () => {
     await renderComposer();
     fireEvent.change(inField().getByLabelText("Choose a video file"), { target: { files: [clip()] } });
     fireEvent.change(text(), { target: { value: "my caption idea" } });
-    expect(field().textContent).not.toContain("Maven reads TikTok videos");
+    expect(field().textContent).not.toContain("Attila reads TikTok videos");
     expect(text()).not.toHaveAttribute("aria-invalid");
     // Without the video the same text is still refused, as today.
     fireEvent.click(inField().getByRole("button", { name: "Remove video" }));
-    expect(field().textContent).toContain("Maven reads TikTok videos");
+    expect(field().textContent).toContain("Attila reads TikTok videos");
     expect(text()).toHaveAttribute("aria-invalid", "true");
   });
 });
@@ -944,7 +944,7 @@ describe("fix round 2", () => {
     fireEvent.change(evidenceInput(), { target: { files: [new File(["png"], "shot.png", { type: "image/png" })] } });
     expect(picked()).toBeNull();
     expect(send()).toHaveAttribute("aria-label", "Read this evidence");
-    expect(text().placeholder).toBe("Message Maven");
+    expect(text().placeholder).toBe("Message Attila");
 
     fireEvent.click(send());
     await waitFor(() => expect(requests("/api/tools/profile")).toHaveLength(1));
@@ -1620,7 +1620,7 @@ describe("residual fix: a run's inputs are recorded where it is armed", () => {
 
     // Back to chat while Explore still streams, a message, Enter.
     clearSkill("Explore");
-    await waitFor(() => expect(text().placeholder).toBe("Message Maven"));
+    await waitFor(() => expect(text().placeholder).toBe("Message Attila"));
     fireEvent.change(text(), { target: { value: "and one more thing" } });
     fireEvent.keyDown(text(), { key: "Enter" });
     await settle();
@@ -3172,7 +3172,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
   /** Row 2's sheet, and its "Script this one". */
   async function scriptRow2FromSheet() {
     fireEvent.click(screen.getByRole("button", { name: (name) => name.startsWith(`Open: ${HOOK_2!.slice(0, 30)}`) }));
-    fireEvent.click(await screen.findByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script this one" }));
   }
   /** The live turn: the one marked with a send. */
   const liveTurn = () => region().querySelector<HTMLElement>("[data-turn][data-send]");
@@ -3240,7 +3240,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     await chat.push("dispatch", { skill: "hooks" });
     await chat.push("stage", { name: "Generating", status: "done" });
     for (const block of MEAL_PREP_HOOKS) await chat.push("block", { block });
-    const primary = await within(region()).findByRole("button", { name: "Script the best, 2 credits" });
+    const primary = await within(region()).findByRole("button", { name: "Script the best" });
     expect(stopButton()).toBeNull(); // the field is finishing: the answer is in, the stream open
     fireEvent.click(primary);
     await waitMs(50);
@@ -3511,7 +3511,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     await waitMs(50);
     expect(requests("/api/threads/open")).toHaveLength(opensBefore);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script this one" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(chats()).toHaveLength(2));
     expect(bodyOf(chats()[1]!)).toMatchObject({ ask: "Write the script from this hook.", skill: "script", anchor: HOOK_2 });
@@ -3588,7 +3588,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     }
   });
 
-  // Maven's pick, Task 2: a sheet opened while the fold's read of the thread is out.
+  // Attila's pick, Task 2: a sheet opened while the fold's read of the thread is out.
   /** From here, the next read of the thread (`/api/threads/open`) waits until `release()`; later ones go at once. */
   function holdNextThreadRead() {
     let let_go: (() => void) | null = null;
@@ -3678,7 +3678,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     await read.release();
     await waitMs(50);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Script this one, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script this one" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(chats()).toHaveLength(2));
     expect(bodyOf(chats()[1]!)).toMatchObject({ ask: "Write the script from this hook.", skill: "script", anchor: HOOK_2 });
@@ -3743,7 +3743,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     await chat.push("dispatch", { skill: "ideas" });
     await chat.push("stage", { name: "Generating", status: "active" });
     // An older card's script button, while this run is still working.
-    fireEvent.click(await screen.findByRole("button", { name: "Script hook 2, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script hook 2" }));
     await waitFor(() => expect(chats()).toHaveLength(2));
     expect(chats()[0]!.init?.signal?.aborted).toBe(true);
     expect(bodyOf(chats()[1]!)).toMatchObject({ ask: "Write the script for hook 2.", anchor: h2 });
@@ -4035,7 +4035,7 @@ describe("thread feel (Task 4): a card's script button names its row (spec §4.7
     threadFixture = mealPrepThread("@nia.tests", { [h1!.trim()]: seal(30), [h2!.trim()]: seal(35), [h3!.trim()]: seal(28) });
     holdChat(); // the run stays the live turn, its question in its bubble
     await renderComposer();
-    fireEvent.click(await screen.findByRole("button", { name: "Script hook 2, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script hook 2" }));
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
     expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({
       ask: "Write the script for hook 2.",
@@ -4050,7 +4050,7 @@ describe("thread feel (Task 4): a card's script button names its row (spec §4.7
     const seal = (n: number) => ({ fraction: `${n / 10}/10 stop`, scrollQuote: "", personas: [], population: population(n), at: "2026-11-21T00:00:00.000Z" });
     threadFixture = mealPrepThread("@nia.tests", { [h1!.trim()]: seal(20), [h2!.trim()]: seal(25), [h3!.trim()]: seal(60) });
     await renderComposer();
-    fireEvent.click(await screen.findByRole("button", { name: "Script the best, 2 credits" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Script the best" }));
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
     expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({ ask: "Write the script for hook 3.", anchor: h3 });
   });

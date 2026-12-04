@@ -1,8 +1,8 @@
 /**
- * Remix and the prices Discover says before the tap. Pure.
+ * Remix and "Test on my viewers": where each is offered. Pure.
  */
 
-import { creditCost } from "@/lib/pricing";
+import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
 
 import { webAddress } from "./video-words";
 
@@ -19,21 +19,12 @@ export function remixOffered(platform: string | null | undefined, videoUrl: stri
   return REMIX_PLATFORMS.has((platform ?? "").trim().toLowerCase()) && webAddress(videoUrl) !== null;
 }
 
+/** "Test on my viewers" (funnel spec 3.3): a TikTok video whose link the Test's link mode reads. */
+export function testOffered(platform: string | null | undefined, videoUrl: string | null | undefined): boolean {
+  return (platform ?? "").trim().toLowerCase() === "tiktok" && TIKTOK_URL_PATTERN.test((videoUrl ?? "").trim());
+}
+
 /** The longest brief the Remix sheet takes: the Remix dialog's `MAX_BRIEF` (a client module this
  *  one cannot import; a test pins the two together). */
 export const REMIX_BRIEF_MAX = 200;
 
-/** A remix run, in credits. */
-export const REMIX_PRICE = creditCost("remix");
-
-/** A live pull, in credits (a result served again from the cache costs nothing). */
-export const PULL_PRICE = creditCost("discover");
-
-/**
- * A price in words: "1 credit", "10 credits". The thread's cards' `creditsLabel`
- * (`thread-next/answer-card.tsx`), which lives in a client module a pure one cannot import (a word
- * built from it on the server would call into the client); a test pins the two together.
- */
-export function creditsWords(n: number): string {
-  return `${n} credit${n === 1 ? "" : "s"}`;
-}

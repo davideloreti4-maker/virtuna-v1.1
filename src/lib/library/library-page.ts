@@ -20,7 +20,7 @@
  *  4. `piece_posts` (after posting, plan 2026-11-24-after-posting): the caller's live posted links of
  *     the page's chats in one select, beside the messages. A chat with one is at stage "posted" and
  *     carries it as it leaves the server (`toPosted`: never the pasted link or the kept reads); with
- *     several, the one linked last. Its `sim` (the gauge) stays what Maven said.
+ *     several, the one linked last. Its `sim` (the gauge) stays what Attila said.
  *
  * Then each chat is summarised once by `chatSummaryOf`, over a seal map in which a deleted run's seal
  * is left out and an unsealed run gets the seal the card route would have written. An untitled chat
@@ -250,7 +250,7 @@ async function librarySimOf(sim: ChatSummary["sim"]): Promise<LibrarySim | null>
 }
 
 /**
- * The row's simulation for a chat with a posted piece (ruling 31): the posted piece itself, as Maven said it
+ * The row's simulation for a chat with a posted piece (ruling 31): the posted piece itself, as Attila said it
  * when the link was added (`said_*`, so the row and the piece's card always agree, also after the piece is
  * simulated again), at `said_at` (else the link's time), its kind, and a link to its own result page. A text
  * piece's `as` is the one the chat's own card of it gets (`piecesOf`, matched by the result-page key; the

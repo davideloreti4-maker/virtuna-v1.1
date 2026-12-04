@@ -8,7 +8,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Collection | Maven",
+  title: "Collection | Attila",
 };
 
 type Query = Record<string, string | string[] | undefined>;
@@ -16,7 +16,7 @@ type Query = Record<string, string | string[] | undefined>;
 const first = (value: string | string[] | undefined): string | null => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null));
 
 /**
- * /feed/collection/[slug]?shelf=<kind>: one of Maven's collections (spec 3.4). New look only: with the
+ * /feed/collection/[slug]?shelf=<kind>: one of Attila's collections (spec 3.4). New look only: with the
  * flag off it does not exist. Signed out: nothing (the (app) layout and the middleware send the
  * visitor to log in).
  *

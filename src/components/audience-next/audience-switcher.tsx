@@ -22,7 +22,7 @@ import { Face, PlatformLine } from "./face";
  * its end edge. Presentational: the container switches.
  *
  *   Audience                               (×)
- *   Whose viewers Maven simulates
+ *   Whose viewers Attila simulates
  *   (N) @nia.tests                          ✓     the one new chats use is checked
  *       TikTok · 12 videos read
  *   (L) @leo.makes

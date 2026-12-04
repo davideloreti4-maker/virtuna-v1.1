@@ -69,7 +69,7 @@ describe("RemixAnswer — one remix", () => {
     expect(hookOf).toHaveBeenCalledWith(REMIX_CAMERA.props.adaptedHook);
     const slot = screen.getByRole("button", { name: /^Simulate the hook: I’m gonna show y’all/ });
     expect(slot).toHaveTextContent("Simulate the hook");
-    expect(slot).toHaveTextContent("1 credit");
+    expect(slot).not.toHaveTextContent(/credit/i);
     fireEvent.click(slot);
     expect(onSimulate).toHaveBeenCalledTimes(1);
     const steps = within(screen.getByRole("list")).getAllByRole("listitem");
@@ -101,11 +101,12 @@ describe("RemixAnswer — one remix", () => {
     expect(screen.queryByText("Simulate the hook")).toBeNull();
   });
 
-  it("'Script it' costs 2 credits and passes the adapted hook", () => {
+  it("'Script it' shows no cost and passes the adapted hook", () => {
     const onScript = vi.fn();
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} onScript={onScript} />);
     const button = screen.getByRole("button", { name: /^Script it/ });
-    expect(button).toHaveTextContent("2 credits");
+    expect(button).toHaveAccessibleName("Script it");
+    expect(button).not.toHaveTextContent(/credit/i);
     fireEvent.click(button);
     expect(onScript).toHaveBeenCalledWith(REMIX_CAMERA.props.adaptedHook);
   });

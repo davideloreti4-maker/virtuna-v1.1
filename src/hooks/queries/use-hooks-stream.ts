@@ -466,7 +466,7 @@ export function useHooksStream(): UseHooksStreamReturn {
                   hookLine: String(props.hookLine ?? ''),
                   audienceArchetype: String(props.audienceArchetype ?? ''),
                   mechanism: String(props.mechanism ?? ''),
-                  why: typeof props.why === 'string' && props.why.trim() ? props.why : undefined, // Maven's pick: the line shows live
+                  why: typeof props.why === 'string' && props.why.trim() ? props.why : undefined, // Attila's pick: the line shows live
                   seedHook: String(props.seedHook ?? ''),
                   rank: typeof props.rank === 'number' ? props.rank : 0,
                   scrollQuote: String(props.scrollQuote ?? ''),
@@ -690,7 +690,7 @@ export function useHooksStream(): UseHooksStreamReturn {
                   hookLine: String(props.hookLine ?? ''),
                   audienceArchetype: String(props.audienceArchetype ?? ''),
                   mechanism: String(props.mechanism ?? ''),
-                  why: typeof props.why === 'string' && props.why.trim() ? props.why : undefined, // Maven's pick: the refined card's sheet, live
+                  why: typeof props.why === 'string' && props.why.trim() ? props.why : undefined, // Attila's pick: the refined card's sheet, live
                   seedHook: String(props.seedHook ?? ''),
                   rank: typeof props.rank === 'number' ? props.rank : 0,
                   scrollQuote: String(props.scrollQuote ?? ''),
@@ -790,7 +790,7 @@ export function useHooksStream(): UseHooksStreamReturn {
         hookLine: c.hookLine,
         audienceArchetype: c.audienceArchetype,
         mechanism: c.mechanism,
-        ...(c.why ? { why: c.why } : {}), // Maven's pick: the line and the sheet render live, not just after reload
+        ...(c.why ? { why: c.why } : {}), // Attila's pick: the line and the sheet render live, not just after reload
         seedHook: c.seedHook,
         rank: c.rank,
         band: c.band ?? 'Mixed',

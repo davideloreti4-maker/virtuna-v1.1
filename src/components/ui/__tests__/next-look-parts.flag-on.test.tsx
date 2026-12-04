@@ -1,4 +1,5 @@
 /** @vitest-environment happy-dom */
+import type { CSSProperties } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 
@@ -6,6 +7,7 @@ import { fireEvent, render } from '@testing-library/react';
 vi.mock('@/lib/flags/new-look', () => ({ NEW_LOOK_ENABLED: true }));
 
 import { Card } from '../card';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../dialog';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../sheet';
 
 describe('flag on: Card', () => {
@@ -114,5 +116,41 @@ describe('flag on: Sheet', () => {
     );
     expect(document.querySelector('[data-slot="sheet-handle"]')).not.toBeNull();
     expect(document.querySelector('[data-slot="sheet-handle-zone"]')).toBeNull();
+  });
+});
+
+// Under the new look the dialog's text tokens turn dark; the legacy dark inline surface made every
+// dialog (the credit wall, checkout, session expired …) dark text on dark. Seen 2026-11-30.
+describe('flag on: Dialog', () => {
+  const open = (style?: CSSProperties) => {
+    render(
+      <Dialog open>
+        <DialogContent style={style}>
+          <DialogTitle>Out of credits</DialogTitle>
+          <DialogDescription>d</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    const content = document.querySelector('[role="dialog"]') as HTMLElement;
+    return { content, overlay: content.previousElementSibling as HTMLElement };
+  };
+
+  it('takes its surface from tokens; the legacy dark inline surface is gone', () => {
+    const { content } = open();
+    expect(content.style.backgroundColor).toBe('');
+    expect(content.style.boxShadow).toBe('');
+    expect(content.className).toContain('next:bg-surface');
+    expect(content.className).toContain('next:shadow-[var(--shadow-float)]');
+  });
+
+  it('its backdrop is the scrim the sheet uses, without the legacy blur', () => {
+    const { overlay } = open();
+    expect(overlay.style.backdropFilter).toBe('');
+    expect(overlay.className).toContain('next:bg-scrim');
+  });
+
+  it('still lets a caller pass its own style', () => {
+    const { content } = open({ minHeight: 40 });
+    expect(content.style.minHeight).toBe('40px');
   });
 });

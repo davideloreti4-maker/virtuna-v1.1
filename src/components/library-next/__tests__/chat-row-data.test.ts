@@ -130,7 +130,7 @@ describe("rowOf — a posted chat (plan 2026-11-24-after-posting)", () => {
 
   // Ruling 30: from 768 the column carries the numbers, so the line is what the row said before with
   // "posted" for "simulated"; the phone's line (and Home's) is the posted words in parts.
-  it("final, with a usual: the stage Posted; the desk line; the phone's parts with the mark apart; the column; the gauge is still what Maven said", () => {
+  it("final, with a usual: the stage Posted; the desk line; the phone's parts with the mark apart; the column; the gauge is still what Attila said", () => {
     const row = posted(postedPiece(ago(4 * 24)));
     expect(row.stageWord).toBe("Posted");
     expect(row.line).toBe("3 hooks · posted 4d ago");

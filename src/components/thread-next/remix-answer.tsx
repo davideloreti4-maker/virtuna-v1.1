@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { BackIcon } from "@/components/shell/icons";
 import { basisOf, timesLabel, viewsLabel } from "@/lib/multiple-words";
-import { creditCost } from "@/lib/pricing";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
 import { remixBeatsOf, remixFilmOf, type RemixBeatRow, type RemixFilm } from "@/lib/thread-next/remix-film";
@@ -26,12 +25,12 @@ import { ChevronIcon, DocIcon } from "./field-icons";
  *   there is none or it fails to load), "@handle", and "{multiplier}× {basis} · {views} views"
  *   (the basis read from the stored label, never printed as stored: `basisOf`)
  *   when the receipt carries a multiplier, else "{views} views". Handles are stored without "@".
- * - The adapted hook in quotes as the headline; under it the slot "Simulate the hook" · "1 credit"
+ * - The adapted hook in quotes as the headline; under it the slot "Simulate the hook" (no cost shown)
  *   (`GaugeSlot`, the text `adaptedHook`).
  * - The borrowed format as up to four numbered steps (`formatSteps`) on grey discs: two columns
  *   while every step is a short label, one column on a phone when any is longer (review
  *   2026-11-23: real step names wrapped and left the grid ragged).
- * - The one primary "Script it" · "2 credits": `onScript(adaptedHook)` of the page shown. With it,
+ * - The one primary "Script it" (no cost shown): `onScript(adaptedHook)` of the page shown. With it,
  *   when the page has a decode or a plan (`remixFilmOf`), the quiet "How to film it" (second part
  *   §4, `WithFilmButton`, as on the script card), which opens that page's sheet (`RemixFilmSheet`).
  *   The page's beats are read when its sheet first opens, once (`loadBeats`, the blueprint route by
@@ -49,8 +48,6 @@ import { ChevronIcon, DocIcon } from "./field-icons";
  * 19); the slot 2 under it; the steps two columns 12 apart, rows 26 tall 6 apart, 10 above, discs
  * 20 on the sunken tint; the primary 14 under the steps (20 on a desk, as the other cards).
  */
-
-const SCRIPT_PRICE = creditCost("script");
 
 /** A step this long or shorter fits half the phone's card on one line ("The shot", "Visual Hook"). */
 const SHORT_STEP = 14;
@@ -316,7 +313,6 @@ export function RemixAnswer({
             <AnswerPrimary
               icon={<DocIcon size={20} aria-hidden className="shrink-0" />}
               label="Script it"
-              price={SCRIPT_PRICE}
               onClick={onScript ? () => onScript(adaptedHook) : undefined}
             />
           }

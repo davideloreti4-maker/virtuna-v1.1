@@ -38,7 +38,7 @@ describe("the rows", () => {
 
   it("only How you sound carries the hint, and it warns against pasting a post", () => {
     expect(FACTS.filter((f) => f.hint).map((f) => [f.key, f.hint])).toEqual([
-      ["writing_voice_description", "Describe it. Don't paste a post: Maven would copy its topic."],
+      ["writing_voice_description", "Describe it. Don't paste a post: Attila would copy its topic."],
     ]);
   });
 
@@ -118,7 +118,7 @@ describe("lines", () => {
   });
 
   it("an account connected but not read yet: what the card says in place of the read, and its link (ruling 5)", () => {
-    expect(notReadLine("nia.tests")).toBe("Maven hasn't read @nia.tests yet. It reads an account when you set up its audience.");
+    expect(notReadLine("nia.tests")).toBe("Attila hasn't read @nia.tests yet. It reads an account when you set up its audience.");
     expect(SET_UP_AUDIENCE).toBe("Set up audience");
   });
 

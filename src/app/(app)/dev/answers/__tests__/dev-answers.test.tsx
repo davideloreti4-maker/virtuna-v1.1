@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * /dev/answers draws each state of the answer-system drawing from the fixtures, inside the real
- * "Maven" turn, with the real pack. Nothing here sends anything.
+ * "Attila" turn, with the real pack. Nothing here sends anything.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -23,12 +23,13 @@ afterEach(() => {
 describe("/dev/answers states", () => {
   it("p3: three hooks, not simulated", () => {
     render(<DevAnswers state="p3" skin="light" frames={null} />);
-    expect(screen.getByRole("heading", { name: "Maven" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Attila" })).toBeInTheDocument();
     expect(screen.getByText("3 hooks for a video about meal prep for busy students")).toBeInTheDocument();
     // The pack's header counts its rows until one is simulated (thread feel §4.7).
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
-    expect(screen.getByText("1 credit each")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Simulate all 3/ })).toHaveTextContent("3 credits");
+    // No cost anywhere (owner 2026-11-27): not in the header, not on the primary.
+    expect(screen.queryByText(/credit/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Simulate all 3" })).not.toHaveTextContent(/credit/i);
     expect(screen.getByRole("button", { name: "Follow up: More hooks" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
   });
@@ -53,7 +54,7 @@ describe("/dev/answers states", () => {
       expect(links[i]).toHaveAttribute("href", "/dev/answers?state=p7");
     }
     expect(screen.getByText("Best")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Script the best/ })).toHaveTextContent("2 credits");
+    expect(screen.getByRole("button", { name: "Script the best" })).not.toHaveTextContent(/credit/i);
     expect(screen.getByText("Hook 3 leads by 15 points.")).toBeInTheDocument();
   });
 
@@ -62,7 +63,7 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("4 ideas for next week")).toBeInTheDocument();
     expect(screen.getByText("4 ideas")).toBeInTheDocument();
     expect(screen.getByText("Short sessions stick better.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Simulate all 4/ })).toHaveTextContent("4 credits");
+    expect(screen.getByRole("button", { name: "Simulate all 4" })).not.toHaveTextContent(/credit/i);
   });
 
   it("p8: the video run, uploading done, the clock and 'Watch it run'", () => {
@@ -107,7 +108,7 @@ describe("/dev/answers states", () => {
     render(<DevAnswers state="p11" skin="light" frames={null} />);
     expect(screen.getByText("Remix @lacapture’s video")).toBeInTheDocument();
     expect(screen.getByText("10× their average · 154K views")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Script it/ })).toHaveTextContent("2 credits");
+    expect(screen.getByRole("button", { name: "Script it" })).not.toHaveTextContent(/credit/i);
   });
 
   it("p11b: three remixes on a pager", () => {
@@ -149,12 +150,12 @@ describe("/dev/answers states", () => {
     expect(within(dialog).getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Copy" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-pressed", "false");
-    expect(within(dialog).getByRole("button", { name: "Script this one, 2 credits" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Script this one" })).toBeInTheDocument();
   });
 
-  it("p6b: the same hook not simulated: Simulate · 1 credit", () => {
+  it("p6b: the same hook not simulated: Simulate, no cost shown", () => {
     render(<DevAnswers state="p6b" skin="light" frames={null} />);
-    expect(within(screen.getByRole("dialog")).getByRole("button", { name: /^Simulate: I spent \$40/ })).toHaveTextContent("1 credit");
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: /^Simulate: I spent \$40/ })).not.toHaveTextContent(/credit/i);
   });
 
   it("p6i: an idea opened", () => {
@@ -285,7 +286,7 @@ describe("/dev/answers: the account read", () => {
     expect(part("account-habits")).toHaveTextContent("21 of 30 videos are 30 s or shorter. Three videos open with “How I…”.");
     expect(part("account-avatar")!.querySelector("img")).toHaveAttribute("src", "/avatars/creator-one.jpg");
     // As in a thread (every handler here does nothing), so the button is not drawn disabled.
-    expect(screen.getByRole("button", { name: "Ideas from what works, 1 credit" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ideas from what works" })).toBeEnabled();
     // No chip that starts an Ideas run under it (fix round 1): the card's button does.
     expect(screen.getByRole("button", { name: "Follow up: Where am I weakest?" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Follow up: Ideas that fit me" })).toBeNull();
@@ -301,7 +302,7 @@ describe("/dev/answers: the account read", () => {
     expect(part("account-works")!.querySelectorAll("img")).toHaveLength(0);
     expect(part("account-avatar")).toHaveTextContent(/^CR$/);
     expect(part("account-habits")).toHaveTextContent(/^18 of 30 videos are longer than 30 s\.$/);
-    expect(screen.getByRole("button", { name: "Ideas from what works, 1 credit" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ideas from what works" })).toBeInTheDocument();
   });
 
   it("p14: pressing the button sends nothing", () => {
@@ -309,7 +310,7 @@ describe("/dev/answers: the account read", () => {
     vi.stubGlobal("fetch", fetchSpy);
     try {
       render(<DevAnswers state="p14" skin="light" frames={null} />);
-      fireEvent.click(screen.getByRole("button", { name: "Ideas from what works, 1 credit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ideas from what works" }));
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
@@ -325,7 +326,7 @@ describe("/dev/answers: the wait", () => {
 
   it("w1: the line \"Thinking\" alone, no card", () => {
     render(<DevAnswers state="w1" skin="light" frames={null} />);
-    expect(screen.getByRole("heading", { name: "Maven" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Attila" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/^Thinking$/);
     expect(outline()).toBeNull();
     expect(cards()).toHaveLength(0);
@@ -398,7 +399,7 @@ describe("/dev/answers: the wait", () => {
       expect(rows.map((r) => r.style.getPropertyValue("--i"))).toEqual(["0", "1", "2"]);
       expect(screen.getByRole("button", { name: /Simulate all 3/ }).closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
       expect(screen.getByTestId("followup-row").closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("6");
-      // Maven's pick comes in after the button and before the chips.
+      // Attila's pick comes in after the button and before the chips.
       expect(document.querySelector<HTMLElement>('[data-part="pack-pick"]')!.style.getPropertyValue("--i")).toBe("4");
       fireEvent.click(screen.getByRole("button", { name: /Simulate all 3/ }));
       fireEvent.click(screen.getByRole("button", { name: "Follow up: More hooks" }));
@@ -410,11 +411,11 @@ describe("/dev/answers: the wait", () => {
   });
 });
 
-// Maven's pick (spec 2026-11-25-maven-pick-design.md §3), for looking at: the line under the pack before
+// Attila's pick (spec 2026-11-25-maven-pick-design.md §3), for looking at: the line under the pack before
 // the numbers, the measured line after, none without reasons; the plain reason in the hook's sheet.
-describe("/dev/answers: Maven's pick", () => {
+describe("/dev/answers: Attila's pick", () => {
   const pick = () => document.querySelector<HTMLElement>('[data-part="pack-pick"]');
-  const LINE = "Maven would post hook 1. Everyone has wasted money on food, so you want the cheap fix.";
+  const LINE = "Attila would post hook 1. Everyone has wasted money on food, so you want the cheap fix.";
 
   it("p3: the pack with reasons, not simulated: the line under the card", () => {
     render(<DevAnswers state="p3" skin="light" frames={null} />);
@@ -437,7 +438,7 @@ describe("/dev/answers: Maven's pick", () => {
     render(<DevAnswers state="p3n" skin="light" frames={null} />);
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
     expect(pick()).toBeNull();
-    expect(screen.queryByText(/Maven would post|leads by|is ahead by|a tie/)).toBeNull();
+    expect(screen.queryByText(/Attila would post|leads by|is ahead by|a tie/)).toBeNull();
   });
 
   it("p6b: hook 1's sheet shows its plain reason whole under Why it works", () => {

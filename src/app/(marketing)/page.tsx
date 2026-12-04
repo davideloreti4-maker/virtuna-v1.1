@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Header, Footer } from "@/components/layout";
+import { LandingNext } from "@/components/marketing/next/landing-next";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import {
   Hero,
   HowItWorks,
@@ -14,13 +16,13 @@ import {
 } from "@/components/marketing";
 
 export const metadata: Metadata = {
-  title: "Maven — Know if it'll pop before you post",
+  title: "Attila — Know if it'll pop before you post",
   description:
-    "Maven simulates how your audience reacts to a TikTok before you post it — so you know if it'll pop, and why.",
+    "Attila simulates how your audience reacts to a TikTok before you post it — so you know if it'll pop, and why.",
 };
 
 /**
- * Single-scroll marketing landing for Maven — Phase 4 complete.
+ * Single-scroll marketing landing for Attila — Phase 4 complete.
  *
  * Server component (no client directive). Owns the full single-scroll chrome:
  * a flat-matte header + a main of anchored story sections + a footer (the
@@ -41,6 +43,9 @@ export const metadata: Metadata = {
  * has no max-w-5xl inner measure — it owns its own surface.
  */
 export default function HomePage() {
+  // New look: the landing drawn the new way (same story, same words; see landing-next.tsx).
+  if (NEW_LOOK_ENABLED) return <LandingNext />;
+
   return (
     <MotionConfigShell>
       <Header />

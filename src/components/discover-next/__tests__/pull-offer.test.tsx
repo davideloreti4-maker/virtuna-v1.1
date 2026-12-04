@@ -172,9 +172,9 @@ describe("the hub's pull row: a @handle", () => {
     const row = offer()!;
     expect(row).not.toBeNull();
     expect(within(row).getByText("Pull @kai.wanders's best videos")).toBeInTheDocument();
-    expect(within(row).getByText("Ranked against their own average. 5 credits.")).toBeInTheDocument();
+    expect(within(row).getByText("Ranked against their own average.")).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Pull" })).toHaveAccessibleDescription(
-      "Pull @kai.wanders's best videos Ranked against their own average. 5 credits.",
+      "Pull @kai.wanders's best videos Ranked against their own average.",
     );
     expect(screen.getByRole("status")).toHaveTextContent("Nothing from @kai.wanders in the library yet.");
     expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe("the hub's pull row: a @handle", () => {
     expect(offer()).toBeNull();
   });
 
-  it.each(["@", "@j", "@kai wanders"])("a handle that is empty or not one Maven can read: no row (%j)", (q) => {
+  it.each(["@", "@j", "@kai wanders"])("a handle that is empty or not one Attila can read: no row (%j)", (q) => {
     renderHub({ href: `/feed?q=${encodeURIComponent(q)}` });
     expect(offer()).toBeNull();
     expect(pullButton()).toBeNull();
@@ -211,10 +211,11 @@ describe("the hub's pull row: a @handle", () => {
 });
 
 describe("the hub's pull row: words and links", () => {
-  it("words the library has no video for: Pull videos about them, the price, Pull; and the library's sentence", () => {
+  it("words the library has no video for: Pull videos about them, no price, Pull; and the library's sentence", () => {
     renderHub({ href: `/feed?q=${encodeURIComponent("underwater basket")}` });
     expect(offer()).toHaveTextContent("Pull videos about “underwater basket”");
-    expect(within(offer()!).getByText("5 credits")).toBeInTheDocument();
+    expect(within(offer()!).getByText("Read live.")).toBeInTheDocument();
+    expect(offer()).not.toHaveTextContent(/credit/i);
     expect(within(offer()!).getByRole("button", { name: "Pull" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("No video matches that.");
   });

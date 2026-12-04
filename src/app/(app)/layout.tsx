@@ -8,7 +8,7 @@ import { Providers } from "./providers";
 import { DevMockPanel } from "@/components/dev/dev-mock-panel";
 
 export const metadata: Metadata = {
-  title: "Dashboard | Maven",
+  title: "Dashboard | Attila",
   description: "AI-powered content intelligence for TikTok creators.",
 };
 

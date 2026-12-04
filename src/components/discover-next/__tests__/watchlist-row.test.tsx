@@ -211,12 +211,12 @@ describe("WatchlistRow — the row is the menu's trigger (RowMenuLayer's renderT
 describe.each(["phone", "desk"] as const)("WatchlistRow — the menu (%s)", (view) => {
   beforeEach(() => widthIs(view));
 
-  it("named for the creator: Pull their best videos · 5 credits, Open on TikTok, Remove; the focus on Pull", () => {
+  it("named for the creator: Pull their best videos, Open on TikTok, Remove; the focus on Pull", () => {
     renderRow();
     open();
     expect(screen.getByRole("dialog", { name: "@jay.makes" })).toBeInTheDocument();
-    expect(rows()).toEqual(["Pull their best videos · 5 credits", "Open on TikTok", "Remove"]);
-    expect(item("Pull their best videos · 5 credits")).toHaveFocus();
+    expect(rows()).toEqual(["Pull their best videos", "Open on TikTok", "Remove"]);
+    expect(item("Pull their best videos")).toHaveFocus();
   });
 
   it("by keyboard: Enter on the row opens it with the focus on the first item; Escape closes it and the focus is back on the row", async () => {
@@ -225,7 +225,7 @@ describe.each(["phone", "desk"] as const)("WatchlistRow — the menu (%s)", (vie
     row().focus();
     await user.keyboard("{Enter}");
     expect(dialog()).toBeInTheDocument();
-    expect(item("Pull their best videos · 5 credits")).toHaveFocus();
+    expect(item("Pull their best videos")).toHaveFocus();
     await user.keyboard("{Escape}");
     await settle();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -254,14 +254,14 @@ describe.each(["phone", "desk"] as const)("WatchlistRow — the menu (%s)", (vie
   it("Pull calls onPull once and closes the menu; nothing else is called", async () => {
     const { p } = renderRow();
     open();
-    fireEvent.click(item("Pull their best videos · 5 credits"));
+    fireEvent.click(item("Pull their best videos"));
     await settle();
     expect(p.onPull).toHaveBeenCalledTimes(1);
     expect(p.onRemove).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("a handle Maven cannot read: no Pull and no Open on TikTok; the focus on Remove", () => {
+  it("a handle Attila cannot read: no Pull and no Open on TikTok; the focus on Remove", () => {
     renderRow({ handle: "Chris Bumstead" });
     fireEvent.click(screen.getByRole("button", { name: "@Chris Bumstead" }));
     expect(rows()).toEqual(["Remove"]);
@@ -271,7 +271,7 @@ describe.each(["phone", "desk"] as const)("WatchlistRow — the menu (%s)", (vie
   it("a row resting on no record it can name: no Remove", () => {
     renderRow({ trackedIds: [], competitorId: null });
     open();
-    expect(rows()).toEqual(["Pull their best videos · 5 credits", "Open on TikTok"]);
+    expect(rows()).toEqual(["Pull their best videos", "Open on TikTok"]);
   });
 });
 
@@ -331,7 +331,7 @@ describe.each(["phone", "desk"] as const)("WatchlistRow — Remove is asked once
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(row()).toHaveFocus();
     open();
-    expect(rows()).toEqual(["Pull their best videos · 5 credits", "Open on TikTok", "Remove"]);
+    expect(rows()).toEqual(["Pull their best videos", "Open on TikTok", "Remove"]);
   });
 });
 
@@ -398,7 +398,7 @@ describe("WatchlistRow — a creator with a profile", () => {
     expect(button).toHaveAttribute("aria-haspopup", "dialog");
     button.focus();
     fireEvent.click(button);
-    expect(rows()).toEqual(["Pull their best videos · 5 credits", "Open on TikTok", "Remove"]);
+    expect(rows()).toEqual(["Pull their best videos", "Open on TikTok", "Remove"]);
   });
 
   it.each(["@", " ", " @ ", "@@"])("a profile handle with no handle in it (%j) is no page: the row keeps its menu", (profileHandle) => {
@@ -406,7 +406,7 @@ describe("WatchlistRow — a creator with a profile", () => {
     expect(screen.queryByRole("link")).toBeNull();
     expect(row()).toHaveAttribute("aria-haspopup", "dialog");
     open();
-    expect(rows()).toEqual(["Pull their best videos · 5 credits", "Open on TikTok", "Remove"]);
+    expect(rows()).toEqual(["Pull their best videos", "Open on TikTok", "Remove"]);
   });
 
   it("a held creator with a profile is a link too, described by Couldn't be read", () => {

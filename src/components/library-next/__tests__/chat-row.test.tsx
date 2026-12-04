@@ -454,7 +454,7 @@ describe("ChatRow — a posted chat (ruling 30: the line by width)", () => {
     expect(screen.getByRole("button", { name: NAME })).toHaveAccessibleDescription("Pinned, Posted 4d ago · 31K views 1.8× your usual");
   });
 
-  it("the stage word is Posted; the gauge is still what Maven said", () => {
+  it("the stage word is Posted; the gauge is still what Attila said", () => {
     renderRow(POSTED);
     expect(within(screen.getByRole("button", { name: NAME })).getByText("Posted")).toHaveClass("hidden", "md:block");
     expect(screen.getByRole("link", { name: `Open the result: ${NAME}` })).toHaveAccessibleDescription("66% would stop to watch");

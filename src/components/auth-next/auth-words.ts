@@ -5,7 +5,7 @@
  */
 import { OTP_LENGTH } from "@/lib/auth/otp";
 
-export const HOME_LABEL = "Maven home";
+export const HOME_LABEL = "Attila home";
 
 export const LOGIN_TITLE = "Welcome back";
 export const LOGIN_LINE = "Sign in to pick up where you left off.";
@@ -37,6 +37,7 @@ export const resendIn = (seconds: number) => `Resend in ${seconds}s`;
 export const CHANGE_EMAIL = "Change email";
 
 export const PASSWORD_INSTEAD = "Sign in with a password instead";
+export const CODE_INSTEAD = "Use an email code instead";
 export const FORGOT_LINK = "Forgot password?";
 export const SIGN_IN = "Sign in";
 export const CREATE_ACCOUNT = "Create account";

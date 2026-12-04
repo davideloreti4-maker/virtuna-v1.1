@@ -61,7 +61,7 @@ export interface WatchlistSource {
   trackedIds?: string[];
   /** The profile id when the caller has a `user_competitors` link to it, else null. */
   competitorId?: string | null;
-  /** Up to three covers Maven stores (public Storage), newest first, each once. */
+  /** Up to three covers Attila stores (public Storage), newest first, each once. */
   covers?: string[];
   /**
    * Measured videos at 3× or more (`MIN_OUTLIER_MULTIPLIER`) of the creator's last read only, as the

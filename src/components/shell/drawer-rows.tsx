@@ -127,7 +127,7 @@ function Balance({ balanceRef }: { balanceRef: DrawerRowsProps["balanceRef"] }) 
 }
 
 /**
- * What the phone's drawer holds, in the desktop sidebar's order and by its rules: Maven, New chat,
+ * What the phone's drawer holds, in the desktop sidebar's order and by its rules: Attila, New chat,
  * the places, You and Earn, Recent (All chats beside its label), then the account, Settings and Log
  * out. The middle scrolls when it does not fit; the top two rows and the account stay.
  */

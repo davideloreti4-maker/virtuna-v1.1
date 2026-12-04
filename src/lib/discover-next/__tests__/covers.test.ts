@@ -1,5 +1,5 @@
 /**
- * A cover Maven stores, the only kind the Watchlist draws: the ingest rehosts covers and avatars
+ * A cover Attila stores, the only kind the Watchlist draws: the ingest rehosts covers and avatars
  * into public Supabase Storage (`src/lib/channels/ingest.ts`, `src/lib/scraping/rehost-cover.ts`).
  * A signed platform address expires and 403s, so it is never drawn. The check is by the host's
  * suffix and the path, not against this project's own URL.

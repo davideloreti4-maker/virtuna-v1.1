@@ -683,8 +683,8 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
   });
 
   // After posting (plan 2026-11-24-after-posting, Task 4): the same line as Library's row, through
-  // the same row data; the gauge stays what Maven said; Home starts no read of a post.
-  it("a posted chat's row says what the post did (Library's phone line), its mark on its own line in its tone's colour; the gauge is what Maven said; Home reads no post", async () => {
+  // the same row data; the gauge stays what Attila said; Home starts no read of a post.
+  it("a posted chat's row says what the post did (Library's phone line), its mark on its own line in its tone's colour; the gauge is what Attila said; Home reads no post", async () => {
     const P = libraryChat("c-p", "Stop buying snacks, do this", at(1), {
       counts: { ...NONE, hooks: 5 },
       lead: "hooks",

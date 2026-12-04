@@ -71,7 +71,7 @@ describe("the fixed strings", () => {
     expect(DISCOVER_STRINGS.platforms).toEqual({ tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" });
   });
 
-  it("a video's page and the Remix sheet, the price said before the tap", () => {
+  it("a video's page and the Remix sheet", () => {
     expect(DISCOVER_STRINGS.video).toEqual({
       title: "Video",
       shaky: "A small account makes this number shaky.",
@@ -82,7 +82,9 @@ describe("the fixed strings", () => {
       why: "Why it works",
       more: "More",
       built: "How it's built",
-      remix: "Remix this · 10 credits",
+      remix: "Remix this",
+      test: "Test on my viewers",
+      testHeld: "Opens once your 1,000 viewers are built.",
       remixLimit: "Remix works with TikTok videos for now.",
       gone: "This video isn't in the library any more.",
       back: "Back to Discover",
@@ -112,7 +114,7 @@ describe("the fixed strings", () => {
   it("the Watchlist and the Follow sheet; following is free", () => {
     expect(DISCOVER_STRINGS.watchlist).toEqual({
       held: "Couldn't be read",
-      pull: "Pull their best videos · 5 credits",
+      pull: "Pull their best videos",
       openOnTikTok: "Open on TikTok",
       remove: "Remove",
       cancel: "Cancel",
@@ -139,14 +141,14 @@ describe("the fixed strings", () => {
       title: "Creator",
       readAgain: "Read again",
       reading: "Reading…",
-      readToday: "Read today. Maven reads a creator once a day.",
+      readToday: "Read today. Attila reads a creator once a day.",
       held: "Couldn't be read",
-      heldLine: "Maven couldn't read this account. Read again, or remove it.",
+      heldLine: "Attila couldn't read this account. Read again, or remove it.",
       build: "Build their audience",
       buildLine: "Then simulate your video for their viewers. About two minutes. Free.",
       simulate: "Simulate a video for their viewers",
       simulateFailed: "Couldn't switch the audience.",
-      pull: "Pull their best videos · 5 credits",
+      pull: "Pull their best videos",
       videos: "Their videos",
       order: "Biggest jump",
       noVideos: "No videos read yet. Read again to get their latest.",
@@ -158,7 +160,7 @@ describe("the fixed strings", () => {
     });
     // The words the row wrote before the page are the page's, unchanged.
     expect(DISCOVER_STRINGS.watchlist.held).toBe("Couldn't be read");
-    expect(DISCOVER_STRINGS.watchlist.pull).toBe("Pull their best videos · 5 credits");
+    expect(DISCOVER_STRINGS.watchlist.pull).toBe("Pull their best videos");
     expect(DISCOVER_STRINGS.creator.held).toBe(DISCOVER_STRINGS.watchlist.held);
     expect(DISCOVER_STRINGS.creator.pull).toBe(DISCOVER_STRINGS.watchlist.pull);
   });
@@ -272,9 +274,9 @@ describe("the creator's sentences", () => {
 describe("a pull's words, for a handle and for words", () => {
   it("the offer", () => {
     expect(pullTitle(HANDLE)).toBe("Pull @jay.makes's best videos");
-    expect(pullLine(HANDLE)).toBe("Ranked against their own average. 5 credits.");
+    expect(pullLine(HANDLE)).toBe("Ranked against their own average.");
     expect(pullTitle(WORDS)).toBe("Pull videos about “meal prep”");
-    expect(pullLine(WORDS)).toBe("5 credits");
+    expect(pullLine(WORDS)).toBe("Read live.");
   });
 
   it("running", () => {
@@ -319,8 +321,12 @@ describe("the words never on screen", () => {
     formats: [],
   };
 
+  // The one exception, pinned whole: "Test on my viewers" names the app's Test, the mode the creator
+  // picks in Home's composer, as the video page's first action (funnel spec 3.3).
+  const { test: testAction, ...videoWords } = DISCOVER_STRINGS.video;
+
   const results = [
-    ...stringsOf(DISCOVER_STRINGS),
+    ...stringsOf({ ...DISCOVER_STRINGS, video: videoWords }),
     provenVideos(372),
     provenVideos(1),
     videosCount(15),
@@ -361,6 +367,10 @@ describe("the words never on screen", () => {
     ...["tiktok", "instagram", "youtube", "other", null].flatMap((p) => [platformName(p) ?? "", watchLabel(p)]),
     ...["content-creation", "comedy", "self-improvement", "health-fitness", "beauty-fashion", "education-science", "relationships-family", "art-design", "other"].map(nicheLabel),
   ];
+
+  it('names Test once, in the video page\'s "Test on my viewers" alone', () => {
+    expect(testAction).toBe("Test on my viewers");
+  });
 
   it("has words to look at", () => {
     expect(results.filter(Boolean).length).toBeGreaterThan(80);

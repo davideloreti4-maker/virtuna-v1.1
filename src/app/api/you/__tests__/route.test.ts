@@ -215,7 +215,7 @@ describe("GET /api/you", () => {
     expect(fake.state.queries.some((q) => q.table === "account_snapshots")).toBe(false);
   });
 
-  it("a connected account Maven has not read yet is told apart from no account (rulings 5)", async () => {
+  it("a connected account Attila has not read yet is told apart from no account (rulings 5)", async () => {
     fake.state.tables.connected_accounts = [account(1, { is_primary: true })];
     fake.state.tables.account_snapshots = [snapshot(0, id(1), 12400, "2026-11-21")];
     // A General audience and a target one without a persona: neither is a read.
@@ -235,7 +235,7 @@ describe("GET /api/you", () => {
     expect(await (await (await load(true))()).json()).toEqual({ accounts: [], followers: null, read: null });
   });
 
-  it("what Maven read: the newest audience linked to the primary account that has a persona", async () => {
+  it("what Attila read: the newest audience linked to the primary account that has a persona", async () => {
     fake.state.tables.connected_accounts = [account(1, { is_primary: true })];
     fake.state.tables.audiences = [
       audience(1, { source_account_id: id(1), type: "target" }),

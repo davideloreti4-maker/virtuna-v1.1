@@ -32,6 +32,9 @@ export interface BuildState {
   evidence: { picture: string | null; covers: string[]; count: number } | null;
   audienceId: string | null;
   sentence: string | null;
+  /** Failed with no word from the server (the request threw, the stream threw, or it closed with no
+   *  outcome): the connection was lost, and the server may still be reading. Set by the read's hook. */
+  lost?: true;
 }
 
 /** The ring's wedges; all of them lit once the three steps are done. */

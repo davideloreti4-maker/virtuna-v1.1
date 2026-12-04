@@ -13,16 +13,23 @@
  * the server streams it. A read on its way is remembered across pages (`readOnItsWay`): each one is a paid
  * read, and leaving a page inside the app does not stop it.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 
 import { SessionExpiredRefusal, reportSession401 } from "@/lib/auth/session-expired";
+import { reportCredit402 } from "@/lib/billing/credit-wall";
 import { NAME_MAX, SETTLE_MAX_MS, SLOW_AFTER_MS } from "@/lib/audience-next/audience-model";
 import type { BuildRequest } from "@/lib/audience-next/build-request";
 import { applyEvent, endOfStream, startBuild, type BuildState } from "@/lib/audience-next/build-state";
 import { readBuildStream, type BuildEvent } from "@/lib/audience-next/build-stream";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
+
+/** The stream ended on this side, with no word from the server: a read still running failed, marked lost. */
+function lostStream(s: BuildState): BuildState {
+  const last = endOfStream(s);
+  return s.phase === "running" ? { ...last, lost: true } : last;
+}
 
 /** A refused answer: the session dialog when the session is gone, and a throw either way. */
 function refused(res: Response, what: string): never {
@@ -148,8 +155,10 @@ export function useAudienceChangedElsewhere(listener: () => void): void {
  * - While the read runs or settles, the page asks to stay open (`beforeunload`): leaving would not stop the
  *   read, and nothing would say how it ended. A link inside the app is not held: the record covers that.
  * - Refused, no body, a throw before or while reading, or the stream closing with no outcome: failed, with
- *   the screen's own sentence. An expired session (a 401) is the app's session dialog's alone: the read goes
+ *   the screen's own sentence. A throw or a close with no outcome is marked `lost` (no word from the server,
+ *   which may still be reading: a phone that put the browser away); a refusal or the stream's error is not. An expired session (a 401) is the app's session dialog's alone: the read goes
  *   back to idle, with no sentence that blames the account.
+ * - A 402 (the free build is spent): the credit wall is raised and the read goes back to idle, as for an expired session.
  * - `done` settles: the route still stores the account's figures and posts before it closes the stream, and
  *   the page that opens next shows them. So the read waits for the close, at most `SETTLE_MAX_MS`, then is
  *   done. A throw while settling ends only the wait: the audience is already stored.
@@ -179,7 +188,9 @@ export function useAudienceBuild(
     made.current = onMade;
   }, [onMade]);
 
-  useEffect(() => {
+  // A layout effect: a caller's own layout effect may start a read on mount (the guided first build), and
+  // runs after this one, before any passive effect would have set it.
+  useLayoutEffect(() => {
     // Set on mount, not only cleared on unmount: a remount in development runs this again.
     mounted.current = true;
     return () => {
@@ -236,7 +247,7 @@ export function useAudienceBuild(
         show(last);
         if (mounted.current) setSlow(false);
       };
-      /** The session is gone: back to idle, as before the start. */
+      /** The session is gone, or the free build is spent: back to idle, as before the start. */
       const idle = () => {
         if (!heard()) return;
         stopSlow();
@@ -261,11 +272,12 @@ export function useAudienceBuild(
           try {
             res = await fetch("/api/audiences/calibrate", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(request) });
           } catch {
-            end(endOfStream(s));
+            end(lostStream(s));
             return;
           }
           if (!res.ok || !res.body) {
             if (!res.ok && reportSession401(res.status)) idle();
+            else if (res.status === 402 && reportCredit402(402, await res.json().catch(() => null))) idle();
             else end(endOfStream(s));
             return;
           }
@@ -284,7 +296,7 @@ export function useAudienceBuild(
                 ? await Promise.race([events.next(), settled])
                 : await events.next();
               if (next === "settled" || next.done) {
-                s = endOfStream(s);
+                s = lostStream(s);
                 break;
               }
               const was = s.phase;
@@ -294,7 +306,7 @@ export function useAudienceBuild(
               if (s.phase === "thin" || s.phase === "failed") break;
             }
           } catch {
-            s = endOfStream(s);
+            s = lostStream(s);
           } finally {
             if (settleTimer !== null) timers.clearTimeout(settleTimer);
           }

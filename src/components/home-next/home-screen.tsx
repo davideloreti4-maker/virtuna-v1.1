@@ -311,49 +311,49 @@ export function HomeScreen({
     event.stopPropagation();
   };
   if (mode === "chat") {
+    // An empty chat (owner 2026-11-27): the heading and the quick actions in the middle of the page,
+    // the field docked at the bottom as it is inside a thread (the thread's 720 column, 30 above the
+    // bottom on the phone, 24 from md up), on the page's own ground so nothing shows through it.
     return (
-      <div
-        data-testid="home-next"
-        data-mode="chat"
-        className="@container flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)] md:pt-[clamp(72px,24vh,240px)]"
-      >
-        <div className="mx-auto flex w-full max-w-[752px] flex-col px-4 pb-6 md:pb-12">
-          <div className="flex h-[var(--mobile-nav-band)] items-end px-1 md:hidden">
+      <div data-testid="home-next" data-mode="chat" className="flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
+        <div className="mx-auto flex w-full max-w-[752px] flex-1 flex-col px-4">
+          <div className="flex h-[var(--mobile-nav-band)] shrink-0 items-end px-1 md:hidden">
             {opener && (
               <div data-part="opener" className="flex shrink-0">
                 {opener}
               </div>
             )}
           </div>
-          <h1
-            className="mt-4 px-1 text-3xl font-bold leading-[35px] text-foreground md:mt-0 md:text-center md:text-4xl md:leading-10"
-            style={{ letterSpacing: "-0.035em" }}
-          >
-            New chat
-          </h1>
-          <p className="mt-1.5 px-1 text-ui text-foreground-secondary md:text-center">Ask anything, or start from a quick action.</p>
-          <div className="mt-5 w-full md:mt-7">{field}</div>
-          {!picked && (
-            <ul aria-label="Quick actions" className="mt-3 flex flex-wrap gap-2 md:mt-4 md:justify-center">
-              {QUICK_ACTIONS.filter((action) => action.id !== "edit" || editOpen).map((action) => {
-                const Icon = ICON_BY_SKILL[action.id];
-                return (
-                  <li key={action.id}>
-                    <Chip onClick={() => pickSkill(action.id)}>
-                      <Icon size={15} aria-hidden />
-                      {action.label}
-                    </Chip>
-                  </li>
-                );
-              })}
-              <li>
-                <Chip aria-haspopup="dialog" onClick={onMore}>
-                  <MoreIcon size={15} aria-hidden />
-                  More
-                </Chip>
-              </li>
-            </ul>
-          )}
+          <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+            <h1 className="px-1 text-3xl font-bold leading-[35px] text-foreground md:text-4xl md:leading-10" style={{ letterSpacing: "-0.035em" }}>
+              New chat
+            </h1>
+            <p className="mt-1.5 px-1 text-ui text-foreground-secondary">Ask anything, or start from a quick action.</p>
+            {!picked && (
+              <ul aria-label="Quick actions" className="mt-6 flex max-w-[560px] flex-wrap justify-center gap-2">
+                {QUICK_ACTIONS.filter((action) => action.id !== "edit" || editOpen).map((action) => {
+                  const Icon = ICON_BY_SKILL[action.id];
+                  return (
+                    <li key={action.id}>
+                      <Chip onClick={() => pickSkill(action.id)}>
+                        <Icon size={15} aria-hidden />
+                        {action.label}
+                      </Chip>
+                    </li>
+                  );
+                })}
+                <li>
+                  <Chip aria-haspopup="dialog" onClick={onMore}>
+                    <MoreIcon size={15} aria-hidden />
+                    More
+                  </Chip>
+                </li>
+              </ul>
+            )}
+          </div>
+          <div data-part="dock" className="sticky bottom-0 z-[1] -mx-4 bg-background px-4 pb-[30px] md:pb-[24px]">
+            {field}
+          </div>
         </div>
       </div>
     );

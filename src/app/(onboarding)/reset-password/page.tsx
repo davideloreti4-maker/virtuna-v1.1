@@ -7,7 +7,7 @@ import { ResetPasswordNext } from "@/components/auth-next/password-reset-next";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export const metadata: Metadata = {
-  title: "New Password | Maven",
+  title: "New Password | Attila",
 };
 
 /**

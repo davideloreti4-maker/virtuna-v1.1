@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@/components/ui/toast';
@@ -14,6 +14,8 @@ vi.mock('@/lib/flags/new-look', () => ({ NEW_LOOK_ENABLED: true }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/library',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  // The guide's layer reads the address's search.
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/hooks/queries', () => ({
   useThreadList: () => ({ data: [], isLoading: false }),
@@ -36,9 +38,19 @@ const setWidth = (value: number) =>
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
 
 describe('AppShell, flag on', () => {
+  beforeEach(() => {
+    // The shell's guide reads `/api/guide`; it answers no guide here (a failed read shows nothing).
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).startsWith('/api/guide') ? new Response(null, { status: 500 }) : new Response('{}', { status: 200 }),
+      ),
+    );
+  });
   afterEach(() => {
     setWidth(realWidth);
     useShellStore.setState({ drawerOpen: false });
+    vi.unstubAllGlobals();
   });
 
   it("renders the new shell: on a phone its drawer is the way around (no tab bar), and the legacy shell's opener is not there", async () => {

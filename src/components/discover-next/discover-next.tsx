@@ -26,6 +26,8 @@ import { offerFor } from "@/lib/discover-next/pull";
 import { armPull, dropPull, keepPullOnlyAt } from "@/lib/discover-next/pull-intent";
 import { leaveGrid, takeGrid } from "@/lib/discover-next/return-point";
 import { isFollowed, type HubWatchlist } from "@/lib/discover-next/watchlist";
+import { guideQueryOf, testableFirst } from "@/lib/guide/guide-search";
+import { GUIDE_PARAM } from "@/lib/guide/guide-steps";
 
 import { CollectionsPanel } from "./collections-panel";
 import { FilterIcon } from "./discover-icons";
@@ -53,11 +55,11 @@ import { WatchlistNext } from "./watchlist-next";
  *   lands on the grid that was on screen. On arrival the hub takes the point once, for its own
  *   address only: it shows that many cards and puts the scroll back before the browser paints.
  * - The pull row (`PullOffer`) above the grid, for a search the library cannot answer alone: a creator
- *   not followed yet, words it holds no video for, or a link Maven cannot read (said, never offered).
+ *   not followed yet, words it holds no video for, or a link Attila cannot read (said, never offered).
  *   Its Pull arms the intent and opens the pull page; nothing is sent from here.
  * - The library could not be read: its sentence and Try again (`router.refresh()`); the other chips
  *   are unaffected.
- * - Collections: Maven's collections on their four shelves, narrowed by name as the creator types;
+ * - Collections: Attila's collections on their four shelves, narrowed by name as the creator types;
  *   the library's failure is said there too. Watchlist: the creators followed, narrowed by the search,
  *   with Follow, Pull and Remove (`watchlist-next.tsx`); its empty state's quiet button opens the whole
  *   library on Videos.
@@ -68,6 +70,8 @@ export interface DiscoverNextProps {
   watchlist: HubWatchlist;
   /** Which read failed on the server: each chip says so for its own. */
   failures: { corpus: boolean; watchlist: boolean };
+  /** The guide's words (funnel spec 3.3): set only on `?guide=1`; the first search is made from them. */
+  guideWords?: string | null;
 }
 
 /** How long after the last key the search goes to the address. */
@@ -93,7 +97,7 @@ function writeAddress(target: string, setWritten: (href: string) => void) {
   window.history.replaceState(null, "", target);
 }
 
-export function DiscoverNext({ hub, watchlist, failures }: DiscoverNextProps): React.JSX.Element {
+export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverNextProps): React.JSX.Element {
   const router = useRouter();
 
   // The address: the view.
@@ -114,12 +118,33 @@ export function DiscoverNext({ hub, watchlist, failures }: DiscoverNextProps): R
     }
   }
 
+  // Guided (`?guide=1`): once, the search that finds the creator's niche in the library. The address is
+  // written without `guide`, so Back and a reload keep the search, not the guide's arrival. The screen
+  // does not record this write, so it follows it like any outside address: the field takes its `q`.
+  // While the grid is still the view the guide opened, the videos the Test reads come first (screen 8 says
+  // "Open the first one", screen 9 offers the Test); any other view is the grid's own order.
+  const [guidedHref] = useState(() =>
+    guideWords !== undefined && params.get(GUIDE_PARAM) === "1"
+      ? discoverHref({ ...DEFAULT_DISCOVER_VIEW, q: guideQueryOf(guideWords, hub.videos) })
+      : null,
+  );
+  const guideApplied = useRef(false);
+  useEffect(() => {
+    if (guideApplied.current || guidedHref === null) return;
+    guideApplied.current = true;
+    window.history.replaceState(null, "", guidedHref);
+  }, [guidedHref]);
+
   // What the grid answers: the address's view with the search as typed.
   const typed = discoverSearchText(query);
   const shownView = useMemo<DiscoverView>(() => ({ ...view, q: typed }), [view, typed]);
   const gridHref = discoverHref(shownView);
   const niches = useMemo(() => nicheOptions(hub.videos), [hub.videos]);
-  const videos = useMemo(() => gridOf(hub.videos, shownView, niches), [hub.videos, shownView, niches]);
+  const guidedGrid = guidedHref !== null && gridHref === guidedHref;
+  const videos = useMemo(() => {
+    const grid = gridOf(hub.videos, shownView, niches);
+    return guidedGrid ? testableFirst(grid) : grid;
+  }, [hub.videos, shownView, niches, guidedGrid]);
   const niche = activeNiche(view.niche, niches);
   // The Collections chip: the collections on their shelves, narrowed by the search as typed.
   const shelves = useMemo(() => shelvesOf(hub.collections, typed), [hub.collections, typed]);
@@ -236,7 +261,7 @@ export function DiscoverNext({ hub, watchlist, failures }: DiscoverNextProps): R
   const applied: FilterChoice = { niche, platform: view.platform, order: view.order };
 
   // The pull row above the grid, for what is typed: a creator not followed yet, words the library holds
-  // nothing for (searched whole, filters aside), or a link Maven cannot read (said, never offered).
+  // nothing for (searched whole, filters aside), or a link Attila cannot read (said, never offered).
   const offer = useMemo(
     () =>
       onVideos && !failures.corpus

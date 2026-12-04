@@ -146,7 +146,19 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   // things (review 2026-11-23; the reference marks the thread only). Only while that row is on
   // screen to be marked: on the rail, or for a thread that is not among the recent ones, Home keeps
   // the mark, so something always says where the creator is.
-  const inThread = threadOpen && pathname === "/home" && !collapsed && recent.some((thread) => thread.id === activeThreadId);
+  const chatOnScreen = threadOpen && pathname === "/home";
+  const inThread = chatOnScreen && !collapsed && recent.some((thread) => thread.id === activeThreadId);
+
+  // Home is the way out of a chat, as in the drawer (`drawer-rows.tsx`'s `leaveChat`): a chat is shown
+  // AT /home, so the link alone went nowhere and the creator stayed in the chat. Elsewhere Home is the
+  // plain link; either way it lands on Home, never the empty new-chat screen ("New chat" is that).
+  const goHome = (event: React.MouseEvent) => {
+    if (chatOnScreen) {
+      event.preventDefault();
+      actions.newThread();
+    }
+    useShellStore.getState().setNewChat(false);
+  };
 
   // A blank name must not render as nothing: fall back to the email, then "Account".
   const profileName = profile?.name?.trim() ?? "";
@@ -185,7 +197,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
       <div className={cn("mb-2 flex items-center", collapsed ? "flex-col gap-2" : "h-[38px] justify-between pl-2.5")}>
         <Link
           href="/"
-          aria-label="Maven home"
+          aria-label="Attila home"
           className={cn("flex h-[34px] items-center rounded-lg text-foreground", SHELL_FOCUS, collapsed && "w-[40px] justify-center")}
         >
           <MavenLogo size={16} wordmark={collapsed ? "none" : "maven"} />
@@ -229,8 +241,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
               href={place.href}
               aria-current={active ? "page" : undefined}
               aria-label={collapsed ? place.label : undefined}
-              // Home is Home, never the empty new-chat screen ("New chat" is that).
-              onClick={place.id === "home" ? () => useShellStore.getState().setNewChat(false) : undefined}
+              onClick={place.id === "home" ? goHome : undefined}
               className={rowClass(active, collapsed)}
             >
               <Glyph size={18} aria-hidden />

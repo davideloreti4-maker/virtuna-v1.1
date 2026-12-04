@@ -19,9 +19,9 @@ import { GRAIN_URL } from "@/components/offer/atmosphere";
 import { FunnelView } from "@/components/analytics/funnel-view";
 
 export const metadata: Metadata = {
-  title: "Maven — Know if your video will pop before you post",
+  title: "Attila — Know if your video will pop before you post",
   description:
-    "Maven simulates how up to 1,000 viewers react to your video, second by second — see the exact moment they'd scroll, and the fix, before you post. Your first test is free, no account.",
+    "Attila simulates how up to 1,000 viewers react to your video, second by second — see the exact moment they'd scroll, and the fix, before you post. Your first test is free, no account.",
 };
 
 /**

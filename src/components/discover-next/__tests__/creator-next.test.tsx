@@ -208,7 +208,7 @@ const card = () => document.querySelector<HTMLElement>('[data-part="creator-card
 const cardLine = () => card().querySelector<HTMLElement>("[aria-live]")!;
 const readAgain = () => within(card()).getByRole("button", { name: "Read again" });
 const simulateButton = () => screen.getByRole("button", { name: "Simulate a video for their viewers" });
-const pullButton = () => screen.getByRole("button", { name: "Pull their best videos · 5 credits" });
+const pullButton = () => screen.getByRole("button", { name: "Pull their best videos" });
 const grid = () => screen.getByRole("list", { name: "Their videos" });
 const cards = () => within(grid()).getAllByRole("button");
 const toasts = () => screen.queryAllByRole("alert");
@@ -354,7 +354,7 @@ describe("CreatorNext — Read again", () => {
     // It lands, read a moment ago: a press says the sentence and sends nothing.
     view.show(ready({ read: "read 25 Nov", canReadAgain: false }));
     fireEvent.click(readAgain());
-    expect(await screen.findByRole("alert")).toHaveTextContent("Read today. Maven reads a creator once a day.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Read today. Attila reads a creator once a day.");
     await settle();
     expect(ingests()).toHaveLength(1);
   });
@@ -377,7 +377,7 @@ describe("CreatorNext — Read again", () => {
     onIngest = async () => ingestAnswer("cached");
     renderPage(ready());
     fireEvent.click(readAgain());
-    expect(await screen.findByRole("alert")).toHaveTextContent("Read today. Maven reads a creator once a day.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Read today. Attila reads a creator once a day.");
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(ingests()).toHaveLength(1);
     // Said once: until the page lands, a press sends nothing more.
@@ -442,7 +442,7 @@ describe("CreatorNext — Read again", () => {
     renderPage(ready({ canReadAgain: false }));
     expect(readAgain()).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(readAgain());
-    expect(await screen.findByRole("alert")).toHaveTextContent("Read today. Maven reads a creator once a day.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Read today. Attila reads a creator once a day.");
     await settle();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(router.refresh).toHaveBeenCalledTimes(1);
@@ -803,7 +803,7 @@ describe("CreatorNext — a video's sheet", () => {
     // A proven video's words carry the ▲; the day it was posted under its numbers.
     expect(within(sheet).getByText("12× their average").querySelector("svg")).not.toBeNull();
     expect(within(sheet).getByText("Posted 12 Jul")).toBeInTheDocument();
-    const remix = within(sheet).getByRole("button", { name: "Remix this · 10 credits" });
+    const remix = within(sheet).getByRole("button", { name: "Remix this" });
     expect(remix).toHaveAttribute("aria-haspopup", "dialog");
     fireEvent.click(remix);
     const ask = await screen.findByRole("dialog", { name: "What do you want to make from this?" });
@@ -847,7 +847,7 @@ describe("CreatorNext — a video's sheet", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(cards()[1]!);
     const other = await screen.findByRole("dialog", { name: "The joint nobody teaches you" });
-    expect(within(other).getByRole("button", { name: "Remix this · 10 credits" })).toBeInTheDocument();
+    expect(within(other).getByRole("button", { name: "Remix this" })).toBeInTheDocument();
   });
 });
 

@@ -28,12 +28,18 @@ import {
 export function EmailCodeForm({
   onAuthenticated,
   onStageChange,
+  initialEmail,
+  onEmailChange,
 }: {
   onAuthenticated: () => void;
   /** The host hides its other ways in while a code is out (the card holds the one step). */
   onStageChange?: (stage: OtpStage) => void;
+  /** An email the visitor already typed in the host's other form (sign in's password form). */
+  initialEmail?: string;
+  /** The host keeps the email, so its other form starts with it. */
+  onEmailChange?: (email: string) => void;
 }) {
-  const otp = useEmailOtp(onAuthenticated);
+  const otp = useEmailOtp(onAuthenticated, initialEmail);
   useEffect(() => onStageChange?.(otp.stage), [otp.stage, onStageChange]);
 
   if (otp.stage === "email") {
@@ -55,7 +61,10 @@ export function EmailCodeForm({
           placeholder={EMAIL_PLACEHOLDER}
           value={otp.email}
           invalid={!!otp.error}
-          onChange={(e) => otp.setEmail(e.target.value)}
+          onChange={(e) => {
+            otp.setEmail(e.target.value);
+            onEmailChange?.(e.target.value);
+          }}
         />
         {otp.error && <AuthError>{otp.error}</AuthError>}
         <PrimaryButton type="submit" disabled={otp.pending || !otp.email.trim()}>

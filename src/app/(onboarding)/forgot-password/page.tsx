@@ -6,7 +6,7 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
 export const metadata: Metadata = {
-  title: "Reset Password | Maven",
+  title: "Reset Password | Attila",
 };
 
 export default function ForgotPasswordPage() {

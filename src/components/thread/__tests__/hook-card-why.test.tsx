@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 /**
- * Maven's pick (spec 2026-11-25-maven-pick-design.md): the hooks writer now stores a plain reason
+ * Attila's pick (spec 2026-11-25-maven-pick-design.md): the hooks writer now stores a plain reason
  * (`why`) on every hook card. The old look ignores it: a legacy hook card renders exactly as before,
  * on its face and expanded. The real renderer, compared markup for markup.
  */

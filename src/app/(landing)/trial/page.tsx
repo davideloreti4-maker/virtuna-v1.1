@@ -15,9 +15,9 @@ import { Faq } from "@/components/landing/sections/faq";
 import { FinalCta, Footer, FounderNote } from "@/components/landing/sections/closing";
 
 export const metadata: Metadata = {
-  title: "Maven — Find the second they scroll away, before you post",
+  title: "Attila — Find the second they scroll away, before you post",
   description:
-    `Maven simulates how a thousand viewers react to your video second by second, then hands back the exact frame they drop at and the cut that fixes it. ${TRIAL.price} for ${TRIAL.days} days.`,
+    `Attila simulates how a thousand viewers react to your video second by second, then hands back the exact frame they drop at and the cut that fixes it. ${TRIAL.price} for ${TRIAL.days} days.`,
 };
 
 /**

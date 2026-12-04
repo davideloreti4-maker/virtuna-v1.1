@@ -49,7 +49,7 @@ describe("/you", () => {
     const { Page, YouNext, metadata } = await load(true);
     const element = (await Page()) as ReactElement;
     expect(isValidElement(element) && element.type).toBe(YouNext);
-    expect(metadata.title).toBe("You | Maven");
+    expect(metadata.title).toBe("You | Attila");
   });
 
   it("a /go visitor (anonymous): the card asking for an account, nothing that reads or saves", async () => {

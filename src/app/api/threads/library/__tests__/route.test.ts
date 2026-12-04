@@ -1520,7 +1520,7 @@ describe("posted pieces", () => {
     vi.useRealTimers();
   });
 
-  it("a chat with a posted piece: stage posted and its posted piece as it leaves the server; the gauge is that piece, as Maven said it", async () => {
+  it("a chat with a posted piece: stage posted and its posted piece as it leaves the server; the gauge is that piece, as Attila said it", async () => {
     const GET = await load(true);
     const hooks = thread({ id: uuid(1), title: "Meal prep hooks", updated: stamp(1), seals: { [HOOK_1]: textSeal(30) } });
     const talk = thread({ id: uuid(2), title: "Just talking", updated: stamp(2) });
@@ -1561,7 +1561,7 @@ describe("posted pieces", () => {
     expect(only!.summary).toMatchObject({ counts: { hooks: 3 }, lead: "hooks", stage: "posted" });
   });
 
-  it("a posted piece simulated again later keeps the number Maven said when the link was added", async () => {
+  it("a posted piece simulated again later keeps the number Attila said when the link was added", async () => {
     const GET = await load(true);
     const chat = thread({ id: uuid(1), seals: { [HOOK_1]: textSeal(55, T11) } });
     const post = postRow(1, { piece_key: await sealHashOf(HOOK_1), said_number: 30, said_at: stamp(24 * 60) });

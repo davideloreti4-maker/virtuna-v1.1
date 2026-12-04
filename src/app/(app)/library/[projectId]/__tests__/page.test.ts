@@ -60,6 +60,6 @@ describe("/library/[projectId]", () => {
     expect(shell.type).toBe(parts.PageShell);
     expect(childOf(shell).type).toBe(parts.ProjectDetail);
     expect(childOf(shell).props.projectId).toBe("p-1");
-    expect(metadata.title).toBe("Project | Maven");
+    expect(metadata.title).toBe("Project | Attila");
   });
 });

@@ -34,6 +34,7 @@
  *   - assembler.ts (assembleBundle)
  *   - compiled.ts (KC_HOOKS_SYSTEM_PROMPT)
  *   - qwen/client.ts (getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED)
+ *   - qwen/creative.ts (creative: the big model when hooks is on)
  *   - flash/run-flash-text-mode.ts (runFlashTextMode)
  *   - flash/flash-aggregate.ts (aggregateFlash, MIXED_THRESHOLD)
  *   - engine/wave3/niche-resolver.ts (resolveNicheKey) — 14-01 niche-layer fix (KCQ-06/KCQ-01)
@@ -45,6 +46,7 @@ import { assembleBundle } from "@/lib/kc/assembler";
 import type { AssemblerInput } from "@/lib/kc/assembler";
 import { KC_HOOKS_SYSTEM_PROMPT } from "@/lib/kc/compiled";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { creative } from "@/lib/engine/qwen/creative";
 // New Qwen call system (2026-07-22): the persona SIM is GONE from the generation path. bandFromStops
 // turns the single gen call's self-estimated /10 into the projected band, sharing the SIM's 6/3
 // calibration SSOT. runFlashTextModeBatch / aggregateFlash / buildReactionPanel / buildFlashWeighting
@@ -164,7 +166,7 @@ const PROJECTION_RULE = ` "personaStops" is YOUR honest estimate, as the writer,
 
 /**
  * MAVEN'S PICK (spec 2026-11-25-maven-pick-design.md §2) — one plain reason per hook, for the creator:
- * the new look shows the first-ranked hook's under the pack ("Maven would post hook 1. …") and each
+ * the new look shows the first-ranked hook's under the pack ("Attila would post hook 1. …") and each
  * hook's in its sheet. `mechanism` stays the writer's own reasoning. Asked in the same call, in all
  * three contracts; the parser tolerates its absence, so a model that ignores it still ships its hooks.
  */
@@ -454,7 +456,7 @@ async function generateHooksStructured(
   let raw: string;
   try {
     const res = await ai.chat.completions.create(
-      {
+      creative("hooks", {
         model: QWEN_REASONING_MODEL,
         messages: [
           { role: "system", content: KC_HOOKS_SYSTEM_PROMPT + outputContract },
@@ -463,9 +465,9 @@ async function generateHooksStructured(
         response_format: { type: "json_object" },
         temperature: 0,
         seed: QWEN_SEED,
-        enable_thinking: false, // DashScope extension — cast via `as never` below
+        enable_thinking: false, // the flash path, when hooks is off (creative.ts)
         max_tokens: 1500,       // safety rail: measured 587/791 output, ×~2 headroom
-      } as never,
+      }),
       { signal: controller.signal },
     );
     raw = res.choices[0]?.message?.content ?? "{}";
@@ -512,7 +514,7 @@ async function generateHooksStructured(
     hooks.push({
       hookLine: r.hookLine,
       mechanism: typeof r.mechanism === "string" ? r.mechanism : "",
-      // Maven's pick: a missing or non-string reason is "" and no error, so a run whose model ignores
+      // Attila's pick: a missing or non-string reason is "" and no error, so a run whose model ignores
       // the field still returns its hooks.
       why: typeof r.why === "string" ? r.why.trim() : "",
       // N-2 (Stage A): the model has emitted the adjacent sourceIndex DIGITS here ("0",
@@ -855,7 +857,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
         // deriveAudienceArchetype(SIM personas); with no SIM it comes from the assignment binding.
         audienceArchetype: target?.archetype ?? "",
         mechanism: candidate.hook.mechanism,
-        // Maven's pick: only when the writer gave one, so a run without it keeps the card's old shape.
+        // Attila's pick: only when the writer gave one, so a run without it keeps the card's old shape.
         ...(candidate.hook.why ? { why: candidate.hook.why } : {}),
         seedHook: candidate.hook.seedHook,
         rank,

@@ -556,7 +556,7 @@ describe("Watchlist — Pull their best videos", () => {
   it("arms the pull for @handle, then opens the pull page", async () => {
     renderChip();
     fireEvent.click(rowOf("jay.makes"));
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Pull their best videos · 5 credits" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Pull their best videos" }));
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenCalledWith("/feed/discover?input=%40jay.makes");
     expect(takePull("@jay.makes")).toBe(true);
@@ -670,7 +670,7 @@ describe("Watchlist — Follow a creator", () => {
     expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow a creator"]);
   });
 
-  it("the chip leaves before the answer (Back while Maven reads): the toast and the read again still happen", async () => {
+  it("the chip leaves before the answer (Back while Attila reads): the toast and the read again still happen", async () => {
     const held = deferred<Response>();
     onIngest = () => held.promise;
     renderChip();

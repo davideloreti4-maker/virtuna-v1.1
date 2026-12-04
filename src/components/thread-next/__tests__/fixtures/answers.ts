@@ -446,7 +446,7 @@ const HOOK_3 = "I tried the viral 5-hour meal prep challenge so you don’t have
 
 /**
  * `AXH`: the three hooks of the meal-prep thread; hook 1 carries its sheet details. Each has the
- * writer's plain reason (`why`, Maven's pick), written the way the rule asks: one everyday sentence
+ * writer's plain reason (`why`, Attila's pick), written the way the rule asks: one everyday sentence
  * that does not repeat the hook. A pack without reasons is these with `why` taken off.
  */
 export const MEAL_PREP_HOOKS: readonly HookCardBlock[] = [

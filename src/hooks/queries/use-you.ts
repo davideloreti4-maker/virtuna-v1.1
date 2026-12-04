@@ -2,7 +2,7 @@
 
 /**
  * use-you — the You page's requests (plan 2026-11-24-you). `useYou` reads `GET /api/you`: the
- * accounts, the primary one's followers and what Maven read. Its own key, `["you", …]`. Below it:
+ * accounts, the primary one's followers and what Attila read. Its own key, `["you", …]`. Below it:
  * the saves and the account actions.
  *
  * The saves change the shared entries (`["profile","creator-profile"]`, `["profile","current"]`)

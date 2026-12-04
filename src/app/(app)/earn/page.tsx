@@ -7,7 +7,7 @@ import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Earn | Maven",
+  title: "Earn | Attila",
   description: "Your referral link and a card to share.",
 };
 

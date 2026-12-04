@@ -55,6 +55,9 @@ import { plainDashes } from "@/lib/tools/plain-dashes";
 import type { HookCardBlock, IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 
+// The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
+export const maxDuration = 300;
+
 // ── Cap constants ─────────────────────────────────────────────────────────────
 const MAX_INSTRUCTION_LENGTH = 2000; // chars — WARNING-5
 const MAX_ANCHOR_LENGTH = 5000;      // anchor carries original card content — allow more
@@ -258,7 +261,7 @@ export async function POST(request: Request): Promise<Response> {
                     hookLine: hb.props.hookLine,
                     audienceArchetype: hb.props.audienceArchetype,
                     mechanism: hb.props.mechanism,
-                    // Maven's pick: the plain reason the new look's sheet reads, live as after a reload.
+                    // Attila's pick: the plain reason the new look's sheet reads, live as after a reload.
                     why: hb.props.why,
                     seedHook: hb.props.seedHook,
                     rank: hb.props.rank,

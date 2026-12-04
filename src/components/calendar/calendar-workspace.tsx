@@ -6,7 +6,7 @@
  * planned_posts (snapshotted, so they survive the cache churn). Layout: an up-next hero, the
  * month grid (hero), and a right rail — the Ideas/Scheduled backlog, a cadence readout, and
  * the real content-pillar rail. Mobile-first (`lg:`); tap-to-place covers touch (drag is
- * desktop-only). Best-slot rings (recommendedDays) surface Maven's suggested days while placing.
+ * desktop-only). Best-slot rings (recommendedDays) surface Attila's suggested days while placing.
  *
  * Honesty spine: every tone / stop-rate / verbatim reaction is derived from a post's frozen
  * Flash `personas` (personasToCardFace) — the reaction is real, the day is the creator's choice.
@@ -175,7 +175,7 @@ export function CalendarWorkspace({
         if (res.id) setPlannedRows((rows) => rows.map((r) => (r.id === tempId ? { ...r, id: res.id! } : r)));
         toast({
           variant: "success",
-          title: `Scheduled · ${monthShort} ${day}${isTopPick ? " · Maven’s pick" : ""}`,
+          title: `Scheduled · ${monthShort} ${day}${isTopPick ? " · Attila’s pick" : ""}`,
           description: `${idea.title} — pre-tested on your people.`,
         });
       })

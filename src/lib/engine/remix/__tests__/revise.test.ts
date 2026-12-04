@@ -128,12 +128,13 @@ describe('revise.ts (reviseBeats)', () => {
     expect(result!.map((b) => b.index)).toEqual([1, 3]);
     expect(mockCreate).toHaveBeenCalledTimes(1);
 
-    // Reuses the adapt.ts call shape (spec §6.4).
+    // Reuses the adapt.ts call shape (spec §6.4), moved to the big model by creative.ts.
     const call = mockCreate.mock.calls[0]![0] as Record<string, unknown>;
-    expect(call.temperature).toBe(0);
-    expect(call.seed).toBe(7);
+    expect(call.model).toBe('qwen4-max');
     expect(call.response_format).toEqual({ type: 'json_object' });
-    expect(call.enable_thinking).toBe(false);
+    expect(call.enable_thinking).toBe(true);
+    expect(call.thinking_budget).toBe(1500);
+    expect(call.temperature).toBeUndefined();
   });
 
   it('a response containing untargeted index 2 → null', async () => {

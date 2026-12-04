@@ -7,7 +7,7 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-export const metadata: Metadata = { title: "Edit | Maven" };
+export const metadata: Metadata = { title: "Edit | Attila" };
 
 /**
  * `/edit/[id]`: the editor of one edit (spec 2026-11-24-editor-screens-design.md E1; plan 2026-11-24-editor-screens-a, Task 15).

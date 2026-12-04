@@ -63,7 +63,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   {
     id: "faq-niche",
     q: "What if my niche is small or unusual?",
-    a: "Maven models viewer behaviour rather than content categories, so it holds up across niches. Whether you make finance content, dark comedy, or a niche hobby, the room adapts to what viewers in your category respond to — short hooks, slow builds, rapid cuts, long storytelling.",
+    a: "Attila models viewer behaviour rather than content categories, so it holds up across niches. Whether you make finance content, dark comedy, or a niche hobby, the room adapts to what viewers in your category respond to — short hooks, slow builds, rapid cuts, long storytelling.",
   },
   {
     id: "faq-scale",

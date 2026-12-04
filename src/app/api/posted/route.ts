@@ -2,7 +2,7 @@
  * /api/posted — a simulated piece's posted TikTok link (plan 2026-11-24-after-posting, Task 2).
  *
  * POST adds one: body `{ kind: "text", threadId, key, url }` (a text piece by its chat and result-page key)
- * or `{ kind: "video", analysisId, url }`. What Maven said is copied from the piece now and never again. It
+ * or `{ kind: "video", analysisId, url }`. What Attila said is copied from the piece now and never again. It
  * does NOT read the post: the browser asks `POST /api/posted/refresh` with `{ id }` right after.
  *   201 `{ posted }` · 400 `{ error: "not_tiktok" }` a link `parsePostLink` refuses · 400 a body that is not
  *   one · 404 a piece that is not the caller's · 422 `no_number` a piece whose result page shows no number ·
