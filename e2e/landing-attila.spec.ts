@@ -22,8 +22,15 @@ const SIZES = [
 type Size = (typeof SIZES)[number];
 const atSize = (s: Size) => test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr });
 
-/** The brain's real weight: three.js, react-three and the mesh (its 1 KB next/dynamic loader stub is on the first load by design). */
-const HEAVY = /three_build|react-three|three-stdlib|cortex\.glb/;
+/*
+ * The brain's real weight: three.js, react-three-fiber, three-stdlib's GLTF loader, and the mesh. Production chunks are
+ * named by a hash, so a script is known by what it holds: strings each library keeps through minification. In the
+ * production build one chunk carries all three, and the brain canvas with it. Dev chunk names are a second way in.
+ * The brain's next/dynamic loader is on the first load by design: it names that chunk but holds none of this code.
+ */
+const HEAVY_CODE = /THREE\.WebGLRenderer|R3F: Hooks can only be used within the Canvas|THREE\.GLTFLoader/;
+const HEAVY_NAME = /three_build|react-three|three-stdlib/;
+const MESH = /\/brain\/cortex\.glb$/;
 
 async function open(page: Page, path = "/") {
   const errors: string[] = [];
@@ -67,12 +74,38 @@ function failures(page: Page) {
   };
 }
 
-function heavyRequests(page: Page) {
-  const heavy: string[] = [];
+/**
+ * Every load of the brain's weight, as `mesh:cortex.glb`, `code:<chunk>` (a script whose body holds three.js) or
+ * `name:<chunk>` (a dev chunk name). A script's body is read once it has arrived, so read the list through `settled()`.
+ */
+function heavyLoads(page: Page) {
+  const seen: string[] = [];
+  const pending = new Set<Promise<void>>();
+  const file = (url: string) => new URL(url).pathname.replace(/^.*\//, "");
   page.on("request", (r) => {
-    if (HEAVY.test(r.url())) heavy.push(r.url().replace(/^.*\//, ""));
+    const path = new URL(r.url()).pathname;
+    if (MESH.test(path)) seen.push(`mesh:${file(r.url())}`);
+    else if (HEAVY_NAME.test(path)) seen.push(`name:${file(r.url())}`);
   });
-  return heavy;
+  page.on("response", (r) => {
+    if (r.request().resourceType() !== "script" && !/\.js$/.test(new URL(r.url()).pathname)) return;
+    const read = r.text().then(
+      (body) => void (HEAVY_CODE.test(body) && seen.push(`code:${file(r.url())}`)),
+      () => {},
+    );
+    pending.add(read);
+    void read.finally(() => pending.delete(read));
+  });
+  const settled = async () => {
+    while (pending.size) await Promise.all([...pending]);
+    return seen;
+  };
+  /** three.js itself (by its code) and the mesh have both loaded: the matcher sees the real thing in this build */
+  const both = async () => {
+    const all = await settled();
+    return all.some((x) => x.startsWith("code:")) && all.some((x) => x.startsWith("mesh:"));
+  };
+  return { settled, both };
 }
 
 const scrollTop = (page: Page, y: number) => page.evaluate((top) => scrollTo({ top, behavior: "instant" }), y);
@@ -790,41 +823,44 @@ test.describe("panels", () => {
       atSize(s);
 
       test("the 3D brain loads only near its chapter, never with the first screen", async ({ page, context }) => {
-        const heavy = heavyRequests(page);
+        const heavy = heavyLoads(page);
         await ready(page);
         await page.waitForLoadState("networkidle");
         await page.waitForTimeout(800);
-        expect(heavy, "the first screen").toEqual([]);
+        expect(await heavy.settled(), "the first screen").toEqual([]);
+        /* each "nothing" below is checked against the same matcher that then sees three.js (by its code) and the mesh */
         if (s.name === "desktop") {
-          /* down from the top: nothing while "Your audience" is active, the mesh with "The second they scroll" */
+          /* down from the top: nothing while "Your audience" is active; three.js and the mesh with "The second they scroll" */
           await go(page, 0);
           await page.waitForTimeout(1500);
-          expect(heavy, "chapter 0 active").toEqual([]);
+          expect(await heavy.settled(), "chapter 0 active").toEqual([]);
           await go(page, 1);
-          await expect.poll(() => heavy.length).toBeGreaterThan(0);
-          expect(heavy.some((u) => /cortex\.glb/.test(u))).toBe(true);
+          await expect.poll(() => heavy.both(), { message: "three.js and the mesh load with chapter 1" }).toBe(true);
           /* in from the end: nothing while 5 or 4 is active, everything with 3 */
           const back = await context.newPage();
-          const heavy2 = heavyRequests(back);
+          const heavy2 = heavyLoads(back);
           await ready(back);
           await back.waitForLoadState("networkidle");
           for (const i of [5, 4]) {
             await go(back, i);
             await back.waitForTimeout(1500);
-            expect(heavy2, `chapter ${i} active`).toEqual([]);
+            expect(await heavy2.settled(), `chapter ${i} active`).toEqual([]);
           }
           await go(back, 3);
-          await expect.poll(() => heavy2.length).toBeGreaterThan(0);
+          await expect.poll(() => heavy2.both(), { message: "three.js and the mesh load with chapter 3" }).toBe(true);
+          console.log(`desktop, the brain's weight: ${(await heavy.settled()).join(", ")} | from the end: ${(await heavy2.settled()).join(", ")}`);
         } else {
-          /* stacked: scroll down half a screen at a time until the mesh is asked for; it is then within a screen */
+          /* stacked: scroll down half a screen at a time until the brain's weight is asked for; it is then within a screen */
           let at: number | null = null;
-          for (let y = 0; y < 30 && !heavy.length; y++) {
+          for (let y = 0; y < 30 && at === null; y++) {
             await page.evaluate(() => scrollBy({ top: innerHeight / 2, behavior: "instant" }));
             await page.waitForTimeout(250);
-            if (heavy.length) at = await page.evaluate(() => document.querySelector(".br")!.getBoundingClientRect().top / innerHeight);
+            if ((await heavy.settled()).length) at = await page.evaluate(() => document.querySelector(".br")!.getBoundingClientRect().top / innerHeight);
           }
           expect(at).not.toBeNull();
           expect(at!).toBeLessThanOrEqual(2.05);
+          await expect.poll(() => heavy.both(), { message: "three.js and the mesh both load" }).toBe(true);
+          console.log(`phone, the brain's weight (${at!.toFixed(2)} screens away): ${(await heavy.settled()).join(", ")}`);
         }
       });
 
@@ -936,7 +972,7 @@ test.describe("panels", () => {
     atSize(SIZES[1]);
     test("the still brain stays (rest + lit), no canvas, and nothing 3D is fetched", async ({ page }) => {
       await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
-      const heavy = heavyRequests(page);
+      const heavy = heavyLoads(page);
       const errors = await ready(page);
       await page.waitForLoadState("networkidle");
       await go(page, 2);
@@ -948,7 +984,7 @@ test.describe("panels", () => {
         pictures: [...document.querySelectorAll<HTMLImageElement>(".br-fb img")].map((i) => i.naturalWidth > 0),
       }));
       expect(st).toEqual({ gl: false, canvas: false, still: "1", pictures: [true, true] });
-      expect(heavy).toEqual([]);
+      expect(await heavy.settled()).toEqual([]);
       expect(errors).toEqual([]);
     });
   });
@@ -1103,11 +1139,18 @@ test.describe("reduced motion", () => {
 /* ══ the doors: /go and /trial (the links in bios and ads) ══ */
 
 test.describe("doors", () => {
-  test("/go and /trial keep the query on the way to /", async ({ page }) => {
+  test("/go and /trial keep the query on the way to /", async ({ page, request }) => {
     for (const p of ["/go?ref=AB12&src=tt", "/trial?ref=AB12"]) {
       await page.goto(p);
       expect(new URL(page.url()).search).toContain("ref=AB12");
       expect(new URL(page.url()).pathname).toBe("/");
+
+      /* the server's own answer: a 307 to / carrying the same query (not a 308, not a redirect in the page) */
+      const res = await request.get(p, { maxRedirects: 0 });
+      expect(res.status(), p).toBe(307);
+      const to = new URL(res.headers()["location"] ?? "", "http://door.test");
+      expect(to.pathname, p).toBe("/");
+      expect([...to.searchParams], p).toEqual([...new URL(p, "http://door.test").searchParams]);
     }
   });
 });
@@ -1122,7 +1165,7 @@ test("speed on a slow phone: largest paint under 2.5 s, layout shift under 0.05"
   await cdp.send("Network.enable");
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  const heavy = heavyRequests(page);
+  const heavy = heavyLoads(page);
   await page.addInitScript(() => {
     const w = window as unknown as Vitals;
     w.__lcp = 0; w.__cls = 0;
@@ -1134,5 +1177,5 @@ test("speed on a slow phone: largest paint under 2.5 s, layout shift under 0.05"
   console.log(`slow phone: LCP ${Math.round(lcp!)} ms, CLS ${cls!.toFixed(4)}`);
   expect(lcp).toBeLessThan(2500);
   expect(cls).toBeLessThan(0.05);
-  expect(heavy, "no three.js chunk and no cortex.glb before the first scroll").toEqual([]);
+  expect(await heavy.settled(), "no three.js and no cortex.glb before the first scroll").toEqual([]);
 });
