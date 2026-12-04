@@ -60,6 +60,7 @@ import {
   type CorpusBlock,
   type GroundingSkill,
 } from "./prompt";
+import { spokenLine } from "./spoken-line";
 import type { RetrievedExample } from "./types";
 import { fenced, stripSentinels } from "@/lib/kc/profile-role-map";
 
@@ -138,7 +139,9 @@ function renderExemplar(ex: RetrievedExample, n: number): string {
     L.push(`    archetype: ${ex.hookArchetype}${ex.format ? ` · format: ${ex.format}` : ""}`);
   }
   if (ex.hookTemplate) L.push(`    MADLIB (reusable skeleton): ${ex.hookTemplate}`);
-  if (ex.spokenHook) L.push(`    ran as (the real line): "${ex.spokenHook}"`);
+  // "the real line" is a claim: a note ("[Music Only]") or an unfilled template never makes it.
+  const spoken = spokenLine(ex.spokenHook);
+  if (spoken) L.push(`    ran as (the real line): "${spoken}"`);
   if (ex.template?.guidance) L.push(`    WHEN TO USE THIS: ${ex.template.guidance}`);
   if (ex.template?.skeleton?.length) L.push(`    beat order: ${ex.template.skeleton.join(" → ")}`);
   if (ex.template?.beats?.length) {

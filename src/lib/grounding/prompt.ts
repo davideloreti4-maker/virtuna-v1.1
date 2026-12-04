@@ -28,6 +28,7 @@
  */
 
 import { MIN_OUTLIER_MULTIPLIER } from "./outlier-gate";
+import { spokenLine } from "./spoken-line";
 import type { RetrievedExample, TeardownBeat } from "./types";
 
 /** The skills that ground. (read/react score the user's own concept; chat is raw-native.) */
@@ -269,16 +270,18 @@ function surfaceMode(): "verbatim" | "structure" {
 function renderHooks(ex: RetrievedExample, n: number): string {
   const archetype = ex.hookArchetype ? `[${ex.hookArchetype}] ` : "";
   const showSpoken = surfaceMode() === "verbatim";
+  // A note stored as the line ("(None - inferred from caption)") is never quoted as what ran.
+  const spoken = spokenLine(ex.spokenHook);
   const lines: string[] = [];
 
   if (ex.hookTemplate) {
     lines.push(`${n}. ${archetype}MADLIB: ${clip(ex.hookTemplate, MAX_MADLIB)}`);
-    if (ex.spokenHook && showSpoken) lines.push(`   ran as: "${clip(ex.spokenHook, MAX_SPOKEN)}"`);
-  } else if (ex.spokenHook && showSpoken) {
+    if (spoken && showSpoken) lines.push(`   ran as: "${clip(spoken, MAX_SPOKEN)}"`);
+  } else if (spoken && showSpoken) {
     // Honest degrade: we have the proven line but never generalized it. Say so — do not
     // dress a raw line up as a reusable template.
     lines.push(
-      `${n}. ${archetype}proven line (no madlib extracted): "${clip(ex.spokenHook, MAX_SPOKEN)}"`,
+      `${n}. ${archetype}proven line (no madlib extracted): "${clip(spoken, MAX_SPOKEN)}"`,
     );
   } else {
     // In `structure` mode a madlib-less row lands here too, and that is deliberate: this branch is
@@ -298,7 +301,7 @@ function renderHooks(ex: RetrievedExample, n: number): string {
 /** IDEAS — the belief↔reality tension leads. */
 function renderIdeas(ex: RetrievedExample, n: number): string {
   const format = ex.format ? ` [${ex.format}]` : "";
-  const topic = ex.idea?.topic || ex.idea?.seed || ex.spokenHook || "(untitled)";
+  const topic = ex.idea?.topic || ex.idea?.seed || spokenLine(ex.spokenHook) || "(untitled)";
   const lines: string[] = [`${n}. ${clip(topic, 90)}${format}`];
 
   if (ex.idea?.belief) lines.push(`   audience believed: ${clip(ex.idea.belief, 130)}`);
@@ -330,7 +333,8 @@ function renderScript(ex: RetrievedExample, n: number): string {
   }
 
   if (ex.template?.guidance) lines.push(`   use when: ${clip(ex.template.guidance, 150)}`);
-  if (ex.spokenHook) lines.push(`   opened with: "${clip(ex.spokenHook, 100)}"`);
+  const spoken = spokenLine(ex.spokenHook);
+  if (spoken) lines.push(`   opened with: "${clip(spoken, 100)}"`);
 
   // `receipt` supplies its own lead-in — "proven by" or "curated exemplar —" — because only it
   // knows which warrant this row earned. Do NOT prepend one here.
