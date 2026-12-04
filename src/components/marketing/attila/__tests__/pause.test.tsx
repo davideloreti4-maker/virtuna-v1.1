@@ -17,17 +17,20 @@ afterEach(() => {
 });
 
 describe("pause", () => {
+  /* the label says what a press does; no pressed state on top of it (owner ruling 2026-12-04) */
   it("toggles the shared store and its label", () => {
     render(<PauseControl />);
     const b = screen.getByRole("button", { name: "Pause animation" });
-    expect(b).toHaveAttribute("aria-pressed", "false");
+    expect(b).not.toHaveAttribute("aria-pressed");
     fireEvent.click(b);
     expect(isPaused()).toBe(true);
-    expect(screen.getByRole("button", { name: "Play animation" })).toHaveAttribute("aria-pressed", "true");
+    expect(b).toHaveAccessibleName("Play animation");
+    expect(b).not.toHaveAttribute("aria-pressed");
     /* beyond the brief: a second press plays again */
-    fireEvent.click(screen.getByRole("button", { name: "Play animation" }));
+    fireEvent.click(b);
     expect(isPaused()).toBe(false);
-    expect(screen.getByRole("button", { name: "Pause animation" })).toHaveAttribute("aria-pressed", "false");
+    expect(b).toHaveAccessibleName("Pause animation");
+    expect(b).not.toHaveAttribute("aria-pressed");
   });
 
   it("is visually hidden until focused (class contract)", () => {

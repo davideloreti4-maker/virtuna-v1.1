@@ -23,8 +23,9 @@ const PLAY = <path d="M3.5 1.9v8.2a.6.6 0 0 0 .9.5l6.6-4.1a.6.6 0 0 0 0-1L4.4 1.
 /**
  * A section's pause control, for keyboard and screen-reader users: visually hidden until it has focus (like a skip
  * link), then a 32 px round button in the spot `className` gives it. Not shown to mouse or touch users (owner,
- * 2026-12-04). It toggles the page's one pause (pause.ts). Rendered only once the page runs, and never with reduced
- * motion (nothing moves then).
+ * 2026-12-04). It toggles the page's one pause (pause.ts). Its label names what a press does ("Pause animation" /
+ * "Play animation"), with no `aria-pressed` (owner, 2026-12-04: a switching label and a pressed state together read
+ * as "Play animation, pressed"). Rendered only once the page runs, and never with reduced motion (nothing moves then).
  */
 export function PauseControl({ className }: { className?: string }) {
   const hydrated = useSyncExternalStore(stay, () => true, () => false);
@@ -35,7 +36,6 @@ export function PauseControl({ className }: { className?: string }) {
     <button
       type="button"
       className={cn(styles.pz, className)}
-      aria-pressed={paused}
       aria-label={paused ? WORDS.pause.play : WORDS.pause.pause}
       onClick={() => setPaused(!paused)}
     >
