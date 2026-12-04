@@ -65,10 +65,11 @@ Order does not change: the ring keeps `ARCHETYPES` order, rows keep their percen
   | Group | Quote | Stays for | Scrolls when |
   |---|---|---|---|
   | Shoppers | "I need a week of lunches for under $40. Show me the plan." | A full week’s plan with the total. | There is no total. |
-  | Niche experts | "I’ve prepped for years. Show me a trick I don’t know." | A trick they haven’t seen. | It’s rice and chicken again. |
-  | From other niches | "I don’t cook, but $40 for a whole week made me look." | A number that’s hard to believe. | It turns into a recipe. |
+  | Niche experts | "I’ve prepped for years. Show me a trick I don’t know." | A trick they have not seen. | It is rice and chicken again. |
+  | From other niches | "I don’t cook, but $40 for a whole week made me look." | A number that is hard to believe. | It turns into a recipe. |
 
-  Apostrophes are curly (’), as in the rest of `sample.ts`.
+  Apostrophes are curly (’), as in the rest of `sample.ts`; the two short fields write no contractions, as the
+  other groups' do ("It is one recipe…", "The list is not on screen.").
 
 - Comments that name the longest group (`src/components/result/text-result.tsx:87`,
   `src/lib/result/audience-layout.ts:8`) name the new one.
