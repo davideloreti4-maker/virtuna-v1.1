@@ -1,9 +1,10 @@
 /**
  * The hero film's player: a faithful port of the prototype's fx block (landing-2026-11-24/v3/page.js 737–1146) onto the
- * window hero.tsx renders. The sidebar and Home are the server's first frame; this writes the later screens (the wait,
- * the result with Brain and Audience, the chat; film-markup.ts) into the window and moves all of them from one clock
- * (film-script.ts), on requestAnimationFrame. Every state is a function of that clock: a pause, a resize or the final
- * frame shows exactly that moment. Only the app's own moves.
+ * window hero.tsx renders, on the d8 clock (d10/top page.js 575–918): the film opens on the result. The sidebar and Home
+ * are the server's markup; this writes the later screens (the wait, the result with Brain and Audience, the chat;
+ * film-markup.ts) into the window and moves all of them from one clock (film-script.ts: `liveAt`), on
+ * requestAnimationFrame. Every state is a function of that clock: a pause, a resize or the final frame shows exactly
+ * that moment. Only the app's own moves.
  *
  * The window is the app's, 1280 x 980 design px wide (from 960 px) or its phone layout 393 x 800, scaled as one piece to
  * the stage's width (hero.module.css does the same with container units; this sets it inline too).
@@ -23,6 +24,8 @@ import {
   INOUT,
   landedAt,
   LAND,
+  LEAD,
+  liveAt,
   NAMED_END,
   NCOUNT,
   PAN0,
@@ -120,6 +123,8 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
   if (!win || !main || !A) return NOOP;
   const tilt = stage.closest<HTMLElement>(".hs-tilt");
   const still = opts.reduced;
+  /* the server's first frame, put back by destroy() */
+  const first = { win: win.className, home: A.dataset.st ?? "on" };
 
   let desk: boolean | null = null;
   let el: Els | null = null;
@@ -132,8 +137,8 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
   let vh = 0;
   let panY = 0;
   let noPan = false;
-  /* the clock starts where Home is already on: the server's first frame shows it, so it does not arrive again */
-  let t = T.GAP;
+  /* the film's clock in seconds (liveAt maps it onto T): it starts on the landing's first frame, held for LEAD */
+  let f = -LEAD;
   let running = false;
   let held = false;
   let destroyed = false;
@@ -214,7 +219,8 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     vh = e.tv.clientHeight;
     /* the phone's view comes to rest with the Brain panel's caption 10 above the room's bottom, the switch still in view */
     panY = !d && e.tt && e.cap ? Math.max(0, Math.min(e.tt.offsetTop - 14, e.cap.offsetTop + e.cap.offsetHeight - (MH - 10))) : 0;
-    cur = {};
+    /* everything is written again, except the clip: a refit (the fonts arriving) does not send it back to 0:00 */
+    cur = cur.vm === undefined ? {} : { vm: cur.vm };
   };
 
   /* typing is a cover that steps off the words, one letter's width at a time; its left edge is the caret */
@@ -274,7 +280,7 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     );
   };
 
-  /* B (the result) at t on the film's clock; returns the beat: b wait, c landed, p playing, br Brain, au Audience */
+  /* B (the result) at tt on T; returns the beat: b wait, c landed, p playing, br Brain, au Audience */
   const result = (tt: number) => {
     const e = el!;
     const ms = (tt - T.L0) * 1000;
@@ -286,6 +292,8 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     const [PW, PH] = e.plot;
     flag("b-land", e.B, "vf-land", land);
     flag("b-play", e.B, "hf-play", play);
+    /* the clip keeps running while the result lands: no still frame or play mark over it */
+    flag("b-run", e.B, "hf-run", !still && land && tt < T.P0);
     /* the wait: the clock, the strip's tiles filling */
     if (!land) {
       put("ck", tcode(Math.max(0, w)), (v) => (e.ck.textContent = v));
@@ -382,15 +390,20 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
       /* not seekable yet: it plays from where it is */
     }
   };
-  /* the clip runs while the result waits (from its start) and while it plays (in step with the playhead) */
+  /* the clip: from its start through the wait and the landing, then from 0:00 again in step with the playhead while the
+     video plays. A pause keeps its place. */
   const video = (tt: number, on: boolean) => {
     const v = el?.v;
     if (!v) return;
     const vt = tt - T.P0;
-    const wait = on && tt < T.L0;
+    const pre = on && tt < T.P0;
     const play = on && tt >= T.P0 && tt < T.ST;
-    if (!running || !(wait || play)) {
+    if (!(pre || play)) {
       cur.vm = 0;
+      if (!v.paused) v.pause();
+      return;
+    }
+    if (!running) {
       if (!v.paused) v.pause();
       return;
     }
@@ -406,7 +419,7 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     if (v.paused) void v.play().catch(() => {});
   };
 
-  /* the whole window at t on the film's clock */
+  /* the whole window at tt on T (the app's timeline, Home at 0) */
   const step = (tt: number) => {
     const e = el!;
     const s0 = tt < T.TA ? 0 : tt < T.C0 ? 1 : 2;
@@ -431,7 +444,7 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     put("fx", "c", (v) => (stage.dataset.fx = v));
     emit(NCOUNT);
   };
-  const paint = () => (held ? rest() : step(t));
+  const paint = () => (held ? rest() : step(liveAt(f)));
 
   const frame = (now: number) => {
     raf = 0;
@@ -439,9 +452,12 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     let dt = last == null ? 0 : now - last;
     last = now;
     if (dt > 250) dt = 0; /* asleep: the film waits */
-    t = (t + dt / 1000) % T.TOTAL;
-    step(t);
-    put("clock", (Math.floor(t * 4) / 4).toFixed(2), (v) => (stage.dataset.t = v));
+    f += dt / 1000;
+    /* the loop comes round to the landing; the hold was the first load's only */
+    if (f >= T.TOTAL) f -= T.TOTAL;
+    step(liveAt(f));
+    /* data-t: the film's clock counted from its first frame, the hold (f + LEAD), in quarter seconds */
+    put("clock", (Math.floor((f + LEAD) * 4) / 4).toFixed(2), (v) => (stage.dataset.t = v));
     raf = requestAnimationFrame(frame);
   };
   const stop = () => {
@@ -449,7 +465,9 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     last = null;
-    video(t, false);
+    /* the clip holds where it is; video() goes on from there */
+    const v = el?.v;
+    if (v && !v.paused) v.pause();
   };
 
   const refit = () => {
@@ -471,7 +489,7 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
 
   stage.dataset.total = T.TOTAL.toFixed(2);
   fit();
-  step(t);
+  step(liveAt(f));
 
   return {
     play() {
@@ -505,11 +523,10 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
       el?.B.remove();
       el?.C.remove();
       el = null;
-      A.dataset.st = "on";
+      A.dataset.st = first.home;
       A.classList.remove("fx-lit", "fx-picked", "fx-ready", "fx-press", "fx-sent", "fx-idle");
       q(".fx-cover", A).style.transform = "";
-      win.classList.remove("hf-d", "hf-p", "hf-new");
-      win.classList.add("hf-home");
+      win.className = first.win;
       win.style.width = win.style.height = win.style.transform = "";
       delete stage.dataset.fx;
       delete stage.dataset.t;

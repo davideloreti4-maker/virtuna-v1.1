@@ -11,8 +11,10 @@ import { SAMPLE } from "./sample";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
-/* ── the film's first frame: the app's own screen for the example account, at rest on Home ──
-   Its words are the app's (what the window shows), not the page's; the film (Task 5) types and moves them. */
+/* ── the app's own screen for the example account: the sidebar and Home ──
+   Its words are the app's (what the window shows), not the page's; the film types and moves them. The film opens on
+   the result, so the server's frame is the sidebar as it stands then ("My last video" in Recent) with Home hidden:
+   the result arrives with the app's own entrance once the film engine runs, and Home comes round in the loop. */
 const FIRST = SAMPLE.creator.name.split(" ")[0] ?? SAMPLE.creator.name;
 const INITIALS = SAMPLE.creator.name
   .split(" ")
@@ -170,10 +172,10 @@ function Side() {
   );
 }
 
-/** Home at the film's first frame (page.js `homeHtml()`): the greeting, the field, the four skills. */
+/** Home (page.js `homeHtml()`): the greeting, the field, the four skills. Hidden until the loop comes round to it. */
 function Home() {
   return (
-    <div className="fx-scene fx-a" data-st="on">
+    <div className="fx-scene fx-a" data-st="pre">
       <div className="fx-fit">
         <span className="fx-me fx-in" style={at(0)}>
           {INITIALS}
@@ -269,7 +271,7 @@ function filmLabel() {
 
 /**
  * The hero: the headline, the line under it, the action (no line above the headline, none under the button), then
- * the app's window with the film's first frame as plain HTML, so the first screen paints before any script.
+ * the app's window as plain HTML (its sidebar and Home), so the first screen paints before any script.
  *
  * `HeroFilm` (client) moves it: `[data-film-window]` is the stage (page.js `.fx-stage`); inside it `.hf-view > .hf-win`
  * is the window the film engine scales and fills (page.js `WIN`), `.hf-main` holds the scenes, `.fx-a` is Home with the
@@ -294,7 +296,7 @@ export function Hero() {
           <div className={cn(h.stage, "fx-stage")} data-film-window="" role="img" aria-label={filmLabel()}>
             <div className={h.body} aria-hidden="true" />
             <div className="hf-view" aria-hidden="true">
-              <div className="hf-win hf-home">
+              <div className="hf-win hf-new">
                 <Side />
                 <div className="hf-main">
                   <Home />

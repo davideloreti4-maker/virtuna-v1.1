@@ -4,9 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { usePaused } from "../pause";
 import { usePrefersReducedMotion, useInView } from "../use-in-view";
-import { createAudienceDots } from "./audience-dots";
 import { createFilm, type Film } from "./film-engine";
-import h from "./hero.module.css";
 
 /** The tilt's most, in degrees, at the top of the page. */
 const MAX_TILT = 10;
@@ -45,18 +43,16 @@ function startTilt(tilt: HTMLElement) {
 }
 
 /**
- * The hero film's client part, mounted inside the hero next to the server's first frame: the canvas of the audience
- * around the window, the film in the window (it plays only while the window is on screen and the page is not paused:
- * pause.ts), and the tilt. With reduced motion: the film's final frame, the dots at rest, no tilt.
+ * The hero film's client part, mounted inside the hero next to the server's first frame: the film in the window (it
+ * plays only while the window is on screen and the page is not paused: pause.ts) and the tilt. With reduced motion:
+ * the film's final frame, no tilt.
  */
 export function HeroFilm() {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const filmRef = useRef<Film | null>(null);
-  /* the window is the server's markup beside this canvas: found once, when the canvas mounts */
-  const attach = useCallback((c: HTMLCanvasElement | null) => {
-    canvasRef.current = c;
-    stageRef.current = c?.parentElement?.querySelector<HTMLElement>("[data-film-window]") ?? null;
+  /* the window is the server's markup beside this anchor: found once, when the anchor mounts */
+  const attach = useCallback((a: HTMLSpanElement | null) => {
+    stageRef.current = a?.parentElement?.querySelector<HTMLElement>("[data-film-window]") ?? null;
   }, []);
   const reduced = usePrefersReducedMotion();
   const inView = useInView(stageRef);
@@ -64,17 +60,14 @@ export function HeroFilm() {
 
   useEffect(() => {
     const stage = stageRef.current;
-    const canvas = canvasRef.current;
-    if (!stage || !canvas) return;
+    if (!stage) return;
     const film = createFilm(stage, { reduced });
-    const dots = createAudienceDots(canvas, stage, film, { reduced });
     if (reduced) film.finalFrame();
     filmRef.current = film;
     const tilt = stage.closest<HTMLElement>(".hs-tilt");
     const stopTilt = !reduced && tilt ? startTilt(tilt) : () => {};
     return () => {
       stopTilt();
-      dots.destroy();
       film.destroy();
       filmRef.current = null;
     };
@@ -87,5 +80,5 @@ export function HeroFilm() {
     else film.pause();
   }, [inView, reduced, paused]);
 
-  return <canvas ref={attach} className={h.hd} aria-hidden="true" />;
+  return <span ref={attach} hidden data-film-anchor="" />;
 }

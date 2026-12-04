@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { countAt, FILM } from "../hero/film-script";
+import { countAt, FILM, LEAD, liveAt } from "../hero/film-script";
 import { landedAt, shareWord, shownAt, T } from "../hero/film-script";
+
+describe("the film's clock", () => {
+  it("starts the film clock at the landing", () => {
+    expect(LEAD).toBe(0.25);
+    expect(liveAt(-0.1)).toBe(T.L0);
+    expect(liveAt(0)).toBe(T.L0);
+    expect(liveAt(T.TOTAL - T.L0)).toBeCloseTo(0);
+    expect(liveAt(T.TOTAL)).toBeCloseTo(T.L0);
+  });
+});
 
 describe("FILM", () => {
   it("runs its scenes in the app's order without gaps", () => {
@@ -25,7 +35,7 @@ describe("the film's other counts", () => {
     expect(shownAt(ms(T.P0 + 2.6))).toBe(798);
     expect(shownAt(ms(T.C0))).toBe(460);
   });
-  it("reports to the audience dots only downward within a loop, from the landing on", () => {
+  it("reports the revealed count only downward within a loop, from the landing on", () => {
     let last = Infinity;
     for (let ms = 0; ms <= FILM.totalMs; ms += 50) { const n = landedAt(ms); expect(n).toBeLessThanOrEqual(last); last = n; }
     expect(landedAt(Math.round(T.L0 * 1000) - 1)).toBe(1000);

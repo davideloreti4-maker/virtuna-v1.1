@@ -516,8 +516,7 @@
   .stage :global(.fx-recent) { display: none; }
 }
 
-/* ── the audience around the window (audience-dots.ts): a canvas behind the window, under the hero's words ── */
-.hd { position: absolute; z-index: 1; left: 0; top: 0; display: block; pointer-events: none; }
+/* the tilt (hero-film.tsx) moves the window as the page scrolls, from 960 px */
 @media (min-width: 960px) {
   .tilt { will-change: transform; }
 }
@@ -762,6 +761,10 @@
 .stage :global(.hf-play .vf-tile > video + .vf-pic),
 .stage :global(.hf-play .vf-tile > .vf-pm),
 .stage :global(.vf-land.hf-play .vf-d .vf-shade) { opacity: 0; }
+/* the clip runs on while the result lands (d10/top page.css 1067–1070): no still frame or play mark over it */
+.stage :global(.hf-run .vf-tile > video + .vf-pic),
+.stage :global(.hf-run .vf-tile > .vf-pm),
+.stage :global(.vf-land.hf-run .vf-d .vf-shade) { opacity: 0; }
 /* the switch's panels share one place; the chosen one replaces the other at once, as in the app (video-result.tsx) */
 .stage :global(.hf-pans) { display: grid; }
 .stage :global(.hf-pans > .hf-pn) { grid-area: 1 / 1; min-width: 0; visibility: hidden; }

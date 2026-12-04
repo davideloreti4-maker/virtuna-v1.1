@@ -5,7 +5,10 @@
  *   Home ("Simulate" + "my last video", sent) → the wait → the result lands (1,000 → 460) → the video plays (the
  *   playhead runs along the line, the count under the video ticks down) → Brain (lit as 0:07 arrives) → the video
  *   stops, Audience (46% stayed, who left and when) → the chat: "Fix the first 3 seconds", three openings, scored.
- * Every state is a function of the film's clock, so a paused film, a resize or a still shows exactly that moment.
+ * T is that loop from Home. The film plays it turned round to open on the result (d10/top page.js 144–149, "the d8
+ * clock"): its own clock starts at the landing, after a short hold on the landing's first frame (LEAD, first load only),
+ * and liveAt maps it onto T. Every state is a function of the film's clock, so a paused film, a resize or a still shows
+ * exactly that moment.
  */
 import { SAMPLE } from "../sample";
 
@@ -31,6 +34,11 @@ const ST = BR + 4.8;
 const C0 = ST + 3.2;
 const TOTAL = C0 + 7.2;
 export const T = { TA, GAP, GONE, WAIT, L0, P0, BR, ST, C0, TOTAL } as const;
+
+/** A hold on the landing's first frame before the very first landing, in seconds (first load only, not in the loop). */
+export const LEAD = 0.25;
+/** The time on T for a time `f` on the film's clock: 0 is the landing, the loop comes round to it; f < 0 is the hold. */
+export const liveAt = (f: number) => (f < 0 ? L0 : (L0 + f) % TOTAL);
 
 /** Home's cues, in seconds from the start: Simulate lit, picked, the words typed one key at a time, send ready, pressed, sent. */
 export const CUE = { lit: 0.98, pick: 1.26, type: 1.62, key: 0.046, ready: 2.28, press: 2.46, sent: 2.62 } as const;
@@ -151,8 +159,7 @@ export function countAt(msOnClock: number): number {
   return Math.round(STOPN + (NCOUNT - STOPN) * EASE_OUT(c01((t - ST) / 0.7)));
 }
 
-/** The count as the result reveals it: 1,000 until the landing, then the roll down to 460, held to the loop's end. The
-    audience around the window follows this one (its viewers leave as the result lands). */
+/** The count as the result reveals it: 1,000 until the landing, then the roll down to 460, held to the loop's end. */
 export function landedAt(msOnClock: number): number {
   const t = Math.max(0, Math.min(TOTAL, msOnClock / 1000));
   return t < L0 ? 1000 : rolled((t - L0) * 1000);

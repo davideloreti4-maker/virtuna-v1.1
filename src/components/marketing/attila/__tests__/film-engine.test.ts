@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Hero } from "../hero";
 import { createFilm } from "../hero/film-engine";
-import { T } from "../hero/film-script";
+import { LEAD, T } from "../hero/film-script";
 
 /* The engine runs on the hero's own server markup. Only the clock is faked (requestAnimationFrame and performance),
    so the film can be moved to an exact moment; everything it writes and reads is the real DOM. */
@@ -21,23 +21,52 @@ afterEach(() => {
 });
 
 const $ = (s: string) => stage.querySelector<HTMLElement>(s);
-/* the film starts at T.GAP; one frame of 16 ms sets its baseline */
-const runTo = (s: number) => vi.advanceTimersByTime(Math.round((s - T.GAP) * 1000) + 16);
+/* s seconds of the film from its first play (one frame of 16 ms sets its baseline) */
+const run = (s: number) => vi.advanceTimersByTime(Math.round(s * 1000) + 16);
+/* to f on the film's clock, from its first play: it starts at -LEAD (the hold), 0 is the landing */
+const runTo = (f: number) => run(f + LEAD);
+/* a moment of the app's timeline (T, Home at 0) on the film's clock, in its first loop */
+const fromLanding = (live: number) => (live >= T.L0 ? live - T.L0 : live + T.TOTAL - T.L0);
+const count = () => $("[data-film-count]")!.textContent;
 
 describe("createFilm", () => {
-  it("writes the result and the chat into the window and plays them from one clock", () => {
+  it("opens on the result: held a moment on the landing's first frame, landed two seconds in (460 and the sentence)", () => {
+    /* beyond the brief: the server's frame is already where the film starts (Home hidden, the sidebar as at the
+       landing), so nothing the server painted changes when the engine takes over; the result enters */
+    const server = $(".hf-win")!.className;
+    expect($(".fx-a")!.dataset.st).toBe("pre");
+    const film = createFilm(stage, { reduced: false });
+    expect($(".hf-win")!.className.replace(/ hf-[dp]\b/, "")).toBe(server);
+    expect(stage.dataset.fx).toBe("c");
+    expect($(".fx-b")!.dataset.st).toBe("on");
+    expect($(".fx-a")!.dataset.st).toBe("pre");
+    expect(count()).toBe("1,000");
+    expect(Number($(".fx-b .vf-ln")!.style.strokeDashoffset)).toBe(1);
+
+    film.play();
+    /* beyond the brief: the hold, nothing drawn yet */
+    run(0.2);
+    expect(Number($(".fx-b .vf-ln")!.style.strokeDashoffset)).toBe(1);
+    expect(count()).toBe("1,000");
+
+    vi.advanceTimersByTime(1800);
+    expect(stage.dataset.fx).toBe("c");
+    expect(count()).toBe("460");
+    expect($(".fx-b .vf-mo b")!.textContent).toBe("A third leave by 0:03.");
+    expect($(".fx-b .vf-mo")!.closest<HTMLElement>(".vf-r")!.style.opacity).toBe("1.000");
+    film.destroy();
+  });
+
+  it("plays the result and the chat from one clock", () => {
     const film = createFilm(stage, { reduced: false });
     expect($(".fx-b")).toBeTruthy();
     expect($(".hf-c")).toBeTruthy();
-    expect($("[data-film-count]")!.textContent).toBe("1,000");
-    expect(stage.dataset.fx).toBe("a");
-    expect($(".fx-a")!.dataset.st).toBe("on");
 
     film.play();
-    runTo(T.P0 + 2.6);
+    runTo(fromLanding(T.P0 + 2.6));
     expect(stage.dataset.fx).toBe("p");
-    expect(Number($("[data-film-count]")!.textContent)).toBeGreaterThanOrEqual(790);
-    expect(Number($("[data-film-count]")!.textContent)).toBeLessThanOrEqual(806);
+    expect(Number(count())).toBeGreaterThanOrEqual(790);
+    expect(Number(count())).toBeLessThanOrEqual(806);
     expect($(".vf-w")!.textContent).toBe("of 1,000 still watching");
     expect($(".hf-chip")!.textContent).toBe("67% · 0:03");
 
@@ -47,11 +76,28 @@ describe("createFilm", () => {
     film.destroy();
   });
 
+  /* beyond the brief: the loop's point is the landing; Home and the wait come after the chat; the hold is once only */
+  it("loops through Home and the wait back to the landing, without holding again", () => {
+    const film = createFilm(stage, { reduced: false });
+    film.play();
+    runTo(fromLanding(1.0));
+    expect(stage.dataset.fx).toBe("a");
+    expect($(".fx-a")!.dataset.st).toBe("on");
+    vi.advanceTimersByTime(Math.round((T.TA + 1 - 1.0) * 1000));
+    expect(stage.dataset.fx).toBe("b");
+    /* 0.75 s after the second landing the count is part way down its roll (a second hold would leave it near 620) */
+    vi.advanceTimersByTime(Math.round((T.L0 + 0.75 - (T.TA + 1)) * 1000));
+    expect(stage.dataset.fx).toBe("c");
+    expect(Number(count())).toBeGreaterThan(500);
+    expect(Number(count())).toBeLessThan(560);
+    film.destroy();
+  });
+
   it("holds the result at rest on its final frame: 460 watched to the end, Audience open", () => {
     const film = createFilm(stage, { reduced: true });
     film.finalFrame();
     expect(stage.dataset.fx).toBe("c");
-    expect($("[data-film-count]")!.textContent).toBe("460");
+    expect(count()).toBe("460");
     expect($(".vf-w")!.textContent).toBe("of 1,000 watched to the end");
     expect($(".vf-tabs .on")!.textContent).toBe("Audience");
     expect($(".fx-b video")).toBeNull();
@@ -63,9 +109,9 @@ describe("createFilm", () => {
 
   it("stops when paused and goes on from the same moment", () => {
     const film = createFilm(stage, { reduced: false });
-    /* data-t is the clock in quarter seconds; the moments are picked clear of a quarter's edge */
+    /* data-t is the film's time since it started, in quarter seconds; the moments are picked clear of a quarter's edge */
     film.play();
-    runTo(4.1);
+    run(4.1);
     expect(stage.dataset.t).toBe("4.00");
     film.pause();
     vi.advanceTimersByTime(3000);
@@ -76,12 +122,51 @@ describe("createFilm", () => {
     film.destroy();
   });
 
-  it("reports the count as the result reveals it: 1,000, down to 460 as it lands, back to 1,000 when the loop starts", () => {
+  /* beyond the brief: the prototype's clip (d10/top page.js 800–827) */
+  it("lets the clip run through the landing, keeps its place on a pause or a refit, and starts it at 0:00 when the video plays", () => {
+    const size = { w: 1440, stage: 1000 };
+    const own = (o: object, k: string, get: () => number) => Object.defineProperty(o, k, { configurable: true, get });
+    own(window, "innerWidth", () => size.w);
+    own(stage, "clientWidth", () => size.stage);
+    const film = createFilm(stage, { reduced: false });
+    try {
+      const v = stage.querySelector<HTMLVideoElement>(".fx-b video")!;
+      film.play();
+      runTo(1.0);
+      expect(v.paused).toBe(false);
+      expect($(".fx-b")!.classList.contains("hf-run")).toBe(true);
+
+      /* where the clip has got to (happy-dom plays nothing): a pause and a refit leave it there */
+      v.currentTime = 1.2;
+      film.pause();
+      expect(v.paused).toBe(true);
+      film.play();
+      vi.advanceTimersByTime(100);
+      expect(v.paused).toBe(false);
+      expect(v.currentTime).toBe(1.2);
+      size.stage = 900;
+      window.dispatchEvent(new Event("resize"));
+      vi.advanceTimersByTime(32);
+      expect(v.currentTime).toBe(1.2);
+
+      vi.advanceTimersByTime(Math.round((T.P0 - T.L0 - 1.0) * 1000));
+      expect(stage.dataset.fx).toBe("p");
+      expect($(".fx-b")!.classList.contains("hf-run")).toBe(false);
+      expect(v.paused).toBe(false);
+      expect(v.currentTime).toBeLessThan(0.3);
+    } finally {
+      film.destroy();
+      delete (window as unknown as Record<string, unknown>).innerWidth;
+      delete (stage as unknown as Record<string, unknown>).clientWidth;
+    }
+  });
+
+  it("reports the count as the result reveals it: 1,000, down to 460 as it lands, back to 1,000 when Home comes round", () => {
     const film = createFilm(stage, { reduced: false });
     const seen: number[] = [];
     film.onCount((n) => seen.push(n));
     film.play();
-    runTo(T.TOTAL - 0.1);
+    runTo(T.TOTAL - T.L0 - 0.1);
     expect(seen[0]).toBe(1000);
     expect(seen.at(-1)).toBe(460);
     for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeLessThanOrEqual(seen[i - 1]!);
@@ -125,14 +210,15 @@ describe("createFilm", () => {
   });
 
   it("leaves the server's first frame and nothing scheduled when destroyed", () => {
+    const first = { win: $(".hf-win")!.className, home: $(".fx-a")!.dataset.st };
     const film = createFilm(stage, { reduced: false });
     film.play();
-    runTo(T.C0 + 1);
+    runTo(fromLanding(T.C0 + 1));
     film.destroy();
     expect($(".fx-b")).toBeNull();
     expect($(".hf-c")).toBeNull();
-    expect($(".fx-a")!.dataset.st).toBe("on");
-    expect($(".hf-win")!.className).toBe("hf-win hf-home");
+    expect($(".fx-a")!.dataset.st).toBe(first.home);
+    expect($(".hf-win")!.className).toBe(first.win);
     expect(stage.dataset.fx).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
     film.play();
