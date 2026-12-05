@@ -34,9 +34,10 @@ const PROTECTED_PREFIXES = [
   "/discover",
   "/grow",
   "/reset-password", // recovery session required; page redirects to /login itself if absent
-  // You (plan 2026-11-24-you), Earn (plan 2026-11-24-earn) and the editor (plan 2026-11-24-editor-screens-a)
-  // exist under the new look only; with the flag off the list is as before.
-  ...(NEW_LOOK_ENABLED ? ["/you", "/earn", "/edit"] : []),
+  // Profile (plan 2026-11-24-you; /you is its old address and redirects there), Earn (plan 2026-11-24-earn)
+  // and the editor (plan 2026-11-24-editor-screens-a) exist under the new look only; with the flag off the
+  // list is as before.
+  ...(NEW_LOOK_ENABLED ? ["/profile", "/you", "/earn", "/edit"] : []),
 ];
 
 /**

@@ -95,7 +95,7 @@ describe("NewAudienceScreen: the doors and the field", () => {
     show();
     expect(screen.getByText(S.buildLine)).toBeInTheDocument();
     expect(screen.getByText(S.onlyTikTok, { exact: false })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: S.connectOnYou })).toHaveAttribute("href", "/you");
+    expect(screen.getByRole("link", { name: S.connectOnProfile })).toHaveAttribute("href", "/profile");
   });
 
   it("each row is at least 52 tall", () => {

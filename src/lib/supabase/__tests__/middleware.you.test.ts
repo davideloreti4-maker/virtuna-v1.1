@@ -1,7 +1,8 @@
 /**
- * /you is a signed-in page under the new look (plan 2026-11-24-you): signed out, the middleware
- * sends the visitor to log in with the deep link kept. With the flag off the prefixes are as before
- * (the route does not exist). Same stand-ins as middleware.landing.test.ts.
+ * /profile is a signed-in page under the new look (plan 2026-11-24-you; "You" at /you until 2026-12-05, and
+ * /you, which now redirects to it, is still gated): signed out, the middleware sends the visitor to log in
+ * with the deep link kept. With the flag off the prefixes are as before (neither route exists). Same
+ * stand-ins as middleware.landing.test.ts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -29,24 +30,27 @@ afterEach(() => {
   vi.doUnmock("@/lib/flags/new-look");
 });
 
-describe("middleware: /you", () => {
+describe.each(["/profile", "/you"])("middleware: %s", (path) => {
   it("flag on, signed out: to /login with the deep link", async () => {
-    const res = await (await load(true))("/you");
+    const res = await (await load(true))(path);
     const location = new URL(res.headers.get("location")!);
     expect(location.pathname).toBe("/login");
-    expect(location.searchParams.get("next")).toBe("/you");
+    expect(location.searchParams.get("next")).toBe(path);
   });
 
   it("flag on, signed in: through", async () => {
     mockUser = { id: "user-1" };
-    const res = await (await load(true))("/you");
+    const res = await (await load(true))(path);
     expect(res.headers.get("location")).toBeNull();
   });
 
   it("flag off: not a protected path, as before", async () => {
-    const res = await (await load(false))("/you");
+    const res = await (await load(false))(path);
     expect(res.headers.get("location")).toBeNull();
   });
+});
+
+describe("middleware: the other paths", () => {
 
   it("flag on, the other signed-in paths are as before", async () => {
     const visit = await load(true);

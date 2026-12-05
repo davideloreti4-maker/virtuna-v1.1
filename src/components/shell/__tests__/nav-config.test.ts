@@ -3,14 +3,14 @@ import {
   EARN,
   PLACES,
   SIDE_NAV_ORDER,
-  YOU,
+  PROFILE,
   activePlace,
   backInHistory,
   backTarget,
   earnActive,
   shouldStartCollapsed,
   onPlaceScreen,
-  youActive,
+  profileActive,
 } from '../nav-config';
 
 describe('the place list', () => {
@@ -131,12 +131,12 @@ describe("backInHistory: a creator's page goes back to the Watchlist as it was l
   });
 });
 
-describe('backInHistory: You, Earn and Settings go back to where the menu opened them', () => {
-  it.each(['/you', '/earn', '/settings'])('%s goes back in history', (pathname) => {
+describe('backInHistory: Profile, Earn and Settings go back to where the menu opened them', () => {
+  it.each(['/profile', '/earn', '/settings'])('%s goes back in history', (pathname) => {
     expect(backInHistory(pathname)).toBe(true);
   });
 
-  it.each(['/you/anything', '/earn/anything', '/settings/billing', '/young', '/earnings', '/settings-old'])(
+  it.each(['/profile/anything', '/earn/anything', '/settings/billing', '/profiles', '/earnings', '/settings-old'])(
     '%s does not (exactly those three)',
     (pathname) => {
       expect(backInHistory(pathname)).toBe(false);
@@ -144,52 +144,52 @@ describe('backInHistory: You, Earn and Settings go back to where the menu opened
   );
 });
 
-describe('You: a sidebar row, not a place', () => {
-  it('is named You, goes to /you, and is not one of the places', () => {
-    expect(YOU).toMatchObject({ label: 'You', href: '/you' });
-    expect(PLACES.map((p) => p.href)).not.toContain('/you');
+describe('Profile (was You, at /you, until 2026-12-05): a sidebar row, not a place', () => {
+  it('is named Profile, goes to /profile, and is not one of the places', () => {
+    expect(PROFILE).toMatchObject({ label: 'Profile', href: '/profile' });
+    expect(PLACES.map((p) => p.href)).not.toContain('/profile');
   });
 
-  it('is lit on /you and under it, nowhere else; no place is lit there', () => {
-    expect(youActive('/you')).toBe(true);
-    expect(youActive('/you/anything')).toBe(true);
-    expect(youActive('/young')).toBe(false);
-    expect(youActive('/home')).toBe(false);
-    expect(activePlace('/you')).toBeNull();
+  it('is lit on /profile and under it, nowhere else; no place is lit there', () => {
+    expect(profileActive('/profile')).toBe(true);
+    expect(profileActive('/profile/anything')).toBe(true);
+    expect(profileActive('/profiles')).toBe(false);
+    expect(profileActive('/home')).toBe(false);
+    expect(activePlace('/profile')).toBeNull();
   });
 
   it('is a pushed screen on a phone: not a place screen; Back goes back in history, Home when there is no entry', () => {
-    expect(onPlaceScreen('/you', false)).toBe(false);
-    expect(backInHistory('/you')).toBe(true);
-    expect(backTarget('/you')).toBe('/home');
+    expect(onPlaceScreen('/profile', false)).toBe(false);
+    expect(backInHistory('/profile')).toBe(true);
+    expect(backTarget('/profile')).toBe('/home');
   });
 
-  it('Back from Settings goes back in history; with no entry, to You (on a phone You leads into Settings)', () => {
+  it('Back from Settings goes back in history; with no entry, to Profile (on a phone Profile leads into Settings)', () => {
     expect(backInHistory('/settings')).toBe(true);
-    expect(backTarget('/settings')).toBe('/you');
-    expect(backTarget('/settings/billing')).toBe('/you');
+    expect(backTarget('/settings')).toBe('/profile');
+    expect(backTarget('/settings/billing')).toBe('/profile');
   });
 });
 
-describe('Earn (plan 2026-11-24-earn): a sidebar row under You, not a place', () => {
+describe('Earn (plan 2026-11-24-earn): a sidebar row under Profile, not a place', () => {
   it('is named Earn, goes to /earn, and is not one of the places', () => {
     expect(EARN).toMatchObject({ label: 'Earn', href: '/earn' });
     expect(PLACES.map((p) => p.href)).not.toContain('/earn');
   });
 
-  it('is lit on /earn and under it, nowhere else; neither You nor a place is lit there', () => {
+  it('is lit on /earn and under it, nowhere else; neither Profile nor a place is lit there', () => {
     expect(earnActive('/earn')).toBe(true);
     expect(earnActive('/earn/anything')).toBe(true);
     expect(earnActive('/earnings')).toBe(false);
-    expect(earnActive('/you')).toBe(false);
-    expect(youActive('/earn')).toBe(false);
+    expect(earnActive('/profile')).toBe(false);
+    expect(profileActive('/earn')).toBe(false);
     expect(activePlace('/earn')).toBeNull();
   });
 
-  it('is a pushed screen on a phone: not a place screen; Back goes back in history, to You when there is no entry', () => {
+  it('is a pushed screen on a phone: not a place screen; Back goes back in history, to Profile when there is no entry', () => {
     expect(onPlaceScreen('/earn', false)).toBe(false);
     expect(backInHistory('/earn')).toBe(true);
-    expect(backTarget('/earn')).toBe('/you');
+    expect(backTarget('/earn')).toBe('/profile');
   });
 });
 

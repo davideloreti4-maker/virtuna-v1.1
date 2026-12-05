@@ -559,9 +559,10 @@ describe("HomeScreen — the phone's top row", () => {
     // First in the band's row, where the picture link to You was.
     expect(openerSlot().parentElement).toHaveClass("h-[var(--mobile-nav-band)]");
     expect(openerSlot().parentElement!.firstElementChild).toBe(openerSlot());
-    // You is a row in the drawer now: no link to it on Home.
+    // Profile ("You" until 2026-12-05) is a row in the drawer now: no link to it on Home, by either name.
+    expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
     expect(screen.queryByRole("link", { name: "You" })).toBeNull();
-    expect(document.querySelector('a[href="/you"]')).toBeNull();
+    expect(document.querySelector('a[href="/profile"], a[href="/you"]')).toBeNull();
   });
 
   it("without an opener the credits stay at the right", () => {
