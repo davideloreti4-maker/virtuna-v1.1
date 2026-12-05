@@ -240,10 +240,32 @@ describe("HomeNext", () => {
 
   const renderHome = renderHomeNext;
 
-  it("the More chip reaches the composer's onMore (final fix A1; a chip since 2026-12-04)", async () => {
+  it("from md up the More chip reaches the composer's onMore (final fix A1; a chip since 2026-12-04)", async () => {
+    vi.mocked(window.matchMedia).mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === "(min-width: 768px)",
+          media: query,
+          onchange: null,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+          dispatchEvent: () => false,
+        }) as MediaQueryList,
+    );
     const { onMore } = renderHome();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(onMore).toHaveBeenCalledTimes(1);
+    await screen.findByRole("button", { name: "Meal prep for busy students" });
+  });
+
+  it("on a phone every skill is in the card, by stage, so there is no More (owner 2026-12-05)", async () => {
+    renderHome();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    const steps = within(screen.getByRole("group", { name: "Stage" })).getAllByRole("button");
+    expect(steps.map((b) => b.getAttribute("aria-label"))).toEqual(["Find what works", "Plan a video", "Before you post"]);
+    for (const name of ["Explore", "Remix", "My account"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
     await screen.findByRole("button", { name: "Meal prep for busy students" });
   });
 
@@ -318,6 +340,8 @@ describe("HomeNext", () => {
   it("shows the balance it is given, and a card picks its skill", async () => {
     const { onPickSkill } = renderHome({ credits: 12 });
     expect(screen.getByText("12 credits")).toBeInTheDocument();
+    // A phone: Hooks is a row in the card's second step.
+    fireEvent.click(within(screen.getByRole("group", { name: "Stage" })).getByRole("button", { name: "Plan a video" }));
     fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
     expect(onPickSkill).toHaveBeenCalledWith("hooks");
     await screen.findByRole("button", { name: "Meal prep for busy students" });

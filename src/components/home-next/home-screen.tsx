@@ -22,7 +22,7 @@ import { PlatformBadge, PlatformLogo, type PlatformId } from "@/components/brand
 import { cn } from "@/lib/utils";
 
 import { SectionHead } from "./section-head";
-import { SkillChips, SkillStarters, type HomeSkillId } from "./skill-chips";
+import { SkillChips, SkillGuide, SkillStarters, type HomeSkillId } from "./skill-chips";
 
 export type { HomeSkillId } from "./skill-chips";
 
@@ -54,8 +54,10 @@ function useWide(): boolean {
  *   opener ··············· 30 credits    (no top row: the sidebar has both)
  *   Good morning, Nia.                   the face, then the greeting, centred
  *   ♪ @nia · $0 of $65k earned ›         the same line, centred (the money part links to Earn)
- *   [Simulate][Hooks][Script][Remix][…]  (the chips are in the dock)
- *   the armed skill's starters
+ *   ┌ [Find what works|Plan a video|…] ┐ (the chips are in the dock)
+ *   │ ◎ Explore · what it does       ›  │
+ *   │ ⟲ Remix · what it does         ›  │  a row arms its skill: the card becomes it
+ *   └──────────────────────────────────┘
  *   Proven videos to remix · Discover ›  the same row, in the field's 720
  *   Recent ··········· Library ›         Recent only while the sidebar is the rail
  *   ───────── the dock (sticky, at the bottom of the screen) ─────────
@@ -65,9 +67,10 @@ function useWide(): boolean {
  *
  * The field is docked as it is on New chat and in a thread (owner 2026-12-04: on Home it was part of
  * the page and scrolled away), and the six skill cards became the chip row above it. On a phone the
- * chips (and the armed skill's starters) sit under the greeting and scroll with the page (owner
- * 2026-12-05: in the dock they covered a fifth of the screen and cut Recent; the field's own Skills
- * button is in the dock), so the phone's dock is the field alone.
+ * skills sit under the greeting and scroll with the page (owner 2026-12-05: in the dock they covered a
+ * fifth of the screen and cut Recent; the field's own Skills button is in the dock), so the phone's
+ * dock is the field alone; and they are one card, by stage, each skill saying what it does
+ * (`SkillGuide`, owner 2026-12-05: "as a new user I feel a bit lost"). New chat shows the same card.
  *
  * A recent chat is drawn as Library draws it: its tile, its title, its line
  * ("3 hooks · simulated 2h ago"; a posted chat's line as Library's phone draws it, "Posted 4d ago ·
@@ -286,18 +289,17 @@ export function HomeScreen({
 }: HomeScreenProps): React.JSX.Element {
   const recentId = useId();
   const wide = useWide();
-  const chips = (layout: "row" | "wrap") => (
-    <SkillChips
-      layout={layout}
+  // Every skill, by stage, as one card; the armed one in its place (phone Home and New chat).
+  const guide = (className: string) => (
+    <SkillGuide
+      className={className}
       active={activeSkill}
       onPick={onPickSkill}
       onClear={onClearSkill}
-      onMore={onMore}
+      onFill={onFill}
+      onUpload={onUpload}
       editOpen={editOpen}
     />
-  );
-  const starters = (className?: string) => (
-    <SkillStarters skill={activeSkill} onFill={onFill} onUpload={onUpload} className={className} />
   );
 
   if (mode === "chat") {
@@ -319,13 +321,8 @@ export function HomeScreen({
             <h1 className="px-1 text-3xl font-bold leading-[35px] text-foreground md:text-4xl md:leading-10" style={{ letterSpacing: "-0.035em" }}>
               What are we making?
             </h1>
-            {!slashOpen && (
-              // 640 holds the six chips (Edit's account) on one line from md up; the starters stay 560.
-              <div className="mt-6 flex w-full max-w-[640px] flex-col items-center gap-4">
-                {chips("wrap")}
-                {starters("max-w-[560px] text-left")}
-              </div>
-            )}
+            {/* Every skill by stage (owner 2026-12-05), in the starters' 560. */}
+            {!slashOpen && guide("mt-8 max-w-[560px]")}
           </div>
           <div data-part="dock" className="sticky bottom-0 z-[1] -mx-4 bg-background px-4 pb-[30px] md:pb-[24px]">
             {field}
@@ -372,15 +369,9 @@ export function HomeScreen({
           </h1>
           <IdentityLine face={face} money={money} />
 
-          {!wide && (
-            // Phone: the chips under the greeting, scrolling with the page; an armed skill's starters
-            // right under the chip that was tapped. They stay while the "/" list is open: it opens
-            // over the field, far from here.
-            <div data-part="quick" className="mt-5 flex flex-col gap-3">
-              {chips("row")}
-              {starters()}
-            </div>
-          )}
+          {/* Phone: every skill, by stage, under the greeting, scrolling with the page. It stays while
+              the "/" list is open: that opens over the field, far from here. */}
+          {!wide && guide("mt-6")}
 
           {/* The remix carousel (owner 2026-11-26), in the field's column. */}
           {remixes && <div className="mx-auto mt-7 w-full max-w-[720px] md:mt-8">{remixes}</div>}
@@ -411,8 +402,8 @@ export function HomeScreen({
           <div className="mx-auto flex w-full max-w-[720px] flex-col">
             {wide && !slashOpen && (
               <>
-                {starters("mb-2")}
-                {chips("row")}
+                <SkillStarters skill={activeSkill} onFill={onFill} onUpload={onUpload} className="mb-2" />
+                <SkillChips active={activeSkill} onPick={onPickSkill} onClear={onClearSkill} onMore={onMore} editOpen={editOpen} />
               </>
             )}
             <div className="mt-2">{field}</div>

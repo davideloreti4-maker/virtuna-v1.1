@@ -139,12 +139,19 @@ const ARIA_LABEL: Partial<Record<ToolId, string>> = {
   chat: "Ask anything about your content",
   script: "Script topic or leave empty to carry in a hook",
   remix: "Paste a TikTok URL to decode and remix",
+  idea: "What do you want ideas about?",
+  explore: "A niche to explore",
+  account: "Read your account",
 };
 const SEND_LABEL: Partial<Record<ToolId, string>> = {
   hooks: "Generate hooks",
   chat: "Send message",
   script: "Generate script",
   remix: "Remix video",
+  // Reachable from Home's own chips since the stages (owner 2026-12-05).
+  idea: "Generate ideas",
+  explore: "Run Explore",
+  account: "Read my account",
 };
 
 const TIKTOK = /tiktok\.com\//i;
