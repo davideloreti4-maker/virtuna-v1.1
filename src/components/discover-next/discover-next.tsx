@@ -39,9 +39,9 @@ import { VideosPanel } from "./videos-panel";
 import { WatchlistNext } from "./watchlist-next";
 
 /**
- * Discover with its data (spec 3.1, 3.2, 3.8): the hub at `/feed`, its three
- * chips, and under Videos the library's proven videos as a grid. The page reads the library and the
- * watchlist on the server and hands them in; nothing here sends a request.
+ * Discover with its data (spec 3.1, 3.2, 3.8; tabs and the scoped search 2026-12-05): the hub at
+ * `/feed`, its three tabs, and under Outliers the library's proven videos as a grid. The page reads
+ * the library and the watchlist on the server and hands them in; nothing here sends a request.
  *
  * - The address (`?tab=&niche=&platform=&order=&q=`) is the one source of the view
  *   (`useSearchParams`, read by `discoverViewOf`). The screen writes it with the History API
@@ -253,7 +253,7 @@ export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverN
     setFilterOpen(true);
   };
 
-  const { countLine, filtered, empty } = hubLines({ library: hub.videos, found: videos.length, q: typed, niche, platform: view.platform });
+  const { countLine, note, filtered, empty } = hubLines({ library: hub.videos, found: videos.length, q: typed, niche, platform: view.platform });
 
   const onVideos = view.tab === "videos";
   // The filter and the order belong to Videos, and only while there is a library to filter.
@@ -324,6 +324,7 @@ export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverN
           shown={shown}
           onMore={() => setPaging({ href: gridHref, shown: shown + PAGE_SIZE })}
           countLine={countLine}
+          note={note}
           filtered={filtered}
           onClearFilter={() => {
             write({ ...shownView, niche: null, platform: null });

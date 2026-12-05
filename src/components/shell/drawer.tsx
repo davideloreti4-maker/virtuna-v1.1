@@ -138,8 +138,14 @@ export function Drawer({ actions }: { actions: ThreadActions }): React.JSX.Eleme
             if (ledElsewhere) return;
             const active = document.activeElement;
             if (active && active !== document.body) return;
-            // No scroll: the opener may sit partly above the edge of the scrolled page.
-            document.querySelector<HTMLElement>(OPENER_SELECTOR)?.focus({ preventScroll: true });
+            // No scroll: the opener may sit partly above the edge of the scrolled page. The one on the
+            // screen first: a place's bar (`PlaceBar`) holds a second opener while its header is away.
+            const openers = Array.from(document.querySelectorAll<HTMLElement>(OPENER_SELECTOR));
+            const onScreen = openers.find((el) => {
+              const box = el.getBoundingClientRect();
+              return box.width > 0 && box.bottom > 0 && box.top < window.innerHeight;
+            });
+            (onScreen ?? openers[0])?.focus({ preventScroll: true });
           }}
         >
           <DialogPrimitive.Title ref={titleRef} tabIndex={-1} className="sr-only outline-none">

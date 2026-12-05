@@ -5474,8 +5474,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // Simulate's upload starter: the picker, inside the tap (the skill is already armed).
           onUpload={() => videoPickerRef.current?.click()}
           editOpen={editOpen}
-          // "More skills": the field's own More sheet; a pick there arms as a pill tap does.
-          onMore={() => setMoreOpen(true)}
         />
       </div>
     );

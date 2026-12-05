@@ -1,20 +1,21 @@
 /**
- * The Videos chip's words around its grid (spec 3.2): the count line above it, and the sentence said
+ * The Outliers tab's words around its grid (spec 3.2): the count line above it, and the sentence said
  * in its place when a search finds nothing. One rule for the hub and for its dev preview. Pure.
  *
- * - The line: "372 proven videos"; with a filter on, its names and the count ("Comedy · TikTok · 40
- *   videos"), and the screen draws Clear beside it.
+ * - The line: "372 outliers", and while nothing narrows the grid (no search, no filter, some videos) the
+ *   note that says what they are, "videos that blew up" (spec 2026-12-05); with a filter on, its names
+ *   and the count ("Comedy · TikTok · 40 videos"), and the screen draws Clear beside it.
  * - A search with no match: "No video matches that.", or for a @handle (or a TikTok profile link) the
  *   library holds nothing from, "Nothing from @handle in the library yet." (filters aside: a handle the
  *   library holds but the filter hides gets the plain sentence). With no filter on, the line is left
- *   out then, so "0 proven videos" never sits above the sentence; with a filter, it stays (it carries
+ *   out then, so "0 outliers" never sits above the sentence; with a filter, it stays (it carries
  *   the filter's Clear).
  */
 
 import { classifyDiscoverInput } from "@/lib/discover/classify-input";
 
 import type { DiscoverPlatform } from "./discover-view";
-import { DISCOVER_STRINGS, filterLine, nothingFromHandle, provenVideos } from "./discover-words";
+import { DISCOVER_STRINGS, filterLine, nothingFromHandle, outlierCount } from "./discover-words";
 import { searchVideos } from "./grid";
 import type { CardVideo } from "./hub-data";
 import { nicheLabel } from "./niches";
@@ -34,6 +35,8 @@ export interface HubLinesInput {
 export interface HubLines {
   /** The line above the grid; null leaves it out. */
   countLine: string | null;
+  /** After the count, what the grid is ("videos that blew up"): only over the whole library. */
+  note: string | null;
   /** A filter is on: the line carries Clear. */
   filtered: boolean;
   /** The sentence in place of the grid; null when there is a grid (or no search to answer). */
@@ -59,6 +62,7 @@ export function hubLines({ library, found, q, niche, platform }: HubLinesInput):
   const names = filterNames(niche, platform);
   const filtered = names.length > 0;
   const empty = found === 0 && q !== "" ? emptySentence(library, q) : null;
-  const countLine = filtered ? filterLine(names, found) : empty !== null ? null : provenVideos(found);
-  return { countLine, filtered, empty };
+  const countLine = filtered ? filterLine(names, found) : empty !== null ? null : outlierCount(found);
+  const note = !filtered && q === "" && found > 0 ? DISCOVER_STRINGS.notes.videos : null;
+  return { countLine, note, filtered, empty };
 }

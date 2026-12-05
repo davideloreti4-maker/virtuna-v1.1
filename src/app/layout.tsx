@@ -4,7 +4,7 @@ import { FunnelProvider } from "@/components/analytics/funnel-provider";
 import { DevLocator } from "@/components/dev/locator";
 import "./globals.css";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
-import { THEME_INIT_SCRIPT } from "@/lib/theme/theme";
+import { DEFAULT_THEME, THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -61,10 +61,11 @@ export const metadata: Metadata = {
       },
 };
 
-// With the flag on, <html> carries the new look. The server always renders "light"; the head
-// script corrects it before first paint, which is why React must not warn about the attribute.
+// With the flag on, <html> carries the new look. The server always renders the default theme
+// (dark); the head script corrects it before first paint, which is why React must not warn about
+// the attribute.
 const NEXT_LOOK_ATTRS = NEW_LOOK_ENABLED
-  ? ({ "data-look": "next", "data-theme": "light", suppressHydrationWarning: true } as const)
+  ? ({ "data-look": "next", "data-theme": DEFAULT_THEME, suppressHydrationWarning: true } as const)
   : {};
 
 export default function RootLayout({

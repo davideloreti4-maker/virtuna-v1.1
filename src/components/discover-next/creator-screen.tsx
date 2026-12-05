@@ -226,7 +226,7 @@ function Outline() {
       <div className="min-w-0">
         <div aria-hidden className={VIDEOS_HEAD} />
         <div className={GRID_BOX}>
-          <ul aria-label={DISCOVER_STRINGS.tabs.videos} aria-busy="true" className={GRID}>
+          <ul aria-label={DISCOVER_STRINGS.videos.list} aria-busy="true" className={GRID}>
             {Array.from({ length: OUTLINE_CARDS }, (_, i) => (
               <li key={i} aria-hidden>
                 <VideoCardOutline />

@@ -6,7 +6,7 @@
  * as a prop, so nothing is stubbed; the field is a plain slot.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { useState } from "react";
@@ -20,27 +20,6 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-
-/**
- * Home places its chips by `(min-width: 768px)`: in the dock from md up, under the greeting on a
- * phone. happy-dom's window is 1024 wide, so a test sees the desk unless it says otherwise; this says
- * so either way, for the tests that are about where the chips are.
- */
-function atWidth(wide: boolean) {
-  vi.spyOn(window, "matchMedia").mockImplementation(
-    (query: string) =>
-      ({
-        matches: query === "(min-width: 768px)" ? wide : false,
-        media: query,
-        onchange: null,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-        dispatchEvent: () => false,
-      }) as MediaQueryList,
-  );
-}
 
 const RECENT = [
   { id: "t1", title: "Meal prep for busy students", when: "2h ago" },
@@ -63,7 +42,6 @@ function props(over: Partial<HomeScreenProps> = {}): HomeScreenProps {
     recent: RECENT,
     onOpenThread: vi.fn(),
     recentOnDesktop: false,
-    onMore: vi.fn(),
     ...over,
   };
 }
@@ -74,7 +52,6 @@ const renderHome = (over: Partial<HomeScreenProps> = {}) => {
   return p;
 };
 
-const CHIPS = ["Simulate", "Hooks", "Script", "Remix", "More"];
 /** The stages on a phone's Home and in New chat (owner 2026-12-05): each one's skills, as rows. */
 const STAGES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["Find what works", ["Explore", "Remix", "My account"]],
@@ -98,7 +75,6 @@ const accessibleName = (el: HTMLElement) =>
     .join(" ")
     .trim();
 const recentSection = () => screen.getByRole("heading", { name: "Recent" }).closest("section");
-const chipList = () => screen.getByRole("list", { name: "Skills" });
 const dockOf = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="dock"]')!;
 
 describe("HomeScreen — greeting and field", () => {
@@ -123,89 +99,7 @@ describe("HomeScreen — greeting and field", () => {
   });
 });
 
-describe("HomeScreen — the skill chips (owner 2026-12-04: they replaced the cards)", () => {
-  beforeEach(() => atWidth(true));
-
-  it("lists Simulate, Hooks, Script, Remix and More, in that order, in the dock directly above the field (md up)", () => {
-    const { container } = render(<HomeScreen {...props()} />);
-    const list = chipList();
-    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(CHIPS);
-    expect(dockOf(container)).toContainElement(list);
-    expect(list.compareDocumentPosition(screen.getByTestId("slot")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // One row that scrolls sideways on a phone; it never wraps.
-    expect(list).toHaveClass("overflow-x-auto");
-    expect(list).not.toHaveClass("flex-wrap");
-  });
-
-  it("no cards and no 'More skills' line any more", () => {
-    renderHome();
-    expect(screen.queryByRole("button", { name: "More skills" })).toBeNull();
-    expect(screen.queryByText("See how your audience reacts")).toBeNull();
-  });
-
-  it("a tap on a chip picks its skill", () => {
-    const p = renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
-    expect(p.onPickSkill).toHaveBeenCalledWith("remix");
-    fireEvent.click(screen.getByRole("button", { name: "Simulate" }));
-    expect(p.onPickSkill).toHaveBeenLastCalledWith("test");
-  });
-
-  it("the armed skill's chip is pressed; a tap on it goes back to plain chat; the others switch", () => {
-    const p = renderHome({ activeSkill: "hooks" });
-    expect(screen.getByRole("button", { name: "Hooks" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Script" })).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
-    expect(p.onClearSkill).toHaveBeenCalledTimes(1);
-    expect(p.onPickSkill).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Script" }));
-    expect(p.onPickSkill).toHaveBeenCalledWith("script");
-  });
-
-  it("More opens the More sheet (a dialog)", () => {
-    const p = renderHome();
-    const more = screen.getByRole("button", { name: "More" });
-    expect(more).toHaveAttribute("aria-haspopup", "dialog");
-    fireEvent.click(more);
-    expect(p.onMore).toHaveBeenCalledTimes(1);
-  });
-
-  it("Edit is a chip only for an account the editor is open to", () => {
-    renderHome();
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-    cleanup();
-    renderHome({ editOpen: true });
-    expect(within(chipList()).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Simulate",
-      "Hooks",
-      "Script",
-      "Remix",
-      "Edit",
-      "More",
-    ]);
-  });
-
-  it("the chips stay while a skill is armed, and so does Recent", () => {
-    renderHome({ activeSkill: "script" });
-    for (const name of CHIPS) expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Recent", level: 2 })).toBeInTheDocument();
-  });
-
-  it("while the '/' list is open over the field the chips and starters step aside; the field stays", () => {
-    renderHome({ activeSkill: "hooks", slashOpen: true });
-    expect(screen.queryByRole("list", { name: "Skills" })).toBeNull();
-    expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();
-    expect(screen.getByTestId("slot")).toBeInTheDocument();
-  });
-
-  it("the dock's content is the field's 720 column, centred", () => {
-    renderHome();
-    expect(chipList().parentElement).toHaveClass("mx-auto", "w-full", "max-w-[720px]");
-  });
-});
-
-describe("HomeScreen — on a phone (owner 2026-12-05: the skills as one card under the greeting, the dock the field alone)", () => {
-  beforeEach(() => atWidth(false));
+describe("HomeScreen — the skills as one card under the greeting, the dock the field alone (owner 2026-12-05, every width)", () => {
 
   const following = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
@@ -326,53 +220,53 @@ describe("HomeScreen — on a phone (owner 2026-12-05: the skills as one card un
   });
 });
 
-describe("HomeScreen — starters (owner 2026-12-04)", () => {
-  beforeEach(() => atWidth(true));
+describe("HomeScreen — the card from md up", () => {
+  it("sits in the field's 720 column, centred, as the carousel and Recent do", () => {
+    renderHome();
+    expect(screen.getByRole("region", { name: "Skills" })).toHaveClass("md:mx-auto", "md:max-w-[720px]");
+  });
+});
 
+describe("HomeScreen — an armed skill's starters, in the card", () => {
   it("plain chat: no starters", () => {
     renderHome();
     expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();
   });
 
-  it("Hooks armed: its three starters above the chips; a tap fills the field with the words", () => {
+  it("Hooks: its three starters; a tap fills the field with the words and sends nothing", () => {
     const p = renderHome({ activeSkill: "hooks" });
-    const list = screen.getByRole("list", { name: "Starters" });
-    const rows = within(list).getAllByRole("button");
+    const rows = within(screen.getByRole("list", { name: "Starters" })).getAllByRole("button");
     expect(rows.map((b) => b.textContent)).toEqual(SKILL_STARTERS.hooks!.map((s) => s.label));
-    expect(list.compareDocumentPosition(chipList()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(rows[1]!);
     expect(p.onFill).toHaveBeenCalledWith(SKILL_STARTERS.hooks![1]!.label);
-    // Nothing is sent from a starter: it fills, the creator sends.
     expect(p.onPickSkill).not.toHaveBeenCalled();
   });
 
-  it("Simulate armed: one starter that opens the video picker", () => {
+  it("Simulate: one starter that opens the video picker", () => {
     const p = renderHome({ activeSkill: "test" });
     fireEvent.click(within(screen.getByRole("list", { name: "Starters" })).getByRole("button", { name: "Upload a video to simulate" }));
     expect(p.onUpload).toHaveBeenCalledTimes(1);
     expect(p.onFill).not.toHaveBeenCalled();
   });
 
-  it("Remix armed: a link to proven videos in Discover", () => {
+  it("Remix: a link to proven videos in Discover", () => {
     renderHome({ activeSkill: "remix" });
     const link = within(screen.getByRole("list", { name: "Starters" })).getByRole("link", { name: "Browse proven videos in Discover" });
     expect(link).toHaveAttribute("href", "/feed");
   });
 
-  it("Edit armed: one starter that opens the picker again (its chip opens it in the tap)", () => {
+  it("Edit: one starter that opens the picker again (its row opens it in the tap)", () => {
     const p = renderHome({ activeSkill: "edit", editOpen: true });
     fireEvent.click(within(screen.getByRole("list", { name: "Starters" })).getByRole("button", { name: "Choose a raw take to edit" }));
     expect(p.onUpload).toHaveBeenCalledTimes(1);
   });
 
-  it("Ideas and Explore, armed from the field's Skills menu, get their panel and starters above the row too", () => {
+  it("Explore: its niches; a tap fills", () => {
     const p = renderHome({ activeSkill: "explore" });
     const rows = within(screen.getByRole("list", { name: "Starters" })).getAllByRole("button");
     expect(rows.map((b) => b.textContent)).toEqual(SKILL_STARTERS.explore!.map((s) => s.label));
     fireEvent.click(rows[0]!);
     expect(p.onFill).toHaveBeenCalledWith("Budget cooking");
-    // No chip of its own in the desk's row: none pressed.
-    expect(within(chipList()).queryAllByRole("button", { pressed: true })).toHaveLength(0);
   });
 });
 
@@ -704,15 +598,15 @@ describe("HomeScreen — the money, in the line under the greeting (owner 2026-1
 });
 
 describe("HomeScreen — order", () => {
-  it("reads top row, greeting, money, carousel, Recent, then the dock: chips, field", () => {
+  it("reads top row, greeting, money, the skills card, carousel, Recent, then the dock: the field", () => {
     renderHome({ money: { state: "shown", amount: "$0", goal: "$65k" }, remixes: <div data-testid="carousel" /> });
     const order = [
       screen.getByRole("button", { name: "Open menu" }),
       screen.getByRole("heading", { level: 1 }),
       screen.getByRole("link", { name: "Money made: $0 of $65k" }),
+      screen.getByRole("region", { name: "Skills" }),
       screen.getByTestId("carousel"),
       screen.getByRole("heading", { name: "Recent" }),
-      chipList(),
       screen.getByTestId("slot"),
     ];
     for (let i = 1; i < order.length; i += 1) {

@@ -12,11 +12,12 @@ import { boldAt } from "./brain-bold";
 const SEED = hashSeed(SAMPLE.creator.handle);
 
 /**
- * The app's 3D brain for the panel, in the result page's porcelain look, painting the panel's four signals at second
- * `t`. It turns slowly while `moving`; still, it draws only when its picture changes. Loaded on its own (next/dynamic
- * in brain.tsx), so three.js and the mesh come only when the panel is near.
+ * The app's 3D brain for the panel, in the result page's dark porcelain look (the landing draws the app dark),
+ * painting the panel's four signals at second `t`. It turns slowly while `moving`; still, it draws only when its
+ * picture changes. Loaded on its own (next/dynamic in brain.tsx), so three.js and the mesh come only when the panel
+ * is near.
  */
 export default function BrainCanvas({ t, moving, onReady }: { t: number; moving: boolean; onReady: () => void }) {
   const bold = useMemo(() => boldAt(t), [t]);
-  return <CortexCanvas seed={SEED} bold={bold} t={t} look="porcelain-light" reducedMotion={!moving} onReady={onReady} />;
+  return <CortexCanvas seed={SEED} bold={bold} t={t} look="porcelain-dark" reducedMotion={!moving} onReady={onReady} />;
 }

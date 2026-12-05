@@ -87,7 +87,7 @@ function Cards({ videos }: { videos: readonly CardVideo[] }) {
   return (
     <>
       <div className="@container mt-1.5">
-        <ul ref={listRef} aria-label={DISCOVER_STRINGS.tabs.videos} className={GRID}>
+        <ul ref={listRef} aria-label={DISCOVER_STRINGS.videos.list} className={GRID}>
           {visible.map((video) => (
             <li key={video.id}>
               <VideoCard video={video} href={videoHref(video.id)} />

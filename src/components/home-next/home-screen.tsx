@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useId, useSyncExternalStore } from "react";
+import { useId } from "react";
 import Link from "next/link";
 
 import {
@@ -22,27 +22,9 @@ import { PlatformBadge, PlatformLogo, type PlatformId } from "@/components/brand
 import { cn } from "@/lib/utils";
 
 import { SectionHead } from "./section-head";
-import { SkillChips, SkillGuide, SkillStarters, type HomeSkillId } from "./skill-chips";
+import { SkillGuide, type HomeSkillId } from "./skill-chips";
 
 export type { HomeSkillId } from "./skill-chips";
-
-/**
- * Whether Home is drawn for a desk (md up) or a phone, read from the store `matchMedia` keeps, so the
- * first client render already knows it and the chips are never drawn in one place and then moved.
- * The chips live in one place or the other, never both (one "Skills" list for a screen reader).
- * The server gets the desk's layout.
- */
-const WIDE = "(min-width: 768px)";
-function subscribeWide(onChange: () => void) {
-  const list = window.matchMedia(WIDE);
-  list.addEventListener("change", onChange);
-  return () => list.removeEventListener("change", onChange);
-}
-const wideNow = () => window.matchMedia(WIDE).matches;
-const wideOnServer = () => true;
-function useWide(): boolean {
-  return useSyncExternalStore(subscribeWide, wideNow, wideOnServer);
-}
 
 /**
  * Home (spec 2026-11-23 §3; refined by the owner's rulings of 2026-12-04, spec
@@ -54,23 +36,22 @@ function useWide(): boolean {
  *   opener ··············· 30 credits    (no top row: the sidebar has both)
  *   Good morning, Nia.                   the face, then the greeting, centred
  *   ♪ @nia · $0 of $65k earned ›         the same line, centred (the money part links to Earn)
- *   ┌ [Find what works|Plan a video|…] ┐ (the chips are in the dock)
+ *   ┌ [1 Find | 2 Plan | 3 Post] ──────┐ the same card, in the field's 720
  *   │ ◎ Explore · what it does       ›  │
  *   │ ⟲ Remix · what it does         ›  │  a row arms its skill: the card becomes it
  *   └──────────────────────────────────┘
  *   Proven videos to remix · Discover ›  the same row, in the field's 720
  *   Recent ··········· Library ›         Recent only while the sidebar is the rail
  *   ───────── the dock (sticky, at the bottom of the screen) ─────────
- *                                        the armed skill's starters (only with a skill armed)
- *                                        [Simulate][Hooks][Script][Remix][…] one row
  *   the field                            the field, 720 wide
  *
  * The field is docked as it is on New chat and in a thread (owner 2026-12-04: on Home it was part of
- * the page and scrolled away), and the six skill cards became the chip row above it. On a phone the
- * skills sit under the greeting and scroll with the page (owner 2026-12-05: in the dock they covered a
- * fifth of the screen and cut Recent; the field's own Skills button is in the dock), so the phone's
- * dock is the field alone; and they are one card, by stage, each skill saying what it does
- * (`SkillGuide`, owner 2026-12-05: "as a new user I feel a bit lost"). New chat shows the same card.
+ * the page and scrolled away). The skills are one card in the page, by stage, each skill saying what it
+ * does (`SkillGuide`; owner 2026-12-05: "as a new user I feel a bit lost"), at every width: on a phone
+ * first (in the dock the chips covered a fifth of the screen and cut Recent), then on a desk too, where
+ * the dock's chip row had the same jargon, hid five skills behind More and crowded Recent. So the dock
+ * is the field alone everywhere; the field's own Skills button still opens the Skills sheet. New chat
+ * shows the same card.
  *
  * A recent chat is drawn as Library draws it: its tile, its title, its line
  * ("3 hooks · simulated 2h ago"; a posted chat's line as Library's phone draws it, "Posted 4d ago ·
@@ -131,7 +112,6 @@ export interface HomeScreenProps {
   recent: HomeRecentRow[];
   onOpenThread(id: string): void;
   recentOnDesktop: boolean;                  // false while the sidebar lists the same chats
-  onMore(): void;                            // the More chip: the More sheet (Ideas, Explore, Read my account)
   editOpen?: boolean;                        // the editor is open to this account: the Edit chip
   /**
    * "home" (default): Home. "chat": the empty chat "New chat" opens (owner 2026-11-26): no greeting,
@@ -282,13 +262,11 @@ export function HomeScreen({
   recent,
   onOpenThread,
   recentOnDesktop,
-  onMore,
   editOpen = false,
   mode = "home",
   face = null,
 }: HomeScreenProps): React.JSX.Element {
   const recentId = useId();
-  const wide = useWide();
   // Every skill, by stage, as one card; the armed one in its place (phone Home and New chat).
   const guide = (className: string) => (
     <SkillGuide
@@ -369,9 +347,9 @@ export function HomeScreen({
           </h1>
           <IdentityLine face={face} money={money} />
 
-          {/* Phone: every skill, by stage, under the greeting, scrolling with the page. It stays while
-              the "/" list is open: that opens over the field, far from here. */}
-          {!wide && guide("mt-6")}
+          {/* Every skill, by stage, under the greeting, scrolling with the page; from md up in the
+              field's 720. It stays while the "/" list is open: that opens over the field. */}
+          {guide("mt-6 md:mx-auto md:mt-8 md:max-w-[720px]")}
 
           {/* The remix carousel (owner 2026-11-26), in the field's column. */}
           {remixes && <div className="mx-auto mt-7 w-full max-w-[720px] md:mt-8">{remixes}</div>}
@@ -393,21 +371,12 @@ export function HomeScreen({
         </div>
 
         {/* The dock: on the page's ground, with a short fade above it so the page passes under it
-            rather than being cut. From md up the armed skill's starters and the chips, then the
-            field; on a phone the field alone. */}
+            rather than being cut. The field alone. */}
         <div
           data-part="dock"
           className="sticky bottom-0 z-[1] -mx-4 bg-background px-4 pb-[30px] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-gradient-to-b before:from-transparent before:to-background md:pb-[24px]"
         >
-          <div className="mx-auto flex w-full max-w-[720px] flex-col">
-            {wide && !slashOpen && (
-              <>
-                <SkillStarters skill={activeSkill} onFill={onFill} onUpload={onUpload} className="mb-2" />
-                <SkillChips active={activeSkill} onPick={onPickSkill} onClear={onClearSkill} onMore={onMore} editOpen={editOpen} />
-              </>
-            )}
-            <div className="mt-2">{field}</div>
-          </div>
+          <div className="mx-auto mt-2 w-full max-w-[720px]">{field}</div>
         </div>
       </div>
     </div>

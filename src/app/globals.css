@@ -409,8 +409,8 @@
 /* ============================================
  * NEXT LOOK — behind NEXT_PUBLIC_NEW_LOOK (2026-11-19)
  * ============================================
- * Owner ruling 2026-11-18: this look replaces the flat-warm charcoal system; light is the
- * default. While the flag is on, the root layout renders
+ * Owner ruling 2026-11-18: this look replaces the flat-warm charcoal system. Dark is the default
+ * (owner ruling 2026-12-05; light until then). While the flag is on, the root layout renders
  * <html data-look="next" data-theme="light|dark"> and these blocks re-value the SAME semantic
  * token names the app already consumes, so `bg-background`, `text-foreground`, `border-border`
  * and `bg-action` follow without edits.

@@ -237,8 +237,11 @@ from `globals.css` or deleted. Tracked, not yet done.
 
 ## Next look (behind `NEXT_PUBLIC_NEW_LOOK`)
 
-Owner ruling 2026-11-18: this look replaces the flat-warm charcoal system above; light is the
-default. Until cut-over both exist. With the flag on, the root layout renders
+Owner ruling 2026-11-18: this look replaces the flat-warm charcoal system above. Dark is the
+default (owner ruling 2026-12-05; light was the default until then): the server renders
+`data-theme="dark"` and the head script repaints light only when Light, or Match system on a light
+system, is stored (`src/lib/theme/theme.ts`, `DEFAULT_THEME`). The landing at `/` is light only; the
+app windows it shows are drawn in the dark look. Until cut-over both exist. With the flag on, the root layout renders
 `<html data-look="next" data-theme="light|dark">` and the scoped blocks in `globals.css`
 (`:root[data-look="next"]` and `…[data-theme="dark"]`) re-value the semantic tokens. Spec:
 `docs/superpowers/specs/2026-11-18-foundation-look-and-shell-design.md`.

@@ -10,39 +10,31 @@ import {
   ChevronIcon,
   DocIcon,
   LoopIcon,
-  MoreIcon,
   PenIcon,
   PersonIcon,
   PulseIcon,
   ScissorsIcon,
 } from "@/components/thread-next/field-icons";
 import { SKILL_MENU } from "@/components/thread-next/more-sheet";
-import { Chip } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
 
 /**
- * The skill chips and their starters (owner rulings 2026-12-04, spec
- * `2026-12-04-home-newchat-chat-mark-design.md` §2): the same chips on Home (one row inside the docked
- * field's dock) and in the empty New chat (centred, wrapping). They replaced Home's six skill cards.
+ * The skills on Home and in New chat, as one card (`SkillGuide`, owner 2026-12-05: "as a new user I
+ * feel a bit lost"): the three stages a video goes through (Find what works · Plan a video · Before you
+ * post) as a switch, and the chosen stage's skills as rows that say what each does, so nothing needs a
+ * tap to be understood and nothing hides behind More. A row arms its skill and the card becomes that
+ * skill: what it does, its starters, and Back (which disarms). The card changes in place, so nothing
+ * under it moves while a thumb is on it. It replaced the chip rows of 2026-12-04 (spec
+ * `2026-12-04-home-newchat-chat-mark-design.md` §2): on a phone first, then on a desk too.
  *
- * - A chip arms its skill (`onPick`, as a card did); the armed skill's chip shows pressed, and a tap on
- *   it disarms (`onClear`, back to chat). More opens the More sheet.
- * - The armed skill's starters (`SkillStarters`) show beside the chips: example asks that fill the
- *   field (Hooks, Script), the picker (Simulate), or the way to proven videos (Remix). Nothing here is
- *   paid: a starter fills, focuses or navigates; the creator still sends.
- *
- * Owner 2026-12-05 ("as a new user I feel a bit lost"): on a phone's Home and in New chat the skills
- * are one card (`SkillGuide`): the three stages a video goes through (Find what works · Plan a video ·
- * Before you post) as a switch, and the chosen stage's skills as rows that say what each does, so
- * nothing needs a tap to be understood and nothing hides behind More. A row arms its skill and the
- * card becomes that skill: what it does, its starters, and Back (which disarms). The card changes in
- * place, so nothing under it moves while a thumb is on it. From md up Home keeps the one row in the
- * dock (`SkillChips`), with the armed skill's panel above it (`SkillStarters`).
+ * Starters are example asks that fill the field (Hooks, Script, Ideas, Explore), the picker (Simulate,
+ * Edit), or the way to proven videos (Remix). Nothing here is paid: a starter fills, focuses or
+ * navigates; the creator still sends.
  */
 
 export type HomeSkillId = "test" | "edit" | "hooks" | "script" | "remix" | "idea" | "explore" | "account";
 
-/** The chip a field's armed tool presses, or null (plain chat, or a tool with no chip). */
+/** The skill a field's armed tool is, as the card knows it, or null (plain chat, or a tool it has no row for). */
 export function homeSkillOf(tool: ToolId): HomeSkillId | null {
   switch (tool) {
     case "test":
@@ -59,7 +51,7 @@ export function homeSkillOf(tool: ToolId): HomeSkillId | null {
   }
 }
 
-/** Each skill's name on a chip and at the head of its panel. */
+/** Each skill's name, on its row and at the head of its detail. */
 const LABEL_BY_SKILL: Record<HomeSkillId, string> = {
   test: "Simulate",
   edit: "Edit",
@@ -70,12 +62,6 @@ const LABEL_BY_SKILL: Record<HomeSkillId, string> = {
   explore: "Explore",
   account: "My account",
 };
-
-/** The desk's one row in the dock, in order (the rest are behind More). Edit only where the editor
- *  is open to the account. */
-export const SKILL_CHIPS: ReadonlyArray<{ id: HomeSkillId; label: string }> = (
-  ["test", "hooks", "script", "remix", "edit"] as const
-).map((id) => ({ id, label: LABEL_BY_SKILL[id] }));
 
 /**
  * The stages (owner 2026-12-05), in the order a video is made: find what works, plan it, check it
@@ -139,43 +125,6 @@ export const SKILL_STARTERS: Partial<Record<HomeSkillId, readonly SkillStarter[]
   test: [{ kind: "upload", label: "Upload a video to simulate" }],
   remix: [{ kind: "link", label: "Browse proven videos in Discover", href: "/feed" }],
 };
-
-export interface SkillChipsProps {
-  /** The armed skill, or null for plain chat. */
-  active: HomeSkillId | null;
-  onPick(id: HomeSkillId): void;
-  onClear(): void;
-  onMore(): void;
-  editOpen?: boolean;
-  className?: string;
-}
-
-/** The desk's one row in Home's dock: one line that never wraps (it scrolls sideways if it must). */
-export function SkillChips({ active, onPick, onClear, onMore, editOpen = false, className }: SkillChipsProps) {
-  return (
-    <ul
-      aria-label="Skills"
-      data-part="skill-chips"
-      className={cn(
-        // The 4px pad keeps the chips' shadow from being clipped by the scroller.
-        "-mx-4 flex snap-x gap-2 overflow-x-auto scroll-px-4 px-4 py-1 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:px-0",
-        className,
-      )}
-    >
-      {SKILL_CHIPS.filter((chip) => chip.id !== "edit" || editOpen).map((chip) => (
-        <li key={chip.id} className="flex shrink-0 snap-start">
-          <SkillChip id={chip.id} on={active === chip.id} onPick={onPick} onClear={onClear} />
-        </li>
-      ))}
-      <li className="flex shrink-0 snap-start">
-        <Chip aria-haspopup="dialog" onClick={onMore}>
-          <MoreIcon size={15} aria-hidden />
-          More
-        </Chip>
-      </li>
-    </ul>
-  );
-}
 
 export interface SkillGuideProps {
   /** The armed skill, or null for plain chat. */
@@ -270,7 +219,7 @@ export function SkillGuide({ active, onPick, onClear, editOpen = false, onFill, 
               <p className="text-meta text-foreground-secondary">{PROMISE_BY_SKILL[active]}</p>
             </div>
           </div>
-          <StarterList skill={active} onFill={onFill} onUpload={onUpload} className="mt-1" rowClassName={GUIDE_ROW} />
+          <StarterList skill={active} onFill={onFill} onUpload={onUpload} className="mt-1" />
           {hint && <p className="px-3 pb-2 pt-1.5 text-label text-foreground-secondary">{hint}</p>}
         </div>
       </section>
@@ -348,29 +297,8 @@ function SkillRow({ id, onPick }: { id: HomeSkillId; onPick(id: HomeSkillId): vo
   );
 }
 
-/** One skill's chip in the desk's row: a tap arms it; a tap on the armed one goes back to plain chat. */
-function SkillChip({ id, on, onPick, onClear }: { id: HomeSkillId; on: boolean; onPick(id: HomeSkillId): void; onClear(): void }) {
-  const Icon = ICON_BY_SKILL[id];
-  return (
-    <Chip selected={on} onClick={() => (on ? onClear() : onPick(id))}>
-      <Icon size={15} aria-hidden />
-      {LABEL_BY_SKILL[id]}
-    </Chip>
-  );
-}
-
-export interface SkillStartersProps {
-  skill: HomeSkillId | null;
-  /** A fill starter: its text into the field, and the cursor after it. */
-  onFill(text: string): void;
-  /** The upload starter: the video picker, opened inside the tap. */
-  onUpload(): void;
-  className?: string;
-}
-
-/** A starter row in the desk's panel (divided, edge to edge) and in the guide (rounded, inset). */
-const ROW = "flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left text-ui text-foreground transition-colors hover:bg-active";
-const GUIDE_ROW = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-ui text-foreground transition-colors duration-150 hover:bg-hover active:bg-active";
+/** A starter's row inside the card: rounded, inset, as the skill rows. */
+const STARTER_ROW = "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-ui text-foreground transition-colors duration-150 hover:bg-hover active:bg-active";
 
 /** The armed skill's starters: a fill, the video picker, or a page. None: nothing. */
 function StarterList({
@@ -378,13 +306,11 @@ function StarterList({
   onFill,
   onUpload,
   className,
-  rowClassName = ROW,
 }: {
   skill: HomeSkillId;
   onFill(text: string): void;
   onUpload(): void;
   className?: string;
-  rowClassName?: string;
 }) {
   const starters = SKILL_STARTERS[skill] ?? [];
   if (starters.length === 0) return null;
@@ -393,12 +319,12 @@ function StarterList({
       {starters.map((starter) => (
         <li key={starter.label}>
           {starter.kind === "link" ? (
-            <Link href={starter.href} className={rowClassName}>
+            <Link href={starter.href} className={STARTER_ROW}>
               <span className="min-w-0 flex-1 truncate">{starter.label}</span>
               <ChevronIcon size={16} aria-hidden className="shrink-0 text-foreground-muted" />
             </Link>
           ) : (
-            <button type="button" className={rowClassName} onClick={() => (starter.kind === "fill" ? onFill(starter.label) : onUpload())}>
+            <button type="button" className={STARTER_ROW} onClick={() => (starter.kind === "fill" ? onFill(starter.label) : onUpload())}>
               <span className="min-w-0 flex-1 truncate">{starter.label}</span>
               <ChevronIcon size={16} aria-hidden className="shrink-0 text-foreground-muted" />
             </button>
@@ -406,31 +332,5 @@ function StarterList({
         </li>
       ))}
     </ul>
-  );
-}
-
-/**
- * The desk's panel above the dock's row, for the armed skill: what it does (its name and the Skills
- * menu's line, so a creator who tapped a name they did not know learns it there), then its starters.
- */
-export function SkillStarters({ skill, onFill, onUpload, className }: SkillStartersProps) {
-  if (!skill) return null;
-  const Icon = ICON_BY_SKILL[skill];
-  return (
-    <div
-      data-part="starters"
-      className={cn("w-full overflow-hidden rounded-xl bg-surface text-left shadow-[var(--shadow-rest)]", className)}
-    >
-      <div data-part="skill-about" className="flex items-center gap-3 px-4 py-3">
-        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-foreground">
-          <Icon size={16} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-ui font-[560] text-foreground">{LABEL_BY_SKILL[skill]}</span>
-          <span className="block text-meta text-foreground-secondary">{PROMISE_BY_SKILL[skill]}</span>
-        </span>
-      </div>
-      <StarterList skill={skill} onFill={onFill} onUpload={onUpload} className="divide-y divide-border border-t border-border" />
-    </div>
   );
 }

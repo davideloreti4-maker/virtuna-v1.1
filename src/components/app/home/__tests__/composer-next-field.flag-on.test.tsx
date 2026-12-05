@@ -2063,7 +2063,9 @@ describe("task 6: nothing opens the room any more", () => {
         await new Promise((r) => setTimeout(r, 30));
       });
       expect(screen.getByTestId("composer-shell")).toHaveAttribute("data-layout", "home");
-      for (const name of ["Simulate", "Hooks", "Script", "Remix"]) {
+      // Home's skills card is there (owner 2026-12-05: one card, its first step shown).
+      expect(screen.getByRole("region", { name: "Skills" })).toBeInTheDocument();
+      for (const name of ["Explore", "Remix", "My account"]) {
         expect(screen.getByRole("button", { name })).toBeInTheDocument();
       }
       expect(screen.queryByTestId("ambient-overview-sheet")).toBeNull();
@@ -3871,7 +3873,9 @@ describe("thread feel (Task 4): a chat with no title is named in its header at o
     untitled();
     threadFixture = emptyChat();
     await renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "Hooks" })); // Home's skill card
+    // Home's skills card: Hooks is a row of its second step.
+    fireEvent.click(screen.getByRole("button", { name: "Plan a video" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
     askInField("gym myths for beginners");
     expect(await headerNamed("gym myths for beginners")).toBeInTheDocument();
     expect(useShellStore.getState().threadTitleHint).toEqual({ id: "t1", title: "gym myths for beginners" });

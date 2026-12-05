@@ -25,8 +25,9 @@ it disagrees with `globals.css`, measure and trust the CSS.
 ### 🚧 New look in progress — behind `NEXT_PUBLIC_NEW_LOOK` (2026-11-19)
 
 The flat-warm charcoal system described here is being replaced (owner ruling 2026-11-18). With the
-flag on, `<html data-look="next" data-theme="light|dark">` re-values the semantic tokens: light by
-default, Inter only, ink buttons, glass only on floating chrome. Tokens and rules:
+flag on, `<html data-look="next" data-theme="light|dark">` re-values the semantic tokens: dark by
+default (owner ruling 2026-12-05; light until then), Inter only, ink buttons, glass only on floating
+chrome. The landing at `/` stays light; the app it shows inside its frames is drawn dark. Tokens and rules:
 `docs/DESIGN-SYSTEM.md` → "Next look". Spec:
 `docs/superpowers/specs/2026-11-18-foundation-look-and-shell-design.md`. While both looks exist:
 

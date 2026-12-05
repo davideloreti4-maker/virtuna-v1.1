@@ -54,7 +54,8 @@ async function shown(state?: string) {
 }
 
 const countLine = () => document.querySelector('[data-part="count"]')?.textContent ?? null;
-const cards = () => within(screen.getByRole("list", { name: "Videos" })).queryAllByRole("link");
+/** A grid's cards: the hub's Outliers tab, or another grid of videos (a collection's). */
+const cards = (name: "Outliers" | "Videos" = "Outliers") => within(screen.getByRole("list", { name })).queryAllByRole("link");
 
 describe("/dev/discover", () => {
   it("is not found with the flag off", async () => {
@@ -67,10 +68,10 @@ describe("/dev/discover", () => {
     expect(await thrown(() => Page(search({ state: "nope" })))).toMatch(/NEXT_HTTP_ERROR_FALLBACK;404/);
   });
 
-  it("opens on the Videos grid by default: thirty proven videos, 24 shown, Show more", async () => {
+  it("opens on the Outliers grid by default: thirty outliers, 24 shown, Show more", async () => {
     const element = await shown();
     expect(element.props.state).toBe("videos");
-    expect(countLine()).toBe("30 proven videos");
+    expect(countLine()).toBe("30 outliers · videos that blew up");
     expect(cards()).toHaveLength(24);
     expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
     // Five cards show no line: they are named by their creator.
@@ -156,7 +157,7 @@ describe("/dev/discover", () => {
       "/feed/collection/ranking-rating-tier-list?shelf=formats",
     );
     expect(screen.getByRole("button", { name: "See all 6" })).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
   });
 
   it("collection-search: the field holds the words and the shelves answer them by name", async () => {
@@ -170,9 +171,9 @@ describe("/dev/discover", () => {
     await shown("collection");
     expect(screen.getByRole("heading", { level: 1, name: "Ranking/Rating/Tier List" })).toBeInTheDocument();
     expect(countLine()).toBe("26 videos");
-    expect(cards()).toHaveLength(24);
+    expect(cards("Videos")).toHaveLength(24);
     expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
-    expect(cards().filter((card) => card.querySelector('[data-part="badge"]') === null).length).toBeGreaterThan(0);
+    expect(cards("Videos").filter((card) => card.querySelector('[data-part="badge"]') === null).length).toBeGreaterThan(0);
   });
 
   it("collection-gone: the sentence and Back to Discover, to the Collections chip", async () => {
@@ -181,10 +182,10 @@ describe("/dev/discover", () => {
     expect(screen.getByRole("link", { name: "Back to Discover" })).toHaveAttribute("href", "/feed?tab=collections");
   });
 
-  it("watchlist: the Watchlist chip, one card of rows (one that could not be read, one a link to the creator's page), the Follow row last", async () => {
+  it("watchlist: the Watchlist tab, one card of rows (one that could not be read, one a link to the creator's page), the Follow row last", async () => {
     await shown("watchlist");
-    expect(within(screen.getByRole("group", { name: "Discover" })).getByRole("button", { name: "Watchlist" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name: "Watchlist" })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
     expect(within(screen.getByRole("list", { name: "Watchlist" })).getByRole("link", { name: "@nia.cooks" })).toHaveAttribute(
@@ -194,17 +195,17 @@ describe("/dev/discover", () => {
     const rows = within(screen.getByRole("list", { name: "Watchlist" })).getAllByRole("button");
     expect(rows.length).toBeGreaterThanOrEqual(5);
     expect(rows.at(-1)).toHaveAccessibleName("Follow a creator");
-    expect(screen.getByRole("button", { name: "@jay.makes" })).toHaveAccessibleDescription(/followers · \d+ proven$/);
+    expect(screen.getByRole("button", { name: "@jay.makes" })).toHaveAccessibleDescription(/followers · \d+ outliers?$/);
     expect(screen.getByText("Couldn't be read")).toBeInTheDocument();
     expect(document.querySelectorAll('[data-part="covers"] img').length).toBeGreaterThan(0);
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
   });
 
   it("watchlist-empty: nobody yet, Follow a creator, and the library's count", async () => {
     await shown("watchlist-empty");
     expect(screen.getByText("Nobody on your watchlist yet")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Follow a creator" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "30 proven videos are in the library" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "30 outliers are in the library" })).toBeInTheDocument();
   });
 
   it("watchlist-error: the watchlist's failure and Try again", async () => {

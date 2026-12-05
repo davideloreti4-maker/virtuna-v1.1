@@ -2,9 +2,9 @@
  * Discover's words: every
  * fixed string on its screens, and the sentences that count or name something. The screens take
  * their words from here and from the rules' own word functions (`card.ts`, `video-words.ts`,
- * `niches.ts`); a test holds all of them to the words never on screen (outlier, teardown, source,
- * channel, scrape, track, usual, thread, Test), but for the video page's "Test on my viewers", the
- * app's Test by its name. Pure.
+ * `niches.ts`); a test holds all of them to the words never on screen (teardown, source, channel,
+ * scrape, track, usual, thread, Test), but for the video page's "Test on my viewers", the app's Test by
+ * its name. "Outlier" is said since 2026-12-05 (owner): the first tab is "Outliers". Pure.
  */
 
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
@@ -26,15 +26,31 @@ export const DISCOVER_STRINGS = {
   hub: {
     title: "Discover",
     description: "Proven videos to make your own.",
-    // Fits a 360-wide phone's field (252 of room at 375; the longer "Search videos, …" needed 263 and was cut,
-    // seen live 2026-12-04). The Videos tab under it already says what is searched.
-    searchPlaceholder: "Search, or paste a @handle",
     searchName: "Search",
     clearSearch: "Clear search",
     filter: "Filter",
   },
-  tabs: { videos: "Videos", collections: "Collections", watchlist: "Watchlist" },
+  tabs: { videos: "Outliers", collections: "Collections", watchlist: "Watchlist" },
+  /** The field's placeholder under each tab (spec 2026-12-05): it says what the field searches there.
+   *  Each fits a 360-wide phone's field (252 of room at 375; "Search videos, or paste a @handle" needed
+   *  263 and was cut, seen live 2026-12-04). */
+  placeholders: {
+    videos: "Search outliers or a @handle",
+    collections: "Search collections",
+    watchlist: "Search creators you follow",
+  },
+  /** The line that says what each tab is. On Outliers it follows the count ("372 outliers · videos that
+   *  blew up") while nothing narrows the grid; loose on purpose, as a multiple is measured against the
+   *  creator's average, their followers or the niche. Each fits one line on a 375 phone (343 of room;
+   *  "… Pull their best videos any time." needed 362 and left "time." alone, seen live 2026-12-05). */
+  notes: {
+    videos: "videos that blew up",
+    collections: "Outliers grouped by format, hook and edit.",
+    watchlist: "Creators you follow. Pull their best videos.",
+  },
   videos: {
+    /** The name of a grid of videos that is not the Outliers tab: a collection's, a pull's, a creator's. */
+    list: "Videos",
     clear: "Clear",
     showMore: "Show more",
     noMatch: "No video matches that.",
@@ -148,9 +164,9 @@ const counted = (n: number, one: string, many: string): string => `${count(n)} $
 /** A handle written once with its "@". */
 const at = (handle: string): string => `@${handle.trim().replace(/^@+/, "")}`;
 
-/** "372 proven videos", "1 proven video". */
-export function provenVideos(n: number): string {
-  return counted(n, "proven video", "proven videos");
+/** The count line and a watched creator's tally: "372 outliers", "1 outlier". */
+export function outlierCount(n: number): string {
+  return counted(n, "outlier", "outliers");
 }
 
 /** "15 videos", "1 video". */
@@ -183,14 +199,9 @@ export function followers(n: number): string {
   return `${viewsLabel(n)} ${n === 1 ? "follower" : "followers"}`;
 }
 
-/** A watched creator's measured videos at 3× or more: "12 proven". */
-export function provenTally(n: number): string {
-  return `${count(n)} proven`;
-}
-
-/** The empty watchlist's quiet button: "372 proven videos are in the library". */
+/** The empty watchlist's quiet button: "372 outliers are in the library". */
 export function libraryHolds(n: number): string {
-  return `${provenVideos(n)} ${n === 1 ? "is" : "are"} in the library`;
+  return `${outlierCount(n)} ${n === 1 ? "is" : "are"} in the library`;
 }
 
 /** The Remove step's question. */
