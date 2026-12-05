@@ -65,11 +65,14 @@ const READY = {
   creator_handle: "a",
   views: 880_000,
   outlier_multiplier: 4.2,
-  // A curated row's basis: the card's "N× usual" is true of it (owner 2026-12-04).
+  // A curated row's basis: measured against the creator's average (Discover's badge shows it).
   baseline_label: "vs their usual views",
   spoken_hook: "Stop meal prepping on Sundays",
   hook_template: null,
   hook_archetype: "contrarian",
+  niche: "food",
+  posted_at: "2026-11-01T00:00:00Z",
+  engagement_rate: null,
 };
 
 describe("GET /api/surfaces/outlier-picks", () => {
@@ -83,12 +86,23 @@ describe("GET /api/surfaces/outlier-picks", () => {
       picks: [
         {
           contentId: "row-1",
-          hook: "Stop meal prepping on Sundays",
-          coverUrl: READY.cover_url,
           videoUrl: READY.video_url,
-          views: "880K",
-          multiplier: 4.2,
-          handle: "a",
+          // The video as Discover's card draws it (owner 2026-12-05): its score is Discover's badge.
+          card: {
+            id: "row-1",
+            coverUrl: READY.cover_url,
+            handle: "a",
+            spokenHook: "Stop meal prepping on Sundays",
+            niche: "food",
+            platform: "tiktok",
+            views: 880_000,
+            postedAt: "2026-11-01T00:00:00Z",
+            multiplier: 4.2,
+            baselineLabel: "vs their usual views",
+            proven: true,
+            extreme: false,
+            formats: [],
+          },
         },
       ],
     });

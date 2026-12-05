@@ -1,8 +1,9 @@
 /** @vitest-environment happy-dom */
 
 /**
- * RemixCarousel — the old Home's drop shelf as a row above the field (owner 2026-11-26), rendered for
- * real. Its callback is what the composer passes (the Remix handoff), so it is a spy here.
+ * RemixCarousel — the day's proven videos as a row on Home (owner 2026-11-26), each drawn as Discover
+ * draws it (owner 2026-12-05), rendered for real. Its callback is what the composer passes (the Remix
+ * handoff), so it is a spy here.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,9 +11,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { axe } from "vitest-axe";
 
 import { settleClock } from "@/components/thread-next/answer-sheet";
-import { EXTREME_FROM } from "@/lib/discover-next/pull";
+import type { CardVideo } from "@/lib/discover-next/hub-data";
 
-import { CAROUSEL_EXTREME_FROM, RemixCarousel, multiplierWord, type RemixDrop } from "../remix-carousel";
+import { RemixCarousel, type RemixDrop } from "../remix-carousel";
 
 // The preview sheet drops a click in its first 320 ms (a double tap's second tap): these tests are
 // not about that window, so every reading of the clock is a second later than the last.
@@ -26,35 +27,63 @@ afterEach(() => {
   cleanup();
 });
 
+/** Discover's card for a video, as the picks read gives it. */
+const card = (over: Partial<CardVideo> & Pick<CardVideo, "id" | "spokenHook">): CardVideo => ({
+  coverUrl: "https://cdn.test/cover.jpg",
+  handle: null,
+  niche: null,
+  platform: "tiktok",
+  views: 0,
+  postedAt: null,
+  multiplier: null,
+  baselineLabel: null,
+  proven: true,
+  extreme: false,
+  formats: [],
+  ...over,
+});
+
 const DROPS: RemixDrop[] = [
-  { contentId: "a", hook: "Stop meal prepping on Sundays", coverUrl: "https://cdn.test/a.jpg", videoUrl: "https://www.tiktok.com/@x/video/1", views: "880K", multiplier: 4.2, handle: "mealprep.daily" },
-  { contentId: "b", hook: "The grocery list that fed me for a week", coverUrl: "", videoUrl: null, views: "1.1M" },
+  {
+    contentId: "a",
+    videoUrl: "https://www.tiktok.com/@x/video/1",
+    card: card({ id: "a", spokenHook: "Stop meal prepping on Sundays", handle: "mealprep.daily", views: 880_000, multiplier: 4.2, baselineLabel: "vs their usual views" }),
+  },
+  {
+    // Measured against its creator's followers, past 100 (a small account), and with no link out.
+    contentId: "b",
+    videoUrl: null,
+    card: card({ id: "b", spokenHook: "The grocery list that fed me for a week", handle: "grocery.week", views: 1_100_000, multiplier: 100, extreme: true, baselineLabel: "vs followers" }),
+  },
 ];
 
 const carousel = () => document.querySelector<HTMLElement>('[data-part="remix-carousel"]');
 
 describe("RemixCarousel", () => {
-  it("draws each drop: its still with its views, its hook, the receipt and its creator, and Remix", () => {
+  it("draws each drop as Discover's card: its score at the top (any basis Discover shows), its line, @handle · views, and Remix", () => {
     render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
     const region = carousel()!;
     expect(within(region).getByRole("heading", { name: "Proven videos to remix" })).toBeInTheDocument();
     const items = within(region).getAllByRole("listitem");
     expect(items).toHaveLength(2);
 
-    const first = within(items[0]!);
-    // The card is one button named by the hook, described by its numbers and creator.
-    const card = first.getByRole("button", { name: "Stop meal prepping on Sundays" });
-    expect(card).toHaveAttribute("aria-haspopup", "dialog");
-    expect(card).toHaveAccessibleDescription("880K views, 4.2× their usual views, by @mealprep.daily");
-    expect(first.getByText("880K")).toBeInTheDocument();
-    expect(first.getByText("4.2×")).toBeInTheDocument();
-    expect(first.getByText("@mealprep.daily")).toBeInTheDocument();
-    expect(first.getByRole("button", { name: "Remix: Stop meal prepping on Sundays" })).toHaveTextContent("Remix");
+    // Against the creator's average: "4.2×"; against their followers, past 100: "100×+" (the 12-04
+    // card printed neither for a follower-measured video, owner 2026-12-05).
+    expect(items.map((item) => item.querySelector('[data-part="badge"]')?.textContent)).toEqual(["4.2×", "100×+"]);
 
-    // A row cached with no multiplier and no creator: no receipt, no creator, the line kept.
-    expect(items[1]!.querySelector('[data-part="remix-multiplier"]')).toBeNull();
-    expect(items[1]!.querySelector('[data-part="remix-handle"]')).toBeNull();
-    expect(within(items[1]!).getByRole("button", { name: "The grocery list that fed me for a week" })).toHaveAccessibleDescription("1.1M views");
+    const first = within(items[0]!);
+    // The card is one button named by the line, described by its score and its byline.
+    const face = first.getByRole("button", { name: "Stop meal prepping on Sundays" });
+    expect(face).toHaveAttribute("aria-haspopup", "dialog");
+    expect(face).toHaveAccessibleDescription(/4\.2×.*@mealprep\.daily.*880K/);
+    expect(first.getByText("Stop meal prepping on Sundays")).toBeInTheDocument();
+    expect(first.getByRole("button", { name: "Remix: Stop meal prepping on Sundays" })).toHaveTextContent("Remix");
+  });
+
+  it("a niche-measured video (views only, owner 2026-12-04) shows no score, as on Discover", () => {
+    const niche: RemixDrop = { contentId: "n", videoUrl: null, card: card({ id: "n", spokenHook: "A niche one", views: 5_000, multiplier: 40, baselineLabel: "vs niche" }) };
+    render(<RemixCarousel drops={[niche]} status="ready" onRemix={vi.fn()} />);
+    expect(carousel()!.querySelector('[data-part="badge"]')).toBeNull();
   });
 
   it("nothing on the row leaves the app: the original is in the preview, not on the card (owner 2026-12-05)", () => {
@@ -63,13 +92,10 @@ describe("RemixCarousel", () => {
     expect(within(list).queryAllByRole("link")).toHaveLength(0);
   });
 
-  it("a card is its own containing block, so its sr-only description cannot widen the page", () => {
-    // Without it the description's containing block was <main>, past the row's clip: a 390 phone's
-    // page measured 836 wide and could be dragged sideways (2026-12-05).
+  it("a card is Discover's box: positioned and clipped, so nothing drawn inside it can widen the page", () => {
+    // An sr-only part whose containing block was <main> made a 390 phone's page 836 wide (2026-12-05).
     render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
-    const card = screen.getByRole("button", { name: "Stop meal prepping on Sundays" });
-    expect(card).toHaveClass("relative");
-    expect(card.querySelector(".sr-only")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Stop meal prepping on Sundays" })).toHaveClass("relative", "overflow-hidden");
   });
 
   describe("the preview", () => {
@@ -78,14 +104,14 @@ describe("RemixCarousel", () => {
       return screen.getByRole("dialog");
     };
 
-    it("a tap on the card opens it, named by the hook in quotes: the views, the receipt, the creator, the original in a new tab, Remix", () => {
+    it("a tap on the card opens it, named by the line in quotes: the views, the score and its basis, the creator, the original in a new tab, Remix", () => {
       render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
       const sheet = open("Stop meal prepping on Sundays");
       expect(sheet).toHaveAccessibleName("\u201CStop meal prepping on Sundays\u201D");
       expect(within(sheet).getByText("880K")).toBeInTheDocument();
       expect(within(sheet).getByText("views")).toBeInTheDocument();
       expect(within(sheet).getByText("4.2×")).toBeInTheDocument();
-      expect(within(sheet).getByText("their usual views")).toBeInTheDocument();
+      expect(within(sheet).getByText("their average")).toBeInTheDocument();
       expect(within(sheet).getByText("@mealprep.daily")).toBeInTheDocument();
       const original = within(sheet).getByRole("link", { name: /Open on TikTok/ });
       expect(original).toHaveAttribute("href", "https://www.tiktok.com/@x/video/1");
@@ -109,11 +135,12 @@ describe("RemixCarousel", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: "Stop meal prepping on Sundays" })).toHaveFocus());
     });
 
-    it("a drop with no link and no receipt: no TikTok link and no receipt in its preview", () => {
+    it("a follower-measured drop with no link: its score against their followers, and no TikTok link", () => {
       render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
       const sheet = open("The grocery list that fed me for a week");
       expect(within(sheet).queryByRole("link")).toBeNull();
-      expect(within(sheet).queryByText("their usual views")).toBeNull();
+      expect(within(sheet).getByText("100×+")).toBeInTheDocument();
+      expect(within(sheet).getByText("their followers")).toBeInTheDocument();
       expect(within(sheet).getByText("1.1M")).toBeInTheDocument();
     });
 
@@ -255,27 +282,5 @@ describe("RemixCarousel", () => {
     const results = await axe(container);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(results).toHaveNoViolations();
-  });
-});
-
-describe("multiplierWord", () => {
-  it.each([
-    [3, "3.0×"],
-    [4.25, "4.3×"],
-    [9.94, "9.9×"],
-    [10, "10×"],
-    [17.6, "18×"],
-    [99.4, "99×"],
-    // Past 100 a small account makes the number shaky: Discover's "100×+" (owner 2026-12-04, seen live: 10889.5×).
-    [100, "100×+"],
-    [10889.5, "100×+"],
-  ])("%d reads %s", (m, words) => {
-    expect(multiplierWord(m)).toBe(words);
-  });
-});
-
-describe("the carousel's 100×+ is Discover's", () => {
-  it("the same threshold as Discover's EXTREME_FROM", () => {
-    expect(CAROUSEL_EXTREME_FROM).toBe(EXTREME_FROM);
   });
 });

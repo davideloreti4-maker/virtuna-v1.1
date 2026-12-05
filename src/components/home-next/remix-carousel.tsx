@@ -5,59 +5,55 @@ import { useId, useState } from "react";
 import { ArrowUpRight } from "@phosphor-icons/react";
 
 import { PlatformLogo } from "@/components/brand/platform-logo";
-import { CoverFill } from "@/components/primitives/CoverFill";
+import { CARD_BOX, CoverImage, VideoCardFace, VideoCardOutline, cardDescribedBy } from "@/components/discover-next/video-card";
 import { AnswerSheet } from "@/components/thread-next/answer-sheet";
 import { ChevronIcon, LoopIcon } from "@/components/thread-next/field-icons";
 import { Button } from "@/components/ui/button";
+import { badgeOf, cardName, handleOf, lineOf, shownViews } from "@/lib/discover-next/card";
+import type { CardVideo } from "@/lib/discover-next/hub-data";
+import { basisOf, viewsLabel } from "@/lib/multiple-words";
 
 import { SectionHead } from "./section-head";
 
 /**
  * Remix carousel (owner 2026-11-26: "a remix video carousel above the composer on home as it used to
- * be on the old home"). The old Home's shelf (`app/home/v8/drop-shelf.tsx`) in the new look: the same
- * daily drops (proven videos, each with its hook adapted to the creator's niche), as one row that
- * scrolls sideways above the field.
+ * be on the old home"): the day's proven videos from the collection, as one row that scrolls sideways.
  *
- * Presentational: the composer owns the warm (`useLazyWarm` over `/api/surfaces/drops`) and the
- * Remix handoff (it seeds a chat from the cached card, no model call, and opens it).
+ * Presentational: the composer reads the picks (`/api/surfaces/outlier-picks`) and owns the Remix
+ * handoff (it arms the Remix skill with the video's link; nothing runs until the creator sends).
  *
  *   Proven videos to remix   ‹ › Discover ›  the steps: md up, only when the row overflows
- *   [still · ▶ 1.2M] [still] [still] …       a 4:5 still, its views on it
- *    the hook, two lines                     ┐ one button: the video's preview (`RemixPreview`)
- *    4.2× usual · @creator                   ┘
- *   [ ⟲ Remix ]                              the whole card's width, on every card
+ *   ┌▲ 100×+───┐ ┌▲ 27×────┐ ┌──             Discover's own card (owner 2026-12-05): the cover, 2 by 3,
+ *   │          │ │         │ │                the score at its top left, the spoken line and
+ *   │ the line │ │         │ │                "@handle · views" at its foot; a tap opens the preview
+ *   │ @h · 229K│ │         │ │
+ *   └──────────┘ └─────────┘ └──
+ *   [ ⟲ Remix ]  [ ⟲ Remix ]                  the card's width, on every card
  *
- * 152 wide at every width (owner 2026-12-05: at 128 on a phone the hook read as a fragment and the
- * foot line cut "100×+ usual"); on a 390 phone two cards and the edge of a third. Every card has the
- * same rows whatever it carries (a row cached with no multiplier keeps its meta line, the creator), so
- * the feet line up and every Remix sits in the same place.
+ * The card is Discover's (`VideoCardFace`), drawn from Discover's own read of the same row, so the two
+ * never differ: the score is Discover's badge ("▲ 27×", "100×+" past 100), shown for a multiple
+ * against the creator's average or their followers, never the niche's (owner 2026-12-04). It replaced
+ * the carousel's own card, which said only "N× usual" and so showed no score on a follower-measured
+ * video: 4 of the day's 6 on 2026-12-05 ("it doesn't show the outlier score"). 152 wide at every
+ * width: on a 390 phone two cards and the edge of a third.
  *
  * A tap on the card opens its preview in the app (a bottom sheet on a phone, a dialog from md up): the
- * still at full height, the hook whole, its numbers and its creator, Remix, and the original on TikTok
- * as a link. It used to open TikTok in a new tab from the still, the card's largest part: the one tap
- * most people make left the app.
+ * line whole, the still, its numbers and its creator, Remix, and the original on TikTok as a link.
  *
- * While the drops warm: four ghost cards in the same place, so nothing moves when they land. Warmed
- * and empty (or failed): nothing, and no space.
+ * While the picks load: four outlines in the same place, so nothing moves when they land. Loaded and
+ * empty (or failed): nothing, and no space.
  */
 
-/** One drop as the carousel draws it: what `LiveDropCard` carries that a card shows. */
+/** One drop as the carousel draws it. */
 export interface RemixDrop {
   contentId: string;
-  hook: string;
-  coverUrl: string;
-  /** The original post; null: the still is not a link. */
+  /** The original post; null: no way out to it. */
   videoUrl: string | null;
-  /** Its views in words ("1.2M"). */
-  views: string;
-  /** The source's outlier factor against its own usual views; absent on rows cached before it existed. */
-  multiplier?: number;
-  /** The creator who posted it, without the "@"; absent on rows cached before it existed. */
-  handle?: string;
+  /** The video as Discover's card draws it. */
+  card: CardVideo;
 }
 
-/** Generic over the drop, so the caller gets its own card back from Remix (the composer's
- *  `LiveDropCard`) with no lookup. */
+/** Generic over the drop, so the caller gets its own pick back from Remix with no lookup. */
 export interface RemixCarouselProps<T extends RemixDrop> {
   drops: T[];
   status: "warming" | "ready";
@@ -66,19 +62,7 @@ export interface RemixCarouselProps<T extends RemixDrop> {
   remixingId?: string | null;
 }
 
-/** Discover's `EXTREME_FROM` (`lib/discover-next/pull.ts`), held here so this client part does not import
- *  that module's server reads; a test holds the two equal. */
-export const CAROUSEL_EXTREME_FROM = 100;
-
-/** "3.4×" under 10, "17×" from 10 up, as the old shelf says it; from 100 Discover's "100×+": past it a small
- *  account makes the number shaky (a curated row reads 10889.5×, owner 2026-12-04). */
-export function multiplierWord(m: number): string {
-  if (m >= CAROUSEL_EXTREME_FROM) return "100×+";
-  return m >= 10 ? `${Math.round(m)}×` : `${m.toFixed(1)}×`;
-}
-
 const CARD = "flex w-[152px] shrink-0 snap-start flex-col";
-const STILL = "relative block aspect-[4/5] w-full overflow-hidden rounded-2xl bg-surface-sunken";
 const REMIX = "mt-2.5 h-8 w-full rounded-lg";
 
 /** Which ways the row can still scroll. Measured off the list, again on scroll and on resize. */
@@ -146,18 +130,10 @@ export function RemixCarousel<T extends RemixDrop>({ drops, status, onRemix, rem
       <ul ref={listRef} className="-mx-4 mt-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 py-1 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:px-0">
         {warming
           ? Array.from({ length: 4 }, (_, i) => (
-              // The card's rows at their heights (still, two hook lines, the meta line, Remix), so
-              // nothing moves when the drops land.
+              // The card's box and its Remix, so nothing moves when the picks land.
               <li key={i} data-part="remix-ghost" aria-hidden className={CARD}>
-                <span className={`${STILL} motion-safe:animate-pulse`} />
-                <span className="mt-2.5 h-[18px] py-[2px] pl-0.5">
-                  <span className="block h-full w-11/12 rounded-sm bg-surface-sunken" />
-                </span>
-                <span className="h-[18px] py-[2px] pl-0.5">
-                  <span className="block h-full w-3/5 rounded-sm bg-surface-sunken" />
-                </span>
-                <span className="mt-1 h-[18px] py-[3px] pl-0.5">
-                  <span className="block h-full w-1/2 rounded-sm bg-surface-sunken" />
+                <span className="motion-safe:animate-pulse">
+                  <VideoCardOutline />
                 </span>
                 <span className={`${REMIX} block bg-surface-sunken`} />
               </li>
@@ -193,28 +169,6 @@ export function RemixCarousel<T extends RemixDrop>({ drops, status, onRemix, rem
   );
 }
 
-/** "4.2× usual · @creator": the receipt (only when it was measured against the creator's usual views)
- *  and who posted it. Neither: an empty line of the same height, so the cards' feet still line up. */
-function MetaLine({ drop }: { drop: RemixDrop }) {
-  const { multiplier, handle } = drop;
-  return (
-    <span className="mt-1 block h-[18px] truncate px-0.5 text-label leading-[18px] tabular-nums text-foreground-secondary">
-      {multiplier !== undefined && (
-        <span data-part="remix-multiplier">
-          <span className="font-[640] text-foreground">{multiplierWord(multiplier)}</span> usual
-        </span>
-      )}
-      {multiplier !== undefined && handle && <span aria-hidden> · </span>}
-      {handle && <span data-part="remix-handle">@{handle}</span>}
-      {multiplier === undefined && !handle && "\u00A0"}
-    </span>
-  );
-}
-
-/** A hairline inside the still's edge, so a dark frame does not melt into the dark ground (nor a light
- *  one into the light). */
-const HAIRLINE = "pointer-events-none absolute inset-0 shadow-[inset_0_0_0_1px_var(--color-border)]";
-
 function DropCard<T extends RemixDrop>({
   drop,
   onPreview,
@@ -227,52 +181,24 @@ function DropCard<T extends RemixDrop>({
   remixing: boolean;
 }) {
   const uid = useId();
-  // What the meta line and the still say, as one sentence for a screen reader.
-  const about = [
-    `${drop.views} views`,
-    drop.multiplier !== undefined && `${multiplierWord(drop.multiplier)} their usual views`,
-    drop.handle && `by @${drop.handle}`,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const name = cardName(drop.card);
   return (
     <>
-      {/* The still, the hook and the meta line are one button: the video's preview. A press sinks it a
-          little (on a phone there is no hover to say "this is a control"). Positioned, so its sr-only
-          description is placed inside it: otherwise its containing block is <main>, past the row's
-          clip, and a card off to the right made the whole page scroll sideways (836 wide on a 390
-          phone, measured 2026-12-05). */}
+      {/* Discover's card face in Discover's box (which is positioned, so nothing drawn inside it can
+          widen the page past the row's clip), as a button: the video's preview. */}
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-label={drop.hook}
-        aria-describedby={`${uid}-about`}
+        aria-label={name}
+        aria-describedby={cardDescribedBy(uid, drop.card)}
         onClick={(event) => onPreview(event.currentTarget)}
-        className="group relative flex w-full flex-col rounded-2xl text-left transition-transform duration-150 motion-safe:active:scale-[0.98]"
+        className={`${CARD_BOX} w-full text-left`}
       >
-        <span className={`${STILL} transition-shadow duration-150 group-hover:shadow-[var(--shadow-lift)]`}>
-          <CoverFill coverUrl={drop.coverUrl} playSize={16} thumb />
-          {/* A low fade at the foot of the still, so a caption burned into the video never collides
-              with the figure (seen live 2026-12-04: "showcasing dex ai" across "▶ 4K"). */}
-          <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-scrim to-transparent" />
-          <span aria-hidden className={`${HAIRLINE} rounded-2xl`} />
-          {/* Its real reach, on the scrim, as the field's video tile shows it. */}
-          <span className="absolute bottom-2 left-2 rounded-md bg-scrim px-1.5 py-0.5 text-label font-[560] leading-4 tabular-nums text-action-foreground dark:text-foreground">
-            <span aria-hidden>▶ </span>
-            {drop.views}
-          </span>
-        </span>
-        {/* Two lines, always exactly as tall as two (2 × 18), so the cards' feet line up and no third
-            line shows through. */}
-        <span className="mt-2.5 line-clamp-2 h-9 px-0.5 text-meta font-[560] text-foreground">{drop.hook}</span>
-        <MetaLine drop={drop} />
-        <span id={`${uid}-about`} className="sr-only">
-          {about}
-        </span>
+        <VideoCardFace video={drop.card} id={uid} />
       </button>
       <button
         type="button"
-        aria-label={`Remix: ${drop.hook}`}
+        aria-label={`Remix: ${name}`}
         aria-busy={remixing || undefined}
         disabled={remixing}
         onClick={() => onRemix(drop)}
@@ -287,10 +213,10 @@ function DropCard<T extends RemixDrop>({
 
 /**
  * A video's preview (owner 2026-12-05): the look's own sheet (`AnswerSheet`: a bottom sheet on a phone,
- * a dialog from md up), named by the hook in quotes, the creator's words. The still at the height of a
- * phone screen beside its numbers and its creator, the original on TikTok as a link (a new tab, said),
- * then Remix: the same handoff as the card's (it arms the field with the link; nothing runs until the
- * creator sends, and the line under it says so).
+ * a dialog from md up), named by the spoken line in quotes. The still at the height of a phone screen
+ * beside its numbers (the views; the score and what it is measured against) and its creator, the
+ * original on TikTok as a link (a new tab, said), then Remix: the same handoff as the card's (it arms
+ * the field with the link; nothing runs until the creator sends, and the line under it says so).
  */
 function RemixPreview<T extends RemixDrop>({
   drop,
@@ -307,31 +233,38 @@ function RemixPreview<T extends RemixDrop>({
   remixing: boolean;
   onRemix(drop: T): void;
 }) {
+  const { card } = drop;
+  const line = lineOf(card);
+  const views = shownViews(card.views);
+  const score = badgeOf(card);
+  const handle = handleOf(card.handle);
   return (
-    <AnswerSheet open={open} onOpenChange={onOpenChange} title={`\u201C${drop.hook}\u201D`} returnFocus={returnFocus}>
+    <AnswerSheet open={open} onOpenChange={onOpenChange} title={line ? `\u201C${line}\u201D` : cardName(card)} returnFocus={returnFocus}>
       <div data-part="remix-preview" className="mt-4 flex gap-4">
-        <span className="relative block aspect-[9/16] w-[124px] shrink-0 overflow-hidden rounded-xl bg-surface-sunken">
-          <CoverFill coverUrl={drop.coverUrl} playSize={20} />
-          <span aria-hidden className={`${HAIRLINE} rounded-xl`} />
+        <span className="relative block aspect-[9/16] w-[124px] shrink-0 overflow-hidden rounded-xl bg-surface-sunken after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:shadow-[inset_0_0_0_1px_var(--color-border)]">
+          <CoverImage src={card.coverUrl} />
         </span>
         <div className="flex min-w-0 flex-1 flex-col py-0.5">
           <dl className="flex flex-col gap-3">
-            <div className="flex flex-col">
-              <dt className="order-2 text-label text-foreground-secondary">views</dt>
-              <dd className="text-ui font-[640] tabular-nums text-foreground">{drop.views}</dd>
-            </div>
-            {drop.multiplier !== undefined && (
+            {views !== null && (
               <div className="flex flex-col">
-                <dt className="order-2 text-label text-foreground-secondary">their usual views</dt>
-                <dd className="text-ui font-[640] tabular-nums text-foreground">{multiplierWord(drop.multiplier)}</dd>
+                <dt className="order-2 text-label text-foreground-secondary">views</dt>
+                <dd className="text-ui font-[640] tabular-nums text-foreground">{viewsLabel(views)}</dd>
               </div>
             )}
-            {drop.handle && (
+            {score && (
+              <div className="flex flex-col">
+                {/* What the score is measured against: "their average", "their followers". */}
+                <dt className="order-2 text-label text-foreground-secondary">{basisOf(card.baselineLabel) ?? "outlier"}</dt>
+                <dd className="text-ui font-[640] tabular-nums text-foreground">{score}</dd>
+              </div>
+            )}
+            {handle && (
               <div className="flex flex-col">
                 <dt className="order-2 text-label text-foreground-secondary">creator</dt>
                 <dd className="flex min-w-0 items-center gap-1.5 text-ui font-[560] text-foreground">
                   <PlatformLogo platform="tiktok" size={14} />
-                  <span className="truncate">@{drop.handle}</span>
+                  <span className="truncate">@{handle}</span>
                 </dd>
               </div>
             )}

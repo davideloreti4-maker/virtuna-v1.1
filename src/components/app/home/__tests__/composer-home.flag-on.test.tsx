@@ -291,9 +291,15 @@ describe("Home: /home with no chat open", () => {
   it("draws the picks above the field; Remix arms the Remix skill with the video's link and runs nothing", async () => {
     picksFixture = [
       {
-        contentId: "c-1", hook: "Stop meal prepping on Sundays", coverUrl: "", videoUrl: "https://www.tiktok.com/@a/video/1",
-        views: "880K", multiplier: 4.2, handle: "a",
+        contentId: "c-1",
+        videoUrl: "https://www.tiktok.com/@a/video/1",
+        card: {
+          id: "c-1", coverUrl: null, handle: "a", spokenHook: "Stop meal prepping on Sundays", niche: null, platform: "tiktok",
+          views: 880_000, postedAt: null, multiplier: 4.2, baselineLabel: "vs their usual views", proven: true, extreme: false, formats: [],
+        },
       },
+      // An answer from before the picks carried a card (a browser's cached copy): never drawn.
+      { contentId: "c-old", hook: "An old answer", coverUrl: "", videoUrl: "https://www.tiktok.com/@b/video/2", views: "1K", handle: "b" },
     ];
     await renderHome();
     const carousel = await waitFor(() => {
@@ -305,7 +311,12 @@ describe("Home: /home with no chat open", () => {
     expect(carousel.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(carousel).getByRole("heading", { name: "Proven videos to remix" })).toBeInTheDocument();
     expect(within(carousel).getByText("Stop meal prepping on Sundays")).toBeInTheDocument();
+    // Its score, Discover's badge.
     expect(within(carousel).getByText("4.2×")).toBeInTheDocument();
+    expect(within(carousel).queryByText("An old answer")).toBeNull();
+    expect(within(carousel).getAllByRole("listitem")).toHaveLength(1);
+    // The new address: an hour-old cached answer of the old shape is never reused.
+    expect(requests("/api/surfaces/outlier-picks")[0]!.url).toContain("?shape=card");
     fireEvent.click(within(carousel).getByRole("button", { name: "Remix: Stop meal prepping on Sundays" }));
     await waitFor(() => expect(pickedName()).toBe("Remix"));
     expect(text().value).toBe("https://www.tiktok.com/@a/video/1");
