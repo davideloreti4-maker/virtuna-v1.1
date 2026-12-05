@@ -24,10 +24,10 @@ import {
   RECENT_LIMIT,
   SHELL_FOCUS,
   SIDE_NAV_ORDER,
-  YOU,
+  PROFILE,
   activePlace,
   earnActive,
-  youActive,
+  profileActive,
 } from "./nav-config";
 import type { ThreadActions } from "./use-thread-actions";
 
@@ -205,7 +205,7 @@ export function DrawerRows({ actions, account, choose, balanceRef }: DrawerRowsP
 
         <div aria-hidden data-part="hairline" className={HAIRLINE} />
 
-        <LinkRow href={YOU.href} label={YOU.label} icon={<YOU.icon size={18} aria-hidden />} lit={youActive(pathname)} choose={choose} />
+        <LinkRow href={PROFILE.href} label={PROFILE.label} icon={<PROFILE.icon size={18} aria-hidden />} lit={profileActive(pathname)} choose={choose} />
         <LinkRow href={EARN.href} label={EARN.label} icon={<EARN.icon size={18} aria-hidden />} lit={earnActive(pathname)} choose={choose} />
 
         {recent.length > 0 && (

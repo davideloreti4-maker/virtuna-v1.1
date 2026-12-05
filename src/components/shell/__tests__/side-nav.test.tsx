@@ -131,14 +131,14 @@ afterEach(() => {
 });
 
 describe('SideNav — places', () => {
-  it('lists the four places in the desktop order, after the brand: Library sits next to the threads, then You, then Earn', () => {
+  it('lists the four places in the desktop order, after the brand: Library sits next to the threads, then Profile, then Earn', () => {
     renderNav();
     expect(within(nav()).getAllByRole('link').map(nameOf)).toEqual([
-      'Attila home', 'Home', 'Discover', 'Audience', 'Library', 'You', 'Earn',
+      'Attila home', 'Home', 'Discover', 'Audience', 'Library', 'Profile', 'Earn',
     ]);
   });
 
-  // Plan 2026-11-24-earn (ruling 10): its own row under You, "Earn" with nothing at the right.
+  // Plan 2026-11-24-earn (ruling 10): its own row under Profile, "Earn" with nothing at the right.
   it('Earn goes to /earn and says Earn, nothing else', () => {
     renderNav();
     const earn = within(nav()).getByRole('link', { name: 'Earn' });
@@ -146,14 +146,14 @@ describe('SideNav — places', () => {
     expect(earn.textContent).toBe('Earn');
   });
 
-  it('on Earn, Earn is the current row; neither You nor a place is', () => {
+  it('on Earn, Earn is the current row; neither Profile nor a place is', () => {
     pathname = '/earn';
     renderNav();
     expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Earn']);
   });
 
-  it('Earn is not current anywhere else (a place, You, Settings)', () => {
-    for (const place of ['/home', '/you', '/settings']) {
+  it('Earn is not current anywhere else (a place, Profile, Settings)', () => {
+    for (const place of ['/home', '/profile', '/settings']) {
       pathname = place;
       const { unmount } = renderNav();
       expect(within(nav()).getByRole('link', { name: 'Earn' })).not.toHaveAttribute('aria-current');
@@ -161,29 +161,29 @@ describe('SideNav — places', () => {
     }
   });
 
-  it('on You, You is the current row and no place is', () => {
-    pathname = '/you';
+  it('on Profile, Profile is the current row and no place is', () => {
+    pathname = '/profile';
     renderNav();
-    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['You']);
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Profile']);
   });
 
-  // Plan 2026-11-24-you: You is opened as any place is. A chat left open on Home is not on screen
-  // there, so neither its Recent row nor Home is marked; You is, and You goes to /you.
-  it('a chat left open on Home marks neither its row nor Home on You', () => {
+  // Plan 2026-11-24-you: Profile ("You" until 2026-12-05) is opened as any place is. A chat left open on
+  // Home is not on screen there, so neither its Recent row nor Home is marked; Profile is, and goes to /profile.
+  it('a chat left open on Home marks neither its row nor Home on Profile', () => {
     useBoardStore.setState({ activeThreadId: 't3' });
     useShellStore.setState({ threadOpen: true });
-    pathname = '/you';
+    pathname = '/profile';
     renderNav();
-    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['You']);
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Profile']);
     expect(screen.getByRole('button', { name: 'Why did Tuesday flop' })).not.toHaveAttribute('aria-current');
-    expect(within(nav()).getByRole('link', { name: 'You' })).toHaveAttribute('href', '/you');
+    expect(within(nav()).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
   });
 
-  it('You is not current anywhere else (a place, Settings)', () => {
+  it('Profile is not current anywhere else (a place, Settings)', () => {
     for (const place of ['/home', '/library', '/settings']) {
       pathname = place;
       const { unmount } = renderNav();
-      expect(within(nav()).getByRole('link', { name: 'You' })).not.toHaveAttribute('aria-current');
+      expect(within(nav()).getByRole('link', { name: 'Profile' })).not.toHaveAttribute('aria-current');
       unmount();
     }
   });
@@ -390,7 +390,7 @@ describe('SideNav — the rail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
 
     expect(useSidebarStore.getState().isCollapsed).toBe(true);
-    for (const name of ['Home', 'Discover', 'Library', 'Audience', 'You', 'Earn']) {
+    for (const name of ['Home', 'Discover', 'Library', 'Audience', 'Profile', 'Earn']) {
       expect(within(nav()).getByRole('link', { name })).toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: 'New chat' })).toBeInTheDocument();

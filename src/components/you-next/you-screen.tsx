@@ -106,10 +106,22 @@ export interface YouScreenProps {
 /** The global `h1` tracking is unlayered and beats a utility: inline. */
 const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em" };
 /** The drawing's `.lab`: 15 at 650 (640 here), 18 above, 8 below. */
-const SECTION_HEADING = "mb-2 mt-[18px] px-1 text-ui font-[640] text-foreground";
+const SECTION_HEADING = "mb-2 mt-[18px] text-ui font-[640] text-foreground";
 /** The drawing's `.card` of rows: 24 radius, 18 at the sides, 4 above and below; rows split by hairlines. */
 const LIST_CARD = "px-[18px] py-1";
 const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
+/**
+ * The places' frame (Library's, Discover's, Audience's: 1012 with 16 at the sides, 44 above the heading on a
+ * desk), with Profile's reading width (688) kept from its left edge rather than centred: moving between the
+ * sidebar's rows, the heading never jumps sideways. The anonymous visitor's card page uses it too.
+ */
+export function ProfileColumn({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
+  return (
+    <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 md:pb-16 md:pt-11">
+      <div className="flex w-full max-w-[688px] flex-col">{children}</div>
+    </div>
+  );
+}
 
 /** The focus fell to the page: the control that held it is gone. Only then does the screen move it. */
 const focusDropped = () => {
@@ -120,17 +132,18 @@ const focusDropped = () => {
 /**
  * The column. The phone's pushed header (the shell) names the screen; from 768 the page's own
  * heading does, so one `h1` is shown at each width. Desktop: 44 above the heading, 18 under it to the
- * avatar (8 here, 10 in Who's button).
+ * avatar (8 here, 10 in Who's button). The frame is the places' (`ProfileColumn`), so the heading stands
+ * where Library's, Discover's and Earn's do; the content keeps a reading width from that edge.
  */
 function Frame({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
   return (
     <div data-testid="you-next" className="flex w-full flex-1 flex-col">
-      <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-12 pt-1 md:pb-16 md:pt-11">
+      <ProfileColumn busy={busy}>
         <h1 className="hidden pb-2 text-3xl font-bold leading-[35px] text-foreground md:block" style={HEADING_STYLE}>
-          You
+          Profile
         </h1>
         {children}
-      </div>
+      </ProfileColumn>
     </div>
   );
 }
@@ -141,7 +154,7 @@ function Placeholders() {
       <p role="status" className="sr-only">
         Loading
       </p>
-      <div aria-hidden className="mb-2 flex items-center gap-3.5 px-1 py-2.5">
+      <div aria-hidden className="mb-2 flex items-center gap-3.5 py-2.5">
         <span className="size-14 shrink-0 rounded-full bg-surface-sunken" />
         <span className="flex flex-col gap-2">
           <span className="h-5 w-40 rounded-full bg-surface-sunken" />
@@ -156,7 +169,7 @@ function Placeholders() {
 }
 
 export function YouScreen(props: YouScreenProps): React.JSX.Element {
-  usePushedTitle("You");
+  usePushedTitle("Profile");
   // "Try again" on a page that did not load: once it loads, the focus (gone with the button) goes to
   // its first control.
   const [retried, setRetried] = useState(false);
@@ -191,7 +204,8 @@ export function YouScreen(props: YouScreenProps): React.JSX.Element {
   return <Ready {...props} retried={retried} />;
 }
 
-/** The drawing's account `.row`: the platform's tile, @handle (and Primary), the platform's name, More. */
+/** The drawing's account `.row`: the platform's tile, @handle (and Primary), the platform's name, More. The
+ *  line has no second logo (2026-12-05): the face carries the platform's mark. */
 function AccountRow({ account, menu }: { account: YouAccountRow; menu: React.ReactNode }) {
   return (
     <div className="flex min-h-16 items-center gap-3 py-3.5">
@@ -201,10 +215,8 @@ function AccountRow({ account, menu }: { account: YouAccountRow; menu: React.Rea
           <span className="truncate text-title font-[640] text-foreground">@{account.handle}</span>
           {account.primary && <Badge className="shrink-0">Primary</Badge>}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-ui text-foreground-secondary">
-          <PlatformLogo platform={account.platform} size={14} />
-          <span className="truncate">{account.line}</span>
-        </span>
+        {/* The platform's name only: the face already shows its mark (the tile, or the badge on a picture). */}
+        <span className="block truncate text-ui text-foreground-secondary">{account.line}</span>
       </span>
       {menu}
     </div>
@@ -488,7 +500,7 @@ function Ready(props: YouScreenProps & { retried: boolean }) {
             {read.how && <p className={cn("text-ui text-foreground-secondary", read.what && "mt-2")}>{read.how}</p>}
             {read.foot && <p className="mt-3 text-meta text-foreground-secondary">{read.foot}</p>}
           </Card>
-          <p className="mt-2.5 px-1 text-reading text-foreground-secondary">{READ_HINT}</p>
+          <p className="mt-2.5 text-reading text-foreground-secondary">{READ_HINT}</p>
         </section>
       )}
       {!read && unread && (
@@ -605,7 +617,7 @@ function Ready(props: YouScreenProps & { retried: boolean }) {
         <Card className={cn("mt-[18px]", LIST_CARD)}>{connectForm}</Card>
       )}
       {/* Under the Accounts card. Kept in the page (and shown, empty) so a notice is announced when it comes. */}
-      <p role="status" className={cn("px-1 text-meta font-[560] text-foreground", accountsNotice && "mt-2")}>
+      <p role="status" className={cn("text-meta font-[560] text-foreground", accountsNotice && "mt-2")}>
         {accountsNotice}
       </p>
 

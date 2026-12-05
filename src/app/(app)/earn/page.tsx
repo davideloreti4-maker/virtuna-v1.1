@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 /**
  * /earn — the creator's referral link and a card to share (plan 2026-11-24-earn, step A). New look only:
  * with the flag off it does not exist. Signed out: nothing (the (app) layout and the middleware send the
- * visitor to log in). A /go visitor (an anonymous session) has no account, so no link: they go to You,
+ * visitor to log in). A /go visitor (an anonymous session) has no account, so no link: they go to Profile,
  * whose card asks them to create one.
  */
 export default async function EarnPage() {
@@ -24,6 +24,6 @@ export default async function EarnPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
-  if (isSealedVisitor(user)) redirect("/you");
+  if (isSealedVisitor(user)) redirect("/profile");
   return <EarnNext />;
 }

@@ -62,7 +62,7 @@ function WhoButton({ name, initials, avatar, line, onOpen, buttonRef }: WhoBlock
       ref={buttonRef}
       type="button"
       onClick={onOpen}
-      className="mb-2 flex w-full items-center gap-3.5 rounded-3xl px-1 py-2.5 text-left transition-colors duration-150 hover:bg-hover"
+      className="-mx-2 mb-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-3.5 rounded-3xl px-2 py-2.5 text-left transition-colors duration-150 [@media(hover:hover)]:hover:bg-hover"
     >
       <Face initials={initials} avatar={avatar} />
       <span className="min-w-0 flex-1">

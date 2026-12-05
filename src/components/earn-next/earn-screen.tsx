@@ -24,7 +24,7 @@ import { ShareCard, useSaveCardImage } from "./share-card";
  * image") and, beside it, the payouts card (Whop enrolment) over "How it works"; then "Earnings", a card
  * with an empty state or three plain stats; then the fine print.
  *
- * The page's `h1` is You's and Settings' (owner 2026-12-04): 30 bold, from md up only; on a phone the pushed header
+ * The page's `h1` is Profile's and Settings' (owner 2026-12-04): 30 bold, from md up only; on a phone the pushed header
  * names the screen ("Earn"), so it is not said twice. The section label is sentence case, as theirs are.
  *
  * The screen sends no request: Copy is the clipboard, Share and Save image the browser's share sheet, and
@@ -42,8 +42,8 @@ export interface EarnScreenProps {
 const BUTTON = "h-12 px-5 text-ui";
 const COLUMNS = "mt-6 grid gap-3 md:grid-cols-2 md:items-start";
 const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
-/** A section's heading, as You's and Settings' are. */
-const LABEL = "px-1 text-ui font-[640] text-foreground";
+/** A section's heading, as Profile's and Settings' are. */
+const LABEL = "text-ui font-[640] text-foreground";
 /** As an `<h1>` the app-wide `h1` tracking (unlayered) would beat a utility: inline. */
 const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em" };
 
@@ -60,7 +60,7 @@ function useHasShareSheet(): boolean {
 function Frame({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
   return (
     <div data-testid="earn-next" className="flex w-full flex-1 flex-col">
-      <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1040px] flex-col px-4 pb-12 pt-1 md:px-8 md:pb-16 md:pt-11">
+      <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 md:pb-16 md:pt-11">
         <h1 className="hidden pb-2 text-3xl font-bold leading-[35px] text-foreground md:block" style={HEADING_STYLE}>
           {EARN_STRINGS.title}
         </h1>

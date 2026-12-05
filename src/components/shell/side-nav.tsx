@@ -36,10 +36,10 @@ import {
   SIDE_NAV_ORDER,
   SIDE_NAV_RAIL,
   SIDE_NAV_WIDTH,
-  YOU,
+  PROFILE,
   activePlace,
   earnActive,
-  youActive,
+  profileActive,
 } from "./nav-config";
 import type { ShellIcon } from "./icons";
 import { ThreadRow } from "./thread-row";
@@ -253,7 +253,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
 
       {/* You (plan 2026-11-24-you) and Earn (plan 2026-11-24-earn): after the places, as the drawings
           have them; rows, not places. */}
-      <OwnRow item={YOU} current={youActive(pathname)} collapsed={collapsed} />
+      <OwnRow item={PROFILE} current={profileActive(pathname)} collapsed={collapsed} />
       <OwnRow item={EARN} current={earnActive(pathname)} collapsed={collapsed} />
 
       {/* Recent */}

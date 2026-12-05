@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * The new look's shell turns on the palette's exact-name ranking (plan 2026-11-24-you, final fix
- * round B5): with chats whose title holds "you", typing "You" and Enter opens You, not a chat. The
+ * round B5): with chats whose title holds "profile", typing "Profile" and Enter opens Profile, not a chat. The
  * real shell, palette, items and stores; stand-ins only at the edges: `fetch` (the thread list and
  * the sidebar's reads), the browser Supabase client (a session), the router and the build-time flag.
  * The legacy shell keeps today's order: `app-shell-palette.legacy.test.tsx`.
@@ -31,8 +31,8 @@ vi.mock("@/lib/supabase/client", () => ({
 import { NextShell } from "../next-shell";
 
 const THREADS = [
-  { id: "0b6f3c1e-2a4d-4f7e-9c1a-5d8e7f6a3b21", title: "What you should post this week", updated_at: "2026-11-20T10:00:00Z", created_at: "2026-11-20T09:00:00Z", pinned_at: null },
-  { id: "1c7a4d2f-3b5e-4a8f-8d2b-6e9f8a7b4c32", title: "Why you stall at 1K", updated_at: "2026-11-19T10:00:00Z", created_at: "2026-11-19T09:00:00Z", pinned_at: null },
+  { id: "0b6f3c1e-2a4d-4f7e-9c1a-5d8e7f6a3b21", title: "Fix my profile bio this week", updated_at: "2026-11-20T10:00:00Z", created_at: "2026-11-20T09:00:00Z", pinned_at: null },
+  { id: "1c7a4d2f-3b5e-4a8f-8d2b-6e9f8a7b4c32", title: "Profile photo ideas", updated_at: "2026-11-19T10:00:00Z", created_at: "2026-11-19T09:00:00Z", pinned_at: null },
 ];
 
 let client: QueryClient;
@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 describe("NextShell: the palette lists an exact name first", () => {
-  it('typing "You" and Enter opens You, though chats whose title holds "you" are listed', async () => {
+  it('typing "Profile" and Enter opens Profile, though chats whose title holds "profile" are listed', async () => {
     render(
       <QueryClientProvider client={client}>
         <ToastProvider>
@@ -72,12 +72,12 @@ describe("NextShell: the palette lists an exact name first", () => {
     await screen.findByText("page content");
     await act(async () => useSidebarStore.getState().setCommandOpen(true));
     const search = await screen.findByPlaceholderText("Search threads…");
-    fireEvent.change(search, { target: { value: "You" } });
+    fireEvent.change(search, { target: { value: "Profile" } });
     // The chats have loaded and match.
-    await screen.findByRole("option", { name: /What you should post this week/ });
-    expect(screen.getAllByRole("option")[0]).toHaveTextContent(/^You$/);
+    await screen.findByRole("option", { name: /Fix my profile bio this week/ });
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent(/^Profile$/);
     fireEvent.keyDown(search, { key: "Enter" });
     expect(router.push).toHaveBeenCalledTimes(1);
-    expect(router.push).toHaveBeenCalledWith("/you");
+    expect(router.push).toHaveBeenCalledWith("/profile");
   });
 });
