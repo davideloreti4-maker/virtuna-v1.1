@@ -31,8 +31,8 @@ import { NewAudienceScreen } from "./new-audience-screen";
  *   asked to read itself again (`announceAudienceChanged`).
  * - The audience made: it becomes the one new chats use at once, told by the read itself (`onMade`), so this
  *   holds even when the creator left the page while it ran. Still here, the page waits for the stream to
- *   close and for that write's answer, then the new audience's page shows it; a refused write opens the new audience's
- *   own page instead and says so (an expired session's dialog says it already). Gone, a toast says how the
+ *   close and for that write's answer, then the new audience's page shows it; a refused write opens that same page
+ *   and says so (an expired session's dialog says it already). Gone, a toast says how the
  *   write went, and nothing navigates.
  * - Too little to read: `Use general viewers` opens `/audience` and writes nothing (the old screen's
  *   "Continue with General"), for a creator with no audience in use (`inUse`); one who has one is offered
@@ -63,7 +63,7 @@ interface DefaultWrite {
   label: string;
   answer: Promise<Outcome>;
   outcome: Outcome | null;
-  /** The page showed how it went: it opened `/audience`, or the audience's own page. */
+  /** The page showed how it went: it opened the audience's own page (the write refused or not). */
   shown: boolean;
   /** A toast said how it went, the page having gone. */
   told: boolean;

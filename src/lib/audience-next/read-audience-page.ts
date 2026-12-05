@@ -9,9 +9,9 @@
  * In order: an address that names General or a preset → `none`; one that is no id → back to `/audience`; the
  * audiences, the accounts and the default (each failure but the audiences' degrades); the old
  * `?tab=account` address → that account's audience; `/audience/[id]` finds the audience in the list (no second
- * round trip), or a connected account's audience, else back to `/audience`; `/audience` picks one
- * (`pickAudience`). Then, for the account behind it, the newest snapshot, the posts and the topics at once
- * (each failure → empty). A redirect only ever names an id from the list.
+ * round trip), or a connected account's audience, else back to `/audience`. (Which audience new chats use is
+ * `readCurrentHref`'s, not this read's.) Then, for the account behind it, the newest snapshot, the posts and
+ * the topics at once (each failure → empty). A redirect only ever names an id from the list.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { audienceForAccount } from "@/components/audience/audience-display";
@@ -28,7 +28,6 @@ import {
   accountFor,
   audiencePageOf,
   ownAudiences,
-  pickAudience,
   type AudienceRead,
   type PostedTopic,
 } from "./audience-model";
@@ -53,7 +52,8 @@ export const AUDIENCE_READ_DEPS: AudienceReadDeps = {
   buildContentPillars,
 };
 
-export type AudienceTarget = { route: "index"; tab?: string; account?: string } | { route: "id"; id: string };
+/** The old `/audience?tab=account` address (it only redirects), or `/audience/[id]`. */
+export type AudienceTarget = { route: "account-tab"; account?: string } | { route: "id"; id: string };
 
 const INDEX = "/audience";
 const pageAddress = (audience: Audience | undefined) => (audience ? `${INDEX}/${audience.id}` : INDEX);
@@ -85,7 +85,7 @@ export async function readAudiencePage(
   }
 
   // The old analytics address only redirects: it needs no default.
-  const legacyTab = target.route === "index" && target.tab === "account";
+  const legacyTab = target.route === "account-tab";
   const [listed, connected, lastUsed] = await Promise.allSettled([
     call(() => deps.listAudiences(s)),
     call(() => deps.listConnectedAccounts(s, userId)),
@@ -97,7 +97,7 @@ export async function readAudiencePage(
   const audiences = listed.value.filter((a) => SENTINEL_IDS.has(a.id) || a.user_id === userId);
   const accounts = connected.status === "fulfilled" ? connected.value.map(refOf) : []; // as the old page
 
-  if (target.route === "index" && legacyTab) {
+  if (target.route === "account-tab") {
     const account =
       accounts.find((a) => a.id === target.account) ?? accounts.find((a) => a.is_primary) ?? accounts[0];
     return { kind: "redirect", to: pageAddress(account ? audienceForAccount(account, audiences) : undefined) };
@@ -106,25 +106,15 @@ export async function readAudiencePage(
   const used = lastUsed.status === "fulfilled" ? lastUsed.value : null;
   const defaultId = used && !used.is_general ? used.id : null;
 
-  let audience: Audience | null;
-  if (target.route === "id") {
-    // Ids are stored in lower case; an address may carry one in capitals (the old page's uuid match took it).
-    const id = target.id.toLowerCase();
-    const found = audiences.find((a) => a.id === id);
-    if (!found) {
-      const account = accounts.find((a) => a.id.toLowerCase() === id);
-      return { kind: "redirect", to: pageAddress(account ? audienceForAccount(account, audiences) : undefined) };
-    }
-    // Found, but not one of the creator's own (a `mode: "general"` row, a stored preset): no page.
-    if (!ownAudiences(audiences).includes(found)) return { kind: "none", pushed };
-    audience = found;
-  } else {
-    // The pick walks every stored read: one it cannot walk is the screen's own failure, not the route's.
-    const picked = modelled(() => pickAudience(audiences, accounts, defaultId));
-    if (picked === FAILED) return { kind: "failed", pushed };
-    audience = picked;
-    if (!audience) return { kind: "none", pushed };
+  // Ids are stored in lower case; an address may carry one in capitals (the old page's uuid match took it).
+  const id = target.id.toLowerCase();
+  const audience = audiences.find((a) => a.id === id);
+  if (!audience) {
+    const account = accounts.find((a) => a.id.toLowerCase() === id);
+    return { kind: "redirect", to: pageAddress(account ? audienceForAccount(account, audiences) : undefined) };
   }
+  // Found, but not one of the creator's own (a `mode: "general"` row, a stored preset): no page.
+  if (!ownAudiences(audiences).includes(audience)) return { kind: "none", pushed };
 
   const account = accountFor(audience, accounts, audiences);
   const [snapshot, posts, pillars]: [AccountSnapshot | null, AccountPost[], PostedTopic[]] = account
@@ -139,9 +129,8 @@ export async function readAudiencePage(
     : [null, [], []];
 
   // The model reads stored JSON: a read it cannot walk is the screen's own failure, not the route's error page.
-  const chosen = audience;
   const made = modelled(() => ({
-    page: audiencePageOf({ audience: chosen, audiences, accounts, defaultId, snapshot, posts, pillars }, now),
+    page: audiencePageOf({ audience, audiences, accounts, defaultId, snapshot, posts, pillars }, now),
   }));
   if (made === FAILED) return { kind: "failed", pushed };
   return { kind: "audience", pushed, ...made };

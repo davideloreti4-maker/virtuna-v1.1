@@ -534,7 +534,7 @@ function newest(list: readonly Audience[]): Audience | undefined {
 }
 
 /**
- * Which audience `/audience` shows: the default when it is one of the creator's with groups;
+ * Which audience new chats use (`/audience/current` redirects to its page): the default when it is one of the creator's with groups;
  * else the newest own-account audience with groups; else the newest with groups; else the newest; none of the
  * creator's own → null.
  */

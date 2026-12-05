@@ -126,7 +126,7 @@ describe("/audience, flag on: the new Audience", () => {
   it("the old ?tab=account address and its account reach the read", async () => {
     const { Page } = await load(true);
     await Page(search({ tab: "account", account: "acc-9" }));
-    expect(readAudiencePage).toHaveBeenCalledWith(client, "u-1", { route: "index", tab: "account", account: "acc-9" }, expect.any(Date));
+    expect(readAudiencePage).toHaveBeenCalledWith(client, "u-1", { route: "account-tab", account: "acc-9" }, expect.any(Date));
   });
 
   it("a redirect from the read is Next's redirect to that address", async () => {

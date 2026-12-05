@@ -142,7 +142,8 @@ Open @nia.cooks                                       ›
   capital "General" names the General audience, which is not offered, 2026-11-16, and the words guard refuses
   it), then the invitation row with the invitation card's words (3.2).
   The row on that side is checked. Picking the audience the other side shows **swaps** the two. A pick
-  changes the address with `router.replace`, so the shell's Back still returns to where the creator came from.
+  changes the address with `router.replace`, so the browser's Back leaves Compare in one step, not once per pick
+  (the shell's Back always pushes `/audience`).
 - **The headline.** "Biggest gap: {group}, {a}% vs {b}%", over the rows. With no gap at all: "No gap between
   them".
 - **The rows.** All ten groups, sorted by the size of the gap, largest first; equal gaps in the ring's order.

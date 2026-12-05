@@ -22,8 +22,8 @@ import { INVITE } from "./overview-screen";
 /**
  * Compare (spec 2026-12-05-audience-overview, 3.4), a pushed page: two pickers ("vs" between them), the
  * headline, the ten groups by the size of their gap, a way to each side's page. A pick replaces the address
- * (`router.replace`), so the shell's Back still goes where the creator came from; the server reads the new
- * pair. In Library's 1012 column; the phone's pushed header names the page, the `h1` is for a desk.
+ * (`router.replace`), so the browser's Back leaves Compare in one step, not once per pick (the shell's Back
+ * always pushes `/audience`); the server reads the new pair. In Library's 1012 column; the phone's pushed header names the page, the `h1` is for a desk.
  */
 
 const S = AUDIENCE_STRINGS;

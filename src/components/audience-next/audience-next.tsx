@@ -69,7 +69,7 @@ const S = AUDIENCE_STRINGS;
 /** Home with Simulate picked: no seed, never `run`, no `aud` (the composer does not read it). */
 export const SIMULATE_HREF = buildThreadLaunchHref({ input: "", verb: "Test" });
 
-/** Where a removed audience leaves to: the audience new chats use, or the invitation. */
+/** Where a removed audience leaves to: the overview of every audience (or the invitation, with none). */
 const AFTER_REMOVE_HREF = "/audience";
 /**
  * How long this page waits for its next read after asking for it: after a read again (the building view kept). A navigation and its read land well within this;

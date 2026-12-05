@@ -42,7 +42,7 @@ import { VideosCard } from "./videos-card";
  * show is not drawn. States: an audience, none yet (the pale ring and the invitation), loading (the outline),
  * failed (one card and Try again); `building` (a read running again) replaces the body under the same header.
  *
- * The title: on `/audience` the page's `h1`, the phone's band taken back as Library's. Pushed
+ * The title: on `/audience` (now only the invitation, the overview being its own screen) the page's `h1`, the phone's band taken back as Library's. Pushed
  * (`/audience/[id]`, `/audience/general`), the shell's header names the audience and is the phone's `h1`;
  * the page's `h1` is then for a desk only.
  */
@@ -71,7 +71,7 @@ export interface AudienceScreenProps {
   /** The header's slot (the container's More), for an audience only. */
   menu?: ReactNode;
   /** The phone's way into the drawer (the creator's picture), before the heading, in every state; on
-   *  `/audience` only: a pushed page has the shell's Back there. */
+   *  `/audience` only (there, now the invitation's): a pushed page has the shell's Back there. */
   opener?: ReactNode;
   /** Replaces the body while a read runs. */
   building?: ReactNode;
@@ -344,7 +344,7 @@ export function AudienceScreen(props: AudienceScreenProps) {
 const noop = () => {};
 
 /** The loading state on its own, for the routes' `loading.tsx`: nothing to hand it but `pushed`. On
- *  `/audience` it draws the opener too, so the heading does not move when the page lands. */
+ *  `/audience` (the invitation's outline) it draws the opener too, so the heading does not move when the page lands. */
 export function AudienceNextLoading({ pushed }: { pushed: boolean }) {
   return (
     <AudienceScreen

@@ -39,7 +39,7 @@ async function newLook({ tab, account }: { tab?: string; account?: string }) {
   } = await supabase.auth.getUser();
   if (!user) return null;
   if (tab === "account") {
-    const read = await readAudiencePage(supabase, user.id, { route: "index", tab, account }, new Date());
+    const read = await readAudiencePage(supabase, user.id, { route: "account-tab", account }, new Date());
     if (read.kind === "redirect") redirect(read.to); // outside any try: redirect() throws
   }
   const read = await readOverview(supabase, user.id);
