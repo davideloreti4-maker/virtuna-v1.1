@@ -193,7 +193,7 @@ describe("the overview's and Compare's words (spec 2026-12-05 §6)", () => {
   it("fixed strings", () => {
     expect(AUDIENCE_STRINGS).toMatchObject({
       compare: "Compare",
-      compareLine: "Two audiences, group by group",
+      compareLine: "Two side by side, group by group",
       versus: "vs",
       closeToGeneral: "Close to general viewers",
       noGroupsYet: "No groups yet",
@@ -202,8 +202,8 @@ describe("the overview's and Compare's words (spec 2026-12-05 §6)", () => {
       viewersInGeneral: "Viewers in general",
       viewersInGeneralLine: "Who Attila simulates without an audience",
       noGap: "No gap between them",
-      overviewLoadFailed: "Couldn't load your audiences.",
-      overviewLoading: "Loading your audiences",
+      overviewLoadFailed: "Couldn't load this page.",
+      overviewLoading: "Loading the overview",
       compareLoading: "Loading the comparison",
     });
   });
@@ -250,7 +250,7 @@ Add to `AUDIENCE_STRINGS`, before the closing `} as const;`:
 ```ts
   // The overview and Compare (spec 2026-12-05-audience-overview, §6).
   compare: "Compare",
-  compareLine: "Two audiences, group by group",
+  compareLine: "Two side by side, group by group",
   versus: "vs",
   closeToGeneral: "Close to general viewers",
   noGroupsYet: "No groups yet",
@@ -260,8 +260,8 @@ Add to `AUDIENCE_STRINGS`, before the closing `} as const;`:
   viewersInGeneral: "Viewers in general",
   viewersInGeneralLine: "Who Attila simulates without an audience",
   noGap: "No gap between them",
-  overviewLoadFailed: "Couldn't load your audiences.",
-  overviewLoading: "Loading your audiences",
+  overviewLoadFailed: "Couldn't load this page.",
+  overviewLoading: "Loading the overview",
   compareLoading: "Loading the comparison",
 ```
 
@@ -1264,7 +1264,7 @@ describe("AudienceSwitcher — as Compare's picker", () => {
     onPick: vi.fn(),
     onNew: vi.fn(),
     title: "Compare",
-    subtitle: "Two audiences, group by group",
+    subtitle: "Two side by side, group by group",
     label: "Compare, left: @leo.makes",
     face: { initial: "L", picture: null, platform: "tiktok" as const },
     newRow: { name: "Compare with another creator", line: "Any public TikTok account" },
@@ -1273,7 +1273,7 @@ describe("AudienceSwitcher — as Compare's picker", () => {
   it("takes its words, the pill's name and a face from the caller", () => {
     render(<AudienceSwitcher {...props} />);
     expect(screen.getByRole("button", { name: "Compare, left: @leo.makes" })).toBeInTheDocument();
-    expect(screen.getByText("Two audiences, group by group")).toBeInTheDocument();
+    expect(screen.getByText("Two side by side, group by group")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Compare with another creator" })).toBeInTheDocument();
     expect(document.querySelector("[data-audience-pill] [data-face-wrap], [data-audience-pill] span[aria-hidden]")).not.toBeNull();
   });
@@ -1402,14 +1402,14 @@ describe("OverviewScreen", () => {
 
   it("a failed read: the alert and Try again", () => {
     render(<OverviewScreen state={{ kind: "failed" }} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your audiences.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this page.");
     screen.getByRole("button", { name: "Try again" }).click();
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("loading: the outline, busy, said once", () => {
     render(<OverviewScreen state={{ kind: "loading" }} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading your audiences");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the overview");
   });
 });
 ```
@@ -1887,7 +1887,7 @@ describe("CompareScreen", () => {
 
   it("a failed read: the alert and Try again", () => {
     render(<CompareScreen state={{ kind: "failed" }} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your audiences.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this page.");
   });
 });
 ```

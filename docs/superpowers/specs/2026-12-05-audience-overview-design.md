@@ -76,7 +76,7 @@ Top to bottom, phone (desktop the same in one column as wide as Library's):
    - two or more: "New audience" over "From an account or a description"; it opens `/audience/new`.
 
 No main (ink) button on the overview. Loading is the screen's own outline (the title row and two card shapes),
-as Library's. A failed read: "Couldn't load your audiences." and "Try again".
+as Library's. A failed read: "Couldn't load this page." and "Try again".
 
 ### 3.3 A card
 
@@ -137,7 +137,7 @@ Open @nia.cooks                                       ›
   With no audience that has groups the page redirects to `/audience`.
 - **The pickers.** Two pills at the top, each with a face and a name, "vs" between them. A pill opens the
   switcher's list (phone: a sheet from the bottom; from 768: a menu under the pill), titled "Compare" over "Two
-  audiences, group by group". The rows: the creator's audiences that have groups, in the overview's order, then
+  side by side, group by group". The rows: the creator's audiences that have groups, in the overview's order, then
   "Viewers in general" (face "V", line "Who Attila simulates without an audience"; never "General viewers": a
   capital "General" names the General audience, which is not offered, 2026-11-16, and the words guard refuses
   it), then the invitation row with the invitation card's words (3.2).
@@ -227,7 +227,7 @@ Flag off: nothing changes. `/audience` stays the old list. `/audience/compare` r
 
 New: "Compare", "vs", "More {group}", "Fewer {group}", "{a}% vs {b}%", "Close to general viewers", "No groups
 yet", "Used for new chats", "Compare with another creator", "Any public TikTok account", "New audience", "From an
-account or a description", "Viewers in general", "Who Attila simulates without an audience", "Two audiences, group
+account or a description", "Viewers in general", "Who Attila simulates without an audience", "Two side by side, group
 by group", "Biggest gap: {group}, {a}% vs {b}%", "No gap between them", "Open {name}", "Couldn't load your
 audiences.", "Try again".
 
