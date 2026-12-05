@@ -901,3 +901,78 @@ describe('NextShell — no bottom bar on a phone', () => {
     },
   );
 });
+
+// The band's fade (mobile review 2026-12-05): a thread scrolled under the phone's pushed header was
+// cut flat at the band's edge, mid-letter; the docked field has a fade above it, the band had none.
+describe("NextShell — the band's fade under a pushed header", () => {
+  /** A thread: the shell's band, and in <main> a tall scroller, a sideways row and the field's text. */
+  const threadTree = () => (
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <TooltipProvider>
+          <NextShell>
+            <div data-testid="thread-scroller">
+              <div data-testid="sideways-row" />
+              <textarea aria-label="Message" />
+            </div>
+          </NextShell>
+        </TooltipProvider>
+      </ToastProvider>
+    </QueryClientProvider>
+  );
+  /** Layout the DOM here does not compute: heights, as a 390×844 phone draws them. */
+  const size = (el: HTMLElement, scrollHeight: number, clientHeight: number) => {
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: scrollHeight });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: clientHeight });
+  };
+  const scroll = (el: HTMLElement, top: number) =>
+    act(() => {
+      el.scrollTop = top;
+      el.dispatchEvent(new Event('scroll'));
+    });
+  const fade = () => document.querySelector<HTMLElement>('[data-part="band-fade"]')!;
+
+  beforeEach(() => {
+    setWidth(390);
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 844 });
+    pathname = '/home';
+    useShellStore.setState({ threadOpen: true });
+    useBoardStore.setState({ activeThreadId: 't1' });
+  });
+
+  it('is off at rest, on while the thread is scrolled under the band, off again at its top', () => {
+    render(threadTree());
+    const thread = screen.getByTestId('thread-scroller');
+    size(thread, 3000, 700);
+    expect(fade()).toHaveAttribute('aria-hidden', 'true');
+    expect(fade()).toHaveClass('opacity-0');
+    scroll(thread, 400);
+    expect(fade()).toHaveClass('opacity-100');
+    scroll(thread, 0);
+    expect(fade()).toHaveClass('opacity-0');
+  });
+
+  it("a sideways row or the field's own text scrolling does not move it", () => {
+    render(threadTree());
+    const row = screen.getByTestId('sideways-row');
+    size(row, 200, 200);
+    scroll(row, 0);
+    const text = screen.getByRole('textbox', { name: 'Message' });
+    size(text, 300, 120);
+    scroll(text, 80);
+    expect(fade()).toHaveClass('opacity-0');
+  });
+
+  it('another chat opened starts at rest', () => {
+    render(threadTree());
+    const thread = screen.getByTestId('thread-scroller');
+    size(thread, 3000, 700);
+    scroll(thread, 400);
+    expect(fade()).toHaveClass('opacity-100');
+    act(() => useBoardStore.setState({ activeThreadId: 't2' }));
+    expect(fade()).toHaveClass('opacity-0');
+    // …until it scrolls under the band itself.
+    scroll(thread, 120);
+    expect(fade()).toHaveClass('opacity-100');
+  });
+});

@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { SearchIcon } from "@/components/library-next/library-icons";
+import { PlaceBar } from "@/components/shell/place-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { Chip } from "@/components/ui/chip";
 import { DISCOVER_TABS, type DiscoverTab } from "@/lib/discover-next/discover-view";
@@ -27,6 +28,8 @@ import { VideosOutline } from "./videos-panel";
  *   filter mark at its end. On a desk the mark is not drawn: Filter beside the order is the one control
  *   (one place for the menu to stand). Escape clears the field and keeps the focus in it.
  * - Loading: the same frame, and the grid's outline (busy, no count).
+ * - On a phone, once the header has scrolled away, a run of scrolling up brings the place's bar
+ *   (`PlaceBar`: the opener, "Discover" back to the top, Search, the three chips; ruling 2026-12-05).
  */
 
 export interface DiscoverScreenProps {
@@ -71,6 +74,13 @@ export function DiscoverScreen({
 }: DiscoverScreenProps): React.JSX.Element {
   const ownField = React.useRef<HTMLInputElement | null>(null);
   const field = fieldRef ?? ownField;
+  const chipsRow = React.useRef<HTMLDivElement | null>(null);
+
+  const chips = DISCOVER_TABS.map((id) => (
+    <Chip key={id} selected={tab === id} onClick={() => onTab(id)}>
+      {DISCOVER_STRINGS.tabs[id]}
+    </Chip>
+  ));
 
   const clear = () => {
     onQuery("");
@@ -152,7 +162,7 @@ export function DiscoverScreen({
           </div>
         </header>
 
-        <div className="mt-3 flex items-center gap-3 md:mt-0">
+        <div ref={chipsRow} className="mt-3 flex items-center gap-3 md:mt-0">
           {/* The three chips fit a 320 phone; should a font make them wider, the row scrolls sideways
               from screen edge to screen edge rather than wrap. 6 above and below for the chips' 44 tap
               areas, taken back outside so nothing moves. */}
@@ -164,11 +174,7 @@ export function DiscoverScreen({
               "md:mx-0 md:flex-none md:overflow-visible md:px-0",
             )}
           >
-            {DISCOVER_TABS.map((id) => (
-              <Chip key={id} selected={tab === id} onClick={() => onTab(id)}>
-                {DISCOVER_STRINGS.tabs[id]}
-              </Chip>
-            ))}
+            {chips}
           </div>
           {tools && (
             <div data-part="tools" className="ml-auto hidden items-center gap-2 md:flex">
@@ -179,6 +185,15 @@ export function DiscoverScreen({
 
         {state === "loading" ? <VideosOutline /> : children}
       </div>
+      <PlaceBar
+        title={DISCOVER_STRINGS.hub.title}
+        anchor={chipsRow}
+        opener={opener}
+        onSearch={() => field.current?.focus({ preventScroll: true })}
+        chipsLabel={DISCOVER_STRINGS.hub.title}
+      >
+        {chips}
+      </PlaceBar>
     </div>
   );
 }

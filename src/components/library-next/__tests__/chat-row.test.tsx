@@ -146,14 +146,34 @@ describe("ChatRow — the row", () => {
     expect(screen.getByText("Hook formats, the $400 test")).toHaveClass("line-clamp-2");
   });
 
-  it("the quiet line: one line, cut, from 360 up; below 360 it may wrap onto a second line so the \"when\" is kept", () => {
+  it("the quiet line on a phone: its pieces unbroken, breaking only between them, so the \"when\" is never cut (360 included)", () => {
+    // Measured 2026-12-05 at 360: one cut line made a row with a gauge read "2 scripts · simulated 1d …".
+    const { container } = renderRow();
+    const line = screen.getByRole("button", { name: "Hook formats, the $400 test" }).querySelector<HTMLElement>('[id$="-line"]')!;
+    const pieces = Array.from(line.querySelectorAll<HTMLElement>('[data-part="piece"]'));
+    expect(pieces.map((piece) => piece.textContent)).toEqual(["3 hooks", " · simulated 2h ago"]);
+    for (const piece of pieces) expect(piece).toHaveClass("whitespace-nowrap");
+    // The one place it may break: between the pieces.
+    expect(line.querySelectorAll("wbr")).toHaveLength(1);
+    expect(pieces[0]!.nextElementSibling?.tagName).toBe("WBR");
+    // Each piece leads with a 14 box (the later ones' " · "), 14 to the left in a box that cuts it off.
+    expect(line).toHaveClass("overflow-hidden");
+    expect(line.firstElementChild).toHaveClass("-ml-3.5", "block");
+    for (const piece of pieces) expect(piece.firstElementChild).toHaveClass("inline-block", "w-3.5");
+    // The words as before, once.
+    expect(line.textContent).toBe("3 hooks · simulated 2h ago");
+    expect(container.querySelectorAll('[data-part="phone-line"], [data-part="desk-line"]')).toHaveLength(0);
+  });
+
+  it("the quiet line from 768: the plain line, one line, cut", () => {
     renderRow();
-    const line = screen.getByText("3 hooks · simulated 2h ago");
-    const classes = line.className.split(/\s+/);
-    expect(classes).toContain("truncate");
-    // Tailwind's `max-[360px]` is `width < 360px`: the narrow phones only, 360 and up unchanged.
-    expect(classes).toEqual(expect.arrayContaining(["max-[360px]:whitespace-normal", "max-[360px]:line-clamp-2"]));
-    expect(classes.filter((c) => c.includes(":") && !c.startsWith("max-[360px]:"))).toEqual([]);
+    const line = screen.getByRole("button", { name: "Hook formats, the $400 test" }).querySelector<HTMLElement>('[id$="-line"]')!;
+    expect(line).toHaveClass("md:truncate");
+    expect(line.firstElementChild).toHaveClass("md:ml-0", "md:inline");
+    // The first piece's empty box goes; the later pieces' " · " is the text's own width.
+    const [first, second] = Array.from(line.querySelectorAll<HTMLElement>('[data-part="piece"]'));
+    expect(first!.firstElementChild).toHaveClass("md:hidden");
+    expect(second!.firstElementChild).toHaveClass("md:inline", "md:w-auto");
   });
 
   it("a pinned chat says so, in its picture and its description", () => {

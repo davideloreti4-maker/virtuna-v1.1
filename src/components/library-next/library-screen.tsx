@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { PlusIcon } from "@/components/shell/icons";
+import { PlaceBar } from "@/components/shell/place-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
@@ -44,6 +45,9 @@ export type { SavedRowData } from "./saved-row";
  *   posting", drawn while a chat listed has a posted piece (else an empty column). Five chips do not
  *   fit on a phone of 320 to 393: the row scrolls sideways, no scrollbar,
  *   and the selected chip is scrolled into view before the first paint (only the row moves).
+ * - On a phone, once the header and chips have scrolled away, a run of scrolling up brings the
+ *   place's bar (`PlaceBar`: the opener, "Library" back to the top, Search, the five chips; ruling
+ *   2026-12-05). Its Search opens this header's field.
  */
 
 export type { LibraryFilter };
@@ -591,6 +595,14 @@ export function LibraryScreen({
           </>
         )}
       </div>
+      {/* After the list, so a query for the header's chips ("Filter") finds the header's first. */}
+      <PlaceBar title="Library" anchor={chipsRef} opener={opener} onSearch={openSearch} chipsLabel="Filter">
+        {FILTERS.map((f) => (
+          <Chip key={f.id} selected={filter === f.id} onClick={() => onFilter(f.id)}>
+            {f.label}
+          </Chip>
+        ))}
+      </PlaceBar>
     </div>
   );
 }
