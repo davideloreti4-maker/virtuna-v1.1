@@ -6,7 +6,15 @@ import { describe, expect, it } from "vitest";
 import {
   AUDIENCE_STRINGS,
   allGroups,
+  biggestGap,
   choiceLine,
+  compareRowLabel,
+  fewerGroup,
+  moreGroup,
+  openAudience,
+  percentWord,
+  pickerLabel,
+  versusWord,
   deleteQuestion,
   disconnectFailed,
   disconnectItem,
@@ -108,6 +116,19 @@ const TABLE = {
   keepOpen: "Keep this page open.",
   back: "Back",
   stillBuilding: "Attila is still building that audience.",
+  compare: "Compare",
+  compareLine: "Two side by side, group by group",
+  versus: "vs",
+  closeToGeneral: "Close to general viewers",
+  noGroupsYet: "No groups yet",
+  usedForNewChats: "Used for new chats",
+  inviteCreator: "Compare with another creator",
+  viewersInGeneral: "Viewers in general",
+  viewersInGeneralLine: "Who Attila simulates without an audience",
+  noGap: "No gap between them",
+  overviewLoadFailed: "Couldn't load this page.",
+  overviewLoading: "Loading the overview",
+  compareLoading: "Loading the comparison",
 };
 
 describe("AUDIENCE_STRINGS", () => {
@@ -215,6 +236,41 @@ const NEVER = /\b(?:tests?|thread\w*|calibrat\w*|persona\w*|sync\w*|source|simul
 const NEVER_CASED = /\bGeneral\b/;
 const refused = (s: string) => NEVER.test(s) || NEVER_CASED.test(s);
 
+describe("the overview's and Compare's words (spec 2026-12-05 section 6)", () => {
+  it("fixed strings", () => {
+    expect(AUDIENCE_STRINGS).toMatchObject({
+      compare: "Compare",
+      compareLine: "Two side by side, group by group",
+      versus: "vs",
+      closeToGeneral: "Close to general viewers",
+      noGroupsYet: "No groups yet",
+      usedForNewChats: "Used for new chats",
+      inviteCreator: "Compare with another creator",
+      viewersInGeneral: "Viewers in general",
+      viewersInGeneralLine: "Who Attila simulates without an audience",
+      noGap: "No gap between them",
+      overviewLoadFailed: "Couldn't load this page.",
+      overviewLoading: "Loading the overview",
+      compareLoading: "Loading the comparison",
+    });
+  });
+
+  it("percents, gaps and labels", () => {
+    expect(percentWord(24)).toBe("24%");
+    expect(percentWord(null)).toBe("—");
+    expect(versusWord(24, 10)).toBe("24% vs 10%");
+    expect(versusWord(null, 42)).toBe("— vs 42%");
+    expect(moreGroup("Commenters")).toBe("More Commenters");
+    expect(fewerGroup("Fast scrollers")).toBe("Fewer Fast scrollers");
+    expect(biggestGap("Commenters", 24, 10)).toBe("Biggest gap: Commenters, 24% vs 10%");
+    expect(openAudience("@leo.makes")).toBe("Open @leo.makes");
+    expect(compareRowLabel("Commenters", "@leo.makes", 24, "Viewers in general", 10)).toBe("Commenters: @leo.makes 24%, Viewers in general 10%");
+    expect(compareRowLabel("Searchers", "@leo.makes", null, "Viewers in general", 5)).toBe("Searchers: @leo.makes —, Viewers in general 5%");
+    expect(pickerLabel("a", "@leo.makes")).toBe("Compare, left: @leo.makes");
+    expect(pickerLabel("b", "Viewers in general")).toBe("Compare, right: Viewers in general");
+  });
+});
+
 describe("the words never said", () => {
   it("the scan refuses samples and passes the part's own words", () => {
     for (const bad of ["Test it", "a thread", "Calibrating", "personas", "Sync now", "source", "Simulated", "Audiences", "General"]) {
@@ -257,6 +313,14 @@ describe("the words never said", () => {
       thinWhy("leo.makes"),
       thinWhy(null),
       viewsLabel("259K"),
+      percentWord(24),
+      versusWord(24, null),
+      moreGroup("Commenters"),
+      fewerGroup("Fast scrollers"),
+      biggestGap("Commenters", 24, 10),
+      openAudience("@leo.makes"),
+      compareRowLabel("Commenters", "@leo.makes", 24, "Viewers in general", 10),
+      pickerLabel("a", "@leo.makes"),
     ];
     for (const out of outputs) expect(refused(out), out).toBe(false);
   });
