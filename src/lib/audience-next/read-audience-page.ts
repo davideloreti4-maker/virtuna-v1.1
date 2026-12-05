@@ -30,10 +30,10 @@ import {
   ownAudiences,
   pickAudience,
   switcherChoicesOf,
-  type AccountRef,
   type AudienceRead,
   type PostedTopic,
 } from "./audience-model";
+import { refOf } from "./read-audience-roster";
 
 export interface AudienceReadDeps {
   listAudiences(s: SupabaseClient): Promise<Audience[]>;
@@ -71,14 +71,6 @@ function modelled<T>(make: () => T): T | typeof FAILED {
     return FAILED;
   }
 }
-
-const refOf = (a: ConnectedAccount): AccountRef => ({
-  id: a.id,
-  handle: a.handle,
-  platform: a.platform,
-  is_primary: a.is_primary,
-  picture: a.avatar_url ?? null,
-});
 
 export async function readAudiencePage(
   s: SupabaseClient,
