@@ -263,3 +263,24 @@ Group names only through `groupName()`. Not used: persona, calibrate, sync, simu
    separate question, not part of this work.
 2. **The coach card on the overview** stays: a guided creator who opens Audience from the drawer sees the
    overview with screen 2's coach card. The guide's own links land on the audience's page, where its words fit.
+
+## 9. As built (2026-12-05): where it differs, this section wins
+
+- **Three words.** "Audiences" is never on screen (the 2026-11-25 words rule, which the words guard enforces
+  case-insensitively): the failed read says "Couldn't load this page.", the loading line "Loading the overview",
+  and Compare's picker "Two side by side, group by group".
+- **`/audience/current` redirects in the browser, not in the HTTP status.** `/audience`'s `loading.tsx` wraps the
+  route, so the response starts streaming before `redirect()` runs and a plain `fetch` sees a 200; a browser lands
+  on the audience's page (checked live, `?guide=1` kept).
+- **Measured on prod through the real `overviewOf` (12 creators, 14 cards):** 8 cards have groups (5 show both
+  lines, 3 only "Fewer", none "Close to general viewers"), 6 show "No groups yet". The 3 described audiences with
+  3 or 4 groups (§2) are `mode: "general"` rows, which `ownAudiences` has never counted as a creator's own, so they
+  are on neither the overview nor the switcher. **6 of the 8 "Fewer" lines name Silent viewers**: general viewers'
+  baseline holds 22% of them, more than nearly any read audience, so that line repeats from card to card.
+- **Checked live, flag on (a signed-in account with one audience), desktop and phone, light and dark:** the
+  overview, the invitation, Compare (canonical address, swap by `replace`, Back to the overview, a row opened and
+  closed rows hidden), the audience's page without the pill, `/audience/current?guide=1` with the coach card, no
+  sideways scroll on the phone. Several audiences: the dev gallery's `overview` state. Not seen live: a card with
+  no groups (the account has none). Flag off: `/audience` the old list, `/audience/compare` back to it.
+- **Seen, left as is:** on a phone Compare's bars top out around 50 px beside the 132 px name column, and the right
+  pill cuts "Viewers in general" to "Viewers i…"; the desk menu cuts "Who Attila simulates without an audience".
