@@ -29,7 +29,7 @@ export type { SavedRowData } from "./saved-row";
  *   phone                                desktop (beside the sidebar, a 980 column)
  *   Library ···················· (⌕)     Library ·············· [⌕ Search      ]
  *   All · Drafts · Simulated · Posted ·› All · Drafts · Simulated · Posted · Saved
- *   one card of rows                     one card: a table, Stage · Simulated (· After posting)
+ *   one card of rows                     one card: a table, Chat · Simulated (· After posting)
  *   Show more                            Show more
  *
  * - The phone's search is a round button; a tap turns the header into the field with a cross.
@@ -421,15 +421,14 @@ export function LibraryScreen({
   } else {
     body = (
       <Card>
-        {/* The table's head, from 768 (the reference's; "After posting" while a row has one). */}
+        {/* The table's head, from 768 (the reference's, less its Stage; "After posting" while a row has one). */}
         <div
           aria-hidden
           data-part="table-head"
           className={cn("hidden border-b border-border pb-2.5 pt-3.5 text-meta font-[560] text-foreground-secondary md:grid", grid)}
         >
           <span />
-          <span />
-          <span>Stage</span>
+          <span>Chat</span>
           <span>Simulated</span>
           {after && <span>{POSTED_STRINGS.column}</span>}
         </div>

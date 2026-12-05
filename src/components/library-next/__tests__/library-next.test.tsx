@@ -433,17 +433,15 @@ describe("LibraryNext — the first page", () => {
     await waitFor(() => expect(chatList()).not.toHaveAttribute("aria-busy"));
   });
 
-  it("renders the chats as rows: title, the line of what is inside and when, the stage, the tile", async () => {
+  it("renders the chats as rows: title, the line of what is inside and when (which says the stage), the tile", async () => {
     books = { "": bookOf([FIRST]) };
     renderLibrary();
 
     const hooks = await screen.findByRole("button", { name: "Hook formats, the $400 test" });
     expect(hooks).toHaveAccessibleDescription("Pinned, 3 hooks · simulated 2h ago");
-    expect(within(hooks).getByText("Simulated")).toBeInTheDocument();
 
     const script = screen.getByRole("button", { name: "Morning routine, no cuts" });
     expect(script).toHaveAccessibleDescription("Script · 1d ago");
-    expect(within(script).getByText("Draft")).toBeInTheDocument();
 
     // An untitled chat that holds a video is named for it; its tile is the stored frame.
     const video = screen.getByRole("button", { name: "Video simulation" });
@@ -452,7 +450,8 @@ describe("LibraryNext — the first page", () => {
 
     const talk = screen.getByRole("button", { name: "Why the last one flopped" });
     expect(talk).toHaveAccessibleDescription("Chat · 3d ago");
-    expect(talk.querySelector("[data-part=stage]")).toBeEmptyDOMElement();
+    // No stage word in any row (the Stage column went 2026-12-05): the line says it.
+    expect(document.querySelector("[data-part=stage]")).toBeNull();
     expect(talk.querySelector("[data-part=mark]")).toHaveAttribute("data-kind", "chat");
 
     // In the endpoint's order, newest message first.

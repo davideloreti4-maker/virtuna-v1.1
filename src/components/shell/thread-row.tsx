@@ -119,8 +119,22 @@ export function ThreadRow({
           isActive && "font-[560]",
         )}
       >
-        {isPinned && <PushPin size={12} weight="fill" className="shrink-0" aria-hidden />}
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {/* The pinned mark sits at the row's end, so every title starts on the "Recent" label's edge
+            (2026-12-05; at the start it pushed pinned titles 20 right). It gives way to the actions,
+            whose own filled pin takes the same corner. */}
+        {isPinned && (
+          <PushPin
+            data-part="pinned"
+            size={12}
+            weight="fill"
+            aria-hidden
+            className={cn(
+              "shrink-0 text-foreground-secondary group-hover/row:hidden group-focus-within/row:hidden",
+              isActive && "pointer-coarse:hidden",
+            )}
+          />
+        )}
       </button>
 
       {confirming ? (

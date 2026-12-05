@@ -71,8 +71,10 @@ describe("AudienceScreen: an audience, what it shows", () => {
     showing(OWN);
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Audience"]);
 
+    // Where it came from, not the name again: the pill shows "@nia.tests" (2026-12-05).
     const source = within(block("source")!);
-    expect(source.getByText("@nia.tests")).toBeTruthy();
+    expect(source.getByRole("heading", { level: 2 })).toHaveTextContent(/^Your account$/);
+    expect(source.queryByText("@nia.tests")).toBeNull();
     expect(source.getByText("TikTok · read 14 Aug · 12 videos")).toBeTruthy();
 
     const figures = block("figures")!;
@@ -119,7 +121,7 @@ describe("AudienceScreen: an audience, what it shows", () => {
 
   it("a source with nothing known about it: no line under the title", () => {
     showing({ ...OWN, source: { ...OWN.source, line: "" } });
-    const title = within(block("source")!).getByRole("heading", { name: "@nia.tests" });
+    const title = within(block("source")!).getByRole("heading", { name: "Your account" });
     expect(title.nextElementSibling).toBeNull();
     expect(block("source")!.querySelectorAll("p")).toHaveLength(0);
   });
@@ -135,7 +137,10 @@ describe("AudienceScreen: an audience, what it shows", () => {
     showing(OWN);
     expect(block("figures")!.querySelector("dl")!.className).toMatch(/(^|\s)grid-cols-2(\s|$)/);
     expect(block("figures")!.querySelector("dl")!.className).toContain("@min-[360px]:grid-cols-4");
-    expect(block("figures")!.querySelector("dl > div")!.classList.contains("px-2")).toBe(true);
+    // 16 in, as the cards' words; 8 only where four share a row in a body from 360 to 480 ("Usual views").
+    const tile = block("figures")!.querySelector("dl > div")!.classList;
+    expect(tile.contains("px-4")).toBe(true);
+    expect(tile.contains("@min-[360px]:@max-[480px]:px-2")).toBe(true);
     cleanup();
     showing(DEV_PAGES.few.page);
     expect(block("figures")!.querySelector("dl")!.className).toMatch(/(^|\s)grid-cols-3(\s|$)/);
@@ -148,22 +153,22 @@ describe("AudienceScreen: an audience, what it shows", () => {
     expect(Array.from(body.children).map((c) => c.getAttribute("data-block"))).toEqual(blockNames());
   });
 
-  it("another creator: their line, their viewers; no figures and no videos when none were read", () => {
+  it("another creator: titled Another creator, their line, their viewers; no figures and no videos when none were read", () => {
     const page = DEV_PAGES.other.page;
     showing(page);
-    expect(within(block("source")!).getByText("@leo.makes")).toBeTruthy();
+    expect(within(block("source")!).getByRole("heading", { level: 2 })).toHaveTextContent(/^Another creator$/);
     expect(within(block("source")!).getByText(page.source.line)).toBeTruthy();
-    expect(page.source.line.startsWith("Another creator · TikTok")).toBe(true);
+    expect(page.source.line.startsWith("TikTok")).toBe(true);
     expect(screen.getByText("share of their viewers")).toBeTruthy();
     expect(blockNames()).toEqual(["ring", "source", "actions", "groups", "texts"]);
   });
 
-  it("described: the name, Described by you, the description; the viewers", () => {
+  it("described: titled Described by you (the pill has the name), the description; the viewers", () => {
     const page = DEV_PAGES.described.page;
     showing(page);
     const source = within(block("source")!);
-    expect(source.getByText("Busy parents who meal-prep")).toBeTruthy();
-    expect(source.getByText("Described by you")).toBeTruthy();
+    expect(source.queryByText("Busy parents who meal-prep")).toBeNull();
+    expect(source.getByRole("heading", { level: 2 })).toHaveTextContent(/^Described by you$/);
     expect(source.getByText(page.source.description!)).toBeTruthy();
     expect(screen.getByText("share of the viewers")).toBeTruthy();
     expect(block("figures")).toBeNull();

@@ -7,7 +7,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import type { PieceKind } from "@/lib/library/chat-summary";
 import { cn } from "@/lib/utils";
 
-import { MarkTile } from "./chat-row";
+import { MarkTile, ROW_TINT } from "./chat-row";
 
 /**
  * One saved piece under the Saved chip (spec 2026-11-23 §3.4): the mark of its kind, the piece's
@@ -114,7 +114,7 @@ export function SavedRow({
     </>
   );
   return (
-    <li className="relative flex items-center gap-3">
+    <li className={cn("relative flex items-center gap-3", opens && ROW_TINT)}>
       {item.canOpen ? (
         <button type="button" aria-labelledby={`${uid}-text`} aria-describedby={`${uid}-line`} onClick={() => onOpen(item.id)} className={OPENS}>
           {body}

@@ -126,7 +126,7 @@ function Cover({ src }: { src: string }) {
 
 function EvidenceCard({ whose, count, covers }: { whose: Whose; count: number; covers: readonly string[] }) {
   return (
-    <Card data-evidence="" className="flex items-center gap-3 rounded-[22px] px-4 py-3">
+    <Card data-evidence="" className="flex items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1">
         <p className="text-meta text-foreground-secondary">{fromVideos(whose)}</p>
         <p className="text-title font-[650] text-foreground tabular-nums">{readCount(count)}</p>
