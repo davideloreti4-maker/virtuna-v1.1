@@ -5,7 +5,8 @@
  */
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { overviewOf } from "@/lib/audience-next/overview-model";
+import { groupsOf } from "@/lib/audience-next/audience-model";
+import { overviewOf, standoutsOf } from "@/lib/audience-next/overview-model";
 import * as A from "@/lib/audience-next/__tests__/audiences";
 import { OverviewScreen } from "../overview-screen";
 
@@ -38,6 +39,21 @@ describe("OverviewScreen", () => {
     const card = screen.getByRole("link", { name: "@nia.tests" });
     expect(within(card).queryByRole("button")).toBeNull();
     expect(card.textContent).toMatch(/More |Fewer |Close to general viewers/);
+  });
+
+  it("a card pins its standouts from the model: mine first, general viewers' percent second", () => {
+    show([MINE]);
+    const standouts = standoutsOf(groupsOf(MINE).groups.map(({ group, name, percent }) => ({ group, name, percent })));
+    if (standouts.kind !== "gaps") throw new Error(`the made-up audience has no gap: ${standouts.kind}`);
+    const text = screen.getByRole("link", { name: "@nia.tests" }).textContent!;
+    expect(standouts.more ?? standouts.fewer).not.toBeNull();
+    for (const [s, word] of [[standouts.more, "More"], [standouts.fewer, "Fewer"]] as const) {
+      if (!s) continue;
+      expect(s.mine).not.toBe(s.general);
+      expect(text).toContain(`${word} ${s.name}`);
+      expect(text).toContain(`${s.mine}% vs ${s.general}%`);
+      expect(text).not.toContain(`${s.general}% vs ${s.mine}%`); // a view that swapped mine and general would show this
+    }
   });
 
   it("the default's card says it is used for new chats; the others do not", () => {

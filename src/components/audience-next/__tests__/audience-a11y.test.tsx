@@ -30,7 +30,7 @@ import { useShellStore } from "@/stores/shell-store";
 const STATES: readonly DevAudienceState[] = [
   "own", "other", "described", "few", "bare", "not-default", "group", "menu", "read-again", "reading",
   "reading-thin", "reading-failed", "none", "loading", "failed", "new", "new-describe", "building", "slow", "thin",
-  "build-failed",
+  "build-failed", "overview", "overview-one", "compare", "compare-general",
 ];
 
 /** The states that open on a modal layer over the page. */
@@ -98,7 +98,7 @@ async function tabOrder(): Promise<string[]> {
 
 describe("Audience by keyboard and screen reader: every state of the dev preview", () => {
   it("knows the same states as /dev/audience", () => {
-    expect(new Set(STATES).size).toBe(21);
+    expect(new Set(STATES).size).toBe(25);
   });
 
   it.each(STATES)("%s: no axe violations", async (state) => {
