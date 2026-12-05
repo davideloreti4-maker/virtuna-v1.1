@@ -30,7 +30,10 @@ The overview's job is to compare. Navigation and managing audiences come with it
 - Measured on prod, 2026-12-05 (shapes only):
   - 12 creators hold 17 audiences of their own. 10 creators have exactly 1, one has 2, one has 5.
   - 8 audiences carry all ten groups, 3 described audiences carry only 3 or 4 groups (shares still add up to
-    100%), and **6 carry no groups at all** (all `personal`, no account behind them, created 2026-08-05).
+    100%), and **6 carry no groups at all** (all `personal`, no account behind them, created 2026-08-05). Those 6
+    turned out to be anonymous test sessions, not creators (investigated 2026-12-05; see §9), and were deleted
+    with the owner's OK the same day (a backup of the rows is kept; the anonymous users were left alone): the real
+    count is 6 creators holding 11 audiences.
   - Group shares differ a lot between audiences: Commenters 5–50%, From other niches 8–35%, Fast scrollers
     3–30%. The 2026-11-25 spec's "about 9% to 14%" no longer holds.
   - Against general viewers, the largest gap above runs +4 to +40 points, the largest below −2 to −11 (one
@@ -260,8 +263,8 @@ Group names only through `groupName()`. Not used: persona, calibrate, sync, simu
 ## 8. Ruled by the owner (2026-12-05, both as recommended)
 
 1. **The 6 audiences with no groups** are shown as cards that say "No groups yet", as the switcher lists them
-   today, and are left out of Compare. Why 6 creators hold one empty audience each, all from 2026-08-05, is a
-   separate question, not part of this work.
+   today, and are left out of Compare. The 6 rows were later found to belong to anonymous test sessions from
+   2026-08-05, not to creators (§9); the card stays for any audience a failed build leaves without groups.
 2. **The coach card on the overview** stays: a guided creator who opens Audience from the drawer sees the
    overview with screen 2's coach card. The guide's own links land on the audience's page, where its words fit.
 
@@ -274,7 +277,9 @@ Group names only through `groupName()`. Not used: persona, calibrate, sync, simu
   route, so the response starts streaming before `redirect()` runs and a plain `fetch` sees a 200; a browser lands
   on the audience's page (checked live, `?guide=1` kept).
 - **Measured on prod through the real `overviewOf` (12 creators, 14 cards):** 8 cards have groups (5 show both
-  lines, 3 only "Fewer", none "Close to general viewers"), 6 show "No groups yet". The 3 described audiences with
+  lines, 3 only "Fewer", none "Close to general viewers"), 6 show "No groups yet". Those 6 are the only audiences
+  of 6 anonymous test sessions from 2026-08-05, not creators: `POST /api/audiences` still accepts an audience with
+  no groups, though the new-look build flow no longer makes one. The 3 described audiences with
   3 or 4 groups (§2) are `mode: "general"` rows, which `ownAudiences` has never counted as a creator's own, so they
   are on neither the overview nor the switcher. **6 of the 8 "Fewer" lines name Silent viewers**: general viewers'
   baseline holds 22% of them, more than nearly any read audience, so that line repeats from card to card.
