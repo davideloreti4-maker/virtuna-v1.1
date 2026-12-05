@@ -102,7 +102,9 @@ const CARD =
   "shadow-[var(--shadow-field)] focus-within:shadow-[var(--shadow-field-focus)]";
 
 /** A 32-tall control on the toolbar (a square with `w-8`), radius 8. A ghost in both themes, as
- *  claude.ai's composer controls are: no edge, a tint when hovered or open. */
+ *  claude.ai's composer controls are: no edge, a tint when hovered or open, and the text and icon in
+ *  full ink (claude.ai draws `+` and its toolbar at white .93, measured 2026-12-05; the secondary
+ *  ink read as disabled next to the placeholder). The placeholder stays muted, as Claude's (.40). */
 const SQUARE =
   "tap-44 inline-flex h-8 shrink-0 items-center justify-center rounded-md duration-150 " +
   "transition-[color,background-color,scale] motion-safe:active:scale-[0.96]";
@@ -306,7 +308,7 @@ export function ThreadField({
       className={
         addVideoPill
           ? `${SQUARE} gap-1.5 bg-action pl-2 pr-3 text-meta font-[560] text-action-foreground hover:bg-action/90`
-          : `${SQUARE} w-8 text-foreground-secondary hover:bg-hover hover:text-foreground`
+          : `${SQUARE} w-8 text-foreground hover:bg-hover`
       }
     >
       <PlusIcon size={addVideoPill ? 15 : 17} strokeWidth={2} aria-hidden />
@@ -372,7 +374,7 @@ export function ThreadField({
     <button
       {...skillsTrigger}
       aria-label="Skills"
-      className={`${SQUARE} gap-1.5 px-2.5 text-reading font-[480] text-foreground-secondary hover:bg-hover hover:text-foreground aria-expanded:bg-active aria-expanded:text-foreground`}
+      className={`${SQUARE} gap-1.5 px-2.5 text-reading font-[480] text-foreground hover:bg-hover aria-expanded:bg-active`}
     >
       <SkillsIcon size={16} strokeWidth={1.9} aria-hidden />
       Skills
@@ -395,7 +397,7 @@ export function ThreadField({
         bar.audience.onOpen();
       }}
       // A quiet text button, as the Claude app's model picker: no fill until hovered or open.
-      className="tap-44 inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-reading font-[480] leading-none text-foreground-secondary transition-colors duration-150 hover:bg-hover hover:text-foreground aria-expanded:bg-active aria-expanded:text-foreground"
+      className="tap-44 inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-reading font-[480] leading-none text-foreground transition-colors duration-150 hover:bg-hover aria-expanded:bg-active"
     >
       <AudienceIcon size={16} strokeWidth={1.9} aria-hidden className="shrink-0" />
       {/* The handle is what matters: the prefix shows from 768 up only. On a phone whose row also
