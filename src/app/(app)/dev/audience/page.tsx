@@ -6,7 +6,8 @@ import { DevAudience, type DevAudienceState } from "./dev-audience";
 
 /**
  * /dev/audience — the new Audience (spec 2026-11-25-audience) in each state, on made-up
- * fixtures and local state, inside the real shell. Nothing here sends anything. Dev-only: the /dev layout
+ * fixtures and local state, inside the real shell. On every state but the overview and Compare ones nothing here sends anything or leaves
+ * the page. Dev-only: the /dev layout
  * 404s it in production, and with the flag off it does not exist.
  *
  *   /dev/audience?state=own|other|described|few|bare|not-default|group|menu|none|loading|failed
@@ -29,6 +30,8 @@ import { DevAudience, type DevAudienceState } from "./dev-audience";
  *   minutes, with too little to read, and failed
  * - overview: the three made-up audiences as cards · overview-one: one audience (the invitation asks for another creator)
  * - compare: @nia.tests against @leo.makes · compare-general: @nia.tests against viewers in general (a pick opens the real Compare)
+ *   The overview and compare states are the exception: their cards, the invitation and a Compare pick are
+ *   real links and navigation to the real pages, which read the signed-in creator's own data.
  *
  * A row or a wedge opens its group's sheet (the ring dims the rest). More renames on the page only. The
  * buttons show their busy state for a moment.

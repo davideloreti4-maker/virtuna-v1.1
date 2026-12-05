@@ -20,12 +20,16 @@ import { DEV_OVERVIEW, DEV_OVERVIEW_ONE, DEV_PAGES, DEV_SIDES, type DevPageName 
 
 /**
  * Audience on local state, for /dev/audience (`page.tsx`). The pages are the real model's, made from the
- * made-up rows in `fixtures.ts`. Nothing here sends: a row or a wedge opens its group's sheet; More renames
+ * made-up rows in `fixtures.ts`. On the audience page states nothing here sends: a row or a wedge opens its group's sheet; More renames
  * on the page only, and its remove does nothing; Simulate and Use for new chats show their busy state for a
  * moment; Try again does nothing. Read again (the source's button or More's item) asks its question, and
  * confirming only closes it. A read again in place of the page (`reading…`) is made by the real reducer from made-up events;
- * its Close goes back to the page. The overview and Compare are the real screens on the made-up rows; a pick
- * in Compare calls the real `router.replace` to `/audience/compare…`, a real page.
+ * its Close goes back to the page.
+ *
+ * The overview and Compare states (`overview`, `overview-one`, `compare`, `compare-general`) are different:
+ * the real screens on the made-up rows, but with the real router. The cards, "New audience" and the
+ * invitation are real links, and a pick in Compare calls the real `router.replace`: each navigates to a
+ * real page (`/audience/…`, `/audience/compare…`) that reads the signed-in creator's own data.
  */
 
 /** A read again of the own page: running, too little to read, failed. */
@@ -34,9 +38,9 @@ type ReadingDevState = "reading" | "reading-thin" | "reading-failed";
  *  are the own page with the third group's sheet open, with More open, and with
  *  Read again's question open. */
 type ScreenDevState = DevPageName | "group" | "menu" | "read-again" | ReadingDevState | "none" | "loading" | "failed";
-/** And a new audience's states (`dev-new-audience.tsx`): the form and the read. */
-/** And the overview and Compare (`DevOverview`). */
+/** The overview and Compare (`DevOverview`): real links and navigation, see the header. */
 type OverviewDevState = "overview" | "overview-one" | "compare" | "compare-general";
+/** And a new audience's states (`dev-new-audience.tsx`): the form and the read. */
 export type DevAudienceState = ScreenDevState | DevNewAudienceState | OverviewDevState;
 
 const OVERVIEW_STATES: readonly string[] = ["overview", "overview-one", "compare", "compare-general"] satisfies OverviewDevState[];
