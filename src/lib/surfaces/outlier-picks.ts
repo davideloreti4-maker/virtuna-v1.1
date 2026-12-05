@@ -64,14 +64,29 @@ export function isLatinLine(line: string): boolean {
   return letters > 0 && latin / letters >= 0.8;
 }
 
-/** Can the carousel show this row (a spoken line Home can read, and a score it may print), and can
- *  its Remix run? */
+/**
+ * Profanity, sexual words and slurs, as whole words (so "class", "assessment", "Dickens", "cocktail"
+ * and "Scunthorpe" pass). Owner 2026-12-05: Home is the first screen, and its row opened on an
+ * explicit lyric. 3 of the 95 scored lines in the pool matched on 2026-12-05, all of them explicit,
+ * and nothing else did. Discover, which is searched, still shows them.
+ */
+const EXPLICIT =
+  /\b(?:f+u+c+k\w*|f\*+ck\w*|motherf\w*|sh[i1]t\w*|bullshit|bitch\w*|cunt\w*|dick(?:s|head\w*)?|cock(?:s|sucker\w*)?|puss(?:y|ies)|ass(?:hole\w*|es)?|slut\w*|whore\w*|nigg\w*|fag\w*|porn\w*|tit(?:s|ties)|bastard\w*)\b/i;
+
+/** May Home's first screen say this line? (No explicit word, `EXPLICIT`.) */
+export function isCleanLine(line: string): boolean {
+  return !EXPLICIT.test(line);
+}
+
+/** Can the carousel show this row (a spoken line Home can read and may say, and a score it may
+ *  print), and can its Remix run? */
 export function isPickable(row: SharedMatchRow): boolean {
   const line = cardLine(row.spoken_hook);
   return (
     isDropReady(row) &&
     line !== null &&
     isLatinLine(line) &&
+    isCleanLine(line) &&
     remixOffered(row.platform, row.video_url) &&
     badgeOf(cardOf(row)) !== null
   );
