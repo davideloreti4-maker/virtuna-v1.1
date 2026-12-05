@@ -1050,6 +1050,18 @@ describe("AudienceNext — Read again", () => {
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`DELETE /api/audiences/${OWN.id}`]);
   });
 
+  it("while Use for new chats is out, Read again does not open", async () => {
+    holding.add(PUT_DEFAULT);
+    show(readOf(NOT_DEFAULT, true));
+    press(quiet()!);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    press(sourceAgain());
+    expect(screen.queryByRole("dialog", { name: S.readAgain })).toBeNull();
+    await release(PUT_DEFAULT);
+    await settle();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([PUT_DEFAULT]);
+  });
+
   it("a read again of this audience still on its way from a visit the creator left: the question does not open, a toast says so, nothing is sent; when it ends, the page reads itself again", async () => {
     const first = await readAgain();
     first.unmount();
