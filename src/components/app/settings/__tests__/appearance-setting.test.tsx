@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { THEME_STORAGE_KEY, __resetThemeMemory } from '@/lib/theme/theme';
+import { DEFAULT_THEME, THEME_STORAGE_KEY, __resetThemeMemory } from '@/lib/theme/theme';
 import { AppearanceSetting } from '../appearance-setting';
 
 function systemPrefersDark(dark: boolean) {
@@ -29,7 +29,8 @@ const chosen = () =>
 
 beforeEach(() => {
   localStorage.clear();
-  document.documentElement.setAttribute('data-theme', 'light');
+  // As the server renders it: the default, dark.
+  document.documentElement.setAttribute('data-theme', DEFAULT_THEME);
   systemPrefersDark(false);
 });
 
@@ -39,15 +40,25 @@ afterEach(() => {
 });
 
 describe('AppearanceSetting', () => {
-  it('offers Light, Dark and Match system, with Light chosen at first', () => {
+  it('offers Light, Dark and Match system, with Dark chosen at first (the default)', () => {
     render(<AppearanceSetting />);
     expect(within(group()).getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Light', 'Dark', 'Match system',
     ]);
+    expect(chosen()).toEqual(['Dark']);
+  });
+
+  it('Light paints the app light at once and is remembered', () => {
+    render(<AppearanceSetting />);
+    fireEvent.click(option('Light'));
+    expect(painted()).toBe('light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
     expect(chosen()).toEqual(['Light']);
   });
 
-  it('Dark paints the app dark at once and is remembered', () => {
+  it('Dark, chosen after Light, paints the app dark again and is remembered', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    document.documentElement.setAttribute('data-theme', 'light');
     render(<AppearanceSetting />);
     fireEvent.click(option('Dark'));
     expect(painted()).toBe('dark');
@@ -56,25 +67,25 @@ describe('AppearanceSetting', () => {
   });
 
   it('Match system follows the system, and remembers the choice rather than its result', () => {
-    systemPrefersDark(true);
+    systemPrefersDark(false);
     render(<AppearanceSetting />);
     fireEvent.click(option('Match system'));
-    expect(painted()).toBe('dark');
+    expect(painted()).toBe('light');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
     expect(chosen()).toEqual(['Match system']);
   });
 
-  it('with storage blocked, Dark still paints dark and shows as chosen', () => {
+  it('with storage blocked, Light still paints light and shows as chosen', () => {
     blockStorage();
     render(<AppearanceSetting />);
-    fireEvent.click(option('Dark'));
-    expect(painted()).toBe('dark');
-    expect(chosen()).toEqual(['Dark']);
+    fireEvent.click(option('Light'));
+    expect(painted()).toBe('light');
+    expect(chosen()).toEqual(['Light']);
   });
 
   it('opens on the stored choice', () => {
-    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    localStorage.setItem(THEME_STORAGE_KEY, 'light');
     render(<AppearanceSetting />);
-    expect(chosen()).toEqual(['Dark']);
+    expect(chosen()).toEqual(['Light']);
   });
 });
