@@ -28,13 +28,13 @@ import { useShellStore } from "@/stores/shell-store";
 
 /** Every state `/dev/audience` opens in (its `page.tsx` keeps the list; its test checks each is known). */
 const STATES: readonly DevAudienceState[] = [
-  "own", "other", "described", "few", "bare", "not-default", "group", "menu", "switcher", "read-again", "reading",
+  "own", "other", "described", "few", "bare", "not-default", "group", "menu", "read-again", "reading",
   "reading-thin", "reading-failed", "none", "loading", "failed", "new", "new-describe", "building", "slow", "thin",
   "build-failed",
 ];
 
 /** The states that open on a modal layer over the page. */
-const LAYERED: ReadonlySet<DevAudienceState> = new Set(["group", "menu", "switcher", "read-again"]);
+const LAYERED: ReadonlySet<DevAudienceState> = new Set(["group", "menu", "read-again"]);
 
 const OWN = DEV_PAGES.own.page;
 let tick = 0;
@@ -98,7 +98,7 @@ async function tabOrder(): Promise<string[]> {
 
 describe("Audience by keyboard and screen reader: every state of the dev preview", () => {
   it("knows the same states as /dev/audience", () => {
-    expect(new Set(STATES).size).toBe(22);
+    expect(new Set(STATES).size).toBe(21);
   });
 
   it.each(STATES)("%s: no axe violations", async (state) => {
@@ -141,10 +141,9 @@ describe("Audience: what takes the focus by script draws no outline", () => {
 });
 
 describe("Audience by keyboard: the own page on a phone", () => {
-  it("Tab goes pill, More, Read again, Simulate, the four rows, All 10, then the two texts' More", async () => {
+  it("Tab goes More, Read again, Simulate, the four rows, All 10, then the two texts' More", async () => {
     await show("own");
     expect(await tabOrder()).toEqual([
-      `${S.switcherTitle}: ${OWN.name}`,
       moreLabel(OWN.name),
       S.readAgain,
       S.simulate,
@@ -180,7 +179,6 @@ describe("Audience by keyboard: the own page on a phone", () => {
   });
 
   it.each([
-    ["the switcher", () => screen.getByRole("button", { name: `${S.switcherTitle}: ${OWN.name}` }), S.switcherTitle],
     ["More", () => screen.getByRole("button", { name: moreLabel(OWN.name) }), OWN.name],
     ["Read again", () => within(document.querySelector<HTMLElement>('[data-block="source"]')!).getByRole("button", { name: S.readAgain }), S.readAgain],
   ] as const)("%s, opened by Enter and closed by Escape, gives the focus back to its button", async (_what, button, dialogName) => {

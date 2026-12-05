@@ -52,7 +52,7 @@ async function thrown(run: () => unknown): Promise<string> {
   return "nothing thrown";
 }
 
-const OWN: AudienceRead = { kind: "audience", pushed: false, page: DEV_PAGES.own.page, choices: DEV_PAGES.own.choices };
+const OWN: AudienceRead = { kind: "audience", pushed: false, page: DEV_PAGES.own.page };
 
 beforeEach(() => {
   user = { id: "u-1" };

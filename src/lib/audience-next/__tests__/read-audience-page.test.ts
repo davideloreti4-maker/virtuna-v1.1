@@ -135,7 +135,6 @@ describe("the reads that fail", () => {
     });
     const r = pageOf(await read(byId(MINE.id), deps));
     expect(r.page.isDefault).toBe(false);
-    expect(r.choices.every((c) => !c.selected)).toBe(true);
   });
 
   it("a failing snapshot, posts or topics read still gives the page, without what failed", async () => {
@@ -270,7 +269,7 @@ describe("what is read for the page", () => {
     expect(r.page.isDefault).toBe(true);
   });
 
-  it("the account's stored avatar_url is the face's picture, on the page and its switcher row; each post's cover_url its row's cover", async () => {
+  it("the account's stored avatar_url is the face's picture, on the page; each post's cover_url its row's cover", async () => {
     const avatar = "https://proj.supabase.co/storage/v1/object/public/avatars/account/tiktok/nia.tests.jpg";
     const cover = "https://proj.supabase.co/storage/v1/object/public/covers/account/tiktok/7300000000000000012.jpg";
     const [p1, p2, p3] = A.posts([12_000, 13_000, 12_800]);
@@ -281,9 +280,6 @@ describe("what is read for the page", () => {
     });
     const r = pageOf(await read(index(), deps));
     expect(r.page.face).toEqual({ initial: "N", picture: avatar, platform: "tiktok" });
-    expect(r.choices.find((c) => c.id === MINE.id)!.face.picture).toBe(avatar);
-    // The second account stores none: its audience's row keeps the initial.
-    expect(r.choices.find((c) => c.id === SECOND.id)!.face.picture).toBeNull();
     // Most viewed first: 13K (the one with the cover), 12.8K, 12K.
     expect(r.page.videos!.rows.map((row) => row.cover)).toEqual([cover, null, null]);
   });
@@ -305,16 +301,6 @@ describe("what is read for the page", () => {
     expect(deps.buildContentPillars).not.toHaveBeenCalled();
     expect(r.page.figures).toEqual([]);
     expect(r.page.videos).toBeNull();
-  });
-
-  it("the switcher's rows: the creator's own audiences, own-account ones first, the check on the default", async () => {
-    const r = pageOf(await read(byId(LEO.id), depsOf({ resolveUserAudience: vi.fn(async () => SECOND) })));
-    expect(r.choices.map((c) => [c.id, c.selected])).toEqual([
-      [MINE.id, false],
-      [SECOND.id, true],
-      [LEO.id, false],
-      [PARENTS.id, false],
-    ]);
   });
 
   it("what it hands the client survives JSON as it is", async () => {
@@ -388,9 +374,8 @@ describe("only the creator's own rows (a second lock beside row level security)"
     expect(await read(byId(FOREIGN.id), depsOf({ listAudiences: vi.fn(async () => [...LIST, FOREIGN]) }))).toEqual({ kind: "redirect", to: "/audience" });
   });
 
-  it("/audience never picks it, and the switcher never lists it", async () => {
+  it("/audience never picks it", async () => {
     const r = pageOf(await read(index(), depsOf({ listAudiences: vi.fn(async () => [...LIST, FOREIGN]) })));
     expect(r.page.id).not.toBe(FOREIGN.id);
-    expect(r.choices.map((c) => c.id)).not.toContain(FOREIGN.id);
   });
 });

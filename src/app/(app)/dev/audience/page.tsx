@@ -9,7 +9,7 @@ import { DevAudience, type DevAudienceState } from "./dev-audience";
  * fixtures and local state, inside the real shell. Nothing here sends anything. Dev-only: the /dev layout
  * 404s it in production, and with the flag off it does not exist.
  *
- *   /dev/audience?state=own|other|described|few|bare|not-default|group|menu|switcher|none|loading|failed
+ *   /dev/audience?state=own|other|described|few|bare|not-default|group|menu|none|loading|failed
  *                      |read-again|reading|reading-thin|reading-failed
  *                      |new|new-describe|building|slow|thin|build-failed
  *
@@ -19,7 +19,6 @@ import { DevAudience, type DevAudienceState } from "./dev-audience";
  * - few: two posts read: no "Usual views", no multiples · bare: an older read, the groups only
  * - not-default: pushed (as /audience/[id]), not the default: "Use for new chats" above the main button
  * - group: own, with the third group's sheet open · menu: own, with More open
- * - switcher: own, with the pill's switcher open (a pick and New audience only close it)
  * - read-again: own, with Read again's question open (confirming only closes it)
  * - reading, reading-thin, reading-failed: own, read again: running in place of the page (the title
  *   alone in the header), too little to read (the groups kept), and failed; Close goes back to the page
@@ -37,7 +36,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevAudienceState[] = ["own", "other", "described", "few", "bare", "not-default", "group", "menu", "switcher", "read-again", "reading", "reading-thin", "reading-failed", "none", "loading", "failed", "new", "new-describe", "building", "slow", "thin", "build-failed"];
+const STATES: readonly DevAudienceState[] = ["own", "other", "described", "few", "bare", "not-default", "group", "menu", "read-again", "reading", "reading-thin", "reading-failed", "none", "loading", "failed", "new", "new-describe", "building", "slow", "thin", "build-failed"];
 const isState = (value: string): value is DevAudienceState => (STATES as readonly string[]).includes(value);
 
 export default async function DevAudiencePage({ searchParams }: { searchParams: Promise<Params> }) {

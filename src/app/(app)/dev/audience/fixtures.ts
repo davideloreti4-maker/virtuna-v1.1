@@ -17,13 +17,11 @@
 import type { AccountSnapshot } from "@/lib/account-metrics/account-metrics";
 import {
   audiencePageOf,
-  switcherChoicesOf,
   type AccountRef,
   type ArchivedPost,
   type AudiencePage,
   type PageInput,
   type PostedTopic,
-  type SwitcherChoice,
 } from "@/lib/audience-next/audience-model";
 import type { Archetype, Audience, AudienceSignature, CalibratedPersona, SignaturePersona } from "@/lib/audience/audience-types";
 
@@ -265,7 +263,7 @@ const BARE: Audience = {
 
 // ─── The pages ──────────────────────────────────────────────────────────────
 
-/** The creator's audiences the switcher would list (the legacy read is a page of its own). */
+/** The creator's audiences the pages are read against (the legacy read is a page of its own). */
 export const DEV_AUDIENCES: readonly Audience[] = [NIA, LEO, PARENTS];
 
 export type DevPageName = "own" | "other" | "described" | "few" | "bare" | "not-default";
@@ -278,8 +276,6 @@ export interface DevPage {
   page: AudiencePage;
   /** Opened by its own address: the shell's Back and title. */
   pushed: boolean;
-  /** The switcher's rows for it (the pill's sheet lists them). */
-  choices: SwitcherChoice[];
 }
 
 function devPage(input: PageInput, pushed: boolean): DevPage {
@@ -287,7 +283,6 @@ function devPage(input: PageInput, pushed: boolean): DevPage {
     input,
     page: audiencePageOf(input, DEV_NOW),
     pushed,
-    choices: switcherChoicesOf(input.audiences, input.accounts, input.defaultId),
   };
 }
 

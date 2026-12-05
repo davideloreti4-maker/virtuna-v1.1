@@ -130,9 +130,9 @@ describe("Audience on a desk: two columns, the DOM in the phone's order", () => 
 });
 
 describe("Audience on a desk: the title row", () => {
-  const slots = { switcher: <button type="button">pill</button>, menu: <button type="button">more</button> };
+  const slots = { menu: <button type="button">more</button> };
 
-  it("in Library's 1012 column: the h1 at the left, the pill and More at the right, 44 above", () => {
+  it("in Library's 1012 column: the h1 at the left, More at the right, 44 above", () => {
     showing(OWN, slots);
     const header = document.querySelector("header")!;
     expect(header.parentElement).toHaveClass("mx-auto", "max-w-[1012px]", "px-4");
@@ -140,7 +140,7 @@ describe("Audience on a desk: the title row", () => {
     const [first, last] = Array.from(header.children);
     expect(first!.tagName).toBe("H1");
     expect(last).toHaveClass("ml-auto");
-    expect(Array.from(last!.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["pill", "more"]);
+    expect(Array.from(last!.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["more"]);
   });
 
   it("pushed (an audience's own address): the same row on a desk; only the phone hides the h1 (the shell names the page there)", () => {

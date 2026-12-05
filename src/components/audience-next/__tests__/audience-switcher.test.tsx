@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 20_000 });
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { DEV_PAGES } from "@/app/(app)/dev/audience/fixtures";
-import type { SwitcherChoice } from "@/lib/audience-next/audience-model";
+import { switcherChoicesOf, type SwitcherChoice } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS as S } from "@/lib/audience-next/audience-words";
 
 import { AudienceSwitcher, type AudienceSwitcherProps } from "../audience-switcher";
@@ -44,7 +44,7 @@ afterEach(() => {
 
 const NAME = DEV_PAGES.own.page.name;
 /** The own page's choices: @nia.tests (checked: new chats use it), @leo.makes, Busy parents who meal-prep. */
-const CHOICES = DEV_PAGES.own.choices;
+const CHOICES = switcherChoicesOf(DEV_PAGES.own.input.audiences, DEV_PAGES.own.input.accounts, DEV_PAGES.own.input.defaultId);
 const NONE_CHECKED: SwitcherChoice[] = CHOICES.map((c) => ({ ...c, selected: false }));
 /** The check on a row that is not the first (the own page's is first). */
 const SECOND_CHECKED: SwitcherChoice[] = CHOICES.map((c, i) => ({ ...c, selected: i === 1 }));

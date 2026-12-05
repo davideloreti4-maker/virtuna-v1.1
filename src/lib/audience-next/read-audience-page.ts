@@ -29,7 +29,6 @@ import {
   audiencePageOf,
   ownAudiences,
   pickAudience,
-  switcherChoicesOf,
   type AudienceRead,
   type PostedTopic,
 } from "./audience-model";
@@ -143,7 +142,6 @@ export async function readAudiencePage(
   const chosen = audience;
   const made = modelled(() => ({
     page: audiencePageOf({ audience: chosen, audiences, accounts, defaultId, snapshot, posts, pillars }, now),
-    choices: switcherChoicesOf(audiences, accounts, defaultId),
   }));
   if (made === FAILED) return { kind: "failed", pushed };
   return { kind: "audience", pushed, ...made };

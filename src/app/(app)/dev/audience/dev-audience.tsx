@@ -5,11 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { AudienceMenu } from "@/components/audience-next/audience-menu";
 import { withName } from "@/components/audience-next/audience-next";
 import { AudienceScreen, type AudienceScreenState } from "@/components/audience-next/audience-screen";
-import { AudienceSwitcher } from "@/components/audience-next/audience-switcher";
 import { BuildingView } from "@/components/audience-next/building-view";
 import { GroupSheet, useGroupSheet } from "@/components/audience-next/group-sheet";
 import { ReadAgainSheet } from "@/components/audience-next/read-again-sheet";
-import type { SwitcherChoice } from "@/lib/audience-next/audience-model";
 import { readAgainRequestOf } from "@/lib/audience-next/build-request";
 import { applyEvent, startBuild, type BuildState } from "@/lib/audience-next/build-state";
 import type { BuildEvent } from "@/lib/audience-next/build-stream";
@@ -22,17 +20,16 @@ import { DEV_PAGES, type DevPageName } from "./fixtures";
  * made-up rows in `fixtures.ts`. Nothing here sends: a row or a wedge opens its group's sheet; More renames
  * on the page only, and its remove does nothing; Simulate and Use for new chats show their busy state for a
  * moment; Try again does nothing. Read again (the source's button or More's item) asks its question, and
- * confirming only closes it. The pill opens the switcher on the page's rows; a pick and New audience only
- * close it. A read again in place of the page (`reading…`) is made by the real reducer from made-up events;
+ * confirming only closes it. A read again in place of the page (`reading…`) is made by the real reducer from made-up events;
  * its Close goes back to the page.
  */
 
 /** A read again of the own page: running, too little to read, failed. */
 type ReadingDevState = "reading" | "reading-thin" | "reading-failed";
-/** The states the page can open in (`page.tsx` checks the name). `group`, `menu`, `switcher` and `read-again`
- *  are the own page with the third group's sheet open, with More open, with the switcher open, and with
+/** The states the page can open in (`page.tsx` checks the name). `group`, `menu` and `read-again`
+ *  are the own page with the third group's sheet open, with More open, and with
  *  Read again's question open. */
-type ScreenDevState = DevPageName | "group" | "menu" | "switcher" | "read-again" | ReadingDevState | "none" | "loading" | "failed";
+type ScreenDevState = DevPageName | "group" | "menu" | "read-again" | ReadingDevState | "none" | "loading" | "failed";
 /** And a new audience's states (`dev-new-audience.tsx`): the form and the read. */
 export type DevAudienceState = ScreenDevState | DevNewAudienceState;
 
@@ -45,7 +42,7 @@ const noop = () => {};
 const READING_STATES: readonly string[] = ["reading", "reading-thin", "reading-failed"] satisfies ReadingDevState[];
 const isReading = (state: ScreenDevState): state is ReadingDevState => READING_STATES.includes(state);
 /** The states that show the own page with something open on it, or a read again in its place. */
-const ON_OWN: readonly string[] = ["group", "menu", "switcher", "read-again", ...READING_STATES];
+const ON_OWN: readonly string[] = ["group", "menu", "read-again", ...READING_STATES];
 
 /** A read again of the own page at the state's moment: the second step running with the covers in, or an
  *  outcome. The real reducer, on made-up events in the server's own step names. */
@@ -61,10 +58,10 @@ function readingOf(state: ReadingDevState): BuildState {
   return events.reduce(applyEvent, start);
 }
 
-function screenStateOf(state: ScreenDevState): { state: AudienceScreenState; pushed: boolean; choices: SwitcherChoice[] } {
-  if (state === "none" || state === "loading" || state === "failed") return { state: { kind: state }, pushed: false, choices: [] };
-  const { page, pushed, choices } = DEV_PAGES[ON_OWN.includes(state) ? "own" : (state as DevPageName)];
-  return { state: { kind: "audience", page }, pushed, choices };
+function screenStateOf(state: ScreenDevState): { state: AudienceScreenState; pushed: boolean } {
+  if (state === "none" || state === "loading" || state === "failed") return { state: { kind: state }, pushed: false };
+  const { page, pushed } = DEV_PAGES[ON_OWN.includes(state) ? "own" : (state as DevPageName)];
+  return { state: { kind: "audience", page }, pushed };
 }
 
 export function DevAudience({ state }: { state: DevAudienceState }) {
@@ -78,7 +75,6 @@ function DevAudienceScreen({ state }: { state: ScreenDevState }) {
   const page = served && name ? withName(served, name) : served;
   const groupSheet = useGroupSheet(page?.groups ?? [], state === "group" ? (served?.groups[2]?.group ?? null) : null);
   const [busy, setBusy] = useState<"simulate" | "default" | null>(null);
-  const [switcherOpen, setSwitcherOpen] = useState(state === "switcher");
   const [question, setQuestion] = useState<{ open: boolean; from: HTMLElement | null }>({ open: state === "read-again", from: null });
   const [reading, setReading] = useState<BuildState | null>(() => (isReading(state) ? readingOf(state) : null));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -121,18 +117,6 @@ function DevAudienceScreen({ state }: { state: ScreenDevState }) {
         onReadAgain={askReadAgain}
         busy={busy}
         building={building}
-        switcher={
-          slotted ? (
-            <AudienceSwitcher
-              name={slotted.name}
-              choices={shown.choices}
-              open={switcherOpen}
-              onOpenChange={setSwitcherOpen}
-              onPick={() => setSwitcherOpen(false)}
-              onNew={() => setSwitcherOpen(false)}
-            />
-          ) : undefined
-        }
         menu={
           slotted ? (
             <AudienceMenu

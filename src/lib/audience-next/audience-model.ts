@@ -106,7 +106,7 @@ export type AudienceRead =
   | { kind: "redirect"; to: string }
   | { kind: "failed"; pushed: boolean }
   | { kind: "none"; pushed: boolean }
-  | { kind: "audience"; pushed: boolean; page: AudiencePage; choices: SwitcherChoice[] };
+  | { kind: "audience"; pushed: boolean; page: AudiencePage };
 
 /** What the page reads of an archived post (`AccountPost` of `account-posts-repo.ts` has these fields). */
 export interface ArchivedPost {
