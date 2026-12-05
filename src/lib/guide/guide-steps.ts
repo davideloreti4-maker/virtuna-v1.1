@@ -21,19 +21,24 @@ export const GUIDE_DONE = 5;
 export const GUIDE_PARAM = "guide";
 
 export const AUDIENCE_HREF = "/audience";
+/** The page of the audience new chats use: a server redirect (`/audience` with none). Where the guide lands. */
+export const CURRENT_AUDIENCE_HREF = "/audience/current";
 export const DISCOVER_GUIDE_HREF = "/feed?guide=1";
 
 export function isGuideStep(value: unknown): value is GuideStep {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= GUIDE_DONE;
 }
 
-const AUDIENCE_ID = /^\/audience\/[^/]+$/;
+/** An address under /audience that is not an audience's page. */
+const NOT_AN_AUDIENCE = new Set(["new", "compare", "current"]);
+const AUDIENCE_PAGE = /^\/audience\/([^/]+)$/;
 const VIDEO_PAGE = /^\/feed\/video\/[^/]+$/;
 
 /** The guided screen an address is, or null. Discover counts only on its Videos chip. */
 export function guideScreenOf(pathname: string, params: { get(name: string): string | null }): GuideScreen | null {
   if (pathname === "/audience/new") return params.get(GUIDE_PARAM) === "1" ? 1 : null;
-  if (pathname === "/audience" || AUDIENCE_ID.test(pathname)) return 2;
+  const page = AUDIENCE_PAGE.exec(pathname);
+  if (pathname === "/audience" || (page !== null && !NOT_AN_AUDIENCE.has(page[1]!))) return 2;
   if (pathname === "/feed") {
     const tab = params.get("tab");
     return tab === null || tab === "videos" ? 3 : null;
@@ -61,7 +66,7 @@ export function stepToReach(p: GuideProgress | null, screen: GuideScreen | null,
 
 /** Where Home's Resume card goes. */
 export function resumeHrefOf(p: { step: GuideStep; hasAudience: boolean }): string {
-  if (p.step <= 1) return p.hasAudience ? AUDIENCE_HREF : BUILDING_HREF;
-  if (p.step === 2) return AUDIENCE_HREF;
+  if (p.step <= 1) return p.hasAudience ? CURRENT_AUDIENCE_HREF : BUILDING_HREF;
+  if (p.step === 2) return CURRENT_AUDIENCE_HREF;
   return DISCOVER_GUIDE_HREF;
 }

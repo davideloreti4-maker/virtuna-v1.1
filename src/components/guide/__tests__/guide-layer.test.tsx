@@ -143,7 +143,7 @@ describe("GuideLayer", () => {
     expect(video.textContent).toContain("Your 1,000 viewers are still being built. Once they're ready, test it on them.");
   });
 
-  it("/start's arrival for a creator who has an audience (/audience?guide=1) starts the guide at 2", async () => {
+  it("/start's arrival for a creator who has an audience (it lands on /audience?guide=1 or /audience/<id>?guide=1) starts the guide at 2", async () => {
     guide = { ...guide, step: 0 };
     search = "guide=1";
     renderWithClient(<GuideLayer />);
