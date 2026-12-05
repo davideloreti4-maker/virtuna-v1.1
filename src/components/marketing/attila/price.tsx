@@ -52,7 +52,7 @@ function Card({ card }: { card: PlanCard }) {
         plan={card.plan}
         annual={card.annual}
         label={card.action}
-        className={p.btn}
+        className={cn(p.btn, !card.ink && !card.annual && p.quiet)}
       />
       <div className={p.inc}>
         <p className={p.incH}>{card.includedTitle}</p>

@@ -86,9 +86,9 @@ describe("Questions", () => {
   /* happy-dom computes no layout or motion: the stylesheet's rules are the contract (as in pause.test.tsx) */
   it("opens the answer in 0.42 s with a fade, only where the browser can and the visitor allows it", () => {
     const css = readFileSync(join(process.cwd(), "src/components/marketing/attila/landing.module.css"), "utf8");
-    /* the toggle is round and fills ink when open */
+    /* the toggle is round and fills with the light action when open (the page is dark since 2026-12-05) */
     expect(/\.toggle\s*\{([^}]*)\}/.exec(css)?.[1]).toMatch(/border-radius:\s*50%/);
-    expect(/details\[open\] \.toggle\s*\{([^}]*)\}/.exec(css)?.[1]).toMatch(/background:\s*var\(--ink\)/);
+    expect(/details\[open\] \.toggle\s*\{([^}]*)\}/.exec(css)?.[1]).toMatch(/background:\s*var\(--action\)/);
     /* every transition sits inside the no-preference block; the open's motion also needs ::details-content and
        interpolate-size, so other browsers just open it */
     const motion = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
