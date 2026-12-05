@@ -50,18 +50,19 @@ export interface MoreSheetProps {
  *  The account read is named as an action here ("Read my account"; the old look keeps "Your
  *  account"): the new look has a page, You, that lists the creator's accounts. */
 export const MORE_SKILLS: ReadonlyArray<{ id: ToolId; label: string; line: string }> = [
-  { id: "idea", label: getSkill("idea").label, line: "A few video ideas for your audience" },
-  { id: "explore", label: getSkill("explore").label, line: "Videos doing well in your niche" },
-  { id: "account", label: "Read my account", line: "What works on your account" },
+  { id: "idea", label: getSkill("idea").label, line: "Get ideas for your audience" },
+  { id: "explore", label: getSkill("explore").label, line: "Find outliers in your niche" },
+  { id: "account", label: "Read my account", line: "See what works on your account" },
 ];
 
 /** Every skill the menu lists, in order: the four Home leads with (Edit where the editor is open,
- *  the caller filters it), then the rest. Lines as Home's cards and the menu draw them. */
+ *  the caller filters it), then the rest. Lines as Home's card and the menu draw them: each starts
+ *  with what the creator gets to do, short enough for one line on a 360 phone (owner 2026-12-05). */
 export const SKILL_MENU: ReadonlyArray<{ id: ToolId; label: string; line: string }> = [
-  { id: "test", label: "Simulate", line: "See who keeps watching" },
-  { id: "edit", label: "Edit", line: "A raw take to a finished video" },
-  { id: "hooks", label: "Hooks", line: "Openings for an idea" },
-  { id: "script", label: "Script", line: "A full script, timed" },
+  { id: "test", label: "Simulate", line: "See how your audience reacts" },
+  { id: "edit", label: "Edit", line: "Turn a raw take into a video" },
+  { id: "hooks", label: "Hooks", line: "Write scroll-stopping openings" },
+  { id: "script", label: "Script", line: "Write a full script, timed" },
   { id: "remix", label: "Remix", line: "Rebuild a proven video" },
   ...MORE_SKILLS,
 ];

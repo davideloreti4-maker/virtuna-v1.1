@@ -5,25 +5,36 @@
  * real. Its callback is what the composer passes (the Remix handoff), so it is a spy here.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 
+import { settleClock } from "@/components/thread-next/answer-sheet";
 import { EXTREME_FROM } from "@/lib/discover-next/pull";
 
 import { CAROUSEL_EXTREME_FROM, RemixCarousel, multiplierWord, type RemixDrop } from "../remix-carousel";
 
-afterEach(cleanup);
+// The preview sheet drops a click in its first 320 ms (a double tap's second tap): these tests are
+// not about that window, so every reading of the clock is a second later than the last.
+const realSettleNow = settleClock.now;
+beforeEach(() => {
+  let tick = 0;
+  settleClock.now = () => (tick += 1000);
+});
+afterEach(() => {
+  settleClock.now = realSettleNow;
+  cleanup();
+});
 
 const DROPS: RemixDrop[] = [
-  { contentId: "a", hook: "Stop meal prepping on Sundays", coverUrl: "https://cdn.test/a.jpg", videoUrl: "https://www.tiktok.com/@x/video/1", views: "880K", multiplier: 4.2 },
+  { contentId: "a", hook: "Stop meal prepping on Sundays", coverUrl: "https://cdn.test/a.jpg", videoUrl: "https://www.tiktok.com/@x/video/1", views: "880K", multiplier: 4.2, handle: "mealprep.daily" },
   { contentId: "b", hook: "The grocery list that fed me for a week", coverUrl: "", videoUrl: null, views: "1.1M" },
 ];
 
 const carousel = () => document.querySelector<HTMLElement>('[data-part="remix-carousel"]');
 
 describe("RemixCarousel", () => {
-  it("draws each drop: its still (a link to the original when there is one), its views, its hook, its multiplier and Remix", () => {
+  it("draws each drop: its still with its views, its hook, the receipt and its creator, and Remix", () => {
     render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
     const region = carousel()!;
     expect(within(region).getByRole("heading", { name: "Proven videos to remix" })).toBeInTheDocument();
@@ -31,19 +42,114 @@ describe("RemixCarousel", () => {
     expect(items).toHaveLength(2);
 
     const first = within(items[0]!);
-    const watch = first.getByRole("link", { name: "Watch the original: 880K views" });
-    expect(watch).toHaveAttribute("href", "https://www.tiktok.com/@x/video/1");
-    expect(watch).toHaveAttribute("target", "_blank");
-    expect(watch).toHaveAttribute("rel", expect.stringContaining("noopener"));
-    expect(first.getByText("Stop meal prepping on Sundays")).toBeInTheDocument();
+    // The card is one button named by the hook, described by its numbers and creator.
+    const card = first.getByRole("button", { name: "Stop meal prepping on Sundays" });
+    expect(card).toHaveAttribute("aria-haspopup", "dialog");
+    expect(card).toHaveAccessibleDescription("880K views, 4.2× their usual views, by @mealprep.daily");
+    expect(first.getByText("880K")).toBeInTheDocument();
     expect(first.getByText("4.2×")).toBeInTheDocument();
+    expect(first.getByText("@mealprep.daily")).toBeInTheDocument();
     expect(first.getByRole("button", { name: "Remix: Stop meal prepping on Sundays" })).toHaveTextContent("Remix");
 
-    // No link and no multiplier (a row cached before the field existed): a still, and the foot's space kept.
-    const second = within(items[1]!);
-    expect(second.queryByRole("link")).toBeNull();
-    expect(second.getByText("1.1M")).toBeInTheDocument();
+    // A row cached with no multiplier and no creator: no receipt, no creator, the line kept.
     expect(items[1]!.querySelector('[data-part="remix-multiplier"]')).toBeNull();
+    expect(items[1]!.querySelector('[data-part="remix-handle"]')).toBeNull();
+    expect(within(items[1]!).getByRole("button", { name: "The grocery list that fed me for a week" })).toHaveAccessibleDescription("1.1M views");
+  });
+
+  it("nothing on the row leaves the app: the original is in the preview, not on the card (owner 2026-12-05)", () => {
+    render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+    const list = within(carousel()!).getByRole("list");
+    expect(within(list).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("a card is its own containing block, so its sr-only description cannot widen the page", () => {
+    // Without it the description's containing block was <main>, past the row's clip: a 390 phone's
+    // page measured 836 wide and could be dragged sideways (2026-12-05).
+    render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+    const card = screen.getByRole("button", { name: "Stop meal prepping on Sundays" });
+    expect(card).toHaveClass("relative");
+    expect(card.querySelector(".sr-only")).not.toBeNull();
+  });
+
+  describe("the preview", () => {
+    const open = (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name }));
+      return screen.getByRole("dialog");
+    };
+
+    it("a tap on the card opens it, named by the hook in quotes: the views, the receipt, the creator, the original in a new tab, Remix", () => {
+      render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+      const sheet = open("Stop meal prepping on Sundays");
+      expect(sheet).toHaveAccessibleName("\u201CStop meal prepping on Sundays\u201D");
+      expect(within(sheet).getByText("880K")).toBeInTheDocument();
+      expect(within(sheet).getByText("views")).toBeInTheDocument();
+      expect(within(sheet).getByText("4.2×")).toBeInTheDocument();
+      expect(within(sheet).getByText("their usual views")).toBeInTheDocument();
+      expect(within(sheet).getByText("@mealprep.daily")).toBeInTheDocument();
+      const original = within(sheet).getByRole("link", { name: /Open on TikTok/ });
+      expect(original).toHaveAttribute("href", "https://www.tiktok.com/@x/video/1");
+      expect(original).toHaveAttribute("target", "_blank");
+      expect(original).toHaveAttribute("rel", expect.stringContaining("noopener"));
+      expect(original).toHaveTextContent("(opens in a new tab)");
+      expect(within(sheet).getByRole("button", { name: "Remix this video" })).toBeEnabled();
+      // What Remix does, said before it is pressed: nothing runs until the creator sends.
+      expect(within(sheet).getByText(/Nothing runs until you send\./)).toBeInTheDocument();
+    });
+
+    it("its Remix hands the drop to the caller once and closes the preview; focus goes back to the card", async () => {
+      const onRemix = vi.fn();
+      render(<RemixCarousel drops={DROPS} status="ready" onRemix={onRemix} />);
+      const sheet = open("Stop meal prepping on Sundays");
+      fireEvent.click(within(sheet).getByRole("button", { name: "Remix this video" }));
+      expect(onRemix).toHaveBeenCalledTimes(1);
+      expect(onRemix).toHaveBeenCalledWith(DROPS[0]);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      // Radix hands focus back on its next tick.
+      await waitFor(() => expect(screen.getByRole("button", { name: "Stop meal prepping on Sundays" })).toHaveFocus());
+    });
+
+    it("a drop with no link and no receipt: no TikTok link and no receipt in its preview", () => {
+      render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+      const sheet = open("The grocery list that fed me for a week");
+      expect(within(sheet).queryByRole("link")).toBeNull();
+      expect(within(sheet).queryByText("their usual views")).toBeNull();
+      expect(within(sheet).getByText("1.1M")).toBeInTheDocument();
+    });
+
+    it("while that drop's Remix is in flight, the preview's Remix waits too", () => {
+      const onRemix = vi.fn();
+      render(<RemixCarousel drops={DROPS} status="ready" onRemix={onRemix} remixingId="a" />);
+      const sheet = open("Stop meal prepping on Sundays");
+      const remix = within(sheet).getByRole("button", { name: "Opening…" });
+      expect(remix).toBeDisabled();
+      expect(remix).toHaveAttribute("aria-busy", "true");
+    });
+
+    it("Escape closes it without remixing", () => {
+      const onRemix = vi.fn();
+      render(<RemixCarousel drops={DROPS} status="ready" onRemix={onRemix} />);
+      const sheet = open("Stop meal prepping on Sundays");
+      fireEvent.keyDown(sheet, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(onRemix).not.toHaveBeenCalled();
+    });
+
+    it("has no accessibility violations", async () => {
+      render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+      // The sheet itself: the page behind a modal is aria-hidden by Radix, with its focus guards.
+      const results = await axe(open("Stop meal prepping on Sundays"));
+      // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+      expect(results).toHaveNoViolations();
+    });
+  });
+
+  it("its head is a section title as Recent's is, with a way to the whole collection in Discover (owner 2026-12-05)", () => {
+    render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+    const region = carousel()!;
+    expect(region).toHaveAccessibleName("Proven videos to remix");
+    expect(within(region).getByRole("heading", { level: 2, name: "Proven videos to remix" })).toHaveClass("text-ui", "text-foreground");
+    expect(within(region).getByRole("link", { name: "Discover" })).toHaveAttribute("href", "/feed");
   });
 
   it("a row that scrolls sideways, one card at a time", () => {

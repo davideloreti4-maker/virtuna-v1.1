@@ -30,9 +30,9 @@ export interface SlashSkill { id: ToolId; label: string; line: string; words: re
 /** What "/" offers, in order: the four of Home's cards, then More's three. `words` are what a
  *  typed "/query" may start (the legacy commands among them, so "/test" and "/ideas" still land). */
 export const SLASH_SKILLS: ReadonlyArray<SlashSkill> = [
-  { id: "test", label: "Simulate", line: "See who keeps watching", words: ["simulate", "test", "video"] },
-  { id: "hooks", label: "Hooks", line: "Openings for an idea", words: ["hooks"] },
-  { id: "script", label: "Script", line: "A full script, timed", words: ["script"] },
+  { id: "test", label: "Simulate", line: "See how your audience reacts", words: ["simulate", "test", "video"] },
+  { id: "hooks", label: "Hooks", line: "Write scroll-stopping openings", words: ["hooks"] },
+  { id: "script", label: "Script", line: "Write a full script, timed", words: ["script"] },
   { id: "remix", label: "Remix", line: "Rebuild a proven video", words: ["remix"] },
   ...MORE_SKILLS.map((skill) => ({ ...skill, words: [skill.id === "idea" ? "ideas" : skill.id] })),
 ];

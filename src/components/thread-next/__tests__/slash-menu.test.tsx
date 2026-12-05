@@ -110,13 +110,13 @@ describe("SlashMenu", () => {
     renderOpen();
     expect(rows()).toHaveLength(SEVEN.length);
     SEVEN.forEach((name, i) => expect(rows()[i]).toHaveAccessibleName(name));
-    expect(row("Simulate")).toHaveAccessibleDescription("See who keeps watching 10 credits");
-    expect(row("Hooks")).toHaveAccessibleDescription("Openings for an idea 1 credit");
-    expect(row("Script")).toHaveAccessibleDescription("A full script, timed 2 credits");
+    expect(row("Simulate")).toHaveAccessibleDescription("See how your audience reacts 10 credits");
+    expect(row("Hooks")).toHaveAccessibleDescription("Write scroll-stopping openings 1 credit");
+    expect(row("Script")).toHaveAccessibleDescription("Write a full script, timed 2 credits");
     expect(row("Remix")).toHaveAccessibleDescription("Rebuild a proven video 10 credits");
-    expect(row("Ideas")).toHaveAccessibleDescription("A few video ideas for your audience 1 credit");
-    expect(row("Explore")).toHaveAccessibleDescription("Videos doing well in your niche 3 credits");
-    expect(row("Read my account")).toHaveAccessibleDescription("What works on your account 5 credits");
+    expect(row("Ideas")).toHaveAccessibleDescription("Get ideas for your audience 1 credit");
+    expect(row("Explore")).toHaveAccessibleDescription("Find outliers in your niche 3 credits");
+    expect(row("Read my account")).toHaveAccessibleDescription("See what works on your account 5 credits");
   });
 
   it("carries none of the old menu's words: no group labels, no MAX, no command hints", () => {
