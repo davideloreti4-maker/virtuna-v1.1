@@ -15,7 +15,9 @@ import { VideoThumb, bigArc } from "./video-answer";
  * `.scratch/next-look/part3/answers/answers.html`, `axVideoRun`, `axBigRun`): the live turn of a
  * video the creator just sent.
  *
- * - The staged file's thumbnail (`useVideoMeta`), a plain tile until the browser has drawn it.
+ * - The staged file's thumbnail (`useVideoMeta`), a plain tile until the browser has drawn it. A link
+ *   run has no file: it shows the post's cover once the run has fetched it, else the first frame the
+ *   run cut (loading audit 2026-12-05, L8).
  * - In the gauge's place, its track as dots (28 along the arc, the ink at 22%) and a clock counting
  *   from the moment the card appeared (or `startedAt`): "0:41". Under it "uploading" until the run
  *   has an id, then what to expect: "of about a minute" (a run takes 45 to 90 seconds, measured
@@ -97,6 +99,7 @@ export function VideoRunning({
   file,
   analysisId,
   startedAt,
+  cover = null,
 }: {
   /** The staged video, for its thumbnail. */
   file: File | null;
@@ -104,6 +107,8 @@ export function VideoRunning({
   analysisId: string | null;
   /** When the creator sent it (ms). The moment the card appeared when not given. */
   startedAt?: number;
+  /** A link run's picture: the post's cover once fetched, else its first frame. The file's thumbnail wins. */
+  cover?: string | null;
 }) {
   const [start] = useState(() => startedAt ?? Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -121,7 +126,7 @@ export function VideoRunning({
   return (
     <AnswerCard>
       <div className="flex items-center gap-2.5 pt-2.5 md:gap-7">
-        <VideoThumb src={thumbnail} className="w-24 md:w-[120px]" />
+        <VideoThumb src={thumbnail ?? cover} className="w-24 md:w-[120px]" />
         {/* Desktop: the dial sits where the done card's gauge lands (the start of the right column),
             so the result does not jump sideways (Task 7 critic). Phone: centred, as drawn (P8). */}
         <div className="flex min-w-0 flex-1 justify-center md:justify-start">

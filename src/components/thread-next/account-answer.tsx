@@ -20,7 +20,7 @@ import { BulbIcon } from "./field-icons";
  * - Who: the avatar (a picture, else the initials; a picture that fails to load falls back to
  *   them), "@handle" and "12.4K followers · 86 videos" under it.
  * - "What works": the two most viewed videos, each its cover, its caption on one line and "854K
- *   views". Rows are not links. No videos: no group. A cover that is missing or does not load (a
+ *   views". A row is a link to its video (a new tab) when the read holds its web address, else plain. No videos: no group. A cover that is missing or does not load (a
  *   stored read's addresses expire) leaves its tile with the look's video mark in it, as a chat's
  *   tile on Home: an empty tile reads as a broken picture, and taking it away would move the titles.
  * - "To fix": one plain sentence pair per line the run sent. None: no group.
@@ -99,7 +99,16 @@ function Cover({ src }: { src: string | null }) {
   );
 }
 
-export function AccountAnswer({ block, onIdeas }: { block: AccountReadBlock; onIdeas?: (ask: string) => void }) {
+export function AccountAnswer({
+  block,
+  onIdeas,
+  save,
+}: {
+  block: AccountReadBlock;
+  onIdeas?: (ask: string) => void;
+  /** The quiet Save of the read (`CardSave`, type "read"), at the end of the who row; none: no Save is drawn. */
+  save?: React.ReactNode;
+}) {
   const card = accountCardOf(block.props);
   const land = accountLands(card);
   const { who, videos, fixes, habits, ask } = card;
@@ -108,24 +117,46 @@ export function AccountAnswer({ block, onIdeas }: { block: AccountReadBlock; onI
     <AnswerCard>
       <div data-part="account-who" className="land flex items-center gap-[11px] px-0.5 py-3" style={landStyle(land.who)}>
         <Avatar src={who.avatar} initials={who.initials} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate text-ui font-[640] leading-[21px] text-foreground">@{who.handle}</p>
           {who.counts && <p className="text-meta leading-[18px] text-foreground-secondary">{who.counts}</p>}
         </div>
+        {save && <span className="-mr-1.5 flex shrink-0">{save}</span>}
       </div>
       {land.works !== null && (
         <div data-part="account-works" className={cn("land", GROUP, PROSE)} style={landStyle(land.works)}>
           <GroupLabel>What works</GroupLabel>
           <ul className="m-0 flex list-none flex-col gap-[9px] p-0">
-            {videos.map((video, i) => (
-              <li key={i} className="flex items-center gap-[11px]">
-                <Cover src={video.cover} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-ui font-[520] leading-[21px] text-foreground">{video.title}</p>
-                  <p className="text-meta leading-[18px] text-foreground-secondary tabular-nums">{video.views}</p>
-                </div>
-              </li>
-            ))}
+            {videos.map((video, i) => {
+              const body = (
+                <>
+                  <Cover src={video.cover} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-ui font-[520] leading-[21px] text-foreground">{video.title}</p>
+                    <p className="text-meta leading-[18px] text-foreground-secondary tabular-nums">{video.views}</p>
+                  </div>
+                </>
+              );
+              return (
+                <li key={i}>
+                  {video.url ? (
+                    // The caption and its views name the link; the new tab is said after them.
+                    <a
+                      href={video.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-part="account-video-link"
+                      aria-label={`${video.title}, ${video.views}. Opens the video in a new tab`}
+                      className="-mx-1 flex items-center gap-[11px] rounded-lg px-1 transition-colors duration-150 hover:bg-surface-sunken"
+                    >
+                      {body}
+                    </a>
+                  ) : (
+                    <div className="flex items-center gap-[11px]">{body}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

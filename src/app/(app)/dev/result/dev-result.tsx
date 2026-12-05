@@ -45,7 +45,20 @@ export interface DevRun {
   own: boolean;
   cover?: string;
   elapsed?: number;
+  /** The post's author and views, as a link run's `source` event names them. */
+  handle?: string;
+  views?: number;
+  /** The roster has landed: the ten groups, as the stream's roster names them. */
+  groups?: boolean;
+  /** How many scenes the frame job said it will cut (`filmstrip_plan`). */
+  scenes?: number;
 }
+
+/** The roster a General audience's run sends: the ten archetypes, in the engine's order. */
+const DEV_ROSTER = [
+  "high_engager", "saver", "lurker", "sharer", "tough_crowd",
+  "purposeful_viewer", "niche_deep_buyer", "niche_deep_scout", "loyalist", "cross_niche_curiosity",
+];
 
 /** What the running screen shows instead of the live run: never the real stream on the dev page. */
 function runningPreview(run: DevRun, frames: string | null, video: string | null): RunningPreview {
@@ -53,7 +66,14 @@ function runningPreview(run: DevRun, frames: string | null, video: string | null
   const arrived = base ? Array.from({ length: run.frames ?? 0 }, (_, i) => `${base}/${i}.jpg`) : [];
   return {
     // As the stream's own reader takes it: an https address, or none.
-    progress: { groups: null, frames: arrived, cover: isPictureAddress(run.cover) ? run.cover : null, done: false },
+    progress: {
+      groups: run.groups ? DEV_ROSTER : null,
+      frames: arrived,
+      cover: isPictureAddress(run.cover) ? run.cover : null,
+      post: run.handle || run.views !== undefined ? { handle: run.handle ?? null, views: run.views ?? null } : null,
+      scenes: run.scenes ?? null,
+      done: false,
+    },
     video: run.own ? video : null,
     elapsed: run.elapsed,
   };

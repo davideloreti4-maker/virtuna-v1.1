@@ -24,6 +24,8 @@
 import { viewsLabel } from "@/lib/multiple-words";
 import type { AccountReadBlock } from "@/lib/tools/blocks";
 
+import { outboundUrl } from "./outbound-url";
+
 type Props = AccountReadBlock["props"];
 type Video = NonNullable<Props["analyzedVideos"]>[number];
 type Patterns = NonNullable<Props["patterns"]>;
@@ -44,6 +46,8 @@ export interface AccountVideo {
   /** "854K views". */
   views: string;
   cover: string | null;
+  /** The post's address, when it is a web address; null: the row is not a link. */
+  url: string | null;
 }
 
 export interface AccountCard {
@@ -131,11 +135,11 @@ export function topVideosOf(videos: readonly Video[] | undefined): AccountVideo[
   return list(videos)
     .map(record)
     .filter((v): v is Record<string, unknown> & { views: number } => typeof v.views === "number" && Number.isFinite(v.views))
-    .map((v) => ({ title: captionTitle(text(v.caption)), views: v.views, cover: text(v.coverUrl).trim() || null }))
+    .map((v) => ({ title: captionTitle(text(v.caption)), views: v.views, cover: text(v.coverUrl).trim() || null, url: outboundUrl(text(v.videoUrl)) }))
     .filter((v) => v.title.length > 0)
     .sort((a, b) => b.views - a.views)
     .slice(0, TOP)
-    .map((v) => ({ title: v.title, views: `${viewsLabel(v.views)} views`, cover: v.cover }));
+    .map((v) => ({ title: v.title, views: `${viewsLabel(v.views)} views`, cover: v.cover, url: v.url }));
 }
 
 /** The runner's three lines (`extractFix`), known by the viewer type that leads them. */

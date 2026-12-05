@@ -24,6 +24,13 @@ afterEach(() => {
 });
 
 describe("VideoRunning", () => {
+  it("a link run (no file) shows the post's cover once fetched (loading audit L8); without one, the plain tile", () => {
+    const { container, rerender } = render(<VideoRunning file={null} analysisId="run-1" />);
+    expect(container.querySelector('[data-part="thumb"] img')).toBeNull();
+    rerender(<VideoRunning file={null} analysisId="run-1" cover="https://p.test/cover.jpg" />);
+    expect(container.querySelector('[data-part="thumb"] img')?.getAttribute("src")).toBe("https://p.test/cover.jpg");
+  });
+
   it("without an id: 'uploading', a clock from 0:00, no link", () => {
     render(<VideoRunning file={null} analysisId={null} />);
     expect(screen.getByText("uploading")).toBeInTheDocument();

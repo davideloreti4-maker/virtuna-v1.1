@@ -168,5 +168,5 @@ export function VideoCard({ video, href, onOpen }: VideoCardProps): React.JSX.El
 
 /** A card's outline while the screen loads: the same box, sunken, nothing in it. */
 export function VideoCardOutline(): React.JSX.Element {
-  return <span data-part="outline" className="block aspect-[2/3] rounded-2xl bg-surface-sunken" />;
+  return <span data-part="outline" className="ghost-bar block aspect-[2/3] rounded-2xl bg-surface-sunken" />;
 }
