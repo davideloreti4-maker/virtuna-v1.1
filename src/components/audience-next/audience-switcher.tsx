@@ -10,16 +10,16 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import type { SwitcherChoice } from "@/lib/audience-next/audience-model";
+import type { Face as FaceModel, SwitcherChoice } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS, pillLabel } from "@/lib/audience-next/audience-words";
 import { cn } from "@/lib/utils";
 
 import { Face, PlatformLine } from "./face";
 
 /**
- * The switch between a creator's audiences (spec 2026-11-25-audience, 3.5), in Audience's title: a pill with
- * the audience's name and a caret. It opens, on a phone, a bottom sheet; from 768, a menu under the pill at
- * its end edge. Presentational: the container switches.
+ * The switch between a creator's audiences, as a pill and the list it opens: on a phone a bottom sheet, from
+ * 768 a menu under the pill. Compare's two pickers use it (spec 2026-12-05-audience-overview, 3.4); its words,
+ * the pill's face and the last row are the caller's. Presentational: the container picks.
  *
  *   Audience                               (×)
  *   Whose viewers Attila simulates
@@ -59,6 +59,15 @@ export interface AudienceSwitcherProps {
   onNew(): void;
   /** A switch on its way: the pill says so. */
   busy?: boolean;
+  /** The layer's title and line (defaults: "Audience", "Whose viewers Attila simulates"). */
+  title?: string;
+  subtitle?: string;
+  /** The pill's spoken name (default `pillLabel(name)`). */
+  label?: string;
+  /** A face before the name in the pill. */
+  face?: FaceModel;
+  /** The last row's words (default "New audience", "From an account or a description"). */
+  newRow?: { name: string; line: string };
 }
 
 /** One shape for every row; the last column holds the check, or New audience's chevron. */
@@ -96,7 +105,7 @@ function ChoiceRow({ choice, onPick }: { choice: SwitcherChoice; onPick(choice: 
   );
 }
 
-function NewRow({ onNew }: { onNew(): void }) {
+function NewRow({ onNew, name, line }: { onNew(): void; name: string; line: string }) {
   const id = useId();
   return (
     <button type="button" aria-labelledby={`${id}-name`} aria-describedby={`${id}-line`} onClick={onNew} className={ROW}>
@@ -105,10 +114,10 @@ function NewRow({ onNew }: { onNew(): void }) {
       </span>
       <span className="min-w-0 flex-1">
         <span id={`${id}-name`} className={NAME}>
-          {S.newAudience}
+          {name}
         </span>
         <span id={`${id}-line`} className={LINE}>
-          {S.newAudienceLine}
+          {line}
         </span>
       </span>
       <span className={END}>
@@ -118,7 +127,20 @@ function NewRow({ onNew }: { onNew(): void }) {
   );
 }
 
-export function AudienceSwitcher({ name, choices, open, onOpenChange, onPick, onNew, busy = false }: AudienceSwitcherProps): React.JSX.Element {
+export function AudienceSwitcher({
+  name,
+  choices,
+  open,
+  onOpenChange,
+  onPick,
+  onNew,
+  busy = false,
+  title = S.switcherTitle,
+  subtitle = S.switcherLine,
+  label,
+  face,
+  newRow = { name: S.newAudience, line: S.newAudienceLine },
+}: AudienceSwitcherProps): React.JSX.Element {
   const wide = useMediaQuery(DESK);
   const titleId = useId();
   const lineId = useId();
@@ -161,7 +183,7 @@ export function AudienceSwitcher({ name, choices, open, onOpenChange, onPick, on
       ref={holdPill}
       type="button"
       data-audience-pill=""
-      aria-label={pillLabel(name)}
+      aria-label={label ?? pillLabel(name)}
       aria-busy={busy || undefined}
       // Safari does not focus a button on a tap: focused here, so the focus has a place to come back to.
       onClick={(e) => e.currentTarget.focus()}
@@ -172,6 +194,7 @@ export function AudienceSwitcher({ name, choices, open, onOpenChange, onPick, on
         "transition-colors duration-150 hover:bg-active aria-expanded:bg-active aria-busy:cursor-progress",
       )}
     >
+      {face && <Face face={face} size={22} />}
       <span className={cn("min-w-0 max-w-[180px] truncate transition-opacity duration-150", busy && "opacity-50")}>{name}</span>
       <ChevronIcon size={14} strokeWidth={2.2} aria-hidden className="shrink-0 rotate-90 text-foreground-secondary" />
     </button>
@@ -192,7 +215,7 @@ export function AudienceSwitcher({ name, choices, open, onOpenChange, onPick, on
         {choices.map((choice) => (
           <ChoiceRow key={choice.id} choice={choice} onPick={onPick} />
         ))}
-        <NewRow onNew={onNew} />
+        <NewRow onNew={onNew} name={newRow.name} line={newRow.line} />
       </div>
     </>
   );
@@ -218,10 +241,10 @@ export function AudienceSwitcher({ name, choices, open, onOpenChange, onPick, on
         >
           {body(
             <h2 id={titleId} className={TITLE}>
-              {S.switcherTitle}
+              {title}
             </h2>,
             <p id={lineId} className={SUBTITLE}>
-              {S.switcherLine}
+              {subtitle}
             </p>,
           )}
         </PopoverContent>
@@ -240,8 +263,8 @@ export function AudienceSwitcher({ name, choices, open, onOpenChange, onPick, on
         className="max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-4 pb-[max(34px,env(safe-area-inset-bottom))]"
       >
         {body(
-          <SheetTitle className={TITLE}>{S.switcherTitle}</SheetTitle>,
-          <SheetDescription className={SUBTITLE}>{S.switcherLine}</SheetDescription>,
+          <SheetTitle className={TITLE}>{title}</SheetTitle>,
+          <SheetDescription className={SUBTITLE}>{subtitle}</SheetDescription>,
         )}
       </SheetContent>
     </Sheet>

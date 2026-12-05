@@ -345,3 +345,33 @@ describe("AudienceSwitcher — the focus across the swap at 768", () => {
     expect(elsewhere).toHaveFocus();
   });
 });
+
+describe("AudienceSwitcher — as Compare's picker", () => {
+  const props = {
+    name: "@leo.makes",
+    choices: CHOICES,
+    open: true,
+    onOpenChange: vi.fn(),
+    onPick: vi.fn(),
+    onNew: vi.fn(),
+    title: "Compare",
+    subtitle: "Two side by side, group by group",
+    label: "Compare, left: @leo.makes",
+    face: { initial: "L", picture: null, platform: "tiktok" as const },
+    newRow: { name: "Compare with another creator", line: "Any public TikTok account" },
+  };
+
+  it("takes its words, the pill's name and a face from the caller", () => {
+    render(<AudienceSwitcher {...props} />);
+    expect(screen.getByRole("button", { name: "Compare, left: @leo.makes", hidden: true })).toBeInTheDocument();
+    expect(screen.getByText("Two side by side, group by group")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compare with another creator" })).toBeInTheDocument();
+    expect(document.querySelector("[data-audience-pill] [data-face-wrap], [data-audience-pill] span[aria-hidden]")).not.toBeNull();
+  });
+
+  it("without them, today's words", () => {
+    render(<AudienceSwitcher name={NAME} choices={CHOICES} open onOpenChange={vi.fn()} onPick={vi.fn()} onNew={vi.fn()} />);
+    expect(screen.getByText("Whose viewers Attila simulates")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New audience" })).toBeInTheDocument();
+  });
+});
