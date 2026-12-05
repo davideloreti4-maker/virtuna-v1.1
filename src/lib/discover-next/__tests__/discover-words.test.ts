@@ -19,8 +19,7 @@ import {
   followingToast,
   libraryHolds,
   nothingFromHandle,
-  provenTally,
-  provenVideos,
+  outlierCount,
   pullFailed,
   pullLimit,
   pullLine,
@@ -51,16 +50,29 @@ describe("the fixed strings", () => {
     expect(DISCOVER_STRINGS.hub).toEqual({
       title: "Discover",
       description: "Proven videos to make your own.",
-      searchPlaceholder: "Search, or paste a @handle",
       searchName: "Search",
       clearSearch: "Clear search",
       filter: "Filter",
     });
-    expect(DISCOVER_STRINGS.tabs).toEqual({ videos: "Videos", collections: "Collections", watchlist: "Watchlist" });
+    expect(DISCOVER_STRINGS.tabs).toEqual({ videos: "Outliers", collections: "Collections", watchlist: "Watchlist" });
+  });
+
+  it("each tab's field and the line that says what the tab is (spec 2026-12-05)", () => {
+    expect(DISCOVER_STRINGS.placeholders).toEqual({
+      videos: "Search outliers or a @handle",
+      collections: "Search collections",
+      watchlist: "Search creators you follow",
+    });
+    expect(DISCOVER_STRINGS.notes).toEqual({
+      videos: "videos that blew up",
+      collections: "Outliers grouped by format, hook and edit.",
+      watchlist: "Creators you follow. Pull their best videos.",
+    });
   });
 
   it("the Videos chip, its orders and the filter", () => {
     expect(DISCOVER_STRINGS.videos).toEqual({
+      list: "Videos",
       clear: "Clear",
       showMore: "Show more",
       noMatch: "No video matches that.",
@@ -180,10 +192,10 @@ describe("the fixed strings", () => {
 
 describe("counted words", () => {
   it("the count line", () => {
-    expect(provenVideos(372)).toBe("372 proven videos");
-    expect(provenVideos(1)).toBe("1 proven video");
-    expect(provenVideos(0)).toBe("0 proven videos");
-    expect(provenVideos(1200)).toBe("1,200 proven videos");
+    expect(outlierCount(372)).toBe("372 outliers");
+    expect(outlierCount(1)).toBe("1 outlier");
+    expect(outlierCount(0)).toBe("0 outliers");
+    expect(outlierCount(1200)).toBe("1,200 outliers");
   });
 
   it("videos, and the filter's line", () => {
@@ -205,9 +217,8 @@ describe("counted words", () => {
     expect(followers(162_000_000)).toBe("162M followers");
     expect(followers(849_100)).toBe("849K followers");
     expect(followers(1)).toBe("1 follower");
-    expect(provenTally(12)).toBe("12 proven");
-    expect(libraryHolds(372)).toBe("372 proven videos are in the library");
-    expect(libraryHolds(1)).toBe("1 proven video is in the library");
+    expect(libraryHolds(372)).toBe("372 outliers are in the library");
+    expect(libraryHolds(1)).toBe("1 outlier is in the library");
   });
 
   it("a pull's result", () => {
@@ -298,7 +309,8 @@ describe("a pull's words, for a handle and for words", () => {
 });
 
 describe("the words never on screen", () => {
-  const BANNED = /\b(?:outlier|teardown|source|channel|scrap|track|usual|thread|test)\w*/i;
+  // "Outlier" left the list 2026-12-05 (owner: the Videos tab is "Outliers"); scrape and track stay.
+  const BANNED = /\b(?:teardown|source|channel|scrap|track|usual|thread|test)\w*/i;
 
   function stringsOf(value: unknown): string[] {
     if (typeof value === "string") return [value];
@@ -328,14 +340,13 @@ describe("the words never on screen", () => {
 
   const results = [
     ...stringsOf({ ...DISCOVER_STRINGS, video: videoWords }),
-    provenVideos(372),
-    provenVideos(1),
+    outlierCount(372),
+    outlierCount(1),
     videosCount(15),
     filterLine(["Comedy", "TikTok"], 40),
     showVideos(85),
     seeAll(22),
     followers(162_000_000),
-    provenTally(12),
     libraryHolds(372),
     videosRead(30),
     pullLimit(20),
@@ -382,9 +393,10 @@ describe("the words never on screen", () => {
   });
 
   it("the check itself catches each of them", () => {
-    for (const word of ["Outliers", "teardown", "Source", "channels", "scraped", "tracked", "usual", "thread", "Test"]) {
+    for (const word of ["teardown", "Source", "channels", "scraped", "tracked", "usual", "thread", "Test"]) {
       expect(`a ${word} b`).toMatch(BANNED);
     }
+    expect("372 outliers").not.toMatch(BANNED);
     expect("Simulate the hook").not.toMatch(BANNED);
   });
 });

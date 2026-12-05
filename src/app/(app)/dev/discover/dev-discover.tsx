@@ -77,7 +77,7 @@ export function DevDiscover({ state }: { state: DevDiscoverState }) {
   if (state === "loading") return <DiscoverScreen tab="videos" onTab={noop} query="" onQuery={noop} state="loading" />;
 
   const niche = activeNiche(view.niche, niches);
-  const { countLine, filtered, empty } = hubLines({ library: DEV_VIDEOS, found: videos.length, q: typed, niche, platform: view.platform });
+  const { countLine, note, filtered, empty } = hubLines({ library: DEV_VIDEOS, found: videos.length, q: typed, niche, platform: view.platform });
   const onVideos = view.tab === "videos";
   const filters = onVideos && state !== "error";
   const openFilter = (from: HTMLElement) => {
@@ -127,6 +127,7 @@ export function DevDiscover({ state }: { state: DevDiscoverState }) {
           shown={shown}
           onMore={() => setMore({ key, shown: shown + PAGE_SIZE })}
           countLine={countLine}
+          note={note}
           filtered={filtered}
           onClearFilter={() => setView((v) => ({ ...v, niche: null, platform: null }))}
           orderWord={DISCOVER_STRINGS.orders[view.order]}

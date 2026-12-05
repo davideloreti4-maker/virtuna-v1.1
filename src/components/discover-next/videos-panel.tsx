@@ -31,8 +31,10 @@ export interface VideosPanelProps {
   /** How many of them are shown. */
   shown: number;
   onMore(): void;
-  /** "372 proven videos", "Comedy · 85 videos"; null leaves the line out. */
+  /** "372 outliers", "Comedy · 85 videos"; null leaves the line out. */
   countLine: string | null;
+  /** After the count, what the grid is ("videos that blew up"), in the quieter colour. Null: none. */
+  note?: string | null;
   /** A filter is on: the line carries Clear. */
   filtered: boolean;
   onClearFilter(): void;
@@ -73,7 +75,7 @@ function Notice({ line, alert, control }: { line: string; alert?: boolean; contr
 export function VideosOutline(): React.JSX.Element {
   return (
     <div className="@container mt-4">
-      <ul aria-label={DISCOVER_STRINGS.tabs.videos} aria-busy="true" className={GRID}>
+      <ul aria-label={DISCOVER_STRINGS.videos.list} aria-busy="true" className={GRID}>
         {Array.from({ length: OUTLINES }, (_, i) => (
           <li key={i} aria-hidden>
             <VideoCardOutline />
@@ -90,6 +92,7 @@ export function VideosPanel({
   shown,
   onMore,
   countLine,
+  note = null,
   filtered,
   onClearFilter,
   orderWord,
@@ -149,6 +152,13 @@ export function VideosPanel({
         <div className="flex min-h-11 items-start gap-3 pt-3 md:pt-3.5">
           <p id={lineId} data-part="count" className="min-w-0 break-words text-ui font-[640] text-foreground tabular-nums">
             {countLine}
+            {/* The note wraps whole: at 320 "377 outliers ·" then "videos that blew up", never a word alone. */}
+            {note !== null && (
+              <span className="font-normal text-foreground-secondary">
+                {" · "}
+                <span className="whitespace-nowrap">{note}</span>
+              </span>
+            )}
           </p>
           {filtered && (
             <button

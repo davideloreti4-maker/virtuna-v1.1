@@ -118,7 +118,7 @@ describe("WatchlistRow — what the row shows", () => {
     expect(picture).toHaveAttribute("src", "https://store.example/jay.jpg");
     expect(picture).toHaveAttribute("alt", "");
     expect(button).toHaveTextContent("@jay.makes");
-    expect(button).toHaveAccessibleDescription("162M followers · 12 proven");
+    expect(button).toHaveAccessibleDescription("162M followers · 12 outliers");
     const covers = Array.from(button.querySelectorAll<HTMLImageElement>('[data-part="covers"] img'));
     expect(covers.map((c) => c.getAttribute("src"))).toEqual(COVERS.slice(0, 3));
     expect(button.querySelector('[data-part="covers"]')).toHaveAttribute("aria-hidden", "true");
@@ -127,17 +127,17 @@ describe("WatchlistRow — what the row shows", () => {
   it("the line is never cut beside the covers: it wraps to a second line", () => {
     renderRow();
     const line = document.getElementById(row().getAttribute("aria-describedby")!)!;
-    expect(line).toHaveTextContent("162M followers · 12 proven");
+    expect(line).toHaveTextContent("162M followers · 12 outliers");
     const classes = line.className.split(/\s+/);
     expect(classes).toContain("break-words");
     expect(classes).not.toContain("truncate");
   });
 
-  it("the line breaks only between its parts: '12 proven' stays whole, the '·' ends the first part", () => {
+  it("the line breaks only between its parts: '12 outliers' stays whole, the '·' ends the first part", () => {
     renderRow();
     const line = document.getElementById(row().getAttribute("aria-describedby")!)!;
     const parts = Array.from(line.children);
-    expect(parts.map((p) => p.textContent)).toEqual(["162M followers ·", "12 proven"]);
+    expect(parts.map((p) => p.textContent)).toEqual(["162M followers ·", "12 outliers"]);
     for (const part of parts) expect(part.className.split(/\s+/)).toContain("whitespace-nowrap");
   });
 
@@ -350,7 +350,7 @@ describe("WatchlistRow — a creator with a profile", () => {
   it("a link to their page, named @handle, described by its line", () => {
     renderRow(PROFILED);
     expect(link()).toHaveAttribute("href", "/competitors/jay.makes");
-    expect(link()).toHaveAccessibleDescription("162M followers · 12 proven");
+    expect(link()).toHaveAccessibleDescription("162M followers · 12 outliers");
     expect(link()).not.toHaveAttribute("aria-haspopup");
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -364,7 +364,7 @@ describe("WatchlistRow — a creator with a profile", () => {
     renderRow(PROFILED);
     expect(link().querySelector('[data-part="picture"] img')).toHaveAttribute("src", "https://store.example/jay.jpg");
     expect(link()).toHaveTextContent("@jay.makes");
-    expect(link()).toHaveTextContent("162M followers · 12 proven");
+    expect(link()).toHaveTextContent("162M followers · 12 outliers");
     const covers = Array.from(link().querySelectorAll<HTMLImageElement>('[data-part="covers"] img'));
     expect(covers.map((c) => c.getAttribute("src"))).toEqual(COVERS.slice(0, 3));
   });

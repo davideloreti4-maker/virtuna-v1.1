@@ -275,12 +275,12 @@ describe("Watchlist — the rows", () => {
   it("one card of rows in the read's order, each with its line, and the Follow row last", () => {
     renderChip();
     expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow a creator"]);
-    expect(rowOf("jay.makes")).toHaveAccessibleDescription("162M followers · 12 proven");
+    expect(rowOf("jay.makes")).toHaveAccessibleDescription("162M followers · 12 outliers");
     expect(rowOf("nia.cooks")).toHaveAccessibleDescription("86M followers");
     expect(followRow()).toHaveAccessibleDescription("Paste a @handle");
     expect(rowOf("jay.makes").querySelectorAll('[data-part="covers"] img')).toHaveLength(3);
     // No video grid, no filter on this chip.
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Filter" })).toBeNull();
   });
 
@@ -332,7 +332,7 @@ describe("Watchlist — nobody followed", () => {
     expect(screen.queryByRole("list", { name: "Watchlist" })).toBeNull();
     const follow = screen.getByRole("button", { name: "Follow a creator" });
     expect(follow.className).toContain("bg-action");
-    expect(screen.getByRole("button", { name: "60 proven videos are in the library" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "60 outliers are in the library" })).toBeInTheDocument();
   });
 
   it("Follow a creator opens the Follow sheet", () => {
@@ -341,18 +341,18 @@ describe("Watchlist — nobody followed", () => {
     expect(screen.getByRole("dialog", { name: "Follow a creator" })).toBeInTheDocument();
   });
 
-  it("the quiet button opens Videos, the whole library (no search, no filter)", () => {
+  it("the quiet button opens Outliers, the whole library (no search, no filter)", () => {
     renderChip({ watchlist: NOBODY, href: "/feed?tab=watchlist&niche=food&q=zzz" });
-    fireEvent.click(screen.getByRole("button", { name: "60 proven videos are in the library" }));
+    fireEvent.click(screen.getByRole("button", { name: "60 outliers are in the library" }));
     expect(window.location.pathname + window.location.search).toBe("/feed");
-    expect(within(screen.getByRole("group", { name: "Discover" })).getByRole("button", { name: "Videos" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name: "Outliers" })).toHaveAttribute("aria-selected", "true");
     expect(field()).toHaveValue("");
-    expect(within(screen.getByRole("list", { name: "Videos" })).getAllByRole("link")).toHaveLength(24);
+    expect(within(screen.getByRole("list", { name: "Outliers" })).getAllByRole("link")).toHaveLength(24);
   });
 
-  it("the quiet button goes with the chip: the focus goes to the heading", () => {
+  it("the quiet button goes with the tab: the focus goes to the heading", () => {
     renderChip({ watchlist: NOBODY });
-    const quiet = screen.getByRole("button", { name: "60 proven videos are in the library" });
+    const quiet = screen.getByRole("button", { name: "60 outliers are in the library" });
     quiet.focus();
     fireEvent.click(quiet);
     expect(screen.getByRole("heading", { level: 1, name: "Discover" })).toHaveFocus();
@@ -368,7 +368,7 @@ describe("Watchlist — nobody followed", () => {
   it("the library could not be read: no quiet button", () => {
     renderChip({ watchlist: NOBODY, failures: { corpus: true, watchlist: false } });
     expect(screen.getByText("Nobody on your watchlist yet")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /proven videos? (are|is) in the library/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /outliers? (are|is) in the library/ })).toBeNull();
   });
 });
 

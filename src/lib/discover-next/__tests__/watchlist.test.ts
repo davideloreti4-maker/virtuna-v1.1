@@ -48,12 +48,12 @@ describe("rowLine", () => {
     expect(rowLine(source({ followerCount: 1 }))).toBe("1 follower");
   });
 
-  it("adds the proven count when Attila holds proven videos of the creator", () => {
-    expect(rowLine(source({ followerCount: 86_000_000, provenCount: 13 }))).toBe("86M followers · 13 proven");
+  it("adds the outlier count when Attila holds proven videos of the creator", () => {
+    expect(rowLine(source({ followerCount: 86_000_000, provenCount: 13 }))).toBe("86M followers · 13 outliers");
   });
 
-  it("the proven count alone when there is no follower count", () => {
-    expect(rowLine(source({ followerCount: null, provenCount: 2 }))).toBe("2 proven");
+  it("the outlier count alone when there is no follower count", () => {
+    expect(rowLine(source({ followerCount: null, provenCount: 2 }))).toBe("2 outliers");
   });
 
   it("no proven count at zero, nor when the read did not give one", () => {
