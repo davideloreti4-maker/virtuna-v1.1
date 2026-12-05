@@ -1,34 +1,44 @@
 /*
  * The Attila landing: tokens, the page's dot grid, the ink bands, the header, the section type, the questions, the
  * close and the footer. Measures are the prototype's as the browser computed them (landing-2026-11-24/port/styles-*.json).
- * Light only: the landing ignores the app's dark setting. Inter only. Coral only for the mark and viewers leaving.
+ * Dark only (owner 2026-12-05; light until then): the landing ignores the app's theme setting. The page is a step
+ * darker than the app (#111 against the app's #191919), the bands a step darker again, so the app's windows stand above
+ * both with no glow. Inter only. Coral only for the mark and viewers leaving.
  */
 
 .root {
-  --paper: #f9f9f7;
-  --white: #ffffff;
-  --ink: #1f1f1e;
-  --text: #191918;
-  --mute: rgba(25, 25, 24, 0.56);
-  --faint: rgba(25, 25, 24, 0.36);
-  --line: rgba(25, 25, 24, 0.08);
-  --sunk: rgba(25, 25, 24, 0.05);
-  --track: rgba(25, 25, 24, 0.08);
-  --cream: #ece7de;
-  --cream-mute: rgba(236, 231, 222, 0.6);
-  --ink-line: rgba(236, 231, 222, 0.12);
+  /* the page's ground; the bands ("ink") a step darker; a card on the page at the app's own ground */
+  --paper: #111111;
+  --ink: #0a0a0a;
+  --white: #191919;
+  /* words: the app's dark foreground and its two greys (globals.css, the dark block). The bands' words ("cream") are
+     the same now that page and bands are both dark */
+  --text: #efefef;
+  --mute: rgba(255, 255, 255, 0.57);
+  --faint: rgba(255, 255, 255, 0.4);
+  --cream: #efefef;
+  --cream-mute: rgba(255, 255, 255, 0.57);
+  --line: rgba(255, 255, 255, 0.1);
+  --ink-line: rgba(255, 255, 255, 0.1);
+  --sunk: rgba(255, 255, 255, 0.06);
+  --track: rgba(255, 255, 255, 0.09);
+  /* the action: a light fill with dark words, as the app's dark buttons */
+  --action: #efefef;
+  --action-hover: #dcdcdc;
+  --on-action: #111111;
   --coral: #ff6363;
-  --coral-deep: #e2463a;
+  --coral-deep: #ff8778; /* --color-below-text, dark */
+  /* flat: depth is a step in tone and a hairline, no shadow (the app's dark rule) */
   --edge: 0 0 0 1px var(--line);
-  --lift: 0 0 0 1px var(--line), 0 1px 2px rgba(25, 25, 24, 0.04), 0 30px 60px -40px rgba(25, 25, 24, 0.22);
-  --dots: radial-gradient(circle at 12px 12px, rgba(25, 25, 24, 0.09) 1px, transparent 1.4px);
-  --dots-ink: radial-gradient(circle at 12px 12px, rgba(236, 231, 222, 0.065) 1px, transparent 1.4px);
+  --lift: 0 0 0 1px var(--line);
+  --dots: radial-gradient(circle at 12px 12px, rgba(255, 255, 255, 0.06) 1px, transparent 1.4px);
+  --dots-ink: radial-gradient(circle at 12px 12px, rgba(255, 255, 255, 0.045) 1px, transparent 1.4px);
   /* the page's side gutter */
   --g: max(16px, env(safe-area-inset-left, 0px));
   /* the prototype's easing for things that arrive (page.css --spring) */
   --spring: cubic-bezier(0.2, 0.9, 0.2, 1);
 
-  color-scheme: light;
+  color-scheme: dark;
   min-height: 100vh;
   background-color: var(--paper);
   background-image: var(--dots);
@@ -37,7 +47,7 @@
   font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   font-size: 16px;
   line-height: 24px;
-  font-weight: 430;
+  font-weight: 400;
   letter-spacing: -0.011em;
   font-variant-numeric: normal;
   -webkit-font-smoothing: antialiased;
@@ -49,16 +59,16 @@
 
 /* The app sets overflow-x: hidden on html and body, which turns them into scroll containers and breaks
    position: sticky (the header, and the platform story from Task 6). clip cuts the same overflow without that.
-   color-scheme: the app's dark setting puts `dark` on <html> (scrollbars, form chrome); the landing is light only. */
+   color-scheme: the app's theme puts `light` or `dark` on <html> (scrollbars, form chrome); the landing is dark only. */
 :global(html:has([data-landing="attila"])),
 :global(body:has([data-landing="attila"])) {
   overflow-x: clip;
-  background: #f9f9f7;
-  color-scheme: light;
+  background: #111111;
+  color-scheme: dark;
 }
-/* the dark rule (:root[data-look="next"][data-theme="dark"], 0-3-0) outranks the one above (0-1-1); this one is 0-4-0 */
-:global(:root[data-look="next"][data-theme="dark"]:has([data-landing="attila"])) {
-  color-scheme: light;
+/* the light rule (:root[data-look="next"], 0-2-0) outranks the one above (0-1-1); this one is 0-3-0 */
+:global(:root[data-look="next"]:has([data-landing="attila"])) {
+  color-scheme: dark;
 }
 
 /* an ink band: the same 24 px grid in cream; --dx / --dy (grid-align.tsx) put its dots on the page's grid */
@@ -111,7 +121,7 @@
   height: 34px;
   font-size: 14px;
   line-height: 20px;
-  font-weight: 500;
+  font-weight: 460;
   letter-spacing: -0.01em;
   color: var(--mute);
   transition: color 0.2s;
@@ -135,7 +145,7 @@
     height: 36px;
     font-size: 14.5px;
     line-height: 20px;
-    font-weight: 500;
+    font-weight: 460;
     letter-spacing: -0.01em;
     color: var(--mute);
     transition: color 0.2s;
@@ -154,7 +164,7 @@
   border-radius: 14px;
   font-size: 16.5px;
   line-height: 24px;
-  font-weight: 600;
+  font-weight: 540;
   letter-spacing: -0.012em;
   white-space: nowrap;
   text-decoration: none;
@@ -162,29 +172,29 @@
 }
 .btn:active { transform: scale(0.985); }
 .btn:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-.inkBtn { background: var(--ink); color: var(--paper); }
-.creamBtn { background: var(--cream); color: var(--ink); }
+/* ink (on the page) and cream (on a band) were the light page's two fills; dark, both are the one light action */
+.inkBtn,
+.creamBtn { background: var(--action); color: var(--on-action); }
 /* the yearly card's button: outlined (prototype d10/bottom .pl-btn.line) */
-.lineBtn { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(25, 25, 24, 0.22); }
+.lineBtn { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22); }
 .headerBtn {
   height: 36px;
   padding: 0 14px;
   border-radius: 10px;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--action);
+  color: var(--on-action);
   font-size: 14px;
   line-height: 20px;
   letter-spacing: -0.01em;
 }
 @media (hover: hover) {
-  .inkBtn:hover, .headerBtn:hover { background: #2e2e2c; }
-  .creamBtn:hover { background: #f6f2eb; }
+  .inkBtn:hover, .headerBtn:hover, .creamBtn:hover { background: var(--action-hover); }
   .lineBtn:hover { background: var(--sunk); }
 }
 
 /* ── the pause control (pause-control.tsx; WCAG 2.2.2; prototype d10/top page.css .pz). Not shown on the page (owner,
    2026-12-04): visually hidden (the standard 1 x 1 clipped rule) until it has keyboard focus, like a skip link; then a
-   32 px round paper-white control, hairline, soft shadow, ink glyph, above the section. Each section gives it its spot
+   32 px round control on the app's floating tone, hairline, light glyph, above the section. Each section gives it its spot
    (top / left / right) with its own class. ── */
 .pz {
   position: absolute;
@@ -194,12 +204,12 @@
   padding: 0;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(25, 25, 24, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 50%;
-  background: #fdfdfc;
+  background: #303030;
   color: var(--text);
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(25, 25, 24, 0.06), 0 6px 14px -6px rgba(25, 25, 24, 0.22);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24);
 }
 .pz:not(:focus) {
   width: 1px;
@@ -216,15 +226,15 @@
 .pz:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .pz svg { display: block; width: 12px; height: 12px; }
 
-/* ── the floating action on phones (float-start.tsx; prototype .pill): ink, with a hairline so it still reads over the
-   ink bands. Hidden while `inert` (the server renders it so); none from 960 px ── */
+/* ── the floating action on phones (float-start.tsx; prototype .pill): the light action, its shadow the app's floating
+   one. Hidden while `inert` (the server renders it so); none from 960 px ── */
 .float {
   position: fixed;
   z-index: 20;
   left: 50%;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   padding: 0 20px 0 24px;
-  box-shadow: 0 0 0 1px rgba(236, 231, 222, 0.14), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24);
   transform: translate(-50%, 24px);
   opacity: 0;
   pointer-events: none;
@@ -249,7 +259,7 @@
 .h2 {
   font-size: 34px;
   line-height: 1.06;
-  font-weight: 640;
+  font-weight: 560;
   letter-spacing: -0.035em;
   color: var(--text);
   text-wrap: balance;
@@ -269,7 +279,7 @@
   text-align: right;
   font-size: 12.5px;
   line-height: 18px;
-  color: rgba(236, 231, 222, 0.42);
+  color: rgba(255, 255, 255, 0.4);
 }
 .trust {
   display: grid;
@@ -287,8 +297,8 @@
   gap: 6px;
   margin-left: 3px;
   vertical-align: top;
-  color: rgba(236, 231, 222, 0.78);
-  font-weight: 560;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 500;
   white-space: nowrap;
 }
 .tm { flex: none; align-self: flex-start; width: 16px; height: 16px; margin-top: 3px; }
@@ -297,7 +307,7 @@
   max-width: 13em;
   font-size: 34px;
   line-height: 1.04;
-  font-weight: 640;
+  font-weight: 560;
   letter-spacing: -0.035em;
   color: var(--cream);
   text-wrap: balance;
@@ -327,12 +337,12 @@
 .proofQ { display: grid; margin-top: 44px; }
 .proofQ figure { padding: 28px 0; border-top: 1px solid var(--ink-line); }
 .proofQ figure > img { display: block; width: 64px; height: 64px; border-radius: 50%; object-fit: cover; object-position: 50% 22%; }
-.proofQ blockquote { margin-top: 18px; font-size: 21px; line-height: 28px; font-weight: 540; letter-spacing: -0.022em; text-wrap: pretty; }
+.proofQ blockquote { margin-top: 18px; font-size: 21px; line-height: 28px; font-weight: 490; letter-spacing: -0.022em; text-wrap: pretty; }
 .proofR { margin-top: 14px; font-size: 14.5px; line-height: 20px; color: var(--cream-mute); }
-.proofR b { margin-right: 4px; font-weight: 650; color: var(--cream); font-variant-numeric: tabular-nums; }
+.proofR b { margin-right: 4px; font-weight: 580; color: var(--cream); font-variant-numeric: tabular-nums; }
 .proofQ figcaption { margin-top: 16px; font-size: 13.5px; line-height: 19px; color: var(--cream-mute); }
 .proofQ figcaption > * { display: block; }
-.proofQ figcaption b { font-size: 15px; line-height: 20px; font-weight: 620; color: var(--cream); }
+.proofQ figcaption b { font-size: 15px; line-height: 20px; font-weight: 560; color: var(--cream); }
 @media (min-width: 1024px) {
   .proof { margin-top: 160px; padding: 150px var(--g) 140px; }
   .proofIn { max-width: 1120px; margin: 0 auto; }
@@ -344,7 +354,7 @@
 }
 
 /* ── questions: the heading at the left, an accordion with hairlines; each row ends in a round toggle (prototype
-   d10/bottom .pl): a plus at rest, a cross on an ink disc when open ── */
+   d10/bottom .pl): a plus at rest, a cross on the light action's disc when open ── */
 .qaList { margin-top: 28px; border-bottom: 1px solid var(--line); }
 .qaList details { border-top: 1px solid var(--line); }
 .qaList summary {
@@ -357,7 +367,7 @@
   cursor: pointer;
   font-size: 17px;
   line-height: 24px;
-  font-weight: 600;
+  font-weight: 540;
   letter-spacing: -0.018em;
 }
 .qaList summary::-webkit-details-marker { display: none; }
@@ -367,7 +377,7 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px rgba(25, 25, 24, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
 .toggle::before,
 .toggle::after {
@@ -381,9 +391,9 @@
   background: var(--text);
 }
 .toggle::after { transform: rotate(90deg); }
-.qaList details[open] .toggle { background: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.qaList details[open] .toggle { background: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
 .qaList details[open] .toggle::before,
-.qaList details[open] .toggle::after { background: var(--cream); }
+.qaList details[open] .toggle::after { background: var(--on-action); }
 .qaList details[open] .toggle::before { transform: rotate(45deg); }
 .qaList details[open] .toggle::after { transform: rotate(135deg); }
 @media (hover: hover) {
@@ -444,7 +454,7 @@
   }
 }
 
-/* ── the close: one ink band, a big headline, a cream button and its line; the footer on the same ink ── */
+/* ── the close: one ink band, a big headline, the light action and its line; the footer on the same ink ── */
 .close { margin-top: 96px; padding: 96px var(--g) 0; }
 .closeIn { max-width: 1120px; margin: 0 auto; text-align: center; }
 .closeMark { display: flex; justify-content: center; margin: 0 auto 28px; }
@@ -454,7 +464,7 @@
   margin: 0 auto;
   font-size: 44px;
   line-height: 1.02;
-  font-weight: 640;
+  font-weight: 560;
   letter-spacing: -0.035em;
   color: var(--cream);
   text-wrap: balance;
@@ -494,7 +504,7 @@
   border-radius: 4px;
   font-size: 15px;
   line-height: 22px;
-  font-weight: 500;
+  font-weight: 460;
   letter-spacing: -0.01em;
   color: var(--cream-mute);
   transition: color 0.2s;
@@ -508,7 +518,7 @@
   border-top: 1px solid var(--ink-line);
   font-size: 13px;
   line-height: 18px;
-  color: rgba(236, 231, 222, 0.42);
+  color: rgba(255, 255, 255, 0.4);
 }
 @media (min-width: 960px) {
   .foot { padding-top: 160px; }

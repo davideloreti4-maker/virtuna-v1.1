@@ -10,7 +10,7 @@
 .title { max-width: 15ch; }
 .platform { margin-top: 40px; }
 .platform :global(.pf-ch + .pf-ch) { margin-top: 72px; }
-.platform :global(.pf-tx h3) { font-size: 24px; line-height: 29px; font-weight: 640; letter-spacing: -0.03em; color: var(--text); }
+.platform :global(.pf-tx h3) { font-size: 24px; line-height: 29px; font-weight: 560; letter-spacing: -0.03em; color: var(--text); }
 .platform :global(.pf-tx p) { margin-top: 6px; max-width: 34ch; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: pretty; }
 .platform :global(.pf-pn) { margin-top: 20px; scroll-margin: 76px 0 16px; }
 .platform :global(.pf-rail) { display: none; }
@@ -44,7 +44,7 @@
   .platform :global(.pf-tx button:focus-visible) { outline: none; }
   .platform :global(.pf-tx button:focus-visible::after) { outline: 2px solid var(--text); outline-offset: 0; }
   .platform :global(.pf-tx h3) { font-size: 20px; line-height: 26px; letter-spacing: -0.025em; color: var(--faint); transition: color 0.35s ease; }
-  .platform :global(.pf-tx p) { margin-top: 4px; max-width: 32ch; font-size: 15px; line-height: 22px; color: rgba(25, 25, 24, 0.3); transition: color 0.35s ease; }
+  .platform :global(.pf-tx p) { margin-top: 4px; max-width: 32ch; font-size: 15px; line-height: 22px; color: rgba(255, 255, 255, 0.3); transition: color 0.35s ease; }
   .platform :global(.pf-ch.on .pf-tx h3) { color: var(--text); }
   .platform :global(.pf-ch.on .pf-tx p) { color: var(--mute); }
   /* the progress line: the runway scrolled so far (--p, set by the story) */
@@ -56,11 +56,10 @@
   .pz { top: 8px; right: 8px; }
 }
 
-/* Every panel is the app, drawn in its dark look (owner 2026-12-05: the app is dark by default; the page around it
-   stays light). The panels are written in the landing's own names (landing.module.css .root); here those names take
-   the app's dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]). --edge and --lift are restated:
-   a custom property that refers to another is resolved where it is declared, so the inherited ones still hold the
-   light hairline. */
+/* Every panel is the app, drawn in its dark look (owner 2026-12-05), a step lighter than the page around it. The
+   panels are written in the landing's own names (landing.module.css .root); here those names take the app's dark
+   tokens (globals.css, :root[data-look="next"][data-theme="dark"]). --edge and --lift are restated: a custom property
+   that refers to another is resolved where it is declared, so the inherited ones still hold the page's hairline. */
 .platform :global(.pf-pn) {
   --ground: #191919; /* --color-background: a whole page of the app */
   --white: #1f1f1f; /* --color-surface */
@@ -94,7 +93,7 @@
   .platform :global(.pn-chat .ch) { padding: 0 24px 24px; }
 }
 
-/* 1.1 · your audience: the groups and the sheet a group opens, in one white surface split by a hairline */
+/* 1.1 · your audience: the groups and the sheet a group opens, in one surface split by a hairline */
 .platform :global(.vw) { display: grid; overflow: hidden; border-radius: 22px; background: var(--white); box-shadow: var(--edge); }
 .platform :global(.vw-sh) { padding: 22px 20px 12px; }
 .platform :global(.vw-l) { padding: 14px 10px 10px; border-top: 1px solid var(--line); }
@@ -233,7 +232,7 @@
   .platform :global(.br-note) { margin-top: 12px; }
 }
 
-/* 1.4 · what's blowing up: proven videos drift on the paper itself (no surface) */
+/* 1.4 · what's blowing up: proven videos drift across the app's ground (the frame: .pn-disc above) */
 .platform :global(.dv) { margin: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
 .platform :global(.dv-tr) { display: flex; gap: 12px; width: max-content; padding: 2px 0 4px; will-change: transform; }
 .platform :global(.dv-back) { display: none; }
@@ -252,7 +251,7 @@
   .platform :global(.dv-c) { width: 160px; }
 }
 
-/* 1.5 · make it yours: the app's chat on the paper (no frame round it), newest at the bottom over the composer */
+/* 1.5 · make it yours: the app's chat on its ground (the frame: .pn-chat above), newest at the bottom over the composer */
 .platform :global(.ch-th) { position: relative; height: 500px; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 56px); mask-image: linear-gradient(transparent, #000 56px); }
 /* the column fills the thread and stacks from the top; once it is taller, it grows upward under the fade */
 .platform :global(.ch-col) { position: absolute; left: 0; right: 0; bottom: 0; min-height: 100%; display: flex; flex-direction: column; padding: 32px 2px 14px; transition: opacity 0.45s ease; }

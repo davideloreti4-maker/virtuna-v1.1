@@ -27,7 +27,8 @@ it disagrees with `globals.css`, measure and trust the CSS.
 The flat-warm charcoal system described here is being replaced (owner ruling 2026-11-18). With the
 flag on, `<html data-look="next" data-theme="light|dark">` re-values the semantic tokens: dark by
 default (owner ruling 2026-12-05; light until then), Inter only, ink buttons, glass only on floating
-chrome. The landing at `/` stays light; the app it shows inside its frames is drawn dark. Tokens and rules:
+chrome. The landing at `/` is dark only (owner 2026-12-05): page `#111`, bands `#0a0a0a`, the app's
+windows at its own `#191919`, so the app stands a step above the page with no glow. Tokens and rules:
 `docs/DESIGN-SYSTEM.md` → "Next look". Spec:
 `docs/superpowers/specs/2026-11-18-foundation-look-and-shell-design.md`. While both looks exist:
 

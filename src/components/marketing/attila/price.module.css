@@ -15,7 +15,7 @@
   margin-top: 28px;
   padding: 4px;
   border-radius: 14px;
-  background: rgba(25, 25, 24, 0.06);
+  background: var(--sunk);
 }
 .pick button {
   height: 40px;
@@ -25,7 +25,7 @@
   font: inherit;
   font-size: 15px;
   line-height: 20px;
-  font-weight: 560;
+  font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--mute);
   cursor: pointer;
@@ -35,9 +35,9 @@
     box-shadow 0.24s cubic-bezier(0, 0, 0.58, 1);
 }
 .pick button[aria-checked="true"] {
-  background: var(--white);
+  background: #2a2a2a;
   color: var(--text);
-  box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(25, 25, 24, 0.1);
+  box-shadow: 0 0 0 1px var(--line);
 }
 .pick button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
@@ -66,24 +66,25 @@
   transition: opacity 0.42s cubic-bezier(0, 0, 0.58, 1) 0.06s;
 }
 
-/* Pro: ink, its badge a pill inside the card on a phone, a tab on top of it from 1024 px */
-.ink { background: var(--ink); color: var(--cream); box-shadow: none; }
+/* Pro: on the light page it was the one ink card. Dark, it stands a tone above the others with a brighter edge (the ink
+   tone is the page's deepest now); its badge a pill inside the card on a phone, a tab on top of it from 1024 px */
+.ink { background: #1f1f1f; color: var(--text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2); }
 .tab {
   align-self: flex-start;
   height: 26px;
   margin-bottom: 14px;
   padding: 0 11px;
   border-radius: 999px;
-  background: #34332f;
-  color: var(--cream);
+  background: #303030;
+  color: var(--text);
   font-size: 12.5px;
   line-height: 26px;
-  font-weight: 600;
+  font-weight: 540;
   letter-spacing: -0.005em;
   text-align: center;
 }
 
-.head h3 { font-size: 20px; line-height: 26px; font-weight: 640; letter-spacing: -0.025em; }
+.head h3 { font-size: 20px; line-height: 26px; font-weight: 560; letter-spacing: -0.025em; }
 .head p { margin-top: 4px; font-size: 14.5px; line-height: 20px; color: var(--mute); text-wrap: pretty; }
 .ink .head p { color: var(--cream-mute); }
 .save {
@@ -94,7 +95,7 @@
   background: var(--sunk);
   font-size: 12.5px;
   line-height: 16px;
-  font-weight: 600;
+  font-weight: 540;
   letter-spacing: -0.005em;
   vertical-align: 3px;
   color: var(--text);
@@ -104,24 +105,30 @@
 .price b {
   font-size: 52px;
   line-height: 52px;
-  font-weight: 660;
+  font-weight: 580;
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
-.price span { font-size: 16px; line-height: 22px; font-weight: 520; color: var(--mute); }
+.price span { font-size: 16px; line-height: 22px; font-weight: 480; color: var(--mute); }
 .ink .price span { color: var(--cream-mute); }
 .price s { margin-left: 8px; color: var(--faint); text-decoration-thickness: 1.5px; }
 .billing { min-height: 20px; margin-top: 6px; font-size: 14px; line-height: 20px; color: var(--mute); }
 .ink .billing { color: var(--cream-mute); }
-.billing b { font-weight: 650; color: var(--text); }
+.billing b { font-weight: 580; color: var(--text); }
 
 /* the card's button (start-link.tsx): a little lower than the page's main button; .plan raises it over .btn */
 .plan .btn { width: 100%; height: 50px; margin-top: 18px; font-size: 16px; }
+/* one light action among the cards: Pro's. Creator's (price.tsx gives it .quiet) stands back on a dark fill, the year's
+   is outlined, as on the light page where only Pro's was the other colour. 0-2-0 over the landing's .inkBtn */
+.plan .quiet { background: #2a2a2a; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+@media (hover: hover) {
+  .plan .quiet:hover { background: #333333; }
+}
 
 /* what is included: a heading ("What's included" / "Everything in Creator, plus:"), then a short list */
 .inc { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
 .ink .inc { border-top-color: var(--ink-line); }
-.incH { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.005em; }
+.incH { font-size: 14px; line-height: 20px; font-weight: 540; letter-spacing: -0.005em; }
 .list { display: grid; align-content: start; gap: 12px; margin-top: 14px; list-style: none; }
 .list li {
   display: grid;
@@ -185,7 +192,7 @@
    three pieces of the app in its dark look, each over its caption; stacked on a phone, in a row from 1024 px. Inside them the
    app's own type and ink (hero.module.css .stage --fx-*). price/pieces-engine.ts moves them: nothing here transitions ── */
 .pieces {
-  /* the app's dark look (owner 2026-12-05: the app is dark by default; the page around it stays light): the app's
+  /* the app's dark look (owner 2026-12-05: the app and the page are dark; the app a step lighter): the app's
      dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]) */
   --fx-card: #1f1f1f;
   --fx-ink: #efefef;
@@ -205,7 +212,7 @@
 }
 .pieces :global(.ap-pcs) { display: grid; gap: 24px; }
 .pieces :global(.ap-pc) { display: grid; grid-template-rows: minmax(0, 1fr) auto; margin: 0; }
-.pieces :global(.ap-pc figcaption) { margin-top: 12px; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.015em; color: var(--cream); }
+.pieces :global(.ap-pc figcaption) { margin-top: 12px; font-size: 15px; line-height: 20px; font-weight: 540; letter-spacing: -0.015em; color: var(--cream); }
 
 /* a surface of the app (a card: --color-surface and its hairline) */
 .pieces :global(.ap) {
@@ -398,7 +405,7 @@
   white-space: nowrap;
 }
 .compare { margin-top: 72px; }
-.compareTitle { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -0.03em; text-wrap: balance; }
+.compareTitle { font-size: 24px; line-height: 30px; font-weight: 560; letter-spacing: -0.03em; text-wrap: balance; }
 /* the table's switcher: a little lower and closer than the cards' one (.pick) */
 .pickTable { margin-top: 18px; }
 .pickTable button { height: 36px; font-size: 14.5px; }
@@ -406,11 +413,11 @@
 .table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 15px; line-height: 21px; }
 .table th,
 .table td { padding: 0; text-align: left; vertical-align: top; }
-.table tbody th[scope="row"] { font-weight: 450; color: var(--text); text-wrap: pretty; }
-.table td { font-weight: 560; font-variant-numeric: tabular-nums; }
+.table tbody th[scope="row"] { font-weight: 420; color: var(--text); text-wrap: pretty; }
+.table td { font-weight: 500; font-variant-numeric: tabular-nums; }
 .table .ck { display: block; }
-.no { color: var(--faint); font-weight: 450; }
-.group th { border-bottom: 1px solid var(--line); font-size: 13px; line-height: 18px; font-weight: 600; letter-spacing: 0; color: var(--mute); }
+.no { color: var(--faint); font-weight: 420; }
+.group th { border-bottom: 1px solid var(--line); font-size: 13px; line-height: 18px; font-weight: 540; letter-spacing: 0; color: var(--mute); }
 
 @media (max-width: 1023px) {
   /* the switcher names the plan, so the header row is for screen readers only */
@@ -447,11 +454,11 @@
     z-index: 3;
     top: 64px;
     padding: 16px 20px 14px;
-    box-shadow: inset 0 -1px 0 rgba(25, 25, 24, 0.16);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.16);
     background: var(--paper);
     font-size: 17px;
     line-height: 22px;
-    font-weight: 640;
+    font-weight: 560;
     letter-spacing: -0.02em;
   }
   .table thead th:first-child { padding-left: 0; }
@@ -460,12 +467,12 @@
     margin-top: 2px;
     font-size: 13.5px;
     line-height: 18px;
-    font-weight: 450;
+    font-weight: 420;
     letter-spacing: 0;
     color: var(--mute);
   }
-  /* Pro, the highlighted plan, carries a light tint all the way down */
-  .table [data-col="pro"] { background: #f1f0ec; }
+  /* Pro, the highlighted plan, carries a lighter tone all the way down */
+  .table [data-col="pro"] { background: #181818; }
   .group th { padding: 36px 0 12px; }
 }
 
@@ -474,7 +481,7 @@
    each cost over its own ink tile, then Attila's price on its own. Inside the pieces the app's own type and ink
    (hero.module.css .stage --fx-*). price/cost-engine.ts moves them: nothing here transitions ── */
 .cost {
-  /* the app's dark look (owner 2026-12-05: the app is dark by default; the page around it stays light): the app's
+  /* the app's dark look (owner 2026-12-05: the app and the page are dark; the app a step lighter): the app's
      dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]) */
   --fx-card: #1f1f1f;
   --fx-ink: #efefef;
@@ -490,7 +497,7 @@
   --fx-scrim: rgba(0, 0, 0, 0.6);
   margin-top: 88px;
 }
-.costTitle { font-size: 24px; line-height: 30px; font-weight: 640; letter-spacing: -0.03em; color: var(--text); text-wrap: balance; }
+.costTitle { font-size: 24px; line-height: 30px; font-weight: 560; letter-spacing: -0.03em; color: var(--text); text-wrap: balance; }
 .cost :global(.cs-cmp) { display: grid; margin-top: 24px; }
 .cost :global(.cs-row) { display: grid; }
 .cost :global(.cs-row + .cs-row) { margin-top: 20px; }
@@ -504,10 +511,10 @@
   font-size: 16px;
   line-height: 22px;
 }
-.cost :global(.cs-pay span) { font-weight: 500; }
-.cost :global(.cs-pay b) { font-weight: 640; text-align: right; font-variant-numeric: tabular-nums; }
+.cost :global(.cs-pay span) { font-weight: 460; }
+.cost :global(.cs-pay b) { font-weight: 560; text-align: right; font-variant-numeric: tabular-nums; }
 .cost :global(.cs-never) { grid-template-columns: 1fr; }
-.cost :global(.cs-never b) { text-align: left; font-weight: 560; color: var(--mute); }
+.cost :global(.cs-never b) { text-align: left; font-weight: 500; color: var(--mute); }
 /* the column is the app's ground (--color-background, dark), so its cards stand a tone above it as they do in the app */
 .cost :global(.cs-att) { padding: 12px; border-radius: 20px; background: #191919; color: var(--cream); }
 .cost :global(.amk) { width: 14px; height: 12px; flex: none; color: var(--coral); }
@@ -522,9 +529,9 @@
   font-size: 17px;
   line-height: 22px;
 }
-.cost :global(.cs-tot .cs-att > span) { display: flex; align-items: center; gap: 9px; font-weight: 640; }
+.cost :global(.cs-tot .cs-att > span) { display: flex; align-items: center; gap: 9px; font-weight: 560; }
 .cost :global(.cs-tot .amk) { width: 16px; height: 14px; align-self: center; }
-.cost :global(.cs-tot .cs-att > b) { font-weight: 660; font-variant-numeric: tabular-nums; }
+.cost :global(.cs-tot .cs-att > b) { font-weight: 580; font-variant-numeric: tabular-nums; }
 
 /* a surface of the app (a card: --color-surface and its hairline) */
 .cost :global(.cs-ap) {
@@ -723,7 +730,7 @@
 
 /* the reminder, once it is real: under the Attila column from 1024 px */
 .reminder { margin-top: 36px; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: pretty; }
-.reminder b { font-weight: 620; color: var(--text); }
+.reminder b { font-weight: 560; color: var(--text); }
 @media (min-width: 1024px) {
   .reminder { margin-top: 44px; margin-left: calc(100% - 600px); font-size: 17px; }
 }

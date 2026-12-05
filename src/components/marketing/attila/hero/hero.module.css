@@ -1,6 +1,6 @@
 /*
  * The hero: the headline, the line under it, the action, then the app's window standing across the line between the
- * paper and the ink band (prototype page.css "design pass 6" + "hero film").
+ * page and the darker band (prototype page.css "design pass 6" + "hero film").
  *
  * Inside the window the class names are the prototype's own, as plain (global) names under the module's .stage, so
  * the film engine (Task 5, ported from page.js) can find them with root.querySelector and write more of them.
@@ -21,7 +21,7 @@
   margin: 0 auto;
   font-size: 46px;
   line-height: 1;
-  font-weight: 650;
+  font-weight: 580;
   letter-spacing: -0.04em;
   color: var(--text);
   text-wrap: balance;
@@ -67,8 +67,8 @@
   --fx-e: cubic-bezier(0.215, 0.61, 0.355, 1);
   --fx-in: 0.42s;
   --fx-out: 0.24s;
-  /* The app inside the window is drawn in its dark look (owner 2026-12-05: the app is dark by default; the page
-     around it stays light). Values are the app's dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]). */
+  /* The app inside the window is drawn in its dark look (owner 2026-12-05), a step lighter than the page around it.
+     Values are the app's dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]). */
   --fx-ground: #191919; /* --color-background */
   --fx-side: #1f1f1f; /* --color-sidebar */
   --fx-card: #1f1f1f; /* --color-surface */

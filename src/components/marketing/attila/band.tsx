@@ -74,11 +74,11 @@ function Line() {
             <rect className="bd-rv" x="-2" y="-6" width={W + 4} height={H + 12} />
           </clipPath>
         </defs>
-        <path d={`M0 ${H - 0.5}H${W}`} stroke="rgba(17,17,16,0.08)" vectorEffect="non-scaling-stroke" />
-        <rect className="bd-co" x={f1(L.soft.x)} y="0" width={f1(L.soft.w)} height={H} rx="3" fill="#fde9e4" />
-        <path className="bd-fi" d={L.fill} fill="rgba(18,18,17,0.05)" />
-        <path className="bd-ln" d={L.line} stroke="#121211" strokeWidth="2" clipPath="url(#attila-band-draw)" {...stroke} />
-        <path className="bd-co" d={L.line} stroke="#ec4a35" strokeWidth="2.5" clipPath="url(#attila-band-drop)" {...stroke} />
+        <path d={`M0 ${H - 0.5}H${W}`} stroke="rgba(255,255,255,0.1)" vectorEffect="non-scaling-stroke" />
+        <rect className="bd-co" x={f1(L.soft.x)} y="0" width={f1(L.soft.w)} height={H} rx="3" fill="rgba(255,98,80,0.16)" />
+        <path className="bd-fi" d={L.fill} fill="rgba(255,255,255,0.06)" />
+        <path className="bd-ln" d={L.line} stroke="#efefef" strokeWidth="2" clipPath="url(#attila-band-draw)" {...stroke} />
+        <path className="bd-co" d={L.line} stroke="#ff5f4c" strokeWidth="2.5" clipPath="url(#attila-band-drop)" {...stroke} />
       </svg>
       <span className="bd-dt" style={{ top: `${f1(L.endY - 5)}px` }} />
     </div>
@@ -168,8 +168,8 @@ function Comparison() {
                   <div className="bd-g44" aria-hidden="true">
                     <svg viewBox="0 0 44 44">
                       <g transform="rotate(120 22 22)" fill="none" strokeWidth="4" strokeLinecap="round">
-                        <circle cx="22" cy="22" r="18" stroke="rgba(18,18,17,0.08)" strokeDasharray={RING_TRACK} />
-                        <circle className="bd-ga" cx="22" cy="22" r="18" stroke="#121211" strokeDasharray={ringDash(1)} />
+                        <circle cx="22" cy="22" r="18" stroke="rgba(255,255,255,0.17)" strokeDasharray={RING_TRACK} />
+                        <circle className="bd-ga" cx="22" cy="22" r="18" stroke="#efefef" strokeDasharray={ringDash(1)} />
                       </g>
                     </svg>
                     <b>{BEST.score}</b>
