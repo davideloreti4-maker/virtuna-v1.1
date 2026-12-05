@@ -7,13 +7,16 @@ import { withName } from "@/components/audience-next/audience-next";
 import { AudienceScreen, type AudienceScreenState } from "@/components/audience-next/audience-screen";
 import { BuildingView } from "@/components/audience-next/building-view";
 import { GroupSheet, useGroupSheet } from "@/components/audience-next/group-sheet";
+import { CompareScreen } from "@/components/audience-next/compare-screen";
+import { OverviewScreen } from "@/components/audience-next/overview-screen";
 import { ReadAgainSheet } from "@/components/audience-next/read-again-sheet";
 import { readAgainRequestOf } from "@/lib/audience-next/build-request";
 import { applyEvent, startBuild, type BuildState } from "@/lib/audience-next/build-state";
 import type { BuildEvent } from "@/lib/audience-next/build-stream";
+import { GENERAL_SIDE } from "@/lib/audience-next/compare-model";
 
 import { COVERS, DevNewAudience, type DevNewAudienceState } from "./dev-new-audience";
-import { DEV_PAGES, type DevPageName } from "./fixtures";
+import { DEV_OVERVIEW, DEV_OVERVIEW_ONE, DEV_PAGES, DEV_SIDES, type DevPageName } from "./fixtures";
 
 /**
  * Audience on local state, for /dev/audience (`page.tsx`). The pages are the real model's, made from the
@@ -21,7 +24,8 @@ import { DEV_PAGES, type DevPageName } from "./fixtures";
  * on the page only, and its remove does nothing; Simulate and Use for new chats show their busy state for a
  * moment; Try again does nothing. Read again (the source's button or More's item) asks its question, and
  * confirming only closes it. A read again in place of the page (`reading…`) is made by the real reducer from made-up events;
- * its Close goes back to the page.
+ * its Close goes back to the page. The overview and Compare are the real screens on the made-up rows; a pick
+ * in Compare calls the real `router.replace` to `/audience/compare…`, a real page.
  */
 
 /** A read again of the own page: running, too little to read, failed. */
@@ -31,7 +35,12 @@ type ReadingDevState = "reading" | "reading-thin" | "reading-failed";
  *  Read again's question open. */
 type ScreenDevState = DevPageName | "group" | "menu" | "read-again" | ReadingDevState | "none" | "loading" | "failed";
 /** And a new audience's states (`dev-new-audience.tsx`): the form and the read. */
-export type DevAudienceState = ScreenDevState | DevNewAudienceState;
+/** And the overview and Compare (`DevOverview`). */
+type OverviewDevState = "overview" | "overview-one" | "compare" | "compare-general";
+export type DevAudienceState = ScreenDevState | DevNewAudienceState | OverviewDevState;
+
+const OVERVIEW_STATES: readonly string[] = ["overview", "overview-one", "compare", "compare-general"] satisfies OverviewDevState[];
+const isOverview = (state: DevAudienceState): state is OverviewDevState => OVERVIEW_STATES.includes(state);
 
 const NEW_AUDIENCE_STATES: readonly string[] = ["new", "new-describe", "building", "slow", "thin", "build-failed"] satisfies DevNewAudienceState[];
 const isNewAudience = (state: DevAudienceState): state is DevNewAudienceState => NEW_AUDIENCE_STATES.includes(state);
@@ -64,7 +73,15 @@ function screenStateOf(state: ScreenDevState): { state: AudienceScreenState; pus
   return { state: { kind: "audience", page }, pushed };
 }
 
+function DevOverview({ state }: { state: OverviewDevState }) {
+  if (state === "overview") return <OverviewScreen state={{ kind: "overview", overview: DEV_OVERVIEW }} />;
+  if (state === "overview-one") return <OverviewScreen state={{ kind: "overview", overview: DEV_OVERVIEW_ONE }} />;
+  const b = state === "compare" ? DEV_SIDES[1]!.id : GENERAL_SIDE;
+  return <CompareScreen state={{ kind: "compare", sides: DEV_SIDES, pair: { a: DEV_SIDES[0]!.id, b }, invite: "new" }} />;
+}
+
 export function DevAudience({ state }: { state: DevAudienceState }) {
+  if (isOverview(state)) return <DevOverview state={state} />;
   return isNewAudience(state) ? <DevNewAudience state={state} /> : <DevAudienceScreen state={state} />;
 }
 

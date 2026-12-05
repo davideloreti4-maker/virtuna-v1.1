@@ -12,6 +12,7 @@ import { DevAudience, type DevAudienceState } from "./dev-audience";
  *   /dev/audience?state=own|other|described|few|bare|not-default|group|menu|none|loading|failed
  *                      |read-again|reading|reading-thin|reading-failed
  *                      |new|new-describe|building|slow|thin|build-failed
+ *                      |overview|overview-one|compare|compare-general
  *
  * - own (default): @nia.tests, the creator's own account, the default: every block
  * - other: @leo.makes, another creator (no figures, no read videos: the route keeps none for one)
@@ -26,6 +27,8 @@ import { DevAudience, type DevAudienceState } from "./dev-audience";
  * - new, new-describe: /audience/new's form on your own account, and on Describe them
  * - building, slow, thin, build-failed: a read of @nia.tests running (the covers in), past three
  *   minutes, with too little to read, and failed
+ * - overview: the three made-up audiences as cards · overview-one: one audience (the invitation asks for another creator)
+ * - compare: @nia.tests against @leo.makes · compare-general: @nia.tests against viewers in general (a pick opens the real Compare)
  *
  * A row or a wedge opens its group's sheet (the ring dims the rest). More renames on the page only. The
  * buttons show their busy state for a moment.
@@ -36,7 +39,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevAudienceState[] = ["own", "other", "described", "few", "bare", "not-default", "group", "menu", "read-again", "reading", "reading-thin", "reading-failed", "none", "loading", "failed", "new", "new-describe", "building", "slow", "thin", "build-failed"];
+const STATES: readonly DevAudienceState[] = ["own", "other", "described", "few", "bare", "not-default", "group", "menu", "read-again", "reading", "reading-thin", "reading-failed", "none", "loading", "failed", "new", "new-describe", "building", "slow", "thin", "build-failed", "overview", "overview-one", "compare", "compare-general"];
 const isState = (value: string): value is DevAudienceState => (STATES as readonly string[]).includes(value);
 
 export default async function DevAudiencePage({ searchParams }: { searchParams: Promise<Params> }) {

@@ -9,6 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+// Next's router and the width (a phone: Compare's pickers open sheets), for the overview and Compare.
+const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/audience" }));
+vi.mock("@/hooks/useMediaQuery", () => ({ useMediaQuery: () => false }));
 
 import { settleClock } from "@/components/thread-next/answer-sheet";
 import { AUDIENCE_STRINGS as S, disconnectItem, fromVideos, moreLabel, readAgainLine } from "@/lib/audience-next/audience-words";
@@ -178,5 +182,25 @@ describe("/dev/audience — Read again", () => {
     fireEvent.click(screen.getByRole("button", { name: S.close }));
     expect(building()).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("the overview and Compare in the gallery", () => {
+  it("overview: a card per made-up audience and the invitation", () => {
+    render(<DevAudience state="overview" />);
+    expect(screen.getByRole("link", { name: "@nia.tests" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /New audience/ })).toBeInTheDocument();
+  });
+  it("overview-one: one audience asks for another creator", () => {
+    render(<DevAudience state="overview-one" />);
+    expect(screen.getByRole("link", { name: /Compare with another creator/ })).toBeInTheDocument();
+  });
+  it("compare and compare-general: the two pickers", () => {
+    render(<DevAudience state="compare-general" />);
+    expect(screen.getByRole("button", { name: "Compare, right: Viewers in general" })).toBeInTheDocument();
+  });
+  it("compare: @nia.tests against @leo.makes", () => {
+    render(<DevAudience state="compare" />);
+    expect(screen.getByRole("button", { name: "Compare, right: @leo.makes" })).toBeInTheDocument();
   });
 });

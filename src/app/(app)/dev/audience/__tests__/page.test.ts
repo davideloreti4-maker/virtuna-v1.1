@@ -32,7 +32,7 @@ afterEach(() => {
 
 type Props = { state: string };
 
-const STATES = ["own", "other", "described", "few", "bare", "not-default", "group", "menu", "read-again", "reading", "reading-thin", "reading-failed", "none", "loading", "failed", "new", "new-describe", "building", "slow", "thin", "build-failed"];
+const STATES = ["own", "other", "described", "few", "bare", "not-default", "group", "menu", "read-again", "reading", "reading-thin", "reading-failed", "none", "loading", "failed", "new", "new-describe", "building", "slow", "thin", "build-failed", "overview", "overview-one", "compare", "compare-general"];
 
 describe("/dev/audience", () => {
   it("is not found with the flag off", async () => {

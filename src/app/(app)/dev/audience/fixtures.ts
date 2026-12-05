@@ -23,6 +23,8 @@ import {
   type PageInput,
   type PostedTopic,
 } from "@/lib/audience-next/audience-model";
+import { sidesOf } from "@/lib/audience-next/compare-model";
+import { overviewOf } from "@/lib/audience-next/overview-model";
 import type { Archetype, Audience, AudienceSignature, CalibratedPersona, SignaturePersona } from "@/lib/audience/audience-types";
 
 /** The preview's "now": dates on the page are read against it. */
@@ -298,3 +300,10 @@ export const DEV_PAGES: Readonly<Record<DevPageName, DevPage>> = {
   bare: devPage({ audience: BARE, audiences: [BARE], accounts, defaultId: BARE.id, ...nothingRead }, false),
   "not-default": devPage({ audience: NIA, audiences: DEV_AUDIENCES, accounts, defaultId: LEO.id, ...read }, true),
 };
+
+/** The overview of the made-up audiences (spec 2026-12-05-audience-overview, 3.2), the own one the default. */
+export const DEV_OVERVIEW = overviewOf(DEV_AUDIENCES, accounts, NIA.id);
+/** One audience only: the invitation asks for another creator's. */
+export const DEV_OVERVIEW_ONE = overviewOf([NIA], accounts, NIA.id);
+/** Compare's sides for the made-up audiences. */
+export const DEV_SIDES = sidesOf(DEV_AUDIENCES, accounts, NIA.id);
