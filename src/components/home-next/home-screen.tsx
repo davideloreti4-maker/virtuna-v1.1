@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useId } from "react";
+import { useId, useSyncExternalStore } from "react";
 import Link from "next/link";
 
 import {
@@ -21,9 +21,28 @@ import { Avatar } from "@/components/ui/avatar";
 import { PlatformBadge, PlatformLogo, type PlatformId } from "@/components/brand/platform-logo";
 import { cn } from "@/lib/utils";
 
+import { SectionHead } from "./section-head";
 import { SkillChips, SkillStarters, type HomeSkillId } from "./skill-chips";
 
 export type { HomeSkillId } from "./skill-chips";
+
+/**
+ * Whether Home is drawn for a desk (md up) or a phone, read from the store `matchMedia` keeps, so the
+ * first client render already knows it and the chips are never drawn in one place and then moved.
+ * The chips live in one place or the other, never both (one "Skills" list for a screen reader).
+ * The server gets the desk's layout.
+ */
+const WIDE = "(min-width: 768px)";
+function subscribeWide(onChange: () => void) {
+  const list = window.matchMedia(WIDE);
+  list.addEventListener("change", onChange);
+  return () => list.removeEventListener("change", onChange);
+}
+const wideNow = () => window.matchMedia(WIDE).matches;
+const wideOnServer = () => true;
+function useWide(): boolean {
+  return useSyncExternalStore(subscribeWide, wideNow, wideOnServer);
+}
 
 /**
  * Home (spec 2026-11-23 §3; refined by the owner's rulings of 2026-12-04, spec
@@ -35,15 +54,20 @@ export type { HomeSkillId } from "./skill-chips";
  *   opener ··············· 30 credits    (no top row: the sidebar has both)
  *   Good morning, Nia.                   the face, then the greeting, centred
  *   ♪ @nia · $0 of $65k earned ›         the same line, centred (the money part links to Earn)
- *   Proven videos … (a row of drops)     the same row, in the field's 720
- *   Recent ············· Library         Recent only while the sidebar is the rail
+ *   [Simulate][Hooks][Script][Remix][…]  (the chips are in the dock)
+ *   the armed skill's starters
+ *   Proven videos to remix · Discover ›  the same row, in the field's 720
+ *   Recent ··········· Library ›         Recent only while the sidebar is the rail
  *   ───────── the dock (sticky, at the bottom of the screen) ─────────
- *   the armed skill's starters           (only with a skill armed)
- *   [Simulate][Hooks][Script][Remix][…]  the skill chips, one row
+ *                                        the armed skill's starters (only with a skill armed)
+ *                                        [Simulate][Hooks][Script][Remix][…] one row
  *   the field                            the field, 720 wide
  *
  * The field is docked as it is on New chat and in a thread (owner 2026-12-04: on Home it was part of
- * the page and scrolled away), and the six skill cards became the chip row above it.
+ * the page and scrolled away), and the six skill cards became the chip row above it. On a phone the
+ * chips (and the armed skill's starters) sit under the greeting and scroll with the page (owner
+ * 2026-12-05: in the dock they covered a fifth of the screen and cut Recent; the field's own Skills
+ * button is in the dock), so the phone's dock is the field alone.
  *
  * A recent chat is drawn as Library draws it: its tile, its title, its line
  * ("3 hooks · simulated 2h ago"; a posted chat's line as Library's phone draws it, "Posted 4d ago ·
@@ -261,6 +285,7 @@ export function HomeScreen({
   face = null,
 }: HomeScreenProps): React.JSX.Element {
   const recentId = useId();
+  const wide = useWide();
   const chips = (layout: "row" | "wrap") => (
     <SkillChips
       layout={layout}
@@ -333,9 +358,13 @@ export function HomeScreen({
             the bottom of the screen when the page is shorter than it. */}
         <div data-part="page" className="flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)]">
           {face && <FaceBlock face={face} />}
-          {/* The global h1 tracking is unlayered and beats a utility: set inline. */}
+          {/* The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
+              follows the screen (24 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines on
+              a 390 phone (measured 2026-12-05), and the second line pushed Recent below the fold. The
+              size is the width a 26-character greeting needs, so a usual name stays on one line; a
+              longer one wraps, balanced. */}
           <h1
-            className="mt-4 px-1 text-3xl font-bold leading-[35px] text-foreground md:mt-0 md:text-center md:text-4xl md:leading-10"
+            className="mt-4 px-1 text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)] font-bold leading-[1.17] text-balance text-foreground md:mt-0 md:text-center md:text-4xl md:leading-10"
             style={{ letterSpacing: "-0.035em" }}
             aria-busy={greeting === null || undefined}
           >
@@ -343,23 +372,26 @@ export function HomeScreen({
           </h1>
           <IdentityLine face={face} money={money} />
 
+          {!wide && (
+            // Phone: the chips under the greeting, scrolling with the page; an armed skill's starters
+            // right under the chip that was tapped. They stay while the "/" list is open: it opens
+            // over the field, far from here.
+            <div data-part="quick" className="mt-5 flex flex-col gap-3">
+              {chips("row")}
+              {starters()}
+            </div>
+          )}
+
           {/* The remix carousel (owner 2026-11-26), in the field's column. */}
-          {remixes && <div className="mx-auto mt-6 w-full max-w-[720px] md:mt-8">{remixes}</div>}
+          {remixes && <div className="mx-auto mt-7 w-full max-w-[720px] md:mt-8">{remixes}</div>}
 
           {recent.length > 0 && (
             // From md up as wide as the field, so a title and its time are not a page apart.
             <section
               aria-labelledby={recentId}
-              className={cn("mt-6 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]", !recentOnDesktop && "md:hidden")}
+              className={cn("mt-7 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]", !recentOnDesktop && "md:hidden")}
             >
-              <div className="flex h-9 items-center justify-between px-1 md:h-7">
-                <h2 id={recentId} className="text-ui font-[640] text-foreground" style={{ letterSpacing: "normal" }}>
-                  Recent
-                </h2>
-                <Link href="/library" className="tap-44 text-meta font-[560] text-foreground-secondary hover:text-foreground">
-                  Library
-                </Link>
-              </div>
+              <SectionHead id={recentId} title="Recent" link={{ href: "/library", label: "Library" }} />
               <ul className="mt-1 divide-y divide-border rounded-3xl bg-surface px-4 shadow-[var(--shadow-rest)] md:mt-0">
                 {recent.map((row) => (
                   <RecentRow key={row.id} row={row} onOpen={onOpenThread} />
@@ -370,13 +402,14 @@ export function HomeScreen({
         </div>
 
         {/* The dock: on the page's ground, with a short fade above it so the page passes under it
-            rather than being cut. The armed skill's starters, the chips, then the field. */}
+            rather than being cut. From md up the armed skill's starters and the chips, then the
+            field; on a phone the field alone. */}
         <div
           data-part="dock"
           className="sticky bottom-0 z-[1] -mx-4 bg-background px-4 pb-[30px] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-gradient-to-b before:from-transparent before:to-background md:pb-[24px]"
         >
           <div className="mx-auto flex w-full max-w-[720px] flex-col">
-            {!slashOpen && (
+            {wide && !slashOpen && (
               <>
                 {starters("mb-2")}
                 {chips("row")}

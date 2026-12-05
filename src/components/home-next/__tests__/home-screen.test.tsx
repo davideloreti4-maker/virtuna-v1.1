@@ -6,7 +6,7 @@
  * as a prop, so nothing is stubbed; the field is a plain slot.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 
@@ -17,7 +17,29 @@ import { SKILL_STARTERS } from "../skill-chips";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
+
+/**
+ * Home places its chips by `(min-width: 768px)`: in the dock from md up, under the greeting on a
+ * phone. happy-dom's window is 1024 wide, so a test sees the desk unless it says otherwise; this says
+ * so either way, for the tests that are about where the chips are.
+ */
+function atWidth(wide: boolean) {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        matches: query === "(min-width: 768px)" ? wide : false,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
 
 const RECENT = [
   { id: "t1", title: "Meal prep for busy students", when: "2h ago" },
@@ -79,7 +101,9 @@ describe("HomeScreen — greeting and field", () => {
 });
 
 describe("HomeScreen — the skill chips (owner 2026-12-04: they replaced the cards)", () => {
-  it("lists Simulate, Hooks, Script, Remix and More, in that order, in the dock directly above the field", () => {
+  beforeEach(() => atWidth(true));
+
+  it("lists Simulate, Hooks, Script, Remix and More, in that order, in the dock directly above the field (md up)", () => {
     const { container } = render(<HomeScreen {...props()} />);
     const list = chipList();
     expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(CHIPS);
@@ -157,7 +181,65 @@ describe("HomeScreen — the skill chips (owner 2026-12-04: they replaced the ca
   });
 });
 
+describe("HomeScreen — on a phone (owner 2026-12-05: the chips under the greeting, the dock the field alone)", () => {
+  beforeEach(() => atWidth(false));
+
+  const following = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("the chips are in the page under the greeting, before the carousel and Recent; the dock holds the field alone", () => {
+    const { container } = render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
+    const list = chipList();
+    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(CHIPS);
+    const page = container.querySelector<HTMLElement>('[data-part="page"]')!;
+    expect(page).toContainElement(list);
+    expect(dockOf(container)).not.toContainElement(list);
+    expect(dockOf(container)).toContainElement(screen.getByTestId("slot"));
+    expect(following(screen.getByRole("heading", { level: 1 }), list)).toBe(true);
+    expect(following(list, screen.getByTestId("carousel"))).toBe(true);
+    expect(following(list, screen.getByRole("heading", { name: "Recent" }))).toBe(true);
+    // Still one row that scrolls sideways, edge to edge.
+    expect(list).toHaveClass("overflow-x-auto", "-mx-4");
+  });
+
+  it("draws the chips once: one Skills list, whatever the width", () => {
+    renderHome({ editOpen: true });
+    expect(screen.getAllByRole("list", { name: "Skills" })).toHaveLength(1);
+  });
+
+  it("an armed skill's starters show under the chips, in the page, not over the field; a tap still fills", () => {
+    const p = props({ activeSkill: "hooks" });
+    const { container } = render(<HomeScreen {...p} />);
+    const starters = screen.getByRole("list", { name: "Starters" });
+    expect(following(chipList(), starters)).toBe(true);
+    expect(dockOf(container)).not.toContainElement(starters);
+    fireEvent.click(within(starters).getAllByRole("button")[0]!);
+    expect(p.onFill).toHaveBeenCalledWith(SKILL_STARTERS.hooks![0]!.label);
+  });
+
+  it("the '/' list opens over the field, far from the chips: they stay", () => {
+    renderHome({ activeSkill: "hooks", slashOpen: true });
+    expect(chipList()).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Starters" })).toBeInTheDocument();
+  });
+
+  it("a chip still picks its skill, and More still opens the sheet", () => {
+    const p = renderHome();
+    fireEvent.click(screen.getByRole("button", { name: "Script" }));
+    expect(p.onPickSkill).toHaveBeenCalledWith("script");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(p.onMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("New chat is the same at every width: the chips in the middle, wrapping", () => {
+    const { container } = render(<HomeScreen {...props({ mode: "chat" })} />);
+    expect(chipList()).toHaveClass("flex-wrap", "justify-center");
+    expect(dockOf(container)).not.toContainElement(chipList());
+  });
+});
+
 describe("HomeScreen — starters (owner 2026-12-04)", () => {
+  beforeEach(() => atWidth(true));
+
   it("plain chat: no starters", () => {
     renderHome();
     expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();

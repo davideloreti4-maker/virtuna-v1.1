@@ -154,13 +154,15 @@ const priceOf = (tool: ToolId): number | null => {
   return action ? creditCost(action) : null;
 };
 
-/** The remix carousel's fixtures: four drops on the drawn frame, one without a multiplier and one
- *  without a link, as cached rows can be. */
+/** The remix carousel's fixtures: five drops on the drawn frame, as cached rows can be: one with
+ *  neither a multiplier nor a creator nor a link, one with a creator and no multiplier, and one with
+ *  the widest meta line ("100×+ usual · @…"). */
 const DROPS: RemixDrop[] = [
-  { contentId: "d1", hook: "I ate like a millionaire for $5 a day — here's the trick", coverUrl: FRAME, videoUrl: "https://www.tiktok.com/", views: "2.4M", multiplier: 12.4 },
-  { contentId: "d2", hook: "Stop meal prepping on Sundays", coverUrl: FRAME, videoUrl: "https://www.tiktok.com/", views: "880K", multiplier: 4.2 },
+  { contentId: "d0", hook: "The three layer depth system. This is how pros light a tiny room", coverUrl: FRAME, videoUrl: "https://www.tiktok.com/", views: "13.1M", multiplier: 10889.5, handle: "tinyroom.studio" },
+  { contentId: "d1", hook: "I ate like a millionaire for $5 a day — here's the trick", coverUrl: FRAME, videoUrl: "https://www.tiktok.com/", views: "2.4M", multiplier: 12.4, handle: "fivedollar.chef" },
+  { contentId: "d2", hook: "Stop meal prepping on Sundays", coverUrl: FRAME, videoUrl: "https://www.tiktok.com/", views: "880K", handle: "mealprep.daily" },
   { contentId: "d3", hook: "The one grocery list that fed me for a week", coverUrl: FRAME, videoUrl: null, views: "1.1M" },
-  { contentId: "d4", hook: "Three dinners, one pan, ten minutes", coverUrl: FRAME, videoUrl: "https://www.tiktok.com/", views: "312K", multiplier: 3.6 },
+  { contentId: "d4", hook: "Three dinners, one pan, ten minutes", coverUrl: FRAME, videoUrl: "https://www.tiktok.com/", views: "312K", multiplier: 3.6, handle: "onepan" },
 ];
 
 export function DevHome({
