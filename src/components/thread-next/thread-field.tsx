@@ -94,31 +94,28 @@ export interface ThreadFieldProps {
 const TEXT_MAX_HEIGHT = 8 * 24 + 8;
 
 /** The card. Solid in both places, as the Claude app draws its composer: the thread's content
- *  passes behind it and is hidden, not blurred. Radius 20 (`rounded-4xl` under the new look):
- *  rounder than the cards around it, as Claude's is. The card shadow (its own 6% hairline);
- *  focused, the lifted shadow (a 12% hairline, a deeper fall). */
+ *  passes behind it and is hidden, not blurred. Radius 16 (`rounded-3xl` under the new look; the
+ *  nearest step to claude.ai's 14). Its own ring and soft fall (`--shadow-field`, Claude's values
+ *  measured 2026-12-05: light an outer 12% ring, dark an inset 8% ring); focused, the fall deepens. */
 const CARD =
-  "rounded-4xl bg-float p-3 transition-shadow duration-200 " +
-  "shadow-[var(--shadow-rest)] focus-within:shadow-[var(--shadow-lift)]";
+  "rounded-3xl bg-float p-3 transition-shadow duration-200 " +
+  "shadow-[var(--shadow-field)] focus-within:shadow-[var(--shadow-field-focus)]";
 
-/** A 32-tall control on the toolbar (a square with `w-8`), radius 8 (the card's 20 less its 12 padding). */
+/** A 32-tall control on the toolbar (a square with `w-8`), radius 8. A ghost in both themes, as
+ *  claude.ai's composer controls are: no edge, a tint when hovered or open. */
 const SQUARE =
   "tap-44 inline-flex h-8 shrink-0 items-center justify-center rounded-md duration-150 " +
-  "transition-[color,background-color,box-shadow,scale] motion-safe:active:scale-[0.96]";
-
-/** The quiet outline every unpressed toolbar control wears: a 12% inset hairline. Dark has none:
- *  claude.ai's message-field controls are ghosts there (no edge until hovered or pressed). */
-const OUTLINE = "shadow-[inset_0_0_0_1px_var(--color-border-hover)] dark:shadow-none";
+  "transition-[color,background-color,scale] motion-safe:active:scale-[0.96]";
 
 /** The video choice's two buttons (Simulate · Edit): 32 tall, radius 8, 14px. Unpressed, a ghost
- *  in the secondary ink; pressed, a soft tint with the hairline, full ink at label weight. */
+ *  in the secondary ink; pressed, a soft tint, full ink at label weight. */
 const TOOL_BASE =
   "tap-44 inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-reading leading-none " +
-  "duration-150 transition-[color,background-color,box-shadow,scale] motion-safe:active:scale-[0.97] " +
+  "duration-150 transition-[color,background-color,scale] motion-safe:active:scale-[0.97] " +
   "disabled:pointer-events-none disabled:opacity-40";
 const toolClass = (selected: boolean) =>
   selected
-    ? `${TOOL_BASE} bg-active font-[560] text-foreground ${OUTLINE}`
+    ? `${TOOL_BASE} bg-active font-[560] text-foreground`
     : `${TOOL_BASE} font-[480] text-foreground-secondary hover:bg-hover hover:text-foreground`;
 
 /** The two things a staged video can be sent to, as the choice above the text lists them (`FieldBar.videoSkill`). */
@@ -309,7 +306,7 @@ export function ThreadField({
       className={
         addVideoPill
           ? `${SQUARE} gap-1.5 bg-action pl-2 pr-3 text-meta font-[560] text-action-foreground hover:bg-action/90`
-          : `${SQUARE} w-8 ${OUTLINE} text-foreground-secondary hover:bg-hover hover:text-foreground`
+          : `${SQUARE} w-8 text-foreground-secondary hover:bg-hover hover:text-foreground`
       }
     >
       <PlusIcon size={addVideoPill ? 15 : 17} strokeWidth={2} aria-hidden />
@@ -339,7 +336,7 @@ export function ThreadField({
       data-part="picked-skill"
       // Never shrinks: the skill and its price are what the send spends. The audience's handle
       // truncates instead when a phone's row is crowded.
-      className={`inline-flex h-8 shrink-0 items-center rounded-md bg-active text-foreground ${OUTLINE}`}
+      className="inline-flex h-8 shrink-0 items-center rounded-md bg-active text-foreground"
     >
       <button
         {...skillsTrigger}
@@ -375,7 +372,7 @@ export function ThreadField({
     <button
       {...skillsTrigger}
       aria-label="Skills"
-      className={`${SQUARE} gap-1.5 px-2.5 ${OUTLINE} text-reading font-[480] text-foreground-secondary hover:bg-hover hover:text-foreground aria-expanded:bg-active aria-expanded:text-foreground`}
+      className={`${SQUARE} gap-1.5 px-2.5 text-reading font-[480] text-foreground-secondary hover:bg-hover hover:text-foreground aria-expanded:bg-active aria-expanded:text-foreground`}
     >
       <SkillsIcon size={16} strokeWidth={1.9} aria-hidden />
       Skills
