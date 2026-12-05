@@ -154,7 +154,7 @@ describe("/dev/you's states", () => {
     render(<DevYou state="signup" />);
     expect(screen.getByText("Create an account to tell Attila about you.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
-    expect(useShellStore.getState().pushedTitle).toBe("You");
+    expect(useShellStore.getState().pushedTitle).toBe("Profile");
   });
 });
 

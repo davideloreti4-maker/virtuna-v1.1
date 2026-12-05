@@ -6,6 +6,7 @@ import { usePushedTitle } from "@/components/result/use-pushed-title";
 import { Card } from "@/components/ui/card";
 
 import { SettingsRow } from "./row-parts";
+import { ProfileColumn } from "./you-screen";
 import { SIGN_UP_LINE } from "./you-words";
 
 /**
@@ -16,19 +17,19 @@ import { SIGN_UP_LINE } from "./you-words";
  * point C2).
  */
 export function YouSignUp(): React.JSX.Element {
-  usePushedTitle("You");
+  usePushedTitle("Profile");
   return (
     <div data-testid="you-sign-up" className="flex w-full flex-1 flex-col">
-      <div className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-12 pt-1 md:pb-16 md:pt-11">
+      <ProfileColumn>
         {/* The global h1 tracking is unlayered and beats a utility: inline. */}
         <h1 className="hidden pb-[18px] text-3xl font-bold leading-[35px] text-foreground md:block" style={{ letterSpacing: "-0.035em" }}>
-          You
+          Profile
         </h1>
         <Card className="p-[18px]">
           <p className="text-title font-[430] text-foreground">{SIGN_UP_LINE}</p>
         </Card>
         <SettingsRow />
-      </div>
+      </ProfileColumn>
     </div>
   );
 }

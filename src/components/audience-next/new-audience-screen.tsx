@@ -46,7 +46,7 @@ const S = AUDIENCE_STRINGS;
 
 /** Back on a desk goes to the audience page (the phone's is the shell's). */
 const BACK_HREF = "/audience";
-const CONNECT_HREF = "/you";
+const CONNECT_HREF = "/profile";
 
 /** As an `<h1>` the app-wide `h1` tracking (unlayered) would beat a utility: inline. */
 const TITLE_TRACKING: CSSProperties = { letterSpacing: "-0.014em" };
@@ -188,7 +188,7 @@ export function NewAudienceScreen({ door, field, onDoor, onField, onSubmit, fiel
         <p className="mt-3 px-1 text-meta text-foreground-muted">
           {S.onlyTikTok}{" "}
           <Link href={CONNECT_HREF} className="font-[620] text-foreground-secondary underline-offset-2 hover:underline">
-            {S.connectOnYou}
+            {S.connectOnProfile}
           </Link>
         </p>
       </form>

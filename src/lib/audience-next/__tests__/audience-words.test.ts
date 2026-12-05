@@ -92,7 +92,7 @@ const TABLE = {
   build: "Build audience",
   buildLine: "About two minutes. Free.",
   onlyTikTok: "Instagram and YouTube can't be read into an audience yet.",
-  connectOnYou: "Connect them on You",
+  connectOnProfile: "Connect them on your profile",
   building: "Building your audience",
   slow: "Taking longer than usual.",
   thinTitle: "Couldn't read enough yet",

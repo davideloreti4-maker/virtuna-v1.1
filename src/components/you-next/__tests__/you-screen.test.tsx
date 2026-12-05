@@ -75,8 +75,8 @@ afterEach(() => {
 describe("YouScreen: what it shows", () => {
   it("names the screen in the phone's header, and once on the page; the name goes on the way out", () => {
     const { unmount } = render(<YouScreen {...props()} />);
-    expect(useShellStore.getState().pushedTitle).toBe("You");
-    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["You"]);
+    expect(useShellStore.getState().pushedTitle).toBe("Profile");
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Profile"]);
     unmount();
     expect(useShellStore.getState().pushedTitle).toBe("");
   });
@@ -287,7 +287,7 @@ describe("YouScreen: what it shows", () => {
 
   it("loading: the header and quiet placeholders, busy, no rows", () => {
     render(<YouScreen {...props({ state: "loading" })} />);
-    expect(screen.getByRole("heading", { level: 1, name: "You" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
     expect(screen.getByTestId("you-next").querySelector('[aria-busy="true"]')).not.toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });

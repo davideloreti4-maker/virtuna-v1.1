@@ -107,10 +107,10 @@ export function useCommandItems(): CommandItem[] {
         icon: <UsersThree size={16} />,
         onSelect: () => router.push("/audience"),
       },
-      // You (plan 2026-11-24-you) and Earn (plan 2026-11-24-earn) exist under the new look only.
+      // Profile (plan 2026-11-24-you, "You" until 2026-12-05) and Earn (plan 2026-11-24-earn) exist under the new look only.
       ...(NEW_LOOK_ENABLED
         ? [
-            { id: "you", title: "You", group: "Go to", icon: <UserCircle size={16} />, onSelect: () => router.push("/you") } satisfies CommandItem,
+            { id: "profile", title: "Profile", group: "Go to", icon: <UserCircle size={16} />, onSelect: () => router.push("/profile") } satisfies CommandItem,
             { id: "earn", title: "Earn", group: "Go to", icon: <Gift size={16} />, onSelect: () => router.push("/earn") } satisfies CommandItem,
           ]
         : []),

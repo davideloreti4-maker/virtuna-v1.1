@@ -10,7 +10,7 @@ import { Chip } from "@/components/ui/chip";
 import type { Platform } from "@/lib/connected-accounts/connected-accounts-repo";
 import { cn } from "@/lib/utils";
 
-import { ErrorLine, ROW_BUTTON, cancelOnEscape } from "./row-parts";
+import { ErrorLine, PRESSABLE, ROW_BUTTON, cancelOnEscape } from "./row-parts";
 import { HANDLE_LABELS, HANDLE_PLACEHOLDERS, PLATFORMS, PLATFORM_NAMES } from "./you-words";
 
 /** The longest handle `POST /api/connected-accounts/connect` takes (an "@" in front is dropped first). */
@@ -43,7 +43,7 @@ export function ConnectRow(props: ConnectRowProps): React.JSX.Element {
 /** The drawing's last Accounts row: the name at 16, a quiet "+" where the others have a chevron. */
 function ConnectButton({ onOpen, buttonRef }: Pick<ConnectRowProps, "onOpen" | "buttonRef">) {
   return (
-    <button ref={buttonRef} type="button" onClick={onOpen} className="flex min-h-16 w-full items-center gap-3 py-3.5 text-left">
+    <button ref={buttonRef} type="button" onClick={onOpen} className={cn("flex min-h-16 w-[calc(100%+16px)] items-center gap-3 py-3.5 text-left", PRESSABLE)}>
       <span className="flex-1 text-title font-[640] text-foreground">Connect an account</span>
       <PlusIcon size={18} aria-hidden className="shrink-0 text-foreground-muted" />
     </button>

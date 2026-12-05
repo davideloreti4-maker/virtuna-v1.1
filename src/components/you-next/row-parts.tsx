@@ -10,13 +10,19 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 /**
- * The parts every row of You shares (plan 2026-11-24-you; drawing `.row`, `.open`, `.btns`): a
+ * A row that opens something, on Profile's cards: tinted on a desk's hover, 8 wider than the row either side
+ * (Audience's group rows', Library's and the Watchlist's tint), so the words stay where they were; a pointer.
+ */
+export const PRESSABLE = "-mx-2 cursor-pointer rounded-xl px-2 transition-colors duration-150 [@media(hover:hover)]:hover:bg-hover";
+
+/**
+ * The parts every row of Profile shares (plan 2026-11-24-you; drawing `.row`, `.open`, `.btns`): a
  * closed row is one button (its name at 16, what is saved in two lines at most or a quiet "Add",
  * a chevron), at least 64 tall; an open row ends in Cancel and Save, 44 tall, the count at the left.
  */
 export function RowButton({ label, value, onOpen, buttonRef }: { label: string; value: string | null; onOpen(): void; buttonRef?: React.Ref<HTMLButtonElement> }) {
   return (
-    <button ref={buttonRef} type="button" onClick={onOpen} className="flex min-h-16 w-full items-center gap-3 py-3.5 text-left">
+    <button ref={buttonRef} type="button" onClick={onOpen} className={cn("flex min-h-16 w-[calc(100%+16px)] items-center gap-3 py-3.5 text-left", PRESSABLE)}>
       <span className="min-w-0 flex-1">
         <span className="block text-title font-[640] text-foreground">{label}</span>
         {/* The leading space keeps the button's name "About you Add", not "About youAdd". */}
@@ -30,7 +36,7 @@ export function RowButton({ label, value, onOpen, buttonRef }: { label: string; 
 /** A row of the last card: its name and a chevron, to a page; at least 64 tall. */
 function LinkRow({ href, label }: { href: string; label: string }) {
   return (
-    <Link href={href} className="flex min-h-16 items-center gap-3 py-3.5">
+    <Link href={href} className={cn("flex min-h-16 items-center gap-3 py-3.5", PRESSABLE)}>
       <span className="flex-1 text-title font-[640] text-foreground">{label}</span>
       <ChevronIcon size={18} aria-hidden className="shrink-0 text-foreground-muted" />
     </Link>

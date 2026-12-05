@@ -51,7 +51,7 @@ const pageProps: YouScreenProps = {
 describe("YouSignUp", () => {
   it("the card asking for an account, then the Settings row that leads to Settings", () => {
     render(<YouSignUp />);
-    expect(screen.getByRole("heading", { level: 1, name: "You" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
     expect(screen.getByText(SIGN_UP_LINE)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     // The card below the line comes after the sign-up card.

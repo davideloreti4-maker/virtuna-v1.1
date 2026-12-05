@@ -252,3 +252,15 @@ none: not met for a banned word (above).
 - A real remix run with the facts.
 - With the flag off, a signed-in request to `/you` gets the app's not-found screen with status 200, as
   the dev pages do, where an unknown path gets 404.
+
+## 2026-12-05: renamed Profile (owner)
+
+- The page is **Profile**, at **/profile**: its heading, the phone's pushed header, the sidebar's and the menu's
+  row, the ⌘K palette and the tab title say Profile. **/you redirects to /profile** (old links and bookmarks
+  land; both stay behind sign-in). The code keeps its `you-next` names; `PROFILE` / `profileActive` in
+  `nav-config.ts` replace `YOU` / `youActive`.
+- The column is the places' frame (1012, 16 at the sides), its content 688 wide from that left edge: the heading
+  stands where Library's, Discover's, Audience's and Earn's do instead of jumping right.
+- Section labels and the avatar stand on the cards' edge (they were 4 in). Every row that opens something (the
+  fact rows, Connect an account, Earn, Settings, the name and photo) tints on hover with a pointer. An account
+  row's line is the platform's name alone: its face already carries the mark.

@@ -47,10 +47,10 @@ describe("/earn", () => {
     expect(metadata.title).toBe("Earn | Attila");
   });
 
-  it("a /go visitor (anonymous): to You, whose card asks for an account (no link without one)", async () => {
+  it("a /go visitor (anonymous): to Profile, whose card asks for an account (no link without one)", async () => {
     user = { id: "acct-nia", is_anonymous: true };
     const { Page } = await load(true);
-    expect(await thrown(() => Page())).toMatch(/^NEXT_REDIRECT;[a-z]+;\/you;/);
+    expect(await thrown(() => Page())).toMatch(/^NEXT_REDIRECT;[a-z]+;\/profile;/);
   });
 
   it("signed out: nothing (the layout and the middleware send the visitor to log in)", async () => {

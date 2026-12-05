@@ -150,12 +150,12 @@ describe('NextShell — what frames a screen', () => {
     expect(router.push).toHaveBeenCalledWith('/audience');
   });
 
-  // The menu opens You, Earn and Settings from any place or chat, so Back returns there as it was
-  // left; opened directly (a fresh tab, a pasted link), You goes Home and the other two to You.
+  // The menu opens Profile, Earn and Settings from any place or chat, so Back returns there as it was
+  // left; opened directly (a fresh tab, a pasted link), Profile goes Home and the other two to Profile.
   describe.each([
-    ['/you', '/home'],
-    ['/earn', '/you'],
-    ['/settings', '/you'],
+    ['/profile', '/home'],
+    ['/earn', '/profile'],
+    ['/settings', '/profile'],
   ])('%s', (path, target) => {
     const realHistoryLength = Object.getOwnPropertyDescriptor(window.history, 'length');
     const setHistoryLength = (value: number) =>
@@ -440,10 +440,10 @@ describe('NextShell — what goes with the way back to Library', () => {
   });
 });
 
-// Plan 2026-11-24-you: You is opened as any other place is (its sidebar row and the menu's row are
-// links, the palette pushes /you), so the shell treats its route as it treats theirs: a chat left
-// for You leaves nothing behind in the shell.
-describe('NextShell — going to You from a chat', () => {
+// Plan 2026-11-24-you: Profile ("You" until 2026-12-05) is opened as any other place is (its sidebar row
+// and the menu's row are links, the palette pushes /profile), so the shell treats its route as it treats
+// theirs: a chat left for Profile leaves nothing behind in the shell.
+describe('NextShell — going to Profile from a chat', () => {
   const SCROLL = { href: '/library?filter=simulated', top: 640 };
   beforeEach(() => {
     useShellStore.setState({ threadBack: null, threadTitleHint: null, libraryScroll: null, threadAudience: '' });
@@ -452,7 +452,7 @@ describe('NextShell — going to You from a chat', () => {
     useShellStore.setState({ threadAudience: '' });
   });
 
-  it('drops the way back to Library (the marker, the name, the scroll); You shows nothing of the chat; its Back goes back to the chat, or Home with no entry', () => {
+  it('drops the way back to Library (the marker, the name, the scroll); Profile shows nothing of the chat; its Back goes back to the chat, or Home with no entry', () => {
     pathname = '/home';
     useShellStore.setState({
       threadOpen: true,
@@ -465,13 +465,13 @@ describe('NextShell — going to You from a chat', () => {
     const view = renderShell();
     expect(within(pushedHeader()).getByText('Three hooks for the gym video')).toBeInTheDocument();
 
-    pathname = '/you';
+    pathname = '/profile';
     view.rerender(shellTree());
 
     expect(useShellStore.getState().threadBack).toBeNull();
     expect(useShellStore.getState().threadTitleHint).toBeNull();
     expect(useShellStore.getState().libraryScroll).toBeNull();
-    // Even with the store still saying a chat is open, You's header carries neither its title nor
+    // Even with the store still saying a chat is open, Profile's header carries neither its title nor
     // its audience, and there is no bar.
     expect(pushedHeader().textContent).toBe('');
     expect(within(pushedHeader()).queryByRole('heading')).toBeNull();
@@ -503,7 +503,7 @@ describe('NextShell — going to You from a chat', () => {
     }
   });
 
-  it('the same chat found open again on Home after You was not opened from Library: the menu, not Back', () => {
+  it('the same chat found open again on Home after Profile was not opened from Library: the menu, not Back', () => {
     pathname = '/home';
     useShellStore.setState({ threadOpen: true, threadBack: '/library' });
     useBoardStore.setState({ activeThreadId: 't1' });
@@ -511,7 +511,7 @@ describe('NextShell — going to You from a chat', () => {
     // Opened from Library: Back, no menu.
     expect(back()).not.toBeNull();
     expect(menu()).toBeNull();
-    pathname = '/you';
+    pathname = '/profile';
     view.rerender(shellTree());
     pathname = '/home';
     view.rerender(shellTree());
@@ -646,7 +646,7 @@ describe("NextShell — the phone's drawer", () => {
     '/feed/video/v1',
     '/feed/collection/meal-prep',
     '/feed/discover',
-    '/you',
+    '/profile',
     '/earn',
     '/settings',
     '/audience/new',

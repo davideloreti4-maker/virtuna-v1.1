@@ -179,3 +179,10 @@ that). The count of creators who joined is ours.
    credited afterwards; the card says so.
 5. **A plan id that changes** after creators enrolled leaves them without a commission on the new plan
    until they press "Change" and "Save" once more.
+
+## 2026-12-05 (design review)
+
+- The places' frame (1012, 16 at the sides) instead of 1040 with 32: the heading and the cards stand on the same
+  edge as every other page's. The "Earnings" label stands on the card's edge (it was 4 in).
+- You is **Profile** now (owner): a visitor without an account goes to /profile; Back from Earn with no entry
+  goes there.

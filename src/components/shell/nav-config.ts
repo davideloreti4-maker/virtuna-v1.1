@@ -75,15 +75,16 @@ export const PLACES: readonly Place[] = [
 export const SIDE_NAV_ORDER: readonly PlaceId[] = ["home", "discover", "audience", "library"];
 
 /**
- * You (plan 2026-11-24-you): a sidebar row after the places on desktop, not a place, so it is not in
- * PLACES. On a phone You is a row in the menu (the left drawer) and a pushed screen (the band with
- * Back; Back goes back to where it was opened, Home when there is no entry).
+ * Profile (plan 2026-11-24-you, where it was "You" at /you; renamed by the owner 2026-12-05, /you redirects):
+ * a sidebar row after the places on desktop, not a place, so it is not in PLACES. On a phone Profile is a row
+ * in the menu (the left drawer) and a pushed screen (the band with Back; Back goes back to where it was
+ * opened, Home when there is no entry).
  */
-export const YOU: { label: string; href: string; icon: ShellIcon } = { label: "You", href: "/you", icon: YouIcon };
+export const PROFILE: { label: string; href: string; icon: ShellIcon } = { label: "Profile", href: "/profile", icon: YouIcon };
 
-/** Whether a path is You: its sidebar row is lit there. */
-export function youActive(pathname: string): boolean {
-  return under(pathname, YOU.href);
+/** Whether a path is Profile: its sidebar row is lit there. */
+export function profileActive(pathname: string): boolean {
+  return under(pathname, PROFILE.href);
 }
 
 /**
@@ -122,7 +123,7 @@ export function onPlaceScreen(pathname: string, threadOpen: boolean): boolean {
 export function backTarget(pathname: string): string {
   // Settings and Earn are rows on You's last card, so You is above them when there is no history to go
   // back in (a fresh tab, a pasted link); otherwise Back returns to where the menu opened them.
-  if (under(pathname, "/settings") || under(pathname, EARN.href)) return YOU.href;
+  if (under(pathname, "/settings") || under(pathname, EARN.href)) return PROFILE.href;
   const place = placeFor(pathname);
   return place && pathname !== place.href ? place.href : "/home";
 }
@@ -145,7 +146,7 @@ export function backInHistory(pathname: string): boolean {
     /^\/feed\/(?:video|collection)\/[^/]+$/.test(pathname) ||
     pathname === "/feed/discover" ||
     /^\/competitors\/(?!compare$)[^/]+$/.test(pathname) ||
-    pathname === YOU.href ||
+    pathname === PROFILE.href ||
     pathname === EARN.href ||
     pathname === "/settings"
   );
