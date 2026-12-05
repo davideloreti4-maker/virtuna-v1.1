@@ -44,9 +44,9 @@ const APP = {
     ["Why my last video flopped", "53m ago"],
   ],
   skills: [
-    ["pulse", "Simulate", "See who keeps watching"],
-    ["pen", "Hooks", "Openings for an idea"],
-    ["doc", "Script", "A full script, timed"],
+    ["pulse", "Simulate", "See how your audience reacts"],
+    ["pen", "Hooks", "Write scroll-stopping openings"],
+    ["doc", "Script", "Write a full script, timed"],
     ["loop", "Remix", "Rebuild a proven video"],
   ],
   more: "More skills",

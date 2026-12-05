@@ -171,10 +171,21 @@ const field = () => screen.getByTestId("thread-field");
 const inField = () => within(field());
 const text = () => inField().getByRole("textbox") as HTMLTextAreaElement;
 const shell = () => screen.getByTestId("composer-shell");
-/** The skill chips above the field (owner 2026-12-04: they replaced the cards). */
-const chips = () => screen.queryByRole("list", { name: "Skills" });
-/** A skill chip (named for its skill alone). */
-const card = (name: (typeof SKILLS)[number] | "More") => within(chips()!).getByRole("button", { name });
+/** The skills card in the page (owner 2026-12-05: one card at every width, the chips gone). */
+const guide = () => screen.queryByRole("region", { name: "Skills" });
+/** The step each skill's row is on. */
+const STEP_OF: Record<(typeof SKILLS)[number], string> = {
+  Remix: "Find what works",
+  Hooks: "Plan a video",
+  Script: "Plan a video",
+  Simulate: "Before you post",
+};
+/** A skill's row in the card (named for its skill alone), its step chosen first. */
+const card = (name: (typeof SKILLS)[number]) => {
+  const card = guide()!;
+  fireEvent.click(within(within(card).getByRole("group", { name: "Stage" })).getByRole("button", { name: STEP_OF[name] }));
+  return within(card).getByRole("button", { name });
+};
 const picked = () => field().querySelector('[data-part="picked-skill"]');
 /** The picked skill as the field states it (its tag's description, also send's): "Hooks". No price (owner 2026-11-26: the field never shows what a send costs). */
 const pickedName = () => picked()?.querySelector("[hidden]")?.textContent;
@@ -251,7 +262,7 @@ afterEach(() => {
 });
 
 describe("Home: /home with no chat open", () => {
-  it("shows the greeting, the skill chips and the field docked under them; nothing of the old arrival", async () => {
+  it("shows the greeting, the skills card and the field docked alone; nothing of the old arrival", async () => {
     await renderHome();
     expect(shell()).toHaveAttribute("data-layout", "home");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^Good (morning|afternoon|evening)/);
@@ -260,13 +271,14 @@ describe("Home: /home with no chat open", () => {
     for (const id of ["composer-chips-row", "arrival-room-line", "next-field-dock"]) {
       expect(screen.queryByTestId(id)).toBeNull();
     }
-    // The field is docked (owner 2026-12-04), the chips directly above it, and it is the thread's
-    // field: one line of text, not Home's two.
+    // The field is docked (owner 2026-12-04) and alone there (the card is in the page, owner
+    // 2026-12-05), and it is the thread's field: one line of text, not Home's two.
     const dock = screen.getByTestId("home-next").querySelector('[data-part="dock"]')!;
     expect(dock.contains(field())).toBe(true);
-    expect(dock.contains(chips())).toBe(true);
+    expect(dock.contains(guide())).toBe(false);
     expect(text().getAttribute("rows")).toBe("1");
-    // The field has no pills and no More of its own: the chips are the skills.
+    // The field has no pills and no More of its own: the card is the skills (its own Skills button
+    // opens the Skills sheet).
     for (const name of [...SKILLS, "More"]) expect(inField().queryByRole("button", { name })).toBeNull();
     expect(field().querySelectorAll("[aria-pressed]")).toHaveLength(0);
   });
@@ -325,21 +337,20 @@ describe("Home: /home with no chat open", () => {
     expect(spending()).toHaveLength(0);
   });
 
-  it("a chip picks its skill: the field names it (no price), the chip is pressed, its starters show; its cross undoes it", async () => {
+  it("a row picks its skill: the field names it (no price), the card becomes it with its starters; the field's cross undoes it", async () => {
     await renderHome();
     fireEvent.click(card("Hooks"));
     expect(pickedName()).toBe("Hooks");
     // The tag draws the skill alone, no price (owner 2026-11-26); its button is named for the skill.
     expect(within(picked() as HTMLElement).getByRole("button", { name: "Hooks" }).textContent).toBe("Hooks");
     expect(text().placeholder).toBe("What's the video about?");
-    // The chips stay (owner 2026-12-04), the picked one pressed; the starters show.
-    expect(card("Hooks")).toHaveAttribute("aria-pressed", "true");
-    expect(card("Script")).toHaveAttribute("aria-pressed", "false");
+    // The card is the picked skill in place (owner 2026-12-05): its name, its starters.
+    expect(screen.getByRole("region", { name: "Hooks" })).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Starters" })).toBeInTheDocument();
 
     fireEvent.click(inField().getByRole("button", { name: "Remove Hooks" }));
     expect(picked()).toBeNull();
-    expect(card("Hooks")).toHaveAttribute("aria-pressed", "false");
+    expect(guide()).not.toBeNull();
     expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();
     expect(text().placeholder).toBe("Ask anything, or pick a skill");
     // A pick spends nothing: no run, no chat made.
@@ -347,11 +358,11 @@ describe("Home: /home with no chat open", () => {
     expect(spending()).toEqual([]);
   });
 
-  it("a tap on the pressed chip puts the field back to plain chat", async () => {
+  it("the card's All skills puts the field back to plain chat", async () => {
     await renderHome();
     fireEvent.click(card("Script"));
     expect(pickedName()).toBe("Script");
-    fireEvent.click(card("Script"));
+    fireEvent.click(screen.getByRole("button", { name: "All skills" }));
     expect(picked()).toBeNull();
     expect(text().placeholder).toBe("Ask anything, or pick a skill");
   });
@@ -622,9 +633,9 @@ describe("Home: /home with no chat open", () => {
 
 // ── The final fix round (brief 2026-11-23) ───────────────────────────────────
 describe("Home: the final fix round", () => {
-  it("A1: the More chip opens the Skills menu; Ideas picked there is the field's tag, nothing sent", async () => {
+  it("A1: the field's Skills button opens the Skills menu; Ideas picked there is the field's tag, nothing sent", async () => {
     await renderHome();
-    fireEvent.click(card("More"));
+    fireEvent.click(inField().getByRole("button", { name: "Skills" }));
     const menu = await screen.findByRole("dialog", { name: "Skills" });
     fireEvent.click(within(menu).getByRole("button", { name: /^Ideas/ }));
     expect(pickedName()).toBe("Ideas");
@@ -670,14 +681,14 @@ describe("Home: the final fix round", () => {
     expect(within(field()).getByRole("alert")).toHaveTextContent(/Your session expired\..* No credits used\.$/);
   });
 
-  it("A7: while the / list is open the chips are not shown; clearing it brings them back", async () => {
+  it("A7: the / list opens over the field; the card in the page stays, and all its skills with it", async () => {
     await renderHome();
     text().focus();
     fireEvent.change(text(), { target: { value: "/" } });
     await screen.findByRole("dialog", { name: "Skills" });
-    expect(chips()).toBeNull();
+    expect(guide()).not.toBeNull();
     fireEvent.change(text(), { target: { value: "" } });
-    for (const name of [...SKILLS, "More" as const]) expect(card(name)).toBeInTheDocument();
+    for (const name of SKILLS) expect(card(name)).toBeInTheDocument();
   });
 
   it("B2: a reload into a chat names it at once: while the load is out the board points at the cookie's chat", async () => {
