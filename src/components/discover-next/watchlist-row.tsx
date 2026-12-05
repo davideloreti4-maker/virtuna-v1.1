@@ -56,7 +56,11 @@ type Step = "menu" | "remove";
 const S = DISCOVER_STRINGS.watchlist;
 
 /** The row, as a link, a button or a plain line: the picture, the words, the covers. */
-const ROW = "flex min-h-[64px] w-full min-w-0 items-center gap-3 rounded-xl py-2.5 text-left";
+const ROW_BASE = "flex min-h-[64px] min-w-0 items-center gap-3 rounded-xl py-2.5 text-left";
+const ROW = `${ROW_BASE} w-full`;
+/** A row that opens something: tinted on a desk's hover and while its menu is open (Audience's group rows'
+ *  tint), 8 of room either side; the words stay where they were. */
+export const PRESSABLE_ROW = `${ROW_BASE} -mx-2 w-[calc(100%+16px)] px-2 transition-colors duration-150 aria-expanded:bg-hover [@media(hover:hover)]:hover:bg-hover`;
 
 /** A picture that does not load, or none: the initial on a sunken disc. */
 function Picture({ src, handle }: { src: string | null; handle: string }) {
@@ -170,7 +174,7 @@ export function WatchlistRow({ source, onPull, onRemove }: WatchlistRowProps): R
         prefetch={false}
         aria-label={name}
         aria-describedby={line ? lineId : undefined}
-        className={ROW}
+        className={PRESSABLE_ROW}
       >
         {face}
       </Link>
@@ -260,7 +264,7 @@ export function WatchlistRow({ source, onPull, onRemove }: WatchlistRowProps): R
       divided={step === "menu"}
       waitsForRow={false}
       renderTrigger={(ref) => (
-        <button ref={ref} type="button" aria-label={name} aria-describedby={line ? lineId : undefined} className={ROW}>
+        <button ref={ref} type="button" aria-label={name} aria-describedby={line ? lineId : undefined} className={PRESSABLE_ROW}>
           {face}
         </button>
       )}

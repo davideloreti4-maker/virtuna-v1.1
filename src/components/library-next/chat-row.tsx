@@ -23,7 +23,7 @@ export { fallbackTitle, rowLine } from "./row-line";
  *
  *   phone   [tile] Title, two lines at most        (46 gauge)
  *                  3 hooks · simulated 2h ago
- *   desk    [tile] | Title / its line | Stage | gauge | After posting   (`TABLE_GRID`)
+ *   desk    [tile] | Title / its line | gauge  would stop to watch | After posting   (`TABLE_GRID`)
  *
  * - ONE button, named by the title and described by the line (and "Pinned," first for a pinned
  *   chat), opens the chat. Its `::after` covers the whole row, so a tap anywhere but the gauge and
@@ -34,7 +34,8 @@ export { fallbackTitle, rowLine } from "./row-line";
  * - The gauge, only for a chat with a number: the piece simulated last, ink. With its result page it
  *   is a link ("Open the result: <title>", described by what the number measures); without one, a
  *   picture of the number, and a tap on it opens the row.
- * - The stage word ("Draft", "Simulated", "Posted") is the table's column; the phone has the line.
+ * - The stage word ("Draft", "Simulated", "Posted") is not drawn: the line says it, on the phone and the
+ *   table alike (the table's Stage column went 2026-12-05). The chips filter by it.
  * - After posting (plan 2026-11-24-after-posting, ruling 30): a posted chat's line by width. On a phone
  *   "Posted 4d ago · 31K views", the numbers one unbroken piece, and the mark "1.8× your usual" on its
  *   own line under it, in its tone's colour (green above, coral below, the line's own ink around), with
@@ -86,45 +87,51 @@ export interface ChatRowData {
   frame: string | null;
   /** The stored path of the chat's own video: its first frame, when there is no `frame`. */
   still: string | null;
-  /** describes: "66% would stop to watch" | "38% watch to the end". What Attila said, posted or not. */
-  gauge: { number: number; describes: string; href: string | null } | null;
+  /** describes: "66% would stop to watch" | "38% watch to the end". What Attila said, posted or not.
+   *  measure: the same without the number ("would stop to watch"), shown beside the gauge in the roomy
+   *  table; absent, nothing is shown there. */
+  gauge: { number: number; describes: string; measure?: string; href: string | null } | null;
   /** After posting; null or absent for a chat with no posted piece. */
   posted?: RowPosted | null;
 }
 
 /**
- * The table's columns from 768: tile, title and line, Stage, the gauge, After posting (and More, when
- * given). Picked by the width of Library's card (its `@container`), not the window's: with the sidebar
- * open at 768 the card is 440 inside, at 1440 it is 932. Under 720 inside, tight columns (the stage
- * word "Simulated" and the head's labels just fit) and the 12 gap of the row's own button; from 720,
- * roomier ones. The title takes what is left: 74 at 768 with the sidebar open, 266 with the rail, 330 at
- * 1024 open, 402 with the rail, 446 at 1440.
+ * The table's columns from 768: tile, title and line, the gauge, After posting (and More, when given).
+ * Picked by the width of Library's card (its `@container`), not the window's: with the sidebar open at
+ * 768 the card is 440 inside, at 1440 it is 932. Under 720 inside, tight columns (the gauge alone, the
+ * head's labels just fit) and the 12 gap of the row's own button; from 720, roomier ones, where the gauge
+ * says what it measures beside it ("would stop to watch").
+ *
+ * No Stage column (2026-12-05, the open point of spec 2026-11-23 §11): the row's line already says it
+ * ("simulated 1d ago", "posted 4d ago"; a draft is the row with things made and no gauge), as the phone has
+ * always said it, and a "Simulated" word beside a "Simulated" head read twice. Its room went to the gauge's
+ * words, so the title keeps the width it had: 446 at 1440.
  */
 const TABLE_TIGHT = "md:@max-[720px]:gap-x-3";
 const TABLE_ROOMY = "md:@min-[720px]:gap-x-3.5";
 export const TABLE_GRID = cn(
-  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_92px]",
-  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_128px]",
+  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_60px_92px]",
+  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_200px_128px]",
   TABLE_TIGHT,
   TABLE_ROOMY,
 );
 export const TABLE_GRID_MENU = cn(
-  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_92px_38px]",
-  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_128px_44px]",
+  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_60px_92px_38px]",
+  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_200px_128px_44px]",
   TABLE_TIGHT,
   TABLE_ROOMY,
 );
 /** The same without "After posting": while no chat listed has a posted piece, its head would stand
  *  over an empty column (2026-12-04: no one had posted one yet), and the title takes its room. */
 const TABLE_GRID_NO_AFTER = cn(
-  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px]",
-  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px]",
+  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_60px]",
+  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_200px]",
   TABLE_TIGHT,
   TABLE_ROOMY,
 );
 const TABLE_GRID_MENU_NO_AFTER = cn(
-  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_38px]",
-  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_44px]",
+  "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_60px_38px]",
+  "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_200px_44px]",
   TABLE_TIGHT,
   TABLE_ROOMY,
 );
@@ -134,6 +141,15 @@ export function tableGridOf({ menu, after }: { menu: boolean; after: boolean }):
   if (after) return menu ? TABLE_GRID_MENU : TABLE_GRID;
   return menu ? TABLE_GRID_MENU_NO_AFTER : TABLE_GRID_NO_AFTER;
 }
+
+/**
+ * A list row's tint, Library's chat and saved rows alike: on a desk's hover, and while the row's menu is
+ * open, a rounded `bg-hover` behind the row, 8 wider than it either side (Audience's group rows' tint). Drawn
+ * by the `<li>`'s ::before, under the row's own parts (`isolate`), so the row's grid and its hit area
+ * (the button's ::after) are untouched.
+ */
+export const ROW_TINT =
+  "isolate before:pointer-events-none before:absolute before:inset-y-0 before:-inset-x-2 before:-z-10 before:rounded-xl before:bg-hover before:opacity-0 before:transition-opacity before:duration-150 [@media(hover:hover)]:hover:before:opacity-100 has-[[aria-expanded=true]]:before:opacity-100";
 
 /** The tile's box: 42 × 56, the drawing's hairline. */
 const TILE = "h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken shadow-[0_0_0_1px_var(--color-border)]";
@@ -317,13 +333,13 @@ export function ChatRow({
   const { posted } = chat;
   return (
     // `group/row`: the More control (RowMenu) shows on a desk while the row is hovered or focused.
-    <li className={cn("group/row relative flex items-center gap-3 md:grid", tableGridOf({ menu: Boolean(menu), after }))}>
+    <li className={cn("group/row relative flex items-center gap-3 md:grid", ROW_TINT, tableGridOf({ menu: Boolean(menu), after }))}>
       <button
         type="button"
         aria-labelledby={`${uid}-title`}
         aria-describedby={described}
         onClick={() => onOpen(chat.id)}
-        className="flex min-h-[72px] min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left after:absolute after:inset-0 md:col-span-3 md:grid md:min-h-[76px] md:grid-cols-subgrid md:py-[9px]"
+        className="flex min-h-[72px] min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left after:absolute after:inset-0 md:col-span-2 md:grid md:min-h-[76px] md:grid-cols-subgrid md:py-[9px]"
       >
         <ChatTile lead={chat.lead} frame={chat.frame} still={chat.still} />
         <span className="min-w-0 flex-1">
@@ -351,13 +367,16 @@ export function ChatRow({
             </span>
           )}
         </span>
-        <span data-part="stage" className="hidden text-ui text-foreground md:block">
-          {chat.stageWord}
-        </span>
       </button>
-      {/* Above the row's ::after; every tap but the gauge link's goes through to the row. */}
-      <span data-part="gauge" className={cn("pointer-events-none relative z-[1] flex shrink-0", !chat.gauge && "max-md:hidden")}>
+      {/* Above the row's ::after; every tap but the gauge link's goes through to the row. In the roomy
+          table the gauge's words stand beside it; a reader hears them once, as the gauge's description. */}
+      <span data-part="gauge" className={cn("pointer-events-none relative z-[1] flex shrink-0 items-center gap-2.5", !chat.gauge && "max-md:hidden")}>
         {chat.gauge && <ChatGauge gauge={chat.gauge} title={chat.title} />}
+        {chat.gauge?.measure && (
+          <span aria-hidden data-part="measure" className="hidden min-w-0 text-meta text-foreground-secondary md:@min-[720px]:block">
+            {chat.gauge.measure}
+          </span>
+        )}
       </span>
       {after && <AfterCell posted={chat.posted} />}
       {/* On the phone pulled 12 into the card's right padding (16), the row's 12 gap to the gauge

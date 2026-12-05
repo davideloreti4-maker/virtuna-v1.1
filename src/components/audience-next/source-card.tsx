@@ -13,9 +13,10 @@ import { cn } from "@/lib/utils";
 import { Face, PlatformLine, unbroken } from "./face";
 
 /**
- * Where the audience came from (spec 3.2.3): the face, the account's handle or the audience's name (two
- * lines at most, a long handle broken inside the card), and its line ("TikTok · read 14 Aug · 12 videos",
- * "Another creator · …", "Described by you"; none when nothing is known). An account's audience that can be
+ * Where the audience came from (spec 3.2.3): the face, a title that never repeats the audience's name the
+ * pill already shows ("Your account", "Another creator", "Described by you"; the handle when the audience has
+ * a name of its own; two lines at most, a long handle broken inside the card), and its line ("TikTok · read
+ * 14 Aug · 12 videos"; none when nothing is known). An account's audience that can be
  * read again has a round "Read again" at the right, when the screen is given a handler (the container asks
  * first). A described audience shows its description under it, cut at three lines; "More" (only when the
  * text was cut) shows the rest in place and takes the focus to it.
@@ -84,7 +85,7 @@ export function SourceCard({ page, onReadAgain }: { page: AudiencePage; onReadAg
   const titleId = useId();
   const { title, line, description } = page.source;
   return (
-    <Card className="flex flex-col rounded-[22px] px-3.5 py-3">
+    <Card className="flex flex-col px-4 py-3">
       <div className="flex items-center gap-3">
         <Face face={page.face} size={40} />
         <div className="min-w-0 flex-1">

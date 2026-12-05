@@ -10,7 +10,7 @@ import type { WatchlistSource } from "@/lib/discover/watchlist-reads";
 import { DISCOVER_STRINGS, libraryHolds } from "@/lib/discover-next/discover-words";
 import { rowKeys } from "@/lib/discover-next/watchlist";
 
-import { WatchlistRow } from "./watchlist-row";
+import { PRESSABLE_ROW, WatchlistRow } from "./watchlist-row";
 
 /**
  * The Watchlist chip (spec 3.5; drawing frame 5): the creators followed, as one card of rows, and at
@@ -166,7 +166,7 @@ export function WatchlistPanel({
               aria-labelledby={`${base}-follow`}
               aria-describedby={`${base}-follow-line`}
               onClick={(e) => onFollow(e.currentTarget)}
-              className="flex min-h-[64px] w-full items-center gap-3 rounded-xl py-2.5 text-left"
+              className={PRESSABLE_ROW}
             >
               <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-foreground-secondary">
                 <PlusIcon size={18} />

@@ -22,6 +22,7 @@ export const AUDIENCE_STRINGS = {
   readAgain: "Read again",
   describedBy: "Described by you",
   anotherCreator: "Another creator",
+  yourAccount: "Your account",
   groups: "Groups",
   more: "More",
   works: "What works with them",
@@ -155,7 +156,13 @@ export function readOn(iso: string | null | undefined, now: Date): string | null
  */
 export function sourceLine(kind: AudienceKind, platform: string | null, read: string | null, videos: number | null): string {
   if (kind === "described") return S.describedBy;
-  return joined([kind === "other" ? S.anotherCreator : null, platformName(platform), read, videoCount(videos)]);
+  return joined([kind === "other" ? S.anotherCreator : null, accountLine(platform, read, videos)]);
+}
+
+/** The account's part of a source line, whoever it belongs to: "TikTok · read 14 Aug · 12 videos" ("" when
+ *  nothing is known). The line under a card titled "Your account" or "Another creator". */
+export function accountLine(platform: string | null, read: string | null, videos: number | null): string {
+  return joined([platformName(platform), read, videoCount(videos)]);
 }
 
 /** The switcher's line: "TikTok · 12 videos read" (or "TikTok"), "Another creator · TikTok", "Described by you". */

@@ -78,7 +78,7 @@ describe("rowOf", () => {
       stageWord: "Simulated",
       frame: null,
       still: null,
-      gauge: { number: 66, describes: "66% would stop to watch", href: "/simulation/hook/c1/k%201" },
+      gauge: { number: 66, describes: "66% would stop to watch", measure: "would stop to watch", href: "/simulation/hook/c1/k%201" },
       // After posting (plan 2026-11-24-after-posting): nothing posted, no posted part.
       posted: null,
     });
@@ -100,7 +100,7 @@ describe("rowOf", () => {
     expect(row.line).toBe("Video · simulated 5h ago");
     expect(row.frame).toBe("/frames/0.jpg");
     expect(row.still).toBe("u1/take.mp4");
-    expect(row.gauge).toEqual({ number: 38, describes: "38% watch to the end", href: "/simulation/a1" });
+    expect(row.gauge).toEqual({ number: 38, describes: "38% watch to the end", measure: "watch to the end", href: "/simulation/a1" });
   });
 
   it("a draft: the chat's last message in the line, no gauge", () => {
@@ -138,7 +138,7 @@ describe("rowOf — a posted chat (plan 2026-11-24-after-posting)", () => {
       phone: phone("Posted 4d ago", "31K views", true, { text: "1.8× your usual", tone: "above" }),
       cell: { top: "31K views", under: "1.8× your usual", tone: "above" },
     });
-    expect(row.gauge).toEqual({ number: 66, describes: "66% would stop to watch", href: "/simulation/hook/c1/k%201" });
+    expect(row.gauge).toEqual({ number: 66, describes: "66% would stop to watch", measure: "would stop to watch", href: "/simulation/hook/c1/k%201" });
   });
 
   it("the mark and the column's under line carry the usual's tone: below, around", () => {

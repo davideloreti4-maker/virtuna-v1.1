@@ -10,6 +10,8 @@ import { videosCount } from "@/lib/discover-next/discover-words";
 import type { CollectionCard as CollectionCardData } from "@/lib/discover-next/hub-data";
 import { cn } from "@/lib/utils";
 
+import { COVER_HOVER } from "./video-card";
+
 /**
  * A collection as a card (spec 3.4; drawing frame 4): three covers (one tall at the left, two stacked
  * at the right), the collection's name as stored, and "15 videos". A link to the collection's page,
@@ -37,7 +39,7 @@ function Cover({ src, className }: { src: string | undefined; className?: string
           loading="lazy"
           decoding="async"
           onError={cover.onError}
-          className="absolute inset-0 size-full object-cover"
+          className={cn("absolute inset-0 size-full object-cover", COVER_HOVER)}
         />
       ) : (
         <span data-part="tile" className="absolute inset-0 bg-surface-sunken" />
@@ -55,7 +57,7 @@ export function CollectionCard({ collection }: CollectionCardProps): React.JSX.E
       prefetch={false}
       aria-label={collection.name}
       aria-describedby={`${id}-count`}
-      className="flex h-full flex-col rounded-3xl bg-surface p-2 shadow-[var(--shadow-rest)] transition-[scale] duration-150 motion-safe:active:scale-[0.98]"
+      className="group/card flex h-full flex-col rounded-3xl bg-surface p-2 shadow-[var(--shadow-rest)] transition-[scale,box-shadow] duration-150 motion-safe:active:scale-[0.98] [@media(hover:hover)]:hover:shadow-[var(--shadow-lift)]"
     >
       {/* Three covers, 2 apart: the card's own surface shows between them, as drawn. */}
       <span aria-hidden className="grid aspect-square grid-cols-[3fr_2fr] grid-rows-2 gap-0.5 overflow-hidden rounded-2xl">

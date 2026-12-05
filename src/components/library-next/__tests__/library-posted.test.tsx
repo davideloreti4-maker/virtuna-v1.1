@@ -305,7 +305,7 @@ describe("LibraryNext — the Posted chip", () => {
 // ─── The rows ────────────────────────────────────────────────────────────────
 
 describe("LibraryNext — a posted chat's row", () => {
-  it("each state's line; the stage word Posted; the gauge is still what Attila said", async () => {
+  it("each state's line; the gauge is still what Attila said", async () => {
     page = () => [
       postedChat("p1", "Stop buying snacks, do this", postedPiece(ago(96))),
       postedChat("p2", "Dorm kitchen tour", postedPiece(ago(6 * 24), { numbers: { views: 3_100, likes: 1, comments: 1, shares: 1, saves: 1 }, usual: { ratio: 0.4, tone: "below" } })),
@@ -329,9 +329,6 @@ describe("LibraryNext — a posted chat's row", () => {
     expect(usualOf("Stop buying snacks, do this")).toHaveClass("text-above");
     expect(usualOf("Dorm kitchen tour")).toHaveClass("text-below-text");
 
-    for (const title of ["Stop buying snacks, do this", "Lentils, three ways", "Night shift snacks"]) {
-      expect(within(rowButton(title)).getByText("Posted")).toHaveClass("hidden", "md:block");
-    }
     // The gauge: what Attila said, linked to the piece's result.
     expect(screen.getByRole("link", { name: "Open the result: Stop buying snacks, do this" })).toHaveAccessibleDescription("67% would stop to watch");
   });

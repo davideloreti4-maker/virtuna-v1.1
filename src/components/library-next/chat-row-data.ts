@@ -58,6 +58,7 @@ export function rowOf(chat: LibraryChat): ChatRowData {
       ? {
           number: sim.number,
           describes: `${sim.number}% ${measureWords(sim.measure)}`,
+          measure: measureWords(sim.measure),
           href: sim.link.type === "video" ? resultHref(sim.link.analysisId) : textResultHref(chat.id, sim.link.key, sim.link.as),
         }
       : null,
