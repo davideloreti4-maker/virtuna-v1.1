@@ -136,9 +136,11 @@ Open @nia.cooks                                       ›
   canonicalises the address with `redirect()` (an unknown id, an audience without groups, `a` equal to `b`).
   With no audience that has groups the page redirects to `/audience`.
 - **The pickers.** Two pills at the top, each with a face and a name, "vs" between them. A pill opens the
-  switcher's list (phone: a sheet from the bottom; from 768: a menu under the pill), titled "Compare". The rows:
-  the creator's audiences that have groups, in the overview's order, then "General viewers" (face "G", line
-  "Who Attila simulates without an audience"), then the invitation row with the invitation card's words (3.2).
+  switcher's list (phone: a sheet from the bottom; from 768: a menu under the pill), titled "Compare" over "Two
+  audiences, group by group". The rows: the creator's audiences that have groups, in the overview's order, then
+  "Viewers in general" (face "V", line "Who Attila simulates without an audience"; never "General viewers": a
+  capital "General" names the General audience, which is not offered, 2026-11-16, and the words guard refuses
+  it), then the invitation row with the invitation card's words (3.2).
   The row on that side is checked. Picking the audience the other side shows **swaps** the two. A pick
   changes the address with `router.replace`, so the shell's Back still returns to where the creator came from.
 - **The headline.** "Biggest gap: {group}, {a}% vs {b}%", over the rows. With no gap at all: "No gap between
@@ -154,7 +156,7 @@ Open @nia.cooks                                       ›
   words for that group: the group's line when the read wrote one, else how they judge a video. A side with
   neither shows nothing. One row open at a time. A row with no words on either side is not a button.
 - **The foot.** One quiet row per side that has a page: "Open {name}" with a chevron, to `/audience/[id]`.
-  General viewers have none. No main button: what to do with an audience is done on its page.
+  Viewers in general have none. No main button: what to do with an audience is done on its page.
 - **Screen reader:** each row reads "{group}: {a name} {a}%, {b name} {b}%". The bars are `aria-hidden`.
 
 ### 3.5 The audience's page
@@ -176,6 +178,9 @@ As built (2026-11-25 §3.2–3.9), with three changes:
   your 1,000 viewers, in 10 groups" stands over the ring it names. A new constant (`CURRENT_AUDIENCE_HREF`) holds
   the address. `AUDIENCE_HREF` stays `/audience` for the places that mean the overview (the build's failure
   path builds `/audience/{id}` from it).
+- `/start`'s guided arrival for a creator who already has an audience (`AUDIENCE_GUIDE_HREF`,
+  `src/lib/onboarding/start-profile.ts`, today `/audience?guide=1`) becomes `/audience/current?guide=1`. The
+  redirect keeps `guide=1`, so the arrival still starts the guide on the page it lands on.
 - `guideScreenOf` counts `/audience` and `/audience/<segment>` as screen 2 except `new`, `compare` and
   `current`.
 - "Use general viewers" still opens `/audience`.
@@ -195,13 +200,13 @@ New units, each with one job:
 | `src/lib/audience-next/read-audience-roster.ts` (server) | The three calls, shared by the overview, Compare and `/audience/current`, with `deps` handed in as `read-audience-page.ts` does. |
 | `src/components/audience-next/overview-screen.tsx`, `overview-card.tsx`, `mini-ring.tsx` | 3.2 and 3.3. |
 | `src/components/audience-next/compare-screen.tsx`, `compare-row.tsx` | 3.4. |
-| `src/components/audience-next/choice-list.tsx` | The switcher's list, taken out of `audience-switcher.tsx`, with the rows handed in, used by Compare's pickers. |
+| `src/components/audience-next/audience-switcher.tsx` (changed) | With the pill gone from the audience's page, Compare's two pickers are its only users. It takes the layer's title and line, a face in the pill, the pill's spoken name and the last row's words as props, each defaulting to today's. |
 | `src/app/(app)/audience/compare/page.tsx` + `loading.tsx` | The route. Its own `loading.tsx`, or `/audience`'s outline would show. |
 | `src/app/(app)/audience/current/page.tsx` | The redirect. |
 
 Changed: `/audience`'s page and `loading.tsx` (new look only), `read-audience-page.ts` (the `index` route moves
 to the overview; `id` stays), `audience-next.tsx` and `audience-screen.tsx` (no pill), `new-audience-next.tsx`
-and `guide-build-provider.tsx` (3.6), `guide-steps.ts` (3.6), `audience-words.ts` (the words in §6),
+and `guide-build-provider.tsx` (3.6), `guide-steps.ts` and `start-profile.ts` (3.6), `audience-words.ts` (the words in §6),
 the dev gallery `/dev/audience` (the overview and Compare with the fixtures).
 
 Both sides of every percent come from one function over a list of groups, so a percent on a card, on Compare
@@ -222,8 +227,9 @@ Flag off: nothing changes. `/audience` stays the old list. `/audience/compare` r
 
 New: "Compare", "vs", "More {group}", "Fewer {group}", "{a}% vs {b}%", "Close to general viewers", "No groups
 yet", "Used for new chats", "Compare with another creator", "Any public TikTok account", "New audience", "From an
-account or a description", "General viewers", "Who Attila simulates without an audience", "Biggest gap: {group},
-{a}% vs {b}%", "No gap between them", "Open {name}", "Couldn't load your audiences.", "Try again".
+account or a description", "Viewers in general", "Who Attila simulates without an audience", "Two audiences, group
+by group", "Biggest gap: {group}, {a}% vs {b}%", "No gap between them", "Open {name}", "Couldn't load your
+audiences.", "Try again".
 
 Group names only through `groupName()`. Not used: persona, calibrate, sync, simulated, source, test, baseline
 (on screen).
