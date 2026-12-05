@@ -222,3 +222,12 @@ colour alone; the meter is a `meter`; "Deleting…" is announced (`aria-live`).
    membership runs.
 3. Whop's webhook does not send `cancel_at_period_end` changes; subscribing to that event in Whop's
    dashboard would let the stored row stay current without the live read.
+
+## 2026-12-05 (design review)
+
+- The column is `ReadingColumn` (`src/components/shell/reading-column.tsx`), shared with Profile: the places'
+  frame (1012, 16 at the sides) with the content 688 wide from its left edge, so the heading stands where
+  every place's does (it stood 146 to the right, x=500 against 354). The loading outline stands in it too.
+- Section labels and the licence line stand on the cards' edge (they were 4 and 6 in); the licence's links
+  darken on hover.
+- Log out tints on hover with a pointer, as Appearance, Password and Delete account already did.
