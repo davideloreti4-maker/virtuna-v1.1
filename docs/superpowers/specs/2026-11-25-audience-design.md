@@ -253,3 +253,8 @@ YouTube; refreshing the figures without a new read; a notice that the audience c
 - One corner and one inset down the column: the source card is a plain card (radius 16, 16 in), the figures are
   tiles (radius 12) whose words stand 16 in, 8 only where four share a row in a body from 360 to 480 or three
   in a body under 330.
+
+### 2026-12-05: `/audience` is the overview
+
+`/audience` no longer shows one audience: it is the overview of every audience, with a Compare page, and the
+title pill is gone. `docs/superpowers/specs/2026-12-05-audience-overview-design.md` wins where the two differ.
