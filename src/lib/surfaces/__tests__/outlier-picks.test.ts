@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { badgeOf, lineOf } from "@/lib/discover-next/card";
 import type { SharedMatchRow } from "@/lib/grounding/corpus";
-import { PICK_COUNT, dailyOutlierPicks, isLatinLine, isPickable } from "../outlier-picks";
+import { PICK_COUNT, dailyOutlierPicks, isCleanLine, isLatinLine, isPickable } from "../outlier-picks";
 
 const DURABLE = "https://x.supabase.co/storage/v1/object/public/covers/corpus/tiktok/1.jpg";
 const ARCHETYPES = ["question", "bold_claim", "story", "list", "contrarian", "pov"];
@@ -209,5 +209,38 @@ describe("the line's script", () => {
 
   it("a line in another script is not picked", () => {
     expect(isPickable(row({ spoken_hook: "نمبر ایک مٹر چھیلنے میں بہت زیادہ سمے لگتا ہو" }))).toBe(false);
+  });
+});
+
+// Owner 2026-12-05: Home is the first screen, and its row opened on an explicit lyric. Whole words only.
+describe("explicit lines stay off Home", () => {
+  it.each([
+    "Baddest bitch in my city and I'm still in the coupe.",
+    "This thing is called rat the fuck.",
+    "The amount of fucking time that I wasted",
+    "Stop the bullshit and do this",
+    "What a f*cking week",
+    "SHIT, that worked",
+  ])("%j is not said", (line) => {
+    expect(isCleanLine(line)).toBe(false);
+  });
+
+  it.each([
+    "Three levels of popcorn, class is in session",
+    "My first assessment as a bassist",
+    "Reading Dickens with a cocktail in Scunthorpe",
+    "The peacock titles that worked",
+    "Shiitake mushrooms, three ways",
+    "Why aren't more people doing this?",
+  ])("%j is said (no whole explicit word)", (line) => {
+    expect(isCleanLine(line)).toBe(true);
+  });
+
+  it("an explicit line is not picked, however strong its score", () => {
+    const explicit = row({ spoken_hook: "Baddest bitch in my city", outlier_multiplier: 600 });
+    expect(isPickable(explicit)).toBe(false);
+    for (let day = 0; day < 20; day++) {
+      expect(dailyOutlierPicks([explicit, ...Array.from({ length: 12 }, () => row())], day).some((p) => p.contentId === explicit.id)).toBe(false);
+    }
   });
 });

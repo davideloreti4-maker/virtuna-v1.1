@@ -17,6 +17,7 @@ skill's panel above it).
 | 5 | Carousel cards | **Discover's own card** (`VideoCardFace` in `CARD_BOX`, 152 wide, 2 by 3): the score badge at the top left, the spoken line and "@handle · views" at its foot, a full-width Remix under it. Drawn from Discover's own read of the row (`toCorpusVideo` → `toCardVideo`), so the two never differ. |
 | 5a | The outlier score ("it doesn't show the outlier score") | **Discover's badge** ("▲ 27×", "100×+" past 100) for a multiple against the creator's average **or their followers**; never the niche's (2026-12-04, views only). Supersedes the 12-04 carousel rule ("N× usual", average only), which left 4 of the day's 6 without a score. **Only videos with that badge are picked**: 118 of 154 pickable TikTok rows on 2026-12-05 (the 36 left are niche-measured), about 20 days of sixes. |
 | 5b | A line in another script | Not picked: a card's line must be in the Latin script (Home is English; an Urdu line led the row on 2026-12-05, 1 of 118 rows). A Latin-script language other than English still shows: curation. |
+| 5c | An explicit line | Not picked (`isCleanLine`: profanity, sexual words and slurs, whole words only). Home is the first screen and its row opened on an explicit lyric; 3 of the 95 scored lines matched, all explicit, nothing else. Discover still shows them. |
 | 6 | A tap on a carousel card | **An in-app preview** (bottom sheet on a phone, dialog from md up): the line in quotes, the still, views, the score with what it is measured against ("their average", "their followers"), the creator, "Open on TikTok" (new tab), "Remix this video". It used to open TikTok in a new tab from the still. |
 | 6a | The picks' address | `/api/surfaces/outlier-picks?shape=card`: a browser keeps the answer an hour, and an old-shape copy must never reach the new card; a pick without its card is dropped too. |
 | 7 | Section heads | The carousel and Recent share one head: title, and a way to the rest ("Discover ›", "Library ›"). |
@@ -45,8 +46,8 @@ takes no focus then. Back unmounts itself and hands focus to the step the card c
 ## Not changed
 
 - Desktop Home's dock (chip row + More).
-- What a carousel pick shows as its line: the source's spoken line (curation, not layout). It can be
-  explicit (a lyric opened the row on 2026-12-05); that is the collection's to curate.
+- What a carousel pick shows as its line: the source's spoken line (curation, not layout); explicit
+  lines are no longer picked (5c).
 - "$0 of $65k earned" in the line under the greeting (ruling 2026-12-04 §3).
 
 ## Verification
