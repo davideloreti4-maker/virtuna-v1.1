@@ -6,7 +6,8 @@ import { SignOut } from "@phosphor-icons/react";
 
 import { usePushedTitle } from "@/components/result/use-pushed-title";
 import { Card } from "@/components/ui/card";
-import { RowButton } from "@/components/you-next/row-parts";
+import { ReadingColumn } from "@/components/shell/reading-column";
+import { PRESSABLE, RowButton } from "@/components/you-next/row-parts";
 import type { PaidPlanId } from "@/lib/pricing";
 import type { ThemeChoice } from "@/lib/theme/theme";
 import { cn } from "@/lib/utils";
@@ -68,10 +69,10 @@ type RowId = OpenRow | "delete";
 /** The global `h1` tracking is unlayered and beats a utility: inline (as You's heading). */
 const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em" };
 /** You's section label: 15 at 640, 18 above, 8 below. */
-const SECTION_HEADING = "mb-2 mt-[18px] px-1 text-ui font-[640] text-foreground";
+const SECTION_HEADING = "mb-2 mt-[18px] text-ui font-[640] text-foreground";
 /** You's card of rows: 24 radius, 18 at the sides, 4 above and below; rows split by hairlines. */
 const LIST_CARD = "px-[18px] py-1";
-const FOOT_LINK = "underline underline-offset-2";
+const FOOT_LINK = "underline underline-offset-2 transition-colors duration-150 hover:text-foreground";
 
 export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
   usePushedTitle(TITLE);
@@ -137,8 +138,9 @@ export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
 
   return (
     <div data-testid="settings-next" className="flex w-full flex-1 flex-col">
-      {/* The column, as You's: the phone's pushed header names the screen; from 768 the page's own heading does. */}
-      <div className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-12 pt-1 md:pb-16 md:pt-11">
+      {/* The column, as Profile's (`ReadingColumn`): the phone's pushed header names the screen; from 768 the page's
+          own heading does, where every place's stands. */}
+      <ReadingColumn>
         <h1 className="hidden pb-2 text-3xl font-bold leading-[35px] text-foreground md:block" style={HEADING_STYLE}>
           {TITLE}
         </h1>
@@ -190,7 +192,7 @@ export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
                 />
               </li>
               <li>
-                <button type="button" onClick={props.onLogOut} className="flex min-h-16 w-full items-center gap-3 py-3.5 text-left">
+                <button type="button" onClick={props.onLogOut} className={cn("flex min-h-16 w-[calc(100%+16px)] items-center gap-3 py-3.5 text-left", PRESSABLE)}>
                   <span className="flex-1 text-title font-[640] text-foreground">{LOG_OUT}</span>
                   <SignOut size={18} aria-hidden className="shrink-0 text-foreground-muted" />
                 </button>
@@ -204,7 +206,7 @@ export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
           <RowButton label={DELETE_ACCOUNT} value={DELETE_ROW_LINE} onOpen={() => setDeleteOpen(true)} buttonRef={refFor("delete")} />
         </Card>
 
-        <p className="mt-5 px-1.5 text-meta text-foreground-muted">
+        <p className="mt-5 text-meta text-foreground-muted">
           {LICENCE.lead}
           <a href={LICENCE.work.href} target="_blank" rel="noopener noreferrer" className={FOOT_LINK}>
             {LICENCE.work.text}
@@ -219,7 +221,7 @@ export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
           </a>
           {LICENCE.end}
         </p>
-      </div>
+      </ReadingColumn>
 
       <DeleteSheet
         open={deleteOpen}

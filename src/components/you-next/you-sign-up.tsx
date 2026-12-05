@@ -3,10 +3,10 @@
 import * as React from "react";
 
 import { usePushedTitle } from "@/components/result/use-pushed-title";
+import { ReadingColumn } from "@/components/shell/reading-column";
 import { Card } from "@/components/ui/card";
 
 import { SettingsRow } from "./row-parts";
-import { ProfileColumn } from "./you-screen";
 import { SIGN_UP_LINE } from "./you-words";
 
 /**
@@ -20,7 +20,7 @@ export function YouSignUp(): React.JSX.Element {
   usePushedTitle("Profile");
   return (
     <div data-testid="you-sign-up" className="flex w-full flex-1 flex-col">
-      <ProfileColumn>
+      <ReadingColumn>
         {/* The global h1 tracking is unlayered and beats a utility: inline. */}
         <h1 className="hidden pb-[18px] text-3xl font-bold leading-[35px] text-foreground md:block" style={{ letterSpacing: "-0.035em" }}>
           Profile
@@ -29,7 +29,7 @@ export function YouSignUp(): React.JSX.Element {
           <p className="text-title font-[430] text-foreground">{SIGN_UP_LINE}</p>
         </Card>
         <SettingsRow />
-      </ProfileColumn>
+      </ReadingColumn>
     </div>
   );
 }
