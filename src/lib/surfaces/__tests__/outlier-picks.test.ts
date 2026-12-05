@@ -5,8 +5,9 @@
 
 import { describe, expect, it } from "vitest";
 
+import { badgeOf, lineOf } from "@/lib/discover-next/card";
 import type { SharedMatchRow } from "@/lib/grounding/corpus";
-import { PICK_COUNT, dailyOutlierPicks, isPickable } from "../outlier-picks";
+import { PICK_COUNT, dailyOutlierPicks, isLatinLine, isPickable } from "../outlier-picks";
 
 const DURABLE = "https://x.supabase.co/storage/v1/object/public/covers/corpus/tiktok/1.jpg";
 const ARCHETYPES = ["question", "bold_claim", "story", "list", "contrarian", "pov"];
@@ -27,7 +28,7 @@ function row(over: Partial<SharedMatchRow> = {}): SharedMatchRow {
     views: 1_250_000,
     follower_count: null,
     outlier_multiplier: 7.5,
-    // A curated row's basis: the card's "N× usual" is true of it (owner 2026-12-04).
+    // A curated row's basis: measured against the creator's average.
     baseline_label: "vs their usual views",
     engagement_rate: null,
     posted_at: null,
@@ -100,20 +101,32 @@ describe("isPickable", () => {
 describe("dailyOutlierPicks", () => {
   const pool = Array.from({ length: 30 }, () => row());
 
-  it("six cards, each the source's own spoken hook, its still, link, views and receipt", () => {
+  it("six cards, each the video as Discover's card draws it (its line, still, handle, views and score) and its link", () => {
     const picks = dailyOutlierPicks(pool, 20_000);
     expect(picks).toHaveLength(PICK_COUNT);
     const first = picks[0]!;
     const source = pool.find((r) => r.id === first.contentId)!;
     expect(first).toEqual({
       contentId: source.id,
-      hook: source.spoken_hook!.trim(),
-      coverUrl: DURABLE,
       videoUrl: source.video_url,
-      views: "1.3M",
-      multiplier: 7.5,
-      handle: "creator",
+      card: {
+        id: source.id,
+        coverUrl: DURABLE,
+        handle: " creator ",
+        spokenHook: source.spoken_hook,
+        niche: null,
+        platform: "tiktok",
+        views: 1_250_000,
+        postedAt: null,
+        multiplier: 7.5,
+        baselineLabel: "vs their usual views",
+        proven: true,
+        extreme: false,
+        formats: [],
+      },
     });
+    expect(lineOf(first.card)).toBe(source.spoken_hook!.trim());
+    expect(badgeOf(first.card)).toBe("7.5×");
     expect(new Set(picks.map((p) => p.contentId)).size).toBe(PICK_COUNT);
   });
 
@@ -137,13 +150,13 @@ describe("dailyOutlierPicks", () => {
     const notes = Array.from({ length: 30 }, () => row({ spoken_hook: "(None - inferred from caption)" }));
     const mixed = [...pool, ...notes];
     for (let day = 0; day < 20; day++) {
-      for (const pick of dailyOutlierPicks(mixed, day)) expect(pick.hook).not.toMatch(/^\(none/i);
+      for (const pick of dailyOutlierPicks(mixed, day)) expect(lineOf(pick.card)).not.toMatch(/^\(none/i);
     }
   });
 
   it("the line is drawn with its spaces collapsed", () => {
     const [pick] = dailyOutlierPicks([row({ spoken_hook: "  Wait   for\n it " })], 1);
-    expect(pick?.hook).toBe("Wait for it");
+    expect(lineOf(pick!.card)).toBe("Wait for it");
   });
 
   it("nothing pickable: no cards", () => {
@@ -151,22 +164,50 @@ describe("dailyOutlierPicks", () => {
   });
 });
 
-// Owner 2026-12-04: the carousel's card says "N× usual", which is true only of a multiple measured
-// against the creator's usual views. Any other basis is still picked, with its views and no receipt:
-// a niche one (the batch it was scraped with, never printed anywhere) and a follower one (true, but
-// "their followers" has no room beside Remix on a phone's card).
-describe("the receipt on a pick: only an average baseline", () => {
+// Owner 2026-12-05 ("it doesn't show the outlier score"): a pick's score is Discover's badge, shown for a
+// multiple against the creator's average or their followers, never the niche's (ruled views only,
+// 2026-12-04), and only a video with that badge is picked, so every card shows its proof. The 12-04
+// rule printed only an average ("N× usual"): 4 of the day's 6, all follower-measured, showed none.
+describe("the score on a pick: Discover's badge, and only videos that have one", () => {
   it.each([
-    ["vs their usual views", true],
-    ["vs median views", true],
-    ["vs followers", false],
-    ["vs niche", false],
-    [null, false],
-  ] as const)("%j: multiplier %s", (baseline_label, shown) => {
+    ["vs their usual views", "74×"],
+    ["vs median views", "74×"],
+    ["vs followers", "74×"],
+  ] as const)("%j is picked with its score, %s", (baseline_label, badge) => {
     const [pick] = dailyOutlierPicks([row({ baseline_label, outlier_multiplier: 73.77, views: 3_600_000 })], 1);
     expect(pick).toBeDefined();
-    expect(pick!.views).toBe("3.6M");
-    if (shown) expect(pick!.multiplier).toBe(73.77);
-    else expect(pick).not.toHaveProperty("multiplier");
+    expect(badgeOf(pick!.card)).toBe(badge);
+    expect(pick!.card.views).toBe(3_600_000);
+  });
+
+  it.each([["vs niche"], [null]] as const)("%j has no score it may print: not picked", (baseline_label) => {
+    expect(isPickable(row({ baseline_label, outlier_multiplier: 73.77 }))).toBe(false);
+    expect(dailyOutlierPicks([row({ baseline_label, outlier_multiplier: 73.77 })], 1)).toEqual([]);
+  });
+
+  it("past 100, Discover's 100×+ (a small account makes the number shaky)", () => {
+    const [pick] = dailyOutlierPicks([row({ baseline_label: "vs followers", outlier_multiplier: 2436.17 })], 1);
+    expect(badgeOf(pick!.card)).toBe("100×+");
+    expect(pick!.card.extreme).toBe(true);
+  });
+});
+
+// Home is English: a line in another script led the day's row on 2026-12-05 (an Urdu line).
+describe("the line's script", () => {
+  it.each([
+    ["Wait for it", true],
+    ["So Lidl 7 Abendessen 3 Mittagessen für 80 Euro", true],
+    ["Café crème, s'il vous plaît", true],
+    ["I met محمد at the gym and he said this", true],
+    ["نمبر ایک مٹر چھیلنے میں بہت زیادہ سمے لگتا ہو", false],
+    ["Это работает каждый раз", false],
+    ["これは本当に効く", false],
+    ["🔥🔥🔥", false],
+  ] as const)("%j: Latin %s", (line, latin) => {
+    expect(isLatinLine(line)).toBe(latin);
+  });
+
+  it("a line in another script is not picked", () => {
+    expect(isPickable(row({ spoken_hook: "نمبر ایک مٹر چھیلنے میں بہت زیادہ سمے لگتا ہو" }))).toBe(false);
   });
 });

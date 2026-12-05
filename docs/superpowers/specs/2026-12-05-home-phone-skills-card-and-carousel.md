@@ -14,8 +14,11 @@ skill's panel above it).
 | 2 | How are the skills shown (phone Home, New chat at every width) | **One card** (`SkillGuide`): three numbered steps as a switch — **1 Find · 2 Plan · 3 Post** (full names Find what works · Plan a video · Before you post, used as accessible names) — and the step's skills as rows: icon, name, what it does. All eight skills, no More. |
 | 3 | What does a tap on a skill do | Arms it (as a chip did) and the card **becomes that skill in place**: Back, its name and line, its starters, a hint ("Or type your own topic below."). Back disarms. The card follows the armed skill however it was armed, and comes back on that skill's step. |
 | 4 | The words | Every skill's line starts with what the creator gets to do and fits one line at 360 — the same in the card, the Skills sheet and "/" (see below). |
-| 5 | Carousel cards | 152 wide at every width; every card has the same rows (still with views, two hook lines, "100×+ usual · @creator", full-width Remix). |
-| 6 | A tap on a carousel card | **An in-app preview** (bottom sheet on a phone, dialog from md up): the hook in quotes, the still, views, ×usual, the creator, "Open on TikTok" (new tab), "Remix this video". It used to open TikTok in a new tab from the still. |
+| 5 | Carousel cards | **Discover's own card** (`VideoCardFace` in `CARD_BOX`, 152 wide, 2 by 3): the score badge at the top left, the spoken line and "@handle · views" at its foot, a full-width Remix under it. Drawn from Discover's own read of the row (`toCorpusVideo` → `toCardVideo`), so the two never differ. |
+| 5a | The outlier score ("it doesn't show the outlier score") | **Discover's badge** ("▲ 27×", "100×+" past 100) for a multiple against the creator's average **or their followers**; never the niche's (2026-12-04, views only). Supersedes the 12-04 carousel rule ("N× usual", average only), which left 4 of the day's 6 without a score. **Only videos with that badge are picked**: 118 of 154 pickable TikTok rows on 2026-12-05 (the 36 left are niche-measured), about 20 days of sixes. |
+| 5b | A line in another script | Not picked: a card's line must be in the Latin script (Home is English; an Urdu line led the row on 2026-12-05, 1 of 118 rows). A Latin-script language other than English still shows: curation. |
+| 6 | A tap on a carousel card | **An in-app preview** (bottom sheet on a phone, dialog from md up): the line in quotes, the still, views, the score with what it is measured against ("their average", "their followers"), the creator, "Open on TikTok" (new tab), "Remix this video". It used to open TikTok in a new tab from the still. |
+| 6a | The picks' address | `/api/surfaces/outlier-picks?shape=card`: a browser keeps the answer an hour, and an old-shape copy must never reach the new card; a pick without its card is dropped too. |
 | 7 | Section heads | The carousel and Recent share one head: title, and a way to the rest ("Discover ›", "Library ›"). |
 | 8 | The greeting on a phone | Sized to the screen, 24–30 px, so a usual name stays on one line; 36 from md up as before. |
 
@@ -42,7 +45,8 @@ takes no focus then. Back unmounts itself and hands focus to the step the card c
 ## Not changed
 
 - Desktop Home's dock (chip row + More).
-- What a carousel pick shows as its hook: the source's spoken line (curation, not layout).
+- What a carousel pick shows as its line: the source's spoken line (curation, not layout). It can be
+  explicit (a lyric opened the row on 2026-12-05); that is the collection's to curate.
 - "$0 of $65k earned" in the line under the greeting (ruling 2026-12-04 §3).
 
 ## Verification

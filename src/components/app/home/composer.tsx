@@ -1328,12 +1328,17 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // Remix on a card arms the Remix skill with its link; the run charges for itself on send.
   const picksEnabled = NEW_LOOK_ENABLED && !hasConversationContent && !startEngaged && !rehydrating;
   const picksQuery = useQuery({
-    queryKey: ["surfaces", "outlier-picks"],
+    queryKey: ["surfaces", "outlier-picks", "card"],
     queryFn: async (): Promise<OutlierPick[]> => {
-      const res = await fetch("/api/surfaces/outlier-picks");
+      // `?shape=card`: the picks carry Discover's card since 2026-12-05, and a browser keeps the old
+      // answer for an hour (`max-age=3600`); a new address is never answered from that copy. A pick
+      // without its card is dropped all the same, so an old answer can never reach the carousel.
+      const res = await fetch("/api/surfaces/outlier-picks?shape=card");
       if (!res.ok) return [];
-      const body = (await res.json()) as { picks?: OutlierPick[] };
-      return Array.isArray(body.picks) ? body.picks : [];
+      const body = (await res.json()) as { picks?: Partial<OutlierPick>[] };
+      return Array.isArray(body.picks)
+        ? body.picks.filter((pick): pick is OutlierPick => typeof pick?.contentId === "string" && typeof pick.videoUrl === "string" && typeof pick.card?.id === "string")
+        : [];
     },
     enabled: picksEnabled,
     staleTime: 60 * 60 * 1000,
