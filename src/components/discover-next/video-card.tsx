@@ -5,6 +5,7 @@ import { useId } from "react";
 import Link from "next/link";
 
 import { useCoverSource } from "@/lib/covers/use-cover-source";
+import { cn } from "@/lib/utils";
 import { badgeOf, cardMetaParts, cardName, lineOf, shownViews } from "@/lib/discover-next/card";
 import { viewsWords } from "@/lib/discover-next/discover-words";
 import type { CardVideo } from "@/lib/discover-next/hub-data";
@@ -36,9 +37,16 @@ export interface VideoCardProps {
   onOpen?(video: CardVideo): void;
 }
 
-/** The card's box: 2 by 3, rounded, sunken under a cover still to load; pressed, a touch smaller. */
+/**
+ * The card's box: 2 by 3, rounded, sunken under a cover still to load; pressed, a touch smaller. A hairline
+ * drawn over the cover keeps a pale cover from melting into a light page. On a desk's hover the cover leans
+ * in (`COVER_HOVER`, through `group/card`), so the grid answers the pointer.
+ */
 export const CARD_BOX =
-  "relative block aspect-[2/3] overflow-hidden rounded-2xl bg-surface-sunken transition-[scale] duration-150 motion-safe:active:scale-[0.98]";
+  "group/card relative block aspect-[2/3] overflow-hidden rounded-2xl bg-surface-sunken transition-[scale] duration-150 motion-safe:active:scale-[0.98] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_1px_var(--color-border)]";
+
+/** A cover inside a `group/card` box, on a desk's hover: a slow, small lean in. Nothing moves without one. */
+export const COVER_HOVER = "transition-[scale] duration-500 ease-out motion-safe:group-hover/card:scale-[1.04]";
 
 /**
  * A video's cover filling its box, or the neutral tile when there is none or it did not load (the box's
@@ -65,7 +73,7 @@ export function CoverImage({
       loading={lazy ? "lazy" : undefined}
       decoding="async"
       onError={cover.onError}
-      className="absolute inset-0 size-full object-cover"
+      className={cn("absolute inset-0 size-full object-cover", COVER_HOVER)}
     />
   );
 }

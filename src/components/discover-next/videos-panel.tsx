@@ -146,7 +146,7 @@ export function VideosPanel({
       {countLine !== null && (
         // The line wraps rather than cut its count: at 320, with the longest filter names, Clear and the
         // order word beside it, the number is the part a cut would lose. The row keeps its first line level.
-        <div className="flex min-h-11 items-start gap-3 px-1 pt-3 md:pt-3.5">
+        <div className="flex min-h-11 items-start gap-3 pt-3 md:pt-3.5">
           <p id={lineId} data-part="count" className="min-w-0 break-words text-ui font-[640] text-foreground tabular-nums">
             {countLine}
           </p>

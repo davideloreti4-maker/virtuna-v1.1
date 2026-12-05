@@ -159,6 +159,8 @@ const centre = () => Array.from(document.querySelectorAll("[data-ring-centre] te
 const simulate = () => screen.getByRole("button", { name: S.simulate });
 const quiet = () => screen.queryByRole("button", { name: S.useForNewChats });
 const more = (name: string) => screen.getByRole("button", { name: moreLabel(name) });
+/** The pill: the audience's name as the page shows it. */
+const shownName = () => screen.getByRole("button", { name: new RegExp(`^${S.switcherTitle}: `), hidden: true });
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 /** A press as a pointer gives it: the control takes the focus first. */
 const press = (el: HTMLElement) => {
@@ -465,7 +467,8 @@ describe("AudienceNext — More", () => {
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(menuItem(S.save));
     await settle();
-    const title = () => within(block("source")!).getByRole("heading", { level: 2 });
+    // The name is the pill's (the source card says where it came from, not the name, since 2026-12-05).
+    const title = () => shownName();
     expect(title()).toHaveTextContent("Night owls");
     expect(more("Night owls")).toBeInTheDocument();
     expect(calls).toEqual([{ method: "PATCH", url: `/api/audiences/${DESCRIBED.id}`, body: { name: "Night owls" } }]);
@@ -501,7 +504,7 @@ describe("AudienceNext — More", () => {
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(menuItem(S.save));
     expect(await screen.findByText(S.renameFailed)).toBeInTheDocument();
-    expect(within(block("source")!).getByRole("heading", { level: 2 })).toHaveTextContent(DESCRIBED.name);
+    expect(shownName()).toHaveTextContent(DESCRIBED.name);
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
@@ -641,7 +644,7 @@ describe("AudienceNext — an expired session (a 401): the session dialog is the
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(menuItem(S.save));
     await waitFor(() => expect(raised).toBe(1));
-    await waitFor(() => expect(within(block("source")!).getByRole("heading", { level: 2 })).toHaveTextContent(DESCRIBED.name));
+    await waitFor(() => expect(shownName()).toHaveTextContent(DESCRIBED.name));
     await settle();
     noToast();
   });

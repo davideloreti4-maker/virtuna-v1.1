@@ -20,7 +20,7 @@ import { viewsWord } from "@/lib/posted/posted-words";
 import { groupName } from "@/lib/result/format";
 import { ringDots, type WedgeInput } from "@/lib/result/ring-layout";
 import { firstSentence } from "@/lib/thread-next/first-sentence";
-import { AUDIENCE_STRINGS, choiceLine, readOn, sourceLine, timesUsual, topicChip, videosTitle } from "./audience-words";
+import { AUDIENCE_STRINGS, accountLine, choiceLine, readOn, sourceLine, timesUsual, topicChip, videosTitle } from "./audience-words";
 
 export const AUDIENCE_RING = { r1: 62, R: 138 } as const; // the text result's ring (TEXT_RING): a 286 box
 export const USUAL_FROM_POSTS = 3; // "Usual views" and "× your usual" from three read posts up, pinned ones left out
@@ -428,20 +428,18 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
   const whose = WHOSE[kind];
   const provenance = a.signature?.provenance;
 
+  // The source card says where the audience came from. The pill (or a pushed page's header) already names
+  // the audience, so the card never repeats that name (2026-12-05): a described audience's card is titled
+  // "Described by you"; an account's audience still called by its handle is titled by whose account it is
+  // ("Your account", "Another creator"); one with a name of its own keeps the handle, the one thing the name
+  // does not say. A line may be "" when nothing is known (no platform name, no date, no count): none is drawn.
+  const read = readOn(textOf(provenance?.scraped_at) ?? textOf(a.calibration?.scraped_at), now);
   const source: AudiencePage["source"] =
     kind === "described"
-      ? { title: name, line: S.describedBy, description: a.calibration?.source === "description" ? textOf(a.goal_label) : null }
-      : {
-          title: label,
-          // May be "" when nothing is known (no platform name, no date, no count): the screen then draws no line.
-          line: sourceLine(
-            kind,
-            platform,
-            readOn(textOf(provenance?.scraped_at) ?? textOf(a.calibration?.scraped_at), now),
-            videosRead(a),
-          ),
-          description: null,
-        };
+      ? { title: S.describedBy, line: "", description: a.calibration?.source === "description" ? textOf(a.goal_label) : null }
+      : name === label
+        ? { title: kind === "own" ? S.yourAccount : S.anotherCreator, line: accountLine(platform, read, videosRead(a)), description: null }
+        : { title: label, line: sourceLine(kind, platform, read, videosRead(a)), description: null };
 
   const thin = isThinHandleRead(a);
   // A description has no account: no figures and no videos, whatever is passed in.

@@ -582,18 +582,14 @@ describe("LibraryScreen — the list", () => {
     expect(p.onOpenChat).toHaveBeenCalledWith("c2");
   });
 
-  it("from 768 it is a table: a header with Stage, the stage word in each row, hidden on the phone", () => {
+  it("from 768 it is a table: a header naming the chat and the number, no Stage (the line says it), hidden on the phone", () => {
     const { container } = renderLibrary();
     const head = container.querySelector('[data-part="table-head"]');
     expect(head).toHaveClass("hidden", "md:grid");
-    expect(head).toHaveTextContent("Stage");
     // No chat listed has a posted piece: no "After posting" over an empty column (2026-12-04).
-    expect(Array.from(head!.children).map((cell) => cell.textContent)).toEqual(["", "", "Stage", "Simulated"]);
+    expect(Array.from(head!.children).map((cell) => cell.textContent)).toEqual(["", "Chat", "Simulated"]);
     expect(container.querySelector('[data-part="after"]')).toBeNull();
-    expect(within(screen.getByRole("button", { name: "Remix: the $100,000 challenge" })).getByText("Draft")).toHaveClass(
-      "hidden",
-      "md:block",
-    );
+    expect(within(screen.getByRole("button", { name: "Remix: the $100,000 challenge" })).queryByText("Draft")).toBeNull();
   });
 
   it("the table's columns follow the card's own width (the sidebar's width varies): the card is the container, the head and the rows share one grid", () => {
@@ -607,8 +603,8 @@ describe("LibraryScreen — the list", () => {
     // No posted chat listed: no "After posting" column; the title takes its room.
     expect(grid(head)).toEqual(
       expect.arrayContaining([
-        "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_38px]",
-        "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_44px]",
+        "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_60px_38px]",
+        "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_200px_44px]",
       ]),
     );
   });
@@ -626,7 +622,7 @@ describe("LibraryScreen — the list", () => {
     };
     const { container } = renderLibrary({ chats: [posted, ...CHATS], renderRowMenu: (chat) => <button type="button">{`More: ${chat.title}`}</button> });
     const head = container.querySelector('[data-part="table-head"]')!;
-    expect(Array.from(head.children).map((cell) => cell.textContent)).toEqual(["", "", "Stage", "Simulated", "After posting"]);
+    expect(Array.from(head.children).map((cell) => cell.textContent)).toEqual(["", "Chat", "Simulated", "After posting"]);
     const rows = within(screen.getByRole("list", { name: "Chats" })).getAllByRole("listitem");
     expect(rows.map((li) => li.querySelector('[data-part="after"]') !== null)).toEqual(rows.map(() => true));
     expect(rows[0]!.querySelector('[data-part="after"]')).toHaveTextContent("31K views");
@@ -634,8 +630,8 @@ describe("LibraryScreen — the list", () => {
     expect(grid(head)).toEqual(grid(rows[1]!));
     expect(grid(head)).toEqual(
       expect.arrayContaining([
-        "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_92px_38px]",
-        "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_128px_44px]",
+        "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_60px_92px_38px]",
+        "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_200px_128px_44px]",
       ]),
     );
   });

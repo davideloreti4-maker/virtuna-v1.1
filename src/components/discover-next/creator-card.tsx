@@ -61,7 +61,7 @@ export function CreatorCard({ creator, reading, onReadAgain, more }: CreatorCard
     : creatorLine({ handle: name === null ? null : handle, read: reading ? S.reading : creator.read, videos: videos.length });
 
   return (
-    <Card data-part="creator-card" className="flex flex-col rounded-[22px] px-3.5 py-3">
+    <Card data-part="creator-card" className="flex flex-col px-4 py-3">
       <div className="flex items-center gap-3">
         <Face face={{ initial: initialOf(handle), picture: held ? null : creator.avatarUrl }} size={48} />
         <div className="min-w-0 flex-1">

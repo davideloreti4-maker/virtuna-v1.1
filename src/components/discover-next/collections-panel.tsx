@@ -86,7 +86,7 @@ export function CollectionsPanel({ state, shelves, searching, onRetry }: Collect
         const cards = whole ? shelf.cards : shelf.cards.slice(0, SHELF_PREVIEW);
         return (
           <div key={shelf.category} className="flex flex-col">
-            <div className="flex min-h-11 items-center gap-3 px-1">
+            <div className="flex min-h-11 items-center gap-3">
               <h2 id={headingId} className="min-w-0 text-ui font-[640] text-foreground">
                 {shelf.name}
               </h2>
@@ -96,7 +96,7 @@ export function CollectionsPanel({ state, shelves, searching, onRetry }: Collect
                   aria-describedby={headingId}
                   // Enter or Space click a button with `detail` 0; a pointer's click counts its clicks.
                   onClick={(e) => openShelf(shelf.category, e.detail === 0)}
-                  className="tap-44 -mr-1 ml-auto shrink-0 rounded-full px-2 text-ui font-[560] tabular-nums text-foreground-secondary transition-colors duration-150 hover:text-foreground"
+                  className="tap-44 -mr-2 ml-auto shrink-0 rounded-full px-2 text-ui font-[560] tabular-nums text-foreground-secondary transition-colors duration-150 hover:text-foreground"
                 >
                   {seeAll(shelf.cards.length)}
                 </button>

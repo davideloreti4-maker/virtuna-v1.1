@@ -25,7 +25,7 @@ export const NEXT_LOOK_THEMED = [
   '--color-below', '--color-below-text', '--color-below-soft',
   '--color-glass', '--color-scrim',
   '--shadow-rest', '--shadow-lift', '--shadow-press', '--shadow-control', '--shadow-float', '--shadow-button',
-  '--shadow-sheet',
+  '--shadow-sheet', '--shadow-field', '--shadow-field-focus',
 ] as const;
 
 function escapeRe(s: string): string {

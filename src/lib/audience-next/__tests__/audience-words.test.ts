@@ -24,6 +24,7 @@ import {
   seenIn,
   shareOf,
   sourceLine,
+  accountLine,
   stillReading,
   thinWhy,
   timesUsual,
@@ -43,6 +44,7 @@ const TABLE = {
   readAgain: "Read again",
   describedBy: "Described by you",
   anotherCreator: "Another creator",
+  yourAccount: "Your account",
   groups: "Groups",
   more: "More",
   works: "What works with them",
@@ -169,6 +171,9 @@ describe("the words made from parts", () => {
     expect(sourceLine("own", "custom", "read 14 Aug", 12)).toBe("read 14 Aug · 12 videos");
     expect(sourceLine("own", "tiktok", "read 14 Aug", 1200)).toBe("TikTok · read 14 Aug · 1,200 videos");
     expect(sourceLine("described", null, null, null)).toBe("Described by you");
+    // The account's part alone, under a card titled Your account or Another creator.
+    expect(accountLine("tiktok", "read 14 Aug", 12)).toBe("TikTok · read 14 Aug · 12 videos");
+    expect(accountLine("custom", null, null)).toBe("");
     // Nothing known: an empty line, which the screen does not draw (a decision, not an accident).
     expect(sourceLine("own", "custom", null, null)).toBe("");
   });

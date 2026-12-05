@@ -261,8 +261,23 @@ describe("lineOf: the read's one-liner without its outer quotes (the screen adds
 });
 
 describe("where it came from", () => {
-  it("the creator's own account: the handle, the platform, the read date and the videos read", () => {
-    expect(ownPage().source).toEqual({ title: "@nia.tests", line: "TikTok · read 14 Aug · 12 videos", description: null });
+  // The pill already names the audience: the card never repeats that name (2026-12-05).
+  it("the creator's own account, still called by its handle: titled Your account, the platform, the read date and the videos read", () => {
+    expect(ownPage().name).toBe("@nia.tests");
+    expect(ownPage().source).toEqual({ title: "Your account", line: "TikTok · read 14 Aug · 12 videos", description: null });
+  });
+
+  it("an account's audience with a name of its own keeps the handle as the title: the one thing the name does not say", () => {
+    expect(pageOf({ audience: A.own({ name: "Night owls" }), accounts: [ACCOUNT] }).source).toEqual({
+      title: "@nia.tests",
+      line: "TikTok · read 14 Aug · 12 videos",
+      description: null,
+    });
+    expect(pageOf({ audience: A.other({ name: "Leo's crowd" }) }).source).toEqual({
+      title: "@leo.makes",
+      line: "Another creator · TikTok · read 14 Aug · 12 videos",
+      description: null,
+    });
   });
 
   it("read another year, with no date, one video, no videos", () => {
@@ -277,10 +292,10 @@ describe("where it came from", () => {
     expect(line({ videos: 0 })).toBe("TikTok · read 14 Aug");
   });
 
-  it("another creator's: the same, the line starting with Another creator", () => {
+  it("another creator's, called by their handle: titled Another creator, the same line", () => {
     expect(pageOf({ audience: A.other() }).source).toEqual({
-      title: "@leo.makes",
-      line: "Another creator · TikTok · read 14 Aug · 12 videos",
+      title: "Another creator",
+      line: "TikTok · read 14 Aug · 12 videos",
       description: null,
     });
   });
@@ -291,11 +306,11 @@ describe("where it came from", () => {
     expect(thin.signature?.provenance.videos_analyzed).toBe(12);
     const page = pageOf({ audience: thin });
     expect(page.kind).toBe("other");
-    expect(page.source).toEqual({ title: "@leo.makes", line: "Another creator · TikTok · read 14 Aug", description: null });
+    expect(page.source).toEqual({ title: "Another creator", line: "TikTok · read 14 Aug", description: null });
     expect(page.label).toBe("@leo.makes");
     // With no date known either: the kind and the platform only.
     const undated = A.other({ calibration: { source: "description", handle: "leo.makes" }, goal_label: null }, { scrapedAt: "" });
-    expect(pageOf({ audience: undated }).source.line).toBe("Another creator · TikTok");
+    expect(pageOf({ audience: undated }).source.line).toBe("TikTok");
   });
 
   it("own side: a thin read of the creator's own handle shows no video count either", () => {
@@ -333,13 +348,13 @@ describe("where it came from", () => {
     );
     const page = pageOf({ audience: bare });
     expect(page.kind).toBe("own");
-    expect(page.source).toEqual({ title: "@nia.tests", line: "", description: null });
+    expect(page.source).toEqual({ title: "Your account", line: "", description: null });
   });
 
-  it("a description: the name, Described by you, and the description only when it was built from one", () => {
+  it("a description: titled Described by you (the pill has the name), no line, and the description only when it was built from one", () => {
     expect(pageOf({ audience: A.described() }).source).toEqual({
-      title: "Busy parents who meal-prep",
-      line: "Described by you",
+      title: "Described by you",
+      line: "",
       description: "Parents who cook for the week on Sunday.",
     });
     const authored = A.described({ calibration: null });

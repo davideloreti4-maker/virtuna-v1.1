@@ -258,8 +258,8 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 | `--color-float` | floating layer: message field, popover and menu, dialog, sheet, toast (it wears the float shadow) | `#ffffff` | `#303030` |
 | `--color-surface-elevated` | raised control on a card, tooltip | `#f0efec` | `#303030` |
 | `--color-surface-sunken` | tint fill: secondary button, chip, search field | `rgba(25, 25, 24, 0.05)` | `rgba(255, 255, 255, 0.06)` |
-| `--color-border` | hairline | `rgba(25, 25, 24, 0.08)` | `rgba(255, 255, 255, 0.08)` |
-| `--color-border-hover` | hairline, hovered | `rgba(25, 25, 24, 0.14)` | `rgba(255, 255, 255, 0.14)` |
+| `--color-border` | hairline: card and control edge, divider, sidebar edge | `rgba(25, 25, 24, 0.1)` | `rgba(255, 255, 255, 0.1)` |
+| `--color-border-hover` | hairline, hovered or focused | `rgba(25, 25, 24, 0.18)` | `rgba(255, 255, 255, 0.18)` |
 | `--color-foreground` | text, icons | `#191918` | `#efefef` |
 | `--color-foreground-secondary` | secondary text | `rgba(25, 25, 24, 0.64)` | `rgba(255, 255, 255, 0.57)` |
 | `--color-foreground-muted` | placeholder, unit, disabled | `rgba(25, 25, 24, 0.48)` | `rgba(255, 255, 255, 0.4)` |
@@ -283,9 +283,10 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 Dark is claude.ai's palette (measured from its `--cds-*` sheet, 2026-12-04): neutral greys with no
 warm cast, white text at .93 / .57 / .40, hover and selected at white 7.5% / 15%. Two fills carry
 depth: a card (`bg-surface`, `#1f1f1f`, the sidebar's tone) sits one faint step above the ground
-and is flat (Claude's 4% edge, no drop shadow), a floating layer (`bg-float`) sits clearly lighter
-and is the only thing that casts a shadow, as Claude's message field and menus do. The sidebar has
-no edge line in dark (its tone is the edge), and the message field's controls are ghosts. In light both are white. Anything
+and is flat, edged by the 10% hairline (claude.ai's card line is 12%, measured 2026-12-05), and a
+floating layer (`bg-float`) sits clearly lighter and is the only thing that casts a shadow, as
+Claude's message field and menus do. The sidebar's edge is the same hairline in both themes, and
+the message field's controls are ghosts in both. In light both fills are white. Anything
 that wears `--shadow-float` takes `bg-float`; a part inside it painted "the panel's colour" (a
 segment's lit option, a cut-out ring) takes it too.
 
@@ -298,14 +299,18 @@ coral.
 
 | Token | Use | Light | Dark |
 |---|---|---|---|
-| `--shadow-rest` | card | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px -6px rgba(0, 0, 0, 0.08)` | `0 0 0 1px rgba(255, 255, 255, 0.04)` |
-| `--shadow-lift` | card hovered (desktop) | `0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 28px -10px rgba(0, 0, 0, 0.14)` | `0 0 0 1px var(--color-border)` |
-| `--shadow-press` | pressed | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06)` | `0 0 0 1px var(--color-border)` |
-| `--shadow-control` | control resting on the ground: icon button, chip, New chat | `0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06)` | `0 0 0 1px var(--color-border)` |
-| `--shadow-float` | message field, popover and menu, desktop dialog, toast (on `bg-float`) | `0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16)` | `0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24)` |
+| `--shadow-rest` | card | `0 0 0 1px var(--color-border)` | `0 0 0 1px var(--color-border)` |
+| `--shadow-lift` | card hovered (desktop) | `0 0 0 1px var(--color-border-hover)` | `0 0 0 1px var(--color-border-hover)` |
+| `--shadow-press` | pressed | `0 0 0 1px var(--color-border)` | `0 0 0 1px var(--color-border)` |
+| `--shadow-control` | control resting on the ground: icon button, chip, New chat | `0 0 0 1px var(--color-border)` | `0 0 0 1px var(--color-border)` |
+| `--shadow-float` | popover and menu, desktop dialog, toast (on `bg-float`) | `0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16)` | `0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24)` |
+| `--shadow-field` | the message field (on `bg-float`) | `0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.035)` | `inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.035)` |
+| `--shadow-field-focus` | the message field while focused | `0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.075)` | `inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.075)` |
 | `--shadow-button` | primary button | `inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.45)` | `0 0 0 0 transparent` |
 | `--shadow-sheet` | sheet | `0 -20px 50px rgba(0, 0, 0, 0.3)` | `0 -20px 50px rgba(0, 0, 0, 0.6)` |
 
+Flat by design (owner 2026-12-05, measured against claude.ai): a card or a control on the ground is its
+hairline and nothing else, in both themes; only the message field and floating layers cast a shadow.
 Consume these as `shadow-[var(--shadow-float)]`. The utilities `shadow-float`, `shadow-button`
 and `shadow-rest` carry the legacy value: Tailwind copies a shadow token into its utility at
 build time. Glass = `bg-glass` plus `backdrop-filter: blur(24px) saturate(1.6)` as an inline
@@ -345,7 +350,7 @@ lockup: the heavier mark set against its ink, then "Maven" at 680, -0.04em).
 
 Radius (tightened 2026-11-26 toward the Claude app; re-valued in `:root[data-look="next"]`, the
 `@theme` scale is untouched): thumbnail, chip, icon button `rounded-lg` 8 · button, page search field `rounded-xl` 10 ·
-tile `rounded-2xl` 12 · card, bubble, toast `rounded-3xl` 16 · sheet top, message field `rounded-4xl` 20.
+tile `rounded-2xl` 12 · card, bubble, toast, message field `rounded-3xl` 16 (claude.ai's composer is 14) · sheet top `rounded-4xl` 20.
 `rounded-full` is for avatars, dots, the sheet handle and a few round controls (the jump button, a
 thumbnail's remove cross), not for chips, icon buttons or buttons: a button keeps the Button's own radius
 (owner 2026-12-04, after 21 pill overrides had crept back; guard `src/components/ui/__tests__/no-pill-buttons.test.ts`).

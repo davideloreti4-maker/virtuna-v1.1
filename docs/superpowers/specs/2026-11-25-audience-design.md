@@ -243,3 +243,13 @@ YouTube; refreshing the figures without a new read; a notice that the audience c
 - **More** is Library's row menu with the trigger given by the page (`renderTrigger`, one optional prop).
 - **Refusals** say what was not done in a toast; a session that ended raises the app's own dialog and no
   toast.
+
+### 2026-12-05 (design review)
+
+- **The source card never repeats the name the pill shows.** An account's audience still called by its handle
+  is titled by whose account it is ("Your account", "Another creator"), the line then "TikTok · read 14 Aug ·
+  12 videos"; one with a name of its own keeps "@handle" as the title and the line as before. A described
+  audience's card is titled "Described by you" over its description, with no line.
+- One corner and one inset down the column: the source card is a plain card (radius 16, 16 in), the figures are
+  tiles (radius 12) whose words stand 16 in, 8 only where four share a row in a body from 360 to 480 or three
+  in a body under 330.

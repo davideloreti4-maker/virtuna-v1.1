@@ -431,8 +431,10 @@
   --color-float: #ffffff;
   --color-surface-elevated: #f0efec;
   --color-surface-sunken: rgba(25, 25, 24, 0.05);
-  --color-border: rgba(25, 25, 24, 0.08);
-  --color-border-hover: rgba(25, 25, 24, 0.14);
+  /* Claude's line strength (measured 2026-12-05: its sidebar edge and dividers 10%, card lines
+     12%). 8% read as no edge at all next to it. Hover keeps a visible step above. */
+  --color-border: rgba(25, 25, 24, 0.1);
+  --color-border-hover: rgba(25, 25, 24, 0.18);
   --color-foreground: #191918;
   --color-foreground-secondary: rgba(25, 25, 24, 0.64);
   --color-foreground-muted: rgba(25, 25, 24, 0.48);
@@ -469,12 +471,18 @@
 
   --focus-ring: var(--color-foreground);
 
-  /* Every card shadow starts with the hairline. */
-  --shadow-rest: 0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px -6px rgba(0, 0, 0, 0.08);
-  --shadow-lift: 0 0 0 1px var(--color-border-hover), 0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 28px -10px rgba(0, 0, 0, 0.14);
-  --shadow-press: 0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-control: 0 0 0 1px var(--color-border), 0 1px 2px rgba(0, 0, 0, 0.06);
+  /* Flat, as Claude draws them (2026-12-05): a card or a control resting on the ground is its
+     hairline and nothing else; hovered, the hairline comes up. Only what floats casts a shadow:
+     the message field (its own pair below), popovers and menus, dialogs, the sheet. */
+  --shadow-rest: 0 0 0 1px var(--color-border);
+  --shadow-lift: 0 0 0 1px var(--color-border-hover);
+  --shadow-press: 0 0 0 1px var(--color-border);
+  --shadow-control: 0 0 0 1px var(--color-border);
   --shadow-float: 0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16);
+  /* The message field, Claude's composer measured on claude.ai 2026-12-05: a ring at black 12%
+     and one soft fall, 3.5% at rest, 7.5% while typing. */
+  --shadow-field: 0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.035);
+  --shadow-field-focus: 0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.075);
   --shadow-button: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.45);
   --shadow-sheet: 0 -20px 50px rgba(0, 0, 0, 0.3);
   /* Radius, tighter (owner 2026-11-26: "less, more the look of Claude"). The @theme scale is
@@ -501,8 +509,8 @@
   --color-float: #303030;
   --color-surface-elevated: #303030;
   --color-surface-sunken: rgba(255, 255, 255, 0.06);
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-border-hover: rgba(255, 255, 255, 0.14);
+  --color-border: rgba(255, 255, 255, 0.1);
+  --color-border-hover: rgba(255, 255, 255, 0.18);
   --color-foreground: #efefef;
   --color-foreground-secondary: rgba(255, 255, 255, 0.57);
   --color-foreground-muted: rgba(255, 255, 255, 0.4);
@@ -520,17 +528,21 @@
   --color-glass: rgba(48, 48, 48, 0.8);
   --color-scrim: rgba(0, 0, 0, 0.6);
 
-  /* Dark: depth is a step in tone (ground 19, card 1f, floating layer 30), not a shadow. A card is
-     flat, as claude.ai's are: its edge is Claude's 4% border (--cds-border), no drop shadow;
-     hovered, the hairline comes up to 8%. A control on the ground keeps the hairline and loses
-     its drop. Only a floating layer casts a shadow (Claude's dark lg). No glow, no inset shine.
-     The button has no shadow; a zero shadow, not `none`, because the value sits inside
-     Tailwind's box-shadow list. */
-  --shadow-rest: 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --shadow-lift: 0 0 0 1px var(--color-border);
+  /* Dark: depth is a step in tone (ground 19, card 1f, floating layer 30) and a line, not a
+     shadow. A card is flat and edged by the 10% hairline, as claude.ai's cards are (their line is
+     12%, measured 2026-12-05; the old 4% was its faintest border and read as no edge); hovered,
+     the hairline comes up. Only a floating layer casts a shadow (Claude's dark lg). No glow, no
+     inset shine. The button has no shadow; a zero shadow, not `none`, because the value sits
+     inside Tailwind's box-shadow list. */
+  --shadow-rest: 0 0 0 1px var(--color-border);
+  --shadow-lift: 0 0 0 1px var(--color-border-hover);
   --shadow-press: 0 0 0 1px var(--color-border);
   --shadow-control: 0 0 0 1px var(--color-border);
   --shadow-float: 0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24);
+  /* The message field in dark, as claude.ai's: an INSET ring at white 8% (on #303030 an outer
+     ring would sit on the darker ground and read as a halo), and the same soft fall. */
+  --shadow-field: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.035);
+  --shadow-field-focus: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.075);
   --shadow-button: 0 0 0 0 transparent;
   --shadow-sheet: 0 -20px 50px rgba(0, 0, 0, 0.6);
 
@@ -550,11 +562,16 @@
     --color-border: rgba(17, 17, 16, 0.2);
     --color-border-hover: rgba(17, 17, 16, 0.32);
     --color-foreground-muted: var(--color-foreground-secondary);
+    /* The message field's ring is a literal (Claude's 12%); here it follows the stronger line. */
+    --shadow-field: 0 0 0 1px var(--color-border-hover), 0 4px 20px rgba(0, 0, 0, 0.035);
+    --shadow-field-focus: 0 0 0 1px var(--color-border-hover), 0 4px 20px rgba(0, 0, 0, 0.075);
   }
   :root[data-look="next"][data-theme="dark"] {
     --color-border: rgba(255, 255, 255, 0.2);
     --color-border-hover: rgba(255, 255, 255, 0.3);
     --color-foreground-muted: var(--color-foreground-secondary);
+    --shadow-field: inset 0 0 0 1px var(--color-border-hover), 0 4px 20px rgba(0, 0, 0, 0.035);
+    --shadow-field-focus: inset 0 0 0 1px var(--color-border-hover), 0 4px 20px rgba(0, 0, 0, 0.075);
   }
 }
 

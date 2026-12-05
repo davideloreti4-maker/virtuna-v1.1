@@ -9,7 +9,7 @@
  */
 
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { axe } from "vitest-axe";
 
 import { renderWithClient } from "@/test/render-with-client";
@@ -169,14 +169,10 @@ describe("ChatRow — the row", () => {
     expect(container.querySelector('[data-part="pin"]')).toBeNull();
   });
 
-  it("the stage word is there for the table and hidden on the phone", () => {
-    renderRow({ stageWord: "Draft", gauge: null });
-    expect(screen.getByText("Draft")).toHaveClass("hidden", "md:block");
-  });
-
-  it("a plain chat has no stage word", () => {
-    const { container } = renderRow({ lead: "chat", stageWord: null, gauge: null, line: "Chat · Oct 24" });
-    expect(container.querySelector('[data-part="stage"]')).toBeEmptyDOMElement();
+  it("no stage word is drawn, on the phone or the table: the line says it (the Stage column went 2026-12-05)", () => {
+    const { container } = renderRow({ stageWord: "Draft", gauge: null });
+    expect(screen.queryByText("Draft")).toBeNull();
+    expect(container.querySelector('[data-part="stage"]')).toBeNull();
   });
 
   it("the menu it is handed sits inside the row, outside the row's button", () => {
@@ -309,6 +305,20 @@ describe("ChatRow — the gauge", () => {
     renderRow({ gauge: { number: 38, describes: "38% watch to the end", href: null } });
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.getByRole("img", { name: "38% watch to the end" })).toHaveTextContent("38");
+  });
+
+  it("in the roomy table the gauge says what it measures beside it, once for a reader (its description)", () => {
+    const { container } = renderRow({ gauge: { number: 66, describes: "66% would stop to watch", measure: "would stop to watch", href: "/simulation/hook/c1/k1" } });
+    const words = container.querySelector('[data-part="gauge"] [data-part="measure"]')!;
+    expect(words).toHaveTextContent(/^would stop to watch$/);
+    expect(words).toHaveAttribute("aria-hidden", "true");
+    expect(words).toHaveClass("hidden", "md:@min-[720px]:block");
+    expect(screen.getByRole("link", { name: "Open the result: Hook formats, the $400 test" })).toHaveAccessibleDescription("66% would stop to watch");
+  });
+
+  it("a gauge handed no measure draws no words beside it", () => {
+    const { container } = renderRow();
+    expect(container.querySelector('[data-part="measure"]')).toBeNull();
   });
 
   it("a tap on the gauge opens the result, not the chat", () => {
@@ -454,9 +464,8 @@ describe("ChatRow — a posted chat (ruling 30: the line by width)", () => {
     expect(screen.getByRole("button", { name: NAME })).toHaveAccessibleDescription("Pinned, Posted 4d ago · 31K views 1.8× your usual");
   });
 
-  it("the stage word is Posted; the gauge is still what Attila said", () => {
+  it("posted, the gauge is still what Attila said", () => {
     renderRow(POSTED);
-    expect(within(screen.getByRole("button", { name: NAME })).getByText("Posted")).toHaveClass("hidden", "md:block");
     expect(screen.getByRole("link", { name: `Open the result: ${NAME}` })).toHaveAccessibleDescription("66% would stop to watch");
   });
 
@@ -512,23 +521,24 @@ describe("ChatRow — a posted chat (ruling 30: the line by width)", () => {
 describe("ChatRow — the table's columns (after posting)", () => {
   // The card's own width picks them (`@container` on Library's card), as the result pages do: the
   // sidebar's width varies. Under 720 inside: tight columns, the title keeps what is left; from 720:
-  // the roomier ones. Both: tile, title, Stage, Simulated, After posting (and More).
-  it("with More: six columns, from the card's width", () => {
+  // the roomier ones, where the gauge has its words beside it. Both: tile, title, Simulated, After posting
+  // (and More); no Stage (2026-12-05).
+  it("with More: five columns, from the card's width", () => {
     const { container } = renderRow({}, <button type="button">More</button>);
     const li = container.querySelector("li")!;
     expect(li).toHaveClass(
-      "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_92px_38px]",
-      "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_128px_44px]",
+      "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_60px_92px_38px]",
+      "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_200px_128px_44px]",
       "md:@max-[720px]:gap-x-3",
       "md:@min-[720px]:gap-x-3.5",
     );
   });
 
-  it("without More: the same five", () => {
+  it("without More: the same four", () => {
     const { container } = renderRow();
     expect(container.querySelector("li")).toHaveClass(
-      "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_72px_60px_92px]",
-      "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_104px_84px_128px]",
+      "md:@max-[720px]:grid-cols-[44px_minmax(0,1fr)_60px_92px]",
+      "md:@min-[720px]:grid-cols-[56px_minmax(0,1fr)_200px_128px]",
     );
   });
 });

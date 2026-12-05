@@ -254,8 +254,8 @@ function LoadingBody() {
         {S.loading}
       </p>
       <Block name="ring" className={cn("h-[334px]", quiet)} />
-      <Block name="source" className="h-16 rounded-[22px] bg-surface shadow-[var(--shadow-rest)]" />
-      <Block name="figures" className="h-[62px] rounded-[18px] bg-surface-sunken" />
+      <Block name="source" className="h-16 rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
+      <Block name="figures" className="h-[62px] rounded-2xl bg-surface-sunken" />
       <Block name="actions" className="h-[50px] rounded-xl bg-surface-sunken" />
       <Block name="groups" className={cn("h-[300px]", quiet)} />
     </>

@@ -205,3 +205,12 @@ run of the real app or the design critic showed the need.
   showing the clip's length would tell them apart.
 - A saved piece cannot be copied or sent to a chat from the list.
 - The result pages do not light "Library" in the sidebar.
+
+### Taken 2026-12-05 (design review of Discover, Audience, Library)
+
+- **The Stage column is gone** from the desktop table, as the critic asked: the row's line says the stage
+  ("simulated 1d ago", "posted 4d ago"; a draft is a row with things made and no gauge), as the phone always
+  has. The head row stays and names its columns: "Chat", "Simulated" (and "After posting").
+- **The gauge says what it measures** beside it in the roomy table ("would stop to watch", "watch to the
+  end"); the tight table and the phone keep the bare number, its words still the gauge's description.
+- Rows tint on hover and while their menu is open; saved rows that open something too.
