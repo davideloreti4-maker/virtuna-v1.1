@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { NO_PROGRESS, applyRunEvent, type RunEvent, type RunProgress } from "@/lib/result/run-progress";
 
 /** The events of the stream that say something about the run (`applyRunEvent` reads them). */
-const EVENTS = ["roster", "source", "filmstrip_segment_ready", "complete"] as const;
+const EVENTS = ["roster", "source", "filmstrip_plan", "filmstrip_segment_ready", "complete"] as const;
 /** After a failed connect the stream is opened again this much later… */
 const REOPEN_AFTER_MS = 5000;
 /** …at most this many times per run. */

@@ -168,10 +168,10 @@ function Notice({ line, children, alert }: { line: string; children?: React.Reac
 function Placeholder() {
   return (
     <li aria-hidden data-part="placeholder" className="flex min-h-[72px] items-center gap-3 py-2 md:min-h-[76px]">
-      <span className="h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken md:h-[58px] md:w-11" />
+      <span className="ghost-bar h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken md:h-[58px] md:w-11" />
       <span className="flex flex-1 flex-col gap-2.5">
-        <span className="h-3.5 w-3/5 rounded-full bg-surface-sunken" />
-        <span className="h-3 w-2/5 rounded-full bg-surface-sunken" />
+        <span className="ghost-bar h-3.5 w-3/5 rounded-full bg-surface-sunken" />
+        <span className="ghost-bar h-3 w-2/5 rounded-full bg-surface-sunken" />
       </span>
     </li>
   );

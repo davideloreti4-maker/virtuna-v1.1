@@ -120,11 +120,20 @@ describe("captionTitle", () => {
 });
 
 describe("the two most viewed videos", () => {
+  it("each carries its post's address when it is one a link may point at, else none", () => {
+    const videos = [
+      { caption: "A", views: 3, videoUrl: "https://www.tiktok.com/@a/video/1" },
+      { caption: "B", views: 2, videoUrl: "javascript:alert(1)" },
+      { caption: "C", views: 1, videoUrl: "" },
+    ];
+    expect(topVideosOf(videos).map((x) => x.url)).toEqual(["https://www.tiktok.com/@a/video/1", null]);
+  });
+
   it("sorted by views whatever the stored order, each with its title, '854K views' and its cover", () => {
     const videos = [v("Third #x", 21_000), v("First #a #b", 854_000, "/covers/c8.jpg"), v("Second", 146_000)];
     expect(topVideosOf(videos)).toEqual([
-      { title: "First", views: "854K views", cover: "/covers/c8.jpg" },
-      { title: "Second", views: "146K views", cover: null },
+      { title: "First", views: "854K views", cover: "/covers/c8.jpg", url: "/fixtures/v-854000" },
+      { title: "Second", views: "146K views", cover: null, url: "/fixtures/v-146000" },
     ]);
   });
 
@@ -137,8 +146,8 @@ describe("the two most viewed videos", () => {
   it("a video with no words to show is passed over; a blank cover is no cover", () => {
     const videos = [v("  ", 2_000_000, "/covers/c1.jpg"), v("Kept", 50_000, "  "), v("Also kept", 40_000), v("Third", 30_000)];
     expect(topVideosOf(videos)).toEqual([
-      { title: "Kept", views: "50K views", cover: null },
-      { title: "Also kept", views: "40K views", cover: null },
+      { title: "Kept", views: "50K views", cover: null, url: "/fixtures/v-50000" },
+      { title: "Also kept", views: "40K views", cover: null, url: "/fixtures/v-40000" },
     ]);
   });
 
@@ -246,7 +255,7 @@ describe("the follow-up the button sends", () => {
   });
 
   it("one video: one line; none: nothing to send", () => {
-    expect(ideasAskOf([{ title: "Only one", views: "1.2K views", cover: null }])).toBe(
+    expect(ideasAskOf([{ title: "Only one", views: "1.2K views", cover: null, url: null }])).toBe(
       "Give me ideas built on what already works on my account:\n- Only one (1.2K views)",
     );
     expect(ideasAskOf([])).toBeNull();
@@ -258,8 +267,8 @@ describe("accountCardOf", () => {
     expect(accountCardOf(ACCOUNT_READ_FULL.props)).toEqual({
       who: { handle: "creator_one", initials: "CO", avatar: "/avatars/creator-one.jpg", counts: "12.4K followers · 86 videos" },
       videos: [
-        { title: "How I meal prep a week for $12", views: "854K views", cover: "/covers/c8.jpg" },
-        { title: "Stop buying protein bars, make these", views: "146K views", cover: "/covers/c9.jpg" },
+        { title: "How I meal prep a week for $12", views: "854K views", cover: "/covers/c8.jpg", url: "/fixtures/account-video-1" },
+        { title: "Stop buying protein bars, make these", views: "146K views", cover: "/covers/c9.jpg", url: "/fixtures/account-video-2" },
       ],
       fixes: [
         "The middle loses people. Tighten it and cut the dead air.",
@@ -303,7 +312,7 @@ describe("a stored read with fields missing", () => {
   it("draws what it can read: the handle, the initials, one video, one fix, the ask", () => {
     expect(accountCardOf(OLD)).toEqual({
       who: { handle: "creator_one", initials: "NL", avatar: null, counts: null },
-      videos: [{ title: "Stop buying protein bars", views: "146K views", cover: null }],
+      videos: [{ title: "Stop buying protein bars", views: "146K views", cover: null, url: null }],
       fixes: ["The middle loses people. Tighten it and cut the dead air."],
       habits: null,
       ask: "Give me ideas built on what already works on my account:\n- Stop buying protein bars (146K views)",

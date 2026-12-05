@@ -27,13 +27,15 @@ const THINKING = "Thinking";
 const GROUNDING = "Looking for videos on this topic";
 
 /** The stages that speak, per run (the names the runners emit). A stage not listed keeps the words
- *  before it. The account read's stages do not reach the turn. */
+ *  before it. The account read's two phases reach the new look's turn (loading audit L5); they race,
+ *  so the later one to start speaks, and its names are already the creator's words. */
 const STAGE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   hooks: { "Finding proven outliers": GROUNDING, Generating: "Writing hooks" },
   ideas: { "Finding proven outliers": GROUNDING, Generating: "Finding ideas" },
   script: { "Finding proven outliers": GROUNDING, Generating: "Writing your script" },
   remix: { Resolving: "Getting the video", Decoding: "Working out why it worked", Adapting: "Reworking it for your audience" },
   explore: { "Pulling outliers": "Finding videos", "Scoring for your audience": "Checking them against your audience" },
+  account: { "Finding your profile": "Finding your profile", "Reading your recent posts": "Reading your recent posts" },
 };
 
 /**
@@ -67,7 +69,7 @@ export function usualNote(skill: string, elapsedS: number): string | null {
 
 /** The runs that end in a card of their own draw it at once as an outline (§4.3); the others wait
  *  on the line alone. */
-export function outlineOf(skill: string): "pack" | "script" | "remix" | null {
+export function outlineOf(skill: string): "pack" | "script" | "remix" | "account" | null {
   switch (skill) {
     case "hooks":
     case "ideas":
@@ -76,7 +78,27 @@ export function outlineOf(skill: string): "pack" | "script" | "remix" | null {
       return "script";
     case "remix":
       return "remix";
+    case "account":
+      return "account";
     default:
       return null;
   }
+}
+
+/**
+ * The words of an in-thread field's wait (an `input-request` the chat put in the thread, loading
+ * audit L7). A run this table speaks for (remix, explore, account) says its usual words; any other
+ * says the name of the stage it is in, which for these runs is already written for the creator
+ * ("Watching it frame by frame", "Predicting the outcome"): the latest stage that started, else the
+ * plan's first step, else "Thinking".
+ */
+export function fieldWaitWords(
+  skill: string,
+  stages: readonly { name: string; status: string }[],
+  plan?: readonly string[],
+): string {
+  if (STAGE_WORDS[skill]) return statusWords(skill, stages);
+  let words: string | null = null;
+  for (const stage of stages) if (stage.status === "active" || stage.status === "done") words = stage.name;
+  return words ?? plan?.[0] ?? THINKING;
 }

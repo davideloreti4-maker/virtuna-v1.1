@@ -62,11 +62,14 @@ export function ScriptAnswer({
   block,
   opener,
   onAddTake,
+  save,
 }: {
   block: ScriptCardBlock;
   /** The opening's gauge; `href`, its result page once simulated and its key is known (step 2). */
   opener: { state: GaugeState; onSimulate?: () => void; href?: string | null };
   onAddTake?: () => void;
+  /** The quiet Save (`CardSave`, type "script"), after Copy; none: no Save is drawn. */
+  save?: React.ReactNode;
 }) {
   const { beats, openingBeatSeed } = block.props;
   const last = beats[beats.length - 1];
@@ -93,7 +96,7 @@ export function ScriptAnswer({
             {text.length > 0 && (
               <>
                 {/* 32 on a 21 line: the negative margins keep the header's height as drawn. */}
-                <IconButton surface="quiet" aria-label="Copy script" onClick={copy} className="-my-1.5 -mr-1.5 h-8 w-8">
+                <IconButton surface="quiet" aria-label="Copy script" onClick={copy} className={cn("-my-1.5 h-8 w-8", !save && "-mr-1.5")}>
                   {copied ? <CheckIcon aria-hidden data-part="copied-mark" /> : <CopyIcon aria-hidden />}
                 </IconButton>
                 <span role="status" className="sr-only">
@@ -101,6 +104,7 @@ export function ScriptAnswer({
                 </span>
               </>
             )}
+            {save && <span className="-my-1.5 -mr-1.5 flex">{save}</span>}
           </span>
         }
       />

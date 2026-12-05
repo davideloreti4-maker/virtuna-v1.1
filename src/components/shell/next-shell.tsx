@@ -3,6 +3,7 @@
 import { Suspense, useLayoutEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/app/auth-guard";
+import { NextShellSkeleton } from "./shell-ghosts";
 import { useCommandItems } from "@/components/app/use-command-items";
 import { GuideBuildProvider } from "@/components/guide/guide-build-provider";
 import { GuideLayer } from "@/components/guide/guide-layer";
@@ -109,7 +110,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   const offset = treatAsMobile ? 0 : isCollapsed ? SIDE_NAV_RAIL : SIDE_NAV_WIDTH;
 
   return (
-    <AuthGuard>
+    <AuthGuard fallback={<NextShellSkeleton />}>
       <GuideBuildProvider>
         <div className="h-screen overflow-hidden bg-background">
           <SideNav actions={actions} />

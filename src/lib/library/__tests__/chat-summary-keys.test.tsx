@@ -45,8 +45,11 @@ beforeEach(() => {
   fetchCalls = 0;
   vi.stubGlobal(
     "fetch",
-    vi.fn(() => {
-      fetchCalls += 1;
+    vi.fn((input: RequestInfo | URL) => {
+      // The saved-items list (`/api/saved`) is the one read a card may make: the script's, remix's and
+      // account read's Save (loading audit 2026-12-05) asks whether it is saved, as the sheets' Save does.
+      // Every other request would mean a number was fetched instead of read from the seals.
+      if (!String(input).startsWith("/api/saved")) fetchCalls += 1;
       return new Promise<Response>(() => {});
     }),
   );

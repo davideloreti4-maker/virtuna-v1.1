@@ -20,6 +20,8 @@ import { DevResult } from "./dev-result";
  *   - own=1: the `video` address plays as the creator's own video (a run this tab started)
  *   - cover: the post's cover the stream named (a link run)
  *   - elapsed: the clock stands at these seconds (it does not count, so a shot is stable)
+ *   - handle / views: the post's author and views, as a link run's `source` names them
+ *   - groups=1: the roster has landed (the ten groups); scenes: the frame job's scene count
  *   - land: the running moment turns into the result after these seconds, so the landing can be
  *     looked at
  * - again=1: shows "Simulate again" on a run without an audience (dormant in the app; do not press it on a real file)
@@ -67,6 +69,10 @@ export default async function DevResultPage({ searchParams }: { searchParams: Pr
         own: one(params.own) === "1",
         cover: one(params.cover),
         elapsed: count(one(params.elapsed)),
+        handle: one(params.handle),
+        views: count(one(params.views)),
+        groups: one(params.groups) === "1",
+        scenes: count(one(params.scenes)),
       }}
       land={count(one(params.land))}
     />

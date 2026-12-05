@@ -34,6 +34,7 @@ export function PackSheet({
   onOpenChange,
   returnFocus,
   onScript,
+  onHooks,
 }: {
   part: Pack;
   index: number;
@@ -43,10 +44,12 @@ export function PackSheet({
   returnFocus: HTMLElement | null;
   /** Writes the script from this row, as the card's primary does for it. None: the button is disabled. */
   onScript?: () => void;
+  /** Asks for hooks from this idea's row ("Write hooks", ideas only; the thread's follow-up path). None: the button is disabled. */
+  onHooks?: () => void;
 }) {
   return (
     <BlockOriginContext.Provider value={origin}>
-      <PackSheetInner part={part} index={index} open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} onScript={onScript} />
+      <PackSheetInner part={part} index={index} open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} onScript={onScript} onHooks={onHooks} />
     </BlockOriginContext.Provider>
   );
 }
@@ -58,6 +61,7 @@ function PackSheetInner({
   onOpenChange,
   returnFocus,
   onScript,
+  onHooks,
 }: {
   part: Pack;
   index: number;
@@ -65,6 +69,7 @@ function PackSheetInner({
   onOpenChange: (open: boolean) => void;
   returnFocus: HTMLElement | null;
   onScript?: () => void;
+  onHooks?: () => void;
 }) {
   const sim = useTextSim();
   const threadId = useContext(ThreadIdContext);
@@ -99,13 +104,19 @@ function PackSheetInner({
         onScript();
       }
     : undefined;
+  const hooksFromThis = onHooks
+    ? () => {
+        onOpenChange(false);
+        onHooks();
+      }
+    : undefined;
 
   return (
     <AnswerSheet open={open} onOpenChange={onOpenChange} title={text} returnFocus={returnFocus}>
       {hook ? (
         <HookSheetBody hook={hook} gauge={gauge} actions={actions} onScript={scriptThis} />
       ) : (
-        <IdeaSheetBody idea={idea!} gauge={gauge} actions={actions} onScript={scriptThis} />
+        <IdeaSheetBody idea={idea!} gauge={gauge} actions={actions} onScript={scriptThis} onHooks={hooksFromThis} />
       )}
     </AnswerSheet>
   );

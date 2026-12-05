@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { AnswerPrimary, PROSE, keepHyphens } from "./answer-card";
 import { EmptyArt, SmallGauge, clipName, stopWords, type GaugeState } from "./answer-gauge";
 import { ExternalIcon } from "./answer-icons";
-import { ChevronIcon, DocIcon } from "./field-icons";
+import { ChevronIcon, DocIcon, PenIcon } from "./field-icons";
 import { MoreButton, useFold } from "./fold-more";
 import { ProofCover, proofStats } from "./remix-answer";
 
@@ -27,8 +27,9 @@ import { ProofCover, proofStats } from "./remix-answer";
  *   (`onScreen`), "Why it works": the writer's plain reason whole when it has a usable one (`usableWhy`,
  *   Attila's pick), else its `mechanism`'s lead (`foldLead`: the first sentence, or the words that fit
  *   about two lines; "More" opens the rest in place).
- * - An idea: "The take" (whole), "Why it fits" (folded), "Format".
- * - The one primary "Script this one" (no cost shown).
+ * - An idea: "Proven" when it carries a receipt (as a hook's), "The take" (whole), "Why it fits"
+ *   (folded), "Format".
+ * - The one primary "Script this one" (no cost shown); an idea's sheet adds the quiet "Write hooks".
  *
  * Never: fraction, band, scroll quote, target, rank, seed line, channel.
  */
@@ -188,7 +189,12 @@ function ProofRow({ proof }: { proof: HookProof }) {
   );
 }
 
-function SheetPrimary({ onScript }: { onScript?: () => void }) {
+/**
+ * "Script this one", and under an idea's the quiet "Write hooks" (`onHooks`; hooks have none): the
+ * sheet's other way on from the idea, the same quiet button as a card's "How to film it" (40 tall, the
+ * sunken fill on hover). Given no handler it is drawn disabled, as the primary is.
+ */
+function SheetPrimary({ onScript, onHooks, hooks = false }: { onScript?: () => void; onHooks?: () => void; hooks?: boolean }) {
   return (
     <div className="mt-2">
       <AnswerPrimary
@@ -196,6 +202,17 @@ function SheetPrimary({ onScript }: { onScript?: () => void }) {
         label="Script this one"
         onClick={onScript}
       />
+      {hooks && (
+        <button
+          type="button"
+          onClick={onHooks}
+          disabled={!onHooks}
+          className="mt-1.5 flex h-10 w-full cursor-pointer items-center justify-center gap-[7px] rounded-xl text-reading font-[570] text-foreground-secondary transition-colors duration-150 hover:bg-surface-sunken hover:text-foreground active:bg-surface-sunken active:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          <PenIcon size={17} aria-hidden className="shrink-0" />
+          Write hooks
+        </button>
+      )}
     </div>
   );
 }
@@ -249,11 +266,14 @@ export function IdeaSheetBody({
   gauge,
   actions,
   onScript,
+  onHooks,
 }: {
   idea: IdeaCardBlock["props"];
   gauge: SheetGauge;
   actions: React.ReactNode;
   onScript?: () => void;
+  /** Asks for hooks from this idea ("Write hooks"); none: the button is drawn disabled. */
+  onHooks?: () => void;
 }) {
   const take = idea.take.trim();
   // Today's ideas runner stores its audience grounding line here ("Because: your tiktok audience —
@@ -266,6 +286,13 @@ export function IdeaSheetBody({
   return (
     <>
       <SheetGaugeRow gauge={gauge} actions={actions} />
+      {/* The real video the idea's structure was adapted from, as a hook's: its multiple is read from
+          the stored basis and never shown against the niche (`proofStats`). */}
+      {idea.proof && (
+        <SheetSection label="Proven" plain>
+          <ProofRow proof={idea.proof} />
+        </SheetSection>
+      )}
       {take && <SheetSection label="The take">{keepHyphens(take)}</SheetSection>}
       {why && (
         <SheetSection label="Why it fits">
@@ -273,7 +300,7 @@ export function IdeaSheetBody({
         </SheetSection>
       )}
       {format && <SheetSection label="Format">{keepHyphens(format)}</SheetSection>}
-      <SheetPrimary onScript={onScript} />
+      <SheetPrimary onScript={onScript} onHooks={onHooks} hooks />
     </>
   );
 }

@@ -106,7 +106,7 @@ afterEach(() => {
 });
 
 describe("on a phone: the first card building itself", () => {
-  it("just opened: an empty tile with a band of light, the words and the clock, the dotted base with its band, seven empty tiles; nothing else", () => {
+  it("just opened: an empty tile with a band of light, the words and the clock, the dotted base with its band, seven empty tiles; who is watching under it, ghosts until the roster", () => {
     const { container } = renderRunning();
     expect(card(container)).not.toBeNull();
     expect(shows(container)).toBe("none");
@@ -131,9 +131,13 @@ describe("on a phone: the first card building itself", () => {
     expect(q(card(container)!, '[data-part="times"]')!.textContent).toBe("");
     // No count, no line, no percent: the words are the wait's and the clock's only.
     expect(container.querySelector('[data-result="count"], [data-result="curve"], [data-result="strip"]')).toBeNull();
-    expect(container.textContent).toBe("Building your 1,000 viewers0:00");
-    // Nothing under the card.
-    expect(card(container)!.nextElementSibling).toBeNull();
+    expect(container.textContent).toBe("Building your 1,000 viewers0:00Who is watching");
+    // Under the card, who is watching (loading audit L4): ghost names until the roster lands, no post yet.
+    const under = card(container)!.nextElementSibling!;
+    expect(q(under, '[data-result="running-viewers"]')).not.toBeNull();
+    expect(under.querySelectorAll('[data-part="loading-box"]')).toHaveLength(10);
+    expect(q(under, '[data-part="post"]')).toBeNull();
+    expect(under.nextElementSibling).toBeNull();
   });
 
   it("the words and the clock lay out as the count does: one line from a box of 290, the clock under the words in a narrower one", () => {
@@ -421,12 +425,39 @@ describe("on a phone: the first card building itself", () => {
     }
   });
 
-  it("the roster is read and drawn nowhere", () => {
+  it("the roster names who is watching, by the Audience panel's group names, once each (loading audit L4)", () => {
     const { container } = renderRunning();
-    const before = container.innerHTML;
-    act(() => stream().send("roster", { personas: Array.from({ length: 10 }, (_, i) => ({ archetype: `group-${i}` })) }));
-    expect(container.innerHTML).toBe(before);
+    act(() =>
+      stream().send("roster", {
+        personas: ["high_engager", "saver", "lurker", "saver", "loyalist"].map((archetype) => ({ archetype })),
+      }),
+    );
+    const list = q(container, '[data-result="running-viewers"] ul')!;
+    expect(list.getAttribute("aria-label")).toBe("Who is watching");
+    expect([...list.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "Commenters",
+      "Savers",
+      "Silent viewers",
+      "Loyal followers",
+    ]);
+    expect(container.querySelectorAll('[data-result="running-viewers"] [data-part="loading-box"]')).toHaveLength(0);
+    // Who is in the run, never how they react: no wedge, no ring, no percent.
     expect(container.querySelector("[data-wedge], [data-result='running-ring']")).toBeNull();
+    expect(container.textContent).not.toMatch(/%/);
+  });
+
+  it("a link's source names the post being read: its author and views", () => {
+    const { container } = renderRunning();
+    sendCover();
+    expect(q(container, '[data-result="running-viewers"] [data-part="post"]')!.textContent).toBe("Reading @nia.tests · 1.2K views");
+  });
+
+  it("the frame plan draws as many tiles as the run has scenes, from the start", () => {
+    const { container } = renderRunning();
+    act(() => stream().send("filmstrip_plan", { total: 11 }));
+    expect(tiles(container)).toHaveLength(11);
+    sendFrame(12);
+    expect(tiles(container)).toHaveLength(13);
   });
 
   it("the finish asks for the stored row again at once", () => {
@@ -464,7 +495,7 @@ describe("on a phone: the first card building itself", () => {
       <Running
         id="run-1"
         startedAt={Date.now()}
-        preview={{ progress: { groups: null, frames: ["https://f/0.jpg", null], cover: null, done: false }, video: null, elapsed: 42 }}
+        preview={{ progress: { groups: null, frames: ["https://f/0.jpg", null], cover: null, post: null, scenes: null, done: false }, video: null, elapsed: 42 }}
       />,
       { wrapper },
     );
@@ -477,7 +508,7 @@ describe("on a phone: the first card building itself", () => {
 
   it("the preview's cover", () => {
     const { container } = render(
-      <Running id="run-1" startedAt={Date.now()} preview={{ progress: { groups: null, frames: [], cover: COVER, done: false }, elapsed: 0 }} />,
+      <Running id="run-1" startedAt={Date.now()} preview={{ progress: { groups: null, frames: [], cover: COVER, post: null, scenes: null, done: false }, elapsed: 0 }} />,
       { wrapper },
     );
     expect(shows(container)).toBe("cover");
@@ -485,7 +516,7 @@ describe("on a phone: the first card building itself", () => {
 });
 
 describe("on a wide window", () => {
-  it("the result's two columns: the large tile with the words under it; the sentence's empty card, the line's card with the base, the band and the strip; no tabs, no panel", () => {
+  it("the result's two columns: the large tile with the words under it; who is watching in the sentence's card, the line's card with the base, the band and the strip; no tabs, no panel", () => {
     setWidth(1440);
     const { container } = renderRunning();
     const root = card(container)!;
@@ -494,7 +525,7 @@ describe("on a wide window", () => {
     expect(picture(container).firstElementChild!.className).toMatch(/\brounded-3xl\b/);
     expect(q(column, '[data-part="building"]')).not.toBeNull();
     const sentence = q(root, '[data-result="sentence-card"]')!;
-    expect(sentence.children).toHaveLength(0);
+    expect(q(sentence, '[data-result="running-viewers"]')).not.toBeNull();
     expect(sentence.className).toContain("min-h-[158px]");
     const lineCard = q(root, '[data-part="line-card"]')!;
     expect(q(lineCard, '[data-part="base"]')).not.toBeNull();

@@ -5,7 +5,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useIsMobileHydrated } from "@/hooks/useIsMobile";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { queryKeys } from "@/lib/queries/query-keys";
-import { timecode } from "@/lib/result/format";
+import { Card } from "@/components/ui/card";
+import { viewsLabel } from "@/lib/multiple-words";
+import { groupName, timecode } from "@/lib/result/format";
 import { NO_PROGRESS, arrivedFrames, elapsedSeconds, type RunProgress } from "@/lib/result/run-progress";
 import { forgetRunStill, rememberRunStill, runVideoOf } from "@/lib/result/run-video";
 import { cn } from "@/lib/utils";
@@ -16,6 +18,7 @@ import {
   PHONE_LINE_FALLBACK,
   PLOT_PX,
   ResultFrame,
+  ShimmerBox,
   STRIP_GAP_PX,
   STRIP_TILE,
   stripHeight,
@@ -297,8 +300,19 @@ function WaitTile({ frame, still }: { frame: string | null; still: boolean }) {
  * The strip while the scenes are not known: equal tiles, seven or as many as the latest frame names
  * (never more than a run has scenes), each filled with its scene's frame as it arrives.
  */
-function WaitStrip({ frames, width, still }: { frames: ReadonlyArray<string | null>; width: number; still: boolean }) {
-  const count = Math.min(MOST_TILES, Math.max(WAIT_TILES, frames.length));
+function WaitStrip({
+  frames,
+  scenes,
+  width,
+  still,
+}: {
+  frames: ReadonlyArray<string | null>;
+  /** How many scenes the frame job said it will cut: that many tiles from the start (loading audit L4). */
+  scenes: number | null;
+  width: number;
+  still: boolean;
+}) {
+  const count = Math.min(MOST_TILES, Math.max(scenes ?? WAIT_TILES, frames.length));
   return (
     <div
       data-result="running-strip"
@@ -313,17 +327,77 @@ function WaitStrip({ frames, width, still }: { frames: ReadonlyArray<string | nu
   );
 }
 
+/** The ghost names' widths while the roster has not come: names of uneven length, ten as the groups are. */
+const GHOST_NAMES = [96, 64, 104, 72, 112, 88, 76, 100, 92, 116];
+/** A name's fade when the roster lands, 60 ms after the one before (as the thread's rows rise in). */
+const NAME_IN = "motion-safe:animate-[result-fade_0.42s_ease-out_both]";
+
+/**
+ * Who is watching (loading audit 2026-12-05, L4): the viewer groups the stream names in its roster,
+ * by the names the result's Audience panel will use, lighting in one after another when the roster
+ * lands; until then, ghost names. Over them, for a link, the post being read: its author and views,
+ * as the stream's `source` gives them. It says who is in the run and what it reads; never how any
+ * group is reacting (the stream carries no reaction until the finish).
+ */
+function Viewers({
+  groups,
+  post,
+  still,
+}: {
+  groups: readonly string[] | null;
+  post: { handle: string | null; views: number | null } | null;
+  still: boolean;
+}) {
+  const names = groups ? [...new Set(groups.map(groupName))] : null;
+  const postLine = post
+    ? [post.handle ? `@${post.handle}` : null, post.views !== null ? `${viewsLabel(post.views)} views` : null]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+  return (
+    <div data-result="running-viewers" className="flex w-full flex-col gap-3">
+      {postLine && (
+        <p data-part="post" className="text-meta text-foreground-secondary">
+          Reading {postLine}
+        </p>
+      )}
+      <p className="text-ui font-[640] text-foreground">Who is watching</p>
+      {names ? (
+        <ul aria-label="Who is watching" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+          {names.map((name, i) => (
+            <li
+              key={name}
+              className={cn("rounded-full bg-surface-sunken px-2.5 py-[3px] text-meta text-foreground-secondary", !still && NAME_IN)}
+              style={still ? undefined : { animationDelay: `${i * 60}ms` }}
+            >
+              {name}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div aria-hidden="true" className="flex flex-wrap gap-1.5">
+          {GHOST_NAMES.map((width, i) => (
+            <ShimmerBox key={i} className="h-[24px] rounded-full" style={{ width }} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The line's place in the result's own frame: the plot waiting, the strip filling, the times' row empty. */
 function WaitLine({
   width,
   height,
   frames,
+  scenes,
   still,
   stripStill,
 }: {
   width: number;
   height: number;
   frames: ReadonlyArray<string | null>;
+  scenes: number | null;
   still: boolean;
   /** The strip's tiles stand still (reduced motion, or no frame is coming). */
   stripStill: boolean;
@@ -333,7 +407,7 @@ function WaitLine({
       width={width}
       height={height}
       plot={<WaitPlot width={width} height={height} still={still} />}
-      strip={<WaitStrip frames={frames} width={width} still={stripStill} />}
+      strip={<WaitStrip frames={frames} scenes={scenes} width={width} still={stripStill} />}
       times={null}
     />
   );
@@ -342,13 +416,16 @@ function WaitLine({
 interface WaitParts {
   tile: React.ReactNode;
   under: React.ReactNode;
+  /** Who is watching and the post being read: the sentence's card on a desk, a card under the first on a phone. */
+  viewers: React.ReactNode;
   frames: ReadonlyArray<string | null>;
+  scenes: number | null;
   still: boolean;
   stripStill: boolean;
 }
 
 /** Phone: the first card, nothing under it. */
-function PhoneWait({ tile, under, frames, still, stripStill }: WaitParts) {
+function PhoneWait({ tile, under, viewers, frames, scenes, still, stripStill }: WaitParts) {
   const [cardRef, width] = useContentWidth<HTMLDivElement>(PHONE_LINE_FALLBACK);
   return (
     <div className={PHONE_COLUMN}>
@@ -357,23 +434,24 @@ function PhoneWait({ tile, under, frames, still, stripStill }: WaitParts) {
         cardRef={cardRef}
         tile={tile}
         under={under}
-        line={<WaitLine width={width} height={PLOT_PX.phone} frames={frames} still={still} stripStill={stripStill} />}
+        line={<WaitLine width={width} height={PLOT_PX.phone} frames={frames} scenes={scenes} still={still} stripStill={stripStill} />}
       />
+      <Card className="mt-5 p-[22px]">{viewers}</Card>
     </div>
   );
 }
 
-/** Wide window: the result's two columns; the sentence's card empty, no tabs, no panel. */
-function WideWait({ tile, under, frames, still, stripStill }: WaitParts) {
+/** Wide window: the result's two columns; who is watching in the sentence's card, no tabs, no panel. */
+function WideWait({ tile, under, viewers, frames, scenes, still, stripStill }: WaitParts) {
   const [lineCard, width] = useContentWidth<HTMLDivElement>(WIDE_LINE_FALLBACK);
   return (
     <WideFrame
       name="running"
       tile={tile}
       under={under}
-      first={null}
+      first={viewers}
       lineCardRef={lineCard}
-      line={<WaitLine width={width} height={PLOT_PX.wide} frames={frames} still={still} stripStill={stripStill} />}
+      line={<WaitLine width={width} height={PLOT_PX.wide} frames={frames} scenes={scenes} still={still} stripStill={stripStill} />}
     />
   );
 }
@@ -442,7 +520,9 @@ function RunningScreen({
       />
     ),
     under: <BuildingLine elapsed={elapsed} />,
+    viewers: <Viewers groups={progress.groups} post={progress.post} still={still} />,
     frames: progress.frames,
+    scenes: progress.scenes,
     still,
     stripStill: still || (elapsed >= FRAMES_DUE_S && arrived.length === 0),
   };
@@ -465,7 +545,8 @@ function LiveRunning({ id, startedAt, viewport }: { id: string; startedAt: numbe
  * post's cover once the stream names it, else the first scene frame that arrived, else nothing; under
  * it "Building your 1,000 viewers" and the time since the start; where the line will be, a dotted base
  * with a band of light passing; the strip's tiles fill with the scenes' frames as they arrive. No
- * count, no line, no percent: the stream carries none. The roster is read, not drawn. The row keeps
+ * count, no line, no percent: the stream carries none. Who is watching (the roster, by group) and, for
+ * a link, the post being read stand where the sentence will (loading audit L4). The row keeps
  * polling (useSimulationRow); the stream's finish asks for it at once, and the page turns into the
  * result.
  *

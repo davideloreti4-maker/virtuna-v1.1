@@ -219,7 +219,7 @@ export function PullScreenLoading(): React.JSX.Element {
       <div aria-hidden className="hidden h-[68px] md:block" />
       <div className="px-4 pt-3 md:px-8 md:pt-1">
         <div className="mx-auto w-full max-w-[980px]">
-          <div data-part="outline" className="h-[76px] rounded-3xl bg-surface-sunken" />
+          <div data-part="outline" className="ghost-bar h-[76px] rounded-3xl bg-surface-sunken" />
         </div>
       </div>
     </div>
