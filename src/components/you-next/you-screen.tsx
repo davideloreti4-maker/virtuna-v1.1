@@ -5,6 +5,7 @@ import * as React from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { usePushedTitle } from "@/components/result/use-pushed-title";
+import { ReadingColumn } from "@/components/shell/reading-column";
 import { PlatformBadge, PlatformLogo } from "@/components/brand/platform-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -110,19 +111,6 @@ const SECTION_HEADING = "mb-2 mt-[18px] text-ui font-[640] text-foreground";
 /** The drawing's `.card` of rows: 24 radius, 18 at the sides, 4 above and below; rows split by hairlines. */
 const LIST_CARD = "px-[18px] py-1";
 const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
-/**
- * The places' frame (Library's, Discover's, Audience's: 1012 with 16 at the sides, 44 above the heading on a
- * desk), with Profile's reading width (688) kept from its left edge rather than centred: moving between the
- * sidebar's rows, the heading never jumps sideways. The anonymous visitor's card page uses it too.
- */
-export function ProfileColumn({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
-  return (
-    <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 md:pb-16 md:pt-11">
-      <div className="flex w-full max-w-[688px] flex-col">{children}</div>
-    </div>
-  );
-}
-
 /** The focus fell to the page: the control that held it is gone. Only then does the screen move it. */
 const focusDropped = () => {
   const active = document.activeElement;
@@ -132,18 +120,18 @@ const focusDropped = () => {
 /**
  * The column. The phone's pushed header (the shell) names the screen; from 768 the page's own
  * heading does, so one `h1` is shown at each width. Desktop: 44 above the heading, 18 under it to the
- * avatar (8 here, 10 in Who's button). The frame is the places' (`ProfileColumn`), so the heading stands
+ * avatar (8 here, 10 in Who's button). The frame is the places' (`ReadingColumn`), so the heading stands
  * where Library's, Discover's and Earn's do; the content keeps a reading width from that edge.
  */
 function Frame({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
   return (
     <div data-testid="you-next" className="flex w-full flex-1 flex-col">
-      <ProfileColumn busy={busy}>
+      <ReadingColumn busy={busy}>
         <h1 className="hidden pb-2 text-3xl font-bold leading-[35px] text-foreground md:block" style={HEADING_STYLE}>
           Profile
         </h1>
         {children}
-      </ProfileColumn>
+      </ReadingColumn>
     </div>
   );
 }

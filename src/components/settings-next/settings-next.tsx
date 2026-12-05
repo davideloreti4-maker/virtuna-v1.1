@@ -4,6 +4,7 @@ import * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CheckoutModal } from "@/components/app/checkout-modal";
+import { ReadingColumn } from "@/components/shell/reading-column";
 import { Card } from "@/components/ui/card";
 import { useChangePassword } from "@/hooks/queries/use-profile";
 import { useSubscription } from "@/hooks/use-subscription";
@@ -195,7 +196,8 @@ export function SettingsNext(): React.JSX.Element {
 export function SettingsNextLoading(): React.JSX.Element {
   return (
     <div data-testid="settings-next-loading" aria-busy="true" className="flex w-full flex-1 flex-col">
-      <div className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-12 pt-1 md:pb-16 md:pt-11">
+      {/* The screen's own column (`ReadingColumn`), so the page that replaces it stands in the same place. */}
+      <ReadingColumn>
         {/* The heading (from 768), each section's label, then the card it labels: the screen's heights. */}
         <div className="hidden h-[43px] md:block" />
         <div className="h-[38px]" />
@@ -203,7 +205,7 @@ export function SettingsNextLoading(): React.JSX.Element {
         <Card className="mt-[18px] h-[72px]" />
         <div className="h-[46px]" />
         <Card className="h-[200px]" />
-      </div>
+      </ReadingColumn>
     </div>
   );
 }
