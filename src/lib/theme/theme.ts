@@ -1,9 +1,9 @@
 /**
- * Theme choice for the new look: Light (default), Dark, or Match system.
+ * Theme choice for the new look: Light, Dark (default), or Match system.
  *
  * The choice lives in localStorage; <html data-theme> carries what is painted. The server always
- * renders "light"; THEME_INIT_SCRIPT runs in <head> and corrects it before first paint, so there
- * is no flash. `color-scheme` follows through CSS (globals.css, "NEXT LOOK").
+ * renders the default (DEFAULT_THEME); THEME_INIT_SCRIPT runs in <head> and corrects it before
+ * first paint, so there is no flash. `color-scheme` follows through CSS (globals.css, "NEXT LOOK").
  *
  * No "use client" and no window access at module scope: the root layout imports the script
  * string on the server.
@@ -17,6 +17,12 @@ export const THEME_CHOICES = ["light", "dark", "system"] as const;
 export type ThemeChoice = (typeof THEME_CHOICES)[number];
 export type ResolvedTheme = "light" | "dark";
 
+/**
+ * What a visitor gets before choosing (owner ruling 2026-12-05: dark; it was light from
+ * 2026-11-18). The server renders it on <html>, and the head script only acts on another choice.
+ */
+export const DEFAULT_THEME: ResolvedTheme = "dark";
+
 function isThemeChoice(value: unknown): value is ThemeChoice {
   return typeof value === "string" && (THEME_CHOICES as readonly string[]).includes(value);
 }
@@ -28,22 +34,22 @@ export function resolveTheme(choice: ThemeChoice, systemPrefersDark: boolean): R
 
 /**
  * The last choice made on this page. Only read when storage throws: without it, a browser that
- * blocks storage would show Light as chosen while painting Dark, and the next OS scheme change
- * would repaint a chosen Dark as light.
+ * blocks storage would show the default as chosen while painting another theme, and the next OS
+ * scheme change would repaint the chosen theme as the default.
  */
 let remembered: ThemeChoice | null = null;
 
 /**
  * The stored choice. Storage first whenever it works, so another tab's change is still followed;
- * when storage is blocked, the choice made on this page, else light. Light when nothing valid is
- * stored.
+ * when storage is blocked, the choice made on this page, else the default. The default when
+ * nothing valid is stored.
  */
 export function readThemeChoice(): ThemeChoice {
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return isThemeChoice(stored) ? stored : "light";
+    return isThemeChoice(stored) ? stored : DEFAULT_THEME;
   } catch {
-    return remembered ?? "light";
+    return remembered ?? DEFAULT_THEME;
   }
 }
 
@@ -81,6 +87,8 @@ export function __resetThemeMemory(): void {
 
 /**
  * Inline <head> script. Plain ES5, no dependencies, wrapped in try/catch: it must never stop
- * the page. It only acts when a choice other than the default is stored.
+ * the page. It only acts when the stored choice resolves to light (the server renders dark):
+ * "light", or "system" on a system that does not ask for dark. Without matchMedia, "system" is
+ * light, as in paintTheme.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var c=localStorage.getItem("${THEME_STORAGE_KEY}");var d=c==="dark"||(c==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);if(d){document.documentElement.setAttribute("data-theme","dark")}}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var c=localStorage.getItem("${THEME_STORAGE_KEY}");var l=c==="light"||(c==="system"&&!(typeof window.matchMedia==="function"&&window.matchMedia("(prefers-color-scheme: dark)").matches));if(l){document.documentElement.setAttribute("data-theme","light")}}catch(e){}})();`;

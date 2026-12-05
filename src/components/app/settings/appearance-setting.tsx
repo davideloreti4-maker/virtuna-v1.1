@@ -13,9 +13,9 @@ const OPTIONS: readonly { value: ThemeChoice; label: string; icon: PhosphorIcon 
 ];
 
 /**
- * Appearance (new look, spec §5): Light (default), Dark, or Match system. Kept in this
- * browser (localStorage "maven-theme"); it is not synced to the account yet. The choice
- * applies at once, with no save button.
+ * Appearance (new look, spec §5): Light, Dark (the default since 2026-12-05), or Match system.
+ * Kept in this browser (localStorage "maven-theme"); it is not synced to the account yet. The
+ * choice applies at once, with no save button.
  */
 export function AppearanceSetting() {
   const [choice, setChoice] = useThemeChoice();

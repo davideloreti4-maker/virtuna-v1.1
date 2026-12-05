@@ -6,6 +6,7 @@ import { porcelainLegend, type PorcelainLook } from "@/components/audience-lens/
 import { Card } from "@/components/ui/card";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { predictedBold, type NetworkId } from "@/lib/brain/cortex-sim";
+import { DEFAULT_THEME, type ResolvedTheme } from "@/lib/theme/theme";
 import { SIGNAL_MEANING, momentLine, restWord } from "@/lib/result/brain-read";
 import { brainTrackOf, type BrainSignal } from "@/lib/result/brain-track";
 import { timecode } from "@/lib/result/format";
@@ -338,10 +339,11 @@ function subscribeTheme(onChange: () => void): () => void {
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   return () => observer.disconnect();
 }
-const paintedTheme = (): "light" | "dark" =>
+const paintedTheme = (): ResolvedTheme =>
   document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-const serverTheme = (): "light" | "dark" => "light";
+/* the server renders the default theme on <html> (src/lib/theme/theme.ts) */
+const serverTheme = (): ResolvedTheme => DEFAULT_THEME;
 
-function usePaintedTheme(): "light" | "dark" {
+function usePaintedTheme(): ResolvedTheme {
   return useSyncExternalStore(subscribeTheme, paintedTheme, serverTheme);
 }

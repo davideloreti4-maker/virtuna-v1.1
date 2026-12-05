@@ -19,6 +19,7 @@ export const PICS = {
   scene: (k: number) => `/landing/vf-s${k}.webp`,
   /** the named scene's frame (0:02) */
   moment: EXAMPLE_CLIP_MOMENT,
+  /** the app's 3D brain in its dark porcelain look, at rest and at 0:07, on a transparent ground (the stage is CSS) */
   brainRest: "/landing/hf-brain-rest.webp",
   brainLit: "/landing/hf-brain-at7.webp",
 } as const;
@@ -102,7 +103,7 @@ const plotSvg = (W: number, H: number) => {
     `<path class="vf-ln" d="${line}" fill="none" stroke="var(--fx-ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1"/>` +
     `<path class="vf-co" d="${line}" fill="none" stroke="var(--fx-below)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" clip-path="url(#${id})"/>` +
     `<path class="hf-ph" d="M0 0V${H}" stroke="var(--fx-ink)" stroke-width="1.5"/>` +
-    `<circle class="vf-dt" cx="${f1(x(CLIP))}" cy="${f1(lineY((CURVE[CLIP] ?? 0) * 100, H))}" r="4.5" fill="var(--fx-ink)" stroke="#fff" stroke-width="2"/></svg>`
+    `<circle class="vf-dt" cx="${f1(x(CLIP))}" cy="${f1(lineY((CURVE[CLIP] ?? 0) * 100, H))}" r="4.5" fill="var(--fx-ink)" stroke="var(--fx-card)" stroke-width="2"/></svg>`
   );
 };
 /* the strip (scene-strip.tsx): one tile per scene on the line's time axis, its frame repeated; the named one marked */
@@ -221,8 +222,8 @@ const ringSvg = (r1: number, R: number) => {
   const h = (2 * r1 - 28) / 2;
   return (
     `<div class="vf-ring hf-ring" style="width:${L.size}px;height:${L.size}px"><svg width="${L.size}" height="${L.size}" viewBox="0 0 ${L.size} ${L.size}">${L.wedges.map((dots, g) => `<path data-g="${g}" d="${circles(dots, L.dotR)}"/>`).join("")}</svg>` +
-    `<svg class="vf-rcn" width="${2 * h}" height="${2 * h}" viewBox="${-h} ${-h} ${2 * h} ${2 * h}"><text y="-1" text-anchor="middle" font-size="42" letter-spacing="-0.05em" font-weight="700" fill="var(--fx-ink)"><tspan class="hf-rv">${Math.round(NCOUNT / 10)}</tspan><tspan dx="1" font-size="20" font-weight="560" letter-spacing="-0.02em" fill="var(--fx-ink3)">%</tspan></text>` +
-    `<text class="hf-rlb" y="31" text-anchor="middle" font-size="13" font-weight="430" fill="var(--fx-ink2)">stayed</text></svg></div>`
+    `<svg class="vf-rcn" width="${2 * h}" height="${2 * h}" viewBox="${-h} ${-h} ${2 * h} ${2 * h}"><text y="-1" text-anchor="middle" font-size="42" letter-spacing="-0.05em" font-weight="620" fill="var(--fx-ink)"><tspan class="hf-rv">${Math.round(NCOUNT / 10)}</tspan><tspan dx="1" font-size="20" font-weight="560" letter-spacing="-0.02em" fill="var(--fx-ink3)">%</tspan></text>` +
+    `<text class="hf-rlb" y="31" text-anchor="middle" font-size="13" font-weight="400" fill="var(--fx-ink2)">stayed</text></svg></div>`
   );
 };
 /** A group is gone at `vt` seconds into the video (-1: at rest, the video's end). */
@@ -301,7 +302,7 @@ const sigSvg = (k: number, W: number) => {
     `<svg width="${W}" height="34" viewBox="0 0 ${W} 34"><defs><clipPath id="${id}"><rect class="hf-sc" x="-3" y="-6" width="${W + 3}" height="46"/></clipPath></defs>` +
     `<path d="M0 ${ry}H${W}" stroke="var(--fx-ink3)" stroke-width="1.25" stroke-dasharray="2 4"/><path d="${d}" fill="none" stroke="var(--fx-ink3)" stroke-width="1.5" stroke-linecap="round"/>` +
     `<path d="${d}" fill="none" stroke="var(--fx-ink)" stroke-width="2.25" stroke-linecap="round" clip-path="url(#${id})"/><path class="hf-mk" d="M0 0V34" stroke="var(--fx-below)" stroke-width="2"/>` +
-    `<circle class="hf-sd" cx="${W}" cy="${ry - v[CLIP]! / 2}" r="4" fill="var(--fx-ink)" stroke="#fff" stroke-width="2"/></svg>`
+    `<circle class="hf-sd" cx="${W}" cy="${ry - v[CLIP]! / 2}" r="4" fill="var(--fx-ink)" stroke="var(--fx-card)" stroke-width="2"/></svg>`
   );
 };
 const brainPanel = (d: boolean) => {
@@ -328,7 +329,7 @@ const gauge = (D: number, sw: number) => {
   const c = D / 2;
   return (
     `<div class="hf-gau" style="width:${D}px;height:${D}px"><svg width="${D}" height="${D}" viewBox="0 0 ${D} ${D}"><g transform="rotate(120 ${c} ${c})" fill="none" stroke-width="${sw}" stroke-linecap="round">` +
-    `<circle cx="${c}" cy="${c}" r="${f1(r)}" stroke="rgba(18,18,17,0.09)" stroke-dasharray="${A.toFixed(2)} ${C.toFixed(2)}"/><circle cx="${c}" cy="${c}" r="${f1(r)}" stroke="var(--fx-ink)" stroke-dasharray="${((A * NCOUNT) / 1000).toFixed(2)} ${C.toFixed(2)}"/></g></svg>` +
+    `<circle cx="${c}" cy="${c}" r="${f1(r)}" stroke="var(--fx-dot)" stroke-dasharray="${A.toFixed(2)} ${C.toFixed(2)}"/><circle cx="${c}" cy="${c}" r="${f1(r)}" stroke="var(--fx-ink)" stroke-dasharray="${((A * NCOUNT) / 1000).toFixed(2)} ${C.toFixed(2)}"/></g></svg>` +
     `<p><b>${Math.round(NCOUNT / 10)}<small>%</small></b><span>watch to<br>the end</span></p></div>`
   );
 };
@@ -363,7 +364,7 @@ export const RING44 = (() => {
   return { C, A: (C * 300) / 360 };
 })();
 const ring44 = () =>
-  `<svg viewBox="0 0 44 44"><g transform="rotate(120 22 22)" fill="none" stroke-width="4" stroke-linecap="round"><circle cx="22" cy="22" r="18" stroke="rgba(18,18,17,0.08)" stroke-dasharray="${RING44.A.toFixed(2)} ${RING44.C.toFixed(2)}"/><circle class="hf-ga" cx="22" cy="22" r="18" stroke="var(--fx-ink)" stroke-dasharray="0 ${RING44.C.toFixed(2)}"/></g></svg>`;
+  `<svg viewBox="0 0 44 44"><g transform="rotate(120 22 22)" fill="none" stroke-width="4" stroke-linecap="round"><circle cx="22" cy="22" r="18" stroke="var(--fx-dot)" stroke-dasharray="${RING44.A.toFixed(2)} ${RING44.C.toFixed(2)}"/><circle class="hf-ga" cx="22" cy="22" r="18" stroke="var(--fx-ink)" stroke-dasharray="0 ${RING44.C.toFixed(2)}"/></g></svg>`;
 const hooks = () =>
   `<div class="hf-hk"><div class="hf-hkt"><span>Would stop to watch</span><span>of every 100 viewers</span></div>` +
   SAMPLE.hooks

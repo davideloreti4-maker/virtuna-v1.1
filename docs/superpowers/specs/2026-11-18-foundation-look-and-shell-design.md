@@ -25,7 +25,7 @@ surface that owns them. Marketing, landing, onboarding and offer route groups ar
 | Ruling | Source |
 |---|---|
 | The new look replaces the locked flat-warm charcoal system | "yes" |
-| Light is the default | "light" |
+| Light is the default (superseded 2026-12-05: dark is the default; the landing stays light and draws the app dark) | "light" |
 | Places: Home, Discover, Library, Audience, plus one button for a new chat | v11, Library option A picked |
 | The tab bar shows on the four places only; a message field is docked only inside a thread; never both | 2026-11-18 |
 | Buttons are ink (light) or white (dark), never coral | standing rule |
