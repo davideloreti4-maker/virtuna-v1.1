@@ -101,15 +101,14 @@ function renderHomeNext(
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
   const onPickSkill = vi.fn();
-  const onMore = vi.fn();
   render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
-        <HomeNext field={<div data-testid="slot" />} credits={null} activeSkill={null} onPickSkill={onPickSkill} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} onMore={onMore} {...over} />
+        <HomeNext field={<div data-testid="slot" />} credits={null} activeSkill={null} onPickSkill={onPickSkill} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} {...over} />
       </ToastProvider>
     </QueryClientProvider>,
   );
-  return { onPickSkill, onMore, qc };
+  return { onPickSkill, qc };
 }
 
 describe("recentRows", () => {
@@ -240,27 +239,7 @@ describe("HomeNext", () => {
 
   const renderHome = renderHomeNext;
 
-  it("from md up the More chip reaches the composer's onMore (final fix A1; a chip since 2026-12-04)", async () => {
-    vi.mocked(window.matchMedia).mockImplementation(
-      (query: string) =>
-        ({
-          matches: query === "(min-width: 768px)",
-          media: query,
-          onchange: null,
-          addEventListener: () => {},
-          removeEventListener: () => {},
-          addListener: () => {},
-          removeListener: () => {},
-          dispatchEvent: () => false,
-        }) as MediaQueryList,
-    );
-    const { onMore } = renderHome();
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(onMore).toHaveBeenCalledTimes(1);
-    await screen.findByRole("button", { name: "Meal prep for busy students" });
-  });
-
-  it("on a phone every skill is in the card, by stage, so there is no More (owner 2026-12-05)", async () => {
+  it("every skill is in the card, by stage, at every width: no More chip (owner 2026-12-05)", async () => {
     renderHome();
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
     const steps = within(screen.getByRole("group", { name: "Stage" })).getAllByRole("button");
@@ -901,7 +880,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     render(
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <HomeNext field={<div data-testid="slot" />} credits={null} activeSkill={null} onPickSkill={vi.fn()} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} onMore={vi.fn()} />
+          <HomeNext field={<div data-testid="slot" />} credits={null} activeSkill={null} onPickSkill={vi.fn()} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} />
         </ToastProvider>
       </QueryClientProvider>,
     );

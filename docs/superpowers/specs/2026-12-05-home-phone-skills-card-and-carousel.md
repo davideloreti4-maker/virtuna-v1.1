@@ -4,14 +4,15 @@ New look only (`NEXT_PUBLIC_NEW_LOOK`). Flag off renders exactly as before.
 Owner rulings of 2026-12-05, from a live review of phone Home ("the skills buttons are cutting off the
 recent chats", "as a new user I feel a bit lost even though there are so many high value actions").
 
-Supersedes, for the new look: spec 2026-12-04 §1's chip row in the dock **on a phone**, §2's chips in
-New chat, and §4 (New chat's middle). Desktop Home keeps §1/§2 (one chip row in the dock, the armed
-skill's panel above it).
+Supersedes, for the new look: spec 2026-12-04 §1's chip row in the dock, §2's chips in New chat, and §4
+(New chat's middle). First on a phone; later the same day **on a desk too** (ruling 2a): desktop Home
+no longer has the dock's chip row or More.
 
 | # | Question | Ruling |
 |---|----------|--------|
 | 1 | Where do the skills live on a phone's Home | **Under the greeting, scrolling with the page.** The dock is the field alone (180 → 136 px of an 844 screen). |
 | 2 | How are the skills shown (phone Home, New chat at every width) | **One card** (`SkillGuide`): three numbered steps as a switch — **1 Find · 2 Plan · 3 Post** (full names Find what works · Plan a video · Before you post, used as accessible names) — and the step's skills as rows: icon, name, what it does. All eight skills, no More. |
+| 2a | Desktop Home | **The same card**, in the page under the greeting, in the field's 720 column (as the carousel and Recent). The dock is the field alone at every width; the field's own Skills button still opens the Skills sheet. The desk chip row (`SkillChips`), its panel (`SkillStarters`) and the More chip are gone, and Home no longer reads the screen's width. |
 | 3 | What does a tap on a skill do | Arms it (as a chip did) and the card **becomes that skill in place**: Back, its name and line, its starters, a hint ("Or type your own topic below."). Back disarms. The card follows the armed skill however it was armed, and comes back on that skill's step. |
 | 4 | The words | Every skill's line starts with what the creator gets to do and fits one line at 360 — the same in the card, the Skills sheet and "/" (see below). |
 | 5 | Carousel cards | **Discover's own card** (`VideoCardFace` in `CARD_BOX`, 152 wide, 2 by 3): the score badge at the top left, the spoken line and "@handle · views" at its foot, a full-width Remix under it. Drawn from Discover's own read of the row (`toCorpusVideo` → `toCardVideo`), so the two never differ. |
@@ -45,7 +46,6 @@ takes no focus then. Back unmounts itself and hands focus to the step the card c
 
 ## Not changed
 
-- Desktop Home's dock (chip row + More).
 - What a carousel pick shows as its line: the source's spoken line (curation, not layout); explicit
   lines are no longer picked (5c).
 - "$0 of $65k earned" in the line under the greeting (ruling 2026-12-04 §3).
