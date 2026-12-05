@@ -125,16 +125,16 @@ function renderHub({
   return render(strict ? <StrictMode>{ui}</StrictMode> : ui, container ? { container } : undefined);
 }
 
-const grid = () => screen.getByRole("list", { name: "Videos" });
+const grid = () => screen.getByRole("list", { name: "Outliers" });
 const cards = () => within(grid()).getAllByRole("link");
 const cardNames = () => cards().map((card) => card.getAttribute("aria-label"));
 const countLine = () => document.querySelector('[data-part="count"]')?.textContent ?? null;
 const field = () => screen.getByRole("textbox", { name: "Search" });
 const searchBox = () => screen.getByRole("search");
-/** The desk's tools beside the chips (Filter and the order), hidden on a phone. */
+/** The desk's tools beside the field (Filter and the order), hidden on a phone. */
 const tools = () => document.querySelector<HTMLElement>('[data-part="tools"]')!;
 const showMore = () => screen.queryByRole("button", { name: "Show more" });
-const chip = (name: string) => within(screen.getByRole("group", { name: "Discover" })).getByRole("button", { name });
+const tab = (name: string) => within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name });
 const typeInto = (text: string) => fireEvent.change(field(), { target: { value: text } });
 
 function widthIs(view: "phone" | "desk") {
@@ -172,18 +172,18 @@ afterEach(() => {
 // ─── The line, the grid, Show more ───────────────────────────────────────────
 
 describe("DiscoverNext — Videos: the line and the grid", () => {
-  it("says how many proven videos there are, and the order in words", () => {
+  it("says how many outliers there are and what they are, and the order in words", () => {
     renderHub();
     expect(screen.getByRole("heading", { level: 1, name: "Discover" })).toBeInTheDocument();
-    expect(countLine()).toBe("60 proven videos");
+    expect(countLine()).toBe("60 outliers · videos that blew up");
     expect(document.querySelector('[data-part="order-word"]')).toHaveTextContent("Most viewed");
-    expect(chip("Videos")).toHaveAttribute("aria-pressed", "true");
-    expect(chip("Collections")).toHaveAttribute("aria-pressed", "false");
+    expect(tab("Outliers")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Collections")).toHaveAttribute("aria-selected", "false");
   });
 
-  it("one proven video is said in the singular", () => {
+  it("one outlier is said in the singular", () => {
     renderHub({ videos: [video(1)] });
-    expect(countLine()).toBe("1 proven video");
+    expect(countLine()).toBe("1 outlier · videos that blew up");
   });
 
   it("shows 24 cards, and Show more adds 24 at a time until all are shown", () => {
@@ -325,7 +325,7 @@ describe("DiscoverNext — the filter on a phone (a sheet)", () => {
     fireEvent.click(within(within(sheet).getByRole("group", { name: "Niche" })).getByRole("button", { name: "Comedy" }));
     expect(within(within(sheet).getByRole("group", { name: "Niche" })).getByRole("button", { name: "Comedy" })).toHaveAttribute("aria-pressed", "true");
     // Pending: the grid and the address have not moved.
-    expect(countLine()).toBe("60 proven videos");
+    expect(countLine()).toBe("60 outliers · videos that blew up");
     expect(addressWrites()).toEqual([]);
     fireEvent.click(within(within(sheet).getByRole("group", { name: "Platform" })).getByRole("button", { name: "TikTok" }));
     const show = within(sheet).getByRole("button", { name: `Show ${comedyTikTok} videos` });
@@ -336,7 +336,7 @@ describe("DiscoverNext — the filter on a phone (a sheet)", () => {
     expect(addressWrites()).toEqual(["/feed?niche=comedy&platform=tiktok"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    expect(countLine()).toBe("60 proven videos");
+    expect(countLine()).toBe("60 outliers · videos that blew up");
     expect(address()).toBe("/feed");
   });
 
@@ -376,7 +376,7 @@ describe("DiscoverNext — the filter on a phone (a sheet)", () => {
   it("a filter that leaves nothing says so in its line, with Clear", () => {
     renderHub({ videos: [video(1, { niche: "food", platform: "tiktok" }), video(2, { niche: "tech", platform: "instagram" })], href: "/feed?niche=food&platform=instagram" });
     expect(countLine()).toBe("Food · Instagram · 0 videos");
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
     expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
   });
 
@@ -466,9 +466,9 @@ describe("DiscoverNext — on a desk: the filter stands on its button, the order
 describe("DiscoverNext — the address is the view", () => {
   it("each choice is written with replaceState, never a new entry or a server render", async () => {
     renderHub();
-    fireEvent.click(chip("Collections"));
+    fireEvent.click(tab("Collections"));
     expect(address()).toBe("/feed?tab=collections");
-    fireEvent.click(chip("Videos"));
+    fireEvent.click(tab("Outliers"));
     expect(address()).toBe("/feed");
     expect(router.push).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
@@ -505,7 +505,7 @@ describe("DiscoverNext — the address is the view", () => {
 
   it("the old tab name opens Videos", () => {
     renderHub({ href: "/feed?tab=outliers" });
-    expect(chip("Videos")).toHaveAttribute("aria-pressed", "true");
+    expect(tab("Outliers")).toHaveAttribute("aria-selected", "true");
     expect(cards()).toHaveLength(24);
   });
 
@@ -519,8 +519,8 @@ describe("DiscoverNext — the address is the view", () => {
         </ToastProvider>
       </QueryClientProvider>,
     );
-    expect(chip("Watchlist")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(tab("Watchlist")).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
     // The filter belongs to Videos: no mark in the field.
     expect(within(searchBox()).queryByRole("button", { name: "Filter" })).toBeNull();
   });
@@ -531,6 +531,88 @@ describe("DiscoverNext — the address is the view", () => {
     expect(cards()).toHaveLength(48);
     navigate("/feed?order=newest");
     expect(cards()).toHaveLength(24);
+  });
+});
+
+// ─── The tabs (spec 2026-12-05) ──────────────────────────────────────────────
+
+describe("DiscoverNext — the tabs, the field and the line under it (spec 2026-12-05)", () => {
+  /** The Watchlist panel follows and removes through the app's query client and toasts. */
+  function renderWithProviders(href: string) {
+    setAddress(href);
+    return render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <DiscoverNext hub={hubOf(MANY)} watchlist={NO_WATCHLIST} failures={OK} />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+  }
+  const note = () => document.querySelector('[data-part="note"]')?.textContent ?? null;
+
+  it("three tabs, not chips: a tablist in order, the selected one alone in the Tab order", () => {
+    renderHub();
+    const tabs = within(screen.getByRole("tablist", { name: "Discover" })).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Outliers", "Collections", "Watchlist"]);
+    expect(tabs.map((t) => t.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+    expect(screen.queryByRole("group", { name: "Discover" })).toBeNull();
+  });
+
+  it("each tab controls the one panel, which is named by the selected tab and holds the grid", () => {
+    renderHub();
+    const panel = screen.getByRole("tabpanel", { name: "Outliers" });
+    for (const name of ["Outliers", "Collections", "Watchlist"]) expect(tab(name)).toHaveAttribute("aria-controls", panel.id);
+    expect(within(panel).getByRole("list", { name: "Outliers" })).toBeInTheDocument();
+  });
+
+  it("Right and Left move to the next tab and select it, wrapping; Home and End go to the ends", () => {
+    renderWithProviders("/feed");
+    tab("Outliers").focus();
+    fireEvent.keyDown(tab("Outliers"), { key: "ArrowRight" });
+    expect(address()).toBe("/feed?tab=collections");
+    expect(tab("Collections")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Collections")).toHaveFocus();
+    fireEvent.keyDown(tab("Collections"), { key: "End" });
+    expect(address()).toBe("/feed?tab=watchlist");
+    expect(tab("Watchlist")).toHaveFocus();
+    fireEvent.keyDown(tab("Watchlist"), { key: "ArrowRight" });
+    expect(address()).toBe("/feed");
+    expect(tab("Outliers")).toHaveFocus();
+    fireEvent.keyDown(tab("Outliers"), { key: "ArrowLeft" });
+    expect(address()).toBe("/feed?tab=watchlist");
+    fireEvent.keyDown(tab("Watchlist"), { key: "Home" });
+    expect(address()).toBe("/feed");
+    expect(tab("Outliers")).toHaveFocus();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("Outliers: the field says it takes a @handle too, and the count line says what the grid is", () => {
+    renderHub();
+    expect(field()).toHaveAttribute("placeholder", "Search outliers or a @handle");
+    expect(countLine()).toBe("60 outliers · videos that blew up");
+    expect(note()).toBeNull();
+  });
+
+  it("Outliers: once a search or a filter narrows the grid, the line is the count alone", () => {
+    renderHub({ href: "/feed?niche=food" });
+    expect(countLine()).toMatch(/^Food · \d+ videos$/);
+    cleanup();
+    renderHub();
+    typeInto("Line number 1");
+    expect(countLine()).toMatch(/^\d+ outliers?$/);
+  });
+
+  it("Collections: the field searches collections, and the line says what they are", () => {
+    renderHub({ href: "/feed?tab=collections" });
+    expect(field()).toHaveAttribute("placeholder", "Search collections");
+    expect(note()).toBe("Outliers grouped by format, hook and edit.");
+    expect(screen.getByRole("tabpanel", { name: "Collections" })).toContainElement(document.querySelector('[data-part="note"]'));
+  });
+
+  it("Watchlist: the field searches the creators followed, and the line says what the list is", () => {
+    renderWithProviders("/feed?tab=watchlist");
+    expect(field()).toHaveAttribute("placeholder", "Search creators you follow");
+    expect(note()).toBe("Creators you follow. Pull their best videos.");
   });
 });
 
@@ -557,13 +639,13 @@ describe("DiscoverNext — search as you type", () => {
     expect(cardNames()).toEqual(["My meal plan"]);
     typeInto("day in the life");
     expect(cardNames()).toEqual(["My meal plan"]);
-    expect(countLine()).toBe("1 proven video");
+    expect(countLine()).toBe("1 outlier");
   });
 
   it("no match: the sentence and Clear, which empties the field and shows every video again", async () => {
     renderHub({ videos: LIB });
     typeInto("zebra");
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
     const notice = screen.getByRole("status");
     expect(notice).toHaveTextContent("No video matches that.");
     fireEvent.click(within(notice).getByRole("button", { name: "Clear" }));
@@ -597,7 +679,7 @@ describe("DiscoverNext — search as you type", () => {
 
   it("the field is named and says what it takes", () => {
     renderHub();
-    expect(field()).toHaveAttribute("placeholder", "Search, or paste a @handle");
+    expect(field()).toHaveAttribute("placeholder", "Search outliers or a @handle");
   });
 });
 
@@ -659,7 +741,7 @@ describe("DiscoverNext — Back from a video lands on the same cards at the same
       get: () => top,
       set: (value: number) => {
         top = value;
-        drawnAtScroll.push(main.querySelectorAll('ul[aria-label="Videos"] > li').length);
+        drawnAtScroll.push(main.querySelectorAll('ul[aria-label="Outliers"] > li').length);
       },
     });
     renderHub({ href: "/feed?order=newest", strict, container: visit() });

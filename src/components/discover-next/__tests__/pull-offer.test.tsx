@@ -185,7 +185,7 @@ describe("the hub's pull row: a @handle", () => {
   it("a creator the library holds videos of: the row above their videos", () => {
     renderHub({ href: "/feed?q=%40jay.makes" });
     expect(offer()).toHaveTextContent("Pull @jay.makes's best videos");
-    const grid = screen.getByRole("list", { name: "Videos" });
+    const grid = screen.getByRole("list", { name: "Outliers" });
     expect(within(grid).getAllByRole("link")).toHaveLength(3);
     expect(offer()!.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -227,7 +227,7 @@ describe("the hub's pull row: words and links", () => {
 
   it("words the library holds but a filter hides: no row (the library is searched whole)", () => {
     renderHub({ href: `/feed?platform=youtube&q=${encodeURIComponent("line number")}` });
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
     expect(offer()).toBeNull();
   });
 
@@ -369,7 +369,7 @@ describe("a press right after a key is not undone by the search's wait", () => {
     onTestFinished(() => document.removeEventListener("click", stay, true));
     renderHub();
     fireEvent.change(field(), { target: { value: "line number" } });
-    fireEvent.click(within(screen.getByRole("list", { name: "Videos" })).getAllByRole("link")[0]!);
+    fireEvent.click(within(screen.getByRole("list", { name: "Outliers" })).getAllByRole("link")[0]!);
     act(() => vi.advanceTimersByTime(300));
     expect(writesOf("/feed?q=line+number")).toBe(1);
   });

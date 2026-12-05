@@ -121,7 +121,7 @@ function Body({ target, state, onPull, onOpen, aside, lead, action }: BodyProps)
           {aside}
         </div>
         <div className="@container mt-3">
-          <ul aria-label={DISCOVER_STRINGS.tabs.videos} aria-busy="true" className={GRID}>
+          <ul aria-label={DISCOVER_STRINGS.videos.list} aria-busy="true" className={GRID}>
             {Array.from({ length: OUTLINES }, (_, i) => (
               <li key={i} aria-hidden>
                 <VideoCardOutline />
@@ -170,7 +170,7 @@ function Body({ target, state, onPull, onOpen, aside, lead, action }: BodyProps)
         {aside}
       </div>
       <div className="@container mt-1.5">
-        <ul aria-label={DISCOVER_STRINGS.tabs.videos} className={GRID}>
+        <ul aria-label={DISCOVER_STRINGS.videos.list} className={GRID}>
           {state.videos.map((video) => (
             <li key={video.id}>
               <PulledCard video={video} onOpen={onOpen} />
