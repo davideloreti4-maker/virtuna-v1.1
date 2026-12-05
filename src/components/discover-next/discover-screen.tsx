@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { SearchIcon } from "@/components/library-next/library-icons";
+import { PlaceBar } from "@/components/shell/place-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { type DiscoverTab } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
@@ -32,6 +33,10 @@ import { VideosOutline } from "./videos-panel";
  *   filter mark at its end. On a desk the mark is not drawn: Filter beside the order is the one control
  *   (one place for the menu to stand). Escape clears the field and keeps the focus in it.
  * - Loading: the same frame, and the grid's outline (busy, no count).
+ * - On a phone, once the header has scrolled away (the field's row is its last part), a run of
+ *   scrolling up brings the place's bar (`PlaceBar`: the opener, "Discover" back to the top, Search,
+ *   the tabs again; ruling 2026-12-05). Its tabs are a second set with their own ids, controlling the
+ *   same panel; its Search hands the focus to this field.
  */
 
 export interface DiscoverScreenProps {
@@ -78,6 +83,7 @@ export function DiscoverScreen({
   const field = fieldRef ?? ownField;
   const idBase = React.useId();
   const panelId = `${idBase}-panel`;
+  const fieldRow = React.useRef<HTMLDivElement | null>(null);
   const note = tab === "videos" ? null : DISCOVER_STRINGS.notes[tab];
 
   const clear = () => {
@@ -104,7 +110,7 @@ export function DiscoverScreen({
           <DiscoverTabs tab={tab} onTab={onTab} panelId={panelId} idBase={idBase} />
         </div>
 
-        <div className="mt-3 flex items-center gap-3 md:mt-4">
+        <div ref={fieldRow} className="mt-3 flex items-center gap-3 md:mt-4">
           {/* One field: the lens, the field, the cross, the mark. A 10 box, as Library's search and the
               buttons beside it (owner 2026-12-04: not a pill). The buttons are flex items, not placed
               absolutely: on touch `.tap-44` sets `position: relative` from unlayered CSS. */}
@@ -179,6 +185,14 @@ export function DiscoverScreen({
           {state === "loading" ? <VideosOutline /> : children}
         </div>
       </div>
+      <PlaceBar
+        title={DISCOVER_STRINGS.hub.title}
+        anchor={fieldRow}
+        opener={opener}
+        onSearch={() => field.current?.focus({ preventScroll: true })}
+      >
+        <DiscoverTabs tab={tab} onTab={onTab} panelId={panelId} idBase={`${idBase}-bar`} />
+      </PlaceBar>
     </div>
   );
 }

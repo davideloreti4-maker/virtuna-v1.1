@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useLayoutEffect } from "react";
+import { Suspense, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/app/auth-guard";
 import { useCommandItems } from "@/components/app/use-command-items";
@@ -12,6 +12,7 @@ import { useIsMobileHydrated } from "@/hooks/useIsMobile";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useThemeSync } from "@/lib/theme/use-theme";
 import { cn } from "@/lib/utils";
+import { useBoardStore } from "@/stores/board-store";
 import { useShellStore } from "@/stores/shell-store";
 import { useSidebarStore } from "@/stores/sidebar-store";
 import { IconButton } from "@/components/ui/icon-button";
@@ -103,6 +104,33 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   // While the list loads the title stays empty, so the header does not flash "New chat" first.
   const threadTitle = useThreadTitle();
 
+  // The band's fade (phone): while the screen under the band is scrolled (a thread, a video's page),
+  // a short fade below the band, so text leaves under it as it leaves under the docked field (its
+  // `NEXT_DOCK_BASE` fade) and is never cut flat mid-letter. Off at rest, so it never dims what sits
+  // just under the band before anything moves (a video's cover is 9 below it, a thread's first turn
+  // 12). Read from the scroll itself: whichever tall scroller inside <main> moves (the thread's own,
+  // or <main>), not a sideways row, the field's text or a portaled sheet. The state remembers the
+  // screen (place, open chat) it was read on, so a new screen reads as at rest until it scrolls.
+  // Listened to from a layout effect: a thread opened at its foot scrolls there in its own layout
+  // effect, and the event that follows must find the listener in place.
+  const mainRef = useRef<HTMLElement>(null);
+  const openThreadId = useBoardStore((s) => s.activeThreadId);
+  const screenKey = `${pathname}|${threadOpen ? openThreadId : ""}`;
+  const [under, setUnder] = useState({ screen: screenKey, on: false });
+  const scrolledUnder = under.screen === screenKey && under.on;
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const onScroll = (e: Event) => {
+      const el = e.target;
+      if (!(el instanceof HTMLElement) || !main.contains(el)) return;
+      if (el.scrollHeight <= el.clientHeight || el.clientHeight < window.innerHeight / 2) return;
+      setUnder({ screen: screenKey, on: el.scrollTop > 0 });
+    };
+    main.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => main.removeEventListener("scroll", onScroll, { capture: true });
+  }, [screenKey]);
+
   // Until the viewport is measured assume desktop, as the legacy shell does, so the first paint
   // does not start at 0 and jump by the sidebar's width.
   const treatAsMobile = hydrated && isMobile;
@@ -144,10 +172,21 @@ export function NextShell({ children }: { children: React.ReactNode }) {
                   </IconButton>
                 }
               />
+              {/* The band's fade (`scrolledUnder`): 16 below it, the page colour masked to clear. */}
+              <div
+                aria-hidden
+                data-part="band-fade"
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 top-full h-4 bg-background transition-opacity duration-150",
+                  "[-webkit-mask-image:linear-gradient(to_bottom,black,transparent)] [mask-image:linear-gradient(to_bottom,black,transparent)]",
+                  scrolledUnder ? "opacity-100" : "opacity-0",
+                )}
+              />
             </div>
           )}
 
           <main
+            ref={mainRef}
             className={cn(
               "relative h-full overflow-auto pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))] md:pt-0",
               // A place's last row scrolls clear of the phone's home indicator: the four screens pad
