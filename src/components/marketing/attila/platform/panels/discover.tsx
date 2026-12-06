@@ -22,7 +22,7 @@ function Track({ list, back }: { list: typeof PROVEN; back?: boolean }) {
       {cards.map(([c, dup], i) => (
         <article key={i} className="dv-c" aria-hidden={dup || undefined}>
           <div className="dv-i">
-            <Image src={provenPic(c.img)} alt="" fill sizes="(min-width: 1024px) 184px, 136px" />
+            <Image src={provenPic(c.img)} alt="" fill sizes="(min-width: 1024px) 160px, 136px" />
           </div>
           <h3>{c.title}</h3>
           <div className="dv-f">

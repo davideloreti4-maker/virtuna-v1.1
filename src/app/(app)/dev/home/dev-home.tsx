@@ -270,8 +270,6 @@ export function DevHome({
         recent={start.noChats ? [] : start.plain ? RECENT_PLAIN : RECENT}
         onOpenThread={() => {}}
         recentOnDesktop={recentOnDesktop}
-        // The More chip opens the composer's More sheet on /home; nothing here.
-        onMore={() => {}}
         field={
           <ThreadField
             value={value}

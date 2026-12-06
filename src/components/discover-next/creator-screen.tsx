@@ -214,19 +214,19 @@ function Outline() {
   return (
     <div className={COLUMNS}>
       <div aria-hidden className={CREATOR_COLUMN}>
-        <div data-part="outline" className="h-[92px] rounded-3xl bg-surface-sunken" />
+        <div data-part="outline" className="ghost-bar h-[92px] rounded-3xl bg-surface-sunken" />
         <div className="grid grid-cols-2 gap-2 @min-[360px]:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} data-part="outline" className="h-[63px] rounded-2xl bg-surface-sunken" />
+            <div key={i} data-part="outline" className="ghost-bar h-[63px] rounded-2xl bg-surface-sunken" />
           ))}
         </div>
-        <div data-part="outline" className="h-[50px] rounded-full bg-surface-sunken" />
-        <div data-part="outline" className="h-[50px] rounded-full bg-surface-sunken" />
+        <div data-part="outline" className="ghost-bar h-[50px] rounded-full bg-surface-sunken" />
+        <div data-part="outline" className="ghost-bar h-[50px] rounded-full bg-surface-sunken" />
       </div>
       <div className="min-w-0">
         <div aria-hidden className={VIDEOS_HEAD} />
         <div className={GRID_BOX}>
-          <ul aria-label={DISCOVER_STRINGS.tabs.videos} aria-busy="true" className={GRID}>
+          <ul aria-label={DISCOVER_STRINGS.videos.list} aria-busy="true" className={GRID}>
             {Array.from({ length: OUTLINE_CARDS }, (_, i) => (
               <li key={i} aria-hidden>
                 <VideoCardOutline />

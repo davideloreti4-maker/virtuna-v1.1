@@ -16,7 +16,7 @@ import { PackAnswer, packLastLand, type PackQueue, type PackRow } from "@/compon
 import { RemixAnswer } from "@/components/thread-next/remix-answer";
 import { RunStatus } from "@/components/thread-next/run-status";
 import { ScriptAnswer } from "@/components/thread-next/script-answer";
-import { CopyButton, SaveButton } from "@/components/thread-next/sheet-actions";
+import { CopyButton, QuietSaveButton, SaveButton } from "@/components/thread-next/sheet-actions";
 import { HookSheetBody, IdeaSheetBody, type SheetGauge } from "@/components/thread-next/sheet-body";
 import { NextUserTurn, type UserTurnVideo } from "@/components/thread-next/user-turn";
 import { VideoAnswerView, posterOf } from "@/components/thread-next/video-answer";
@@ -27,7 +27,7 @@ import {
   BLUEPRINT_ANSWER,
   HOOK_1_POPULATION,
   IDEAS_4,
-  IDEA_SHEET,
+  IDEA_SHEET_PROVEN,
   MEAL_PREP_HOOKS,
   REMIX_CAMERA,
   REMIX_DECODED,
@@ -106,6 +106,8 @@ export type DevAnswersState =
   | "w4"
   | "w5"
   | "w6"
+  | "wa"
+  | "wap"
   | "wl";
 export type DevAnswersSkin = "light" | "dark";
 
@@ -215,6 +217,26 @@ const FETCHED_POST: RunEvidence = {
   items: [{ kind: "video", image: "/covers/c9.jpg", label: "creator_one", metric: "154K views" }],
 };
 
+/** An account read's evidence as the stream sends it: the profile first, then the recent posts (made up). */
+const ACCOUNT_PROFILE: RunEvidence = {
+  headline: "Your profile",
+  items: [{ kind: "profile", image: "https://picsum.photos/id/64/96/96", label: "nia.makes", metric: "48K followers" }],
+};
+const ACCOUNT_POSTS: RunEvidence = {
+  headline: "Your recent posts",
+  items: [0, 1, 2, 3, 4, 5].map((idx) => ({ kind: "frame" as const, image: `https://picsum.photos/id/${30 + idx}/60/80`, idx })),
+};
+
+/** The account wait with the profile's evidence, then (after a moment) the posts', as the stream sends them in turn. */
+function AccountWaitPreview() {
+  const [evidence, setEvidence] = useState<RunEvidence>(ACCOUNT_PROFILE);
+  useEffect(() => {
+    const timer = setTimeout(() => setEvidence(ACCOUNT_POSTS), 600);
+    return () => clearTimeout(timer);
+  }, []);
+  return <>{waitOf("account", [active("Finding your profile"), active("Reading your recent posts")], evidence)}</>;
+}
+
 /** The wait of a run, as the turn draws it: its outline with the line as its header, or the line alone. */
 function waitOf(skill: string, stages: { name: string; status: string }[], evidence: RunEvidence | null): React.ReactNode {
   const words = statusWords(skill, stages);
@@ -297,13 +319,13 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p10p":
       return {
         ask: "Script an AI simulation video",
-        answer: <ScriptAnswer block={state === "p10c" ? SCRIPT_FILMED : SCRIPT_PLANNED} opener={{ state: empty, onSimulate: noop }} onAddTake={noop} />,
+        answer: <ScriptAnswer block={state === "p10c" ? SCRIPT_FILMED : SCRIPT_PLANNED} opener={{ state: empty, onSimulate: noop }} onAddTake={noop} save={<QuietSaveButton saved={false} onToggle={noop} />} />,
         chips: "script",
       };
     case "p11":
       return {
         ask: "Remix @lacapture’s video",
-        answer: <RemixAnswer items={[REMIX_CAMERA]} hookOf={emptyHook} onScript={noop} />,
+        answer: <RemixAnswer items={[REMIX_CAMERA]} hookOf={emptyHook} onScript={noop} save={() => <QuietSaveButton saved={false} onToggle={noop} />} />,
         chips: "remix",
       };
     case "p11b":
@@ -331,7 +353,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p15":
       return {
         ask: "Read my account",
-        answer: <AccountAnswer block={state === "p14" ? ACCOUNT_READ_FULL : ACCOUNT_READ_BARE} onIdeas={noop} />,
+        answer: <AccountAnswer block={state === "p14" ? ACCOUNT_READ_FULL : ACCOUNT_READ_BARE} onIdeas={noop} save={<QuietSaveButton saved={false} onToggle={noop} />} />,
         chips: "account",
       };
     case "w1":
@@ -347,6 +369,12 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
       return { ask: "Remix this video", answer: waitOf("remix", [done("Resolving"), active("Decoding")], FETCHED_POST), chips: null };
     case "w6":
       return { ask: "Find outliers in my niche", answer: waitOf("explore", [], null), chips: null };
+    case "wa":
+      // The account read's outline (loading audit L5): its first phase, the profile not in yet.
+      return { ask: "Read my account", answer: waitOf("account", [active("Finding your profile")], null), chips: null };
+    case "wap":
+      // Both phases running; the profile drawn (the outline keeps it once seen), the posts read.
+      return { ask: "Read my account", answer: <AccountWaitPreview />, chips: null };
     case "p7":
     case "p7l":
     case "p7n":
@@ -419,10 +447,10 @@ function sheetOf(state: DevAnswersState): React.ReactNode {
     );
   }
   if (state === "p6i") {
-    const idea = IDEA_SHEET.props;
+    const idea = IDEA_SHEET_PROVEN.props;
     return (
       <DevSheet title={idea.title}>
-        <IdeaSheetBody idea={idea} gauge={{ state: empty, failed: false, text: idea.title, href: null, onSimulate: noop }} actions={actions} onScript={noop} />
+        <IdeaSheetBody idea={idea} gauge={{ state: empty, failed: false, text: idea.title, href: null, onSimulate: noop }} actions={actions} onScript={noop} onHooks={noop} />
       </DevSheet>
     );
   }

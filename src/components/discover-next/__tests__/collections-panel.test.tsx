@@ -140,14 +140,14 @@ afterEach(() => {
 // ─── The shelves ─────────────────────────────────────────────────────────────
 
 describe("Collections — the shelves", () => {
-  it("the chip is selected, and its four shelves are drawn in their order, each named", () => {
+  it("the tab is selected, and its four shelves are drawn in their order, each named", () => {
     renderChip();
-    expect(within(screen.getByRole("group", { name: "Discover" })).getByRole("button", { name: "Collections" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name: "Collections" })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
     expect(shelfNames()).toEqual(["Formats", "Visual hooks", "Editing styles", "Signature series"]);
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
   });
 
   it("a shelf shows four cards, the ones holding most videos first", () => {
@@ -284,15 +284,15 @@ describe("Collections — search", () => {
   it("the search on this chip draws no videos and no count", () => {
     renderChip();
     typeInto("a");
-    expect(screen.queryByRole("list", { name: "Videos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
     expect(document.querySelector('[data-part="count"]')).toBeNull();
   });
 
-  it("another chip takes the shelves' place, and keeps the search", () => {
+  it("another tab takes the shelves' place, and keeps the search", () => {
     renderChip();
     typeInto("skit");
     act(() => {
-      fireEvent.click(within(screen.getByRole("group", { name: "Discover" })).getByRole("button", { name: "Videos" }));
+      fireEvent.click(within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name: "Outliers" }));
     });
     expect(field()).toHaveValue("skit");
     expect(screen.queryByRole("heading", { level: 2, name: "Formats" })).toBeNull();

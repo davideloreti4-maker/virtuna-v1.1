@@ -7,7 +7,7 @@
 import { classifyDiscoverInput } from "@/lib/discover/classify-input";
 import type { WatchlistData, WatchlistSource } from "@/lib/discover/watchlist-reads";
 
-import { DISCOVER_STRINGS, followers, provenTally } from "./discover-words";
+import { DISCOVER_STRINGS, followers, outlierCount } from "./discover-words";
 
 /** What the hub draws of the watchlist read: its rows, and whether the read was whole. */
 export type HubWatchlist = Pick<WatchlistData, "sources" | "incomplete">;
@@ -22,7 +22,7 @@ export const ROW_COVERS = 3;
 const bare = (handle: string | null | undefined): string => (handle ?? "").trim().replace(/^@+/, "").toLowerCase();
 
 /**
- * Under the handle: "162M followers", "· 12 proven" when Attila holds measured videos of the creator at
+ * Under the handle: "162M followers", "· 12 outliers" when Attila holds measured videos of the creator at
  * 3× or more, or "Couldn't be read" for a creator whose read failed with nothing kept. Null when there is
  * nothing to say (a count of 0 is a read that found none, not a number to print).
  */
@@ -30,7 +30,7 @@ export function rowLine(source: Pick<WatchlistSource, "held" | "followerCount" |
   if (source.held) return DISCOVER_STRINGS.watchlist.held;
   const parts: string[] = [];
   if (source.followerCount && source.followerCount > 0) parts.push(followers(source.followerCount));
-  if (source.provenCount && source.provenCount > 0) parts.push(provenTally(source.provenCount));
+  if (source.provenCount && source.provenCount > 0) parts.push(outlierCount(source.provenCount));
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 

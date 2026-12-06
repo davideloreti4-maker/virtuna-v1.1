@@ -613,6 +613,28 @@ describe("Drawer: closing", () => {
     expect(document.activeElement).toBe(opener());
   });
 
+  it("with a second opener on the screen (a place's bar), the focus goes back to the one on the screen", async () => {
+    renderDrawer();
+    // A place's bar: the header's opener has scrolled above the screen, the bar's is at its top.
+    const bar = document.createElement("button");
+    bar.type = "button";
+    bar.setAttribute("data-drawer-opener", "");
+    bar.textContent = "bar open";
+    bar.addEventListener("click", () => useShellStore.getState().openDrawer());
+    document.body.appendChild(bar);
+    const box = (top: number) => () => ({ top, bottom: top + 36, left: 20, right: 56, width: 36, height: 36, x: 20, y: top, toJSON() {} }) as DOMRect;
+    opener().getBoundingClientRect = box(-300);
+    bar.getBoundingClientRect = box(6);
+    bar.focus();
+    fireEvent.click(bar);
+    await settle();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(bar);
+    bar.remove();
+  });
+
   it("a tap on the scrim closes it; the focus goes back to the opener", async () => {
     renderDrawer();
     await open();

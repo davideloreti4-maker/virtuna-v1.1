@@ -14,7 +14,7 @@ const roster = (n: number) => ({
 
 describe("applyRunEvent", () => {
   it("starts knowing nothing", () => {
-    expect(NO_PROGRESS).toEqual({ groups: null, frames: [], cover: null, done: false });
+    expect(NO_PROGRESS).toEqual({ groups: null, frames: [], cover: null, post: null, scenes: null, done: false });
   });
 
   it("learns the viewer groups from the roster, in the stream's order", () => {
@@ -93,9 +93,36 @@ describe("applyRunEvent", () => {
 
   it("takes only an https cover, and ignores a source without one", () => {
     for (const cover_url of ["http://p.test/c.jpg", "javascript:alert(1)", "data:image/png;base64,AAAA", "blob:x", "/c.jpg", "", null, 7]) {
-      expect(applyRunEvent(NO_PROGRESS, { type: "source", data: { cover_url, handle: "nia.tests" } })).toBe(NO_PROGRESS);
+      // The author still counts (it is the post being read); the picture does not.
+      expect(applyRunEvent(NO_PROGRESS, { type: "source", data: { cover_url, handle: "nia.tests" } }).cover).toBeNull();
+      expect(applyRunEvent(NO_PROGRESS, { type: "source", data: { cover_url } })).toBe(NO_PROGRESS);
     }
     expect(applyRunEvent(NO_PROGRESS, { type: "source", data: null })).toBe(NO_PROGRESS);
+  });
+
+  it("learns the post's author and views from the source, the first standing (loading audit L4)", () => {
+    const once = applyRunEvent(NO_PROGRESS, {
+      type: "source",
+      data: { cover_url: "https://p.test/cover.jpg", handle: "@nia.tests", views: 1200, video_url: null },
+    });
+    expect(once.post).toEqual({ handle: "nia.tests", views: 1200 });
+    expect(applyRunEvent(once, { type: "source", data: { handle: "someone.else", views: 9 } })).toBe(once);
+  });
+
+  it("keeps a handle only as the scrape writes one, and a views count only as a number", () => {
+    const odd = applyRunEvent(NO_PROGRESS, { type: "source", data: { handle: "<b>x</b>", views: "12K" } });
+    expect(odd).toBe(NO_PROGRESS);
+    const viewsOnly = applyRunEvent(NO_PROGRESS, { type: "source", data: { handle: null, views: 40 } });
+    expect(viewsOnly.post).toEqual({ handle: null, views: 40 });
+  });
+
+  it("learns the scene count from the frame plan, once, within what a run can have", () => {
+    const planned = applyRunEvent(NO_PROGRESS, { type: "filmstrip_plan", data: { total: 9 } });
+    expect(planned.scenes).toBe(9);
+    expect(applyRunEvent(planned, { type: "filmstrip_plan", data: { total: 12 } })).toBe(planned);
+    for (const total of [0, -1, 2.5, 60, "9", null]) {
+      expect(applyRunEvent(NO_PROGRESS, { type: "filmstrip_plan", data: { total } })).toBe(NO_PROGRESS);
+    }
   });
 
   it("a cover changes nothing else it knows", () => {

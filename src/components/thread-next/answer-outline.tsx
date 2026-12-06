@@ -1,6 +1,7 @@
 "use client";
 
-import type { RunEvidence } from "@/lib/tools/evidence";
+import { useState } from "react";
+import type { EvidenceItem, RunEvidence } from "@/lib/tools/evidence";
 
 import { AnswerCard } from "./answer-card";
 import { SourceRowView } from "./remix-answer";
@@ -21,6 +22,8 @@ import { EvidenceRow, RunStatus } from "./run-status";
  * - A remix: the source row (a grey tile and two bars until the post is fetched, then the real cover,
  *   handle and views: `SourceRowView`, the card's own markup), then two bars for the hook. Its one
  *   post is not drawn as the evidence row.
+ * - An account read (loading audit L5): the who row (the real picture, handle and followers once the
+ *   profile lands), the recent posts' covers once read, then the card's two groups as bars.
  *
  * Geometry: the bars 11 tall on the text's lines (a hook's 20, a beat's 21, the remix hook's 26),
  * widths as filmed; a beat's name bar 9 tall on the name's 16 line, a fifth of the line wide. A ghost
@@ -120,13 +123,88 @@ function RemixGhosts({ evidence }: { evidence: RunEvidence | null | undefined })
   );
 }
 
+/** A ghost of the account card's who row, or the real one once the profile has landed. */
+function WhoRow({ profile }: { profile: EvidenceItem | null }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const picture = profile?.image && failed !== profile.image ? profile.image : null;
+  return (
+    // The card's own who row: 40 picture, the handle's 21 line and the counts' 18, 12 above and under.
+    <div data-part="ghost-who" className="flex items-center gap-[11px] px-0.5 py-3">
+      {profile ? (
+        <span className="flex size-10 shrink-0 overflow-hidden rounded-full bg-surface-sunken">
+          {picture && (
+            // eslint-disable-next-line @next/next/no-img-element -- the profile picture the read fetched (it can expire)
+            <img src={picture} alt="" onError={() => setFailed(picture)} className="block size-full object-cover" />
+          )}
+        </span>
+      ) : (
+        <span aria-hidden="true" className="ghost-bar block size-10 shrink-0 rounded-full" />
+      )}
+      {profile?.label ? (
+        <span className="min-w-0">
+          <span className="block truncate text-ui font-[640] leading-[21px] text-foreground">@{profile.label}</span>
+          {profile.metric && <span className="block text-meta leading-[18px] text-foreground-secondary">{profile.metric}</span>}
+        </span>
+      ) : (
+        <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <Bar width="34%" />
+          <Bar width="46%" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** At most this many of the posts' covers: a wall of thumbnails stops saying anything. */
+const MAX_POSTS = 6;
+
+/**
+ * An account read's outline (loading audit L5): the card's who row, ghost until the profile lands and
+ * then the real picture, handle and followers; then, once the posts are read, their covers in a row
+ * under the run's own words for them ("Your recent posts"); then the card's two groups as bars. The
+ * two phases race, and the stream sends one evidence at a time, so the profile is kept once seen.
+ */
+function AccountGhosts({ evidence }: { evidence: RunEvidence | null | undefined }) {
+  const seen = evidence?.items.find((item) => item.kind === "profile") ?? null;
+  // Kept once seen (adjusting state while rendering, as React documents it: no effect, no extra paint).
+  const [profile, setProfile] = useState<EvidenceItem | null>(seen);
+  if (seen && (seen.label !== profile?.label || seen.image !== profile?.image || seen.metric !== profile?.metric)) setProfile(seen);
+  const posts = evidence?.items.filter((item) => item.kind === "frame" && item.image) ?? [];
+  return (
+    <>
+      <WhoRow profile={seen ?? profile} />
+      {posts.length > 0 && evidence && (
+        <div data-part="ghost-posts" className="flex items-center gap-[9px] border-t border-border px-0.5 pb-3 pt-[11px]">
+          <span aria-hidden="true" className="flex shrink-0 gap-1">
+            {posts.slice(0, MAX_POSTS).map((item, i) => (
+              <span key={i} className="block h-10 w-[30px] overflow-hidden rounded-sm bg-surface-sunken">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a cover the read fetched (it can expire) */}
+                <img src={item.image!} alt="" className="block size-full object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+              </span>
+            ))}
+          </span>
+          <span className="min-w-0 text-meta leading-[18px] text-foreground-secondary">{evidence.headline}</span>
+        </div>
+      )}
+      {/* "What works" and "To fix": a label's bar over two lines' bars each. */}
+      {[0, 1].map((group) => (
+        <div key={group} aria-hidden="true" data-part="ghost-group" className="flex flex-col gap-2.5 border-t border-border px-0.5 pb-3 pt-[13px]">
+          <Bar width="18%" className="h-[9px]" />
+          <Bar width="88%" />
+          <Bar width="64%" />
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function AnswerOutline({
   kind,
   words,
   note,
   evidence,
 }: {
-  kind: "pack" | "script" | "remix";
+  kind: "pack" | "script" | "remix" | "account";
   words: string;
   note: string | null;
   evidence: RunEvidence | null | undefined;
@@ -135,8 +213,16 @@ export function AnswerOutline({
     <div data-outline={kind} className="contents">
       <AnswerCard>
         <RunStatus words={words} note={note} inCard />
-        {kind !== "remix" && <EvidenceRow evidence={evidence} inCard />}
-        {kind === "pack" ? <PackGhosts /> : kind === "script" ? <ScriptGhosts /> : <RemixGhosts evidence={evidence} />}
+        {(kind === "pack" || kind === "script") && <EvidenceRow evidence={evidence} inCard />}
+        {kind === "pack" ? (
+          <PackGhosts />
+        ) : kind === "script" ? (
+          <ScriptGhosts />
+        ) : kind === "remix" ? (
+          <RemixGhosts evidence={evidence} />
+        ) : (
+          <AccountGhosts evidence={evidence} />
+        )}
       </AnswerCard>
     </div>
   );

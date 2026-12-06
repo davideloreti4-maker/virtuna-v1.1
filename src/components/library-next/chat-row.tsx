@@ -225,9 +225,11 @@ const TONE: Record<RowMark["tone"], string | undefined> = {
   around: undefined,
 };
 
-/** The quiet line: one line, cut, from 360 up; on a narrower phone it may wrap onto a second line, so
- *  the "when" at its end is not the part cut off. */
-const LINE = "mt-px block truncate text-meta text-foreground-secondary tabular-nums max-[360px]:whitespace-normal max-[360px]:line-clamp-2";
+/** The quiet line ("3 hooks · simulated 2h ago"): on a phone in pieces that wrap only between them
+ *  (`QuietLine`), so the "when" at its end is never the part cut off; from 768 (the table) one line,
+ *  cut. Measured 2026-12-05 at 360: one cut line made a row with a gauge read "2 scripts · simulated
+ *  1d …" (its wrap was set for `max-[360px]`, which is `width < 360`: 360 was left out). */
+const LINE = "mt-px block overflow-hidden text-meta text-foreground-secondary tabular-nums md:truncate";
 /** A posted chat's line: its phone form wraps (two or three lines, as drawn); from 768 one line, cut. */
 const POSTED_LINE = "mt-px block text-meta text-foreground-secondary tabular-nums md:truncate";
 /** Home's posted line: the phone form at every width. */
@@ -252,6 +254,36 @@ function Piece({ said = false, children }: { said?: boolean; children: React.Rea
       </span>
       {said && <span className="sr-only"> · </span>}
       {children}
+    </span>
+  );
+}
+
+/**
+ * The quiet line, one form at every width. On a phone (under 768) its pieces ("3 hooks", "simulated
+ * 1d ago") are each unbroken and the line breaks only between them (`<wbr>`); each later piece leads
+ * with its " · " in a 14 wide box, and the pieces stand 14 to the left inside a box that cuts off what
+ * is outside it, so a piece that starts a line has its "·" cut off: none is left at a line's end or
+ * start (the posted line's `Piece`, without a second copy of the words). From 768 it is the plain line,
+ * cut. Its text is the line as written, so a reader hears "3 hooks · simulated 1d ago".
+ */
+function QuietLine({ line, pinned }: { line: string; pinned: boolean }) {
+  const [first, ...rest] = line.split(" · ");
+  return (
+    <span className="-ml-3.5 block md:ml-0 md:inline">
+      <span data-part="piece" className="whitespace-nowrap">
+        <span aria-hidden className="inline-block w-3.5 md:hidden" />
+        {pinned && <LinePin />}
+        {first}
+      </span>
+      {rest.map((part, i) => (
+        <React.Fragment key={i}>
+          <wbr />
+          <span data-part="piece" className="whitespace-nowrap">
+            <span className="inline-block w-3.5 whitespace-pre text-center md:inline md:w-auto">{" · "}</span>
+            {part}
+          </span>
+        </React.Fragment>
+      ))}
     </span>
   );
 }
@@ -362,8 +394,7 @@ export function ChatRow({
             </span>
           ) : (
             <span id={`${uid}-line`} className={LINE}>
-              {chat.pinned && <LinePin />}
-              {chat.line}
+              <QuietLine line={chat.line} pinned={Boolean(chat.pinned)} />
             </span>
           )}
         </span>

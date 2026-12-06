@@ -111,16 +111,23 @@ const take = (megabytes = 300) => {
 };
 /** A clip both skills take. */
 const clip = () => new File(["video-bytes"], "take.mp4", { type: "video/mp4" });
+/**
+ * Home's Edit: a row of the skills card's third step, Before you post (owner 2026-12-05; a chip in the
+ * dock before). Found once the editor is known to be open to the account, as the chip was.
+ */
+const editRow = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Before you post" }));
+  return screen.findByRole("button", { name: "Edit" });
+};
 const askedOf = (path: string) => asked.filter((one) => one.url === path);
 /** Every request that runs a skill, reads a video or makes a chat by the thread's own path: the door makes none of them. */
 const threadSends = () => asked.filter((one) => ["/api/tools/", "/api/analyze", "/api/threads/new", "/api/threads/user-turn"].some((path) => one.url.includes(path)));
 
 describe("Home's door to the editor", () => {
-  it("shows the Edit chip to an account the editor is open to; Edit opens the picker inside the tap and waits for a video", async () => {
+  it("shows Edit to an account the editor is open to, a row of Before you post; Edit opens the picker inside the tap and waits for a video", async () => {
     await renderHome();
-    const edit = await screen.findByRole("button", { name: "Edit" });
-    const chips = within(screen.getByRole("list", { name: "Skills" })).getAllByRole("button");
-    expect(chips.map((chip) => chip.textContent)).toEqual(["Simulate", "Hooks", "Script", "Remix", "Edit", "More"]);
+    const edit = await editRow();
+    expect(within(screen.getByRole("list", { name: "Before you post" })).getAllByRole("button")).toHaveLength(2);
     const click = vi.spyOn(picker(), "click");
     fireEvent.click(edit);
     expect(click).toHaveBeenCalledTimes(1);
@@ -136,7 +143,7 @@ describe("Home's door to the editor", () => {
 
   it("Edit, then a video: staged as an Edit, and its send signs for the take, makes the edit and opens its page", async () => {
     await renderHome();
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(await editRow());
     pick(clip());
     // Simulate could take this clip too, but Edit was picked: the choice says so, and either can still be chosen.
     expect(within(await choice()).getByRole("button", { name: "Edit" })).toHaveAttribute("aria-pressed", "true");
@@ -178,7 +185,7 @@ describe("Home's door to the editor", () => {
     push.mockImplementation((href: string) => startTransition(() => router.go(new Promise<string>((resolve) => { router.arrive = () => resolve(href); }))));
     renderWithClient(<Suspense fallback={null}><Router><Composer /></Router></Suspense>);
     await screen.findByTestId("home-next");
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(await editRow());
     pick(clip());
     await choice();
     fireEvent.click(within(field()).getByRole("button", { name: "Send to edit" }));
@@ -190,8 +197,8 @@ describe("Home's door to the editor", () => {
     expect(within(await choice()).getByRole("button", { name: "Edit" })).toHaveAttribute("aria-pressed", "true");
     expect(within(field()).getByRole("button", { name: "Send to edit" })).toBeDisabled();
     expect(within(field()).getByRole("button", { name: "Send to edit" })).toHaveAttribute("aria-busy", "true");
-    // The Edit chip stays pressed: Home has not gone back to plain chat under the send.
-    expect(within(screen.getByRole("list", { name: "Skills" })).getByRole("button", { name: "Edit" })).toHaveAttribute("aria-pressed", "true");
+    // The card stays on Edit: Home has not gone back to plain chat under the send.
+    expect(screen.getByRole("region", { name: "Edit" })).toBeInTheDocument();
     fireEvent.submit(field());
     fireEvent.keyDown(text(), { key: "Enter" });
     await settle(60);
@@ -206,7 +213,7 @@ describe("Home's door to the editor", () => {
 
   it("stages a take Simulate cannot take as an Edit, and sends it to the editor's page", async () => {
     await renderHome();
-    await screen.findByRole("button", { name: "Edit" });
+    await editRow();
     pick(take());
     expect(within(await choice()).getByRole("button", { name: "Edit" })).toHaveAttribute("aria-pressed", "true");
     expect(within(await choice()).getByRole("button", { name: "Simulate" })).toBeDisabled();
@@ -218,7 +225,7 @@ describe("Home's door to the editor", () => {
 
   it("a video attached first is a Simulate, and can be switched to Edit and back before it is sent", async () => {
     await renderHome();
-    await screen.findByRole("button", { name: "Edit" });
+    await editRow();
     pick(clip());
     const simulate = within(await choice()).getByRole("button", { name: "Simulate" });
     const edit = within(await choice()).getByRole("button", { name: "Edit" });
@@ -242,7 +249,7 @@ describe("Home's door to the editor", () => {
   it("stays on Home when the edit cannot be made: the video still attached, one sentence why, nothing left in the holder", async () => {
     editAnswer = () => json({ error: "something went wrong" }, 500);
     await renderHome();
-    await screen.findByRole("button", { name: "Edit" });
+    await editRow();
     pick(take());
     await choice();
     fireEvent.submit(field());
@@ -261,13 +268,14 @@ describe("Home's door to the editor", () => {
     expect(askedOf("/api/edit/takes")).toHaveLength(2);
   });
 
-  it("shows no door to an account it is not open to: no Edit chip, More still there, and Simulate's own limits", async () => {
+  it("shows no door to an account it is not open to: no Edit row, the Skills menu still there, and Simulate's own limits", async () => {
     open = false;
     await renderHome();
     await waitFor(() => expect(asked.some((one) => one.url.includes("/api/edit/open"))).toBe(true));
     await settle();
+    fireEvent.click(await screen.findByRole("button", { name: "Before you post" }));
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-    expect(within(screen.getByRole("list", { name: "Skills" })).getByRole("button", { name: "More" })).toBeInTheDocument();
+    expect(within(field()).getByRole("button", { name: "Skills" })).toBeInTheDocument();
     pick(take());
     expect(within(field()).getByRole("alert").textContent).toMatch(/^File too large/);
     expect(screen.queryByTestId("field-video")).toBeNull();
@@ -315,7 +323,7 @@ describe("a sentence under the field when the video changes", () => {
   it("with the editor open, the door's sentence about a video goes when another is picked", async () => {
     editAnswer = () => json({ error: "something went wrong" }, 500);
     await renderHome();
-    await screen.findByRole("button", { name: "Edit" });
+    await editRow();
     pick(take());
     await choice();
     fireEvent.submit(field());

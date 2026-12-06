@@ -148,7 +148,6 @@ export interface HomeNextProps {
   onFill(text: string): void;
   /** The upload starter: the video picker, inside the tap. */
   onUpload(): void;
-  onMore(): void;
   /** The editor is open to this account: Home shows the Edit chip (plan 2026-11-24-editor-screens-a). */
   editOpen?: boolean;
   /** "chat": the empty chat "New chat" opens; "home" (default): Home. */
@@ -186,7 +185,6 @@ export function HomeNext({
   onClearSkill,
   onFill,
   onUpload,
-  onMore,
   editOpen = false,
   mode = "home",
 }: HomeNextProps): React.JSX.Element {
@@ -252,7 +250,6 @@ export function HomeNext({
       onOpenThread={openRecent}
       // The sidebar's own Recent is on screen only while it is open.
       recentOnDesktop={collapsed}
-      onMore={onMore}
       editOpen={editOpen}
       mode={mode}
       face={faceOf(profile)}

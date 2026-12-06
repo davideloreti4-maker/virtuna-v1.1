@@ -2,8 +2,9 @@
  * What the result page can know about a run that is still in flight, from the events of
  * `GET /api/analyze/[id]/stream`.
  *
- * That stream sends the viewer groups once (`roster`, about 4 seconds in), the post's cover once a
- * link's scrape has landed (`source`), each scene frame where the frame job runs
+ * That stream sends the viewer groups once (`roster`, about 4 seconds in), the post's cover, author
+ * and views once a link's scrape has landed (`source`), how many scenes the frame job will cut
+ * (`filmstrip_plan`, before the first frame), each scene frame where the frame job runs
  * (`filmstrip_segment_ready`), and the finish (`complete`); it replays all of them on every
  * reconnect. It carries no stage, no percent and no partial result, so nothing here
  * invents one.
@@ -16,15 +17,21 @@ export interface RunProgress {
   frames: ReadonlyArray<string | null>;
   /** The post's cover (a link run), once the stream named one; null until then, and for a file. */
   cover: string | null;
+  /** The post's author (a link run, without "@") and its views, once the stream named them; null until
+   *  then, and for a file. */
+  post: { handle: string | null; views: number | null } | null;
+  /** How many scenes the frame job will cut, once it said so; null until then. */
+  scenes: number | null;
   /** True once the stream said the run is finished. */
   done: boolean;
 }
 
-export const NO_PROGRESS: RunProgress = { groups: null, frames: [], cover: null, done: false };
+export const NO_PROGRESS: RunProgress = { groups: null, frames: [], cover: null, post: null, scenes: null, done: false };
 
 export type RunEvent =
   | { type: "roster"; data: unknown }
   | { type: "source"; data: unknown }
+  | { type: "filmstrip_plan"; data: unknown }
   | { type: "filmstrip_segment_ready"; data: unknown }
   | { type: "complete" };
 
@@ -60,10 +67,17 @@ export function applyRunEvent(state: RunProgress, event: RunEvent): RunProgress 
       return groups.length > 0 ? { ...state, groups } : state;
     }
     case "source": {
-      // Sent once, but replayed on every reconnect: the first cover stands.
-      if (state.cover) return state;
-      const cover = isRecord(event.data) ? event.data.cover_url : null;
-      return isPictureAddress(cover) ? { ...state, cover } : state;
+      // Sent once, but replayed on every reconnect: the first cover and the first author stand.
+      if (!isRecord(event.data)) return state;
+      const cover = !state.cover && isPictureAddress(event.data.cover_url) ? event.data.cover_url : state.cover;
+      const post = state.post ?? postOf(event.data);
+      return cover === state.cover && post === state.post ? state : { ...state, cover, post };
+    }
+    case "filmstrip_plan": {
+      // Sent once, replayed on every reconnect: the first count stands.
+      if (state.scenes !== null || !isRecord(event.data)) return state;
+      const total = event.data.total;
+      return isSceneCount(total) ? { ...state, scenes: total } : state;
     }
     case "filmstrip_segment_ready": {
       if (!isRecord(event.data)) return state;
@@ -79,6 +93,21 @@ export function applyRunEvent(state: RunProgress, event: RunEvent): RunProgress 
       return state.done ? state : { ...state, done: true };
   }
 }
+
+/** A handle as the scrape stored it: letters, digits, `.` and `_`, without the "@". */
+const HANDLE = /^[A-Za-z0-9._]{1,40}$/;
+
+/** The post's author and views from a `source` event, or null when it names neither. */
+function postOf(data: Record<string, unknown>): RunProgress["post"] {
+  const raw = typeof data.handle === "string" ? data.handle.trim().replace(/^@/, "") : "";
+  const handle = HANDLE.test(raw) ? raw : null;
+  const views = typeof data.views === "number" && Number.isFinite(data.views) && data.views >= 0 ? data.views : null;
+  return handle === null && views === null ? null : { handle, views };
+}
+
+/** A scene count a run can have (the engine cuts 4 to 19). */
+const isSceneCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value > 0 && value < MOST_FRAMES;
 
 /** The frames that have arrived, in scene order. */
 export function arrivedFrames(state: RunProgress): string[] {

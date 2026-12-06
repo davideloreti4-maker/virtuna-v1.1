@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_THEME,
   THEME_INIT_SCRIPT,
   THEME_STORAGE_KEY,
   __resetThemeMemory,
@@ -32,8 +33,8 @@ const painted = () => document.documentElement.getAttribute('data-theme');
 
 beforeEach(() => {
   localStorage.clear();
-  // The server always renders light; the script corrects it before first paint.
-  document.documentElement.setAttribute('data-theme', 'light');
+  // The server always renders the default (dark); the script corrects it before first paint.
+  document.documentElement.setAttribute('data-theme', DEFAULT_THEME);
   systemPrefersDark(false);
 });
 
@@ -56,14 +57,25 @@ describe('resolveTheme', () => {
   });
 });
 
+describe('the default', () => {
+  it('is dark (owner ruling 2026-12-05)', () => {
+    expect(DEFAULT_THEME).toBe('dark');
+  });
+});
+
 describe('readThemeChoice', () => {
-  it('is light when nothing is stored (owner ruling: light is the default)', () => {
-    expect(readThemeChoice()).toBe('light');
+  it('is dark when nothing is stored', () => {
+    expect(readThemeChoice()).toBe('dark');
   });
 
   it('ignores a value it does not know', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'sepia');
-    expect(readThemeChoice()).toBe('light');
+    expect(readThemeChoice()).toBe('dark');
+  });
+
+  it('is dark when storage is blocked and nothing was chosen on this page', () => {
+    blockStorage();
+    expect(readThemeChoice()).toBe('dark');
   });
 
   it('returns the stored choice', () => {
@@ -73,29 +85,49 @@ describe('readThemeChoice', () => {
 });
 
 describe('the head script (runs before first paint)', () => {
-  it('leaves light in place when nothing is stored, even on a dark system', () => {
-    systemPrefersDark(true);
+  it('leaves dark in place when nothing is stored, even on a light system', () => {
+    systemPrefersDark(false);
+    runHeadScript();
+    expect(painted()).toBe('dark');
+  });
+
+  it('paints a stored light choice', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'light');
     runHeadScript();
     expect(painted()).toBe('light');
   });
 
-  it('paints a stored dark choice', () => {
+  it('keeps a stored dark choice', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'dark');
     runHeadScript();
     expect(painted()).toBe('dark');
   });
 
-  it('follows the system when the choice is "system"', () => {
+  it('follows a light system when the choice is "system"', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'system');
+    systemPrefersDark(false);
+    runHeadScript();
+    expect(painted()).toBe('light');
+  });
+
+  it('follows a dark system when the choice is "system"', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'system');
     systemPrefersDark(true);
     runHeadScript();
     expect(painted()).toBe('dark');
   });
 
-  it('does not throw and keeps light when storage is blocked', () => {
+  it('paints "system" as light without matchMedia, as paintTheme does', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'system');
+    vi.stubGlobal('matchMedia', undefined);
+    runHeadScript();
+    expect(painted()).toBe('light');
+  });
+
+  it('does not throw and keeps dark when storage is blocked', () => {
     blockStorage();
     expect(runHeadScript).not.toThrow();
-    expect(painted()).toBe('light');
+    expect(painted()).toBe('dark');
   });
 });
 
@@ -114,20 +146,20 @@ describe('applyThemeChoice', () => {
 
   it('still paints when storage is blocked', () => {
     blockStorage();
-    expect(applyThemeChoice('dark')).toBe('dark');
-    expect(painted()).toBe('dark');
+    expect(applyThemeChoice('light')).toBe('light');
+    expect(painted()).toBe('light');
   });
 
   it('remembers the choice for this page when storage is blocked', () => {
     blockStorage();
-    applyThemeChoice('dark');
-    expect(readThemeChoice()).toBe('dark');
+    applyThemeChoice('light');
+    expect(readThemeChoice()).toBe('light');
   });
 
   it('still follows storage when storage works, so a change from another tab wins', () => {
-    applyThemeChoice('dark');
+    applyThemeChoice('light');
     // Another tab stores a different choice.
-    localStorage.setItem(THEME_STORAGE_KEY, 'light');
-    expect(readThemeChoice()).toBe('light');
+    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    expect(readThemeChoice()).toBe('dark');
   });
 });

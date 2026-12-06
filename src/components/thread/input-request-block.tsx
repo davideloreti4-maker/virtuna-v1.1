@@ -37,7 +37,7 @@ import { useAnalysisStream } from '@/hooks/queries/use-analysis-stream';
 import { VideoUpload } from '@/components/app/video-upload';
 import { createClient } from '@/lib/supabase/client';
 import { TIKTOK_URL_PATTERN } from '@/lib/tiktok-url';
-import { ProgressChecklist } from './progress-checklist';
+import { FieldWait } from './field-wait';
 import { SKILL_RUN_META } from './run-capsule';
 import { ACCOUNT_READ_PLAN } from '@/lib/account-read/account-read-stages';
 import { CardPrimaryAction } from './card-primitives';
@@ -85,10 +85,10 @@ function ErrorLine({ text }: { text: string }) {
  * shimmering label, rotating honest sub-copy (STAGE_COPY_ROTATION) — with a plan of one.
  * Replaces the old bare <Spinner/> + static line, so every wait in the thread is one idiom.
  */
-function SingleStageWait({ name }: { name: string }) {
+function SingleStageWait({ name, skill }: { name: string; skill: string }) {
   return (
     <div aria-live="polite" aria-atomic="false">
-      <ProgressChecklist stages={[{ name, status: 'active' }]} />
+      <FieldWait skill={skill} stages={[{ name, status: 'active' }]} />
     </div>
   );
 }
@@ -181,7 +181,7 @@ function PredictField({ block }: InputRequestBlockRendererProps) {
         </label>
       )}
       {submitting ? (
-        <SingleStageWait name={SKILL_RUN_META.predict!.running} />
+        <SingleStageWait skill="predict" name={SKILL_RUN_META.predict!.running} />
       ) : (
         <div className="flex flex-col gap-2">
           <textarea
@@ -267,7 +267,7 @@ function ProfileField({ block }: InputRequestBlockRendererProps) {
         </label>
       )}
       {submitting ? (
-        <SingleStageWait name={SKILL_RUN_META.profile!.running} />
+        <SingleStageWait skill="profile" name={SKILL_RUN_META.profile!.running} />
       ) : (
         <div className="flex flex-col gap-2">
           <textarea
@@ -335,7 +335,7 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
         <div aria-live="polite" aria-atomic="false">
           {/* Plan-seeded spine (the run-capsule grammar): the whole remix pipeline is visible
               from the first frame, live events overlay their real status. */}
-          <ProgressChecklist stages={stages} plan={SKILL_RUN_META.remix!.plan} evidence={evidence} />
+          <FieldWait skill="remix" stages={stages} plan={SKILL_RUN_META.remix!.plan} evidence={evidence} />
         </div>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -413,7 +413,7 @@ function ExploreField({ block }: InputRequestBlockRendererProps) {
       {isStreaming ? (
         <div aria-live="polite" aria-atomic="false">
           {/* Plan-seeded spine (the run-capsule grammar). */}
-          <ProgressChecklist stages={stages} plan={SKILL_RUN_META.explore!.plan} />
+          <FieldWait skill="explore" stages={stages} plan={SKILL_RUN_META.explore!.plan} />
         </div>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -498,7 +498,7 @@ function ReadField({ block }: InputRequestBlockRendererProps) {
       {submitting ? (
         // The read route is a single JSON POST (no stages) — the one-row capsule keeps the
         // wait in the same spine idiom as every other run.
-        <SingleStageWait name={SKILL_RUN_META.read!.running} />
+        <SingleStageWait skill="read" name={SKILL_RUN_META.read!.running} />
       ) : (
         <div className="flex flex-col gap-2">
           <textarea
@@ -566,13 +566,14 @@ function AccountField({ block }: InputRequestBlockRendererProps) {
         // drive the spine and the profile + covers appear under the running step, ~30s before
         // `done`. Falls back to the single row until the first stage frame lands.
         stages.length > 0 ? (
-          <ProgressChecklist
+          <FieldWait
+            skill="account"
             stages={stages}
             plan={ACCOUNT_READ_PLAN}
             evidence={evidence}
           />
         ) : (
-          <SingleStageWait name={SKILL_RUN_META.account!.running} />
+          <SingleStageWait skill="account" name={SKILL_RUN_META.account!.running} />
         )
       ) : (
         <CardPrimaryAction onClick={handleRun} className="self-start">
@@ -775,7 +776,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
         // (identical plan names), derived from real phase boundaries + elapsed floors — replaces
         // the single static spinner line this wait used to be.
         <div aria-live="polite" aria-atomic="false">
-          <ProgressChecklist stages={testStages} plan={SKILL_RUN_META.test!.plan} evidence={testEvidence} />
+          <FieldWait skill="test" stages={testStages} plan={SKILL_RUN_META.test!.plan} evidence={testEvidence} />
         </div>
       ) : (
         <div className="flex flex-col gap-3">

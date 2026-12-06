@@ -46,6 +46,7 @@
 import { useContext, useEffect, useState } from "react";
 
 import { FollowupRow } from "@/components/thread/followup-row";
+import { FieldWaitContext, type FieldWaitProps } from "@/components/thread/field-wait";
 import { MessageBlocks } from "@/components/thread/message-blocks";
 import { SKILL_RUN_META } from "@/components/thread/run-capsule";
 import type { StageState } from "@/components/thread/progress-checklist";
@@ -66,7 +67,7 @@ import { ideaLineOf } from "@/lib/thread-next/idea-line";
 import { landStyle, landedAgo, landingGrew, landingKeyOf, markLanded } from "@/lib/thread-next/landing";
 import { nextFollowups } from "@/lib/thread-next/next-followups";
 import { rowProofOf } from "@/lib/thread-next/row-proof";
-import { USUAL_S, outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
+import { USUAL_S, fieldWaitWords, outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
 import { sealKey } from "@/lib/threads/sim-seals";
 import { blockTypesOf, cardLinesOf, classifyTurn, type ChatTurnKind } from "@/lib/tools/chat-followups";
 import type { AccountReadBlock, ScriptCardBlock } from "@/lib/tools/blocks";
@@ -84,6 +85,7 @@ import { FallbackAnswer } from "./fallback-answer";
 import { LandingGroup } from "./landing-group";
 import { PackAnswer, packLastLand, type PackRow } from "./pack-answer";
 import { PackSheet } from "./pack-sheet";
+import { CardSave } from "./sheet-actions";
 import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
 import { ScriptAnswer, scriptLastLand } from "./script-answer";
@@ -114,6 +116,16 @@ function stampedSkillOf(blocks: readonly unknown[]): string | null {
   return skill;
 }
 
+/** An in-thread field's wait, drawn as this look's wait: the status line and its evidence row. */
+function drawFieldWait({ skill, stages, plan, evidence }: FieldWaitProps): React.ReactNode {
+  return (
+    <div data-part="field-wait" className="flex flex-col gap-1.5 py-1">
+      <RunStatus words={fieldWaitWords(skill, stages, plan)} note={null} />
+      <EvidenceRow evidence={evidence} />
+    </div>
+  );
+}
+
 /** The turn's display kind, in the legacy turn's precedence: the live run, the stamp, the cards. */
 function skillOf(blocks: readonly unknown[], live: LiveRun | null | undefined): ChatTurnKind {
   return live?.skill ?? ((stampedSkillOf(blocks) as ChatTurnKind | null) || classifyTurn(blockTypesOf(blocks)));
@@ -130,6 +142,10 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
   const sim = useTextSim();
   // A script costs 2 credits: a tap that lands twice must write one (`useOncePerBurst`).
   const writeScript = useOncePerBurst(useOnWriteScriptHook());
+  // "Write hooks" on an idea's sheet: the thread's one way to send a follow-up with its skill picked
+  // (`useFollowupHandler`, as the account card's button). A hooks run costs credits: a tap that lands
+  // twice sends one.
+  const followup = useOncePerBurst(useFollowupHandler());
   const threadId = useContext(ThreadIdContext);
   const kind: TextKind = part.kind === "hooks" ? "hook" : "idea";
   const as: TextResultAs = part.kind === "hooks" ? "hook" : "idea";
@@ -183,6 +199,17 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
       }
     : undefined;
 
+  // Hooks from an idea's row: it names the row ("idea 3", 1-based) as the script does, and carries the
+  // idea as the one card the ask points at, so the run writes hooks for it and not for strangers.
+  const hooksRow =
+    followup && part.kind === "ideas"
+      ? (i: number) => {
+          const p = part.items[i]?.block.props;
+          if (!p) return;
+          followup(`Write hooks for idea ${i + 1}.`, "hooks", { cards: [p.angle ? `${p.title} — ${p.angle}` : p.title] });
+        }
+      : undefined;
+
   return (
     <>
       <PackAnswer
@@ -210,6 +237,7 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
           // A sheet closing while another opens hands focus to no one: the new sheet takes it.
           returnFocus={sheet?.index === i ? sheet.trigger : null}
           onScript={scriptRow ? () => scriptRow(i) : undefined}
+          onHooks={hooksRow ? () => hooksRow(i) : undefined}
         />
       ))}
     </>
@@ -238,11 +266,12 @@ function ScriptPart({ block }: { block: ScriptCardBlock }) {
         href: resultLinkOf(state, threadId, keys.get(opener.trim()), "opening"),
       }}
       onAddTake={testScript ? () => testScript(opener, scriptBrief(beats)) : undefined}
+      save={<CardSave itemType="script" title={block.props.openingBeatSeed || beats[0]?.content || "Script"} snapshot={block.props} />}
     />
   );
 }
 
-function RemixPart({ part }: { part: Extract<AnswerPart, { kind: "remix" }> }) {
+function RemixPart({ part, origins }: { part: Extract<AnswerPart, { kind: "remix" }>; origins: readonly (BlockOrigin | null)[] }) {
   const sim = useTextSim();
   // A script costs 2 credits: a tap that lands twice must write one (`useOncePerBurst`).
   const writeScript = useOncePerBurst(useOnWriteScriptHook());
@@ -260,6 +289,8 @@ function RemixPart({ part }: { part: Extract<AnswerPart, { kind: "remix" }> }) {
         };
       }}
       onScript={writeScript ? (hook) => writeScript(hook, "") : undefined}
+      // Each page saves with its OWN block's origin (a run's pages are separate blocks).
+      save={(item, i) => <CardSave origin={origins[i] ?? null} itemType="remix" title={item.props.adaptedHook} snapshot={item.props} />}
     />
   );
 }
@@ -272,7 +303,13 @@ function RemixPart({ part }: { part: Extract<AnswerPart, { kind: "remix" }> }) {
  */
 function AccountPart({ block }: { block: AccountReadBlock }) {
   const followup = useOncePerBurst(useFollowupHandler());
-  return <AccountAnswer block={block} onIdeas={followup ? (ask) => followup(ask, "ideas") : undefined} />;
+  return (
+    <AccountAnswer
+      block={block}
+      onIdeas={followup ? (ask) => followup(ask, "ideas") : undefined}
+      save={<CardSave itemType="read" title={`Account Read — @${block.props.handle}`} snapshot={block.props} />}
+    />
+  );
 }
 
 /** Every text this turn's rows can simulate: the same strings they fire (pack rows, the script's
@@ -355,7 +392,7 @@ function PartView({
     case "script":
       return <ScriptPart block={part.item.block} />;
     case "remix":
-      return <RemixPart part={part} />;
+      return <RemixPart part={part} origins={part.items.map((i) => origins?.[i.index] ?? null)} />;
     case "account":
       return <AccountPart block={part.item.block} />;
     case "video":
@@ -381,7 +418,10 @@ function PartView({
       // landing it comes in whole.
       return (
         <div className="land">
-          <MessageBlocks body={[part.block]} blockOrigins={[origin]} />
+          {/* A field's wait in this look's own words and mark, not the legacy spine (loading audit L7). */}
+          <FieldWaitContext.Provider value={drawFieldWait}>
+            <MessageBlocks body={[part.block]} blockOrigins={[origin]} />
+          </FieldWaitContext.Provider>
         </div>
       );
     case "fallback":

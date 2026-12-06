@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { PlusIcon } from "@/components/shell/icons";
+import { PlaceBar } from "@/components/shell/place-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
@@ -44,6 +45,9 @@ export type { SavedRowData } from "./saved-row";
  *   posting", drawn while a chat listed has a posted piece (else an empty column). Five chips do not
  *   fit on a phone of 320 to 393: the row scrolls sideways, no scrollbar,
  *   and the selected chip is scrolled into view before the first paint (only the row moves).
+ * - On a phone, once the header and chips have scrolled away, a run of scrolling up brings the
+ *   place's bar (`PlaceBar`: the opener, "Library" back to the top, Search, the five chips; ruling
+ *   2026-12-05). Its Search opens this header's field.
  */
 
 export type { LibraryFilter };
@@ -92,6 +96,12 @@ const NOTHING: Record<LibraryFilter, string> = {
   posted: POSTED_STRINGS.emptyFilter,
   saved: "Nothing saved yet. Save a hook or an idea from its details.",
 };
+
+/** The chips' row on a phone, the header's and the place bar's: edge to edge, scrolling sideways when
+ *  the five do not fit, 6 above and below for their 44 tap areas, and 16 of room kept at its end (the
+ *  8 gap and an 8 spacer: a flex scroller's end padding is not kept by every browser). */
+const CHIPS_ROW =
+  "-mx-4 flex gap-2 overflow-x-auto py-1.5 pl-4 pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden after:w-2 after:shrink-0 after:content-['']";
 
 /** The room the selected chip keeps from either end of the scrolling row: its own 16 inset. */
 const CHIP_ROOM = 16;
@@ -168,10 +178,10 @@ function Notice({ line, children, alert }: { line: string; children?: React.Reac
 function Placeholder() {
   return (
     <li aria-hidden data-part="placeholder" className="flex min-h-[72px] items-center gap-3 py-2 md:min-h-[76px]">
-      <span className="h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken md:h-[58px] md:w-11" />
+      <span className="ghost-bar h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken md:h-[58px] md:w-11" />
       <span className="flex flex-1 flex-col gap-2.5">
-        <span className="h-3.5 w-3/5 rounded-full bg-surface-sunken" />
-        <span className="h-3 w-2/5 rounded-full bg-surface-sunken" />
+        <span className="ghost-bar h-3.5 w-3/5 rounded-full bg-surface-sunken" />
+        <span className="ghost-bar h-3 w-2/5 rounded-full bg-surface-sunken" />
       </span>
     </li>
   );
@@ -558,11 +568,7 @@ export function LibraryScreen({
           ref={chipsRef}
           role="group"
           aria-label="Filter"
-          className={cn(
-            "-mx-4 -mb-1.5 mt-1 flex gap-2 overflow-x-auto py-1.5 pl-4 pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            "after:w-2 after:shrink-0 after:content-['']",
-            "md:mx-0 md:mb-0 md:mt-0 md:overflow-visible md:py-0 md:pl-0 md:after:hidden",
-          )}
+          className={cn(CHIPS_ROW, "-mb-1.5 mt-1", "md:mx-0 md:mb-0 md:mt-0 md:overflow-visible md:py-0 md:pl-0 md:after:hidden")}
         >
           {FILTERS.map((f) => (
             <Chip key={f.id} data-filter={f.id} selected={filter === f.id} onClick={() => onFilter(f.id)}>
@@ -591,6 +597,16 @@ export function LibraryScreen({
           </>
         )}
       </div>
+      {/* After the list, so a query for the header's chips ("Filter") finds the header's first. */}
+      <PlaceBar title="Library" anchor={chipsRef} opener={opener} onSearch={openSearch}>
+        <div role="group" aria-label="Filter" className={CHIPS_ROW}>
+          {FILTERS.map((f) => (
+            <Chip key={f.id} selected={filter === f.id} onClick={() => onFilter(f.id)}>
+              {f.label}
+            </Chip>
+          ))}
+        </div>
+      </PlaceBar>
     </div>
   );
 }

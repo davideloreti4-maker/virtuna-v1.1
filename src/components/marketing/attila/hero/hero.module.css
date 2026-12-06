@@ -1,6 +1,6 @@
 /*
  * The hero: the headline, the line under it, the action, then the app's window standing across the line between the
- * paper and the ink band (prototype page.css "design pass 6" + "hero film").
+ * page and the darker band (prototype page.css "design pass 6" + "hero film").
  *
  * Inside the window the class names are the prototype's own, as plain (global) names under the module's .stage, so
  * the film engine (Task 5, ported from page.js) can find them with root.querySelector and write more of them.
@@ -21,7 +21,7 @@
   margin: 0 auto;
   font-size: 46px;
   line-height: 1;
-  font-weight: 650;
+  font-weight: 580;
   letter-spacing: -0.04em;
   color: var(--text);
   text-wrap: balance;
@@ -67,27 +67,41 @@
   --fx-e: cubic-bezier(0.215, 0.61, 0.355, 1);
   --fx-in: 0.42s;
   --fx-out: 0.24s;
-  --fx-ink: #121211;
-  --fx-ink2: rgba(18, 18, 17, 0.6);
-  --fx-ink3: rgba(18, 18, 17, 0.46);
-  --fx-sunk: rgba(18, 18, 17, 0.06);
-  --fx-line: rgba(17, 17, 16, 0.06);
-  --fx-below: #ec4a35;
-  --fx-below-soft: #fde9e4;
-  --fx-scrim: rgba(0, 0, 0, 0.42);
-  --fx-rest: 0 0 0 1px var(--fx-line), 0 1px 1px rgba(0, 0, 0, 0.03), 0 10px 26px -12px rgba(0, 0, 0, 0.1), 0 34px 60px -34px rgba(0, 0, 0, 0.14);
-  --fx-ctl: 0 0 0 1px var(--fx-line), 0 2px 6px -2px rgba(0, 0, 0, 0.12);
-  /* the sidebar's lit row (the place or the chat that is open; hero.tsx's no-script style uses it too) */
-  --fx-pick: rgba(25, 25, 24, 0.075);
+  /* The app inside the window is drawn in its dark look (owner 2026-12-05), a step lighter than the page around it.
+     Values are the app's dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]). */
+  --fx-ground: #191919; /* --color-background */
+  --fx-side: #1f1f1f; /* --color-sidebar */
+  --fx-card: #1f1f1f; /* --color-surface */
+  --fx-float: #303030; /* --color-float: the message field */
+  --fx-ink: #efefef; /* --color-foreground, and the action fill */
+  --fx-on-ink: #191919; /* --color-action-foreground */
+  --fx-ink2: rgba(255, 255, 255, 0.57);
+  --fx-ink3: rgba(255, 255, 255, 0.4);
+  --fx-sunk: rgba(255, 255, 255, 0.06);
+  --fx-line: rgba(255, 255, 255, 0.1);
+  --fx-dot: rgba(255, 255, 255, 0.17); /* --color-gauge-track: a viewer who left */
+  --fx-below: #ff5f4c;
+  --fx-below-text: #ff8778;
+  --fx-below-soft: rgba(255, 98, 80, 0.16);
+  --fx-scrim: rgba(0, 0, 0, 0.6);
+  /* flat: a card or a control is its hairline; only the message field has a fall (--shadow-field, dark) */
+  --fx-rest: 0 0 0 1px var(--fx-line);
+  --fx-ctl: 0 0 0 1px var(--fx-line);
+  --fx-field: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.035);
+  /* the brain's stage and legend (brain-panel.tsx, porcelain-dark) */
+  --fx-brain-stage: radial-gradient(80% 70% at 50% 42%, #292929 0%, #1f1f1f 100%);
+  --fx-legend: linear-gradient(90deg, rgba(255, 255, 255, 0.1), rgb(255 226 208), rgb(250 132 108));
+  /* the sidebar's lit row (the place or the chat that is open; hero.tsx's no-script style uses it too): --color-active */
+  --fx-pick: rgba(255, 255, 255, 0.15);
   position: relative;
   display: flow-root;
   margin: 0 auto;
   border-radius: 30px;
-  background: var(--paper);
+  background: var(--fx-ground);
   box-shadow: 0 40px 70px -36px rgba(0, 0, 0, 0.6);
   text-align: left;
 }
-/* the frame's hairline ring and light top edge, drawn over the window's content (page.css .scr::after) */
+/* the frame's hairline ring, drawn over the window's content (page.css .scr::after; dark: no lit top edge) */
 .stage::after {
   content: "";
   position: absolute;
@@ -95,7 +109,7 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px rgba(17, 17, 16, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 /* the stage's shape, so nothing under it moves while the film plays */
 .body { position: relative; aspect-ratio: 393 / 800; }
@@ -106,7 +120,6 @@
     width: 1180px;
     max-width: 100%;
     border-radius: 16px;
-    background: #f4f3f0;
     box-shadow: 0 70px 120px -50px rgba(0, 0, 0, 0.6);
   }
   .body { aspect-ratio: 1280 / 980; }
@@ -142,7 +155,7 @@
   transform-origin: 0 0;
   font-family: inherit;
   font-optical-sizing: none;
-  font-weight: 430;
+  font-weight: 400;
   font-size: 15px;
   line-height: 21px;
   letter-spacing: -0.009em;
@@ -156,7 +169,7 @@
 @media (min-width: 960px) {
   .stage :global(.hf-win) { width: 1280px; height: 980px; transform: scale(tan(atan2(100cqw, 1280px))); }
   .stage :global(.hf-main) { inset: 0 0 0 248px; }
-  .stage :global(.hf-side) { display: block; }
+  .stage :global(.hf-side) { display: block; background: var(--fx-side); }
 }
 
 /* the sidebar (the app at 1440: 248 wide; the brand row, New chat, six places, Recent, the account) */
@@ -175,11 +188,11 @@
   gap: 9px;
   padding: 0 16px 0 14px;
   border-radius: 22px;
-  background: #fff;
+  background: var(--fx-card);
   box-shadow: var(--fx-ctl);
 }
 .stage :global(.hf-nc) svg { width: 18px; height: 18px; flex: none; }
-.stage :global(.hf-nc) b { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.012em; }
+.stage :global(.hf-nc) b { font-size: 16px; line-height: 22px; font-weight: 540; letter-spacing: -0.012em; }
 .stage :global(.hf-nc) kbd { margin-left: auto; font-family: inherit; font-size: 12.5px; line-height: 18px; color: var(--fx-ink3); }
 .stage :global(.hf-nav),
 .stage :global(.hf-rec) { position: absolute; left: 14px; width: 220px; margin: 0; padding: 0; list-style: none; }
@@ -194,14 +207,14 @@
   border-radius: 10px;
   font-size: 16px;
   line-height: 22px;
-  font-weight: 480;
+  font-weight: 435;
   letter-spacing: -0.012em;
   color: var(--fx-ink2);
   transition: background-color 0.2s, color 0.2s;
 }
 .stage :global(.hf-nav) svg { width: 19px; height: 19px; flex: none; }
 .stage :global(.hf-home .hf-nh) { background: var(--fx-pick); color: var(--fx-ink); }
-.stage :global(.hf-rl) { position: absolute; left: 26px; top: 378px; margin: 0; font-size: 13px; line-height: 21px; font-weight: 560; letter-spacing: 0; color: var(--fx-ink3); }
+.stage :global(.hf-rl) { position: absolute; left: 26px; top: 378px; margin: 0; font-size: 13px; line-height: 21px; font-weight: 500; letter-spacing: 0; color: var(--fx-ink3); }
 .stage :global(.hf-rec) { top: 406px; }
 .stage :global(.hf-rec) li {
   height: 36px;
@@ -218,7 +231,7 @@
 .stage :global(.hf-rec) li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the chat the film opens joins the list when it is sent, lit while it is open */
 .stage :global(.hf-rec .hf-rn) { height: 0; opacity: 0; transition: height 0.3s var(--fx-e), opacity 0.3s var(--fx-e); }
-.stage :global(.hf-new .hf-rec .hf-rn) { height: 36px; opacity: 1; background: var(--fx-pick); color: var(--fx-ink); font-weight: 560; }
+.stage :global(.hf-new .hf-rec .hf-rn) { height: 36px; opacity: 1; background: var(--fx-pick); color: var(--fx-ink); font-weight: 500; }
 .stage :global(.hf-me) { position: absolute; left: 22px; bottom: 21px; display: flex; align-items: center; gap: 10px; }
 .stage :global(.hf-me) i {
   width: 30px;
@@ -226,15 +239,15 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #fff;
+  background: var(--fx-card);
   box-shadow: var(--fx-ctl);
   font-style: normal;
   font-size: 12px;
   line-height: 1;
-  font-weight: 560;
+  font-weight: 500;
   color: var(--fx-ink2);
 }
-.stage :global(.hf-me) b { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.012em; }
+.stage :global(.hf-me) b { font-size: 16px; line-height: 22px; font-weight: 540; letter-spacing: -0.012em; }
 
 /* ── a scene: a layer over the window's main area ── */
 .stage :global(.fx-scene) {
@@ -244,7 +257,7 @@
   top: 0;
   width: 0;
   height: 0;
-  font-weight: 430;
+  font-weight: 400;
   font-size: 15px;
   line-height: 21px;
   letter-spacing: 0;
@@ -278,11 +291,11 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #fff;
+  background: var(--fx-card);
   box-shadow: var(--fx-ctl);
   font-size: 12px;
   line-height: 18px;
-  font-weight: 560;
+  font-weight: 500;
   color: var(--fx-ink2);
 }
 .stage :global(.fx-hi) {
@@ -292,12 +305,12 @@
   margin: 0;
   font-size: 30px;
   line-height: 35px;
-  font-weight: 700;
+  font-weight: 620;
   letter-spacing: -0.035em;
   white-space: nowrap;
 }
 .stage :global(.fx-field) { position: absolute; z-index: 1; left: 0; top: 99px; width: 361px; height: 122px; }
-.stage :global(.fx-ftop) { position: absolute; left: 0; top: 0; width: 100%; height: 70px; border-radius: 32px 32px 0 0; background: #fff; }
+.stage :global(.fx-ftop) { position: absolute; left: 0; top: 0; width: 100%; height: 70px; border-radius: 32px 32px 0 0; background: var(--fx-float); }
 .stage :global(.fx-ftop)::after {
   content: "";
   position: absolute;
@@ -319,10 +332,10 @@
   padding: 0 4px 0 12px;
   border-radius: 16px;
   background: var(--fx-ink);
-  color: #fff;
+  color: var(--fx-on-ink);
   font-size: 13px;
   line-height: calc(18 / 13);
-  font-weight: 560;
+  font-weight: 500;
   white-space: nowrap;
   opacity: 0;
   transform: translateY(6px) scale(0.96);
@@ -332,7 +345,7 @@
 .stage :global(.fx-pick) > span:last-child { width: 24px; height: 24px; display: grid; place-items: center; }
 .stage :global(.fx-pick) svg { width: 13px; height: 13px; }
 /* the field grows by a line when a skill is chosen: its shape and what it holds move down as one, the cap stays */
-.stage :global(.fx-fsh) { position: absolute; inset: 0; border-radius: 32px; background: #fff; box-shadow: var(--fx-rest); transition: transform var(--fx-in) var(--fx-e); }
+.stage :global(.fx-fsh) { position: absolute; inset: 0; border-radius: 32px; background: var(--fx-float); box-shadow: var(--fx-field); transition: transform var(--fx-in) var(--fx-e); }
 .stage :global(.fx-fin) { position: absolute; inset: 0; transition: transform var(--fx-in) var(--fx-e); }
 .stage :global(.fx-text) {
   position: absolute;
@@ -348,7 +361,7 @@
 }
 .stage :global(.fx-ph) { position: absolute; left: 0; top: 0; color: var(--fx-ink2); transition: opacity 0.2s var(--fx-e); }
 .stage :global(.fx-typed) { position: absolute; left: 0; top: 0; opacity: 0; }
-.stage :global(.fx-cover) { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #fff; opacity: 0; }
+.stage :global(.fx-cover) { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: var(--fx-float); opacity: 0; }
 .stage :global(.fx-cover)::before {
   content: "";
   position: absolute;
@@ -372,7 +385,7 @@
   background: var(--fx-sunk);
   font-size: 13px;
   line-height: calc(18 / 13);
-  font-weight: 560;
+  font-weight: 500;
   white-space: nowrap;
 }
 .stage :global(.fx-aud)::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fx-ink); }
@@ -398,8 +411,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--fx-ink);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.45);
+  color: var(--fx-on-ink);
   opacity: 0;
   transition: opacity 0.26s var(--fx-e);
 }
@@ -426,7 +438,7 @@
   align-items: flex-start;
   padding: 12px 14px 13px;
   border-radius: 20px;
-  background: #fff;
+  background: var(--fx-card);
   box-shadow: var(--fx-rest);
   transition: transform 0.2s var(--fx-e);
 }
@@ -448,11 +460,11 @@
   place-items: center;
   border-radius: 50%;
   background: var(--fx-ink);
-  color: #fff;
+  color: var(--fx-on-ink);
   opacity: 0;
   transition: opacity 0.2s var(--fx-e);
 }
-.stage :global(.fx-skill) b { margin-top: 8px; font-size: 16px; line-height: 22.4px; font-weight: 640; letter-spacing: -0.01em; }
+.stage :global(.fx-skill) b { margin-top: 8px; font-size: 16px; line-height: 22.4px; font-weight: 560; letter-spacing: -0.01em; }
 .stage :global(.fx-skill) > span:last-child { font-size: 13px; line-height: calc(18 / 13); color: var(--fx-ink2); }
 .stage :global(.fx-more) {
   position: absolute;
@@ -469,12 +481,12 @@
 }
 .stage :global(.fx-recent) { position: absolute; left: 0; top: 275px; width: 361px; opacity: 0; transform: translateY(8px); }
 .stage :global(.fx-rh) { height: 36px; padding: 0 4px; display: flex; align-items: center; justify-content: space-between; }
-.stage :global(.fx-rh) b { font-size: 15px; line-height: 21px; font-weight: 640; }
-.stage :global(.fx-rh) span { font-size: 13px; line-height: calc(18 / 13); font-weight: 560; color: var(--fx-ink2); }
-.stage :global(.fx-recent) ul { margin: 4px 0 0; padding: 0 16px; list-style: none; border-radius: 24px; background: #fff; box-shadow: var(--fx-rest); }
+.stage :global(.fx-rh) b { font-size: 15px; line-height: 21px; font-weight: 560; }
+.stage :global(.fx-rh) span { font-size: 13px; line-height: calc(18 / 13); font-weight: 500; color: var(--fx-ink2); }
+.stage :global(.fx-recent) ul { margin: 4px 0 0; padding: 0 16px; list-style: none; border-radius: 24px; background: var(--fx-card); box-shadow: var(--fx-rest); }
 .stage :global(.fx-recent) li { height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; white-space: nowrap; }
 .stage :global(.fx-recent) li + li { height: 53px; border-top: 1px solid var(--fx-line); }
-.stage :global(.fx-recent) li b { font-size: 15px; line-height: 21px; font-weight: 560; letter-spacing: -0.009em; }
+.stage :global(.fx-recent) li b { font-size: 15px; line-height: 21px; font-weight: 500; letter-spacing: -0.009em; }
 .stage :global(.fx-recent) li span { font-size: 13px; line-height: calc(18 / 13); color: var(--fx-ink2); }
 /* Home as it moves (the engine sets these): a skill is chosen, its name lands in the field, the words are typed, send wakes */
 .stage :global(.fx-a.fx-lit .fx-skill.fx-hot) { transform: scale(0.975); }
@@ -534,7 +546,7 @@
 .stage :global(.fx-b > .vf) { transition: opacity var(--fx-in) var(--fx-e), translate var(--fx-in) var(--fx-e); }
 .stage :global(.fx-b[data-st="pre"] > .vf) { opacity: 0; translate: 0 8px; transition: none; }
 .stage :global(.vf p) { margin: 0; }
-.stage :global(.vf-card) { position: relative; box-sizing: border-box; border-radius: 24px; background: #fff; box-shadow: var(--fx-rest); }
+.stage :global(.vf-card) { position: relative; box-sizing: border-box; border-radius: 24px; background: var(--fx-card); box-shadow: var(--fx-rest); }
 /* phone: the first card (FirstCard), the moment 18 under it, the switch 20 under that */
 .stage :global(.vf-fc) { padding: 20px 14px 12px; }
 .stage :global(.vf-tb) { width: clamp(140px, 53%, 200px); margin: 0 auto; }
@@ -590,7 +602,7 @@
 .stage :global(.vf-ct),
 .stage :global(.vf-land .vf-bl) { display: none; }
 .stage :global(.vf-land .vf-ct) { display: flex; }
-.stage :global(.vf-bt) { font-size: 16px; line-height: 25px; font-weight: 640; letter-spacing: -0.01em; }
+.stage :global(.vf-bt) { font-size: 16px; line-height: 25px; font-weight: 560; letter-spacing: -0.01em; }
 .stage :global(.vf-dots) { display: inline-flex; gap: 3px; margin-left: 2px; }
 .stage :global(.vf-dots i) { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: vf-blink 1.2s ease-in-out infinite both; }
 .stage :global(.vf-dots i:nth-child(2)) { animation-delay: 0.2s; }
@@ -599,7 +611,7 @@
 .stage :global(.vf-w) { color: var(--fx-ink2); }
 .stage :global(.vf-ck),
 .stage :global(.vf-n) { font-variant-numeric: tabular-nums; }
-.stage :global(.vf-n) { font-size: 30px; line-height: 25px; font-weight: 700; letter-spacing: -0.04em; }
+.stage :global(.vf-n) { font-size: 30px; line-height: 25px; font-weight: 620; letter-spacing: -0.04em; }
 /* the line's place (LineFrame): the plot, the strip 8 under it, the two times */
 .stage :global(.vf-lb) { margin-top: 14px; padding-top: 30px; border-top: 1px solid var(--fx-line); }
 .stage :global(.vf-plot) { position: relative; }
@@ -613,7 +625,7 @@
   display: block;
   width: 60px;
   height: 100%;
-  background: linear-gradient(to right, rgba(18, 18, 17, 0), rgba(18, 18, 17, 0.07), rgba(18, 18, 17, 0));
+  background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0));
 }
 .stage :global(.vf-land .vf-wb),
 .stage :global(.vf-land .vf-scan) { display: none; }
@@ -626,7 +638,7 @@
 .stage :global(.vf-sh) {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to right, rgba(255, 255, 255, 0) 30%, #fff 50%, rgba(255, 255, 255, 0) 70%);
+  background: linear-gradient(to right, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.07) 50%, rgba(255, 255, 255, 0) 70%);
   transform: translateX(-100%);
   animation: vf-shimmer 1.6s ease-in-out infinite;
 }
@@ -636,7 +648,7 @@
 .stage :global(.vf-sr > div) { position: absolute; top: 0; bottom: 0; }
 .stage :global(.vf-sr .vf-st) { position: absolute; inset: 0; display: flex; }
 .stage :global(.vf-sr .vf-st img) { flex: 1; }
-.stage :global(.vf-mk) { position: absolute; inset: 0; border-radius: 12px; background: rgba(236, 74, 53, 0.35); box-shadow: inset 0 0 0 2px var(--fx-below); }
+.stage :global(.vf-mk) { position: absolute; inset: 0; border-radius: 12px; background: rgba(255, 95, 76, 0.35); box-shadow: inset 0 0 0 2px var(--fx-below); }
 .stage :global(.vf-tm) {
   display: flex;
   justify-content: space-between;
@@ -678,7 +690,7 @@
 }
 .stage :global(.vf-mf > span svg) { width: 11px; height: 11px; translate: 1px 0; }
 .stage :global(.vf-mo > span:last-child) { min-width: 0; }
-.stage :global(.vf-mo b) { display: block; font-size: 22px; line-height: 26.4px; font-weight: 640; letter-spacing: -0.02em; }
+.stage :global(.vf-mo b) { display: block; font-size: 22px; line-height: 26.4px; font-weight: 560; letter-spacing: -0.02em; }
 .stage :global(.vf-mo b + span) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -697,12 +709,12 @@
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  font-weight: 560;
+  font-weight: 500;
   color: var(--fx-ink2);
   transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
 .stage :global(.vf-d .vf-tabs span) { height: 38px; }
-.stage :global(.vf-tabs .on) { background: #fff; color: var(--fx-ink); box-shadow: var(--fx-ctl); }
+.stage :global(.vf-tabs .on) { background: var(--fx-card); color: var(--fx-ink); box-shadow: var(--fx-ctl); }
 /* the Audience panel, wide (audience-panel.tsx side by side): the ring's card and the rows' card */
 .stage :global(.vf-rest) { display: flex; flex-direction: column; gap: 16px; }
 .stage :global(.vf-au) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; }
@@ -712,32 +724,32 @@
   justify-content: center;
   min-height: 372px;
   overflow: hidden;
-  background: radial-gradient(90% 80% at 50% 40%, #fff 0%, #f7f7f5 100%);
+  background: var(--fx-brain-stage);
 }
 .stage :global(.vf-ring) { position: relative; flex: none; }
 .stage :global(.vf-ring svg) { display: block; overflow: visible; }
 .stage :global(.vf-ring .vf-rcn) { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-variant-numeric: tabular-nums; }
 .stage :global(.vf-rows) { display: flex; flex-direction: column; padding: 24px 24px 18px; font-size: 13px; line-height: 18px; letter-spacing: 0; }
-.stage :global(.vf-rows h4) { margin: 0; padding: 8px 0 0.5px; font-size: 13px; line-height: 18px; font-weight: 560; color: var(--fx-ink2); }
+.stage :global(.vf-rows h4) { margin: 0; padding: 8px 0 0.5px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--fx-ink2); }
 .stage :global(.vf-rows ul) { margin: 0; padding: 0; list-style: none; }
 .stage :global(.vf-rows li) { display: flex; align-items: center; gap: 9px; height: 26.5px; }
 .stage :global(.vf-rows li > span) { flex: none; display: flex; width: 8px; height: 8px; }
 .stage :global(.vf-rows li i) { width: 100%; height: 100%; border-radius: 50%; background: var(--fx-ink); }
 .stage :global(.vf-rows li i.lt) { transform: scale(0.55); }
-.stage :global(.vf-rows li.l i) { background: rgba(18, 18, 17, 0.13); }
+.stage :global(.vf-rows li.l i) { background: var(--fx-dot); }
 .stage :global(.vf-rows li.c i) { background: var(--fx-below); opacity: 0.55; }
-.stage :global(.vf-rows li b) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 430; }
-.stage :global(.vf-rows li em) { flex: none; font-style: normal; font-weight: 560; font-variant-numeric: tabular-nums; }
-.stage :global(.vf-rows li.w em) { font-weight: 640; }
+.stage :global(.vf-rows li b) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
+.stage :global(.vf-rows li em) { flex: none; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
+.stage :global(.vf-rows li.w em) { font-weight: 560; }
 .stage :global(.vf-rows li.l em) { color: var(--fx-ink2); }
-.stage :global(.vf-rows li.c em) { color: #c5371f; }
-.stage :global(.vf-rows p) { padding-top: 8px; font-size: 12px; font-weight: 430; color: var(--fx-ink2); }
+.stage :global(.vf-rows li.c em) { color: var(--fx-below-text); }
+.stage :global(.vf-rows p) { padding-top: 8px; font-size: 12px; font-weight: 400; color: var(--fx-ink2); }
 
 /* the result: the header row (wide), the playhead on the line and its chip, the play mark gone while the video runs */
-.stage :global(.hf-btn) { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: var(--fx-ctl); }
+.stage :global(.hf-btn) { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--fx-card); box-shadow: var(--fx-ctl); }
 .stage :global(.hf-btn svg) { width: 18px; height: 18px; }
 .stage :global(.hf-tb) { position: absolute; left: 12px; top: 15px; display: flex; align-items: center; gap: 10.5px; transition: opacity var(--fx-in) var(--fx-e); }
-.stage :global(.hf-tb b) { font-size: 17px; line-height: 22px; font-weight: 640; letter-spacing: -0.015em; }
+.stage :global(.hf-tb b) { font-size: 17px; line-height: 22px; font-weight: 560; letter-spacing: -0.015em; }
 .stage :global(.fx-b[data-st="pre"] > .hf-tb) { opacity: 0; transition: none; }
 .stage :global(.hf-ph) { opacity: 0; }
 .stage :global(.hf-play .hf-ph) { opacity: 1; }
@@ -750,10 +762,10 @@
   padding: 0 8px;
   border-radius: 6px;
   background: var(--fx-ink);
-  color: #fff;
+  color: var(--fx-on-ink);
   font-size: 12px;
   line-height: 22px;
-  font-weight: 700;
+  font-weight: 620;
   letter-spacing: 0;
   white-space: nowrap;
   transform: translateX(-50%);
@@ -778,11 +790,13 @@
 .stage :global(.hf-br) { display: flex; flex-direction: column; gap: 10px; }
 .stage :global(.hf-d .hf-br) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 16px; }
 .stage :global(.hf-br + .hf-cap) { margin-top: 10px; }
-.stage :global(.hf-bs) { position: relative; height: 232px; overflow: hidden; background: radial-gradient(90% 80% at 50% 40%, #fff 0%, #f7f7f5 100%); }
+.stage :global(.hf-bs) { position: relative; height: 232px; overflow: hidden; background: var(--fx-brain-stage); }
 .stage :global(.hf-d .hf-bs) { height: auto; }
-/* the app's render, cropped at 2x where the app draws it (232 tall, 7 below the card's top; centred in a wide card) */
+/* the app's render at 2x, on a transparent ground over the stage, with the shadow it casts in dark (brain-panel.tsx CAST,
+   porcelain-dark: the scrim at 83%) */
 .stage :global(.hf-bs .hf-bi) {
   position: absolute;
+  filter: drop-shadow(0 26px 24px rgba(0, 0, 0, 0.5));
   left: 50%;
   top: 40px;
   width: 251px;
@@ -799,7 +813,7 @@
 }
 .stage :global(.hf-d .hf-bs .hf-bi) { top: calc(50% - 83px); }
 .stage :global(.hf-bs .hf-bl) { opacity: 0; }
-.stage :global(.hf-bc) { position: absolute; left: 18px; top: 16px; font-size: 13px; line-height: 21px; font-weight: 560; letter-spacing: 0; color: var(--fx-ink2); }
+.stage :global(.hf-bc) { position: absolute; left: 18px; top: 16px; font-size: 13px; line-height: 21px; font-weight: 500; letter-spacing: 0; color: var(--fx-ink2); }
 .stage :global(.hf-lg) {
   position: absolute;
   right: 18px;
@@ -812,15 +826,15 @@
   letter-spacing: 0;
   color: var(--fx-ink2);
 }
-.stage :global(.hf-lg i) { width: 44px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, rgba(18, 18, 17, 0.1), #ffe2d1, #f2725b); }
+.stage :global(.hf-lg i) { width: 44px; height: 5px; border-radius: 3px; background: var(--fx-legend); }
 .stage :global(.hf-sg) { padding: 16px 18px 10px; }
 .stage :global(.hf-d .hf-sg) { padding: 16px 22px 10px; }
-.stage :global(.hf-sg > p) { margin: 0; font-size: 13px; line-height: 18px; font-weight: 560; letter-spacing: 0; color: var(--fx-ink2); }
+.stage :global(.hf-sg > p) { margin: 0; font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--fx-ink2); }
 .stage :global(.hf-sg > div) { margin-top: 4px; }
 .stage :global(.hf-sr) { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
 .stage :global(.hf-sr + .hf-sr) { border-top: 1px solid var(--fx-line); }
 .stage :global(.hf-sn) { flex: none; }
-.stage :global(.hf-sn b) { display: block; font-size: 15px; line-height: 21px; font-weight: 560; }
+.stage :global(.hf-sn b) { display: block; font-size: 15px; line-height: 21px; font-weight: 500; }
 .stage :global(.hf-sn span) { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--fx-ink2); }
 .stage :global(.hf-sr svg) { flex: none; overflow: visible; }
 .stage :global(.hf-sw) {
@@ -831,7 +845,7 @@
   white-space: nowrap;
   font-size: 13px;
   line-height: 18px;
-  font-weight: 560;
+  font-weight: 500;
   letter-spacing: 0;
   color: var(--fx-ink2);
 }
@@ -841,19 +855,19 @@
 .stage :global(.hf-aup) { display: flex; flex-direction: column; gap: 10px; }
 .stage :global(.hf-aup .hf-rcp) { min-height: 0; height: 350px; }
 .stage :global(.hf-rwp) { padding: 0 18px 6px; }
-.stage :global(.hf-rwp h4) { margin: 0; padding: 14px 0 7px; font-size: 12px; line-height: 18px; font-weight: 560; letter-spacing: 0; color: var(--fx-ink2); }
+.stage :global(.hf-rwp h4) { margin: 0; padding: 14px 0 7px; font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--fx-ink2); }
 .stage :global(.hf-rwp ul) { margin: 0; padding: 0; list-style: none; }
 .stage :global(.hf-rwp li) { display: flex; align-items: center; gap: 10px; height: 44px; }
 .stage :global(.hf-rwp li + li) { border-top: 1px solid var(--fx-line); }
 .stage :global(.hf-rwp li > span) { flex: none; display: flex; width: 9px; height: 9px; }
 .stage :global(.hf-rwp li i) { width: 100%; height: 100%; border-radius: 50%; background: var(--fx-ink); }
 .stage :global(.hf-rwp li i.lt) { transform: scale(0.55); }
-.stage :global(.hf-rwp li.l i) { background: rgba(18, 18, 17, 0.13); }
+.stage :global(.hf-rwp li.l i) { background: var(--fx-dot); }
 .stage :global(.hf-rwp li.c i) { background: var(--fx-below); opacity: 0.55; }
-.stage :global(.hf-rwp li b) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 560; }
-.stage :global(.hf-rwp li em) { flex: none; font-style: normal; font-weight: 560; }
+.stage :global(.hf-rwp li b) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+.stage :global(.hf-rwp li em) { flex: none; font-style: normal; font-weight: 500; }
 .stage :global(.hf-rwp li.l em) { color: var(--fx-ink2); }
-.stage :global(.hf-rwp li.c em) { color: #c5371f; }
+.stage :global(.hf-rwp li.c em) { color: var(--fx-below-text); }
 /* a wedge that empties fades (audience-ring.tsx, 450 ms) */
 .stage :global(.hf-ring path) { transition: fill 0.45s, opacity 0.45s; }
 
@@ -863,7 +877,7 @@
 .stage :global(.hf-c[data-st="pre"] > *) { opacity: 0; translate: 0 8px; transition: none; }
 .stage :global(.hf-chh) { position: absolute; left: 0; right: 0; top: 4px; height: 44px; display: flex; align-items: center; justify-content: space-between; }
 .stage :global(.hf-chh > div) { text-align: center; }
-.stage :global(.hf-chh b) { display: block; font-size: 16px; line-height: 21px; font-weight: 640; letter-spacing: -0.012em; }
+.stage :global(.hf-chh b) { display: block; font-size: 16px; line-height: 21px; font-weight: 560; letter-spacing: -0.012em; }
 .stage :global(.hf-chh div span) { display: block; font-size: 13px; line-height: 17px; letter-spacing: 0; color: var(--fx-ink2); }
 .stage :global(.hf-d .hf-chh) { left: 24px; top: 15px; height: 38px; justify-content: flex-start; }
 .stage :global(.hf-d .hf-chh b) { font-size: 17px; line-height: 22px; letter-spacing: -0.015em; }
@@ -882,15 +896,15 @@
 .stage :global(.hf-it:not(.hf-on)) { display: none; }
 .stage :global(.hf-it.hf-on) { animation: hf-in 0.34s var(--fx-e) both; }
 .stage :global(.hf-u) { display: flex; justify-content: flex-end; }
-.stage :global(.hf-u span) { max-width: 80%; padding: 11px 16px; border-radius: 20px; background: rgba(18, 18, 17, 0.07); font-size: 16px; line-height: 22px; letter-spacing: -0.01em; }
+.stage :global(.hf-u span) { max-width: 80%; padding: 11px 16px; border-radius: 20px; background: var(--fx-sunk); font-size: 16px; line-height: 22px; letter-spacing: -0.01em; }
 .stage :global(.hf-who) { display: flex; align-items: center; gap: 8px; padding-left: 2px; font-size: 14px; line-height: 22px; color: var(--fx-ink2); }
 .stage :global(.hf-who .mk) { width: 13px; height: 11.3px; color: var(--coral); }
-.stage :global(.hf-who b) { font-weight: 560; }
+.stage :global(.hf-who b) { font-weight: 500; }
 .stage :global(.hf-think) { display: flex; align-items: center; gap: 10px; padding-left: 4px; font-size: 15px; line-height: 22px; color: var(--fx-ink2); }
 .stage :global(.hf-think .vf-dots) { margin: 0; gap: 4px; }
 .stage :global(.hf-think .vf-dots i) { width: 5px; height: 5px; }
 /* the first ask's result card (as prod-sim-chat.png): the video, the gauge, the line, the sentence, Open simulation */
-.stage :global(.hf-rc) { padding: 16px; border-radius: 24px; background: #fff; box-shadow: var(--fx-rest); }
+.stage :global(.hf-rc) { padding: 16px; border-radius: 24px; background: var(--fx-card); box-shadow: var(--fx-rest); }
 .stage :global(.hf-rct) { display: flex; align-items: center; }
 .stage :global(.hf-rcv) {
   flex: none;
@@ -913,14 +927,14 @@
   justify-content: center;
   text-align: center;
 }
-.stage :global(.hf-gau b) { font-size: 40px; line-height: 40px; font-weight: 700; letter-spacing: -0.05em; }
+.stage :global(.hf-gau b) { font-size: 40px; line-height: 40px; font-weight: 620; letter-spacing: -0.05em; }
 .stage :global(.hf-d .hf-gau b) { font-size: 46px; line-height: 46px; }
-.stage :global(.hf-gau small) { margin-left: 1px; font-size: 18px; font-weight: 560; letter-spacing: -0.02em; color: var(--fx-ink3); }
+.stage :global(.hf-gau small) { margin-left: 1px; font-size: 18px; font-weight: 500; letter-spacing: -0.02em; color: var(--fx-ink3); }
 .stage :global(.hf-gau span) { margin-top: 4px; font-size: 13px; line-height: 16px; letter-spacing: 0; color: var(--fx-ink2); }
 .stage :global(.hf-rcl) { margin-top: 14px; }
 .stage :global(.hf-rcl svg) { overflow: visible; }
 .stage :global(.hf-rcl p) { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--fx-ink3); }
-.stage :global(.hf-rcs) { margin: 12px 0 0; font-size: 18px; line-height: 24px; font-weight: 640; letter-spacing: -0.02em; }
+.stage :global(.hf-rcs) { margin: 12px 0 0; font-size: 18px; line-height: 24px; font-weight: 560; letter-spacing: -0.02em; }
 .stage :global(.hf-open) {
   display: flex;
   align-items: center;
@@ -929,15 +943,14 @@
   margin-top: 14px;
   padding: 0 18px 0 20px;
   border-radius: 14px;
-  background: #151312;
-  color: #fff;
-  box-shadow: 0 10px 20px -12px rgba(0, 0, 0, 0.5);
+  background: var(--fx-ink);
+  color: var(--fx-on-ink);
 }
 .stage :global(.hf-open svg) { width: 18px; height: 18px; flex: none; }
 .stage :global(.hf-open svg:last-child) { margin-left: auto; opacity: 0.7; }
-.stage :global(.hf-open b) { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.stage :global(.hf-open b) { font-size: 16px; line-height: 22px; font-weight: 540; letter-spacing: -0.01em; }
 /* the answer: "Would stop to watch", three openings; each ring shows the pulse while it is scored, then fills to its number */
-.stage :global(.hf-hk) { padding: 2px 16px; border-radius: 24px; background: #fff; box-shadow: var(--fx-rest); }
+.stage :global(.hf-hk) { padding: 2px 16px; border-radius: 24px; background: var(--fx-card); box-shadow: var(--fx-rest); }
 .stage :global(.hf-hkt) { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0 11px; font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--fx-ink2); }
 .stage :global(.hf-hr) {
   display: grid;
@@ -947,17 +960,17 @@
   padding: 13px 0;
   border-top: 1px solid var(--fx-line);
 }
-.stage :global(.hf-hr p) { margin: 0; font-size: 15px; line-height: 21px; font-weight: 540; letter-spacing: -0.012em; }
+.stage :global(.hf-hr p) { margin: 0; font-size: 15px; line-height: 21px; font-weight: 490; letter-spacing: -0.012em; }
 .stage :global(.hf-g) { position: relative; width: 44px; height: 44px; }
 .stage :global(.hf-g svg) { width: 44px; height: 44px; }
 .stage :global(.hf-g i),
 .stage :global(.hf-g b) { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity 0.2s var(--fx-e); }
 .stage :global(.hf-g i svg) { width: 16px; height: 16px; color: var(--fx-ink3); }
-.stage :global(.hf-g b) { font-size: 14.5px; font-weight: 680; letter-spacing: -0.03em; opacity: 0; }
+.stage :global(.hf-g b) { font-size: 14.5px; font-weight: 600; letter-spacing: -0.03em; opacity: 0; }
 .stage :global(.hf-g.hf-done i) { opacity: 0; }
 .stage :global(.hf-g.hf-done b) { opacity: 1; }
 /* the composer, as Home's: the ask is typed (a cover steps off the words), send wakes and is pressed */
-.stage :global(.hf-cmp) { position: absolute; left: 0; bottom: 10px; width: 361px; height: 122px; border-radius: 32px; background: #fff; box-shadow: var(--fx-rest); }
+.stage :global(.hf-cmp) { position: absolute; left: 0; bottom: 10px; width: 361px; height: 122px; border-radius: 32px; background: var(--fx-float); box-shadow: var(--fx-field); }
 .stage :global(.hf-d .hf-cmp) { left: 156px; bottom: 26px; width: 720px; height: 126px; }
 .stage :global(.hf-ctx) {
   position: absolute;
@@ -977,7 +990,7 @@
 .stage :global(.hf-ccv) { position: absolute; left: 0; top: 0; }
 .stage :global(.hf-cph) { color: var(--fx-ink2); }
 .stage :global(.hf-cty) { opacity: 0; }
-.stage :global(.hf-ccv) { width: 100%; height: 100%; background: #fff; opacity: 0; }
+.stage :global(.hf-ccv) { width: 100%; height: 100%; background: var(--fx-float); opacity: 0; }
 .stage :global(.hf-ccv)::before {
   content: "";
   position: absolute;

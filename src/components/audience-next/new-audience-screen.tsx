@@ -202,7 +202,7 @@ export function NewAudienceLoading() {
     <Frame>
       <div aria-busy="true" className="flex flex-col gap-3">
         <div data-quiet="" className="h-[186px] rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
-        <div data-quiet="" className="h-[52px] rounded-2xl bg-surface-sunken" />
+        <div data-quiet="" className="ghost-bar h-[52px] rounded-2xl bg-surface-sunken" />
       </div>
     </Frame>
   );

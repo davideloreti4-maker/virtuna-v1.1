@@ -84,7 +84,7 @@ describe("the brain panel", () => {
     comeNear();
     const c = await screen.findByTestId("cortex");
     expect(loaded.n).toBe(1);
-    expect(c.dataset).toMatchObject({ t: "7", look: "porcelain-light", still: "true" });
+    expect(c.dataset).toMatchObject({ t: "7", look: "porcelain-dark", still: "true" });
     expect(container.querySelector(".br-gl")!.classList.contains("gl")).toBe(false);
     act(() => c.click()); // onReady
     expect(container.querySelector(".br-gl")!.classList.contains("gl")).toBe(true);

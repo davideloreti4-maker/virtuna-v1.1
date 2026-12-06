@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import {
+  DEFAULT_THEME,
   THEME_EVENT,
   applyThemeChoice,
   paintTheme,
@@ -18,7 +19,7 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-const serverChoice = (): ThemeChoice => "light";
+const serverChoice = (): ThemeChoice => DEFAULT_THEME;
 
 /** The stored choice and a setter that stores and paints it. For the Appearance setting. */
 export function useThemeChoice(): [ThemeChoice, (choice: ThemeChoice) => void] {

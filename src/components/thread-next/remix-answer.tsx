@@ -7,6 +7,7 @@ import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { basisOf, isNicheBasis, timesLabel, viewsLabel } from "@/lib/multiple-words";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
+import { outboundUrl } from "@/lib/thread-next/outbound-url";
 import { remixBeatsOf, remixFilmOf, type RemixBeatRow, type RemixFilm } from "@/lib/thread-next/remix-film";
 import { formatSteps } from "@/lib/thread-next/remix-steps";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,8 @@ import { GaugeSlot, type GaugeState } from "./answer-gauge";
 import { WithFilmButton } from "./film-button";
 import { RemixFilmSheet, quoted } from "./film-sheet";
 import { ChevronIcon, DocIcon } from "./field-icons";
+import { ExternalIcon } from "./answer-icons";
+import { QuietCopyButton, useCopyText } from "./sheet-actions";
 
 /**
  * The remix card (spec §4.4; drawing `.scratch/next-look/part3/answers/answers.html`, `axRemix`,
@@ -88,29 +91,85 @@ export function SourceRowView({
   cover,
   handle,
   stats,
+  href,
   className,
   style,
 }: {
   cover: string | null;
   handle: string | null;
   stats: string | null;
+  /** The original post, a web address: the row becomes a link that opens it in a new tab. */
+  href?: string | null;
   className?: string;
   style?: CSSProperties;
 }) {
-  return (
-    <div className={cn("mt-2.5 flex items-center gap-[11px] rounded-xl bg-foreground/5 p-2.5", className)} style={style}>
+  const box = cn("mt-2.5 flex items-center gap-[11px] rounded-xl bg-foreground/5 p-2.5", className);
+  const body = (
+    <>
       <ProofCover src={cover} />
       <div className="min-w-0 flex-1">
         {handle !== null && <p className="truncate text-reading font-[620] leading-[21px] text-foreground">@{handle}</p>}
         {stats && <p className="text-meta leading-[21px] text-foreground-secondary tabular-nums">{stats}</p>}
       </div>
-    </div>
+      {href && <ExternalIcon size={16} aria-hidden className="shrink-0 text-foreground-muted" />}
+    </>
+  );
+  if (!href) {
+    return (
+      <div className={box} style={style}>
+        {body}
+      </div>
+    );
+  }
+  const who = handle ? `@${handle}` : "the original video";
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-part="source-link"
+      aria-label={`Watch the original: ${who}${stats ? `, ${stats}` : ""}. Opens in a new tab`}
+      className={cn(box, "transition-colors duration-150 hover:bg-foreground/8")}
+      style={style}
+    >
+      {body}
+    </a>
   );
 }
 
-function SourceRow({ proof, coverUrl, className, style }: { proof: HookProof; coverUrl: string | null; className?: string; style?: CSSProperties }) {
+/**
+ * The card's source row: the receipt's cover, handle and stats, and a link to the original post when
+ * the receipt has its address. A card with no receipt but a cover (an older block, `coverUrl`) still
+ * draws the row, the cover with the line "Original video", never a handle or numbers it does not hold.
+ */
+function SourceRow({
+  proof,
+  coverUrl,
+  className,
+  style,
+}: {
+  proof: HookProof | null | undefined;
+  coverUrl: string | null;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  if (!proof) return <SourceRowView cover={coverUrl} handle={null} stats="Original video" href={null} className={className} style={style} />;
   const handle = proof.handle.trim().replace(/^@+/, "");
-  return <SourceRowView cover={proof.coverUrl ?? coverUrl} handle={handle} stats={proofStats(proof)} className={className} style={style} />;
+  return (
+    <SourceRowView
+      cover={proof.coverUrl ?? coverUrl}
+      handle={handle}
+      stats={proofStats(proof)}
+      href={outboundUrl(proof.videoUrl)}
+      className={className}
+      style={style}
+    />
+  );
+}
+
+/** Whether the card has a source to show: a receipt, or at least the cover it was adapted from. */
+function hasSource(props: RemixCardBlock["props"]): boolean {
+  return !!props.proof || !!props.coverUrl?.trim();
 }
 
 /**
@@ -196,6 +255,17 @@ function RemixFoot({
   );
 }
 
+/** Copy of the adapted hook (as the old card's), then Save when the card is given one. */
+function HookActions({ hook, save }: { hook: string; save?: React.ReactNode }) {
+  const { copied, copy } = useCopyText(hook);
+  return (
+    <div data-part="hook-actions" className="-mr-1.5 mt-1 flex items-center justify-end gap-1">
+      <QuietCopyButton label="Copy hook" copied={copied} onCopy={copy} />
+      {save}
+    </div>
+  );
+}
+
 function Pager({ index, count, onPage, style }: { index: number; count: number; onPage: (next: number) => void; style?: CSSProperties }) {
   const arrow =
     "tap-44 flex size-11 shrink-0 items-center justify-center rounded-lg text-foreground-secondary transition-colors duration-150 hover:text-foreground focus-visible:text-foreground disabled:cursor-default disabled:opacity-35 disabled:hover:text-foreground-secondary";
@@ -223,7 +293,7 @@ function Pager({ index, count, onPage, style }: { index: number; count: number; 
  */
 export function remixLands(item: RemixCardBlock, paged: boolean) {
   let next = 0;
-  const source = item.props.proof ? next++ : null;
+  const source = hasSource(item.props) ? next++ : null;
   const headline = next++;
   const slot = next++;
   const steps = formatSteps(item.props.formatBorrowed).length > 0 ? next++ : null;
@@ -236,12 +306,15 @@ export function RemixAnswer({
   items,
   hookOf,
   onScript,
+  save,
   loadBeats = readBlueprint,
 }: {
   items: RemixCardBlock[];
   /** The adapted hook's gauge: its state, what a tap on the empty slot does, and its result page (step 2). */
   hookOf: (adaptedHook: string) => { state: GaugeState; onSimulate?: () => void; href?: string | null };
   onScript?: (adaptedHook: string) => void;
+  /** The quiet Save of a page (`CardSave`, type "remix"), beside its Copy; none: no Save is drawn. */
+  save?: (item: RemixCardBlock, index: number) => React.ReactNode;
   /** Reads a page's beats for its "How to film it" (the blueprint route by default; a test or the dev page hands in an answer). */
   loadBeats?: (blueprintId: string) => Promise<unknown>;
 }) {
@@ -253,6 +326,7 @@ export function RemixAnswer({
   if (!item) return null;
 
   const { adaptedHook, formatBorrowed, proof, coverUrl } = item.props;
+  const source = hasSource(item.props);
   const hook = hookOf(adaptedHook);
   const steps = formatSteps(formatBorrowed);
   const paged = items.length > 1;
@@ -262,11 +336,11 @@ export function RemixAnswer({
 
   const body = (
     <>
-      {proof && <SourceRow proof={proof} coverUrl={coverUrl ?? null} className="land" style={landStyle(land.source ?? 0)} />}
+      {source && <SourceRow proof={proof} coverUrl={coverUrl?.trim() || null} className="land" style={landStyle(land.source ?? 0)} />}
       <p
         className={cn(
           "land px-0.5 pb-1 text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground",
-          proof ? "pt-3.5" : "pt-2.5",
+          source ? "pt-3.5" : "pt-2.5",
           PROSE,
         )}
         style={landStyle(land.headline)}
@@ -324,6 +398,11 @@ export function RemixAnswer({
           }}
           loadBeats={loadBeats}
         />
+      </div>
+      {/* Quiet, under the button and flush right: the adapted hook's Copy and the page's Save. Its own
+          block, so the button's row stays as the script card's; it lands with the button. */}
+      <div className="land" style={landStyle(land.button)}>
+        <HookActions key={index} hook={adaptedHook} save={save?.(item, index)} />
       </div>
     </>
   );
