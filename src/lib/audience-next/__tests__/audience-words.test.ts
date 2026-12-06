@@ -39,6 +39,15 @@ import {
   topicChip,
   videosTitle,
   viewsLabel,
+  daysSince,
+  readAgo,
+  interestWord,
+  ideasPrompt,
+  mostly,
+  onlyOf,
+  groupsClose,
+  followersWord,
+  factsLine,
 } from "../audience-words";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -129,6 +138,12 @@ const TABLE = {
   overviewLoadFailed: "Couldn't load this page.",
   overviewLoading: "Loading the overview",
   compareLoading: "Loading the comparison",
+  tryVideo: "Try a video on them",
+  ideas: "Ideas for them",
+  whoTheyAre: "Who they are",
+  inASentence: "In a sentence",
+  interests: "Interests",
+  both: "Both",
 };
 
 describe("AUDIENCE_STRINGS", () => {
@@ -271,6 +286,55 @@ describe("the overview's and Compare's words (spec 2026-12-05 section 6)", () =>
   });
 });
 
+describe("insight-first words (spec 2026-12-06 section 8)", () => {
+  it("the read's age in whole UTC days", () => {
+    expect(daysSince("2026-11-25T01:00:00Z", NOW)).toBe(0);
+    expect(daysSince("2026-11-24T23:59:00Z", NOW)).toBe(1);
+    expect(daysSince("2026-08-05T10:00:00Z", NOW)).toBe(112);
+    expect(daysSince("2026-12-01T00:00:00Z", NOW)).toBe(0); // ahead of now: today
+    expect(daysSince("", NOW)).toBeNull();
+    expect(daysSince("not a date", NOW)).toBeNull();
+    expect(daysSince(null, NOW)).toBeNull();
+  });
+
+  it("readAgo: today, yesterday, days, then months from 60", () => {
+    expect(readAgo(0)).toBe("Read today");
+    expect(readAgo(1)).toBe("Read yesterday");
+    expect(readAgo(2)).toBe("Read 2 days ago");
+    expect(readAgo(59)).toBe("Read 59 days ago");
+    expect(readAgo(60)).toBe("Read 2 months ago");
+    expect(readAgo(400)).toBe("Read 13 months ago");
+  });
+
+  it("an interest tag as words", () => {
+    expect(interestWord("visual_effects")).toBe("Visual effects");
+    expect(interestWord("ai_art")).toBe("AI art");
+    expect(interestWord("  diy-home  ")).toBe("DIY home");
+    expect(interestWord("Magic Tricks")).toBe("Magic tricks");
+    expect(interestWord("___")).toBeNull();
+  });
+
+  it("the Ideas field, the fallback line, the sides, the honest headline", () => {
+    expect(ideasPrompt(" Hooks that start mid-action. ")).toBe(
+      "Give me video ideas that would work with this audience. What works with them: Hooks that start mid-action.",
+    );
+    expect(mostly("Silent viewers", "Commenters")).toBe("Mostly silent viewers and commenters");
+    expect(mostly("From other niches", null)).toBe("Mostly from other niches");
+    expect(onlyOf("@leo.makes")).toBe("Only @leo.makes");
+    expect(groupsClose(3)).toBe("Their groups are within 3 points");
+    expect(groupsClose(1)).toBe("Their groups are within 1 point");
+  });
+
+  it("followers and the identity line", () => {
+    expect(followersWord(86_500_000)).toBe("86.5M followers");
+    expect(followersWord(1)).toBe("1 follower");
+    expect(factsLine("own", "tiktok", "86.5M followers")).toBe("TikTok · 86.5M followers");
+    expect(factsLine("other", "tiktok", null)).toBe("Another creator · TikTok");
+    expect(factsLine("own", "custom", null)).toBe("");
+    expect(factsLine("described", "tiktok", "2K followers")).toBe("Described by you");
+  });
+});
+
 describe("the words never said", () => {
   it("the scan refuses samples and passes the part's own words", () => {
     for (const bad of ["Test it", "a thread", "Calibrating", "personas", "Sync now", "source", "Simulated", "Audiences", "General"]) {
@@ -321,6 +385,10 @@ describe("the words never said", () => {
       openAudience("@leo.makes"),
       compareRowLabel("Commenters", "@leo.makes", 24, "Viewers in general", 10),
       pickerLabel("a", "@leo.makes"),
+      readAgo(0), readAgo(1), readAgo(12), readAgo(90),
+      interestWord("ai_art")!, ideasPrompt("Hooks that start mid-action."),
+      mostly("Silent viewers", "Commenters"), onlyOf("@leo.makes"), groupsClose(1), groupsClose(4),
+      followersWord(1200), factsLine("other", "tiktok", "1.2K followers"),
     ];
     for (const out of outputs) expect(refused(out), out).toBe(false);
   });
