@@ -186,10 +186,11 @@ describe("/dev/audience — Read again", () => {
 });
 
 describe("the overview and Compare in the gallery", () => {
-  it("overview: a card per made-up audience and the invitation", () => {
+  it("overview: a card per made-up audience and New audience (the header's on a desk, the grid's last card on a phone)", () => {
     render(<DevAudience state="overview" />);
     expect(screen.getByRole("link", { name: "@nia.tests" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /New audience/ })).toBeInTheDocument();
+    const news = screen.getAllByRole("link", { name: /New audience/ });
+    expect(news.map((l) => l.getAttribute("href"))).toEqual(["/audience/new", "/audience/new"]);
   });
   it("overview-one: one audience asks for another creator", () => {
     render(<DevAudience state="overview-one" />);

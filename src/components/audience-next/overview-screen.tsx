@@ -17,9 +17,9 @@ import { OverviewCard } from "./overview-card";
 
 /**
  * `/audience` (spec 2026-12-06-audience-insight-first, section 5): the title row (the drawer's opener on a
- * phone, the page's `h1`, Compare when some audience has groups, New audience from two audiences), one card
- * per audience that leads with its read, and the "Compare with another creator" invitation only while there
- * is one audience. One column, two once the column is 720 wide (a container query), in Library's 1012
+ * phone, the page's `h1`, Compare when some audience has groups, New audience from two audiences: in the
+ * row from md, the grid's last card on a phone), one card per audience that leads with its read, and the
+ * "Compare with another creator" invitation only while there is one audience. One column, two once the column is 720 wide (a container query), in Library's 1012
  * column. States: the overview, loading (the outline), failed (one card and Try again). No audience at all
  * is not this screen: the route shows the audience page's invitation (`AudienceNext`, `none`).
  */
@@ -61,6 +61,13 @@ function Cards({ overview }: { overview: AudienceOverview }) {
         {overview.invite === "creator" && (
           <li>
             <InviteCard {...INVITE.creator} />
+          </li>
+        )}
+        {/* From two audiences New audience is in the header from md; a phone's header has no room for it
+            (at 320 it ran off the edge), so there it closes the grid. */}
+        {overview.invite === "new" && (
+          <li className="md:hidden">
+            <InviteCard {...INVITE.new} />
           </li>
         )}
       </ul>
@@ -114,12 +121,12 @@ export function OverviewScreen({ state }: { state: OverviewState }) {
           {(canCompare || newInHeader) && (
             <div className="ml-auto flex items-center gap-2">
               {canCompare && (
-                <Button asChild variant="secondary" size="sm">
+                <Button asChild variant="secondary" size="sm" className="whitespace-nowrap">
                   <Link href={COMPARE_HREF}>{S.compare}</Link>
                 </Button>
               )}
               {newInHeader && (
-                <Button asChild variant="secondary" size="sm">
+                <Button asChild variant="secondary" size="sm" className="whitespace-nowrap max-md:hidden">
                   <Link href={INVITE.new.href}>{S.newAudience}</Link>
                 </Button>
               )}

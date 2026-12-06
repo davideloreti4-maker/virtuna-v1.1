@@ -49,12 +49,24 @@ describe("OverviewScreen", () => {
     expect(document.querySelector(`[data-audience-card="${empty.id}"]`)!.textContent).toContain("No groups yet");
   });
 
-  it("two or more audiences: New audience in the header, no invitation card", () => {
+  it("two or more audiences: New audience in the header from md; on a phone, the last card of the grid instead", () => {
     const leo = A.other({ id: A.uuid(2), name: "@leo.makes" }, { handle: "leo.makes" });
     show([A.own(), leo], null);
-    expect(screen.getByRole("link", { name: "New audience" }).getAttribute("href")).toBe("/audience/new");
-    expect(screen.queryByText("From an account or a description")).toBeNull();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    const header = document.querySelector("header")!;
+    // The header's buttons never wrap; its New audience is a desk's only (on a phone it would push past 320).
+    const headerNew = within(header).getByRole("link", { name: "New audience" });
+    expect(headerNew.getAttribute("href")).toBe("/audience/new");
+    expect(headerNew).toHaveClass("max-md:hidden", "whitespace-nowrap");
+    expect(within(header).getByRole("link", { name: "Compare" })).toHaveClass("whitespace-nowrap");
+    // On a phone: the New audience invitation closes the grid, drawn below md only.
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    const last = items.at(-1)!;
+    expect(last).toHaveClass("md:hidden");
+    expect(within(last).getByRole("link")).toHaveAttribute("href", "/audience/new");
+    expect(last).toHaveTextContent("New audience");
+    expect(last).toHaveTextContent("From an account or a description");
+    expect(screen.queryByText("Compare with another creator")).toBeNull();
   });
 
   it("one audience: the Compare with another creator invitation stays, no header New audience", () => {

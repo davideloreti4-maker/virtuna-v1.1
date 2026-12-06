@@ -16,9 +16,10 @@ import { Face, PlatformLine, unbroken } from "./face";
  * Who the audience is (spec 2026-12-06-audience-insight-first, 4: the identity row): the face, the facts
  * ("TikTok · 86.5M followers"; none when nothing is known; never the audience's name, which the title shows),
  * and under them how old the read is and, for the audience new chats use, "Used for new chats". A read past
- * its age that can be read again has "Read again" at the right, when the screen is given a handler (the
- * container asks first); then the screen's More. A described audience shows its description under it, cut
- * at three lines; "More" (only when the text was cut) shows the rest in place and takes the focus to it.
+ * its age that can be read again has "Read again" under those lines, when the screen is given a handler (the
+ * container asks first); at the row's right the screen's More. A described audience shows its description
+ * under it, cut at three lines; "More" (only when the text was cut) shows the rest in place and takes the
+ * focus to it.
  *
  * `ReadAgainIcon` stays here: the creator card draws it.
  */
@@ -96,21 +97,23 @@ export function IdentityCard({
   const stale = page.read?.stale === true && page.readAgain !== null && onReadAgain !== undefined;
   return (
     <Card className="flex flex-col px-4 py-3">
-      <div className="flex items-center gap-3">
+      {/* Top-aligned, one layout at every width: Read again sits under the age line, so on a 320 phone the
+          facts keep the row's width (beside the face it left them ~42 px and broke "TikTok" mid-word). */}
+      <div className="flex items-start gap-3">
         <Face face={page.face} size={40} />
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
           {page.facts !== "" && (
             <p id={factsId} data-part="facts" className="break-words text-ui font-[560] text-foreground tabular-nums">
               <PlatformLine line={unbroken(page.facts)} platform={page.face.platform} />
             </p>
           )}
           {second !== "" && <p className="text-meta text-foreground-secondary">{second}</p>}
+          {stale && (
+            <Button type="button" variant="secondary" size="sm" className="tap-44 mt-2 self-start" data-part="read-again" onClick={(e) => onReadAgain!(e.currentTarget)}>
+              {S.readAgain}
+            </Button>
+          )}
         </div>
-        {stale && (
-          <Button type="button" variant="secondary" size="sm" className="tap-44 shrink-0" data-part="read-again" onClick={(e) => onReadAgain!(e.currentTarget)}>
-            {S.readAgain}
-          </Button>
-        )}
         {menu}
       </div>
       {page.source.description && <Description text={page.source.description} describedBy={factsId} />}

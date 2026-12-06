@@ -31,8 +31,9 @@ import { VideosCard } from "./videos-card";
  *   one column of 720, the same at every width (the inner layouts by the body's own width)
  *   < Audience                                     the header, a desk's when pushed: the way back, then
  *   @nia.tests                                     the audience's name as the h1
- *   (N) TikTok · 86.5M followers   [Read again] (···)   identity (Read again only when the read is old;
+ *   (N) TikTok · 86.5M followers              (···)   identity (Read again only when the read is old;
  *       Read 4 months ago · Used for new chats          More is the container's slot)
+ *       [Read again]
  *   A made-up crowd of quick scrollers …           read: the summary, then the interests as words
  *   (Visual effects) (AI art) (Magic)
  *   What works with them | What falls flat         texts (side by side from 560)

@@ -532,6 +532,24 @@ describe("insight-first: what the page says", () => {
     expect(within(block("identity")!).queryByRole("button", { name: "Read again" })).toBeNull();
   });
 
+  it("Read again sits in the text column under the age line, not beside the face (a narrow phone keeps the facts wide)", () => {
+    showing({ ...OWN, isDefault: false }, { onReadAgain: vi.fn(), menu: <button type="button">dots</button> });
+    const identity = block("identity")!;
+    const again = within(identity).getByRole("button", { name: "Read again" });
+    const facts = identity.querySelector<HTMLElement>('[data-part="facts"]')!;
+    // The same column as the facts line, right under the age line.
+    expect(again.parentElement).toBe(facts.parentElement);
+    expect(again.previousElementSibling!.textContent).toBe(OWN.read!.words);
+    expect(hasClasses(again, "tap-44", "mt-2", "self-start")).toBe(true);
+    // The row: the face, the column, More; top-aligned, one layout at every width.
+    const row = facts.parentElement!.parentElement!;
+    expect(row).toHaveClass("items-start");
+    expect(row.children).toHaveLength(3);
+    expect(row.lastElementChild!.textContent).toBe("dots");
+    // The tab order: Read again, then More.
+    expect(within(identity).getAllByRole("button").map((b) => b.textContent)).toEqual(["Read again", "dots"]);
+  });
+
   it("Who they are holds the ring, small, and the rows", () => {
     showing(OWN);
     const groups = block("groups")!;
