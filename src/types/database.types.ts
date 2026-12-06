@@ -534,6 +534,7 @@ export type Database = {
       }
       audiences: {
         Row: {
+          avatar_url: string | null
           calibration: Json | null
           created_at: string
           creator_persona: Json | null
@@ -560,6 +561,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          avatar_url?: string | null
           calibration?: Json | null
           created_at?: string
           creator_persona?: Json | null
@@ -586,6 +588,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          avatar_url?: string | null
           calibration?: Json | null
           created_at?: string
           creator_persona?: Json | null

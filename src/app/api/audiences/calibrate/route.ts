@@ -22,7 +22,7 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { persistAccountAvatar } from "@/lib/connected-accounts/account-media";
+import { persistAccountAvatar, rehostCreatorAvatar } from "@/lib/connected-accounts/account-media";
 import {
   calibrateFromScrape,
   type CalibrationStage,
@@ -30,7 +30,7 @@ import {
 import {
   calibrationVocabulary,
 } from "@/lib/audience/calibration-stages";
-import { createAudience, updateAudience, listAudiences } from "@/lib/audience/audience-repo";
+import { createAudience, updateAudience, listAudiences, setAudienceAvatar } from "@/lib/audience/audience-repo";
 import { audienceForAccount } from "@/components/audience/audience-display";
 import { upsertAccountSnapshot } from "@/lib/account-metrics/account-metrics-repo";
 import { upsertAccountPosts } from "@/lib/account-metrics/account-posts-repo";
@@ -109,6 +109,16 @@ function sseHeaders(): HeadersInit {
     "Cache-Control": "no-cache, no-transform",
     "X-Accel-Buffering": "no",
   };
+}
+
+/** Our storage copy of a scraped TikTok picture, or null. Never throws (a missing service key included). */
+async function rehostedPicture(rawUrl: string, tiktokHandle: string): Promise<string | null> {
+  try {
+    return await rehostCreatorAvatar(createServiceClient(), rawUrl, tiktokHandle);
+  } catch (e) {
+    log.warn("audience avatar rehost failed", { err: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
 }
 
 // ─── POST /api/audiences/calibrate ────────────────────────────────────────────
@@ -272,6 +282,16 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
 
+        // Another creator's handle has no connected account to keep its picture on, so the audience keeps it
+        // (spec 2026-12-06 §7): our copy under `account/tiktok/<handle>`, the object an own account with that
+        // handle would use. Rehosted while the row is written below, stored after it in a write of its own.
+        // A thin read's profile is made up and carries no picture, so it never gets one.
+        const pictureHandle = reveal?.profile?.handle || handle;
+        const otherPicture =
+          !connectedAccount && platform === "tiktok" && reveal?.profile?.avatarUrl && pictureHandle
+            ? rehostedPicture(reveal.profile.avatarUrl, pictureHandle)
+            : null;
+
         // user_id is injected from session inside the repo (CR-01).
         // A7: if the form already created a draft (audienceId), UPDATE it in place
         // so calibration enriches the existing row instead of leaving an orphan dupe.
@@ -314,6 +334,17 @@ export async function POST(request: Request): Promise<Response> {
           });
           send("error", { message: "Calibration failed. Check the handle and try again.", retry: true });
           return;
+        }
+
+        // Best-effort, like the account's own picture: a picture that cannot be kept leaves the row as it was
+        // (an older picture stays; none: the initial), and never costs the creator the read.
+        if (otherPicture) {
+          const url = await otherPicture;
+          if (url && (await setAudienceAvatar(supabase, persistedAudience.id, user.id, url))) {
+            persistedAudience = { ...persistedAudience, avatar_url: url };
+          } else if (url) {
+            log.warn("audience avatar write failed", { audienceId: persistedAudience.id });
+          }
         }
 
         // Land the final phase before the run settles. Without this the last row would sit
