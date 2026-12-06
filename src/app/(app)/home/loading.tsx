@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 /**
  * /home route loading skeleton (Theme B, P0).
@@ -11,6 +12,10 @@ import { Skeleton } from "@/components/ui/skeleton";
  * client tree hydrates.
  */
 export default function HomeLoading() {
+  // The new look: nothing. This is the legacy shape (a dashboard grid / the old home), and every
+  // new-look screen draws its own placeholder the moment it mounts; drawing this first gave those
+  // routes two loading looks in a row (loading audit 2026-12-05, L2).
+  if (NEW_LOOK_ENABLED) return null;
   return (
     <div className="flex h-full w-full flex-col items-center justify-center px-4">
       <div className="flex w-full max-w-[760px] flex-col">

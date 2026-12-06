@@ -57,7 +57,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "w1", "w2", "w3", "w4", "w5", "w6", "wl"];
+const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "w1", "w2", "w3", "w4", "w5", "w6", "wa", "wap", "wl"];
 const SKINS: readonly DevAnswersSkin[] = ["light", "dark"];
 const isState = (value: string): value is DevAnswersState => (STATES as readonly string[]).includes(value);
 const isSkin = (value: string): value is DevAnswersSkin => (SKINS as readonly string[]).includes(value);

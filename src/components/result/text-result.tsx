@@ -22,6 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { AudienceRing } from "./audience-ring";
+import { ShimmerBox } from "./first-block";
 import { Gauge } from "./gauge";
 import { ResultHeader } from "./result-header";
 import { STAGE } from "./stage";
@@ -52,14 +53,28 @@ export type TextResultState =
 const COLUMN = "mx-auto w-full max-w-[640px]";
 const TWO_COLUMNS = "@min-[920px]:grid @min-[920px]:max-w-[920px] @min-[920px]:grid-cols-[400px_minmax(0,1fr)] @min-[920px]:items-start";
 
+/** While the seal loads: the result's three cards at their heights, each with a shimmering box where
+ *  its first thing will be (the text's lines and the gauge, the ring, the groups' rows), so the page
+ *  reads as loading, not empty (loading audit L3). */
 function Loading() {
   return (
     <div aria-busy="true" data-text-result="loading" className={cn(COLUMN, TWO_COLUMNS, "flex flex-col gap-3")}>
       <div className="flex flex-col gap-3">
-        <Card className="h-[359px]" />
-        <Card className="h-[340px]" />
+        <Card className="flex h-[359px] flex-col gap-3 p-5">
+          <ShimmerBox className="h-4 w-[88%] rounded-full" />
+          <ShimmerBox className="h-4 w-[64%] rounded-full" />
+          <ShimmerBox className="mt-6 size-[120px] self-center rounded-full" />
+        </Card>
+        <Card className="flex h-[340px] items-center justify-center p-5">
+          <ShimmerBox className="size-[220px] rounded-full" />
+        </Card>
       </div>
-      <Card className="h-[619px]" />
+      <Card className="flex h-[619px] flex-col gap-4 p-5">
+        <ShimmerBox className="h-3.5 w-40 rounded-full" />
+        {["72%", "58%", "66%", "52%", "61%"].map((width) => (
+          <ShimmerBox key={width} className="h-3 rounded-full" style={{ width }} />
+        ))}
+      </Card>
     </div>
   );
 }

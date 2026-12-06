@@ -318,7 +318,7 @@ export function VideoScreen(props: VideoScreenProps): React.JSX.Element {
       <Page busy>
         <div className="px-4 pt-[9px] md:px-8 md:pt-8">
           <div className={COLUMNS}>
-            <div data-part="outline" className={cn("bg-surface-sunken", COVER_SHAPE)} />
+            <div data-part="outline" className={cn("ghost-bar bg-surface-sunken", COVER_SHAPE)} />
             <div className="flex min-w-0 flex-col gap-4">
               <Card className="h-[168px]" />
               <Card className="h-[227px]" />

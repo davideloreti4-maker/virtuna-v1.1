@@ -143,16 +143,25 @@ function Placeholders() {
         Loading
       </p>
       <div aria-hidden className="mb-2 flex items-center gap-3.5 py-2.5">
-        <span className="size-14 shrink-0 rounded-full bg-surface-sunken" />
+        <span className="ghost-bar size-14 shrink-0 rounded-full bg-surface-sunken" />
         <span className="flex flex-col gap-2">
-          <span className="h-5 w-40 rounded-full bg-surface-sunken" />
-          <span className="h-4 w-52 rounded-full bg-surface-sunken" />
+          <span className="ghost-bar h-5 w-40 rounded-full bg-surface-sunken" />
+          <span className="ghost-bar h-4 w-52 rounded-full bg-surface-sunken" />
         </span>
       </div>
       <div aria-hidden className={cn("mt-[18px] h-36", PLACEHOLDER)} />
       <div aria-hidden className={cn("mt-[18px] h-[452px]", PLACEHOLDER)} />
       <div aria-hidden className={cn("mt-[18px] h-[150px]", PLACEHOLDER)} />
     </>
+  );
+}
+
+/** What the screen shows while it loads, for the route's own `loading.tsx` too: one loading look. */
+export function YouLoading(): React.JSX.Element {
+  return (
+    <Frame busy>
+      <Placeholders />
+    </Frame>
   );
 }
 

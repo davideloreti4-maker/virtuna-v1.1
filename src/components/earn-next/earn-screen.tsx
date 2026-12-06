@@ -77,8 +77,8 @@ function Placeholders() {
         {EARN_STRINGS.loading}
       </p>
       <div aria-hidden className="mt-3 flex flex-col gap-2.5">
-        <span className="h-7 w-48 rounded-full bg-surface-sunken" />
-        <span className="h-4 w-60 max-w-full rounded-full bg-surface-sunken" />
+        <span className="ghost-bar h-7 w-48 rounded-full bg-surface-sunken" />
+        <span className="ghost-bar h-4 w-60 max-w-full rounded-full bg-surface-sunken" />
       </div>
       <div aria-hidden className={COLUMNS}>
         <div className={cn("h-[480px]", PLACEHOLDER)} />
@@ -89,6 +89,15 @@ function Placeholders() {
       </div>
       <div aria-hidden className={cn("mt-8 h-[120px]", PLACEHOLDER)} />
     </>
+  );
+}
+
+/** What the screen shows while it loads, for the route's own `loading.tsx` too: one loading look. */
+export function EarnLoading(): React.JSX.Element {
+  return (
+    <Frame busy>
+      <Placeholders />
+    </Frame>
   );
 }
 

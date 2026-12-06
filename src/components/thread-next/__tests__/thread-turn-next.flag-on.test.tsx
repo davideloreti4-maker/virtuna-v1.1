@@ -956,9 +956,9 @@ describe("while a run is live", () => {
     ["ideas", "Finding ideas", "about 30 s", "pack"],
     ["script", "Writing your script", "about 30 s", "script"],
     ["remix", "Reworking the video", null, "remix"],
-    // The other kinds wait on the line alone.
+    // The account read draws its card's outline (loading audit L5); the other kinds wait on the line alone.
+    ["account", "Reading your account", null, "account"],
     ["explore", "Scanning for outliers", null, null],
-    ["account", "Reading your account", null, null],
     // Not one of the named runs: the honest "Thinking" (never "Testing your video").
     ["test", "Thinking", null, null],
     ["predict", "Thinking", null, null],
@@ -975,6 +975,24 @@ describe("while a run is live", () => {
     }
     expect(screen.queryByText("preamble text")).toBeNull();
     expect(screen.queryByText(/Testing/)).toBeNull();
+  });
+
+  it("the account read's outline takes the real profile, then the posts, as they land (loading audit L5)", () => {
+    const profile = { headline: "Your profile", items: [{ kind: "profile" as const, image: "/fixtures/me.jpg", label: "nia.tests", metric: "12K followers" }] };
+    const posts = { headline: "Your recent posts", items: [{ kind: "frame" as const, image: "/fixtures/p0.jpg", idx: 0 }, { kind: "frame" as const, image: "/fixtures/p1.jpg", idx: 1 }] };
+    const stages = [{ name: "Finding your profile", status: "active" as const }];
+    const { container, rerender } = renderTurn({ userTurn: "Read my account", blocks: [], live: { skill: "account", isStreaming: true, stages } });
+    expect(screen.getByRole("status")).toHaveTextContent("Finding your profile");
+    expect(container.querySelector('[data-part="ghost-who"]')).toHaveTextContent("");
+    rerender({ userTurn: "Read my account", blocks: [], live: { skill: "account", isStreaming: true, stages, evidence: profile } });
+    expect(container.querySelector('[data-part="ghost-who"]')).toHaveTextContent("@nia.tests12K followers");
+    // The posts' evidence replaces the profile's on the stream; the profile stays drawn.
+    const both = [...stages, { name: "Reading your recent posts", status: "active" as const }];
+    rerender({ userTurn: "Read my account", blocks: [], live: { skill: "account", isStreaming: true, stages: both, evidence: posts } });
+    expect(screen.getByRole("status")).toHaveTextContent("Reading your recent posts");
+    expect(container.querySelector('[data-part="ghost-who"]')).toHaveTextContent("@nia.tests12K followers");
+    expect(container.querySelector('[data-part="ghost-posts"]')).toHaveTextContent("Your recent posts");
+    expect(container.querySelectorAll('[data-part="ghost-posts"] img')).toHaveLength(2);
   });
 
   it("a plain question (no guess) says \"Thinking\" on the line alone until its text streams, then streams the text", () => {
@@ -1253,11 +1271,11 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
 
   // Was: the account read's answer came in as one part (the fallback card at 0, the chips at 3). Its
   // own card lands as the others do (thread depth, second part §3): its parts one after another.
-  it("the account read waits on the line alone, then its card's parts come in one after another, the chips 3 after", () => {
+  it("the account read waits on its card's outline, then its card's parts come in one after another, the chips 3 after", () => {
     const live = { skill: "account" as const, isStreaming: true, stages: [] };
     const { container, rerender } = renderTurn({ userTurn: "Read my account", blocks: [runHeader("account")], live });
     expect(screen.getByRole("status")).toHaveTextContent("Reading your account");
-    expect(container.querySelector("[data-outline]")).toBeNull();
+    expect(container.querySelector('[data-outline="account"]')).not.toBeNull();
     rerender({ userTurn: "Read my account", blocks: [runHeader("account"), ACCOUNT_READ_FULL], live: { ...live, isStreaming: false } });
     const group = container.querySelector("[data-thread-landing]")!;
     expect(group).not.toBeNull();

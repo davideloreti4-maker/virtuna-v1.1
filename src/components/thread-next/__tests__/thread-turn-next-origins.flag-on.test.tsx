@@ -11,7 +11,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render as plainRender, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
@@ -52,6 +53,10 @@ import type { BlockOrigin } from "@/components/app/home/rehydrate-thread";
 import { MEAL_PREP_HOOKS, REMIX_CAMERA, SCRIPT_AI, corpus, md, remix, runHeader } from "./fixtures/answers";
 
 afterEach(cleanup);
+
+/** The cards' quiet Save reads the saved-items query (the app provides a client at its root). */
+const render = (ui: React.ReactElement) =>
+  plainRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 const refs = (name: string) => screen.queryAllByTestId(`origin-${name}`).map((el) => el.getAttribute("data-ref"));
 

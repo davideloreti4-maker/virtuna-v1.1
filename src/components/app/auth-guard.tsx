@@ -7,6 +7,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 interface AuthGuardProps {
   children: React.ReactNode;
+  /** What shows while the session is checked; the legacy shell's skeleton when not given. The new
+   *  look's shell passes its own outline (`NextShellSkeleton`), so it never paints the old shape. */
+  fallback?: React.ReactNode;
 }
 
 /**
@@ -18,7 +21,7 @@ interface AuthGuardProps {
  * 2. Handles edge cases where middleware might not catch (e.g., session expires mid-use)
  * 3. Subscribes to auth state changes for real-time session monitoring
  */
-export function AuthGuard({ children }: AuthGuardProps) {
+export function AuthGuard({ children, fallback }: AuthGuardProps) {
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
@@ -56,7 +59,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   }, [router]);
 
   if (isLoading) {
-    return <AppShellSkeleton />;
+    return fallback ?? <AppShellSkeleton />;
   }
 
   return <>{children}</>;

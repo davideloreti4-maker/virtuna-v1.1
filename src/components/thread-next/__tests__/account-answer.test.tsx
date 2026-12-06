@@ -67,10 +67,11 @@ describe("AccountAnswer, with everything", () => {
     expect(part("account-habits")!.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("one card; the rows are not links; nothing of what is left out on purpose", () => {
+  it("one card; the rows are links to their videos; nothing of what is left out on purpose", () => {
     const { container } = render(<AccountAnswer block={ACCOUNT_READ_FULL} />);
     expect(container.querySelectorAll('[data-answer="card"]')).toHaveLength(1);
-    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    // Restored: a row with a web address (or a path) opens its video in a new tab (restored-actions test).
+    expect(screen.getAllByRole("link")).toHaveLength(2);
     const text = container.textContent ?? "";
     // `working` as text, the track record, the strip of all covers, the runner's raw lines.
     expect(text).not.toContain("854,000 views");
