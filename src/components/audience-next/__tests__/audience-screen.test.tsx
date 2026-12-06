@@ -151,7 +151,16 @@ describe("AudienceScreen: an audience, what it shows", () => {
     showing(OWN);
     const figures = block("videos")!.querySelector<HTMLElement>("[data-figures]")!;
     expect(figures).toHaveClass("flex", "flex-wrap");
-    expect(Array.from(figures.children).map((pair) => pair.textContent)).toEqual(OWN.figures.map((f) => `${f.value}${f.label}`));
+    const pairs = Array.from(figures.querySelectorAll<HTMLElement>(":scope > div"));
+    expect(pairs).toHaveLength(OWN.figures.length);
+    // HTML's order in a group, dt then dd; the value is drawn first on screen (`order-2` on the label).
+    for (const pair of pairs) {
+      expect(pair.children[0]!.tagName).toBe("DT");
+      expect(pair.children[1]!.tagName).toBe("DD");
+      expect(pair).toHaveClass("flex");
+      expect(pair.children[0]).toHaveClass("order-2");
+    }
+    expect(pairs.map((pair) => pair.textContent)).toEqual(OWN.figures.map((f) => `${f.label}${f.value}`));
   });
 
   it("with figures and no videos: a figures block holds them", () => {

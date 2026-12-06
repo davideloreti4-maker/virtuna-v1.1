@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
  * (The creator's page holds the tiles in a 372 column on a desk: four in that tight row.)
  *
  * `compact` (the audience page, spec 2026-12-06-audience-insight-first, 4): one wrapping row of value and
- * label pairs, no tiles, under the videos' heading.
+ * label pairs, no tiles, under the videos' heading. Each pair is `dt` then `dd` in the DOM, as HTML requires;
+ * the label's `order-2` draws the value first.
  */
 const INSET: Record<number, string> = {
   // Three in a row: under a body of 330 (a 320 phone's 288) a tile is under 105, so 8.
@@ -37,8 +38,9 @@ export function Figures({ figures, compact = false }: { figures: readonly Figure
       <dl data-figures="" className="flex flex-wrap gap-x-5 gap-y-1">
         {figures.map((figure) => (
           <div key={figure.key} className="flex items-baseline gap-1.5">
+            {/* HTML's order in a group (dt, then dd); the value is drawn first. */}
+            <dt className="order-2 text-meta text-foreground-secondary">{figure.label}</dt>
             <dd className="text-ui font-bold tabular-nums text-foreground">{figure.value}</dd>
-            <dt className="text-meta text-foreground-secondary">{figure.label}</dt>
           </div>
         ))}
       </dl>
