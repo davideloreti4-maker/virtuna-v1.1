@@ -16,11 +16,11 @@ const DASH = "—";
 function Cell({ side, text }: { side: CompareSide; text: string | null }) {
   return (
     <div className="mt-2 flex min-w-0 gap-2.5 @min-[640px]:mt-0">
-      <span className="@min-[640px]:hidden">
+      <span className="shrink-0 @min-[640px]:hidden">
         <Face face={side.face} size={22} />
       </span>
       <p className="min-w-0 break-words text-ui text-foreground">
-        <span className="mr-1 font-[600] @min-[640px]:sr-only">{side.name}</span>
+        <span className="mr-1 font-[600] @min-[640px]:sr-only">{side.name}</span>{" "}
         {text ?? DASH}
       </p>
     </div>
@@ -34,10 +34,10 @@ export function CompareReads({ a, b, shared }: { a: CompareSide; b: CompareSide;
     { key: "flat", label: S.flat, a: a.read.flat, b: b.read.flat },
   ].filter((r) => r.a !== null || r.b !== null);
   const interestLines = [
-    shared.both.length > 0 ? { head: S.both, items: shared.both } : null,
-    shared.onlyA.length > 0 ? { head: onlyOf(a.name), items: shared.onlyA } : null,
-    shared.onlyB.length > 0 ? { head: onlyOf(b.name), items: shared.onlyB } : null,
-  ].filter((l): l is { head: string; items: string[] } => l !== null);
+    shared.both.length > 0 ? { key: "both", head: S.both, items: shared.both } : null,
+    shared.onlyA.length > 0 ? { key: "a", head: onlyOf(a.name), items: shared.onlyA } : null,
+    shared.onlyB.length > 0 ? { key: "b", head: onlyOf(b.name), items: shared.onlyB } : null,
+  ].filter((l): l is { key: string; head: string; items: string[] } => l !== null);
   if (rows.length === 0 && interestLines.length === 0) return null;
   return (
     <Card className="mt-5 px-4 py-1">
@@ -54,7 +54,7 @@ export function CompareReads({ a, b, shared }: { a: CompareSide; b: CompareSide;
             <h2 className="text-meta font-[600] text-foreground-secondary">{S.interests}</h2>
             <div className="mt-2 flex flex-col gap-1 @min-[640px]:mt-0">
               {interestLines.map((l) => (
-                <p key={l.head} className="break-words text-ui text-foreground">
+                <p key={l.key} className="break-words text-ui text-foreground">
                   <span className="font-[600]">{l.head}:</span> {l.items.join(", ")}
                 </p>
               ))}

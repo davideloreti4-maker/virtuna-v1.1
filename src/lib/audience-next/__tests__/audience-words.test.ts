@@ -252,7 +252,7 @@ describe("the overview's and Compare's words (spec 2026-12-05 section 6)", () =>
       compare: "Compare",
       compareLine: "Two side by side, group by group",
       versus: "vs",
-          noGroupsYet: "No groups yet",
+      noGroupsYet: "No groups yet",
       usedForNewChats: "Used for new chats",
       inviteCreator: "Compare with another creator",
       viewersInGeneral: "Viewers in general",

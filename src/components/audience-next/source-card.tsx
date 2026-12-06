@@ -107,7 +107,7 @@ export function IdentityCard({
           {second !== "" && <p className="text-meta text-foreground-secondary">{second}</p>}
         </div>
         {stale && (
-          <Button type="button" variant="secondary" size="sm" data-part="read-again" onClick={(e) => onReadAgain!(e.currentTarget)}>
+          <Button type="button" variant="secondary" size="sm" className="tap-44 shrink-0" data-part="read-again" onClick={(e) => onReadAgain!(e.currentTarget)}>
             {S.readAgain}
           </Button>
         )}

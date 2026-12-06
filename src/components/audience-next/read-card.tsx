@@ -10,15 +10,15 @@ export function ReadCard({ summary, interests }: { summary: string | null; inter
   return (
     <div className="px-1 py-2">
       {summary !== null && (
-        <p data-part="summary" className="text-pretty break-words text-[20px] font-[500] leading-7 tracking-[-0.01em] text-foreground">
+        <p data-part="summary" className="text-pretty break-words text-[20px] font-medium leading-7 tracking-[-0.01em] text-foreground">
           {summary}
         </p>
       )}
       {interests.length > 0 && (
         <ul aria-label={S.interests} className={summary !== null ? "mt-3 flex flex-wrap gap-1.5" : "flex flex-wrap gap-1.5"}>
           {interests.map((interest) => (
-            <li key={interest} className="inline-flex h-7 items-center rounded-lg bg-surface-sunken px-2.5 text-meta font-[560] text-foreground">
-              {interest}
+            <li key={interest} className="inline-flex h-7 min-w-0 max-w-full items-center rounded-lg bg-surface-sunken px-2.5 text-meta font-[560] text-foreground">
+              <span className="truncate">{interest}</span>
             </li>
           ))}
         </ul>

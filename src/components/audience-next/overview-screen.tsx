@@ -20,9 +20,8 @@ import { OverviewCard } from "./overview-card";
  * phone, the page's `h1`, Compare when some audience has groups, New audience from two audiences), one card
  * per audience that leads with its read, and the "Compare with another creator" invitation only while there
  * is one audience. One column, two once the column is 720 wide (a container query), in Library's 1012
- * column. States: the overview, loading (the
- * outline), failed (one card and Try again). No audience at all is not this screen: the route shows the
- * audience page's invitation (`AudienceNext`, `none`).
+ * column. States: the overview, loading (the outline), failed (one card and Try again). No audience at all
+ * is not this screen: the route shows the audience page's invitation (`AudienceNext`, `none`).
  */
 
 const S = AUDIENCE_STRINGS;
@@ -77,8 +76,8 @@ function Loading() {
       </p>
       <div aria-hidden className="@container">
         <div className="grid grid-cols-1 gap-3 @min-[720px]:grid-cols-2">
-          <div className="h-[132px] rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
-          <div className="h-[132px] rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
+          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
+          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
         </div>
       </div>
     </>

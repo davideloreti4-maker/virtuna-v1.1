@@ -67,9 +67,8 @@ describe("CompareScreen", () => {
     const sides = sidesOf([x, y], [A.account()], x.id);
     render(<CompareScreen state={{ kind: "compare", sides, pair: { a: x.id, b: y.id }, invite: "new" }} />);
     const row = document.querySelector('[data-read-row="interests"]')!;
-    expect(row.textContent).toContain("Both");
-    expect(row.textContent).toMatch(/Only @nia\.tests/);
-    expect(row.textContent).toMatch(/Only @leo\.makes/);
+    const lines = Array.from(row.querySelectorAll("p")).map((p) => p.textContent);
+    expect(lines).toEqual(["Both: Magic", "Only @nia.tests: AI art", "Only @leo.makes: Travel"]);
   });
 
   it("the pickers sit centred around vs", () => {

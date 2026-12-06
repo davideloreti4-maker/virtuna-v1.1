@@ -146,6 +146,7 @@ function DevAudienceScreen({ state }: { state: ScreenDevState }) {
               onRename={setName}
               onRemove={noop}
               onReadAgain={slotted.readAgain ? askReadAgain : undefined}
+              onUseForNewChats={slotted.isDefault ? undefined : noop}
               defaultOpen={state === "menu"}
             />
           ) : undefined
