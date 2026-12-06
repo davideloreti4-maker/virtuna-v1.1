@@ -13,7 +13,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }));
 
-import { combineFoldPlays, leftScene, leavingSecondsOf } from "../fold-plays";
+import { combineFoldPlays, leftScene, leavingSecondsOf, watchedThroughFinalScene } from "../fold-plays";
 import { adaptFoldToPass2Results } from "../fold";
 import type { FoldResponse } from "../fold-prompts";
 import { assembleHeatmapPayload, DEFAULT_WEIGHTS } from "../weighted-aggregator";
@@ -149,6 +149,60 @@ describe("combineFoldPlays — each viewer's middle result", () => {
     expect(saver.scroll_past_second).toBe(0);
     const scout = viewerOf(combineFoldPlays(THREE, STORED_SLOTS), "niche_deep-2-niche_deep_scout-general");
     expect(scout.scroll_past_second).toBe(5);
+  });
+});
+
+describe("watchedThroughFinalScene — still watching when the last scene starts is watching to the end", () => {
+  // Owner ruling 2026-12-06. Everyone scrolls on when a video ends, so "swiped in the last scene" is
+  // not a reliable sign of leaving early: on a 9.5 s file with a half-second final scene the model
+  // marked it in some plays and not in others, and the file scored 2% to 81%.
+  const ruled = watchedThroughFinalScene(STORED_PLAY_LEFT_TOGETHER);
+
+  it("keeps a viewer who swiped only in the final scene", () => {
+    // Stored: the saver and the purposeful viewer left at 0:09, the start of the 0:09–0:09.5 scene.
+    expect(leftScene(viewerOf(STORED_PLAY_LEFT_TOGETHER, "fyp-4-saver-general"))).toBe(4);
+    expect(leftScene(viewerOf(ruled, "fyp-4-saver-general"))).toBeNull();
+    expect(leftScene(viewerOf(ruled, "fyp-6-purposeful_viewer-general"))).toBeNull();
+  });
+
+  it("still loses a viewer who left before the final scene", () => {
+    expect(leftScene(viewerOf(ruled, "fyp-1-tough_crowd-general"))).toBe(1);
+    expect(leftScene(viewerOf(ruled, "fyp-2-lurker-general"))).toBe(3);
+    expect(leftScene(viewerOf(ruled, "fyp-3-high_engager-general"))).toBe(2);
+  });
+
+  it("scores the stored 7% play 36%: the two who reached the final scene now count", () => {
+    expect(pageHeadline(ruled)).toBe(36);
+  });
+
+  it("changes nothing but the swipe marks", () => {
+    const strip = (fold: FoldResponse) =>
+      fold.personas.map((p) => ({ ...p, segment_reactions: p.segment_reactions.map((r) => r.attention) }));
+    expect(strip(ruled)).toEqual(strip(STORED_PLAY_LEFT_TOGETHER));
+  });
+
+  it("leaves a play with no final-scene leavers as it is", () => {
+    expect(watchedThroughFinalScene(STORED_PLAY_STAYED_A)).toEqual(STORED_PLAY_STAYED_A);
+  });
+
+  it("is the same when applied twice", () => {
+    expect(watchedThroughFinalScene(ruled)).toEqual(ruled);
+  });
+
+  it("does not apply to a clip of one scene, where the first scene is also the last", () => {
+    const oneScene: FoldResponse = {
+      personas: STORED_PLAY_LEFT_TOGETHER.personas.map((p) => ({
+        ...p,
+        segment_reactions: [{ attention: 0.3, swipe_predicted: true }],
+      })),
+    };
+    expect(watchedThroughFinalScene(oneScene)).toEqual(oneScene);
+  });
+
+  it("with the rule, the three stored plays score 36%, 81% and 80% one at a time and 80% combined", () => {
+    const plays = THREE.map(watchedThroughFinalScene);
+    expect(plays.map(pageHeadline)).toEqual([36, 81, 80]);
+    expect(pageHeadline(combineFoldPlays(plays, STORED_SLOTS))).toBe(80);
   });
 });
 

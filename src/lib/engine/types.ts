@@ -52,7 +52,7 @@ export interface HeatmapPayload {
     slot_type: 'fyp' | 'niche' | 'loyalist' | 'cross_niche'; // Phase 4 OQ-1: client recompute key
     archetype?: string;                      // e.g. "high_engager", "lurker"; absent on old rows
     attentions: number[];                    // length === segments.length
-    swipe_predicted_at: number | null;       // t value
+    swipe_predicted_at: number | null;       // t value; from engine 3.27.0 never the LAST scene's start (still watching then = watched to the end)
     segment_reasons: Record<number, string>; // sparse, inflection points only
   }>;
   weighted_curve: number[];                  // weighted aggregate attention per segment

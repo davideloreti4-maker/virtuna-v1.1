@@ -120,9 +120,10 @@ describe("runFold — several plays at once", () => {
     expect(outcome.plays.map((p) => p.seed)).toEqual([7, 8, 9]);
     const left = (i: number, id: string) =>
       outcome.plays[i]!.fold!.personas.find((p) => p.persona_id === id)!.segment_reactions.some((r) => r.swipe_predicted);
-    expect(left(0, "fyp-4-saver-general")).toBe(true);
-    expect(left(1, "fyp-4-saver-general")).toBe(false);
-    expect(left(2, "fyp-4-saver-general")).toBe(false);
+    // The lurker left at 0:07 in the first stored play, before the final scene, and stayed in the others.
+    expect(left(0, "fyp-2-lurker-general")).toBe(true);
+    expect(left(1, "fyp-2-lurker-general")).toBe(false);
+    expect(left(2, "fyp-2-lurker-general")).toBe(false);
   });
 
   it("still returns an audience when one play fails on both of its attempts", async () => {
@@ -159,7 +160,26 @@ describe("runFold — several plays at once", () => {
     const [params] = mockCreate.mock.calls[0]! as [CallParams];
     expect(params.seed).toBe(7);
     expect(params.temperature).toBe(0);
-    expect(pageHeadline(outcome)).toBe(7);
+    expect(outcome.plays).toHaveLength(1);
+  });
+
+  it("counts a viewer who swiped only in the final scene as watching to the end", async () => {
+    // The stored play scored 7% with two heavy viewers leaving in its half-second final scene.
+    answerBySeed({ 7: STORED_PLAY_LEFT_TOGETHER });
+    const outcome = await run([{ seed: 7, temperature: 0 }]);
+    expect(pageHeadline(outcome)).toBe(36);
+    const saver = outcome.pass2Results.find((p) => p.persona_id === "fyp-4-saver-general")!;
+    expect(saver.segment_reactions.some((r) => r.swipe_predicted)).toBe(false);
+  });
+
+  it("keeps each play as the rule left it, so the plays and the combined audience agree", async () => {
+    answerBySeed({ 7: STORED_PLAY_LEFT_TOGETHER, 8: STORED_PLAY_LEFT_TOGETHER, 9: STORED_PLAY_LEFT_TOGETHER });
+    const outcome = await run(THREE_PLAYS);
+    for (const play of outcome.plays) {
+      const saver = play.fold!.personas.find((p) => p.persona_id === "fyp-4-saver-general")!;
+      expect(saver.segment_reactions.some((r) => r.swipe_predicted)).toBe(false);
+    }
+    expect(pageHeadline(outcome)).toBe(36);
   });
 
   it("sends each play its own temperature", async () => {

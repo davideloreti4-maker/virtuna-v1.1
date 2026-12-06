@@ -5,7 +5,9 @@
  *           play's own answer. Writes no analysis row and uploads nothing: `video_upload` mode signs
  *           the EXISTING storage path, and the engine deletes only its own tiktok re-host copies.
  *   report  FREE. Reads what `run` recorded and prints, with the result page's own code, what one
- *           play, three plays and five plays would have shown for each run.
+ *           play, three plays and five plays would have shown for each run. Every recorded play is
+ *           read under the engine's final-scene rule (plays recorded before the rule existed are
+ *           raw; the rule changes nothing on one already read). `report --raw` skips it.
  *
  * Every play is a full model call. Do not `run` without the owner's OK for the spend. The script
  * refuses to go past MAX_TOTAL_RUNS recorded runs in its output folder (raise FOLD_MEASURE_CAP only
@@ -23,7 +25,7 @@ import { runPredictionPipeline } from "@/lib/engine/pipeline";
 import { DEFAULT_PERSONA_WEIGHT_CONFIG, resolveWeights, type PersonaWeights } from "@/lib/engine/persona-weights";
 import type { AnalysisInput, SegmentGrid } from "@/lib/engine/types";
 import { adaptFoldToPass2Results } from "@/lib/engine/wave3/fold";
-import { combineFoldPlays, type FoldPlay } from "@/lib/engine/wave3/fold-plays";
+import { combineFoldPlays, watchedThroughFinalScene, type FoldPlay } from "@/lib/engine/wave3/fold-plays";
 import type { FoldResponse } from "@/lib/engine/wave3/fold-prompts";
 import { selectPersonaSlots, type PersonaSlot } from "@/lib/engine/wave3/persona-registry";
 import { assembleHeatmapPayload } from "@/lib/engine/wave3/weighted-aggregator";
@@ -175,6 +177,9 @@ function choose<T>(items: T[], k: number): T[][] {
 function report(): void {
   const runs = recordedRuns();
   if (runs.length === 0) return console.log(`nothing recorded in ${OUT_DIR}`);
+  const raw = process.argv.includes("--raw");
+  const read = (fold: FoldResponse) => (raw ? fold : watchedThroughFinalScene(fold));
+  console.log(raw ? "plays AS RECORDED (no final-scene rule)" : "plays read under the final-scene rule");
   for (const label of [...new Set(runs.map((r) => r.label))]) {
     const mine = runs.filter((r) => r.label === label);
     const plays = mine.flatMap((r) => r.plays);
@@ -186,7 +191,7 @@ function report(): void {
     for (const temperature of [...new Set(plays.map((p) => p.temperature))].sort()) {
       console.log(`\n--- plays at temperature ${temperature} ---`);
       const arm = mine
-        .map((r) => ({ run: r, folds: r.plays.filter((p) => p.temperature === temperature && p.fold).map((p) => p.fold!) }))
+        .map((r) => ({ run: r, folds: r.plays.filter((p) => p.temperature === temperature && p.fold).map((p) => read(p.fold!)) }))
         .filter((a) => a.folds.length > 0);
       const most = Math.max(...arm.map((a) => a.folds.length));
 

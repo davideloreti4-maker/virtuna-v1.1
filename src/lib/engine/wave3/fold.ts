@@ -37,7 +37,7 @@ import {
   type FoldResponse,
 } from "./fold-prompts";
 import type { PersonaSlot } from "./persona-registry";
-import { combineFoldPlays, type FoldPlay } from "./fold-plays";
+import { combineFoldPlays, watchedThroughFinalScene, type FoldPlay } from "./fold-plays";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "../qwen/client";
 import { stripModelOutput } from "../utils/strip";
 import type { PersonaSimulationResult, SegmentGrid, EmotionArcPoint } from "../types";
@@ -334,8 +334,9 @@ export function alignFoldToSlots(
 /**
  * How many plays one run makes (2026-12-06). One play is ten viewers and one unchanged file scored
  * 31% to 66% "watched to the end" over twelve runs, so the audience is played several times at once
- * and each viewer gets their middle result (fold-plays.ts). `FOLD_PLAYS=1` is the single call the
- * engine made before. Every play is a full model call: the audience step's cost scales with this.
+ * and each viewer gets their middle result (fold-plays.ts). `FOLD_PLAYS=1` makes the single call the
+ * engine made before (the final-scene rule still applies to it). Every play is a full model call:
+ * the audience step's cost scales with this.
  */
 const FOLD_PLAYS = Math.max(1, Math.floor(Number(process.env.FOLD_PLAYS) || 3));
 
@@ -523,6 +524,8 @@ async function playFoldOnce(
  *   validation salvage, one temperature-perturbing diversity nudge (playFoldOnce).
  * - The plays run together, so the step takes as long as its slowest play, not their sum.
  * - A play that fails is left out; the audience is lost only when every play fails.
+ * - A viewer still watching when the last scene starts has watched to the end: a swipe in that
+ *   scene alone is taken off every play (watchedThroughFinalScene, owner ruling 2026-12-06).
  * - `plays` on the outcome keeps every play's own answer: how far they disagree is the margin.
  *
  * Emits ONE wave_3_fold stage pair, whatever the number of plays.
@@ -559,7 +562,11 @@ export async function runFold(
     { role: "user", content: buildFoldUserContent(slots, segments, verbatim, emotionArc, videoUrl, audienceRepaint) },
   ];
 
-  const played = await Promise.all(plays.map((play) => playFoldOnce(ai, messages, play, slots, segments)));
+  // Each play is read under the final-scene rule before anything is built from it, so the combined
+  // audience and the plays kept beside it say the same thing about who watched to the end.
+  const played = (await Promise.all(plays.map((play) => playFoldOnce(ai, messages, play, slots, segments)))).map(
+    (p) => ({ ...p, fold: p.fold && watchedThroughFinalScene(p.fold) }),
+  );
 
   // One play reports as it always did; with several, each warning says which play it came from.
   const warnings: string[] = played.flatMap((p, i) =>

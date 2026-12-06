@@ -29,6 +29,30 @@ export function leftScene(viewer: FoldViewer): number | null {
   return first < 0 ? null : first;
 }
 
+/**
+ * A viewer who is still watching when the LAST scene starts has watched to the end (owner ruling
+ * 2026-12-06). Their swipe in that scene is taken off; nothing else in the answer changes.
+ *
+ * Everyone scrolls on when a video ends, so "swiped in the last scene" does not tell leaving early
+ * from watching it out, and the model marked it in some plays and not in others. Measured on thirty
+ * plays of one 9.5 s file with a half-second final scene: it scored 2% to 81% with those swipes
+ * counted as leaving; with this rule and three plays, 65% to 81%.
+ *
+ * The last scene is about a sixth of a clip (median 17% over the 19 prod audiences of the 120 days to
+ * 2026-12-06, 38% at most), so this also forgives a real exit in that stretch. A clip of ONE scene is
+ * left alone: its first scene is its last, and the rule would keep every viewer.
+ */
+export function watchedThroughFinalScene(fold: FoldResponse): FoldResponse {
+  return {
+    ...fold,
+    personas: fold.personas.map((viewer) => {
+      const last = viewer.segment_reactions.length - 1;
+      if (last < 1 || leftScene(viewer) !== last) return viewer;
+      return { ...viewer, segment_reactions: viewer.segment_reactions.map((r) => ({ ...r, swipe_predicted: false })) };
+    }),
+  };
+}
+
 /** Sorts a viewer who stayed after every viewer who left. */
 const STAYED = Number.MAX_SAFE_INTEGER;
 
