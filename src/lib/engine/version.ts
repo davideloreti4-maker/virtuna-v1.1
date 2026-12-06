@@ -192,7 +192,10 @@
  * entries with the wrong set were accepted and the stranger weighted as "fyp". Measured on five
  * clips through the real pipeline: 3 of 10 runs had an audience before, 6 of 6 after. The request
  * now names the ten persona ids in order and restates the reaction count last, and runFold keeps
- * only the viewers that were asked for (alignFoldToSlots). The audience of every talking_head,
+ * only the viewers that were asked for (alignFoldToSlots). Same bump (2026-12-06): the schema no
+ * longer demands exactly ten entries, so a short answer reaches the salvage floor of six instead of
+ * failing `.length(10)` on both attempts (10 of 11 audience-less prod video runs in the 60 days to
+ * 2026-12-06 died exactly there). The audience of every talking_head,
  * b_roll, action, tutorial and vlog video changes, so both branches of the flag move: a rolled-back
  * engine runs the new fold too and must not write under the old unified-era number.
  */

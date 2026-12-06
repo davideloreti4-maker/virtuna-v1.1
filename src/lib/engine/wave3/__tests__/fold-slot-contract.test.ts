@@ -144,6 +144,49 @@ describe("runFold — only the viewers that were asked for count", () => {
     expect(outcome.personaSimResults).toHaveLength(0);
   });
 
+  // The prod failure, measured 2026-12-06 (`analysis_results`, video runs, 60 days): 11 of 30 runs
+  // saved no audience, and 10 of those 11 carry the same two warnings — "fold validation failed
+  // (attempt 1/2 and 2/2): personas … Too small: expected array to have >=10 items". The schema's
+  // `.length(10)` threw the short answer away BEFORE alignFoldToSlots and the salvage floor of six
+  // could see it, so a nine-viewer answer, nine good viewers, became "no audience" twice over. All
+  // 19 runs that kept an audience had a one-per-archetype plan; the plans that repeat an archetype
+  // are the ones talking videos get (talking_head, vlog, tutorial in the 2026-11-19 captures).
+  it.each([
+    ["talking_head", 9],
+    ["vlog", 8],
+    ["tutorial", 8],
+  ] as const)(
+    "keeps the audience when the answer has one entry per distinct archetype (%s → %i entries)",
+    async (contentType, expected) => {
+      const slots = selectPersonaSlots(contentType, "lifestyle");
+      const firstOfEachArchetype = asViewers(slots).filter(
+        (v, i, all) => all.findIndex((w) => w.archetype === v.archetype) === i,
+      );
+      expect(firstOfEachArchetype).toHaveLength(expected); // fewer than ten: the old schema refused it
+      mockCreate.mockResolvedValue(answer(firstOfEachArchetype));
+
+      const outcome = await run(slots);
+
+      expect(outcome.fold_success).toBe(true);
+      expect(outcome.personaSimResults).toHaveLength(expected);
+      expect(outcome.pass2Results).toHaveLength(expected);
+      expect(mockCreate).toHaveBeenCalledTimes(1); // accepted on the first answer, no retry spent
+      expect(outcome.warnings.join(" ")).toMatch(/not asked for: none; missing: /);
+      expect(outcome.warnings.join(" ")).not.toMatch(/fold validation failed/);
+    },
+  );
+
+  it("still gives no audience for a five-entry answer (the floor of six, not the schema, decides)", async () => {
+    const slots = selectPersonaSlots("talking_head", "lifestyle");
+    mockCreate.mockResolvedValue(answer(asViewers(slots).slice(0, 5)));
+
+    const outcome = await run(slots);
+
+    expect(outcome.fold_success).toBe(false);
+    expect(outcome.personaSimResults).toHaveLength(0);
+    expect(outcome.warnings.join(" ")).toMatch(/only 5\/5 valid personas \(< 6 floor\)/);
+  });
+
   it("matches a viewer whose id is misspelled by its archetype and restores the asked id", async () => {
     const slots = selectPersonaSlots("comedy", "lifestyle");
     const misspelled = asViewers(slots).map((v) =>

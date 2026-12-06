@@ -10,7 +10,8 @@
  *   The fold runs on qwen3.7-flash — SIGHTED (watches the video) but DEAF; audio arrives as text via
  *   each segment's `audio_event` (omni runs only as the Wave 0 sensor). 2026-06-25.
  * - `FoldResponseSchema` — Zod validates the 20→1 fold output at the model boundary:
- *   exactly 10 archetypes (.length(10), D-01), attention clamped [0,1]. Per-segment
+ *   types and ranges, attention clamped [0,1]. The persona COUNT is checked in runFold against the
+ *   requested slots (alignFoldToSlots + the salvage floor), not here (2026-12-06). Per-segment
  *   `reason` was dropped 2026-06-05 (dead weight) — any stray reason is Zod-stripped.
  *
  * This fold emits BOTH Pass-1 behavioral intents AND Pass-2 segment_reactions in ONE call (R7).
@@ -297,8 +298,14 @@ const FoldArchetypeSchema = z.object({
   ),
 });
 
+// No count here (2026-12-06). This was `.length(10)` (D-01), and it threw a short answer away before
+// runFold could look at it: 10 of the 11 video runs that saved no audience in the 60 days to
+// 2026-12-06 failed it on both attempts ("Too small: expected array to have >=10 items"), most of them
+// talking videos whose slot plan repeats an archetype. The ten-viewer contract is enforced in runFold,
+// where it can be enforced per viewer: alignFoldToSlots keeps only the asked viewers and the salvage
+// floor (MIN_VALID_PERSONAS) decides whether enough came back.
 export const FoldResponseSchema = z.object({
-  personas: z.array(FoldArchetypeSchema).length(10), // exactly 10 — D-01
+  personas: z.array(FoldArchetypeSchema),
 });
 
 export type FoldResponse = z.infer<typeof FoldResponseSchema>;
@@ -311,7 +318,7 @@ export type FoldResponse = z.infer<typeof FoldResponseSchema>;
 // and `json_schema` strict is NOT honored by DashScope on omni-flash (returns an array).
 // This coerces types/shape WITHOUT fabricating signal: missing numbers default low,
 // out-of-range values clamp, missing reactions → [] (drops that persona's diversity, never
-// inflates it). Zod still enforces the hard contract (exactly 10 personas) afterward.
+// inflates it). runFold still enforces the viewer contract afterward (asked slots, floor of six).
 // Verified: omni-flash + coercion held avgRange 0.48 @ 10s where raw flash hard-failed.
 // (.planning/quick/20260614-engine-pipeline-audit/)
 // =====================================================
