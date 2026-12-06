@@ -117,6 +117,28 @@ describe("audienceOf: the still-watching line", () => {
     expect(a.scenes[1]!.frame).toBe("https://frames.test/1.jpg");
     expect(a.scenes[0]!.frame).toBeNull();
   });
+
+  it("carries the words said in a scene, matched by the segment's idx, not the list's order", () => {
+    const withWords = {
+      ...row(early),
+      // Out of order on purpose: the transcript is matched by idx.
+      verbatim: {
+        segments: [
+          { idx: 2, spoken_text: "  and that's when it all went wrong  " },
+          { idx: 1, spoken_text: "Watch this." },
+          { idx: 0, spoken_text: null },
+        ],
+      },
+    };
+    const a = audienceOf(withWords)!;
+    expect(a.scenes.map((s) => s.spoken).slice(0, 4)).toEqual([null, "Watch this.", "and that's when it all went wrong", null]);
+  });
+
+  it("has no words for a scene the transcript could not make out, and none for a run without a transcript", () => {
+    const inaudible = { ...row(early), verbatim: { segments: [{ idx: 1, spoken_text: " [Inaudible] " }] } };
+    expect(audienceOf(inaudible)!.scenes[1]!.spoken).toBeNull();
+    expect(audience("early").scenes.every((s) => s.spoken === null)).toBe(true);
+  });
 });
 
 describe("audienceOf: runs without an audience the page can show", () => {

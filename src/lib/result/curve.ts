@@ -15,6 +15,17 @@ function descriptionOf(label: string | undefined): string | null {
 }
 
 /**
+ * The words said in the scene `idx`, matched by the segment's own `idx` (as its frame is). The
+ * transcript marks speech it could not make out as "[inaudible]"; a scene with only that has no words
+ * to show.
+ */
+function spokenOf(row: ResultRow | null | undefined, idx: number): string | null {
+  const text = row?.verbatim?.segments?.find((s) => s.idx === idx)?.spoken_text?.trim() ?? "";
+  if (text.length === 0 || /^\[inaudible\]$/i.test(text)) return null;
+  return text;
+}
+
+/**
  * The run's simulated audience: its scenes, its viewers by weight, and the still-watching line.
  *
  * Null when the run has no audience the page can show:
@@ -47,6 +58,7 @@ export function audienceOf(row: ResultRow | null | undefined): Audience | null {
     t1: s.t_end,
     frame: frames.find((f) => f.idx === s.idx)?.keyframe_uri ?? s.keyframe_uri ?? null,
     description: descriptionOf(s.label),
+    spoken: spokenOf(row, s.idx),
   }));
 
   const viewers: Viewer[] = people.map((p, i) => {

@@ -8,7 +8,7 @@ import { DevResult } from "./dev-result";
  * `scripts/result-shots.cjs`). Dev-only: the /dev layout 404s it in production.
  *
  *   /dev/result?fixture=<name>[&frames=<base>][&video=<url>][&processing=1][&t=<seconds>][&again=1]
- *              [&runframes=<n>][&own=1][&cover=<url>][&elapsed=<seconds>][&land=<seconds>]
+ *              [&runframes=<n>][&own=1][&cover=<url>][&elapsed=<seconds>][&land=<seconds>][&spoken=<words>]
  *
  * - fixture: early (default), middle, opening, leak, holds, ending, no-groups, no-audience
  * - frames: every scene gets the frame `<base>/<index>.jpg` (the stored frames expire)
@@ -24,6 +24,7 @@ import { DevResult } from "./dev-result";
  *   - groups=1: the roster has landed (the ten groups); scenes: the frame job's scene count
  *   - land: the running moment turns into the result after these seconds, so the landing can be
  *     looked at
+ * - spoken: every scene's transcript says these words (the moment quotes them)
  * - again=1: shows "Simulate again" on a run without an audience (dormant in the app; do not press it on a real file)
  * - t: the playhead starts there instead of at rest
  */
@@ -49,6 +50,11 @@ export default async function DevResultPage({ searchParams }: { searchParams: Pr
   if (!(name in FIXTURES)) notFound();
   const loaded = await FIXTURES[name as keyof typeof FIXTURES]();
   const row = JSON.parse(JSON.stringify(loaded.default)) as ResultRow;
+  const spoken = one(params.spoken);
+  // The recorded runs carry no transcript; `spoken` puts these words on every scene.
+  if (spoken && row.heatmap?.segments) {
+    row.verbatim = { segments: row.heatmap.segments.map((s) => ({ idx: s.idx, spoken_text: spoken })) };
+  }
   const t = one(params.t);
   const count = (value: string | undefined) => {
     // `one` never gives "" (that would read as 0); without a value, Number gives NaN.
