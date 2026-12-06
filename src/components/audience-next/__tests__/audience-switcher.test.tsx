@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 20_000 });
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { DEV_PAGES } from "@/app/(app)/dev/audience/fixtures";
-import type { SwitcherChoice } from "@/lib/audience-next/audience-model";
+import { switcherChoicesOf, type SwitcherChoice } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS as S } from "@/lib/audience-next/audience-words";
 
 import { AudienceSwitcher, type AudienceSwitcherProps } from "../audience-switcher";
@@ -44,7 +44,7 @@ afterEach(() => {
 
 const NAME = DEV_PAGES.own.page.name;
 /** The own page's choices: @nia.tests (checked: new chats use it), @leo.makes, Busy parents who meal-prep. */
-const CHOICES = DEV_PAGES.own.choices;
+const CHOICES = switcherChoicesOf(DEV_PAGES.own.input.audiences, DEV_PAGES.own.input.accounts, DEV_PAGES.own.input.defaultId);
 const NONE_CHECKED: SwitcherChoice[] = CHOICES.map((c) => ({ ...c, selected: false }));
 /** The check on a row that is not the first (the own page's is first). */
 const SECOND_CHECKED: SwitcherChoice[] = CHOICES.map((c, i) => ({ ...c, selected: i === 1 }));
@@ -343,5 +343,35 @@ describe("AudienceSwitcher — the focus across the swap at 768", () => {
     });
     await settle();
     expect(elsewhere).toHaveFocus();
+  });
+});
+
+describe("AudienceSwitcher — as Compare's picker", () => {
+  const props = {
+    name: "@leo.makes",
+    choices: CHOICES,
+    open: true,
+    onOpenChange: vi.fn(),
+    onPick: vi.fn(),
+    onNew: vi.fn(),
+    title: "Compare",
+    subtitle: "Two side by side, group by group",
+    label: "Compare, left: @leo.makes",
+    face: { initial: "L", picture: null, platform: "tiktok" as const },
+    newRow: { name: "Compare with another creator", line: "Any public TikTok account" },
+  };
+
+  it("takes its words, the pill's name and a face from the caller", () => {
+    render(<AudienceSwitcher {...props} />);
+    expect(screen.getByRole("button", { name: "Compare, left: @leo.makes", hidden: true })).toBeInTheDocument();
+    expect(screen.getByText("Two side by side, group by group")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Compare with another creator" })).toBeInTheDocument();
+    expect(document.querySelector("[data-audience-pill] [data-face-wrap], [data-audience-pill] span[aria-hidden]")).not.toBeNull();
+  });
+
+  it("without them, today's words", () => {
+    render(<AudienceSwitcher name={NAME} choices={CHOICES} open onOpenChange={vi.fn()} onPick={vi.fn()} onNew={vi.fn()} />);
+    expect(screen.getByText("Whose viewers Attila simulates")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New audience" })).toBeInTheDocument();
   });
 });

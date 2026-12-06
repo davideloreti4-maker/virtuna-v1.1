@@ -28,7 +28,7 @@ import { VideosCard } from "./videos-card";
  *
  *   phone                                  (a desk, from a body 920 wide: the same blocks in two columns,
  *                                           ring, actions and groups on the right; see `COLUMN`)
- *   Audience ··········· [pill ▾] (···)    the header: the switcher and More are the containers' slots
+ *   Audience ··················· (···)    the header: More is the container's slot
  *   ( the ring of 1,000 )                  ring
  *   (N) @handle · TikTok · read …  (↻)     source
  *   Followers · Likes · Posts · Usual      figures (those known)
@@ -42,7 +42,7 @@ import { VideosCard } from "./videos-card";
  * show is not drawn. States: an audience, none yet (the pale ring and the invitation), loading (the outline),
  * failed (one card and Try again); `building` (a read running again) replaces the body under the same header.
  *
- * The title: on `/audience` the page's `h1`, the phone's band taken back as Library's. Pushed
+ * The title: on `/audience` (now only the invitation, the overview being its own screen) the page's `h1`, the phone's band taken back as Library's. Pushed
  * (`/audience/[id]`, `/audience/general`), the shell's header names the audience and is the phone's `h1`;
  * the page's `h1` is then for a desk only.
  */
@@ -68,11 +68,10 @@ export interface AudienceScreenProps {
   onReadAgain?(from: HTMLElement): void;
   /** The button whose request is on its way: busy, and a press does nothing. */
   busy?: "simulate" | "default" | null;
-  /** The header's slots (the container's switcher and More), for an audience only. */
-  switcher?: ReactNode;
+  /** The header's slot (the container's More), for an audience only. */
   menu?: ReactNode;
   /** The phone's way into the drawer (the creator's picture), before the heading, in every state; on
-   *  `/audience` only: a pushed page has the shell's Back there. */
+   *  `/audience` only (there, now the invitation's): a pushed page has the shell's Back there. */
   opener?: ReactNode;
   /** Replaces the body while a read runs. */
   building?: ReactNode;
@@ -277,12 +276,12 @@ function FailedBody({ onRetry }: { onRetry(): void }) {
 }
 
 export function AudienceScreen(props: AudienceScreenProps) {
-  const { state, pushed, switcher, menu, opener, building } = props;
+  const { state, pushed, menu, opener, building } = props;
   const page = state.kind === "audience" ? state.page : null;
   usePushedTitle(pushed ? (page?.name ?? S.title) : "");
 
-  // The header's slots are an audience's: never in none, loading or failed.
-  const slots = page && (switcher || menu) ? { switcher, menu } : null;
+  // The header's slot is an audience's: never in none, loading or failed.
+  const slots = page && menu ? { menu } : null;
   const loading = state.kind === "loading";
 
   let body: ReactNode;
@@ -309,9 +308,8 @@ export function AudienceScreen(props: AudienceScreenProps) {
           )}
           <h1
             className={cn(
-              // 24 on every phone: the row holds the opener, the title, the pill and More, so the title
-              // steps down to leave the audience's name room in the pill (which cuts what still does
-              // not fit); the title itself never shrinks.
+              // 24 on every phone: the row holds the opener, the title and More; the title itself
+              // never shrinks.
               "shrink-0 text-3xl font-bold leading-[35px] text-foreground max-md:text-2xl",
               pushed && "max-md:hidden",
             )}
@@ -320,9 +318,8 @@ export function AudienceScreen(props: AudienceScreenProps) {
             {S.title}
           </h1>
           {slots && (
-            // The slots may shrink (the pill cuts its name), never the heading.
+            // The slot may shrink, never the heading.
             <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
-              {slots.switcher}
               {slots.menu}
             </div>
           )}
@@ -347,7 +344,7 @@ export function AudienceScreen(props: AudienceScreenProps) {
 const noop = () => {};
 
 /** The loading state on its own, for the routes' `loading.tsx`: nothing to hand it but `pushed`. On
- *  `/audience` it draws the opener too, so the heading does not move when the page lands. */
+ *  `/audience` (the invitation's outline) it draws the opener too, so the heading does not move when the page lands. */
 export function AudienceNextLoading({ pushed }: { pushed: boolean }) {
   return (
     <AudienceScreen

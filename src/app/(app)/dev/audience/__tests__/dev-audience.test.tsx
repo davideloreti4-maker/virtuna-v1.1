@@ -9,6 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+// Next's router and the width (a phone: Compare's pickers open sheets), for the overview and Compare.
+const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/audience" }));
+vi.mock("@/hooks/useMediaQuery", () => ({ useMediaQuery: () => false }));
 
 import { settleClock } from "@/components/thread-next/answer-sheet";
 import { AUDIENCE_STRINGS as S, disconnectItem, fromVideos, moreLabel, readAgainLine } from "@/lib/audience-next/audience-words";
@@ -92,40 +96,20 @@ describe("/dev/audience — a group and More", () => {
   });
 });
 
-describe("/dev/audience — the switcher", () => {
-  it("switcher: the own page with the pill's layer open on its rows; a pick only closes it, nothing is sent", async () => {
-    render(<DevAudience state="switcher" />);
-    const layer = await screen.findByRole("dialog", { name: S.switcherTitle });
-    for (const choice of DEV_PAGES.own.choices) {
-      expect(within(layer).getByRole("button", { name: choice.name })).toHaveAttribute("aria-pressed", String(choice.selected));
-    }
-    expect(within(layer).getByRole("button", { name: S.newAudience })).toBeInTheDocument();
-    fireEvent.click(within(layer).getByRole("button", { name: DEV_PAGES.own.choices[1]!.name }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("New audience only closes it too", async () => {
-    render(<DevAudience state="switcher" />);
-    const layer = await screen.findByRole("dialog", { name: S.switcherTitle });
-    fireEvent.click(within(layer).getByRole("button", { name: S.newAudience }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("every audience state has the pill in its header, named for the page; it opens the layer", async () => {
+describe("/dev/audience — no pill in the header", () => {
+  it("every audience state has More in its header and no pill", () => {
     render(<DevAudience state="described" />);
     const page = DEV_PAGES.described.page;
-    const pill = screen.getByRole("button", { name: `${S.switcherTitle}: ${page.name}` });
-    expect(document.querySelector("header")!.contains(pill)).toBe(true);
-    fireEvent.click(pill);
-    expect(await screen.findByRole("dialog", { name: S.switcherTitle })).toBeInTheDocument();
+    expect(document.querySelector("[data-audience-pill]")).toBeNull();
+    const more = screen.getByRole("button", { name: moreLabel(page.name) });
+    expect(document.querySelector("header")!.contains(more)).toBe(true);
   });
 
-  it("none, loading and failed have no pill", () => {
+  it("none, loading and failed have no More", () => {
     for (const state of ["none", "loading", "failed"] as const) {
       render(<DevAudience state={state} />);
-      expect(screen.queryByRole("button", { name: new RegExp(`^${S.switcherTitle}:`) })).toBeNull();
+      expect(document.querySelector("[data-audience-pill]")).toBeNull();
+      expect(screen.queryByRole("button", { name: new RegExp(`^${S.more}:`) })).toBeNull();
       cleanup();
     }
   });
@@ -198,5 +182,25 @@ describe("/dev/audience — Read again", () => {
     fireEvent.click(screen.getByRole("button", { name: S.close }));
     expect(building()).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("the overview and Compare in the gallery", () => {
+  it("overview: a card per made-up audience and the invitation", () => {
+    render(<DevAudience state="overview" />);
+    expect(screen.getByRole("link", { name: "@nia.tests" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /New audience/ })).toBeInTheDocument();
+  });
+  it("overview-one: one audience asks for another creator", () => {
+    render(<DevAudience state="overview-one" />);
+    expect(screen.getByRole("link", { name: /Compare with another creator/ })).toBeInTheDocument();
+  });
+  it("compare and compare-general: the two pickers", () => {
+    render(<DevAudience state="compare-general" />);
+    expect(screen.getByRole("button", { name: "Compare, right: Viewers in general" })).toBeInTheDocument();
+  });
+  it("compare: @nia.tests against @leo.makes", () => {
+    render(<DevAudience state="compare" />);
+    expect(screen.getByRole("button", { name: "Compare, right: @leo.makes" })).toBeInTheDocument();
   });
 });

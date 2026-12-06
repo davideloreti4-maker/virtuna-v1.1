@@ -12,7 +12,7 @@ import { AUDIENCE_STRINGS, newChatsUse, stillReading } from "@/lib/audience-next
 import type { BuildRequest, NewDoor } from "@/lib/audience-next/build-request";
 import { isSessionExpiredRefusal } from "@/lib/auth/session-expired";
 import { shownState } from "@/lib/guide/guide-build-plan";
-import { AUDIENCE_HREF } from "@/lib/guide/guide-steps";
+import { AUDIENCE_HREF, CURRENT_AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { takeFirstBuild } from "@/lib/onboarding/first-build";
 
@@ -31,8 +31,8 @@ import { NewAudienceScreen } from "./new-audience-screen";
  *   asked to read itself again (`announceAudienceChanged`).
  * - The audience made: it becomes the one new chats use at once, told by the read itself (`onMade`), so this
  *   holds even when the creator left the page while it ran. Still here, the page waits for the stream to
- *   close and for that write's answer, then `/audience` shows it; a refused write opens the new audience's
- *   own page instead and says so (an expired session's dialog says it already). Gone, a toast says how the
+ *   close and for that write's answer, then the new audience's page shows it; a refused write opens that same page
+ *   and says so (an expired session's dialog says it already). Gone, a toast says how the
  *   write went, and nothing navigates.
  * - Too little to read: `Use general viewers` opens `/audience` and writes nothing (the old screen's
  *   "Continue with General"), for a creator with no audience in use (`inUse`); one who has one is offered
@@ -63,7 +63,7 @@ interface DefaultWrite {
   label: string;
   answer: Promise<Outcome>;
   outcome: Outcome | null;
-  /** The page showed how it went: it opened `/audience`, or the audience's own page. */
+  /** The page showed how it went: it opened the audience's own page (the write refused or not). */
   shown: boolean;
   /** A toast said how it went, the page having gone. */
   told: boolean;
@@ -143,7 +143,7 @@ export function NewAudienceNext({
   const guideFinished = guided && (guide.outcome === "ready" || guide.outcome === "general");
   useEffect(() => {
     if (!guideFinished) return;
-    router.push(AUDIENCE_HREF);
+    router.push(CURRENT_AUDIENCE_HREF);
     router.refresh();
   }, [guideFinished, router]);
 
@@ -171,7 +171,8 @@ export function NewAudienceNext({
       if (here.gone || write.shown || write.told) return;
       write.shown = true;
       if (outcome.ok) {
-        router.push(AUDIENCE_HREF);
+        // The new audience's own page (spec 2026-12-05-audience-overview, 3.6): `/audience` is the overview now.
+        router.push(`${AUDIENCE_HREF}/${encodeURIComponent(audienceId)}`);
         router.refresh();
         return;
       }

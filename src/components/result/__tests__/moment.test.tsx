@@ -46,6 +46,28 @@ describe("Moment", () => {
     expect(button.querySelector("img")).toBeNull();
   });
 
+  it("quotes the words said in the scene they leave in, under the description", () => {
+    // early names its second scene (idx 1); words in another scene are not this moment's.
+    const model = modelOf(early, { frames: true, spoken: { 0: "Hold on.", 1: "Watch what happens next." } });
+    const { container } = renderWithPlayhead(model, <Moment model={model} />);
+    const spoken = container.querySelector('[data-part="spoken"]')!;
+    expect(spoken.textContent).toBe("“Watch what happens next.”");
+    expect(screen.getByRole("button")).toHaveTextContent(`A third leave by 0:03.${DESCRIPTION}“Watch what happens next.”`);
+    expect(screen.getByRole("button")).not.toHaveTextContent("Hold on.");
+  });
+
+  it("no words heard in that scene: no quote", () => {
+    const model = modelOf(early, { frames: true, spoken: { 0: "Hold on." } });
+    const { container } = renderWithPlayhead(model, <Moment model={model} />);
+    expect(container.querySelector('[data-part="spoken"]')).toBeNull();
+  });
+
+  it("names no scene: no quote either, even when the run has words", () => {
+    const model = modelOf(holds, { frames: true, spoken: { 0: "Hello.", 1: "Hello." } });
+    const { container } = renderWithPlayhead(model, <Moment model={model} />);
+    expect(container.querySelector('[data-part="spoken"]')).toBeNull();
+  });
+
   it("no usable description: the sentence alone", () => {
     const model = modelOf(early, { frames: true, description: null });
     renderWithPlayhead(model, <Moment model={model} />);

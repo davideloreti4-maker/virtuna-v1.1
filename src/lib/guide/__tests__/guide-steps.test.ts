@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  AUDIENCE_HREF,
+  CURRENT_AUDIENCE_HREF,
   BUILDING_HREF,
   DISCOVER_GUIDE_HREF,
   guideScreenOf,
@@ -18,6 +18,8 @@ describe("guideScreenOf — which guided screen an address is", () => {
     ["/audience/new", "guide=1", 1],
     ["/audience/new", "", null],
     ["/audience", "", 2],
+    ["/audience/compare", "", null],
+    ["/audience/current", "guide=1", null],
     ["/audience/00000000-0000-4000-8000-000000000001", "", 2],
     ["/feed", "", 3],
     ["/feed", "q=meal", 3],
@@ -61,7 +63,7 @@ describe("the addresses agree with part 1's", () => {
   it("BUILDING_HREF and the Audience arrival are /start's", async () => {
     const start = await import("@/lib/onboarding/start-profile");
     expect(BUILDING_HREF).toBe(start.BUILDING_HREF);
-    expect(guideScreenOf("/audience", q(start.AUDIENCE_GUIDE_HREF.split("?")[1]))).toBe(2);
+    expect(start.AUDIENCE_GUIDE_HREF).toBe(`${CURRENT_AUDIENCE_HREF}?guide=1`);
   });
 });
 
@@ -80,8 +82,8 @@ describe("isGuideActive / isGuideStep / resumeHrefOf", () => {
   });
   it("Resume opens the screen of the step left", () => {
     expect(resumeHrefOf({ step: 1, hasAudience: false })).toBe(BUILDING_HREF);
-    expect(resumeHrefOf({ step: 1, hasAudience: true })).toBe(AUDIENCE_HREF);
-    expect(resumeHrefOf({ step: 2, hasAudience: true })).toBe(AUDIENCE_HREF);
+    expect(resumeHrefOf({ step: 1, hasAudience: true })).toBe(CURRENT_AUDIENCE_HREF);
+    expect(resumeHrefOf({ step: 2, hasAudience: true })).toBe(CURRENT_AUDIENCE_HREF);
     expect(resumeHrefOf({ step: 3, hasAudience: true })).toBe(DISCOVER_GUIDE_HREF);
     expect(resumeHrefOf({ step: 4, hasAudience: true })).toBe(DISCOVER_GUIDE_HREF);
   });

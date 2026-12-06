@@ -40,7 +40,7 @@ import { GUIDE_KEY, readGuideApi, useGuideDetails } from "@/hooks/queries/use-gu
 import type { BuildRequest } from "@/lib/audience-next/build-request";
 import { startBuild, type BuildState } from "@/lib/audience-next/build-state";
 import { nextMoveAfter, requestKey, type GuideOutcome } from "@/lib/guide/guide-build-plan";
-import { AUDIENCE_HREF } from "@/lib/guide/guide-steps";
+import { CURRENT_AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { GUIDE_WORDS } from "@/lib/guide/guide-words";
 
 export interface GuideBuild {
@@ -158,7 +158,7 @@ export function GuideBuildProvider({ children }: { children: React.ReactNode }):
           label: GUIDE_WORDS.open,
           onClick: () => {
             dismiss(id);
-            router.push(AUDIENCE_HREF);
+            router.push(CURRENT_AUDIENCE_HREF);
           },
         },
       });

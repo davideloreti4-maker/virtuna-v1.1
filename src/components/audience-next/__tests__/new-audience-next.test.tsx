@@ -347,7 +347,7 @@ describe("NewAudienceNext: building replaces the form", () => {
 // ─── The outcomes ────────────────────────────────────────────────────────────
 
 describe("NewAudienceNext: done", () => {
-  it("once the stream closes: the new audience becomes the one new chats use, then /audience", async () => {
+  it("once the stream closes: the new audience becomes the one new chats use, then its own page", async () => {
     await startOwn();
     stream.send("done", { audience: { id: MADE } });
     stream.close();
@@ -355,7 +355,7 @@ describe("NewAudienceNext: done", () => {
     expect(sent(PUT_DEFAULT).map((c) => c.body)).toEqual([{ audienceId: MADE }]);
     expect(calls.map((c) => c.key)).toEqual([CALIBRATE, PUT_DEFAULT]);
     expect(router.push).toHaveBeenCalledTimes(1);
-    expect(router.push).toHaveBeenCalledWith("/audience");
+    expect(router.push).toHaveBeenCalledWith(`/audience/${MADE}`);
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -395,7 +395,7 @@ describe("NewAudienceNext: done", () => {
     expect(router.push).not.toHaveBeenCalled();
     await act(async () => answer());
     await settle();
-    expect(router.push).toHaveBeenCalledWith("/audience");
+    expect(router.push).toHaveBeenCalledWith(`/audience/${MADE}`);
     expect(sent(PUT_DEFAULT)).toHaveLength(1);
   });
 });

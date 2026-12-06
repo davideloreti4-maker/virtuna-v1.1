@@ -3,8 +3,8 @@
  * constant, so each case loads them fresh with it set the way that build would have it (as Library's page
  * test does).
  *
- * - Flag on: the new screen's own loading state; pushed for /audience/[id] (the shell's Back and title),
- *   not for /audience.
+ * - Flag on: /audience shows the overview's loading outline; /audience/[id] the audience screen's, pushed
+ *   (the shell's Back and title).
  * - Flag off: the old skeletons, exactly as before.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +19,7 @@ async function load(flag: boolean) {
     Index: (await import("../loading")).default,
     Pushed: (await import("../[id]/loading")).default,
     AudienceNextLoading: (await import("@/components/audience-next/audience-screen")).AudienceNextLoading,
+    OverviewScreen: (await import("@/components/audience-next/overview-screen")).OverviewScreen,
     PageShell: (await import("@/components/surfaces/surface-header")).PageShell,
   };
 }
@@ -31,12 +32,12 @@ afterEach(() => {
 });
 
 describe("/audience loading", () => {
-  it("flag on: the new screen's loading state, not pushed", async () => {
-    const { Index, AudienceNextLoading } = await load(true);
-    const element = Index() as Element;
+  it("flag on: the overview's loading state", async () => {
+    const { Index, OverviewScreen } = await load(true);
+    const element = Index() as ReactElement<{ state?: unknown }>;
     expect(isValidElement(element)).toBe(true);
-    expect(element.type).toBe(AudienceNextLoading);
-    expect(element.props.pushed).toBe(false);
+    expect(element.type).toBe(OverviewScreen);
+    expect(element.props.state).toEqual({ kind: "loading" });
   });
 
   it("flag off: the old skeleton in its column", async () => {

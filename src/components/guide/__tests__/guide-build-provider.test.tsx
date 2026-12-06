@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), 
 
 import { stillReading } from "@/lib/audience-next/audience-words";
 import { buildRequestOf, type BuildRequest } from "@/lib/audience-next/build-request";
-import { AUDIENCE_HREF } from "@/lib/guide/guide-steps";
+import { CURRENT_AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { renderWithClient } from "@/test/render-with-client";
 import { GuideBuildProvider, useGuideBuild } from "../guide-build-provider";
 
@@ -148,7 +148,7 @@ describe("GuideBuildProvider", () => {
     await go(OWN);
     expect(await screen.findByText("Your 1,000 viewers are ready.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    expect(push).toHaveBeenCalledWith(AUDIENCE_HREF);
+    expect(push).toHaveBeenCalledWith(CURRENT_AUDIENCE_HREF);
     await waitFor(() => expect(screen.queryByText("Your 1,000 viewers are ready.")).toBeNull());
   });
 

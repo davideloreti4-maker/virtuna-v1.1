@@ -1,6 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageShell } from "@/components/surfaces/surface-header";
-import { AudienceNextLoading } from "@/components/audience-next/audience-screen";
+import { OverviewScreen } from "@/components/audience-next/overview-screen";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 /**
@@ -9,11 +9,11 @@ import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
  * Mirrors AudiencePage → AudienceManager's shell (header + zone-framed borderless
  * rows) inside the same `max-w-[880px]` wrapper, so navigation shows a
  * shape-matched skeleton with no shift when the client tree hydrates. Uses the
- * shared Skeleton primitive (warm shimmer + reduced-motion guard).
+ * shared Skeleton primitive (warm shimmer + reduced-motion guard). The new look shows the overview's outline.
  */
 export default function AudienceLoading() {
-  // New look: the new screen's own outline, so the page that replaces it is the same screen.
-  if (NEW_LOOK_ENABLED) return <AudienceNextLoading pushed={false} />;
+  // New look: the overview's own outline, so the page that replaces it is the same screen.
+  if (NEW_LOOK_ENABLED) return <OverviewScreen state={{ kind: "loading" }} />;
   return (
     <PageShell>
       {/* Header — heading left, the two actions right */}

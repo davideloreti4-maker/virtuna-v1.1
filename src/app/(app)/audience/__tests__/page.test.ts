@@ -13,14 +13,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement } from "react";
 
-import { DEV_PAGES } from "@/app/(app)/dev/audience/fixtures";
 import type { AudienceRead } from "@/lib/audience-next/audience-model";
+import { overviewOf, type OverviewRead } from "@/lib/audience-next/overview-model";
+import * as A from "@/lib/audience-next/__tests__/audiences";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 let user: { id: string } | null = { id: "u-1" };
 let served: AudienceRead = { kind: "none", pushed: false };
 const readAudiencePage = vi.fn(async (..._args: unknown[]) => served);
+let overview: OverviewRead = { kind: "none" };
+const readOverview = vi.fn(async (..._args: unknown[]) => overview);
 /** The session client the page makes: the read must be handed this one. */
 const client = { auth: { getUser: async () => ({ data: { user } }) } };
 
@@ -29,11 +32,13 @@ async function load(flag: boolean) {
   vi.doMock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: flag }));
   vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => client }));
   vi.doMock("@/lib/audience-next/read-audience-page", () => ({ readAudiencePage }));
+  vi.doMock("@/lib/audience-next/read-audience-roster", () => ({ readOverview }));
   const page = await import("../page");
   return {
     Page: page.default,
     metadata: page.metadata,
     AudienceNext: (await import("@/components/audience-next/audience-next")).AudienceNext,
+    OverviewScreen: (await import("@/components/audience-next/overview-screen")).OverviewScreen,
     AudienceManager: (await import("@/components/audience/audience-manager")).AudienceManager,
   };
 }
@@ -52,18 +57,19 @@ async function thrown(run: () => unknown): Promise<string> {
   return "nothing thrown";
 }
 
-const OWN: AudienceRead = { kind: "audience", pushed: false, page: DEV_PAGES.own.page, choices: DEV_PAGES.own.choices };
-
 beforeEach(() => {
   user = { id: "u-1" };
   served = { kind: "none", pushed: false };
+  overview = { kind: "none" };
   readAudiencePage.mockClear();
+  readOverview.mockClear();
 });
 
 afterEach(() => {
   vi.doUnmock("@/lib/flags/new-look");
   vi.doUnmock("@/lib/supabase/server");
   vi.doUnmock("@/lib/audience-next/read-audience-page");
+  vi.doUnmock("@/lib/audience-next/read-audience-roster");
   vi.resetModules();
 });
 
@@ -91,31 +97,36 @@ describe("/audience, flag off: as before", () => {
 });
 
 describe("/audience, flag on: the new Audience", () => {
-  it.each([
-    ["an audience", OWN, DEV_PAGES.own.page.id],
-    ["none yet", { kind: "none", pushed: false } as AudienceRead, "none"],
-    ["a failed read", { kind: "failed", pushed: false } as AudienceRead, "failed"],
-  ])("%s: the new screen with the read as it is, keyed by what it shows", async (_label, read, key) => {
-    served = read;
-    const { Page, AudienceNext } = await load(true);
-    const element = (await Page(search())) as Element;
-    expect(isValidElement(element)).toBe(true);
-    expect(element.type).toBe(AudienceNext);
-    expect(element.props.read).toBe(read);
-    expect(element.key).toBe(key);
+  it("the overview: the overview screen with what was read, through the session client", async () => {
+    overview = { kind: "overview", overview: overviewOf([A.own()], [A.account()], null) };
+    const { Page, OverviewScreen } = await load(true);
+    const element = (await Page(search())) as ReactElement<{ state?: unknown }>;
+    expect(element.type).toBe(OverviewScreen);
+    expect(element.props.state).toBe(overview);
+    expect(readOverview).toHaveBeenCalledWith(client, "u-1");
+    expect(readAudiencePage).not.toHaveBeenCalled();
   });
 
-  it("reads the page once for the signed-in user, through the session client, as the index route", async () => {
-    const { Page } = await load(true);
-    await Page(search());
-    expect(readAudiencePage).toHaveBeenCalledTimes(1);
-    expect(readAudiencePage).toHaveBeenCalledWith(client, "u-1", { route: "index" }, expect.any(Date));
+  it("a failed read: the overview screen's failed state", async () => {
+    overview = { kind: "failed" };
+    const { Page, OverviewScreen } = await load(true);
+    const element = (await Page(search())) as ReactElement<{ state?: unknown }>;
+    expect(element.type).toBe(OverviewScreen);
+    expect(element.props.state).toEqual({ kind: "failed" });
+  });
+
+  it("no audience of the creator's own: the audience page's invitation", async () => {
+    overview = { kind: "none" };
+    const { Page, AudienceNext } = await load(true);
+    const element = (await Page(search())) as Element;
+    expect(element.type).toBe(AudienceNext);
+    expect(element.props.read).toEqual({ kind: "none", pushed: false });
   });
 
   it("the old ?tab=account address and its account reach the read", async () => {
     const { Page } = await load(true);
     await Page(search({ tab: "account", account: "acc-9" }));
-    expect(readAudiencePage).toHaveBeenCalledWith(client, "u-1", { route: "index", tab: "account", account: "acc-9" }, expect.any(Date));
+    expect(readAudiencePage).toHaveBeenCalledWith(client, "u-1", { route: "account-tab", account: "acc-9" }, expect.any(Date));
   });
 
   it("a redirect from the read is Next's redirect to that address", async () => {
@@ -134,5 +145,6 @@ describe("/audience, flag on: the new Audience", () => {
     const { Page } = await load(true);
     expect(await Page(search())).toBeNull();
     expect(readAudiencePage).not.toHaveBeenCalled();
+    expect(readOverview).not.toHaveBeenCalled();
   });
 });

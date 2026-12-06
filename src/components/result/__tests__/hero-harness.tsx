@@ -15,10 +15,11 @@ export const FRAME_BASE = "https://frames.test/run";
  * A recorded run as the page's model. `frames`: every scene gets the still `<base>/<i>.jpg` (the
  * stored addresses expire, so the fixtures carry none; the dev page does the same). `videoPath`:
  * the run keeps its uploaded file. `description: null`: the named scene's sentence is a stub.
+ * `spoken`: the transcript, by segment idx (the recorded runs carry none).
  */
 export function modelOf(
   fixture: unknown,
-  opts: { frames?: boolean; videoPath?: string; description?: null } = {},
+  opts: { frames?: boolean; videoPath?: string; description?: null; spoken?: Record<number, string> } = {},
 ): VideoModel {
   const row = structuredClone(fixture) as ResultRow;
   if (opts.frames && row.heatmap) {
@@ -32,6 +33,9 @@ export function modelOf(
   }
   if (opts.description === null && row.heatmap?.segments) {
     row.heatmap = { ...row.heatmap, segments: row.heatmap.segments.map((s) => ({ ...s, label: "" })) };
+  }
+  if (opts.spoken) {
+    row.verbatim = { segments: Object.entries(opts.spoken).map(([idx, text]) => ({ idx: Number(idx), spoken_text: text })) };
   }
   const state = videoStateOf(row);
   if (state.kind !== "result") throw new Error(`fixture is not a result (${state.kind})`);

@@ -106,7 +106,7 @@ export type AudienceRead =
   | { kind: "redirect"; to: string }
   | { kind: "failed"; pushed: boolean }
   | { kind: "none"; pushed: boolean }
-  | { kind: "audience"; pushed: boolean; page: AudiencePage; choices: SwitcherChoice[] };
+  | { kind: "audience"; pushed: boolean; page: AudiencePage };
 
 /** What the page reads of an archived post (`AccountPost` of `account-posts-repo.ts` has these fields). */
 export interface ArchivedPost {
@@ -193,17 +193,14 @@ export function accountFor(a: Audience, accounts: readonly AccountRef[], audienc
 
 // ─── The groups ──────────────────────────────────────────────────────────────
 
-type RosterRow = SignaturePersona | CalibratedPersona;
+export type RosterRow = SignaturePersona | CalibratedPersona;
 
 /**
- * The read's groups that can be drawn: the signature's personas when it has any, else the legacy `personas`;
- * known groups only, the first good row of each, finite shares above 0 (a group with no share has
- * no dots, so it gets no wedge and no row); largest share first, equal shares in the app's group order.
- * Nothing when no share is left.
+ * The rows of a persona list that can be drawn: known groups only, the first good row of each, finite shares
+ * above 0 (a group with no share has no dots, so it gets no wedge and no row); largest share first, equal
+ * shares in the app's group order. Nothing when no share is left.
  */
-function rosterOf(a: Audience): RosterRow[] {
-  const signed = a.signature?.audience?.personas ?? [];
-  const roster: readonly RosterRow[] = signed.length > 0 ? signed : (a.personas ?? []);
+function drawable(roster: readonly RosterRow[]): RosterRow[] {
   const seen = new Set<string>();
   const rows: RosterRow[] = [];
   for (const p of roster) {
@@ -214,6 +211,12 @@ function rosterOf(a: Audience): RosterRow[] {
     rows.push(p);
   }
   return rows.sort((x, y) => y.share - x.share || GROUP_ORDER.get(x.archetype)! - GROUP_ORDER.get(y.archetype)!);
+}
+
+/** The read's groups that can be drawn: the signature's personas when it has any, else the legacy `personas`. */
+function rosterOf(a: Audience): RosterRow[] {
+  const signed = a.signature?.audience?.personas ?? [];
+  return drawable(signed.length > 0 ? signed : (a.personas ?? []));
 }
 
 const OPEN_CLOSE: Readonly<Record<string, string>> = { '"': '"”', "“": "”\"", "'": "'’", "‘": "’'" };
@@ -238,8 +241,7 @@ export function lineOf(value: unknown): string | null {
 }
 
 /** The ring's wedges and the page's groups, in one order, each group's count the ring's own. */
-export function groupsOf(a: Audience): { wedges: WedgeInput[]; groups: PageGroup[] } {
-  const rows = rosterOf(a);
+function groupsOfRoster(rows: RosterRow[]): { wedges: WedgeInput[]; groups: PageGroup[] } {
   if (rows.length === 0) return { wedges: [], groups: [] };
   const wedges: WedgeInput[] = rows.map((p) => ({ group: p.archetype, weight: p.share * 100, present: true }));
   const layout = ringDots(wedges, AUDIENCE_RING); // the ring's own counts: ring and text agree
@@ -257,6 +259,16 @@ export function groupsOf(a: Audience): { wedges: WedgeInput[]; groups: PageGroup
     };
   });
   return { wedges, groups };
+}
+
+/** The ring's wedges and the page's groups of an audience, in one order, each group's count the ring's own. */
+export function groupsOf(a: Audience): { wedges: WedgeInput[]; groups: PageGroup[] } {
+  return groupsOfRoster(rosterOf(a));
+}
+
+/** The same for a persona list that is no stored audience (the general viewers' baseline). */
+export function groupsOfPersonas(personas: readonly RosterRow[]): { wedges: WedgeInput[]; groups: PageGroup[] } {
+  return groupsOfRoster(drawable(personas));
 }
 
 // ─── The numbers ─────────────────────────────────────────────────────────────
@@ -522,7 +534,7 @@ function newest(list: readonly Audience[]): Audience | undefined {
 }
 
 /**
- * Which audience `/audience` shows: the default when it is one of the creator's with groups;
+ * Which audience new chats use (`/audience/current` redirects to its page): the default when it is one of the creator's with groups;
  * else the newest own-account audience with groups; else the newest with groups; else the newest; none of the
  * creator's own → null.
  */

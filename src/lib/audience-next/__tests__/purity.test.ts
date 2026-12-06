@@ -1,7 +1,7 @@
 /**
  * The Audience part's pure modules stay pure. PURE FS test (`node`).
  *
- *   1. Every module in `src/lib/audience-next/` but the server read imports nothing from React, Next,
+ *   1. Every module in `src/lib/audience-next/` but the two server reads import nothing from React, Next,
  *      Supabase, a repository (`-repo`), the topics builder (`@/lib/content-pillars`) or the server read
  *      itself: the model, the words and what later tasks add here are safe for the client and run on given
  *      data only. Type imports count too: a pure module names its inputs by their shape.
@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 
 const LIB = join(__dirname, "..");
 const SCREEN = join(__dirname, "..", "..", "..", "components", "audience-next");
-const SERVER_READ = "read-audience-page.ts";
+const SERVER_READS = ["read-audience-page.ts", "read-audience-roster.ts"];
 
 /** The source files of a folder and its subfolders but the tests. */
 function sourcesOf(dir: string): string[] {
@@ -39,10 +39,10 @@ const IMPURE: readonly RegExp[] = [
   /^@supabase\//,
   /-repo$/,
   /^@\/lib\/content-pillars(?:\/|$)/,
-  /(?:^|\/)read-audience-page(?:\.ts)?$/,
+  /(?:^|\/)read-audience-(?:page|roster)(?:\.ts)?$/,
 ];
 const impureIn = (src: string) => modulesOf(src).filter((m) => IMPURE.some((re) => re.test(m)));
-const readsServer = (src: string) => modulesOf(src).filter((m) => /(?:^|\/)read-audience-page(?:\.ts)?$/.test(m));
+const readsServer = (src: string) => modulesOf(src).filter((m) => /(?:^|\/)read-audience-(?:page|roster)(?:\.ts)?$/.test(m));
 
 describe("the scan", () => {
   it("refuses samples and passes the modules a pure one may use", () => {
@@ -56,6 +56,7 @@ describe("the scan", () => {
       'import type { AccountPost } from "@/lib/account-metrics/account-posts-repo";',
       'import { buildContentPillars } from "@/lib/content-pillars/build-pillars";',
       'export { readAudiencePage } from "./read-audience-page";',
+      'import { readOverview } from "./read-audience-roster";',
       'const m = await import("@/lib/audience-next/read-audience-page");',
       'const r = require("react-dom/server");',
       'import "next/headers";',
@@ -77,12 +78,12 @@ describe("rule 1: the pure modules of src/lib/audience-next", () => {
 
   it("finds the folder's modules (the scan is not vacuous)", () => {
     const names = files.map((f) => f.slice(LIB.length + 1));
-    expect(names).toEqual(expect.arrayContaining(["audience-model.ts", "audience-words.ts", SERVER_READ]));
+    expect(names).toEqual(expect.arrayContaining(["audience-model.ts", "audience-words.ts", ...SERVER_READS]));
   });
 
-  it("none but the server read imports React, Next, Supabase, a repository, the topics builder or the server read", () => {
+  it("none but the two server reads import React, Next, Supabase, a repository, the topics builder or the server read", () => {
     for (const file of files) {
-      if (file.endsWith(`/${SERVER_READ}`)) continue;
+      if (SERVER_READS.some((read) => file.endsWith(`/${read}`))) continue;
       expect(impureIn(readFileSync(file, "utf8")), file).toEqual([]);
     }
   });

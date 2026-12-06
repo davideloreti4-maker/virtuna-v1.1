@@ -9,8 +9,10 @@ import { PlayMark } from "./player";
  * The moment (the mock's `.mom`): one row under the hero. When the sentence names a scene, the
  * whole row is one button that plays from that scene's start: the scene's frame (64×114, with a
  * small play mark), the sentence, and under it the engine's description of the scene, two lines at
- * most. No frame: the sentence and the description. No description: the sentence alone. No named
- * scene: the sentence alone, and not a button.
+ * most, then the words said in that scene in quotes, three lines at most (loading audit, batch C
+ * item 4): what the viewers who left were hearing. Each part shows only when the run has it: no
+ * frame, no description, or no words heard leaves that part out. No named scene: the sentence alone,
+ * and not a button.
  */
 export function Moment({ model }: { model: VideoModel }) {
   const { playFrom } = usePlayhead();
@@ -48,6 +50,11 @@ export function Moment({ model }: { model: VideoModel }) {
           {moment.description && (
             // `line-clamp-2` sets its own display (`-webkit-box`); a `block` here would undo the clamp.
             <span className="mt-[5px] line-clamp-2 text-ui text-foreground-secondary">{moment.description}</span>
+          )}
+          {moment.spoken && (
+            <span data-part="spoken" className="mt-[5px] line-clamp-3 text-ui text-foreground-secondary">
+              “{moment.spoken}”
+            </span>
           )}
         </span>
       </button>

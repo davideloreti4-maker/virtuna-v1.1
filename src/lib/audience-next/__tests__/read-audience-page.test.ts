@@ -65,7 +65,7 @@ function depsOf(over: Partial<AudienceReadDeps> = {}) {
 type Deps = ReturnType<typeof depsOf>;
 
 const read = (target: AudienceTarget, deps: AudienceReadDeps) => readAudiencePage(CLIENT, USER, target, NOW, deps);
-const index = (over: Omit<Extract<AudienceTarget, { route: "index" }>, "route"> = {}): AudienceTarget => ({ route: "index", ...over });
+const accountTab = (account?: string): AudienceTarget => ({ route: "account-tab", account });
 const byId = (id: string): AudienceTarget => ({ route: "id", id });
 
 const pageOf = (r: AudienceRead) => {
@@ -101,7 +101,7 @@ describe("the reads that fail", () => {
     const boom = async () => {
       throw new Error("audiences list failed");
     };
-    expect(await read(index(), depsOf({ listAudiences: vi.fn(boom) }))).toEqual({ kind: "failed", pushed: false });
+    expect(await read(accountTab(), depsOf({ listAudiences: vi.fn(boom) }))).toEqual({ kind: "failed", pushed: false });
     expect(await read(byId(MINE.id), depsOf({ listAudiences: vi.fn(boom) }))).toEqual({ kind: "failed", pushed: true });
   });
 
@@ -111,7 +111,7 @@ describe("the reads that fail", () => {
         throw new Error("sync");
       }),
     });
-    expect(await read(index(), deps)).toEqual({ kind: "failed", pushed: false });
+    expect(await read(accountTab(), deps)).toEqual({ kind: "failed", pushed: false });
   });
 
   it("the accounts cannot be listed: read as no accounts (as the old page)", async () => {
@@ -121,7 +121,7 @@ describe("the reads that fail", () => {
       }),
       resolveUserAudience: vi.fn(async () => MINE),
     });
-    const r = pageOf(await read(index(), deps));
+    const r = pageOf(await read(byId(MINE.id), deps));
     expect(r.page.id).toBe(MINE.id);
     expect(r.page.removal).toEqual({ kind: "delete" });
     expect(deps.getAccountSnapshots).not.toHaveBeenCalled();
@@ -135,7 +135,6 @@ describe("the reads that fail", () => {
     });
     const r = pageOf(await read(byId(MINE.id), deps));
     expect(r.page.isDefault).toBe(false);
-    expect(r.choices.every((c) => !c.selected)).toBe(true);
   });
 
   it("a failing snapshot, posts or topics read still gives the page, without what failed", async () => {
@@ -157,32 +156,29 @@ describe("the reads that fail", () => {
 describe("the old address /audience?tab=account (the /analytics and /grow redirects)", () => {
   it("the account it names → its audience's page", async () => {
     const deps = depsOf();
-    expect(await read(index({ tab: "account", account: NIA_SECOND.id }), deps)).toEqual({ kind: "redirect", to: `/audience/${SECOND.id}` });
+    expect(await read(accountTab(NIA_SECOND.id), deps)).toEqual({ kind: "redirect", to: `/audience/${SECOND.id}` });
     expect(deps.resolveUserAudience).not.toHaveBeenCalled();
     expect(deps.getAccountSnapshots).not.toHaveBeenCalled();
   });
 
   it("else the primary, else the first", async () => {
-    expect(await read(index({ tab: "account" }), depsOf())).toEqual({ kind: "redirect", to: `/audience/${MINE.id}` });
-    expect(await read(index({ tab: "account", account: "not-an-account" }), depsOf())).toEqual({
+    expect(await read(accountTab(), depsOf())).toEqual({ kind: "redirect", to: `/audience/${MINE.id}` });
+    expect(await read(accountTab("not-an-account"), depsOf())).toEqual({
       kind: "redirect",
       to: `/audience/${MINE.id}`,
     });
     const noPrimary = depsOf({ listConnectedAccounts: vi.fn(async () => [{ ...NIA_SECOND }, { ...NIA, is_primary: false }]) });
-    expect(await read(index({ tab: "account" }), noPrimary)).toEqual({ kind: "redirect", to: `/audience/${SECOND.id}` });
+    expect(await read(accountTab(), noPrimary)).toEqual({ kind: "redirect", to: `/audience/${SECOND.id}` });
   });
 
   it("an account with no audience, or no account: /audience", async () => {
-    expect(await read(index({ tab: "account", account: NO_AUDIENCE.id }), depsOf())).toEqual({ kind: "redirect", to: "/audience" });
-    expect(await read(index({ tab: "account" }), depsOf({ listConnectedAccounts: vi.fn(async () => []) }))).toEqual({
+    expect(await read(accountTab(NO_AUDIENCE.id), depsOf())).toEqual({ kind: "redirect", to: "/audience" });
+    expect(await read(accountTab(), depsOf({ listConnectedAccounts: vi.fn(async () => []) }))).toEqual({
       kind: "redirect",
       to: "/audience",
     });
   });
 
-  it("another tab is ignored", async () => {
-    expect((await read(index({ tab: "other" }), depsOf())).kind).toBe("audience");
-  });
 });
 
 describe("/audience/[id]", () => {
@@ -223,33 +219,10 @@ describe("/audience/[id]", () => {
   });
 });
 
-describe("/audience", () => {
-  it("the audience new chats use, not pushed", async () => {
-    const r = pageOf(await read(index(), depsOf({ resolveUserAudience: vi.fn(async () => PARENTS) })));
-    expect(r.pushed).toBe(false);
-    expect(r.page.id).toBe(PARENTS.id);
-    expect(r.page.isDefault).toBe(true);
-  });
-
-  it("on General: the newest own-account audience with groups", async () => {
-    const r = pageOf(await read(index(), depsOf()));
-    expect(r.page.id).toBe(SECOND.id);
-    expect(r.page.isDefault).toBe(false);
-  });
-
-  it("no audience of their own: none, not pushed, and nothing more is read", async () => {
-    const deps = depsOf({ listAudiences: vi.fn(async () => [...VIRTUAL, OWN_GENERAL_MODE]) });
-    expect(await read(index(), deps)).toEqual({ kind: "none", pushed: false });
-    expect(deps.getAccountSnapshots).not.toHaveBeenCalled();
-    expect(deps.listAllPosts).not.toHaveBeenCalled();
-    expect(deps.buildContentPillars).not.toHaveBeenCalled();
-  });
-});
-
 describe("what is read for the page", () => {
   it("the account behind it: the newest snapshot (a limit of 1), its posts (the default cap), its topics (the user and the account)", async () => {
     const deps = depsOf({ resolveUserAudience: vi.fn(async () => MINE) });
-    const r = pageOf(await read(index(), deps));
+    const r = pageOf(await read(byId(MINE.id), deps));
     expect(deps.resolveUserAudience).toHaveBeenCalledWith(CLIENT, USER);
     expect(deps.listConnectedAccounts).toHaveBeenCalledWith(CLIENT, USER);
     expect(deps.getAccountSnapshots).toHaveBeenCalledTimes(1);
@@ -270,7 +243,7 @@ describe("what is read for the page", () => {
     expect(r.page.isDefault).toBe(true);
   });
 
-  it("the account's stored avatar_url is the face's picture, on the page and its switcher row; each post's cover_url its row's cover", async () => {
+  it("the account's stored avatar_url is the face's picture, on the page; each post's cover_url its row's cover", async () => {
     const avatar = "https://proj.supabase.co/storage/v1/object/public/avatars/account/tiktok/nia.tests.jpg";
     const cover = "https://proj.supabase.co/storage/v1/object/public/covers/account/tiktok/7300000000000000012.jpg";
     const [p1, p2, p3] = A.posts([12_000, 13_000, 12_800]);
@@ -279,11 +252,8 @@ describe("what is read for the page", () => {
       listConnectedAccounts: vi.fn(async () => [{ ...NIA, avatar_url: avatar }, NIA_SECOND, NO_AUDIENCE]),
       listAllPosts: vi.fn(async () => [p1!, { ...p2!, cover_url: cover }, p3!]),
     });
-    const r = pageOf(await read(index(), deps));
+    const r = pageOf(await read(byId(MINE.id), deps));
     expect(r.page.face).toEqual({ initial: "N", picture: avatar, platform: "tiktok" });
-    expect(r.choices.find((c) => c.id === MINE.id)!.face.picture).toBe(avatar);
-    // The second account stores none: its audience's row keeps the initial.
-    expect(r.choices.find((c) => c.id === SECOND.id)!.face.picture).toBeNull();
     // Most viewed first: 13K (the one with the cover), 12.8K, 12K.
     expect(r.page.videos!.rows.map((row) => row.cover)).toEqual([cover, null, null]);
   });
@@ -307,16 +277,6 @@ describe("what is read for the page", () => {
     expect(r.page.videos).toBeNull();
   });
 
-  it("the switcher's rows: the creator's own audiences, own-account ones first, the check on the default", async () => {
-    const r = pageOf(await read(byId(LEO.id), depsOf({ resolveUserAudience: vi.fn(async () => SECOND) })));
-    expect(r.choices.map((c) => [c.id, c.selected])).toEqual([
-      [MINE.id, false],
-      [SECOND.id, true],
-      [LEO.id, false],
-      [PARENTS.id, false],
-    ]);
-  });
-
   it("what it hands the client survives JSON as it is", async () => {
     const r = await read(byId(MINE.id), depsOf({ resolveUserAudience: vi.fn(async () => MINE) }));
     expect(JSON.parse(JSON.stringify(r))).toEqual(r);
@@ -327,11 +287,11 @@ describe("a redirect only ever names an id from the list or the accounts", () =>
   it("over every address form the tests use", async () => {
     const known = new Set([...LIST.map((a) => a.id), ...ACCOUNTS.map((a) => a.id)]);
     const targets: AudienceTarget[] = [
-      index({ tab: "account" }),
-      index({ tab: "account", account: NIA.id }),
-      index({ tab: "account", account: NIA_SECOND.id }),
-      index({ tab: "account", account: NO_AUDIENCE.id }),
-      index({ tab: "account", account: "../../api/tools" }),
+      accountTab(),
+      accountTab(NIA.id),
+      accountTab(NIA_SECOND.id),
+      accountTab(NO_AUDIENCE.id),
+      accountTab("../../api/tools"),
       byId(NIA.id),
       byId(NIA_SECOND.id),
       byId(NO_AUDIENCE.id),
@@ -374,11 +334,6 @@ describe("what the model cannot read", () => {
     const bad = broken();
     expect(await read(byId(bad.id), depsOf({ listAudiences: vi.fn(async () => [...VIRTUAL, bad]) }))).toEqual({ kind: "failed", pushed: true });
   });
-
-  it("/audience: the same, not pushed", async () => {
-    const bad = broken();
-    expect(await read(index(), depsOf({ listAudiences: vi.fn(async () => [...VIRTUAL, bad]) }))).toEqual({ kind: "failed", pushed: false });
-  });
 });
 
 describe("only the creator's own rows (a second lock beside row level security)", () => {
@@ -386,11 +341,5 @@ describe("only the creator's own rows (a second lock beside row level security)"
 
   it("another creator's row, were it listed: its address goes back to /audience", async () => {
     expect(await read(byId(FOREIGN.id), depsOf({ listAudiences: vi.fn(async () => [...LIST, FOREIGN]) }))).toEqual({ kind: "redirect", to: "/audience" });
-  });
-
-  it("/audience never picks it, and the switcher never lists it", async () => {
-    const r = pageOf(await read(index(), depsOf({ listAudiences: vi.fn(async () => [...LIST, FOREIGN]) })));
-    expect(r.page.id).not.toBe(FOREIGN.id);
-    expect(r.choices.map((c) => c.id)).not.toContain(FOREIGN.id);
   });
 });
