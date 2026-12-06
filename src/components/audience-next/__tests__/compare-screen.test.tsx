@@ -7,6 +7,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GENERAL_SIDE, compareHref, compareOf, sidesOf } from "@/lib/audience-next/compare-model";
 import * as A from "@/lib/audience-next/__tests__/audiences";
+import { AUDIENCE_STRINGS, biggestGap, groupsClose } from "@/lib/audience-next/audience-words";
 import { CompareScreen } from "../compare-screen";
 
 const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() };
@@ -29,18 +30,17 @@ describe("CompareScreen", () => {
     show();
     expect(screen.getByRole("button", { name: "Compare, left: @nia.tests" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Compare, right: @leo.makes" })).toBeInTheDocument();
-    expect(screen.getByText(/^Biggest gap: |^No gap between them$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Biggest gap: |^No gap between them$|^Their groups are within /)).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(10);
     expect(screen.getByRole("link", { name: "Open @nia.tests" })).toHaveAttribute("href", `/audience/${MINE.id}`);
     expect(screen.getByRole("link", { name: "Open @leo.makes" })).toHaveAttribute("href", `/audience/${LEO.id}`);
   });
 
-  it("the headline is the biggest gap of the real comparison with viewers in general, the left side's percent first", () => {
+  it("the headline is the honest one for the real comparison with viewers in general", () => {
     show(MINE.id, GENERAL_SIDE);
-    const { biggest } = compareOf(SIDES.find((s) => s.id === MINE.id)!, SIDES.find((s) => s.id === GENERAL_SIDE)!);
-    if (!biggest) throw new Error("the made-up pair has no gap");
-    expect(biggest.a).not.toBe(biggest.b);
-    expect(screen.getByText(`Biggest gap: ${biggest.name}, ${biggest.a}% vs ${biggest.b}%`)).toBeInTheDocument();
+    const c = compareOf(SIDES.find((s) => s.id === MINE.id)!, SIDES.find((s) => s.id === GENERAL_SIDE)!);
+    const words = c.biggest ? biggestGap(c.biggest.name, c.biggest.a!, c.biggest.b!) : c.spread === 0 ? AUDIENCE_STRINGS.noGap : groupsClose(c.spread);
+    expect(screen.getByText(words)).toBeInTheDocument();
   });
 
   it("viewers in general have no page to open", () => {

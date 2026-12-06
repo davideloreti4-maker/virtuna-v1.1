@@ -9,7 +9,7 @@ import { ChevronIcon } from "@/components/thread-next/field-icons";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import type { SwitcherChoice } from "@/lib/audience-next/audience-model";
-import { AUDIENCE_STRINGS, biggestGap, openAudience, pickerLabel } from "@/lib/audience-next/audience-words";
+import { AUDIENCE_STRINGS, biggestGap, groupsClose, openAudience, pickerLabel } from "@/lib/audience-next/audience-words";
 import { compareHref, compareOf, swapPick, type CompareSide, type Pair } from "@/lib/audience-next/compare-model";
 import type { Invite } from "@/lib/audience-next/overview-model";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
@@ -75,7 +75,7 @@ function Comparison({ sides, pair, invite }: { sides: CompareSide[]; pair: Pair;
   const [openRow, setOpenRow] = useState<Archetype | null>(null);
   const a = sides.find((s) => s.id === pair.a)!;
   const b = sides.find((s) => s.id === pair.b)!;
-  const { rows, biggest, scale } = compareOf(a, b);
+  const { rows, biggest, scale, spread } = compareOf(a, b);
   return (
     <>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
@@ -87,7 +87,7 @@ function Comparison({ sides, pair, invite }: { sides: CompareSide[]; pair: Pair;
           <Picker side="b" pair={pair} sides={sides} invite={invite} />
         </div>
       </div>
-      <p className="mt-5 text-title font-[640] text-foreground">{biggest ? biggestGap(biggest.name, biggest.a!, biggest.b!) : S.noGap}</p>
+      <p className="mt-5 text-title font-[640] text-foreground">{biggest ? biggestGap(biggest.name, biggest.a!, biggest.b!) : spread === 0 ? S.noGap : groupsClose(spread)}</p>
       <Card className="mt-3 px-4 py-1">
         <ul className="divide-y divide-border">
           {rows.map((row) => (

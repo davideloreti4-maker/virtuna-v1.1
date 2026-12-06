@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { groupName } from "@/lib/result/format";
 import type { PageGroup } from "../audience-model";
-import { GENERAL_SIDE, compareHref, compareOf, generalSide, resolveCompare, sidesOf, swapPick, type CompareSide } from "../compare-model";
+import { GENERAL_SIDE, HEADLINE_GAP_MIN, compareHref, compareOf, generalSide, resolveCompare, sharedInterests, sidesOf, swapPick, type CompareSide } from "../compare-model";
 import * as A from "./audiences";
 
 const MINE = A.own();
@@ -25,7 +25,7 @@ const pg = (group: Archetype, percent: number, line: string | null = null, judge
   judge,
   seen: null,
 });
-const side = (id: string, groups: PageGroup[]): CompareSide => ({ id, name: id, line: "", face: { initial: "X", picture: null }, groups, hasPage: true });
+const side = (id: string, groups: PageGroup[]): CompareSide => ({ id, name: id, line: "", face: { initial: "X", picture: null }, groups, hasPage: true, read: { sentence: null, works: null, flat: null, interests: [] } });
 
 describe("sidesOf — what can be compared", () => {
   it("the audiences with groups in the overview's order, then viewers in general", () => {
@@ -81,9 +81,9 @@ describe("compareOf — the rows", () => {
   });
 
   it("a group one side lacks: a dash, after every shared row, never the headline", () => {
-    const c = compareOf(side("a", [pg("purposeful_viewer", 40), pg("saver", 60)]), side("b", [pg("saver", 58), pg("lurker", 42)]));
+    const c = compareOf(side("a", [pg("purposeful_viewer", 40), pg("saver", 60)]), side("b", [pg("saver", 52), pg("lurker", 42)]));
     expect(c.rows.map((r) => [r.group, r.a, r.b, r.gap])).toEqual([
-      ["saver", 60, 58, 2],
+      ["saver", 60, 52, 8],
       ["lurker", null, 42, null],
       ["purposeful_viewer", 40, null, null],
     ]);
@@ -115,5 +115,43 @@ describe("swapPick", () => {
     expect(swapPick({ a: "x", b: "y" }, "a", "y")).toEqual({ a: "y", b: "x" });
     expect(swapPick({ a: "x", b: "y" }, "b", "z")).toEqual({ a: "x", b: "z" });
     expect(swapPick({ a: "x", b: "y" }, "a", "x")).toEqual({ a: "x", b: "y" });
+  });
+});
+
+describe("Compare, insight-first (spec 2026-12-06 section 6)", () => {
+  it("each side carries its read: the summary's first sentence, what works, what falls flat, interests", () => {
+    const mine = A.own({}, { summary: "A made-up crowd. It rewards a payoff.", works: "Hooks mid-action.", flat: "Slow intros.", interests: ["ai_art"] });
+    const [side] = sidesOf([mine], [A.account()], null);
+    expect(side!.read).toEqual({ sentence: "A made-up crowd.", works: "Hooks mid-action.", flat: "Slow intros.", interests: ["AI art"] });
+  });
+
+  it("viewers in general: their own words, never the baseline's summary", () => {
+    const g = generalSide();
+    expect(g.read.sentence).toBe("Who Attila simulates without an audience");
+    expect(g.read.works).toBe("A strong opening, a clear payoff, and something relatable, funny or genuinely useful.");
+    expect(g.read.flat).toBe("A slow start, over-promising hype, or a payoff that never arrives.");
+    expect(g.read.interests.length).toBeGreaterThan(0);
+  });
+
+  it("shared interests: both, then each side's own, in each side's order, case aside", () => {
+    const read = (interests: string[]) => ({ sentence: null, works: null, flat: null, interests });
+    expect(sharedInterests(read(["Magic", "AI art", "Travel"]), read(["Travel", "Cooking", "magic"]))).toEqual({
+      both: ["Magic", "Travel"],
+      onlyA: ["AI art"],
+      onlyB: ["Cooking"],
+    });
+  });
+
+  it("the headline names a gap only from HEADLINE_GAP_MIN points; under it, the spread", () => {
+    expect(HEADLINE_GAP_MIN).toBe(5);
+    const four = compareOf(side("a", [pg("high_engager", 14)]), side("b", [pg("high_engager", 10)]));
+    expect(four.biggest).toBeNull();
+    expect(four.spread).toBe(4);
+    const five = compareOf(side("a", [pg("high_engager", 15)]), side("b", [pg("high_engager", 10)]));
+    expect(five.biggest?.group).toBe("high_engager");
+    expect(five.spread).toBe(5);
+    const none = compareOf(side("a", [pg("saver", 10)]), side("b", [pg("saver", 10)]));
+    expect(none.biggest).toBeNull();
+    expect(none.spread).toBe(0);
   });
 });
