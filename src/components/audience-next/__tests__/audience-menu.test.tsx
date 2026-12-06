@@ -387,6 +387,44 @@ describe.each(["phone", "desk"] as const)("AudienceMenu — Read again (%s)", (v
   });
 });
 
+describe("AudienceMenu — Use for new chats", () => {
+  it("Use for new chats: an item when given, closing the menu with the focus on More first", async () => {
+    const onUseForNewChats = vi.fn();
+    render(<AudienceMenu name="@nia.tests" removal={{ kind: "delete" }} onRename={vi.fn()} onRemove={vi.fn()} onUseForNewChats={onUseForNewChats} defaultOpen />);
+    const item = await screen.findByRole("button", { name: "Use for new chats" });
+    fireEvent.click(item);
+    expect(onUseForNewChats).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "More: @nia.tests" }));
+  });
+
+  it("no Use for new chats item without the handler", async () => {
+    render(<AudienceMenu name="@nia.tests" removal={{ kind: "delete" }} onRename={vi.fn()} onRemove={vi.fn()} defaultOpen />);
+    await screen.findByRole("button", { name: "Rename" });
+    expect(screen.queryByRole("button", { name: "Use for new chats" })).toBeNull();
+  });
+
+  it.each(["phone", "desk"] as const)("given, it is the first item and has the focus: Use for new chats, Rename, Read again, Disconnect @handle (%s)", (view) => {
+    widthIs(view);
+    renderMenu({ onUseForNewChats: vi.fn(), onReadAgain: vi.fn() });
+    open();
+    expect(rows()).toEqual([S.useForNewChats, S.rename, S.readAgain, disconnectItem("nia.tests")]);
+    expect(item(S.useForNewChats)).toHaveFocus();
+  });
+
+  it("a second tap on it while the layer closes does nothing", () => {
+    exits();
+    const onUseForNewChats = vi.fn();
+    renderMenu({ onUseForNewChats });
+    open();
+    const use = item(S.useForNewChats);
+    act(() => {
+      use.click();
+      use.click();
+    });
+    expect(onUseForNewChats).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("AudienceMenu — opened by the dev preview", () => {
   it("defaultOpen: open on the menu from the start, the focus on Rename", async () => {
     renderMenu({ defaultOpen: true });

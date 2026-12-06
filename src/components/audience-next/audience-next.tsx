@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 
 import { MenuButton } from "@/components/shell/menu-button";
@@ -34,23 +33,27 @@ import { ReadAgainSheet } from "./read-again-sheet";
  *
  * - A group: a row or a wedge looks at it (the ring dims the other nine) and opens its sheet; closing
  *   lights the ring again and gives the focus back to the row (`useGroupSheet`).
- * - Simulate a video for them: a new chat on Home with Simulate picked (`newThreadAt`: never the last chat,
+ * - Try a video on them: a new chat on Home with Test picked (`newThreadAt`: never the last chat,
  *   which the active-chat pointer still names). An audience that is not the one new chats use is
  *   made that first, and Home opens only once the server said yes (the page then counts it as the default,
  *   so a press after a navigation that never landed only opens Home again); a refusal stays here and says so.
- * - Use for new chats: the same request; the toast names the audience, the page shows it as the default at
- *   once (the quiet button leaves, and the focus moves to the main button), and the page is read again.
+ * - Ideas for them (spec 2026-12-06-audience-insight-first, 4.5): the same first step, then a new chat on Home
+ *   with Make picked and the field pre-filled from what works with them (`page.ideasPrompt`); never sent on
+ *   its own (no `run`). Home does not read `aud`: the default step is what makes that chat use this audience.
+ * - Use for new chats: More's item, for an audience new chats do not use yet; the same request. The menu
+ *   closes with the focus on More before it sends; the toast names the audience, the page shows it as the
+ *   default at once (the item leaves More), and the page is read again.
  * - Rename: the new name shows at once and until the page read again carries it; a refusal puts the old
  *   one back and says so.
  * - Remove (delete, or disconnect with the account): to `/audience` once done; a refusal says so and the
  *   page is read again (an account's audience may be gone even when its account stayed: the audience is
  *   deleted first, as the old screen did, and the account's own disconnect is on You). While it is out,
  *   and once that audience is gone, the two main buttons do nothing for it.
- * - An answer that comes after the creator has left this screen (Simulate, Use for new chats, a
+ * - An answer that comes after the creator has left this screen (Try, Ideas, Use for new chats, a
  *   remove) only says so in its toast: nothing navigates, reads again or takes the focus.
- * - Read again (an account's audience: the source card's round button, or More's item): asked first
- *   (`ReadAgainSheet`); then the same audience is read once more (`useAudienceBuild`, its id in the request)
- *   and the building view stands in for the page, under the title alone (no More: nothing else
+ * - Read again (an account's audience: the identity row's Read again when the read is old, or More's item):
+ *   asked first (`ReadAgainSheet`); then the same audience is read once more (`useAudienceBuild`, its id in
+ *   the request) and the building view stands in for the page, under the title alone (no More: nothing else
  *   should start meanwhile), the page held open by the read itself. A read of this audience still on its way
  *   from a visit the creator left is not started twice: a toast says so; when it ends, the page reads itself
  *   again (`useAudienceChangedElsewhere`). Done: the page is read
@@ -58,16 +61,18 @@ import { ReadAgainSheet } from "./read-again-sheet";
  *   more), so the old groups never show again and Read again cannot start twice. Too little to read keeps
  *   the groups as they were; a failure offers Try again. Either way Close goes back to the page. An expired
  *   session (a 401) is the session dialog's alone: the read goes back to idle and the page shows as it was.
- *   Back on the page, the focus is on the source card's Read again. Which audience new
- *   chats use does not change.
+ *   Back on the page, the focus is on the identity row's Read again, or on More when that is not drawn (a
+ *   fresh read has none). Which audience new chats use does not change.
  * - An expired session (a 401): the app's session dialog says so, and no refusal toast is added.
  * - A failed read: Try again reads the page again.
  */
 
 const S = AUDIENCE_STRINGS;
 
-/** Home with Simulate picked: no seed, never `run`, no `aud` (the composer does not read it). */
-export const SIMULATE_HREF = buildThreadLaunchHref({ input: "", verb: "Test" });
+/** Home with Test picked: no seed, never `run`, no `aud` (the composer does not read it). */
+export const TRY_HREF = buildThreadLaunchHref({ input: "", verb: "Test" });
+/** Home with Make picked and the field pre-filled; never `run`. */
+export const ideasHref = (prompt: string): string => buildThreadLaunchHref({ input: prompt, verb: "Make" });
 
 /** Where a removed audience leaves to: the overview of every audience (or the invitation, with none). */
 const AFTER_REMOVE_HREF = "/audience";
@@ -81,7 +86,7 @@ const NEXT_READ_MAX_MS = 8_000;
 /** What the server hands the page (a redirect is the route's, never the screen's). */
 export type AudienceNextRead = Exclude<AudienceRead, { kind: "redirect" }>;
 
-type Busy = "simulate" | "default";
+type Busy = "try" | "ideas" | "default";
 
 /** The page with a name given here: the pushed title, More; and the source's title and the face's
  *  initial when the name is what the source shows (an audience with no handle). */
@@ -94,10 +99,10 @@ export function withName(page: AudiencePage, name: string): AudiencePage {
   return { ...page, name, label, face, source: { ...page.source, title }, readAgain };
 }
 
-/** The main button, once the quiet one above it has left. */
-const mainButton = () => document.querySelector<HTMLElement>('[data-block="actions"] button');
-/** The source card's Read again: where the focus goes once a read again is over. */
-const readAgainButton = () => document.querySelector<HTMLElement>(`[data-block="source"] button[aria-label="${S.readAgain}"]`);
+/** Where the focus goes once a read again is over: the identity row's Read again, else More. */
+const readAgainButton = () =>
+  document.querySelector<HTMLElement>('[data-block="identity"] [data-part="read-again"]') ??
+  document.querySelector<HTMLElement>(`[data-block="identity"] button[aria-label^="${S.more}: "]`);
 
 export function AudienceNext({ read }: { read: AudienceNextRead }) {
   const router = useRouter();
@@ -105,7 +110,7 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
   const setDefault = useSetDefaultAudience();
   const rename = useRenameAudience();
   const remove = useRemoveAudience();
-  // Simulate opens a NEW chat at the launch address: a bare push would land in the last chat, which the
+  // Try and Ideas open a NEW chat at the launch address: a bare push would land in the last chat, which the
   // active-chat pointer still names.
   const { newThreadAt } = useThreadActions();
 
@@ -130,7 +135,7 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
   // Read again: the question (open, and the button it gives the focus back to), and the read itself.
   const [question, setQuestion] = useState<{ open: boolean; from: HTMLElement | null }>({ open: false, from: null });
   const { state: reading, slow, start: startRead, reset: resetRead } = useAudienceBuild();
-  // Set when the read is over: the next render without it gives the focus to the source card's Read again.
+  // Set when the read is over: the next render without it gives the focus to the identity row (`readAgainButton`).
   const backToPage = useRef(false);
   // The read on screen when a read again was done: its view stays until another read replaces this one.
   const doneOn = useRef<AudienceNextRead | null>(null);
@@ -162,7 +167,7 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
   }, []);
   useEffect(() => dropWaitTimer, [dropWaitTimer]);
 
-  /** Back to the page from a read again: its view leaves, and the focus goes to the source card's button. */
+  /** Back to the page from a read again: its view leaves, and the focus goes to the identity row. */
   const leaveReading = useCallback(() => {
     dropWaitTimer();
     doneOn.current = null;
@@ -218,21 +223,22 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
     }
   };
 
-  const onSimulate = async () => {
+  /** Try or Ideas: this audience becomes the one new chats use (when it is not), then a new chat opens at `href`. */
+  const launch = async (name: "try" | "ideas", href: string) => {
     if (!page || held() || removing.current === page.id) return;
     if (page.isDefault) {
-      newThreadAt(SIMULATE_HREF);
+      newThreadAt(href);
       return;
     }
     const { id } = page;
-    holdBusy("simulate");
+    holdBusy(name);
     const made = await makeDefault(id);
     holdBusy(null);
     if (!made || !mounted.current) return;
     // Now the default: should Home not open (another tap took the navigation), a press opens it again with
     // no second request, and the page answers meanwhile.
     setMadeDefault(id);
-    newThreadAt(SIMULATE_HREF);
+    newThreadAt(href);
   };
 
   const onUseForNewChats = async () => {
@@ -245,13 +251,10 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
     toast({ variant: "default", title: newChatsUse(label) });
     // The creator has left this screen meanwhile: it is said, and nothing else here acts.
     if (!mounted.current) return;
-    // The quiet button leaves now: the focus it had goes to the main button, not to the page.
-    flushSync(() => setMadeDefault(id));
-    if (document.activeElement === document.body) mainButton()?.focus();
+    // The page shows it as the default now (More's item leaves; the focus stayed on More).
+    setMadeDefault(id);
     router.refresh();
   };
-  // Temporary (Task 5): the page no longer draws Use for new chats; Task 6 makes it More's item.
-  void onUseForNewChats;
 
   const onRename = async (name: string) => {
     if (!page) return;
@@ -286,7 +289,7 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
     }
   };
 
-  /** Read again, from the source card's button or More's item (`from`, where the focus goes back). */
+  /** Read again, from the identity row's button or More's item (`from`, where the focus goes back). */
   const onReadAgain = (from: HTMLElement | null) => {
     if (!page?.readAgain || held() || removing.current === page.id) return;
     // Still on its way from a visit the creator left: a second paid read is not started; the toast says so.
@@ -322,7 +325,7 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
         onClose={leaveReading}
       />
     ) : undefined;
-  // The header's More: an audience's, and not while a read stands in for the page.
+  // The identity row's More: an audience's, and not while a read stands in for the page.
   const slotted = building ? null : page;
 
   return (
@@ -332,12 +335,14 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
         pushed={read.pushed}
         focus={groupSheet.focus}
         onPickGroup={groupSheet.onPickGroup}
-        // Temporary (Task 5): Task 6 opens Ideas and moves Use for new chats into More.
-        onTry={() => void onSimulate()}
-        onIdeas={() => {}}
+        onTry={() => void launch("try", TRY_HREF)}
+        onIdeas={() => {
+          if (page?.ideasPrompt) void launch("ideas", ideasHref(page.ideasPrompt));
+        }}
         onRetry={() => router.refresh()}
         onReadAgain={page?.readAgain ? onReadAgain : undefined}
-        busy={busy === "simulate" ? "try" : null}
+        // More's Use for new chats has no busy state on the page.
+        busy={busy === "default" ? null : busy}
         building={building}
         // A place's way into the drawer; a pushed page has the shell's Back there instead.
         opener={read.pushed ? undefined : <MenuButton variant="picture" />}
@@ -349,6 +354,7 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
               onRename={(name) => void onRename(name)}
               onRemove={() => void onRemove()}
               onReadAgain={slotted.readAgain ? onReadAgain : undefined}
+              onUseForNewChats={slotted.isDefault ? undefined : () => void onUseForNewChats()}
             />
           ) : undefined
         }
