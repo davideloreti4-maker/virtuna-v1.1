@@ -326,7 +326,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p10p":
       return {
         ask: "Script an AI simulation video",
-        answer: <ScriptAnswer block={state === "p10c" ? SCRIPT_FILMED : SCRIPT_PLANNED} opener={{ state: empty, onSimulate: noop }} onAddTake={noop} save={<QuietSaveButton saved={false} onToggle={noop} />} />,
+        answer: <ScriptAnswer block={state === "p10c" ? SCRIPT_FILMED_MADE : SCRIPT_PLANNED} opener={{ state: empty, onSimulate: noop }} onAddTake={noop} save={<QuietSaveButton saved={false} onToggle={noop} />} />,
         chips: "script",
       };
     case "p11":
@@ -480,6 +480,12 @@ function sheetOf(state: DevAnswersState): React.ReactNode {
   }
   return null;
 }
+
+/** p10c's script with what the card shows under its header: its format and topic, and the video it is built on. */
+const SCRIPT_FILMED_MADE = {
+  ...SCRIPT_FILMED,
+  props: { ...SCRIPT_FILMED.props, format: "Talking head with a screen recording", topic: "Testing a video before posting", proof: IDEA_SHEET_PROVEN.props.proof },
+};
 
 export function DevAnswers({ state, skin, frames }: { state: DevAnswersState; skin: DevAnswersSkin; frames: string | null }) {
   // The skin for this page only: painted, not stored; the stored choice comes back on leaving.
