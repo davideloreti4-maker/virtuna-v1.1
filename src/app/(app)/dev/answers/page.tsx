@@ -36,6 +36,7 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  *   it is built on wherever its fixture has one (hook 1 in p3, p4, p5) · p3v the three kinds: a
  *   cover and views, views alone, a cover alone (the fixture covers are not served here, so a cover
  *   shows its no-picture state)
+ * - p10c also carries a format, a topic and the video it is built on (the header's line, "Built on …").
  * - A remix's "How to film it" (thread depth, second part §4): p11c a remix with a decode, beats and a
  *   plan (the beats come from a fixed answer after 900 ms, so the two ghost rows show first) · p11d a
  *   remix with a decode only (the sheet is "Why the original worked" alone)

@@ -224,7 +224,7 @@ describe("an idea's sheet", () => {
 
   it("shows 'Proven' with the receipt's cover, handle, multiple and views, as a hook's sheet does", () => {
     render(<IdeaSheetBody idea={IDEA_SHEET_PROVEN.props} gauge={gauge} actions={actions} />);
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Proven", "The take", "Why it fits", "Format"]);
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Proven", "Topic", "The take", "Why it works", "Why it fits", "Format"]);
     const link = screen.getByRole("link", { name: /^Proven: @study\.with\.nia, 8\.2× their followers · 412K views/ });
     expect(link).toHaveAttribute("href", "/clips/study-with-nia");
     expect(link).toHaveAttribute("target", "_blank");
