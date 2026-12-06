@@ -43,26 +43,45 @@ export function FallbackAnswer({ title, lines }: { title: string; lines: string[
           ))}
         </ul>
       )}
-      {more && (
-        // The hairline sits on a wrapper so the button can be rounded: the focus ring follows its corners.
-        <div className="mt-2.5 border-t border-border">
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={listId}
-            onClick={() => setOpen((o) => !o)}
-            className="flex h-[45px] w-full cursor-pointer items-center justify-between rounded-xl text-reading font-[620] text-foreground"
-          >
-            <span>{open ? "Show less" : "Show all"}</span>
-            <ChevronIcon
-              size={15}
-              strokeWidth={2.1}
-              aria-hidden
-              className={cn("shrink-0 text-foreground-muted motion-safe:transition-transform motion-safe:duration-150", open && "-rotate-90")}
-            />
-          </button>
-        </div>
-      )}
+      {more && <ShowAllToggle open={open} controls={listId} onToggle={() => setOpen((o) => !o)} className="mt-2.5" />}
     </AnswerCard>
+  );
+}
+
+/**
+ * "Show all" / "Show less" at a card's foot: a 45 row under a hairline, 14 / 620, the chevron 15 in
+ * the muted ink, turned while open. It says whether it is open and which list it opens. Shared by
+ * this card and the composed card (`composed-answer.tsx`), so the two fold the same way.
+ */
+export function ShowAllToggle({
+  open,
+  controls,
+  onToggle,
+  className,
+}: {
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    // The hairline sits on a wrapper so the button can be rounded: the focus ring follows its corners.
+    <div className={cn("border-t border-border", className)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={controls}
+        onClick={onToggle}
+        className="flex h-[45px] w-full cursor-pointer items-center justify-between rounded-xl text-reading font-[620] text-foreground"
+      >
+        <span>{open ? "Show less" : "Show all"}</span>
+        <ChevronIcon
+          size={15}
+          strokeWidth={2.1}
+          aria-hidden
+          className={cn("shrink-0 text-foreground-muted motion-safe:transition-transform motion-safe:duration-150", open && "-rotate-90")}
+        />
+      </button>
+    </div>
   );
 }

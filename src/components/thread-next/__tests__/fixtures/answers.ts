@@ -226,6 +226,91 @@ export function composed(opts: Partial<Props<ComposedCardBlock>> = {}): Composed
   };
 }
 
+/**
+ * A real comparison card, from the prod probe of 2026-12-06 (the confession-vs-question ask): its
+ * receipts as the server resolved them (covers swapped for the fixtures'), the reason, two columns
+ * and a note. `COMPOSED_CLOSING` is the line the chat wrote under it.
+ */
+export function composedComparison(opts: Partial<Props<ComposedCardBlock>> = {}): ComposedCardBlock {
+  return {
+    type: "composed-card",
+    props: {
+      recipe: "comparison",
+      eyebrow: "OPENINGS · SIDE BY SIDE",
+      deliverable: {
+        kind: "claim",
+        text: "For story comedy, the confession holds attention longer. A question can be answered in the viewer's head in half a second, and then they're gone.",
+      },
+      why: "A confession leaves a story unfinished. A question usually gets finished by the viewer before you do.",
+      body: [
+        {
+          kind: "comparison",
+          columns: [
+            {
+              title: "Confession opening",
+              points: [
+                "The viewer immediately asks how, and only your story answers it",
+                "Structure: admit the surprising thing, show the evidence, let outsiders react, punchline",
+                "The admission makes you the character. Viewers stay for what happens to a person",
+                "Risk: if the confession isn't actually surprising, there's nothing to wait for",
+              ],
+            },
+            {
+              title: "Question opening",
+              points: [
+                "Works when the viewer picks a side instantly, then stays to see if the stranger agrees",
+                "Structure: pose the question, get a reaction, twist or escalate, payoff",
+                "A plain question gets a silent yes or no in the viewer's head, and then the video is finished",
+                "Works when the question is a trap or a debate, not a real ask",
+              ],
+            },
+          ],
+        },
+        { kind: "proof_strip", receiptRefs: ["row-a", "row-b", "row-c"] },
+        {
+          kind: "note",
+          text: "One strong confession example here, not a pattern. The question examples are all skits with a built-in twist.",
+        },
+      ],
+      receipts: {
+        "row-a": proof({ handle: "im_roy_lee", coverUrl: "/covers/c8.jpg", videoUrl: "/clips/roy", multiplier: 50.6, baselineLabel: "vs their usual views", views: 19906949 }),
+        "row-b": proof({ handle: "ethantianyiqi", coverUrl: "/covers/c9.jpg", videoUrl: "/clips/ethan", views: 26156711 }),
+        "row-c": proof({ handle: "renshawjay", views: 39957064 }),
+      },
+      ...opts,
+    },
+  };
+}
+
+export const COMPOSED_CLOSING =
+  "The confession wins for your format because the viewer can't finish the story without you. If you have a story in mind, I can write the confession opening for it.";
+
+/** A brief that reaches the other section kinds: figures, beats, rows, a quote, tags, and a drawer. */
+export function composedBrief(opts: Partial<Props<ComposedCardBlock>> = {}): ComposedCardBlock {
+  return {
+    type: "composed-card",
+    props: {
+      recipe: "brief",
+      deliverable: { kind: "claim", text: "Film the receipt reveal this week, in one take." },
+      body: [
+        { kind: "note", text: "Post before 8pm, when they plan meals." },
+        { kind: "chips", items: ["Budget", "Meal prep", "Students"] },
+        { kind: "quote", text: "\"I didn't believe it was $5 until the receipt.\"", attribution: "@nia.tests" },
+        { kind: "label_values", rows: [{ label: "Length", value: "24s" }, { label: "Format", value: "Talking head" }] },
+        { kind: "beats", items: [{ label: "Open", text: "Hold the receipt to the lens." }, { label: "Payoff", text: "Show the $5 bowl." }] },
+        { kind: "stat_row", stats: [{ metric: "multiplier", label: "Above their usual", receiptRef: "row-a" }, { metric: "views", label: "Views", receiptRef: "row-a" }] },
+        { kind: "bullets", items: ["Keep the price in the first line.", "End on the bowl, not on you."] },
+      ],
+      disclosure: [
+        { kind: "note", text: "Two of the three examples are from accounts under 10K followers." },
+        { kind: "label_values", rows: [{ label: "Best day", value: "Sunday" }] },
+      ],
+      receipts: { "row-a": proof({ handle: "dij.arc", multiplier: 50.2, baselineLabel: "their followers", views: 21000 }) },
+      ...opts,
+    },
+  };
+}
+
 export function outlierGrid(opts: Partial<Props<OutlierGridBlock>> = {}): OutlierGridBlock {
   return {
     type: "outlier-grid",

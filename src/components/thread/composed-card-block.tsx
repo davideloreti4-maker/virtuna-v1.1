@@ -102,7 +102,7 @@ import { SlotRenderer } from './composed-card-slots';
  * Only a handful of these pairs ever co-occur (a recipe's `legalSlots` is narrow), and each pair
  * that does is decided above.
  */
-const SPINE_RANK: Record<SlotKind, number> = {
+export const SPINE_RANK: Record<SlotKind, number> = {
   proof_strip: 0,
   stat_row: 1,
   beats: 2,

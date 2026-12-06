@@ -36,7 +36,7 @@ describe("partsOf", () => {
     expect(partsOf([hook("A"), hook("B"), md("And five more:"), hook("C")]).map((p) => p.kind)).toEqual(["hooks", "hooks"]);
   });
   it("interactive blocks stay legacy; others fall back", () => {
-    expect(partsOf([inputRequest(), composed()]).map((p) => p.kind)).toEqual(["legacy", "fallback"]);
+    expect(partsOf([inputRequest(), profileRead()]).map((p) => p.kind)).toEqual(["legacy", "fallback"]);
     expect(hasResultCard([inputRequest(), md("x")])).toBe(false);
   });
   it("a run of remix cards is one part", () => {
@@ -136,7 +136,7 @@ describe("partsOf", () => {
   it("Sources blocks in a row become ONE Sources card, without repeats; a visible part between keeps them apart", () => {
     const a = corpus();
     const b = corpus({ sources: [a.props.sources[1]!, { ...a.props.sources[0]!, handle: "new.one", views: 9000 }] });
-    const parts = partsOf([a, md("narration", "chat-agent"), b, composed()]);
+    const parts = partsOf([a, md("narration", "chat-agent"), b, profileRead()]);
     expect(parts.map((p) => p.kind)).toEqual(["fallback", "fallback"]);
     const merged = (parts[0] as Extract<(typeof parts)[number], { kind: "fallback" }>).block as typeof a;
     expect(merged.type).toBe("corpus-references");
@@ -152,6 +152,30 @@ describe("partsOf", () => {
     const b = corpus({ sources: [{ ...base, handle: "x", views: null, videoUrl: "https://v/2" }] });
     const [part] = partsOf([a, b]);
     expect(((part as { block: typeof a }).block).props.sources.map((s) => s.videoUrl)).toEqual(["https://v/1", "https://v/2"]);
+  });
+
+  // Owner 2026-12-06: the chat's composed card is drawn as its own card, and its prose stays.
+  it("a composed card is its own part, and the turn's prose stays under it as the closing line", () => {
+    const sources = corpus();
+    const card = composed();
+    const parts = partsOf([sources, card, md("The side-by-side is up.", "chat-agent")]);
+    expect(parts.map((p) => p.kind)).toEqual(["fallback", "composed", "text"]);
+    expect(parts[1]?.kind === "composed" && parts[1].item).toEqual({ index: 1, block: card });
+    expect(parts[2]).toEqual({ kind: "text", index: 2, text: "The side-by-side is up.", closing: true });
+  });
+
+  it("a plain answer's text is not a closing line", () => {
+    expect(partsOf([md("Post three times a week.")])).toEqual([{ kind: "text", index: 0, text: "Post three times a week." }]);
+  });
+
+  it("beside any other result card the prose is narration again, composed card or not", () => {
+    expect(partsOf([composed(), hook("A"), md("Here are your hooks.")]).map((p) => p.kind)).toEqual(["composed", "hooks"]);
+    expect(partsOf([script(), md("Tighten beat 2?"), composed()]).map((p) => p.kind)).toEqual(["script", "composed"]);
+  });
+
+  it("a composed card that does not validate falls back, and the line under it still shows", () => {
+    const bad = { type: "composed-card", props: { recipe: "comparison" } };
+    expect(partsOf([bad, md("The side-by-side is up.")]).map((p) => p.kind)).toEqual(["fallback", "text"]);
   });
 
   it("an empty turn has no parts", () => {

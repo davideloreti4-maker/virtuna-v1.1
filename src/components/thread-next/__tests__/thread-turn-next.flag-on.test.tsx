@@ -39,7 +39,9 @@ import {
   SCRIPT_FILMED,
   SEALS_DONE,
   ACCOUNT_READ_FULL,
+  COMPOSED_CLOSING,
   composed,
+  composedComparison,
   corpus,
   hook,
   idea,
@@ -1288,7 +1290,7 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     expect(iOf(screen.getByTestId("followup-row").closest(".land"))).toBe("7");
   });
 
-  it("a fallback answer still comes in as one part", () => {
+  it("a composed answer comes in as one part", () => {
     const live = { skill: "chat" as const, isStreaming: true, stages: [] };
     const { container, rerender } = renderTurn({ userTurn: "Compare my two hooks", blocks: [], live });
     rerender({ userTurn: "Compare my two hooks", blocks: [composed()], live: { ...live, isStreaming: false } });
@@ -1296,6 +1298,40 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     const card = cards(container)[0]!;
     expect(card).toHaveClass("land");
     expect(iOf(card)).toBe("");
+  });
+
+  // Owner 2026-12-06: the chat's composed card is its own card, with the turn's closing line under it.
+  it("a composed card draws as its own card, its sources above it, its closing line under it with no Copy of its own", () => {
+    const { container } = renderTurn({
+      userTurn: "confession opening versus question opening",
+      blocks: [corpus(), composedComparison(), md(COMPOSED_CLOSING, "chat-agent")],
+    });
+    const drawn = cards(container);
+    expect(drawn).toHaveLength(2);
+    expect(within(drawn[0] as HTMLElement).getByText("Sources")).toBeInTheDocument();
+    expect(within(drawn[1] as HTMLElement).getByText("Comparison")).toBeInTheDocument();
+    const closing = screen.getByText(COMPOSED_CLOSING);
+    expect(drawn[1]!.compareDocumentPosition(closing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The card's Copy is the turn's only one.
+    expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(1);
+    expect(within(drawn[1] as HTMLElement).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+  });
+
+  it("while a composed turn streams it waits: no card and no words until the stream ends", () => {
+    const live = { skill: "chat" as const, isStreaming: true, stages: [] };
+    const blocks = [composedComparison(), md("The confession wins", "chat-agent")];
+    const { container, rerender } = renderTurn({ userTurn: "confession vs question", blocks, live });
+    expect(cards(container)).toHaveLength(0);
+    expect(screen.queryByText("The confession wins")).toBeNull();
+    rerender({ userTurn: "confession vs question", blocks: [composedComparison(), md(COMPOSED_CLOSING, "chat-agent")], live: { ...live, isStreaming: false } });
+    expect(cards(container)).toHaveLength(1);
+    expect(screen.getByText(COMPOSED_CLOSING)).toBeInTheDocument();
+  });
+
+  it("a hooks turn still hides its narration, even beside a composed card", () => {
+    renderTurn({ userTurn: ASK, blocks: [composedComparison(), runHeader("hooks"), ...MEAL_PREP_HOOKS, md(OUTRO, "chat-agent")] });
+    expect(screen.queryByText(OUTRO)).toBeNull();
+    expect(screen.getByText("Comparison")).toBeInTheDocument();
   });
 
   it("a plain answer does not land: its words fade in as they stream, and the turn stays at rest", () => {
