@@ -198,5 +198,13 @@
  * 2026-12-06 died exactly there). The audience of every talking_head,
  * b_roll, action, tutorial and vlog video changes, so both branches of the flag move: a rolled-back
  * engine runs the new fold too and must not write under the old unified-era number.
+ *
+ * 3.25.0 → 3.27.0, and the rollback value 3.24.0 → 3.26.0 (2026-12-06, several plays): the audience
+ * was ONE play of ten viewers, six of them about 15 points each, and the result page's "N of 1,000
+ * watched to the end" swung with it: one unchanged file scored 31% to 66% over twelve prod runs,
+ * another 7%, 81% and 80%. The fold now plays the audience FOLD_PLAYS times at once (three by
+ * default, seeds counting up from QWEN_SEED) and gives each viewer their middle result
+ * (wave3/fold-plays.ts); every play's leaving seconds are kept on `heatmap.plays`. The audience of
+ * every video changes, on both branches of the flag. `FOLD_PLAYS=1` is the single call of 3.25.0.
  */
-export const ENGINE_VERSION = process.env.ENGINE_AUDIO_SPLIT === "false" ? "3.24.0" : "3.25.0";
+export const ENGINE_VERSION = process.env.ENGINE_AUDIO_SPLIT === "false" ? "3.26.0" : "3.27.0";

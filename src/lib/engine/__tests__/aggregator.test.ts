@@ -689,7 +689,7 @@ describe("Phase 3 — provenance + stub invocations", () => {
     const { ENGINE_VERSION } = await import("../aggregator");
     const { ENGINE_VERSION: viaVersion } = await import("../version");
     expect(ENGINE_VERSION).toBe(viaVersion);
-    expect(ENGINE_VERSION).toBe("3.25.0"); // 2026-11-19 — the fold asks for one entry per persona slot; the audience changes
+    expect(ENGINE_VERSION).toBe("3.27.0"); // 2026-12-06 — the audience is played three times and each viewer gets their middle result
   });
 
   it("PredictionResult.engine_version reads from ./version module", async () => {
@@ -1037,6 +1037,7 @@ describe("aggregateScores Phase 7 widening", () => {
         warnings: [],
         cost_cents: 0.1,
         fold_success: true,
+        plays: [],
       },
     });
     const result = await aggregateScores(pipelineResult);
@@ -1053,6 +1054,7 @@ describe("aggregateScores Phase 7 widening", () => {
         warnings: ["fold call aborted"],
         cost_cents: 0,
         fold_success: false,
+        plays: [],
       },
     });
     const result = await aggregateScores(pipelineResult);
@@ -1080,6 +1082,7 @@ describe("aggregateScores Phase 7 widening", () => {
         warnings: [],
         cost_cents: 0.1,
         fold_success: true,
+        plays: [],
       },
     });
     const explicitResult = await aggregateScores(pipelineResult, undefined, {
@@ -1280,6 +1283,7 @@ describe("aggregateScores Phase 4 Plan 05 — fold heatmap wiring", () => {
       warnings: [] as string[],
       cost_cents: 0.1,
       fold_success: opts?.fold_success ?? true,
+      plays: [],
     };
   }
 
@@ -1319,6 +1323,45 @@ describe("aggregateScores Phase 4 Plan 05 — fold heatmap wiring", () => {
     expect(mockAssembleHeatmapPayload).toHaveBeenCalledOnce();
     expect(result.heatmap).not.toBeNull();
     expect(result.heatmap).toBeDefined();
+  });
+
+  it("keeps the second each viewer left at in every play that answered, in the order played", async () => {
+    // Scenes start at 0:00 and 0:03 (sampleSegments). The viewer leaves in the second scene in the
+    // first play and stays in the second; the third play failed and has nothing to keep.
+    const answer = (leaves: boolean) => ({
+      personas: [
+        {
+          archetype: "tough_crowd",
+          persona_id: "fyp-1-tough_crowd-general",
+          watch_through_pct: 40,
+          share_intent: 5,
+          comment_intent: 5,
+          save_intent: 5,
+          rewatch_intent: 5,
+          scroll_past_second: leaves ? 3 : 0,
+          segment_reactions: [
+            { attention: 0.8, swipe_predicted: false },
+            { attention: 0.2, swipe_predicted: leaves },
+          ],
+        },
+      ],
+    });
+    const pipeline = makePipelineResult({
+      foldOutcome: {
+        ...makeFoldOutcome(),
+        plays: [
+          { seed: 7, temperature: 0, fold: answer(true), cost_cents: 0.03, ms: 12 },
+          { seed: 8, temperature: 0, fold: answer(false), cost_cents: 0.03, ms: 14 },
+          { seed: 9, temperature: 0, fold: null, cost_cents: 0, ms: 90 },
+        ],
+      },
+      segments: sampleSegments,
+    });
+    const result = await aggregateScores(pipeline);
+    expect(result.heatmap?.plays).toEqual([
+      { seed: 7, temperature: 0, left: { "fyp-1-tough_crowd-general": 3 } },
+      { seed: 8, temperature: 0, left: { "fyp-1-tough_crowd-general": null } },
+    ]);
   });
 
   it("Phase 4: weighted_completion_pct / weighted_top_dropoff_t / weighted_hook_score populated from buildWeightedCurve", async () => {

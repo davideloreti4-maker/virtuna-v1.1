@@ -76,6 +76,16 @@ export interface HeatmapPayload {
   /** Mirror of the top-level PredictionResult.weighted_hook_score. Persisted here for
    *  the same reload-survival reason as weighted_completion_pct above. */
   weighted_hook_score?: number | null;
+  /** Every play of the audience that answered, in the order played (2026-12-06). `personas` above
+   *  is each viewer's MIDDLE result over these plays; `left` is the second that viewer left at in
+   *  this one play (the start of their leaving scene, like `swipe_predicted_at`), null when they
+   *  stayed. How far the plays disagree is the margin of every number read off this audience.
+   *  Absent on rows from before the audience was played more than once. */
+  plays?: Array<{
+    seed: number;
+    temperature: number;
+    left: Record<string, number | null>;
+  }>;
 }
 
 // D-15 (Phase 3) — Streaming partial extension for persona rows.

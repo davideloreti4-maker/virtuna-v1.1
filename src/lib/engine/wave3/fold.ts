@@ -5,6 +5,10 @@
  * 20-call wave (10× Pass-1 + 10× Pass-2). The call emits BOTH behavioral intents AND
  * segment reactions for all 10 archetypes in one response.
  *
+ * Since 2026-12-06 that call is made several times at once (FOLD_PLAYS, three by default) and the
+ * plays are combined, each viewer getting their middle result: one play is ten viewers, and the
+ * same file scored 31% to 66% "watched to the end" over twelve runs. See fold-plays.ts.
+ *
  * Mirrors src/lib/engine/wave3/pass2.ts orchestration for ONE call (no 10× loop):
  * - Same bounded call envelope (AbortController + PER_CALL_TIMEOUT_MS = 90s, CR-03 lesson)
  * - Same @ts-expect-error DashScope extension pattern (enable_thinking, thinking_budget, etc.)
@@ -33,6 +37,7 @@ import {
   type FoldResponse,
 } from "./fold-prompts";
 import type { PersonaSlot } from "./persona-registry";
+import { combineFoldPlays, type FoldPlay } from "./fold-plays";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "../qwen/client";
 import { stripModelOutput } from "../utils/strip";
 import type { PersonaSimulationResult, SegmentGrid, EmotionArcPoint } from "../types";
@@ -141,12 +146,20 @@ export function checkDiversityGuard(avgRange: number): { warn: boolean } {
 // fold_success reflects only that the LLM call parsed successfully.
 // =====================================================
 
-export interface Wave3FoldOutcome {
-  pass2Results: Pass2PersonaResult[];           // Plan 03 adapts — [] until then
-  personaSimResults: PersonaSimulationResult[]; // Plan 03 adapts — [] until then
-  warnings: string[];
+/** One play as it came back: its own answer before combining, null when the play failed. */
+export interface FoldPlayOutcome extends FoldPlay {
+  fold: FoldResponse | null;
   cost_cents: number;
-  fold_success: boolean; // true when FoldResponseSchema.safeParse succeeded + segment-count guard passed
+  ms: number;
+}
+
+export interface Wave3FoldOutcome {
+  pass2Results: Pass2PersonaResult[];           // the COMBINED audience, adapted
+  personaSimResults: PersonaSimulationResult[]; // the COMBINED audience, adapted
+  warnings: string[];
+  cost_cents: number;    // every play added up
+  fold_success: boolean; // true when at least one play parsed, validated and kept six viewers
+  plays: FoldPlayOutcome[]; // every play, in the order asked
 }
 
 // =====================================================
@@ -315,72 +328,62 @@ export function alignFoldToSlots(
 }
 
 // =====================================================
-// runFold — the single bounded qwen3.6-plus thinking call (R7 / one audience-sim call).
+// The plays — how many times the audience is played, and with which seeds.
 // =====================================================
 
 /**
- * Fire ONE bounded qwen3.7-flash call (sighted, deaf, thinking OFF) to produce behavioral
- * intents + segment reactions for all 10 archetypes simultaneously (the 20→1 fold).
- *
- * The call pattern mirrors pass2.ts:134-300 with these deltas:
- * - No 10× loop — single call covers all archetypes
- * - thinking OFF — a simulation, not a reasoning task (independence directive is the lever)
- * - FOLD_MAX_TOKENS (8000) caps the 10-archetype × N-segment response
- * - Bounded retry (2× 45s): parse/validation salvage + a temperature-perturbing diversity nudge
- *
- * Emits wave_3_fold stage events so the referee can assert exactly 1 audience-sim call.
+ * How many plays one run makes (2026-12-06). One play is ten viewers and one unchanged file scored
+ * 31% to 66% "watched to the end" over twelve runs, so the audience is played several times at once
+ * and each viewer gets their middle result (fold-plays.ts). `FOLD_PLAYS=1` is the single call the
+ * engine made before. Every play is a full model call: the audience step's cost scales with this.
  */
-export async function runFold(
+const FOLD_PLAYS = Math.max(1, Math.floor(Number(process.env.FOLD_PLAYS) || 3));
+
+/**
+ * The plays of one run: the same request, seeds counting up from QWEN_SEED, so the first play is
+ * the call the engine always made (seed 7, FOLD_TEMPERATURE).
+ */
+export function foldPlays(count: number = FOLD_PLAYS): FoldPlay[] {
+  return Array.from({ length: count }, (_, i) => ({ seed: QWEN_SEED + i, temperature: FOLD_TEMPERATURE }));
+}
+
+type FoldClient = ReturnType<typeof getQwenClient>;
+type FoldMessages = Array<{ role: "system" | "user"; content: unknown }>;
+
+/**
+ * ONE play: a bounded call with its own seed, re-attempted once (F18), its valid viewers salvaged
+ * (F20) and nudged once for diversity (F19). Never throws: a play that fails comes back with
+ * `fold: null` and its reasons in `warnings`, so the other plays still make an audience.
+ */
+async function playFoldOnce(
+  ai: FoldClient,
+  messages: FoldMessages,
+  play: FoldPlay,
   slots: PersonaSlot[],
   segments: SegmentGrid[],
-  verbatim: string,
-  emotionArc: EmotionArcPoint[],
-  videoUrl: string | null,
-  onStageEvent?: StageEventCallback,
-  // R1′b — per-archetype repaint map (archetype → reaction_frame) for the active calibrated
-  // audience, built upstream via buildAudienceRepaint(audience). undefined for General/no
-  // audience → buildFoldUserContent is byte-identical to pre-R1′b (regression-gate-safe).
-  // A primitive map (not the Audience domain type) keeps this engine module isolated.
-  audienceRepaint?: Record<string, string>,
-): Promise<Wave3FoldOutcome> {
-  const stageStart = emitStageStart(onStageEvent, "wave_3_fold", 4);
-
-  const ai = getQwenClient();
-  log.info("fold start", {
-    model: FOLD_MODEL,
-    segments: segments.length,
-    // R1′b: true when a calibrated audience repaint is threaded in (vs generic archetypes).
-    audience_repaint: audienceRepaint ? Object.keys(audienceRepaint).length : 0,
-  });
+): Promise<{ fold: FoldResponse | null; warnings: string[]; costCents: number; ms: number }> {
+  const startedAt = Date.now();
   const warnings: string[] = [];
-  let fold_success = false;
   let costCents = 0;
-  let foldPersonas: FoldResponse | null = null; // set on a successful parse + (salvaged) segment guard
+  let fold: FoldResponse | null = null;
   // F19 fallback: a valid-but-homogenized result kept across a diversity retry-nudge so a failed
   // nudge re-attempt never costs us a usable (if homogenized) fold.
   let bestEffort: FoldResponse | null = null;
 
-  // Build the bounded call ONCE — identical input across attempts (mirrors pass2.ts:157-181).
-  const callParams = {
+  // Identical input across attempts (mirrors pass2.ts:157-181). The extras are DashScope's:
+  // thinking OFF (a simulation, not reasoning), the play's seed, and max_tokens capping the
+  // 10-archetype × N-segment output (D-08).
+  const callParams: Record<string, unknown> = {
     model: FOLD_MODEL,
-    messages: [
-      { role: "system" as const, content: STABLE_FOLD_SYSTEM_PROMPT }, // byte-stable cache prefix (D-17)
-      {
-        role: "user" as const,
-        content: buildFoldUserContent(slots, segments, verbatim, emotionArc, videoUrl, audienceRepaint) as never,
-      },
-    ],
-    response_format: { type: "json_object" as const },
+    messages,
+    response_format: { type: "json_object" },
+    enable_thinking: false,
+    seed: play.seed,
+    max_tokens: FOLD_MAX_TOKENS,
   };
-  // @ts-expect-error — DashScope extension: thinking OFF (simulation, not reasoning)
-  callParams.enable_thinking = false;
-  // @ts-expect-error — seed pins residual sampling nondeterminism
-  callParams.seed = QWEN_SEED;
-  // @ts-expect-error — max_tokens caps the 10-archetype × N-segment output (D-08)
-  callParams.max_tokens = FOLD_MAX_TOKENS;
-  // temperature is set PER-ATTEMPT in the loop below: base FOLD_TEMPERATURE, then perturbed to
+  // temperature is set PER-ATTEMPT in the loop below: the play's own, then perturbed to
   // FOLD_DIVERSITY_RETRY_TEMP on a diversity-collapse retry (so the re-attempt can diverge).
-  let attemptTemperature = FOLD_TEMPERATURE;
+  let attemptTemperature = play.temperature;
 
   // F18/F19/F20 (plan 01-05) — bounded retry loop. ONE re-attempt on a transient
   // parse/validation/timeout failure (F18) so a single hiccup no longer silently drops the
@@ -390,7 +393,6 @@ export async function runFold(
   for (let attempt = 1; attempt <= FOLD_RETRY_ATTEMPTS; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FOLD_ATTEMPT_TIMEOUT_MS);
-    // @ts-expect-error — DashScope temperature; perturbed on a diversity-collapse retry
     callParams.temperature = attemptTemperature;
     try {
       const response = await ai.chat.completions.create(callParams as never, { signal: controller.signal });
@@ -483,8 +485,7 @@ export async function runFold(
         );
       }
 
-      foldPersonas = salvaged;
-      fold_success = true;
+      fold = salvaged;
       break;
     } catch (err) {
       clearTimeout(timer);
@@ -501,11 +502,76 @@ export async function runFold(
 
   // F19 fallback: if every attempt after a diversity nudge failed, accept the homogenized-but-valid
   // result rather than dropping the whole audience half (a homogenized fold beats no fold).
-  if (!fold_success && bestEffort !== null) {
+  if (fold === null && bestEffort !== null) {
     warnings.push("fold accepted a homogenized result after the diversity retry-nudge re-attempt failed (F19 fallback)");
-    foldPersonas = bestEffort;
-    fold_success = true;
+    fold = bestEffort;
   }
+
+  return { fold, warnings, costCents, ms: Date.now() - startedAt };
+}
+
+// =====================================================
+// runFold — the audience simulation: several bounded plays at once, combined into one audience.
+// =====================================================
+
+/**
+ * Play the audience (sighted, deaf, thinking OFF): behavioral intents + segment reactions for all
+ * 10 viewers, `plays.length` times at once, and combine the plays into ONE audience — each viewer's
+ * middle result (fold-plays.ts). The plays share one request and differ only in seed.
+ *
+ * - Each play is the bounded call it always was: 2× 45s attempts inside the 90s ceiling, parse and
+ *   validation salvage, one temperature-perturbing diversity nudge (playFoldOnce).
+ * - The plays run together, so the step takes as long as its slowest play, not their sum.
+ * - A play that fails is left out; the audience is lost only when every play fails.
+ * - `plays` on the outcome keeps every play's own answer: how far they disagree is the margin.
+ *
+ * Emits ONE wave_3_fold stage pair, whatever the number of plays.
+ */
+export async function runFold(
+  slots: PersonaSlot[],
+  segments: SegmentGrid[],
+  verbatim: string,
+  emotionArc: EmotionArcPoint[],
+  videoUrl: string | null,
+  onStageEvent?: StageEventCallback,
+  // R1′b — per-archetype repaint map (archetype → reaction_frame) for the active calibrated
+  // audience, built upstream via buildAudienceRepaint(audience). undefined for General/no
+  // audience → buildFoldUserContent is byte-identical to pre-R1′b (regression-gate-safe).
+  // A primitive map (not the Audience domain type) keeps this engine module isolated.
+  audienceRepaint?: Record<string, string>,
+  // The plays to make. Callers leave it out; the measuring script passes its own to compare plans.
+  plays: FoldPlay[] = foldPlays(),
+): Promise<Wave3FoldOutcome> {
+  const stageStart = emitStageStart(onStageEvent, "wave_3_fold", 4);
+
+  const ai = getQwenClient();
+  log.info("fold start", {
+    model: FOLD_MODEL,
+    segments: segments.length,
+    plays: plays.length,
+    // R1′b: true when a calibrated audience repaint is threaded in (vs generic archetypes).
+    audience_repaint: audienceRepaint ? Object.keys(audienceRepaint).length : 0,
+  });
+
+  // Built ONCE and shared: every play and every attempt sends the same request.
+  const messages: FoldMessages = [
+    { role: "system", content: STABLE_FOLD_SYSTEM_PROMPT }, // byte-stable cache prefix (D-17)
+    { role: "user", content: buildFoldUserContent(slots, segments, verbatim, emotionArc, videoUrl, audienceRepaint) },
+  ];
+
+  const played = await Promise.all(plays.map((play) => playFoldOnce(ai, messages, play, slots, segments)));
+
+  // One play reports as it always did; with several, each warning says which play it came from.
+  const warnings: string[] = played.flatMap((p, i) =>
+    plays.length === 1 ? p.warnings : p.warnings.map((w) => `play ${i + 1}/${plays.length}: ${w}`),
+  );
+  const answered = played.flatMap((p) => p.fold ?? []);
+  const fold_success = answered.length > 0;
+  if (fold_success && answered.length < plays.length) {
+    warnings.push(`fold audience built from ${answered.length} of ${plays.length} plays`);
+  }
+  const foldPersonas = fold_success ? combineFoldPlays(answered, slots) : null;
+  const costCents = played.reduce((sum, p) => sum + p.costCents, 0);
 
   // D-24 cost ceiling alert (mirrors pass2.ts pattern).
   if (costCents > COST_ALERT_THRESHOLD_CENTS) {
@@ -526,9 +592,9 @@ export async function runFold(
     warning: fold_success ? undefined : "wave_3_fold_failed",
   });
 
-  // Plan 03 adapters: populate pass2Results + personaSimResults from the validated fold output.
-  // Empty arrays when fold_success=false (parse failed or segment-count mismatch) so the
-  // aggregator can detect fold_success=false and fall back gracefully.
+  // Plan 03 adapters: populate pass2Results + personaSimResults from the combined audience.
+  // Empty arrays when fold_success=false (every play failed) so the aggregator can detect
+  // fold_success=false and fall back gracefully.
   const pass2Results = foldPersonas ? adaptFoldToPass2Results(foldPersonas, slots, segments) : [];
   const personaSimResults = foldPersonas ? adaptFoldToPersonaSimResults(foldPersonas, slots) : [];
 
@@ -538,5 +604,6 @@ export async function runFold(
     warnings,
     cost_cents: waveCostCents,
     fold_success,
+    plays: played.map((p, i) => ({ ...plays[i]!, fold: p.fold, cost_cents: +p.costCents.toFixed(4), ms: p.ms })),
   };
 }
