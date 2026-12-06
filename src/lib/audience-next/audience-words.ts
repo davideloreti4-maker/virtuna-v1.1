@@ -10,6 +10,7 @@
  * Audiences, General (`__tests__/audience-words.test.ts` scans every string and output).
  */
 import { roundRatio } from "@/lib/posted/posted";
+import { viewsWord } from "@/lib/posted/posted-words";
 import type { AudienceKind, Whose } from "./audience-model";
 
 /** Every fixed string of the part, word for word. */
@@ -17,13 +18,11 @@ export const AUDIENCE_STRINGS = {
   title: "Audience",
   ringTotal: "1,000",
   ringUnit: "viewers",
-  simulate: "Simulate a video for them",
   useForNewChats: "Use for new chats",
   readAgain: "Read again",
   describedBy: "Described by you",
   anotherCreator: "Another creator",
   yourAccount: "Your account",
-  groups: "Groups",
   more: "More",
   works: "What works with them",
   flat: "What falls flat",
@@ -91,7 +90,6 @@ export const AUDIENCE_STRINGS = {
   compare: "Compare",
   compareLine: "Two side by side, group by group",
   versus: "vs",
-  closeToGeneral: "Close to general viewers",
   noGroupsYet: "No groups yet",
   usedForNewChats: "Used for new chats",
   inviteCreator: "Compare with another creator",
@@ -102,6 +100,16 @@ export const AUDIENCE_STRINGS = {
   overviewLoadFailed: "Couldn't load this page.",
   overviewLoading: "Loading the overview",
   compareLoading: "Loading the comparison",
+  // Insight-first (spec 2026-12-06-audience-insight-first, section 8).
+  tryVideo: "Try a video on them",
+  ideas: "Ideas for them",
+  whoTheyAre: "Who they are",
+  inASentence: "In a sentence",
+  interests: "Interests",
+  both: "Both",
+  // Compare's mark for a side with no text: drawn hidden from a screen reader, which hears `noTextSpoken`.
+  noText: "—",
+  noTextSpoken: "Nothing yet",
 } as const;
 
 const S = AUDIENCE_STRINGS;
@@ -242,12 +250,6 @@ export const percentWord = (n: number | null): string => (n === null ? "—" : `
 /** "24% vs 10%". */
 export const versusWord = (a: number | null, b: number | null): string => `${percentWord(a)} ${S.versus} ${percentWord(b)}`;
 
-/** A card's line for the largest gap above general viewers: "More Commenters". */
-export const moreGroup = (name: string): string => `More ${name}`;
-
-/** A card's line for the largest gap below: "Fewer Fast scrollers". */
-export const fewerGroup = (name: string): string => `Fewer ${name}`;
-
 /** Compare's headline: "Biggest gap: Commenters, 24% vs 10%". */
 export const biggestGap = (name: string, a: number, b: number): string => `Biggest gap: ${name}, ${versusWord(a, b)}`;
 
@@ -260,3 +262,68 @@ export const compareRowLabel = (group: string, aName: string, a: number | null, 
 
 /** A Compare picker's spoken name: "Compare, left: @leo.makes". */
 export const pickerLabel = (side: "a" | "b", name: string): string => `${S.compare}, ${side === "a" ? "left" : "right"}: ${name}`;
+
+const DAY_MS = 86_400_000;
+
+/** Whole UTC days from `iso` to `now`; a date ahead of `now` is 0; null for no date or a bad one. */
+export function daysSince(iso: string | null | undefined, now: Date): number | null {
+  if (typeof iso !== "string" || iso.trim() === "") return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return Math.max(0, Math.floor(now.getTime() / DAY_MS) - Math.floor(ms / DAY_MS));
+}
+
+/** "Read today", "Read yesterday", "Read 12 days ago"; from 60 days "Read 2 months ago" (a month is 30 days);
+ *  "" for a count that is not a number (callers pass `daysSince`'s non-null result: never shown). */
+export function readAgo(days: number): string {
+  if (!Number.isFinite(days)) return "";
+  if (days <= 0) return "Read today";
+  if (days === 1) return "Read yesterday";
+  if (days < 60) return `Read ${days} days ago`;
+  return `Read ${Math.floor(days / 30)} months ago`;
+}
+
+/** Short words a tag spells in capitals. */
+const ACRONYMS: Readonly<Record<string, string>> = {
+  ai: "AI", asmr: "ASMR", diy: "DIY", fyp: "FYP", grwm: "GRWM", nyc: "NYC", ootd: "OOTD", pov: "POV", ugc: "UGC", vfx: "VFX",
+};
+
+/** A stored interest tag as words: "visual_effects" → "Visual effects", "ai_art" → "AI art"; nothing left is null. */
+export function interestWord(tag: string): string | null {
+  const words = tag.trim().toLowerCase().split(/[\s_-]+/).filter(Boolean).map((w) => ACRONYMS[w] ?? w);
+  if (words.length === 0) return null;
+  const [first, ...rest] = words as [string, ...string[]];
+  const lead = first === first.toUpperCase() ? first : `${first[0]!.toUpperCase()}${first.slice(1)}`;
+  return [lead, ...rest].join(" ");
+}
+
+/** Ideas for them's pre-filled field (Make): what works with this audience, as the read wrote it. */
+export const ideasPrompt = (works: string): string =>
+  `Give me video ideas that would work with this audience. What works with them: ${works.trim()}`;
+
+const lowerFirst = (s: string): string => (s === "" ? s : `${s[0]!.toLowerCase()}${s.slice(1)}`);
+
+/** An overview card with groups and no summary: "Mostly silent viewers and commenters"; one group: "Mostly silent viewers". */
+export const mostly = (a: string, b: string | null): string =>
+  b === null ? `Mostly ${lowerFirst(a)}` : `Mostly ${lowerFirst(a)} and ${lowerFirst(b)}`;
+
+/** Compare's interests: "Only @leo.makes". */
+export const onlyOf = (label: string): string => `Only ${label}`;
+
+/** A line of Compare's interests: "Both: Magic, AI art", "Only @leo.makes: Travel". */
+export const interestLine = (head: string, items: readonly string[]): string => `${head}: ${items.join(", ")}`;
+
+/** Compare's headline when no gap reaches `HEADLINE_GAP_MIN`: "Their groups are within 3 points" ("1 point"). */
+export const groupsClose = (n: number): string => `Their groups are within ${n} ${n === 1 ? "point" : "points"}`;
+
+/** "86.5M followers", "1 follower". */
+export const followersWord = (n: number): string => `${viewsWord(n)} ${n === 1 ? "follower" : "followers"}`;
+
+/**
+ * The identity row's line: "TikTok · 86.5M followers"; another creator's starts "Another creator · "; a
+ * description's is "Described by you"; "" when nothing is known. The overview gives no followers.
+ */
+export function factsLine(kind: AudienceKind, platform: string | null, followers: string | null): string {
+  if (kind === "described") return S.describedBy;
+  return joined([kind === "other" ? S.anotherCreator : null, platformName(platform), followers]);
+}
