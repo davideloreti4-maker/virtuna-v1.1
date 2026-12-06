@@ -1,0 +1,736 @@
+/*
+ * The offer and the price (prototype d10/bottom page.css "1 · the price"): the trial terms, the plan cards and the
+ * phone's switcher, the line under them, what hiring the same costs, the reminder. Tokens come from the landing's root
+ * (landing.module.css). The motion is the app's (hero/film-script.ts): 0.42 s in, 0.24 s out.
+ */
+
+.title { max-width: 14ch; }
+.terms { margin-top: 14px; font-size: 17px; line-height: 26px; color: var(--mute); text-wrap: pretty; }
+
+/* a phone shows one plan at a time: the switcher (price/plan-pick.tsx) picks it, Pro first */
+.pick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 28px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--sunk);
+}
+.pick button {
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--mute);
+  cursor: pointer;
+  transition:
+    background-color 0.24s cubic-bezier(0, 0, 0.58, 1),
+    color 0.24s cubic-bezier(0, 0, 0.58, 1),
+    box-shadow 0.24s cubic-bezier(0, 0, 0.58, 1);
+}
+.pick button[aria-checked="true"] {
+  background: #2a2a2a;
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.pick button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* the plans: on a phone one stack (the tallest sets the height, so a switch moves nothing under it) showing the plan
+   on #price[data-plan]; from 1024 px one column per card, rows lined up across the cards (subgrid) */
+.plans { display: grid; margin-top: 16px; }
+.plan {
+  grid-area: 1 / 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 22px 26px;
+  border-radius: 24px;
+  background: var(--white);
+  box-shadow: var(--edge);
+  color: var(--text);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.24s cubic-bezier(0, 0, 0.58, 1), visibility 0s linear 0.24s;
+}
+[data-plan="starter"] .plans > [data-card="starter"],
+[data-plan="pro"] .plans > [data-card="pro"],
+[data-plan="yearly"] .plans > [data-card="yearly"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.42s cubic-bezier(0, 0, 0.58, 1) 0.06s;
+}
+
+/* Pro: on the light page it was the one ink card. Dark, it stands a tone above the others with a brighter edge (the ink
+   tone is the page's deepest now); its badge a pill inside the card on a phone, a tab on top of it from 1024 px */
+.ink { background: #1f1f1f; color: var(--text); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2); }
+.tab {
+  align-self: flex-start;
+  height: 26px;
+  margin-bottom: 14px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #303030;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 26px;
+  font-weight: 540;
+  letter-spacing: -0.005em;
+  text-align: center;
+}
+
+.head h3 { font-size: 20px; line-height: 26px; font-weight: 560; letter-spacing: -0.025em; }
+.head p { margin-top: 4px; font-size: 14.5px; line-height: 20px; color: var(--mute); text-wrap: pretty; }
+.ink .head p { color: var(--cream-mute); }
+.save {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--sunk);
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 540;
+  letter-spacing: -0.005em;
+  vertical-align: 3px;
+  color: var(--text);
+}
+
+.price { display: flex; align-items: baseline; gap: 8px; margin-top: 22px; }
+.price b {
+  font-size: 52px;
+  line-height: 52px;
+  font-weight: 580;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+.price span { font-size: 16px; line-height: 22px; font-weight: 480; color: var(--mute); }
+.ink .price span { color: var(--cream-mute); }
+.price s { margin-left: 8px; color: var(--faint); text-decoration-thickness: 1.5px; }
+.billing { min-height: 20px; margin-top: 6px; font-size: 14px; line-height: 20px; color: var(--mute); }
+.ink .billing { color: var(--cream-mute); }
+.billing b { font-weight: 580; color: var(--text); }
+
+/* the card's button (start-link.tsx): a little lower than the page's main button; .plan raises it over .btn */
+.plan .btn { width: 100%; height: 50px; margin-top: 18px; font-size: 16px; }
+/* one light action among the cards: Pro's. Creator's (price.tsx gives it .quiet) stands back on a dark fill, the year's
+   is outlined, as on the light page where only Pro's was the other colour. 0-2-0 over the landing's .inkBtn */
+.plan .quiet { background: #2a2a2a; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+@media (hover: hover) {
+  .plan .quiet:hover { background: #333333; }
+}
+
+/* what is included: a heading ("What's included" / "Everything in Creator, plus:"), then a short list */
+.inc { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
+.ink .inc { border-top-color: var(--ink-line); }
+.incH { font-size: 14px; line-height: 20px; font-weight: 540; letter-spacing: -0.005em; }
+.list { display: grid; align-content: start; gap: 12px; margin-top: 14px; list-style: none; }
+.list li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 15px;
+  line-height: 21px;
+  text-wrap: pretty;
+}
+.ck { width: 18px; height: 18px; margin-top: 1px; color: var(--text); }
+.ink .ck { color: var(--cream); }
+
+.free { margin-top: 18px; text-align: center; font-size: 14.5px; line-height: 20px; color: var(--mute); }
+
+@media (min-width: 1024px) {
+  .pick { display: none; }
+  /* at most 360 px a card (three fill the 1120 px column); two sit in the middle */
+  .plans {
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto);
+    column-gap: 20px;
+    max-width: calc(var(--n) * 360px + (var(--n) - 1) * 20px);
+    margin: 76px auto 0;
+  }
+  .plan {
+    grid-area: auto;
+    grid-row: span 5;
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    padding: 32px 30px;
+    border-radius: 28px;
+    opacity: 1;
+    visibility: visible;
+    transition: none;
+  }
+  .ink { border-top-left-radius: 0; border-top-right-radius: 0; }
+  .tab {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: 38px;
+    margin: 0;
+    padding: 0;
+    border-radius: 28px 28px 0 0;
+    font-size: 13.5px;
+    line-height: 38px;
+  }
+  .price b { font-size: 60px; line-height: 60px; }
+  .free { margin-top: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan,
+  [data-plan] .plans > [data-card],
+  .pick button { transition: none; }
+}
+
+/* ── The app's pieces under the cards (price/pieces.tsx; prototype d10/bottom `.card.trial`, `.pcs`): an ink card with
+   three pieces of the app in its dark look, each over its caption; stacked on a phone, in a row from 1024 px. Inside them the
+   app's own type and ink (hero.module.css .stage --fx-*). price/pieces-engine.ts moves them: nothing here transitions ── */
+.pieces {
+  /* the app's dark look (owner 2026-12-05: the app and the page are dark; the app a step lighter): the app's
+     dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]) */
+  --fx-card: #1f1f1f;
+  --fx-ink: #efefef;
+  --fx-on-ink: #191919;
+  --fx-ink2: rgba(255, 255, 255, 0.57);
+  --fx-ink3: rgba(255, 255, 255, 0.4);
+  --fx-sunk: rgba(255, 255, 255, 0.06);
+  --fx-line: rgba(255, 255, 255, 0.1);
+  --fx-dot: rgba(255, 255, 255, 0.17);
+  --fx-scrim: rgba(0, 0, 0, 0.6);
+  margin-top: 40px;
+  padding: 24px 20px;
+  border-radius: 24px;
+  /* the app's ground (--color-background, dark), so its cards stand a tone above it as they do in the app */
+  background: #191919;
+  color: var(--cream);
+}
+.pieces :global(.ap-pcs) { display: grid; gap: 24px; }
+.pieces :global(.ap-pc) { display: grid; grid-template-rows: minmax(0, 1fr) auto; margin: 0; }
+.pieces :global(.ap-pc figcaption) { margin-top: 12px; font-size: 15px; line-height: 20px; font-weight: 540; letter-spacing: -0.015em; color: var(--cream); }
+
+/* a surface of the app (a card: --color-surface and its hairline) */
+.pieces :global(.ap) {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--fx-card);
+  box-shadow: 0 0 0 1px var(--fx-line);
+  color: var(--fx-ink);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.009em;
+  text-align: left;
+}
+
+/* the result: the video, the ring of who watch to the end, Open simulation */
+.pieces :global(.ap-res) { display: flex; flex-direction: column; padding: 14px; }
+.pieces :global(.ap-top) { display: flex; flex: 1; align-items: center; gap: 14px; margin-bottom: 14px; }
+.pieces :global(.ap-v) {
+  flex: none;
+  width: 96px;
+  height: 171px;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--fx-line), 0 8px 16px -8px var(--fx-scrim);
+}
+.pieces :global(.ap-v img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pieces :global(.ap-gau) { position: relative; flex: none; width: 132px; height: 132px; margin: 0 auto; }
+.pieces :global(.ap-gau svg) { display: block; width: 132px; height: 132px; }
+.pieces :global(.ap-gtr) { stroke: var(--fx-dot); }
+.pieces :global(.ap-gar) { stroke: var(--fx-ink); }
+.pieces :global(.ap-gau p) {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.pieces :global(.ap-gau b) { font-size: 42px; line-height: 42px; font-weight: 620; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.pieces :global(.ap-gau small) { margin-left: 1px; font-size: 18px; font-weight: 500; letter-spacing: -0.02em; color: var(--fx-ink3); }
+/* "watch to / the end", on two lines as the app sets it */
+.pieces :global(.ap-gau p > span) {
+  max-width: 9ch;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 15px;
+  letter-spacing: 0;
+  color: var(--fx-ink2);
+  text-wrap: balance;
+}
+.pieces :global(.ap-open) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  margin-top: auto;
+  padding: 0 16px 0 18px;
+  border-radius: 13px;
+  background: var(--fx-ink);
+  color: var(--fx-on-ink);
+}
+.pieces :global(.ap-open svg) { width: 17px; height: 17px; flex: none; }
+.pieces :global(.ap-open svg:last-child) { margin-left: auto; opacity: 0.7; }
+.pieces :global(.ap-open b) { font-size: 15px; line-height: 20px; font-weight: 540; letter-spacing: -0.01em; }
+
+/* the hooks: "Would stop to watch", three openings, each ring filled to its score (its pulse icon until it is scored) */
+.pieces :global(.ap-hk) { padding: 2px 14px 4px; }
+.pieces :global(.ap-hkt) {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0 10px;
+  font-size: 12.5px;
+  line-height: 17px;
+  letter-spacing: 0;
+  color: var(--fx-ink2);
+}
+.pieces :global(.ap-hr) {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 11px 0;
+  border-top: 1px solid var(--fx-line);
+}
+.pieces :global(.ap-hr p) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 19.5px;
+  font-weight: 490;
+  letter-spacing: -0.012em;
+}
+.pieces :global(.ap-ring) { position: relative; width: 40px; height: 40px; }
+.pieces :global(.ap-ring svg) { display: block; width: 40px; height: 40px; }
+.pieces :global(.ap-rtr) { stroke: var(--fx-dot); }
+.pieces :global(.ap-rar) { stroke: var(--fx-ink); }
+.pieces :global(.ap-ring i),
+.pieces :global(.ap-ring b) { position: absolute; inset: 0; display: grid; place-items: center; }
+.pieces :global(.ap-ring i) { opacity: 0; }
+.pieces :global(.ap-ring i svg) { width: 15px; height: 15px; color: var(--fx-ink3); }
+.pieces :global(.ap-ring b) { font-size: 14px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+
+/* the niche: the ask, Attila (the chat's signature), three proven videos */
+.pieces :global(.ap-pv) { padding: 14px; }
+.pieces :global(.ap-pv .ch-u) { display: flex; justify-content: flex-end; }
+.pieces :global(.ap-pv .ch-u span) {
+  max-width: 86%;
+  padding: 8px 13px;
+  border-radius: 18px;
+  background: var(--fx-sunk);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 460;
+  letter-spacing: -0.01em;
+}
+.pieces :global(.ap-pv .ch-m) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 2px 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fx-ink2);
+}
+.pieces :global(.ap-pv .ch-m b) { font-weight: 500; }
+.pieces :global(.ap-pv .amk) { width: 14px; height: 12px; flex: none; color: var(--coral); }
+.pieces :global(.ap-pvg) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pieces :global(.ap-pvc img) {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #303030;
+}
+.pieces :global(.ap-pvc b) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 7px;
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 520;
+  letter-spacing: -0.01em;
+}
+.pieces :global(.ap-pvc > span) {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: rgba(255, 255, 255, 0.4);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pieces :global(.ap-pvc em) {
+  display: block;
+  margin-top: 1px;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+.pieces :global(.ap-pvc em i) { font-style: normal; font-size: 0.72em; vertical-align: 0.12em; }
+.pieces :global(.ap-pvc em span) { font-weight: 420; color: var(--fx-ink2); }
+
+@media (min-width: 1024px) {
+  .pieces { margin-top: 56px; padding: 40px 44px 44px; border-radius: 28px; }
+  .pieces :global(.ap-pcs) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .pieces :global(.ap-pc figcaption) { margin-top: 14px; font-size: 15.5px; }
+}
+
+/* ── Compare plans (price/compare.tsx; prototype d10/bottom `.ct`): groups of rows, a check for what each plan has. On a
+   phone one plan at a time as label | value rows, picked by its own switcher (in step with the cards' one through
+   #price[data-plan]); from 1024 px a full table, Pro's column tinted, the header row sticky under the page's header ── */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.compare { margin-top: 72px; }
+.compareTitle { font-size: 24px; line-height: 30px; font-weight: 560; letter-spacing: -0.03em; text-wrap: balance; }
+/* the table's switcher: a little lower and closer than the cards' one (.pick) */
+.pickTable { margin-top: 18px; }
+.pickTable button { height: 36px; font-size: 14.5px; }
+
+.table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 15px; line-height: 21px; }
+.table th,
+.table td { padding: 0; text-align: left; vertical-align: top; }
+.table tbody th[scope="row"] { font-weight: 420; color: var(--text); text-wrap: pretty; }
+.table td { font-weight: 500; font-variant-numeric: tabular-nums; }
+.table .ck { display: block; }
+.no { color: var(--faint); font-weight: 420; }
+.group th { border-bottom: 1px solid var(--line); font-size: 13px; line-height: 18px; font-weight: 540; letter-spacing: 0; color: var(--mute); }
+
+@media (max-width: 1023px) {
+  /* the switcher names the plan, so the header row is for screen readers only */
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .table tbody,
+  .table tr { display: block; }
+  .table tr:not(.group) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42%;
+    gap: 16px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .group th { display: block; padding: 30px 0 10px; }
+  /* the label column and the picked plan's column; a value for every plan ("all") always shows */
+  [data-plan="starter"] .table :is([data-col="pro"], [data-col="yearly"]),
+  [data-plan="pro"] .table :is([data-col="starter"], [data-col="yearly"]),
+  [data-plan="yearly"] .table :is([data-col="starter"], [data-col="pro"]) { display: none; }
+}
+
+@media (min-width: 1024px) {
+  .compare { margin-top: 128px; }
+  .compareTitle { font-size: 32px; line-height: 38px; letter-spacing: -0.032em; }
+  /* equal columns, as the prototype draws them */
+  .table { table-layout: fixed; margin-top: 32px; }
+  .table th,
+  .table td { padding: 14px 20px; }
+  .table tr:not(.group) { border-bottom: 1px solid var(--line); }
+  .table tbody th[scope="row"] { padding-left: 0; }
+  /* the header row sticks under the page's 64 px header; its line is a shadow so it sticks too (a collapsed border
+     stays with the table) */
+  .table thead th {
+    position: sticky;
+    z-index: 3;
+    top: 64px;
+    padding: 16px 20px 14px;
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+    background: var(--paper);
+    font-size: 17px;
+    line-height: 22px;
+    font-weight: 560;
+    letter-spacing: -0.02em;
+  }
+  .table thead th:first-child { padding-left: 0; }
+  .table thead small {
+    display: block;
+    margin-top: 2px;
+    font-size: 13.5px;
+    line-height: 18px;
+    font-weight: 420;
+    letter-spacing: 0;
+    color: var(--mute);
+  }
+  /* Pro, the highlighted plan, carries a lighter tone all the way down */
+  .table [data-col="pro"] { background: #181818; }
+  .group th { padding: 36px 0 12px; }
+}
+
+/* ── What creators pay today (price/cost.tsx; prototype d10/bottom `#cost`): each fact and its price, and beside it, in
+   one ink "Attila" column, the piece of the app that does that job; the column ends with Attila's price. On a phone
+   each cost over its own ink tile, then Attila's price on its own. Inside the pieces the app's own type and ink
+   (hero.module.css .stage --fx-*). price/cost-engine.ts moves them: nothing here transitions ── */
+.cost {
+  /* the app's dark look (owner 2026-12-05: the app and the page are dark; the app a step lighter): the app's
+     dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]) */
+  --fx-card: #1f1f1f;
+  --fx-ink: #efefef;
+  --fx-on-ink: #191919;
+  --fx-ink2: rgba(255, 255, 255, 0.57);
+  --fx-ink3: rgba(255, 255, 255, 0.4);
+  --fx-sunk: rgba(255, 255, 255, 0.06);
+  --fx-line: rgba(255, 255, 255, 0.1);
+  --fx-dot: rgba(255, 255, 255, 0.17);
+  --fx-below: #ff5f4c;
+  --fx-below-text: #ff8778;
+  --fx-below-soft: rgba(255, 98, 80, 0.16);
+  --fx-scrim: rgba(0, 0, 0, 0.6);
+  margin-top: 88px;
+}
+.costTitle { font-size: 24px; line-height: 30px; font-weight: 560; letter-spacing: -0.03em; color: var(--text); text-wrap: balance; }
+.cost :global(.cs-cmp) { display: grid; margin-top: 24px; }
+.cost :global(.cs-row) { display: grid; }
+.cost :global(.cs-row + .cs-row) { margin-top: 20px; }
+.cost :global(.cs-pay) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: baseline;
+  padding: 16px 0 12px;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+  line-height: 22px;
+}
+.cost :global(.cs-pay span) { font-weight: 460; }
+.cost :global(.cs-pay b) { font-weight: 560; text-align: right; font-variant-numeric: tabular-nums; }
+.cost :global(.cs-never) { grid-template-columns: 1fr; }
+.cost :global(.cs-never b) { text-align: left; font-weight: 500; color: var(--mute); }
+/* the column is the app's ground (--color-background, dark), so its cards stand a tone above it as they do in the app */
+.cost :global(.cs-att) { padding: 12px; border-radius: 20px; background: #191919; color: var(--cream); }
+.cost :global(.amk) { width: 14px; height: 12px; flex: none; color: var(--coral); }
+/* the column's end: Attila and its price */
+.cost :global(.cs-tot .cs-pay) { display: none; }
+.cost :global(.cs-tot .cs-att) {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 18px 20px;
+  border-radius: 16px;
+  font-size: 17px;
+  line-height: 22px;
+}
+.cost :global(.cs-tot .cs-att > span) { display: flex; align-items: center; gap: 9px; font-weight: 560; }
+.cost :global(.cs-tot .amk) { width: 16px; height: 14px; align-self: center; }
+.cost :global(.cs-tot .cs-att > b) { font-weight: 580; font-variant-numeric: tabular-nums; }
+
+/* a surface of the app (a card: --color-surface and its hairline) */
+.cost :global(.cs-ap) {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--fx-card);
+  box-shadow: 0 0 0 1px var(--fx-line);
+  color: var(--fx-ink);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.009em;
+  text-align: left;
+}
+
+/* the strategist: her question, Attila's answer streaming in */
+.cost :global(.cs-sg) { padding: 14px 16px 16px; }
+.cost :global(.cs-sg .ch-u) { display: flex; justify-content: flex-end; }
+.cost :global(.cs-sg .ch-u span) {
+  max-width: 86%;
+  padding: 8px 13px;
+  border-radius: 18px;
+  background: var(--fx-sunk);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 460;
+  letter-spacing: -0.01em;
+}
+.cost :global(.cs-sg .ch-m) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 2px 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fx-ink2);
+}
+.cost :global(.cs-sg .ch-m b) { font-weight: 500; }
+.cost :global(.cs-sg-p) { font-size: 14.5px; line-height: 21px; letter-spacing: -0.012em; text-wrap: pretty; }
+.cost :global(.cs-sg-p2) { margin-top: 8px; font-weight: 540; }
+
+/* the script: its length, the timed lines (the last on one line) */
+.cost :global(.cs-sc) { padding: 12px 16px 8px; }
+.cost :global(.cs-sch) { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 2px 4px; }
+.cost :global(.cs-sch b) { font-size: 15px; line-height: 20px; font-weight: 560; letter-spacing: -0.015em; }
+.cost :global(.cs-sch span) { font-size: 13px; line-height: 18px; color: var(--fx-ink2); font-variant-numeric: tabular-nums; }
+.cost :global(.cs-sl) { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; align-items: start; }
+.cost :global(.cs-sl > *) { margin: 6px 0; }
+.cost :global(.cs-sl > span) {
+  padding-left: 2px;
+  font-size: 12.5px;
+  line-height: 20px;
+  color: rgba(255, 255, 255, 0.4);
+  font-variant-numeric: tabular-nums;
+}
+.cost :global(.cs-sl > div) { padding-left: 12px; border-left: 1.5px solid rgba(255, 255, 255, 0.12); }
+.cost :global(.cs-sl p) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+}
+.cost :global(.cs-sl:last-child p) { -webkit-line-clamp: 1; }
+
+/* the audience: one group's sheet, its share of the 1,000 as dots */
+.cost :global(.cs-au) { padding: 14px 16px 6px; }
+.cost :global(.cs-aut) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.cost :global(.cs-aut b) { font-size: 18px; line-height: 23px; font-weight: 580; letter-spacing: -0.03em; }
+.cost :global(.cs-aut span) {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--fx-ink2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cost :global(.cs-dots) { display: block; width: 100%; height: 34px; margin-top: 10px; }
+.cost :global(.cs-dots path) { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cost :global(.cs-dots .pale) { stroke: rgba(255, 255, 255, 0.12); stroke-width: 2.2; }
+.cost :global(.cs-dots .ink) { stroke: var(--fx-ink); stroke-width: 2.75; }
+.cost :global(.cs-au blockquote) {
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 21px;
+  font-weight: 500;
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
+}
+.cost :global(.cs-au dl) { margin-top: 6px; }
+.cost :global(.cs-au dl > div) {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--fx-line);
+}
+.cost :global(.cs-au dt) { font-size: 12.5px; line-height: 18px; color: var(--fx-ink2); }
+.cost :global(.cs-au dd) { font-size: 13.5px; line-height: 18px; font-weight: 490; letter-spacing: -0.01em; }
+.cost :global(.cs-au dd.gone) { color: var(--fx-below-text); }
+
+/* the moment: the frame where they leave, the sentence, the line with its drop */
+.cost :global(.cs-mo) { display: flex; gap: 14px; padding: 12px; }
+.cost :global(.cs-mof) {
+  position: relative;
+  flex: none;
+  width: 66px;
+  height: 117px;
+  overflow: hidden;
+  border-radius: 11px;
+  box-shadow: 0 0 0 1px var(--fx-line), 0 8px 16px -8px var(--fx-scrim);
+}
+.cost :global(.cs-mof img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cost :global(.cs-mof i) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.32);
+  color: #fff;
+}
+.cost :global(.cs-mof i svg) { width: 13px; height: 13px; margin-left: 1px; }
+.cost :global(.cs-mor) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cost :global(.cs-mos) { font-size: 16px; line-height: 21px; font-weight: 560; letter-spacing: -0.02em; }
+.cost :global(.cs-mol) { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--fx-ink2); text-wrap: pretty; }
+.cost :global(.cs-moc) { position: relative; height: 40px; margin-top: auto; }
+/* drawn at the box's size by the player; stretched to it until then */
+.cost :global(.cs-moc svg) { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.cost :global(.cs-mband) { fill: var(--fx-below-soft); }
+.cost :global(.cs-marea) { fill: var(--fx-sunk); }
+.cost :global(.cs-mtick) { fill: none; stroke: var(--fx-ink3); stroke-width: 1; }
+.cost :global(.cs-mln),
+.cost :global(.cs-mcol) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.cost :global(.cs-mln) { stroke: var(--fx-ink); stroke-width: 2; }
+.cost :global(.cs-mcol) { stroke: var(--fx-below); stroke-width: 2.5; }
+.cost :global(.cs-mdt) { fill: var(--fx-ink); stroke: var(--fx-card); stroke-width: 2; }
+.cost :global(.cs-mot) {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 14px;
+  letter-spacing: 0;
+  color: var(--fx-ink3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* from 1024 px: the facts on the left, the Attila column (600 px) beside them, a row per fact */
+@media (min-width: 1024px) {
+  .cost { margin-top: 136px; }
+  .costTitle { font-size: 32px; line-height: 38px; letter-spacing: -0.032em; }
+  .cost :global(.cs-cmp) { grid-template-columns: minmax(0, 1fr) 600px; margin-top: 44px; }
+  .cost :global(.cs-row) { display: contents; }
+  .cost :global(.cs-row + .cs-row) { margin-top: 0; }
+  .cost :global(.cs-pay) {
+    align-items: center;
+    align-content: center;
+    padding: 0 40px 0 0;
+    font-size: 17px;
+    line-height: 24px;
+  }
+  .cost :global(.cs-never) { grid-template-columns: minmax(0, 1fr) auto; }
+  .cost :global(.cs-never span) { max-width: 15em; }
+  .cost :global(.cs-never b) { text-align: right; }
+  .cost :global(.cs-row:nth-last-child(2) .cs-pay) { border-bottom: 1px solid var(--line); }
+  .cost :global(.cs-att) { padding: 12px 24px; border-radius: 0; }
+  .cost :global(.cs-row:first-child .cs-att) { padding-top: 24px; border-radius: 24px 24px 0 0; }
+  .cost :global(.cs-row:first-child .cs-pay) { padding-top: 12px; }
+  .cost :global(.cs-row:nth-last-child(2) .cs-att) { padding-bottom: 24px; }
+  .cost :global(.cs-tot .cs-pay) { display: block; border-top: 0; }
+  .cost :global(.cs-tot .cs-att) {
+    position: relative;
+    padding: 26px 28px 24px;
+    border-radius: 0 0 24px 24px;
+    font-size: 19px;
+    line-height: 26px;
+  }
+  .cost :global(.cs-tot .cs-att::before) {
+    content: "";
+    position: absolute;
+    left: 28px;
+    right: 28px;
+    top: 0;
+    height: 1px;
+    background: var(--ink-line);
+  }
+  .cost :global(.cs-sg-p) { font-size: 15px; line-height: 21px; }
+  .cost :global(.cs-sl p) { font-size: 14.5px; }
+}
+
+/* the reminder, once it is real: under the Attila column from 1024 px */
+.reminder { margin-top: 36px; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: pretty; }
+.reminder b { font-weight: 560; color: var(--text); }
+@media (min-width: 1024px) {
+  .reminder { margin-top: 44px; margin-left: calc(100% - 600px); font-size: 17px; }
+}

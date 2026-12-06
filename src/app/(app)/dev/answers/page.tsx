@@ -1,0 +1,74 @@
+import { notFound } from "next/navigation";
+
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+
+import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-answers";
+
+/**
+ * /dev/answers — the thread's answer cards in each state of the approved drawing
+ * (`.scratch/next-look/part3/answers/answer-system.png`; single renders `answers/renders/ax-*.png`),
+ * drawn from the shared fixtures inside the real "Attila" turn, in a column of the drawing's width
+ * (the phone's 361, the desktop's 720), so a full-window screenshot lines up with the drawing. For
+ * looking at it; nothing here sends anything. Dev-only: the /dev layout 404s it in production,
+ * and with the flag off it does not exist.
+ *
+ *   /dev/answers?state=<state>[&skin=light|dark][&frames=<base>]
+ *
+ * - p3: three hooks, not simulated · p4: "Simulate all" at 2 of 3 · p5: all simulated, Best on
+ *   hook 3 (at 1440 wide this is the desktop drawing d2) · p12: four ideas, not simulated
+ * - p8: a video simulating ("running", the clock from 0:41, "Watch it run"); its thumbnail is the
+ *   plain tile (the dev page has no staged file)
+ * - p9 / d3: the video's result, the recorded run `middle` (46, "Half leave by 0:17.") read by the
+ *   real `videoStateOf`; the layout follows the window by CSS (d3 is p9 at 1440 wide)
+ * - p10: the script, the opening not simulated · p11: the remix · p13: the fallback card (in the
+ *   drawing an account read, which has its own card since thread depth's second part: here a
+ *   composed answer; the chat answer above it in the drawing is not a card)
+ * - p7: the hook's result page, from `HOOK_1_POPULATION` · p7l: loading · p7n: not found
+ * - p6: hook 1 opened, simulated (P6) · p6b: the same, not simulated · p6i: an idea opened
+ * - Attila's pick (spec 2026-11-25-maven-pick-design.md): p3 (and p4) the line under the pack,
+ *   "Attila would post hook 1." and its reason · p5 the same pack fully simulated, the measured line in
+ *   its place · p3n the pack with no reasons, no line · p6 / p6b the reason whole in hook 1's sheet
+ * - Not drawn, for looking at: p9b the video's row still loading · p10b the script's opening
+ *   simulated · p11b three remixes on the pager
+ * - Depth (thread depth §3): every script shows its beats' names (p10 has neither cues nor a plan,
+ *   so no "How to film it") · p10c a script with cues on three beats and a plan with its edit, and
+ *   p10p one with a plan and no edit: "How to film it" opens its sheet · a hook row shows the video
+ *   it is built on wherever its fixture has one (hook 1 in p3, p4, p5) · p3v the three kinds: a
+ *   cover and views, views alone, a cover alone (the fixture covers are not served here, so a cover
+ *   shows its no-picture state)
+ * - A remix's "How to film it" (thread depth, second part §4): p11c a remix with a decode, beats and a
+ *   plan (the beats come from a fixed answer after 900 ms, so the two ghost rows show first) · p11d a
+ *   remix with a decode only (the sheet is "Why the original worked" alone)
+ * - The account read's own card (thread depth, second part §3): p14 with everything (a picture,
+ *   counts, two videos with covers, two fixes, both habits) · p15 with no fix, no covers and no
+ *   picture, most of its videos long (the fixture's picture and covers are not served here, so p14
+ *   shows their no-picture state too)
+ * - The wait (thread feel §4.2, §4.3): w1 the line "Thinking" · w2 the hooks outline, no evidence ·
+ *   w3 the hooks outline with an evidence of three videos without pictures and the topical headline ·
+ *   w4 the script's outline · w5 the remix's outline with its post · w6 explore, the line alone ·
+ *   wl w3, then after 2,500 ms the p3 pack lands in its place (a reload plays it again)
+ * - skin: paints that theme on <html> for this page without storing it
+ * - frames: the recorded run's scenes get the frames `<base>/<index>.jpg` (its stored ones have
+ *   expired), so the video's thumbnail is the first scene frame, as in a thread
+ */
+
+type Params = Record<string, string | string[] | undefined>;
+const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) || undefined;
+
+// Kept here, not imported from the client module: a server file gets a client module's values as
+// references, not as the array.
+const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "w1", "w2", "w3", "w4", "w5", "w6", "wa", "wap", "wl"];
+const SKINS: readonly DevAnswersSkin[] = ["light", "dark"];
+const isState = (value: string): value is DevAnswersState => (STATES as readonly string[]).includes(value);
+const isSkin = (value: string): value is DevAnswersSkin => (SKINS as readonly string[]).includes(value);
+
+export default async function DevAnswersPage({ searchParams }: { searchParams: Promise<Params> }) {
+  // The answer cards exist in the new look only; with the flag off this page does not exist either.
+  if (!NEW_LOOK_ENABLED) notFound();
+  const params = await searchParams;
+  const state = one(params.state) ?? "p3";
+  const skin = one(params.skin) ?? "light";
+  if (!isState(state) || !isSkin(skin)) notFound();
+  const frames = one(params.frames) ?? null;
+  return <DevAnswers key={`${state}-${skin}-${frames ?? ""}`} state={state} skin={skin} frames={frames} />;
+}

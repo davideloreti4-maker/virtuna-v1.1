@@ -12,7 +12,7 @@
  * must resolve to /home, never evil.com).
  */
 import { describe, it, expect } from "vitest";
-import { safeNext } from "../callback/route";
+import { safeNext } from "@/lib/auth/safe-next";
 
 const ORIGIN = "https://app.numen.test";
 

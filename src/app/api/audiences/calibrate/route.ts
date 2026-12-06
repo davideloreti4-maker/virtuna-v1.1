@@ -21,6 +21,8 @@
 
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { persistAccountAvatar } from "@/lib/connected-accounts/account-media";
 import {
   calibrateFromScrape,
   type CalibrationStage,
@@ -40,6 +42,8 @@ import {
 } from "@/lib/connected-accounts/connected-accounts-repo";
 import type { ProfileBundle } from "@/lib/scraping/types";
 import { createLogger } from "@/lib/logger";
+import { freeBuildRefusal } from "@/lib/billing/free-build";
+import { fillProfileFromBuild } from "@/lib/guide/profile-from-build";
 
 const log = createLogger({ module: "audience.calibrate" });
 
@@ -136,6 +140,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const { audienceId, handle, type, platform, goalIntent, name, description } = parsed.data;
 
+  // ── (2b) One free build per account without trial or plan (funnel spec 3.3) ─
+  const refusal = await freeBuildRefusal(supabase, user);
+  if (refusal) return Response.json(refusal, { status: 402 });
+
   // Name the phases after the job this run is actually doing. `handle` is the same fact
   // calibrateFromScrape branches on, so the spine cannot drift from the pipeline.
   const { names: stageNames, plan } = calibrationVocabulary(Boolean(handle));
@@ -198,7 +206,7 @@ export async function POST(request: Request): Promise<Response> {
             send("error", {
               message:
                 calibrationResult.message ??
-                "Maven can only build an audience from a TikTok account right now.",
+                "Attila can only build an audience from a TikTok account right now.",
               retry: false,
             });
             return;
@@ -226,7 +234,7 @@ export async function POST(request: Request): Promise<Response> {
           send("fallback", {
             reason: "thin",
             message:
-              `We couldn't read enough from @${handle ?? name} to calibrate a personal audience, so Maven is using General for now. Try again when your account has more public activity.`,
+              `We couldn't read enough from @${handle ?? name} to calibrate a personal audience, so Attila is using General for now. Try again when your account has more public activity.`,
           });
           return;
         }
@@ -252,6 +260,15 @@ export async function POST(request: Request): Promise<Response> {
           } catch (e) {
             /* connect is best-effort — calibration proceeds without a linked account */
             log.warn("connect account failed", { err: e instanceof Error ? e.message : String(e) });
+          }
+          // Its profile picture, as our storage copy (owner 2026-11-26: the picture everywhere).
+          // Best-effort and never thrown; the daily refresh fills it otherwise.
+          if (connectedAccount) {
+            try {
+              await persistAccountAvatar(createServiceClient(), connectedAccount, reveal.profile.avatarUrl, supabase);
+            } catch (e) {
+              log.warn("account avatar persist failed", { err: e instanceof Error ? e.message : String(e) });
+            }
           }
         }
 
@@ -308,6 +325,17 @@ export async function POST(request: Request): Promise<Response> {
 
         // reveal = the "it's real" showcase (§P.5): real scraped account + top posts.
         send("done", { audience: persistedAudience, reveal });
+
+        // Best-effort: the niche ("let Attila work it out") and the name, from the creator's own account.
+        try {
+          await fillProfileFromBuild(supabase, user.id, {
+            type,
+            interestTags: audienceInput.signature?.audience.interest_tags ?? [],
+            displayName: reveal?.profile?.displayName ?? null,
+          });
+        } catch (e) {
+          log.warn("profile fill failed", { err: e instanceof Error ? e.message : String(e) });
+        }
 
         // Best-effort: seed the first account_snapshots point (keyed to the connected
         // account) so the /start stat-row shows real point-in-time numbers immediately

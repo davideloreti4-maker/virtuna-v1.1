@@ -17,6 +17,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { creative } from "@/lib/engine/qwen/creative";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { z } from "zod";
 import { AdaptedBeatZodSchema, trimToCap } from "./adapt";
@@ -25,8 +26,9 @@ import type { AdaptedBeat } from "./decode-types";
 
 const log = createLogger({ module: "engine.remix.revise" });
 
-// A handful of beats, never a full sheet — adapt.ts's 90s budget is sized for a whole script.
-const TIMEOUT_MS = 60_000;
+// A handful of beats, never a full sheet — adapt.ts's budget is sized for a whole script. 120s: with remix
+// on in creative.ts the call thinks first on qwen4-max (it was 60s on flash).
+const TIMEOUT_MS = 120_000;
 // Bounded by target count, not fixed: a 1-beat revision needs far fewer tokens than an 8-beat one,
 // and an unused ceiling costs nothing (mirrors adapt.ts's max_tokens comment). 600 is derived from
 // AdaptedBeatZodSchema's OWN maximum, not from measured usage: spoken(600) + shot(600) + repair(400)
@@ -170,7 +172,7 @@ export async function reviseBeats(input: ReviseInput): Promise<AdaptedBeat[] | n
 
   try {
     const completion = await ai.chat.completions.create(
-      {
+      creative("remix", {
         model: QWEN_REASONING_MODEL,
         messages: [
           { role: "system", content: REVISE_SYSTEM_PROMPT },
@@ -180,9 +182,8 @@ export async function reviseBeats(input: ReviseInput): Promise<AdaptedBeat[] | n
         temperature: 0,
         seed: QWEN_SEED,
         max_tokens: BASE_TOKENS + promptTargets.length * TOKENS_PER_BEAT,
-        // @ts-expect-error — DashScope extension not in OpenAI SDK types
-        enable_thinking: false,
-      },
+        enable_thinking: false, // the flash path, when remix is off (creative.ts)
+      }),
       { signal: controller.signal },
     );
 

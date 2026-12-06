@@ -2,7 +2,7 @@
 
 /**
  * ReferralsSection — the referral dashboard, shell-less. Lives as a tab in /settings
- * (demoted from the retired /grow hub: it's Maven's own growth mechanic, not creator-facing
+ * (demoted from the retired /grow hub: it's Attila's own growth mechanic, not creator-facing
  * content value, so it belongs with account/billing). Matte tone-zones + .elev-rest depth
  * on the link row + performance tiles.
  *

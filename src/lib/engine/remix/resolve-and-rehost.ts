@@ -24,6 +24,7 @@
 import { createLogger } from "@/lib/logger";
 import { createServiceClient } from "@/lib/supabase/service";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
+import { fetchApifyMedia } from "@/lib/scraping/fetch-apify-media";
 import { IngestError } from "@/lib/scraping/types";
 
 const log = createLogger({ module: "engine.remix.resolve-and-rehost" });
@@ -83,8 +84,8 @@ export async function resolveAndRehost(
   // Step 2: Download mp4 bytes SERVER-SIDE with the Apify token.
   // T-03-01: Token is ONLY used for this server-side fetch.
   // The token NEVER appears in the signedUrl returned from this function.
-  const tokenedUrl = `${resolved.mp4Url}?token=${process.env.APIFY_TOKEN ?? ""}`;
-  const fetchResp = await fetch(tokenedUrl);
+  // The token rides in a header: the record URL carries its own `?signature=` (fetch-apify-media.ts).
+  const fetchResp = await fetchApifyMedia(resolved.mp4Url);
   if (!fetchResp.ok) {
     throw new IngestError(
       "scrape_failed",

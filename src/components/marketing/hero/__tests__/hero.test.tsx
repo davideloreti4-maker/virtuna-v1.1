@@ -45,7 +45,7 @@ describe("<Hero />", () => {
       // (D-23 carried). Planner-flexible wording → assert the verb form
       // "simulates" that the subcopy uses. Scoped to the verb (not the bare
       // /simulat/i stem) so it does NOT collide with the desktop showcase
-      // slot label "Maven Simulation" (WR-01) — the subcopy stays the unique
+      // slot label "Attila Simulation" (WR-01) — the subcopy stays the unique
       // /simulates/i node.
       const noun = screen.getByText(/simulates/i);
       expect(noun).toBeTruthy();
@@ -85,7 +85,7 @@ describe("<Hero />", () => {
     it("fills the phone with a real capture of the app on mobile (the INPUT)", () => {
       render(<Hero />);
 
-      // The phone in front = Maven on a phone, not a faux video placeholder.
+      // The phone in front = Attila on a phone, not a faux video placeholder.
       const phone = screen.getByRole("img", { name: /phone/i });
       expect(phone.getAttribute("src")).toBeTruthy();
     });
@@ -107,7 +107,7 @@ describe("<Hero />", () => {
       render(<Hero />);
 
       // Browser chrome address pill — signals "the product" at a glance.
-      expect(screen.getByText(/maven\.app/i)).toBeTruthy();
+      expect(screen.getByText(/attilalabs\.com/i)).toBeTruthy();
     });
   });
 });

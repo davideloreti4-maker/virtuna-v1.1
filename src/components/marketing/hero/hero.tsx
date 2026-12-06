@@ -23,7 +23,7 @@ interface HeroProps {
  *  3. CTA cluster — dominant coral "Try it free" → MARKETING_CTA_URL (HERO-02) +
  *     a quieter "See how it works ↓" scroll-cue → #how-it-works (D-12).
  *  4. the product-shot SHOWCASE (HERO-03/04): a flat-warm desktop browser
- *     window (the Maven Simulation = the OUTPUT) with a phone in front (the
+ *     window (the Attila Simulation = the OUTPUT) with a phone in front (the
  *     TikTok you paste = the INPUT), reading left→right as paste → prediction.
  *     Both screens are REAL captures of the running app (2× crops, animations
  *     disabled) — the desktop window shows a reading (score → how far it gets
@@ -90,7 +90,7 @@ export function Hero({ className }: HeroProps) {
         </a>
       </div>
 
-      {/* 4 — Hero showcase: the product, shown. desktop window = the Maven
+      {/* 4 — Hero showcase: the product, shown. desktop window = the Attila
           SIMULATION (output) · phone in front = the TikTok you paste (input).
           Reads left→right as paste → prediction. Both screens are real app
           captures. Device chrome, depth, and seating are permanent
@@ -120,7 +120,7 @@ export function Hero({ className }: HeroProps) {
                 <span className="h-2.5 w-2.5 rounded-full bg-foreground-muted/30" />
               </span>
               <span className="mx-auto rounded-md bg-background px-4 py-1 font-mono text-[11px] tracking-wide text-foreground-muted">
-                maven.app
+                attilalabs.com
               </span>
               {/* spacer keeps the address pill optically centered vs the dots */}
               <span className="w-[42px]" aria-hidden="true" />
@@ -134,7 +134,7 @@ export function Hero({ className }: HeroProps) {
             <div className="relative aspect-[16/9] overflow-hidden bg-surface">
               <Image
                 src="/images/landing/hero-read.png"
-                alt="A reading in Maven: a 71 virality score, 62% watch-through, the biggest drop at 0:08, and how far the video gets pushed"
+                alt="A reading in Attila: a 71 virality score, 62% watch-through, the biggest drop at 0:08, and how far the video gets pushed"
                 fill
                 priority
                 sizes="(min-width: 1024px) 840px, 88vw"
@@ -144,7 +144,7 @@ export function Hero({ className }: HeroProps) {
           </div>
         </div>
 
-        {/* Phone — Maven on mobile, in front of the window's lower-right.
+        {/* Phone — Attila on mobile, in front of the window's lower-right.
             Sibling of the window (not a child) so it overflows cleanly; its own
             deeper shadow + a hairline ring read as "in front". Seated further
             left on sm+ so it convincingly overlaps the window corner instead of
@@ -155,7 +155,7 @@ export function Hero({ className }: HeroProps) {
             <div className="relative aspect-[780/1688] overflow-hidden rounded-[1.55rem] bg-background">
               <Image
                 src="/images/landing/phone-thread.png"
-                alt="Maven on a phone: a hook card scored Strong, 7 of 10 viewers stopped, with the room's reaction"
+                alt="Attila on a phone: a hook card scored Strong, 7 of 10 viewers stopped, with the room's reaction"
                 fill
                 sizes="(min-width: 640px) 200px, 30vw"
                 className="object-cover object-top"

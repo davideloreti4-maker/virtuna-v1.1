@@ -3,11 +3,14 @@ import { createClient } from "@/lib/supabase/server";
 import { EMPTY_CORPUS, getDiscoverCorpus } from "@/lib/discover/corpus-reads";
 import { getWatchlistData, type WatchlistData } from "@/lib/discover/watchlist-reads";
 import { DiscoverHub, type DiscoverTab } from "@/components/discover/discover-hub";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import { NEXT_HUB_DESCRIPTION, nextHub } from "./next-hub";
 
 export const metadata: Metadata = {
-  title: "Discover | Maven",
-  description:
-    "Proven outliers, curated collections, and the creators you watch — Remix any winner into a Read.",
+  title: "Discover | Attila",
+  description: NEW_LOOK_ENABLED
+    ? NEXT_HUB_DESCRIPTION
+    : "Proven outliers, curated collections, and the creators you watch — Remix any winner into a Read.",
 };
 
 const TAB_SET = new Set<DiscoverTab>(["outliers", "collections", "watchlist"]);
@@ -46,7 +49,7 @@ function refreshedLabel(newestPostAt: string | null): string {
 export default async function DiscoverRoute({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; guide?: string }>;
 }) {
   const supabase = await createClient();
   const {
@@ -54,6 +57,10 @@ export default async function DiscoverRoute({
   } = await supabase.auth.getUser();
 
   if (!user) return null;
+  if (NEW_LOOK_ENABLED) {
+    const { guide } = await searchParams;
+    return nextHub(supabase, { userId: user.id, guide: guide === "1" });
+  }
 
   const { tab } = await searchParams;
   const initialTab: DiscoverTab = TAB_SET.has(tab as DiscoverTab)

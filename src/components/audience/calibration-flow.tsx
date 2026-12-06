@@ -20,6 +20,8 @@ import { ConstellationMark } from "@/components/brand/constellation-mark";
 import { CalibrationProgress } from "./calibration-progress";
 import type { StageState } from "@/components/thread/progress-checklist";
 import { calibrationVocabulary } from "@/lib/audience/calibration-stages";
+import { reportSession401 } from "@/lib/auth/session-expired";
+import { reportCredit402 } from "@/lib/billing/credit-wall";
 import { READING_CARD } from "@/components/reading/reading-section";
 import { cn } from "@/lib/utils";
 import { WarningCircle } from "@phosphor-icons/react";
@@ -153,6 +155,16 @@ export function CalibrationFlow({ audience, onDone, onSkip, prefillHandle, prefi
       });
 
       if (!res.ok || !res.body) {
+        // An expired session (the app's session dialog) or the free audience build spent (a 402 with
+        // the credit wall's body): that dialog or the wall is the answer, not a failed read of the
+        // account. Back to the form, prefilled, with no error.
+        if (
+          (!res.ok && reportSession401(res.status)) ||
+          (res.status === 402 && reportCredit402(402, await res.json().catch(() => null)))
+        ) {
+          setPhase("idle");
+          return;
+        }
         setPhase("error");
         setErrorMsg("Calibration failed. Check the handle and try again.");
         return;
@@ -272,8 +284,8 @@ export function CalibrationFlow({ audience, onDone, onSkip, prefillHandle, prefi
           <h2 className="text-xl font-semibold text-foreground">Calibrate audience</h2>
           <p className="mt-1 text-sm text-foreground-secondary">
             {isPersonal
-              ? "Maven reads your public follower data to shape who reacts in your Reads."
-              : "Describe your target audience so Maven can build who reacts in your Reads."}
+              ? "Attila reads your public follower data to shape who reacts in your Reads."
+              : "Describe your target audience so Attila can build who reacts in your Reads."}
           </p>
         </div>
 
@@ -387,7 +399,7 @@ export function CalibrationFlow({ audience, onDone, onSkip, prefillHandle, prefi
             </p>
             <p className="text-sm text-foreground-secondary mt-1">
               {fallbackMsg ||
-                `We couldn't read enough from ${handleForMsg} to calibrate a personal audience, so Maven is using General for now. Try again when your account has more public activity.`}
+                `We couldn't read enough from ${handleForMsg} to calibrate a personal audience, so Attila is using General for now. Try again when your account has more public activity.`}
             </p>
           </div>
         </div>

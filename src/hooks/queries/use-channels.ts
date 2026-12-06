@@ -8,11 +8,13 @@
  *  - useChannelSearch    : GET /api/channels/search?q= (shared-corpus search)
  *  - useAddChannel       : POST /api/channels/ingest  → POST /api/tracked-accounts
  *                          (scrape-or-cache, then idempotently add to the watchlist)
+ *  - useReadChannel      : POST /api/channels/ingest alone (read a followed creator again)
+ *  - useChannelReadOut   : whether such a read is still out
  *  - useUntrackChannel   : DELETE /api/tracked-accounts?id= (optimistic remove)
  *
  * Mirrors use-saved-items: list query + mutations that invalidate on settle.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/queries/query-keys";
 import type { ChannelWatchlistEntry } from "@/app/api/channels/watchlist/route";
 import type { ChannelSearchResult } from "@/app/api/channels/search/route";
@@ -64,6 +66,27 @@ export function useChannelSearch(q: string) {
 }
 
 /**
+ * A refused add also says which of its two calls refused it (`step`: reading the account, or following
+ * it once read) and the HTTP status (none when the request got no answer), so a screen can tell a lapsed
+ * session or a refused follow from a handle that could not be read. The message is unchanged.
+ */
+export type AddChannelError = Error & { status?: number; step: "read" | "follow" };
+
+/** Marks an error with the call that refused it, and the status when there was an answer. */
+function addRefusal(error: Error, step: AddChannelError["step"], status?: number): AddChannelError {
+  return Object.assign(error, { step, status });
+}
+
+/** A call whose request got no answer (offline, aborted): its own error, marked with the step. */
+async function call(step: AddChannelError["step"], request: () => Promise<Response>): Promise<Response> {
+  try {
+    return await request();
+  } catch (error) {
+    throw addRefusal(error instanceof Error ? error : new Error(String(error)), step);
+  }
+}
+
+/**
  * MUTATION: add a channel = ingest (scrape-or-cache) then track (idempotent).
  * Surfaces the ingest route's typed error message (e.g. channel_not_found) so the
  * caller can toast it verbatim.
@@ -73,26 +96,30 @@ export function useAddChannel() {
 
   return useMutation({
     mutationFn: async (handle: string): Promise<AddChannelResult> => {
-      const ingestRes = await fetch("/api/channels/ingest", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ handle }),
-      });
+      const ingestRes = await call("read", () =>
+        fetch("/api/channels/ingest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ handle }),
+        }),
+      );
       if (!ingestRes.ok) {
         const body = (await ingestRes.json().catch(() => null)) as
           | { message?: string }
           | null;
-        throw new Error(body?.message ?? "Could not add this channel");
+        throw addRefusal(new Error(body?.message ?? "Could not add this channel"), "read", ingestRes.status);
       }
       const ingest = (await ingestRes.json()) as AddChannelResult;
 
       // Track the NORMALIZED handle the ingest resolved (idempotent upsert).
-      const trackRes = await fetch("/api/tracked-accounts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ platform: "tiktok", handle: ingest.handle }),
-      });
-      if (!trackRes.ok) throw new Error("Added the channel but couldn't track it");
+      const trackRes = await call("follow", () =>
+        fetch("/api/tracked-accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ platform: "tiktok", handle: ingest.handle }),
+        }),
+      );
+      if (!trackRes.ok) throw addRefusal(new Error("Added the channel but couldn't track it"), "follow", trackRes.status);
 
       return ingest;
     },
@@ -100,6 +127,44 @@ export function useAddChannel() {
       queryClient.invalidateQueries({ queryKey: queryKeys.channels.all });
     },
   });
+}
+
+/** The key a read alone is sent under, so a page opened again can tell one is still out. */
+const READ_KEY = [...queryKeys.channels.all, "read"] as const;
+
+/**
+ * MUTATION: read a creator again, without following: `POST /api/channels/ingest {handle}` alone. Answers
+ * the route's `status`: "scraped" (read now) or "cached" (read in the last day; the server read nothing).
+ * Refused as the add's read step is: `status` (none when no answer came) and `step: "read"`.
+ */
+export function useReadChannel() {
+  return useMutation<AddChannelResult["status"], AddChannelError, string>({
+    mutationKey: READ_KEY,
+    mutationFn: async (handle) => {
+      const res = await call("read", () =>
+        fetch("/api/channels/ingest", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ handle }),
+        }),
+      );
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw addRefusal(new Error(body?.message ?? "Could not read this channel"), "read", res.status);
+      }
+      const result = (await res.json().catch(() => null)) as Partial<AddChannelResult> | null;
+      return result?.status === "cached" ? "cached" : "scraped";
+    },
+  });
+}
+
+/** Whether a read of `handle` (`useReadChannel`) is still out, sent from any page of this tab. */
+export function useChannelReadOut(handle: string): boolean {
+  const out = useMutationState({
+    filters: { mutationKey: READ_KEY, status: "pending" },
+    select: (mutation) => mutation.state.variables,
+  });
+  return out.some((variables) => variables === handle);
 }
 
 /** MUTATION: remove a channel from the watchlist (optimistic). */

@@ -1,5 +1,5 @@
 /**
- * PRICING — the single source of truth for what Maven costs and what each plan buys.
+ * PRICING — the single source of truth for what Attila costs and what each plan buys.
  *
  * Owner-locked 2026-07-19: three paid plans, no free plan on the page, a $1 / 3-day trial
  * on ALL THREE — and the meter is CREDITS. One pool per plan; every paid action draws from
@@ -285,7 +285,7 @@ export const PLANS: readonly Plan[] = [
       "500 credits a month — about 50 full Readings",
       "Every skill: Readings, hooks, ideas, scripts, explore",
       "Retention curve: the exact moment viewers drop",
-      "Your room of 10 personas reacts",
+      "The 1,000-viewer simulation",
     ],
   },
   {
@@ -302,7 +302,6 @@ export const PLANS: readonly Plan[] = [
     bullets: [
       "1,500 credits a month — about 150 full Readings",
       "Everything in Creator",
-      "Population depth — a 1,000-viewer simulation",
       "Priority support",
     ],
   },
@@ -365,6 +364,22 @@ export function creditsRemainingLabel(balance: CreditBalance): string {
   const left = Math.max(0, balance.limit - balance.used);
   const noun = balance.inTrial ? "trial credits" : "credits";
   return `${left.toLocaleString("en-US")} of ${balance.limit.toLocaleString("en-US")} ${noun} left`;
+}
+
+/**
+ * The balance worth showing as a number (the new look's "30 credits" tag), or null for none:
+ * what is left, only for a paid plan or a trial pool with a countable limit. The same rule as the
+ * legacy composer's balance line: `free` has an allowance of 0 by design (no free plan) while its
+ * skills still run, so "0 credits" there is not a balance; unlimited has no number worth showing.
+ */
+export function shownBalance(
+  usage: { remaining: number | null; limit: number | null } | null,
+  tier: string,
+  isTrial: boolean
+): number | null {
+  if (!usage || usage.limit === null) return null;
+  if (!isPaidPlanId(tier) && !isTrial) return null;
+  return usage.remaining;
 }
 
 /**

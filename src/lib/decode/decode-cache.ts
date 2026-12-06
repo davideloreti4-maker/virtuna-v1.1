@@ -21,6 +21,7 @@ import type { AuthorBaseline } from "@/lib/discover/author-baseline";
 import { multiplierFor } from "@/lib/discover/author-baseline";
 import { accountMultiplier, passesOutlierGate } from "@/lib/grounding/outlier-gate";
 import { buildTeardownEmbeddingText } from "@/lib/grounding/embedder";
+import { spokenLine } from "@/lib/grounding/spoken-line";
 
 /** `outlier_teardowns.hook_source` CHECK: native_transcript | caption_fallback | omni. */
 const HOOK_SOURCE: Record<LiveDecode["source"], string> = {
@@ -94,6 +95,8 @@ export async function getCachedDecode(
       hook_source?: string | null;
     };
     const t = row.teardown ?? {};
+    // A row stored before the extractor gate can hold a note ("[Music Only]") as its line: never served.
+    const spoken = spokenLine(row.spoken_hook);
     // A metadata-only corpus row (status 'metadata') has no decode to serve. Returning a
     // half-filled one would let the caller skip the decode it actually needs.
     if (!row.hook_template || !t.structure) return null;
@@ -103,7 +106,7 @@ export async function getCachedDecode(
       structure: t.structure,
       theTurn: t.theTurn ?? "",
       emotionalBeat: t.emotionalBeat ?? "",
-      spokenHook: row.spoken_hook ?? null,
+      spokenHook: spoken,
       // Provenance comes from the stored column when present; the spoken_hook presence is only
       // a fallback for pre-existing corpus rows written before hook_source was populated.
       source:
@@ -111,7 +114,7 @@ export async function getCachedDecode(
           ? "caption-only"
           : row.hook_source
             ? "transcript"
-            : row.spoken_hook
+            : spoken
               ? "transcript"
               : "caption-only",
     };

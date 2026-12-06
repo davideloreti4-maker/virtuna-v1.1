@@ -1,0 +1,558 @@
+/** @vitest-environment happy-dom */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '@/components/ui/toast';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { useBoardStore } from '@/stores/board-store';
+import { useShellStore } from '@/stores/shell-store';
+import { useSidebarStore } from '@/stores/sidebar-store';
+
+// Module warm-up (icons, stores, Radix) lands on the first test; see Sidebar.recent.test.tsx.
+vi.setConfig({ testTimeout: 20_000 });
+
+// Mocked: the router, the network, auth. Real: both stores, the cookie, the components.
+const router = { push: vi.fn(), replace: vi.fn() };
+let pathname = '/home';
+vi.mock('next/navigation', () => ({
+  usePathname: () => pathname,
+  useRouter: () => router,
+}));
+
+interface Row { id: string; title: string | null; updated_at: string; created_at: string; pinned_at: string | null }
+const row = (id: string, title: string | null, pinned = false): Row => ({
+  id,
+  title,
+  updated_at: '2026-11-18T10:00:00Z',
+  created_at: '2026-11-18T09:00:00Z',
+  pinned_at: pinned ? '2026-11-18T09:30:00Z' : null,
+});
+
+let threads: Row[] = [];
+let threadsLoading = false;
+const rename = vi.fn();
+const pin = vi.fn();
+const archive = vi.fn();
+vi.mock('@/hooks/queries', () => ({
+  useThreadList: () => (threadsLoading ? { data: undefined, isLoading: true } : { data: threads, isLoading: false }),
+  useArchiveThread: () => ({ mutateAsync: archive }),
+  useRenameThread: () => ({ mutateAsync: rename }),
+  usePinThread: () => ({ mutateAsync: pin }),
+}));
+
+let profile = { name: 'Nia Test', email: 'nia@example.com', avatar: null as string | null };
+let profileLoading = false;
+vi.mock('@/hooks/queries/use-profile', () => ({
+  useProfile: () => (profileLoading ? { data: undefined, isLoading: true } : { data: profile, isLoading: false }),
+}));
+
+let usage: { remaining: number | null; limit: number | null } | null = null;
+let tier = 'starter';
+let isTrial = false;
+vi.mock('@/hooks/use-subscription', () => ({
+  useSubscription: () => ({ usage, tier, isTrial }),
+}));
+
+const signOut = vi.fn();
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({ auth: { signOut } }),
+}));
+
+import { NEW_THREAD_SENTINEL, getActiveThreadCookie, setActiveThreadCookie } from '@/lib/threads/active-thread-cookie';
+import { SIDE_NAV_CHOICE_KEY } from '../nav-config';
+import { SideNav } from '../side-nav';
+import { useShellShortcuts } from '../use-shell-shortcuts';
+import { useThreadActions } from '../use-thread-actions';
+
+function Harness() {
+  const actions = useThreadActions();
+  return <SideNav actions={actions} />;
+}
+
+/** The sidebar with the chrome shortcuts, as the frame mounts them. */
+function WithShortcuts() {
+  const actions = useThreadActions();
+  useShellShortcuts(actions);
+  return <SideNav actions={actions} />;
+}
+
+const renderNav = (ui: React.ReactElement = <Harness />) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ToastProvider>
+        <TooltipProvider>{ui}</TooltipProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+
+// The window width the auto-rail reads. happy-dom's default (1024) is below 1100, so every test
+// sets one; the narrow-window tests set 1000.
+const realWidth = window.innerWidth;
+const setWidth = (value: number) =>
+  Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
+/** sidebar-store's own persist key (its saved collapse state). */
+const sidebarKey = () => useSidebarStore.persist.getOptions().name!;
+
+const nav = () => screen.getByRole('navigation', { name: 'App navigation' });
+const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? '';
+
+beforeEach(() => {
+  setWidth(1440);
+  pathname = '/home';
+  usage = null;
+  tier = 'starter';
+  isTrial = false;
+  profile = { name: 'Nia Test', email: 'nia@example.com', avatar: null };
+  threadsLoading = false;
+  profileLoading = false;
+  threads = [
+    row('t1', null),
+    row('t2', 'Three hooks for the gym video'),
+    row('t3', 'Why did Tuesday flop'),
+    row('t4', 'Script: morning routine', true),
+    row('t5', 'Remix the 19x one'),
+    row('t6', 'Ask the audience about pricing'),
+    row('t7', 'Hooks for the protein video'),
+    row('t8', null),
+  ];
+  router.push.mockReset();
+  rename.mockReset();
+  pin.mockReset();
+  // Each call's own promise is what the row waits on.
+  rename.mockResolvedValue(undefined);
+  pin.mockResolvedValue(undefined);
+  archive.mockReset();
+  signOut.mockReset();
+  useSidebarStore.setState({ isCollapsed: false });
+  useShellStore.setState({ autoRail: false, threadOpen: false });
+  useBoardStore.setState({ activeThreadId: null });
+  // Last: resetting sidebar-store above writes its persist key.
+  localStorage.clear();
+});
+
+afterEach(() => {
+  setWidth(realWidth);
+});
+
+describe('SideNav — places', () => {
+  it('lists the four places in the desktop order, after the brand: Library sits next to the threads, then Profile, then Earn', () => {
+    renderNav();
+    expect(within(nav()).getAllByRole('link').map(nameOf)).toEqual([
+      'Attila home', 'Home', 'Discover', 'Audience', 'Library', 'Profile', 'Earn',
+    ]);
+  });
+
+  // Plan 2026-11-24-earn (ruling 10): its own row under Profile, "Earn" with nothing at the right.
+  it('Earn goes to /earn and says Earn, nothing else', () => {
+    renderNav();
+    const earn = within(nav()).getByRole('link', { name: 'Earn' });
+    expect(earn).toHaveAttribute('href', '/earn');
+    expect(earn.textContent).toBe('Earn');
+  });
+
+  it('on Earn, Earn is the current row; neither Profile nor a place is', () => {
+    pathname = '/earn';
+    renderNav();
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Earn']);
+  });
+
+  it('Earn is not current anywhere else (a place, Profile, Settings)', () => {
+    for (const place of ['/home', '/profile', '/settings']) {
+      pathname = place;
+      const { unmount } = renderNav();
+      expect(within(nav()).getByRole('link', { name: 'Earn' })).not.toHaveAttribute('aria-current');
+      unmount();
+    }
+  });
+
+  it('on Profile, Profile is the current row and no place is', () => {
+    pathname = '/profile';
+    renderNav();
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Profile']);
+  });
+
+  // Plan 2026-11-24-you: Profile ("You" until 2026-12-05) is opened as any place is. A chat left open on
+  // Home is not on screen there, so neither its Recent row nor Home is marked; Profile is, and goes to /profile.
+  it('a chat left open on Home marks neither its row nor Home on Profile', () => {
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true });
+    pathname = '/profile';
+    renderNav();
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Profile']);
+    expect(screen.getByRole('button', { name: 'Why did Tuesday flop' })).not.toHaveAttribute('aria-current');
+    expect(within(nav()).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
+  });
+
+  it('Profile is not current anywhere else (a place, Settings)', () => {
+    for (const place of ['/home', '/library', '/settings']) {
+      pathname = place;
+      const { unmount } = renderNav();
+      expect(within(nav()).getByRole('link', { name: 'Profile' })).not.toHaveAttribute('aria-current');
+      unmount();
+    }
+  });
+
+  it('on Home with no thread open, Home is the current place', () => {
+    renderNav();
+    const current = within(nav()).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
+    expect(current.map(nameOf)).toEqual(['Home']);
+  });
+
+  it('inside a thread the thread is the current thing, not Home: one highlight', () => {
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true });
+    renderNav();
+    const marked = [...nav().querySelectorAll('[aria-current="page"]')];
+    expect(marked.map(nameOf)).toEqual(['Why did Tuesday flop']);
+    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('inside a thread whose row is not on screen (the rail, or a thread that is not recent), Home keeps the mark', () => {
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true });
+    useSidebarStore.setState({ isCollapsed: true });
+    const { unmount } = renderNav();
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Home']);
+    unmount();
+
+    useSidebarStore.setState({ isCollapsed: false });
+    useBoardStore.setState({ activeThreadId: 'not-in-the-list' });
+    renderNav();
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Home']);
+  });
+
+  // A chat is shown AT /home, so the plain link went nowhere: the creator clicked Home and stayed in
+  // the chat (seen live 2026-11-30). As in the drawer, Home from a chat leaves it for Home.
+  it('Home inside a chat leaves the chat for Home (not the empty new-chat screen)', () => {
+    setActiveThreadCookie('t3');
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true, newChat: false });
+    renderNav();
+    const home = screen.getByRole('link', { name: 'Home' });
+    expect(home).toHaveAttribute('href', '/home');
+
+    fireEvent.click(home);
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith('/home');
+    expect(useBoardStore.getState().activeThreadId).toBeNull();
+    expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
+    expect(useShellStore.getState().newChat).toBe(false);
+  });
+
+  it('Home from the new-chat screen, or from another place, is the plain link: no chat is touched', () => {
+    setActiveThreadCookie('t3');
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true, newChat: false });
+    pathname = '/library';
+    const { unmount } = renderNav();
+    fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useBoardStore.getState().activeThreadId).toBe('t3');
+    expect(getActiveThreadCookie()).toBe('t3');
+    unmount();
+
+    // The new-chat screen (no chat on screen): Home only turns it back into Home.
+    pathname = '/home';
+    setActiveThreadCookie(NEW_THREAD_SENTINEL);
+    useBoardStore.setState({ activeThreadId: null });
+    useShellStore.setState({ threadOpen: false, newChat: true });
+    renderNav();
+    fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(useShellStore.getState().newChat).toBe(false);
+  });
+
+  it('a thread left open while on another place does not unmark that place', () => {
+    useShellStore.setState({ threadOpen: true });
+    pathname = '/library';
+    renderNav();
+    const current = within(nav()).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
+    expect(current.map(nameOf)).toEqual(['Library']);
+  });
+
+  it('marks the place the creator is in, including behind a redirect door', () => {
+    pathname = '/saved';
+    renderNav();
+    const current = within(nav()).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
+    expect(current.map(nameOf)).toEqual(['Library']);
+  });
+});
+
+describe('SideNav — recent threads', () => {
+  const recent = () => within(screen.getByRole('list', { name: 'Recent' })).getAllByRole('listitem');
+
+  it('shows six at most: the newest plus titled ones; older untitled ones are noise', () => {
+    renderNav();
+    expect(recent()).toHaveLength(6);
+    expect(recent().map((li) => within(li).getAllByRole('button')[0]?.textContent)).toEqual([
+      'New chat',
+      'Three hooks for the gym video',
+      'Why did Tuesday flop',
+      'Script: morning routine',
+      'Remix the 19x one',
+      'Ask the audience about pricing',
+    ]);
+  });
+
+  it('opens a thread: points the app at it and goes Home', () => {
+    pathname = '/library';
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: 'Why did Tuesday flop' }));
+    expect(useBoardStore.getState().activeThreadId).toBe('t3');
+    expect(router.push).toHaveBeenCalledWith('/home');
+  });
+
+  it('marks the open thread only while it is on screen (on Home)', () => {
+    useBoardStore.setState({ activeThreadId: 't3' });
+    const { unmount } = renderNav();
+    expect(screen.getByRole('button', { name: 'Why did Tuesday flop' })).toHaveAttribute('aria-current', 'page');
+    unmount();
+
+    pathname = '/library';
+    renderNav();
+    expect(screen.getByRole('button', { name: 'Why did Tuesday flop' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('pins, renames and deletes from the row, and delete asks twice', () => {
+    archive.mockResolvedValue(undefined);
+    renderNav();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Why did Tuesday flop' }));
+    expect(pin).toHaveBeenCalledWith({ id: 't3', pinned: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' }), { key: 'Enter' });
+    expect(rename).not.toHaveBeenCalled(); // nothing changed, nothing sent
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
+    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
+    fireEvent.change(field, { target: { value: 'Tuesday post-mortem' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(rename).toHaveBeenCalledWith({ id: 't3', title: 'Tuesday post-mortem' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
+    expect(archive).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Remix the 19x one' }));
+    expect(archive).toHaveBeenCalledWith('t5');
+  });
+});
+
+describe('SideNav — keyboard focus survives the row changing', () => {
+  it('arming delete lands on Cancel; cancelling returns to the delete button', () => {
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel delete' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel delete' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it('leaving rename with Escape returns to the row and sends nothing', () => {
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
+    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
+    fireEvent.change(field, { target: { value: 'Something else' } });
+    // Default-prevented (false), so Escape never reaches a surrounding dialog or menu.
+    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(false);
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Why did Tuesday flop' }));
+    expect(rename).not.toHaveBeenCalled();
+  });
+
+  it('leaving rename with Enter returns to the row and sends the new name once', () => {
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
+    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
+    fireEvent.change(field, { target: { value: 'Tuesday post-mortem' } });
+    // Default-prevented (false): focus moves to the open button during keydown, and a browser
+    // would turn the rest of this Enter into a click on it (opening the thread).
+    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false);
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Why did Tuesday flop' }));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(rename).toHaveBeenCalledTimes(1);
+    expect(rename).toHaveBeenCalledWith({ id: 't3', title: 'Tuesday post-mortem' });
+  });
+});
+
+describe('SideNav — new chat', () => {
+  it('leaves the open thread for a blank one', () => {
+    useBoardStore.setState({ activeThreadId: 't3' });
+    renderNav();
+    // Two buttons are named "New chat": the action, and the untitled newest thread's row.
+    // The action comes first in the sidebar.
+    fireEvent.click(within(nav()).getAllByRole('button', { name: 'New chat' })[0]!);
+    expect(useBoardStore.getState().activeThreadId).toBeNull();
+    expect(router.push).toHaveBeenCalledWith('/home');
+  });
+});
+
+describe('SideNav — the rail', () => {
+  it('collapses to icons, keeps every place reachable by name, and drops the thread list', () => {
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+
+    expect(useSidebarStore.getState().isCollapsed).toBe(true);
+    for (const name of ['Home', 'Discover', 'Library', 'Audience', 'Profile', 'Earn']) {
+      expect(within(nav()).getByRole('link', { name })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Recent' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(useSidebarStore.getState().isCollapsed).toBe(false);
+  });
+});
+
+describe('SideNav — a narrow window starts as the rail, and that is not a choice', () => {
+  it('below 1100px with no choice made: the rail, and nothing is saved', () => {
+    setWidth(1000);
+    renderNav();
+
+    expect(nav()).toHaveStyle({ width: '56px' });
+    expect(within(nav()).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Recent' })).toBeNull();
+    expect(useSidebarStore.getState().isCollapsed).toBe(false);
+    expect(localStorage.getItem(sidebarKey())).toBeNull();
+    expect(localStorage.getItem(SIDE_NAV_CHOICE_KEY)).toBeNull();
+  });
+
+  it('below 1100px after the creator chose: left as it is (expanded)', () => {
+    localStorage.setItem(SIDE_NAV_CHOICE_KEY, '1');
+    setWidth(1000);
+    renderNav();
+
+    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(screen.getByRole('list', { name: 'Recent' })).toBeInTheDocument();
+  });
+
+  it('expanding the rail is a choice: it is recorded and a later visit keeps it', () => {
+    setWidth(1000);
+    const { unmount } = renderNav();
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Expand sidebar' }));
+
+    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(localStorage.getItem(SIDE_NAV_CHOICE_KEY)).toBe('1');
+    unmount();
+
+    renderNav();
+    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(within(nav()).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
+  });
+
+  it('at 1100px and wider with no choice made: expanded, and a rail default left from a narrow window is cleared', () => {
+    useShellStore.setState({ autoRail: true }); // as if an earlier mount was on a narrow window
+    setWidth(1440);
+    renderNav();
+
+    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(useShellStore.getState().autoRail).toBe(false);
+    expect(screen.getByRole('list', { name: 'Recent' })).toBeInTheDocument();
+  });
+
+  it('⌘\\ is a choice too: it toggles the sidebar and records it', () => {
+    setWidth(1000);
+    renderNav(<WithShortcuts />);
+    expect(nav()).toHaveStyle({ width: '56px' });
+
+    fireEvent.keyDown(window, { key: '\\', metaKey: true });
+    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(localStorage.getItem(SIDE_NAV_CHOICE_KEY)).toBe('1');
+
+    fireEvent.keyDown(window, { key: '\\', metaKey: true });
+    expect(nav()).toHaveStyle({ width: '56px' });
+    expect(useSidebarStore.getState().isCollapsed).toBe(true);
+  });
+});
+
+describe('SideNav — the account', () => {
+  it('shows the name, and the balance only when the account has one', () => {
+    usage = { remaining: 3, limit: 500 };
+    const { unmount } = renderNav();
+    expect(screen.getByText('Nia Test')).toBeInTheDocument();
+    // Final fix A4: the phone's words and the approved drawing's, not "3 left".
+    expect(screen.getByText('3 credits')).toBeInTheDocument();
+    unmount();
+
+    usage = { remaining: null, limit: null }; // unlimited
+    renderNav();
+    expect(screen.queryByText(/credits?$/)).toBeNull();
+  });
+
+  it('one credit reads "1 credit"', () => {
+    usage = { remaining: 1, limit: 500 };
+    renderNav();
+    expect(screen.getByText('1 credit')).toBeInTheDocument();
+  });
+
+  it('no plan (free, not in a trial): no tag, the number is not a balance there (A4)', () => {
+    tier = 'free';
+    usage = { remaining: 0, limit: 0 };
+    renderNav();
+    expect(screen.queryByText(/credits?$/)).toBeNull();
+    expect(screen.queryByText(/left$/)).toBeNull();
+  });
+
+  it('a trial pool shows what is left of it', () => {
+    tier = 'free';
+    isTrial = true;
+    usage = { remaining: 4, limit: 5 };
+    renderNav();
+    expect(screen.getByText('4 credits')).toBeInTheDocument();
+  });
+
+  it('names the account button after the account, and falls back to the email for a blank name', () => {
+    const { unmount } = renderNav();
+    expect(screen.getByRole('button', { name: /^Account/ })).toHaveAccessibleName('Account: Nia Test');
+    unmount();
+
+    profile = { name: '   ', email: 'nia@example.com', avatar: null };
+    renderNav();
+    expect(screen.getByRole('button', { name: /^Account/ })).toHaveAccessibleName('Account: nia@example.com');
+    expect(screen.getByText('nia@example.com')).toBeInTheDocument();
+    expect(screen.getByText('?')).toBeInTheDocument(); // no initials from a blank name
+  });
+
+  it('keeps Settings and Log out one menu away', () => {
+    renderNav();
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Account/ }), { key: 'Enter' });
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('while the sidebar loads (loading audit 2026-12-05, L6)', () => {
+  it('Recent shows five ghost rows, hidden from a screen reader, until the list answers', () => {
+    threadsLoading = true;
+    const { container, rerender } = renderNav();
+    const ghosts = container.querySelector('[data-part="recent-ghosts"]')!;
+    expect(ghosts).not.toBeNull();
+    expect(ghosts.getAttribute('aria-hidden')).toBe('true');
+    expect(ghosts.querySelectorAll('.ghost-bar')).toHaveLength(5);
+    expect(within(nav()).queryByRole('list', { name: 'Recent' })).toBeNull();
+    threadsLoading = false;
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <TooltipProvider>
+            <Harness />
+          </TooltipProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(container.querySelector('[data-part="recent-ghosts"]')).toBeNull();
+    expect(within(nav()).getByRole('list', { name: 'Recent' })).toBeInTheDocument();
+  });
+
+  it('the account shows a ghost name, not "Account" and "?", until the profile answers', () => {
+    profileLoading = true;
+    const { container } = renderNav();
+    const account = within(nav()).getByRole('button', { name: 'Account' });
+    expect(account.querySelector('[data-part="ghost-name"]')).not.toBeNull();
+    expect(account).not.toHaveTextContent('Account');
+    expect(account).not.toHaveTextContent('?');
+    expect(container.querySelector('[data-part="recent-ghosts"]')).toBeNull();
+  });
+});

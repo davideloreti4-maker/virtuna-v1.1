@@ -18,6 +18,7 @@
  */
 
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { spokenLine } from "./spoken-line";
 import { classifyFacet, type Teardown, type HookSource, type IdeaFacet, type TeardownTemplate } from "./types";
 
 // ─── Input ──────────────────────────────────────────────────────────────────
@@ -50,13 +51,13 @@ function contract(n: number): string {
     `  "visualHook": string|null, // ONLY if the caption/transcript makes the first-frame device evident, else null\n` +
     `  "editingStyle": string|null,// ONLY if evident from text, else null\n` +
     `  "signatureSeries": string|null,\n` +
-    `  "spokenHook": string,      // best reconstruction of the opening line, written out verbatim\n` +
-    `  "hookTemplate": string,    // that SAME opening line generalized into a reusable fill-in-the-blank with [bracketed variables] any niche could fill — e.g. "This [technique] got me [result], but [reason it's rare]". Keep the connective words; bracket only the swappable specifics.\n` +
+    `  "spokenHook": string|null, // the creator's spoken opening line, ONLY the words they say: copied verbatim from the opening when one is given; with no transcript, the line the caption shows they say. null when the video has no spoken opening (music only, text on screen only) or you cannot tell what is said. Never a note about the video, never "(none …)", "(inferred …)", "[music only]" or any [bracketed] / (parenthetical) remark, never a fill-in template.\n` +
+    `  "hookTemplate": string,    // the opening generalized into a reusable fill-in-the-blank with [bracketed variables] any niche could fill — e.g. "This [technique] got me [result], but [reason it's rare]". Keep the connective words; bracket only the swappable specifics.\n` +
     `  "idea": { "seed": string, "angle": string, "belief": string, "reality": string, "evidence": string },\n` +
     `  "template": { "name": string, "slots": [ { "key": string, "label": string, "example": string } ], "skeleton": [string], "guidance": string },\n` +
     `  "whyItWorks": string       // one sentence: the retention mechanism\n` +
     `} ] }\n` +
-    `Every field required except the three marked null-able. "template" must GENERALIZE (bracketed [slots] any niche fills), not restate the source.`
+    `Every field required except the four marked null-able. "template" must GENERALIZE (bracketed [slots] any niche fills), not restate the source.`
   );
 }
 
@@ -66,12 +67,16 @@ function fmtViews(n: number): string {
   return String(n);
 }
 
-function buildPayload(inputs: ExtractionInput[]): string {
+/**
+ * A video with no transcript gets a plain-words line, not a value in the opening's place: the old
+ * "(none — infer from caption/on-screen)" was copied back as the spoken hook, verbatim, and stored.
+ */
+export function buildPayload(inputs: ExtractionInput[]): string {
   return inputs
     .map(
       (v, i) =>
         `VIDEO ${i + 1} — ${fmtViews(v.views)} views, ${v.multiplier.toFixed(1)}× ${v.baselineLabel}\n` +
-        `opening (spoken/transcript): ${v.opening ?? "(none — infer from caption/on-screen)"}\n` +
+        (v.opening ? `opening (spoken/transcript): ${v.opening}\n` : "no transcript for this video\n") +
         `caption: ${v.caption}\n` +
         `hashtags: ${v.hashtags.join(" ")}`,
     )
@@ -149,7 +154,9 @@ export function mapExtractionResponse(parsed: unknown, inputs: ExtractionInput[]
     const t = list[i] ?? {};
     const hookSource: HookSource | null = input.opening ? "native_transcript" : "caption_fallback";
     return {
-      spokenHook: str(t.spokenHook),
+      // A note ("(None - inferred from caption)", "[Music Only]") or an unfilled template is not a
+      // spoken line: it is dropped here, so the row stores null and no reader ever sees it.
+      spokenHook: spokenLine(t.spokenHook),
       hookTemplate: str(t.hookTemplate),
       hookSource,
       hookArchetype: classifyFacet("hook_archetype", str(t.hookArchetype)).slug,

@@ -3,6 +3,8 @@ import { Inter, Newsreader } from "next/font/google";
 import { FunnelProvider } from "@/components/analytics/funnel-provider";
 import { DevLocator } from "@/components/dev/locator";
 import "./globals.css";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import { DEFAULT_THEME, THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -27,32 +29,55 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://virtuna.ai"),
-  title: "Maven | AI Content Intelligence for TikTok Creators",
+  metadataBase: new URL("https://attilalabs.com"),
+  title: "Attila | AI Content Intelligence for TikTok Creators",
   description:
     "Know what will go viral before you post. AI-powered predictions, trend intelligence, and audience insights for TikTok creators.",
   openGraph: {
-    title: "Maven | AI Content Intelligence for TikTok Creators",
+    title: "Attila | AI Content Intelligence for TikTok Creators",
     description:
       "Know what will go viral before you post. AI-powered predictions and audience insights for TikTok creators.",
-    url: "https://virtuna.ai",
-    siteName: "Maven",
+    url: "https://attilalabs.com",
+    siteName: "Attila",
     locale: "en_US",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Maven | AI Content Intelligence for TikTok Creators",
+    title: "Attila | AI Content Intelligence for TikTok Creators",
     description:
       "Know what will go viral before you post. AI-powered predictions and audience insights for TikTok creators.",
   },
+  // Config-based, not src/app/icon.svg, so the flag can pick the tile: file-based icons override
+  // `icons` and cannot be switched. Legacy = cream gull on charcoal; new look = coral mark on ink.
+  icons: NEW_LOOK_ENABLED
+    ? {
+        icon: [{ url: "/brand/next-icon.svg", type: "image/svg+xml" }],
+        apple: [{ url: "/brand/next-apple-icon.svg", type: "image/svg+xml" }],
+      }
+    : {
+        icon: [{ url: "/brand/icon.svg", type: "image/svg+xml" }],
+        apple: [{ url: "/brand/apple-icon.svg", type: "image/svg+xml" }],
+      },
 };
+
+// With the flag on, <html> carries the new look. The server always renders the default theme
+// (dark); the head script corrects it before first paint, which is why React must not warn about
+// the attribute.
+const NEXT_LOOK_ATTRS = NEW_LOOK_ENABLED
+  ? ({ "data-look": "next", "data-theme": DEFAULT_THEME, suppressHydrationWarning: true } as const)
+  : {};
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${newsreader.variable}`}>
+    <html lang="en" className={`${inter.variable} ${newsreader.variable}`} {...NEXT_LOOK_ATTRS}>
+      {NEW_LOOK_ENABLED && (
+        <head>
+          <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        </head>
+      )}
       <body className="min-h-screen bg-background font-sans antialiased">
         {children}
         {/* The funnel's event sink (DESIGN §8) — root-level so /go and / are covered. */}

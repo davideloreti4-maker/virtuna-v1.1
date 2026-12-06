@@ -29,6 +29,7 @@ import {
 import { receipt, clip } from "./prompt";
 import { MAX_PRINTABLE_MULTIPLIER, MIN_OUTLIER_MULTIPLIER } from "./outlier-gate";
 import { assessWarrant, citableSubset, warrantFloor, warrantNote, type Warrant } from "./warrant";
+import { spokenLine } from "./spoken-line";
 import type { RetrievedExample } from "./types";
 
 // ─── Config ──────────────────────────────────────────────────────────────────
@@ -415,7 +416,8 @@ export async function executeCorpusSearch(
       // Per-row, so the model can tell an on-subject citation from a tangential one INSIDE a batch —
       // `grounded: true` means "at least one row qualifies", not "every row does".
       on_subject: typeof e.similarity === "number" ? e.similarity >= warrantFloor() : null,
-      spoken_hook: clip(e.spokenHook ?? "", 200),
+      // Empty, never a note: "[No spoken dialogue]" handed over as spoken_hook reads as the creator's words.
+      spoken_hook: clip(spokenLine(e.spokenHook) ?? "", 200),
       hook_template: clip(e.hookTemplate ?? "", 200),
       belief: clip(e.idea?.belief ?? "", 160),
       reality: clip(e.idea?.reality ?? "", 160),
@@ -568,10 +570,12 @@ export function buildReferenceBlock(examples: RetrievedExample[]): string {
   const lines: string[] = [];
   let used = header.length;
   examples.forEach((e, i) => {
+    // A note stored as the hook ("(Inferred): …") is never quoted as what the creator said.
+    const hook = spokenLine(e.spokenHook);
     const parts = [
       `${i + 1}. @${e.handle ?? "unknown"} — ${receipt(e)}.`,
       e.hookArchetype ? `Archetype: ${e.hookArchetype}.` : "",
-      e.spokenHook ? `Hook: "${clip(e.spokenHook, 160)}".` : "",
+      hook ? `Hook: "${clip(hook, 160)}".` : "",
       e.template?.skeleton?.length ? `Structure: ${clip(e.template.skeleton.join(" → "), 160)}.` : "",
       e.idea?.belief && e.idea?.reality
         ? `Tension: ${clip(e.idea.belief, 120)} → ${clip(e.idea.reality, 120)}.`

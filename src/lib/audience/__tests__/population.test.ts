@@ -21,6 +21,8 @@ import {
   type ContentVector,
   type PopulationIndividual,
 } from "../population";
+import { GENERAL_BASELINE_SIGNATURE } from "../general-baseline-signature";
+import characterizedHooks from "./fixtures/characterized-hooks.fixture.json";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -247,5 +249,76 @@ describe("reactPopulation", () => {
     const agg = reactPopulation(sig, { topics: {}, hookStrength: 0.1, novelty: 0.5, hype: 0, slowness: 0.5 }, { N: 200, seed: 3 });
     expect(agg.total).toBe(200);
     expect(agg.stopPct).toBeLessThan(50);
+  });
+});
+
+// ─── The per-person stop bar — a group no longer flips as one ─────────────────
+//
+// Measured 2026-12-04 on prod's stored text seals: 29% of group rows read exactly 0% or 100%
+// ("Regulars: 0% would stop"). Cause: every individual stopped at the SAME bar (p > 0.5), and a
+// group's people sit within ~0.3 logit of each other while its mean sits a median ~0.45 from that
+// bar — so whole groups landed on one side together. Each individual now carries their own bar.
+// The fixture is REAL characterizeContent output on the General baseline (see its `_about`).
+
+describe("reactPopulation — per-person stop bar", () => {
+  const vectors = (characterizedHooks as { hooks: Array<{ vector: ContentVector }> }).hooks.map(
+    (h) => h.vector,
+  );
+  const sig = GENERAL_BASELINE_SIGNATURE;
+  const rows = (spread?: number) =>
+    vectors.flatMap((c) => reactPopulation(sig, c, { stopBarSpread: spread }).segments);
+  const extremeShare = (segs: Array<{ stop: number; total: number }>) =>
+    segs.filter((s) => s.stop === 0 || s.stop === s.total).length / segs.length;
+  const headlines = (spread?: number) =>
+    vectors.map((c) => reactPopulation(sig, c, { stopBarSpread: spread }).stopPct);
+  const sd = (xs: number[]) => {
+    const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+    return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length);
+  };
+
+  it("a spread of 0 IS the old shared bar, person for person", () => {
+    for (const c of vectors) {
+      const expected = new Map<string, number>();
+      for (const p of expandSignature(sig)) {
+        if (pStop(p, c).p > 0.5) expected.set(p.archetype, (expected.get(p.archetype) ?? 0) + 1);
+      }
+      for (const s of reactPopulation(sig, c, { stopBarSpread: 0 }).segments) {
+        expect(s.stop).toBe(expected.get(s.archetype) ?? 0);
+      }
+    }
+  });
+
+  it("on real characterized hooks, few groups read exactly 0% or 100% (the shared bar made ~20%)", () => {
+    expect(extremeShare(rows(0))).toBeGreaterThan(0.15); // the fixture still exercises the bug
+    expect(extremeShare(rows())).toBeLessThan(0.08);
+  });
+
+  it("the headline keeps its meaning: small shifts, and hooks still spread apart", () => {
+    const before = headlines(0);
+    const after = headlines();
+    const shifts = after.map((x, i) => Math.abs(x - before[i]!));
+    expect(shifts.reduce((a, b) => a + b, 0) / shifts.length).toBeLessThan(5);
+    expect(Math.max(...shifts)).toBeLessThan(10);
+    // Drawing against the raw probability (spread 1) squeezes every hook into ~27-52% — this guards it.
+    expect(sd(after)).toBeGreaterThan(0.75 * sd(before));
+  });
+
+  it("each person keeps their bar across hooks: a hook that raises everyone's odds never loses a stopper", () => {
+    // Lowering slowness only shrinks the patience penalty, so no individual's p can fall.
+    const slow = vectors.find((c) => c.slowness >= 0.8)!;
+    const quick = { ...slow, slowness: slow.slowness - 0.5 };
+    const a = reactPopulation(sig, slow);
+    const b = reactPopulation(sig, quick);
+    let gained = 0;
+    for (const s of a.segments) {
+      const t = b.segments.find((x) => x.archetype === s.archetype)!;
+      expect(t.stop).toBeGreaterThanOrEqual(s.stop);
+      gained += t.stop - s.stop;
+    }
+    expect(gained).toBeGreaterThan(0);
+  });
+
+  it("is deterministic with the bar on — same inputs, byte-identical aggregate", () => {
+    expect(reactPopulation(sig, vectors[0]!)).toEqual(reactPopulation(sig, vectors[0]!));
   });
 });

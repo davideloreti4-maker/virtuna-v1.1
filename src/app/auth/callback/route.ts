@@ -4,6 +4,8 @@ import {
   REFERRAL_COOKIE_NAME,
   REFERRAL_COOKIE_MAX_AGE,
 } from "@/lib/referral/constants";
+import { recordSignInReferral } from "@/lib/earn/referral-row";
+import { safeNext } from "@/lib/auth/safe-next";
 
 /**
  * OAuth PKCE code exchange handler.
@@ -11,36 +13,8 @@ import {
  * Supabase redirects here after OAuth (Google) sign-in.
  * Exchanges the authorization code for a session, processes
  * referral cookies, and redirects to the intended destination.
+ * `next` passes `safeNext` (CR-01, `@/lib/auth/safe-next`).
  */
-
-/**
- * CR-01 — Open-redirect guard for the client-supplied `next` param.
- *
- * `new URL(next, origin)` does NOT pin the host: a protocol-relative
- * (`//evil.com`), backslash (`/\evil.com`), or absolute (`https://evil.com`)
- * value overrides the origin entirely, so the post-login redirect would
- * escape to an arbitrary host. We only accept a root-relative same-origin
- * path: exactly one leading `/`, no `//`, no backslashes, and (defense in
- * depth) a resolved URL whose origin still matches. Anything else falls
- * back to /home.
- */
-export function safeNext(raw: string | null, origin: string): string {
-  if (!raw) return "/home";
-  // Must be root-relative: single leading slash, no protocol-relative "//",
-  // no backslash (browsers treat "\" as "/" in URLs, so "/\evil.com" escapes).
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) {
-    return "/home";
-  }
-  // Defense-in-depth: confirm the resolved URL stays on origin.
-  try {
-    const resolved = new URL(raw, origin);
-    if (resolved.origin !== origin) return "/home";
-    return resolved.pathname + resolved.search + resolved.hash;
-  } catch {
-    return "/home";
-  }
-}
-
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const code = searchParams.get("code");
@@ -121,22 +95,12 @@ export async function GET(request: NextRequest) {
       ?.trim();
 
     if (referralCode) {
-      // Look up referrer from referral_codes table
-      const { data: codeData } = await supabase
-        .from("referral_codes")
-        .select("user_id")
-        .eq("code", referralCode)
-        .maybeSingle();
-
-      if (codeData) {
-        // Log referral click (UNIQUE constraint handles deduplication)
-        await supabase.from("referral_clicks").insert({
-          referral_code: referralCode,
-          referrer_user_id: codeData.user_id,
-          referred_user_id: data.user.id,
-          clicked_at: new Date().toISOString(),
-        });
-      }
+      // Earn (rulings 20a and 31): the SERVER looks the code's owner up and writes the referral row,
+      // through the service client. The new account's own session cannot read another person's code,
+      // which is why this row was never written while the session did it. Only for an account created
+      // within the last 24 hours, never for the code's owner, once (UNIQUE constraint; a second one is
+      // quiet). It never throws and gives up after two seconds: the sign-in goes on whatever happens.
+      await recordSignInReferral(referralCode, data.user);
 
       // Re-set referral cookie after OAuth (ensures persistence)
       response.cookies.set({

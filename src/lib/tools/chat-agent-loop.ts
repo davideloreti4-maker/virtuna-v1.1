@@ -38,8 +38,12 @@ import { describeRunOutput, isChatCardsOnScreenEnabled } from "@/lib/tools/on-sc
 import { SEARCH_CORPUS_TOOL, executeCorpusSearch } from "@/lib/grounding/corpus-tool";
 import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
+import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
+import { CREATIVE_THINKING_BUDGET, QWEN_CREATIVE_MODEL, creativeOn } from "@/lib/engine/qwen/creative";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
 import { stripLeakedReasoning, capRunawayProse } from "@/lib/tools/reasoning-leak";
+import { withChatVoice } from "@/lib/tools/chat-voice";
+import { createDashGuard, plainDashes } from "@/lib/tools/plain-dashes";
 import { createSearchGovernor } from "@/lib/grounding/search-budget";
 import type { RetrievedExample } from "@/lib/grounding/types";
 import { retrieveCachedExamples } from "@/lib/grounding/retrieve";
@@ -419,6 +423,11 @@ export interface ChatAgentStreamDeps {
   retrieve?: typeof retrieveCachedExamples;
   model?: string;
   seed?: number;
+  /**
+   * The web tools' runner (web-tool.ts). Unset: the real one, bound when `web` is on in creative.ts and the
+   * turn can make things (an `unbound` turn never gets it). `null`: not bound.
+   */
+  web?: WebRunner | null;
   maxRounds?: number;
   /** Paid-engine leash: skill invocations per turn (skills hit the paid engine). */
   maxSkillRuns?: number;
@@ -526,6 +535,7 @@ function toolUseDirective(
   skills: readonly SkillTool[] = SKILL_TOOLS,
   cardsSlot = false,
   composedCards = false,
+  web = false,
 ): string {
   const { generators, analysis } = splitSkills(skills);
   // NAME ONLY WHAT IS BOUND. An anonymous /go visitor gets `skills: FREE_SKILL_TOOLS`, which is EMPTY
@@ -572,7 +582,7 @@ function toolUseDirective(
         "lines, no idea/concept list, no script or outline, not even ONE as an example, an illustration, a " +
         "demo, or 'the thinking'. A refusal sentence followed by the content is still delivering the " +
         "content. Never write a quoted candidate line they could paste into a video. " +
-        "What you MAY do: name the mechanism in the abstract, ask what would sharpen the angle, and " +
+        "What you MAY do: say in plain words what makes a line work, ask what would sharpen the angle, and " +
         "critique lines THEY write. If they push, hold the limit and point at the account. ";
   const base =
     makeLine +
@@ -623,7 +633,16 @@ function toolUseDirective(
       "imply the corpus contains them, and never dress a craft reference as evidence. Cite only " +
       "creators and numbers the tool actually returned."
     : "";
-  return base + composeLine + groundLine;
+  // Named only when bound, like every tool above. The web answers facts; the generators still make the product.
+  const webLine = web
+    ? " LIVE WEB: call web_search for a fact that changes or that you cannot know (a price, news, a launch, " +
+      "what is trending this week, a creator's or a brand's latest), and read_page when the creator gives a link. " +
+      "Use them only when the answer needs such a fact, at most twice a turn. Do NOT search for advice or craft you can " +
+      "answer yourself (how often to post, what makes a hook work, how to film), and never to write ideas, hooks or " +
+      "scripts (the tools above make those). A lookup takes a while, so say in a few words that you are checking before " +
+      "you call it. Say where a fact came from, and never state a number the lookup did not return."
+    : "";
+  return base + composeLine + groundLine + webLine;
 }
 
 /**
@@ -1036,9 +1055,13 @@ export async function runChatAgentStream(
   if (model === undefined || seed === undefined) {
     /* eslint-disable-next-line @typescript-eslint/no-require-imports */
     const client = require("@/lib/engine/qwen/client");
-    model = model ?? (unbound ? client.QWEN_UNBOUND_CHAT_MODEL : client.QWEN_REASONING_MODEL);
+    // The big model for a turn that can make things, when `chat` is on (creative.ts); a turn that can only
+    // refuse (`unbound`) keeps its own cheap model.
+    model = model ?? (unbound ? client.QWEN_UNBOUND_CHAT_MODEL : creativeOn("chat") ? QWEN_CREATIVE_MODEL : client.QWEN_REASONING_MODEL);
     seed = seed ?? client.QWEN_SEED;
   }
+  // The web tools: only for a turn that can make things, and only when `web` is on (creative.ts).
+  const web: WebRunner | null = deps.web !== undefined ? deps.web : !unbound && creativeOn("web") ? runWebTool : null;
 
   const byName = new Map(skills.map((s) => [s.name, s]));
   // request_input is always bound (free — it just shows an inline field); the corpus tool only when
@@ -1056,11 +1079,16 @@ export async function runChatAgentStream(
     REVISE_REMIX_TOOL,
     ...(input.grounding ? [SEARCH_CORPUS_TOOL] : []),
     ...(input.composedCards ? [EMIT_CARD_TOOL] : []),
+    ...(web ? [WEB_SEARCH_TOOL, READ_PAGE_TOOL] : []),
   ];
 
   // The caller's prompt grounds voice/chat; the loop appends the tool-use directive (it owns the tools).
   // The directive is told what THIS caller bound, so it can never advertise a skill the model cannot call.
-  const systemContent = `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing)}`;
+  // The chat voice rule goes LAST: everything this loop streams is read by the creator, and the
+  // caller's craft corpus asks for named mechanisms the rule overrides (chat-voice.ts).
+  const systemContent = withChatVoice(
+    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing, !!web)}`,
+  );
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: systemContent },
@@ -1130,6 +1158,8 @@ export async function runChatAgentStream(
   const searchGovernor = createSearchGovernor();
   const toolCalls: ChatAgentStreamResult["toolCalls"] = [];
   let paidRuns = 0;
+  /** Web lookups made this turn (MAX_WEB_CALLS). */
+  let webCalls = 0;
   let fullText = "";
   /**
    * The same text, minus every round that ran BEFORE the first card landed (F-1). This is what a
@@ -1145,10 +1175,16 @@ export async function runChatAgentStream(
   // safety rests on, which is what allowed the last model holdout to be retired. A PAYING creator
   // gets the identity function, so their stream stays byte-for-byte untouched — for them a quoted
   // line or an enumerated pack is the product, not a leak.
+  //
+  // The dash guard (plain-dashes.ts) sits INNERMOST, just before the creator's `onToken`, for
+  // everyone: the artefact and prose-call guards still read the model's own text, and the
+  // creator's stream changes only at an em or en dash. Released at the end of every round; the
+  // stored text is put through `plainDashes` per round, so live and reload read the same.
+  const dash = createDashGuard(input.onToken);
   const guard: ArtefactGuard = guardArtefacts
-    ? createArtefactGuard(input.onToken)
+    ? createArtefactGuard(dash.push)
     : {
-        push: input.onToken,
+        push: dash.push,
         flush: () => "",
       };
 
@@ -1184,10 +1220,15 @@ export async function runChatAgentStream(
     // costs the round that asked for it, so a model that searches once per round reaches the cap
     // with nothing composed: measured at production's 4 rounds, flash finished 1 of 6 asks that
     // way. Withdrawing the tool is what turns the final round into "compose now".
-    const roundTools =
-      searchGovernor.exhausted() || round === maxRounds
-        ? tools.filter((t) => (t as { function?: { name?: string } }).function?.name !== "search_corpus")
-        : tools;
+    //
+    // The web tools follow the same rule: withdrawn once this turn's lookups are spent, and on the last round.
+    const lastRound = round === maxRounds;
+    const roundTools = tools.filter((t) => {
+      const name = (t as { function?: { name?: string } }).function?.name ?? "";
+      if (name === "search_corpus") return !(searchGovernor.exhausted() || lastRound);
+      if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || lastRound);
+      return true;
+    });
 
     const stream = await streamComplete({
       model,
@@ -1251,6 +1292,8 @@ export async function runChatAgentStream(
        * It still STREAMS: withholding tokens would mean buffering, which is not what was ruled.
        */
       enable_thinking: chatThinkingEnabled(composing),
+      // On the big model, thinking is capped as the writing calls' is (creative.ts).
+      ...(model === QWEN_CREATIVE_MODEL && chatThinkingEnabled(composing) ? { thinking_budget: CREATIVE_THINKING_BUDGET } : {}),
     });
 
     // Accumulate the round: text streams straight through; tool-call fragments accumulate by index.
@@ -1278,25 +1321,37 @@ export async function runChatAgentStream(
     const proseGuard = proseCallTool && !alreadyProsePinned ? createProseCallGuard(guard.push) : null;
     const sink = proseGuard ? proseGuard.push : guard.push;
     const toolAcc = new Map<number, { id?: string; name?: string; args: string }>();
-    for await (const chunk of stream) {
-      const delta = chunk.choices?.[0]?.delta;
-      if (!delta) continue;
-      if (delta.content && roundText.length < textCap) {
-        const room = textCap - roundText.length;
-        const slice = delta.content.length > room ? delta.content.slice(0, room) : delta.content;
-        roundText += slice;
-        sink(slice);
-      }
-      if (delta.tool_calls) {
-        for (const tc of delta.tool_calls) {
-          const idx = tc.index ?? 0;
-          const acc = toolAcc.get(idx) ?? { args: "" };
-          if (tc.id) acc.id = tc.id;
-          if (tc.function?.name) acc.name = tc.function.name;
-          if (tc.function?.arguments) acc.args += tc.function.arguments;
-          toolAcc.set(idx, acc);
+    try {
+      for await (const chunk of stream) {
+        const delta = chunk.choices?.[0]?.delta;
+        if (!delta) continue;
+        if (delta.content && roundText.length < textCap) {
+          // A round that speaks after an earlier round spoke opens a new paragraph. The model says it is
+          // checking, calls a tool, and answers next round; the two ran together ("anything.Two", live).
+          const content =
+            roundText === "" && /\S$/.test(fullText) && /^\S/.test(delta.content) ? `\n\n${delta.content}` : delta.content;
+          const room = textCap - roundText.length;
+          const slice = content.length > room ? content.slice(0, room) : content;
+          roundText += slice;
+          sink(slice);
+        }
+        if (delta.tool_calls) {
+          for (const tc of delta.tool_calls) {
+            const idx = tc.index ?? 0;
+            const acc = toolAcc.get(idx) ?? { args: "" };
+            if (tc.id) acc.id = tc.id;
+            if (tc.function?.name) acc.name = tc.function.name;
+            if (tc.function?.arguments) acc.args += tc.function.arguments;
+            toolAcc.set(idx, acc);
+          }
         }
       }
+    } catch (err) {
+      // A round that throws mid-stream: what the dash guard held still reaches the creator. Not a
+      // `finally`: on the normal path the prose-call guard may still push text below, and the
+      // release has to come after it.
+      dash.release();
+      throw err;
     }
     // Resolve the round's calls (ids stable so the assistant message + tool results line up).
     const calls = [...toolAcc.values()]
@@ -1320,7 +1375,11 @@ export async function runChatAgentStream(
      * Stripping it from the history is deliberate: the pinned round forces the call regardless, and
      * leaving a malformed call in the transcript is precedent for writing another one.
      */
-    const shownText = proseGuard ? proseGuard.close(proseCallPinFires) : roundText;
+    const shownRaw = proseGuard ? proseGuard.close(proseCallPinFires) : roundText;
+    // End of the round: what the dash guard held goes out now (a tool call may run next), and the
+    // stored and replayed text gets the same pass, per round, so it matches what was streamed.
+    dash.release();
+    const shownText = plainDashes(shownRaw);
     fullText += shownText;
     if (cardsAlreadyDelivered) postCardText += shownText;
 
@@ -1594,6 +1653,28 @@ export async function runChatAgentStream(
         continue;
       }
 
+      // The web tools (web-tool.ts): free to the creator, leashed per turn, answered as data. Before the skill
+      // lookup for the same reason as revise_remix above.
+      if (web && WEB_TOOL_NAMES.has(call.name)) {
+        let parsed: Record<string, unknown> = {};
+        try {
+          const raw: unknown = JSON.parse(call.args || "{}");
+          if (raw && typeof raw === "object" && !Array.isArray(raw)) parsed = raw as Record<string, unknown>;
+        } catch {
+          /* webRequest says what is missing */
+        }
+        if (webCalls >= MAX_WEB_CALLS) {
+          toolCalls.push({ name: call.name, ran: false, note: "web limit reached" });
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: false, error: "no more web lookups this turn: answer from what you found" }) });
+          continue;
+        }
+        webCalls++;
+        const result = await web(call.name as WebToolName, parsed);
+        toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
+        messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+        continue;
+      }
+
       const skill = byName.get(call.name);
       if (!skill) {
         toolCalls.push({ name: call.name, ran: false, note: "unknown skill" });
@@ -1737,8 +1818,8 @@ export async function runChatAgentStream(
                   cards_on_screen: onScreen.lines,
                   note:
                     "these are the cards the creator can NOW SEE, in order. Reply with ONE short " +
-                    "closing line that refers to them by their text — name the strongest and why, " +
-                    "or point at the next step. They are ALREADY on screen: never re-list them, " +
+                    "closing line that refers to them by their own words, never by number. Name the " +
+                    "strongest and why, or point at the next step. They are ALREADY on screen: never re-list them, " +
                     "and never present them as something you are producing now.",
                 }
               : onScreen?.kind === "results"
@@ -1818,11 +1899,18 @@ export async function runChatAgentStream(
   // Same threshold because it is the same population: a visitor turn is all prose and has no card
   // pack, exactly like the no-card branch above.
   //
-  // 🔴 `guard.flush()` stays INSIDE the ternary. It is not a getter: it settles held state and
-  // `emit()`s the release through `onToken`, so hoisting it to a `const` would push extra tokens
-  // into the creator's stream on the bound path — the one thing this whole change must not do.
+  // 🔴 `guard.flush()` stays INSIDE the ternary (via `flushUnbound`, called only there). It is not
+  // a getter: it settles held state and `emit()`s the release through `onToken`, so hoisting it to
+  // a `const` would push extra tokens into the creator's stream on the bound path.
+  const flushUnbound = () => {
+    guard.flush();
+    return dash.flush();
+  };
   return {
-    text: unbound ? capRunawayProse(stripLeakedReasoning(guard.flush())) : answer,
+    // Unbound: the artefact guard releases what it held into the dash guard, whose own record is
+    // exactly what the creator saw. Bound: every round already released, so `dash.flush()` would
+    // emit nothing; it is not called there.
+    text: unbound ? capRunawayProse(stripLeakedReasoning(flushUnbound())) : answer,
     skillRuns,
     uiBlocks,
     toolCalls,

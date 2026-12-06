@@ -42,6 +42,7 @@
 
 import type { SharedMatchRow } from "./corpus";
 import { MIN_OUTLIER_MULTIPLIER } from "./outlier-gate";
+import { spokenLine } from "./spoken-line";
 
 /** Rows with no archetype extracted (8 of 532) still rank — they group under this key. */
 const UNCLASSIFIED = "(unclassified)";
@@ -52,7 +53,7 @@ const UNCLASSIFIED = "(unclassified)";
  * madlib or a spoken line has nothing to teach — its `idea.belief` never reaches the renderer.
  */
 export function hasHookStructure(row: SharedMatchRow): boolean {
-  return Boolean(row.hook_template?.trim() || row.spoken_hook?.trim());
+  return Boolean(row.hook_template?.trim() || spokenLine(row.spoken_hook));
 }
 
 /** A proven outlier is a better exemplar of its shape than an unmeasured one. */

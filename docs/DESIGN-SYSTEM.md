@@ -184,8 +184,13 @@ ground (cream on charcoal, charcoal on cream). It replaces the retired **stele "
   sidebar/favicon) and `<MavenLogo />` (mark + **"Maven"** wordmark, Inter, sentence-case).
 - **Standalone assets:** `public/brand/maven-mark.svg` (charcoal `#1c1b19`, for light grounds)
   and `public/brand/maven-mark-light.svg` (cream `#ece7de`, for dark grounds).
-- **Favicons:** `src/app/icon.svg` and `src/app/apple-icon.svg` — the gull in cream on a
-  charcoal `#262624` tile (self-contained so it reads on any browser chrome).
+- **Favicons:** `public/brand/icon.svg` and `public/brand/apple-icon.svg` — the gull in cream on a
+  charcoal `#262624` tile (self-contained so it reads on any browser chrome). Wired through
+  `metadata.icons` in `src/app/layout.tsx` (not file-based) so the flag can switch them.
+- **New look** (`NEXT_PUBLIC_NEW_LOOK`): `public/brand/next-icon.svg` / `next-apple-icon.svg` (the
+  coral mark on an ink `#191918` tile), `public/brand/maven-mark-next.svg` (bare coral mark, tight
+  box), and `src/components/brand/next-og-card.tsx` for both opengraph images. Each carries a copy
+  of `MARK_PATH_NEXT`; `brand-assets.test.ts` fails if they drift from the component.
 - **Path (locked):** `M34 66 Q50 30 84 24 Q106 20 120 48 Q134 20 156 24 Q190 30 206 66 Q192 38
   158 34 Q138 32 120 58 Q102 32 82 34 Q48 38 34 66 Z` on `viewBox="0 0 240 96"`.
 
@@ -229,3 +234,296 @@ the marketing scroll-reveal layer is `docs/motion-guidelines.md`.
 `CLAUDE.md` branding line + "Raycast Design Language Rules" section are wrong and should be
 replaced with a pointer here. `BRAND-BIBLE.md` + `docs/tokens.md` etc. should be regenerated
 from `globals.css` or deleted. Tracked, not yet done.
+
+## Next look (behind `NEXT_PUBLIC_NEW_LOOK`)
+
+Owner ruling 2026-11-18: this look replaces the flat-warm charcoal system above. Dark is the
+default (owner ruling 2026-12-05; light was the default until then): the server renders
+`data-theme="dark"` and the head script repaints light only when Light, or Match system on a light
+system, is stored (`src/lib/theme/theme.ts`, `DEFAULT_THEME`). The landing at `/` is dark only
+(owner 2026-12-05): page `#111111`, bands `#0a0a0a`, the app windows it shows at the app's own
+`#191919`, so they stand a step above the page with no glow (`landing.module.css` `.root`). Until
+cut-over both exist. With the flag on, the root layout renders
+`<html data-look="next" data-theme="light|dark">` and the scoped blocks in `globals.css`
+(`:root[data-look="next"]` and `…[data-theme="dark"]`) re-value the semantic tokens. Spec:
+`docs/superpowers/specs/2026-11-18-foundation-look-and-shell-design.md`.
+
+Guards: `design-token-drift.test.ts` (every row below, both themes) and
+`next-look-contrast.test.ts` (contrast computed from the CSS, cycles, completeness).
+Scripts: `scripts/next-look-probe.cjs` records the flag-off app (tokens, `<html>` attributes,
+landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two recordings.
+
+### Next look: colour
+
+| Token | Role | Light | Dark |
+|---|---|---|---|
+| `--color-background` | ground | `#f9f9f7` | `#191919` |
+| `--color-sidebar` | the desktop sidebar's panel, edged by a hairline | `#f2f1ee` | `#1f1f1f` |
+| `--color-surface` | card | `#ffffff` | `#1f1f1f` |
+| `--color-float` | floating layer: message field, popover and menu, dialog, sheet, toast (it wears the float shadow) | `#ffffff` | `#303030` |
+| `--color-surface-elevated` | raised control on a card, tooltip | `#f0efec` | `#303030` |
+| `--color-surface-sunken` | tint fill: secondary button, chip, search field | `rgba(25, 25, 24, 0.05)` | `rgba(255, 255, 255, 0.06)` |
+| `--color-border` | hairline: card and control edge, divider, sidebar edge | `rgba(25, 25, 24, 0.1)` | `rgba(255, 255, 255, 0.1)` |
+| `--color-border-hover` | hairline, hovered or focused | `rgba(25, 25, 24, 0.18)` | `rgba(255, 255, 255, 0.18)` |
+| `--color-foreground` | text, icons | `#191918` | `#efefef` |
+| `--color-foreground-secondary` | secondary text | `rgba(25, 25, 24, 0.64)` | `rgba(255, 255, 255, 0.57)` |
+| `--color-foreground-muted` | placeholder, unit, disabled | `rgba(25, 25, 24, 0.48)` | `rgba(255, 255, 255, 0.4)` |
+| `--color-action` | primary button | `#191918` | `#efefef` |
+| `--color-action-foreground` | text on the primary button | `#ffffff` | `#191919` |
+| `--color-hover` | overlay tint on hover | `rgba(25, 25, 24, 0.045)` | `rgba(255, 255, 255, 0.075)` |
+| `--color-active` | overlay tint, pressed or selected | `rgba(25, 25, 24, 0.075)` | `rgba(255, 255, 255, 0.15)` |
+| `--color-track` | empty part of a gauge or progress line | `rgba(18, 18, 17, 0.07)` | `rgba(255, 255, 255, 0.09)` |
+| `--color-gauge-track` | empty part of a thread gauge, the pack's progress line and the mini curve | `rgba(18, 18, 17, 0.12)` | `rgba(255, 255, 255, 0.17)` |
+| `--color-above` | 6+ above usual, graphic and text | `#17783b` | `#62d892` |
+| `--color-above-soft` | its pill background | `#e3f3e8` | `rgba(98, 216, 146, 0.14)` |
+| `--color-below` | 6+ below usual, graphic | `#ec4a35` | `#ff5f4c` |
+| `--color-below-text` | 6+ below usual, text | `#c5371f` | `#ff8778` |
+| `--color-below-soft` | its pill background | `#fde9e4` | `rgba(255, 98, 80, 0.16)` |
+| `--color-glass` | floating chrome fill | `rgba(255, 255, 255, 0.78)` | `rgba(48, 48, 48, 0.8)` |
+| `--color-scrim` | behind a sheet | `rgba(0, 0, 0, 0.42)` | `rgba(0, 0, 0, 0.6)` |
+
+`--color-accent` stays `#FF6363` and is the brand mark only. `--color-success` aliases
+`--color-above`; `--color-error` aliases `--color-below-text`.
+
+Dark is claude.ai's palette (measured from its `--cds-*` sheet, 2026-12-04): neutral greys with no
+warm cast, white text at .93 / .57 / .40, hover and selected at white 7.5% / 15%. Two fills carry
+depth: a card (`bg-surface`, `#1f1f1f`, the sidebar's tone) sits one faint step above the ground
+and is flat, edged by the 10% hairline (claude.ai's card line is 12%, measured 2026-12-05), and a
+floating layer (`bg-float`) sits clearly lighter and is the only thing that casts a shadow, as
+Claude's message field and menus do. The sidebar's edge is the same hairline in both themes, and
+the message field's controls are ghosts in both. In light both fills are white. Anything
+that wears `--shadow-float` takes `bg-float`; a part inside it painted "the panel's colour" (a
+segment's lit option, a cut-out ring) takes it too.
+
+Rules: one meaning per colour (green and coral only say "against your usual"; ink is action).
+`--color-foreground-muted` never carries information on its own. `--color-below` is for arcs,
+dots and curves; text uses `--color-below-text`. Buttons are ink (light) or white (dark), never
+coral.
+
+### Next look: elevation
+
+| Token | Use | Light | Dark |
+|---|---|---|---|
+| `--shadow-rest` | card | `0 0 0 1px var(--color-border)` | `0 0 0 1px var(--color-border)` |
+| `--shadow-lift` | card hovered (desktop) | `0 0 0 1px var(--color-border-hover)` | `0 0 0 1px var(--color-border-hover)` |
+| `--shadow-press` | pressed | `0 0 0 1px var(--color-border)` | `0 0 0 1px var(--color-border)` |
+| `--shadow-control` | control resting on the ground: icon button, chip, New chat | `0 0 0 1px var(--color-border)` | `0 0 0 1px var(--color-border)` |
+| `--shadow-float` | popover and menu, desktop dialog, toast (on `bg-float`) | `0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16)` | `0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24)` |
+| `--shadow-field` | the message field (on `bg-float`) | `0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.035)` | `inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.035)` |
+| `--shadow-field-focus` | the message field while focused | `0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.075)` | `inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.075)` |
+| `--shadow-button` | primary button | `inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.45)` | `0 0 0 0 transparent` |
+| `--shadow-sheet` | sheet | `0 -20px 50px rgba(0, 0, 0, 0.3)` | `0 -20px 50px rgba(0, 0, 0, 0.6)` |
+
+Flat by design (owner 2026-12-05, measured against claude.ai): a card or a control on the ground is its
+hairline and nothing else, in both themes; only the message field and floating layers cast a shadow.
+Consume these as `shadow-[var(--shadow-float)]`. The utilities `shadow-float`, `shadow-button`
+and `shadow-rest` carry the legacy value: Tailwind copies a shadow token into its utility at
+build time. Glass = `bg-glass` plus `backdrop-filter: blur(24px) saturate(1.6)` as an inline
+style, only where chrome floats over content (the message field, controls on a video). The
+phone has no bottom tab bar: the left drawer, an opaque panel, is its one way around.
+
+### Next look: type, radius, parts
+
+Inter only. Four weights: `font-[430]` text, `font-[560]` label, `font-[640]` title, `font-bold`
+numbers and screen titles. A number that counts or updates is tabular (`tabular-nums` on its element).
+Running text keeps proportional figures: in Inter tabular figures also make the hyphen a digit wide
+(owner 2026-12-04).
+In dark every weight drops a step: light on dark reads heavier, and claude.ai's dark UI runs text
+400, controls 435, labels 520. Running text inherits 400; `font-medium` / `semibold` / `bold` /
+`extrabold` are 460 / 540 / 620 / 700 (re-valued `--font-weight-*`); the arbitrary weights are
+remapped by class in `globals.css` ("Dark weights": label 560 → 500, title 640 → 560, 480 → 435,
+and so on), guarded by `next-look-dark-weights.test.ts`. A new arbitrary weight needs its row.
+
+Sidebar (desktop, redesign 2026-11-26, measured against claude.ai): a panel in `--color-sidebar`
+with a `border-border` hairline on its right edge; rows 34 tall, 14px (`text-reading`) at 480, text
+at full strength whether current or not, the current row lit by `bg-active`; the section label is
+the only quiet text (`text-label`, secondary); the account sits under a divider. New chat is the
+first row, marked by an ink dot (`bg-action`), never coral. The brand is `MavenLogo` (the new-look
+lockup: the heavier mark set against its ink, then "Maven" at 680, -0.04em).
+
+| Role | Utility | Size / line |
+|---|---|---|
+| Screen title | `text-3xl font-bold leading-[35px] tracking-[-0.035em]` | 30 / 35 |
+| Verdict line | `text-heading font-[640]` | 22 / 26 |
+| Title | `text-title font-[640]` | 16 / 22 |
+| Text | `text-ui` | 15 / 21 |
+| Meta | `text-meta` | 13 / 18 |
+| Small label | `text-label font-[560]` | 12 / 18 |
+| Micro label (no user at present) | `text-micro font-[560]` | 10 / 14 |
+| Figure | `text-figure font-bold` | 62 / 58 |
+| Large figure | `text-figure-lg font-bold` | 76 / 72 |
+
+Radius (tightened 2026-11-26 toward the Claude app; re-valued in `:root[data-look="next"]`, the
+`@theme` scale is untouched): thumbnail, chip, icon button `rounded-lg` 8 · button, page search field `rounded-xl` 10 ·
+tile `rounded-2xl` 12 · card, bubble, toast, message field `rounded-3xl` 16 (claude.ai's composer is 14) · sheet top `rounded-4xl` 20.
+`rounded-full` is for avatars, dots, the sheet handle and a few round controls (the jump button, a
+thumbnail's remove cross), not for chips, icon buttons or buttons: a button keeps the Button's own radius
+(owner 2026-12-04, after 21 pill overrides had crept back; guard `src/components/ui/__tests__/no-pill-buttons.test.ts`).
+
+Parts (`src/components/ui`): `Card` and `Tile`, `Button` (`primary`, `secondary`, `quiet`; `lg`
+is 50 tall, `xl` is 56), `IconButton`, `Chip`, `Badge` (the tag), `Sheet`. Shell
+(`src/components/shell`): `SideNav` (desktop), `Drawer` with its `MenuButton` (phone; no tab
+bar), `PlaceHeader`, `PushedHeader`, `NextShell`.
+
+Result page (`src/components/result`, logic in `src/lib/result`; specs
+`docs/superpowers/specs/2026-11-19-result-page-design.md` and
+`docs/superpowers/specs/2026-11-25-result-video-focus-design.md`): `ResultPage` (loading, running,
+stalled, not found, no audience, result), `VideoResult` (phone column / desktop grid) drawn through
+the first block's layout parts (`FirstCard`, `WideFrame`, `LineFrame` in `first-block.tsx`), `Hero`,
+`Player`, `ViewerCount`, `Curve` with `SceneStrip`, `Moment`, `CompactPlayer`, `PanelSwitch`,
+`BrainPanel`, `EngagementPanel`, `AudiencePanel` with `AudienceRing`. One playhead for all of them:
+`PlayheadProvider` / `usePlayhead()`. Rules of that page:
+
+- Coral (`--color-below`, text `--color-below-text`, band `--color-below-soft`) marks two things:
+  the scene the sentence names (its part of the line, its tile in the strip, its wedges and rows)
+  and, while the video is away from rest, the video's moment (the marker on Engagement's bar, the
+  line on each of the Brain's curves).
+- Tokens only; `result-guard.test.ts` enforces it. Glass exists in one place, the play mark on
+  the video (`PlayMark` in `player.tsx`, blur as an inline style).
+- The video is in focus: on a phone the first card holds the video, the count under it, then the
+  line with the strip; on a wide window the video stands large at the left with the count under it, and stays in view while
+  the panels scroll (sticky, from a 740-tall window, where it fits; owner 2026-12-04),
+  and the sentence has the right column's first card to itself. The gauge is not on this page.
+- The numbers are counts of 1,000 viewers (`count.ts`: a stored share times ten, rounded): under
+  the video, in the pinned player and on Engagement. A count is never read off the headline's
+  rounded percent; the craft grader's score is never shown.
+- While the playhead moves, the line's readout shows a stored value (the end of the scene under
+  it), and its dot sits at that point; the count under the video shows the line's value at the
+  moment.
+- Engagement's four bars are drawn on tracks of one length (the row with the highest value carries
+  "Most likely", the other rows keep its room), so the bars compare.
+- The brain's porcelain look is `look="porcelain-light" | "porcelain-dark"` on `CortexCanvas`
+  (`cortex-porcelain.ts`); the default `"scan"` is the legacy look, unchanged. Its signals are said
+  in words (`brain-read.ts`): what each stands for, and above, at or below rest. No sentence sums
+  them up (the model builds over its first seconds on every clip, so one would say the same of each).
+- To look at it: `/dev/result?fixture=<name>` and `node scripts/result-shots.cjs --out <dir>`.
+- Each panel lays itself out for the width it gets, not the window's (container queries and
+  `audienceLayoutFor`), so a tablet or a narrow window never cuts a part off. The line under the
+  video does the same (`UNDER_LINE`): in a box under 290 its second part stands under the first in
+  every state.
+- The running screen (`Running`; what the run's stream has said so far is `useRunStream` over
+  `run-progress.ts`) is the result's first block building itself, drawn by the same layout parts:
+  the tile (the creator's own clip when this tab started the run from a file, else the post's
+  cover, else the first scene frame that arrived, else an empty tile), "Building your 1,000
+  viewers" with the time since the start, a dotted base where the line will be, and the strip's
+  tiles filling as the frames arrive. No count, no line, no percent, nothing coral. A result that
+  arrives while it is open lands (`landing.tsx`): the tile keeps the picture the running screen
+  showed until the player's own is there (`run-video.ts`), the count rolls from 1,000, the line
+  draws itself, the rest comes in; opacity and the line's stroke only, `motion-safe:` only
+  (keyframes `result-*` in `globals.css`). Its moments on the dev page:
+  `/dev/result?fixture=early&processing=1&elapsed=<s>[&runframes=<n>][&own=1][&cover=<url>][&land=<s>]`.
+
+The message field and the thread frame (`src/components/thread-next`; spec
+`docs/superpowers/specs/2026-11-20-thread-field-design.md`; rebuilt 2026-11-26 on the Claude app's
+composer): `ThreadField` (a solid card, radius 20, padding 12; row 1 the text at full width, row 2 one
+toolbar, the same on Home and in a thread: `+` outlined · Skills (once a skill is picked, a soft tag
+"Hooks · 1" with a cross) · the audience ("Audience: @handle", opens the audience sheet) · send, a 32
+ink square, faded while off; no skill pills since 2026-11-26), `MoreSheet` (titled "Skills": every
+skill with its line and price, the picked one marked, then the profile read; the audience and the
+platform lens are in the audience sheet), `NextUserTurn` (the bubble, with a video tile), the "Maven" label
+and `FollowupChips`. Rules of these parts:
+
+- The field is solid, not glass (since 2026-11-26): the thread passes behind it and is hidden. The
+  folder's guard (`thread-next-guard.test.ts`) refuses colour literals, palette names and backdrop
+  utilities.
+- The picked skill's tag is named for the skill and never changes; its price is drawn short ("· 1")
+  and read as a description ("1 credit"), also on send. Its label reopens the menu; its cross (or
+  Backspace in an empty text) puts back chat.
+- The field holds one attachment at a time and always says what the send does: a video selects
+  Simulate, a file for a profile read returns the field to chat, picking a skill clears a staged file.
+- Next-step chips sit under the last answer only.
+- To look at it: `/dev/field?state=rest|hooks|typed|video|simulate|more|streaming`. To send from it in
+  a browser on the dev server, open `localhost`, not `127.0.0.1` (the cross-site check refuses POSTs
+  from a different host name).
+
+The thread between a send and its answer (spec
+`docs/superpowers/specs/2026-11-25-thread-feel-design.md`; parts in `src/components/thread-next` and
+`src/lib/thread-next`):
+
+- **Where a new turn sits.** A turn sent in this visit goes to the top of the thread's window and the
+  answer grows under it; the view does not follow the growing end. Each turn is one element
+  (`data-turn`, `PersistedThreadStream`); the sent one takes the window's height as its least height
+  (`data-room`), so it can reach the top. A chat that was only opened ends at its end, with no room.
+  The scroll's rules live in `useThreadAutoscroll` (`anchorNextTurn`, `settle`, `scrollToLatest`); a
+  send is armed where its run really starts, and each send has a number (`data-send`) so the right
+  turn is found. "Go to the latest" (`JumpButton`) shows when more than 150 px of the answer is under
+  the field.
+- **The chat's mark** (owner 2026-12-04, spec `2026-12-04-home-newchat-chat-mark-design.md` §5): no
+  name and no brand mark above an answer (the turn's `<h2>` "Attila" is `sr-only`). `AudienceMark`,
+  seven dots in ink (never coral), is the chat's presence: working (dots lighting in turn) at the head
+  of the wait's line and under an answer still being written; resting under the latest answer only.
+- **The wait.** One status line (`RunStatus`): the working mark, then "Thinking" until the run is named, then the run's own
+  words from the stage it reports (`statusWords`; the table is in the spec, section 4.2) and, at the
+  right, how long such a run takes ("about 20 s", then "taking longer"). No dots, no counting clock,
+  never "Simulating your audience". Hooks, ideas, a script and a remix draw their card at once as an
+  outline (`AnswerOutline`) with the line in its header. What a run reads is one row
+  (`EvidenceRow`): up to five covers and the run's headline word for word.
+- **The landing.** When the cards arrive, their rows come in one after another (`land` inside a
+  `LandingGroup`, 420 ms each, 70 ms apart). It is drawn once per answer (`src/lib/thread-next/landing.ts`):
+  a turn that waited in this visit, or the copy mounted in its place within 1,600 ms. A chat opened
+  later is at rest.
+- **A score** that lands on a gauge in view draws its arc and counts up in 700 ms; a stored score is
+  at rest. **A plain answer** fades its new words in as they stream, and has Copy under its last text
+  part once it has ended.
+- **Motion classes** (`globals.css`, used only here): `land`, `audience-mark` (working), `ghost-bar`,
+  `gauge-draw`, `word-in`. The working mark and `ghost-bar` loop only while a run is live; the words of
+  the wait no longer shimmer (`run-words` is retired, owner 2026-12-04). Nothing animates height, width,
+  top or left: a card takes its size at once and its parts fade in. Each class has its rest state under
+  reduced motion.
+- **The field** shows Stop until the answer is in. A run the chat dispatched keeps its stream open after
+  the cards: the field then shows its send arrow, off until the stream closes, and Stop again if that
+  takes more than 8 s. After a skill's own run the field is at rest from the moment the run reports done.
+- To look at it: `/dev/answers?state=w1|w2|w3|w4|w5|w6|wl` (`wl` plays a landing).
+- **A script's beat** carries its name above its words (spec `2026-11-25-thread-depth-design.md` §3.1,
+  `beatName`: the label as sent, "CTA" written "Call to action"): 12 / 16 at 640 in the secondary ink,
+  1 under, so a named beat is 17 taller; its outline draws a 9 bar there. Copy takes the words only.
+- **"How to film it"** (§3.2), under "Add your take" only when a beat has a filming cue or the script a
+  shoot plan: a quiet button, 40 tall, 14 / 570 in the secondary ink, the sunken fill and the ink on hover
+  and press; on a phone full width, 6 under the primary; from 768 on the primary's row, 8 to its right, 14
+  each side of its words. It opens the look's sheet (`FilmSheet`): a row per beat with a cue
+  (the name 13 / 18 at 640, its span "0 to 3 s" in the muted ink, the cue 14 / 20), then "Shots", "Text
+  on screen", "Setup", "Edit"; no button in it. `/dev/answers?state=p10c|p10p`.
+- **A hook's row** (§3.3) shows the video it is built on, 6 under its line: the cover 16 by 22 at radius
+  4 and "@handle · 854K views" (13 / 18, secondary, one line); it describes the row's button and is no
+  link of its own. Ideas show none. `/dev/answers?state=p3v`.
+- **A follow-up from inside the thread** (a card's or a sheet's "Script this one", a chip) tapped while a
+  run that has its answer in has not yet folded into the thread is held, not sent: the field shows Stop,
+  and it goes once that run has folded (at the latest after 8 s, never under an open sheet). Sent at the
+  tap it would cancel the open stream and the first answer would be stored after the new question.
+- **A fold waits for an open sheet.** A run is not folded into the thread while a sheet of the look
+  (`AnswerSheet`, counted in `src/lib/thread-next/open-sheets.ts`) is open: the fold replaces the live
+  turn, and the sheet with it. It runs when the sheet has closed.
+- **The account read's card** (spec `2026-11-25-thread-depth-2-design.md` §3; `AccountAnswer`, its words
+  from `src/lib/thread-next/account-card.ts`): who was read (the avatar 40, initials when there is no
+  picture; "@handle" 15 / 21 at 640; "12.4K followers · 86 videos" 13 / 18 secondary), then groups under
+  a hairline: "What works" (the two most viewed videos: the cover 30 by 40 at radius 6, the caption on
+  one line 15 / 21 at 520, its views 13 / 18; a cover that is missing or fails leaves the tile with the video mark in it), "To fix" (one plain
+  sentence pair for each of the runner's lines), one line of habits (13 / 19 secondary), and the primary
+  "Ideas from what works" with its price. A part with nothing to show is left out. No chip that starts
+  an Ideas run sits under it. `/dev/answers?state=p14|p15`.
+- **A remix's "How to film it"** (§4): the script card's quiet button under "Script it", there when the
+  page has a decode or a shoot plan. Its sheet: "Why the original worked" (each text folded to its lead,
+  one "More" for both), then your version beat by beat (read from the blueprint route when the sheet
+  first opens, two ghost rows meanwhile: the role's name, its span, the words in quotes, then the shot,
+  "On screen: …" and what to do differently in the secondary ink), then the plan's rows. A read that
+  failed is tried again at the next open. `/dev/answers?state=p11c|p11d`.
+- **Maven's pick** (spec `2026-11-25-maven-pick-design.md`; `PackSentence`, its words from
+  `src/lib/thread-next/pick-line.ts`): under a pack of two or more hooks, in the measured line's place
+  and type (15 / 22 in the ink), "Maven would post hook 1." and the writer's plain reason (`why`) for
+  its first-ranked hook, until every row is simulated; then the measured line, also when it names
+  another hook. A reason is used when it is one line of at most 140 characters with three words or
+  more, no web address and not the hook's own words; it is shown as a sentence, a dash as a comma.
+  In a landing it comes in after the button. No reason, an older pack, or ideas: no line. The hook's
+  sheet shows the same reason whole under "Why it works", else its folded note as before.
+  `/dev/answers?state=p3|p5|p3n`.
+
+Rules that are not in the spec:
+
+- Navigation glyphs come from `src/components/shell/icons.tsx` (the reference's own drawings),
+  not from Phosphor.
+- The keyboard ring sits 2px outside a control by default. Inside scroll or overflow containers
+  use `SHELL_FOCUS` (`nav-config.ts`), which draws the same ring inside.
+- Under the flag a caller's plain class loses to a primitive's `next:` default: override with a
+  `next:`-prefixed class.
+- Write `next:` first in a class (`next:hover:…`): the parity test strips classes by that prefix.
+- A press is `motion-safe:active:scale-[0.98]`, and its transition must cover `scale`.

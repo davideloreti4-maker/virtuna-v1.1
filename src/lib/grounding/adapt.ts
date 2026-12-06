@@ -49,6 +49,7 @@
  */
 
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { creative } from "@/lib/engine/qwen/creative";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import {
   buildCorpusBlock,
@@ -59,7 +60,9 @@ import {
   type CorpusBlock,
   type GroundingSkill,
 } from "./prompt";
+import { spokenLine } from "./spoken-line";
 import type { RetrievedExample } from "./types";
+import { fenced, stripSentinels } from "@/lib/kc/profile-role-map";
 
 // ─── Public shapes ────────────────────────────────────────────────────────────
 
@@ -79,7 +82,8 @@ export interface AdaptProfile {
    * 🔒 A DESCRIPTION of how the creator writes, never a specimen — renamed from
    * `writing_voice_sample` 2026-08-13. See `ProfileRow.writing_voice_description` for the
    * measurement (43% topic donation from an 8-word caption, 13% verbatim echo from a 17-word one).
-   * `buildAdaptProfile` is the only producer, and it reads the renamed profile column.
+   * `buildAdaptProfile` is the only producer, and it reads the renamed profile column through
+   * `youFact` (null while the new look is off). Printed fenced, as the creator's own words.
    */
   writing_voice_description?: string | null;
   past_wins?: string[] | null;
@@ -99,7 +103,7 @@ export interface AdaptCorpusInput {
 }
 
 /** The adapt LLM call, injectable so unit tests exercise the plumbing without the network. */
-export type AdaptComplete = (system: string, user: string) => Promise<string>;
+export type AdaptComplete = (system: string, user: string, skill: GroundingSkill) => Promise<string>;
 export interface AdaptDeps {
   complete?: AdaptComplete;
 }
@@ -135,7 +139,9 @@ function renderExemplar(ex: RetrievedExample, n: number): string {
     L.push(`    archetype: ${ex.hookArchetype}${ex.format ? ` · format: ${ex.format}` : ""}`);
   }
   if (ex.hookTemplate) L.push(`    MADLIB (reusable skeleton): ${ex.hookTemplate}`);
-  if (ex.spokenHook) L.push(`    ran as (the real line): "${ex.spokenHook}"`);
+  // "the real line" is a claim: a note ("[Music Only]") or an unfilled template never makes it.
+  const spoken = spokenLine(ex.spokenHook);
+  if (spoken) L.push(`    ran as (the real line): "${spoken}"`);
   if (ex.template?.guidance) L.push(`    WHEN TO USE THIS: ${ex.template.guidance}`);
   if (ex.template?.skeleton?.length) L.push(`    beat order: ${ex.template.skeleton.join(" → ")}`);
   if (ex.template?.beats?.length) {
@@ -254,6 +260,20 @@ OUTPUT: strict JSON, no prose, no fences:
 { "structures": [ { "sourceIndex": number (1-N, matching the input), "dosage": "clone"|"swap"|"angle"|"none", "fitted": string (for a keeper: the beat arc as "Hook: … → Setup: … → Turn: … → Payoff: … → CTA: …" bound to this creator's subject; for 'none', an empty string), "fitReason": string (one line: why that arc fits this creator's ask, or why it does not) } ] }`,
 };
 
+/**
+ * The creator's voice as the briefer sees it: a header that says it is a description of their style,
+ * outside the fence, and their words inside (plan 2026-11-24-you; the slot is the You page's "How you
+ * sound"). Stripped of the fence's markers here too, so no producer can close the fence early. Null
+ * when nothing is left, and the line is omitted.
+ */
+function fencedVoice(description: string | null | undefined): string | null {
+  const text = description ? stripSentinels(description).trim() || null : null;
+  return fenced(
+    "  voice (a description of how they write; match its style only, never its words or its topic):",
+    text,
+  );
+}
+
 function buildUserContent(input: AdaptCorpusInput): string {
   const p = input.profile;
   const creator = [
@@ -261,7 +281,7 @@ function buildUserContent(input: AdaptCorpusInput): string {
     `  niche: ${p.niche_primary ?? input.niche ?? "(unspecified)"}`,
     p.target_audience ? `  audience: ${p.target_audience}` : "",
     p.primary_goal ? `  goal: ${p.primary_goal}` : "",
-    p.writing_voice_description ? `  voice (write like this): ${p.writing_voice_description}` : "",
+    fencedVoice(p.writing_voice_description) ?? "",
     p.past_wins?.length ? `  has worked: ${p.past_wins.join("; ")}` : "",
     p.past_flops?.length ? `  has flopped: ${p.past_flops.join("; ")}` : "",
   ]
@@ -374,10 +394,11 @@ function parseStructures(raw: string, exampleCount: number): AdaptedStructure[] 
 
 // ─── Default LLM call ────────────────────────────────────────────────────────
 
-async function defaultComplete(system: string, user: string): Promise<string> {
+async function defaultComplete(system: string, user: string, skill: GroundingSkill): Promise<string> {
   const ai = getQwenClient();
+  // The skill's own switch (creative.ts): this brief is part of what the skill writes.
   const completion = await ai.chat.completions.create(
-    {
+    creative(skill, {
       model: QWEN_REASONING_MODEL,
       messages: [
         { role: "system", content: system },
@@ -387,8 +408,8 @@ async function defaultComplete(system: string, user: string): Promise<string> {
       temperature: 0,
       seed: QWEN_SEED,
       max_tokens: 1600,
-      enable_thinking: false, // DashScope extension — not in the OpenAI SDK types
-    } as never,
+      enable_thinking: false, // the flash path, when the skill is off (creative.ts)
+    }),
   );
   return completion.choices[0]?.message?.content ?? "";
 }
@@ -422,7 +443,7 @@ export async function adaptCorpusBlock(
 
   let structures: AdaptedStructure[];
   try {
-    const raw = await complete(SYSTEM_PROMPTS[skill], buildUserContent(input));
+    const raw = await complete(SYSTEM_PROMPTS[skill], buildUserContent(input), skill);
     structures = parseStructures(raw, examples.length);
   } catch (err) {
     console.warn(

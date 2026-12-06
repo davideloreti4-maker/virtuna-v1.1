@@ -36,7 +36,7 @@
  *   useIdeasStream drives IdeasThreadView rendered above the composer when active.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 // CreditWallRefusal / isCreditWallRefusal went with `askAudience` (step 4) — it was the one
 // caller here that had to distinguish "refused" from "failed" to avoid recording a dead ask.
 import { reportCredit402 } from "@/lib/billing/credit-wall";
@@ -57,7 +57,7 @@ import { ScriptTestContext } from "@/lib/script-test-context";
 import { RemixDevelopContext } from "@/lib/remix-develop-context";
 import { RemixRefreshContext } from "@/lib/remix-refresh-context";
 import { useParams, useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Plus, Square } from "lucide-react";
 import { Paperclip, X as XIcon } from "@phosphor-icons/react";
 import { nanoid } from "nanoid";
@@ -72,14 +72,18 @@ import { queryKeys } from "@/lib/queries/query-keys";
 import {
   setActiveThreadCookie,
   getActiveThreadCookie,
+  runChatIdFromCookie,
+  newRunNonce,
   NEW_THREAD_SENTINEL,
 } from "@/lib/threads/active-thread-cookie";
+import { opensIntoThread } from "@/lib/threads/opens-into-thread";
+import { ACCOUNT_READ_ASK } from "@/lib/threads/account-read-ask";
 import { Button } from "@/components/ui/button";
 import { VideoUpload } from "@/components/app/video-upload";
 import { useAnalysisStream } from "@/hooks/queries/use-analysis-stream";
 import { STREAM_TIMEOUT_ERROR } from "@/lib/engine/stream-errors";
 import { useSubscription } from "@/hooks/use-subscription";
-import { isPaidPlanId, creditsRemainingLabel, creditCost } from "@/lib/pricing";
+import { isPaidPlanId, creditsRemainingLabel, creditCost, shownBalance } from "@/lib/pricing";
 import { useBoardStore } from "@/stores/board-store";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/components/ui/toast";
@@ -100,9 +104,48 @@ import {
   type ToolId,
   type Intent,
   type SkillModel,
+  type ExploreParams,
 } from "./composer-controls";
 // ── Composer v8 (CONCEPT_V8_ENABLED — platform concept Phase 1) ──────────────
 import { CONCEPT_V8_ENABLED } from "@/lib/flags/concept-v8";
+// ── The new look (NEW_LOOK_ENABLED — plan 2026-11-20, the thread field) ──────
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import { rememberRunVideo } from "@/lib/result/run-video";
+import { ThreadField } from "@/components/thread-next/thread-field";
+import { MoreSheet, SKILL_MENU } from "@/components/thread-next/more-sheet";
+import { AudienceSheet } from "@/components/thread-next/audience-sheet";
+import { estimateNote } from "@/lib/thread-next/audience-choices";
+import { SlashMenu, slashMatches } from "@/components/thread-next/slash-menu";
+import {
+  HOME_PLACEHOLDER_BY_TOOL,
+  NEXT_PLACEHOLDER_BY_TOOL,
+  fieldSkillLabel,
+  videoPlaceholder,
+} from "@/components/thread-next/field-copy";
+import { HomeNext } from "@/components/home-next/home-next";
+import { homeSkillOf } from "@/components/home-next/skill-chips";
+// ── The editor's door (plan 2026-11-24-editor-screens-a, Task 16): new look only ──
+import { sendToEditor, simulates, stageableVideo, videoSkillOf } from "@/components/editor/start-edit";
+import { useEditOpen } from "@/components/editor/use-edit-open";
+import { validateVideoFile } from "@/lib/video-file";
+import { TextSimProvider } from "@/components/thread-next/text-sim";
+import { VideoRunning } from "@/components/thread-next/video-running";
+import { ThreadHeader } from "@/components/thread-next/thread-header";
+import { JumpButton } from "@/components/thread-next/jump-button";
+import { threadAudienceOf } from "@/lib/thread-next/thread-audience";
+import { reloadedSeals } from "@/lib/thread-next/seal-reload";
+import { takeScriptFrom } from "@/lib/thread-next/script-from";
+import { takeRemixFrom, type RemixFrom } from "@/lib/thread-next/remix-from";
+import { takeTestFrom, type TestFrom } from "@/lib/thread-next/test-from";
+import { REMIX_PLATFORMS } from "@/lib/discover-next/remix";
+import { useShellStore } from "@/stores/shell-store";
+import { answerIsIn } from "@/lib/thread-next/answer-in";
+import { subscribeLetGoRunsEnded } from "@/lib/thread-next/let-go-runs";
+import { noteRunEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
+import { anySheetOpen, subscribeOpenSheets } from "@/lib/thread-next/open-sheets";
+import { cleanThreadTitle, isSimulationTurn } from "@/lib/threads/title";
+import { shownThreadTitle } from "@/components/shell/use-thread-title";
+import type { ThreadSummary } from "@/hooks/queries/use-threads";
 import { SkillPill, SkillsPanel } from "./v8/skills-panel";
 import { AudienceLensChip } from "./v8/audience-lens-chip";
 
@@ -113,9 +156,11 @@ import { ChipsRow } from "./v8/chips-row";
 import { ArrivalV8 } from "./v8/arrival";
 // ── Composer v8 Phase 2 (the shelf) ──────────────────────────────────────────
 import { DropShelf } from "./v8/drop-shelf";
+import { RemixCarousel } from "@/components/home-next/remix-carousel";
 import { useLazyWarm } from "@/lib/surfaces/use-lazy-warm";
 import type { LiveDropCard } from "@/lib/surfaces/live-cards";
-import { usePlatformLens, LENS_LABEL } from "./v8/platform-lens";
+import type { OutlierPick } from "@/lib/surfaces/outlier-picks";
+import { usePlatformLens, LENS_LABEL, audienceProvenance } from "./v8/platform-lens";
 import type { Platform } from "./platform-chip";
 import type { Audience, AudiencePlatform } from "@/lib/audience/audience-types";
 import { goalIntentToLens } from "@/lib/audience/intent-lens";
@@ -134,7 +179,7 @@ import { useRemixStream } from "@/hooks/queries/use-remix-stream";
 import { useExploreStream } from "@/hooks/queries/use-explore-stream";
 import { useAccountReadStream } from "@/hooks/queries/use-account-read-stream";
 import { ThreadLoadingSkeleton } from "@/components/thread/thread-loading";
-import { ThreadShell, ThreadAssistantTurn } from "@/components/thread/thread-shell";
+import { ThreadShell, ThreadAssistantTurn, ThreadUserTurn } from "@/components/thread/thread-shell";
 import { ProgressChecklist } from "@/components/thread/progress-checklist";
 import { SKILL_RUN_META } from "@/components/thread/run-capsule";
 import { useTestRunStages } from "@/components/thread/use-test-run-stages";
@@ -168,6 +213,7 @@ import { track } from "@/lib/analytics/funnel-events";
 import { consumePendingUpload } from "@/lib/onboarding/pending-upload";
 import type { Verb } from "@/lib/room-contract/types";
 import { LAUNCH_PARAM } from "@/lib/room-contract/thread-launch";
+import { resultHref } from "@/lib/result/href";
 
 // Matches a canonical v1–v5 UUID. Used to gate the per-thread audience pin: only a
 // real audience-row UUID (or null=General) may PATCH threads.active_audience_id (uuid
@@ -201,7 +247,7 @@ const ReadingLimitDialog = dynamic(
 const PLACEHOLDER_EMPTY = "Paste a TikTok link or drop a video…";
 const PLACEHOLDER_ACTIVE = "Ask about this simulation…";
 const ERROR_NON_TIKTOK =
-  "Maven reads TikTok videos for now. Paste a TikTok link or upload the file.";
+  "Attila reads TikTok videos for now. Paste a TikTok link or upload the file.";
 // WR-04 — Test upload pre-flight failures. These branches return BEFORE stream.start,
 // so stream.phase never owns the error; without these the button just went dead-quiet.
 const ERROR_SESSION_EXPIRED =
@@ -233,6 +279,7 @@ const V8_SLASH_HIDDEN: readonly ToolId[] = [DEFAULT_TOOL];
 // vague placeholder ("Ask anything…") is now a dead end, not a small blemish.
 const PLACEHOLDER_BY_TOOL: Record<ToolId, string> = {
   test: PLACEHOLDER_EMPTY,
+  edit: "Add a raw take to edit…", // never shown: Edit is in no legacy menu (enabled: false)
   // Account takes NO input — the read resolves your own handle. Send runs it.
   account: "No input needed — press send and I'll read your latest posts…",
   idea: "A topic to build ideas around — or leave empty and I'll pick the angles…",
@@ -253,6 +300,78 @@ const PLACEHOLDER_BY_TOOL: Record<ToolId, string> = {
   simulate: "Type a draft to run through your audience…",
   predict: "Describe a scenario for the analyst panel to read…",
 };
+
+// ── The new look's field (NEW_LOOK_ENABLED — plan 2026-11-20, the thread field) ──────────────
+// Owner 2026-11-26: the new look's field never shows what a send costs. Every price the field, the
+// "/" menu and More would print is null here (the parts print nothing for null); the balance stays
+// where it is (sidebar, drawer, Home's phone badge) and the server still charges as before.
+const NO_PRICE = (_tool?: ToolId): null => null;
+
+// Where the field sits (reference `.scratch/next-look/part3/design/field-boxes.json`): 16px from
+// the phone's edges and 720 wide from 752 up; 30px above the bottom on the phone, 24 from md up.
+// The thread's bottom reserve is the field's measured height (`--field-reserve`) plus that same
+// space. Tailwind only builds class names it finds whole in the source, so the two are written
+// out, not derived: the 30 and the 24 in both are pinned by the composer test "the dock and the
+// reserve agree" (composer-next-field.flag-on.test.tsx).
+// `z-[var(--z-sticky)]`: the thread scrolls under the dock, and parts of it are raised (a hooks card's
+// score column is `relative z-[1]`); at `z-index: auto` the dock painted under them, so the rings
+// drew over the field (walkthrough 2026-12-04). The sticky layer (200) stays under the sidebar (250),
+// the phone's header band (250) and every menu, sheet and toast (400 up).
+const NEXT_DOCK =
+  "pointer-events-none absolute inset-x-0 bottom-0 z-[var(--z-sticky)] pb-[30px] md:pb-[24px]";
+// `relative`: the column paints above the dock's base (`NEXT_DOCK_BASE`), which comes first.
+const NEXT_DOCK_COLUMN = "relative w-full max-w-[752px] mx-auto px-4";
+const NEXT_THREAD_RESERVE = "pb-[calc(var(--field-reserve)+30px)] md:pb-[calc(var(--field-reserve)+24px)]";
+// Keyboard focus (thread answers step 1, Task 7): a control reached by Tab scrolls clear of the docked
+// field (its block plus the space under it, plus 12) and of the phone's header band, never under them.
+const NEXT_THREAD_SCROLL_PAD =
+  "scroll-pb-[calc(var(--field-reserve)+42px)] md:scroll-pb-[calc(var(--field-reserve)+36px)] scroll-pt-[var(--nav-pt)] md:scroll-pt-0";
+// The room a sent turn takes (thread feel, step 1; persisted-thread-stream.tsx `TURN_ROOM`): the
+// window's height less the field's block less this, so that with the turn's top taken 8 under the
+// window's visible top its least height ends where the thread's visible part ends. On the phone the
+// visible top is under the header band (`--nav-pt`, the region's top padding, which the shell's
+// header covers) and the visible end is the space under the field (30) above the field's block;
+// from md there is no band and that space is 24. Pinned against the dock's own space by the composer
+// test "the room's trim".
+const NEXT_THREAD_ROOM_TRIM = "[--thread-room-trim:calc(var(--nav-pt)+38px)] md:[--thread-room-trim:32px]";
+// A solid page-colour base behind the docked field (thread answers step 1), so text scrolled down
+// to the field never shows under it or beside it (not even at its rounded top corners; Task 7
+// critic): the shell's full width, from the field's top (the whole measured block, plus the dock's
+// 30 / 24 under it) to the bottom, and a 24px fade above that. The fade is `.composer-veil`'s
+// pattern (globals.css): a MASK on a `bg-background` layer, so the page colour is stated once, as the
+// token, and follows the theme.
+const NEXT_DOCK_BASE =
+  "pointer-events-none absolute inset-x-0 bottom-0 bg-background h-[calc(var(--field-reserve)_+_54px)] md:h-[calc(var(--field-reserve)_+_48px)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0,black_24px)] [mask-image:linear-gradient(to_bottom,transparent_0,black_24px)]";
+// The field at rest as drawn (96), until the first measurement lands.
+const NEXT_FIELD_REST_HEIGHT = 96;
+// Thread feel §4.6: how long the field shows its send arrow (off) while a stream that has its answer
+// in still bills and closes (normally 3 to 4 s) before Stop comes back.
+const FINISHING_STOP_MS = 8_000;
+// Store a question as the open chat's message, for the skills whose route does not (USER_TURN_TOOLS).
+// Fire-and-forget: the live turn draws it from `lastUserTurn` meanwhile.
+function storeUserTurn(text: string): void {
+  void fetch("/api/threads/user-turn", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  }).catch(() => {
+    /* best-effort — a missed persist only loses the restored question bubble */
+  });
+}
+// Thread depth (Task 2): the longest a follow-up tapped in those seconds waits for that stream to
+// close and fold before it is sent anyway (a stream that hangs); set again while one of the look's
+// sheets is open (Task 3, `onHeldFollowupDue`).
+const HELD_FOLLOWUP_MAX_MS = 8_000;
+// A chat opened while its run still goes on, on the server (a creator who left mid-run and came
+// back): its last stored message is the question, with no answer yet. For this long after the
+// question was stored the run may still be going, so the chat shows the run's wait and is read
+// again every `REOPENED_POLL_MS` until the answer is stored; past it, the question alone, as before.
+const REOPENED_WAIT_MS = 2 * 60_000;
+// A simulation's turn (a dropped video's name, or a video link: `isSimulationTurn`) waits longer: a
+// simulation runs 1 to 4 min, and its route's limit is 300 s. This is that limit plus a margin.
+const REOPENED_SIM_WAIT_MS = 5 * 60_000;
+const REOPENED_POLL_MS = 3_000;
+// The new look's short placeholders: `@/components/thread-next/field-copy` (shared with /dev/field).
 
 // Map an audience's platform to the composer Platform union (custom → tiktok).
 function audienceToPlatform(p?: AudiencePlatform | null): Platform {
@@ -331,6 +450,12 @@ export interface ComposerProps {
 
 export function Composer({ className, onThreadChange, onEngagedChange, onConversationChange, onRehydratingChange, railHost = null }: ComposerProps) {
   const router = useRouter();
+  // The editor (plan 2026-11-24-editor-screens-a): whether it is open to this account (asked under the new look only), the
+  // field's video picker, which Home's Edit card clicks inside its own tap, and a send to the editor in flight. Its own flag,
+  // not `submitting`: that one is the video test's upload, and shows its running card in a chat whose last run was a Simulate.
+  const editOpen = useEditOpen();
+  const videoPickerRef = useRef<HTMLInputElement | null>(null);
+  const [openingEdit, setOpeningEdit] = useState(false);
   const { toast } = useToast();
   const reducedMotion = usePrefersReducedMotion();
   // P2 (A2a): ≥xl the room lives in HomePageLayout's rail, not the dock. useMediaQuery is SSR-safe
@@ -542,6 +667,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // ── v8 composer state (CONCEPT_V8_ENABLED) ─────────────────────────────────
   const [skillsPanelOpen, setSkillsPanelOpen] = useState(false);
   const [audienceSheetOpen, setAudienceSheetOpen] = useState(false);
+  // New look: the field's More sheet (it replaces the skill pill + skills panel). Unused flag-off.
+  const [moreOpen, setMoreOpen] = useState(false);
+  // The example chips' "More ▸": the skills panel. Under the new look Home's cards are the skills and
+  // the field's own More (and Home's "More skills") opens the More sheet. The chips' other mounts are
+  // Branch B's, which renders whenever the composer is not in thread mode: with a route id (never:
+  // the composer is mounted on /home alone) or, with AMBIENT_V2 off, for the empty /home itself (not
+  // run under the new look; HomePageLayout does not lay out Home then either).
+  const openChipsMore = () => setSkillsPanelOpen(true);
   const skillPillRef = useRef<HTMLButtonElement | null>(null);
   // Anchors the v8 slash-menu portal to the field block (see the slash-menu mount).
   const slashAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -580,6 +713,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // Captured on mount from GET /api/threads/open (returns threadId).
   // Null before first thread is created (first Ideas/Hooks send creates it).
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
+  // New look: the open thread, for the async seal reloads below (a callback that awaits a read sees
+  // the thread that is open when the read returns, not the one it closed over).
+  const openThreadIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    openThreadIdRef.current = openThreadId;
+  }, [openThreadId]);
 
   // Keep the newest turn in view. Keyed on the open thread so switching threads always lands on
   // the latest turn rather than inheriting a pin the creator released in the previous one.
@@ -588,7 +727,119 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // thread render — the in-thread card handoffs below (`handleWriteScript`, `handleDevelopRemix`)
   // FIRE runs and must re-pin, and a `const` read from a callback defined above its declaration
   // is a TDZ throw, not a stale closure.
-  const { registerScrollRegion, scrollThreadToBottom } = useThreadAutoscroll(openThreadId);
+  const {
+    registerScrollRegion,
+    scrollThreadToBottom,
+    anchorNextTurn,
+    settle,
+    scrollToLatest,
+    hiddenBelow,
+    isPinned,
+    // New look (thread feel, step 1): a turn sent in this visit of this chat takes the room under it
+    // (`PersistedThreadStream` `anchored`). Kept by the hook, which knows whether the send's turn
+    // ever came: a send that bailed leaves nothing, a thread switch clears it.
+    anchored,
+    // A new chat's first send gives it its id (`ensureThreadForSend`): announced, so the hook keeps
+    // that send's arm and room rather than taking the id for a switch.
+    expectNewThread,
+    // A video send whose turn goes away before its run starts (a refused upload) leaves no room.
+    releaseSend,
+  } = useThreadAutoscroll(openThreadId);
+  // New look: the number of the last send whose turn is the live turn, and of the last whose turn
+  // is the composer's tail (the video run). The stream stamps each slot with its own number, so a
+  // send marks only the element its turn is in: a video sent with an answer still in the live slot
+  // leaves that answer as it was (not re-mounted, and never taken for the video's turn).
+  const [sendSeqs, setSendSeqs] = useState({ live: 0, tail: 0 });
+  // New look: a run is starting now, its turn in `slot`. Called in the same synchronous block as the
+  // run's start (after every await), so the send's number, its question and the run's own reset and
+  // start land in ONE render: the slot's element with the new number already holds the new run. A
+  // send that bails before its start never arms: nothing is stamped, re-mounted or anchored, and
+  // the re-pin at the top of `handleSubmit` leaves the view at the end, as before. Flag off: nothing.
+  const armSentTurn = useCallback(
+    (slot: "live" | "tail") => {
+      if (!NEW_LOOK_ENABLED) return;
+      const seq = anchorNextTurn();
+      setSendSeqs((s) => ({ ...s, [slot]: seq }));
+    },
+    [anchorNextTurn],
+  );
+  // A send shows its result, for the senders that start their run at once (a card's script, a
+  // chip). Flag off: re-pin and follow the end, as before. New look: the turn it sends goes to the
+  // top of the window and stays there while its answer grows under it (spec 2026-11-25 §4.1).
+  const showSentTurn = useCallback(() => {
+    if (NEW_LOOK_ENABLED) armSentTurn("live");
+    else scrollThreadToBottom();
+  }, [scrollThreadToBottom, armSentTurn]);
+
+  // New look (thread depth, Task 2): a follow-up fired from inside the thread (a card's or a sheet's
+  // script, a chip) while the last answer's stream is still open with its answer in (the field's
+  // `finishing`, `finishingNow` below). Sent then, its `chat.start` aborts that stream, and the chat
+  // route stores a run's cards only once its loop has returned, so they land after the new question:
+  // the pack left the screen, then came back under the script's ask, after a reload too. So it is
+  // held: nothing sent, nothing reset, the open stream left alone; the field shows Stop. It goes
+  // once that stream has closed and its run has folded into the thread (the release effect, after the
+  // folds), as it would have at the tap: its turn shown and armed then, with its run's start. At the
+  // latest `HELD_FOLLOWUP_MAX_MS` after the tap (a stream that hangs), as before, unless one of the
+  // look's sheets is open then (`onHeldFollowupDue`). The last one tapped wins; Stop and leaving the
+  // chat drop it. Flag off: never held, sent at once as before.
+  const heldFollowupRef = useRef<(() => void) | null>(null);
+  const heldFollowupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [followupHeld, setFollowupHeld] = useState(false);
+  // The field is finishing, and a finished run's fold is still reading the thread, for the handlers
+  // declared above `finishingNow` and `foldPending` (kept by a layout effect there).
+  const finishingRef = useRef(false);
+  const foldPendingRef = useRef(false);
+  const dropHeldFollowup = useCallback(() => {
+    heldFollowupRef.current = null;
+    if (heldFollowupTimerRef.current !== null) clearTimeout(heldFollowupTimerRef.current);
+    heldFollowupTimerRef.current = null;
+    setFollowupHeld(false);
+  }, []);
+  const fireHeldFollowup = useCallback(() => {
+    const send = heldFollowupRef.current;
+    dropHeldFollowup();
+    send?.();
+  }, [dropHeldFollowup]);
+  // The limit came due. Not under one of the look's sheets (thread depth, Task 3): the fold waits for
+  // the sheet, and the follow-up's run would take the live slot from under it, the sheet vanishing.
+  // Then the limit is set again: the sheet's close lets the fold run and the release effect send it
+  // (clearing this timer), or, should that fold not come, the limit sends it after the sheet.
+  const onHeldFollowupDue = useCallback(
+    function due() {
+      if (NEW_LOOK_ENABLED && anySheetOpen()) {
+        heldFollowupTimerRef.current = setTimeout(due, HELD_FOLLOWUP_MAX_MS);
+        return;
+      }
+      fireHeldFollowup();
+    },
+    [fireHeldFollowup],
+  );
+  const sendOrHold = useCallback(
+    (send: () => void) => {
+      // Held while the answer is in and its stream still open, and after it closes while its fold
+      // still reads the thread (sent then, `chat.start` would cancel the fold, and `chat.reset` would
+      // empty the live slot before the run is in history: its pack would be gone until the new run's
+      // own fold), or while another is held (this one takes its place).
+      if (
+        !NEW_LOOK_ENABLED ||
+        (!finishingRef.current && !foldPendingRef.current && heldFollowupRef.current === null)
+      ) {
+        send();
+        return;
+      }
+      heldFollowupRef.current = send;
+      if (heldFollowupTimerRef.current !== null) clearTimeout(heldFollowupTimerRef.current);
+      heldFollowupTimerRef.current = setTimeout(onHeldFollowupDue, HELD_FOLLOWUP_MAX_MS);
+      setFollowupHeld(true);
+    },
+    [onHeldFollowupDue],
+  );
+  useEffect(
+    () => () => {
+      if (heldFollowupTimerRef.current !== null) clearTimeout(heldFollowupTimerRef.current);
+    },
+    [],
+  );
 
   // ── Active-thread switch signal (multi-thread chat history) ─────────────────
   // Bumped by the sidebar when the user opens a new thread or re-opens a past
@@ -602,6 +853,34 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   const switchThread = useBoardStore((s) => s.switchThread);
   const queryClient = useQueryClient();
   const isFirstThreadLoadRef = useRef(true);
+
+  // New look (thread feel, spec §5.1): the first message of a chat names it in the header at once,
+  // so it does not say "New chat" until the list is read again. The server titles a chat once, from
+  // its first message, by `cleanThreadTitle` (a bare link or a file name names nothing), so the hint
+  // is what it is about to store, shown as the header shows a stored title (`shownThreadTitle`: a
+  // cap-long one cut back to its last whole word). Called by a send from the field only when the
+  // chat had no turn on screen as it was sent (a chip or a card's button always sits under one),
+  // once the send has made sure its chat exists. Once per chat (`namedThreadRef`): after a Stop or a
+  // failed run nothing is folded and the list still holds the chat untitled, but the server already
+  // has its first message. A chat with history whose listed title is still empty (a chat beyond the
+  // list's rows, a send in the moment before the list's answer) is not named by a later send: its
+  // stored title comes with the list at the fold, late but never wrong. A chat the list already
+  // holds a title for is left alone. Flag off: nothing.
+  const namedThreadRef = useRef<string | null>(null);
+  const hintThreadTitle = useCallback(
+    (ask: string) => {
+      if (!NEW_LOOK_ENABLED) return;
+      const id = useBoardStore.getState().activeThreadId;
+      if (!id || namedThreadRef.current === id) return;
+      const listed = queryClient.getQueryData<ThreadSummary[]>(queryKeys.threads.list());
+      if (listed?.find((t) => t.id === id)?.title?.trim()) return;
+      const title = cleanThreadTitle(ask);
+      if (!title) return;
+      namedThreadRef.current = id;
+      useShellStore.getState().setThreadTitleHint({ id, title: shownThreadTitle(title) });
+    },
+    [queryClient],
+  );
 
   // ── Persisted open-thread blocks (Task 3 — D-14/THREAD-07 rehydration) ─────
   // Loaded on mount from GET /api/threads/open. Declared before the view gates
@@ -636,7 +915,11 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // wipes) and cleared when loadPersistedBlocks settles. Keeps the thread shell
   // mounted + suppresses the welcome hero across the gap so the layout never snaps
   // to the centered serif hero between threads (the worst pre-fix flash).
-  const [rehydrating, setRehydrating] = useState(false);
+  // New look (Home plan 2026-11-23): the first load counts too, unless the pointer is a blank
+  // new chat (`opensIntoThread`, the same first value HomePageLayout takes). A reload into a chat (or
+  // with no pointer, where the server opens the newest chat) shows the loading outline until the load
+  // settles, never Home for a moment. The first load's `finally` clears it. Flag off: false, as before.
+  const [rehydrating, setRehydrating] = useState(opensIntoThread);
 
   // ── Ideas stream (Plan 04, Task 2) ────────────────────────────────────────
   // Provides SSE cards rendered above the composer in IdeasThreadView.
@@ -705,53 +988,81 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
 
   // ⚠️ `skill` here is the DISPLAY namespace (ChatTurnKind — "ideas" PLURAL), never ToolId
   // ("idea" singular). The two differ in exactly this one id and a cast cannot fail (F-017).
+  const accountStart = account.start;
+  const retryAccountRead = useCallback(() => void accountStart({ persist: true }), [accountStart]);
+  // The reopened chat's wait (see `REOPENED_WAIT_MS`): the chat it is for, the question's turn (taken
+  // out of history while it waits, so the live turn draws it once with the wait under it), and until
+  // when. A ref holds the same, for the handlers that end it (`endReopenedWait`, the poll).
+  type ReopenedWait = { threadId: string; turn: RehydrateTurn; until: number };
+  const [reopenedWait, setReopenedWaitState] = useState<ReopenedWait | null>(null);
+  const reopenedWaitRef = useRef<ReopenedWait | null>(null);
+  const setReopenedWait = useCallback((wait: ReopenedWait | null) => {
+    reopenedWaitRef.current = wait;
+    setReopenedWaitState(wait);
+  }, []);
+  // The limit, or a send: the question goes back into history, alone. Read from the ref and set
+  // apart, so no state update runs another (StrictMode runs an updater twice).
+  const endReopenedWait = useCallback(() => {
+    const wait = reopenedWaitRef.current;
+    if (!wait) return;
+    setReopenedWait(null);
+    setPersistedChatTurns((turns) => [...turns, wait.turn]);
+  }, [setReopenedWait]);
   const { activeRun, isAnyStreaming, stopActive } = useActiveRun([
     { skill: "ideas", isStreaming: ideas.isStreaming, isDone: ideas.isDone, isClosed: ideas.isClosed, blocks: ideasBlocks,
       stages: ideas.stages, evidence: ideas.evidence, followupText: ideas.followupText, warnings: ideas.warnings,
-      error: ideas.error, outliersAvailable: ideas.outliersAvailable, stop: ideas.stop, reset: ideas.reset },
+      error: ideas.error, outliersAvailable: ideas.outliersAvailable, isStopped: ideas.isStopped, runs: ideas.runs,
+      stop: ideas.stop, reset: ideas.reset, retry: ideas.retry },
     { skill: "hooks", isStreaming: hooks.isStreaming, isDone: hooks.isDone, isClosed: hooks.isClosed, blocks: hooksBlocks,
       stages: hooks.stages, evidence: hooks.evidence, followupText: hooks.followupText, warnings: hooks.warnings,
-      error: hooks.error, outliersAvailable: hooks.outliersAvailable, stop: hooks.stop, reset: hooks.reset },
+      error: hooks.error, outliersAvailable: hooks.outliersAvailable, isStopped: hooks.isStopped, runs: hooks.runs,
+      stop: hooks.stop, reset: hooks.reset, retry: hooks.retry },
     { skill: "script", isStreaming: script.isStreaming, isDone: script.isDone, isClosed: script.isClosed, blocks: scriptBlocks,
       stages: script.stages, evidence: script.evidence, followupText: script.followupText, warnings: script.warnings,
-      error: script.error, outliersAvailable: script.outliersAvailable, stop: script.stop, reset: script.reset },
+      error: script.error, outliersAvailable: script.outliersAvailable, isStopped: script.isStopped, runs: script.runs,
+      stop: script.stop, reset: script.reset, retry: script.retry },
     { skill: "remix", isStreaming: remix.isStreaming, isDone: remix.isDone, isClosed: remix.isClosed, blocks: remixBlocks,
       stages: remix.stages, evidence: remix.evidence, followupText: remix.followupText, error: remix.error,
-      stop: remix.stop, reset: remix.reset },
+      isStopped: remix.isStopped, runs: remix.runs, stop: remix.stop, reset: remix.reset, retry: remix.retry },
     { skill: "explore", isStreaming: explore.isStreaming, isDone: explore.isDone, blocks: exploreBlocks,
-      stages: explore.stages, error: explore.error, stop: explore.stop, reset: explore.reset },
+      stages: explore.stages, error: explore.error, isStopped: explore.isStopped, runs: explore.runs,
+      stop: explore.stop, reset: explore.reset, retry: explore.retry },
     // The chat agent announces which skill it dispatched (the `dispatch` SSE frame) BEFORE the
     // first stage event. Naming it here is what gives an agent-routed run the SAME capsule label,
     // seeded plan, intro and outro as running that skill directly — the 1:1 the whole unification
     // is for. No dispatch ⇒ a plain conversational turn.
-    { skill: (chat.dispatchedSkill as ChatTurnKind | null) ?? "chat",
+    // Named by the skill it dispatched, so it says which stream it is: the skill's own stream is
+    // another run under the same name.
+    { skill: (chat.dispatchedSkill as ChatTurnKind | null) ?? "chat", stream: "chat",
       isStreaming: chat.isStreaming,
       // Cards ABOVE the co-pilot line: a dispatched skill's real cards, then the closing prose.
       blocks: [...chat.streamingBlocks, ...chatBlocks],
       // The dispatched runners' REAL warnings (Stage A) — the chat door used to be the one
       // stream that swallowed them.
       stages: chat.stages, evidence: chat.evidence, warnings: chat.warnings,
-      error: chat.error, stop: chat.stop, reset: chat.reset },
-    // Account emits no stages and no card stream — one block, delivered on done.
+      error: chat.error, isStopped: chat.isStopped, runs: chat.runs, stop: chat.stop, reset: chat.reset, retry: chat.retry },
+    // Account emits no stages and no card stream — one block, delivered on done. Its route stores
+    // that block in the chat (`persist`), so it is done once the block is in and the stream has
+    // ended: the run-completion fold reads the thread and resets it, as for every other run. Without
+    // that it was never folded: a chip under it took the live slot and the read came back after the
+    // chip's run, under the chip's ask, and a reload lost it. Retry stores it too.
     { skill: "account", isStreaming: account.isStreaming,
+      isDone: account.block !== null && !account.isStreaming,
       blocks: account.block ? [account.block] : [], error: account.error,
-      stop: account.stop, reset: account.reset },
+      // The new look's wait says the read's two real phases and draws the profile and covers as they
+      // land (loading audit 2026-12-05, L5). The legacy run box keeps its one row: flag off renders
+      // as before.
+      ...(NEW_LOOK_ENABLED ? { stages: account.stages, evidence: account.evidence } : {}),
+      // It has a message of its own, so a read stopped before it landed keeps its turn, as a stopped
+      // run of any other skill does.
+      isStopped: account.isStopped, runs: account.runs,
+      stop: account.stop, reset: account.reset, retry: retryAccountRead },
+    // A chat reopened while its run goes on, on the server: no stream of ours, its wait only. A chat
+    // turn not yet named, so its wait reads "Thinking" (nothing of the run is stored until it ends).
+    // It never holds the field (`waitOnly`): a send ends it and goes on.
+    { skill: "chat", stream: "reopened", isStreaming: reopenedWait !== null, waitOnly: true,
+      stop: endReopenedWait, reset: () => setReopenedWait(null) },
   ]);
-
-  // The Account starter card ARMS the skill and RUNS it in one tap. The other five cards arm
-  // and stop, because the other five skills need the field; Account takes no input, so arming
-  // alone would leave the creator in front of a composer with nothing to type. Declared here
-  // (after `account`, not up beside handleUserSelectTool) so it closes over a live binding
-  // rather than a TDZ one. It spends a Reading — so it fires from the creator's tap, never a
-  // render (D-05).
-  const handleStarterAccountRun = useCallback(() => {
-    // Arms AND runs in one tap, so it never passes through handleSubmit's armFired(). It has
-    // to do both halves itself: name the run, and leave the composer on chat.
-    noteRun("account");
-    setActiveTool(DEFAULT_TOOL);
-    setShowUpload(false);
-    void account.start();
-  }, [account]);
 
   /**
    * THE ACTIVATION CARD — the first-run action, and the one the intro now offers.
@@ -807,7 +1118,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     persistedProfileBlocks.length > 0 || // profile-read / reaction-distribution (05-06)
     persistedChatTurns.length > 0 || // the unified persisted stream (thread-unification) — the SSOT for
     // "this thread has history"; the per-type persisted buckets above are retired in Phase 5, this term stays.
-    hasAccountContent;
+    hasAccountContent ||
+    // A run holding the tail is drawn as the thread's last turn, so it is the thread: one stopped
+    // before a word arrived, or one that failed with no cards, has no blocks and is not streaming.
+    // Without this a new chat's first such run drew its turn inside Home's layout, whose room under
+    // the sent turn grows the container it is sized from (the page grew without end).
+    activeRun !== null;
   // ⚠️ hasThread must never key off the ARMED SKILL. Arming a skill is not a thread. Three
   // per-skill view gates used to flip hasThread on TOOL SELECTION ALONE (they were the only
   // skills owning an idle view), which tore the empty
@@ -819,10 +1135,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // The idle offer for those three skills is the starter (THE STARTER CONTRACT), which the
   // composer renders in BOTH branches — so nothing is lost by not lying here.
 
-  // Notify parent whenever thread presence changes (HomePageLayout uses this).
-  useEffect(() => {
-    onThreadChange?.(hasThread);
-  }, [hasThread, onThreadChange]);
+  // Notify parent whenever thread presence changes (HomePageLayout uses this): the effect sits below,
+  // after the video run's own state (`threadShown`).
 
   // The RAIL gate. Separate from `hasThread` on purpose: the rail should open the moment a skill is
   // armed (owner call 2026-07-24) — you've committed to a run, so the room belongs on screen — but
@@ -852,6 +1166,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // back to the honest full-breakdown page (setTestDegradeId → router.push), mirroring the
   // in-thread UploadField. See test-vs-simulation-split.
   const [carding, setCarding] = useState(false);
+  // New look (thread answers step 1, Task 7): the video run's card clock and its hand-off to the card.
+  // `testSentAt` = when the creator sent the run (the clock counts from it, so no remount restarts it);
+  // `cardedId` = the last run whose card request finished, so the moment between the read completing
+  // and `carding` turning on (one render, before the seal effect runs) still counts as running.
+  const [testSentAt, setTestSentAt] = useState<number | null>(null);
+  const [cardedId, setCardedId] = useState<string | null>(null);
 
   // WR-04 — Test upload pre-flight error (session-expired / storage-upload failure).
   // The URL path uses showUrlError; the analysis stream owns post-start errors. This
@@ -867,10 +1187,93 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   const [evidenceError, setEvidenceError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [profiling, setProfiling] = useState(false);
+  // New look (review, fix round 3): the field always says what the send does. `onSubmitForm` runs
+  // a staged evidence file before anything else, so a skill selected while one is staged (a pill,
+  // More, `/`, the Home chips, a card's handoff) would light its pill while send ran the profile
+  // read. Under the flag, the moment the selected tool becomes anything but chat, staged evidence
+  // is cleared (both evidence states, as the chip's remove does). Adjusted during render, React's
+  // pattern for state that follows other state, so the stale chip never paints. Returning to chat
+  // (staging evidence does that itself) keeps it. Flag-off this never runs.
+  //
+  // Final review (4): a message under the field belongs to the moment it was said. Any change of
+  // the selected tool clears the composer's two (the upload's and the evidence's), as the field
+  // clears its own; the text's onChange clears them too (`buildNextField`). A send that bails
+  // (an expired session, a failed upload) keeps the arm, so its message stays until then.
+  const [nextToolSeen, setNextToolSeen] = useState<ToolId>(activeTool);
+  if (NEW_LOOK_ENABLED && nextToolSeen !== activeTool) {
+    setNextToolSeen(activeTool);
+    if (submitError !== null) setSubmitError(null);
+    if (evidenceError !== null) setEvidenceError(null);
+    if (activeTool !== DEFAULT_TOOL && evidenceFile !== null) setEvidenceFile(null);
+  }
+
+  // Final review (2): ONE RUN PER SEND. `handleSubmit` awaits the new thread's POST before any
+  // run sets `submitting` or starts streaming, and for that round trip send stayed enabled: a
+  // second tap in a new chat started a second run. Under the flag the field's submit (the send
+  // button and Enter, which is the same form submit) holds a latch from its first line: the ref
+  // refuses a second submit at once, the state disables send. It is released when the run it
+  // started has come and gone (`submitting`, `profiling` or a stream went true, then false), and
+  // whenever the submit call itself returns, early returns included (`holdNextSend`). The token
+  // keeps an older call's release from freeing a newer send. Flag-off none of this runs.
+  //
+  // Residual fix, round 2: the state carries its send's token. Hooks, ideas and script turn
+  // `isStreaming` off on `done`, before their stream closes, so the run can be over (state `off`,
+  // send enabled) while the submit call is still pending and has not released. The `running → off`
+  // step keeps the token, and the effect below then frees the ref only if it still holds that
+  // token, so a newer send's token is never cleared.
+  const nextSendRef = useRef<number | null>(null);
+  const nextSendSeqRef = useRef(0);
+  const [nextSendLatch, setNextSendLatch] = useState<{
+    phase: "off" | "held" | "running";
+    token: number | null;
+  }>({ phase: "off", token: null });
+  const nextRunActive = submitting || profiling || isAnyStreaming;
+  if (NEW_LOOK_ENABLED && nextSendLatch.phase === "held" && nextRunActive)
+    setNextSendLatch({ phase: "running", token: nextSendLatch.token });
+  if (NEW_LOOK_ENABLED && nextSendLatch.phase === "running" && !nextRunActive)
+    setNextSendLatch({ phase: "off", token: nextSendLatch.token });
+  useEffect(() => {
+    if (nextSendLatch.phase === "off" && nextSendLatch.token !== null && nextSendRef.current === nextSendLatch.token) {
+      nextSendRef.current = null;
+    }
+  }, [nextSendLatch]);
   // (evidenceInputRef is declared above, near activeTool, so handleUserSelectTool
   //  can open the Profile evidence picker within the user-gesture call stack.)
   /** Optimistic echo of the last submitted composer draft (presentation-only). */
   const [lastUserTurn, setLastUserTurn] = useState<string | null>(null);
+  // New look (Home plan 2026-11-23): `lastUserTurn` as last committed, for the upload path of
+  // `handleSubmit`, which puts it back when its run never starts. A ref rather than a dependency:
+  // `handleSubmit`'s identity is bound into effects, flag off included.
+  const lastUserTurnRef = useRef<string | null>(null);
+  useEffect(() => {
+    lastUserTurnRef.current = lastUserTurn;
+  }, [lastUserTurn]);
+
+  // Final review (1): under the flag the staged video and the hook brief are a run's inputs, and
+  // a run that sealed its card has used them: selecting Simulate again must not bring the clip
+  // back (and send would upload it again, 10 credits, ahead of a pasted link). So the seal's
+  // success clears them (the seal effect below), as long as they are still the ones the run
+  // sent. Residual fix: the record is taken where a run is armed, next to `pendingSealRef`, in
+  // each path that arms it: `handleSubmit`'s upload branch (`{ file, brief }`), its link branch
+  // (`{ file: null, brief }`) and `runBroughtVideo` (`{ file: null, brief: null }`: the field's
+  // clip and brief are not its inputs). It used to be read off `lastUserTurn` changing, which a
+  // clip named like the last turn never changes, and which a brought video or a chat send also
+  // set. A clip or brief staged during the run is the next run's and stays. A failed run clears
+  // nothing: its Retry re-arms and re-reads both. Flag-off this is never written.
+  // A link run's link is spent the same way: once carded it leaves the field (the guided hand-off from a
+  // video's page left it there with send live, a press from a second paid Test); a failed run keeps it,
+  // as its Retry re-reads the field.
+  const nextRunInputsRef = useRef<{ file: File | null; brief: typeof testBrief; url?: string } | null>(null);
+
+  // New look: the clip a video run was started with is handed to the run's own page, which plays it
+  // while the run simulates (a link run has no file). Once per run, when the run has its id: the
+  // record above is written before the run starts.
+  useEffect(() => {
+    const id = stream.analysisId;
+    const file = nextRunInputsRef.current?.file ?? null;
+    if (!NEW_LOOK_ENABLED || !id || !file) return;
+    rememberRunVideo(id, URL.createObjectURL(file));
+  }, [stream.analysisId]);
 
   // True when the user has sent or the model has generated thread content.
   // Unlike hasThread, does NOT flip on tool selection alone (Explore/Chat idle views).
@@ -913,13 +1316,37 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // cache (spec: the lens changes generation prompts only). The warm key advances
   // only AFTER an audience switch's persist settles (use-lazy-warm contract) —
   // see handleSelectAudience. Flag-off: enabled=false → the hook is inert.
+  // The new look never warms them: its carousel reads the free daily picks below.
   const [warmAudienceKey, setWarmAudienceKey] = useState<string>("general");
   const dropsEnabled =
+    !NEW_LOOK_ENABLED &&
     CONCEPT_V8_ENABLED &&
     AMBIENT_V2_ENABLED &&
     !hasConversationContent &&
     !startEngaged &&
     !rehydrating;
+
+  // ── New-look Home's remix carousel: today's six from the collection ─────────
+  // Owner 2026-11-26: "just use videos from the … cache that we have from the collection". One read of
+  // the curated outliers, the same six for everyone, no model call (`/api/surfaces/outlier-picks`).
+  // Remix on a card arms the Remix skill with its link; the run charges for itself on send.
+  const picksEnabled = NEW_LOOK_ENABLED && !hasConversationContent && !startEngaged && !rehydrating;
+  const picksQuery = useQuery({
+    queryKey: ["surfaces", "outlier-picks", "card"],
+    queryFn: async (): Promise<OutlierPick[]> => {
+      // `?shape=card`: the picks carry Discover's card since 2026-12-05, and a browser keeps the old
+      // answer for an hour (`max-age=3600`); a new address is never answered from that copy. A pick
+      // without its card is dropped all the same, so an old answer can never reach the carousel.
+      const res = await fetch("/api/surfaces/outlier-picks?shape=card");
+      if (!res.ok) return [];
+      const body = (await res.json()) as { picks?: Partial<OutlierPick>[] };
+      return Array.isArray(body.picks)
+        ? body.picks.filter((pick): pick is OutlierPick => typeof pick?.contentId === "string" && typeof pick.videoUrl === "string" && typeof pick.card?.id === "string")
+        : [];
+    },
+    enabled: picksEnabled,
+    staleTime: 60 * 60 * 1000,
+  });
   const { items: dropCards, status: dropsStatus } = useLazyWarm<LiveDropCard>(
     null,
     "/api/surfaces/drops",
@@ -1015,7 +1442,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                   // bare topic submit is inert for Profile.
                   : activeTool === "profile"
                     ? false
-                    : (isValidTikTok || file !== null) && !submitting;
+                    // Edit (the editor's door): a video and nothing else; a link is not a take.
+                    : activeTool === "edit"
+                      ? file !== null && !submitting
+                      : (isValidTikTok || file !== null) && !submitting;
 
   // ── Open-thread rehydration (Task 3 — D-14/THREAD-07) ─────────────────────
   // On mount, fetch the user's open-thread messages from GET /api/threads/open
@@ -1024,6 +1454,11 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // Does NOT block the composer render (views already no-op when idle).
   useEffect(() => {
     let cancelled = false;
+    // New look: the thread open before this (re)load, so its seals can be told from another's.
+    const threadBefore = openThreadIdRef.current;
+
+    // New look: the chat id seeded for a first load (below), if any.
+    let seededId: string | null = null;
 
     // On a thread SWITCH (not the initial mount), wipe the current thread's
     // rendered content first so the previous conversation never bleeds into the
@@ -1035,6 +1470,26 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       // empties. Without this, hasThread/hasConversationContent flip false for the
       // fetch duration and the layout collapses to the centered serif welcome-hero.
       setRehydrating(true);
+      // New look: a follow-up held for the last chat's stream belongs to that chat (thread depth,
+      // Task 2). Dropped first, so the resets below cannot let it go into this one.
+      if (NEW_LOOK_ENABLED) dropHeldFollowup();
+      // A run still out belongs to the chat it was sent in: its route stores it there. It is let go,
+      // not ended (`detach`): its request stays open to its end, which is what keeps the route alive
+      // to store the result (ending it lost the chat's run), while its later frames (cards, words,
+      // the closing line) are dropped instead of landing in this chat's live turn. Not in `reset()`,
+      // because the folds reset a stream whose closing line may still be coming. (The account read's
+      // `reset()` lets its read go itself.) Stop, the creator's own, still ends a run.
+      chat.detach();
+      ideas.detach();
+      hooks.detach();
+      script.detach();
+      remix.detach();
+      explore.detach();
+      // The chat being left may hold a run nothing on screen will fold (it goes on unseen), and only
+      // a fold read the chat list again: a chat left mid-run was missing from Recent, or kept its old
+      // line. So the list is read again as it is left, and again when such a run's request has ended
+      // (`let-go-runs`: every mounted list follows it, `useThreadList`).
+      void queryClient.invalidateQueries({ queryKey: queryKeys.threads.list() });
       chat.reset();
       ideas.reset();
       hooks.reset();
@@ -1042,6 +1497,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       remix.reset();
       explore.reset();
       account.reset();
+      setReopenedWait(null);
       setLastUserTurn(null);
       setPersistedIdeaBlocks([]);
       setPersistedHookBlocks([]);
@@ -1054,6 +1510,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       setPersistedExploreBlocks([]);
       setScriptAnchorHook(null);
       setOpenThreadId(null);
+      // New look (final review 1): a staged video and a hook brief belong to the thread they were
+      // staged in; on another thread, Simulate starts empty.
+      if (NEW_LOOK_ENABLED) {
+        setFile(null);
+        setTestBrief(null);
+      }
       // The ambient room's typed-thought focus, ask ledger, and drill flag are PER-THREAD
       // state — without this wipe the previous thread's read (thought + score) stays in
       // focus over the fresh/re-opened thread, and the idle "meet your room" cast never
@@ -1074,13 +1536,44 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       hasUserSelectedToolRef.current = false;
       hasDispatchedRunRef.current = false;
       setRunningTool(null);
+    } else if (NEW_LOOK_ENABLED) {
+      // New look, a first load into a chat (the pointer is its id): the thread header shows from
+      // the first paint, so the board points at that chat now, not when the load lands. A chat
+      // list that answers first then names it in the phone header and marks it in the sidebar.
+      // The load's answer still sets the real id (below).
+      const pointer = getActiveThreadCookie();
+      if (pointer !== null && pointer !== NEW_THREAD_SENTINEL) {
+        seededId = pointer;
+        setActiveThreadId(pointer);
+      }
     }
     isFirstThreadLoadRef.current = false;
 
+    // New look: the chat this load asks for, when the pointer names one as it begins (on a first
+    // load, the seeded id). The server answers a pointer it cannot open (a deleted chat: a saved
+    // piece's, a stale row's) with the creator's newest OTHER chat; that one is never shown in its
+    // place (below). Null: the server picks (no pointer, or a new chat). Flag off: always null.
+    let askedId: string | null = seededId;
+    if (NEW_LOOK_ENABLED && askedId === null) {
+      const pointer = getActiveThreadCookie();
+      if (pointer !== null && pointer !== NEW_THREAD_SENTINEL) askedId = pointer;
+    }
+
     async function loadPersistedBlocks() {
+      // New look: a first load that fails (a non-OK answer, a throw before its answer is applied)
+      // leaves Home on screen, so the id seeded for it goes too, while the store still holds it.
+      // Flag off nothing is seeded and this does nothing.
+      let applied = false;
+      const unseed = () => {
+        if (cancelled || applied || seededId === null) return;
+        if (useBoardStore.getState().activeThreadId === seededId) setActiveThreadId(null);
+      };
       try {
         const res = await fetch('/api/threads/open');
-        if (!res.ok) return; // 401 or other error — silent (user not logged in yet)
+        if (!res.ok) {
+          unseed();
+          return; // 401 or other error — silent (user not logged in yet)
+        }
         const data = await res.json() as {
           threadId?: string;
           messages?: Array<{ role?: string; blocks?: Array<{ type?: string; props?: unknown }> }>;
@@ -1090,9 +1583,29 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           simSeals?: WireSimSealMap;
         };
         if (cancelled) return;
+        // New look: the chat asked for is gone (the answer names another chat, or none). Nothing of
+        // the answer is applied: the creator tapped one chat and must not get another. A new chat
+        // (Home) instead, with the pointer, the board and the way back to Library pointing at no
+        // chat, and the creator told once. `openThreadId` stays null; `finally` lets Home show.
+        if (NEW_LOOK_ENABLED && askedId !== null && (data.threadId ?? null) !== askedId) {
+          applied = true;
+          setActiveThreadCookie(NEW_THREAD_SENTINEL);
+          setActiveThreadId(null);
+          useShellStore.getState().setThreadBack(null);
+          toast({ variant: "default", title: "That chat was deleted." });
+          return;
+        }
         // Ambient v2: re-seal the v2 Overview rows AND repopulate the depth drill from the persisted
         // seals — trimmed concept text → the sealed sim, so both survive reload (AMBIENT_V2 only).
-        setPersistedSimSeals(data.simSeals ?? {});
+        // New look: a reload of the thread that was already open merges (a read that predates a
+        // seal's write must not wipe the seal a gauge just merged); another thread replaces.
+        if (NEW_LOOK_ENABLED) {
+          const fromServer = data.simSeals ?? {};
+          const same = threadBefore !== null && threadBefore === (data.threadId ?? null);
+          setPersistedSimSeals((prev) => reloadedSeals(prev, fromServer, same));
+        } else {
+          setPersistedSimSeals(data.simSeals ?? {});
+        }
         // Capture thread id for AudienceChip per-thread pin (07-05 / D-04) and sync
         // the sidebar active-row highlight (survives refresh: the pointer cookie
         // drives the server, this drives the client highlight). null → blank/new.
@@ -1102,6 +1615,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         } else {
           setActiveThreadId(null);
         }
+        applied = true;
         const messages = data.messages ?? [];
         // ── Restore the user's turn (issue 3 — "the user's message is missing") ──
         // User turns persist as role:"user" markdown. Restore the LAST one as
@@ -1150,7 +1664,33 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         // view is active — selector threads restore to their own tool view and never read this), so a
         // pure plain-chat thread also rehydrates per-turn, not flattened. `chatAgentThread` still only
         // gates the restore-to-chat decision below (regression-safe for selector threads).
-        setPersistedChatTurns(orderedTurns(messages));
+        // A question stored a moment ago with no answer after it: its run is likely still going on
+        // the server (the creator left mid-run and came back). Its turn is the live one meanwhile,
+        // with the run's wait under it, until the answer is stored (`REOPENED_WAIT_MS`). Not for a
+        // run this tab already saw end with no answer (stopped, or failed: `runs-ended-here`). A
+        // stored time ahead of this clock counts as now.
+        const turns = orderedTurns(messages);
+        const last = messages[messages.length - 1] as { role?: string; created_at?: string } | undefined;
+        const storedAt = last?.role === "user" ? Date.parse(last.created_at ?? "") : Number.NaN;
+        const askedAt = Math.min(storedAt, Date.now());
+        const lastTurn = turns[turns.length - 1];
+        const chatId = data.threadId ?? null;
+        const waitWindow = isSimulationTurn(lastTurn?.userTurn) ? REOPENED_SIM_WAIT_MS : REOPENED_WAIT_MS;
+        if (
+          chatId &&
+          lastTurn?.userTurn &&
+          lastTurn.blocks.length === 0 &&
+          Number.isFinite(askedAt) &&
+          Date.now() - askedAt < waitWindow &&
+          !runEndedHere(chatId, lastTurn.userTurn)
+        ) {
+          setPersistedChatTurns(turns.slice(0, -1));
+          setLastUserTurn(lastTurn.userTurn);
+          setReopenedWait({ threadId: chatId, turn: lastTurn, until: askedAt + waitWindow });
+        } else {
+          setPersistedChatTurns(turns);
+          setReopenedWait(null);
+        }
 
         // ── RESTORE on rehydration — but restore the RUN, never the ARM ─────────
         //
@@ -1195,6 +1735,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         }
       } catch {
         // Network error or parse error — silent (no crash, views stay idle)
+        unseed();
       } finally {
         // A1: clear the rehydrate flag once the load settles (success, 401, or error).
         // Guarded by `cancelled` so a stale fetch from a superseded switch never clears
@@ -1344,34 +1885,62 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // "that script" starts from nothing. Routing it through the loop gives the CTA the same context
   // and the same continuity a typed ask already has, while `forceSkill` + `forceAnchor` keep the
   // guarantee that made it a one-shot: this exact line, that exact skill, no re-litigation.
-  const handleWriteScript = useCallback((hookLine: string, _audienceArchetype: string) => {
-    // The script appends at the BOTTOM, but the hook card that started it can be thousands of
-    // pixels up — every completed turn keeps its cards, so pressing "Write the script →" on a
-    // card from an earlier turn is normal. Measured signed-in 2026-08-05: the run streamed a
-    // full script 8,478px below the viewport and the view never moved, so the tap read as the
-    // app doing nothing for 90s. Same rule as a chip: an explicit tap is consent to be taken
-    // to its result (see sendChatFollowup).
-    scrollThreadToBottom();
-    // This FIRES a script run (below) rather than arming one, so it names the RUN. Arming the
-    // composer here would strand the creator on Script after a card CTA they never aimed at
-    // the field — the one-shot's whole point.
-    noteRun("script");
-    setScriptAnchorHook(hookLine); // PR-2: cite this input hook in the script intro
-    if (ONE_BRAIN_ENABLED) {
-      // The ask is written out because the chat route persists it as the user turn — so the thread
-      // reads as the creator asking for this, which is exactly what pressing the CTA was. The hook
-      // itself rides as `anchor` (data), never folded into the sentence: the loop pins it onto the
-      // round-1 call verbatim, and a paraphrase would be a different anchor.
-      const ask = "Write the script from this hook.";
-      setLastUserTurn(ask);
-      chat.reset();
-      void chat.start(ask, platform, "script", { anchor: hookLine });
-      return;
-    }
-    script.reset();
-    // ask empty — the carried hookLine anchors the script generation.
-    void script.start("", platform, hookLine, intent);
-  }, [script, chat, platform, intent, scrollThreadToBottom]);
+  const handleWriteScript = useCallback(
+    (hookLine: string, _audienceArchetype: string, label?: string) =>
+      sendOrHold(() => {
+        // New look: held while the last answer's stream is still open with its answer in, and sent once
+        // it has closed and folded (`sendOrHold`); every line below runs then, as it would at the tap.
+        // The script appends at the BOTTOM, but the hook card that started it can be thousands of
+        // pixels up — every completed turn keeps its cards, so pressing "Write the script →" on a
+        // card from an earlier turn is normal. Measured signed-in 2026-08-05: the run streamed a
+        // full script 8,478px below the viewport and the view never moved, so the tap read as the
+        // app doing nothing for 90s. Same rule as a chip: an explicit tap is consent to be taken
+        // to its result (see sendChatFollowup).
+        showSentTurn();
+        // This FIRES a script run (below) rather than arming one, so it names the RUN. Arming the
+        // composer here would strand the creator on Script after a card CTA they never aimed at
+        // the field — the one-shot's whole point.
+        noteRun("script");
+        setScriptAnchorHook(hookLine); // PR-2: cite this input hook in the script intro
+        if (ONE_BRAIN_ENABLED) {
+          // The ask is written out because the chat route persists it as the user turn — so the thread
+          // reads as the creator asking for this, which is exactly what pressing the CTA was. The hook
+          // itself rides as `anchor` (data), never folded into the sentence: the loop pins it onto the
+          // round-1 call verbatim, and a paraphrase would be a different anchor.
+          // A pack's row names itself ("hook 2", thread feel §4.7), so the thread says which one was
+          // scripted; from anywhere with no row number (a sheet, a remix, a result page) it stays as before.
+          const ask = label ? `Write the script for ${label}.` : "Write the script from this hook.";
+          setLastUserTurn(ask);
+          chat.reset();
+          void chat.start(ask, platform, "script", { anchor: hookLine });
+          return;
+        }
+        script.reset();
+        // ask empty — the carried hookLine anchors the script generation.
+        void script.start("", platform, hookLine, intent);
+      }),
+    [script, chat, platform, intent, showSentTurn, sendOrHold],
+  );
+
+  // ── New look: "Script this one" from a text's result page (thread answers step 2) ──────────────
+  // The page (/simulation/hook/…) left the text for its thread in sessionStorage (`leaveScriptFrom`),
+  // pointed the active-thread cookie at that thread and came back to /home. Once a thread has loaded
+  // (`openThreadId` is null on every mount and is set in the same batch as the thread's turns;
+  // `!rehydrating` keeps a switch in progress from counting), take what was left for THAT thread and
+  // run today's write-script turn with it, once. Nothing left, or left for another thread: nothing.
+  // Never read from the address: a link must not be able to start a paid turn. Flag off: nothing.
+  // Read once per mount: the entry is only ever written on the result page, where this composer is
+  // not mounted, and coming back remounts it. (If /home were ever kept alive across routes, the ref
+  // would already be set and the turn would silently not run: fails safe, but would need a re-read.)
+  const scriptFromReadRef = useRef(false);
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED || scriptFromReadRef.current) return;
+    if (openThreadId === null || rehydrating) return;
+    scriptFromReadRef.current = true;
+    const text = takeScriptFrom(openThreadId);
+    if (text === null) return;
+    handleWriteScript(text, "");
+  }, [openThreadId, rehydrating, handleWriteScript]);
 
   // ── Script → Test handoff (Plan 06-05 — D-05/D-06, SCRIPT-01) ─────────────
   // Invoked by ScriptCardRenderer via ScriptTestContext when "Test full →" is clicked.
@@ -1393,6 +1962,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   const handleDevelopRemix = useCallback(async (adaptedHook: string, remixPlatform: string) => {
     // Re-pin for the same reason handleWriteScript does: the developed hook cards land at the
     // bottom of the thread, and the remix card that was tapped can be far above it.
+    // New look too (thread feel): its cards come back with the thread's reload, as a persisted turn,
+    // never in the live slot, so no turn of this send would carry its number; an arm would only hold
+    // the view still for its whole wait. Following the end is what shows them.
     scrollThreadToBottom();
     // POSTs a develop run below — it fires, so it names the RUN, not the composer's arm.
     noteRun("hooks");
@@ -1461,23 +2033,90 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // post-turn swap effect (below) and the in-thread input affordance (a Remix from a pasted link
   // persists its card server-side, then calls this so the card surfaces in-place). no-store: this is
   // a live poll for a just-persisted block; a cached GET would serve the pre-run thread.
-  const reloadChatThread = useCallback(async (): Promise<boolean> => {
+  // Its two halves, for the folds below (new look: a sheet opened while the read is out must stop
+  // the fold between them): reading the thread (its messages, or null for a failed or empty read)
+  // and putting what was read on screen.
+  type ChatThreadMessages = Array<{ role?: string; blocks?: Array<{ type?: string; props?: unknown }> }>;
+  // With the chat the read names: the pointer can move between reads (another tab, a switch), and a
+  // caller that holds a chat (the reopened wait) applies only its own.
+  const readOpenThread = useCallback(async (): Promise<{ threadId: string | null; messages: ChatThreadMessages } | null> => {
     try {
       const res = await fetch('/api/threads/open', { cache: 'no-store' });
-      if (!res.ok) return false;
-      const data = (await res.json()) as {
-        messages?: Array<{ role?: string; blocks?: Array<{ type?: string; props?: unknown }> }>;
-      };
+      if (!res.ok) return null;
+      const data = (await res.json()) as { threadId?: string; messages?: ChatThreadMessages };
       const messages = data.messages ?? [];
-      if (messages.length === 0) return false;
-      setPersistedChatTurns(orderedTurns(messages));
-      setPersistedChatBlocks(orderedAssistantBlocks(messages).filter((b) => b.type === 'markdown'));
-      return true;
+      return messages.length === 0 ? null : { threadId: data.threadId ?? null, messages };
     } catch {
       // Network error — leave current state; the next reload reconciles it.
-      return false;
+      return null;
     }
   }, []);
+  const readChatThread = useCallback(async (): Promise<ChatThreadMessages | null> => {
+    return (await readOpenThread())?.messages ?? null;
+  }, [readOpenThread]);
+  const applyChatThread = useCallback((messages: ChatThreadMessages) => {
+    setPersistedChatTurns(orderedTurns(messages));
+    setPersistedChatBlocks(orderedAssistantBlocks(messages).filter((b) => b.type === 'markdown'));
+  }, []);
+  const reloadChatThread = useCallback(async (): Promise<boolean> => {
+    const messages = await readChatThread();
+    if (!messages) return false;
+    applyChatThread(messages);
+    return true;
+  }, [readChatThread, applyChatThread]);
+
+  // The reopened chat's wait (see `REOPENED_WAIT_MS`): the chat is read again every few seconds (not
+  // while a read is out, nor while the page is hidden), and at once when a run let go here ends (it may
+  // be this chat's). Once a message follows the question (the run's answer, stored) in THIS chat (a
+  // read can name another, if the pointer moved), it goes on screen as a fold puts a run in history,
+  // and the wait ends. At the limit, the question alone. A thread switch ends it (reset).
+  const reopenedUntil = reopenedWait?.until ?? null;
+  useEffect(() => {
+    if (reopenedUntil === null) return;
+    let cancelled = false;
+    let reading = false;
+    const tick = () => {
+      if (Date.now() >= reopenedUntil) {
+        endReopenedWait();
+        return;
+      }
+      if (reading || (typeof document !== "undefined" && document.hidden)) return;
+      reading = true;
+      void (async () => {
+        try {
+          const read = await readOpenThread();
+          const wait = reopenedWaitRef.current;
+          if (cancelled || !read || !wait || read.threadId !== wait.threadId) return;
+          if (read.messages[read.messages.length - 1]?.role === "user") return;
+          applyChatThread(read.messages);
+          setReopenedWait(null);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.threads.list() });
+        } finally {
+          reading = false;
+        }
+      })();
+    };
+    const timer = setInterval(tick, REOPENED_POLL_MS);
+    const stopHearing = subscribeLetGoRunsEnded(tick);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      stopHearing();
+    };
+  }, [reopenedUntil, readOpenThread, applyChatThread, endReopenedWait, setReopenedWait, queryClient]);
+
+  // A send ends the wait and goes on (the field is never held by it): the question goes back into
+  // history before the new run's turn takes the live slot. Before paint, so it is never missing.
+  useLayoutEffect(() => {
+    if (isAnyStreaming && reopenedWaitRef.current) endReopenedWait();
+  }, [isAnyStreaming, endReopenedWait]);
+
+  // A run that ends here with no answer (stopped, or failed) is noted for its chat, so coming back to
+  // that chat shows no wait for it (`runs-ended-here`).
+  const endedWithoutAnswer = !!activeRun && !activeRun.isStreaming && (activeRun.isStopped || !!activeRun.error);
+  useEffect(() => {
+    if (endedWithoutAnswer && openThreadId && lastUserTurn?.trim()) noteRunEndedHere(openThreadId, lastUserTurn);
+  }, [endedWithoutAnswer, openThreadId, lastUserTurn]);
 
   // The in-thread input affordance (input-request block) reloads the chat thread on completion so its
   // result card surfaces in-place. Memoised so the block's context consumers don't re-render each pass.
@@ -1531,27 +2170,76 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // renders from the same clean per-turn path (live === reloaded).
   const { isDone: chatIsDone, isStreaming: chatIsStreaming, reset: chatReset } = chat;
   const chatDoneHandledRef = useRef(false);
+  // New look (thread depth, Task 3): both folds wait while one of the look's sheets is open
+  // (`open-sheets.ts`). A sheet opened on an answer that has just landed lives in the live turn, and
+  // the fold replaces that turn with its persisted copy: the sheet closed under the creator (measured
+  // on a phone, 5.5 s after it opened, nobody touching it). A fold that finds a sheet open does not
+  // start (its run stays live, `foldPending` stays true, so a follow-up tapped in the sheet is held)
+  // and is tried again once the last sheet has closed: the store's own change bumps its retry, never
+  // a render. Only a fold not yet started waits, so a retry never cancels one on its way. Flag off:
+  // the store is never read, the retries stay 0.
+  const [chatFoldRetry, setChatFoldRetry] = useState(0);
+  const [runFoldRetry, setRunFoldRetry] = useState(0);
+  const chatFoldWaitsRef = useRef(false);
+  const runFoldWaitsRef = useRef(false);
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED) return;
+    return subscribeOpenSheets(() => {
+      if (anySheetOpen()) return;
+      if (chatFoldWaitsRef.current) {
+        chatFoldWaitsRef.current = false;
+        setChatFoldRetry((n) => n + 1);
+      }
+      if (runFoldWaitsRef.current) {
+        runFoldWaitsRef.current = false;
+        setRunFoldRetry((n) => n + 1);
+      }
+    });
+  }, []);
   useEffect(() => {
     if (!chatIsDone) {
       // A new turn started (or state cleared) — re-arm for the next completion.
       chatDoneHandledRef.current = false;
+      chatFoldWaitsRef.current = false;
       return;
     }
     if (chatIsStreaming || chatDoneHandledRef.current) return;
+    if (NEW_LOOK_ENABLED && anySheetOpen()) {
+      chatFoldWaitsRef.current = true;
+      return;
+    }
     chatDoneHandledRef.current = true;
     let cancelled = false;
     void (async () => {
       // Persisted history gains the finished turn, THEN the live turn clears — swapping live→persisted
       // with no flash and no dup. chatReset() runs ONLY on a successful reload (and if not cancelled) —
       // a failed fetch must NOT clear an unpersisted turn.
-      const ok = await reloadChatThread();
-      if (cancelled || !ok) return;
+      const messages = await readChatThread();
+      if (!messages) return;
+      // Cancelled while the read was out (a new send took the live slot): the read still goes on
+      // screen, or the finished turn is neither live nor in history until the next fold. Nothing is reset.
+      if (cancelled) {
+        applyChatThread(messages);
+        return;
+      }
+      // New look: a sheet opened while the read was out is in the live turn, and the swap would close
+      // it under the creator. Nothing is applied: the fold waits as one that found a sheet before it
+      // started, and reads afresh once the last sheet has closed.
+      if (NEW_LOOK_ENABLED && anySheetOpen()) {
+        chatDoneHandledRef.current = false;
+        chatFoldWaitsRef.current = true;
+        return;
+      }
+      applyChatThread(messages);
       chatReset();
+      // New look (thread feel, spec §5.1): the turn is in history, and with it the chat's stored
+      // title, so the list is read again (the sidebar, Home's Recent, the header). Flag off: as before.
+      if (NEW_LOOK_ENABLED) void queryClient.invalidateQueries({ queryKey: queryKeys.threads.list() });
     })();
     return () => {
       cancelled = true;
     };
-  }, [chatIsDone, chatIsStreaming, chatReset, reloadChatThread]);
+  }, [chatIsDone, chatIsStreaming, chatReset, readChatThread, applyChatThread, queryClient, chatFoldRetry]);
 
   // ── Run completion → the thread owns it (thread unification) ────────────────
   // THE fix for "I ask for hooks, then want something else, and sometimes it doesn't work."
@@ -1593,15 +2281,36 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   useEffect(() => {
     if (!activeRunSkill || !activeRunSettled) {
       if (!activeRunIsDone) runDoneHandledRef.current = null; // re-arm for the next run
+      runFoldWaitsRef.current = false;
       return;
     }
     if (activeRunIsStreaming || runDoneHandledRef.current === activeRunSkill) return;
+    // New look: not while a sheet is open on it (see the chat's fold above).
+    if (NEW_LOOK_ENABLED && anySheetOpen()) {
+      runFoldWaitsRef.current = true;
+      return;
+    }
     runDoneHandledRef.current = activeRunSkill;
     let cancelled = false;
     void (async () => {
-      const ok = await reloadChatThread();
-      if (cancelled || !ok) return;
+      const messages = await readChatThread();
+      if (!messages) return;
+      // Cancelled while the read was out: the read still goes on screen, nothing is reset (see the
+      // chat's fold above).
+      if (cancelled) {
+        applyChatThread(messages);
+        return;
+      }
+      // New look: a sheet opened while the read was out (see the chat's fold above).
+      if (NEW_LOOK_ENABLED && anySheetOpen()) {
+        runDoneHandledRef.current = null;
+        runFoldWaitsRef.current = true;
+        return;
+      }
+      applyChatThread(messages);
       activeRunReset?.();
+      // New look: as the chat's fold above, the list is read again for the title the run stored.
+      if (NEW_LOOK_ENABLED) void queryClient.invalidateQueries({ queryKey: queryKeys.threads.list() });
     })();
     return () => {
       cancelled = true;
@@ -1612,8 +2321,33 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     activeRunIsDone,
     activeRunIsStreaming,
     activeRunReset,
-    reloadChatThread,
+    readChatThread,
+    applyChatThread,
+    queryClient,
+    runFoldRetry,
   ]);
+
+  // ── A stopped run whose ask has come into history ───────────────────────────
+  // A stopped run is never done, so neither fold above resets it, and it keeps the tail with the
+  // creator's ask above it. The route stores that ask before it answers, so any later read of the
+  // thread (a fold's, a profile read's, a video's seal) brings it into history, where it is drawn
+  // again: once as the persisted turn and once as the live one. History holds it now, so the stopped
+  // stream is reset, as a fold resets a finished run once its turn is in. Only a turn that came in
+  // after the stop counts: an earlier ask in the same words is another turn, and a read that brings
+  // nothing new leaves the stopped turn on screen. Before paint, so the ask is never drawn twice.
+  const stoppedTailReset = activeRun?.isStopped ? activeRun.reset : null;
+  const stoppedSinceRef = useRef<{ turns: number; ask: string | null } | null>(null);
+  useLayoutEffect(() => {
+    if (!stoppedTailReset) {
+      stoppedSinceRef.current = null;
+      return;
+    }
+    const since = (stoppedSinceRef.current ??= { turns: persistedChatTurns.length, ask: lastUserTurn?.trim() || null });
+    if (since.ask === null) return;
+    if (!persistedChatTurns.slice(since.turns).some((t) => t.userTurn?.trim() === since.ask)) return;
+    stoppedSinceRef.current = null;
+    stoppedTailReset();
+  }, [stoppedTailReset, persistedChatTurns, lastUserTurn]);
 
   // NOTE (2026-07-29): the "late follow-up → one more reload" effect that lived here is GONE, and
   // deliberately so. It existed because the fold above fired on `done` and therefore always reloaded
@@ -1624,6 +2358,64 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // ⚠️ `hasContent()` in use-active-run.ts must still EXCLUDE `followupText`. That exclusion is not
   // about this effect — it is what stops a late frame refilling an emptied stream and re-claiming
   // the tail (the duplicate-turn defect measured live on 2026-07-28). It stays load-bearing.
+
+  // New look (thread feel, step 1, spec §4.1, §4.6): the answer is in, by the one rule the turn
+  // draws it with (`answerIsIn`): a run's cards once every stage it reported is done (a dispatched
+  // run's stream stays open after them, to bill and write its closing line), anything else when its
+  // stream has ended. Two readers here:
+  // - the settle: if the answer's end landed just under the field, `settle` brings it up so the last
+  //   line and the chips are not half hidden. Once per answer, on the next frame, so what just
+  //   landed is laid out first.
+  // - the field: Stop only until the answer is in; then, while the stream is still open, its send
+  //   arrow, off until the stream closes (Enter stays blocked on `isAnyStreaming`).
+  // Flag off: never.
+  const answerIn = NEW_LOOK_ENABLED && activeRun !== null && answerIsIn(activeRun);
+  const answerInRef = useRef(false);
+  useEffect(() => {
+    const was = answerInRef.current;
+    answerInRef.current = answerIn;
+    if (!answerIn || was) return;
+    const frame = requestAnimationFrame(() => settle());
+    return () => cancelAnimationFrame(frame);
+  }, [answerIn, settle]);
+  // The field's third state (`finishing`) lasts the few seconds a stream takes to bill and close. If
+  // the close stalls (a slow provider, a phone that lost its connection: the chat route sets no time
+  // limit), Stop comes back after `FINISHING_STOP_MS`, so the field is never held with no way out.
+  // One timer per answer; reset in render once the field is no longer finishing.
+  const finishingNow = isAnyStreaming && answerIn;
+  const [finishingStalled, setFinishingStalled] = useState(false);
+  if (!finishingNow && finishingStalled) setFinishingStalled(false);
+  useEffect(() => {
+    if (!finishingNow) return;
+    const timer = setTimeout(() => setFinishingStalled(true), FINISHING_STOP_MS);
+    return () => clearTimeout(timer);
+  }, [finishingNow]);
+  const fieldFinishing = finishingNow && !finishingStalled;
+
+  // New look (thread depth, Task 2): the release of a follow-up held while the field was finishing
+  // (`sendOrHold`, above). It goes once no stream is open and the run that was finishing has folded
+  // into the thread: the chat's fold (on `isDone`, once its stream has closed) or any other run's (on
+  // `isDone` and `isClosed`) has read the thread again and reset the run. A stream that ended with
+  // no answer to fold (an error) lets it go at once; a fold whose reload failed, at the timer.
+  // A run whose answer is in and that has not folded into the thread yet: a fold on its way, or a
+  // run that has reported `done` with its stream still open (a skill's own run writes its closing
+  // line then; ruling 18 leaves the field at rest, but a follow-up sent from inside the thread there
+  // takes the live slot from an answer not yet in history: its pack left the screen for the new
+  // run's whole wait, and the route stores that line after the new question).
+  const foldPending =
+    (chat.isDone && !chat.isStreaming) ||
+    (activeRunSettled && !activeRunIsStreaming) ||
+    (activeRunIsDone && !activeRunIsClosed);
+  // Before paint, so no tap can land between the frame that shows the answer in (or the stream
+  // closed) and these.
+  useLayoutEffect(() => {
+    finishingRef.current = finishingNow;
+    foldPendingRef.current = foldPending;
+  }, [finishingNow, foldPending]);
+  useEffect(() => {
+    if (!followupHeld || isAnyStreaming || foldPending) return;
+    fireHeldFollowup();
+  }, [followupHeld, isAnyStreaming, foldPending, fireHeldFollowup]);
 
   // ── Chat follow-up chips (chat-followups.ts) ───────────────────────────────
   // A tapped follow-up continues the conversation in THIS chat thread: it echoes the prompt as the
@@ -1648,21 +2440,24 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     (prompt: string, skill?: string, opts?: { cards?: string[] }) => {
       const t = prompt.trim();
       if (!t) return;
-      // The answer appends at the BOTTOM, but the chip that started it can be thousands of pixels
-      // up — every completed turn keeps its row, so tapping one from an earlier turn is normal.
-      // Measured signed-in: tapping a chip 7,000px up ran the skill and streamed cards the creator
-      // never saw. An explicit tap is consent to be taken to its result.
-      scrollThreadToBottom();
-      setLastUserTurn(t);
-      chat.reset();
-      void chat.start(
-        t,
-        platform,
-        skill,
-        ONE_BRAIN_ENABLED && opts?.cards?.length ? { cards: opts.cards } : undefined,
-      );
+      // New look: held while the last answer's stream is still open (`sendOrHold`, as a card's script).
+      sendOrHold(() => {
+        // The answer appends at the BOTTOM, but the chip that started it can be thousands of pixels
+        // up — every completed turn keeps its row, so tapping one from an earlier turn is normal.
+        // Measured signed-in: tapping a chip 7,000px up ran the skill and streamed cards the creator
+        // never saw. An explicit tap is consent to be taken to its result.
+        showSentTurn();
+        setLastUserTurn(t);
+        chat.reset();
+        void chat.start(
+          t,
+          platform,
+          skill,
+          ONE_BRAIN_ENABLED && opts?.cards?.length ? { cards: opts.cards } : undefined,
+        );
+      });
     },
-    [chat, platform, scrollThreadToBottom],
+    [chat, platform, showSentTurn, sendOrHold],
   );
 
   // Stage a dropped/selected evidence file. Unsupported types (.docx/.pdf — D-09)
@@ -1810,6 +2605,20 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // there is genuinely nothing to card in-thread.
   const pendingSealRef = useRef(false);
   const sealHandledRef = useRef(false);
+  /**
+   * The chat this run was started in (2026-11-26, "Server adds the card"). Sent with the run, so
+   * `/api/analyze` adds the card to THIS chat when it completes, and sent with the seal, which is
+   * then idempotent (the server's card comes back). Before, the seal used the chat open at
+   * completion: a creator who moved to another chat mid-run got this run's card there.
+   */
+  const sealThreadRef = useRef<string | null>(null);
+  /** This run's own nonce, made when it is armed: sent with the run and its seal (one card per run). */
+  const runNonceRef = useRef<string | null>(null);
+  /** What a Test start carries besides its input: the run's chat and nonce. */
+  const runTags = () => ({
+    ...(sealThreadRef.current ? { thread_id: sealThreadRef.current } : {}),
+    ...(runNonceRef.current ? { run_nonce: runNonceRef.current } : {}),
+  });
   useEffect(() => {
     if (stream.phase !== "complete" || !stream.analysisId || !pendingSealRef.current || sealHandledRef.current) {
       return;
@@ -1817,26 +2626,47 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     sealHandledRef.current = true;
     pendingSealRef.current = false;
     const id = stream.analysisId;
+    const runChat = sealThreadRef.current;
+    const runNonce = runNonceRef.current;
+    /** Still looking at the chat the run belongs to (or it named none): only then navigate or reload. */
+    const inRunChat = () => runChat === null || runChatIdFromCookie() === runChat;
+    // New look (final review 1): this run's inputs, as recorded when it was armed. Read now, not
+    // after the awaits below, so a run armed while this one cards cannot lend it its inputs.
+    const sent = NEW_LOOK_ENABLED ? nextRunInputsRef.current : null;
     void (async () => {
       setCarding(true);
       try {
         const res = await fetch("/api/tools/test/card", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ analysisId: id }),
+          body: JSON.stringify({
+            analysisId: id,
+            ...(runChat ? { threadId: runChat } : {}),
+            ...(runNonce ? { runNonce } : {}),
+          }),
         });
         const data = (await res.json().catch(() => ({}))) as { degraded?: string };
         if (!res.ok || data.degraded) {
-          // No honest craft card to drop → the full breakdown page is the honest fallback.
-          router.push(`/analyze/${id}`);
+          // No honest craft card to drop → the full breakdown page is the honest fallback, but
+          // only for a creator still in the run's chat: one who moved on is not pulled away.
+          if (inRunChat()) router.push(resultHref(id));
           return;
         }
         // Surface the freshly-sealed card in the unified stream (no navigate-out).
         await reloadChatThread();
+        // New look (final review 1): the run is carded, so its video and brief are spent. Only
+        // those: whatever is staged now and is not the run's own stays.
+        if (sent) {
+          setFile((f) => (f !== null && f === sent.file ? null : f));
+          setTestBrief((b) => (b !== null && b === sent.brief ? null : b));
+          const spentUrl = sent.url;
+          if (spentUrl) setUrl((u) => (u.trim() === spentUrl ? "" : u));
+        }
       } catch {
-        router.push(`/analyze/${id}`);
+        if (inRunChat()) router.push(resultHref(id));
       } finally {
         setCarding(false);
+        if (NEW_LOOK_ENABLED) setCardedId(id);
       }
     })();
   }, [stream.phase, stream.analysisId, router, reloadChatThread]);
@@ -1863,6 +2693,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       if (!res.ok) return;
       const { threadId } = (await res.json()) as { threadId: string };
       setActiveThreadCookie(threadId);
+      // New look: this id is the send's own chat, not a chat being opened (the autoscroll hook keeps
+      // the send's arm and room through it). Flag off: never armed, so nothing to keep.
+      expectNewThread();
       setOpenThreadId(threadId);
       setActiveThreadId(threadId);
       // Surface the new thread (and, once titled, its label) in the sidebar.
@@ -1871,7 +2704,36 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       // Network error — the tool route's createOpenThreadLazy still resolves a target thread
       // server-side, so the send is not lost.
     }
-  }, [queryClient, setActiveThreadId]);
+  }, [queryClient, setActiveThreadId, expectNewThread]);
+
+  // The Account starter card ARMS the skill and RUNS it in one tap. The other five cards arm
+  // and stop, because the other five skills need the field; Account takes no input, so arming
+  // alone would leave the creator in front of a composer with nothing to type. Declared here
+  // (after `account` and `ensureThreadForSend`, not up beside handleUserSelectTool) so it closes
+  // over live bindings rather than TDZ ones. It spends a Reading — so it fires from the creator's
+  // tap, never a render (D-05).
+  // One read per tap: the card stays on screen while the new chat is made, and a second tap there
+  // would make a second chat and start a second paid read (the first one's request aborted, the
+  // route still finishing and billing it). Held until the read has ended.
+  const starterAccountRunRef = useRef(false);
+  const handleStarterAccountRun = useCallback(async () => {
+    if (starterAccountRunRef.current) return;
+    starterAccountRunRef.current = true;
+    try {
+      // Arms AND runs in one tap, so it never passes through handleSubmit's armFired(). It has
+      // to do both halves itself: name the run, and leave the composer on chat.
+      noteRun("account");
+      setActiveTool(DEFAULT_TOOL);
+      setShowUpload(false);
+      // The read is stored in the chat (see the field's account send), so a new chat is made first.
+      await ensureThreadForSend();
+      setLastUserTurn(ACCOUNT_READ_ASK);
+      hintThreadTitle(ACCOUNT_READ_ASK);
+      await account.start({ persist: true });
+    } finally {
+      starterAccountRunRef.current = false;
+    }
+  }, [account, ensureThreadForSend, hintThreadTitle]);
 
   // ── Submit -> create (lifted/adapted from Board.tsx handleContentSubmit) ──
   // Slim: only the TikTok-URL and video-upload paths for Test; Ideas pipeline for Idea.
@@ -1881,14 +2743,58 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // has reverted to chat, so an error card's "Retry" would otherwise send a plain chat turn
   // instead of re-running the skill that failed. Passing the tool explicitly makes the retry
   // say what it means — it cannot silently become a different, cheaper, wrong run.
+  // The brief of a remix left by Discover (`remix-from`), for the one Remix send its inlet makes below: read
+  // and cleared by the next Remix send. It is kept with its link: a send that stopped before the run (a
+  // session that ended, a chat that could not be made) must not hand the brief to another link's remix.
+  // Null for every other send, which then goes exactly as before.
+  const remixBriefRef = useRef<{ url: string; brief: string } | null>(null);
   const handleSubmit = useCallback(async (toolOverride?: ToolId) => {
     const tool = toolOverride ?? activeTool;
+
+    // The editor (plan 2026-11-24-editor-screens-a, Task 16): a staged video sent with Edit goes to its own page. No run and no
+    // chat of this thread's: the take, its upload and the edit with its chat are the editor's (`start-edit.ts`). A door that
+    // does not open leaves the video staged and Edit armed, with its one sentence by the field.
+    if (tool === "edit") {
+      setSubmitError(null);
+      setOpeningEdit(true);
+      let opened = false;
+      try {
+        const sent = await sendToEditor(file, (href) => {
+          router.push(href);
+          // The field lets the video go as a transition asked for with the navigation's own (the router's `push` is one), so
+          // React commits the two together: until the editor's page takes the screen this one stays as it was sent (the
+          // video, Edit, the send busy), and a page that never comes leaves the field free, at rest, not busy for good.
+          startTransition(() => {
+            setFile(null);
+            setActiveTool(DEFAULT_TOOL);
+            setOpeningEdit(false);
+          });
+        });
+        opened = sent.ok;
+        if (!sent.ok) setSubmitError(sent.problem);
+      } finally {
+        if (!opened) setOpeningEdit(false);
+      }
+      return;
+    }
+
+    // With the editor open the field stages what either skill takes (`stageableVideo`), so a video sent with Simulate is held
+    // to Simulate's own limits here: its sentence by the field, the video still staged, nothing uploaded and no chat made.
+    if (tool === "test" && editOpen && file) {
+      const problem = validateVideoFile(file);
+      if (problem) return setSubmitError(problem);
+    }
 
     // Sending is consent to be shown the result. Re-pin BEFORE any branch runs — including the
     // ones that bail (the audience gate, an expired session, a bad URL), because those render
     // their notice at the bottom of the thread too, and a creator who had scrolled up to re-read
     // a card would otherwise get silence back from a send.
+    // New look: the same re-pin, and nothing more here. The send's turn is taken to the top only
+    // where its run starts (`armSentTurn`, in each branch), so a send that bails leaves no trace.
     scrollThreadToBottom();
+    // New look: whether this is the chat's first message, read as the send was made (before its own
+    // turn is on screen), for the header's name (`hintThreadTitle`).
+    const firstInChat = !hasThread;
 
     // THE ONE-SHOT (Lane 2 step 5). Called at the exact point a branch DISPATCHES a run —
     // never at the top, because a branch that bails (the General-verb audience gate, an
@@ -1905,32 +2811,29 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     };
 
     // Skills that persist into the open chat thread AND whose user turn must be
-    // persisted client-side (chat is the exception — it persists its own turn
-    // server-side to keep its refine anchor). Kept in sync with the ensureThreadForSend
-    // set below — every tool here creates its thread lazily on first send.
+    // persisted client-side. Not here: the skills whose route persists the turn itself —
+    // chat (its refine anchor), and idea / hooks / script since Stage A (N-8: "the action
+    // is now a real user row"). Posting theirs too stored every such send twice, and a
+    // reloaded thread showed the question twice. Every tool here also creates its thread
+    // lazily on first send (the ensureThreadForSend set below).
     // `test` belongs here since the D-05 seal-in-thread rework: the run ends as a
     // video-test-card IN the thread, so a reload without this shows a card with no
     // question above it (upload path persists the file name, URL path the URL).
-    const USER_TURN_TOOLS: ToolId[] = [
-      "idea", "hooks", "script", "remix", "explore", "simulate", "predict", "test",
-    ];
+    // Not `account`: its route stores its message together with the read, and only once the read is
+    // in, so a refused, thin, failed or stopped read leaves no message in the chat with no answer.
+    const USER_TURN_TOOLS: ToolId[] = ["remix", "explore", "simulate", "predict", "test"];
     const captureUserTurn = (raw: string) => {
       const t = raw.trim();
       setLastUserTurn(t || null);
+      // New look: the chat's name in the header (`hintThreadTitle`), from its first message only.
+      // Every branch calls this after `ensureThreadForSend`, so the open chat is the send's own.
+      if (firstInChat) hintThreadTitle(t);
       // Persist the question so re-opening the thread restores the top "you asked"
       // bubble (issue 3). Fire-and-forget: the turn renders at the top via
       // lastUserTurn independent of persisted order, so it never needs awaiting.
       // Must run AFTER the thread exists (ensureThreadForSend) so it targets the
       // right thread — guaranteed by call ordering in every branch below.
-      if (t && USER_TURN_TOOLS.includes(tool)) {
-        void fetch("/api/threads/user-turn", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: t }),
-        }).catch(() => {
-          /* best-effort — a missed persist only loses the restored question bubble */
-        });
-      }
+      if (t && USER_TURN_TOOLS.includes(tool)) storeUserTurn(t);
     };
 
     // Skills that persist into the open chat thread create it lazily on first send.
@@ -1946,7 +2849,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       tool === "script" ||
       tool === "remix" ||
       tool === "explore" ||
-      tool === "test"
+      tool === "test" ||
+      tool === "account"
     ) {
       await ensureThreadForSend();
     }
@@ -1957,8 +2861,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // what D-05 requires — it is not an auto-fire on render.
     if (tool === "account") {
       setUrl(""); // the field was never an input here; don't leave a stale draft behind
+      // The read's own message on the live turn (it used to set none, so the live turn drew the
+      // thread's last ask a second time over the read). The route stores it with the read.
+      captureUserTurn(ACCOUNT_READ_ASK);
       armFired();
-      await account.start();
+      armSentTurn("live"); // new look: the run starts here (see `armSentTurn`)
+      // `persist`: the route stores the read in the chat (one assistant row), so it folds into the
+      // thread like any run and is there after a reload. It used to live only in the live stream.
+      await account.start({ persist: true });
       return;
     }
 
@@ -1970,6 +2880,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       captureUserTurn(ask);
       setUrl(""); // clear input after send
       armFired();
+      armSentTurn("live");
       // ideas.start() does the full fetch+getReader SSE loop (BLOCKER-1 compliant)
       await ideas.start(ask, platform, intent);
       return;
@@ -1984,6 +2895,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       captureUserTurn(ask);
       setUrl(""); // clear input after send
       armFired();
+      armSentTurn("live");
       // hooks.start() does the full fetch+getReader SSE loop (BLOCKER-1 compliant)
       await hooks.start(ask, platform, intent);
       return;
@@ -2024,6 +2936,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // WR-02: only fire refine when the card was actually resolved.
           // If not found, surface a chat note instead of refining a fallback.
           if (!foundCard?.props) {
+            armSentTurn("live");
             await chat.start(
               `I couldn't find Hook #${cardRef}. Try "make hook 1 punchier" — use the number shown on the card.`,
               platform,
@@ -2032,6 +2945,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           }
           const { buildRefineAnchor } = await import("@/lib/tools/refine");
           const anchor = buildRefineAnchor(foundCard.props, instruction ?? ask);
+          // New look: after the import's await, in the block of the refine's own reset and start.
+          armSentTurn("live");
           // Route to hooks stream refine path — error surfaces via hooks.error → SkillRunError
           hooks.reset();
           // The refine RUNS as hooks, so the thread's live tail is a hooks run — but the
@@ -2049,6 +2964,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           const foundCard = ideaPool[cardRef - 1]; // 1-based within a single pool
           // WR-02: only fire refine when the card was actually resolved.
           if (!foundCard?.props) {
+            armSentTurn("live");
             await chat.start(
               `I couldn't find Idea #${cardRef}. Try "tighten idea 1" — use the number shown on the card.`,
               platform,
@@ -2057,6 +2973,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           }
           const { buildRefineAnchor } = await import("@/lib/tools/refine");
           const anchor = buildRefineAnchor(foundCard.props, instruction ?? ask);
+          armSentTurn("live"); // after the import's await, as the hooks refine above
           // Route to ideas stream refine path — error surfaces via ideas.error → SkillRunError
           ideas.reset();
           // Same as the hooks branch above — name the run, never re-arm the composer.
@@ -2067,6 +2984,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       }
 
       // ── Plain chat turn (no refine intent detected) ────────────────────────
+      armSentTurn("live");
       chat.reset(); // clear prior error/coldStart for the new turn
       // chat.start() does the full fetch+getReader SSE loop (BLOCKER-1 compliant)
       await chat.start(ask, platform);
@@ -2083,6 +3001,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       setUrl(""); // clear input after send
       setScriptAnchorHook(null); // direct topic send — no anchor hook → thinner intro
       armFired();
+      armSentTurn("live");
       script.reset();
       // script.start(ask, platform, anchor?) — anchor omitted from direct composer sends
       await script.start(ask, platform, undefined, intent);
@@ -2098,8 +3017,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       captureUserTurn(url);
       setUrl(""); // clear input after send
       armFired();
+      armSentTurn("live");
       remix.reset();
-      await remix.start(url, platform, intent);
+      const left = remixBriefRef.current;
+      remixBriefRef.current = null;
+      const brief = left !== null && left.url === url ? left.brief : null;
+      // Without a brief, the call is exactly what it always was.
+      if (brief) await remix.start(url, platform, intent, brief);
+      else await remix.start(url, platform, intent);
       return;
     }
 
@@ -2115,6 +3040,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       captureUserTurn(ask);
       setUrl(""); // clear input after send
       armFired();
+      armSentTurn("live");
       // explore.start() does the full fetch+getReader SSE loop (BLOCKER-1 compliant).
       await explore.start({ niche: ask || undefined });
       return;
@@ -2183,9 +3109,22 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // echo + the run-capsule spine (testSubmitTurn) until the card lands.
     if (file !== null) {
       // Upload path — stage the file to Supabase storage, then start with the path.
+      // New look (Home plan 2026-11-23): the question on screen before this send, put back if
+      // the run never starts (below).
+      const turnBefore = lastUserTurnRef.current;
       captureUserTurn(file.name);
       setSubmitError(null);
       setSubmitting(true);
+      if (NEW_LOOK_ENABLED) setTestSentAt(Date.now());
+      // New look: the video's turn (the tail) appears in this render ("uploading"), and stays one
+      // element to its card, so it is armed here, with it, and not again when the run starts.
+      armSentTurn("tail");
+      // New look: an exit before the run starts (an expired session, a refused upload, a throw) shows
+      // no turn of its own, so the captured question goes back to what was on screen: from Home that
+      // is none, so the screen is Home again; in a thread its last turn keeps its question. The error
+      // shows by the field and the clip stays staged for another try. Once the run has started, its
+      // failure is the failed turn with a retry, as before.
+      let runStarted = false;
       try {
         const supabase = createClient();
         const { data: userData } = await supabase.auth.getUser();
@@ -2215,21 +3154,38 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         // sealHandledRef reset so this fresh run's complete fires the seal once.
         pendingSealRef.current = true;
         sealHandledRef.current = false;
+        sealThreadRef.current = runChatIdFromCookie();
+        runNonceRef.current = newRunNonce();
+        // New look (final review 1): what this run sent, cleared at its seal (`nextRunInputsRef`).
+        if (NEW_LOOK_ENABLED) nextRunInputsRef.current = { file, brief: testBrief };
         armFired();
         // WR-04: no client-side storage cleanup on failure here (unlike the profile path).
         // /api/analyze consumes video_storage_path in a background job, so deleting the blob
         // on a stream error would race the server that may still read it. Orphans on the Test
         // path are left to a server-side sweep.
+        runStarted = true;
         await stream
           .start({
             input_mode: "video_upload",
             content_type: "video",
             video_storage_path: path,
+            ...runTags(),
           })
           .catch(() => {
             /* stream.phase -> error transition owns the UI */
           });
+      } catch (err) {
+        // Flag off: the throw goes on as before. New look: the storage client threw before the run
+        // started (`stream.start`'s own failures are caught above), which is the upload failing.
+        if (!NEW_LOOK_ENABLED || runStarted) throw err;
+        setSubmitError(ERROR_UPLOAD_FAILED);
       } finally {
+        if (NEW_LOOK_ENABLED && !runStarted) {
+          setLastUserTurn((cur) => (cur === file.name.trim() ? turnBefore : cur));
+          // Its turn (the tail) goes with this exit, no failed turn in its place: the send leaves
+          // no room under the turn before it, and the view goes where the pin rule puts it.
+          releaseSend();
+        }
         setSubmitting(false);
       }
       return;
@@ -2239,16 +3195,23 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     captureUserTurn(trimmedUrl); // A3 optimistic echo (drives testSubmitTurn)
     setSubmitError(null);
     setSubmitting(true);
+    if (NEW_LOOK_ENABLED) setTestSentAt(Date.now());
+    armSentTurn("tail"); // new look: the link run's turn (the tail) appears in this render
     try {
       // Arm the in-thread seal for this real submission (see upload path above).
       pendingSealRef.current = true;
       sealHandledRef.current = false;
+      sealThreadRef.current = runChatIdFromCookie();
+      runNonceRef.current = newRunNonce();
+      // New look (final review 1): a link run sends no file; the brief is its own.
+      if (NEW_LOOK_ENABLED) nextRunInputsRef.current = { file: null, brief: testBrief, url: trimmedUrl };
       armFired();
       await stream
         .start({
           input_mode: "tiktok_url",
           content_type: "video",
           tiktok_url: trimmedUrl,
+          ...runTags(),
         })
         .catch(() => {
           /* stream.phase -> error transition owns the UI */
@@ -2257,7 +3220,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       setSubmitting(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTool, file, isValidTikTok, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom]);
+  }, [activeTool, file, editOpen, testBrief, isValidTikTok, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread]);
 
   // ── Seam 4 — the launch-seed inlet (THE-CONTRACT.md §3) ────────────────────────
   // A surface (the start page's embedded composer) hands a composed intent off as a
@@ -2328,6 +3291,62 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     void handleSubmit();
   }, [pendingAutoRun, handleSubmit]);
 
+  // New look: "Remix this" from Discover (`leaveRemixFrom`, then a new chat). On a blank new chat, take what
+  // was left and run Home's own Remix on the link, as a creator who picked Remix, gave the link and pressed
+  // send, with the brief they wrote in Discover's sheet: the chat is made, the link is their turn, one
+  // billed run, and the walls are this composer's.
+  // Taken on the first run and kept in the ref: React's development double effect (whose second run of the
+  // open-chat load resets `activeTool`) must neither lose it nor run it twice, so the tool goes to the send
+  // explicitly. The field gets the link first; the send goes in a later commit, once the field holds it (as
+  // the launch's auto-run above) and the open-chat load is not in the way. A video the engine cannot read
+  // (it fetches TikTok links only) runs nothing. Never from an address. Flag off: nothing.
+  const remixFromRef = useRef<{ read: boolean; request: RemixFrom | null; sent: boolean }>({ read: false, request: null, sent: false });
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED) return;
+    const slot = remixFromRef.current;
+    if (!slot.read) {
+      slot.read = true;
+      if (getActiveThreadCookie() !== NEW_THREAD_SENTINEL) return;
+      const request = takeRemixFrom();
+      slot.request = request && REMIX_PLATFORMS.has(request.platform) ? request : null;
+    }
+    const request = slot.request;
+    if (request === null || slot.sent || rehydrating) return;
+    if (trimmedUrl !== request.url) {
+      setUrl(request.url);
+      return;
+    }
+    slot.sent = true;
+    remixBriefRef.current = request.brief ? { url: request.url, brief: request.brief } : null;
+    void handleSubmit("remix");
+  }, [rehydrating, trimmedUrl, handleSubmit]);
+
+  // New look: "Test on my viewers" from a video's page (`leaveTestFrom`, then a new chat). Taken on the first
+  // read either way, so a chat that is not blank drops it (a new chat opened later must not run a paid Test
+  // nobody asked for). On a blank new chat, run Home's own Test on the link, as a creator who pasted it and
+  // pressed send: one billed run, the walls are this composer's. Same two-commit shape as the remix above
+  // (the field gets the link first, the send goes once it holds it), StrictMode-safe through the ref. Never
+  // from an address.
+  const testFromRef = useRef<{ read: boolean; request: TestFrom | null; sent: boolean }>({ read: false, request: null, sent: false });
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED) return;
+    const slot = testFromRef.current;
+    if (!slot.read) {
+      slot.read = true;
+      const taken = takeTestFrom();
+      if (getActiveThreadCookie() !== NEW_THREAD_SENTINEL) return;
+      slot.request = taken;
+    }
+    const request = slot.request;
+    if (request === null || slot.sent || rehydrating) return;
+    if (trimmedUrl !== request.url) {
+      setUrl(request.url);
+      return;
+    }
+    slot.sent = true;
+    void handleSubmit("test");
+  }, [rehydrating, trimmedUrl, handleSubmit]);
+
   const onSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
     // Evidence-drop mode (D-07): a staged chat/screenshot/clip POSTs to /api/tools/profile.
@@ -2338,6 +3357,61 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     }
     if (!canSubmit) return;
     void handleSubmit();
+  };
+
+  // New look (final review 2): the field's submit — `onSubmitForm`'s routing, behind the latch
+  // (see `nextSendRef`). Evidence first, as the send button says; then the composer's own gate.
+  const holdNextSend = (run: () => Promise<unknown>) => {
+    const token = ++nextSendSeqRef.current;
+    nextSendRef.current = token;
+    setNextSendLatch({ phase: "held", token });
+    const release = () => {
+      if (nextSendRef.current !== token) return;
+      nextSendRef.current = null;
+      setNextSendLatch({ phase: "off", token: null });
+    };
+    void run().finally(release);
+  };
+  // New look: Explore's own "Run Explore" (its Search popover over the docked field)
+  // goes the way the field's send does: one at a time behind the send latch, and into a chat that
+  // exists before the run, so the result lands in the chat the client points at.
+  const runExploreFromControl = (params: ExploreParams) => {
+    // Explore's own search is streaming (its request is out, so its chat exists): a Run with new
+    // settings restarts it, as it always did (`explore.start` aborts the one in flight).
+    // The latch is held for that stream, so without this the press did nothing.
+    if (explore.isStreaming) {
+      void explore.start(params);
+      return;
+    }
+    // Every other send still starting, a second Run before the first request has gone out
+    // included: dropped, so two quick presses never pay twice.
+    if (nextSendRef.current !== null) return;
+    holdNextSend(async () => {
+      await ensureThreadForSend();
+      // A send like the field's: its turn goes to the top (spec 2026-11-25 §4.1), armed where the
+      // run starts, after every await. Flag off: nothing.
+      armSentTurn("live");
+      await explore.start(params);
+    });
+  };
+  // Home → thread remounts the field block (it moves from the page into the dock). A send made
+  // from the keyboard keeps typing where it was.
+  const sentFromTextRef = useRef(false);
+  const onSubmitNextField = (e: React.FormEvent) => {
+    e.preventDefault();
+    // The send button's own checks (`ThreadField`: online, not busy, Stop while a stream runs),
+    // repeated because Enter submits this form whatever the button shows (residual fix).
+    if (!online || submitting || profiling || isAnyStreaming || openingEdit || followupHeld) return;
+    if (nextSendRef.current !== null) return; // the first send is still starting
+    if (!evidenceFile && !canSubmit) return;
+    // Read only for a send that goes: an Enter that sends nothing must not move the cursor when the
+    // screen later leaves Home for another reason (a chat opened from Recent).
+    if (nextHomeShown) sentFromTextRef.current = document.activeElement instanceof HTMLTextAreaElement;
+    if (evidenceFile) {
+      holdNextSend(handleProfileSubmit);
+      return;
+    }
+    holdNextSend(() => handleSubmit());
   };
 
   // ── `/` slash entry (UX-01) — THE skill picker now ─────────────────────────
@@ -2378,8 +3452,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     if (slashActive) {
       if (e.key === "Enter") {
         e.preventDefault();
-        const s = firstSlashSkill();
-        if (s) selectSkill(s.id);
+        // New look (Home plan 2026-11-23): Enter takes exactly the row the new "/" menu marks.
+        const id = NEW_LOOK_ENABLED ? slashMatches(slashQuery)[0]?.id : firstSlashSkill()?.id;
+        if (id) selectSkill(id);
         return;
       }
       if (e.key === "Escape") {
@@ -2394,6 +3469,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // Enter submits (Shift+Enter = newline) — textarea needs this explicitly.
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
+      // New look (final review 7): Enter is the send button — the form's submit, so a staged
+      // evidence file runs first, as the button says, and the send latch applies.
+      if (NEW_LOOK_ENABLED) {
+        const form = e.currentTarget.form;
+        // Safari 15 and older have no `requestSubmit`: a cancelable, bubbling submit event reaches
+        // the same React `onSubmit`.
+        if (typeof form?.requestSubmit === "function") form.requestSubmit();
+        else form?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        return;
+      }
       if (canSubmit) void handleSubmit();
     }
   };
@@ -2435,7 +3520,49 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // in-composer ComposerRoom card. The owner reviewed both live and ruled the shipped shape
   // back: the sim room is the RAIL beside the thread ≥xl, and the dock fused to the composer
   // <xl — "same ui design as it was before" for both. So the flag no longer gates this.
-  const useHeader = homeThreadMode && !isXl;
+  // New look (thread answers step 1): the room is gone, so no phone room sheet and no slot for it.
+  const useHeader = !NEW_LOOK_ENABLED && homeThreadMode && !isXl;
+
+  // New look: the thread's bottom reserve follows the real height of the block under it — Explore's
+  // Search control (while Explore is selected) and the field's outer element, which grows with the
+  // text, a video tile, the brief, an error. No example chips ride in it (Home's cards are the
+  // skills, and Home has no thread to reserve under). Watched
+  // through a callback ref: it observes when the block attaches and disconnects when it goes
+  // (React 19 ref cleanup). Flag-off the block is never rendered, so none of this runs.
+  //
+  // A pinned thread stays pinned: the reserve grows with the field, but the scroll position does
+  // not (the autoscroll hook watches the thread's content, not its padding), so the newest line
+  // would end up under the taller field. Whether the thread follows its end is read BEFORE the
+  // reserve changes, and the scroll follows after. It is the hook's own pin (`isPinned`), not the
+  // distance to the end (thread feel, step 1): a sent turn with a short answer is taken to the top
+  // and its room fills the window, so that view sits at the end without following it, and reading
+  // the distance re-pinned it (the answer's growth then followed the end and the question scrolled
+  // away). Every other view reads the same either way: the pin is the hook's PIN_THRESHOLD_PX rule.
+  const nextThreadRegionRef = useRef<HTMLElement | null>(null);
+  const nextFollowOnResizeRef = useRef(false);
+  const [nextFieldHeight, setNextFieldHeight] = useState(NEXT_FIELD_REST_HEIGHT);
+  const observeNextFieldBlock = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const height = Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+      if (height <= 0) return;
+      nextFollowOnResizeRef.current = !!nextThreadRegionRef.current && isPinned();
+      setNextFieldHeight(height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isPinned]);
+  useLayoutEffect(() => {
+    if (!NEW_LOOK_ENABLED || !nextFollowOnResizeRef.current) return;
+    nextFollowOnResizeRef.current = false;
+    // Asked again, not trusted from the observer's read: a send clears the field and mounts its
+    // turn in one frame, so the turn can be taken to the top (the pin released) between that read
+    // and this commit. Following then would cancel the move and pin the view to the end.
+    if (!isPinned()) return;
+    scrollThreadToBottom();
+  }, [nextFieldHeight, scrollThreadToBottom, isPinned]);
 
   // ── Ambient presence focus (Plan 13-04 — AMBIENT-01, D-01/D-02/D-03/D-04) ──
   // The room's card ledger + the batch's kind label for the anchored-focus stepper
@@ -2477,6 +3604,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     (el: HTMLDivElement | null) => {
       registerThreadRegion(el);
       registerScrollRegion(el);
+      // New look: the field's reserve reads whether the creator is at the thread's end.
+      if (NEW_LOOK_ENABLED) nextThreadRegionRef.current = el;
     },
     [registerThreadRegion, registerScrollRegion],
   );
@@ -2552,8 +3681,15 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     try {
       const res = await fetch("/api/threads/open", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as { simSeals?: WireSimSealMap };
-      setPersistedSimSeals(data.simSeals ?? {});
+      const data = (await res.json()) as { threadId?: string; simSeals?: WireSimSealMap };
+      if (NEW_LOOK_ENABLED) {
+        // The same open thread: merge, so a seal merged while this read was in flight survives.
+        const fromServer = data.simSeals ?? {};
+        const same = openThreadIdRef.current !== null && openThreadIdRef.current === (data.threadId ?? null);
+        setPersistedSimSeals((prev) => reloadedSeals(prev, fromServer, same));
+      } else {
+        setPersistedSimSeals(data.simSeals ?? {});
+      }
     } catch {
       // The card is already in the thread; the row just stays queued until the next load.
     }
@@ -2583,6 +3719,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
 
       setSubmitError(null);
       setSubmitting(true);
+      if (NEW_LOOK_ENABLED) setTestSentAt(Date.now());
       try {
         let storagePath: string | null = null;
         if (file) {
@@ -2607,11 +3744,19 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         // Arm the in-thread seal for THIS run (a hydration-sourced complete never arms it).
         pendingSealRef.current = true;
         sealHandledRef.current = false;
+        sealThreadRef.current = runChatIdFromCookie();
+        runNonceRef.current = newRunNonce();
+        // New look (final review 1): the brought video is not the field's clip, and carries no
+        // brief, so its seal clears nothing staged in the field.
+        if (NEW_LOOK_ENABLED) nextRunInputsRef.current = { file: null, brief: null };
         await stream
           .start(
-            storagePath
-              ? { input_mode: "video_upload", content_type: "video", video_storage_path: storagePath }
-              : { input_mode: "tiktok_url", content_type: "video", tiktok_url: url },
+            {
+              ...(storagePath
+                ? { input_mode: "video_upload" as const, content_type: "video", video_storage_path: storagePath }
+                : { input_mode: "tiktok_url" as const, content_type: "video", tiktok_url: url }),
+              ...runTags(),
+            },
           )
           .catch(() => {
             /* stream.phase -> error transition owns the UI */
@@ -2664,7 +3809,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     funnelReturnRef.current = null;
     const entry = videoEntries[videoEntries.length - 1];
     if (!entry) return;
-    simulateVideoInRoom(entry[0]);
+    // New look: there is no room to open (spec 2026-11-21 §6); the toast still says what happened.
+    if (!NEW_LOOK_ENABLED) simulateVideoInRoom(entry[0]);
     if (marker === "claimed") {
       toast({
         variant: "success",
@@ -2887,6 +4033,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       onOpenChange={handleRoomExpandedChange}
       // It hangs off the composer now, not the top row — the plate in the dock owns the surface.
       attached
+      // New look: no plate and no strip above the field — the sheet stays mounted for its room
+      // only, so a card's door still opens it.
+      barless={NEW_LOOK_ENABLED}
     />
   ) : (
     <AudiencePresence {...presenceCommonProps} variant="header" />
@@ -2935,18 +4084,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // The in-flight run, shaped as the thread's last turn. Everything a per-skill view used to own —
   // the intro's inputs, the stage spine, the outro text, the degrade notices, retry, the outliers
   // offer — rides here, so <ThreadTurn> renders it with the SAME grammar it renders a reloaded turn
-  // with. The retry entry points are per-skill because each stream's `start` has its own signature.
+  // with. Retry is the run's own stream replaying its last call as it was made: the same ask,
+  // intent, anchor hook, link or params. It used to be `start("", platform)` per skill, which ran a
+  // different (Auto) run, sent a remix with no link, and for a run the chat dispatched (named by the
+  // skill it ran) started that skill's own route instead of the chat.
+  const activeRunRetry = activeRun?.retry;
   const retryActiveRun = useCallback(() => {
-    switch (activeRun?.skill) {
-      case "ideas": return void ideas.start("", platform);
-      case "hooks": return void hooks.start("", platform);
-      case "script": return void script.start("", platform);
-      case "remix": return void remix.start("", platform);
-      case "explore": return void explore.start({});
-      case "account": return void account.start();
-      default: return undefined;
-    }
-  }, [activeRun?.skill, ideas, hooks, script, remix, explore, account, platform]);
+    void activeRunRetry?.();
+  }, [activeRunRetry]);
 
   const findOutliersActiveRun = useCallback(() => {
     switch (activeRun?.skill) {
@@ -3009,14 +4154,63 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // ⚠️ runningTool, NOT activeTool. armFired() reverts the arm to chat the instant the Test is
   // dispatched — a ~2-minute run — so keying the progress spine on the arm would have blanked
   // the whole wait the moment it started. This is the read that made the one-shot safe.
+  //
+  // New look: the run is dispatched (`armFired`) only once the file is in storage, so a first video's
+  // upload is not yet `runningTool === "test"`. While Simulate is still the arm and a file is
+  // sending, that IS the video run, so its card shows from the send: one card from the upload on.
+  const testUploading = NEW_LOOK_ENABLED && submitting && file !== null && activeTool === "test";
+  // New look: the read is complete but its card request has not started yet (the seal effect sets
+  // `carding` one render later). Without this the running card unmounted for that render.
+  const testCardDue =
+    NEW_LOOK_ENABLED &&
+    runningTool === "test" &&
+    stream.phase === "complete" &&
+    stream.analysisId !== null &&
+    stream.analysisId !== cardedId;
   const testSubmitPending =
-    runningTool === "test" && (submitting || testAnalyzing || carding);
-  const testSubmitTurn = testSubmitPending ? (
-    <ThreadShell userTurn={lastUserTurn}>
-      <ThreadAssistantTurn>
-        {/* Staging (a file is uploading, before the stream connects) has no clock yet — a lone
-            spinner reads honestly there. Once analyzing/carding, the 3-step spine carries the wait. */}
-        {submitting && file && !testAnalyzing && !carding ? (
+    (runningTool === "test" || testUploading) && (submitting || testAnalyzing || carding || testCardDue);
+  // New look: the video this turn sent, as a tile above the bubble (plan 2026-11-20, Task 4). Only
+  // while `file` is still that video: the upload path echoes `file.name` as the turn
+  // (captureUserTurn), so the names match. A clip staged after the send (or a link run) never
+  // shows on this turn; a removed or replaced one leaves it without a tile.
+  const testTurnVideo = NEW_LOOK_ENABLED && file && file.name.trim() === lastUserTurn ? file : undefined;
+  // The video run's turn: its question, then the answer. New look (thread answers step 1): the two
+  // parts go into the thread's own column, after the history (`PersistedThreadStream`'s `tail`,
+  // below), so they sit where the thread ends and are spaced like every other turn. Flag off: its
+  // own column, above the history, as before.
+  const videoTurn = (answer: React.ReactNode) =>
+    NEW_LOOK_ENABLED ? (
+      <>
+        {lastUserTurn?.trim() ? <ThreadUserTurn text={lastUserTurn.trim()} videoFile={testTurnVideo} /> : null}
+        <ThreadAssistantTurn>{answer}</ThreadAssistantTurn>
+      </>
+    ) : (
+      <ThreadShell userTurn={lastUserTurn} userVideoFile={testTurnVideo}>
+        <ThreadAssistantTurn>{answer}</ThreadAssistantTurn>
+      </ThreadShell>
+    );
+  const testSubmitTurn = testSubmitPending
+    ? videoTurn(
+        NEW_LOOK_ENABLED ? (
+          // New look: the running video card (spec §4.5, P8), ONE element from the upload to the
+          // run, so its clock (counted from its mount) never restarts. "uploading" until the run has
+          // an id, then "running" and "Watch it run" (the run's result page).
+          <VideoRunning
+            // A new send is a new card (its own clock), even when the last run is still carding.
+            key={testSentAt ?? undefined}
+            file={testTurnVideo ?? null}
+            analysisId={stream.analysisId ?? null}
+            startedAt={testSentAt ?? undefined}
+            // A link run: the post the run fetched, else its first frame (loading audit L8).
+            cover={
+              testRunEvidence?.items.find((item) => item.kind === "video" && item.image)?.image ??
+              testRunEvidence?.items.find((item) => item.kind === "frame" && item.image)?.image ??
+              null
+            }
+          />
+        ) : submitting && file && !testAnalyzing && !carding ? (
+          /* Staging (a file is uploading, before the stream connects) has no clock yet — a lone
+             spinner reads honestly there. Once analyzing/carding, the 3-step spine carries the wait. */
           <div className="flex items-center gap-2 text-sm text-foreground-muted" aria-live="polite">
             <Spinner size="sm" />
             <span>Uploading your video…</span>
@@ -3032,10 +4226,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
               evidence={testRunEvidence}
             />
           </div>
-        )}
-      </ThreadAssistantTurn>
-    </ThreadShell>
-  ) : null;
+        ),
+      )
+    : null;
 
   // Test's FAILURE turn — the sibling of testSubmitTurn above.
   //
@@ -3059,6 +4252,103 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // The polling ceiling is the one error where the pipeline may still be ALIVE server-side, so a
   // "retry" there would start a second billed run on top of it. Offer the truth instead of a button.
   const testRunStillAlive = stream.error === STREAM_TIMEOUT_ERROR;
+  // Thread presence for the page layout (HomePageLayout). New look: a video run in flight, or its
+  // failure, is this thread's content too, so the first video of a new chat gets the thread layout
+  // (field docked at the bottom, header, no tab bar) from the send, not when its card lands.
+  // A send that fails before its stream starts (an expired session, a storage error) shows no turn,
+  // only the error by the field with the clip still staged; the upload path takes back the captured
+  // question too, so a send from Home goes back to Home (`nextHomeShown`).
+  const threadShown = hasThread || (NEW_LOOK_ENABLED && (testSubmitPending || testRunFailed));
+  useEffect(() => {
+    onThreadChange?.(threadShown);
+  }, [threadShown, onThreadChange]);
+  // New look (Home, spec 2026-11-23): `/home` with no chat open. The arrival's own condition
+  // (no content, nothing loading, no engaged start), and never while a send has claimed the thread.
+  const nextHomeShown =
+    NEW_LOOK_ENABLED && homeThreadMode && !rehydrating && !hasConversationContent && !startEngaged && !threadShown;
+  // "New chat" (owner 2026-11-26) draws the same blank `/home` as an empty chat, not Home.
+  const newChatShown = useShellStore((s) => s.newChat);
+  // The send from Home's text (`sentFromTextRef`): the cursor follows the field block, which remounts
+  // each time it moves. While the send is out (the latch is held or running), the thread showing
+  // puts it in the docked field's text. Once the send has settled (the latch is off), it goes back
+  // into Home's text if Home is there again (a video send that never started its run), and the
+  // flag is cleared either way, so a later exit from Home for another reason leaves the focus alone.
+  useEffect(() => {
+    if (!sentFromTextRef.current) return;
+    const settled = nextSendLatch.phase === "off";
+    if (settled) sentFromTextRef.current = false;
+    // Only a focus the remount dropped on the page is put back: one the creator has since moved
+    // (to a card, the sidebar, a sheet) stays where they put it.
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (lost && (settled ? nextHomeShown : !nextHomeShown)) slashAnchorRef.current?.querySelector("textarea")?.focus();
+  }, [nextHomeShown, nextSendLatch.phase]);
+  // New look: two other exits from Home drop a keyboard user's focus on the page: a
+  // send activated on the send button (the field block remounts in the dock, and only the text's
+  // focus is carried over, above) and a Recent row opened with Enter (the row unmounts). So: was
+  // the last input the keyboard (a keydown since the last pointerdown)? Then, when Home gives way
+  // to the thread and the focus is on the page, it goes to the docked field's text. A pointer user
+  // is left alone. Capture listeners, so a handler that stops an event cannot hide it.
+  const lastInputKeyboardRef = useRef(false);
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED) return;
+    const onKeyDown = () => {
+      lastInputKeyboardRef.current = true;
+    };
+    const onPointerDown = () => {
+      lastInputKeyboardRef.current = false;
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, []);
+  // New look: "Go to the latest" goes away once the end is in view, so a keyboard user's focus would
+  // fall on the page: from the keyboard, the focus then goes to the field's text (the next thing they
+  // do there is type). A tap leaves it alone: on a phone that focus would open the keyboard over the
+  // very end the button just brought into view.
+  const goToLatest = () => {
+    scrollToLatest();
+    if (lastInputKeyboardRef.current) slashAnchorRef.current?.querySelector("textarea")?.focus({ preventScroll: true });
+  };
+  const wasHomeShownRef = useRef(nextHomeShown);
+  useEffect(() => {
+    const leftHome = wasHomeShownRef.current && !nextHomeShown;
+    wasHomeShownRef.current = nextHomeShown;
+    if (!leftHome || !lastInputKeyboardRef.current) return;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (lost) slashAnchorRef.current?.querySelector("textarea")?.focus();
+  }, [nextHomeShown]);
+  // "New chat" on a Home that is already blank (`useThreadActions` → `focusField`): this screen is
+  // the new chat, so it starts over without the reload, as the thread switch did here: the staged
+  // clip, the hook brief, the evidence file and the errors by the field go, and the skill is plain
+  // chat again (as after a switch, not a pick: `hasUserSelectedToolRef` is reset). The typed text
+  // stays, as it did. Then the cursor goes to the field. A store subscription rather than an effect
+  // on the counter: only a bump made while this composer is mounted counts (one left from an earlier
+  // visit does not take the focus when Home mounts again), and the reset lands with the tap.
+  const nextHomeShownRef = useRef(nextHomeShown);
+  useEffect(() => {
+    nextHomeShownRef.current = nextHomeShown;
+  }, [nextHomeShown]);
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED) return;
+    return useShellStore.subscribe((state, prev) => {
+      if (state.fieldFocusSignal === prev.fieldFocusSignal) return;
+      // Not while a send from Home is still starting (making its chat): the clip and the skill on
+      // screen are that run's, and a send that fails before its run starts keeps them for a retry.
+      if (nextHomeShownRef.current && nextSendRef.current === null) {
+        setFile(null);
+        setTestBrief(null);
+        setEvidenceFile(null);
+        setEvidenceError(null);
+        setSubmitError(null);
+        hasUserSelectedToolRef.current = false;
+        setActiveTool(DEFAULT_TOOL);
+      }
+      slashAnchorRef.current?.querySelector("textarea")?.focus();
+    });
+  }, []);
   // CAUSE BEATS SKILL (lib/net/run-failure.ts rule 1). This is a bespoke error surface — it writes
   // its own sentences instead of resolving them through `thread-turn.tsx` — so it did not inherit
   // that rule, and the skill copy below is an ACCUSATION: it blames a private, deleted or
@@ -3068,9 +4358,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // that was never the problem. So a named cause overrules it; an unnamed failure keeps it.
   const testRunCause = runFailureCauseOf(stream.error);
   const testRunCauseCopy = runErrorCopy(stream.error, "test");
-  const testFailedTurn = testRunFailed ? (
-    <ThreadShell userTurn={lastUserTurn}>
-      <ThreadAssistantTurn>
+  const testFailedTurn = testRunFailed
+    ? // The sent video only, as on testSubmitTurn above (`testTurnVideo`).
+      videoTurn(
         <SkillRunError
           headline={
             testRunCause
@@ -3099,14 +4389,32 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // inviting a tap that earns the same 401 forever.
           onRetry={testRunStillAlive ? undefined : () => void handleSubmit("test")}
           retryLabel={testRunCause ? testRunCauseCopy.retryLabel : "Retry the video test"}
-        />
-      </ThreadAssistantTurn>
-    </ThreadShell>
-  ) : null;
+        />,
+      )
+    : null;
 
-  const threadContent = (
+  // ── The thread's audience (thread answers step 1, spec §5) ───────────────────
+  // "For {audience}" beside the desktop header's title and under the phone header's. While a run is
+  // in flight (a skill's live turn, or the video run) it is that run's audience, the one its header
+  // will record; otherwise the last run header's in the thread. None for General (`threadAudienceOf`).
+  // The phone's header is the shell's, so the value is published to the shell store and withdrawn
+  // when the composer goes.
+  const runInFlight = liveTurn !== null || testSubmitPending;
+  const threadAudience = NEW_LOOK_ENABLED
+    ? runInFlight
+      ? threadAudienceOf([], threadAudienceLabel)
+      : threadAudienceOf(persistedStreamTurns)
+    : null;
+  useEffect(() => {
+    if (!NEW_LOOK_ENABLED) return;
+    useShellStore.getState().setThreadAudience(threadAudience ?? "");
+    return () => useShellStore.getState().setThreadAudience("");
+  }, [threadAudience]);
+
+  const threadTree = (
     <RemixRefreshContext.Provider value={remixRefreshValue}>
-    <OpenRoomContext.Provider value={openRoomForCard}>
+    {/* New look: the room is gone, so no card can open it (or spend a run on the way in). */}
+    <OpenRoomContext.Provider value={NEW_LOOK_ENABLED ? null : openRoomForCard}>
      <SimulateVideoContext.Provider value={simulateVideoInRoom}>
      <InThreadInputContext.Provider value={inThreadInputValue}>
       <FollowupContext.Provider value={sendChatFollowup}>
@@ -3120,8 +4428,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           <ScriptTestContext.Provider value={handleTestScript}>
            <RemixDevelopContext.Provider value={handleDevelopRemix}>
             <OutlierGridActionsContext.Provider value={outlierGridActions}>
-      {testSubmitTurn}
-      {testFailedTurn}
+      {/* Flag off: the video run's turns sit above the history. New look: the stream's `tail`. */}
+      {!NEW_LOOK_ENABLED && testSubmitTurn}
+      {!NEW_LOOK_ENABLED && testFailedTurn}
       {/* THE THREAD — history AND the live tail, through ONE renderer.
           Every turn (persisted or in-flight) renders via <ThreadTurn>: user bubble → intro →
           loading spine → cards → outro. This replaced seven per-skill views mounted behind
@@ -3136,6 +4445,21 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           persistedTurns={persistedStreamTurns}
           liveTurn={liveTurn}
           ambientBaseIndex={0}
+          tail={
+            NEW_LOOK_ENABLED && (testSubmitTurn || testFailedTurn) ? (
+              <>
+                {testSubmitTurn}
+                {testFailedTurn}
+              </>
+            ) : undefined
+          }
+          // The running video is the thread's answer on its way: no turn above it offers chips.
+          tailRunning={NEW_LOOK_ENABLED && testSubmitPending}
+          // New look: a turn sent in this visit takes the room under it (`showSentTurn`), and the sent
+          // turn is marked with its send's number.
+          anchored={anchored}
+          liveSendSeq={sendSeqs.live}
+          tailSendSeq={sendSeqs.tail}
         />
       </ThreadIdContext.Provider>
             </OutlierGridActionsContext.Provider>
@@ -3149,6 +4473,19 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     </SimulateVideoContext.Provider>
     </OpenRoomContext.Provider>
     </RemixRefreshContext.Provider>
+  );
+  // New look: the cards' gauges run their text simulations through ONE queue that lives here,
+  // above the thread, so a turn's live → persisted remount keeps a run in flight. Each result is
+  // merged into the seal map the thread reloads with (`persistedSimSeals`).
+  const threadContent = NEW_LOOK_ENABLED ? (
+    <TextSimProvider
+      seals={persistedSimSeals}
+      onSealed={(key, seal) => setPersistedSimSeals((m) => ({ ...m, [key]: seal }))}
+    >
+      {threadTree}
+    </TextSimProvider>
+  ) : (
+    threadTree
   );
 
   // ── THE ARMED INDICATOR — what replaced the skill pill, and why it is not one ────────────
@@ -3590,6 +4927,236 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       </form>
   );
 
+  // ── THE NEW LOOK'S FIELD (NEW_LOOK_ENABLED — plan 2026-11-20, the thread field) ─────────────
+  //
+  // Takes THE BOX's place under the flag (the plate, the veil and the legacy box chrome go with
+  // it). Presentational: every value below is the composer's existing state, and every handler is
+  // the one the legacy box calls — no request path moves. The send button is the field's own
+  // `type="submit"` inside a form whose submit is `onSubmitForm` (evidence first, as today); Enter
+  // is `onFieldKeyDown` (the slash menu, then `handleSubmit`), as today; Stop cancels the click's
+  // default action inside the field before `stopActive` (composer-stop-disc.test.tsx).
+  //
+  // Copy (spec 2026-11-20 §4.1, §4.3, review rulings A and B): the placeholders are the new
+  // look's short ones (NEXT_PLACEHOLDER_BY_TOOL); the field's name and the send button's are
+  // TODAY's strings, verbatim (the legacy textarea's aria-label and the send disc's, in
+  // `composerForm` above), except "Send to simulate" while Simulate is selected.
+  //
+  // ONE ATTACHMENT AT A TIME (review, fix round 1). `onSubmitForm` runs a staged evidence file
+  // before anything else, so a screenshot staged before a video would have sent the profile read
+  // under "Simulate · 10". Under the flag, staging a video clears the evidence (as the evidence
+  // chip's remove does) and staging evidence (More's "Read a file", a dropped file) clears the
+  // video. The legacy box keeps today's behaviour.
+  //
+  // Flag-off nothing here is built: `nextField` is null and the builder never runs.
+  const buildNextField = () => {
+    const placeholder =
+      activeTool === "test" || activeTool === "edit"
+        ? videoPlaceholder(activeTool, file !== null)
+        : NEXT_PLACEHOLDER_BY_TOOL[activeTool] ?? PLACEHOLDER_BY_TOOL[activeTool];
+    // Home (spec 2026-11-23) has its own words at rest and for the skills that take a topic;
+    // Simulate and Edit keep their pair, and a skill without Home words keeps the thread's.
+    const shownPlaceholder =
+      nextHomeShown && activeTool !== "test" && activeTool !== "edit" ? HOME_PLACEHOLDER_BY_TOOL[activeTool] ?? placeholder : placeholder;
+    const ariaLabel =
+      activeTool === "idea"
+        ? "Idea topic or angle (leave empty for Auto)"
+        : activeTool === "hooks"
+          ? "Hook topic (leave empty for Auto)"
+          : activeTool === "chat"
+            ? "Ask anything about your content"
+            : activeTool === "script"
+              ? "Script topic or leave empty to carry in a hook"
+              : activeTool === "remix"
+                ? "Paste a TikTok URL to decode and remix"
+                // Explore and Your account had no name of their own and read "Paste a TikTok link".
+                : activeTool === "explore"
+                  ? "A niche to explore"
+                  : activeTool === "account"
+                    ? "Read your account (send to start)"
+                    : activeTool === "edit"
+                      ? "Add a video to edit"
+                    : hasSimulation
+                  ? "Ask about this simulation"
+                  : "Paste a TikTok link";
+    // "Stop the run" is the field's own name for the disc while a run streams.
+    const sendLabel = evidenceFile ? "Read this evidence" : activeTool === "test" ? "Send to simulate" : activeTool === "edit" ? "Send to edit" : activeTool === "idea" ? "Generate ideas" : activeTool === "hooks" ? "Generate hooks" : activeTool === "chat" ? "Send message" : activeTool === "script" ? "Generate script" : activeTool === "remix" ? "Remix video" : activeTool === "explore" ? "Run Explore" : activeTool === "account" ? "Read my account" : "Simulate";
+    // The field's toolbar (rebuild 2026-11-26): the audience the next run reads for, and the picked
+    // skill with its price, so the field always says what the next send spends. The same in a
+    // thread and on Home. The audience control opens the same audience sheet; the tag's cross puts
+    // back chat. The account read is "Account" on the tag (its full name crowds a 393 phone).
+    const fieldBar = {
+      audience: { label: effectiveAudience.name, open: audienceSheetOpen, onOpen: () => setAudienceSheetOpen(true) },
+      picked:
+        activeTool === DEFAULT_TOOL
+          ? null
+          : { label: activeTool === "account" ? "Account" : fieldSkillLabel(activeTool), price: NO_PRICE() },
+      onClearPicked: () => handleUserSelectTool(DEFAULT_TOOL),
+      // A staged video with the editor open: Simulate or Edit, switched in the field.
+      videoSkill:
+        editOpen && file && (activeTool === "test" || activeTool === "edit")
+          ? { picked: activeTool, simulate: simulates(file), onPick: handleUserSelectTool }
+          : null,
+    };
+    // With a video staged the text is not the link to read (the file wins, `handleSubmit`), so a
+    // non-TikTok text is no error there.
+    const urlError = showUrlError && !file;
+    // A video send that never started (a refused upload, an expired session) spent nothing: say so,
+    // by the field only. The shared sentences stay as they are (the legacy box shows them too).
+    const submitErrorShown =
+      submitError === ERROR_UPLOAD_FAILED || submitError === ERROR_SESSION_EXPIRED
+        ? `${submitError} No credits used.`
+        : submitError;
+    // Evidence staged (More's input, a drop): today's `acceptEvidenceFile`, then the video goes and
+    // the field returns to chat (review ruling, fix round 2), so no pill is lit while send reads
+    // "Read this evidence" and runs the profile read. An unsupported file stages nothing, so it
+    // leaves the video and the selected skill where they are.
+    const stageEvidence = (f: File) => {
+      acceptEvidenceFile(f);
+      if (classifyEvidence(f) === null) return;
+      setFile(null);
+      handleUserSelectTool(DEFAULT_TOOL);
+    };
+    return (
+      <div className="relative w-full">
+        {/* The phone's room (<xl thread): the barless sheet (see `audienceHeader`), mounted for its
+            full-screen room only — a card's door sets `roomExpanded` and it opens. No plate.
+            With AMBIENT_V2 off (not run under the new look) `audienceHeader` is the legacy
+            `AudiencePresence variant="header"`, whose own bar then shows above the field. */}
+        {useHeader ? <div data-testid="audience-header-slot">{audienceHeader}</div> : null}
+        {/* Measured for the thread's bottom reserve (`observeNextFieldBlock`). `flow-root` keeps
+            a child's margin inside the block, so the measurement includes it. The example chips
+            are gone under the new look (Home, spec 2026-11-23: its cards are the skills). */}
+        <div ref={observeNextFieldBlock} className="flow-root">
+          {/* Explore's params popover (Search) stays reachable while Explore is selected in a
+              thread; it renders nothing under every other skill. Not on Home: there the field's
+              own send runs Explore. */}
+          {activeTool === "explore" && !nextHomeShown ? (
+            <div className="mb-1.5 flex px-2">
+              <ComposerControls activeTool={activeTool} onRunExplore={runExploreFromControl} />
+            </div>
+          ) : null}
+          <ThreadField
+            value={url}
+            onChange={(next) => {
+              setUrl(next);
+              // Final review (4): typing moves on from the last message under the field.
+              if (submitError !== null) setSubmitError(null);
+              if (evidenceError !== null) setEvidenceError(null);
+            }}
+            onKeyDown={onFieldKeyDown}
+            // `onSubmitForm`'s routing behind the send latch (final review 2); Enter submits this
+            // same form (final review 7).
+            onSubmit={onSubmitNextField}
+            tool={activeTool}
+            onSelectTool={handleUserSelectTool}
+            priceOf={NO_PRICE}
+            // While the "/" skills are open the text is a search, not a message: Enter picks a skill,
+            // and a tap on send must not send the slash.
+            canSend={(evidenceFile ? !profiling : canSubmit) && nextSendLatch.phase === "off" && !slashActive}
+            busy={submitting || profiling || openingEdit}
+            online={online}
+            // A held follow-up (thread depth, Task 2) shows Stop until it goes; Stop drops it.
+            streaming={(isAnyStreaming && !fieldFinishing) || followupHeld}
+            finishing={fieldFinishing && !followupHeld}
+            onStop={() => {
+              dropHeldFollowup();
+              stopActive();
+            }}
+            // The staged video shows only while Simulate (or Edit) is selected. A failed run keeps it (the
+            // failure turn's retry re-reads it); a sealed run and a thread switch clear it
+            // (final review 1, `nextRunInputsRef`).
+            video={activeTool === "test" || activeTool === "edit" ? file : null}
+            onVideoChange={(f) => {
+              setFile(f);
+              // What the editor's door said about the video that was there (its own sentence, or Simulate's limit held at the
+              // send) goes with that video. Only where the editor is open, and never the video test's own two sentences,
+              // which stay until the text or the skill changes, as before.
+              if (editOpen && submitError !== null && submitError !== ERROR_UPLOAD_FAILED && submitError !== ERROR_SESSION_EXPIRED) setSubmitError(null);
+              if (f) {
+                // One attachment at a time: the video replaces a staged evidence file.
+                setEvidenceFile(null);
+                setEvidenceError(null);
+                // A video in the field is simulated (spec §4.2), or edited where the editor is open: when Edit was
+                // picked, or only the editor takes the file (plan 2026-11-24-editor-screens-a).
+                handleUserSelectTool(videoSkillOf(f, activeTool, editOpen));
+              }
+            }}
+            // The editor's door: Home's Edit card opens this picker; with the editor open the field stages what either
+            // skill takes (a take past Simulate's 200 MB), and a thread's row has the Edit pill.
+            pickerRef={videoPickerRef}
+            validateVideo={editOpen ? stageableVideo : undefined}
+            editOpen={editOpen}
+            evidence={evidenceFile}
+            onRemoveEvidence={() => {
+              setEvidenceFile(null);
+              setEvidenceError(null);
+            }}
+            onDropFile={stageEvidence}
+            errors={[urlError ? ERROR_NON_TIKTOK : null, submitErrorShown]}
+            // The evidence's reject and run error stay quiet, as the legacy box shows them (D-09).
+            notes={[evidenceError]}
+            invalid={urlError}
+            placeholder={shownPlaceholder}
+            ariaLabel={ariaLabel}
+            sendLabel={sendLabel}
+            brief={testBrief ? { hookLine: testBrief.hookLine } : null}
+            onDismissBrief={() => setTestBrief(null)}
+            // The `/` menu in the new look (Home plan 2026-11-23): the seven skills with their lines and
+            // prices, above the docked field in a thread; on Home, where the field sits near the top
+            // of the page, below it. The legacy box keeps its own menu.
+            slashMenu={
+              slashActive ? (
+                <SlashMenu
+                  query={slashQuery}
+                  onSelect={selectSkill}
+                  priceOf={NO_PRICE}
+                  anchorRef={slashAnchorRef}
+                  // Above the field everywhere: on Home it is docked at the bottom too (owner 2026-12-04).
+                  side="top"
+                />
+              ) : null
+            }
+            // The field's outer element: the slash menu, More (desktop popover) and the audience
+            // sheet stand on it.
+            anchorRef={slashAnchorRef}
+            moreOpen={moreOpen}
+            bar={fieldBar}
+            onOpenMore={() => setMoreOpen(true)}
+            // Home's field is the thread's (owner 2026-12-04: docked on every screen, one field), so the
+            // field's Home variant (two lines of text) is not used any more.
+          />
+        </div>
+        {/* The evidence input stays mounted: More's "Read a file", `handleUserSelectTool("profile")`
+            and the build chooser all click it inside the user's tap. Same input as the legacy box. */}
+        <input
+          ref={evidenceInputRef}
+          type="file"
+          accept={EVIDENCE_ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) stageEvidence(f);
+            e.target.value = ""; // allow re-selecting the same file
+          }}
+        />
+        <MoreSheet
+          open={moreOpen}
+          onOpenChange={setMoreOpen}
+          skills={SKILL_MENU.filter((s) => s.id !== "edit" || editOpen).map((s) => ({ ...s, price: NO_PRICE(s.id) }))}
+          selected={activeTool}
+          onSelectSkill={handleUserSelectTool}
+          // The profile read: the evidence picker, clicked synchronously in the tap — never
+          // `handleUserSelectTool("profile")` (the General verb).
+          onReadFile={() => evidenceInputRef.current?.click()}
+          readFilePrice={null}
+          anchorRef={slashAnchorRef}
+        />
+        {buildChooser}
+      </div>
+    );
+  };
+  const nextField = NEW_LOOK_ENABLED ? buildNextField() : null;
+
   // Bottom dock — the composer is ONE clean surface. On empty / permalink home the audience
   // room stays closed (no composer-row chip); thread mode hosts presence in the rail (≥xl) or
   // header (<xl). `roomExpanded` still blooms the dock panel when triggered programmatically.
@@ -3604,11 +5171,21 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           (2026-08-10) — and the owner rejected both on live review: "change back that the
           audience sim is in a rail next to the thread". This is the pre-v8 chain, restored
           verbatim; the flag no longer appears in it. */}
-      {useRail && railHost
-        ? createPortal(AMBIENT_V2_ENABLED ? audienceRailV2 : audienceRail, railHost)
-        : useHeader || !roomExpanded
-          ? null
-          : audiencePresence}
+      {/* New look: `!useHeader && roomExpanded` (≥xl without a rail host, or Branch B with AMBIENT_V2
+          off — neither is run under the new look) still blooms the legacy docked presence here,
+          directly above the field; the field's measured block does not include it, so the thread's
+          reserve does not grow with it. */}
+      {/* New look (thread answers step 1): no room anywhere: no rail portal (HomePageLayout mounts no
+          rail either) and no docked presence above the field. */}
+      {NEW_LOOK_ENABLED
+        ? null
+        : useRail && railHost
+          ? createPortal(AMBIENT_V2_ENABLED ? audienceRailV2 : audienceRail, railHost)
+          : useHeader || !roomExpanded
+            ? null
+            : audiencePresence}
+      {/* New look: the field (`nextField`) in place of the veil, the plate and THE BOX. */}
+      {NEW_LOOK_ENABLED ? nextField : (
       <div className="relative w-full">
         {/* Opaque page-bg backdrop — thread mode ONLY, where the dock floats over the scroll.
             The card is opaque, but its rounded corners and the 16px strip below it are not, so
@@ -3694,6 +5271,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           </div>
         </div>
       </div>
+      )}
 
       {/* The quota wall (402). A modal, unlike every other error here, on purpose: the run did
           not fail — it was refused, and the only way forward is a decision (upgrade, or wait
@@ -3731,8 +5309,31 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           want. we already had the exact simulation room in the rail before" — and with the
           rail restored it had no job left: it read `roomExpanded`, which is now the ROOM's
           own open flag, so leaving it mounted opened both surfaces on one tap. The room is
-          the sim's one home again, on every viewport. */}
-      {CONCEPT_V8_ENABLED && (
+          the sim's one home again, on every viewport.
+          New look: its own audience sheet (spec 2026-11-23 §4), mounted with or without v8 —
+          it is what More's audience row opens. */}
+      {NEW_LOOK_ENABLED ? (
+        <AudienceSheet
+          open={audienceSheetOpen}
+          onOpenChange={setAudienceSheetOpen}
+          audiences={audiences}
+          selectedId={selectedAudienceId}
+          onSelect={(a) => {
+            // Same reground as every other switcher: a typed-thought read was against the previous audience.
+            focusByThought(null);
+            void handleSelectAudience(a);
+            setAudienceSheetOpen(false);
+          }}
+          onNewAudience={() => router.push("/audience/new")}
+          lens={platformLens}
+          onLensChange={setPlatformLens}
+          // The legacy note's facts in plain words (it reads "calibrated on X, extrapolating").
+          note={estimateNote(audienceProvenance(effectiveAudience), platformLens)}
+          anchorRef={slashAnchorRef}
+          // Above the field everywhere: Home docks it at the bottom too (owner 2026-12-04).
+          side="top"
+        />
+      ) : CONCEPT_V8_ENABLED ? (
         <>
           <AudienceSheetV8
             open={audienceSheetOpen}
@@ -3753,7 +5354,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             placeAboveRef={slashAnchorRef}
           />
         </>
-      )}
+      ) : null}
     </div>
   );
 
@@ -3825,6 +5426,58 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   //   Original centered layout. Thread views + form inside one flex-col column,
   //   grows with content. Permalink pinning is handled by the Reading wrapper.
   //
+  // New look — Home (spec 2026-11-23), ahead of both: `/home` with no chat open.
+  //
+  if (nextHomeShown) {
+    // The field block is the thread's own (`composerDock`): same field, sheets and dialogs, placed
+    // in the page. It remounts when the first send turns the screen into a thread.
+    return (
+      <div data-testid="composer-shell" data-layout="home" className={cn("relative flex w-full flex-col", className)}>
+        <HomeNext
+          field={composerDock}
+          mode={newChatShown ? "chat" : "home"}
+          // The old Home's shelf, as a row above the field (owner 2026-11-26), from the collection.
+          // Remix arms the Remix skill with the video's link: nothing runs until the creator sends.
+          remixes={
+            picksEnabled ? (
+              <RemixCarousel
+                drops={picksQuery.data ?? []}
+                status={picksQuery.isPending ? "warming" : "ready"}
+                onRemix={(pick) => {
+                  handleUserSelectTool("remix");
+                  setUrl(pick.videoUrl);
+                }}
+              />
+            ) : null
+          }
+          // A balance only where it means something: a paid plan or a trial pool with a countable
+          // limit (`readingsBalanceLabel`'s rule). An account with no plan still runs its skills.
+          credits={shownBalance(usage, billingTier, isTrial)}
+          // The armed skill's chip shows pressed and its starters show (owner 2026-12-04); the chips
+          // step aside while the "/" list is open over the field.
+          activeSkill={homeSkillOf(activeTool)}
+          slashOpen={slashActive}
+          onPickSkill={(id) => {
+            handleUserSelectTool(id);
+            // Edit's chip opens the video picker inside the tap: iOS drops a picker opened any later.
+            if (id === "edit") videoPickerRef.current?.click();
+          }}
+          onClearSkill={() => handleUserSelectTool(DEFAULT_TOOL)}
+          onFill={(text) => {
+            // Focus inside the tap (iOS opens the keyboard only then), the caret after the text once
+            // it is in.
+            const textarea = slashAnchorRef.current?.querySelector("textarea");
+            textarea?.focus();
+            setUrl(text);
+            requestAnimationFrame(() => textarea?.setSelectionRange(text.length, text.length));
+          }}
+          // Simulate's upload starter: the picker, inside the tap (the skill is already armed).
+          onUpload={() => videoPickerRef.current?.click()}
+          editOpen={editOpen}
+        />
+      </div>
+    );
+  }
   if (homeThreadMode) {
     return (
       <div
@@ -3840,6 +5493,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           className,
         )}
       >
+        {/* New look (thread answers step 1): the desktop thread header, a row above the scroll
+            region (md and up; the phone's is the shell's pushed header). Its title is the page's
+            <h1>. Only while a conversation is on screen, or loading into one. */}
+        {NEW_LOOK_ENABLED && (hasConversationContent || rehydrating) ? (
+          <ThreadHeader audience={threadAudience} />
+        ) : null}
         {/* The <xl audience bar USED to live here — a row in the mobile top nav, laid out against
             `MOBILE_NAV` so it sat flush beside the sidebar opener tab. It moved into the dock on
             2026-07-31 (owner call): a room you consult while composing belongs against the field,
@@ -3894,12 +5553,25 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // `pointer-events-auto`, so it ate the tap as well.
           className={cn(
             "flex-1 min-h-0 overflow-y-auto mt-[var(--nav-mt)] pt-[var(--nav-pt)] md:mt-0 md:pt-0",
-            showV8Chips ? "pb-[240px]" : "pb-[184px]",
+            // New look: the measured block under the thread (the field, and Explore's Search while
+            // Explore is selected) plus the space under it — see NEXT_THREAD_RESERVE and
+            // `observeNextFieldBlock`. The legacy reserve is unchanged.
+            NEW_LOOK_ENABLED ? NEXT_THREAD_RESERVE : showV8Chips ? "pb-[240px]" : "pb-[184px]",
+            NEW_LOOK_ENABLED && NEXT_THREAD_SCROLL_PAD,
+            NEW_LOOK_ENABLED && NEXT_THREAD_ROOM_TRIM,
+            // New look: the region is the box of the absolutely placed parts inside it (the
+            // `sr-only` labels). Unpositioned, they took an ancestor outside it as their box, hung
+            // below the window and made <main> scroll past the thread's end, the thread and the
+            // field going off screen with it (walkthrough 2026-12-04, 757px on a 1280×800 window).
+            NEW_LOOK_ENABLED && "relative",
           )}
           style={
             {
               "--nav-mt": `-${MOBILE_NAV_BAND}px`,
               "--nav-pt": `${MOBILE_NAV_BAND}px`,
+              ...(NEW_LOOK_ENABLED
+                ? { "--field-reserve": `${nextFieldHeight}px` }
+                : null),
             } as React.CSSProperties
           }
         >
@@ -3914,7 +5586,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                 the empty home renders the serif greeting, which already owns the page's `h1`
                 (a second one is the defect this is meant to fix, inverted) — and on a surface
                 with no messages "Conversation" would simply be false. */}
-            {hasConversationContent && <h1 className="sr-only">Conversation</h1>}
+            {/* New look: the desktop thread header's title is the page heading (see the shell row). */}
+            {hasConversationContent && !NEW_LOOK_ENABLED && <h1 className="sr-only">Conversation</h1>}
             {/* A1: while a switch is rehydrating and no content has landed yet, fill the
                 scroll with the branded skeleton — never the prior thread's emptied views
                 or the centered serif hero. When the persisted blocks arrive (or it's a
@@ -3923,9 +5596,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             {/* No starter here. It used to follow the creator into thread mode purely to keep
                 Account reachable (its in-view CTA was its only door); Account now rides the
                 send button, so the grid stays what it should be — a fresh-home affordance. */}
+            {/* New look: never the arm below. Home (`nextHomeShown`) takes its place, and the one
+                way here without a conversation is a run on screen (a video read that started after a
+                thread switch wiped its question), which is the thread's content. */}
             {rehydrating && !hasConversationContent ? (
               <ThreadLoadingSkeleton variant="chat" caption="Opening thread…" />
-            ) : AMBIENT_V2_ENABLED && !hasConversationContent && !startEngaged ? (
+            ) : !NEW_LOOK_ENABLED && AMBIENT_V2_ENABLED && !hasConversationContent && !startEngaged ? (
               // v2 Start (④) rides the SCROLL region — the artifact grid sits where the first
               // message would, with the composer docked below it. Picking a skill sets
               // startEngaged, this drops out, and you land on an empty chat.
@@ -3962,6 +5638,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                         states these facts, and the line hides itself there. */}
                     <ArrivalV8
                       audience={effectiveAudience}
+                      // Flag-off only: under the new look Home (`nextHomeShown`) takes this place.
                       onOpenRoom={() => handleRoomExpandedChange(true)}
                     />
                     <DropShelf
@@ -4001,8 +5678,24 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             corners; the opaque page-bg backdrop that hides scrolled content lives on the composer
             BOX (see composerDock), which is where the card actually starts. Content is re-centered
             at 760px to align with the thread column above. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 pb-4">
-          <div className="w-full max-w-[760px] mx-auto px-2.5 sm:px-4">
+        {/* New look: the field's own place (NEXT_DOCK / NEXT_DOCK_COLUMN, as drawn). */}
+        <div
+          className={NEW_LOOK_ENABLED ? NEXT_DOCK : "pointer-events-none absolute inset-x-0 bottom-0 pb-4"}
+          data-testid={NEW_LOOK_ENABLED ? "next-field-dock" : undefined}
+          // New look: the base reads the measured block too (the scroll region is a sibling).
+          style={NEW_LOOK_ENABLED ? ({ "--field-reserve": `${nextFieldHeight}px` } as React.CSSProperties) : undefined}
+        >
+          {NEW_LOOK_ENABLED ? <div aria-hidden className={NEXT_DOCK_BASE} /> : null}
+          <div className={NEW_LOOK_ENABLED ? NEXT_DOCK_COLUMN : "w-full max-w-[760px] mx-auto px-2.5 sm:px-4"}>
+            {/* New look (thread feel, step 1): "Go to the latest", centred 12 above the field's block
+                while more than 150 of the answer is under it. Placed against the column's top (the
+                block's top: nothing sits above the field in a thread), out of the flow, so the field's
+                measured height (`observeNextFieldBlock`) never includes it. */}
+            {NEW_LOOK_ENABLED ? (
+              <div className="pointer-events-none absolute inset-x-0 bottom-full mb-3 flex justify-center">
+                <JumpButton shown={hiddenBelow} onClick={goToLatest} />
+              </div>
+            ) : null}
             {/* The six quick actions live ABOVE the field, never below it (owner call 2026-07-24):
                 below, they read as results of a chat that hasn't happened. Only on the post-pick
                 empty chat — once real content lands, the thread is the offer. */}
@@ -4014,12 +5707,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                 Hidden while the room is open: this dock is bottom-anchored, so anything
                 blooming off the composer's top edge would shove the chips over the shelf.
                 ⚠️ `showV8Chips`, not the expression inline — the scroll region above reserves
-                its bottom pad off the same boolean, and the two must never disagree. */}
-            {showV8Chips ? (
+                its bottom pad off the same boolean, and the two must never disagree.
+                New look: no chips at all (Home's cards are the skills); the reserve measures the
+                field's block (`observeNextFieldBlock`) rather than reading this boolean. */}
+            {showV8Chips && !NEW_LOOK_ENABLED ? (
               <div className="pointer-events-auto mb-2.5">
                 <ChipsRow
                   onArm={handleUserSelectTool}
-                  onMore={() => setSkillsPanelOpen(true)}
+                  onMore={openChipsMore}
                 />
               </div>
             ) : null}
@@ -4092,7 +5787,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         )}
         {CONCEPT_V8_ENABLED && !hasConversationContent ? (
           <div className="mb-2.5">
-            <ChipsRow onArm={handleUserSelectTool} onMore={() => setSkillsPanelOpen(true)} />
+            <ChipsRow onArm={handleUserSelectTool} onMore={openChipsMore} />
           </div>
         ) : null}
         {composerDock}
@@ -4105,7 +5800,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         <>
           {CONCEPT_V8_ENABLED && !hasConversationContent ? (
             <div className="mb-2.5">
-              <ChipsRow onArm={handleUserSelectTool} onMore={() => setSkillsPanelOpen(true)} />
+              <ChipsRow onArm={handleUserSelectTool} onMore={openChipsMore} />
             </div>
           ) : null}
           {composerDock}

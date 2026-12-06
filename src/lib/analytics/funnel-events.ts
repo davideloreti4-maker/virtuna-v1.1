@@ -14,10 +14,13 @@
  *   1. demo_view    → checkout_paid   the milestone
  *   2. demo_pick    → demo_fix_open   does the demo land its aha, or is it decorative?
  *   3. checkout_paid → gap_shown      the cancellation predictor
+ * With the new look on, /go redirects to / and `landing_view` is the top of the funnel (landing_view → checkout_paid).
  */
 
 /** Funnel events in order. Adding one here is the only way to emit it — `track` is typed to this. */
 export const FUNNEL_EVENTS = [
+  // the landing at / (2026-12-04)
+  "landing_view",
   // pre-account, on /go
   "demo_view",
   "demo_pick",
@@ -31,6 +34,9 @@ export const FUNNEL_EVENTS = [
   "reveal_shown", // the withheld fix, honored before anything is asked
   "otp_start",
   "otp_done",
+  // /start (funnel 2026-11-26, part 1): a step shown, the answers written to the profile.
+  "start_step",
+  "profile_saved",
   // the real platform
   "start_landed",
   "handle_submit",
@@ -50,6 +56,7 @@ export const FUNNEL_EVENTS = [
   "prediction_checked",
   "renewal_notice_seen",
   "trial_converted",
+  "guide_step", // a guided screen's coach card reached (1–4), funnel spec 3.3
 ] as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
@@ -88,6 +95,10 @@ export interface FunnelPayload {
   stimulus?: string;
   /** Milliseconds since `demo_view`. Time-to-aha is budgeted (~10s to beat 1, ~45s to the wall). */
   sinceViewMs?: number;
+  /** The referral code from the landing URL's `?ref=`, where the visitor arrived with one. */
+  ref?: string;
+  /** The traffic source from the landing URL's `?src=` (e.g. `tt`), where the link carried one. */
+  src?: string;
   [key: string]: string | number | boolean | undefined;
 }
 

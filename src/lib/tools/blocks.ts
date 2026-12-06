@@ -336,6 +336,11 @@ export const HookCardBlockSchema = z.object({
     hookLine: z.string(),              // the verbatim/executable hook text
     audienceArchetype: z.string(),     // D-03 tag from deriveAudienceArchetype (audience persona, NOT craft)
     mechanism: z.string(),             // named attention mechanism — prose, NEVER a craft slug (D-04)
+    // MAVEN'S PICK (spec 2026-11-25-maven-pick-design.md §2): the writer's one plain sentence on why a
+    // viewer stops on this hook, for the creator (the new look's line under the pack and the hook's
+    // sheet). `mechanism` stays the writer's own reasoning. OPTIONAL and unbounded: a pack written
+    // before this has none, and a long or odd one never costs a card (the screen decides what it shows).
+    why: z.string().optional(),
     seedHook: z.string(),              // the one-line hook the SIM reacted to (may equal hookLine)
     rank: z.number().int().positive(), // #1..N rank position (D-01)
     // Embedded Flash signal (D-02/D-04/D-10)
@@ -565,6 +570,9 @@ export const RemixCardBlockSchema = z.object({
         structure: z.string().min(1),    // structure_pacing beat body
         theTurn: z.string().min(1),      // the_turn beat body
         emotionalBeat: z.string().min(1),// emotional_beat beat body
+        // "Why the original worked" in plain words (decode-prompts.ts WHY_PLAIN_RULE). Absent on
+        // remixes stored before it existed: the sheet falls back to the beats above.
+        whyPlain: z.string().min(1).optional(),
       })
       .optional(),
 

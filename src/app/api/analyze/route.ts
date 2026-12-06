@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { rehostCreatorAvatar } from "@/lib/connected-accounts/account-media";
 // `after` import removed (Plan 02, R9): scheduleDeferredCounterfactuals deleted; after() no longer used.
 import { nanoid } from "nanoid";
 import { createClient } from "@/lib/supabase/server";
@@ -14,7 +15,10 @@ import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
 import { resolvePack } from "@/lib/engine/packs";
 // R1′b — load the user's active calibrated audience (same per-thread pin the generative
 // skills use) so the Read fold simulates the REAL audience, not generic archetypes.
-import { createOpenThreadLazy } from "@/lib/threads/threads";
+import { createOpenThreadLazy, getOwnedOpenThread } from "@/lib/threads/threads";
+// The Test card, added by the server to the chat the run was started in (lib/tools/test-card.ts).
+import { addTestCardToThread, withinWait } from "@/lib/tools/test-card";
+import { keepAlive } from "@/lib/server/keep-alive";
 import { getAudience, GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import { requireSocialsAudience } from "@/lib/audience/require-socials-audience";
 import type { Audience } from "@/lib/audience/audience-types";
@@ -33,6 +37,8 @@ import { resolveAndRehost } from "@/lib/engine/remix/resolve-and-rehost";
 import { analyzeVideoWithOmni } from "@/lib/engine/qwen/omni-analysis";
 import { runDecode, omniOutputToStructuralInput } from "@/lib/engine/remix/decode";
 import type { DecodeResult } from "@/lib/engine/remix/decode-types";
+import { ownsVideoPath } from "@/lib/storage/own-video-path";
+import { removeOrphanUpload } from "./upload-cleanup";
 
 /**
  * Phase 3 — Vercel Fluid Compute route config.
@@ -43,10 +49,13 @@ import type { DecodeResult } from "@/lib/engine/remix/decode-types";
  */
 
 // -------------------------------------------------------
-// Phase 3 (quick task 260528-nsb) — Orphan storage cleanup helpers
+// Phase 3 (quick task 260528-nsb) — Orphan storage cleanup
 //
-// cleanupUploadedStorage: Use after Zod validation succeeds (validated is available).
-// cleanupRawUpload: Use on early-return branches before Zod parse (only body available).
+// cleanupOrphanUpload runs on every branch that returns without a run that keeps the upload:
+// the 429, the audience refusal, the Zod failure, the cache hit and both pipeline failures.
+// It takes the raw body before the Zod parse and the validated input after it. What it may
+// delete is decided in ./upload-cleanup (the caller's own file, and only while no stored run
+// plays from it).
 //
 // NOT covered here (deferred — requires client-side try/finally):
 //   - Auth fail (line ~59): `body` not yet read; cleanup would need AbortController hook in Board.tsx
@@ -83,15 +92,18 @@ function backfillCreatorFollowers(
     try {
       const scraper = createScrapingProvider();
       const profileData = await scraper.scrapeProfile(handle);
-      await service
+      // The picture as our storage copy, never the expiring CDN link; left as it was when the copy fails.
+      const avatarUrl = await rehostCreatorAvatar(service, profileData.avatarUrl, handle);
+      const { error } = await service
         .from("creator_profiles")
         .update({
           display_name: profileData.displayName,
           tiktok_followers: profileData.followerCount,
-          avatar_url: profileData.avatarUrl,
+          ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
           bio: profileData.bio,
         })
         .eq("user_id", userId);
+      if (error) throw new Error(error.message);
       log.info("R11 follower backfill complete", { handle });
     } catch (err) {
       log.warn("R11 follower backfill failed (non-blocking)", {
@@ -102,50 +114,20 @@ function backfillCreatorFollowers(
   })();
 }
 
-function cleanupUploadedStorage(
+async function cleanupOrphanUpload(
   service: ServiceClient,
-  validated: { input_mode: string; video_storage_path?: string | null },
+  input: { input_mode?: unknown; video_storage_path?: unknown },
+  userId: string,
   retentionOptedIn: boolean,
   log: Logger
-): void {
+): Promise<void> {
   if (
-    validated.input_mode === "video_upload" &&
-    validated.video_storage_path &&
+    input.input_mode === "video_upload" &&
+    typeof input.video_storage_path === "string" &&
+    input.video_storage_path &&
     !retentionOptedIn
   ) {
-    service.storage
-      .from("videos")
-      .remove([validated.video_storage_path])
-      .catch((err: unknown) => {
-        log.warn("storage_cleanup_failed", {
-          err: err instanceof Error ? err.message : String(err),
-          path: validated.video_storage_path,
-        });
-      });
-  }
-}
-
-function cleanupRawUpload(
-  service: ServiceClient,
-  body: Record<string, unknown>,
-  retentionOptedIn: boolean,
-  log: Logger
-): void {
-  if (
-    body.input_mode === "video_upload" &&
-    typeof body.video_storage_path === "string" &&
-    body.video_storage_path &&
-    !retentionOptedIn
-  ) {
-    service.storage
-      .from("videos")
-      .remove([body.video_storage_path])
-      .catch((err: unknown) => {
-        log.warn("storage_cleanup_failed", {
-          err: err instanceof Error ? err.message : String(err),
-          path: body.video_storage_path,
-        });
-      });
+    await removeOrphanUpload(service, { path: input.video_storage_path, userId, log });
   }
 }
 
@@ -519,6 +501,18 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      // Authorization: everything below works on this path with the service client (the
+      // pipeline signs it, the orphan cleanup deletes it), which bypasses the bucket's
+      // policies. So the path must be the caller's own, and that is decided here, before
+      // either. Without it a signed-in user could have another account's video analysed, or
+      // deleted by a refused run. The same check guards /api/videos/sign.
+      if (!ownsVideoPath(body.video_storage_path, user.id)) {
+        log.warn("video_path_not_owned", { userId: user.id });
+        return Response.json(
+          { error: "Video does not belong to this account" },
+          { status: 403 }
+        );
+      }
     }
 
     // -------------------------------------------------------
@@ -563,7 +557,7 @@ export async function POST(request: Request) {
     const limit = DAILY_LIMITS[tier] ?? DAILY_LIMITS.free!;
     if (currentCount >= limit) {
       // Phase 3 (260528-nsb): cleanup orphan before 429 return — body + retentionOptedIn available here.
-      cleanupRawUpload(service, body as Record<string, unknown>, retentionOptedIn, log);
+      await cleanupOrphanUpload(service, body as Record<string, unknown>, user.id, retentionOptedIn, log);
       return Response.json(
         {
           error: "Daily analysis limit reached",
@@ -588,6 +582,7 @@ export async function POST(request: Request) {
     // Fails OPEN (a resolve error → fall through → General): a flaky lookup must never cost
     // a customer a paid Reading.
     // -------------------------------------------------------
+    let audienceRefusal: Response | null = null;
     try {
       const pinnedThread = await createOpenThreadLazy(user.id);
       const pinnedId =
@@ -595,14 +590,16 @@ export async function POST(request: Request) {
           .active_audience_id ?? null;
       if (pinnedId) {
         const pinned = await getAudience(supabase, pinnedId);
-        const refusal = requireSocialsAudience(pinned, "test");
-        if (refusal) {
-          cleanupRawUpload(service, body as Record<string, unknown>, retentionOptedIn, log);
-          return refusal;
-        }
+        audienceRefusal = requireSocialsAudience(pinned, "test");
       }
     } catch {
       // Non-fatal — fall through and run against General (D-04).
+    }
+    // Outside the fail-open block above: a refusal that was decided must be returned, whatever
+    // the cleanup does.
+    if (audienceRefusal) {
+      await cleanupOrphanUpload(service, body as Record<string, unknown>, user.id, retentionOptedIn, log);
+      return audienceRefusal;
     }
 
     // -------------------------------------------------------
@@ -629,7 +626,7 @@ export async function POST(request: Request) {
       validated = AnalysisInputSchema.parse(body);
     } catch (error) {
       // Phase 3 (260528-nsb): cleanup orphan on Zod validation failure — body + retentionOptedIn available.
-      cleanupRawUpload(service, body as Record<string, unknown>, retentionOptedIn, log);
+      await cleanupOrphanUpload(service, body as Record<string, unknown>, user.id, retentionOptedIn, log);
       return Response.json(
         { error: error instanceof Error ? error.message : "Invalid input" },
         { status: 400 }
@@ -664,6 +661,48 @@ export async function POST(request: Request) {
       backfillCreatorFollowers(service, user.id, creatorProfile.tiktok_handle, log);
     }
 
+    // -------------------------------------------------------
+    // The chat this run was started in (2026-11-26, "Server adds the card"). The in-thread Test
+    // sends `thread_id` (and `run_nonce`, made when the run was armed); the chat is pinned HERE, at
+    // the start, only when it is the caller's own open chat. When the run completes the server adds
+    // the result card to THAT chat, so a creator who moved to another chat, or closed the app, still
+    // finds it where they started it. Not for: a run that names no chat (the board, the funnel: no
+    // card from here, as before), a remix decode, a sealed /go visitor. Never blocks the run.
+    // -------------------------------------------------------
+    const rawThreadId = typeof (body as { thread_id?: unknown }).thread_id === "string" ? (body as { thread_id: string }).thread_id : "";
+    const rawNonce = (body as { run_nonce?: unknown }).run_nonce;
+    const runNonce = typeof rawNonce === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(rawNonce) ? rawNonce : null;
+    let cardThread: Awaited<ReturnType<typeof getOwnedOpenThread>> = null;
+    if (rawThreadId && validated.mode !== "remix" && !verdictSealed) {
+      try {
+        cardThread = await getOwnedOpenThread(user.id, rawThreadId);
+      } catch {
+        cardThread = null;
+      }
+    }
+    /**
+     * Add the Test card to the run's chat. The chat is checked again first (archived or gone mid-run:
+     * no card). Callers wait for it at most `testCardTiming.waitMs` before `complete`
+     * (`withinWait`), and keep it alive past the response (`keepAlive`).
+     */
+    const addCardToRunChat = async (id: string) => {
+      if (!cardThread) return;
+      try {
+        const thread = await getOwnedOpenThread(user.id, cardThread.id);
+        if (!thread) {
+          log.info("test_card skipped: the run's chat is gone", { analysisId: id });
+          return;
+        }
+        const res = await addTestCardToThread({ supabase, userId: user.id, analysisId: id, thread, runNonce });
+        log.info("test_card", { analysisId: id, threadId: thread.id, kind: res.kind });
+      } catch (err) {
+        log.error("test_card failed (the client seal can still add it)", {
+          analysisId: id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+
     // CONTEXT D-15 — bypass_cache from query param OR body (eval harness)
     const url = new URL(request.url);
     const bypassCache =
@@ -686,10 +725,22 @@ export async function POST(request: Request) {
         engineVersion: cached.engine_version,
       });
 
-      // Phase 3 (260528-nsb) Mode A fix: cache hit returns without persisting video_storage_path
-      // for the NEW upload, so the uploaded object becomes an orphan. Clean it up now.
+      // Phase 3 (260528-nsb) Mode A fix: a cache hit returns without storing a run, so an
+      // upload that no stored run plays from is an orphan. For an upload the cache key is the
+      // path itself (computeContentHash), so a hit usually means the run that filled the cache
+      // plays from this very file: then the cleanup keeps it (it used to delete it).
       // Single call covers both wantsJSON and SSE sub-branches below.
-      cleanupUploadedStorage(service, validated, retentionOptedIn, log);
+      await cleanupOrphanUpload(service, validated, user.id, retentionOptedIn, log);
+
+      // The same video run again: no new row, so its card is the cached analysis' card, under THIS
+      // run's nonce (a new card in this chat, testCardMessageId). Waited for as on a fresh run.
+      const cachedRawId = (cached as unknown as { id?: unknown }).id;
+      const cachedId = typeof cachedRawId === "string" && cachedRawId ? cachedRawId : null;
+      const cachedCard = cachedId ? addCardToRunChat(cachedId) : null;
+      if (cachedCard) {
+        keepAlive(cachedCard);
+        await withinWait(cachedCard);
+      }
 
       if (wantsJSON) {
         return Response.json(sealForWire(cached));
@@ -858,7 +909,7 @@ export async function POST(request: Request) {
         });
       } catch (pipelineError) {
         // Phase 3 (260528-nsb): cleanup orphan on JSON-branch pipeline throw.
-        cleanupUploadedStorage(service, validated, retentionOptedIn, log);
+        await cleanupOrphanUpload(service, validated, user.id, retentionOptedIn, log);
         const message =
           pipelineError instanceof Error ? pipelineError.message : "Pipeline failed";
         log.error("Pipeline error (json)", { error: message });
@@ -887,7 +938,8 @@ export async function POST(request: Request) {
       if (insertError) {
         log.error("DB insert failed (json)", { error: insertError.message });
       } else {
-        populatePredictionCache(contentHash, user.id, finalResult, {
+        // The row id rides the cached payload, so a cache-hit re-run can card that analysis.
+        populatePredictionCache(contentHash, user.id, { ...finalResult, id: jsonInsertId } as PredictionResult, {
           bypass: bypassCache,
         });
         // Persist Content-craft signals into variants.craft (no migration). The
@@ -938,6 +990,12 @@ export async function POST(request: Request) {
           log.error("analysis_count increment failed", { error: error.message });
         }
       })();
+
+      if (!insertError) {
+        const card = addCardToRunChat(jsonInsertId);
+        keepAlive(card);
+        await withinWait(card);
+      }
 
       return Response.json(sealForWire(finalResult));
     }
@@ -1054,8 +1112,15 @@ export async function POST(request: Request) {
     // SSE stream setup (default branch — preserves existing client contract)
     // -------------------------------------------------------
     const encoder = new TextEncoder();
+    // The run happens INSIDE this streaming response, so a closed tab must not end it: the whole
+    // start() below (pipeline, persist, bill, card) is registered with after() (`keepAlive`), and
+    // the function lives until it settles, whether or not anyone is still reading.
+    let endRun: () => void = () => {};
+    keepAlive(new Promise<void>((resolve) => (endRun = resolve)));
     const stream = new ReadableStream({
       async start(controller) {
+        /** The card build, if one started: the run is not over until it settles too. */
+        let card: Promise<void> | null = null;
         const send = (event: string, data: unknown) => {
           // Guard: client may have cancelled (navigated away mid-stream) — an
           // enqueue after cancel throws "Controller is already closed".
@@ -1151,7 +1216,8 @@ export async function POST(request: Request) {
             log.error("DB insert failed", { error: insertError.message });
           } else {
             // Phase 3 — hydrate L1 cache after successful INSERT (CONTEXT D-15 symmetric bypass).
-            populatePredictionCache(contentHash, user.id, finalResult, {
+            // The row id rides the cached payload, so a cache-hit re-run can card that analysis.
+            populatePredictionCache(contentHash, user.id, { ...finalResult, id: analysisId } as PredictionResult, {
               bypass: bypassCache,
             });
             // Persist Content-craft signals into variants.craft (no migration).
@@ -1247,6 +1313,18 @@ export async function POST(request: Request) {
             ms: Math.round(performance.now() - tDb),
           });
 
+          // The result card into the chat the run was started in, BEFORE `complete`: the client's
+          // seal after it then finds the card and adds none (insert-once), and a client that is gone
+          // (another chat, a closed tab) still gets it in the right chat.
+          // At most `testCardTiming.waitMs` (8 s): a slow or hanging build must not hold back the
+          // `complete` of a run already billed. Past it the build goes on in the background (this
+          // run is kept alive until it settles, below), and the client's seal, idempotent, finds
+          // or finishes the card.
+          if (!insertError) {
+            card = addCardToRunChat(analysisId);
+            await withinWait(card);
+          }
+
           send("complete", sealForWire(finalResult));
 
           // reading-ux 2026-06-15 (Option A): KEEP the uploaded video on success so the
@@ -1265,9 +1343,10 @@ export async function POST(request: Request) {
           const message =
             error instanceof Error ? error.message : "Pipeline failed";
           log.error("Pipeline error", { error: message });
-          // Phase 3 (260528-nsb): cleanup orphan on SSE pipeline throw.
-          cleanupUploadedStorage(service, validated, retentionOptedIn, log);
           send("error", { error: message });
+          // Phase 3 (260528-nsb): cleanup orphan on SSE pipeline throw. After the error frame,
+          // so the client hears first; before the stream closes, so the function stays alive.
+          await cleanupOrphanUpload(service, validated, user.id, retentionOptedIn, log);
         } finally {
           // Guard: client cancel (navigation) may have already closed the stream.
           try {
@@ -1275,6 +1354,9 @@ export async function POST(request: Request) {
           } catch {
             /* already closed/cancelled */
           }
+          // The stream is closed; the run ends when its card build (if any) has settled.
+          if (card) await card;
+          endRun();
         }
       },
     });

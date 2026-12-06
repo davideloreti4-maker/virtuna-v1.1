@@ -90,7 +90,9 @@ const Spinner = React.forwardRef<SVGSVGElement, SpinnerProps>(
         ref={ref}
         className={cn(
           "text-foreground-muted",
-          !isDeterminate && "animate-spin",
+          // With reduced motion the arc stands still in the new look (its name still says Loading);
+          // the legacy look keeps spinning, as it did (flag off renders as before).
+          !isDeterminate && "animate-spin next:motion-reduce:animate-none",
           className
         )}
         viewBox="0 0 24 24"

@@ -251,9 +251,12 @@ export const RECORDED_BLOCKS = Object.keys(SKILL_BLOCK_RECORD);
  */
 export const NON_RECORD_BLOCKS: Record<string, string> = {
   markdown: "the conversation itself — replayed as a turn",
-  "idea-card": "a generator's card — replayed as a tool run",
-  "hook-card": "a generator's card — replayed as a tool run",
-  "script-card": "a generator's card — replayed as a tool run",
+  "idea-card":
+    "a generator's card — replayed as a tool run when a chat-agent line announced it, otherwise one record line built in chat-prior-turns.ts",
+  "hook-card":
+    "a generator's card — replayed as a tool run when a chat-agent line announced it, otherwise one record line built in chat-prior-turns.ts",
+  "script-card":
+    "a generator's card — replayed as a tool run when a chat-agent line announced it, otherwise one record line built in chat-prior-turns.ts",
   "run-header": "UI chrome (the run capsule's title), carries no result",
   "input-request": "an inline FIELD awaiting the creator, not a result — recording it would read as an answer",
   "corpus-references": "a citation the model itself produced in the turn it is attached to",
@@ -262,6 +265,7 @@ export const NON_RECORD_BLOCKS: Record<string, string> = {
   // recorded above with its band/fraction, so recording these too would double-count one result.
   band: "a sub-block of a card whose own record already carries the band",
   personas: "a sub-block of a card whose own record already carries the result",
+  edit: "a door to the editor page: the edit lives in its own tables and is read there, so the chat has nothing to replay",
 };
 
 /** Caps on the record trail: compact by construction, since it rides on every later turn. */

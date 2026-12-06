@@ -65,7 +65,7 @@ const features: PricingFeature[] = [
   },
   {
     name: "Population depth",
-    values: { starter: false, pro: "1,000 viewers", studio: "1,000 viewers" },
+    values: { starter: "1,000 viewers", pro: "1,000 viewers", studio: "1,000 viewers" },
   },
   {
     name: "Seats",

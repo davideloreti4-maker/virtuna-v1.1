@@ -11,6 +11,7 @@
 import type { SharedMatchRow } from "@/lib/grounding/corpus";
 import { parseIdeaFacet, parseTeardownTemplate } from "@/lib/grounding/types";
 import { hasHookStructure } from "@/lib/grounding/rank";
+import { spokenLine } from "@/lib/grounding/spoken-line";
 import { emptyBlueprint } from "@/lib/engine/remix/blueprint";
 import type { AdaptInput, RepeatableItem } from "@/lib/engine/remix/decode-types";
 
@@ -23,7 +24,7 @@ export function corpusRowToAdaptInput(row: SharedMatchRow, niche: string): Adapt
   const idea = parseIdeaFacet(row.idea);
 
   // hasHookStructure guarantees one of the two is non-blank.
-  const hookPattern = row.hook_template?.trim() || row.spoken_hook?.trim() || "";
+  const hookPattern = row.hook_template?.trim() || spokenLine(row.spoken_hook) || "";
 
   const skeleton = template?.skeleton?.length ? template.skeleton.join(" → ") : null;
   const structure = skeleton

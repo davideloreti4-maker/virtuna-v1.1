@@ -36,6 +36,7 @@ import {
   YoutubeLogo,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { spokenLine } from "@/lib/grounding/spoken-line";
 import { CoverFill } from "@/components/primitives/CoverFill";
 import type { CorpusVideo } from "@/lib/discover/corpus-reads";
 import { useRemixLaunch } from "./use-remix-launch";
@@ -107,7 +108,7 @@ export function OutliersPanel({
       if (!matchesFilters(v, filters)) return false;
       if (!q) return true;
       return (
-        (v.spokenHook ?? "").toLowerCase().includes(q) ||
+        (spokenLine(v.spokenHook) ?? "").toLowerCase().includes(q) ||
         (v.template ?? "").toLowerCase().includes(q) ||
         (v.handle ?? "").toLowerCase().includes(q) ||
         (v.niche ?? "").includes(q)
@@ -251,7 +252,7 @@ export function OutliersPanel({
                     video={v}
                     pending={pendingId === v.id}
                     onRemix={() =>
-                      brief.ask(v.id, v.videoUrl, v.spokenHook || v.template || null)
+                      brief.ask(v.id, v.videoUrl, spokenLine(v.spokenHook) || v.template || null)
                     }
                     onOpen={() => onOpen(v.id)}
                   />
@@ -301,7 +302,8 @@ function OutlierCard({
   onOpen: () => void;
 }) {
   const age = fmtAge(video.postedAt);
-  const hook = video.spokenHook || video.template || "Untitled teardown";
+  // A note stored as the hook ("[Music Only]") is not the creator's words: fall back to the template.
+  const hook = spokenLine(video.spokenHook) || video.template || "Untitled teardown";
   const PlatformIcon = video.platform ? PLATFORM_ICON[video.platform] : undefined;
   return (
     <article className="group relative overflow-hidden rounded-xl border border-border bg-surface-elevated transition-all hover:border-border-hover hover:bg-white/[0.02]">

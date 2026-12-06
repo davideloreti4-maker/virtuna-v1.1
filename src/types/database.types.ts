@@ -19,6 +19,7 @@ export type Database = {
           account_id: string
           caption: string
           comments: number
+          cover_url: string | null
           created_at: string
           handle: string
           hashtags: string[]
@@ -39,6 +40,7 @@ export type Database = {
           account_id: string
           caption?: string
           comments?: number
+          cover_url?: string | null
           created_at?: string
           handle: string
           hashtags?: string[]
@@ -59,6 +61,7 @@ export type Database = {
           account_id?: string
           caption?: string
           comments?: number
+          cover_url?: string | null
           created_at?: string
           handle?: string
           hashtags?: string[]
@@ -908,6 +911,7 @@ export type Database = {
       }
       connected_accounts: {
         Row: {
+          avatar_url: string | null
           connection_method: string
           created_at: string
           display_name: string | null
@@ -919,6 +923,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          avatar_url?: string | null
           connection_method?: string
           created_at?: string
           display_name?: string | null
@@ -930,6 +935,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          avatar_url?: string | null
           connection_method?: string
           created_at?: string
           display_name?: string | null
@@ -1006,11 +1012,16 @@ export type Database = {
           creator_stage: string | null
           cuts_per_second: string | null
           display_name: string | null
+          email_consent: boolean
           engagement_rate: number | null
+          guide_dismissed_at: string | null
+          guide_step: number
           id: string
           instagram_followers: number | null
           instagram_handle: string | null
+          niche: string | null
           niche_primary: string | null
+          niche_source: string | null
           niche_sub: string | null
           niches: string[] | null
           onboarding_completed_at: string | null
@@ -1018,6 +1029,7 @@ export type Database = {
           pain_points: string | null
           past_flops: Json | null
           past_wins: Json | null
+          paywall_left_email_at: string | null
           posting_frequency: string | null
           primary_goal: string | null
           profile_interview_seen_at: string | null
@@ -1028,6 +1040,7 @@ export type Database = {
           tiktok_followers: number | null
           tiktok_handle: string | null
           time_of_day_aware: boolean | null
+          trial_reminder_sent_at: string | null
           twitter_followers: number | null
           twitter_handle: string | null
           updated_at: string | null
@@ -1044,11 +1057,16 @@ export type Database = {
           creator_stage?: string | null
           cuts_per_second?: string | null
           display_name?: string | null
+          email_consent?: boolean
           engagement_rate?: number | null
+          guide_dismissed_at?: string | null
+          guide_step?: number
           id?: string
           instagram_followers?: number | null
           instagram_handle?: string | null
+          niche?: string | null
           niche_primary?: string | null
+          niche_source?: string | null
           niche_sub?: string | null
           niches?: string[] | null
           onboarding_completed_at?: string | null
@@ -1056,6 +1074,7 @@ export type Database = {
           pain_points?: string | null
           past_flops?: Json | null
           past_wins?: Json | null
+          paywall_left_email_at?: string | null
           posting_frequency?: string | null
           primary_goal?: string | null
           profile_interview_seen_at?: string | null
@@ -1066,6 +1085,7 @@ export type Database = {
           tiktok_followers?: number | null
           tiktok_handle?: string | null
           time_of_day_aware?: boolean | null
+          trial_reminder_sent_at?: string | null
           twitter_followers?: number | null
           twitter_handle?: string | null
           updated_at?: string | null
@@ -1082,11 +1102,16 @@ export type Database = {
           creator_stage?: string | null
           cuts_per_second?: string | null
           display_name?: string | null
+          email_consent?: boolean
           engagement_rate?: number | null
+          guide_dismissed_at?: string | null
+          guide_step?: number
           id?: string
           instagram_followers?: number | null
           instagram_handle?: string | null
+          niche?: string | null
           niche_primary?: string | null
+          niche_source?: string | null
           niche_sub?: string | null
           niches?: string[] | null
           onboarding_completed_at?: string | null
@@ -1094,6 +1119,7 @@ export type Database = {
           pain_points?: string | null
           past_flops?: Json | null
           past_wins?: Json | null
+          paywall_left_email_at?: string | null
           posting_frequency?: string | null
           primary_goal?: string | null
           profile_interview_seen_at?: string | null
@@ -1104,6 +1130,7 @@ export type Database = {
           tiktok_followers?: number | null
           tiktok_handle?: string | null
           time_of_day_aware?: boolean | null
+          trial_reminder_sent_at?: string | null
           twitter_followers?: number | null
           twitter_handle?: string | null
           updated_at?: string | null
@@ -1234,6 +1261,227 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: []
+      }
+      edit_jobs: {
+        Row: {
+          call_id: string | null
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          input: Json | null
+          kind: string
+          progress: number
+          result: Json | null
+          stage: string | null
+          started_at: string | null
+          status: string
+          take_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          call_id?: string | null
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          input?: Json | null
+          kind: string
+          progress?: number
+          result?: Json | null
+          stage?: string | null
+          started_at?: string | null
+          status?: string
+          take_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          call_id?: string | null
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          input?: Json | null
+          kind?: string
+          progress?: number
+          result?: Json | null
+          stage?: string | null
+          started_at?: string | null
+          status?: string
+          take_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edit_jobs_take_owner_fkey"
+            columns: ["take_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "edit_takes"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      edit_takes: {
+        Row: {
+          analysis: Json | null
+          bytes: number
+          created_at: string
+          error: string | null
+          facts: Json | null
+          id: string
+          name: string
+          source_path: string
+          status: string
+          updated_at: string
+          user_id: string
+          words: Json | null
+        }
+        Insert: {
+          analysis?: Json | null
+          bytes: number
+          created_at?: string
+          error?: string | null
+          facts?: Json | null
+          id?: string
+          name: string
+          source_path: string
+          status?: string
+          updated_at?: string
+          user_id: string
+          words?: Json | null
+        }
+        Update: {
+          analysis?: Json | null
+          bytes?: number
+          created_at?: string
+          error?: string | null
+          facts?: Json | null
+          id?: string
+          name?: string
+          source_path?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+          words?: Json | null
+        }
+        Relationships: []
+      }
+      edit_turns: {
+        Row: {
+          at: number | null
+          created_at: string
+          doc: Json | null
+          edit_id: string
+          findings: Json
+          kept: Json
+          kind: string
+          n: number
+          request: string | null
+          say: string
+        }
+        Insert: {
+          at?: number | null
+          created_at?: string
+          doc?: Json | null
+          edit_id: string
+          findings?: Json
+          kept?: Json
+          kind: string
+          n: number
+          request?: string | null
+          say: string
+        }
+        Update: {
+          at?: number | null
+          created_at?: string
+          doc?: Json | null
+          edit_id?: string
+          findings?: Json
+          kept?: Json
+          kind?: string
+          n?: number
+          request?: string | null
+          say?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edit_turns_edit_id_fkey"
+            columns: ["edit_id"]
+            isOneToOne: false
+            referencedRelation: "edits"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      edits: {
+        Row: {
+          created_at: string
+          export_job: string | null
+          export_turn: number | null
+          head: number | null
+          id: string
+          look: string | null
+          style: Json | null
+          take_id: string
+          thread_id: string | null
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          export_job?: string | null
+          export_turn?: number | null
+          head?: number | null
+          id?: string
+          look?: string | null
+          style?: Json | null
+          take_id: string
+          thread_id?: string | null
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          export_job?: string | null
+          export_turn?: number | null
+          head?: number | null
+          id?: string
+          look?: string | null
+          style?: Json | null
+          take_id?: string
+          thread_id?: string | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edits_export_job_fkey"
+            columns: ["export_job"]
+            isOneToOne: false
+            referencedRelation: "edit_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "edits_take_owner_fkey"
+            columns: ["take_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "edit_takes"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "edits_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       engine_training_videos: {
         Row: {
@@ -1535,6 +1783,110 @@ export type Database = {
           },
         ]
       }
+      piece_posts: {
+        Row: {
+          attempts: number
+          comments: number | null
+          created_at: string
+          handle: string | null
+          id: string
+          last_attempt_at: string | null
+          likes: number | null
+          piece_key: string
+          piece_kind: string
+          platform: string
+          post_id: string | null
+          post_url: string
+          posted_at: string | null
+          read_at: string | null
+          read_error: string | null
+          reads: Json
+          removed_at: string | null
+          said_at: string | null
+          said_measure: string
+          said_number: number
+          saves: number | null
+          settled_at: string | null
+          shares: number | null
+          thread_id: string | null
+          updated_at: string
+          user_id: string
+          usual_posts: number | null
+          usual_views: number | null
+          views: number | null
+        }
+        Insert: {
+          attempts?: number
+          comments?: number | null
+          created_at?: string
+          handle?: string | null
+          id?: string
+          last_attempt_at?: string | null
+          likes?: number | null
+          piece_key: string
+          piece_kind: string
+          platform?: string
+          post_id?: string | null
+          post_url: string
+          posted_at?: string | null
+          read_at?: string | null
+          read_error?: string | null
+          reads?: Json
+          removed_at?: string | null
+          said_at?: string | null
+          said_measure: string
+          said_number: number
+          saves?: number | null
+          settled_at?: string | null
+          shares?: number | null
+          thread_id?: string | null
+          updated_at?: string
+          user_id: string
+          usual_posts?: number | null
+          usual_views?: number | null
+          views?: number | null
+        }
+        Update: {
+          attempts?: number
+          comments?: number | null
+          created_at?: string
+          handle?: string | null
+          id?: string
+          last_attempt_at?: string | null
+          likes?: number | null
+          piece_key?: string
+          piece_kind?: string
+          platform?: string
+          post_id?: string | null
+          post_url?: string
+          posted_at?: string | null
+          read_at?: string | null
+          read_error?: string | null
+          reads?: Json
+          removed_at?: string | null
+          said_at?: string | null
+          said_measure?: string
+          said_number?: number
+          saves?: number | null
+          settled_at?: string | null
+          shares?: number | null
+          thread_id?: string | null
+          updated_at?: string
+          user_id?: string
+          usual_posts?: number | null
+          usual_views?: number | null
+          views?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "piece_posts_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       planned_posts: {
         Row: {
           content_id: string
@@ -1717,18 +2069,24 @@ export type Database = {
           created_at: string | null
           id: string
           user_id: string
+          whop_affiliate_id: string | null
+          whop_username: string | null
         }
         Insert: {
           code: string
           created_at?: string | null
           id?: string
           user_id: string
+          whop_affiliate_id?: string | null
+          whop_username?: string | null
         }
         Update: {
           code?: string
           created_at?: string | null
           id?: string
           user_id?: string
+          whop_affiliate_id?: string | null
+          whop_username?: string | null
         }
         Relationships: []
       }

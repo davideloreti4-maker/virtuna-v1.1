@@ -15,6 +15,7 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
 import { CoverFill } from "@/components/primitives/CoverFill";
+import { spokenLine } from "@/lib/grounding/spoken-line";
 import type {
   CollectionCategory,
   CollectionSummary,
@@ -216,7 +217,7 @@ function CollectionDetail({
             </div>
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 text-body text-foreground">
-                {v.template || v.spokenHook || "—"}
+                {v.template || spokenLine(v.spokenHook) || "—"}
               </p>
               <p className="mt-1 truncate text-caption text-foreground-muted">
                 Inspired by @{v.handle ?? "unknown"}
@@ -229,7 +230,7 @@ function CollectionDetail({
               <Chip>{fmtViews(v.views)} views</Chip>
               <button
                 type="button"
-                onClick={() => brief.ask(v.id, v.videoUrl, v.template || v.spokenHook || null)}
+                onClick={() => brief.ask(v.id, v.videoUrl, v.template || spokenLine(v.spokenHook) || null)}
                 disabled={pendingId === v.id}
                 className="relative z-20 inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-action)] px-3 py-1.5 text-label font-semibold text-[color:var(--color-action-foreground)] transition-opacity hover:opacity-90 disabled:opacity-60"
               >
@@ -242,7 +243,7 @@ function CollectionDetail({
             <button
               type="button"
               onClick={() => onOpen(v.id)}
-              aria-label={`Open teardown: ${v.template || v.spokenHook || "untitled"}`}
+              aria-label={`Open teardown: ${v.template || spokenLine(v.spokenHook) || "untitled"}`}
               className="absolute inset-0 z-10 rounded-xl"
             />
           </article>

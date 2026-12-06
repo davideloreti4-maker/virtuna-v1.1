@@ -211,7 +211,7 @@ export function HeroProductWindow() {
   return (
     <QueryClientProvider client={qc}>
       <p className="sr-only">
-        A sample of the product: the Test card Maven returns for a video —
+        A sample of the product: the Test card Attila returns for a video —
         craft {CRAFT}, with the working beats and the fixes — and beside it the
         simulated room&apos;s read: {WINDOW_TEMPLATE.verdict.value}{" "}
         {WINDOW_TEMPLATE.verdict.label}.
@@ -243,7 +243,7 @@ export function HeroProductWindow() {
           </span>
           <span className="mx-auto flex items-center gap-1.5 rounded-md bg-background px-3 py-1 text-[11px] text-foreground-muted">
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-            maven.numenmachines.com
+            attilalabs.com
           </span>
           <span className="text-[11px] text-foreground-muted">Sample read</span>
         </div>
@@ -271,12 +271,13 @@ export function HeroProductWindow() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     transition={{ duration: 0.42, ease: REVEAL_EASE }}
                   >
-                    <ThreadUserTurn text={USER_MSG} />
+                    {/* `legacyLook`: the offer page keeps its current look under the new look. */}
+                    <ThreadUserTurn text={USER_MSG} legacyLook />
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* Maven turn — the REAL `ThreadAssistantTurn`: a quiet label and the content, with
+              {/* Attila turn — the REAL `ThreadAssistantTurn`: a quiet label and the content, with
                   NO avatar and NO bubble. The window carried an invented coral "M" disc and wrapped
                   the reply in a chat bubble; the platform has neither, and the owner reads the
                   difference instantly. Using the shipped components means it cannot drift again. */}
@@ -286,7 +287,7 @@ export function HeroProductWindow() {
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                   >
-                    <ThreadAssistantTurn>
+                    <ThreadAssistantTurn legacyLook>
                       {phase === "thinking" && (
                         <span className="flex h-4 items-center gap-1">
                           {[0, 1, 2].map((d) => (
@@ -334,7 +335,7 @@ export function HeroProductWindow() {
                             <VideoTestCardRenderer block={TEST_CARD_FIXTURE} />
                           </motion.div>
 
-                          {/* Reading overlay — self-contained "Maven is reading" beat.
+                          {/* Reading overlay — self-contained "Attila is reading" beat.
                               Owns its own ring geometry (never reads the card's layout). */}
                           <AnimatePresence>
                             {phase === "reading" && (

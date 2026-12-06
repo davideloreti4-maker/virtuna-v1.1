@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { Header, Footer } from "@/components/layout";
+import { AttilaLanding } from "@/components/marketing/attila/landing";
+import { WORDS } from "@/components/marketing/attila/words";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import {
   Hero,
   HowItWorks,
@@ -13,14 +16,30 @@ import {
   FinalCtaBand,
 } from "@/components/marketing";
 
-export const metadata: Metadata = {
-  title: "Maven — Know if it'll pop before you post",
+const LEGACY_METADATA: Metadata = {
+  title: "Attila — Know if it'll pop before you post",
   description:
-    "Maven simulates how your audience reacts to a TikTok before you post it — so you know if it'll pop, and why.",
+    "Attila simulates how your audience reacts to a TikTok before you post it — so you know if it'll pop, and why.",
 };
 
 /**
- * Single-scroll marketing landing for Maven — Phase 4 complete.
+ * The new look's landing carries its own title and description (words.ts), in the tab and in a shared link; the legacy
+ * page keeps its own. Next replaces the root layout's openGraph and twitter objects whole when a page sets them, so
+ * the root's other share fields are restated here. No `images`: the segment's opengraph-image fills them.
+ */
+export function generateMetadata(): Metadata {
+  if (!NEW_LOOK_ENABLED) return LEGACY_METADATA;
+  const { title, description } = WORDS.meta;
+  return {
+    title,
+    description,
+    openGraph: { title, description, url: "https://attilalabs.com", siteName: "Attila", locale: "en_US", type: "website" },
+    twitter: { card: "summary_large_image", title, description },
+  };
+}
+
+/**
+ * Single-scroll marketing landing for Attila — Phase 4 complete.
  *
  * Server component (no client directive). Owns the full single-scroll chrome:
  * a flat-matte header + a main of anchored story sections + a footer (the
@@ -41,6 +60,9 @@ export const metadata: Metadata = {
  * has no max-w-5xl inner measure — it owns its own surface.
  */
 export default function HomePage() {
+  // New look: the Attila landing (src/components/marketing/attila).
+  if (NEW_LOOK_ENABLED) return <AttilaLanding />;
+
   return (
     <MotionConfigShell>
       <Header />

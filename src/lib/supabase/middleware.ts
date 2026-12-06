@@ -1,9 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import {
   REFERRAL_COOKIE_NAME,
   REFERRAL_COOKIE_MAX_AGE,
 } from "@/lib/referral/constants";
+import { REFERRAL_AT_COOKIE_NAME } from "@/lib/referral/cookies";
 
 /**
  * Protected route prefixes — any path starting with these requires auth.
@@ -24,12 +26,18 @@ const PROTECTED_PREFIXES = [
   "/saved",
   "/library",
   "/feed",
-  "/start",
+  // /start: the funnel's questions (plan 01-start-and-profile) are public under the new look; with the flag
+  // off the route only redirects to /home and stays behind sign-in, as before.
+  ...(NEW_LOOK_ENABLED ? [] : ["/start"]),
   "/analytics",
   "/calendar",
   "/discover",
   "/grow",
   "/reset-password", // recovery session required; page redirects to /login itself if absent
+  // Profile (plan 2026-11-24-you; /you is its old address and redirects there), Earn (plan 2026-11-24-earn)
+  // and the editor (plan 2026-11-24-editor-screens-a) exist under the new look only; with the flag off the
+  // list is as before.
+  ...(NEW_LOOK_ENABLED ? ["/profile", "/you", "/earn", "/edit"] : []),
 ];
 
 /**
@@ -39,6 +47,12 @@ const PROTECTED_PREFIXES = [
  * bypass the public-path fast-return below so the authed-redirect check can run.
  */
 const AUTH_PAGES = ["/login", "/signup"];
+
+/**
+ * Where a signed-in account without onboarding is sent: under the new look the funnel's questions (/start,
+ * which also saves the profile), else /welcome as before.
+ */
+const ONBOARDING_HREF = NEW_LOOK_ENABLED ? "/start" : "/welcome";
 
 /**
  * Public paths that skip auth checks entirely.
@@ -136,6 +150,18 @@ export async function updateSession(request: NextRequest) {
       sameSite: "lax", // CRITICAL: NOT "strict" — must survive OAuth redirect
       maxAge: REFERRAL_COOKIE_MAX_AGE,
     });
+    // Earn (ruling 30): when this link was first opened, with the same options. Set only here, together
+    // with the code, so it is never overwritten while the code's cookie exists. The checkout attributes a
+    // sale only to an account created after this moment (src/lib/earn/referrer-of.ts).
+    supabaseResponse.cookies.set({
+      name: REFERRAL_AT_COOKIE_NAME,
+      value: new Date().toISOString(),
+      path: "/",
+      secure: true,
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: REFERRAL_COOKIE_MAX_AGE,
+    });
   }
 
   // Redirect authenticated users away from auth pages to the default landing /home (D-23).
@@ -143,6 +169,15 @@ export async function updateSession(request: NextRequest) {
   // public for signed-out users). same-origin new URL(path, request.url) — no open redirect (V5).
   if (user && isAuthPage) {
     return NextResponse.redirect(new URL("/home", request.url));
+  }
+
+  // Under the new look /start replaces /welcome (funnel spec §3.2): every visit goes there, its query kept.
+  // The login and signup actions and the auth callback still send new accounts to /welcome; this is what
+  // brings them to the questions. /start sends an onboarded account on to the app itself.
+  if (NEW_LOOK_ENABLED && pathname === "/welcome") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/start";
+    return NextResponse.redirect(url);
   }
 
   // Skip auth checks for public paths (incl. an unauthenticated visitor to an auth page).
@@ -183,7 +218,7 @@ export async function updateSession(request: NextRequest) {
     }
 
     if (!profile || !profile.onboarding_completed_at) {
-      return NextResponse.redirect(new URL("/welcome", request.url));
+      return NextResponse.redirect(new URL(ONBOARDING_HREF, request.url));
     }
   }
 

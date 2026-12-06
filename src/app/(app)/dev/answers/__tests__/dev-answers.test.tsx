@@ -1,0 +1,450 @@
+/** @vitest-environment happy-dom */
+/**
+ * /dev/answers draws each state of the answer-system drawing from the fixtures, inside the real
+ * "Attila" turn, with the real pack. Nothing here sends anything.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  usePathname: () => "/dev/answers",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+import { DevAnswers } from "../dev-answers";
+
+afterEach(() => {
+  cleanup();
+  document.documentElement.removeAttribute("data-theme");
+});
+
+describe("/dev/answers states", () => {
+  it("p3: three hooks, not simulated", () => {
+    render(<DevAnswers state="p3" skin="light" frames={null} />);
+    expect(screen.getByRole("heading", { name: "Attila" })).toBeInTheDocument();
+    expect(screen.getByText("3 hooks for a video about meal prep for busy students")).toBeInTheDocument();
+    // The pack's header counts its rows until one is simulated (thread feel §4.7).
+    expect(screen.getByText("3 hooks")).toBeInTheDocument();
+    // No cost anywhere (owner 2026-11-27): not in the header, not on the primary.
+    expect(screen.queryByText(/credit/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Simulate all 3" })).not.toHaveTextContent(/credit/i);
+    expect(screen.getByRole("button", { name: "Follow up: More hooks" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
+  });
+
+  it("p4: the queue at 2 of 3", () => {
+    render(<DevAnswers state="p4" skin="light" frames={null} />);
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    // Hook 1 landed: its gauge links to the result page, its number the link's description.
+    expect(screen.getByRole("link", { name: /^Open the result: I spent \$40/ })).toHaveAccessibleDescription("30% would stop to watch");
+    expect(screen.getByRole("img", { name: "Simulating" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Simulate all/ })).toBeNull();
+  });
+
+  it("p5: the seals' numbers, Best on hook 3, the sentence", () => {
+    render(<DevAnswers state="p5" skin="light" frames={null} />);
+    // Each simulated row's gauge links to the result page (as the sheet's link does here), its number
+    // the link's description.
+    const links = screen.getAllByRole("link", { name: /^Open the result: / });
+    expect(links).toHaveLength(3);
+    for (const [i, n] of [30, 22, 45].entries()) {
+      expect(links[i]).toHaveAccessibleDescription(`${n}% would stop to watch`);
+      expect(links[i]).toHaveAttribute("href", "/dev/answers?state=p7");
+    }
+    expect(screen.getByText("Best")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Script the best" })).not.toHaveTextContent(/credit/i);
+    expect(screen.getByText("Hook 3 leads by 15 points.")).toBeInTheDocument();
+  });
+
+  it("p12: four ideas, not simulated", () => {
+    render(<DevAnswers state="p12" skin="light" frames={null} />);
+    expect(screen.getByText("4 ideas for next week")).toBeInTheDocument();
+    expect(screen.getByText("4 ideas")).toBeInTheDocument();
+    expect(screen.getByText("Short sessions stick better.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Simulate all 4" })).not.toHaveTextContent(/credit/i);
+  });
+
+  it("p8: the video run, uploading done, the clock and 'Watch it run'", () => {
+    render(<DevAnswers state="p8" skin="light" frames={null} />);
+    expect(screen.getByText("Simulate this")).toBeInTheDocument();
+    expect(screen.getByText("of about a minute")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Watch it run" })).toHaveAttribute("href", "/simulation/fixture-middle");
+  });
+
+  it.each(["p9", "d3"] as const)("%s: the recorded run's result through videoStateOf", (state) => {
+    render(<DevAnswers state={state} skin="light" frames={null} />);
+    expect(screen.getByRole("img", { name: "46% watch to the end" })).toBeInTheDocument();
+    expect(screen.getByText("Half leave by 0:17.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open simulation" })).toHaveAttribute("href", "/simulation/fixture-middle");
+  });
+
+  it("p9 with frames: the first scene's frame is the poster", () => {
+    const { container } = render(<DevAnswers state="p9" skin="light" frames="/dev-frames" />);
+    expect(container.querySelector('[data-part="thumb"] img')).toHaveAttribute("src", "/dev-frames/0.jpg");
+  });
+
+  it("p9b: the run still loading shows no number", () => {
+    render(<DevAnswers state="p9b" skin="light" frames={null} />);
+    expect(screen.queryByRole("img", { name: /%/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open simulation" })).toBeInTheDocument();
+  });
+
+  it("p10: the script, its opening not simulated", () => {
+    render(<DevAnswers state="p10" skin="light" frames={null} />);
+    expect(screen.getByText("Script an AI simulation video")).toBeInTheDocument();
+    expect(screen.getByText("0:24")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Simulate the opening: / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add your take" })).toBeInTheDocument();
+  });
+
+  it("p10b: the opening simulated", () => {
+    render(<DevAnswers state="p10b" skin="light" frames={null} />);
+    expect(screen.getByRole("img", { name: /% would stop to watch$/ })).toBeInTheDocument();
+  });
+
+  it("p11: the remix", () => {
+    render(<DevAnswers state="p11" skin="light" frames={null} />);
+    expect(screen.getByText("Remix @lacapture’s video")).toBeInTheDocument();
+    expect(screen.getByText("10× their average · 154K views")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Script it" })).not.toHaveTextContent(/credit/i);
+  });
+
+  it("p11b: three remixes on a pager", () => {
+    render(<DevAnswers state="p11b" skin="light" frames={null} />);
+    expect(screen.getByRole("region", { name: "Remix 1 of 3" })).toBeInTheDocument();
+  });
+
+  // Was the account read in the fallback card; the account read has its own card now (p14, p15), so
+  // the fallback card is shown on a block that still falls back.
+  it("p13: the fallback card (a composed answer)", () => {
+    render(<DevAnswers state="p13" skin="light" frames={null} />);
+    expect(screen.getByText("Compare my two hooks")).toBeInTheDocument();
+    expect(screen.getByText("Two hooks compared")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show all" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Your account")).toBeNull();
+  });
+
+  it("p7: the hook's result page from the drawing's numbers", () => {
+    render(<DevAnswers state="p7" skin="light" frames={null} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Hook" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Would stop, by group" })).toBeInTheDocument();
+    expect(screen.getByText("Silent viewers")).toBeInTheDocument();
+  });
+
+  it("p7l: loading; p7n: not here", () => {
+    const { unmount } = render(<DevAnswers state="p7l" skin="light" frames={null} />);
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    unmount();
+    render(<DevAnswers state="p7n" skin="light" frames={null} />);
+    expect(screen.getByText("This simulation isn't here.")).toBeInTheDocument();
+  });
+
+  it("p6: hook 1 opened, simulated: the sheet over the pack, linking to the page", () => {
+    render(<DevAnswers state="p6" skin="light" frames={null} />);
+    const hook1 = "I spent $40 on meal prep and it tasted like regret. Here is the $5 version that actually keeps me alive during finals.";
+    const dialog = screen.getByRole("dialog", { name: hook1 });
+    expect(within(dialog).getByRole("link", { name: /^Open the result: / })).toHaveAttribute("href", "/dev/answers?state=p7");
+    expect(within(dialog).getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(dialog).getByRole("button", { name: "Script this one" })).toBeInTheDocument();
+  });
+
+  it("p6b: the same hook not simulated: Simulate, no cost shown", () => {
+    render(<DevAnswers state="p6b" skin="light" frames={null} />);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: /^Simulate: I spent \$40/ })).not.toHaveTextContent(/credit/i);
+  });
+
+  it("p6i: an idea opened", () => {
+    render(<DevAnswers state="p6i" skin="light" frames={null} />);
+    const dialog = screen.getByRole("dialog", { name: "The Two-Hour Study Lie" });
+    expect(within(dialog).getByText("The take")).toBeInTheDocument();
+    expect(within(dialog).getByText("Format")).toBeInTheDocument();
+  });
+
+  it("p6: the page holds the sheet open itself, so Escape closes it", async () => {
+    render(<DevAnswers state="p6" skin="light" frames={null} />);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("paints the asked skin on <html>", () => {
+    render(<DevAnswers state="p5" skin="dark" frames={null} />);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+  });
+});
+
+// Depth one tap away (thread depth §3), for looking at: nothing is sent.
+describe("/dev/answers: depth", () => {
+  const proven = () => [...document.querySelectorAll<HTMLElement>('[data-part="row-proof"]')];
+  const names = () => [...document.querySelectorAll('[data-part="beat-name"]')].map((n) => n.textContent);
+
+  it("p3: hook 1 shows the video it is built on, the other two nothing", () => {
+    render(<DevAnswers state="p3" skin="light" frames={null} />);
+    const rows = screen.getAllByRole("listitem");
+    expect(proven()).toHaveLength(1);
+    expect(within(rows[0]!).getByText("@dij.arc · 21K views")).toBeInTheDocument();
+    expect(rows[0]!.querySelector('[data-part="row-proof"] img')).toHaveAttribute("src", "/covers/c8.jpg");
+  });
+
+  it("p3v: a cover and views, views without a cover, a cover without views", () => {
+    render(<DevAnswers state="p3v" skin="light" frames={null} />);
+    const [a, b, c] = proven();
+    expect(a).toHaveTextContent(/^@dij\.arc · 21K views$/);
+    expect(a!.querySelector("img")).not.toBeNull();
+    expect(b).toHaveTextContent(/^@creator_one · 854K views$/);
+    expect(b!.querySelector("img")).toBeNull();
+    expect(c).toHaveTextContent(/^@creator_two$/);
+    expect(c!.querySelector("img")).toHaveAttribute("src", "/covers/c9.jpg");
+  });
+
+  it("p10: today's script, its beats named, no 'How to film it'", () => {
+    render(<DevAnswers state="p10" skin="light" frames={null} />);
+    expect(names()).toEqual(["Hook", "Setup", "Turn", "Payoff", "Call to action"]);
+    expect(screen.queryByRole("button", { name: "How to film it" })).toBeNull();
+  });
+
+  it("p10c: cues and a plan; pressing 'How to film it' opens the sheet, Escape closes it", async () => {
+    render(<DevAnswers state="p10c" skin="light" frames={null} />);
+    expect(names()).toHaveLength(5);
+    const button = screen.getByRole("button", { name: "How to film it" });
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "How to film it" });
+    expect([...dialog.querySelectorAll('[data-sheet="film-beat"] h3')].map((h) => h.textContent)).toEqual(["Hook", "Turn", "Call to action"]);
+    expect([...dialog.querySelectorAll('[data-sheet="film-plan"] h3')].map((h) => h.textContent)).toEqual(["Shots", "Text on screen", "Setup", "Edit"]);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("p10p: a plan with no edit and no cues: the plan's three rows alone", async () => {
+    render(<DevAnswers state="p10p" skin="light" frames={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "How to film it" }));
+    const dialog = await screen.findByRole("dialog", { name: "How to film it" });
+    expect(dialog.querySelectorAll('[data-sheet="film-beat"]')).toHaveLength(0);
+    expect([...dialog.querySelectorAll('[data-sheet="film-plan"] h3')].map((h) => h.textContent)).toEqual(["Shots", "Text on screen", "Setup"]);
+  });
+});
+
+// A remix's "How to film it" (thread depth, second part §4), for looking at: the beats come from a
+// fixed answer (`loadBeats`), so nothing is fetched.
+describe("/dev/answers: a remix's How to film it", () => {
+  const kinds = (d: HTMLElement) =>
+    [...d.querySelectorAll<HTMLElement>("[data-sheet^='film-'], [data-part='film-ghost']")].map((r) => r.getAttribute("data-sheet") ?? "ghost");
+
+  it("p11c: a decode, beats and a plan; the beats read from the fixed answer, ghost rows first; nothing fetched", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      render(<DevAnswers state="p11c" skin="light" frames={null} />);
+      const button = screen.getByRole("button", { name: "How to film it" });
+      fireEvent.click(button);
+      const dialog = await screen.findByRole("dialog", { name: "How to film it" });
+      expect(kinds(dialog)).toEqual(["film-why", "ghost", "ghost", "film-plan", "film-plan", "film-plan", "film-plan"]);
+      // Its decode is as long as a real run's: folded, one "More".
+      expect(within(dialog).getAllByRole("button", { name: "More" })).toHaveLength(1);
+      await waitFor(() => expect(dialog.querySelector("[aria-busy]")).toBeNull(), { timeout: 5000 });
+      expect([...dialog.querySelectorAll('[data-sheet="film-remix-beat"] h3')].map((h) => h.textContent)).toEqual(["Hook", "Setup", "Turn", "Close"]);
+      expect(kinds(dialog).slice(-4)).toEqual(["film-plan", "film-plan", "film-plan", "film-plan"]);
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(document.activeElement).toBe(button);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("p11d: a decode only: the sheet is the why row alone", async () => {
+    render(<DevAnswers state="p11d" skin="light" frames={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "How to film it" }));
+    const dialog = await screen.findByRole("dialog", { name: "How to film it" });
+    expect(kinds(dialog)).toEqual(["film-why"]);
+    expect(within(dialog).queryByRole("button", { name: "More" })).toBeNull();
+  });
+
+  it("p11: today's remix has neither, so no button", () => {
+    render(<DevAnswers state="p11" skin="light" frames={null} />);
+    expect(screen.queryByRole("button", { name: "How to film it" })).toBeNull();
+  });
+});
+
+// The account read's own card (thread depth, second part §3), for looking at: nothing is sent.
+describe("/dev/answers: the account read", () => {
+  const part = (name: string) => document.querySelector<HTMLElement>(`[data-part="${name}"]`);
+
+  it("p14: everything: who, what works, to fix, the habits, the button and the account's chip", () => {
+    render(<DevAnswers state="p14" skin="light" frames={null} />);
+    expect(screen.getByText("Read my account")).toBeInTheDocument();
+    expect(part("account-who")).toHaveTextContent("@creator_one12.4K followers · 86 videos");
+    expect(within(part("account-works")!).getAllByRole("listitem")).toHaveLength(2);
+    expect(part("account-works")!.querySelectorAll('[data-part="account-cover"] img')).toHaveLength(2);
+    expect(within(part("account-fix")!).getByText("The middle loses people. Tighten it and cut the dead air.")).toBeInTheDocument();
+    expect(part("account-habits")).toHaveTextContent("21 of 30 videos are 30 s or shorter. Three videos open with “How I…”.");
+    expect(part("account-avatar")!.querySelector("img")).toHaveAttribute("src", "/avatars/creator-one.jpg");
+    // As in a thread (every handler here does nothing), so the button is not drawn disabled.
+    expect(screen.getByRole("button", { name: "Ideas from what works" })).toBeEnabled();
+    // No chip that starts an Ideas run under it (fix round 1): the card's button does.
+    expect(screen.getByRole("button", { name: "Follow up: Where am I weakest?" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Follow up: Ideas that fit me" })).toBeNull();
+  });
+
+  it("p15: no fix, no covers, no picture", () => {
+    render(<DevAnswers state="p15" skin="light" frames={null} />);
+    expect(part("account-fix")).toBeNull();
+    expect(screen.queryByText("To fix")).toBeNull();
+    // No cover given: each tile shows the video mark (fix round 3, spec §3 point 2). Was (round 2): no tiles.
+    expect(part("account-works")!.querySelectorAll('[data-part="account-cover"]')).toHaveLength(2);
+    expect(part("account-works")!.querySelectorAll('[data-part="account-cover-mark"]')).toHaveLength(2);
+    expect(part("account-works")!.querySelectorAll("img")).toHaveLength(0);
+    expect(part("account-avatar")).toHaveTextContent(/^CR$/);
+    expect(part("account-habits")).toHaveTextContent(/^18 of 30 videos are longer than 30 s\.$/);
+    expect(screen.getByRole("button", { name: "Ideas from what works" })).toBeInTheDocument();
+  });
+
+  it("p14: pressing the button sends nothing", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      render(<DevAnswers state="p14" skin="light" frames={null} />);
+      fireEvent.click(screen.getByRole("button", { name: "Ideas from what works" }));
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// The wait, the outline and the landing (thread feel §4.2, §4.3), for looking at: nothing is sent.
+describe("/dev/answers: the wait", () => {
+  const outline = (kind?: string) => document.querySelector(kind ? `[data-outline="${kind}"]` : "[data-outline]");
+  const cards = () => document.querySelectorAll('[data-answer="card"]');
+  const TOPICAL = "Reading 3 real videos matched to this subject";
+
+  it("w1: the line \"Thinking\" alone, no card", () => {
+    render(<DevAnswers state="w1" skin="light" frames={null} />);
+    expect(screen.getByRole("heading", { name: "Attila" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Thinking$/);
+    expect(outline()).toBeNull();
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("w2: the hooks outline, its line and the usual length, no evidence", () => {
+    render(<DevAnswers state="w2" skin="light" frames={null} />);
+    expect(screen.getByText("3 hooks for a video about meal prep for busy students")).toBeInTheDocument();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Writing hooks");
+    expect(status).toHaveTextContent("about 20 s");
+    expect(outline("pack")!.querySelectorAll('[data-part="ghost-row"]')).toHaveLength(3);
+    expect(document.querySelector('[data-part="evidence"]')).toBeNull();
+  });
+
+  it("w3: the hooks outline with what the run reads: three covers without pictures and the topical headline", () => {
+    render(<DevAnswers state="w3" skin="light" frames={null} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Looking for videos on this topic");
+    const ghost = outline("pack")!;
+    expect(within(ghost as HTMLElement).getByText(TOPICAL)).toBeInTheDocument();
+    expect(ghost.querySelectorAll('[data-part="evidence-cover"]')).toHaveLength(3);
+    expect(ghost.querySelectorAll('[data-part="evidence-cover"] img')).toHaveLength(0);
+  });
+
+  it("w4: the script's outline", () => {
+    render(<DevAnswers state="w4" skin="light" frames={null} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Writing your script");
+    expect(screen.getByRole("status")).toHaveTextContent("about 30 s");
+    expect(outline("script")!.querySelectorAll('[data-part="ghost-beat"]')).toHaveLength(5);
+  });
+
+  it("w5: the remix's outline with its post in the source row", () => {
+    render(<DevAnswers state="w5" skin="light" frames={null} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Working out why it worked");
+    const ghost = outline("remix")!;
+    expect(within(ghost as HTMLElement).getByText("@creator_one")).toBeInTheDocument();
+    expect(within(ghost as HTMLElement).getByText("154K views")).toBeInTheDocument();
+    expect(ghost.querySelector('[data-part="ghost-source"]')).toBeNull();
+  });
+
+  it("w6: explore waits on the line alone", () => {
+    render(<DevAnswers state="w6" skin="light" frames={null} />);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Scanning for outliers$/);
+    expect(outline()).toBeNull();
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("wl: starts as w3, then the p3 pack lands in its place, rows one after another; nothing is sent", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    vi.useFakeTimers();
+    try {
+      render(<DevAnswers state="wl" skin="light" frames={null} />);
+      expect(outline("pack")).not.toBeNull();
+      expect(screen.getByText(TOPICAL)).toBeInTheDocument();
+      expect(document.querySelector("[data-thread-landing]")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(2_499);
+      });
+      expect(outline("pack")).not.toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(outline()).toBeNull();
+      const group = document.querySelector<HTMLElement>("[data-thread-landing]")!;
+      expect(group).not.toBeNull();
+      expect(group.style.getPropertyValue("--landed")).toBe("0ms");
+      expect(screen.getByText("3 hooks")).toBeInTheDocument();
+      const rows = [...group.querySelectorAll<HTMLElement>("li")];
+      expect(rows.map((r) => r.style.getPropertyValue("--i"))).toEqual(["0", "1", "2"]);
+      expect(screen.getByRole("button", { name: /Simulate all 3/ }).closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
+      expect(screen.getByTestId("followup-row").closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("6");
+      // Attila's pick comes in after the button and before the chips.
+      expect(document.querySelector<HTMLElement>('[data-part="pack-pick"]')!.style.getPropertyValue("--i")).toBe("4");
+      fireEvent.click(screen.getByRole("button", { name: /Simulate all 3/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Follow up: More hooks" }));
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// Attila's pick (spec 2026-11-25-maven-pick-design.md §3), for looking at: the line under the pack before
+// the numbers, the measured line after, none without reasons; the plain reason in the hook's sheet.
+describe("/dev/answers: Attila's pick", () => {
+  const pick = () => document.querySelector<HTMLElement>('[data-part="pack-pick"]');
+  const LINE = "Attila would post hook 1. Everyone has wasted money on food, so you want the cheap fix.";
+
+  it("p3: the pack with reasons, not simulated: the line under the card", () => {
+    render(<DevAnswers state="p3" skin="light" frames={null} />);
+    expect(pick()).toHaveTextContent(LINE);
+    expect(screen.queryByText(/leads by/)).toBeNull();
+  });
+
+  it("p4: one row simulated, the line stays", () => {
+    render(<DevAnswers state="p4" skin="light" frames={null} />);
+    expect(pick()).toHaveTextContent(LINE);
+  });
+
+  it("p5: the same pack fully simulated: the measured line, no pick", () => {
+    render(<DevAnswers state="p5" skin="light" frames={null} />);
+    expect(pick()).toBeNull();
+    expect(screen.getByText("Hook 3 leads by 15 points.")).toBeInTheDocument();
+  });
+
+  it("p3n: a pack with no reasons (written before them): no line at all", () => {
+    render(<DevAnswers state="p3n" skin="light" frames={null} />);
+    expect(screen.getByText("3 hooks")).toBeInTheDocument();
+    expect(pick()).toBeNull();
+    expect(screen.queryByText(/Attila would post|leads by|is ahead by|a tie/)).toBeNull();
+  });
+
+  it("p6b: hook 1's sheet shows its plain reason whole under Why it works", () => {
+    render(<DevAnswers state="p6b" skin="light" frames={null} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Everyone has wasted money on food, so you want the cheap fix.")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "More" })).toBeNull();
+  });
+});

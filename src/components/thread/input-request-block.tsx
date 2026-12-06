@@ -37,12 +37,14 @@ import { useAnalysisStream } from '@/hooks/queries/use-analysis-stream';
 import { VideoUpload } from '@/components/app/video-upload';
 import { createClient } from '@/lib/supabase/client';
 import { TIKTOK_URL_PATTERN } from '@/lib/tiktok-url';
-import { ProgressChecklist } from './progress-checklist';
+import { FieldWait } from './field-wait';
 import { SKILL_RUN_META } from './run-capsule';
 import { ACCOUNT_READ_PLAN } from '@/lib/account-read/account-read-stages';
 import { CardPrimaryAction } from './card-primitives';
 import { useTestRunStages } from './use-test-run-stages';
 import { useTestRunEvidence } from './use-test-run-evidence';
+import { resultHref } from '@/lib/result/href';
+import { newRunNonce, runChatIdFromCookie } from '@/lib/threads/active-thread-cookie';
 
 export interface InputRequestBlockRendererProps {
   block: InputRequestBlock;
@@ -83,10 +85,10 @@ function ErrorLine({ text }: { text: string }) {
  * shimmering label, rotating honest sub-copy (STAGE_COPY_ROTATION) — with a plan of one.
  * Replaces the old bare <Spinner/> + static line, so every wait in the thread is one idiom.
  */
-function SingleStageWait({ name }: { name: string }) {
+function SingleStageWait({ name, skill }: { name: string; skill: string }) {
   return (
     <div aria-live="polite" aria-atomic="false">
-      <ProgressChecklist stages={[{ name, status: 'active' }]} />
+      <FieldWait skill={skill} stages={[{ name, status: 'active' }]} />
     </div>
   );
 }
@@ -179,7 +181,7 @@ function PredictField({ block }: InputRequestBlockRendererProps) {
         </label>
       )}
       {submitting ? (
-        <SingleStageWait name={SKILL_RUN_META.predict!.running} />
+        <SingleStageWait skill="predict" name={SKILL_RUN_META.predict!.running} />
       ) : (
         <div className="flex flex-col gap-2">
           <textarea
@@ -265,7 +267,7 @@ function ProfileField({ block }: InputRequestBlockRendererProps) {
         </label>
       )}
       {submitting ? (
-        <SingleStageWait name={SKILL_RUN_META.profile!.running} />
+        <SingleStageWait skill="profile" name={SKILL_RUN_META.profile!.running} />
       ) : (
         <div className="flex flex-col gap-2">
           <textarea
@@ -333,7 +335,7 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
         <div aria-live="polite" aria-atomic="false">
           {/* Plan-seeded spine (the run-capsule grammar): the whole remix pipeline is visible
               from the first frame, live events overlay their real status. */}
-          <ProgressChecklist stages={stages} plan={SKILL_RUN_META.remix!.plan} evidence={evidence} />
+          <FieldWait skill="remix" stages={stages} plan={SKILL_RUN_META.remix!.plan} evidence={evidence} />
         </div>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -411,7 +413,7 @@ function ExploreField({ block }: InputRequestBlockRendererProps) {
       {isStreaming ? (
         <div aria-live="polite" aria-atomic="false">
           {/* Plan-seeded spine (the run-capsule grammar). */}
-          <ProgressChecklist stages={stages} plan={SKILL_RUN_META.explore!.plan} />
+          <FieldWait skill="explore" stages={stages} plan={SKILL_RUN_META.explore!.plan} />
         </div>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -496,7 +498,7 @@ function ReadField({ block }: InputRequestBlockRendererProps) {
       {submitting ? (
         // The read route is a single JSON POST (no stages) — the one-row capsule keeps the
         // wait in the same spine idiom as every other run.
-        <SingleStageWait name={SKILL_RUN_META.read!.running} />
+        <SingleStageWait skill="read" name={SKILL_RUN_META.read!.running} />
       ) : (
         <div className="flex flex-col gap-2">
           <textarea
@@ -564,13 +566,14 @@ function AccountField({ block }: InputRequestBlockRendererProps) {
         // drive the spine and the profile + covers appear under the running step, ~30s before
         // `done`. Falls back to the single row until the first stage frame lands.
         stages.length > 0 ? (
-          <ProgressChecklist
+          <FieldWait
+            skill="account"
             stages={stages}
             plan={ACCOUNT_READ_PLAN}
             evidence={evidence}
           />
         ) : (
-          <SingleStageWait name={SKILL_RUN_META.account!.running} />
+          <SingleStageWait skill="account" name={SKILL_RUN_META.account!.running} />
         )
       ) : (
         <CardPrimaryAction onClick={handleRun} className="self-start">
@@ -615,6 +618,10 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
   const [degradedId, setDegradedId] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const cardHandledRef = useRef(false);
+  /** The chat this run was started in: the server adds the card there, and the seal names it too. */
+  const runChatRef = useRef<string | null>(null);
+  /** This run's own nonce (one card per run, even for the same video again). */
+  const runNonceRef = useRef<string | null>(null);
 
   const trimmedUrl = url.trim();
   const isValidTikTok = trimmedUrl.length > 0 && TIKTOK_URL_PATTERN.test(trimmedUrl);
@@ -642,7 +649,11 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
         const res = await fetch('/api/tools/test/card', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ analysisId }),
+          body: JSON.stringify({
+            analysisId,
+            ...(runChatRef.current ? { threadId: runChatRef.current } : {}),
+            ...(runNonceRef.current ? { runNonce: runNonceRef.current } : {}),
+          }),
         });
         const data = (await res.json().catch(() => ({}))) as {
           block?: unknown;
@@ -677,6 +688,12 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
     cardHandledRef.current = false;
+    runChatRef.current = runChatIdFromCookie();
+    runNonceRef.current = newRunNonce();
+    const chat = {
+      ...(runChatRef.current ? { thread_id: runChatRef.current } : {}),
+      run_nonce: runNonceRef.current,
+    };
     setStageError(null);
     setCardError(null);
     setDegradedId(null);
@@ -709,6 +726,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
           input_mode: 'video_upload',
           content_type: 'video',
           video_storage_path: path,
+          ...chat,
         }).catch(() => {
           /* phase → error owns the UI */
         });
@@ -722,6 +740,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
       input_mode: 'tiktok_url',
       content_type: 'video',
       tiktok_url: trimmedUrl,
+      ...chat,
     }).catch(() => {
       /* phase → error owns the UI */
     });
@@ -738,7 +757,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
           Analyzed your video — open the full frame-by-frame breakdown:
         </p>
         <Link
-          href={`/analyze/${degradedId}`}
+          href={resultHref(degradedId)}
           className="self-start text-body font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]"
         >
           See the full breakdown →
@@ -757,7 +776,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
         // (identical plan names), derived from real phase boundaries + elapsed floors — replaces
         // the single static spinner line this wait used to be.
         <div aria-live="polite" aria-atomic="false">
-          <ProgressChecklist stages={testStages} plan={SKILL_RUN_META.test!.plan} evidence={testEvidence} />
+          <FieldWait skill="test" stages={testStages} plan={SKILL_RUN_META.test!.plan} evidence={testEvidence} />
         </div>
       ) : (
         <div className="flex flex-col gap-3">

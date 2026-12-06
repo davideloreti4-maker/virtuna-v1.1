@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
  *   • Numbers (real account analytics) → the SOURCE zone on the account's audience
  *     detail page (rebuild P2; /audience resolves ?tab=account there)
  *   • Monetize (fake mock storefront)  → deleted (see backlog: offer-demand simulation)
- *   • Referrals (Maven's growth loop)  → demoted into /settings (Referrals tab)
+ *   • Referrals (Attila's growth loop)  → demoted into /settings (Referrals tab)
  * This route is retained ONLY as a redirect so existing bookmarks / deep links resolve.
  */
 export default async function GrowRedirect({

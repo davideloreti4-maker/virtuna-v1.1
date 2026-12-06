@@ -4,14 +4,15 @@
  * Streams a profile-grounded Qwen markdown answer for the open thread (THREAD-03 / D-07/D-08).
  *
  * Pipeline:
- *   1. COLD-START SIGNAL (D-08): isColdStart(profileRow) — reuses the SAME thin-profile
- *      predicate the assembler applies internally (isProfileThin). Not a second divergent
- *      definition — the exact same field-null check. Exported for the route to emit the
- *      structured coldStart meta frame (Plan 05-03 gates the one-time nudge on this).
+ *   1. COLD-START SIGNAL (D-08): isColdStart(profileRow) — IS the thin-profile predicate the
+ *      assembler applies internally (isProfileThin, profile-role-map.ts), not a copy. Exported
+ *      for the route to emit the structured coldStart meta frame (Plan 05-03 gates the one-time
+ *      nudge on this).
  *
  *   2. ASSEMBLE: assembleBundle({ ask, platform, mode: "chat", anchor? }, profileRow)
  *      — the chat stance-slice + honest cold-start flag + running-turns anchor ride this
- *      with zero schema change. MODE_ROLES.chat = niche/audience/platform (D-07 tight slice).
+ *      with zero schema change. MODE_ROLES.chat = niche/audience/never/sells/about/platform
+ *      (D-07 tight slice; no voice, no film).
  *
  *   3. STREAM: getQwenClient().chat.completions.create({ model: QWEN_REASONING_MODEL,
  *      messages: [{role:"system", content: KC_CHAT_SYSTEM_PROMPT}, {role:"user", content:…}],
@@ -30,11 +31,13 @@
 import { assembleBundle } from "@/lib/kc/assembler";
 import type { AssemblerInput } from "@/lib/kc/assembler";
 import { KC_CHAT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
+import { VIEWER_VOICE_RULE, withChatVoice } from "@/lib/tools/chat-voice";
+import { createDashGuard } from "@/lib/tools/plain-dashes";
 import { getQwenClient, QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
 import { buildAudienceGroundingLine } from "@/lib/audience/audience-grounding";
 import { resolveAudienceWeights } from "@/lib/audience/resolve-audience-weights";
 import type { Audience } from "@/lib/audience/audience-types";
-import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { isProfileThin, type ProfileRow } from "@/lib/kc/profile-role-map";
 import {
   ARCHETYPE_DEFINITIONS,
   ARCHETYPE_TRIGGERS,
@@ -146,26 +149,12 @@ export interface ChatPipelineDeps {
 // ─── isColdStart ──────────────────────────────────────────────────────────────
 
 /**
- * Determine whether a profile row is thin / absent — the cold-start predicate.
- *
- * MIRRORS assembler.ts `isProfileThin` EXACTLY (not a divergent definition — D-08):
- *   null row → thin; row with all null/empty fields → thin.
- * Exported so the chat route can emit the structured `coldStart` meta frame independently
- * of the runner result (before the stream starts — D-08 nudge signal).
- *
- * Do NOT modify this predicate independently of assembler.ts:isProfileThin.
- * If the assembler's thin-profile rule changes, update both in lockstep.
+ * The cold-start predicate, exported for the chat route's `coldStart` meta frame (computed before
+ * the stream starts — D-08 nudge signal): the assembler's own thin check (`isProfileThin`,
+ * profile-role-map.ts). It used to be a copy, and the copy had already drifted (it ignored the
+ * voice); one function cannot.
  */
-export function isColdStart(profileRow: ProfileRow | null): boolean {
-  if (profileRow === null) return true;
-  const hasNiche = Boolean(profileRow.niche_primary);
-  const hasAudience = Boolean(profileRow.target_audience);
-  const hasGoals = Boolean(profileRow.primary_goal);
-  const hasWins = Boolean(profileRow.past_wins?.length);
-  const hasFlops = Boolean(profileRow.past_flops?.length);
-  const hasPlatform = Boolean(profileRow.target_platforms?.length);
-  return !hasNiche && !hasAudience && !hasGoals && !hasWins && !hasFlops && !hasPlatform;
-}
+export const isColdStart = isProfileThin;
 
 // ─── Anchor serializer ────────────────────────────────────────────────────────
 
@@ -365,15 +354,24 @@ export async function runChatPipeline(
     }
   }
 
-  const systemContent = corpusReferenceBlock
+  const groundedSystem = corpusReferenceBlock
     ? `${baseSystem}\n\n${corpusReferenceBlock}`
     : baseSystem;
+  // Open chat answers the creator, so the chat voice rule goes last (chat-voice.ts). A persona is a
+  // viewer talking in its own voice: Attila's rule does not apply to it, the viewer's does.
+  const systemContent = personaGrounding
+    ? `${groundedSystem}\n\n${VIEWER_VOICE_RULE}`
+    : withChatVoice(groundedSystem);
 
   // ── STREAM: Qwen generation (D-07 temperature 0.3 — matches grounded chat route) ──
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GENERATE_TIMEOUT_MS);
 
   let fullContent = "";
+  // Open chat and persona chat both go through the dash pass, and what is returned (and stored) is
+  // exactly what the creator saw.
+  const dash = createDashGuard(onToken);
+  const emit = dash.push;
   try {
     const ai = getQwenClient();
     const chatParams = {
@@ -396,11 +394,12 @@ export async function runChatPipeline(
       const delta = chunk.choices[0]?.delta?.content ?? "";
       if (delta) {
         fullContent += delta;
-        onToken(delta);
+        emit(delta);
       }
     }
   } catch (err) {
     clearTimeout(timer);
+    dash.release(); // what was held still reaches the creator before the error does
     const error = err instanceof Error ? err : new Error(String(err));
     throw new Error(
       error.name === "AbortError"
@@ -409,6 +408,7 @@ export async function runChatPipeline(
     );
   }
   clearTimeout(timer);
+  fullContent = dash.flush();
 
   return { fullContent, coldStart };
 }

@@ -124,6 +124,22 @@ export const DEFAULT_POPULATION_SEED = 12345;
  * diversity. 0.14 ≈ the spike's σ at spread≈0.27 (0.08 + 0.22·spread).
  */
 export const SEGMENT_SIGMA = 0.14;
+/**
+ * Per-person stop-bar spread τ. Each individual stops when their p(stop) clears THEIR OWN bar,
+ * `sigmoid(τ · logit(u))` with `u` a fixed seeded uniform per person — not one shared 0.5. The
+ * bar's logit is τ × a standard-logistic draw (sd ≈ 1.8τ, so ≈ 0.36 at τ = 0.2). τ = 0 is the old
+ * shared bar; τ = 1 is a straight draw against p.
+ *
+ * Why (measured 2026-12-04, prod text seals): with one shared bar, 29% of per-group rows read
+ * exactly 0% or 100%, because a group's people sit ~0.3 logit apart while its mean sits a median
+ * ~0.45 from the bar — the whole group fell on one side together. τ = 0.2 brings that to ~3-7% and
+ * moves the headline ~3 points on average (≤ ~9). τ = 1 is NOT the honest-sounding fix it looks
+ * like: pStop's logits are small, so a raw draw squeezes every hook into ~27-56% and the headline
+ * stops discriminating. Like the scoring constants, the feedback loop (design §7) fits this.
+ */
+export const STOP_BAR_SPREAD = 0.2;
+/** Salt for the per-person bar stream, so its draws never coincide with the expansion jitter's. */
+const STOP_BAR_STREAM_SALT = 0x5bd1e995;
 
 // ─── Seeded RNG (reproducible; mulberry32 + Box–Muller — copied from the spike) ─
 
@@ -143,6 +159,14 @@ function gauss(rand: () => number): number {
 }
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
+
+/** One person's own stop bar as a probability: `sigmoid(spread · logit(u))`, written without
+ *  the logs so `u = 0` stays finite. spread = 0 ⇒ exactly 0.5 for everyone (`0 ** 0 === 1`). */
+function personalStopBar(u: number, spread: number): number {
+  const a = u ** spread;
+  const b = (1 - u) ** spread;
+  return a / (a + b);
+}
 
 /** stop/total as a percentage at ONE decimal. The projection's counts are real, so their rate
  *  deserves real resolution: whole-percent rounding collapsed 502/1004 and 497/1004 into the same
@@ -269,16 +293,20 @@ export function pStop(
 
 /**
  * Score a full population against one content vector → the honest aggregate distribution.
- * Each individual gets a BINARY verdict (`p > 0.5`) so the counts are a real distribution,
- * not an expected value. Segments come back weightiest-share first; `reasons` tallies the
- * dominant "why" among the stoppers.
+ * Each individual gets a BINARY verdict — p(stop) against their own bar (`STOP_BAR_SPREAD`) —
+ * so the counts are a real distribution, not an expected value. The bars come from a second
+ * seeded stream in person order, so one person keeps one bar across every hook scored on the
+ * same audience: a hook that raises everyone's odds can never lose a stopper. Segments come back
+ * weightiest-share first; `reasons` tallies the dominant "why" among the stoppers.
  */
 export function reactPopulation(
   signature: AudienceSignature,
   content: ContentVector,
-  opts: { N?: number; seed?: number } = {},
+  opts: { N?: number; seed?: number; stopBarSpread?: number } = {},
 ): PopulationAggregate {
   const people = expandSignature(signature, opts);
+  const spread = opts.stopBarSpread ?? STOP_BAR_SPREAD;
+  const nextBarDraw = rng(((opts.seed ?? DEFAULT_POPULATION_SEED) ^ STOP_BAR_STREAM_SALT) >>> 0);
   // The CURATED archetype name, never the generator's `display_name` (2026-08-12 owner ruling,
   // extended off the resting board 2026-08-16): calibration's own labels name a mechanism or a
   // marketing persona ("The Tech Trend Hunter") and say nothing to that person's creator, while
@@ -297,7 +325,7 @@ export function reactPopulation(
 
   for (const person of people) {
     const { p: prob, why } = pStop(person, content);
-    const stopped = prob > 0.5;
+    const stopped = prob > personalStopBar(nextBarDraw(), spread);
     if (stopped) stop++;
     const seg = perSeg.get(person.archetype) ?? { stop: 0, total: 0 };
     seg.total++;
