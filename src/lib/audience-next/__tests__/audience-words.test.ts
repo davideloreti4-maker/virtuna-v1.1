@@ -9,8 +9,6 @@ import {
   biggestGap,
   choiceLine,
   compareRowLabel,
-  fewerGroup,
-  moreGroup,
   openAudience,
   percentWord,
   pickerLabel,
@@ -126,7 +124,6 @@ const TABLE = {
   compare: "Compare",
   compareLine: "Two side by side, group by group",
   versus: "vs",
-  closeToGeneral: "Close to general viewers",
   noGroupsYet: "No groups yet",
   usedForNewChats: "Used for new chats",
   inviteCreator: "Compare with another creator",
@@ -255,8 +252,7 @@ describe("the overview's and Compare's words (spec 2026-12-05 section 6)", () =>
       compare: "Compare",
       compareLine: "Two side by side, group by group",
       versus: "vs",
-      closeToGeneral: "Close to general viewers",
-      noGroupsYet: "No groups yet",
+          noGroupsYet: "No groups yet",
       usedForNewChats: "Used for new chats",
       inviteCreator: "Compare with another creator",
       viewersInGeneral: "Viewers in general",
@@ -273,8 +269,6 @@ describe("the overview's and Compare's words (spec 2026-12-05 section 6)", () =>
     expect(percentWord(null)).toBe("—");
     expect(versusWord(24, 10)).toBe("24% vs 10%");
     expect(versusWord(null, 42)).toBe("— vs 42%");
-    expect(moreGroup("Commenters")).toBe("More Commenters");
-    expect(fewerGroup("Fast scrollers")).toBe("Fewer Fast scrollers");
     expect(biggestGap("Commenters", 24, 10)).toBe("Biggest gap: Commenters, 24% vs 10%");
     expect(openAudience("@leo.makes")).toBe("Open @leo.makes");
     expect(compareRowLabel("Commenters", "@leo.makes", 24, "Viewers in general", 10)).toBe("Commenters: @leo.makes 24%, Viewers in general 10%");
@@ -377,8 +371,6 @@ describe("the words never said", () => {
       viewsLabel("259K"),
       percentWord(24),
       versusWord(24, null),
-      moreGroup("Commenters"),
-      fewerGroup("Fast scrollers"),
       biggestGap("Commenters", 24, 10),
       openAudience("@leo.makes"),
       compareRowLabel("Commenters", "@leo.makes", 24, "Viewers in general", 10),

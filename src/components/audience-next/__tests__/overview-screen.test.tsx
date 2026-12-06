@@ -22,15 +22,45 @@ const show = (audiences: Parameters<typeof overviewOf>[0], defaultId: string | n
 beforeEach(() => router.refresh.mockClear());
 
 describe("OverviewScreen", () => {
-  it("the title, Compare, one link per audience to its page, the invitation last", () => {
+  it("the title, Compare, one link per audience to its page", () => {
     show([MINE, LEO]);
     expect(screen.getByRole("heading", { level: 1, name: "Audience" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Compare" })).toHaveAttribute("href", "/audience/compare");
     expect(screen.getByRole("link", { name: "@nia.tests" })).toHaveAttribute("href", `/audience/${MINE.id}`);
     expect(screen.getByRole("link", { name: "@leo.makes" })).toHaveAttribute("href", `/audience/${LEO.id}`);
-    const items = screen.getAllByRole("listitem");
-    expect(within(items.at(-1)!).getByRole("link")).toHaveAttribute("href", "/audience/new");
-    expect(items.at(-1)).toHaveTextContent("New audience");
+  });
+
+  it("a card says the read: name, age, platform line, the summary, the first interests", () => {
+    const mine = A.own({}, { summary: "A made-up crowd that rewards a payoff.", interests: ["visual_effects", "ai_art", "magic", "travel"], scrapedAt: "2026-08-05T09:00:00Z" });
+    show([mine], null);
+    const card = document.querySelector<HTMLElement>(`[data-audience-card="${mine.id}"]`)!;
+    expect(card.textContent).toContain("Read 3 months ago");
+    expect(card.textContent).toContain("A made-up crowd that rewards a payoff.");
+    expect(card.textContent).toContain("Visual effects · AI art · Magic");
+    expect(card.textContent).not.toContain("Travel");
+    expect(card.querySelector("svg circle")).toBeNull(); // no mini ring
+  });
+
+  it("no summary: the largest groups in words; no groups: No groups yet", () => {
+    const leo = A.other({ id: A.uuid(2), name: "@leo.makes" }, { handle: "leo.makes" });
+    const empty = A.described({ id: A.uuid(3), name: "Nobody yet" }, { personas: [] });
+    show([leo, empty], null);
+    expect(document.querySelector(`[data-audience-card="${leo.id}"]`)!.textContent).toMatch(/Mostly [a-z]/);
+    expect(document.querySelector(`[data-audience-card="${empty.id}"]`)!.textContent).toContain("No groups yet");
+  });
+
+  it("two or more audiences: New audience in the header, no invitation card", () => {
+    const leo = A.other({ id: A.uuid(2), name: "@leo.makes" }, { handle: "leo.makes" });
+    show([A.own(), leo], null);
+    expect(screen.getByRole("link", { name: "New audience" }).getAttribute("href")).toBe("/audience/new");
+    expect(screen.queryByText("From an account or a description")).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("one audience: the Compare with another creator invitation stays, no header New audience", () => {
+    show([A.own()], null);
+    expect(screen.getByText("Compare with another creator")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "New audience" })).toBeNull();
   });
 
   it("a card holds no button", () => {

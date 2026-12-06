@@ -90,7 +90,6 @@ export const AUDIENCE_STRINGS = {
   compare: "Compare",
   compareLine: "Two side by side, group by group",
   versus: "vs",
-  closeToGeneral: "Close to general viewers",
   noGroupsYet: "No groups yet",
   usedForNewChats: "Used for new chats",
   inviteCreator: "Compare with another creator",
@@ -247,12 +246,6 @@ export const percentWord = (n: number | null): string => (n === null ? "—" : `
 
 /** "24% vs 10%". */
 export const versusWord = (a: number | null, b: number | null): string => `${percentWord(a)} ${S.versus} ${percentWord(b)}`;
-
-/** A card's line for the largest gap above general viewers: "More Commenters". */
-export const moreGroup = (name: string): string => `More ${name}`;
-
-/** A card's line for the largest gap below: "Fewer Fast scrollers". */
-export const fewerGroup = (name: string): string => `Fewer ${name}`;
 
 /** Compare's headline: "Biggest gap: Commenters, 24% vs 10%". */
 export const biggestGap = (name: string, a: number, b: number): string => `Biggest gap: ${name}, ${versusWord(a, b)}`;
