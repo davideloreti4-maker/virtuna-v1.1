@@ -43,6 +43,9 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  *   counts, two videos with covers, two fixes, both habits) · p15 with no fix, no covers and no
  *   picture, most of its videos long (the fixture's picture and covers are not served here, so p14
  *   shows their no-picture state too)
+ * - The chat's composed card (owner 2026-12-06): p16 a real comparison (receipts, reason, two columns,
+ *   a note) with its closing line under it · p16b a brief with figures, beats, rows, a quote, tags and
+ *   a drawer behind "Show all"
  * - The wait (thread feel §4.2, §4.3): w1 the line "Thinking" · w2 the hooks outline, no evidence ·
  *   w3 the hooks outline with an evidence of three videos without pictures and the topical headline ·
  *   w4 the script's outline · w5 the remix's outline with its post · w6 explore, the line alone ·
@@ -57,7 +60,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "w1", "w2", "w3", "w4", "w5", "w6", "wa", "wap", "wl"];
+const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "w1", "w2", "w3", "w4", "w5", "w6", "wa", "wap", "wl"];
 const SKINS: readonly DevAnswersSkin[] = ["light", "dark"];
 const isState = (value: string): value is DevAnswersState => (STATES as readonly string[]).includes(value);
 const isSkin = (value: string): value is DevAnswersSkin => (SKINS as readonly string[]).includes(value);
