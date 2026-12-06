@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { BlockOrigin } from "@/components/app/home/rehydrate-thread";
 import { IconButton } from "@/components/ui/icon-button";
 import { useDeleteSavedItem, useSaveItem, useSavedItemByRef } from "@/hooks/queries/use-saved-items";
-import { useSaveProvenance } from "@/lib/save-provenance-context";
+import { BlockOriginContext, useSaveProvenance } from "@/lib/save-provenance-context";
 import type { SavedItemType } from "@/lib/shelf/shelf-repo";
 
-import { BookmarkIcon, CopyIcon } from "./answer-icons";
+import { BookmarkIcon, CheckIcon, CopyIcon } from "./answer-icons";
 
 /**
  * Copy and Save in the details sheet (spec §3): round icon buttons, 44 (drawn 40, `.ax-qi`), on the
@@ -44,6 +45,67 @@ export function SaveButton({ saved, onToggle }: { saved: boolean; onToggle?: () 
       </span>
     </>
   );
+}
+
+/**
+ * The quiet pair for a card that has no sheet (the remix, the script, the account read): small icon
+ * buttons with no fill until hovered, as the script header's Copy. Same names and states as the
+ * sheet's round ones: "Copy" with "Copied" announced (a check for a moment), "Save" pressed when saved
+ * (the filled bookmark in ink, never the accent) with "Saved" announced.
+ */
+const QUIET = "h-8 w-8";
+
+export function QuietCopyButton({ label = "Copy", copied, onCopy }: { label?: string; copied: boolean; onCopy?: () => void }) {
+  return (
+    <>
+      <IconButton surface="quiet" aria-label={label} onClick={onCopy} disabled={!onCopy} className={QUIET}>
+        {copied ? <CheckIcon aria-hidden data-part="copied-mark" /> : <CopyIcon aria-hidden />}
+      </IconButton>
+      <span role="status" className="sr-only">
+        {copied ? "Copied" : ""}
+      </span>
+    </>
+  );
+}
+
+export function QuietSaveButton({ saved, onToggle }: { saved: boolean; onToggle?: () => void }) {
+  return (
+    <>
+      <IconButton surface="quiet" aria-label="Save" aria-pressed={saved} onClick={onToggle} disabled={!onToggle} className={QUIET}>
+        <BookmarkIcon aria-hidden filled={saved} />
+      </IconButton>
+      <span role="status" className="sr-only">
+        {saved ? "Saved" : ""}
+      </span>
+    </>
+  );
+}
+
+/**
+ * A card's Save, wired to the saved-items hooks under the block's OWN origin (`origin`: the block's
+ * `${messageId}:${index}`; a run's page is its own block, not the run's first). The card takes this as
+ * a ready node (`save`), so a card drawn outside the app (a test, a gallery with no providers) needs
+ * no query client unless it is given one.
+ */
+export function CardSave({
+  origin,
+  itemType,
+  title,
+  snapshot,
+}: {
+  /** Left out: the origin the part already sits in (`BlockOriginContext`). */
+  origin?: BlockOrigin | null;
+  itemType: SavedItemType;
+  title: string;
+  snapshot: Record<string, unknown>;
+}) {
+  const inner = <CardSaveInner itemType={itemType} title={title} snapshot={snapshot} />;
+  return origin === undefined ? inner : <BlockOriginContext.Provider value={origin}>{inner}</BlockOriginContext.Provider>;
+}
+
+function CardSaveInner({ itemType, title, snapshot }: { itemType: SavedItemType; title: string; snapshot: Record<string, unknown> }) {
+  const save = useSaveToggle({ itemType, title, snapshot });
+  return <QuietSaveButton saved={save.saved} onToggle={save.toggle} />;
 }
 
 /**

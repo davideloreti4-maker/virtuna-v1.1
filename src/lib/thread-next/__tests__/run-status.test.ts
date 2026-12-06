@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { USUAL_S, outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
+import { USUAL_S, fieldWaitWords, outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
 
 const active = (name: string) => ({ name, status: "active" });
 const done = (name: string) => ({ name, status: "done" });
@@ -95,10 +95,44 @@ describe("outlineOf", () => {
     ["script", "script"],
     ["remix", "remix"],
     ["explore", null],
-    ["account", null],
+    ["account", "account"],
     ["chat", null],
     ["test", null],
   ] as const)("%s: %s", (skill, outline) => {
     expect(outlineOf(skill)).toBe(outline);
+  });
+});
+
+describe("the account read's phases (loading audit L5)", () => {
+  it("says the phase that started last, in the creator's words", () => {
+    expect(statusWords("account", [])).toBe("Reading your account");
+    expect(statusWords("account", [{ name: "Finding your profile", status: "active" }])).toBe("Finding your profile");
+    expect(
+      statusWords("account", [
+        { name: "Finding your profile", status: "active" },
+        { name: "Reading your recent posts", status: "active" },
+      ]),
+    ).toBe("Reading your recent posts");
+  });
+});
+
+describe("fieldWaitWords: an in-thread field's wait (loading audit L7)", () => {
+  it("speaks a remix or explore run's own words", () => {
+    expect(fieldWaitWords("remix", [{ name: "Decoding", status: "active" }])).toBe("Working out why it worked");
+    expect(fieldWaitWords("explore", [{ name: "Pulling outliers", status: "active" }])).toBe("Finding videos");
+  });
+  it("says the latest started stage for a run with no table of its own", () => {
+    expect(fieldWaitWords("predict", [{ name: "Predicting the outcome", status: "active" }])).toBe("Predicting the outcome");
+    expect(
+      fieldWaitWords("test", [
+        { name: "Fetching your video", status: "done" },
+        { name: "Watching it frame by frame", status: "active" },
+        { name: "Simulating your audience", status: "pending" },
+      ]),
+    ).toBe("Watching it frame by frame");
+  });
+  it("falls back to the plan's first step, then to Thinking", () => {
+    expect(fieldWaitWords("test", [], ["Fetching your video"])).toBe("Fetching your video");
+    expect(fieldWaitWords("test", [])).toBe("Thinking");
   });
 });

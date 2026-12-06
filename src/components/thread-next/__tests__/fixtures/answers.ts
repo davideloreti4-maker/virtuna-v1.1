@@ -477,6 +477,22 @@ export const IDEA_SHEET: IdeaCardBlock = idea("The Two-Hour Study Lie", "Short s
   seedHook: "I studied two hours a day for a month. Here is how much I remembered.",
 });
 
+/** The same idea with the receipt of the real video it adapted (made up; a multiple against its followers). */
+export const IDEA_SHEET_PROVEN: IdeaCardBlock = {
+  ...IDEA_SHEET,
+  props: {
+    ...IDEA_SHEET.props,
+    proof: proof({
+      handle: "study.with.nia",
+      coverUrl: "/covers/c8.jpg",
+      videoUrl: "/clips/study-with-nia",
+      views: 412000,
+      multiplier: 8.2,
+      baselineLabel: "their followers",
+    }),
+  },
+};
+
 const SCRIPT_OPENING = "I fed 10 million viral videos into an AI to simulate your exact audience.";
 
 const SCRIPT_AI_BEATS: readonly BeatInput[] = [
@@ -516,7 +532,19 @@ export const SCRIPT_PLANNED: ScriptCardBlock = script(SCRIPT_AI_BEATS, { opening
 /** The remix sample: @lacapture's camera move. */
 export const REMIX_CAMERA: RemixCardBlock = remix("I’m gonna show y’all how you can fake a $10M camera move", {
   formatBorrowed: "Visual Hook → Concept → Tools → Footage",
-  proof: proof({ handle: "lacapture", coverUrl: "/covers/c9.jpg", views: 154000, multiplier: 10.4, baselineLabel: "their average" }),
+  proof: proof({
+    handle: "lacapture",
+    coverUrl: "/covers/c9.jpg",
+    videoUrl: "/clips/lacapture",
+    views: 154000,
+    multiplier: 10.4,
+    baselineLabel: "their average",
+  }),
+});
+
+/** A remix block stored before receipts: the cover it was adapted from, and no `proof` (made up). */
+export const REMIX_COVER_ONLY: RemixCardBlock = remix("Nobody tells you the freezer aisle is the cheapest protein", {
+  coverUrl: "/covers/c9.jpg",
 });
 
 /** A remix run's decode of the original (made up), as a run writes it on every card it decoded. */

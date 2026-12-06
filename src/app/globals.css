@@ -838,6 +838,27 @@
     background-image: none;
   }
 }
+/* The same brick in the new look's own tones (data-look="next"). The cream literals above are made
+ * for charcoal: on the light look they differ from the page by 1 to 3 colour units, so every
+ * skeleton that reaches the new look (the shell's first paint, a thread opening, a route fallback)
+ * read as a blank page. The sunken surface with a light from the ink, as `.ghost-bar` draws the
+ * thread outline; it holds in either theme because both come from the look's tokens. */
+[data-look="next"] .skeleton-shimmer {
+  background-color: var(--color-surface-sunken);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 32%,
+    color-mix(in srgb, var(--color-foreground) 5%, transparent) 50%,
+    transparent 68%,
+    transparent 100%
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-look="next"] .skeleton-shimmer {
+    background-image: none;
+  }
+}
 
 /* Ambient Audience v2 — Overview premium pass (2026-07-22). The horizontal analogue of
  * spine-flow: a soft cream highlight travels along the LIVE simulation fill, reading as agents

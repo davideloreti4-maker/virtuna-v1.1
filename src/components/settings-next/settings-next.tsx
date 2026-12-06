@@ -201,10 +201,19 @@ export function SettingsNextLoading(): React.JSX.Element {
         {/* The heading (from 768), each section's label, then the card it labels: the screen's heights. */}
         <div className="hidden h-[43px] md:block" />
         <div className="h-[38px]" />
-        <Card className="h-[152px]" />
-        <Card className="mt-[18px] h-[72px]" />
+        {/* Inside each card, bars where its first lines will be, under the outline's slow light. */}
+        <Card className="flex h-[152px] flex-col gap-3 p-[18px]">
+          <span aria-hidden className="ghost-bar block h-3.5 w-32 rounded-full" />
+          <span aria-hidden className="ghost-bar block h-3 w-56 max-w-full rounded-full" />
+        </Card>
+        <Card className="mt-[18px] flex h-[72px] items-center p-[18px]">
+          <span aria-hidden className="ghost-bar block h-3.5 w-40 rounded-full" />
+        </Card>
         <div className="h-[46px]" />
-        <Card className="h-[200px]" />
+        <Card className="flex h-[200px] flex-col gap-3 p-[18px]">
+          <span aria-hidden className="ghost-bar block h-3.5 w-36 rounded-full" />
+          <span aria-hidden className="ghost-bar block h-3 w-48 rounded-full" />
+        </Card>
       </ReadingColumn>
     </div>
   );

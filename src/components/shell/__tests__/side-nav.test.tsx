@@ -29,19 +29,21 @@ const row = (id: string, title: string | null, pinned = false): Row => ({
 });
 
 let threads: Row[] = [];
+let threadsLoading = false;
 const rename = vi.fn();
 const pin = vi.fn();
 const archive = vi.fn();
 vi.mock('@/hooks/queries', () => ({
-  useThreadList: () => ({ data: threads, isLoading: false }),
+  useThreadList: () => (threadsLoading ? { data: undefined, isLoading: true } : { data: threads, isLoading: false }),
   useArchiveThread: () => ({ mutateAsync: archive }),
   useRenameThread: () => ({ mutateAsync: rename }),
   usePinThread: () => ({ mutateAsync: pin }),
 }));
 
 let profile = { name: 'Nia Test', email: 'nia@example.com', avatar: null as string | null };
+let profileLoading = false;
 vi.mock('@/hooks/queries/use-profile', () => ({
-  useProfile: () => ({ data: profile }),
+  useProfile: () => (profileLoading ? { data: undefined, isLoading: true } : { data: profile, isLoading: false }),
 }));
 
 let usage: { remaining: number | null; limit: number | null } | null = null;
@@ -101,6 +103,8 @@ beforeEach(() => {
   tier = 'starter';
   isTrial = false;
   profile = { name: 'Nia Test', email: 'nia@example.com', avatar: null };
+  threadsLoading = false;
+  profileLoading = false;
   threads = [
     row('t1', null),
     row('t2', 'Three hooks for the gym video'),
@@ -516,5 +520,39 @@ describe('SideNav — the account', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('while the sidebar loads (loading audit 2026-12-05, L6)', () => {
+  it('Recent shows five ghost rows, hidden from a screen reader, until the list answers', () => {
+    threadsLoading = true;
+    const { container, rerender } = renderNav();
+    const ghosts = container.querySelector('[data-part="recent-ghosts"]')!;
+    expect(ghosts).not.toBeNull();
+    expect(ghosts.getAttribute('aria-hidden')).toBe('true');
+    expect(ghosts.querySelectorAll('.ghost-bar')).toHaveLength(5);
+    expect(within(nav()).queryByRole('list', { name: 'Recent' })).toBeNull();
+    threadsLoading = false;
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <TooltipProvider>
+            <Harness />
+          </TooltipProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(container.querySelector('[data-part="recent-ghosts"]')).toBeNull();
+    expect(within(nav()).getByRole('list', { name: 'Recent' })).toBeInTheDocument();
+  });
+
+  it('the account shows a ghost name, not "Account" and "?", until the profile answers', () => {
+    profileLoading = true;
+    const { container } = renderNav();
+    const account = within(nav()).getByRole('button', { name: 'Account' });
+    expect(account.querySelector('[data-part="ghost-name"]')).not.toBeNull();
+    expect(account).not.toHaveTextContent('Account');
+    expect(account).not.toHaveTextContent('?');
+    expect(container.querySelector('[data-part="recent-ghosts"]')).toBeNull();
   });
 });

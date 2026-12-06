@@ -215,13 +215,49 @@ export function WideFrame({
   );
 }
 
-/** An empty box of the strip's height. */
+/** Where something loads: the card's own surface passing over a sunken box (the running screen's strip
+ *  shimmer). Behind `motion-safe:`: with reduced motion the box is still. */
+const LOADING_SHIMMER = "motion-safe:animate-[result-shimmer_1.6s_ease-in-out_infinite]";
+
+/** A sunken box with the loading shimmer passing over it: a bar, a ring's place, a frame's tile. */
+export function ShimmerBox({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return (
+    <span aria-hidden="true" data-part="loading-box" className={cn("relative block overflow-hidden bg-surface-sunken", className)} style={style}>
+      <span
+        className={cn(
+          "absolute inset-0 [transform:translateX(-100%)] bg-linear-to-r from-transparent from-30% via-surface via-50% to-transparent to-70%",
+          LOADING_SHIMMER,
+        )}
+      />
+    </span>
+  );
+}
+
+/** The strip while the row loads: the running screen's seven equal tiles, shimmering (loading audit L3). */
 function EmptyStrip({ width }: { width: number }) {
-  return <div style={{ height: stripHeight(width) }} />;
+  return (
+    <div aria-hidden="true" className="flex" style={{ width, height: stripHeight(width), gap: STRIP_GAP_PX }}>
+      {Array.from({ length: 7 }, (_, i) => (
+        <ShimmerBox key={i} className={cn("min-w-0 flex-1", STRIP_TILE)} />
+      ))}
+    </div>
+  );
+}
+
+/** The tile while the row loads: sunken, with the running screen's band of light passing down it. */
+function LoadingTile({ radius }: { radius: string }) {
+  return (
+    <div className={cn(TILE, "w-full overflow-hidden bg-surface-sunken", radius)}>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[38%] [transform:translateY(-106%)] bg-linear-to-b from-transparent via-foreground/[0.06] to-transparent motion-safe:animate-[result-sweep_2.8s_cubic-bezier(0.4,0,0.2,1)_infinite]"
+      />
+    </div>
+  );
 }
 
 /**
- * The page's frame with empty boxes and no text: shown while the row loads, and for the one frame
+ * The page's frame with its boxes and no text: shown while the row loads, and for the one frame
  * before the viewport is measured (so the video is mounted once, in the right layout). The first
  * block's boxes are the result's own, so the result lands in them; on a phone one empty card stands
  * for what comes under the first.
@@ -231,7 +267,7 @@ export function ResultFrame() {
     <div aria-busy="true">
       <div className={cn(PHONE_COLUMN, "md:hidden")}>
         <FirstCard
-          tile={<div className={cn(TILE, "w-full bg-surface-sunken", RADIUS.hero)} />}
+          tile={<LoadingTile radius={RADIUS.hero} />}
           under={null}
           line={<LineFrame height={PLOT_PX.phone} strip={<EmptyStrip width={PHONE_LINE_FALLBACK} />} times={null} />}
         />
@@ -239,7 +275,7 @@ export function ResultFrame() {
       </div>
       <div className="hidden md:block">
         <WideFrame
-          tile={<div className={cn(TILE, "w-full bg-surface-sunken", RADIUS.desktop)} />}
+          tile={<LoadingTile radius={RADIUS.desktop} />}
           under={null}
           first={null}
           line={<LineFrame height={PLOT_PX.wide} strip={<EmptyStrip width={WIDE_LINE_FALLBACK} />} times={null} />}

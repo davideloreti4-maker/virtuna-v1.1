@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { useBoardStore } from "@/stores/board-store";
 import { PlatformBadge, platformIdOf } from "@/components/brand/platform-logo";
 import { useShellStore } from "@/stores/shell-store";
+import { RecentGhosts } from "./shell-ghosts";
 import {
   EARN,
   PLACES,
@@ -115,14 +116,14 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   const setAutoRail = useShellStore((s) => s.setAutoRail);
   const recentLabelId = useId();
   const activeThreadId = useBoardStore((s) => s.activeThreadId);
-  const { data: threads } = useThreadList();
+  const { data: threads, isLoading: threadsLoading } = useThreadList();
   const renameThread = useRenameThread();
   const pinThread = usePinThread();
   const queryClient = useQueryClient();
   // A rename, pin or delete done here reaches Library beside it (and Home's Recent): once it went
   // through, every Library list is marked old and the ones on screen are read again.
   const libraryFollows = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
-  const { data: profile } = useProfile();
+  const { data: profile, isLoading: profileLoading } = useProfile();
   const { usage, tier, isTrial } = useSubscription();
   const current = activePlace(pathname);
   const threadOpen = useShellStore((s) => s.threadOpen);
@@ -163,6 +164,8 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   // A blank name must not render as nothing: fall back to the email, then "Account".
   const profileName = profile?.name?.trim() ?? "";
   const name = profileName || profile?.email?.trim() || "Account";
+  // Until the profile has answered (profileLoading), a ghost name and an empty picture, not "Account"
+  // and "?". A profile that failed to load falls back to "Account" as before.
   const initials = profileName
     ? profileName.split(/\s+/).map((word) => word[0]).join("").slice(0, 2).toUpperCase()
     : "?";
@@ -256,7 +259,9 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
       <OwnRow item={PROFILE} current={profileActive(pathname)} collapsed={collapsed} />
       <OwnRow item={EARN} current={earnActive(pathname)} collapsed={collapsed} />
 
-      {/* Recent */}
+      {/* Recent: while the list loads, ghost rows in its place, so the list does not pop in under a
+          bare sidebar (loading audit L6). Nothing to read yet: hidden from a screen reader. */}
+      {!collapsed && threadsLoading && <RecentGhosts />}
       {!collapsed && recent.length > 0 && (
         <div className="mt-5 flex min-h-0 flex-1 flex-col gap-0.5">
           <p id={recentLabelId} className="mx-2.5 mb-1 text-label font-[560] leading-5 text-foreground-secondary">
@@ -298,7 +303,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
             <button
               type="button"
               // The name is part of the label, so what a sighted creator reads is what they can say.
-              aria-label={`Account: ${name}`}
+              aria-label={profileLoading ? "Account" : `Account: ${name}`}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors duration-150 hover:bg-hover",
                 SHELL_FOCUS,
@@ -308,13 +313,17 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
               {/* The creator's picture (owner 2026-11-26: their connected account's, when they have not
                   uploaded one; the profile read falls back to it) with the platform's mark at its corner. */}
               <span className="relative inline-flex shrink-0">
-                <Avatar src={profile?.avatar ?? undefined} alt="" fallback={initials} size="sm" className="h-8 w-8" />
+                <Avatar src={profile?.avatar ?? undefined} alt="" fallback={profileLoading ? "" : initials} size="sm" className="h-8 w-8" />
                 {accountPlatform && <PlatformBadge platform={accountPlatform} size={14} className="absolute -bottom-0.5 -right-0.5" />}
               </span>
               {!collapsed && (
                 <>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-reading font-[560] text-foreground">{name}</span>
+                    {profileLoading ? (
+                      <span aria-hidden data-part="ghost-name" className="ghost-bar my-[5px] block h-[11px] w-28 rounded-full" />
+                    ) : (
+                      <span className="block truncate text-reading font-[560] text-foreground">{name}</span>
+                    )}
                     {accountHandle && (
                       <span data-part="handle" className="block truncate text-meta text-foreground-secondary">
                         @{accountHandle}

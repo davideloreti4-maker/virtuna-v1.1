@@ -1049,6 +1049,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     { skill: "account", isStreaming: account.isStreaming,
       isDone: account.block !== null && !account.isStreaming,
       blocks: account.block ? [account.block] : [], error: account.error,
+      // The new look's wait says the read's two real phases and draws the profile and covers as they
+      // land (loading audit 2026-12-05, L5). The legacy run box keeps its one row: flag off renders
+      // as before.
+      ...(NEW_LOOK_ENABLED ? { stages: account.stages, evidence: account.evidence } : {}),
       // It has a message of its own, so a read stopped before it landed keeps its turn, as a stopped
       // run of any other skill does.
       isStopped: account.isStopped, runs: account.runs,
@@ -4197,6 +4201,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             file={testTurnVideo ?? null}
             analysisId={stream.analysisId ?? null}
             startedAt={testSentAt ?? undefined}
+            // A link run: the post the run fetched, else its first frame (loading audit L8).
+            cover={
+              testRunEvidence?.items.find((item) => item.kind === "video" && item.image)?.image ??
+              testRunEvidence?.items.find((item) => item.kind === "frame" && item.image)?.image ??
+              null
+            }
           />
         ) : submitting && file && !testAnalyzing && !carding ? (
           /* Staging (a file is uploading, before the stream connects) has no clock yet — a lone
