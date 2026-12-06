@@ -170,7 +170,9 @@ calibrate, persona, sync, source, simulated, audiences).
 | `inASentence` | In a sentence |
 | `interests` | Interests |
 | `both` / `onlyOf(label)` | Both / Only {label} |
-| `groupsClose(n)` | Their groups are within {n} points |
+| `groupsClose(n)` | Their groups are within {n} points ("1 point") |
+| `whoTheyAre` (replaces `groups`) | Who they are |
+| `followersWord(n)` / `factsLine(…)` | {n} followers · the identity line ("TikTok · 86.5M followers") |
 
 `works` ("What works with them") and `flat` ("What falls flat") are reused.
 
@@ -201,7 +203,30 @@ calibrate, persona, sync, source, simulated, audiences).
 
 Merging deploys to production, where the new look is on.
 
-## 12. Out of scope
+## 12. Settled while planning (2026-12-06)
+
+The plan (`docs/superpowers/plans/2026-12-06-audience-insight-first.md`) refines §4 to §8 where the code
+showed a better or a necessary way. These replace the text above where they differ:
+
+- **One column at every width** (`max-w-[720px]`), not two on a desk. In two columns the DOM has to keep the
+  phone's reading order, so "Who they are" would start halfway down the right side. Inside its card the ring
+  sits beside the group rows from a container of 600.
+- **The ring at 0.63 of its size** (about 180 px), drawn by scaling the same 1,000-dot layout, so the counts
+  stay the model's.
+- **⋯ sits in the identity row at every width.** The phone's pushed header belongs to the shell and holds New
+  chat; giving it a page slot is out of scope.
+- **"Who they are"** is the groups card's heading (`whoTheyAre`), replacing "Groups".
+- **Viewers in general's "In a sentence"** is their existing line, "Who Attila simulates without an audience":
+  the baseline's stored summary talks about calibrating, a word this part never says.
+- **What works / What falls flat show their whole text** (no "More"): they are the point of the page.
+- **Figures with no videos** get their own compact card; with videos they sit under the videos' heading.
+- **Topic chips already wrap.** On a phone the long ones take a row each because they are wide, not because
+  of a bug; no change.
+- The **follower count** on the identity row comes from the account's snapshot (as the figures do), so it
+  shows for the creator's own connected account, not for another creator's audience (no snapshot is loaded
+  there).
+
+## 13. Out of scope
 
 Follower counts on overview cards; a paid backfill of pictures; rewriting or summarising model text;
 showing persona display names; the `/audience/new` form; the flag-off pages; a PATCH guard on
