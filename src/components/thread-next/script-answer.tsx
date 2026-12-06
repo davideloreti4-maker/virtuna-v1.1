@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { IconButton } from "@/components/ui/icon-button";
 import type { ScriptCardBlock } from "@/lib/tools/blocks";
@@ -8,13 +8,16 @@ import { beatName } from "@/lib/thread-next/beat-name";
 import { clockLabel, timingEnd, timingStart } from "@/lib/thread-next/beat-timing";
 import { filmNotesOf } from "@/lib/thread-next/film-notes";
 import { afterRows, landStyle, rowLand } from "@/lib/thread-next/landing";
+import { rowProofOf } from "@/lib/thread-next/row-proof";
 import { cn } from "@/lib/utils";
 
 import { AnswerCard, AnswerFoot, AnswerPrimary, CardHeader, PROSE, keepHyphens } from "./answer-card";
 import { GaugeSlot, type GaugeState } from "./answer-gauge";
 import { CheckIcon, CopyIcon, UploadIcon } from "./answer-icons";
+import { ChevronIcon } from "./field-icons";
 import { WithFilmButton } from "./film-button";
 import { FilmSheet } from "./film-sheet";
+import { RowCover } from "./pack-answer";
 import { useCopyText } from "./sheet-actions";
 
 /** The script as plain text: each beat's words, a blank line between beats, no times. */
@@ -23,6 +26,12 @@ export function scriptText(beats: readonly { content: string }[]): string {
     .map((beat) => beat.content.trim())
     .filter((content) => content.length > 0)
     .join("\n\n");
+}
+
+/** "Format · topic" under the header: either alone when the other is missing, null when both are. */
+export function scriptMeta(props: { format?: string | null; topic?: string | null }): string | null {
+  const parts = [props.format, props.topic].map((part) => part?.trim() ?? "").filter((part) => part.length > 0);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** The place of a script's last part in a landing: its button, after the last staggered beat. */
@@ -49,6 +58,12 @@ export function scriptLastLand(beatCount: number): number {
  *   has a beat with a filming cue or a shoot plan (`filmNotesOf`), the quiet "How to film it" (thread
  *   depth §3.2, `WithFilmButton`, shared with the remix card): it opens the look's sheet
  *   (`FilmSheet`), which hands the focus back to it on close.
+ * - Under the header (loading audit, card gaps, 2026-12-06): the script's format and topic, "Format · topic",
+ *   and, when it was built on a real video, that video as a hook's row shows it ("Built on @handle · 854K
+ *   views", its small cover; `rowProofOf`). Every recent script carries both words; about half a proof.
+ * - "Why each beat works" (quiet, under the beats, only when a beat has its reason): opens, in place, each
+ *   beat's `retentionMarker` under its words, the writer's reason that beat holds attention (craft words,
+ *   not a score). Shut by default: the reasons run about 226 characters each, and the script is the words.
  * - In a landing (thread feel §4.3, `[data-thread-landing] .land`): the beats come in one after another,
  *   then the button (with "How to film it"). The card itself takes its height at once.
  *
@@ -72,6 +87,11 @@ export function ScriptAnswer({
   save?: React.ReactNode;
 }) {
   const { beats, openingBeatSeed } = block.props;
+  const meta = scriptMeta(block.props);
+  const proof = rowProofOf(block.props.proof);
+  const hasWhy = beats.some((beat) => beat.retentionMarker.trim().length > 0);
+  const [why, setWhy] = useState(false);
+  const whyId = useId();
   const last = beats[beats.length - 1];
   const end = last ? timingEnd(last.timing) : null;
   const openingText = openingBeatSeed || beats[0]?.content || "";
@@ -108,10 +128,22 @@ export function ScriptAnswer({
           </span>
         }
       />
-      <ol className="m-0 list-none p-0">
+      {(meta || proof) && (
+        <div data-part="script-meta" className="-mt-1 px-0.5 pb-2.5">
+          {meta && <p className="text-meta leading-[18px] text-foreground-secondary">{keepHyphens(meta)}</p>}
+          {proof && (
+            <p data-part="script-proof" className={cn("flex items-center gap-[7px]", meta && "mt-1")}>
+              {proof.cover && <RowCover src={proof.cover} />}
+              <span className="block min-w-0 truncate text-meta leading-[18px] text-foreground-secondary">Built on {proof.line}</span>
+            </p>
+          )}
+        </div>
+      )}
+      <ol id={whyId} className="m-0 list-none p-0">
         {beats.map((beat, i) => {
           const start = timingStart(beat.timing);
           const name = beatName(beat.label);
+          const reason = beat.retentionMarker.trim();
           return (
             <li key={i} data-part="beat" className="land grid grid-cols-[28px_3px_minmax(0,1fr)] gap-x-2.5 p-0.5" style={landStyle(rowLand(i))}>
               <span data-part="time" className="pt-1.5 text-label leading-[21px] text-foreground-muted tabular-nums">
@@ -125,9 +157,14 @@ export function ScriptAnswer({
                     {name}
                   </p>
                 )}
-                <p className={cn("text-pretty text-ui leading-[21px] text-foreground", i === 0 ? "pb-0.5" : "pb-2", !name && "pt-1.5")}>
+                <p className={cn("text-pretty text-ui leading-[21px] text-foreground", i === 0 || (why && reason) ? "pb-0.5" : "pb-2", !name && "pt-1.5")}>
                   {keepHyphens(beat.content)}
                 </p>
+                {why && reason && (
+                  <p data-part="beat-why" className={cn("text-pretty text-meta leading-[18px] text-foreground-secondary", i === 0 ? "pb-1.5" : "pb-2")}>
+                    {keepHyphens(reason)}
+                  </p>
+                )}
                 {i === 0 && (
                   <GaugeSlot
                     state={opener.state}
@@ -143,6 +180,27 @@ export function ScriptAnswer({
           );
         })}
       </ol>
+      {hasWhy && (
+        // As the fallback card's "Show all": a hairline row, its chevron turning up when open.
+        <div className="mt-1 border-t border-border">
+          <button
+            type="button"
+            data-part="why-toggle"
+            aria-expanded={why}
+            aria-controls={whyId}
+            onClick={() => setWhy((open) => !open)}
+            className="flex h-[45px] w-full cursor-pointer items-center justify-between rounded-xl px-0.5 text-reading font-[620] text-foreground"
+          >
+            <span>{why ? "Hide why each beat works" : "Why each beat works"}</span>
+            <ChevronIcon
+              size={15}
+              strokeWidth={2.1}
+              aria-hidden
+              className={cn("shrink-0 text-foreground-muted motion-safe:transition-transform motion-safe:duration-150", why && "-rotate-90")}
+            />
+          </button>
+        </div>
+      )}
       {/* A plain block: the footer's own top margin still sits between the beats and the button. The
           quiet "How to film it" comes in with it, as filmed. */}
       <div className="land" style={landStyle(scriptLastLand(beats.length))}>
