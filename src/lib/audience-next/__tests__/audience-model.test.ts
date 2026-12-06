@@ -13,6 +13,10 @@ import { groupName } from "@/lib/result/format";
 import { ringDots } from "@/lib/result/ring-layout";
 import {
   AUDIENCE_RING,
+  INTERESTS_MAX,
+  READ_STALE_DAYS,
+  interestsOf,
+  summaryOf,
   audiencePageOf,
   groupsOf,
   groupsOfPersonas,
@@ -746,5 +750,53 @@ describe("groupsOfPersonas — the groups of a list that is no stored audience",
   it("a stored audience's personas give exactly what groupsOf gives", () => {
     const a = A.own();
     expect(groupsOfPersonas(a.signature!.audience.personas)).toEqual(groupsOf(a));
+  });
+});
+
+describe("the read, insight-first (spec 2026-12-06 section 4)", () => {
+  const NOW = new Date("2026-11-25T12:00:00Z");
+  const page = (audience: Parameters<typeof A.own>[0], spec: A.SignatureSpec, over: { snapshot?: ReturnType<typeof A.snapshot> | null } = {}) => {
+    const a = A.own(audience, spec);
+    return audiencePageOf(
+      { audience: a, audiences: [a], accounts: [A.account()], defaultId: null, snapshot: over.snapshot ?? null, posts: [], pillars: [] },
+      NOW,
+    );
+  };
+
+  it("the summary as written, the interests as words, at most eight, each once", () => {
+    const p = page({}, {
+      summary: "  A made-up crowd that rewards a payoff.  ",
+      interests: ["visual_effects", "ai_art", "AI_ART", "magic", "a", "b", "c", "d", "e", "f"],
+    });
+    expect(p.summary).toBe("A made-up crowd that rewards a payoff.");
+    expect(p.interests).toEqual(["Visual effects", "AI art", "Magic", "A", "B", "C", "D", "E"]);
+    expect(p.interests).toHaveLength(INTERESTS_MAX);
+  });
+
+  it("no summary and no tags: null and none", () => {
+    const p = page({}, {});
+    expect(p.summary).toBeNull();
+    expect(p.interests).toEqual([]);
+    expect(summaryOf(A.own())).toBeNull();
+    expect(interestsOf("not a list")).toEqual([]);
+  });
+
+  it("the read's age, stale only past READ_STALE_DAYS", () => {
+    expect(READ_STALE_DAYS).toBe(30);
+    expect(page({}, { scrapedAt: "2026-10-26T09:00:00Z" }).read).toEqual({ words: "Read 30 days ago", stale: false });
+    expect(page({}, { scrapedAt: "2026-10-25T09:00:00Z" }).read).toEqual({ words: "Read 31 days ago", stale: true });
+    expect(page({}, { scrapedAt: "2026-08-05T09:00:00Z" }).read).toEqual({ words: "Read 3 months ago", stale: true });
+  });
+
+  it("the identity line names the platform and, with a snapshot, the followers", () => {
+    expect(page({}, {}).facts).toBe("TikTok");
+    expect(page({}, {}, { snapshot: A.snapshot({ follower_count: 86_500_000 }) }).facts).toBe("TikTok · 86.5M followers");
+  });
+
+  it("Ideas for them's field comes from what works; none without it", () => {
+    expect(page({}, { works: "Hooks that start mid-action." }).ideasPrompt).toBe(
+      "Give me video ideas that would work with this audience. What works with them: Hooks that start mid-action.",
+    );
+    expect(page({}, {}).ideasPrompt).toBeNull();
   });
 });

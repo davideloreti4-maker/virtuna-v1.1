@@ -20,7 +20,10 @@ import { viewsWord } from "@/lib/posted/posted-words";
 import { groupName } from "@/lib/result/format";
 import { ringDots, type WedgeInput } from "@/lib/result/ring-layout";
 import { firstSentence } from "@/lib/thread-next/first-sentence";
-import { AUDIENCE_STRINGS, accountLine, choiceLine, readOn, sourceLine, timesUsual, topicChip, videosTitle } from "./audience-words";
+import {
+  AUDIENCE_STRINGS, accountLine, choiceLine, daysSince, factsLine, followersWord, ideasPrompt, interestWord, readAgo, readOn, sourceLine,
+  timesUsual, topicChip, videosTitle,
+} from "./audience-words";
 
 export const AUDIENCE_RING = { r1: 62, R: 138 } as const; // the text result's ring (TEXT_RING): a 286 box
 export const USUAL_FROM_POSTS = 3; // "Usual views" and "× your usual" from three read posts up, pinned ones left out
@@ -30,6 +33,8 @@ export const COVERS_SHOWN = 4; // covers on the building state's card
 export const NAME_MAX = 80; // the longest name an audience takes (`PATCH /api/audiences/[id]`'s limit)
 export const SLOW_AFTER_MS = 180_000; // "Taking longer than usual."
 export const SETTLE_MAX_MS = 30_000; // after `done`, wait at most this for the stream to close (the route still stores the figures and posts)
+export const READ_STALE_DAYS = 30; // a read older than this shows Read again beside its age
+export const INTERESTS_MAX = 8; // interests shown under the summary
 
 export type AudienceKind = "own" | "other" | "described";
 export type Whose = "your" | "their" | "the";
@@ -83,6 +88,11 @@ export interface AudiencePage {
   handle: string | null; // without "@", lower case
   face: Face;
   source: { title: string; line: string; description: string | null }; // `line` is "" when nothing is known: draw none
+  facts: string; // the identity row's line (`factsLine`): "TikTok · 86.5M followers"; "" when nothing is known
+  read: { words: string; stale: boolean } | null; // "Read 4 months ago", stale past READ_STALE_DAYS; null with no read date
+  summary: string | null; // the read's summary as written; null when it has none
+  interests: string[]; // the read's interest tags as words, its order, each once, at most INTERESTS_MAX
+  ideasPrompt: string | null; // Ideas for them's pre-filled field; null without what works
   wedges: WedgeInput[]; // largest first; weight = share × 100; present true
   groups: PageGroup[]; // the same order as `wedges`
   figures: Figure[]; // Followers, Likes (TikTok only), Posts, Usual views: those known, in that order
@@ -378,6 +388,29 @@ function videosOf(
 
 // ─── The texts ───────────────────────────────────────────────────────────────
 
+/** The read's interest tags as words, in its order, each once, at most `INTERESTS_MAX`. */
+export function interestsOf(tags: unknown): string[] {
+  if (!Array.isArray(tags)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const tag of tags) {
+    if (typeof tag !== "string") continue;
+    const word = interestWord(tag);
+    if (word === null || seen.has(word.toLowerCase())) continue;
+    seen.add(word.toLowerCase());
+    out.push(word);
+    if (out.length === INTERESTS_MAX) break;
+  }
+  return out;
+}
+
+/** Attila's summary of the audience, as written; null when the read has none. */
+export const summaryOf = (a: Audience): string | null => textOf(a.signature?.summary);
+
+/** Whole days since the read (`provenance.scraped_at`, else `calibration.scraped_at`); null with no date. */
+export const readDaysOf = (a: Audience, now: Date): number | null =>
+  daysSince(textOf(a.signature?.provenance?.scraped_at) ?? textOf(a.calibration?.scraped_at), now);
+
 /** A text's first sentence and the rest ("e.g. robots" ends none); null when there is no text. */
 export function splitFirst(value: unknown): SplitText | null {
   const t = textOf(value);
@@ -412,7 +445,7 @@ function faceOf(kind: AudienceKind, label: string, account: AccountRef | undefin
   };
 }
 
-interface Identity {
+export interface Identity {
   account: AccountRef | undefined;
   kind: AudienceKind;
   handle: string | null;
@@ -421,7 +454,7 @@ interface Identity {
   platform: string;
 }
 
-function identityOf(a: Audience, accounts: readonly AccountRef[], audiences: readonly Audience[]): Identity {
+export function identityOf(a: Audience, accounts: readonly AccountRef[], audiences: readonly Audience[]): Identity {
   const account = accountFor(a, accounts, audiences);
   const kind = kindOf(a, account);
   const handle =
@@ -458,6 +491,12 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
   const usual = kind === "described" ? null : usualViewsOf(input.posts);
   const { wedges, groups } = groupsOf(a);
   const goal: GoalIntent = typeof a.goal_intent === "string" && GOALS.has(a.goal_intent) ? a.goal_intent : "grow";
+  const days = readDaysOf(a, now);
+  const followers =
+    kind === "described" || thin || !input.snapshot || typeof input.snapshot.follower_count !== "number" || !Number.isFinite(input.snapshot.follower_count)
+      ? null
+      : followersWord(input.snapshot.follower_count);
+  const works = textOf(a.signature?.audience?.what_resonates);
 
   return {
     id: a.id,
@@ -468,6 +507,11 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
     handle,
     face: faceOf(kind, label, account, platform),
     source,
+    facts: factsLine(kind, platform, followers),
+    read: days === null ? null : { words: readAgo(days), stale: days > READ_STALE_DAYS },
+    summary: summaryOf(a),
+    interests: interestsOf(a.signature?.audience?.interest_tags),
+    ideasPrompt: works === null ? null : ideasPrompt(works),
     wedges,
     groups,
     // A thin read: the niche search stood in, so the snapshot the read seeded is made up (0 followers, its
