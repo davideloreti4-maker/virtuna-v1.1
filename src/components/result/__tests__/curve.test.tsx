@@ -227,6 +227,13 @@ describe("the strip", () => {
     expect(container.querySelector('[data-result="strip"]')).toBeNull();
   });
 
+  it("no frames yet, stills from the file on their way: the strip keeps its place, empty tiles", () => {
+    const { container } = mountCurve({ ...modelOf(middle), framesComing: true });
+    const strip = container.querySelector('[data-result="strip"]')!;
+    expect(strip).not.toBeNull();
+    expect(strip.querySelectorAll("img")).toHaveLength(0);
+  });
+
   it("not asked for (the compact player): no strip", () => {
     const { container } = mountCurve(modelOf(early, { frames: true }), { strip: false });
     expect(container.querySelector('[data-result="strip"]')).toBeNull();

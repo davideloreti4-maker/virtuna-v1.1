@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
 import { useIsMobileHydrated } from "@/hooks/useIsMobile";
 import type { VideoModel } from "@/lib/result/types";
+import { withFrames } from "@/lib/result/with-frames";
 import { cn } from "@/lib/utils";
 import { AudiencePanel } from "./audience-panel";
 import { BrainPanel } from "./brain-panel";
@@ -17,6 +18,7 @@ import { Moment } from "./moment";
 import { PanelSwitch, panelId, tabId, type PanelId } from "./panel-switch";
 import { Player } from "./player";
 import { useContentWidth } from "./use-content-width";
+import { useFileFrames } from "./use-file-frames";
 import { ViewerCount } from "./viewer-count";
 
 const PANEL_VIEWS: Record<PanelId, (props: { model: VideoModel }) => React.ReactNode> = {
@@ -127,7 +129,7 @@ function DesktopResult({ model, tabs, panel, after }: Parts) {
  * wide window.
  */
 export function VideoResult({
-  model,
+  model: stored,
   after,
   viewport,
 }: {
@@ -136,6 +138,9 @@ export function VideoResult({
   /** The page's measurement of the window; measured here when it is drawn on its own. */
   viewport?: Viewport;
 }) {
+  // A scene without a stored frame gets a still from the creator's own file (`useFileFrames`).
+  const stills = useFileFrames(stored);
+  const model = useMemo(() => withFrames(stored, stills.frames, stills.coming), [stored, stills.frames, stills.coming]);
   const measured = useIsMobileHydrated();
   const { isMobile, hydrated } = viewport ?? measured;
   const [selected, setSelected] = useState<PanelId>("audience");
