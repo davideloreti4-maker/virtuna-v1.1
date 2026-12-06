@@ -21,8 +21,8 @@ import { DEV_OVERVIEW, DEV_OVERVIEW_ONE, DEV_PAGES, DEV_SIDES, type DevPageName 
 /**
  * Audience on local state, for /dev/audience (`page.tsx`). The pages are the real model's, made from the
  * made-up rows in `fixtures.ts`. On the audience page states nothing here sends: a row or a wedge opens its group's sheet; More renames
- * on the page only, and its remove does nothing; Simulate and Use for new chats show their busy state for a
- * moment; Try again does nothing. Read again (the source's button or More's item) asks its question, and
+ * on the page only, and its remove does nothing; Try a video on them and Ideas for them show their busy
+ * state for a moment; Try again does nothing. Read again (the identity row's button or More's item) asks its question, and
  * confirming only closes it. A read again in place of the page (`reading…`) is made by the real reducer from made-up events;
  * its Close goes back to the page.
  *
@@ -95,7 +95,7 @@ function DevAudienceScreen({ state }: { state: ScreenDevState }) {
   const [name, setName] = useState<string | null>(null);
   const page = served && name ? withName(served, name) : served;
   const groupSheet = useGroupSheet(page?.groups ?? [], state === "group" ? (served?.groups[2]?.group ?? null) : null);
-  const [busy, setBusy] = useState<"simulate" | "default" | null>(null);
+  const [busy, setBusy] = useState<"try" | "ideas" | null>(null);
   const [question, setQuestion] = useState<{ open: boolean; from: HTMLElement | null }>({ open: state === "read-again", from: null });
   const [reading, setReading] = useState<BuildState | null>(() => (isReading(state) ? readingOf(state) : null));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -103,7 +103,7 @@ function DevAudienceScreen({ state }: { state: ScreenDevState }) {
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
-  const busyFor = (name: "simulate" | "default") => {
+  const busyFor = (name: "try" | "ideas") => {
     setBusy(name);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setBusy(null), BUSY_FOR_MS);
@@ -132,8 +132,8 @@ function DevAudienceScreen({ state }: { state: ScreenDevState }) {
         pushed={shown.pushed}
         focus={groupSheet.focus}
         onPickGroup={groupSheet.onPickGroup}
-        onSimulate={() => busyFor("simulate")}
-        onUseForNewChats={() => busyFor("default")}
+        onTry={() => busyFor("try")}
+        onIdeas={() => busyFor("ideas")}
         onRetry={noop}
         onReadAgain={askReadAgain}
         busy={busy}

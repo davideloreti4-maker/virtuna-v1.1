@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 
 import { AudienceRing } from "@/components/result/audience-ring";
 import { equalRing } from "@/components/result/running-ring";
@@ -9,6 +9,9 @@ import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { ringDots, type WedgeInput, type WedgeLook } from "@/lib/result/ring-layout";
 import { wedgeAreas } from "@/lib/result/text-result";
+
+/** The page's ring, drawn at this share of its 286 box (about 180 px); its layout and counts stay the model's. */
+export const RING_SCALE = 0.63;
 
 /**
  * The audience's ring (spec 3.2.2, 3.3): the 1,000 viewers in one wedge per group, each as wide
@@ -21,6 +24,7 @@ import { wedgeAreas } from "@/lib/result/text-result";
  * One line says the total to a screen reader: the percentages are on the rows, the 1,000 nowhere else.
  *
  * `PaleRing`: ten equal pale wedges with nothing in the middle (no audience yet; an audience with no groups).
+ * `SmallPaleRing`: the same at `RING_SCALE`, for the audience page's groups card.
  */
 
 const COUNT = new Intl.NumberFormat("en-US");
@@ -59,14 +63,27 @@ export interface RingCardProps {
   /** The group whose sheet is open: the other wedges step back. */
   focus: Archetype | null;
   onPick(group: Archetype): void;
+  /** Drawn at this share of its size; 1 by default. */
+  scale?: number;
 }
 
-export const RingCard = memo(function RingCard({ wedges, groups, focus, onPick }: RingCardProps) {
+/** A ring drawn at `scale`: a box of the scaled size, the ring inside it scaled from its top left corner. */
+function Scaled({ size, scale, children }: { size: number; scale: number; children: ReactNode }) {
+  return (
+    <div data-ring-scaled="" className="relative shrink-0" style={{ width: size * scale, height: size * scale }}>
+      <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export const RingCard = memo(function RingCard({ wedges, groups, focus, onPick, scale = 1 }: RingCardProps) {
   const layout = useMemo(() => ringDots(wedges, AUDIENCE_RING), [wedges]);
   const looks = useMemo(() => FULL(layout), [layout]);
   const areas = useMemo(() => wedgeAreas(layout, AUDIENCE_RING), [layout]);
   const group = focus ? (groups.find((g) => g.group === focus) ?? null) : null;
-  return (
+  const ring = (
     <div className="relative shrink-0" style={{ width: layout.size, height: layout.size }}>
       <p className="sr-only">{`${AUDIENCE_STRINGS.ringTotal} ${AUDIENCE_STRINGS.ringUnit}`}</p>
       <AudienceRing layout={layout} looks={looks} focus={group ? group.group : null} />
@@ -86,6 +103,12 @@ export const RingCard = memo(function RingCard({ wedges, groups, focus, onPick }
       </svg>
     </div>
   );
+  if (scale === 1) return ring;
+  return (
+    <Scaled size={layout.size} scale={scale}>
+      {ring}
+    </Scaled>
+  );
 });
 
 /** Ten equal wedges, every dot pale, nothing in the middle. */
@@ -98,3 +121,13 @@ export const PaleRing = memo(function PaleRing() {
     </div>
   );
 });
+
+/** The pale ring at `RING_SCALE`: an audience with no groups, in its groups card. */
+export function SmallPaleRing() {
+  const { layout } = equalRing(10, AUDIENCE_RING.r1, AUDIENCE_RING.R, 1000);
+  return (
+    <Scaled size={layout.size} scale={RING_SCALE}>
+      <PaleRing />
+    </Scaled>
+  );
+}

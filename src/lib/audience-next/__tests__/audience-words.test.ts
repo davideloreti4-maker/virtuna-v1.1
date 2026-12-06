@@ -56,13 +56,11 @@ const TABLE = {
   title: "Audience",
   ringTotal: "1,000",
   ringUnit: "viewers",
-  simulate: "Simulate a video for them",
   useForNewChats: "Use for new chats",
   readAgain: "Read again",
   describedBy: "Described by you",
   anotherCreator: "Another creator",
   yourAccount: "Your account",
-  groups: "Groups",
   more: "More",
   works: "What works with them",
   flat: "What falls flat",
@@ -340,7 +338,7 @@ describe("the words never said", () => {
     for (const bad of ["Test it", "a thread", "Calibrating", "personas", "Sync now", "source", "Simulated", "Audiences", "General"]) {
       expect(refused(bad), bad).toBe(true);
     }
-    for (const good of ["general viewers", "Simulate a video for them", "Attila simulates", "Audience"]) {
+    for (const good of ["general viewers", "Try a video on them", "Attila simulates", "Audience"]) {
       expect(refused(good), good).toBe(false);
     }
   });

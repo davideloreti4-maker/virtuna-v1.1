@@ -250,6 +250,8 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
     if (document.activeElement === document.body) mainButton()?.focus();
     router.refresh();
   };
+  // Temporary (Task 5): the page no longer draws Use for new chats; Task 6 makes it More's item.
+  void onUseForNewChats;
 
   const onRename = async (name: string) => {
     if (!page) return;
@@ -330,11 +332,12 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
         pushed={read.pushed}
         focus={groupSheet.focus}
         onPickGroup={groupSheet.onPickGroup}
-        onSimulate={() => void onSimulate()}
-        onUseForNewChats={() => void onUseForNewChats()}
+        // Temporary (Task 5): Task 6 opens Ideas and moves Use for new chats into More.
+        onTry={() => void onSimulate()}
+        onIdeas={() => {}}
         onRetry={() => router.refresh()}
         onReadAgain={page?.readAgain ? onReadAgain : undefined}
-        busy={busy}
+        busy={busy === "simulate" ? "try" : null}
         building={building}
         // A place's way into the drawer; a pushed page has the shell's Back there instead.
         opener={read.pushed ? undefined : <MenuButton variant="picture" />}

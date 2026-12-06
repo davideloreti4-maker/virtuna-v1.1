@@ -141,22 +141,21 @@ describe("Audience: what takes the focus by script draws no outline", () => {
 });
 
 describe("Audience by keyboard: the own page on a phone", () => {
-  it("Tab goes More, Read again, Simulate, the four rows, All 10, then the two texts' More", async () => {
+  it("Tab goes Read again, More, Try, Ideas, the four rows, then All 10", async () => {
     await show("own");
     expect(await tabOrder()).toEqual([
-      moreLabel(OWN.name),
       S.readAgain,
-      S.simulate,
+      moreLabel(OWN.name),
+      S.tryVideo,
+      S.ideas,
       ...OWN.groups.slice(0, 4).map((g) => `row ${g.group}`),
       `All ${OWN.groups.length}`,
-      S.more,
-      S.more,
     ]);
   });
 
   it("the ring is hidden from a screen reader and has nothing to Tab to; its groups are the rows, each named for its group", async () => {
     await show("own");
-    const ring = document.querySelector<HTMLElement>('[data-block="ring"]')!;
+    const ring = document.querySelector<HTMLElement>('[data-block="groups"] [data-ring-scaled]')!;
     for (const svg of ring.querySelectorAll("svg")) expect(svg).toHaveAttribute("aria-hidden", "true");
     expect(ring.querySelectorAll("button, a[href], input, [tabindex]")).toHaveLength(0);
     // What a screen reader hears of the ring: its total.
@@ -180,7 +179,7 @@ describe("Audience by keyboard: the own page on a phone", () => {
 
   it.each([
     ["More", () => screen.getByRole("button", { name: moreLabel(OWN.name) }), OWN.name],
-    ["Read again", () => within(document.querySelector<HTMLElement>('[data-block="source"]')!).getByRole("button", { name: S.readAgain }), S.readAgain],
+    ["Read again", () => within(document.querySelector<HTMLElement>('[data-block="identity"]')!).getByRole("button", { name: S.readAgain }), S.readAgain],
   ] as const)("%s, opened by Enter and closed by Escape, gives the focus back to its button", async (_what, button, dialogName) => {
     await show("own");
     const user = userEvent.setup();

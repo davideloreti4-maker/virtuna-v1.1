@@ -156,7 +156,7 @@ const block = (name: string) => document.querySelector<HTMLElement>(`[data-block
 const groupRows = () => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-group-row]"));
 const dimmed = () => Array.from(document.querySelectorAll("[data-ring] [data-dimmed]")).map((w) => w.getAttribute("data-wedge"));
 const centre = () => Array.from(document.querySelectorAll("[data-ring-centre] text")).map((t) => t.textContent);
-const simulate = () => screen.getByRole("button", { name: S.simulate });
+const simulate = () => screen.getByRole("button", { name: S.tryVideo });
 const quiet = () => screen.queryByRole("button", { name: S.useForNewChats });
 const more = (name: string) => screen.getByRole("button", { name: moreLabel(name) });
 /** The audience's name as the page shows it: More's label names it. */
