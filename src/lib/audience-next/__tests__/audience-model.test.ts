@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { AccountSnapshot } from "@/lib/account-metrics/account-metrics";
 import { GENERAL_AUDIENCE, PRESET_AUDIENCES } from "@/lib/audience/audience-repo";
+import { GENERAL_BASELINE_SIGNATURE } from "@/lib/audience/general-baseline-signature";
 import type { Audience, CalibratedPersona, SignaturePersona } from "@/lib/audience/audience-types";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 import { viewsWord } from "@/lib/posted/posted-words";
@@ -14,6 +15,7 @@ import {
   AUDIENCE_RING,
   audiencePageOf,
   groupsOf,
+  groupsOfPersonas,
   initialOf,
   kindOf,
   lineOf,
@@ -720,5 +722,29 @@ describe("initialOf: the letter a face shows, the one rule for the page and the 
     expect(page.face.initial).toBe(initialOf(page.label));
     const [choice] = switcherChoicesOf([leo], [], null);
     expect(choice!.face.initial).toBe(initialOf(choice!.label));
+  });
+});
+
+describe("groupsOfPersonas — the groups of a list that is no stored audience", () => {
+  it("general viewers' baseline: ten groups at the percents of its shares, 1,000 dots", () => {
+    const { groups } = groupsOfPersonas(GENERAL_BASELINE_SIGNATURE.audience.personas);
+    expect(Object.fromEntries(groups.map((g) => [g.group, g.percent]))).toEqual({
+      lurker: 22,
+      tough_crowd: 14,
+      high_engager: 10,
+      niche_deep_buyer: 10,
+      niche_deep_scout: 10,
+      loyalist: 10,
+      saver: 8,
+      sharer: 6,
+      purposeful_viewer: 5,
+      cross_niche_curiosity: 5,
+    });
+    expect(groups.reduce((sum, g) => sum + g.count, 0)).toBe(1000);
+  });
+
+  it("a stored audience's personas give exactly what groupsOf gives", () => {
+    const a = A.own();
+    expect(groupsOfPersonas(a.signature!.audience.personas)).toEqual(groupsOf(a));
   });
 });

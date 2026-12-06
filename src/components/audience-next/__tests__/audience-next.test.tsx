@@ -127,7 +127,7 @@ const NOT_DEFAULT = DEV_PAGES["not-default"].page;
 const DESCRIBED = DEV_PAGES.described.page;
 const PUT_DEFAULT = "PUT /api/settings/last-audience";
 
-const readOf = (page: AudiencePage, pushed = false): AudienceNextRead => ({ kind: "audience", pushed, page, choices: [] });
+const readOf = (page: AudiencePage, pushed = false): AudienceNextRead => ({ kind: "audience", pushed, page });
 
 /** The described page as the server reads it once renamed (the real model, the stored name changed). */
 function describedNamed(name: string): AudiencePage {
@@ -159,8 +159,8 @@ const centre = () => Array.from(document.querySelectorAll("[data-ring-centre] te
 const simulate = () => screen.getByRole("button", { name: S.simulate });
 const quiet = () => screen.queryByRole("button", { name: S.useForNewChats });
 const more = (name: string) => screen.getByRole("button", { name: moreLabel(name) });
-/** The pill: the audience's name as the page shows it. */
-const shownName = () => screen.getByRole("button", { name: new RegExp(`^${S.switcherTitle}: `), hidden: true });
+/** The audience's name as the page shows it: More's label names it. */
+const shownName = () => screen.getByRole("button", { name: new RegExp(`^${S.more}: `), hidden: true }).getAttribute("aria-label");
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 /** A press as a pointer gives it: the control takes the focus first. */
 const press = (el: HTMLElement) => {
@@ -467,22 +467,22 @@ describe("AudienceNext — More", () => {
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(menuItem(S.save));
     await settle();
-    // The name is the pill's (the source card says where it came from, not the name, since 2026-12-05).
+    // The name is More's (the source card says where it came from, not the name, since 2026-12-05).
     const title = () => shownName();
-    expect(title()).toHaveTextContent("Night owls");
+    expect(title()).toBe(moreLabel("Night owls"));
     expect(more("Night owls")).toBeInTheDocument();
     expect(calls).toEqual([{ method: "PATCH", url: `/api/audiences/${DESCRIBED.id}`, body: { name: "Night owls" } }]);
     expect(router.refresh).not.toHaveBeenCalled();
 
     await release(`PATCH /api/audiences/${DESCRIBED.id}`);
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
-    expect(title()).toHaveTextContent("Night owls");
+    expect(title()).toBe(moreLabel("Night owls"));
     // The refresh brings the page with the stored name: it stays.
     refreshWith(readOf(describedNamed("Night owls")));
-    expect(title()).toHaveTextContent("Night owls");
+    expect(title()).toBe(moreLabel("Night owls"));
     // And a later read with another name is shown as it is: the page's name is the server's again.
     refreshWith(readOf(describedNamed("Early birds")));
-    expect(title()).toHaveTextContent("Early birds");
+    expect(title()).toBe(moreLabel("Early birds"));
   });
 
   it("a pushed page's title follows the rename", async () => {
@@ -504,7 +504,7 @@ describe("AudienceNext — More", () => {
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(menuItem(S.save));
     expect(await screen.findByText(S.renameFailed)).toBeInTheDocument();
-    expect(shownName()).toHaveTextContent(DESCRIBED.name);
+    expect(shownName()).toBe(moreLabel(DESCRIBED.name));
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
@@ -644,7 +644,7 @@ describe("AudienceNext — an expired session (a 401): the session dialog is the
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(menuItem(S.save));
     await waitFor(() => expect(raised).toBe(1));
-    await waitFor(() => expect(shownName()).toHaveTextContent(DESCRIBED.name));
+    await waitFor(() => expect(shownName()).toBe(moreLabel(DESCRIBED.name)));
     await settle();
     noToast();
   });
@@ -710,279 +710,45 @@ describe("AudienceNext — none yet and a failed read", () => {
   });
 });
 
-// ─── The switcher ────────────────────────────────────────────────────────────
+// ─── The header: More, no pill ───────────────────────────────────────────────
 
-describe("AudienceNext — the switcher", () => {
-  /** A page as the server reads it, with the switcher's rows the model made for it. */
+describe("AudienceNext — the header", () => {
+  /** A page as the server reads it. */
   const readWith = (name: keyof typeof DEV_PAGES, pushed = DEV_PAGES[name].pushed): Extract<AudienceNextRead, { kind: "audience" }> => ({
     kind: "audience",
     pushed,
     page: DEV_PAGES[name].page,
-    choices: DEV_PAGES[name].choices,
   });
-  const choiceOf = (name: keyof typeof DEV_PAGES, id: string) => DEV_PAGES[name].choices.find((c) => c.id === id)!;
-  const LEO = DEV_PAGES.other.page;
-  /** The pill, named for the audience on the page (found also while a layer hides the page). */
-  const pill = (name: string) => screen.getByRole("button", { name: `${S.switcherTitle}: ${name}`, hidden: true });
-  const switcher = () => screen.getByRole("dialog", { name: S.switcherTitle });
-  const openSwitcher = (name: string) => press(pill(name));
-  const pick = (name: string) => fireEvent.click(within(switcher()).getByRole("button", { name }));
 
-  it("an audience has the pill in the header beside More; none yet and a failed read have none", () => {
+  it("an audience has More in the header and no pill; none yet and a failed read have neither", () => {
     show(readWith("own"));
+    expect(document.querySelector("[data-audience-pill]")).toBeNull();
+    expect(screen.getByRole("button", { name: moreLabel(OWN.name) })).toBeInTheDocument();
     const header = document.querySelector("header")!;
-    const buttons = within(header).getAllByRole("button");
-    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu", `${S.switcherTitle}: ${OWN.name}`, `${S.more}: ${OWN.name}`]);
+    expect(within(header).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu", moreLabel(OWN.name)]);
     cleanup();
     show({ kind: "none", pushed: false });
-    expect(screen.queryByRole("button", { name: new RegExp(`^${S.switcherTitle}:`) })).toBeNull();
+    expect(document.querySelector("[data-audience-pill]")).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${S.more}: `) })).toBeNull();
     cleanup();
     show({ kind: "failed", pushed: false });
-    expect(screen.queryByRole("button", { name: new RegExp(`^${S.switcherTitle}:`) })).toBeNull();
+    expect(document.querySelector("[data-audience-pill]")).toBeNull();
+    expect(screen.queryByRole("button", { name: new RegExp(`^${S.more}: `) })).toBeNull();
   });
 
-  it("lists the model's rows, the one new chats use checked", () => {
-    show(readWith("own"));
-    openSwitcher(OWN.name);
-    for (const choice of DEV_PAGES.own.choices) {
-      expect(within(switcher()).getByRole("button", { name: choice.name })).toHaveAttribute("aria-pressed", String(choice.selected));
-    }
-  });
-
-  it("another audience: the layer closes first, then the PUT; then to /audience, read again, and New chats use @leo.makes", async () => {
-    holding.add(PUT_DEFAULT);
-    show(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(() => expect(calls).toEqual([{ method: "PUT", url: "/api/settings/last-audience", body: { audienceId: LEO.id } }]));
-    await settle();
-    expect(pill(OWN.name)).toHaveFocus();
-    expect(router.push).not.toHaveBeenCalled();
-    expect(router.refresh).not.toHaveBeenCalled();
-
-    await release(PUT_DEFAULT);
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/audience"));
-    expect(router.push).toHaveBeenCalledTimes(1);
-    expect(router.refresh).toHaveBeenCalledTimes(1);
-    expect(router.push.mock.invocationCallOrder[0]).toBeLessThan(router.refresh.mock.invocationCallOrder[0]!);
-    expect(await screen.findByText(newChatsUse("@leo.makes"))).toBeInTheDocument();
-  });
-
-  it("from a pushed page, another audience: the same PUT, then to /audience", async () => {
-    show(readWith("not-default"));
-    openSwitcher(NOT_DEFAULT.name);
-    // On this page @leo.makes is the one new chats use; the page's own audience is not.
-    pick(choiceOf("not-default", NOT_DEFAULT.id).name);
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/audience"));
-    expect(calls).toEqual([{ method: "PUT", url: "/api/settings/last-audience", body: { audienceId: NOT_DEFAULT.id } }]);
-    expect(router.refresh).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText(newChatsUse("@nia.tests"))).toBeInTheDocument();
-  });
-
-  it("the checked one on /audience: nothing sent, nothing pushed; the layer closes", async () => {
-    show(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", OWN.id).name);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    await settle();
-    expect(calls).toEqual([]);
-    expect(router.push).not.toHaveBeenCalled();
-    expect(router.refresh).not.toHaveBeenCalled();
-  });
-
-  it("the checked one on a pushed page: to /audience, without a PUT", async () => {
-    show(readWith("not-default"));
-    openSwitcher(NOT_DEFAULT.name);
-    pick(choiceOf("not-default", LEO.id).name);
-    expect(router.push).toHaveBeenCalledTimes(1);
-    expect(router.push).toHaveBeenCalledWith("/audience");
-    await settle();
-    expect(calls).toEqual([]);
-  });
-
-  it("refused: Couldn't switch the audience.; nothing pushed, nothing read again", async () => {
-    refuse.set(PUT_DEFAULT, 500);
-    show(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    expect(await screen.findByText(S.switchFailed)).toBeInTheDocument();
-    expect(router.push).not.toHaveBeenCalled();
-    expect(router.refresh).not.toHaveBeenCalled();
-  });
-
-  it("New audience: the layer closes and /audience/new opens; nothing sent", async () => {
-    show(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(S.newAudience);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(router.push).toHaveBeenCalledTimes(1);
-    expect(router.push).toHaveBeenCalledWith("/audience/new");
-    await settle();
-    expect(calls).toEqual([]);
-  });
-
-  it("while a switch is out, another pick sends nothing, nor does Simulate", async () => {
-    holding.add(PUT_DEFAULT);
-    show(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    await waitFor(() => expect(calls).toHaveLength(1));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", DESCRIBED.id).name);
-    press(simulate());
-    await settle();
-    expect(calls).toHaveLength(1);
-    expect(router.push).not.toHaveBeenCalled();
-    await release(PUT_DEFAULT);
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/audience"));
-    expect(router.push).toHaveBeenCalledTimes(1);
-  });
-
-  it("while Use for new chats is out, a pick sends nothing", async () => {
-    holding.add(PUT_DEFAULT);
-    show(readWith("not-default"));
-    press(quiet()!);
-    await waitFor(() => expect(calls).toHaveLength(1));
-    openSwitcher(NOT_DEFAULT.name);
-    pick(choiceOf("not-default", DESCRIBED.id).name);
-    await settle();
-    expect(calls).toHaveLength(1);
-    await release(PUT_DEFAULT);
-    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
-    expect(router.push).not.toHaveBeenCalled();
-  });
-
-  it("after Use for new chats the check moves to this audience at once; picking it then goes to /audience without a PUT", async () => {
-    show(readWith("not-default"));
-    press(quiet()!);
-    expect(await screen.findByText(newChatsUse("@nia.tests"))).toBeInTheDocument();
-    openSwitcher(NOT_DEFAULT.name);
-    expect(within(switcher()).getByRole("button", { name: choiceOf("not-default", NOT_DEFAULT.id).name })).toHaveAttribute("aria-pressed", "true");
-    expect(within(switcher()).getByRole("button", { name: choiceOf("not-default", LEO.id).name })).toHaveAttribute("aria-pressed", "false");
-    pick(choiceOf("not-default", NOT_DEFAULT.id).name);
-    expect(router.push).toHaveBeenCalledWith("/audience");
-    expect(calls).toHaveLength(1);
-  });
-
-  it("a rename shows in the pill and in the audience's row at once", async () => {
+  it("a rename shows in More and in the source card's face at once", async () => {
     show(readWith("described"));
     openMore(DESCRIBED.name);
     fireEvent.click(menuItem(S.rename));
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(menuItem(S.save));
     await settle();
-    expect(pill("Night owls")).toBeInTheDocument();
-    openSwitcher("Night owls");
-    const row = within(switcher()).getByRole("button", { name: "Night owls" });
-    expect(row).toHaveAttribute("aria-pressed", "true");
-    expect(within(switcher()).queryByRole("button", { name: DESCRIBED.name })).toBeNull();
-  });
-
-  it("a renamed row's initial follows the new name, as the page's face does", async () => {
-    show(readWith("described"));
-    openMore(DESCRIBED.name);
-    fireEvent.click(menuItem(S.rename));
-    fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
-    fireEvent.click(menuItem(S.save));
-    await settle();
+    expect(shownName()).toBe(moreLabel("Night owls"));
+    // The face's initial follows the new name.
     expect(block("source")!.querySelector("[data-face]")).toHaveTextContent("N");
-    openSwitcher("Night owls");
-    expect(within(switcher()).getByRole("button", { name: "Night owls" }).querySelector("[data-face]")).toHaveTextContent("N");
   });
 
-  it("while a switch is out the pill says so (busy, its name dimmed); a refusal frees it", async () => {
-    holding.add(PUT_DEFAULT);
-    refuse.set(PUT_DEFAULT, 500);
-    show(readWith("own"));
-    expect(pill(OWN.name)).not.toHaveAttribute("aria-busy");
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    await waitFor(() => expect(calls).toHaveLength(1));
-    expect(pill(OWN.name)).toHaveAttribute("aria-busy", "true");
-    await release(PUT_DEFAULT);
-    expect(await screen.findByText(S.switchFailed)).toBeInTheDocument();
-    expect(pill(OWN.name)).not.toHaveAttribute("aria-busy");
-  });
-
-  it("once answered, the old page holds until the next read arrives: nothing more is sent from it, the pill stays busy", async () => {
-    holding.add(PUT_DEFAULT);
-    const { refreshWith } = show(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    await waitFor(() => expect(calls).toHaveLength(1));
-    await release(PUT_DEFAULT);
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/audience"));
-    // The navigation has not landed: the stale page sends nothing.
-    expect(pill(OWN.name)).toHaveAttribute("aria-busy", "true");
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", DESCRIBED.id).name);
-    press(simulate());
-    await settle();
-    expect(calls).toHaveLength(1);
-    expect(router.push).toHaveBeenCalledTimes(1);
-    // A read lands on this same screen (the server showed the same audience): free again.
-    refreshWith(readWith("own"));
-    expect(pill(OWN.name)).not.toHaveAttribute("aria-busy");
-    press(simulate());
-    expect(router.push).toHaveBeenLastCalledWith(SIMULATE_HREF);
-  });
-
-  /** As the routes render it: keyed by the audience shown, so a switch lands on a fresh screen; `leave`
-   *  puts another screen in its place (the providers stay, as the app's do). */
-  function showRouted(first: AudienceNextRead) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    const wrap = (r: AudienceNextRead | null) => (
-      <QueryClientProvider client={client}>
-        <ToastProvider>{r ? <AudienceNext key={r.kind === "audience" ? r.page.id : r.kind} read={r} /> : <p>Elsewhere</p>}</ToastProvider>
-      </QueryClientProvider>
-    );
-    const view = render(wrap(first));
-    return { ...view, land: (r: AudienceNextRead) => view.rerender(wrap(r)), leave: () => view.rerender(wrap(null)) };
-  }
-
-  it("an answer that comes after the creator has left: no push, no refresh (they are not pulled back); the toast still says it", async () => {
-    holding.add(PUT_DEFAULT);
-    const { leave } = showRouted(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    await waitFor(() => expect(calls).toHaveLength(1));
-    leave();
-    await release(PUT_DEFAULT);
-    expect(await screen.findByText(newChatsUse("@leo.makes"))).toBeInTheDocument();
-    expect(router.push).not.toHaveBeenCalled();
-    expect(router.refresh).not.toHaveBeenCalled();
-  });
-
-  it.each(["phone", "desk"] as const)("on a %s, after a switch the new screen's pill has the focus", async (view) => {
-    widthIs(view);
-    const { land } = showRouted(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/audience"));
-    land({ ...readWith("other"), choices: DEV_PAGES.own.choices.map((c) => ({ ...c, selected: c.id === LEO.id })) });
-    await settle();
-    expect(pill(LEO.name)).toHaveFocus();
-  });
-
-  it("a screen that is not a switch's landing does not take the focus", async () => {
-    showRouted(readWith("own"));
-    await settle();
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it("on /audience, the checked one when it is not the audience shown: its own page, without a PUT", async () => {
-    // The stored default (@leo.makes) is not the audience shown here (as when it has no groups).
-    show({ ...readWith("own"), choices: DEV_PAGES["not-default"].choices });
-    openSwitcher(OWN.name);
-    pick(choiceOf("not-default", LEO.id).name);
-    expect(router.push).toHaveBeenCalledTimes(1);
-    expect(router.push).toHaveBeenCalledWith(`/audience/${LEO.id}`);
-    await settle();
-    expect(calls).toEqual([]);
-  });
-
-  it("while a remove is out for the audience shown, a pick sends nothing and goes nowhere", async () => {
+  it("while a remove is out for the audience shown, Simulate sends nothing and goes nowhere", async () => {
     clock();
     holding.add(`DELETE /api/audiences/${DESCRIBED.id}`);
     show(readWith("described"));
@@ -991,93 +757,12 @@ describe("AudienceNext — the switcher", () => {
     vi.advanceTimersByTime(600);
     fireEvent.click(menuItem(S.delete));
     await waitFor(() => expect(calls).toHaveLength(1));
-    openSwitcher(DESCRIBED.name);
-    pick(choiceOf("described", LEO.id).name);
-    openSwitcher(DESCRIBED.name);
-    pick(choiceOf("described", DESCRIBED.id).name);
+    press(simulate());
     await settle();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`DELETE /api/audiences/${DESCRIBED.id}`]);
     expect(router.push).not.toHaveBeenCalled();
     await release(`DELETE /api/audiences/${DESCRIBED.id}`);
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/audience"));
-  });
-
-  it("when the read after a switch never comes, the hold lets go after 8 seconds and the page is asked for once more (a dropped refresh is retried)", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    show(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10);
-    });
-    expect(router.refresh).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(7_000);
-    });
-    expect(router.refresh).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    expect(router.refresh).toHaveBeenCalledTimes(2);
-    expect(router.push).toHaveBeenCalledTimes(1);
-  });
-
-  it("after the release, a read that comes late frees nothing twice: one press sends one request", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const { refreshWith } = show(readWith("not-default"));
-    openSwitcher(NOT_DEFAULT.name);
-    pick(choiceOf("not-default", DESCRIBED.id).name);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8_010);
-    });
-    expect(calls).toHaveLength(1);
-    refreshWith(readWith("not-default"));
-    expect(pill(NOT_DEFAULT.name)).not.toHaveAttribute("aria-busy");
-    press(quiet()!);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10);
-    });
-    expect(calls.map((c) => `${c.method} ${c.url} ${JSON.stringify(c.body)}`)).toEqual([
-      `${PUT_DEFAULT} ${JSON.stringify({ audienceId: DESCRIBED.id })}`,
-      `${PUT_DEFAULT} ${JSON.stringify({ audienceId: NOT_DEFAULT.id })}`,
-    ]);
-  });
-
-  it("when the read after a switch never comes (the refresh failed), the hold lets go after 8 seconds: the pill is free, the page answers again", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    show(readWith("own"));
-    openSwitcher(OWN.name);
-    pick(choiceOf("own", LEO.id).name);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10);
-    });
-    expect(router.push).toHaveBeenCalledWith("/audience");
-    expect(router.push).toHaveBeenCalledTimes(1);
-    expect(pill(OWN.name)).toHaveAttribute("aria-busy", "true");
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(7_000);
-    });
-    expect(pill(OWN.name)).toHaveAttribute("aria-busy", "true");
-    press(simulate());
-    expect(router.push).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    expect(pill(OWN.name)).not.toHaveAttribute("aria-busy");
-    press(simulate());
-    expect(router.push).toHaveBeenLastCalledWith(SIMULATE_HREF);
-    expect(calls).toHaveLength(1);
   });
 });
 
@@ -1193,7 +878,7 @@ describe("AudienceNext — Read again", () => {
     expect(calls[0]!.body).toMatchObject({ audienceId: OWN.id, handle: "nia.tests", type: "personal", platform: "tiktok" });
   });
 
-  it("while it runs the building view stands in for the page: the title stays, no pill and no More; the view has the focus", async () => {
+  it("while it runs the building view stands in for the page: the title stays, no More; the view has the focus", async () => {
     await readAgain();
     expect(building()).toHaveAttribute("data-building", "running");
     expect(document.querySelector("[data-audience-body]")).toBeNull();
@@ -1248,7 +933,7 @@ describe("AudienceNext — Read again", () => {
     expect(building()).toBeNull();
     expect(document.querySelector("[data-audience-body]")).not.toBeNull();
     expect(sourceAgain()).toHaveFocus();
-    expect(within(header()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu", `${S.switcherTitle}: ${OWN.name}`, `${S.more}: ${OWN.name}`]);
+    expect(within(header()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu", `${S.more}: ${OWN.name}`]);
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(router.push).not.toHaveBeenCalled();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([CALIBRATE]);
@@ -1365,12 +1050,10 @@ describe("AudienceNext — Read again", () => {
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`DELETE /api/audiences/${OWN.id}`]);
   });
 
-  it("while a switch is out, Read again does not open", async () => {
+  it("while Use for new chats is out, Read again does not open", async () => {
     holding.add(PUT_DEFAULT);
-    show({ kind: "audience", pushed: false, page: OWN, choices: DEV_PAGES.own.choices });
-    press(screen.getByRole("button", { name: `${S.switcherTitle}: ${OWN.name}` }));
-    const leo = DEV_PAGES.own.choices.find((c) => c.id === OTHER.id)!;
-    fireEvent.click(within(screen.getByRole("dialog", { name: S.switcherTitle })).getByRole("button", { name: leo.name }));
+    show(readOf(NOT_DEFAULT, true));
+    press(quiet()!);
     await waitFor(() => expect(calls).toHaveLength(1));
     press(sourceAgain());
     expect(screen.queryByRole("dialog", { name: S.readAgain })).toBeNull();
@@ -1442,14 +1125,6 @@ describe("AudienceNext — answers that come late", () => {
     const view = render(tree(read));
     return { ...view, land: (r: AudienceNextRead) => view.rerender(tree(r)), leave: () => view.rerender(tree(null)) };
   }
-  const readWith = (name: keyof typeof DEV_PAGES): Extract<AudienceNextRead, { kind: "audience" }> => ({
-    kind: "audience",
-    pushed: DEV_PAGES[name].pushed,
-    page: DEV_PAGES[name].page,
-    choices: DEV_PAGES[name].choices,
-  });
-  const pill = (name: string) => screen.getByRole("button", { name: `${S.switcherTitle}: ${name}`, hidden: true });
-
   it("Simulate on an audience not yet the default: once the PUT is answered the page counts it as the default; if Home never opens, a press opens it again with no second PUT, and the page answers", async () => {
     show(readOf(NOT_DEFAULT, true));
     press(simulate());
@@ -1499,26 +1174,5 @@ describe("AudienceNext — answers that come late", () => {
     await settle();
     expect(router.push).not.toHaveBeenCalled();
     expect(router.refresh).not.toHaveBeenCalled();
-  });
-
-  it("a switch that lands on this same screen, with no press after it: the 8-second wait asks for nothing more", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const { land } = showLeavable(readWith("own"));
-    press(pill(OWN.name));
-    fireEvent.click(within(screen.getByRole("dialog", { name: S.switcherTitle })).getByRole("button", { name: DEV_PAGES.own.choices.find((c) => c.id === DEV_PAGES.other.page.id)!.name }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10);
-    });
-    expect(router.refresh).toHaveBeenCalledTimes(1);
-    // The server showed the same audience again: the same screen, a new read.
-    land(readWith("own"));
-    expect(pill(OWN.name)).not.toHaveAttribute("aria-busy");
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(9_000);
-    });
-    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 });

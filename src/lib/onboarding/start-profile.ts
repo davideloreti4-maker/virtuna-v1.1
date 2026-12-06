@@ -97,7 +97,8 @@ export function firstBuildRequestOf(a: CompleteAnswers): BuildRequest | null {
 }
 
 export const APP_HREF = "/home";
-export const AUDIENCE_GUIDE_HREF = "/audience?guide=1";
+// /audience/current redirects to the audience's own page and keeps `guide=1`.
+export const AUDIENCE_GUIDE_HREF = "/audience/current?guide=1";
 export const BUILDING_HREF = "/audience/new?guide=1";
 
 export interface AfterSave {

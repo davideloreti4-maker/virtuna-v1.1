@@ -18,7 +18,9 @@ import {
 } from "@/lib/connected-accounts/connected-accounts-repo";
 import { AudienceManager, type AccountOption } from "@/components/audience/audience-manager";
 import { AudienceNext } from "@/components/audience-next/audience-next";
+import { OverviewScreen } from "@/components/audience-next/overview-screen";
 import { readAudiencePage } from "@/lib/audience-next/read-audience-page";
+import { readOverview } from "@/lib/audience-next/read-audience-roster";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export const metadata = {
@@ -26,9 +28,9 @@ export const metadata = {
 };
 
 /**
- * New look (spec 2026-11-25-audience, 3.1): the audience new chats use, as one page. The one server read
- * decides what is shown, and keeps the old `?tab=account` address redirecting to that account's audience.
- * Keyed by the audience shown, so another audience is a fresh screen.
+ * New look (spec 2026-12-05-audience-overview, 3.1): the overview of every audience. The old `?tab=account`
+ * address still redirects to that account's audience (the page read decides where). With no audience of the
+ * creator's own, the audience page's invitation.
  */
 async function newLook({ tab, account }: { tab?: string; account?: string }) {
   const supabase = await createClient();
@@ -36,9 +38,13 @@ async function newLook({ tab, account }: { tab?: string; account?: string }) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
-  const read = await readAudiencePage(supabase, user.id, { route: "index", tab, account }, new Date());
-  if (read.kind === "redirect") redirect(read.to); // outside any try: redirect() throws
-  return <AudienceNext key={read.kind === "audience" ? read.page.id : read.kind} read={read} />;
+  if (tab === "account") {
+    const read = await readAudiencePage(supabase, user.id, { route: "account-tab", account }, new Date());
+    if (read.kind === "redirect") redirect(read.to); // outside any try: redirect() throws
+  }
+  const read = await readOverview(supabase, user.id);
+  if (read.kind === "none") return <AudienceNext key="none" read={{ kind: "none", pushed: false }} />;
+  return <OverviewScreen state={read} />;
 }
 
 /** Slim the repo row to what the roster needs (client-serializable). */

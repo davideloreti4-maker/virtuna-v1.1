@@ -141,7 +141,7 @@ describe("firstBuildRequestOf and afterSaveOf", () => {
   });
 
   it("with an audience: their audience, guided, no build", () => {
-    expect(afterSaveOf({ hasPlan: false, hasAudience: true, answers: TIKTOK })).toEqual({ next: "/audience?guide=1", build: null });
+    expect(afterSaveOf({ hasPlan: false, hasAudience: true, answers: TIKTOK })).toEqual({ next: "/audience/current?guide=1", build: null });
   });
 
   it("else: the building screen, guided, with the first build", () => {

@@ -71,7 +71,7 @@ describe("AudienceScreen: an audience, what it shows", () => {
     showing(OWN);
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Audience"]);
 
-    // Where it came from, not the name again: the pill shows "@nia.tests" (2026-12-05).
+    // Where it came from, not the name again: the name is not the title (2026-12-05).
     const source = within(block("source")!);
     expect(source.getByRole("heading", { level: 2 })).toHaveTextContent(/^Your account$/);
     expect(source.queryByText("@nia.tests")).toBeNull();
@@ -163,7 +163,7 @@ describe("AudienceScreen: an audience, what it shows", () => {
     expect(blockNames()).toEqual(["ring", "source", "actions", "groups", "texts"]);
   });
 
-  it("described: titled Described by you (the pill has the name), the description; the viewers", () => {
+  it("described: titled Described by you (More has the name), the description; the viewers", () => {
     const page = DEV_PAGES.described.page;
     showing(page);
     const source = within(block("source")!);
@@ -213,7 +213,7 @@ describe("AudienceScreen: an audience, what it shows", () => {
 });
 
 describe("AudienceScreen: the title", () => {
-  it("on a phone the h1 is 24 (the opener, the pill and More share its row: it leaves the name room)", () => {
+  it("on a phone the h1 is 24 (the opener and More share its row)", () => {
     showing(OWN);
     const title = screen.getByRole("heading", { level: 1 });
     expect(title).toHaveClass("max-md:text-2xl");
@@ -245,10 +245,10 @@ describe("AudienceScreen: the title", () => {
     expect(useShellStore.getState().pushedTitle).toBe("");
   });
 
-  it("the switcher, then More, at the heading's right", () => {
-    showing(OWN, { switcher: <button type="button">pill</button>, menu: <button type="button">dots</button> });
+  it("More is at the heading's right", () => {
+    showing(OWN, { menu: <button type="button">dots</button> });
     const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
-    expect(within(header).getAllByRole("button").map((b) => b.textContent)).toEqual(["pill", "dots"]);
+    expect(within(header).getAllByRole("button").map((b) => b.textContent)).toEqual(["dots"]);
   });
 });
 
@@ -273,11 +273,11 @@ describe("AudienceScreen: the drawer's opener", () => {
   }
 
   it("the opener comes before the heading on /audience", () => {
-    showing(OWN, { opener: OPENER, switcher: <button type="button">pill</button>, menu: <button type="button">dots</button> });
+    showing(OWN, { opener: OPENER, menu: <button type="button">dots</button> });
     expectOpenerBeforeHeading();
-    // Then the switcher and More at the right, as before.
+    // Then More at the right.
     const header = slot()!.parentElement!;
-    expect(within(header).getAllByRole("button").map((b) => b.textContent)).toEqual(["NL", "pill", "dots"]);
+    expect(within(header).getAllByRole("button").map((b) => b.textContent)).toEqual(["NL", "dots"]);
     // Not a slot of an audience: none yet, a failed read and the outline carry it too.
     for (const state of [{ kind: "none" }, { kind: "failed" }, { kind: "loading" }] as const) {
       cleanup();
@@ -287,7 +287,7 @@ describe("AudienceScreen: the drawer's opener", () => {
   });
 
   it("a pushed audience draws no opener, even when one is given", () => {
-    showing(DEV_PAGES["not-default"].page, { opener: OPENER, pushed: true, switcher: <button type="button">pill</button> });
+    showing(DEV_PAGES["not-default"].page, { opener: OPENER, pushed: true, menu: <button type="button">dots</button> });
     expect(slot()).toBeNull();
     expect(screen.queryByRole("button", { name: "Open menu" })).toBeNull();
     cleanup();
@@ -467,11 +467,10 @@ describe("AudienceScreen: the buttons", () => {
 });
 
 describe("AudienceScreen: no audience yet, failure, loading, building", () => {
-  it("none: the pale ring with nothing in the middle, the invitation, its two links; no switcher, no menu", () => {
+  it("none: the pale ring with nothing in the middle, the invitation, its two links; no menu", () => {
     render(
       <AudienceScreen
         {...props({ state: { kind: "none" } })}
-        switcher={<button type="button">pill</button>}
         menu={<button type="button">dots</button>}
       />,
     );
@@ -484,7 +483,6 @@ describe("AudienceScreen: no audience yet, failure, loading, building", () => {
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Build my audience" }).getAttribute("href")).toBe("/audience/new?door=connect");
     expect(screen.getByRole("link", { name: "Describe one instead" }).getAttribute("href")).toBe("/audience/new?door=describe");
-    expect(screen.queryByRole("button", { name: "pill" })).toBeNull();
     expect(screen.queryByRole("button", { name: "dots" })).toBeNull();
     expect(useShellStore.getState().pushedTitle).toBe("");
   });
@@ -496,22 +494,21 @@ describe("AudienceScreen: no audience yet, failure, loading, building", () => {
 
   it("failed: the heading, an alert, and Try again", () => {
     const onRetry = vi.fn();
-    render(<AudienceScreen {...props({ state: { kind: "failed" }, onRetry })} switcher={<button type="button">pill</button>} />);
+    render(<AudienceScreen {...props({ state: { kind: "failed" }, onRetry })} menu={<button type="button">dots</button>} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Audience");
     expect(screen.getByRole("alert").textContent).toBe("Couldn't load your audience.");
     press(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "pill" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "dots" })).toBeNull();
   });
 
-  it("loading: busy, a line for screen readers, the heading; no switcher, no menu", () => {
+  it("loading: busy, a line for screen readers, the heading; no menu", () => {
     const { container } = render(
-      <AudienceScreen {...props({ state: { kind: "loading" } })} switcher={<button type="button">pill</button>} menu={<span>dots</span>} />,
+      <AudienceScreen {...props({ state: { kind: "loading" } })} menu={<span>dots</span>} />,
     );
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Loading your audience");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Audience");
-    expect(screen.queryByRole("button", { name: "pill" })).toBeNull();
     expect(screen.queryByText("dots")).toBeNull();
   });
 

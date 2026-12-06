@@ -170,7 +170,7 @@ describe("NewAudienceNext, guided", () => {
       streams[0]!.close();
       await new Promise((r) => setTimeout(r, 20));
     });
-    expect(router.push).toHaveBeenCalledWith("/audience");
+    expect(router.push).toHaveBeenCalledWith("/audience/current");
     expect(screen.queryByText("Your 1,000 viewers are ready.")).toBeNull();
   });
 

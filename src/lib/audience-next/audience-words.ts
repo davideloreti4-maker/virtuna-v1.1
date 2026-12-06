@@ -87,6 +87,21 @@ export const AUDIENCE_STRINGS = {
   back: "Back",
   // A build from a description already on its way, met again from another page (a toast).
   stillBuilding: "Attila is still building that audience.",
+  // The overview and Compare (spec 2026-12-05-audience-overview, section 6).
+  compare: "Compare",
+  compareLine: "Two side by side, group by group",
+  versus: "vs",
+  closeToGeneral: "Close to general viewers",
+  noGroupsYet: "No groups yet",
+  usedForNewChats: "Used for new chats",
+  inviteCreator: "Compare with another creator",
+  // Never "General viewers": a capital "General" names the General audience, which is not offered.
+  viewersInGeneral: "Viewers in general",
+  viewersInGeneralLine: "Who Attila simulates without an audience",
+  noGap: "No gap between them",
+  overviewLoadFailed: "Couldn't load this page.",
+  overviewLoading: "Loading the overview",
+  compareLoading: "Loading the comparison",
 } as const;
 
 const S = AUDIENCE_STRINGS;
@@ -220,3 +235,28 @@ export function thinWhy(handle: string | null): string {
 
 /** A row's views for screen readers: "259K views", "1 view". */
 export const viewsLabel = (views: string): string => `${views} ${views === "1" ? "view" : "views"}`;
+
+/** "24%"; "—" for a group the audience does not have. */
+export const percentWord = (n: number | null): string => (n === null ? "—" : `${n}%`);
+
+/** "24% vs 10%". */
+export const versusWord = (a: number | null, b: number | null): string => `${percentWord(a)} ${S.versus} ${percentWord(b)}`;
+
+/** A card's line for the largest gap above general viewers: "More Commenters". */
+export const moreGroup = (name: string): string => `More ${name}`;
+
+/** A card's line for the largest gap below: "Fewer Fast scrollers". */
+export const fewerGroup = (name: string): string => `Fewer ${name}`;
+
+/** Compare's headline: "Biggest gap: Commenters, 24% vs 10%". */
+export const biggestGap = (name: string, a: number, b: number): string => `Biggest gap: ${name}, ${versusWord(a, b)}`;
+
+/** Compare's foot: "Open @leo.makes". */
+export const openAudience = (name: string): string => `Open ${name}`;
+
+/** A Compare row for screen readers: "Commenters: @leo.makes 24%, Viewers in general 10%". */
+export const compareRowLabel = (group: string, aName: string, a: number | null, bName: string, b: number | null): string =>
+  `${group}: ${aName} ${percentWord(a)}, ${bName} ${percentWord(b)}`;
+
+/** A Compare picker's spoken name: "Compare, left: @leo.makes". */
+export const pickerLabel = (side: "a" | "b", name: string): string => `${S.compare}, ${side === "a" ? "left" : "right"}: ${name}`;

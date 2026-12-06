@@ -179,7 +179,7 @@ describe("saved", () => {
 
   it("with an audience of their own: that audience, guided, no build", async () => {
     audienceRows = [OWN_ROW];
-    expect(await (await post({ answers: ANSWERS, emailConsent: true })).json()).toEqual({ next: "/audience?guide=1", build: null });
+    expect(await (await post({ answers: ANSWERS, emailConsent: true })).json()).toEqual({ next: "/audience/current?guide=1", build: null });
   });
 
   it("a profile with its own values keeps them (the goal Settings or You set, the platforms, the niche)", async () => {
