@@ -43,6 +43,40 @@ describe("CompareScreen", () => {
     expect(screen.getByText(words)).toBeInTheDocument();
   });
 
+  it("the headline names how close the groups are when no gap reaches the minimum", () => {
+    const close = A.other({ id: A.uuid(7), name: "@close.by" }, { personas: A.readPersonas([0.15, 0.11, 0.105, 0.1, 0.1, 0.095, 0.09, 0.09, 0.09, 0.07]) });
+    const sides = sidesOf([MINE, close], [A.account()], MINE.id);
+    render(<CompareScreen state={{ kind: "compare", sides, pair: { a: MINE.id, b: close.id }, invite: "new" }} />);
+    // 13 vs 15 and 9 vs 7: the largest gap is 2 points.
+    expect(screen.getByText("Their groups are within 2 points")).toBeInTheDocument();
+  });
+
+  it("the reads come first: In a sentence, What works with them, What falls flat, each side's text or a dash", () => {
+    show(MINE.id, GENERAL_SIDE);
+    const rows = Array.from(document.querySelectorAll("[data-read-row]")).map((r) => r.getAttribute("data-read-row"));
+    expect(rows).toContain("sentence");
+    expect(rows.filter((r) => r !== "interests")).toEqual(["sentence", "works", "flat"]);
+    const works = document.querySelector('[data-read-row="works"]')!;
+    expect(works.textContent).toContain("A strong opening, a clear payoff");
+    expect(works.textContent).toContain("—");
+  });
+
+  it("the interests row: Both, then Only each side, from the two reads", () => {
+    const x = A.own({}, { interests: ["magic", "ai_art"] });
+    const y = A.other({}, { interests: ["magic", "travel"] });
+    const sides = sidesOf([x, y], [A.account()], x.id);
+    render(<CompareScreen state={{ kind: "compare", sides, pair: { a: x.id, b: y.id }, invite: "new" }} />);
+    const row = document.querySelector('[data-read-row="interests"]')!;
+    expect(row.textContent).toContain("Both");
+    expect(row.textContent).toMatch(/Only @nia\.tests/);
+    expect(row.textContent).toMatch(/Only @leo\.makes/);
+  });
+
+  it("the pickers sit centred around vs", () => {
+    show();
+    expect(screen.getByText("vs").parentElement).toHaveClass("justify-center");
+  });
+
   it("viewers in general have no page to open", () => {
     show(MINE.id, GENERAL_SIDE);
     expect(screen.queryByRole("link", { name: /Open Viewers in general/ })).toBeNull();
