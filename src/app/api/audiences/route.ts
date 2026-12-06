@@ -8,6 +8,7 @@
  *  - Zod validates body shape + weights sum ≈ 1.0 ±0.01 (T-07-01)
  *  - sanitizeText applied to goal_label + name (T-07-04)
  *  - Generic error codes; never echo raw input (T-07-04)
+ *  - New look: a create with no groups is refused (audience_has_no_groups)
  *  - Ownership: RLS is the primary DB-layer boundary (T-07-02). App layer re-derives the
  *    session user_id on writes (anti-mass-assignment, CR-01) and adds an owner predicate on
  *    update (defense-in-depth, WR-03); reads/deletes by id rely on RLS.
@@ -23,6 +24,7 @@ import {
 } from "@/lib/audience/audience-repo";
 import { CalibratedPersonasSchema } from "@/lib/audience/persona-schema";
 import { resolveUserAudience } from "@/lib/audience/resolve-user-audience";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 // ─── Input validation ──────────────────────────────────────────────────────────
 
@@ -127,6 +129,16 @@ export async function POST(req: Request): Promise<Response> {
   const parsed = CreateAudienceSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid_audience_input" }, { status: 400 });
+  }
+
+  // Under the new look an audience is made only by a read that found its groups
+  // (`/api/audiences/calibrate`), and no screen sends this route an empty one. A row without groups
+  // would show as "No groups yet" for good: six did, from one test session's abandoned drafts.
+  // A group is a persona with a share above 0 (the schema holds `archetype` to the ten), the same
+  // test the audience page draws its ring by. With the flag off, `/welcome` still saves a draft
+  // here before it reads the account.
+  if (NEW_LOOK_ENABLED && !parsed.data.personas?.some((p) => p.share > 0)) {
+    return NextResponse.json({ error: "audience_has_no_groups" }, { status: 400 });
   }
 
   try {
