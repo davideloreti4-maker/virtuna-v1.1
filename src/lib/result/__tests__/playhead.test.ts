@@ -68,9 +68,9 @@ describe("stepping left", () => {
 
 describe("a scene of no length (found in review, 2026-11-20)", () => {
   const odd = [
-    { index: 0, t0: 0, t1: 3, frame: null, description: null },
-    { index: 1, t0: 3, t1: 3, frame: null, description: null },
-    { index: 2, t0: 3, t1: 6, frame: null, description: null },
+    { index: 0, t0: 0, t1: 3, frame: null, description: null, spoken: null },
+    { index: 1, t0: 3, t1: 3, frame: null, description: null, spoken: null },
+    { index: 2, t0: 3, t1: 6, frame: null, description: null, spoken: null },
   ];
 
   it("left does not get stuck on it", () => {

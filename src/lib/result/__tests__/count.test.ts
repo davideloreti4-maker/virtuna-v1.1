@@ -97,7 +97,7 @@ describe("pastOpening", () => {
   it("is the count at the clip's end for a clip shorter than 3 seconds", () => {
     const short: Audience = {
       clipS: 2,
-      scenes: [{ index: 0, t0: 0, t1: 2, frame: null, description: null }],
+      scenes: [{ index: 0, t0: 0, t1: 2, frame: null, description: null, spoken: null }],
       viewers: [],
       points: [
         [0, 100],

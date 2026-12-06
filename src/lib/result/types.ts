@@ -30,6 +30,14 @@ export interface ResultRow {
   variants?: {
     filmstrip_segments?: Array<{ idx: number; keyframe_uri?: string | null }> | null;
   } | null;
+  /**
+   * What the engine heard, per scene (`VerbatimPayload`): the same `idx` as the heatmap's segments
+   * (both are cut from one list of segments). Stored only when some scene has words, so a clip
+   * nobody speaks in has none.
+   */
+  verbatim?: {
+    segments?: Array<{ idx: number; spoken_text?: string | null }> | null;
+  } | null;
 }
 
 export interface Scene {
@@ -41,6 +49,8 @@ export interface Scene {
   frame: string | null;
   /** The engine's one sentence on what is on screen. Null when it has none worth showing. */
   description: string | null;
+  /** The words said in the scene, as the engine transcribed them. Null when nothing was heard. */
+  spoken: string | null;
 }
 
 export interface Viewer {
