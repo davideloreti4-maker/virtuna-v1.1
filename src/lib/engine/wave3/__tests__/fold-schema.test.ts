@@ -67,12 +67,16 @@ describe("FoldResponseSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects fewer than 10 archetypes (the .length(10) guard, D-01)", () => {
+  it("does not count personas: a short answer parses, and runFold judges it against the asked slots", () => {
+    // Was `.length(10)` (D-01). It rejected nine good viewers before the salvage floor could see
+    // them — 10 of 11 audience-less video runs in prod (2026-12-06). The count now lives in runFold:
+    // fold-slot-contract.test.ts covers both the kept short answer and the five-entry refusal.
     const data = {
-      personas: ARCHETYPES.slice(0, 5).map((a) => makeArchetype(a)),
+      personas: ARCHETYPES.slice(0, 9).map((a) => makeArchetype(a)),
     };
     const result = FoldResponseSchema.safeParse(data);
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.personas).toHaveLength(9);
   });
 
   it("rejects segment_reactions length != segments.length (structural mismatch)", () => {
