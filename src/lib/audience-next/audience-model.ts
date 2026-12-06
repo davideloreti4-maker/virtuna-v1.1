@@ -90,6 +90,7 @@ export interface AudiencePage {
   source: { title: string; line: string; description: string | null }; // `line` is "" when nothing is known: draw none
   facts: string; // the identity row's line (`factsLine`): "TikTok · 86.5M followers"; "" when nothing is known
   read: { words: string; stale: boolean } | null; // "Read 4 months ago", stale past READ_STALE_DAYS; null with no read date
+  thin: boolean; // a thin read of a handle (the niche search stood in): the page shows it as no read
   summary: string | null; // the read's summary as written; null when it has none
   interests: string[]; // the read's interest tags as words, its order, each once, at most INTERESTS_MAX
   ideasPrompt: string | null; // Ideas for them's pre-filled field; null without what works
@@ -509,6 +510,7 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
     source,
     facts: factsLine(kind, platform, followers),
     read: days === null ? null : { words: readAgo(days), stale: days > READ_STALE_DAYS },
+    thin,
     summary: summaryOf(a),
     interests: interestsOf(a.signature?.audience?.interest_tags),
     ideasPrompt: works === null ? null : ideasPrompt(works),

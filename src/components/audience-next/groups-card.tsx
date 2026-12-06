@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
  * them below it; a row per group, largest share first: a dot, the group's name, under it the read's own
  * line in quotes when it wrote one, at the right the share as a whole percent. Four rows, then "All 10", which opens the rest in place
  * and leaves, with the focus on the fifth row (the first it brought). A row opens the group's sheet (the
- * container's), so it says it opens a dialog; the group whose sheet is open is tinted.
+ * container's), so it says it opens a dialog; the group whose sheet is open is tinted. No groups: "No groups
+ * yet" in the rows' place, muted, and no share line (a share of nothing).
  */
 
 const S = AUDIENCE_STRINGS;
@@ -36,6 +37,7 @@ export function GroupsCard({ groups, whose, focus, onPick, lead }: GroupsCardPro
   const listRef = useRef<HTMLUListElement>(null);
   const [all, setAll] = useState(false);
   const shown = all ? groups : groups.slice(0, GROUPS_FIRST);
+  const empty = groups.length === 0;
 
   const openAll = () => {
     flushSync(() => setAll(true));
@@ -49,36 +51,40 @@ export function GroupsCard({ groups, whose, focus, onPick, lead }: GroupsCardPro
           <h2 id={headingId} className="text-title font-[650] text-foreground">
             {S.whoTheyAre}
           </h2>
-          <span className="text-meta text-foreground-secondary">{shareOf(whose)}</span>
+          {!empty && <span className="text-meta text-foreground-secondary">{shareOf(whose)}</span>}
         </div>
         <div className="@min-[600px]:flex @min-[600px]:items-start @min-[600px]:gap-6">
           {lead && <div className="flex justify-center py-2 @min-[600px]:py-3">{lead}</div>}
           <div className="min-w-0 flex-1">
-            <ul ref={listRef} id={listId} className="divide-y divide-border">
-              {shown.map((g) => (
-                <li key={g.group}>
-                  {/* -mx/px: the tint and the focus ring get 8 of room either side; the text stays where drawn. */}
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    data-group-row={g.group}
-                    onClick={(e) => onPick(g.group, e.currentTarget)}
-                    className={cn(
-                      "-mx-2 flex w-[calc(100%+16px)] cursor-pointer items-start gap-3 rounded-xl px-2 py-3 text-left transition-colors duration-150",
-                      "[@media(hover:hover)]:hover:bg-hover",
-                      focus === g.group && "bg-hover",
-                    )}
-                  >
-                    <span aria-hidden className="mt-[8px] size-1.5 shrink-0 rounded-full bg-foreground" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block break-words text-ui font-[630] leading-5 text-foreground">{g.name}</span>
-                      {g.line && <span className="mt-0.5 block break-words text-meta text-foreground-secondary">{`“${g.line}”`}</span>}
-                    </span>
-                    <span className="shrink-0 text-ui font-bold leading-5 text-foreground tabular-nums">{`${g.percent}%`}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {empty ? (
+              <p className="py-3 text-ui text-foreground-secondary">{S.noGroupsYet}</p>
+            ) : (
+              <ul ref={listRef} id={listId} className="divide-y divide-border">
+                {shown.map((g) => (
+                  <li key={g.group}>
+                    {/* -mx/px: the tint and the focus ring get 8 of room either side; the text stays where drawn. */}
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      data-group-row={g.group}
+                      onClick={(e) => onPick(g.group, e.currentTarget)}
+                      className={cn(
+                        "-mx-2 flex w-[calc(100%+16px)] cursor-pointer items-start gap-3 rounded-xl px-2 py-3 text-left transition-colors duration-150",
+                        "[@media(hover:hover)]:hover:bg-hover",
+                        focus === g.group && "bg-hover",
+                      )}
+                    >
+                      <span aria-hidden className="mt-[8px] size-1.5 shrink-0 rounded-full bg-foreground" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-ui font-[630] leading-5 text-foreground">{g.name}</span>
+                        {g.line && <span className="mt-0.5 block break-words text-meta text-foreground-secondary">{`“${g.line}”`}</span>}
+                      </span>
+                      <span className="shrink-0 text-ui font-bold leading-5 text-foreground tabular-nums">{`${g.percent}%`}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             {!all && groups.length > GROUPS_FIRST && (
               <button
                 type="button"

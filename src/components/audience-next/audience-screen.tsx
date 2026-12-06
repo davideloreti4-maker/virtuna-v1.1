@@ -42,10 +42,11 @@ import { VideosCard } from "./videos-card";
  *   Your videos Attila read                        videos, the figures one row under the heading (with no
  *   48.2K Followers  1.9M Likes  214 Posts         videos, a figures block holds them)
  *
- * With no read (no summary and neither text) the groups come right after the identity. Every block is a
- * direct child of the body with `data-block`, in this order at every width; a block with nothing to show is
- * not drawn. States: an audience, none yet (the pale ring and the invitation), loading (the outline), failed
- * (one card and Try again); `building` (a read running again) replaces the body under the same header.
+ * With no read (no summary and neither text, or a thin read, whose summary and interests are not drawn) the
+ * groups come right after the identity. Every block is a direct child of the body with `data-block`, in this
+ * order at every width; a block with nothing to show is not drawn. States: an audience, none yet (the pale
+ * ring and the invitation), loading (the outline), failed (one card and Try again); `building` (a read
+ * running again) replaces the body under the same header.
  *
  * The title: on `/audience` (now only the invitation, the overview being its own screen) the page's `h1`
  * "Audience", the phone's band taken back as Library's. Pushed (`/audience/[id]`, `/audience/general`), the
@@ -145,7 +146,8 @@ function AudienceBody({ page, props }: { page: AudiencePage; props: AudienceScre
   const pickFromRing = useCallback((group: Archetype) => onPickGroup(group, null), [onPickGroup]);
   const grouped = page.groups.length > 0;
   const { works, flat } = page.texts;
-  const hasRead = page.summary !== null || works !== null || flat !== null;
+  // A thin read is no read (spec section 4): the niche search stood in, so its summary is not the account's.
+  const hasRead = !page.thin && (page.summary !== null || works !== null || flat !== null);
   const groups = (
     <Block name="groups">
       <GroupsCard
@@ -166,7 +168,7 @@ function AudienceBody({ page, props }: { page: AudiencePage; props: AudienceScre
       </Block>
       {/* No read yet: who they are leads, as the ring did. */}
       {!hasRead && groups}
-      {(page.summary !== null || page.interests.length > 0) && (
+      {!page.thin && (page.summary !== null || page.interests.length > 0) && (
         <Block name="read">
           <ReadCard summary={page.summary} interests={page.interests} />
         </Block>

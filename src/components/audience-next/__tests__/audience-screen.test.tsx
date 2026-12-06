@@ -213,6 +213,28 @@ describe("AudienceScreen: an audience, what it shows", () => {
     expect(groupRows()[0]!.textContent).not.toMatch(/[“”]/);
   });
 
+  it("a thin read is no read: no read block, the groups right after the identity", () => {
+    // A thin read's summary and interests are the niche search's, not the account's: not shown.
+    showing({ ...OWN, thin: true, summary: "A made-up crowd.", interests: ["Magic"] });
+    expect(block("read")).toBeNull();
+    expect(screen.queryByText("A made-up crowd.")).toBeNull();
+    expect(blockNames().slice(0, 2)).toEqual(["identity", "groups"]);
+    cleanup();
+    // The same page not thin: the read leads.
+    showing({ ...OWN, thin: false, summary: "A made-up crowd.", interests: ["Magic"] });
+    expect(blockNames().slice(0, 2)).toEqual(["identity", "read"]);
+  });
+
+  it("an audience with no groups: No groups yet under the heading, in place of the rows; no share line", () => {
+    showing({ ...OWN, wedges: [], groups: [] });
+    const groups = within(block("groups")!);
+    expect(groups.getByRole("heading", { name: "Who they are" })).toBeTruthy();
+    const empty = groups.getByText("No groups yet");
+    expect(empty).toHaveClass("text-foreground-secondary");
+    expect(groups.queryByRole("list")).toBeNull();
+    expect(groups.queryByText(/^share of /)).toBeNull();
+  });
+
   it("an audience with no groups: the pale ring, small, and no rows", () => {
     showing({ ...OWN, wedges: [], groups: [] });
     expect(groupRows()).toHaveLength(0);

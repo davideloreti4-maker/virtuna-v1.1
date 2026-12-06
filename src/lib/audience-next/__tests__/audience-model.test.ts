@@ -347,6 +347,16 @@ describe("where it came from", () => {
     expect(ownPage({ posts, pillars }).videos).not.toBeNull();
   });
 
+  it("a thin read is marked thin (the page treats it as no read); a full read and a description are not", () => {
+    const thinOwn = A.own({ calibration: { source: "description", handle: "nia.tests" }, goal_label: null });
+    const thinOther = A.other({ calibration: { source: "description", handle: "leo.makes" }, goal_label: null });
+    expect(pageOf({ audience: thinOwn, accounts: [ACCOUNT] }).thin).toBe(true);
+    expect(pageOf({ audience: thinOther }).thin).toBe(true);
+    expect(ownPage().thin).toBe(false);
+    expect(pageOf({ audience: A.other() }).thin).toBe(false);
+    expect(pageOf({ audience: A.described() }).thin).toBe(false);
+  });
+
   it("nothing known gives an empty line, which the screen does not draw (a decision, not an accident)", () => {
     const bare = A.own(
       { platform: "custom", source_account_id: null, calibration: { source: "scrape", handle: "nia.tests" } },
