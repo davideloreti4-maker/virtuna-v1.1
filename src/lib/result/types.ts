@@ -131,6 +131,8 @@ export interface VideoModel {
   intents: Intent[] | null;
   /** The storage path of the video, for `/api/videos/sign`. Null when there is no file to play. */
   videoPath: string | null;
+  /** The page is taking stills from the file for scenes without a frame (`useFileFrames`): the line keeps its strip. */
+  framesComing?: boolean;
 }
 
 export type ResultState =

@@ -199,7 +199,11 @@ export function Curve({
   const { t, resting, seek, step } = usePlayhead();
   const { clipS, points } = model.audience;
   const geo = useMemo(() => geometryOf(model, width, height), [model, width, height]);
-  const showStrip = useMemo(() => strip && model.audience.scenes.some((scene) => scene.frame), [strip, model]);
+  // A strip when a scene has a picture, or while stills from the file are on their way (its place kept).
+  const showStrip = useMemo(
+    () => strip && (model.framesComing === true || model.audience.scenes.some((scene) => scene.frame)),
+    [strip, model],
+  );
 
   const plotRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; touch: boolean; x: number; y: number; active: boolean } | null>(null);

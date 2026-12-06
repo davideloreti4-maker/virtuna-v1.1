@@ -1,7 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { computeOptimalPostWindow } from "@/lib/engine/optimal-post";
+import { withFreshFrames, type FilmstripSegment } from "@/lib/engine/filmstrip/fresh-frames";
+import { signAnalysisFrames } from "@/lib/engine/filmstrip/storage";
 import { isSealedVisitor, sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
+
+/** How long a re-signed scene frame's address opens (seconds). */
+const FRAME_TTL_S = 60 * 60 * 24;
 
 /**
  * GET /api/analysis/:id
@@ -143,6 +148,14 @@ export async function GET(
     const isProcessing =
       overall == null && (data as { engine_version?: string | null }).engine_version === "pending";
 
+    // The stored frame addresses die after 30 days; the files are kept. A finished run that stored
+    // frames gets them re-signed on every read (`withFreshFrames`), so its scenes keep their
+    // pictures. Signed for a day: a cached row is never asked for again while the tab stays open
+    // (`useSimulationRow`). The re-sign never throws ({} keeps the stored addresses).
+    const variants = (data as { variants?: { filmstrip_segments?: FilmstripSegment[] | null } | null }).variants;
+    const freshFrames =
+      !isProcessing && variants?.filmstrip_segments?.length ? await signAnalysisFrames(id, FRAME_TTL_S) : null;
+
     // T1.5 — degradation honesty. No dedicated column; derive from the persisted
     // signal_availability JSONB (both core signals dead = "couldn't analyze") so a
     // reloaded permalink renders the same honest state the live run did.
@@ -191,6 +204,9 @@ export async function GET(
 
     const enriched = {
       ...data,
+      ...(freshFrames
+        ? { variants: { ...variants, filmstrip_segments: withFreshFrames(variants?.filmstrip_segments, freshFrames) } }
+        : {}),
       overall_score: overall,
       confidence,
       confidence_label:
