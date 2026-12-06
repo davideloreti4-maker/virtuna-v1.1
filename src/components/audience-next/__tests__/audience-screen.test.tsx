@@ -165,13 +165,13 @@ describe("AudienceScreen: an audience, what it shows", () => {
 
   it("with figures and no videos: a figures block holds them", () => {
     showing({ ...OWN, videos: null });
-    expect(blockNames()).toEqual(["identity", "texts", "actions", "groups", "figures"]);
+    expect(blockNames()).toEqual(["identity", "read", "texts", "actions", "groups", "figures"]);
     expect(Array.from(block("figures")!.querySelectorAll("dt")).map((d) => d.textContent)).toEqual(OWN.figures.map((f) => f.label));
   });
 
   it("the blocks follow the reading order, each a direct child of the body", () => {
     showing(OWN);
-    expect(blockNames()).toEqual(["identity", "texts", "actions", "groups", "videos"]);
+    expect(blockNames()).toEqual(["identity", "read", "texts", "actions", "groups", "videos"]);
     const body = block("identity")!.parentElement!;
     expect(Array.from(body.children).map((c) => c.getAttribute("data-block"))).toEqual(blockNames());
   });
@@ -183,7 +183,7 @@ describe("AudienceScreen: an audience, what it shows", () => {
     expect(page.facts.startsWith("Another creator")).toBe(true);
     expect(page.source.line.startsWith("TikTok")).toBe(true);
     expect(screen.getByText("share of their viewers")).toBeTruthy();
-    expect(blockNames()).toEqual(["identity", "texts", "actions", "groups"]);
+    expect(blockNames()).toEqual(["identity", "read", "texts", "actions", "groups"]);
   });
 
   it("described: Described by you (More has the name), the description; the viewers", () => {

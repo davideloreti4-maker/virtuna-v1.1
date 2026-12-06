@@ -72,20 +72,29 @@ function readGroups(rows: readonly Read[]): SignaturePersona[] {
   }));
 }
 
-function signature(handle: string, scrapedAt: string, videos: number, groups: SignaturePersona[], works: string, flat: string): AudienceSignature {
+function signature(
+  handle: string,
+  scrapedAt: string,
+  videos: number,
+  groups: SignaturePersona[],
+  works: string,
+  flat: string,
+  summary = "",
+  tags: string[] = [],
+): AudienceSignature {
   return {
     creator_persona: { content_description: "", context: "", writing_style_sample: "", format_signature: "" },
     audience: {
       follower_tier: null,
       maturity: "growing",
       temperature_mix: { cold: 0.3, warm: 0.5, hot: 0.2 },
-      interest_tags: [],
+      interest_tags: tags,
       what_resonates: works,
       what_falls_flat: flat,
       persona_weights: WEIGHTS,
       personas: groups,
     },
-    summary: "",
+    summary,
     provenance: { handle, scraped_at: scrapedAt, videos_analyzed: videos, videos_watched: 6, sub_coverage: "6/8" },
   };
 }
@@ -118,7 +127,16 @@ const NIA: Audience = {
   type: "personal",
   source_account_id: DEV_ACCOUNT.id,
   calibration: { source: "scrape", handle: "nia.tests", scraped_at: "2026-08-14T10:00:00Z", thin: false },
-  signature: signature("nia.tests", "2026-08-14T10:00:00Z", 12, readGroups(NIA_GROUPS), NIA_WORKS, NIA_FLAT),
+  signature: signature(
+    "nia.tests",
+    "2026-08-14T10:00:00Z",
+    12,
+    readGroups(NIA_GROUPS),
+    NIA_WORKS,
+    NIA_FLAT,
+    "A made-up crowd of quick scrollers and careful savers, united by a love of a clean payoff. They reward a twist in the first two seconds.",
+    ["visual_effects", "ai_art", "magic_tricks", "satisfying", "behind_the_scenes"],
+  ),
   created_at: "2026-08-14T10:00:00Z",
 };
 
@@ -187,6 +205,8 @@ const LEO: Audience = {
     readGroups(LEO_GROUPS),
     "Builds that show the hard part and the fix keep them to the end. A cut list or a size on screen gets saved.",
     "A finished piece with no process feels like an advert. Fast cuts over the joinery lose the makers.",
+    "A made-up crowd of makers who stay for the hard part of a build and save the measurements. They trust a fix that is shown, not told.",
+    ["woodworking", "diy", "tools"],
   ),
   created_at: "2026-10-03T09:00:00Z",
 };
