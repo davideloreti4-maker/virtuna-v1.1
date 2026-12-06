@@ -4,7 +4,7 @@
  * reading order, the inner layouts by the body's own width (container queries). Real fixtures, the real model.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
@@ -59,6 +59,13 @@ describe("Audience: one column, reading order", () => {
     expect(back.getAttribute("href")).toBe("/audience");
     expect(back).toHaveClass("max-md:hidden");
     expect(document.querySelector("h1")!.textContent).toBe(OWN.name);
+  });
+
+  it("a read standing in for the page keeps to a column of 560 (the new audience page's)", () => {
+    render(<AudienceScreen {...props(OWN, { building: <p>the building view</p> })} />);
+    const view = screen.getByText("the building view");
+    expect(view.parentElement).toHaveClass("max-w-[560px]");
+    expect(document.querySelector("[data-audience-body]")).toBeNull();
   });
 
   it("loading: the outline in the same order", () => {

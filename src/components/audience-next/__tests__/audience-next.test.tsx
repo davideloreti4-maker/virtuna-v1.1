@@ -386,6 +386,13 @@ describe("AudienceNext — Try a video on them", () => {
 
 describe("AudienceNext — Ideas for them", () => {
   it("Ideas for them: makes it the default, then opens Make with the field pre-filled from what works", async () => {
+    // A chat open, as Try's test: the sentinel below proves Ideas left it for a new chat (`newThreadAt`).
+    setActiveThreadCookie("t-open");
+    useBoardStore.setState({ activeThreadId: "t-open" });
+    onTestFinished(() => {
+      clearActiveThreadCookie();
+      useBoardStore.setState({ activeThreadId: null });
+    });
     holding.add(PUT_DEFAULT);
     show(readOf(NOT_DEFAULT, true));
     const href = ideasHref(NOT_DEFAULT.ideasPrompt!);
@@ -399,6 +406,7 @@ describe("AudienceNext — Ideas for them", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(href));
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
+    expect(useBoardStore.getState().activeThreadId).toBeNull();
     const params = new URL(href, "http://x").searchParams;
     expect(params.get("v")).toBe("Make");
     expect(params.get("seed")).toBe(NOT_DEFAULT.ideasPrompt);

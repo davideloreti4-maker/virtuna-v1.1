@@ -46,6 +46,7 @@ import {
   groupsClose,
   followersWord,
   factsLine,
+  interestLine,
 } from "../audience-words";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -139,6 +140,8 @@ const TABLE = {
   inASentence: "In a sentence",
   interests: "Interests",
   both: "Both",
+  noText: "—",
+  noTextSpoken: "Nothing yet",
 };
 
 describe("AUDIENCE_STRINGS", () => {
@@ -296,6 +299,9 @@ describe("insight-first words (spec 2026-12-06 section 8)", () => {
     expect(readAgo(59)).toBe("Read 59 days ago");
     expect(readAgo(60)).toBe("Read 2 months ago");
     expect(readAgo(400)).toBe("Read 13 months ago");
+    // Never shown (callers pass `daysSince`'s non-null result), but never "Read NaN months ago" either.
+    expect(readAgo(Number.NaN)).toBe("");
+    expect(readAgo(Number.POSITIVE_INFINITY)).toBe("");
   });
 
   it("an interest tag as words", () => {
@@ -313,6 +319,8 @@ describe("insight-first words (spec 2026-12-06 section 8)", () => {
     expect(mostly("Silent viewers", "Commenters")).toBe("Mostly silent viewers and commenters");
     expect(mostly("From other niches", null)).toBe("Mostly from other niches");
     expect(onlyOf("@leo.makes")).toBe("Only @leo.makes");
+    expect(interestLine("Both", ["Magic", "AI art"])).toBe("Both: Magic, AI art");
+    expect(interestLine(onlyOf("@leo.makes"), ["Travel"])).toBe("Only @leo.makes: Travel");
     expect(groupsClose(3)).toBe("Their groups are within 3 points");
     expect(groupsClose(1)).toBe("Their groups are within 1 point");
   });
@@ -378,6 +386,7 @@ describe("the words never said", () => {
       readAgo(0), readAgo(1), readAgo(12), readAgo(90),
       interestWord("ai_art")!, ideasPrompt("Hooks that start mid-action."),
       mostly("Silent viewers", "Commenters"), onlyOf("@leo.makes"), groupsClose(1), groupsClose(4),
+      interestLine("Both", ["Magic", "AI art"]), interestLine(onlyOf("@leo.makes"), ["Travel"]),
       followersWord(1200), factsLine("other", "tiktok", "1.2K followers"),
     ];
     for (const out of outputs) expect(refused(out), out).toBe(false);

@@ -7,7 +7,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GENERAL_SIDE, compareHref, compareOf, sidesOf } from "@/lib/audience-next/compare-model";
 import * as A from "@/lib/audience-next/__tests__/audiences";
-import { AUDIENCE_STRINGS, biggestGap, groupsClose } from "@/lib/audience-next/audience-words";
+import { AUDIENCE_STRINGS, biggestGap, groupsClose, interestLine } from "@/lib/audience-next/audience-words";
 import { CompareScreen } from "../compare-screen";
 
 const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() };
@@ -58,7 +58,12 @@ describe("CompareScreen", () => {
     expect(rows.filter((r) => r !== "interests")).toEqual(["sentence", "works", "flat"]);
     const works = document.querySelector('[data-read-row="works"]')!;
     expect(works.textContent).toContain("A strong opening, a clear payoff");
-    expect(works.textContent).toContain("—");
+    // The side with no text: a dash to the eye, a word to a screen reader.
+    const dash = within(works as HTMLElement).getByText(AUDIENCE_STRINGS.noText);
+    expect(dash).toHaveAttribute("aria-hidden", "true");
+    const spoken = within(works as HTMLElement).getByText(AUDIENCE_STRINGS.noTextSpoken);
+    expect(spoken).toHaveClass("sr-only");
+    expect(spoken.parentElement).toBe(dash.parentElement);
   });
 
   it("the interests row: Both, then Only each side, from the two reads", () => {
@@ -68,7 +73,10 @@ describe("CompareScreen", () => {
     render(<CompareScreen state={{ kind: "compare", sides, pair: { a: x.id, b: y.id }, invite: "new" }} />);
     const row = document.querySelector('[data-read-row="interests"]')!;
     const lines = Array.from(row.querySelectorAll("p")).map((p) => p.textContent);
+    expect(lines).toEqual([interestLine("Both", ["Magic"]), interestLine("Only @nia.tests", ["AI art"]), interestLine("Only @leo.makes", ["Travel"])]);
     expect(lines).toEqual(["Both: Magic", "Only @nia.tests: AI art", "Only @leo.makes: Travel"]);
+    // The head in bold, its colon with it.
+    expect(Array.from(row.querySelectorAll("p > span")).map((b) => b.textContent)).toEqual(["Both:", "Only @nia.tests:", "Only @leo.makes:"]);
   });
 
   it("the pickers sit centred around vs", () => {

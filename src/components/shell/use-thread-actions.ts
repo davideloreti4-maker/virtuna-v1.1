@@ -19,8 +19,9 @@ export interface ThreadActions {
   newThread: () => void;
   /**
    * The same, but the blank chat opens at a launch address (`/home?v=…`: what the composer arms), as
-   * Audience's "Simulate a video for them" does. Always navigates: on a blank Home too, since the address
-   * carries what to arm. Without it Home would open the last chat, which the pointer still names.
+   * Audience's "Try a video on them" does (a new chat with Test picked). Always navigates: on a blank Home
+   * too, since the address carries what to arm. Without it Home would open the last chat, which the pointer
+   * still names.
    */
   newThreadAt: (href: string) => void;
   /**

@@ -107,6 +107,9 @@ export const AUDIENCE_STRINGS = {
   inASentence: "In a sentence",
   interests: "Interests",
   both: "Both",
+  // Compare's mark for a side with no text: drawn hidden from a screen reader, which hears `noTextSpoken`.
+  noText: "—",
+  noTextSpoken: "Nothing yet",
 } as const;
 
 const S = AUDIENCE_STRINGS;
@@ -270,8 +273,10 @@ export function daysSince(iso: string | null | undefined, now: Date): number | n
   return Math.max(0, Math.floor(now.getTime() / DAY_MS) - Math.floor(ms / DAY_MS));
 }
 
-/** "Read today", "Read yesterday", "Read 12 days ago"; from 60 days "Read 2 months ago" (a month is 30 days). */
+/** "Read today", "Read yesterday", "Read 12 days ago"; from 60 days "Read 2 months ago" (a month is 30 days);
+ *  "" for a count that is not a number (callers pass `daysSince`'s non-null result: never shown). */
 export function readAgo(days: number): string {
+  if (!Number.isFinite(days)) return "";
   if (days <= 0) return "Read today";
   if (days === 1) return "Read yesterday";
   if (days < 60) return `Read ${days} days ago`;
@@ -304,6 +309,9 @@ export const mostly = (a: string, b: string | null): string =>
 
 /** Compare's interests: "Only @leo.makes". */
 export const onlyOf = (label: string): string => `Only ${label}`;
+
+/** A line of Compare's interests: "Both: Magic, AI art", "Only @leo.makes: Travel". */
+export const interestLine = (head: string, items: readonly string[]): string => `${head}: ${items.join(", ")}`;
 
 /** Compare's headline when no gap reaches `HEADLINE_GAP_MIN`: "Their groups are within 3 points" ("1 point"). */
 export const groupsClose = (n: number): string => `Their groups are within ${n} ${n === 1 ? "point" : "points"}`;
