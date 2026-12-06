@@ -1,5 +1,6 @@
 import { avgWatchSeconds } from "./avg-watch";
-import { audienceOf } from "./curve";
+import { breakdownOf } from "./breakdown";
+import { audienceOf, playAudiencesOf } from "./curve";
 import { timecode } from "./format";
 import { headlineOf } from "./headline";
 import type { Intent, ResultRow, ResultState } from "./types";
@@ -64,6 +65,7 @@ export function videoStateOf(row: ResultRow | null | undefined, now: number = Da
       verdict,
       moment: verdict.scene == null ? null : audience.scenes[verdict.scene]!,
       avgWatchS: avgWatchSeconds(audience),
+      breakdown: breakdownOf(audience, playAudiencesOf(row, audience)),
       intents: intentsOf(row),
       videoPath: videoPathOf(row),
     },
