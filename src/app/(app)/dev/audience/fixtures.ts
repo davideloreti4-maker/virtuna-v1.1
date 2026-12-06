@@ -302,8 +302,8 @@ export const DEV_PAGES: Readonly<Record<DevPageName, DevPage>> = {
 };
 
 /** The overview of the made-up audiences (spec 2026-12-05-audience-overview, 3.2), the own one the default. */
-export const DEV_OVERVIEW = overviewOf(DEV_AUDIENCES, accounts, NIA.id);
+export const DEV_OVERVIEW = overviewOf(DEV_AUDIENCES, accounts, NIA.id, DEV_NOW);
 /** One audience only: the invitation asks for another creator's. */
-export const DEV_OVERVIEW_ONE = overviewOf([NIA], accounts, NIA.id);
+export const DEV_OVERVIEW_ONE = overviewOf([NIA], accounts, NIA.id, DEV_NOW);
 /** Compare's sides for the made-up audiences. */
 export const DEV_SIDES = sidesOf(DEV_AUDIENCES, accounts, NIA.id);

@@ -67,10 +67,10 @@ export async function readRoster(s: SupabaseClient, userId: string, deps: Roster
   return { audiences, accounts, defaultId: used && !used.is_general ? used.id : null };
 }
 
-export async function readOverview(s: SupabaseClient, userId: string, deps: RosterDeps = ROSTER_DEPS): Promise<OverviewRead> {
+export async function readOverview(s: SupabaseClient, userId: string, deps: RosterDeps = ROSTER_DEPS, now: Date = new Date()): Promise<OverviewRead> {
   const roster = await readRoster(s, userId, deps);
   if (!roster) return { kind: "failed" };
-  const overview = modelled(() => overviewOf(roster.audiences, roster.accounts, roster.defaultId));
+  const overview = modelled(() => overviewOf(roster.audiences, roster.accounts, roster.defaultId, now));
   if (!overview) return { kind: "failed" };
   return overview.cards.length === 0 ? { kind: "none" } : { kind: "overview", overview };
 }

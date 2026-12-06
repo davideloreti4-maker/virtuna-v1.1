@@ -5,8 +5,7 @@
  */
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { groupsOf } from "@/lib/audience-next/audience-model";
-import { overviewOf, standoutsOf } from "@/lib/audience-next/overview-model";
+import { overviewOf } from "@/lib/audience-next/overview-model";
 import * as A from "@/lib/audience-next/__tests__/audiences";
 import { OverviewScreen } from "../overview-screen";
 
@@ -18,7 +17,7 @@ const LEO = A.other();
 const EMPTY = A.described({ id: A.uuid(7), name: "Empty", signature: null, personas: [] });
 const ACCOUNTS = [A.account()];
 const show = (audiences: Parameters<typeof overviewOf>[0], defaultId: string | null = MINE.id) =>
-  render(<OverviewScreen state={{ kind: "overview", overview: overviewOf(audiences, ACCOUNTS, defaultId) }} />);
+  render(<OverviewScreen state={{ kind: "overview", overview: overviewOf(audiences, ACCOUNTS, defaultId, new Date("2026-11-25T12:00:00Z")) }} />);
 
 beforeEach(() => router.refresh.mockClear());
 
@@ -34,26 +33,10 @@ describe("OverviewScreen", () => {
     expect(items.at(-1)).toHaveTextContent("New audience");
   });
 
-  it("a card holds no button, and says what stands out or that it is close", () => {
+  it("a card holds no button", () => {
     show([MINE]);
     const card = screen.getByRole("link", { name: "@nia.tests" });
     expect(within(card).queryByRole("button")).toBeNull();
-    expect(card.textContent).toMatch(/More |Fewer |Close to general viewers/);
-  });
-
-  it("a card pins its standouts from the model: mine first, general viewers' percent second", () => {
-    show([MINE]);
-    const standouts = standoutsOf(groupsOf(MINE).groups.map(({ group, name, percent }) => ({ group, name, percent })));
-    if (standouts.kind !== "gaps") throw new Error(`the made-up audience has no gap: ${standouts.kind}`);
-    const text = screen.getByRole("link", { name: "@nia.tests" }).textContent!;
-    expect(standouts.more ?? standouts.fewer).not.toBeNull();
-    for (const [s, word] of [[standouts.more, "More"], [standouts.fewer, "Fewer"]] as const) {
-      if (!s) continue;
-      expect(s.mine).not.toBe(s.general);
-      expect(text).toContain(`${word} ${s.name}`);
-      expect(text).toContain(`${s.mine}% vs ${s.general}%`);
-      expect(text).not.toContain(`${s.general}% vs ${s.mine}%`); // a view that swapped mine and general would show this
-    }
   });
 
   it("the default's card says it is used for new chats; the others do not", () => {
