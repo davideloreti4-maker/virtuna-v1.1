@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ArrowClockwise, LinkBreak, PencilSimple, Trash } from "@phosphor-icons/react";
+import { ArrowClockwise, ChatCircle, LinkBreak, PencilSimple, Trash } from "@phosphor-icons/react";
 
 import { DotsIcon } from "@/components/library-next/library-icons";
 import { MENU_ITEM, MENU_PILL, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
@@ -13,16 +13,17 @@ import { AUDIENCE_STRINGS, deleteQuestion, disconnectItem, disconnectQuestion, m
 import { cn } from "@/lib/utils";
 
 /**
- * The page's More (spec 2026-11-25-audience, 3.8): Rename, Read again (an account's audience, when the container
- * gives it), and by kind "Disconnect @handle" or "Delete audience", asked once more. Presentational: the
+ * The page's More (spec 2026-11-25-audience, 3.8): Use for new chats (an audience new chats do not use yet, when the
+ * container gives it), Rename, Read again (an account's audience, when the container gives it), and by kind
+ * "Disconnect @handle" or "Delete audience", asked once more. Presentational: the
  * container sends. It stands on Library's layer (`row-menu-layer.tsx`: the phone's sheet, the desk's menu,
  * the focus rules); More is the drawing's 38 round button on the page's ground, always shown.
  *
  *   menu                    rename                 the question (focus on Cancel)
- *     Rename                  [ the name ]           Disconnect @nia.tests?
- *     Read again              [   Save   ]           Chats that use this audience go back to …
- *     Disconnect @nia.tests     Cancel               Cancel
- *                                                    [ Disconnect ]
+ *     Use for new chats       [ the name ]           Disconnect @nia.tests?
+ *     Rename                  [   Save   ]           Chats that use this audience go back to …
+ *     Read again                Cancel               Cancel
+ *     Disconnect @nia.tests                          [ Disconnect ]
  *
  * - Rename, as Library's chat rename: the field holds the name, at most 80 characters (the route's
  *   limit); Enter or Save sends it trimmed. An empty name is not sent (Save waits), an unchanged one sends
@@ -33,6 +34,7 @@ import { cn } from "@/lib/utils";
  *   dropped, not kept. Cancel works at once and has the focus.
  * - Read again closes the layer with the focus on More, then hands More to the container, whose question
  *   gives the focus back there.
+ * - Use for new chats closes the layer with the focus on More, then calls the container, which sends.
  * - A closing layer does nothing (`live`): it stays on screen and pressable through its exit.
  * - A confirmed remove puts the focus on More before `onRemove`.
  */
@@ -53,13 +55,23 @@ export interface AudienceMenuProps {
   /** Read again: called once the layer has closed with the focus on More, which it is handed. Without
    *  it the menu has no Read again. */
   onReadAgain?(more: HTMLButtonElement | null): void;
+  /** The audience new chats use becomes this one; the item shows only when given. */
+  onUseForNewChats?(): void;
   /** Open on the menu from the start (the dev preview's `menu` state). */
   defaultOpen?: boolean;
 }
 
 type Step = "menu" | "rename" | "remove";
 
-export function AudienceMenu({ name, removal, onRename, onRemove, onReadAgain, defaultOpen = false }: AudienceMenuProps): React.JSX.Element {
+export function AudienceMenu({
+  name,
+  removal,
+  onRename,
+  onRemove,
+  onReadAgain,
+  onUseForNewChats,
+  defaultOpen = false,
+}: AudienceMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(defaultOpen);
   const [step, setStep] = useState<Step>("menu");
   const [draft, setDraft] = useState("");
@@ -122,6 +134,7 @@ export function AudienceMenu({ name, removal, onRename, onRemove, onReadAgain, d
     closeThen(onRemove);
   };
   const readAgain = () => closeThen(() => onReadAgain?.(triggerRef.current));
+  const useForNewChats = () => closeThen(() => onUseForNewChats?.());
 
   const disconnect = removal.kind === "disconnect";
   const removeItem = disconnect ? disconnectItem(removal.handle) : S.deleteAudience;
@@ -208,8 +221,16 @@ export function AudienceMenu({ name, removal, onRename, onRemove, onReadAgain, d
   } else {
     rows = (
       <>
+        {onUseForNewChats && (
+          <MenuRow>
+            <button ref={firstRef} type="button" onClick={useForNewChats} className={MENU_ITEM}>
+              <ChatCircle size={18} aria-hidden className="shrink-0 text-foreground-secondary" />
+              {S.useForNewChats}
+            </button>
+          </MenuRow>
+        )}
         <MenuRow>
-          <button ref={firstRef} type="button" onClick={startRename} className={MENU_ITEM}>
+          <button ref={onUseForNewChats ? undefined : firstRef} type="button" onClick={startRename} className={MENU_ITEM}>
             <PencilSimple size={18} aria-hidden className="shrink-0 text-foreground-secondary" />
             {S.rename}
           </button>

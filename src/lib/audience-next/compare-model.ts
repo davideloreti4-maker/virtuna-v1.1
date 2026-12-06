@@ -9,12 +9,29 @@
 import type { Audience } from "@/lib/audience/audience-types";
 import { GENERAL_BASELINE_SIGNATURE } from "@/lib/audience/general-baseline-signature";
 import { ARCHETYPES, type Archetype } from "@/lib/engine/wave3/persona-registry";
-import { groupsOf, groupsOfPersonas, initialOf, ownAudiences, switcherChoicesOf, type AccountRef, type Face, type PageGroup } from "./audience-model";
+import { groupsOf, groupsOfPersonas, initialOf, interestsOf, ownAudiences, summaryOf, switcherChoicesOf, type AccountRef, type Face, type PageGroup } from "./audience-model";
+import { firstSentence } from "@/lib/thread-next/first-sentence";
 import { AUDIENCE_STRINGS } from "./audience-words";
 import type { Invite } from "./overview-model";
 
 export const GENERAL_SIDE = "general";
 export const COMPARE_HREF = "/audience/compare";
+
+/** The smallest gap, in points, the headline names; under it the headline says how close the groups are. */
+export const HEADLINE_GAP_MIN = 5;
+
+export interface SideRead {
+  /** The summary's first sentence as written; viewers in general: their own line. */
+  sentence: string | null;
+  works: string | null;
+  flat: string | null;
+  interests: string[];
+}
+export interface SharedInterests {
+  both: string[];
+  onlyA: string[];
+  onlyB: string[];
+}
 
 export interface CompareSide {
   id: string;
@@ -24,6 +41,7 @@ export interface CompareSide {
   groups: PageGroup[];
   /** An audience has a page; viewers in general have none. */
   hasPage: boolean;
+  read: SideRead;
 }
 export interface Words {
   text: string;
@@ -44,6 +62,8 @@ export interface Comparison {
   rows: CompareRow[];
   biggest: CompareRow | null;
   scale: number;
+  /** The largest gap, in points, of the rows both sides have; 0 when none. */
+  spread: number;
 }
 export interface Pair {
   a: string;
@@ -60,6 +80,19 @@ const RING_ORDER: ReadonlyMap<string, number> = new Map(ARCHETYPES.map((group, i
 
 export const compareHref = ({ a, b }: Pair): string => `${COMPARE_HREF}?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`;
 
+const text = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+
+/** An audience's read for Compare. */
+function readOfAudience(a: Audience): SideRead {
+  const summary = summaryOf(a);
+  return {
+    sentence: summary === null ? null : (firstSentence(summary) ?? summary),
+    works: text(a.signature?.audience?.what_resonates),
+    flat: text(a.signature?.audience?.what_falls_flat),
+    interests: interestsOf(a.signature?.audience?.interest_tags),
+  };
+}
+
 /** Viewers in general: what Attila simulates without an audience. */
 export function generalSide(): CompareSide {
   return {
@@ -69,6 +102,12 @@ export function generalSide(): CompareSide {
     face: { initial: initialOf(S.viewersInGeneral), picture: null, platform: null },
     groups: groupsOfPersonas(GENERAL_BASELINE_SIGNATURE.audience.personas).groups,
     hasPage: false,
+    read: {
+      sentence: S.viewersInGeneralLine,
+      works: text(GENERAL_BASELINE_SIGNATURE.audience.what_resonates),
+      flat: text(GENERAL_BASELINE_SIGNATURE.audience.what_falls_flat),
+      interests: interestsOf(GENERAL_BASELINE_SIGNATURE.audience.interest_tags),
+    },
   };
 }
 
@@ -76,7 +115,7 @@ export function generalSide(): CompareSide {
 export function sidesOf(audiences: readonly Audience[], accounts: readonly AccountRef[], defaultId: string | null): CompareSide[] {
   const byId = new Map(ownAudiences(audiences).map((a) => [a.id, a]));
   const mine = switcherChoicesOf(audiences, accounts, defaultId)
-    .map((c): CompareSide => ({ id: c.id, name: c.name, line: c.line, face: c.face, groups: groupsOf(byId.get(c.id)!).groups, hasPage: true }))
+    .map((c): CompareSide => ({ id: c.id, name: c.name, line: c.line, face: c.face, groups: groupsOf(byId.get(c.id)!).groups, hasPage: true, read: readOfAudience(byId.get(c.id)!) }))
     .filter((s) => s.groups.length > 0);
   return [...mine, generalSide()];
 }
@@ -123,9 +162,10 @@ export function compareOf(a: CompareSide, b: CompareSide): Comparison {
     return by !== 0 ? by : RING_ORDER.get(r.group)! - RING_ORDER.get(s.group)!;
   });
   const first = rows[0];
-  const biggest = first && first.gap !== null && first.gap !== 0 ? first : null;
+  const spread = first && first.gap !== null ? Math.abs(first.gap) : 0;
+  const biggest = first && first.gap !== null && Math.abs(first.gap) >= HEADLINE_GAP_MIN ? first : null;
   const scale = Math.max(1, ...rows.flatMap((r) => [r.a ?? 0, r.b ?? 0]));
-  return { rows, biggest, scale };
+  return { rows, biggest, scale, spread };
 }
 
 /** A pick on one side: the other side's audience swaps the two (spec 3.4). */
@@ -133,4 +173,15 @@ export function swapPick(pair: Pair, side: "a" | "b", id: string): Pair {
   const other = side === "a" ? pair.b : pair.a;
   if (id === other) return { a: pair.b, b: pair.a };
   return side === "a" ? { a: id, b: pair.b } : { a: pair.a, b: id };
+}
+
+/** Interests both sides have, then each side's own, in each side's order; compared without case. */
+export function sharedInterests(a: SideRead, b: SideRead): SharedInterests {
+  const inB = new Set(b.interests.map((i) => i.toLowerCase()));
+  const inA = new Set(a.interests.map((i) => i.toLowerCase()));
+  return {
+    both: a.interests.filter((i) => inB.has(i.toLowerCase())),
+    onlyA: a.interests.filter((i) => !inB.has(i.toLowerCase())),
+    onlyB: b.interests.filter((i) => !inA.has(i.toLowerCase())),
+  };
 }

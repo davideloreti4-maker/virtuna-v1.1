@@ -5,8 +5,7 @@
  */
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { groupsOf } from "@/lib/audience-next/audience-model";
-import { overviewOf, standoutsOf } from "@/lib/audience-next/overview-model";
+import { overviewOf } from "@/lib/audience-next/overview-model";
 import * as A from "@/lib/audience-next/__tests__/audiences";
 import { OverviewScreen } from "../overview-screen";
 
@@ -18,42 +17,68 @@ const LEO = A.other();
 const EMPTY = A.described({ id: A.uuid(7), name: "Empty", signature: null, personas: [] });
 const ACCOUNTS = [A.account()];
 const show = (audiences: Parameters<typeof overviewOf>[0], defaultId: string | null = MINE.id) =>
-  render(<OverviewScreen state={{ kind: "overview", overview: overviewOf(audiences, ACCOUNTS, defaultId) }} />);
+  render(<OverviewScreen state={{ kind: "overview", overview: overviewOf(audiences, ACCOUNTS, defaultId, new Date("2026-11-25T12:00:00Z")) }} />);
 
 beforeEach(() => router.refresh.mockClear());
 
 describe("OverviewScreen", () => {
-  it("the title, Compare, one link per audience to its page, the invitation last", () => {
+  it("the title, Compare, one link per audience to its page", () => {
     show([MINE, LEO]);
     expect(screen.getByRole("heading", { level: 1, name: "Audience" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Compare" })).toHaveAttribute("href", "/audience/compare");
     expect(screen.getByRole("link", { name: "@nia.tests" })).toHaveAttribute("href", `/audience/${MINE.id}`);
     expect(screen.getByRole("link", { name: "@leo.makes" })).toHaveAttribute("href", `/audience/${LEO.id}`);
-    const items = screen.getAllByRole("listitem");
-    expect(within(items.at(-1)!).getByRole("link")).toHaveAttribute("href", "/audience/new");
-    expect(items.at(-1)).toHaveTextContent("New audience");
   });
 
-  it("a card holds no button, and says what stands out or that it is close", () => {
+  it("a card says the read: name, age, platform line, the summary, the first interests", () => {
+    const mine = A.own({}, { summary: "A made-up crowd that rewards a payoff.", interests: ["visual_effects", "ai_art", "magic", "travel"], scrapedAt: "2026-08-05T09:00:00Z" });
+    show([mine], null);
+    const card = document.querySelector<HTMLElement>(`[data-audience-card="${mine.id}"]`)!;
+    expect(card.textContent).toContain("Read 3 months ago");
+    expect(card.textContent).toContain("A made-up crowd that rewards a payoff.");
+    expect(card.textContent).toContain("Visual effects · AI art · Magic");
+    expect(card.textContent).not.toContain("Travel");
+    expect(card.querySelector("svg circle")).toBeNull(); // no mini ring
+  });
+
+  it("no summary: the largest groups in words; no groups: No groups yet", () => {
+    const leo = A.other({ id: A.uuid(2), name: "@leo.makes" }, { handle: "leo.makes" });
+    const empty = A.described({ id: A.uuid(3), name: "Nobody yet" }, { personas: [] });
+    show([leo, empty], null);
+    expect(document.querySelector(`[data-audience-card="${leo.id}"]`)!.textContent).toMatch(/Mostly [a-z]/);
+    expect(document.querySelector(`[data-audience-card="${empty.id}"]`)!.textContent).toContain("No groups yet");
+  });
+
+  it("two or more audiences: New audience in the header from md; on a phone, the last card of the grid instead", () => {
+    const leo = A.other({ id: A.uuid(2), name: "@leo.makes" }, { handle: "leo.makes" });
+    show([A.own(), leo], null);
+    const header = document.querySelector("header")!;
+    // The header's buttons never wrap; its New audience is a desk's only (on a phone it would push past 320).
+    const headerNew = within(header).getByRole("link", { name: "New audience" });
+    expect(headerNew.getAttribute("href")).toBe("/audience/new");
+    expect(headerNew).toHaveClass("max-md:hidden", "whitespace-nowrap");
+    expect(within(header).getByRole("link", { name: "Compare" })).toHaveClass("whitespace-nowrap");
+    // On a phone: the New audience invitation closes the grid, drawn below md only.
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    const last = items.at(-1)!;
+    expect(last).toHaveClass("md:hidden");
+    expect(within(last).getByRole("link")).toHaveAttribute("href", "/audience/new");
+    expect(last).toHaveTextContent("New audience");
+    expect(last).toHaveTextContent("From an account or a description");
+    expect(screen.queryByText("Compare with another creator")).toBeNull();
+  });
+
+  it("one audience: the Compare with another creator invitation stays, no header New audience", () => {
+    show([A.own()], null);
+    expect(screen.getByText("Compare with another creator")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "New audience" })).toBeNull();
+  });
+
+  it("a card holds no button", () => {
     show([MINE]);
     const card = screen.getByRole("link", { name: "@nia.tests" });
     expect(within(card).queryByRole("button")).toBeNull();
-    expect(card.textContent).toMatch(/More |Fewer |Close to general viewers/);
-  });
-
-  it("a card pins its standouts from the model: mine first, general viewers' percent second", () => {
-    show([MINE]);
-    const standouts = standoutsOf(groupsOf(MINE).groups.map(({ group, name, percent }) => ({ group, name, percent })));
-    if (standouts.kind !== "gaps") throw new Error(`the made-up audience has no gap: ${standouts.kind}`);
-    const text = screen.getByRole("link", { name: "@nia.tests" }).textContent!;
-    expect(standouts.more ?? standouts.fewer).not.toBeNull();
-    for (const [s, word] of [[standouts.more, "More"], [standouts.fewer, "Fewer"]] as const) {
-      if (!s) continue;
-      expect(s.mine).not.toBe(s.general);
-      expect(text).toContain(`${word} ${s.name}`);
-      expect(text).toContain(`${s.mine}% vs ${s.general}%`);
-      expect(text).not.toContain(`${s.general}% vs ${s.mine}%`); // a view that swapped mine and general would show this
-    }
   });
 
   it("the default's card says it is used for new chats; the others do not", () => {
