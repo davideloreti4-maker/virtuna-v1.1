@@ -191,12 +191,14 @@ describe("the gauge row", () => {
 });
 
 describe("IdeaSheetBody", () => {
-  it("the take whole, why it fits folded, the format, then the primary", () => {
+  it("the topic, the take whole, why it works, why it fits folded, the format, then the primary", () => {
     const onScript = vi.fn();
     const idea = IDEA_SHEET.props;
     render(<IdeaSheetBody idea={idea} gauge={gauge({ text: idea.title })} actions={actions} onScript={onScript} />);
-    expect(h3s()).toEqual(["The take", "Why it fits", "Format"]);
+    expect(h3s()).toEqual(["Topic", "The take", "Why it works", "Why it fits", "Format"]);
+    expect(screen.getByText("Studying")).toBeInTheDocument();
     expect(screen.getByText(idea.take)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Why it works" }).closest("section")).toHaveTextContent("Turns a habit into a question.");
     expect(screen.getByText(/^Your audience saves study advice that admits a habit was wrong\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
     // "on-screen" is kept on one line (`keepHyphens`), so the text spans two nodes: read the section whole.
@@ -210,20 +212,26 @@ describe("IdeaSheetBody", () => {
   it("the runner's grounding line (\"Because: …\" and audience tags) is not a reason to read: no Why it fits", () => {
     const idea = { ...IDEA_SHEET.props, whyItFits: "Because: your tiktok audience — warm-leaning · connector · skeptic · scanner" };
     render(<IdeaSheetBody idea={idea} gauge={gauge({ text: idea.title })} actions={actions} />);
-    expect(h3s()).toEqual(["The take", "Format"]);
+    expect(h3s()).toEqual(["Topic", "The take", "Why it works", "Format"]);
     expect(screen.queryByText(/warm-leaning/)).toBeNull();
   });
 
   it("the runner's thin-profile line is not a reason either", () => {
     const idea = { ...IDEA_SHEET.props, whyItFits: "Based on TikTok baselines — add your profile for tailored ideas" };
     render(<IdeaSheetBody idea={idea} gauge={gauge({ text: idea.title })} actions={actions} />);
-    expect(h3s()).toEqual(["The take", "Format"]);
+    expect(h3s()).toEqual(["Topic", "The take", "Why it works", "Format"]);
     expect(screen.queryByText(/baselines/)).toBeNull();
   });
 
   it("no take, no format: those sections are not drawn", () => {
     const idea = { ...IDEA_SHEET.props, take: "", format: null };
     render(<IdeaSheetBody idea={idea} gauge={gauge({ text: idea.title })} actions={actions} />);
-    expect(h3s()).toEqual(["Why it fits"]);
+    expect(h3s()).toEqual(["Topic", "Why it works", "Why it fits"]);
+  });
+
+  it("no topic, no mechanism: those sections are not drawn either", () => {
+    const idea = { ...IDEA_SHEET.props, topic: "  ", mechanism: "" };
+    render(<IdeaSheetBody idea={idea} gauge={gauge({ text: idea.title })} actions={actions} />);
+    expect(h3s()).toEqual(["The take", "Why it fits", "Format"]);
   });
 });

@@ -118,7 +118,7 @@ function ProgressLine({ queue }: { queue: PackQueue }) {
  * (`ProofCover`), so a stored address that has expired draws no broken picture; at this size it draws
  * no picture at all, and the words stay.
  */
-function RowCover({ src }: { src: string }) {
+export function RowCover({ src }: { src: string }) {
   // Its small copy first, then the original (`useCoverSource`).
   const cover = useCoverSource(src, { thumb: true });
   if (!cover.src) return null;

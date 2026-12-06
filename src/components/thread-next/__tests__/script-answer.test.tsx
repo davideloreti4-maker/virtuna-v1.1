@@ -13,8 +13,8 @@ import { axe } from "vitest-axe";
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import type { GaugeState } from "../answer-gauge";
-import { ScriptAnswer, scriptText } from "../script-answer";
-import { SCRIPT_AI, SCRIPT_FILMED, SCRIPT_PLANNED, script } from "./fixtures/answers";
+import { ScriptAnswer, scriptMeta, scriptText } from "../script-answer";
+import { IDEA_SHEET_PROVEN, SCRIPT_AI, SCRIPT_FILMED, SCRIPT_PLANNED, script } from "./fixtures/answers";
 
 afterEach(cleanup);
 
@@ -193,6 +193,57 @@ describe("ScriptAnswer — the beats named", () => {
     } finally {
       Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     }
+  });
+});
+
+// Loading audit, card gaps (2026-12-06): the script's format and topic, the video it is built on, and
+// each beat's reason, which the new card dropped. Real component, real fixtures.
+describe("ScriptAnswer — what it is and why each beat works", () => {
+  const draw = (block = SCRIPT_AI) => render(<ScriptAnswer block={block} opener={{ state: empty }} />);
+
+  it("'Format · topic' under the header; either alone; none without both", () => {
+    expect(scriptMeta({ format: " Talking head ", topic: "Studying" })).toBe("Talking head · Studying");
+    expect(scriptMeta({ format: null, topic: "Studying" })).toBe("Studying");
+    expect(scriptMeta({ format: "", topic: undefined })).toBeNull();
+    const { container } = draw(script(undefined, { format: "Talking head", topic: "Studying" }));
+    expect(container.querySelector('[data-part="script-meta"]')).toHaveTextContent("Talking head · Studying");
+    cleanup();
+    const bare = draw(script());
+    expect(bare.container.querySelector('[data-part="script-meta"]')).toBeNull();
+  });
+
+  it("the video it is built on, as a hook's row shows it", () => {
+    const { container } = draw(script(undefined, { proof: IDEA_SHEET_PROVEN.props.proof }));
+    expect(container.querySelector('[data-part="script-proof"]')).toHaveTextContent("Built on @study.with.nia · 412K views");
+  });
+
+  it("each beat's reason is shut by default and opens in place, under its words", () => {
+    const { container } = draw(script([
+      { label: "Hook", content: "First words.", timing: "0–3s", retentionMarker: "Opens on a question the viewer wants answered." },
+      { label: "Payoff", content: "Last words.", timing: "3–8s", retentionMarker: "  " },
+    ]));
+    const toggle = screen.getByRole("button", { name: "Why each beat works" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(container.querySelectorAll('[data-part="beat-why"]')).toHaveLength(0);
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Hide why each beat works" })).toHaveAttribute("aria-expanded", "true");
+    const reasons = [...container.querySelectorAll('[data-part="beat-why"]')].map((p) => p.textContent);
+    // A blank reason draws nothing.
+    expect(reasons).toEqual(["Opens on a question the viewer wants answered."]);
+    // Under its own beat's words.
+    expect(reasons.length && container.querySelectorAll('[data-part="beat"]')[0]!.textContent).toContain("Opens on a question");
+  });
+
+  it("no beat with a reason: no toggle", () => {
+    draw(script([{ label: "Hook", content: "First words.", timing: "0–3s", retentionMarker: "" }]));
+    expect(screen.queryByRole("button", { name: /why each beat works/i })).toBeNull();
+  });
+
+  it("has no axe violations, open", async () => {
+    const { container } = draw(script(undefined, { format: "Talking head", topic: "Studying", proof: IDEA_SHEET_PROVEN.props.proof }));
+    fireEvent.click(screen.getByRole("button", { name: "Why each beat works" }));
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
 
