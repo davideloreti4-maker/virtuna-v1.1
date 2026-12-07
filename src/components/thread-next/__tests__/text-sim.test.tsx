@@ -514,6 +514,14 @@ describe("a run that streams its phases", () => {
       response: new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
       push: (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
       end: () => controller.close(),
+      /** The connection resets: the next read rejects. (A no-op once the reader has cancelled.) */
+      reset: () => {
+        try {
+          controller.error(new Error("connection reset"));
+        } catch {
+          /* already cancelled */
+        }
+      },
     };
   }
   const steps = () => screen.getByTestId("steps").textContent;
@@ -558,6 +566,26 @@ describe("a run that streams its phases", () => {
     });
     await waitFor(() => expect(screen.getByTestId("failed").textContent).toBe("true"));
     expect(state()).toBe("empty");
+    expect(steps()).toBe("none");
+  });
+
+  it("a connection reset after the done frame: the delivered (billed) result still seals", async () => {
+    render(<StreamHarness text={A} />);
+    tap("fire");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const s = sse();
+    await answer(0, s.response);
+    await act(async () => {
+      s.push("run-step", { id: "count", words: "Counted who stops", status: "done" });
+      s.push("done", ok(45));
+    });
+    // The reader has taken the done frame before the connection drops.
+    await settle();
+    await act(async () => {
+      s.reset();
+    });
+    await waitFor(() => expect(state()).toBe("done"));
+    expect(screen.getByTestId("failed").textContent).toBe("false");
     expect(steps()).toBe("none");
   });
 

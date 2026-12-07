@@ -143,7 +143,8 @@ const sseHeaders = { "Content-Type": "text/event-stream", "Cache-Control": "no-c
 /**
  * The reaction as a stream (spec 2026-12-07 §5): its phases as `run-step` frames (and `stage` frames, the
  * recorder's), then `done` carrying exactly the body the JSON answer carries, so the text-sim queue seals
- * the same way; a failure is an `error` frame `{ error, status }`. Steps are live only: a text
+ * the same way; a failure is an `error` frame `{ error, status }` (502: the reaction failed, as the JSON
+ * answer says; 500: an unexpected throw, logged, as Next answers it on the JSON path). Steps are live only: a text
  * simulation stores no message of its own.
  */
 function reactionStream(run: (send: Send) => Promise<ReactionOutcome>): Response {
@@ -162,8 +163,14 @@ function reactionStream(run: (send: Send) => Promise<ReactionOutcome>): Response
         const out = await run(recorder.send);
         if (out.status === 200) sendFrame("done", out.body);
         else recorder.send("error", { ...out.body, status: out.status });
-      } catch {
-        recorder.send("error", { error: "reaction_failed", status: 502 });
+      } catch (err) {
+        // A throw the route did not answer itself: on the JSON path Next logs it as a 500 with its
+        // stack; here nothing would, so say it, then answer it the same way (500, not the route's 502).
+        log.error("react stream failed", {
+          err: err instanceof Error ? err.message : String(err),
+          ...(err instanceof Error && err.stack ? { stack: err.stack } : {}),
+        });
+        recorder.send("error", { error: "reaction_failed", status: 500 });
       } finally {
         try {
           controller.close();

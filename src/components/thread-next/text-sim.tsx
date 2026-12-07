@@ -204,13 +204,16 @@ function sealOf(data: unknown): SimSeal | null {
 /** A stream that ended without a `done` frame (an `error` frame, or a cut connection). */
 const STREAM_FAILED = Symbol("stream failed");
 
-/** Read the react route's stream: its steps as they land (`onSteps`), then the body its `done` frame carries. */
+/**
+ * Read the react route's stream: its steps as they land (`onSteps`), then the body its `done` frame
+ * carries. `done` or `error` ends the read (the reader is cancelled): a `done` result is delivered and
+ * billed, so a connection that drops after it cannot turn it into a failure.
+ */
 async function readReaction(body: ReadableStream<Uint8Array>, onSteps: (steps: RunStep[]) => void): Promise<unknown> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let steps: RunStep[] = [];
-  let result: unknown = STREAM_FAILED;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -237,14 +240,13 @@ async function readReaction(body: ReadableStream<Uint8Array>, onSteps: (steps: R
           steps = next;
           onSteps(steps);
         }
-      } else if (event === "done") {
-        result = parsed;
-      } else if (event === "error") {
-        result = STREAM_FAILED;
+      } else if (event === "done" || event === "error") {
+        reader.cancel().catch(() => {});
+        return event === "done" ? parsed : STREAM_FAILED;
       }
     }
   }
-  return result;
+  return STREAM_FAILED;
 }
 
 async function runOne(

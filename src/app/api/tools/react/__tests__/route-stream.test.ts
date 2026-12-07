@@ -101,6 +101,26 @@ describe("POST /api/tools/react — the stream", () => {
     ]);
   });
 
+  it("an unexpected throw mid-stream is logged with its stack, crosses the working step, and sends a 500 error frame", async () => {
+    (createOpenThreadLazy as Mock).mockRejectedValue(new Error("thread lookup down"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const frames = framesOf(await (await POST(request("text/event-stream"))).text());
+      const line = logged.mock.calls.map((c) => String(c[0])).find((l) => l.includes("react stream failed"));
+      expect(line).toBeDefined();
+      expect(line).toContain("thread lookup down");
+      expect(line).toContain("route-stream.test.ts");
+      expect(frames.filter((f) => f.event === "run-step").map((f) => [f.data.id, f.data.status])).toEqual([
+        ["build", "active"],
+        ["build", "failed"],
+      ]);
+      expect(frames.filter((f) => f.event === "error").map((f) => f.data)).toEqual([{ error: "reaction_failed", status: 500 }]);
+      expect(frames.some((f) => f.event === "done")).toBe(false);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("not asked: the same bytes as before, and the 502 the same", async () => {
     const text = await (await POST(request())).text();
     expect(text).toBe(
