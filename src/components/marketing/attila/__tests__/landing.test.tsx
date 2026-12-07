@@ -7,33 +7,58 @@ import { axe } from "vitest-axe";
 import { TRIAL } from "@/lib/pricing";
 import { AttilaLanding } from "../landing";
 import styles from "../landing.module.css";
+import { LEDGER, SMALLEST } from "../ledger-data";
+import { LOGOS } from "../logos";
 import { priceWords } from "../price-words";
 import { Questions } from "../questions";
+import { count, SCALE, short } from "../scale";
 import { WORDS } from "../words";
+
+/** The page's one action says the price. */
+const START = `Start for ${TRIAL.price}`;
 
 afterEach(cleanup);
 
 describe("AttilaLanding", () => {
-  it("leads with the headline and no line above it or under the hero button", () => {
+  it("leads with the headline in two tones, and says under the hero's action what the dollar buys", () => {
     render(<AttilaLanding />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1).toHaveTextContent(WORDS.hero.title);
+    expect(h1).toHaveTextContent(`${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
+    expect(h1.querySelector("span")).toHaveTextContent(WORDS.hero.titleEnd);
     const hero = h1.closest("section")!;
+    // the page's first line, over the headline: the dataset's count, from scale.ts (the owner's figure)
+    const first = hero.querySelector("p")!;
+    expect(first.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(first.textContent).toContain(`${count(SCALE.dataset)} ${WORDS.hero.stat.dataset}`);
+    expect(count(SCALE.dataset)).toBe("10,283,914");
+    // what Attila is: the footer says it beside the lockup
+    expect(within(screen.getByRole("contentinfo")).getByText(WORDS.brand.line)).toBeInTheDocument();
+    // no rating and no proof block while proof-data.ts holds only open slots
+    expect(hero.textContent).not.toMatch(/reviews|Placeholder/);
+    expect(hero.textContent).toContain(priceWords().actionTerms);
     expect(hero.textContent).not.toMatch(/cheat code|Free to set up/);
   });
 
-  it("sends every main button to /start as a plain link", () => {
+  it("starts from the hero and the close with a plain form to /start that carries the handle", () => {
     render(<AttilaLanding />);
-    const starts = screen.getAllByRole("link", { name: WORDS.action.start });
-    expect(starts.length).toBeGreaterThanOrEqual(2); // hero, close (the plan cards name their plan: price.test.tsx)
-    for (const a of starts) expect(a).toHaveAttribute("href", "/start");
+    const forms = [...document.querySelectorAll<HTMLFormElement>("form[data-handle-start]")];
+    expect(forms).toHaveLength(2); // hero, close (the plan cards name their plan: price.test.tsx)
+    for (const form of forms) {
+      // a GET form: it works before any script, and /start reads ?handle=
+      expect(form.getAttribute("action")).toBe("/start");
+      expect(form.method).toBe("get");
+      const field = within(form).getByRole("textbox", { name: WORDS.handle.label });
+      expect(field).toHaveAttribute("name", "handle");
+      expect(field).not.toBeRequired(); // optional: an empty field starts the same setup
+      expect(within(form).getByRole("button", { name: START })).toHaveAttribute("type", "submit");
+    }
     const header = within(screen.getByRole("banner"));
-    expect(header.getByRole("link", { name: `Start for ${TRIAL.price}` })).toHaveAttribute("href", "/start");
+    expect(header.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
     // the plan cards say the same words and start their own plan
     const cards = within(document.getElementById("price")!).getAllByRole("article");
     expect(cards.length).toBeGreaterThanOrEqual(2);
     for (const card of cards) {
-      expect(within(card).getByRole("link").getAttribute("href")).toMatch(/^\/start\?plan=(starter|pro)(&cycle=annual)?$/);
+      expect(within(card).getByRole("link").getAttribute("href")).toMatch(/^\/start\?plan=(starter|pro|studio)(&cycle=annual)?$/);
     }
   });
 
@@ -44,8 +69,64 @@ describe("AttilaLanding", () => {
 
   it("shows no proof while there is no real proof", () => {
     render(<AttilaLanding />);
-    expect(screen.queryByRole("heading", { name: WORDS.proof.title })).toBeNull();
-    expect(document.body.textContent).not.toMatch(/Sample data|Maya Ortiz|1\.9K/);
+    expect(document.getElementById("proof")).toBeNull();
+    expect(document.getElementById("founder")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Sample data|Maya Ortiz|1\.9K|Placeholder|Creator name|Founder name/);
+  });
+
+  it("states the library's size from one place, once, at the ledger (the hero's line is the whole dataset)", () => {
+    render(<AttilaLanding />);
+    const band = document.getElementById("why")!;
+    expect(document.getElementById("library")!.textContent).toContain(WORDS.ledger.library(count(SCALE.videos), short(SCALE.views)));
+    // one scale at the top of the page: the band under the hero no longer repeats counts
+    expect(band.textContent).not.toContain(count(SCALE.videos));
+    // the offer says the same counts, not its own
+    expect(document.getElementById("price")!.textContent).toContain(count(SCALE.videos));
+    // the logo wall: the live cells only (logos.ts), each under its small word; no open slot reaches a visitor
+    const cells = [...band.querySelectorAll("ul li[data-kind]")];
+    expect(cells.map((li) => li.querySelector("span")!.textContent)).toEqual(LOGOS.filter((c) => c.live).map((c) => c.name));
+    expect(cells.map((li) => li.querySelector("small")!.textContent)).toEqual(LOGOS.filter((c) => c.live).map((c) => WORDS.wall[c.kind]));
+    // Claude and ChatGPT are on the wall as coming, and nowhere as something Attila is built on
+    for (const name of ["Claude", "ChatGPT"]) {
+      const cell = cells.find((li) => li.querySelector("span")!.textContent === name)!;
+      expect(cell.querySelector("small")!.textContent).toBe("Coming soon");
+      expect(cell.querySelector("svg")).toBeNull();
+    }
+    expect(document.body.textContent).not.toMatch(/OpenAI|Anthropic|DeepSeek|Placeholder/);
+  });
+
+  it("shows real posts from the library, each with its numbers and the way to check it", () => {
+    render(<AttilaLanding />);
+    const ledger = document.getElementById("library")!;
+    const rows = within(ledger).getAllByRole("listitem");
+    expect(rows).toHaveLength(LEDGER.length);
+    LEDGER.forEach((post, i) => {
+      const row = within(rows[i]!);
+      expect(rows[i]!.textContent).toContain(post.hook);
+      expect(row.getByText(count(post.followers))).toBeInTheDocument();
+      // the multiple is worked out from the two counts, rounded down
+      expect(row.getByText(`${count(Math.floor(post.views / post.followers))}×`)).toBeInTheDocument();
+      const link = row.getByRole("link");
+      expect(link).toHaveAttribute("href", post.url);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link.getAttribute("rel")).toContain("noopener");
+    });
+    // nobody is named in the page's words or shown as a user
+    for (const post of LEDGER) {
+      const handle = /@([^/]+)/.exec(post.url)![1]!;
+      expect(document.body.textContent).not.toContain(handle);
+    }
+    expect(ledger.textContent).toContain("no connection to Attila");
+  });
+
+  it("says plainly that it is a simulation, and what it cannot do", () => {
+    render(<AttilaLanding />);
+    const method = document.getElementById("method")!;
+    expect(within(method).getByRole("heading", { level: 2 })).toHaveTextContent(WORDS.method.title);
+    expect(within(method).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(
+      WORDS.method.items.map((i) => i.title),
+    );
+    expect(method.textContent).toContain("It can’t promise views");
   });
 
   it("shows the six chapters and none of the retired tiles", () => {
@@ -72,10 +153,17 @@ describe("Questions", () => {
     const rows = [...container.querySelectorAll("details")];
     const p = priceWords();
     expect(rows.map((d) => d.querySelector("summary")!.textContent)).toEqual([
-      ...WORDS.questions.items.map((it) => it.q),
+      ...WORDS.questions.first.map((it) => it.q),
       p.afterTrialQuestion,
+      WORDS.questions.small.q,
+      ...WORDS.questions.items.map((it) => it.q),
     ]);
-    expect(rows.map((d) => d.open)).toEqual([true, false, false, false, false]);
+    // it opens on what happens when they tap, and never promises views
+    expect(rows[0]!.querySelector("summary")!.textContent).toBe("What happens when I tap Start?");
+    expect(container.textContent).toContain("It can’t tell you how many views you’ll get.");
+    expect(rows.map((d) => d.open)).toEqual([true, ...rows.slice(1).map(() => false)]);
+    // the small-account answer quotes the ledger's smallest account, not a typed number
+    expect(container.textContent).toContain(`${count(SMALLEST.followers)} followers`);
     for (const d of rows) {
       const toggles = d.querySelectorAll(`summary > .${styles.toggle}`);
       expect(toggles).toHaveLength(1);

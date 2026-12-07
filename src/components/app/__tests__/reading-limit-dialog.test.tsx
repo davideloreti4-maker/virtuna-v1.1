@@ -190,7 +190,12 @@ describe("the quota wall", () => {
     expect(screen.getByRole("heading", { name: /needs the trial/i })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /free test used/i })).toBeNull();
     expect(screen.queryByRole("heading", { name: /don't have a plan/i })).toBeNull();
-    expect(screen.getByText(/unlocks the whole platform/i)).toBeTruthy();
+    // The body says what the dollar buys, in the server's sentence's place (the exact counts are pinned
+    // against pricing in reading-limit-dialog.paid.test.tsx; no pick here, so the default plan's price).
+    expect(
+      screen.getByText(/^Test \d+ videos on your audience for \$1\. \d+ days, then \$49 a month\. Cancel anytime\.$/)
+    ).toBeTruthy();
+    expect(screen.queryByText(/unlocks the whole platform/i)).toBeNull();
     // The $1 door still opens, and it opens as a TRIAL (not a plan purchase).
     expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();

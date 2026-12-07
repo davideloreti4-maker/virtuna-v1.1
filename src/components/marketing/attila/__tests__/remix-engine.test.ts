@@ -3,8 +3,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { HOOKS_ASK, SCRIPT_ASK } from "../platform/panels/chat";
+import { ROW_MS } from "../platform/panels/pack-engine";
 import { RemixPanel } from "../platform/panels/remix";
-import { ASK, ASK2, createRemix, LOOP } from "../platform/panels/remix-engine";
+import { AT, createRemix, END, LINK } from "../platform/panels/remix-engine";
 import { SAMPLE } from "../sample";
 
 /* The engine runs on the panel's own server markup, with only the clock faked (requestAnimationFrame). */
@@ -12,119 +14,172 @@ let root: HTMLElement;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
   document.body.innerHTML = renderToStaticMarkup(createElement(RemixPanel, { active: false, reduced: false }));
-  root = document.querySelector<HTMLElement>(".ch")!;
+  root = document.querySelector<HTMLElement>(".ax-screen")!;
 });
 afterEach(() => {
   vi.useRealTimers();
   document.body.innerHTML = "";
 });
 
-/* what lp-check reads off the prototype's chat */
-const chat = () => {
-  const on = (k: string) => root.querySelector(`.ch-in[data-k="${k}"]`)!.classList.contains("on");
-  const tx = root.querySelector(".ch-tx")!;
-  return {
-    typed: tx.classList.contains("ch-empty") ? "" : tx.textContent,
-    send: root.querySelector(".ch-send")!.classList.contains("on"),
-    u1: on("u1"),
-    m1: on("m1"),
-    u2: on("u2"),
-    m2: on("m2"),
-    u3: on("u3"),
-    m3: on("m3"),
-    beats: [...root.querySelectorAll(".ch-rx .ch-st.on .ch-bt")].map((b) => b.textContent!.replace(/^\d/, "")).join(),
-    go: root.querySelector(".ch-rx .ch-st:last-child.on .ch-go") !== null,
-    pressed: root.querySelector(".ch-go")!.classList.contains("on"),
-    lines: root.querySelectorAll(".ch-sc .ch-st.on .ch-sl").length,
-    sims: [...root.querySelectorAll(".ch-st.on .ch-sim")].map((n) => n.textContent).join(),
-    hooks: [...root.querySelectorAll(".ch-hk .ch-st.on .ch-g b")].map((b) => b.textContent).join(),
-    fade: root.querySelector(".ch-col")!.classList.contains("fade"),
-  };
-};
-const ALL_HOOKS = SAMPLE.hooks.map((h) => h.score).join();
+const part = (k: string) => root.querySelector<HTMLElement>(`.ax-part[data-k="${k}"]`)!;
+const shown = () => [...root.querySelectorAll(".ax-part.in")].map((p) => p.getAttribute("data-k"));
+const landed = () => [...root.querySelectorAll(".ax-part.on")].map((p) => p.getAttribute("data-k"));
+const tails = () => [...root.querySelectorAll<HTMLElement>(".ax-tail")].filter((t) => !t.hidden).map((t) => t.closest(".ax-part")!.getAttribute("data-k"));
+const pack = () => ({
+  state: root.querySelector(".ax-pack")!.getAttribute("data-hk"),
+  rows: [...root.querySelectorAll(".ax-row")].map((r) => r.getAttribute("data-g")),
+  nums: [...root.querySelectorAll(".ax-row .ax-g-n")].map((n) => Number(n.textContent)),
+  of: root.querySelector(".ax-prog span")!.textContent,
+});
+const pressed = () => [...root.querySelectorAll(".press")].map((el) => el.textContent);
+const SCORES = SAMPLE.hooks.map((h) => h.score);
 
-describe("make it yours: the chat types itself", () => {
-  it("asks for the remix of the first proven video, then for five hooks", () => {
-    expect(ASK).toBe("Remix this for me: “I fed four people for a week on $40. Here is every receipt.”");
-    expect(ASK2).toBe("Give me 5 hooks for it");
+describe("make it yours: one exchange in the app's chat", () => {
+  it("is served at its end: her link, the remix, the script, five hooks simulated", () => {
+    expect(shown()).toEqual(["u0", "m1", "u1", "m2", "u2", "m3"]);
+    expect(landed()).toEqual(shown());
+    expect(tails()).toEqual(["m3"]); // the chips and the mark stand under the latest answer only
+    expect(pack()).toMatchObject({ state: "scored", rows: Array(5).fill("done"), nums: SCORES });
+    expect([part("u0"), part("u1"), part("u2")].map((p) => p.textContent)).toEqual([LINK, SCRIPT_ASK, HOOKS_ASK]);
   });
 
-  it("is served finished (the whole exchange, the five scores), and waits at the start once made", () => {
-    expect(chat()).toMatchObject({ typed: "", u1: true, m3: true, lines: 5, hooks: ALL_HOOKS, fade: false });
+  it("starts the way the app does: the proven video's link as her turn, never a typed ask", () => {
+    expect(LINK).toBe("https://www.tiktok.com/@tenbuck-kitchen/video/7441093355829");
+    expect(root.textContent).not.toMatch(/Remix this for me|Find proven meal prep videos|Give me 5 hooks/);
+  });
+
+  it("draws the remix card as the app does: the source, HER hook as the headline, the slot, the steps, the button", () => {
+    const card = part("m1").querySelector(".ax-rx")!;
+    expect(card.querySelector(".ax-src")!.textContent).toBe("@tenbuck-kitchen10× their average · 154K views");
+    expect(card.querySelector(".ax-hl")!.textContent).toBe(`“${SAMPLE.remix.hook}”`);
+    expect(card.querySelector(".ax-hl")!.textContent).not.toContain(SAMPLE.remix.source);
+    expect(card.querySelector(".ax-slot")!.textContent).toBe("Simulate the hook");
+    expect(card.querySelector(".ax-slot")!.getAttribute("data-g")).toBe("empty");
+    expect([...card.querySelectorAll(".ax-steps li")].map((li) => li.textContent)).toEqual(SAMPLE.remix.steps.map((s, i) => `${i + 1}${s}`));
+    expect(card.querySelector(".ax-go")!.textContent).toBe("Script it");
+    expect(card.querySelector(".ax-quiet")!.textContent).toBe("How to film it");
+  });
+
+  it("draws the script card as the app does: its length, Copy, every beat under its name, the slot, the buttons", () => {
+    const card = part("m2").querySelector(".ax-sc")!;
+    expect(card.querySelector(".ax-ch")!.textContent).toBe("Script1:00");
+    expect(card.querySelectorAll(".ax-ch .ax-ib")).toHaveLength(2); // Copy, Save
+    expect([...card.querySelectorAll(".ax-beat")].map((b) => `${b.querySelector("span")!.textContent} ${b.querySelector(".ax-bn")!.textContent}`)).toEqual([
+      "0:00 Hook",
+      "0:03 Setup",
+      "0:15 Turn",
+      "0:40 Payoff",
+      "0:50 Call to action",
+    ]);
+    expect(card.querySelector(".ax-beat .ax-bx")!.textContent).toBe(SAMPLE.remix.hook);
+    expect(card.querySelector(".ax-slot")!.textContent).toBe("Simulate the opening");
+    expect(card.querySelector(".ax-pri")!.textContent).toBe("Add your take");
+    expect(card.querySelector(".ax-quiet")!.textContent).toBe("How to film it");
+  });
+
+  it("draws the hook pack's three states in one card, and the field as a chat's", () => {
+    const card = part("m3");
+    expect([...card.querySelectorAll(".ax-ch [data-on]")].map((n) => `${n.getAttribute("data-on")}: ${n.textContent}`)).toEqual([
+      "unscored: 5 hooks",
+      "running scored: Would stop to watch",
+      "scored: out of 100",
+    ]);
+    expect(card.querySelectorAll(".ax-best")).toHaveLength(1);
+    expect(card.querySelector(".ax-row .ax-best")!.textContent).toBe("Best");
+    expect([...card.querySelectorAll(".ax-pri")].map((p) => p.textContent)).toEqual(["Simulate all 5", "Script the best"]);
+    expect([...card.querySelectorAll(".ax-line span")].map((n) => n.textContent)).toEqual([`Attila would post hook 1. ${SAMPLE.pick}`, "Hook 1 leads by 12 points."]);
+    expect(root.querySelector(".ax-field p")!.textContent).toBe("Reply…");
+    expect(root.querySelector(".ax-bar2")!.textContent).toBe(`SkillsAudience: ${SAMPLE.creator.handle}`);
+    /* gone: the name above an answer, the row of skill chips under the field, the old words */
+    expect(root.querySelector(".ch-m, .amk, .ch-sk")).toBeNull();
+    expect(root.textContent).not.toMatch(/Message Attila|of every 100 viewers|usual/);
+  });
+
+  it("waits at the start once made: her link, nothing answered, the hooks not simulated", () => {
     const r = createRemix(root);
-    /* only the seed is left: "Find proven meal prep videos" and the three proven videos */
-    expect(chat()).toMatchObject({ typed: "", send: false, u1: false, m1: false, u3: false, m3: false, beats: "", lines: 0, hooks: "" });
-    expect(root.querySelectorAll('.ch-in.on').length).toBe(2);
+    expect(shown()).toEqual(["u0"]);
+    expect(pack()).toMatchObject({ state: "unscored", rows: Array(5).fill("empty") });
     r.destroy();
   });
 
-  it("plays the exchange: types the ask, gives the hook and four beats, scripts it, then five scored hooks", () => {
+  it("plays the exchange: each answer after its ask, a press before each ask", () => {
     const r = createRemix(root);
     r.play();
-    vi.advanceTimersByTime(1300);
-    const c1 = chat();
-    expect(c1.typed.length).toBeGreaterThan(3);
-    expect(ASK.startsWith(c1.typed)).toBe(true);
-    expect(c1.u1).toBe(false);
-    vi.advanceTimersByTime(1800); // 3.1 s: the ask is typed out, sent
-    expect(chat()).toMatchObject({ typed: ASK, send: true });
-    vi.advanceTimersByTime(4400); // 7.5 s
-    expect(chat()).toMatchObject({ typed: "", u1: true, m1: true, beats: "The receipt,The $40 rule,One shop,Five dinners", go: true, pressed: true, u2: false });
-    vi.advanceTimersByTime(3500); // 11 s
-    const c2 = chat();
-    expect(c2).toMatchObject({ u2: true, m2: true, lines: 5, pressed: false, u3: false });
-    expect(c2.sims).toBe("Simulate the opening");
-    vi.advanceTimersByTime(1200); // 12.2 s: the second ask, typed out and sent
-    expect(chat()).toMatchObject({ typed: ASK2, send: true });
-    vi.advanceTimersByTime(1600); // 13.8 s: the first score counts up
-    const c3 = chat();
-    expect(c3).toMatchObject({ u3: true, m3: true });
-    const first = Number(c3.hooks.split(",")[0]);
-    expect(first).toBeGreaterThan(0);
-    expect(first).toBeLessThan(SAMPLE.hooks[0]!.score);
-    vi.advanceTimersByTime(3000); // 16.8 s: all five, counted up
-    expect(chat()).toMatchObject({ hooks: ALL_HOOKS, fade: false });
-    vi.advanceTimersByTime(4600); // 21.4 s: the thread fades
-    expect(chat().fade).toBe(true);
-    vi.advanceTimersByTime(LOOP - 21400 + 300); // and starts again
-    expect(chat()).toMatchObject({ fade: false, u1: false, hooks: "" });
+    vi.advanceTimersByTime(AT.remix + 100);
+    expect(shown()).toEqual(["u0", "m1"]);
+    expect(landed()).toEqual(["u0", "m1"]);
+    expect(tails()).toEqual(["m1"]);
+    vi.advanceTimersByTime(AT.script - AT.remix - 200);
+    expect(pressed()).toEqual(["Script it"]);
+    vi.advanceTimersByTime(200);
+    expect(shown()).toEqual(["u0", "m1", "u1"]);
+    expect(pressed()).toEqual([]);
+    expect(tails()).toEqual([]); // her turn is the latest part now
+    vi.advanceTimersByTime(AT.scriptCard - AT.script);
+    expect(tails()).toEqual(["m2"]);
+    vi.advanceTimersByTime(AT.hooksAsk - AT.scriptCard - 100);
+    expect(pressed()).toEqual(["Hooks for this"]);
+    vi.advanceTimersByTime(AT.hooksCard - AT.hooksAsk + 200);
+    expect(shown()).toEqual(["u0", "m1", "u1", "m2", "u2", "m3"]);
     r.destroy();
   });
 
-  it("holds where it is when paused, and starts from the top when played again", () => {
+  it("lands the hooks NOT simulated, and scores nothing until Simulate all 5 is pressed", () => {
     const r = createRemix(root);
     r.play();
-    vi.advanceTimersByTime(8000);
+    vi.advanceTimersByTime(AT.hooksCard + 100);
+    expect(pack()).toMatchObject({ state: "unscored", rows: Array(5).fill("empty"), nums: [0, 0, 0, 0, 0] });
+    /* for as long as the button is not pressed, no gauge fills */
+    vi.advanceTimersByTime(AT.all - AT.hooksCard - 400);
+    expect(pack()).toMatchObject({ state: "unscored", rows: Array(5).fill("empty") });
+    vi.advanceTimersByTime(200);
+    expect(pressed()).toEqual(["Simulate all 5"]);
+    expect(pack().state).toBe("unscored");
+    r.destroy();
+  });
+
+  it("simulates them one after another once it is pressed, then holds the measured card", () => {
+    const r = createRemix(root);
+    r.play();
+    vi.advanceTimersByTime(AT.all + 100);
+    expect(pack()).toMatchObject({ state: "running", rows: ["running", "waiting", "waiting", "waiting", "waiting"], of: "1 of 5" });
+    vi.advanceTimersByTime(ROW_MS + 200);
+    const mid = pack();
+    expect(mid).toMatchObject({ state: "running", rows: ["done", "running", "waiting", "waiting", "waiting"], of: "2 of 5" });
+    expect(mid.nums[0]).toBeGreaterThan(0); // the landing score counts up from 0
+    expect(mid.nums[0]).toBeLessThan(SCORES[0]!);
+    vi.advanceTimersByTime(END - AT.all - ROW_MS - 300 + 100);
+    expect(pack()).toMatchObject({ state: "scored", rows: Array(5).fill("done"), nums: SCORES });
+    expect(tails()).toEqual(["m3"]);
+    /* it holds: the clock has stopped */
+    expect(vi.getTimerCount()).toBe(0);
+    r.destroy();
+  });
+
+  it("holds the frame when paused, starts again from the top when played, and jumps to the end as its final frame", () => {
+    const r = createRemix(root);
+    r.play();
+    vi.advanceTimersByTime(AT.scriptCard + 300);
     r.pause();
-    const held = chat();
-    vi.advanceTimersByTime(6000);
-    expect(chat()).toEqual(held);
+    const held = shown();
+    vi.advanceTimersByTime(8000);
+    expect(shown()).toEqual(held);
     r.play();
-    vi.advanceTimersByTime(500);
-    expect(chat()).toMatchObject({ u1: false, m1: false, lines: 0 });
-    r.destroy();
-  });
-
-  it("holds the finished conversation as its final frame", () => {
-    const server = root.innerHTML;
-    const r = createRemix(root);
-    r.play();
-    vi.advanceTimersByTime(5000);
+    expect(shown()).toEqual(["u0"]);
     r.finalFrame();
-    expect(chat()).toMatchObject({ typed: "", send: false, u1: true, m3: true, lines: 5, hooks: ALL_HOOKS, fade: false, pressed: false });
-    vi.advanceTimersByTime(5000);
-    expect(chat().hooks).toBe(ALL_HOOKS);
+    expect(shown()).toHaveLength(6);
+    expect(pack()).toMatchObject({ state: "scored", nums: SCORES });
+    expect(vi.getTimerCount()).toBe(0);
     r.destroy();
-    expect(root.innerHTML).toBe(server);
   });
 
   it("leaves the server's markup and nothing scheduled when destroyed", () => {
-    const server = root.innerHTML;
+    const server = root.outerHTML;
     const r = createRemix(root);
     r.play();
-    vi.advanceTimersByTime(13800);
+    vi.advanceTimersByTime(AT.all + ROW_MS * 2 + 50);
     r.destroy();
-    expect(root.innerHTML).toBe(server);
+    expect(root.outerHTML).toBe(server);
     expect(vi.getTimerCount()).toBe(0);
     r.play();
     expect(vi.getTimerCount()).toBe(0);

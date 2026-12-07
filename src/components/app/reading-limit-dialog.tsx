@@ -17,6 +17,10 @@ import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
 import { PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, type PaidPlanId } from "@/lib/pricing";
 import { useCalibratedAudience } from "@/hooks/use-calibrated-audience";
 import { track } from "@/lib/analytics/funnel-events";
+import { browserStorage } from "@/lib/onboarding/browser-storage";
+import { paywallClosed, paywallPaid } from "@/lib/paywall/open";
+import { clearPickedPlan, readPickedPlan } from "@/lib/paywall/picked-plan";
+import { trialOfferMessage } from "@/lib/paywall/words";
 
 /**
  * THE WALL — what a customer sees when their credits are spent.
@@ -61,6 +65,11 @@ import { track } from "@/lib/analytics/funnel-events";
  * behaviour — an entitlement that no longer applies should be invisible, not a second refusal
  * vocabulary. So the wall recognises the PERSON instead: free tier, no trial history, and a
  * calibrated audience on file. Nobody else can be in that state.
+ *
+ * ── After the payment ───────────────────────────────────────────────────────────────────────
+ * A wall `openPaywall` raised keeps the action its creator asked for (Test on my viewers, Remix).
+ * Once its checkout is paid the wall stays, says it is unlocking, and `paywallPaid` runs that action
+ * when the plan shows (it arrives by webhook). A server 402's wall keeps nothing and closes at once.
  */
 
 interface ReadingLimitDialogProps {
@@ -83,9 +92,25 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleDateString("en-US", { month: "long", day: "numeric" });
 }
 
+/**
+ * After `checkout_paid`, for a wall that keeps an action: the plan arrives by webhook, so the wall says it is
+ * waiting for it, and says so plainly when it has not landed in time (the action is then not run).
+ */
+const UNLOCKING_TRIAL = "Unlocking your trial…";
+const UNLOCKING_PLAN = "Unlocking your plan…";
+const UNLOCKING = "Payment received. This takes a few seconds.";
+const PAID = "Payment received";
+const STILL_ACTIVATING = "Your plan is still activating. Try again in a moment.";
+
 export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLimitDialogProps) {
   const [checkoutPlan, setCheckoutPlan] = useState<PaidPlanId | null>(null);
   const walled = useRef(false);
+  // The plan picked on the landing (a plan card's button), read once as the wall mounts: the trial starts on it.
+  // Its yearly flag is not honoured: the checkout has no yearly billing until PR #589, so the plan is monthly.
+  const [picked] = useState(() => readPickedPlan(browserStorage("local")));
+  // Set once a wall that keeps an action (`openPaywall`'s) is paid: the wait for the plan, shown where the wall
+  // was, then the plain news when the plan did not land in time. For that wall only.
+  const [paid, setPaid] = useState<{ wall: CreditQuotaExceeded; state: "unlocking" | "activating" } | null>(null);
   // The NO PLAN wall is reached by two different people: someone who never subscribed, and
   // someone who trialled, converted and cancelled (cancellation returns tier `free` but
   // `trial_used_at` survives it, by design). Only the first is still owed a dollar.
@@ -133,6 +158,16 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   const personaCount = calibrated?.personas?.length ?? 0;
   const audienceName = calibrated?.name ?? null;
 
+  // THE NO-PLAN DOOR. With the dollar still theirs it starts the trial, on the plan picked on the landing when
+  // there is one; without (trial used) it is the full-price plan, as before. Every word about that plan below
+  // (its price after the trial, its name in the checkout) is read off this.
+  const trialOffered = noPlan && !trialUsed;
+  const doorPlan = getPlan(trialOffered ? (picked?.plan ?? "starter") : "starter");
+  // What the dollar buys, in place of the server's sentence, on a `trial_required` wall that can offer the
+  // trial. Read off the reason, not `trialRequired` above: whichever wall the reason is drawn as, a creator who
+  // asked for a Test is told what the trial tests.
+  const trialOffer = trialOffered && quota.reason === "trial_required" ? trialOfferMessage(doorPlan) : null;
+
   // §8's `activation_wall_shown` — the beat between the free card and `checkout_paid`. Fired
   // once per mount and only for the personalised branch, so the ratio it feeds
   // (first_card_shown → activation_wall_shown → checkout_paid) measures this wall specifically
@@ -166,17 +201,64 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
               ? "You don't have a plan yet"
               : "You're out of credits";
 
+  // The wall leaves the screen and its action has not run: the action it kept (`openPaywall`'s) is dropped.
+  const close = () => {
+    paywallClosed(quota);
+    onClose();
+  };
+
+  // `checkout_paid`. The pick has been bought, so it is cleared. A wall that keeps no action (a server 402's)
+  // closes, as before. One that does stays up for the wait: the plan arrives by webhook after the payment, and
+  // `paywallPaid` closes the wall and runs the action once it shows, or reports that it did not in time.
+  const onPaid = () => {
+    setCheckoutPlan(null);
+    if (trialOffered) clearPickedPlan(browserStorage("local"));
+    const landing = paywallPaid(quota, onClose);
+    if (!landing) {
+      onClose();
+      return;
+    }
+    setPaid({ wall: quota, state: "unlocking" });
+    // No catch: a throw from the action is the action's, and surfaces as it does when it runs without a wall.
+    void landing.then((outcome) => {
+      if (outcome === "activating") setPaid({ wall: quota, state: "activating" });
+    });
+  };
+
+  // PAID, THE PLAN ON ITS WAY — the same dialog, so the wall is never a blank screen between the payment and
+  // the action. Closing it here drops the action; the creator can ask again.
+  if (paid?.wall === quota) {
+    const unlocking = paid.state === "unlocking";
+    return (
+      <Dialog open={open} onOpenChange={(isOpen) => !isOpen && close()}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{unlocking ? (trialOffered ? UNLOCKING_TRIAL : UNLOCKING_PLAN) : PAID}</DialogTitle>
+            <DialogDescription aria-live="polite">{unlocking ? UNLOCKING : STILL_ACTIVATING}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={close}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
     <>
-      <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <Dialog open={open} onOpenChange={(isOpen) => !isOpen && close()}>
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             {/* The server writes this copy, where the tier and the window are known — EXCEPT on
                 the activation wall, where the server knows the quota but not the audience, and
                 the audience is the whole point. The server's sentence there is the generic
-                "start a plan" line, which is what this wall exists to stop saying. */}
-            <DialogDescription>
+                "start a plan" line, which is what this wall exists to stop saying. And on the
+                trial's wall (`trialOffer`): what the dollar buys names the plan picked on the
+                landing, which the server does not know. */}
+            <DialogDescription aria-live="polite">
               {justActivated ? (
                 <>
                   That card was written for one of the {personaCount || "ten"} people
@@ -184,7 +266,7 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
                   the rest — every skill, tested against all of them.
                 </>
               ) : (
-                quota.message
+                trialOffer ?? quota.message
               )}
             </DialogDescription>
           </DialogHeader>
@@ -218,15 +300,15 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
           )}
 
           <DialogFooter>
-            <Button variant="secondary" onClick={onClose}>
+            <Button variant="secondary" onClick={close}>
               {/* Not "Cancel": nothing is being cancelled — they are going back to the app. */}
               Close
             </Button>
 
             {noPlan && (
-              <Button variant="primary" onClick={() => setCheckoutPlan("starter")}>
+              <Button variant="primary" onClick={() => setCheckoutPlan(doorPlan.id)}>
                 {trialUsed
-                  ? `Upgrade · ${getPlan("starter").price}/month`
+                  ? `Upgrade · ${doorPlan.price}/month`
                   : justActivated
                     ? // Benefit-led, not mechanism-led. "Start for $1" names what they pay;
                       // this names what they get, which is the thing they just watched work.
@@ -248,16 +330,16 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
         <CheckoutModal
           open={!!checkoutPlan}
           onClose={() => setCheckoutPlan(null)}
+          // The trial wall's checkout repeats what the wall said the dollar buys (shown only when the server
+          // applied the trial; a refused trial keeps the modal's own full-price words).
+          subheading={trialOffer ?? undefined}
           planId={checkoutPlan}
           // Only a customer with no plan AND no trial history enters through the $1 trial. An
           // existing subscriber upgrading pays the plan price — handing them a second $1 trial
           // would be a free month, and (per the webhook's stamp-once guard) a fresh 5-Reading
           // cap on top. A returning ex-subscriber is in the same position.
           trial={noPlan && !trialUsed}
-          onComplete={() => {
-            setCheckoutPlan(null);
-            onClose();
-          }}
+          onComplete={onPaid}
         />
       )}
     </>

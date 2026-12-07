@@ -3,8 +3,20 @@
  * screen. Pure. A visitor may go back to any step, never past the first question not yet answered: an
  * address or a stored step that names a later one shows that question instead. The bar counts the three
  * questions; the account step has none.
+ *
+ * `arrivalOf` is what a visit opens with. The landing's handle field sends its text on in the address
+ * (`/start?handle=…`): a TikTok handle answers the first question, so the visit opens on the second.
  */
-import { isStartStep, nicheAnswered, START_STEPS, type StartAnswers, type StartStep } from "./answers";
+import {
+  answersOf,
+  cleanHandle,
+  isStartStep,
+  nicheAnswered,
+  START_STEPS,
+  type StartAnswers,
+  type StartStep,
+  type StoredStart,
+} from "./answers";
 
 export const QUESTION_COUNT = 3;
 
@@ -46,3 +58,37 @@ export function barOf(step: StartStep): number | null {
 }
 
 export const startHref = (step: StartStep): string => `/start?step=${step}`;
+
+/** What a visit opens with. */
+export interface Arrival {
+  answers: StartAnswers;
+  step: StartStep;
+  /** The landing's handle text when it cannot be a TikTok handle: the platform step shows it, to be put right. */
+  tiktokDraft?: string;
+}
+
+/**
+ * The stored visit, read with the address it arrives at (`?step=`, and the landing's `?handle=`).
+ *
+ * - No handle, or one that is empty once the spaces around it and the "@" its field already shows are off
+ *   (the landing's form sends an untouched field as `handle=`): the stored answers, at the address's step or
+ *   else the stored one.
+ * - A TikTok handle (`cleanHandle`, the platform step's own rule: a profile link gives its handle): TikTok
+ *   picked with it, over a stored handle; every other stored answer stays. The niche is asked next.
+ * - Text that cannot be a handle: the platform step, with nothing answered for the visitor. The text is handed
+ *   back as `tiktokDraft` so the step can show it, and say what is wrong when they go on.
+ *
+ * Every step goes through `resolveStep`; the address's own `?step=` still comes first.
+ */
+export function arrivalOf(query: URLSearchParams, stored: StoredStart): Arrival {
+  const { step: storedStep, ...kept } = stored;
+  const asked = stepParamOf(query.get("step"));
+  const typed = (query.get("handle") ?? "").trim().replace(/^@/, "").trim();
+  if (typed === "") return { answers: kept, step: resolveStep(asked ?? storedStep, kept) };
+
+  const handle = cleanHandle("tiktok", typed);
+  if (!handle) return { answers: kept, step: resolveStep("platform", kept), tiktokDraft: typed };
+
+  const answers = answersOf({ ...kept, platforms: [...kept.platforms, "tiktok"], tiktokHandle: handle });
+  return { answers, step: resolveStep(asked ?? "niche", answers) };
+}

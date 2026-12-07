@@ -140,7 +140,7 @@ export function CheckoutModal({
               ? (subheading ??
                 `${TRIAL.price} for ${TRIAL.days} days, then ${plan.price}${plan.priceSuffix}. Cancel anytime.`)
               : trial
-                ? `Your account has already used its $1 trial — ${plan.name} is ${plan.price}${plan.priceSuffix}.`
+                ? `Your account has already used its ${TRIAL.price} trial — ${plan.name} is ${plan.price}${plan.priceSuffix}.`
                 : `Complete your payment to unlock ${plan.name}.`}
           </DialogDescription>
         </DialogHeader>

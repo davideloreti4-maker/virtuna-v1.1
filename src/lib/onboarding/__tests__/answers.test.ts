@@ -47,6 +47,10 @@ describe("cleanHandle", () => {
     ["tiktok", "@NiaCooks", "niacooks"],
     ["tiktok", "  nia.cooks_ ", "nia.cooks_"],
     ["tiktok", "https://www.tiktok.com/@nia.cooks?lang=en", "nia.cooks"],
+    // What the landing's handle field may send on to /start: no scheme, a trailing slash, a video's link.
+    ["tiktok", "tiktok.com/@NiaCooks", "niacooks"],
+    ["tiktok", " www.tiktok.com/@nia_cooks/ ", "nia_cooks"],
+    ["tiktok", "https://www.tiktok.com/@nia.cooks/video/7301234567890123456", "nia.cooks"],
     ["instagram", "@Nia.Cooks", "nia.cooks"],
     ["instagram", "https://instagram.com/nia_cooks/", "nia_cooks"],
   ] as const)("%s %j is %j", (platform, raw, want) => {
@@ -57,6 +61,10 @@ describe("cleanHandle", () => {
     ["tiktok", "nia cooks"],
     ["tiktok", "nia!"],
     ["tiktok", ""],
+    ["tiktok", "@"],
+    ["tiktok", "nia@example.com"],
+    ["tiktok", "https://example.com/@nia"],
+    ["tiktok", "x".repeat(51)],
     ["instagram", "a".repeat(31)],
     ["instagram", "nia-cooks"],
   ] as const)("%s %j is no handle", (platform, raw) => {

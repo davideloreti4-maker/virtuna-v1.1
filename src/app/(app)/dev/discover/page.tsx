@@ -12,7 +12,7 @@ import { DevWatchlist, type DevWatchlistState } from "./dev-watchlist";
 /**
  * /dev/discover — the new Discover (spec 2026-11-25-discover; drawing `part-discover.png`, the
  * desktop's left half) in each state, on made-up videos and local state, inside the real shell. For
- * looking at it; nothing here sends anything. Dev-only: the /dev layout 404s it in production, and with
+ * looking at it; nothing here sends anything. Dev-only: the /dev layout opens it in production too (signed in; owner 2026-12-07), and with
  * the flag off it does not exist.
  *
  *   /dev/discover?state=videos|loading|error|filtered|search|nomatch
