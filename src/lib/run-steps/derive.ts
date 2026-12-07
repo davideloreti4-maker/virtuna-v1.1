@@ -222,10 +222,9 @@ function put(state: StepsState, step: RunStep): Derived {
   return { state: { ...state, steps }, changed: [next] };
 }
 
-/** Replace a step whole, evidence included (`put` keeps the evidence a step had; this drops it). */
+/** Replace a step already in the list whole, evidence included (`put` keeps the evidence a step had; this drops it). */
 function replace(state: StepsState, step: RunStep): Derived {
-  const steps = state.steps.some((s) => s.id === step.id) ? state.steps.map((s) => (s.id === step.id ? step : s)) : [...state.steps, step];
-  return { state: { ...state, steps }, changed: [step] };
+  return { state: { ...state, steps: state.steps.map((s) => (s.id === step.id ? step : s)) }, changed: [step] };
 }
 
 /** A second step put after the first, both reported as changed. */
