@@ -42,4 +42,9 @@ describe("resolveRunPlatform — which platform a run is", () => {
   it.each(cases)("%s", (_what, input, expected) => {
     expect(resolveRunPlatform(input)).toBe(expected);
   });
+
+  it("a mode the switch does not know (a cast past the type) is TikTok, never undefined", () => {
+    const unknownMode = { input_mode: "carrier_pigeon", linkPlatform: "instagram", requested: "instagram", audiencePlatform: "instagram" };
+    expect(resolveRunPlatform(unknownMode as unknown as RunPlatformInput)).toBe("tiktok");
+  });
 });

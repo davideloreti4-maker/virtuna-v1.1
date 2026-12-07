@@ -11,10 +11,10 @@
  */
 import type { VideoPlatform } from "@/lib/platform/video-link";
 
-export const PLATFORM_FRAME: Record<VideoPlatform, { feed: string; video: string }> = {
+export const PLATFORM_FRAME = {
   tiktok: { feed: "TikTok", video: "TikTok" },
   instagram: { feed: "Instagram Reels", video: "Instagram Reel" },
-};
+} as const satisfies Record<VideoPlatform, { feed: string; video: string }>;
 
 /** One video, as a noun: "TikTok video" (the prompts' words) / "Instagram Reel" (a Reel is a video). */
 export function oneVideo(platform: VideoPlatform): string {
@@ -50,6 +50,8 @@ export function resolveRunPlatform(input: RunPlatformInput): VideoPlatform {
       if (input.requested) return input.requested;
       return input.audiencePlatform === "instagram" ? "instagram" : "tiktok";
     case "text":
+    default:
+      // Zod's enum guards input_mode at the boundary; a value cast past it is still a TikTok run, never undefined.
       return "tiktok";
   }
 }
