@@ -25,9 +25,12 @@
  * via `deps` so unit tests run with zero network/LLM. Defaults wire to the real stack.
  */
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
+import { createServiceClient } from "@/lib/supabase/service";
+import { VIDEO_MAX_BYTES } from "@/lib/video-file";
 import {
   getQwenClient,
   QWEN_WATCH_MODEL,
@@ -71,6 +74,16 @@ const SYNTH_MAX_RETRIES = 1;
 const SYNTH_MAX_TOKENS = 8000; // v2 personas add display_name/blurb/axes (~+1k) → persona output ~3.5k + headroom
 const SUBTITLE_FETCH_TIMEOUT_MS = 8_000;
 const SUBTITLE_MAX_CHARS = 2_000;
+/** Ceiling on the server-side download of one bundle mp4 (a TikTok clip is a few MB). */
+const WATCH_MEDIA_FETCH_TIMEOUT_MS = 30_000;
+/**
+ * Largest mp4 the watch will re-host. The re-host helpers this mirrors (engine/pipeline.ts,
+ * engine/remix/resolve-and-rehost.ts) set no cap of their own, so this takes the product's one
+ * existing video limit: the 200 MB an upload or a fetched reference may be.
+ */
+const WATCH_MEDIA_MAX_BYTES = VIDEO_MAX_BYTES;
+/** Life of the signed URL the model fetches. Outlives the 60s watch; far short of the hour an owned upload gets. */
+const WATCH_URL_TTL_SECONDS = 300;
 
 // ─── Watch note (Call A output) ─────────────────────────────────────────────────
 
@@ -277,6 +290,11 @@ export interface EnrichDeps {
   /**
    * Watch one mp4 → WatchNote (default: real DashScope call on QWEN_WATCH_MODEL).
    *
+   * `mp4Url` is the SSRF-checked bundle record exactly as the pull returned it, with NO
+   * credential on it. A private Apify record is not fetchable by a third party as it stands, and
+   * must never be made fetchable by putting the Apify token on the URL: the default re-hosts it
+   * first (see `withWatchableUrl`).
+   *
    * `transcript` is the post's native subtitles when TikTok published any. The watcher is
    * SIGHTED BUT DEAF, so this is the only route by which anything spoken reaches it — the same
    * arrangement the fold runs (video item + the words as text). Absent ⇒ the watch is visual
@@ -325,16 +343,22 @@ export interface SynthPayload {
   goalIntent: GoalIntent;
 }
 
-// ─── mp4 URL prep (SSRF allowlist + Apify token) ─────────────────────────────────
+// ─── mp4 URL prep (SSRF allowlist) + the token-free hand-off to the model ─────────
 
 /** Hosts a scraped mp4 may live on (Apify KV record or TikTok CDN fallback). */
 const MP4_HOST_SUFFIXES = [".apify.com", ".apifyusercontent.com", ".tiktokcdn.com", ".tiktokcdn-us.com"];
 
+/** The hosts whose records are PRIVATE: readable only with the Apify token. */
+const APIFY_API_HOST = /(^|\.)apify\.com$/;
+
 /**
- * Validate a scraped `mediaUrl` and make it omni-fetchable. The mp4 is a PRIVATE Apify
- * KV-store record — DashScope GETs it directly, so it needs the Apify token appended (P.13;
- * without `?token=` the omni call 400s "Failed to download multimodal content"). Returns
- * null for non-HTTPS / non-allowlisted hosts (SSRF guard) → that video is skipped.
+ * Validate a scraped `mediaUrl`. Returns null for non-HTTPS / non-allowlisted hosts (SSRF guard)
+ * → that video is skipped.
+ *
+ * 🔴 It does NOT make the URL fetchable, and must never again. Until 2026-12-06 it appended
+ * `?token=<APIFY_TOKEN>` so the model provider could GET the private record itself, which sent a
+ * full-access Apify token to a third party on every watched post. The record reaches the model
+ * through `withWatchableUrl` instead.
  */
 export function prepareWatchUrl(mediaUrl: string): string | null {
   let u: URL;
@@ -347,16 +371,94 @@ export function prepareWatchUrl(mediaUrl: string): string | null {
   const host = u.hostname;
   const allowed = MP4_HOST_SUFFIXES.some((s) => host === s.slice(1) || host.endsWith(s));
   if (!allowed) return null;
-  const token = process.env.APIFY_TOKEN;
-  if (token && /(^|\.)apify\.com$/.test(host) && !u.searchParams.has("token")) {
-    u.searchParams.set("token", token);
-  }
   return u.toString();
+}
+
+/** Download one private bundle mp4 SERVER-SIDE. The token rides in a header and goes to Apify only. */
+async function downloadBundleMp4(mediaUrl: string): Promise<ArrayBuffer> {
+  const token = process.env.APIFY_TOKEN;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WATCH_MEDIA_FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(mediaUrl, {
+      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`mp4 download failed: HTTP ${res.status}`);
+    if (Number(res.headers.get("content-length") ?? "0") > WATCH_MEDIA_MAX_BYTES) {
+      throw new Error("mp4 download refused: over the size cap");
+    }
+    const bytes = await res.arrayBuffer();
+    if (bytes.byteLength === 0 || bytes.byteLength > WATCH_MEDIA_MAX_BYTES) {
+      throw new Error("mp4 download refused: empty or over the size cap");
+    }
+    return bytes;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Run `watch` against a URL the model provider may be given.
+ *
+ * A private Apify record is downloaded here with the token, re-hosted to the private `videos`
+ * bucket at a temp path, and handed over as a short-lived signed URL — the arrangement
+ * engine/pipeline.ts ("tiktok_url Omni branch") and engine/remix/resolve-and-rehost.ts already run,
+ * for the reason the pipeline states: the token on the URL "leaks a full-access Apify token to
+ * DashScope". Derive-and-drop: the temp copy is removed in `finally`, whether the upload, the
+ * signing or the watch itself failed.
+ *
+ * Anything else on the allow-list (a public CDN file) carries no credential and passes straight
+ * through, so the token is never sent to a host that is not Apify.
+ */
+async function withWatchableUrl<T>(mediaUrl: string, watch: (url: string) => Promise<T>): Promise<T> {
+  // The allow-list is checked HERE as well as by the caller: this is now the code that fetches.
+  const safeUrl = prepareWatchUrl(mediaUrl);
+  if (!safeUrl) throw new Error("mp4 host is not on the allow-list");
+  if (!APIFY_API_HOST.test(new URL(safeUrl).hostname)) return watch(safeUrl);
+
+  const bytes = await downloadBundleMp4(safeUrl);
+  const bucket = createServiceClient().storage.from("videos");
+  const tempPath = `calibrate-temp/${randomUUID()}.mp4`;
+  try {
+    const { error: uploadError } = await bucket.upload(tempPath, bytes, {
+      contentType: "video/mp4",
+      upsert: true,
+    });
+    if (uploadError) throw new Error(`re-host upload failed: ${uploadError.message}`);
+    const { data: signed, error: signError } = await bucket.createSignedUrl(tempPath, WATCH_URL_TTL_SECONDS);
+    if (signError || !signed?.signedUrl) {
+      throw new Error(`re-host signed URL failed: ${signError?.message ?? "no URL returned"}`);
+    }
+    return await watch(signed.signedUrl);
+  } finally {
+    try {
+      const { error } = await bucket.remove([tempPath]);
+      if (error) log.warn("bake watch temp cleanup failed", { path: tempPath, error: error.message });
+    } catch (err) {
+      log.warn("bake watch temp cleanup failed", { path: tempPath, error: String(err) });
+    }
+  }
 }
 
 // ─── Real default deps ───────────────────────────────────────────────────────────
 
 async function defaultWatchVideo(
+  mp4Url: string,
+  ctx: string,
+  transcript?: string | null,
+): Promise<WatchNote | null> {
+  try {
+    return await withWatchableUrl(mp4Url, (url) => watchHostedVideo(url, ctx, transcript));
+  } catch (err) {
+    // A failed download / re-host costs this one post, like any other failed watch.
+    log.warn("bake watch not run", { error: String(err) });
+    return null;
+  }
+}
+
+/** The model call itself. `mp4Url` must already be safe to give the provider (see `withWatchableUrl`). */
+async function watchHostedVideo(
   mp4Url: string,
   ctx: string,
   transcript?: string | null,
@@ -562,9 +664,10 @@ export async function enrichSignature(
     }),
   );
 
-  // ── Watch the top videos directly from the bundle mp4 (no rehost), parallel, fail→null ──
+  // ── Watch the top videos from the bundle mp4, parallel, fail→null ──
   // `mediaUrl` is the downloaded Apify KV record from the single bundle scrape; prepareWatchUrl
-  // SSRF-checks it and appends the Apify token. Videos with no mediaUrl are skipped.
+  // SSRF-checks it and the watch re-hosts it, so no Apify credential ever travels with the URL.
+  // Videos with no mediaUrl are skipped.
   const watchNotes = (
     await Promise.all(
       top.map(async (v) => {

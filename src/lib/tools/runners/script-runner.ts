@@ -53,7 +53,7 @@ import { buildAudienceGroundingLine } from "@/lib/audience/audience-grounding";
 import { applyCreatorPersona } from "@/lib/audience/apply-creator-persona";
 import type { Audience } from "@/lib/audience/audience-types";
 import type { IntentLens } from "@/lib/audience/intent-lens";
-import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import { ScriptCardBlockSchema } from "@/lib/tools/blocks";
 import type { ScriptCardBlock } from "@/lib/tools/blocks";
 // pinPredictedSignature (the FLYWHEEL pin) pinned the opener's SIM personas; with no SIM on this path
@@ -239,7 +239,9 @@ export interface ScriptPipelineInput {
    * hook the creator picked (that hook's `target.archetype`), so the script develops the chosen
    * hook for the same person instead of quietly re-aiming at someone else.
    *
-   * Absent on a standalone /script run → the biggest eligible segment (resolveSingleTarget).
+   * Absent (every route today — see SCRIPT_UNIT: measured as not transferring, so dormant) → NO
+   * target: the untargeted prompt and contract, and no line on the card. `resolveSingleTarget`'s own
+   * default for a missing preference is the biggest segment, so the runner never asks it without one.
    * Names a persona this audience cannot bind → NO target, and the card simply carries no line
    * (we never substitute a different person behind the caller's back).
    */
@@ -576,13 +578,17 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
   const { creatorSteer } = applyCreatorPersona(profileRow, audience);
 
   // ── TARGET (per-persona generation, fan-out from hooks #299): WHO this script is for ──────
-  // ONE card ⇒ ONE reader (D-02). Normally the person the CHOSEN HOOK was written for, carried in
-  // by the route; standalone → the biggest eligible segment. null for General/uncalibrated, and
-  // null when the caller named somebody this audience cannot bind — we never silently retarget.
-  const target: PersonaTarget | null = resolveSingleTarget(
-    audience,
-    targetArchetype ? normalizeTargetArchetype(targetArchetype) : undefined,
-  );
+  // ONE card ⇒ ONE reader (D-02): the person the CHOSEN HOOK was written for, carried in by the
+  // caller. ONLY then. With no `targetArchetype` there is no target at all: script targeting was
+  // measured as not transferring (SCRIPT_UNIT) and stays dormant, so an untargeted call must send
+  // the untargeted prompt. `resolveSingleTarget` answers a missing preference with the biggest
+  // segment, which targeted every calibrated-audience script; it is asked only with a name in hand.
+  // null too for General/uncalibrated, and when the caller named somebody this audience cannot
+  // bind — we never silently retarget.
+  const preferredArchetype = targetArchetype ? normalizeTargetArchetype(targetArchetype) : "";
+  const target: PersonaTarget | null = preferredArchetype
+    ? resolveSingleTarget(audience, preferredArchetype)
+    : null;
   if (targetArchetype && !target) {
     allWarnings.push(
       `Script was asked to target "${targetArchetype}", which this audience cannot bind — no target line`,
@@ -609,8 +615,9 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
     enabled: isGroundingEnabled(),
     skill: "script", // → the timed-beats slice: the pacing a proven outlier actually ran
     platform,
-    queryCandidates: [ask, anchor, profileRow?.niche_primary],
-    niche: profileRow?.niche_primary ?? null,
+    // `creatorNiche`: niche_primary, else the niche the creator typed at /start.
+    queryCandidates: [ask, anchor, creatorNiche(profileRow)],
+    niche: creatorNiche(profileRow),
     // Explicit-only spend: the user's "Find new outliers" tap is the ONLY thing that sets this.
     allowScrape: input.allowScrape,
     onStage: input.onStage,

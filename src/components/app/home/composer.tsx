@@ -162,7 +162,9 @@ import type { LiveDropCard } from "@/lib/surfaces/live-cards";
 import type { OutlierPick } from "@/lib/surfaces/outlier-picks";
 import { usePlatformLens, LENS_LABEL, audienceProvenance } from "./v8/platform-lens";
 import type { Platform } from "./platform-chip";
-import type { Audience, AudiencePlatform } from "@/lib/audience/audience-types";
+import { runPlatform } from "@/lib/run-platform";
+import { GUIDE_KEY, readGuideApi } from "@/hooks/queries/use-guide";
+import type { Audience } from "@/lib/audience/audience-types";
 import { goalIntentToLens } from "@/lib/audience/intent-lens";
 import { useIdeasStream } from "@/hooks/queries/use-ideas-stream";
 import { useHooksStream } from "@/hooks/queries/use-hooks-stream";
@@ -372,11 +374,6 @@ const REOPENED_WAIT_MS = 2 * 60_000;
 const REOPENED_SIM_WAIT_MS = 5 * 60_000;
 const REOPENED_POLL_MS = 3_000;
 // The new look's short placeholders: `@/components/thread-next/field-copy` (shared with /dev/field).
-
-// Map an audience's platform to the composer Platform union (custom → tiktok).
-function audienceToPlatform(p?: AudiencePlatform | null): Platform {
-  return p === "instagram" || p === "youtube" ? p : "tiktok";
-}
 
 // ── Evidence-drop affordance (D-07 / 05-UI-SPEC Surface 3) ───────────────────
 // A MINIMAL, ADDITIVE "drop a chat / screenshot" control on the existing composer.
@@ -691,9 +688,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // Sent as the first-class platform param to the skill routes.
   // v8: platform is a RUN LENS (next-run-only — read at submit time), decoupled from the
   // audience (audiences.platform = provenance). Legacy: derived from the audience (D-07).
+  // The platform the creator picked at /start (`target_platforms`), from the guide's own read: the
+  // shell keeps that query loaded under the new look, and this only listens to it (no request of its
+  // own). It stands in where the audience names no platform (General, a described audience), which
+  // used to mean TikTok for everyone. See run-platform.ts.
+  const profilePlatforms = useQuery({ queryKey: GUIDE_KEY, queryFn: readGuideApi, enabled: false }).data?.platforms;
   const platform: Platform = CONCEPT_V8_ENABLED
     ? platformLens
-    : audienceToPlatform(selectedAudience?.platform);
+    : runPlatform(selectedAudience?.platform, profilePlatforms);
 
   // The v8 report state is GONE (owner ruling 2026-08-11): with the rail restored, `roomExpanded`
   // is once again the ROOM's one open flag on both flags, and the room renders its own verdicts —
@@ -2436,8 +2438,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // run started, but with no way to see "these" it generated five strangers. Gated on the one-brain
   // flag so a dark build sends the byte-identical body it always sent (the route drops the field
   // regardless — this is the client half of the same lever).
+  //
+  // `opts.anchor` is the ONE piece a button was pressed on that the run should develop: an idea's
+  // "Write hooks" sends the idea here (as a card's script sends its hook, `handleWriteScript`). It is
+  // not a pack: sent as `cards` the hooks run counted the pack (one) and rewrote that one line. A
+  // follow-up carries one or the other; same flag.
   const sendChatFollowup = useCallback(
-    (prompt: string, skill?: string, opts?: { cards?: string[] }) => {
+    (prompt: string, skill?: string, opts?: { cards?: string[]; anchor?: string }) => {
       const t = prompt.trim();
       if (!t) return;
       // New look: held while the last answer's stream is still open (`sendOrHold`, as a card's script).
@@ -2453,7 +2460,11 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           t,
           platform,
           skill,
-          ONE_BRAIN_ENABLED && opts?.cards?.length ? { cards: opts.cards } : undefined,
+          ONE_BRAIN_ENABLED && opts?.anchor
+            ? { anchor: opts.anchor }
+            : ONE_BRAIN_ENABLED && opts?.cards?.length
+              ? { cards: opts.cards }
+              : undefined,
         );
       });
     },

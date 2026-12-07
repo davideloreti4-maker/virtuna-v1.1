@@ -17,6 +17,7 @@ import { buildCorpusBlock, type GroundingSkill } from "../prompt";
 import { hasHookStructure } from "../rank";
 import { hasReusableSignal, matchRowToExample } from "../retrieve";
 import type { RetrievedExample } from "../types";
+import type { RowLookup } from "./fake-teardown-table";
 import { MEASURED_NOTES } from "./measured-notes";
 
 const REAL = "Stop buying protein bars.";
@@ -96,7 +97,10 @@ function fakeSupabase() {
     rows.push(r);
     return { select: () => ({ single: async () => ({ data: { id: "row-1" }, error: null }) }) };
   });
-  return { supabase: { from: () => ({ upsert }) } as unknown as SupabaseClient, rows };
+  // The shared writer looks the video up first (a curated row is never replaced by a live write);
+  // nothing is stored here, so the look-up finds no row.
+  const noRow: RowLookup = { eq: () => noRow, maybeSingle: async () => ({ data: null, error: null }) };
+  return { supabase: { from: () => ({ upsert, select: () => noRow }) } as unknown as SupabaseClient, rows };
 }
 
 const SHARED = { platform: "tiktok", platformVideoId: "v1", sourcePool: "scraped" as const, coverUrl: null };

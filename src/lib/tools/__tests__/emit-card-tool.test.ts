@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
-import { ACTION_IDS, RECIPES } from "@/lib/tools/composed-card-schema";
+import { ACTION_IDS, RECIPES, SlotSchema, type SlotKind } from "@/lib/tools/composed-card-schema";
 import type { HookProof } from "@/lib/tools/proof-schema";
 
 const noReceipts = async () => new Map<string, HookProof>();
@@ -234,6 +234,66 @@ describe("EMIT_CARD_TOOL", () => {
     for (const kind of shipped) expect(enumerated).toContain(kind);
     // `actions` is a CARD FIELD, not a slot (B2) — the spike's 11th kind must not come back.
     expect(enumerated).not.toContain("actions");
+  });
+});
+
+/**
+ * The tool's JSON schema and the validator must describe the same slot. `stat_row` did not: the JSON
+ * schema asked for `stats` of {value,label} (the shape the validator dropped on 2026-08-12) while the
+ * slot's own description and the validator asked for {metric,label,receiptRef}. A model that filled
+ * in the schema it was handed wrote a card the validator threw away.
+ */
+describe("EMIT_CARD_TOOL: a slot written to the tool's JSON schema passes the validator", () => {
+  type Json = { type?: string; enum?: string[]; items?: Json; properties?: Record<string, Json>; required?: string[] };
+  const slotProps = EMIT_CARD_TOOL.function.parameters.properties.cards.items.properties.body.items
+    .properties as unknown as Record<string, Json>;
+
+  /** The smallest value the JSON schema asks for: required fields only, two of anything listed. */
+  function exampleOf(schema: Json): unknown {
+    if (schema.type === "array") return [exampleOf(schema.items ?? {}), exampleOf(schema.items ?? {})];
+    if (schema.type === "object") {
+      return Object.fromEntries((schema.required ?? []).map((key) => [key, exampleOf(schema.properties?.[key] ?? {})]));
+    }
+    return schema.enum?.[0] ?? "x";
+  }
+
+  /** Each kind's own fields, where the JSON schema types them (`items` is left untyped on purpose). */
+  const TYPED_FIELDS: [SlotKind, string[]][] = [
+    ["proof_strip", ["receiptRefs"]],
+    ["stat_row", ["stats"]],
+    ["quote", ["text"]],
+    ["label_values", ["rows"]],
+    ["script_timeline", ["lines"]],
+    ["comparison", ["columns"]],
+    ["note", ["text"]],
+  ];
+
+  it.each(TYPED_FIELDS)("%s", (kind, fields) => {
+    const slot = { kind, ...Object.fromEntries(fields.map((f) => [f, exampleOf(slotProps[f]!)])) };
+    const parsed = SlotSchema.safeParse(slot);
+    expect(parsed.success ? null : parsed.error.issues).toBeNull();
+  });
+
+  it("a stat names its row and which number to show, and has no field for the number itself", () => {
+    const stat = slotProps.stats!.items!;
+    expect(stat.required).toEqual(["metric", "label", "receiptRef"]);
+    expect(stat.properties!.metric!.enum).toEqual(["multiplier", "views"]);
+    expect(Object.keys(stat.properties!)).not.toContain("value");
+  });
+});
+
+describe("EMIT_CARD_TOOL: the slot documentation is sent once", () => {
+  it("each slot's line appears once in the whole tool, and `kind` points at it", () => {
+    const whole = JSON.stringify(EMIT_CARD_TOOL);
+    const count = (needle: string) => whole.split(needle).length - 1;
+    // One sentence from each end of the slot list, as the model reads them.
+    expect(count("real outlier videos that prove this")).toBe(1);
+    expect(count("never write the number yourself")).toBe(1);
+    expect(count("one line of small print or a caveat")).toBe(1);
+
+    const kind = EMIT_CARD_TOOL.function.parameters.properties.cards.items.properties.body.items.properties.kind;
+    expect(kind.description).toContain("SLOTS");
+    expect(kind.description.length).toBeLessThan(160);
   });
 });
 

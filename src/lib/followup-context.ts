@@ -24,8 +24,16 @@ import { createContext, useContext } from 'react';
  * `opts.cards` (Stage B, B2) is the PACK a `carryCards` chip refers to — the card lines of the turn
  * the chip sits under, extracted by the renderer that can see them (`cardLinesOf`). The composer
  * forwards it as the chat body's `cards` (one-brain flag); handlers that ignore it are unaffected.
+ *
+ * `opts.anchor` is the ONE piece a button was pressed on that the run should develop (an idea's
+ * "Write hooks" sends the idea). Not a pack: the composer forwards it as the chat body's `anchor`,
+ * and a follow-up carries one or the other.
  */
-export type FollowupHandler = (prompt: string, skill?: string, opts?: { cards?: string[] }) => void;
+export type FollowupHandler = (
+  prompt: string,
+  skill?: string,
+  opts?: { cards?: string[]; anchor?: string },
+) => void;
 
 export const FollowupContext = createContext<FollowupHandler | undefined>(undefined);
 

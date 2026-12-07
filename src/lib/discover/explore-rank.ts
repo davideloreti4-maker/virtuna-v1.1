@@ -18,9 +18,11 @@
  * persona reaction is produced lazily, on tap, by the P9 reaction primitive on the
  * remix-card — never here on the grid. When no calibrated signal exists (General /
  * preset / thin), fit is omitted entirely (`fit: null`) and P8's measured ranking is
- * preserved exactly — the honest degrade gate.
+ * preserved exactly — the honest degrade gate. The same degrade applies when the audience's
+ * niche vocabulary is too small for "Fair" to be reachable (`fairIsReachable`): a label that
+ * can only say "Weak" is not an estimate.
  */
-import type { RankedOutlier } from "@/lib/discover/outlier-compute";
+import { median, type RankedOutlier } from "@/lib/discover/outlier-compute";
 import type { Audience, Temperature } from "@/lib/audience/audience-types";
 
 // ─── Tunable constants ───────────────────────────────────────────────────────────
@@ -79,14 +81,24 @@ function tokenize(...parts: Array<string | null | undefined>): Set<string> {
   return tokens;
 }
 
+/** The words niche-match reads off a tile: its caption and its hashtags. */
+function tileVocabulary(tile: RankedOutlier): Set<string> {
+  return tokenize(tile.caption, ...tile.hashtags);
+}
+
+/** The words niche-match reads off an audience: its name and its goal label. */
+function audienceVocabulary(audience: Audience): Set<string> {
+  return tokenize(audience.name, audience.goal_label ?? "");
+}
+
 /**
  * (a) Niche-match: Jaccard overlap (|∩| / |∪|) between the tile vocabulary
  * (caption words + hashtags) and the audience niche vocabulary (name + goal_label).
  * Guard: an empty union → 0. Range 0..1.
  */
 function nicheMatch(tile: RankedOutlier, audience: Audience): number {
-  const tileTokens = tokenize(tile.caption, ...tile.hashtags);
-  const audienceTokens = tokenize(audience.name, audience.goal_label ?? "");
+  const tileTokens = tileVocabulary(tile);
+  const audienceTokens = audienceVocabulary(audience);
   if (tileTokens.size === 0 || audienceTokens.size === 0) return 0;
 
   let intersection = 0;
@@ -159,6 +171,36 @@ function calibrationFit(tile: RankedOutlier, audience: Audience): number {
   return mix.cold * demand.cold + mix.warm * demand.warm + mix.hot * demand.hot;
 }
 
+// ─── Reachability gate (D-02, extended) ─────────────────────────────────────────
+
+/**
+ * Can the label say anything but "Weak" for this audience on this pull?
+ *
+ * Niche-match is a Jaccard overlap, so its ceiling is set by SIZE before a single word is
+ * compared: an audience vocabulary of `a` words against a caption of `n` words scores at most
+ * a / n, reached only when the caption contains every one of them. An audience named
+ * "@ahormozi" is one word; against an 11-word caption that names the creator outright the score
+ * is 1/11. Every tile then reads "Weak" (two production pulls in 2026-12 came back 4 of 4 and
+ * 10 of 10 "Weak"), which is not an estimate of fit, it is the size of the audience's name.
+ *
+ * The rule: take the pull's NORMAL caption (the median vocabulary size of the tiles being
+ * labelled, so no caption length is assumed), give the calibration half its own best case (1),
+ * and ask whether the existing formula could reach FAIR_THRESHOLD. If it could not, the label
+ * carries no information and is omitted, exactly as for an audience with no calibration. This
+ * fires only because of the vocabulary: fully widened (niche weight 0) it never does.
+ */
+function fairIsReachable(
+  ranked: RankedOutlier[],
+  audience: Audience,
+  nicheWeight: number,
+): boolean {
+  const captionSizes = ranked.map((t) => tileVocabulary(t).size).filter((n) => n > 0);
+  const normalCaption = median(captionSizes);
+  const nicheCeiling =
+    normalCaption > 0 ? Math.min(1, audienceVocabulary(audience).size / normalCaption) : 0;
+  return nicheWeight * nicheCeiling + (1 - nicheWeight) >= FAIR_THRESHOLD;
+}
+
 // ─── The re-rank ─────────────────────────────────────────────────────────────────
 
 /**
@@ -183,6 +225,12 @@ export function rankWithAudienceFit(
 
   const clampedSerendipity = Math.min(1, Math.max(0, serendipity));
   const nicheWeight = 1 - clampedSerendipity; // slide right → niche matters less
+
+  // Honest degrade, extended: an audience whose niche vocabulary is too small for "Fair" to be
+  // reachable gets no label either, and P8's measured order is kept.
+  if (!fairIsReachable(ranked, audience, nicheWeight)) {
+    return ranked.map((t) => ({ ...t, fit: null }));
+  }
 
   const scored = ranked.map((t) => {
     const nm = nicheMatch(t, audience); // 0..1

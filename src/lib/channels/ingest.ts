@@ -107,10 +107,16 @@ export async function ingestChannel(
     throw new ChannelIngestError("scrape_failed", "scraping provider has no scrapeProfileBundle");
   }
 
+  // NO VIDEO DOWNLOADS. The bundle pull downloads every post's mp4 by default, because
+  // calibration watches them. Nothing here ever reads `mediaUrl` — this stores counts, captions,
+  // covers and subtitle links — so each follow was making Apify download twelve videos for
+  // nobody.
   let profile: ProfileData;
   let videos: VideoData[];
   try {
-    ({ profile, videos } = await scraper.scrapeProfileBundle(handle));
+    ({ profile, videos } = await scraper.scrapeProfileBundle(handle, undefined, undefined, {
+      downloadVideos: false,
+    }));
   } catch (cause) {
     // scrapeProfileBundle throws "No profile data returned for handle" for an empty/invalid handle.
     const message = cause instanceof Error ? cause.message : String(cause);

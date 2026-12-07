@@ -45,9 +45,11 @@ export interface VideoData {
   isPinned?: boolean;
   /**
    * Downloadable mp4 URL (private Apify KV-store record) — populated on the profile-bundle
-   * scrape when `shouldDownloadVideos:true`. The omni-flash watch reads this directly (with
-   * the Apify token appended), so calibration needs NO per-video rehost call. Optional —
-   * absent on metadata-only Discover/Explore paths.
+   * scrape when `shouldDownloadVideos:true`. The record is readable only with the Apify token,
+   * and the token never goes on the URL: calibration downloads it server-side with the token in
+   * a header and hands the watch a short-lived signed copy (`withWatchableUrl`,
+   * audience/enrich-signature.ts). Still no per-video Apify rehost run. Optional — absent on
+   * metadata-only Discover/Explore paths and on a bundle pulled with `downloadVideos: false`.
    */
   mediaUrl?: string;
   /**
@@ -170,8 +172,18 @@ export interface ScrapingProvider {
    * N latest videos (pinned excluded) + free native subtitle links. Replaces the
    * parallel scrapeProfile + scrapeVideos pair on the calibration path. Throws if
    * the handle returns no data. Optional so existing mock providers stay valid.
+   *
+   * `onPartial` is called with the profile and posts as the run writes them (same run, no extra
+   * spend). `opts.downloadVideos: false` is for a caller that never watches the posts: the same
+   * profile, posts, covers and subtitle links come back, with no `mediaUrl` and no mp4 downloaded.
+   * Default true.
    */
-  scrapeProfileBundle?(handle: string, limit?: number): Promise<ProfileBundle>;
+  scrapeProfileBundle?(
+    handle: string,
+    limit?: number,
+    onPartial?: (partial: { profile: ProfileData | null; videos: VideoData[] }) => void,
+    opts?: { downloadVideos?: boolean },
+  ): Promise<ProfileBundle>;
 
   /**
    * STAGE 1 of the two-stage pull (spec D12): find CREATORS in a niche, not videos whose caption

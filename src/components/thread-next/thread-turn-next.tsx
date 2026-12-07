@@ -201,13 +201,17 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
     : undefined;
 
   // Hooks from an idea's row: it names the row ("idea 3", 1-based) as the script does, and carries the
-  // idea as the one card the ask points at, so the run writes hooks for it and not for strangers.
+  // idea as the run's anchor (the idea the hooks develop), so the run writes its usual pack about it
+  // and not about strangers. Never as `cards`: that is a pack of hooks to rewrite, and a pack of one
+  // made the run rewrite one line.
   const hooksRow =
     followup && part.kind === "ideas"
       ? (i: number) => {
           const p = part.items[i]?.block.props;
           if (!p) return;
-          followup(`Write hooks for idea ${i + 1}.`, "hooks", { cards: [p.angle ? `${p.title} — ${p.angle}` : p.title] });
+          followup(`Write hooks for idea ${i + 1}.`, "hooks", {
+            anchor: p.angle ? `${p.title} — ${p.angle}` : p.title,
+          });
         }
       : undefined;
 

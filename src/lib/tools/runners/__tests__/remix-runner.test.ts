@@ -656,3 +656,49 @@ describe("runRemixPipeline — the creator's facts of You reach adapt", () => {
     }
   });
 });
+
+// /start writes `creator_profiles.niche` and never `niche_primary` (start-profile.ts). The adapt call's
+// niche read `niche_primary` alone, so a new creator's remix was written for "general".
+describe("runRemixPipeline — the creator's niche reaches adapt", () => {
+  const TYPED = "budget meals for students";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCleanup.mockResolvedValue(undefined);
+    mockCutBeatClips.mockResolvedValue({ files: [], dispose: vi.fn() });
+    mockUploadBeatClips.mockResolvedValue([]);
+  });
+
+  const adaptInputFor = async (input: Record<string, unknown>) => {
+    setupHappyPath();
+    const { runRemixPipeline } = await import("@/lib/tools/runners/remix-runner");
+    await runRemixPipeline({ ...baseInput, ...input } as never);
+    return mockGenerateAdaptConcepts.mock.calls[0]![0];
+  };
+
+  it("a creator who only typed a niche at /start: adapt gets it, and the prompt's CREATOR NICHE line prints it", async () => {
+    const adaptInput = await adaptInputFor({ profileRow: { niche: TYPED } });
+    expect(adaptInput.niche).toBe(TYPED);
+
+    // The real prompt builder, on what the runner handed over.
+    const { buildAdaptUserContent } = await vi.importActual<typeof import("@/lib/engine/remix/adapt")>(
+      "@/lib/engine/remix/adapt",
+    );
+    expect(buildAdaptUserContent(adaptInput)).toContain(`CREATOR NICHE: ${TYPED}`);
+  });
+
+  it("a calibrated audience is named after the typed niche, as it is after niche_primary", async () => {
+    const audience = { id: "aud-1", name: "Flatmates", goal_label: "Grow", is_general: false, personas: [] };
+    expect((await adaptInputFor({ profileRow: { niche: TYPED }, audience })).niche).toBe(`${TYPED} · Flatmates (Grow)`);
+    mockGenerateAdaptConcepts.mockClear();
+    expect((await adaptInputFor({ profileRow: makeProfileRow(), audience })).niche).toBe("fitness · Flatmates (Grow)");
+  });
+
+  it("niche_primary is read exactly as before, and no niche at all is still general", async () => {
+    expect((await adaptInputFor({ profileRow: { ...makeProfileRow(), niche: TYPED } })).niche).toBe("fitness");
+    mockGenerateAdaptConcepts.mockClear();
+    expect((await adaptInputFor({ profileRow: null })).niche).toBe("general");
+    mockGenerateAdaptConcepts.mockClear();
+    expect((await adaptInputFor({ profileRow: { primary_goal: "growth" } })).niche).toBe("general");
+  });
+});

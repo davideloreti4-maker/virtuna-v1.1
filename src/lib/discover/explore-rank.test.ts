@@ -322,3 +322,72 @@ describe("rankWithAudienceFit — determinism + measured primacy", () => {
     expect(input[0]).not.toHaveProperty("fit");
   });
 });
+
+// ─── The label must be able to say something other than "Weak" ─────────────────────
+//
+// Production, 2026-12: two pulls came back with every tile labelled "Weak" (4 of 4, 10 of 10).
+// An audience named "@ahormozi" has a niche vocabulary of ONE token, and niche-match is a Jaccard
+// overlap: a caption of 10 words that names the creator outright still scores 1/10. The 0.4
+// "Fair" bar is out of reach for any caption, so the label carries no information and reads as
+// a verdict.
+describe("rankWithAudienceFit — a vocabulary too small to reach Fair degrades to fit:null", () => {
+  /** Captions the size a real pull returns: 9-11 distinct words of 3+ letters. */
+  const realisticTiles = () => [
+    tile({
+      platformVideoId: "names-them",
+      rankKey: 1,
+      caption: "ahormozi explains how to price your first offer the right way",
+      hashtags: ["business", "sales"],
+    }),
+    tile({
+      platformVideoId: "top",
+      rankKey: 3,
+      caption: "this app saves founders ten hours every single week",
+      hashtags: ["saas", "startup"],
+    }),
+    tile({
+      platformVideoId: "mid",
+      rankKey: 2,
+      caption: "three tools every small business owner should try today",
+      hashtags: ["tools", "productivity"],
+    }),
+  ];
+
+  it("an audience named after a handle gets NO label, and the measured order is kept", () => {
+    const aud = calibratedAudience({ name: "@ahormozi", goal_label: null });
+    const out = rankWithAudienceFit(realisticTiles(), aud, 0);
+
+    expect(out.every((t) => t.fit === null)).toBe(true);
+    // The measured ranking is returned as it came in — never re-ordered by a score that
+    // could not have told the tiles apart.
+    expect(out.map((t) => t.platformVideoId)).toEqual(["names-them", "top", "mid"]);
+  });
+
+  it("the bar is the Fair threshold: 3 words against 10-word captions is out of reach, 4 is not", () => {
+    const tenWordTiles = [
+      tile({
+        platformVideoId: "a",
+        caption: "one1 two2 three3 four4 five5 six6 seven7 eight8 nine9 ten10",
+      }),
+      tile({
+        platformVideoId: "b",
+        caption: "alpha bravo charlie delta echo foxtrot golf hotel india juliet",
+      }),
+    ];
+    // 3 / 10 = 0.3 < 0.4 → a perfect match still reads "Weak" → no label.
+    const three = calibratedAudience({ name: "alpha bravo charlie", goal_label: null });
+    expect(rankWithAudienceFit(tenWordTiles, three, 0).every((t) => t.fit === null)).toBe(true);
+
+    // 4 / 10 = 0.4 → Fair is reachable → the label is back, and it is not stuck on "Weak".
+    const four = calibratedAudience({ name: "alpha bravo charlie delta", goal_label: null });
+    const labelled = rankWithAudienceFit(tenWordTiles, four, 0);
+    expect(labelled.every((t) => t.fit !== null)).toBe(true);
+    expect(labelled.find((t) => t.platformVideoId === "b")!.fit!.level).toBe("Fair");
+  });
+
+  it("fully widened (serendipity 1) the vocabulary is not used, so the label stays", () => {
+    const aud = calibratedAudience({ name: "@ahormozi", goal_label: null });
+    const out = rankWithAudienceFit(realisticTiles(), aud, 1);
+    expect(out.every((t) => t.fit !== null)).toBe(true);
+  });
+});

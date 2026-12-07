@@ -17,7 +17,7 @@
  *   event: stage   { name: "Pulling outliers" | "Scoring for your audience", status: "active"|"done" }
  *   event: content { blocks: [outlier-grid block] }  — the single grid block (content-first)
  *   event: done    { count }
- *   event: error   { message }
+ *   event: error   { message } — an empty search adds `cause: "no_results"`
  *
  * Clones the use-hooks-stream structure: fetch+getReader, the \n\n frame split, the
  * event/data line parse, the WR-05 isMountedRef unmount guard + abortRef, the stage
@@ -275,6 +275,9 @@ export function useExploreStream(): UseExploreStreamReturn {
 
           } else if (eventType === 'error') {
             const msg = typeof data.message === 'string' ? data.message : 'Explore error';
+            // The route names a search that ran and found nothing, so the turn can say that
+            // rather than "couldn't reach that source" (run-failure.ts, `noResults`).
+            if (data.cause === 'no_results') throw Object.assign(new Error(msg), { noResults: true });
             throw new Error(msg);
           }
         }

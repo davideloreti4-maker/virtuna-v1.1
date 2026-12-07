@@ -39,7 +39,10 @@ const BASE_COLUMNS = [
  * Under the new look the five facts of You (plan 2026-11-24-you) are read too. With the flag off the
  * select is exactly the 16 columns it was, so the old look never depends on the migration.
  */
-const GET_COLUMNS: readonly string[] = NEW_LOOK_ENABLED ? [...BASE_COLUMNS, ...YOU_FACT_KEYS] : BASE_COLUMNS;
+// `niche` is the answer typed at /start. The You page shows it where `niche_primary` is still empty,
+// so a creator's own onboarding answer does not look blank there (the engine reads it the same way,
+// `creatorNiche` in kc/profile-role-map.ts).
+const GET_COLUMNS: readonly string[] = NEW_LOOK_ENABLED ? [...BASE_COLUMNS, ...YOU_FACT_KEYS, "niche"] : BASE_COLUMNS;
 
 const GET_SELECT = GET_COLUMNS.join(", ");
 

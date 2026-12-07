@@ -50,6 +50,7 @@ import { listReconciliations } from "@/lib/flywheel/reconciliation-repo";
 import { generateAccountRead } from "@/lib/account-read/account-read";
 import { createOpenThreadLazy, setThreadTitleIfEmpty } from "@/lib/threads/threads";
 import { insertMessage, deleteMessage } from "@/lib/threads/messages";
+import { ApifyRunError } from "@/lib/scraping/apify-provider";
 
 const mockCreateClient = createClient as ReturnType<typeof vi.fn>;
 const mockCreditGate = creditGate as ReturnType<typeof vi.fn>;
@@ -283,6 +284,55 @@ describe("POST /api/account-read — a scrape failure is named, not blamed on th
     const body = await drain(await POST(req()));
     expect(body).toContain("event: error");
     expect(body).not.toContain("scrape_failed");
+  });
+});
+
+/**
+ * 2026-12-06 — the video source now says WHY a pull failed (ApifyRunError), and
+ * `generateAccountRead` hands its message through. A usage cap, a failed run and a run that did
+ * not finish are ours: the creator's own account is not the problem, and TikTok did not refuse us.
+ */
+describe("POST /api/account-read — a failure that is ours says so", () => {
+  const errorData = async () => {
+    const body = await drain(await POST(req()));
+    const frame = body.split("\n\n").find((f) => f.startsWith("event: error"))!;
+    return JSON.parse(frame.split("\n").find((l) => l.startsWith("data: "))!.slice(6)) as Record<string, unknown>;
+  };
+
+  it.each(["quota", "provider_unavailable", "timed_out"] as const)("%s", async (kind) => {
+    mockGenerate.mockResolvedValue({
+      error: "scrape_failed",
+      message: new ApifyRunError(kind, "Monthly usage hard limit exceeded").message,
+    });
+    const data = await errorData();
+
+    expect(String(data.message)).toMatch(/on our side/i);
+    expect(String(data.message)).toMatch(/nothing was charged/i);
+    expect(String(data.message)).toMatch(/try again/i);
+    expect(String(data.message)).not.toMatch(/handle|apify|\[|scrape|track/i);
+    // Not `scrape_failed`: the client reads that as "TikTok didn't let us load your posts".
+    expect(data.cause).toBe("source_unavailable");
+    expect(data.retry).toBe(true);
+    expect(mockBillUsage).not.toHaveBeenCalled();
+  });
+
+  it("an account TikTok returned nothing for keeps the cause the client already names", async () => {
+    mockGenerate.mockResolvedValue({
+      error: "scrape_failed",
+      message: new ApifyRunError("not_found_or_private", "No profile data returned for handle: zachking").message,
+    });
+    const data = await errorData();
+    expect(data.cause).toBe("scrape_failed");
+  });
+
+  it("an engine that throws does not send the creator to check their handle", async () => {
+    mockGenerate.mockRejectedValue(new Error("boom"));
+    const data = await errorData();
+
+    expect(String(data.message)).not.toMatch(/handle/i);
+    expect(String(data.message)).toMatch(/on our side/i);
+    expect(String(data.message)).toMatch(/nothing was charged/i);
+    expect(mockBillUsage).not.toHaveBeenCalled();
   });
 });
 
