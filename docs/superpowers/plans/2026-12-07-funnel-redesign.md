@@ -5637,6 +5637,10 @@ git commit -m "feat(funnel): card 7 saves the account with an email code (Google
 
 ### Task 17: The first Test and the result (starts after Instagram parity PR1 is on `main`)
 
+> **Errata (controller; these override the text below):**
+> - Instagram parity PR1 (`1f6e9fc54` on `feat/instagram-parity-pr1`) makes the calibrate route write `account_posts` BEFORE it sends `done` (a route test locks the order). So the first Test fetches `GET /api/account-posts/latest?platform=…` as soon as the build's `done` arrives — no wait for the stream to close, no retry loop for "posts not written yet". A personal build's `done` comes a few seconds later than today (re-hosting up to 12 covers).
+> - From Tasks 14–16: the own-path Test effect checks `view.resultId` as well as `testStartedAt`, so an `account` stage carrying a `resultId` never starts a second Test; the result opens only after the account save (owner ruling); reuse `useFunnel`, `CardTitle` + `focusOnMount`, always-mounted live regions; every `writeAnswers` patch carries `userId`; `INSTAGRAM_IN_FUNNEL` flips to true here (and Task 13's switch gets its `radiogroup` + cursor polish).
+
 **Starts only after Instagram parity PR1 is on `main`.** This task consumes that session's files and writes none of them (two sessions would collide): `parseHandle` (`src/lib/platform/video-link.ts`), `getLatestPost` / `GET /api/account-posts/latest?platform=` → 200 `{ url, coverUrl, postedAt }` / 404 `{ error: "no_posts" }`, `POST /api/analyze` `{ input_mode: "video_url", video_url }` and `{ input_mode: "video_upload", video_storage_path, platform }`, the build's `platform: "instagram"` (own and `target`, confirmed by that session 2026-12-07), `BuildRequest` widened to `"tiktok" | "instagram"`.
 
 **Files:**
