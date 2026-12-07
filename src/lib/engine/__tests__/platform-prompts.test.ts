@@ -9,8 +9,10 @@
  * Replaced only at the boundaries this test cannot run: DashScope (openai), ffmpeg + the audio
  * bucket for the split's audio track, and Supabase for the pipeline's reads. Every model call gets
  * an answer its caller rejects, so each caller makes its first call and the FIRST call of each kind
- * is the one compared. Apollo's call is aborted instead: Apollo waits 1 s and 3 s before retrying a
- * bad answer, and an aborted call is not retried.
+ * is the one compared. Two exceptions: the split's two legs get answers their schemas accept, so the
+ * split goes on to make its coherence call (which only runs on two good legs); and Apollo's call is
+ * aborted, because Apollo waits 1 s and 3 s before retrying a bad answer and an aborted call is not
+ * retried.
  *
  * The fixtures are captured ONCE, on a tree with no prompt edit, and never regenerated:
  *   CAPTURE_TIKTOK_PROMPTS=1 NODE_OPTIONS=--no-experimental-webstorage node node_modules/vitest/vitest.mjs run src/lib/engine/__tests__/platform-prompts.test.ts
@@ -61,7 +63,7 @@ vi.mock("@/lib/supabase/service", () => {
 
 import { analyzeVideoWithOmni } from "@/lib/engine/qwen/omni-analysis";
 import { runModalitySplit } from "@/lib/engine/qwen/split/run";
-import { COHERENCE_SYSTEM_PROMPT } from "@/lib/engine/qwen/split/prompts";
+import { AudioLegZodSchema, VideoLegZodSchema } from "@/lib/engine/qwen/split/schemas";
 import { runPredictionPipeline } from "@/lib/engine/pipeline";
 import { resetCircuitBreaker } from "@/lib/engine/deepseek";
 import { runFold } from "@/lib/engine/wave3/fold";
@@ -121,6 +123,7 @@ const isUnifiedOmni = (s: Sent) => watchesVideo(s) && userOf(s).startsWith("Anal
 const isVideoLeg = (s: Sent) => userOf(s).startsWith("Watch this ");
 const isAudioLeg = (s: Sent) => userOf(s).startsWith("Listen to this ");
 const isTextAnalysis = (s: Sent) => systemOf(s).includes(" content analyst. Analyze the provided content");
+const isCoherence = (s: Sent) => userOf(s).startsWith("WHAT THE WATCHER SAW:");
 const isApollo = (s: Sent) => systemOf(s).startsWith(APOLLO_HEAD);
 const isFold = (s: Sent) => systemOf(s).startsWith("You are simulating TEN ");
 
@@ -130,7 +133,63 @@ function firstCall(match: (s: Sent) => boolean, what: string): Sent {
   return hit;
 }
 
-/** Every model call gets an answer its caller rejects; Apollo's is aborted (no 1 s + 3 s retry wait). */
+/**
+ * Good answers for the split's two legs (the same reads as `qwen/split/__tests__/merge.test.ts`),
+ * built through the leg schemas so the split cannot reject them. Speech, an arc and a mix that sums
+ * to 1, so the audio leg shows no drift and is not re-asked.
+ */
+const VIDEO_LEG_ANSWER = JSON.stringify(
+  VideoLegZodSchema.parse({
+    content_type: "talking_head",
+    niche_primary_slug: "comedy",
+    niche_micro_slug: "skit",
+    hook_visual_impact: 7,
+    visual_stop_power: 8,
+    text_overlay_score: 6,
+    cognitive_load: 3,
+    watermark_detected: { tiktok: true },
+    video_signals: { visual_production_quality: 7, pacing_score: 8, transition_quality: 6 },
+    visual_cta: { cta_present: false, strength: null, type: null, rationale: "no visible CTA" },
+    hook_on_screen_text: "WAIT FOR IT",
+    segments: [
+      { t_start: 0, t_end: 3, visual_event: "close-up, subject turns to camera", on_screen_text: "WAIT FOR IT" },
+      { t_start: 3, t_end: 8, visual_event: "cut to wide shot of the kitchen", scene_boundary_reason: "hard cut" },
+      { t_start: 8, t_end: 12, visual_event: "product held up to lens" },
+    ],
+  }),
+);
+const AUDIO_LEG_ANSWER = JSON.stringify(
+  AudioLegZodSchema.parse({
+    audio_hook_quality: 7,
+    first_words_speech_score: 8,
+    audio_signals: {
+      voice_clarity_0_10: 8,
+      audio_hook_first_2s_0_10: 7,
+      silence_ratio: 0.1,
+      voiceover_ratio: 0.7,
+      music_ratio: 0.2,
+      audio_description: "clear male voiceover over light background music",
+    },
+    audio_perceptual_score: 74,
+    hook_spoken_words: "My best friend is Emily Rose Johnson",
+    emotion_arc: [
+      { timestamp_ms: 0, intensity_0_1: 0.3, label: "low" },
+      { timestamp_ms: 5000, intensity_0_1: 0.8, label: "high" },
+      { timestamp_ms: 10000, intensity_0_1: 0.5, label: "mid" },
+    ],
+    spoken_cta: { cta_present: false, strength: null, type: null, rationale: "no spoken ask" },
+    audio_events: [
+      { t_start: 0, t_end: 4, audio_event: "speech, upbeat", spoken_text: "My best friend is Emily Rose Johnson" },
+      { t_start: 4, t_end: 9, audio_event: "speech continues over music", spoken_text: "What's his last name?" },
+      { t_start: 9, t_end: 12, audio_event: "music only", spoken_text: null },
+    ],
+  }),
+);
+
+/**
+ * Every model call gets an answer its caller rejects, except: the split's legs get good answers (so
+ * its coherence call is made and read as sent), and Apollo's call is aborted (no 1 s + 3 s retry wait).
+ */
 function answerEverything(): void {
   resetCircuitBreaker();
   mockCreate.mockReset();
@@ -140,7 +199,8 @@ function answerEverything(): void {
       aborted.name = "AbortError";
       throw aborted;
     }
-    return { choices: [{ message: { content: "{}" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
+    const content = isVideoLeg(params) ? VIDEO_LEG_ANSWER : isAudioLeg(params) ? AUDIO_LEG_ANSWER : "{}";
+    return { choices: [{ message: { content } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
   });
 }
 
@@ -172,7 +232,7 @@ async function renderTikTokPrompts(): Promise<Record<string, string>> {
     "split-video-user": userOf(videoLeg),
     "split-audio-system": systemOf(audioLeg),
     "split-audio-user": userOf(audioLeg),
-    "split-coherence-system": COHERENCE_SYSTEM_PROMPT,
+    "split-coherence-system": systemOf(firstCall(isCoherence, "the split's coherence call")),
     "apollo-system": systemOf(firstCall(isApollo, "Apollo")),
     "fold-system": systemOf(firstCall(isFold, "the fold")),
     "text-analysis-system": systemOf(textAnalysis),
