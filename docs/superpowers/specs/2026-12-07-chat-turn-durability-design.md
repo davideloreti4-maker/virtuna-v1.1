@@ -65,9 +65,12 @@ cards.
   `src/lib/http/rate-limit.ts` shows the import pattern. Local dev has no Upstash: an in-process `Map`
   stands in (one dev server, one process).
 - **Server side:** the route owns a `TurnControl` (an `AbortController` plus the turn's state). The flag
-  is read (a) once when `request.signal` aborts and (b) at every round boundary of the loop (at most
-  `COMPOSING_MAX_ROUNDS` = 6 reads a turn), which also covers a proxy that never forwards the
-  disconnect.
+  is read (2026-12-07, final review): once when `request.signal` aborts (on Vercel only because the chat
+  route opts in with `supportsCancellation` in `vercel.json`); at each round boundary after round 1 (no
+  read before round 1, so the first token waits on nothing); right after a skill run returns; and every
+  2 s while the loop works (`TurnControl.watch`), which covers a platform or proxy that never reports
+  the disconnect. A Stop, the soft deadline or an unreadable flag saves the turn at once: the route
+  does not wait for a loop still in a run (only for a run row already being written).
   - Flag set → the turn is stopped: the controller aborts, the model's token stream is cut, no further
     round or run starts.
   - Disconnect with no flag → the creator left: nothing stops. The turn's whole body runs under
@@ -111,9 +114,11 @@ order, and the prose it sent through `onToken`). Every exit takes this path:
 
 ### 4.4 A paid run at Stop
 
-- The loop takes the turn's `AbortSignal` (`ChatAgentStreamDeps.signal`). It is checked before admitting
-  a run (before `deps.billing.gate`), when the run returns (before persist, bill and deliver), and at
-  every round boundary; it is passed to `streamComplete` so the model's stream stops mid-token.
+- The loop takes the turn's `AbortSignal` (`ChatAgentStreamDeps.signal`). It is checked at every round
+  boundary, before each tool call (so before admitting a run, ahead of `deps.billing.gate`, and before
+  any free tool), before a sources card, and when the run returns, after a flag read (before persist,
+  bill and deliver; 2026-12-07, final review); it is passed to `streamComplete` so the model's stream
+  stops mid-token.
 - A run that returns after Stop is discarded: no row, no bill, no frame. **v1 does not cancel the run's
   own model calls mid-flight**: they finish in the background and are thrown away (about one to two
   cents on qwen4-max). Plumbing the signal into the runners' Qwen calls is a later step.

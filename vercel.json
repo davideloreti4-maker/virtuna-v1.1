@@ -8,6 +8,7 @@
       "memory": 2048
     },
     "src/app/api/tools/chat/route.ts": {
+      "maxDuration": 300,
       "supportsCancellation": true
     }
   },
