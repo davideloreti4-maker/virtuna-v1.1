@@ -48,9 +48,9 @@ describe("WORDS", () => {
     const { titleEnd, ...hero } = WORDS.hero;
     expect(titleEnd).toBe("to get your next post to 1M\u00a0views.");
     expect(JSON.stringify({ ...WORDS, hero })).not.toMatch(/trained on|guarantee|go viral|\bmillion\b|\bbillion\b|you will get/i);
-    // the one "trained on": the owner's model, trained on the owner's dataset (verified outside this repository,
-    // owner 2026-12-07), in the window's caption, its count from scale.ts
-    expect(WORDS.hero.clone.line(10)).toBe("By a model trained on 10 million viral videos.");
+    // the window's caption says what the visitor does with the clone, before posting (owner 2026-12-08); the dataset is
+    // the headline's
+    expect(WORDS.hero.clone.line).toBe("Test your video on them before you post.");
     // the hero's other functions, exactly (the JSON guards above cannot see a function's words; the figures are passed
     // in from scale.ts and ledger-data.ts, never typed here)
     expect(WORDS.hero.pill.text("1,000")).toBe("Test your video on 1,000 audience clones");

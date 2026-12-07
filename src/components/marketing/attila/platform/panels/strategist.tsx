@@ -5,19 +5,13 @@ import { memo, type RefObject, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 import app from "../app.module.css";
-import { BY_SHARE, countWord, FIRST_GONE, listOf, NAME, SENTENCE, tc } from "../panel-kit";
 import { type PanelProps, usePanelEngine } from "../use-panel-engine";
 import { CHIPS, Field, Part, Said, SaidVideo, Tail, VideoCard } from "./chat";
 import { createStrategist } from "./strategist-engine";
+import { ASK, LABEL, P1, P2 } from "./strategist-words";
 
-/* what the answer is about: the groups gone by the first drop (0:03) */
-const GONE = BY_SHARE.filter((g) => g.goneBy === FIRST_GONE).map((g) => g.name);
-const AT = tc(FIRST_GONE);
-/** Her question, and the answer in two paragraphs (each sentence ends with a full stop). */
-export const ASK = `Why did they scroll at ${AT}?`;
-export const P1 = `A third left before anything was on screen. You say hello first, and ${countWord(GONE.length)} groups don’t wait: ${listOf(GONE)}.`;
-export const P2 = "Open on the receipt instead, and say hello later.";
-const LABEL = `A chat in the app, under the result of ${NAME}’s last video (${SENTENCE}). She asks why her viewers scrolled at ${AT}. The answer: a third left before anything was on screen, while she said hello, and ${countWord(GONE.length)} groups did not wait. It suggests opening on the receipt instead.`;
+/* her question and the answer live in strategist-words.ts (plain strings: the hero's phone window draws them too) */
+export { ASK, P1, P2 };
 
 /* The markup, the finished conversation (also the final frame). React renders it once; the player streams the answer.
    Every line the player writes is one text node, so what it writes back on destroy is exactly this. */

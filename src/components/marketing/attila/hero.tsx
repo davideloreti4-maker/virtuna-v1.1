@@ -248,7 +248,7 @@ export function Hero() {
         <Rating />
       </div>
       <p id="clone" className={h.clone}>
-        <b>{w.clone.title}</b> {w.clone.line(Math.floor(SCALE.dataset / 1e6))}
+        <b>{w.clone.title}</b> {w.clone.line}
       </p>
       <div className={h.hs} data-ink-half="">
         <PauseControl className={h.pzHero} />
