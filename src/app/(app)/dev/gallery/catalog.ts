@@ -324,7 +324,7 @@ const RESULTS: GallerySection[] = [
     note: "The result page on recorded runs; pick one in Pages → Result, or see these.",
     exhibits: [
       frame("result-middle", "/dev/result?fixture=middle", "middle"),
-      frame("result-plays-split", "/dev/result?fixture=plays-split", "plays-split", "Three plays, one far from the others: the score has a range."),
+      frame("result-plays-split", "/dev/result?fixture=plays-split", "plays-split", "Three plays, one far from the others."),
       frame("result-no-audience", "/dev/result?fixture=no-audience", "no-audience"),
     ],
   },
@@ -505,6 +505,7 @@ const RESULT_FIXTURES = [
   "no-audience",
   "plays-steady",
   "plays-split",
+  "plays-talking",
 ] as const;
 
 export const PAGES: readonly PageGroup[] = [
