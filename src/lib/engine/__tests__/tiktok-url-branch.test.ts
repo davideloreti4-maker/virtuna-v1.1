@@ -414,6 +414,20 @@ describe("Plan 03 — tiktok_url Omni branch (RED gate)", () => {
     expect(hasResolverWarning).toBe(true);
   });
 
+  it("RED-04: an mp4 download that answers 403 is recorded as download_failed, and the run completes", async () => {
+    mockFetch.mockImplementation(async (url: unknown) =>
+      String(url).includes("api.apify.com")
+        ? { ok: false, status: 403, arrayBuffer: async () => new ArrayBuffer(0) }
+        : mockFetchResponse,
+    );
+
+    const result = await runPredictionPipeline(tiktokInput);
+
+    expect(result.requestId).toBe("tiktok-test-req");
+    expect(result.warnings.some((w) => w.includes("[download_failed]"))).toBe(true);
+    expect(mockStorageUpload).not.toHaveBeenCalled();
+  });
+
   it("RED-03: re-host temp object is deleted in finally after successful Omni run", async () => {
     await runPredictionPipeline(tiktokInput);
 

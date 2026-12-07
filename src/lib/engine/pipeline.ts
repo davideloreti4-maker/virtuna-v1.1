@@ -532,7 +532,12 @@ export async function runPredictionPipeline(
       // The token rides in a header and goes to Apify hosts only (fetch-video-media.ts).
       const fetchResp = await fetchVideoMedia(resolved.mp4Url);
       if (!fetchResp.ok) {
-        throw new Error(`mp4 download failed: HTTP ${fetchResp.status}`);
+        log.warn("mp4_download_failed", { status: fetchResp.status });
+        throw new IngestError(
+          "download_failed",
+          validated.tiktok_url,
+          new Error(`mp4 download failed: HTTP ${fetchResp.status}`),
+        );
       }
       const mp4Bytes = await fetchResp.arrayBuffer();
 

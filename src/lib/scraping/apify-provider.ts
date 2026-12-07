@@ -16,6 +16,23 @@ import type {
   ProfileBundle,
 } from "./types";
 import { IngestError } from "./types";
+import {
+  ApifyRunError,
+  asApifyRunError,
+  classifyApifyError,
+  classifyApifyRun,
+  emptyDatasetCause,
+  nothingUsable,
+} from "./apify-errors";
+
+// Moved to apify-errors.ts (2026-12-07); re-exported so every existing importer keeps working.
+export {
+  ApifyRunError,
+  apifyClientErrorKind,
+  apifyFailureKind,
+  classifyApifyRun,
+  type ApifyFailureKind,
+} from "./apify-errors";
 
 // ── Discover/Explore actors — clockworks (reverted from apidojo 2026-06-20) ───
 // scrapeVideos / scrapeProfile pull search/profile result sets for Discover + Explore.
@@ -292,164 +309,6 @@ export function remapYouTubeChannel(item: unknown, fallbackHandle: string): Prof
     videoCount: c.channelTotalVideos,
     viewCount: c.channelTotalViews,
   };
-}
-
-// ── Why a pull produced nothing usable ────────────────────────────────────────
-/**
- * `.call()` resolves after `waitSecs` WHATEVER state the run is in, and a refused run throws a
- * client error. Until 2026-12-06 nothing here looked at either: the monthly usage cap, a crashed
- * actor, a run still going when the wait ended and a genuinely private account all came out as
- * "No profile data returned for handle" (or as an empty list), and every route printed that as
- * "Check the handle and try again" — sending the creator to re-enter a correct handle.
- *
- * Only `not_found_or_private` is about what the creator typed. The other three are ours.
- */
-export type ApifyFailureKind =
-  /** The run SUCCEEDED and had nothing usable: no such account or post, or it is private. */
-  | "not_found_or_private"
-  /** The run FAILED / was ABORTED, the API answered an error, or the network dropped. */
-  | "provider_unavailable"
-  /** The run was still READY / RUNNING when the wait ended, or the platform timed it out. */
-  | "timed_out"
-  /** The usage cap: HTTP 402, or the platform's monthly hard-limit refusal. */
-  | "quota";
-
-const APIFY_FAILURE_KINDS: readonly string[] = [
-  "not_found_or_private",
-  "provider_unavailable",
-  "timed_out",
-  "quota",
-];
-
-/** `[apify:<kind>]` — how the kind rides in a message (see ApifyRunError). */
-const KIND_TAG = /\[apify:([a-z_]+)\]/;
-
-function taggedKind(message: string): ApifyFailureKind | null {
-  const kind = KIND_TAG.exec(message)?.[1];
-  return kind && APIFY_FAILURE_KINDS.includes(kind) ? (kind as ApifyFailureKind) : null;
-}
-
-/**
- * A pull that produced nothing usable, with the reason. Thrown only where this provider already
- * threw (and where a failed run used to pass for an empty result); success returns are untouched.
- *
- * The kind is ALSO written into the message, because two callers this file does not own keep
- * only the text: calibration.ts and account-read.ts both return `{ error: "scrape_failed",
- * message: err.message }`. `apifyFailureKind` reads it back from either form.
- */
-export class ApifyRunError extends Error {
-  readonly kind: ApifyFailureKind;
-
-  constructor(kind: ApifyFailureKind, message: string, cause?: unknown) {
-    super(`${message} [apify:${kind}]`);
-    this.name = "ApifyRunError";
-    this.kind = kind;
-    if (cause !== undefined) {
-      this.cause = cause;
-    }
-  }
-}
-
-/**
- * Classify a finished `.call()` result. `usable` is how many items the caller could actually
- * use: anything usable is `ok` whatever the run's state (a run cut short that still wrote rows
- * keeps them). With nothing usable, the run's own status says whose failure it was. A run that
- * reports no status at all reads as SUCCEEDED — nothing in hand accuses the provider.
- */
-export function classifyApifyRun(
-  run: { status?: string } | null | undefined,
-  usable: number,
-): "ok" | ApifyFailureKind {
-  if (usable > 0) return "ok";
-  switch (run?.status) {
-    case "FAILED":
-    case "ABORTING":
-    case "ABORTED":
-      return "provider_unavailable";
-    case "READY":
-    case "RUNNING":
-    case "TIMING-OUT":
-    case "TIMED-OUT":
-      return "timed_out";
-    default:
-      return "not_found_or_private";
-  }
-}
-
-/**
- * Classify an error the Apify client threw. The usage cap arrives in two measured shapes: HTTP 402
- * `not-enough-usage-to-run-paid-actor` ("Your remaining usage … isn't enough for this run") and
- * HTTP 403 `platform-feature-disabled` ("Monthly usage hard limit exceeded"). Everything else — a
- * 5xx, a bad token, a dropped connection — is the provider being unavailable. A thrown error is
- * never the creator's mistake: a missing account is an empty dataset, not an exception.
- */
-export function classifyApifyError(err: unknown): ApifyFailureKind {
-  const e = (err && typeof err === "object" ? err : {}) as {
-    statusCode?: unknown;
-    type?: unknown;
-    message?: unknown;
-  };
-  const said = `${typeof e.type === "string" ? e.type : ""} ${typeof e.message === "string" ? e.message : ""}`;
-  if (e.statusCode === 402 || /usage hard limit|not-enough-usage|remaining usage/i.test(said)) {
-    return "quota";
-  }
-  return "provider_unavailable";
-}
-
-/**
- * The kind behind a failed pull: from the error this provider threw, from an IngestError
- * (whose own `kind` is unchanged — the reason rides on its `cause`), or from a message that kept
- * only the text. `null` means this provider never classified it; a caller must then say nothing
- * about the handle.
- */
-export function apifyFailureKind(err: unknown): ApifyFailureKind | null {
-  if (typeof err === "string") return taggedKind(err);
-  if (!err || typeof err !== "object") return null;
-  const e = err as { name?: unknown; kind?: unknown; message?: unknown; cause?: unknown };
-  const own = typeof e.message === "string" ? taggedKind(e.message) : null;
-  if (own) return own;
-  // Matched by name, not `instanceof`, so the check survives a duplicated module.
-  if (e.name === "IngestError") {
-    // `scrape_failed` = the actor call threw; every other IngestError kind is about the link
-    // itself (deleted, private, not a video, not an allowed address) unless a cause says otherwise.
-    return (
-      apifyFailureKind(e.cause) ??
-      (e.kind === "scrape_failed" ? "provider_unavailable" : "not_found_or_private")
-    );
-  }
-  return null;
-}
-
-/** A thrown client error, typed. The message is the API's own words; the token is never in it. */
-function asApifyRunError(cause: unknown): ApifyRunError {
-  if (cause instanceof ApifyRunError) return cause;
-  return new ApifyRunError(
-    classifyApifyError(cause),
-    cause instanceof Error && cause.message ? cause.message : "Apify request failed",
-    cause,
-  );
-}
-
-/**
- * The error for a pull with nothing usable in it: `notFound` when the run succeeded (the account
- * or post is not there to read), the run's own state when it did not.
- */
-function nothingUsable(
-  run: { status?: string } | null | undefined,
-  notFound: string,
-): ApifyRunError {
-  return emptyDatasetCause(run) ?? new ApifyRunError("not_found_or_private", notFound);
-}
-
-/**
- * The cause to hang on an `empty_dataset` IngestError: nothing when the run succeeded (the old
- * shape — the link simply returned no rows), the run's own failure when it did not.
- */
-function emptyDatasetCause(run: { status?: string } | null | undefined): ApifyRunError | undefined {
-  const kind = classifyApifyRun(run, 0);
-  // `usable` is 0, so "ok" cannot come back; the first test only narrows the type.
-  if (kind === "ok" || kind === "not_found_or_private") return undefined;
-  return new ApifyRunError(kind, `Apify run status ${run?.status}: nothing to read`);
 }
 
 export class ApifyScrapingProvider implements ScrapingProvider {
@@ -835,7 +694,8 @@ export class ApifyScrapingProvider implements ScrapingProvider {
         180,
       );
     } catch (cause) {
-      throw new IngestError("scrape_failed", url, cause);
+      // The usage cap is `upstream_limit` (spec §4); any other refusal stays `scrape_failed`.
+      throw new IngestError(classifyApifyError(cause), url, cause);
     }
 
     const { items } = await this.listRunItems(run, "scrape");
@@ -926,7 +786,8 @@ export class ApifyScrapingProvider implements ScrapingProvider {
         180,
       );
     } catch (cause) {
-      throw new IngestError("scrape_failed", url, cause);
+      // The usage cap is `upstream_limit` (spec §4); any other refusal stays `scrape_failed`.
+      throw new IngestError(classifyApifyError(cause), url, cause);
     }
 
     const { items } = await this.listRunItems(run, "scrape");

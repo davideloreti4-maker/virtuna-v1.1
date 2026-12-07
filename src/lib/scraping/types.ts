@@ -123,13 +123,19 @@ export interface ResolvedVideo {
  * - not_found       : Item present but item.error set — deleted / private / 404 post
  * - ssrf_rejected   : Resolved mp4 host is not in the HTTPS TikTok/Apify-CDN allowlist
  * - scrape_failed   : Actor call threw (network, timeout, actor crash)
+ * - upstream_limit  : Apify refused to run: the account's usage is spent (403 monthly hard limit,
+ *                     402 pre-run reservation). Nothing ran, nothing was charged (spec 2026-12-07 §4)
+ * - download_failed : The post was found but its video file would not download (logged with the
+ *                     HTTP status)
  */
 export type IngestErrorKind =
   | "empty_dataset"
   | "no_media_url"
   | "not_found"
   | "ssrf_rejected"
-  | "scrape_failed";
+  | "scrape_failed"
+  | "upstream_limit"
+  | "download_failed";
 
 /** Typed error for all resolveVideoUrl failure classes. Carries kind + originating URL. */
 export class IngestError extends Error {
