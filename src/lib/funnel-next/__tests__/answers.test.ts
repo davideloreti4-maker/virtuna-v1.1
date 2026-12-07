@@ -83,6 +83,15 @@ describe("writeAnswers across users", () => {
     writeAnswers(s, { isOwn: true });
     expect(writeAnswers(s, { userId: USER, lens: "grow" })).toEqual({ userId: USER, handle: "nia.tests", isOwn: true, lens: "grow" });
   });
+  it("a patch whose userId is undefined or not an id keeps the owner tag (only a different valid id starts clean)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = memory();
+    writeAnswers(s, { userId: USER, handle: "nia.tests" });
+    expect(writeAnswers(s, { userId: undefined, isOwn: true })).toEqual({ userId: USER, handle: "nia.tests", isOwn: true });
+    expect(writeAnswers(s, { userId: "not-an-id", lens: "grow" })).toEqual({ userId: USER, handle: "nia.tests", isOwn: true, lens: "grow" });
+    expect(readAnswers(s).userId).toBe(USER);
+    expect(warn).toHaveBeenCalledWith("[funnel] answers dropped", ["userId"]);
+  });
 });
 
 describe("answersFor", () => {

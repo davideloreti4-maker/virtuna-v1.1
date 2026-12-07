@@ -52,9 +52,12 @@ describe("FUNNEL_WORDS", () => {
     expect(FUNNEL_WORDS.buildFailed.lead).not.toMatch(/charg/i);
   });
   it("the unreadable card's creator field asks for someone else's handle", () => {
-    const { label, placeholder } = FUNNEL_WORDS.unreadable.field;
+    const { label, placeholder, invalid } = FUNNEL_WORDS.unreadable.field;
     expect(label).toBe("A creator's handle");
     expect(placeholder).not.toBe(FUNNEL_WORDS.field.placeholder);
     expect(placeholder).not.toMatch(/your/i);
+    // The own field's line says "your profile": the creator's handle is on theirs.
+    expect(invalid).not.toBe(FUNNEL_WORDS.field.invalid);
+    expect(invalid).not.toMatch(/your/i);
   });
 });

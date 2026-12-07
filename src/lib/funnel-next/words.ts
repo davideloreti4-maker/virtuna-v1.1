@@ -15,7 +15,6 @@ export const FUNNEL_WORDS = {
     instagram: "Instagram",
     go: "Build my audience, free",
     alreadyPaid: "Already paid? Sign in",
-    open: "Open Attila",
     invalid: "That doesn't look like a handle. Type it as it shows on your profile.",
     noSession: "Attila couldn't start just now. Try again in a moment.",
   },
@@ -33,7 +32,11 @@ export const FUNNEL_WORDS = {
   unreadable: {
     lead: (handle: string) => `We couldn't read @${handle}. It may be private, or have no posts yet.`,
     offer: "No posts yet? Use a creator you'd like to grow like",
-    field: { label: "A creator's handle", placeholder: "creatorhandle" },
+    field: {
+      label: "A creator's handle",
+      placeholder: "creatorhandle",
+      invalid: "That doesn't look like a handle. Type it as it shows on their profile.",
+    },
     go: "Build their audience",
   },
   buildFailed: { lead: "The build stopped before it finished.", retry: "Try again" },

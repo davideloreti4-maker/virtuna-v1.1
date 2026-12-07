@@ -36,7 +36,9 @@ export interface FunnelEvidence {
 export type FunnelBuildOutcome =
   | { kind: "made"; audienceId: string }
   | { kind: "unreadable" }
-  | { kind: "ours"; sentence: string | null }
+  /** The route's own failure: an error frame (its sentence, or null), or a refusal (`status`: 401 is a session gone,
+   *  which the page makes again once before it shows the failure). */
+  | { kind: "ours"; sentence: string | null; status?: number }
   | { kind: "pay-first" }
   | { kind: "lost" };
 
@@ -77,8 +79,11 @@ export async function runFunnelBuild(request: FunnelBuildRequest, on: FunnelBuil
   } catch {
     return end({ kind: "lost" }, lostState(s));
   }
-  if (res.status === 402) return end({ kind: "pay-first" });
-  if (!res.ok || !res.body) return end({ kind: "ours", sentence: null });
+  // The pay-first card replaces the build: the listener gets the state before the start (as the app's own read goes
+  // back to idle on a credit 402), never a failure whose sentence blames the handle.
+  if (res.status === 402) return end({ kind: "pay-first" }, s);
+  if (!res.ok) return end({ kind: "ours", sentence: null, status: res.status });
+  if (!res.body) return end({ kind: "ours", sentence: null });
 
   let made: string | null = null;
   let unreadable = false;
@@ -100,6 +105,9 @@ export async function runFunnelBuild(request: FunnelBuildRequest, on: FunnelBuil
         made = e.audienceId;
         on.made(made);
       }
+      // Too little to read, or failed: the outcome is known, so the read stops here (as the app's own read does). A
+      // connection that breaks after it cannot turn it into "lost".
+      if (s.phase === "thin" || s.phase === "failed") break;
     }
   } catch {
     return made ? end({ kind: "made", audienceId: made }) : end({ kind: "lost" }, lostState(s));

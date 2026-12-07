@@ -17,6 +17,7 @@ import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { __resetHandleField, HandleField } from "../handle-field";
 import { HandleStart } from "../handle-start";
 import { ActionWords, StartLink } from "../start-link";
+import { WORDS } from "../words";
 
 const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
 const OTHER = "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70";
@@ -101,7 +102,7 @@ describe("HandleField speaks hero v2", () => {
   it("a member's Open Attila is StartLink's, byte for byte", async () => {
     signIn();
     facts({ anonymous: false, hasPlan: true });
-    const open = (await screen.findByRole("link", { name: w.open }, { container: render(<HandleField variant="cream" where="close" />).container })).outerHTML;
+    const open = (await screen.findByRole("link", { name: WORDS.action.open }, { container: render(<HandleField variant="cream" where="close" />).container })).outerHTML;
     cleanup();
     expect(open).toBe(render(<StartLink variant="cream" />).container.innerHTML);
   });
@@ -195,14 +196,14 @@ describe("HandleField with the funnel on", () => {
     signIn();
     facts({ anonymous: false, hasPlan: true });
     render(<HandleField variant="ink" where="hero" />);
-    expect((await screen.findByRole("link", { name: w.open })).getAttribute("href")).toBe("/home");
+    expect((await screen.findByRole("link", { name: WORDS.action.open })).getAttribute("href")).toBe("/home");
   });
   it("a member with a plan sees Open Attila even with a handle kept for them: never sent to the cards", async () => {
     signIn();
     keep({ userId: USER, handle: "nia.tests", platform: "tiktok" });
     facts({ anonymous: false, hasPlan: true });
     render(<HandleField variant="ink" where="hero" />);
-    expect(await screen.findByRole("link", { name: w.open })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: WORDS.action.open })).toBeTruthy();
     expect(goTo).not.toHaveBeenCalled();
   });
   it("a signed-in visitor without a plan gets the field and keeps their own account (no anonymous session)", async () => {
@@ -582,7 +583,7 @@ describe("HandleField's facts read, the edges", () => {
       signIn();
       facts({ anonymous: false, hasPlan: true });
       render(<HandleField variant="ink" where="hero" />);
-      expect(await screen.findByRole("link", { name: w.open })).toBeTruthy();
+      expect(await screen.findByRole("link", { name: WORDS.action.open })).toBeTruthy();
     } finally {
       giveBack();
     }

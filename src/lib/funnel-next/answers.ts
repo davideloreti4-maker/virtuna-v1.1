@@ -51,14 +51,15 @@ export function readAnswers(store: Pick<Storage, "getItem">): FunnelAnswers {
 
 /** Merges a patch (an `undefined` value removes that answer) and logs any patch value that is not an answer.
  *  A patch carrying another user's id starts clean; answers kept with no user id are this browser's own, written
- *  before the session existed, and the first id adopts them. A store that refuses to write keeps the answers for
- *  this page only, and says so in the log. */
+ *  before the session existed, and the first id adopts them. The owner tag stays unless a patch carries a
+ *  different valid id (an `undefined` or invalid one never strips it). A store that refuses to write keeps the
+ *  answers for this page only, and says so in the log. */
 export function writeAnswers(store: Pick<Storage, "getItem" | "setItem">, patch: FunnelAnswers): FunnelAnswers {
   const kept = readAnswers(store);
-  const userId = clean({ userId: patch.userId }).userId;
-  const otherUser = userId !== undefined && kept.userId !== undefined && kept.userId !== userId;
-  const next = clean({ ...(otherUser ? {} : kept), ...patch });
-  const dropped = Object.entries(patch).filter(([k, v]) => v !== undefined && !(k in next)).map(([k]) => k);
+  const valid = clean(patch);
+  const otherUser = valid.userId !== undefined && kept.userId !== undefined && kept.userId !== valid.userId;
+  const next = clean({ ...(otherUser ? {} : kept), ...patch, userId: valid.userId ?? kept.userId });
+  const dropped = Object.entries(patch).filter(([k, v]) => v !== undefined && !(k in valid)).map(([k]) => k);
   if (dropped.length) console.warn("[funnel] answers dropped", dropped);
   try {
     store.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify(next));

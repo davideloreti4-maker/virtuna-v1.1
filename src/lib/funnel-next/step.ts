@@ -67,7 +67,8 @@ export type FunnelStage =
  * - `building` and `testing` do not say whether the work runs yet: with `answers.buildStartedAt` (or
  *   `answers.testStartedAt`) undefined the page starts it now and writes that time as it sends the request; with
  *   the time set it is running and the page waits for it (a time older than it can run gives `build-failed` /
- *   `test-failed` instead).
+ *   `test-failed` instead). After paying, a `buildStartedAt` before `paidAt` counts as undefined
+ *   (`startedAfterPaying`).
  * - `resultId` is set on `done`, and on `account` when the result is ready before an anonymous buyer saved the
  *   account: it opens after the save.
  */
@@ -91,6 +92,12 @@ const NONE: FunnelView = { stage: "none", notice: null, audienceId: null, result
 
 export function isRunning(since: number | undefined, now: number, ms: number): boolean {
   return since !== undefined && now - since < ms;
+}
+
+/** This browser started the build, and not before a payment it recorded: a time before `paidAt` was a
+ *  pre-payment attempt, so after paying the build is one to start, not one that runs or failed. */
+export function startedAfterPaying(a: Pick<FunnelAnswers, "buildStartedAt" | "paidAt">): boolean {
+  return a.buildStartedAt !== undefined && (a.paidAt === undefined || a.buildStartedAt >= a.paidAt);
 }
 
 /**
@@ -137,7 +144,8 @@ export function funnelStep(f: FunnelFacts): FunnelView {
       if (!f.hasPlan) return at("unlocking");
       // Pay-first: the build runs after payment, under "Save your account" while the buyer is anonymous.
       if (f.anonymous) return at("account");
-      if (a.buildStartedAt !== undefined && !isRunning(a.buildStartedAt, f.now, RESUME_BUILD_MS)) return at("build-failed");
+      // A build started before the payment was a pre-payment attempt (refused, or another try): start it now.
+      if (startedAfterPaying(a) && !isRunning(a.buildStartedAt, f.now, RESUME_BUILD_MS)) return at("build-failed");
       return at("building");
     }
     if (isRunning(a.buildStartedAt, f.now, RESUME_BUILD_MS)) return at("building");

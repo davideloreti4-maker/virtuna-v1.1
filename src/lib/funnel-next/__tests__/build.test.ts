@@ -77,11 +77,29 @@ describe("runFunnelBuild", () => {
     const fetcher = (async () => new Response(JSON.stringify(PAY_FIRST_REFUSAL), { status: 402 })) as unknown as typeof fetch;
     expect(await runFunnelBuild(REQUEST, listener().on, fetcher)).toEqual({ kind: "pay-first" });
   });
+  it("a 402 hands the listener the state before the start, never a failure that blames the handle", async () => {
+    const l = listener();
+    await runFunnelBuild(REQUEST, l.on, answer(() => new Response(JSON.stringify(PAY_FIRST_REFUSAL), { status: 402 })));
+    const last = l.states.at(-1)!;
+    expect(last).toEqual(l.states[0]);
+    expect(last.sentence).toBeNull();
+    expect(last.lost).toBeUndefined();
+  });
   it("an error frame with no readable message is ours, never lost: the route sends nothing after an error", async () => {
     expect(await runFunnelBuild(REQUEST, listener().on, answer(() => sse(["error", { retry: true }])))).toEqual({ kind: "ours", sentence: null });
   });
-  it.each([500, 401])("a %i is ours, with no sentence", async (status) => {
-    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => new Response("{}", { status })))).toEqual({ kind: "ours", sentence: null });
+  it.each([500, 401])("a %i is ours, with no sentence, and says its status (a 401 is a session to make again)", async (status) => {
+    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => new Response("{}", { status })))).toEqual({ kind: "ours", sentence: null, status });
+  });
+  it("an error frame, then a broken connection: ours, never lost (the read stops at the error)", async () => {
+    const said = "Attila couldn't load this account's videos right now.";
+    const l = listener();
+    expect(await runFunnelBuild(REQUEST, l.on, answer(() => breaking(["error", { message: said, retry: true }])))).toEqual({ kind: "ours", sentence: said });
+    expect(l.states.at(-1)!.lost).toBeUndefined();
+  });
+  it("a thin read or an unreadable error, then a broken connection: unreadable, never lost", async () => {
+    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => breaking(["fallback", { reason: "thin", message: "m" }])))).toEqual({ kind: "unreadable" });
+    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => breaking(["error", { message: "m", unreadable: true }])))).toEqual({ kind: "unreadable" });
   });
   it("a stream that breaks before done is lost; after done the audience is made", async () => {
     const stage: [string, unknown] = ["stage", { name: "Reading your followers", status: "active" }];
@@ -100,7 +118,6 @@ describe("runFunnelBuild", () => {
 describe("runFunnelBuild: every way out tells the listener the read's last state (never a stale running)", () => {
   const ways: [string, typeof fetch, string, boolean][] = [
     ["the request throws", (async () => { throw new TypeError("network"); }) as unknown as typeof fetch, "failed", true],
-    ["a 402", answer(() => new Response(JSON.stringify(PAY_FIRST_REFUSAL), { status: 402 })), "failed", false],
     ["a 500", answer(() => new Response("{}", { status: 500 })), "failed", false],
     ["the stream breaks before done", answer(() => breaking(["stage", { name: "Reading your followers", status: "active" }])), "failed", true],
     ["the stream breaks after done", answer(() => breaking(DONE)), "done", false],

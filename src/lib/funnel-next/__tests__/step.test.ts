@@ -80,12 +80,18 @@ describe("funnelStep: after paying", () => {
     expect(funnelStep({ ...creator, anonymous: false }).stage).toBe("done");
   });
   it("pay-first after paying: building with no buildStartedAt is the build to start, a set one runs, a stale one failed", () => {
-    const payFirst = { ...fresh, anonymous: false, freeBuild: "pay-first" as const, hasPlan: true, answers: { ...asked, paidAt: NOW - 1_000 } };
+    const paidAt = NOW - RESUME_BUILD_MS - 60_000;
+    const payFirst = { ...fresh, anonymous: false, freeBuild: "pay-first" as const, hasPlan: true, answers: { ...asked, paidAt } };
     const started = (buildStartedAt: number) => ({ ...payFirst, answers: { ...payFirst.answers, buildStartedAt } });
     expect(funnelStep(payFirst).stage).toBe("building");
     expect(funnelStep(started(NOW - 5_000)).stage).toBe("building");
     expect(funnelStep(started(NOW - RESUME_BUILD_MS)).stage).toBe("build-failed");
     expect(funnelStep({ ...started(NOW - RESUME_BUILD_MS), anonymous: true }).stage).toBe("account");
+  });
+  it("pay-first after paying: a build started before the payment was a pre-payment attempt, so it starts now (never build-failed)", () => {
+    const payFirst = { ...fresh, anonymous: false, freeBuild: "pay-first" as const, hasPlan: true, answers: { ...asked, paidAt: NOW - 1_000 } };
+    expect(funnelStep({ ...payFirst, answers: { ...payFirst.answers, buildStartedAt: NOW - RESUME_BUILD_MS - 1 } }).stage).toBe("building");
+    expect(funnelStep({ ...payFirst, answers: { ...payFirst.answers, buildStartedAt: NOW - 2_000 } }).stage).toBe("building");
   });
   it("own path: the plan landed, an anonymous buyer saves the account while the Test runs, then it runs on", () => {
     expect(funnelStep({ ...ready, hasPlan: true }).stage).toBe("account");
