@@ -58,6 +58,8 @@ import type { ScriptCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import { resolveAllowScrape } from "@/lib/grounding/scrape-default";
 import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { questionRunWriter } from "@/lib/run-steps/question-run";
 
 // The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
 export const maxDuration = 300;
@@ -197,7 +199,8 @@ export async function POST(request: Request): Promise<Response> {
       ? `Write a script from "${rawAnchor.length > 80 ? `${rawAnchor.slice(0, 80).trimEnd()}…` : rawAnchor}"`
       : "Write a script");
   // Not stored again when it is already the thread's last message (a Retry of a failed run).
-  await insertUserTurnUnlessRepeat(
+  // The question row also keeps the run's progress (spec 2026-12-07 §3.3b): a reload mid-run reads it.
+  const question = await insertUserTurnUnlessRepeat(
     openThread.id,
     { type: "markdown", props: { text: userAction } },
     kcStamp().kcGenVersion,
@@ -224,7 +227,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) => {
+      const sendFrame = (event: string, data: unknown) => {
         try {
           controller.enqueue(
             encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -233,6 +236,10 @@ export async function POST(request: Request): Promise<Response> {
           /* stream cancelled — drop frame */
         }
       };
+      // Every frame goes out as before; stage, source and error frames also become the run's steps
+      // (`run-step` frames), kept on the question row as they happen (spec 2026-12-07 §3.3).
+      const recorder = createRunRecorder({ skill: "script", send: sendFrame, persist: questionRunWriter(question) });
+      const send = recorder.send;
 
       try {
         // Stage events now stream from the REAL pipeline boundaries (Generating → Simulating
@@ -323,6 +330,7 @@ export async function POST(request: Request): Promise<Response> {
               ...blocks,
             ],
             kcStamp().kcGenVersion,
+            recorder.forAnswer(),
           );
 
           // Title the thread as the hooks route does: typed ask > the hook it was written from >
@@ -398,6 +406,7 @@ export async function POST(request: Request): Promise<Response> {
           message: err instanceof Error ? err.message : "Script generation failed",
         });
       } finally {
+        await recorder.flush();
         try {
           controller.close();
         } catch {

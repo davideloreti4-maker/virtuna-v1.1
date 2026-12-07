@@ -79,6 +79,46 @@ describe("questionRunWriter", () => {
     expect(db.tables.messages!.find((r) => r.id === question.id)!.body).toMatchObject({ run: RUN });
   });
 
+  it("a same-text Retry reuses the row: the newer run restamps it and owns it; the first run's late writes never cover it", async () => {
+    // Hooks, ideas and script keep running on the server after Stop, so run A can still write after
+    // run B (the Retry, same question text, same row) has started.
+    const runA: StoredRun = { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: [{ ...STEP, status: "active", words: "Finding a proven video on this" }] };
+    const runB: StoredRun = { skill: "hooks", startedAt: "2026-12-07T10:00:40.000Z", steps: [] };
+    const questionA = await insertUserTurnUnlessRepeat(THREAD, ask("3 hooks for meal prep"), "gen.1.0.0");
+    const writeA = questionRunWriter(questionA)!;
+    await writeA(runA);
+
+    const questionB = await insertUserTurnUnlessRepeat(THREAD, ask("3 hooks for meal prep"), "gen.1.0.0");
+    expect(questionB.id).toBe(questionA.id);
+    const writeB = questionRunWriter(questionB)!;
+    await writeB(runB);
+    // Restamped: the reopen window counts from the Retry (plan decision 8).
+    expect((await loadMessages(THREAD))[0]!.run).toEqual(runB);
+
+    // Run A ends late, failed: the row still holds run B, its blocks intact.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await writeA({ ...runA, steps: [{ ...runA.steps[0]!, status: "failed" }], ended: "failed" });
+    warn.mockRestore();
+    const [message] = await loadMessages(THREAD);
+    expect(message!.run).toEqual(runB);
+    expect(message!.blocks).toEqual([ask("3 hooks for meal prep")]);
+    expect(db.tables.messages).toHaveLength(1);
+
+    // Run B goes on writing.
+    await writeB({ ...runB, steps: [STEP] });
+    expect((await loadMessages(THREAD))[0]!.run).toEqual({ ...runB, steps: [STEP] });
+  });
+
+  it("a failed read of the stored run is logged and the write goes ahead: the row is this run's unless a newer run is seen", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const question = await insertUserTurnUnlessRepeat(THREAD, ask("q"), "gen.1.0.0");
+    db.failOn("messages", "select");
+    await questionRunWriter(question)!(RUN);
+    expect((await loadMessages(THREAD))[0]!.run).toEqual(RUN);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("writing anyway"));
+    warn.mockRestore();
+  });
+
   it("no row, or a row without its body, gives no writer", () => {
     expect(questionRunWriter(null)).toBeUndefined();
     expect(questionRunWriter(undefined)).toBeUndefined();

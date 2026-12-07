@@ -9,9 +9,10 @@
  *
  * WHO WRITES A QUESTION ROW, and why whole-body rewrites are safe:
  *  - `questionRunWriter` (the routes that store their own question: hooks, ideas, script, chat, the
- *    account read) rewrites the whole body from the row as it was stored. Safe because nothing else
- *    writes that row while its run is out: its blocks never change after insert, and its `run` is this
- *    writer's alone (one recorder per request; a Retry gets a new writer from the re-returned row).
+ *    account read) rewrites the whole body from the row as it was stored. Safe because its blocks never
+ *    change after insert, and its `run` belongs to one run at a time: a same-text Retry gets the same
+ *    row back and a new writer, and the newer run owns the row — a write from a run that started
+ *    before the stored one is refused (a stopped hooks / ideas / script run still ends on the server).
  *  - `recentQuestionRunWriter` (remix, explore: the client stored the question) reads the row once,
  *    when it finds it, then owns its `run` the same way; the row's own start and skill are kept. It
  *    takes only a question that started around its own creation, is still the chat's last message, and
@@ -67,9 +68,27 @@ async function writeBody(id: string, body: Record<string, unknown>, what: string
 }
 
 /**
+ * The run stored on a row now, or null when it holds none (or none that parses). Throws on a read error.
+ */
+async function storedRunOf(id: string): Promise<StoredRun | null> {
+  const { data, error } = await createServiceClient().from("messages").select("body").eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return parseStoredRun((data as { body?: { run?: unknown } | null } | null)?.body?.run);
+}
+
+/**
  * The writer for one question row the route just stored: each call stores the run as it stands then.
  * Undefined when there is no row to write to (a chat resume, a chat with no thread) or the row came
  * back without its body.
+ *
+ * ONE ROW, TWO RUNS: a same-text Retry gets the same row back (`insertUserTurnUnlessRepeat`), and
+ * hooks, ideas and script keep running on the server after Stop, so the first run can still write
+ * after the Retry's run started. The newer run owns the row: its first write replaces the stored run,
+ * start included (plan decision 8: the reopen window counts from the Retry), and a write whose run
+ * started before the stored one is refused — from then on that writer writes nothing. A read that
+ * fails leaves the write to go ahead (the row is this run's unless a newer run is SEEN on it). A write
+ * that lands between another writer's read and its write can still be covered by it; the newer run's
+ * next write restores its own.
  */
 export function questionRunWriter(
   row: { id?: unknown; body?: unknown } | null | undefined,
@@ -77,10 +96,21 @@ export function questionRunWriter(
   if (!row || typeof row.id !== "string" || !objectBody(row.body)) return undefined;
   const id = row.id;
   const body = row.body;
+  let superseded = false;
   return async (run) => {
+    if (superseded) return;
     const next = withRun(body, run);
     if (!next) return;
     try {
+      const stored = await storedRunOf(id).catch((err: unknown) => {
+        console.warn(`[run-steps] reading the question's run failed for ${id} (writing anyway): ${err instanceof Error ? err.message : String(err)}`);
+        return null;
+      });
+      if (stored && Date.parse(stored.startedAt) > Date.parse(run.startedAt)) {
+        superseded = true;
+        console.warn(`[run-steps] question ${id} belongs to a newer run (${stored.startedAt}); this run's (${run.startedAt}) writes stop`);
+        return;
+      }
       await writeBody(id, next, "question run");
     } catch (err) {
       console.warn(`[run-steps] question run write failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
