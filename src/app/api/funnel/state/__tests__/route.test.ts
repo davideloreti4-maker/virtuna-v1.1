@@ -45,11 +45,14 @@ describe("GET /api/funnel/state", () => {
     expect((await GET(req())).status).toBe(401);
     expect(error).not.toHaveBeenCalled();
   });
-  it("401 when the sign-in service fails, and the failure is logged", async () => {
+  it("the sign-in service unreachable: 503 facts_unavailable, never cached, logged (not a confident signed-out)", async () => {
     vi.stubEnv("FUNNEL_V2", "on");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     authError = new AuthRetryableFetchError("fetch failed", 0);
-    expect((await GET(req())).status).toBe(401);
+    const res = await GET(req());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ error: "facts_unavailable" });
     expect(error).toHaveBeenCalledOnce();
     expect(String(error.mock.calls[0]?.[0])).toContain("[funnel/state]");
   });
@@ -65,11 +68,14 @@ describe("GET /api/funnel/state", () => {
   it.each([
     ["a 5xx", 500, "unexpected_failure"],
     ["a 429 (busy, the session may be fine)", 429, "over_request_rate_limit"],
-  ])("%s from the sign-in service is an outage: 401, logged", async (_label, status, code) => {
+  ])("%s from the sign-in service is an outage: 503 facts_unavailable, never cached, logged", async (_label, status, code) => {
     vi.stubEnv("FUNNEL_V2", "on");
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     authError = new AuthApiError("the service failed", status, code);
-    expect((await GET(req())).status).toBe(401);
+    const res = await GET(req());
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ error: "facts_unavailable" });
     expect(error).toHaveBeenCalledOnce();
   });
   it("the facts, never cached", async () => {

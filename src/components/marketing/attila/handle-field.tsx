@@ -23,17 +23,25 @@ import { hasSessionCookie, StartLink } from "./start-link";
 const w = FUNNEL_WORDS.field;
 const stay = () => () => {};
 
-/** What the server said about a signed-in visitor: not asked yet, their facts, no live session (401), or no answer. */
+/**
+ * What the server said about a signed-in visitor: not asked yet, their facts, signed out (401: no session, or a token
+ * the sign-in service refused), or no answer.
+ */
 type Known = "asking" | ServerFacts | "signed-out" | "unavailable";
+type Answer = Exclude<Known, "asking">;
+
+/** How long the facts read may take before it counts as no answer (the button waits for it). */
+const STATE_TIMEOUT_MS = 5_000;
 
 /**
- * GET /api/funnel/state. Its 503 (a read the facts need failed), any other refusal and no answer at all are
- * "unavailable", never "nothing": the visitor may be a member with a plan, or one who started and should go back.
+ * GET /api/funnel/state. Its 503 (a read the facts need failed, or the sign-in service did), any other refusal, no
+ * answer at all and no answer within `STATE_TIMEOUT_MS` are "unavailable", never "nothing": the visitor may be a
+ * member with a plan, or one who started and should go back.
  */
-async function askServer(): Promise<Exclude<Known, "asking">> {
+async function askServer(): Promise<Answer> {
   let res: Response;
   try {
-    res = await fetch("/api/funnel/state", { cache: "no-store" });
+    res = await fetch("/api/funnel/state", { cache: "no-store", signal: AbortSignal.timeout(STATE_TIMEOUT_MS) });
   } catch (e) {
     console.warn("[funnel] state unreachable", e);
     return "unavailable";
@@ -54,11 +62,36 @@ async function askServer(): Promise<Exclude<Known, "asking">> {
 /** Signed in with a plan: "Open Attila", never the field (owner ruling). */
 const isMember = (facts: ServerFacts) => !facts.anonymous && facts.hasPlan;
 
-/** An anonymous visitor who already started (a handle kept for them) goes back to their card (spec §1 "Resume"). */
+/** A visitor without a plan (anonymous or signed in) who already started, a handle kept for them, goes back to
+ *  their card (spec §1 "Resume"). */
 function resumes(facts: ServerFacts): boolean {
-  if (!facts.anonymous) return false;
+  if (isMember(facts)) return false;
   const store = browserStorage("local");
   return store !== null && answersFor(readAnswers(store), facts.userId).handle !== undefined;
+}
+
+/* The hero's field and the close's are two instances on one page: they share the mount read (one request, as
+   `ensureAnonymousSession` shares its sign-in) and send the visitor on once. */
+let mountRead: Promise<Answer> | null = null;
+let leaving = false;
+
+function readOnMount(): Promise<Answer> {
+  mountRead ??= askServer().finally(() => {
+    mountRead = null;
+  });
+  return mountRead;
+}
+
+function leave(href: string): void {
+  if (leaving) return;
+  leaving = true;
+  goTo(href);
+}
+
+/** Tests only: the module's shared read and "already leaving". */
+export function __resetHandleField(): void {
+  mountRead = null;
+  leaving = false;
 }
 
 /**
@@ -66,7 +99,7 @@ function resumes(facts: ServerFacts): boolean {
  * session in the hero and the close as a drop-in for `StartLink`. Funnel off or not previewed: `off`, else
  * today's `StartLink`. On: the platform switch (TikTok first; Instagram once parity ships; a pasted profile link
  * sets it), "@yourhandle", "Build my audience, free", "Already paid? Sign in". A member with a plan gets
- * "Open Attila"; an anonymous visitor who already started goes back to their card. The anonymous session is
+ * "Open Attila"; a visitor without a plan who already started goes back to their card. The anonymous session is
  * made on submit only (crawlers and prefetching mint nobody). The field's type is 16.5 px (`.handleField`):
  * under 16 px iOS zooms on focus.
  */
@@ -88,6 +121,7 @@ export function HandleField({
 
 function Field({ variant, where, className }: { variant: "ink" | "cream"; where: "hero" | "close"; className?: string }) {
   const id = useId();
+  const lineId = useId();
   const signedIn = useSyncExternalStore(stay, () => hasSessionCookie(document.cookie), () => false);
   const [known, setKnown] = useState<Known>("asking");
   const [platform, setPlatform] = useState<FunnelPlatform>("tiktok");
@@ -95,14 +129,15 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   const [line, setLine] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Signed in (a member, or an anonymous visitor from an earlier visit): who, and whether they already started.
+  // Signed in (a member, a signed-in visitor without a plan, or an anonymous one from an earlier visit): who, and
+  // whether they already started.
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    void askServer().then((answer) => {
+    void readOnMount().then((answer) => {
       if (!live) return;
       setKnown(answer);
-      if (typeof answer === "object" && resumes(answer)) goTo(FUNNEL_ENTRY);
+      if (typeof answer === "object" && resumes(answer)) leave(FUNNEL_ENTRY);
     });
     return () => {
       live = false;
@@ -142,7 +177,7 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
       setKnown(answer);
       if (answer === "unavailable") return stop(w.noSession);
       if (typeof answer === "object") {
-        if (resumes(answer)) return goTo(FUNNEL_ENTRY);
+        if (resumes(answer)) return leave(FUNNEL_ENTRY);
         // the next render says "Open Attila"
         if (isMember(answer)) return stop(null);
       }
@@ -162,7 +197,7 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
       clearAnswers(store);
       writeAnswers(store, { userId, handle: ref.handle, platform: ref.platform });
     }
-    goTo(FUNNEL_ENTRY);
+    leave(FUNNEL_ENTRY);
   };
 
   return (
@@ -194,6 +229,8 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
             enterKeyHint="go"
             maxLength={120}
             placeholder={w.placeholder}
+            aria-describedby={line ? lineId : undefined}
+            aria-invalid={line === w.invalid || undefined}
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
@@ -208,11 +245,10 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
           {w.go}
         </button>
       </div>
-      {line && (
-        <p role="status" className={f.line}>
-          {line}
-        </p>
-      )}
+      {/* always on the page, empty until needed: a live region added with its words may not be announced */}
+      <p id={lineId} role="status" className={f.line}>
+        {line}
+      </p>
       <a href="/login" className={f.under}>
         {w.alreadyPaid}
       </a>

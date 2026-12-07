@@ -19,6 +19,11 @@ describe("/start with the funnel on", () => {
     vi.stubEnv("FUNNEL_V2", "on");
     await expect(StartPage()).rejects.toThrow(/^redirect:\/$/);
   });
+  it("previewed (preview, and this browser's cookie): the same", async () => {
+    vi.stubEnv("FUNNEL_V2", "preview");
+    jar.value = "1";
+    await expect(StartPage()).rejects.toThrow(/^redirect:\/$/);
+  });
   it("off, or preview without the cookie: today's /start runs", async () => {
     vi.stubEnv("FUNNEL_V2", "preview");
     await expect(StartPage()).rejects.toThrow("today's /start");
