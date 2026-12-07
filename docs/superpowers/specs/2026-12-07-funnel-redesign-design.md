@@ -32,8 +32,15 @@ New, 2026-12-07 evening:
 2. No niche path: no tiles, no niche teaser, no precompute.
 3. A visitor without a usable account (private, no posts, none at all) builds the audience of a creator they name.
 4. The handle field is on the landing (hero and close), as a shared piece the landing session places.
-5. While the audience builds: two questions whose answers are used, then the live build. No question whose answer is
-   thrown away.
+5. Two questions whose answers are used, both asked before the build starts ("Is @x you?" sets the build's type, "More
+   views / More sales" its goal), then the live build. No question whose answer is thrown away. (Amended 2026-12-07
+   night: the Test takes no lens, `src/lib/engine/types.ts:164-194`, so the goal question moved before the build,
+   where `goalIntent` shapes the audience.)
+10. "Confirm email" goes ON in Supabase (owner, 2026-12-07 night). Measured in supabase/auth `user.go` `UserUpdate`:
+    with it off, an anonymous user's added email is applied at once and no code is sent, so card 7 could not work and
+    a password account opened on a buyer's email would be confirmed at once.
+11. Restore moves a plan only for a session signed in by an email code, a magic link, or Google whose identity email
+    matches; any other session gets 403 `{ error: "verify_email" }` (owner, 2026-12-07 night; built in `e9d281b08`).
 6. The reveal shows the ring and its caption; the rest of the audience page is blurred; the Test of their latest post
    is the paid part.
 7. After paying, the Test runs while the account is saved.
@@ -45,8 +52,8 @@ New, 2026-12-07 evening:
 | # | Screen | Cost to us |
 |---|---|---|
 | 1 | Landing hero and close: a TikTok / Instagram switch (TikTok first; a pasted profile link sets it), the field "@yourhandle", the button "Build my audience, free". Submit → anonymous session → the app opens on the audience page's building view (`building-view.tsx`), blurred, with card 2 on top | none |
-| 2 | "Is @x you?" Yes, it's me / No, a creator I look up to. **The answer starts the build** (`personal` or `target`) | 1 build |
-| 3 | "What do you want from your next post?" More views / More sales: the first Test's lens (`grow` / `sell`) | none |
+| 2 | "Is @x you?" Yes, it's me / No, a creator I look up to: the build's type (`personal` or `target`) | none |
+| 3 | "What do you want from your next post?" More views / More sales: the build's `goalIntent` (`grow` / `sell`). **The answer starts the build** | 1 build |
 | 4 | The live build: their avatar, name, followers, latest covers (the build stream's `evidence`) and the ring's stages | none |
 | 5 | Reveal: the cards close; the audience page shows the ring and its caption sharp, the stat tiles and texts blurred, one locked card: "Your latest post, played to them — $1" (creator path: "Test your first video on them — $1") | none |
 | 6 | Whop's white checkout (`checkout-modal.tsx`, unchanged) | $1 to the buyer |
@@ -83,8 +90,9 @@ The per-IP daily free-build cap starts at **3** (a constant; the owner may chang
   middleware admit anonymous users.
 - **The free-build gate:** `src/lib/billing/free-build.ts` (one successful audience per user outside a trial; a failed
   or thin read does not count). Its 402 (`trial_required`) is the pay-first trigger for a second build.
-- **The build:** `POST /api/audiences/calibrate` `{ handle, type: "personal" | "target", platform, goalIntent: "grow",
-  name }`. The request is sent from the app page after card 2, so the landing's navigation cannot cut it. Its
+- **The build:** `POST /api/audiences/calibrate` `{ handle, type: "personal" | "target", platform,
+  goalIntent: "grow" | "sell", name }`. The request is sent from the app page after card 3, so the landing's
+  navigation cannot cut it. Its
   `evidence` event carries `handle`, `displayName`, `avatarUrl`, `followerCount`, `heartCount`, `videoCount`,
   `videos[{ coverUrl, views }]` (card 4). A `personal` build connects the account (`getOrCreateConnectedAccount`) and
   stores its posts in `account_posts` (`route.ts:436`); a `target` build stores neither, which is why card 2 comes
@@ -168,6 +176,9 @@ The per-IP daily free-build cap starts at **3** (a constant; the owner may chang
 
 ## Prerequisites (owner)
 
+0. Supabase "Confirm email" ON (Auth → Providers → Email), before `preview`. Checked live once on the owner's word:
+   a throwaway anonymous user adds a `+alias` email and gets `email_change_sent_at`, with `email` unchanged until the
+   code is verified.
 1. A paid Apify plan before `FUNNEL_V2=on`.
 2. One real Whop webhook delivery JSON (buyer email replaced by `buyer@example.com`), saved as
    `src/app/api/webhooks/whop/__tests__/fixtures/delivery-2026-12-07.json`: unblocks the buyer-email write.
