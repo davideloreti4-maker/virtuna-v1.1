@@ -6,7 +6,7 @@ export function applyFunnelCookie(request: NextRequest, response: NextResponse):
   const action = cookieAction(
     funnelModeOf(process.env.FUNNEL_V2),
     request.nextUrl.searchParams.get("funnel"),
-    request.cookies.has(FUNNEL_COOKIE),
+    request.cookies.get(FUNNEL_COOKIE)?.value,
   );
   if (action === "set") {
     response.cookies.set({

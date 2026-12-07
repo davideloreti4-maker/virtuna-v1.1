@@ -1,54 +1,137 @@
-/** Which card the funnel shows (spec §1). Pure: facts in, one card out. */
+/**
+ * Which stage the handle-first funnel is at (spec 2026-12-07 handle-first, §1 "Resume" and §3). Pure: the
+ * server's facts and the answers kept in this browser in, one stage out, so leaving at any point and coming
+ * back reopens the same card.
+ */
+import type { IntentLens } from "@/lib/audience/intent-lens";
+
 export type FunnelPlatform = "tiktok" | "instagram";
+
 export interface FunnelAnswers {
+  /** Whose answers these are: another user's are cleared (`answersFor`). */
+  userId?: string;
+  handle?: string;
   platform?: FunnelPlatform;
-  niche?: string;
-  feedSeen?: true;
-  /** When card 8 started the audience build (ms since epoch): a return mid-build waits instead of asking again. */
+  /** Card 2: their own account (`personal` build) or a creator they look up to (`target`). */
+  isOwn?: boolean;
+  /** Card 3: the build's goal ("More views" → grow, "More sales" → sell); the build starts only after it. */
+  lens?: IntentLens;
+  /** The last build read nothing usable (private, unknown, no posts, too few to build from). */
+  unreadable?: true;
+  /** When this browser started the build (ms since epoch). */
   buildStartedAt?: number;
-  /** Set when Whop returned `status=succeeded` (ms since epoch): the price is never shown twice, even before the webhook lands. Grants nothing: the plan itself is granted on the server. */
+  /** The audience the build's `done` frame named, read here. */
+  audienceId?: string;
+  /** Whop returned `status=succeeded` here, or the modal reported the payment (ms). Grants nothing. */
   paidAt?: number;
+  /** When this browser started the first Test (ms). */
+  testStartedAt?: number;
 }
+
 export type WhopStatus = "succeeded" | "failed" | "canceled";
 
 export interface FunnelFacts {
   anonymous: boolean;
   /** A paid plan or a running trial on this user. */
   hasPlan: boolean;
-  /** Any audience of their own (built or copied). */
-  hasAudience: boolean;
-  firstResultId: string | null;
-  /** The address carried `?funnel=` (the landing button or Whop's return). */
-  entered: boolean;
+  /** The newest audience of their own (not General, not a preset). */
+  audience: { id: string; createdAt: number } | null;
+  /** The newest Test result. */
+  latestResult: { id: string; createdAt: number } | null;
+  /** Whether the next build may run before payment (the free-build gate and the per-IP bucket, unspent). */
+  freeBuild: "free" | "pay-first";
   answers: FunnelAnswers;
-  /** Whop's `status` on the return address, read once. */
+  /** Whop's `status` on a `funnel=paid` return, read once. */
   returned: WhopStatus | null;
+  now: number;
 }
 
-export type FunnelCard = "platform" | "niche" | "feed" | "teaser" | "account" | "handle" | "result" | "none";
+export type FunnelStage =
+  | "none"
+  | "is-it-you"
+  | "lens"
+  | "building"
+  | "build-failed"
+  | "unreadable"
+  | "pay-first"
+  | "reveal"
+  | "unlocking"
+  | "upload"
+  | "account"
+  | "testing"
+  | "test-failed"
+  | "done";
+
 export interface FunnelView {
-  card: FunnelCard;
+  stage: FunnelStage;
   notice: "payment-failed" | null;
+  audienceId: string | null;
+  resultId: string | null;
 }
 
-const NONE: FunnelView = { card: "none", notice: null };
+/** A build started less than this long ago may still be running (calibrate's maxDuration is 300 s). */
+export const RESUME_BUILD_MS = 6 * 60_000;
+/** A Test started less than this long ago may still be running (analyze's maxDuration is 300 s). */
+export const RESUME_TEST_MS = 6 * 60_000;
+/** Browser and database clocks differ: times compared across them get this much slack. */
+export const CLOCK_SKEW_MS = 5 * 60_000;
+
+const NONE: FunnelView = { stage: "none", notice: null, audienceId: null, resultId: null };
+
+export function isRunning(since: number | undefined, now: number, ms: number): boolean {
+  return since !== undefined && now - since < ms;
+}
+
+/**
+ * The audience this funnel made: the one the build's `done` frame named here, else the newest own audience made
+ * after this browser started the build (it finished while the visitor was away). An older audience is not it.
+ */
+export function funnelAudienceOf(f: Pick<FunnelFacts, "audience" | "answers">): string | null {
+  if (f.answers.audienceId) return f.answers.audienceId;
+  const started = f.answers.buildStartedAt;
+  if (!f.audience || started === undefined) return null;
+  return f.audience.createdAt >= started - CLOCK_SKEW_MS ? f.audience.id : null;
+}
+
+const noticeOf = (f: FunnelFacts): FunnelView["notice"] =>
+  f.returned === "failed" || f.returned === "canceled" ? "payment-failed" : null;
 
 export function funnelStep(f: FunnelFacts): FunnelView {
-  const started = f.anonymous || f.answers.niche !== undefined;
-  if (!started && !f.entered) return NONE;
-  if (f.firstResultId) return NONE;
-  // A member who did not come through the funnel never gets its cards.
-  if (!f.anonymous && f.hasPlan && f.answers.niche === undefined) return NONE;
+  const a = f.answers;
+  if (a.handle === undefined) return NONE;
+  const paid = f.hasPlan || f.returned === "succeeded" || a.paidAt !== undefined;
+  // A member with a plan who did not pay in this funnel never gets its cards.
+  if (!f.anonymous && f.hasPlan && a.paidAt === undefined && f.returned !== "succeeded") return NONE;
 
-  if (f.hasPlan || f.returned === "succeeded" || f.answers.paidAt !== undefined) {
-    if (f.anonymous) return { card: "account", notice: null };
-    if (!f.hasAudience) return { card: "handle", notice: null };
-    return { card: "result", notice: null };
+  const audienceId = funnelAudienceOf(f);
+  const at = (stage: FunnelStage, notice: FunnelView["notice"] = null): FunnelView => ({ stage, notice, audienceId, resultId: null });
+
+  // The first result: a Test made after this funnel's Test (or payment) started; an older Test is not it.
+  const since = a.testStartedAt ?? a.paidAt;
+  if (audienceId && f.latestResult && since !== undefined && f.latestResult.createdAt >= since - CLOCK_SKEW_MS) {
+    return { stage: "done", notice: null, audienceId, resultId: f.latestResult.id };
   }
 
-  const notice = f.returned === "failed" || f.returned === "canceled" ? "payment-failed" : null;
-  if (!f.answers.platform) return { card: "platform", notice };
-  if (!f.answers.niche) return { card: "niche", notice };
-  if (!f.answers.feedSeen) return { card: "feed", notice };
-  return { card: "teaser", notice };
+  // Cards 2 and 3 come before any build: card 3's answer is the build's goal (owner ruling 2026-12-07).
+  if (a.isOwn === undefined) return at("is-it-you");
+  if (a.lens === undefined) return at("lens");
+
+  if (!audienceId) {
+    if (a.unreadable) return at("unreadable");
+    if (paid) {
+      if (!f.hasPlan) return at("unlocking");
+      // Pay-first: the build runs after payment, under "Save your account" while the buyer is anonymous.
+      return at(f.anonymous ? "account" : "building");
+    }
+    if (isRunning(a.buildStartedAt, f.now, RESUME_BUILD_MS)) return at("building");
+    if (f.freeBuild === "pay-first") return at("pay-first", noticeOf(f));
+    return at("build-failed");
+  }
+
+  if (!paid) return at("reveal", noticeOf(f));
+  if (!f.hasPlan) return at("unlocking");
+  if (a.isOwn === false && a.testStartedAt === undefined) return at("upload");
+  if (f.anonymous) return at("account");
+  if (a.testStartedAt !== undefined && !isRunning(a.testStartedAt, f.now, RESUME_TEST_MS)) return at("test-failed");
+  return at("testing");
 }

@@ -14,11 +14,12 @@ export function funnelModeOf(raw: string | undefined): FunnelMode {
   return raw === "on" || raw === "preview" ? raw : "off";
 }
 
-/** What the proxy does with the cookie on a response. */
-export function cookieAction(mode: FunnelMode, param: string | null, hasCookie: boolean): "set" | "clear" | "keep" {
-  if (mode === "off") return hasCookie ? "clear" : "keep";
-  if (mode === "on") return hasCookie ? "keep" : "set";
-  return param === FUNNEL_PREVIEW_PARAM && !hasCookie ? "set" : "keep";
+/** What the proxy does with the cookie on a response, from the cookie's value (not its presence: the server
+ *  and the browser both read "1", so any other value must not count as on). */
+export function cookieAction(mode: FunnelMode, param: string | null, cookieValue: string | undefined): "set" | "clear" | "keep" {
+  if (mode === "off") return cookieValue !== undefined ? "clear" : "keep";
+  if (mode === "on") return cookieValue === "1" ? "keep" : "set";
+  return param === FUNNEL_PREVIEW_PARAM && cookieValue !== "1" ? "set" : "keep";
 }
 
 /** The server's answer for one request. */
@@ -32,4 +33,9 @@ const ON = new RegExp(`(?:^|;\\s*)${FUNNEL_COOKIE}=1(?:;|$)`);
 /** The browser's answer, from `document.cookie`. */
 export function cookieSaysOn(cookie: string): boolean {
   return ON.test(cookie);
+}
+
+/** A route handler's answer, from the request's own `cookie` header (no `next/headers` needed). */
+export function funnelOnInRequest(mode: FunnelMode, cookieHeader: string | null): boolean {
+  return funnelOnFor(mode, cookieSaysOn(cookieHeader ?? "") ? "1" : undefined);
 }
