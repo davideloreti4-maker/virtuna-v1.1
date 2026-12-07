@@ -39,7 +39,8 @@ export const HookProofSchema = z.object({
   /**
    * The corpus row (`outlier_teardowns.id`) this receipt points at, so a later run on the same line
    * (a script from this hook) builds on the same video. Optional: proofs stored before 2026-12-07
-   * have none.
+   * have none. It may be an ephemeral id for a scrape-path row kept out of the library; it names no
+   * row, so a lookup must tolerate a miss.
    */
   teardownId: z.string().nullable().optional(),
   /**
