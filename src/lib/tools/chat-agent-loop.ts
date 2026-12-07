@@ -490,15 +490,16 @@ export interface ChatAgentStreamDeps {
    */
   remix?: Omit<ReviseRemixDeps, "onRevised">;
   /**
-   * The turn's Stop (spec §4.4). Checked at every round boundary, before a run is admitted (before
-   * `billing.gate`), and when a run returns (before it is written, billed or streamed); passed to
+   * The turn's Stop (spec §4.4). Checked at every round boundary, before each tool call (so before a
+   * run is admitted, ahead of `billing.gate`, and before any free tool), before a sources card, and
+   * when a run returns (before it is written, billed or streamed); passed to
    * `streamComplete`, so the model's stream is cut mid-token. A run that returns after Stop is
    * discarded whole. Unset: the turn cannot be stopped, as before.
    */
   signal?: AbortSignal;
   /**
-   * Called at the start of every round (spec §4.2, §4.4): the route reads the Stop flag here and
-   * aborts `signal` if it is set. Unset: no read.
+   * Called at the start of every round after the first, and when a skill run returns (spec §4.2,
+   * §4.4): the route reads the Stop flag here and aborts `signal` if it is set. Unset: no read.
    */
   checkpoint?: () => Promise<void>;
   /**
@@ -1262,8 +1263,10 @@ export async function runChatAgentStream(
 
   for (let round = 1; round <= maxRounds; round++) {
     // Turn durability (§4.2, §4.4): the route reads the Stop flag here, and a stopped turn starts no
-    // further round. Whatever streamed so far is the route's to save.
-    await deps.checkpoint?.();
+    // further round. Whatever streamed so far is the route's to save. Not before round 1: that read
+    // would hold every turn's first token on a round trip to the flag store, and a Stop that early is
+    // seen by the disconnect and by the route's own watch on the flag.
+    if (round > 1) await deps.checkpoint?.();
     if (deps.signal?.aborted) break;
 
     // Dev only (turn durability §5): makes the error exit reachable in a live check.
@@ -1503,6 +1506,9 @@ export async function runChatAgentStream(
     );
     // Appended in the model's own call order (Promise.all preserves it) so results line up with ids.
     for (const r of corpusResults) {
+      // A Stop that landed while the searches were out: no source card is shown or saved for a turn
+      // the creator ended (the route stops recording too). The rest of the round ends below.
+      if (deps.signal?.aborted) break;
       if (r.refusal) {
         toolCalls.push({
           name: "search_corpus",
@@ -1556,6 +1562,11 @@ export async function runChatAgentStream(
 
     // Execute the remaining calls in order, pushing a role:"tool" result the next round reads.
     for (const call of calls) {
+      // A stopped turn runs nothing more (spec §4.4): no paid run is admitted (checked before the gate,
+      // so nothing is reserved, dispatched or run), and no free tool either: emit_card would show a
+      // card, revise_remix would rewrite the creator's sheet, a web lookup would spend, all for a turn
+      // the creator ended. Checked again for each call, since a free tool awaits.
+      if (deps.signal?.aborted) break;
       if (input.grounding && call.name === "search_corpus") continue; // already serviced above
 
       // In-thread input affordance: the model asks for what a skill needs → emit an `input-request`
@@ -1812,10 +1823,6 @@ export async function runChatAgentStream(
         continue;
       }
 
-      // A stopped turn admits no run (spec §4.4): checked before the gate, so nothing is reserved,
-      // dispatched or run. Free runs too: their result would be discarded below anyway.
-      if (deps.signal?.aborted) break;
-
       // ── THE GATE — before the runner, because a refused run must cost nothing ──
       // The leash above bounds HOW MANY runs a turn may fire; it says nothing about whether this
       // creator can afford one. A run count is a blast radius, not consent to spend, and it was
@@ -1870,6 +1877,10 @@ export async function runChatAgentStream(
         const { blocks, warnings } = await skill.run(args, skillContextFor());
         // Stop arrived while the run worked (rule 2): it is cancelled, so nothing of it is written,
         // billed or shown. Its own model calls already finished; that cost is ours (spec §4.4, v1).
+        // The flag is read here as well as watched: where the platform never reports the disconnect,
+        // a Stop pressed during the run's minute would otherwise be found only after its cards were
+        // written, billed and shown.
+        await deps.checkpoint?.();
         if (deps.signal?.aborted) {
           toolCalls.push({ name: skill.name, ran: false, note: "stopped" });
           break;
