@@ -12,6 +12,9 @@
  *                     private: `not_found_or_private`), on either platform
  *   event: done     — { audience: Audience } — persisted audience on success
  *
+ * account_posts is written before `done`; read /api/account-posts/latest after `done`. (Pillar clustering, which
+ * reads those posts, still runs after `done`.)
+ *
  * Security (STRIDE T-07-01 – T-07-04):
  *  - Auth-first: getUser() before any DB read (CR-01 / T-07-03)
  *  - Zod validates { handle?, type, platform, goalIntent, name, description? } (T-07-01)
@@ -213,8 +216,8 @@ export async function POST(request: Request): Promise<Response> {
         // ── Staged status, driven by the pipeline itself (not guessed) ────
         // The stages are emitted by calibrateFromScrape/enrichSignature as each phase BEGINS —
         // the route awaits one opaque promise and cannot see those boundaries from out here.
-        // The raw bundle from the ONE scrape — persistence (posts archive → pillars)
-        // reads this after `done` instead of running a second Apify scrape (P4).
+        // The raw bundle from the ONE scrape — persistence (posts archive before `done`, pillars after)
+        // reads this instead of running a second Apify scrape (P4).
         // Holder object: TS doesn't track assignments made inside the callback.
         const captured: { bundle: ProfileBundle | null } = { bundle: null };
 
@@ -396,6 +399,27 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
 
+        // One-scrape unification (P4): archive the SAME videos the calibration just watched as account_posts (the
+        // SOURCE zone's proof-of-scrape, the pillar input and the funnel's latest post). account_posts is written
+        // before `done`; read /api/account-posts/latest after `done`. Best-effort: a failed write is logged and never
+        // costs the creator the audience (the daily cron converges it).
+        let postsArchived = false;
+        if (connectedAccount && captured.bundle) {
+          try {
+            await upsertAccountPosts(
+              supabase,
+              connectedAccount.id,
+              user.id,
+              connectedAccount.platform,
+              connectedAccount.handle,
+              captured.bundle.videos,
+            );
+            postsArchived = true;
+          } catch (e) {
+            log.warn("posts archive failed", { err: e instanceof Error ? e.message : String(e) });
+          }
+        }
+
         // Land the final phase before the run settles. Without this the last row would sit
         // `active` forever — nothing else fires after `synthesizing` begins.
         send("stage", {
@@ -446,25 +470,15 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
 
-        // One-scrape unification (P4): archive the SAME videos the calibration just
-        // watched as account_posts (the SOURCE zone's proof-of-scrape + the pillar
-        // input), then cluster pillars so the detail page is lit at creation instead
-        // of waiting a day for the refresh cron. Both best-effort, both post-`done` —
-        // the audience is already delivered; this work must never cost the creator it.
-        if (connectedAccount && captured.bundle) {
+        // Cluster pillars from the posts archived above, so the detail page is lit at creation instead of waiting a
+        // day for the refresh cron. Best-effort and post-`done`: the audience is already delivered; this work must
+        // never cost the creator it.
+        if (connectedAccount && postsArchived) {
           try {
-            await upsertAccountPosts(
-              supabase,
-              connectedAccount.id,
-              user.id,
-              connectedAccount.platform,
-              connectedAccount.handle,
-              captured.bundle.videos,
-            );
             await clusterPillarsForAccount(supabase, user.id, connectedAccount.id);
           } catch (e) {
-            /* posts archive + pillars are best-effort — the daily cron converges them */
-            log.warn("posts archive / pillar cluster failed", { err: e instanceof Error ? e.message : String(e) });
+            /* pillars are best-effort — the daily cron converges them */
+            log.warn("pillar cluster failed", { err: e instanceof Error ? e.message : String(e) });
           }
         }
       } catch (err) {

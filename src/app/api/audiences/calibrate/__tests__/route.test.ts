@@ -315,6 +315,35 @@ describe("POST /api/audiences/calibrate — success path (SSE)", () => {
     expect(mockTouchSynced).toHaveBeenCalledWith(expect.anything(), "acct-1");
   });
 
+  it("account_posts is written BEFORE `done`: the latest post is readable when the client sees it", async () => {
+    // The funnel calls GET /api/account-posts/latest on `done`. The write takes real time (it re-hosts covers), so
+    // the posts upsert must have SETTLED before the done frame is enqueued, or that read finds no row.
+    const order: string[] = [];
+    mockCalibrate.mockImplementation(async (_input, deps) => {
+      deps?.onBundle?.(makeBundle(3));
+      return SUCCESS_RESULT;
+    });
+    mockUpsertPosts.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      order.push("posts-written");
+    });
+
+    const res = await callPOST(PERSONAL_BODY);
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      if (text.includes("event: done") && !order.includes("done-received")) order.push("done-received");
+    }
+
+    expect(order).toEqual(["posts-written", "done-received"]);
+    // Pillar clustering stays after `done`: it is not what the latest-post read needs.
+    expect(mockCluster).toHaveBeenCalledWith(expect.anything(), "user-1", "acct-1");
+  });
+
   it("re-connecting a synced handle UPDATES the canonical audience — one connection, one audience", async () => {
     // The account already manifests as an audience. A second connect-door run must
     // re-calibrate THAT row, not strand a duplicate behind audienceForAccount.

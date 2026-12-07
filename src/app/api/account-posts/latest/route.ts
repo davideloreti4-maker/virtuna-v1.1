@@ -5,6 +5,9 @@
  *   200 { url, coverUrl, postedAt } · 404 { error: "no_posts" } · 400 { error: "invalid_platform" }
  *   401 { error: "unauthorized" }   · 500 { error: "server_error" } (the database's text goes to the log only)
  *
+ * account_posts is written before `done`; read /api/account-posts/latest after `done` (of the calibrate stream,
+ * POST /api/audiences/calibrate).
+ *
  * Auth first: a signed-out caller is answered before the platform is read. Read-only GET: no csrfGuard.
  */
 import { getLatestPost } from "@/lib/account-metrics/latest-post";
