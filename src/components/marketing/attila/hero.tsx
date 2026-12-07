@@ -213,12 +213,13 @@ export function Hero() {
       <HeroFilm />
       <a href="#clone" className={h.pill}>
         <span className={h.tag}>{w.pill.tag}</span> {w.pill.text(count(SCALE.viewersPerTest))}
-        <svg viewBox="0 0 16 16" aria-hidden="true">
+        <svg className={h.chev} viewBox="0 0 16 16" aria-hidden="true">
           <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        {/* the light round the hairline: one dash laps this rect at an even speed (hero.module.css .lap) */}
+        {/* the light round the hairline: one dash laps this rect at an even speed (hero.module.css .lap). The rx
+            attribute is for Safari before 17.4, which ignores the CSS rx; the CSS (13.5, 14.5 from 960 px) wins elsewhere. */}
         <svg className={h.lap} aria-hidden="true">
-          <rect pathLength={100} />
+          <rect rx={13.5} pathLength={100} />
         </svg>
       </a>
       <h1 id="attila-hero" className={h.h1}>

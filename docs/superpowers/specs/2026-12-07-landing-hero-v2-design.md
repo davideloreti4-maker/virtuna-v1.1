@@ -29,19 +29,28 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
 
 ### 1. Pill (announcement style)
 
-- **Words (owner follow-up, 2026-12-07):** a small **New** tag, then "Test on 1,000 clones of your audience", then a
-  chevron. Accessible name: "New Test on 1,000 clones of your audience".
+- **Words (owner follow-up, round 2, 2026-12-07):** a small **New** tag, then "Test your video on 1,000 clones of your
+  audience", then a chevron. Accessible name: "New Test your video on 1,000 clones of your audience".
   - "1,000" is `count(SCALE.viewersPerTest)`, never typed: `words.ts` `hero.pill.text` is
-    `(viewers) => "Test on ${viewers} clones of your audience"`.
-  - Replaces "Clone your audience". The line under the headline no longer says the test (§3), so the pill does.
+    `(viewers) => "Test your video on ${viewers} clones of your audience"`.
+  - Replaces "Test on 1,000 clones of your audience" (round 1), which replaced "Clone your audience". The line under
+    the headline no longer says the test (§3), so the pill does.
 - **Tap:** scrolls to the app window (`#clone`, a new id on the window's caption).
 - **Form:**
-  - One line at 360, 375 and 390 px. 13 px text, 28 high, fully round. The height is its padding round the New tag
-    (4 px top and bottom; 5 px and 30 high from 960 px), not a fixed height, so a wrapped line would show as a taller
-    pill instead of spilling out of it. The e2e counts the line boxes of the words after the tag (one distinct top)
-    at 393 and at 360/375/390.
+  - One line at 360, 375 and 390 px. 13 px text (12.5 px under 380 px, never less; 14 px from 960 px), 28 high,
+    fully round. The height is its padding round the New tag (4 px top and bottom; 5 px and 30 high from 960 px), not
+    a fixed height, so a wrapped line would show as a taller pill instead of spilling out of it. The e2e counts the
+    line boxes of the words after the tag (one distinct top) at 393 and at 360/375/390.
+  - **Measured (round 2): the round-2 words do not fit one line on any phone.** Unwrapped, the pill is 379.7 px at
+    13 px and 368.1 px at 12.5 px; the room inside the 16 px gutters is 328 (360), 343 (375), 358 (390), 361 (393).
+    With no padding and no gaps at all it is still 328.1 px at 12.5 px. It wraps to two lines (44 high) at 360–393;
+    one line from 960 px (403 × 30). Open for the owner.
   - Fill `rgba(255,255,255,.04)` with a 10% hairline. The hairline goes to 16% on hover.
-  - The New tag is a cream fill with ink text, 11 px, weight 600.
+  - **The words carry it (round 2):** `var(--text)`, weight 500, `letter-spacing: -0.006em`.
+  - **The New tag is quiet (round 2; the solid cream fill outweighed the words):** its word in `var(--text)` on a faint
+    fill (`rgba(255,255,255,.08)`) inside a 1 px `rgba(255,255,255,.10)` inset ring; 11 px, weight 600,
+    `letter-spacing: 0.01em`, normal case.
+  - The chevron is `var(--mute)` and nudges 2 px right on hover (only under `(hover: hover)`).
 - **The light (owner follow-up, 2026-12-07):** a short highlight laps the hairline once every 4 s, linear, forever,
   at an even speed: the same length and the same speed on the straights and round the ends.
   - White at 55%, never the accent: the counter holds it. No glow, no blur, no shadow spread.
@@ -49,6 +58,8 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
   - Built as an `aria-hidden` inline `<svg>` over the pill (no `<title>`) holding one `<rect>` that traces the border
     0.5 px in: geometry in CSS (`x`/`y` 0.5px, `calc(100% - 1px)`, `rx` half the rect's height: 13.5 px, 14.5 px from
     960 px), `pathLength="100"`, a 1 px round-capped stroke dashed `9 91`, its `stroke-dashoffset` animated 0 → −100.
+  - The rect also carries the `rx="13.5"` attribute (round 2): Safari before 17.4 ignores the CSS `rx`. The CSS still
+    wins where it is supported (measured 14.5 px from 960 px).
   - Owner ruling, fix round 1: the first build, a conic gradient turned round the pill's centre, crawled along the
     long edges and whipped round the ends on a 311 × 28 pill. The SVG stroke replaced it.
   - Reduced motion: the svg is not shown; only the hairline. The page's pause control (`data-paused`) holds it.
@@ -104,8 +115,11 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
 
 - **Words (owner follow-up, 2026-12-07):**
 
-  > [TikTok icon] **@paula.eatss** had 767 followers when one video hit 3.8 million views. Stop guessing: steal what
+  > [TikTok icon] **@paula.eatss** had 767 followers when one video hit 3.8 million views. Stop guessing. Steal what
   > already works and make it yours.
+
+  - A period after "Stop guessing", so "Steal" opens its own sentence (owner, round 2). Not "simulated": the owner
+    asked for it, it was declined because she has never used Attila, and the owner kept the real fact.
 
   - The handle, 767 and 3.8 million all come from `LEDGER[0]`, never typed. The handle is `handleOf(LEDGER[0])`
     (`ledger-data.ts`): `@` plus the post link's first path segment without its `@`.
@@ -118,19 +132,20 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
   offsets. 22 px on desktop, 20 px on phones, lowered to sit on the text's baseline. `role="img"`
   `aria-label="TikTok"`.
 - **Measured** with a 22 px icon at the current line style (16/23 phone, 19/28 desktop): 4 lines on phones, 3 on
-  desktop. The shorter line (2026-12-07): 3 lines at 390, 4 at 360, 2 on desktop.
+  desktop. The shorter line (2026-12-07): 3 lines at 390, 4 at 360, 2 on desktop. Round 2's words: the same.
 
 ### 4. The covers row (VolumeReel's row of app icons)
 
 - **What it is:** six overlapping **rounded-square** covers of real viral posts, each at least 1M views, with small
-  text beside them: "41.7B views on the videos in the library" (owner follow-up, 2026-12-07; it replaced "Creators
-  are pulling millions of views with these formats").
+  text beside them: "41.7B views generated by creators" (owner follow-up, round 2, 2026-12-07; it replaced "41.7B
+  views on the videos in the library", which replaced "Creators are pulling millions of views with these formats").
   - `41.7B` is `short(SCALE.views)`, counted in the library, never typed: `hero.covers.line` is
-    `(views) => "${views} views on the videos in the library"`.
-  - **Not the owner's wording, by the controller's ruling:** the owner suggested "46.1B views generated for
-    creators". "Generated for creators" would claim Attila produced those views, and there are no users yet; 46.1B
-    has no source in `scale.ts`. The counted figure and plain words stand instead; never "generated" or "for
-    creators".
+    `(views) => "${views} views generated by creators"`.
+  - **"By creators" is true:** the library's videos were made by creators and earned those views. **Never "for
+    creators"**: that would claim Attila produced them (the owner's first suggestion, "46.1B views generated for
+    creators", was declined for that, and 46.1B has no source in `scale.ts`). `words.test.ts` guards every word of the
+    hero, its functions' too, against "for creators".
+  - Measured: 2 lines beside the covers at 360, 390 and 393, 1 line on desktop.
 - **Why squares:** they read as videos. Circles would read as users, and a row of users was declined as implied
   endorsement.
 - **Covers:**
@@ -193,6 +208,21 @@ terms line, and the function can be deleted once that lane lands.
 Pill → headline → line under it → covers row → button → (desktop: "See how it works" beside it) → caption → window.
 The floating phone bar still stands in for the button whenever no main button, the window or a price card is on
 screen.
+
+**Spacing (owner round 2, "give the hero a bit more space"):** each gap up about a quarter to a third, on the
+landing's spacing steps.
+
+| | Phone | ≥960 px |
+|---|---|---|
+| `.hero` top padding | 36 (was 28) | 64 (was 48) |
+| `.pill` bottom margin | 20 (was 16) | 28 (was 22) |
+| `.sub` top margin | 20 (was 16) | 28 (was 22) |
+| `.covers` top margin | 24 (was 18) | 28 (was 22) |
+| `.go` top margin | 28 (was 22) | 36 (was 28) |
+
+Measured with the round-2 words (the pill on two lines on phones): the button ends at 535 of 664 at 390×664 and at
+558 of 640 at 360×640; the page is 6,889 px at 393 (budget 7,000); at 1440×900 the window's top is at 681 px (0.76
+of a screen; bound 1.25).
 
 ## Rules this design keeps
 

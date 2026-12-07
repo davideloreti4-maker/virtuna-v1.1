@@ -13,7 +13,7 @@
 .hero {
   --hg: var(--g);
   position: relative;
-  padding: 28px var(--hg) 0;
+  padding: 36px var(--hg) 0;
   text-align: center;
 }
 /* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the pill, the headline, the line,
@@ -22,13 +22,14 @@
 .hero > :not(.hs) { position: relative; z-index: 2; }
 /* the pill over the headline: the twist, announced, one tap from the window that shows it (owner 2026-12-07). Its
    height is its padding round the New tag (20 + 2 x 4 = 28), not a fixed height, so a line that wrapped would show as
-   a taller pill instead of spilling out of it. */
+   a taller pill instead of spilling out of it. The words carry it (round 2): full tone, 500, a touch tighter than the
+   body; the tag is quiet. */
 .pill {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin: 0 auto 16px;
+  margin: 0 auto 20px;
   padding: 4px 10px 4px 4px;
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
@@ -36,24 +37,34 @@
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.006em;
   color: var(--text);
   text-decoration: none;
   transition: box-shadow 0.16s;
 }
 .pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .pill svg { width: 14px; height: 14px; color: var(--mute); }
+/* the New tag, quiet (owner round 2: the solid cream blob outweighed the words): its words in the full tone on a faint
+   fill inside a 10% ring, no accent */
 .tag {
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--action);
-  color: var(--on-action);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: var(--text);
   font-size: 11px;
   line-height: 16px;
   font-weight: 600;
+  letter-spacing: 0.01em;
 }
+.chev { flex: none; transition: transform 0.16s; }
 @media (hover: hover) {
   .pill:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+  .pill:hover .chev { transform: translateX(2px); }
+}
+/* the words are longer (round 2): under 380 px the pill steps down to 12.5 px, never less */
+@media (max-width: 379.98px) {
+  .pill { font-size: 12.5px; }
 }
 /* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once
    every 4 s at an even speed, on the straights and round the ends alike. An SVG rect traces the border 0.5 px in (its
@@ -104,7 +115,7 @@
 .h1 > span { display: block; color: rgba(255, 255, 255, 0.42); }
 .sub {
   max-width: 34em;
-  margin: 16px auto 0;
+  margin: 20px auto 0;
   font-size: 16px;
   line-height: 23px;
   color: var(--mute);
@@ -132,7 +143,7 @@
   justify-content: center;
   gap: 8px;
   max-width: 360px;
-  margin: 18px auto 0;
+  margin: 24px auto 0;
   text-align: left;
 }
 .covers > span { display: flex; flex: none; }
@@ -141,23 +152,23 @@
 .covers p { font-size: 14px; line-height: 19px; color: var(--mute); text-wrap: balance; }
 /* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
    goes on under it anyway); from 960 px the tour stands beside it */
-.go { display: grid; gap: 10px; max-width: 380px; margin: 22px auto 0; }
+.go { display: grid; gap: 10px; max-width: 380px; margin: 28px auto 0; }
 .go > a { width: 100%; }
 .demo { display: none; }
 /* the window's name, over it */
 .clone { max-width: 30em; margin: 32px auto 0; scroll-margin-top: 88px; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
 .clone b { display: block; margin-bottom: 2px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
 @media (min-width: 960px) {
-  .hero { padding-top: 48px; }
-  .pill { margin-bottom: 22px; padding-block: 5px; font-size: 14px; line-height: 20px; }
+  .hero { padding-top: 64px; }
+  .pill { margin-bottom: 28px; padding-block: 5px; font-size: 14px; line-height: 20px; }
   .lap rect { rx: 14.5px; }
   .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
-  .sub { max-width: 660px; margin-top: 22px; font-size: 19px; line-height: 28px; text-wrap: balance; }
-  .covers { max-width: none; margin-top: 22px; }
+  .sub { max-width: 660px; margin-top: 28px; font-size: 19px; line-height: 28px; text-wrap: balance; }
+  .covers { max-width: none; margin-top: 28px; }
   .app { width: 22px; height: 22px; }
   .app svg { width: 14px; height: 14px; }
   /* the two buttons side by side, the lines under them centred on the pair */
-  .go { grid-template-columns: auto auto; justify-content: center; gap: 12px; max-width: none; margin-top: 28px; }
+  .go { grid-template-columns: auto auto; justify-content: center; gap: 12px; max-width: none; margin-top: 36px; }
   .go > a { width: auto; padding: 0 30px; }
   .demo { display: flex; }
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
