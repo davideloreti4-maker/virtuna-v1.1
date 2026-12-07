@@ -213,6 +213,17 @@ ask that composes a card. For each, raw Playwright screenshots (the CLAUDE.md re
 and of the landed answer, then a reload: the web row and the card with its closing line come back as they
 were drawn. Check `read_page`'s reply shape the first time one runs (§4.4).
 
+**Run 2026-12-07** (branch head `b2a350beb`, local dev on port 3008, e2e user, three paid turns; screenshots in the
+worktree's gitignored `.scratch/step-progress/shots/`):
+
+| Ask | Live line, ms from send | Answer in | After reload |
+|---|---|---|---|
+| Longest TikTok upload, "look it up" | Searching the web 5,406 → with the question 5,864 → Thinking 16,714 | 21,640 | same text; Sources row with 3 links (blog.lunabloomai.com · layerproof.app · tubefilter.com) |
+| Library examples of gym transformations | Looking through proven videos 3,716 → with the query 4,217 → Thinking 5,245 → Putting it in a card 7,726 | not timed (script) | Sources card, two composed cards, closing line |
+| Confession vs question opening | two library searches 6,077–8,938 → Putting it in a card 11,642 | card on screen while streaming at 17,957; stream ended 21,720 | Sources card + comparison card, as landed |
+
+No server errors. The page read's reply shape is still unmeasured (a fourth paid turn, not yet agreed).
+
 ## 7. Out of scope
 
 - Inline citations in the answer text, source previews, favicons (Perplexity has them; a later step).

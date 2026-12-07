@@ -10,6 +10,12 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-07-chat-step-progress-design.md` (approved 2026-12-07). Read it first.
 
+**Rulings during the build (owner, 2026-12-07) — they supersede this plan's text where it differs:** links are
+compared KEEPING their query (fallback to site + path only when the cited link has no query; Task 1/2 code here
+predates it); the web step reads `Searching the web: {question}` (colon form). A final review added: sources over
+2048 characters are skipped and the loop drops a block that fails validation; the unbound/sealed done path applies
+F-1 too; a composed turn's Sources row waits for the end. See the spec §4.3–§4.5.
+
 **Branch:** `claude/chat-step-progress`, cut from PR #664's head `90a1dc2b8` (`claude/turn-durability-spec`). Its PR goes up only once #664 is on `main` and the owner says to push.
 
 ## Global Constraints
@@ -235,7 +241,7 @@ describe("stepWords", () => {
   });
   it("quotes the model's own words once known", () => {
     expect(stepWords({ kind: "library", detail: "gym transformation hooks" })).toBe("Looking through proven videos: gym transformation hooks");
-    expect(stepWords({ kind: "web", detail: "TikTok Shop's seller fee" })).toBe("Searching the web for TikTok Shop's seller fee");
+    expect(stepWords({ kind: "web", detail: "TikTok Shop's seller fee" })).toBe("Searching the web: TikTok Shop's seller fee");
     expect(stepWords({ kind: "page", detail: "tiktok.com" })).toBe("Reading tiktok.com");
   });
   it("a card never takes words, and blank words are none", () => {
@@ -1962,7 +1968,7 @@ const cards = (c: HTMLElement) => c.querySelectorAll('[data-answer="card"]');
 describe("the step line", () => {
   it("before the first word, a step's words take Thinking's place", () => {
     renderTurn({ userTurn: "q", blocks: [], live: live({ step: { kind: "web", detail: "TikTok's max upload length" } }) });
-    expect(screen.getByRole("status")).toHaveTextContent("Searching the web for TikTok's max upload length");
+    expect(screen.getByRole("status")).toHaveTextContent("Searching the web: TikTok's max upload length");
     expect(screen.queryByText("Thinking")).toBeNull();
   });
 
@@ -2177,7 +2183,7 @@ Owner approved "about three chat turns". This run is **four** (one per step kind
 
 | Ask | Expect live | Expect landed and after reload |
 |---|---|---|
-| "What's the longest video I can upload to TikTok right now? Look it up." | `Searching the web for …` | answer text, then `Sources` with at least one site link |
+| "What's the longest video I can upload to TikTok right now? Look it up." | `Searching the web: …` | answer text, then `Sources` with at least one site link |
 | "What does https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools say about video length?" | `Reading support.tiktok.com` | a Sources row with that page; log the raw reply's `output[].type` list from the server log (add a temporary `log.info` in `runWebTool` locally, never committed) |
 | "Find me proven gym transformation hooks from the library." | `Looking through proven videos: …` | the existing library Sources card |
 | "Compare a confession opening with a question opening for my next video, side by side." | `Putting it in a card` | the composed card with its closing line under it; no pre-card words after the card, live or after reload |
