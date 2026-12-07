@@ -547,7 +547,20 @@ export async function runPredictionPipeline(
       // Step 2: Download the mp4 SERVER-SIDE, right after the resolve (Instagram's signed links
       // expire). The DAILY_LIMITS/429 check in route.ts runs BEFORE the pipeline and is mode-agnostic —
       // it is the cost-exhaustion guard for link requests (T-01-05).
-      const fetchResp = await fetchVideoMedia(resolved.mp4Url);
+      // A download that THROWS (DNS, TLS, reset, abort) is download_failed as much as a refused one: the
+      // post was found, its file would not come. Logged the same way (status null), host only.
+      let fetchResp: Response;
+      try {
+        fetchResp = await fetchVideoMedia(resolved.mp4Url);
+      } catch (err) {
+        log.warn("mp4_download_failed", {
+          platform,
+          status: null,
+          host: new URL(resolved.mp4Url).hostname,
+          error: String(err),
+        });
+        throw new IngestError("download_failed", canonicalLink, err);
+      }
       if (!fetchResp.ok) {
         // The host only, never the query string (it carries the CDN's signature): enough to tell
         // an Instagram CDN refusal from an Apify one.

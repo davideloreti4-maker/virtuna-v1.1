@@ -171,6 +171,28 @@ describe("a video_url run on an Instagram reel", () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
+  it("a download that THROWS (reset, DNS, abort) is download_failed too, logged with the CDN host only", async () => {
+    mockFetch.mockRejectedValue(new TypeError("fetch failed"));
+    const err = await run().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toMatchObject({ name: "LinkReadError", kind: "download_failed" });
+    const cause = (err as { cause?: unknown }).cause;
+    expect(cause).toBeInstanceOf(IngestError);
+    expect(cause).toMatchObject({ kind: "download_failed", url: REEL_CANONICAL });
+    expect(mockLogWarn).toHaveBeenCalledWith("mp4_download_failed", {
+      platform: "instagram",
+      status: null,
+      host: "scontent-lhr8-1.cdninstagram.com",
+      error: "TypeError: fetch failed",
+    });
+    const logged = JSON.stringify(mockLogWarn.mock.calls.filter((c) => c[0] === "mp4_download_failed"));
+    expect(logged).not.toContain("efg=");
+    expect(logged).not.toContain("?");
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+
   it("a receipt the resolver gave no link for names the canonical link, never the share link", async () => {
     mockResolve.mockResolvedValue({ mp4Url: CDN_MP4, durationSeconds: 21, coverUrl: IG_COVER, platform: "instagram" });
     await run();

@@ -85,7 +85,15 @@ export async function resolveAndRehost(
   // T-03-01: Token is ONLY used for this server-side fetch.
   // The token NEVER appears in the signedUrl returned from this function.
   // The token rides in a header and goes to Apify hosts only (fetch-video-media.ts).
-  const fetchResp = await fetchVideoMedia(resolved.mp4Url);
+  // A download that THROWS (DNS, TLS, reset, abort) is download_failed too: the post was found, its
+  // file would not come. Logged like a refusal (status null), host only, never the signed query.
+  let fetchResp: Response;
+  try {
+    fetchResp = await fetchVideoMedia(resolved.mp4Url);
+  } catch (err) {
+    log.warn("mp4_download_failed", { status: null, host: new URL(resolved.mp4Url).hostname, error: String(err) });
+    throw new IngestError("download_failed", tiktokUrl, err);
+  }
   if (!fetchResp.ok) {
     // The post was found; its file would not download (spec 2026-12-07 §4). Logged with the status:
     // a 403 from Instagram's CDN on Vercel is the risk the first prod Instagram Test checks.

@@ -83,6 +83,28 @@ describe("resolveAndRehost — the download step", () => {
     expect(uploads).toEqual([]);
   });
 
+  it("a download that THROWS is download_failed, logged with the host only, and nothing is uploaded", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const err = await resolveAndRehost(POST, "req-3").then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(IngestError);
+    expect((err as IngestError).kind).toBe("download_failed");
+    expect((err as IngestError).url).toBe(POST);
+    expect(String((err as IngestError).cause)).toBe("TypeError: fetch failed");
+    expect(uploads).toEqual([]);
+
+    // The real logger, read at its console boundary: the host, never the record's signed query.
+    const line = warn.mock.calls.map((c) => String(c[0])).find((l) => l.includes("mp4_download_failed"));
+    expect(line).toBeDefined();
+    expect(line).toContain('"host":"api.apify.com"');
+    expect(line).toContain('"status":null');
+    expect(line).toContain('"error":"TypeError: fetch failed"');
+    expect(line).not.toContain("signature=abc");
+  });
+
   it("a file that downloads is re-hosted at the temp path", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("mp4-bytes", { status: 200 }));
     const result = await resolveAndRehost(POST, "req-2");
