@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
+import { isAuthSessionMissingError } from "@supabase/supabase-js";
 
 import { clientIpOf } from "@/lib/funnel-next/client-ip";
-import { loadServerFacts } from "@/lib/funnel-next/facts";
+import { FactsUnavailableError, loadServerFacts, type ServerFacts } from "@/lib/funnel-next/facts";
 import { funnelModeOf, funnelOnInRequest } from "@/lib/funnel-next/switch";
 import { createClient } from "@/lib/supabase/server";
 
-/** GET the funnel's server facts. 404 while the funnel is off for this browser (FUNNEL_V2 off: nothing new answers). */
+const NO_STORE = { "Cache-Control": "no-store" };
+
+/**
+ * GET the funnel's server facts.
+ *   200 ServerFacts · 401 · 404 while the funnel is off for this browser (FUNNEL_V2 off: nothing new answers) ·
+ *   503 { error: "facts_unavailable" } when a read the facts need failed (never a confident "nothing").
+ */
 export async function GET(request: Request): Promise<Response> {
   if (!funnelOnInRequest(funnelModeOf(process.env.FUNNEL_V2), request.headers.get("cookie"))) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
@@ -13,8 +20,20 @@ export async function GET(request: Request): Promise<Response> {
   const supabase = await createClient();
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const facts = await loadServerFacts(supabase, user, clientIpOf(request.headers));
-  return NextResponse.json(facts, { headers: { "Cache-Control": "no-store" } });
+  if (!user) {
+    // No session is the plain signed-out case; anything else is the sign-in service failing (still a 401 here).
+    if (authError && !isAuthSessionMissingError(authError)) console.error("[funnel/state] getUser failed", authError);
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  let facts: ServerFacts;
+  try {
+    facts = await loadServerFacts(supabase, user, clientIpOf(request.headers));
+  } catch (e) {
+    if (!(e instanceof FactsUnavailableError)) throw e;
+    console.error("[funnel/state] facts unavailable, answering 503", e.failed);
+    return NextResponse.json({ error: "facts_unavailable" }, { status: 503, headers: NO_STORE });
+  }
+  return NextResponse.json(facts, { headers: NO_STORE });
 }

@@ -50,15 +50,30 @@ export async function spendFreeBuild(ip: string | null, limiter?: IpLimiter | nu
   }
 }
 
+/** How long the facts wait for a peek. `getRemaining` has no timeout of its own (`limit` has 5 s) and
+ *  @upstash/redis retries a failed fetch, so a hung store would hold the funnel's state route until it times out. */
+export const PEEK_TIMEOUT_MS = 1_500;
+
 /** Reads without spending (the server facts: the cards show pay-first before any build). */
 export async function peekFreeBuild(ip: string | null, limiter?: IpLimiter | null): Promise<IpBucketAnswer> {
   if (!ip) return "open";
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const store = limiter === undefined ? bucket() : limiter;
     if (!store) return "open";
-    return (await store.getRemaining(ip)).remaining > 0 ? "free" : "over";
+    const late = new Promise<"late">((resolve) => {
+      timer = setTimeout(() => resolve("late"), PEEK_TIMEOUT_MS);
+    });
+    const answer = await Promise.race([store.getRemaining(ip), late]);
+    if (answer === "late") {
+      console.error(`[funnel] free-build bucket did not answer in ${PEEK_TIMEOUT_MS} ms, failing open`);
+      return "open";
+    }
+    return answer.remaining > 0 ? "free" : "over";
   } catch (e) {
     console.error("[funnel] free-build bucket unreachable, failing open", e);
     return "open";
+  } finally {
+    clearTimeout(timer);
   }
 }

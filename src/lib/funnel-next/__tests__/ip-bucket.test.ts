@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FREE_BUILDS_PER_IP_PER_DAY, peekFreeBuild, spendFreeBuild, type IpLimiter } from "../ip-bucket";
+import { FREE_BUILDS_PER_IP_PER_DAY, PEEK_TIMEOUT_MS, peekFreeBuild, spendFreeBuild, type IpLimiter } from "../ip-bucket";
 
 /** Upstash's fixed window, in memory: `max` per id. */
 function store(max = FREE_BUILDS_PER_IP_PER_DAY): IpLimiter & { used: Map<string, number> } {
@@ -18,6 +18,7 @@ function store(max = FREE_BUILDS_PER_IP_PER_DAY): IpLimiter & { used: Map<string
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -47,6 +48,23 @@ describe("the per-IP free-build bucket", () => {
     const down: IpLimiter = { limit: async () => { throw new Error("ECONNRESET"); }, getRemaining: async () => { throw new Error("ECONNRESET"); } };
     expect(await spendFreeBuild("203.0.113.7", down)).toBe("open");
     expect(await peekFreeBuild("203.0.113.7", down)).toBe("open");
+  });
+  it("a peek the store does not answer in time fails open (getRemaining has no timeout of its own), logged once", async () => {
+    vi.useFakeTimers();
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const hung: IpLimiter = { limit: async () => ({ success: true }), getRemaining: () => new Promise(() => {}) };
+    let answer: string | undefined;
+    void peekFreeBuild("203.0.113.7", hung).then((a) => (answer = a));
+    await vi.advanceTimersByTimeAsync(PEEK_TIMEOUT_MS - 1);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answer).toBe("open");
+    expect(error).toHaveBeenCalledOnce();
+    expect(PEEK_TIMEOUT_MS).toBe(1_500);
+
+    // A store that answers leaves no timer behind.
+    expect(await peekFreeBuild("203.0.113.7", store())).toBe("free");
+    expect(vi.getTimerCount()).toBe(0);
   });
   /**
    * #675: a malformed Upstash value (2026-12-07, a URL saved with literal quotes) made `new Redis()` throw and

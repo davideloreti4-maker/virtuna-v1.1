@@ -18,6 +18,17 @@ export interface ServerFacts {
   freeBuild: "free" | "pay-first";
 }
 
+/**
+ * A read the facts need returned an error. The state route answers 503, never a confident "nothing": a member
+ * answered `hasPlan: false` in another browser would be shown the cards and could pay the $1 twice.
+ */
+export class FactsUnavailableError extends Error {
+  constructor(readonly failed: Partial<Record<"subscription" | "audience" | "result", unknown>>) {
+    super(`funnel facts unavailable: the ${Object.keys(failed).join(", ")} read failed`);
+    this.name = "FactsUnavailableError";
+  }
+}
+
 const timed = (row: unknown): { id: string; createdAt: number } | null => {
   const r = row as { id?: unknown; created_at?: unknown } | null;
   if (!r || typeof r.id !== "string" || typeof r.created_at !== "string") return null;
@@ -25,6 +36,8 @@ const timed = (row: unknown): { id: string; createdAt: number } | null => {
   return Number.isFinite(createdAt) ? { id: r.id, createdAt } : null;
 };
 
+/** Throws `FactsUnavailableError` when the subscription, audience or result read errors. The free-build gate's own
+ *  reads still fail open (`freeBuildRefusal`), and so does the IP bucket. */
 export async function loadServerFacts(
   supabase: SupabaseClient,
   user: { id: string; is_anonymous?: boolean },
@@ -49,14 +62,17 @@ export async function loadServerFacts(
       .select("id, created_at")
       .eq("user_id", user.id)
       .is("deleted_at", null)
-      .order("created_at", { ascending: false })
+      // The column is nullable, and Postgres puts nulls FIRST in a descending order.
+      .order("created_at", { ascending: false, nullsFirst: false })
       .limit(1),
   ]);
-  if (sub.error) console.error("[funnel] facts: subscription read failed", sub.error);
-  if (audience.error) console.error("[funnel] facts: audience read failed", audience.error);
-  if (result.error) console.error("[funnel] facts: result read failed", result.error);
+  const failed: FactsUnavailableError["failed"] = {};
+  if (sub.error) failed.subscription = sub.error;
+  if (audience.error) failed.audience = audience.error;
+  if (result.error) failed.result = result.error;
+  if (Object.keys(failed).length > 0) throw new FactsUnavailableError(failed);
 
-  const hasPlan = payingRow(sub.error ? null : (sub.data as Record<string, unknown> | null), now);
+  const hasPlan = payingRow(sub.data as Record<string, unknown> | null, now);
   let freeBuild: ServerFacts["freeBuild"] = "free";
   if (!hasPlan) {
     if (await freeBuildRefusal(supabase, user, now)) freeBuild = "pay-first";
