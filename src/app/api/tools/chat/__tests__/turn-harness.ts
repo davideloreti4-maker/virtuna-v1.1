@@ -5,8 +5,9 @@
  * Real: the route, the agent loop, the block registry, the message helpers (writing to the in-memory
  * `fake-messages-db`), the stop flags (the dev map) and the turn control.
  * Faked at the boundary: the Supabase clients (the fake store), the thread lookup, the Qwen client
- * (scripted rounds, see `script` / `hold` / `failRound`), the credit ledger, the hooks skill's
- * engine (the skill keeps its real name, schema and price), and `keepAlive` (collects the work).
+ * (scripted rounds, see `script` / `hold` / `failRound`), the credit ledger, the hooks and ideas skills'
+ * engines (each keeps its real name, schema and price; only hooks runs), and `keepAlive` (collects the
+ * work).
  */
 import { beforeEach, afterEach, vi, type Mock } from "vitest";
 import { fakeMessagesDb, type FakeMessagesDb } from "@/lib/threads/__tests__/fake-messages-db";
@@ -96,7 +97,16 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
       return { blocks: [shared.HOOK_CARD], warnings: [] };
     },
   };
-  return { ...real, SKILL_TOOLS: [fakeHooks], FREE_SKILL_TOOLS: [] };
+  // A second generator, so a resume that withholds hooks still binds one (as production always does:
+  // two runs a turn at most, three generators). No test scripts an ideas run; one that calls it fails.
+  const ideas = real.SKILL_TOOLS.find((s) => s.skillKey === "ideas")!;
+  const fakeIdeas = {
+    ...ideas,
+    run: async () => {
+      throw new Error("turn-harness: the ideas run is not scripted");
+    },
+  };
+  return { ...real, SKILL_TOOLS: [fakeHooks, fakeIdeas], FREE_SKILL_TOOLS: [] };
 });
 
 vi.mock("@/lib/server/keep-alive", () => ({

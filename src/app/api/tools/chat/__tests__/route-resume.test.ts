@@ -5,7 +5,7 @@
  * The real route and loop, with only the I/O faked (turn-harness.ts).
  */
 import { describe, expect, it, vi } from "vitest";
-import { db, ledger, post, readAll, script, seedCutOffTurn, textRound, callRound, lastRequest } from "./turn-harness";
+import { db, failRound, ledger, post, readAll, script, seedCutOffTurn, textRound, callRound, lastRequest } from "./turn-harness";
 import { deriveRowId } from "@/lib/threads/turn-ids";
 import { setThreadTitleIfEmpty } from "@/lib/threads/threads";
 
@@ -110,5 +110,65 @@ describe("Retry the rest", () => {
     expect(lastRequest().tool_choice).toBe("auto");
     expect(sse).not.toContain("event: predispatch");
     expect(setThreadTitleIfEmpty).not.toHaveBeenCalled();
+  });
+
+  // ── Fix round 1 ──
+
+  const statusOf = (turnId: string) =>
+    ((db().tables.messages!.find((r) => r.id === deriveRowId(turnId, "status"))!.body as { blocks: unknown[] }).blocks[0] as {
+      props: { status: string; deliveredSkills?: string[] };
+    }).props;
+  const boundTools = () => (lastRequest().tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
+
+  it("a resume chain never re-runs a delivered skill: the resume's cut-off inherits what its turn delivered", async () => {
+    seedCutOffTurn(CUT, { ask: "hooks for meal prep", delivered: ["hooks"], prose: "Five hooks are" });
+    failRound(1, new Error("boom")); // the resume breaks before any run
+    await readAll(await post({ ask: "hooks for meal prep", turnId: NEXT, resumeOf: CUT }));
+    expect(statusOf(NEXT)).toMatchObject({ status: "cut-off", deliveredSkills: ["hooks"] });
+
+    script([textRound("ignored"), textRound("up.")]);
+    const res = await post({ ask: "hooks for meal prep", turnId: "a1b2c3d4-4444-4555-8666-c77788899900", resumeOf: NEXT });
+    expect(res.status).toBe(200);
+    await readAll(res);
+    expect(boundTools()).not.toContain("generate_hooks");
+    expect(boundTools()).toContain("generate_ideas");
+    expect(ledger).toEqual([]);
+  });
+
+  it("a resume that withholds every generator tells the model they already ran, not to buy credits", async () => {
+    seedCutOffTurn(CUT, { ask: "ideas then hooks", delivered: ["ideas", "hooks"], prose: "Here are both" });
+    script([textRound("The second hook is the strongest.")]);
+    const sse = await readAll(await post({ ask: "ideas then hooks", turnId: NEXT, resumeOf: CUT }));
+    expect(boundTools()).not.toContain("generate_hooks");
+    expect(boundTools()).not.toContain("generate_ideas");
+    const system = (lastRequest().messages as Array<{ content: string }>)[0]!.content;
+    expect(system).toContain("already ran earlier in this answer");
+    expect(system).not.toContain("needs an account with credits");
+    expect(sse).toContain("The second hook is the strongest.");
+  });
+
+  it("refuses a resume under the cut-off turn's own id, before writing anything", async () => {
+    seedCutOffTurn(CUT, { ask: "hooks", delivered: [], prose: "Part" });
+    const before = db().tables.messages!.length;
+    expect((await post({ ask: "hooks", turnId: CUT, resumeOf: CUT })).status).toBe(409);
+    expect(db().tables.messages!).toHaveLength(before);
+  });
+
+  it("a resume carries no chip: no pinned run, no certain predispatch", async () => {
+    seedCutOffTurn(CUT, { ask: "hooks", delivered: [], prose: "Part" });
+    script([textRound("rest")]);
+    // `anchor` and `cards` ride only beside a skill (2d), so dropping the skill drops them too.
+    const sse = await readAll(await post({ ask: "hooks", turnId: NEXT, resumeOf: CUT, skill: "hooks" }));
+    expect(lastRequest().tool_choice).toBe("auto");
+    expect(sse).not.toContain("event: predispatch");
+  });
+
+  it("with dispatch off a resume is refused before the marker, the user row or a run", async () => {
+    vi.stubEnv("CHAT_AGENT_DISPATCH", "false");
+    seedCutOffTurn(CUT, { ask: "hooks", delivered: [], prose: "Part" });
+    const before = db().tables.messages!.length;
+    expect((await post({ ask: "hooks", turnId: NEXT, resumeOf: CUT })).status).toBe(409);
+    expect(db().tables.messages!).toHaveLength(before);
+    expect(lastRequest()).toBeUndefined();
   });
 });

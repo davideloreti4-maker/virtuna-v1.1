@@ -16,6 +16,16 @@ export class TurnRecord {
   private blocks: unknown[] = [];
   private persisted = new Set<unknown>();
   private skills: string[] = [];
+  /**
+   * A resume's inheritance: the skills its cut-off turn (and that turn's own ancestors) delivered. Kept
+   * apart from `skills`, which are this turn's own runs and drive the prose's origin; a cut-off row
+   * lists both, so resuming a resume still binds none of them (spec §4.5).
+   */
+  private readonly inherited: readonly string[];
+
+  constructor(opts: { inheritedSkills?: readonly string[] } = {}) {
+    this.inherited = opts.inheritedSkills ?? [];
+  }
 
   text(delta: string): void {
     this.prose += delta;
@@ -46,7 +56,11 @@ export class TurnRecord {
     }
     rows.push({
       id: deriveRowId(turnId, "status"),
-      blocks: [exit === "cut-off" ? turnStatusBlock("cut-off", turnId, [...this.skills]) : turnStatusBlock("stopped", turnId)],
+      blocks: [
+        exit === "cut-off"
+          ? turnStatusBlock("cut-off", turnId, [...new Set([...this.inherited, ...this.skills])])
+          : turnStatusBlock("stopped", turnId),
+      ],
     });
     return rows;
   }

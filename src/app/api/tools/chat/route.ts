@@ -379,6 +379,16 @@ export async function POST(request: Request): Promise<Response> {
   const rawAsk = typeof body.ask === "string" ? body.ask.trim() : "";
   const rawPlatform = typeof body.platform === "string" ? body.platform : "tiktok";
 
+  // ── (2b) Parse optional personaGrounding (P9 / LIVE-03, D-03) ────────────────
+  // The "Ask them why →" chat-with-persona drawer POSTs this. Validated + length-capped
+  // server-side (WARNING-5 — independent of the client). archetype must be a known enum.
+  const personaGrounding = parsePersonaGrounding(body.personaGrounding);
+
+  // "Retry the rest" (spec §4.5) names the cut-off turn it continues. Open chat only: persona and meet
+  // requests ignore it (they never write a cut-off turn). A resume carries no chip and no Stage B
+  // riders (2c, 2d): it continues an answer, it does not ask for a run.
+  const resumeOf = personaGrounding == null ? parseTurnId(body.resumeOf) : null;
+
   // ── (2c) The generator a tapped follow-up chip declared (chat-followups.ts `skill`) ──
   // A chip is a command the creator issued under cards that already fix the subject; its sentence
   // reads as subject-less on its own, so the agent used to push back for a sharper angle and run
@@ -389,7 +399,7 @@ export async function POST(request: Request): Promise<Response> {
   // skill buys an anonymous visitor nothing (they bind none), and a signed-in caller gets the same
   // gate, price and ledger row that typing the ask would have. A typed message never sets it, which
   // is what keeps ordinary conversational asks byte-identical.
-  const rawSkill = typeof body.skill === "string" ? body.skill.slice(0, 32) : undefined;
+  const rawSkill = !resumeOf && typeof body.skill === "string" ? body.skill.slice(0, 32) : undefined;
 
   // ── (2d) Stage B data riders — honored ONLY beside a declared skill, flag on ──
   // `anchor` is the exact line a card CTA was pressed on (B1); `cards` is the pack a tapped
@@ -403,11 +413,6 @@ export async function POST(request: Request): Promise<Response> {
       ? body.anchor.slice(0, 5000)
       : undefined;
   const rawCards = ONE_BRAIN && rawSkill ? sanitizeCards(body.cards) : undefined;
-
-  // ── (2b) Parse optional personaGrounding (P9 / LIVE-03, D-03) ────────────────
-  // The "Ask them why →" chat-with-persona drawer POSTs this. Validated + length-capped
-  // server-side (WARNING-5 — independent of the client). archetype must be a known enum.
-  const personaGrounding = parsePersonaGrounding(body.personaGrounding);
 
   if (rawAsk.length === 0) {
     return Response.json({ error: "message is required" }, { status: 400 });
@@ -427,9 +432,12 @@ export async function POST(request: Request): Promise<Response> {
 
   // Turn durability (spec §4.1): the client mints the turnId; an old client gets one minted here.
   const turnId = parseTurnId(body.turnId) ?? crypto.randomUUID();
-  // "Retry the rest" (spec §4.5) names the cut-off turn it continues. Open chat only: persona and meet
-  // requests ignore it (they never write a cut-off turn).
-  const resumeOf = personaGrounding == null ? parseTurnId(body.resumeOf) : null;
+  // A resume under the cut-off turn's own id would collide with every row that turn wrote; and only
+  // the agent path can honour one (unbind what was delivered, tell the model), so with dispatch off
+  // it is refused here, before anything is written.
+  if (resumeOf && (resumeOf === turnId || !isChatAgentDispatchEnabled())) {
+    return Response.json({ error: "nothing to resume" }, { status: 409 });
+  }
 
   // ── (3) Load creator profile (cold-start safe — D-08) ────────────────────
   const { data: rawProfileRow } = await supabase
@@ -548,7 +556,9 @@ export async function POST(request: Request): Promise<Response> {
       const control = new TurnControl({ userId: user.id, turnId });
       // The soft deadline counts from here, inside the route's 300 s maxDuration.
       control.startDeadline();
-      const record = new TurnRecord();
+      // A resume's cut-off row must list what its own cut-off turn delivered too, or resuming the
+      // resume would bind (and charge for) those skills again.
+      const record = new TurnRecord({ inheritedSkills: deliveredSkills });
 
       // A disconnect reads the Stop flag (up to 1 s). The read is kept so every exit can wait for its
       // answer before asking `control.reason()`: a Stop must never be taken for the creator leaving.
@@ -830,6 +840,9 @@ export async function POST(request: Request): Promise<Response> {
                 // non-empty and silently switch the guard off for every anonymous visitor. Binding
                 // and guarding now read the same predicate, on adjacent lines, so they cannot drift.
                 sealedVisitor: isSealedVisitor(user),
+                // A resume withholds what its cut-off turn delivered. Stated, so that withholding every
+                // generator reads to the loop as "already ran", never as an unpaid visitor.
+                generatorsWithheld: deliveredSkills.length > 0,
                 // THE TILL, for everyone else. Until this was wired the sentence above ended "…an engine
                 // this route would neither gate nor bill" — and that was literally true for every signed-in
                 // customer too: an agent-dispatched ideas/hooks/script run hit the paid engine with no

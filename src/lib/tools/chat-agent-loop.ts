@@ -462,6 +462,16 @@ export interface ChatAgentStreamDeps {
    */
   sealedVisitor?: boolean;
   /**
+   * "Some skills are missing from `skills` because they already ran in this answer" — a "Retry the
+   * rest" turn (turn durability spec §4.5), which binds none of the skills its cut-off turn delivered.
+   * Stated by the caller, like `sealedVisitor`, because a resume chain can withhold EVERY generator,
+   * and "nothing bound" must then not read as an unpaid visitor: for a creator who is not sealed, the
+   * directive says the skills already ran (not "needs an account with credits"), `unbound` alone does
+   * not arm the artefact guard, and a call to a withheld skill is told it already ran. A sealed
+   * visitor is unaffected.
+   */
+  generatorsWithheld?: boolean;
+  /**
    * Phase 5: the write seam for the FREE `revise_remix` tool — the service client + resolved
    * user id, plus the repo/generator functions (injectable for hermetic tests; default to the
    * real ones). `onRevised` is threaded in separately, from `input.onRevised`, at call time — it
@@ -560,6 +570,8 @@ function toolUseDirective(
   cardsSlot = false,
   composedCards = false,
   web = false,
+  /** No generator bound because each already ran in this answer (a paying creator's resume). */
+  withheldOnly = false,
 ): string {
   const { generators, analysis } = splitSkills(skills);
   // NAME ONLY WHAT IS BOUND. An anonymous /go visitor gets `skills: FREE_SKILL_TOOLS`, which is EMPTY
@@ -595,6 +607,12 @@ function toolUseDirective(
             "text; never paraphrase or invent the text, and when you do not have it, ask for it " +
             "with request_input instead. "
           : "")
+      : withheldOnly
+        ? // Nothing generative is bound because every content tool already ran in this answer (a resume
+          // of a cut-off turn). The creator has paid; "needs an account with credits" would be false.
+          "The content tools already ran earlier in this answer, and their cards are on the creator's " +
+          "screen. Do NOT make that content again: no tool call for it, and no ideas, hooks or script " +
+          "written out in prose. Continue the answer in words from where it stopped. "
       : // Nothing generative is bound (an anonymous visitor). Say so honestly instead of silently
         // becoming the generator yourself — writing the pack in prose IS delivering the paid product.
         // The wording is deliberately concrete: "offer the thinking instead" ALONE was read as licence to
@@ -1066,13 +1084,17 @@ export async function runChatAgentStream(
   // line. This still drives the DIRECTIVE and the model choice, both of which are about what the
   // model can actually do this turn.
   const unbound = splitSkills(skills).generators.length === 0;
+  const sealed = deps.sealedVisitor ?? false;
+  // A paying creator's resume that withheld every generator (see `generatorsWithheld`): not a refusal.
+  const withheldOnly = unbound && !sealed && (deps.generatorsWithheld ?? false);
   /**
    * Whether to run the artefact guard. `sealedVisitor` is the FACT (the caller's own
    * `isSealedVisitor`); `unbound` is kept as a fallback so a caller that binds nothing is still
-   * covered. Inferring this from `unbound` ALONE was the latent defect — see `sealedVisitor` in
-   * ChatAgentStreamDeps for why a free tier would have switched the guard off silently.
+   * covered (unless it bound nothing because everything already ran: `withheldOnly`). Inferring this
+   * from `unbound` ALONE was the latent defect — see `sealedVisitor` in ChatAgentStreamDeps for why
+   * a free tier would have switched the guard off silently.
    */
-  const guardArtefacts = (deps.sealedVisitor ?? false) || unbound;
+  const guardArtefacts = sealed || (unbound && !withheldOnly);
 
   let model = deps.model;
   let seed = deps.seed;
@@ -1111,7 +1133,7 @@ export async function runChatAgentStream(
   // The chat voice rule goes LAST: everything this loop streams is read by the creator, and the
   // caller's craft corpus asks for named mechanisms the rule overrides (chat-voice.ts).
   const systemContent = withChatVoice(
-    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing, !!web)}`,
+    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing, !!web, withheldOnly)}`,
   );
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
   const messages: Array<Record<string, unknown>> = [
@@ -1705,6 +1727,20 @@ export async function runChatAgentStream(
       }
 
       const skill = byName.get(call.name);
+      if (!skill && deps.generatorsWithheld && !sealed && SKILL_TOOLS.some((s) => s.name === call.name)) {
+        // A resume withholds exactly the skills its cut-off turn delivered, so an unbound registry
+        // skill here already ran in this answer: it must neither run again nor be refused as unpaid.
+        toolCalls.push({ name: call.name, ran: false, note: "already ran" });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({
+            error: "this skill already ran in this answer; its cards are on screen",
+            note: "do NOT run it again or write its content in prose; continue the answer in words",
+          }),
+        });
+        continue;
+      }
       if (!skill) {
         toolCalls.push({ name: call.name, ran: false, note: "unknown skill" });
         // Every other refusal below tells the model not to answer the request in prose; this one used to
@@ -1963,8 +1999,9 @@ export async function runChatAgentStream(
   return {
     // Unbound: the artefact guard releases what it held into the dash guard, whose own record is
     // exactly what the creator saw. Bound: every round already released, so `dash.flush()` would
-    // emit nothing; it is not called there.
-    text: unbound ? capRunawayProse(stripLeakedReasoning(flushUnbound())) : answer,
+    // emit nothing; it is not called there. A resume that withheld every generator holds nothing
+    // either (its guard is off), so it takes the bound exit.
+    text: unbound && !withheldOnly ? capRunawayProse(stripLeakedReasoning(flushUnbound())) : answer,
     skillRuns,
     uiBlocks,
     toolCalls,

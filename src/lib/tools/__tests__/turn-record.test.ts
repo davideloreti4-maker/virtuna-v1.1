@@ -35,6 +35,22 @@ describe("TurnRecord", () => {
     expect(rows[0]!.blocks).toEqual([{ type: "markdown", props: { text: "Here is the answer." } }]);
   });
 
+  it("a resume's cut-off lists what it inherited and what it delivered, once each; its prose origin is its own", () => {
+    const r = new TurnRecord({ inheritedSkills: ["hooks", "ideas"] });
+    r.text("Picking up.");
+    expect(r.rowsFor("cut-off", TURN)).toEqual([
+      // Nothing ran in THIS turn, so its prose is plain, not part of a chat-agent stream.
+      { id: deriveRowId(TURN, "text"), blocks: [{ type: "markdown", props: { text: "Picking up." } }] },
+      { id: deriveRowId(TURN, "status"), blocks: [{ type: "turn-status", props: { status: "cut-off", turnId: TURN, deliveredSkills: ["hooks", "ideas"] } }] },
+    ]);
+    r.runPersisted([card], "hooks");
+    r.runPersisted([card], "script");
+    const status = r.rowsFor("cut-off", TURN).at(-1)!.blocks[0] as { props: { deliveredSkills: string[] } };
+    expect(status.props.deliveredSkills).toEqual(["hooks", "ideas", "script"]);
+    // A stopped turn is not resumable, so it lists nothing.
+    expect(r.rowsFor("stopped", TURN).at(-1)!.blocks[0]).toEqual({ type: "turn-status", props: { status: "stopped", turnId: TURN } });
+  });
+
   it("prose after a saved run without a skill key still reloads as part of the chat-agent stream", () => {
     const r = new TurnRecord();
     r.runPersisted([card]);
