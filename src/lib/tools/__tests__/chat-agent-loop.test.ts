@@ -1749,6 +1749,70 @@ describe("the artefact guard arms on WHO the visitor is, not on what happens to 
   });
 });
 
+/**
+ * A "Retry the rest" chain can withhold EVERY generator (turn durability spec §4.5): each already ran
+ * in the answer being resumed. For a paying creator that "nothing bound" is not the unpaid-visitor
+ * case: no credits refusal, no artefact guard, and a call to a withheld skill hears it already ran.
+ */
+describe("a resume that withheld every generator is not an unpaid visitor", () => {
+  const QUOTED = 'Try ("the $47 I lost every month without noticing") as the opener.';
+
+  const runAs = async (over: Partial<ChatAgentStreamDeps>, rounds: StreamChunk[][]) => {
+    let out = "";
+    const seen: Array<{ messages: Array<{ role: string; content?: string | null }> }> = [];
+    const inner = mockStream(rounds);
+    const stream = ((params: never) => {
+      seen.push(JSON.parse(JSON.stringify(params)));
+      return (inner as (p: never) => unknown)(params);
+    }) as unknown as StreamingChatComplete;
+    const res = await runChatAgentStream(baseInput({ onToken: (d: string) => { out += d; } }), DEPS(stream, { skills: [], ...over }));
+    const system = seen[0]!.messages[0]!.content ?? "";
+    const toolResults = seen.flatMap((p) => p.messages.filter((m) => m.role === "tool").map((m) => m.content)).join(" ");
+    return { out, res, system, toolResults };
+  };
+  const withheldCall: StreamChunk[][] = [[toolName(0, "c1", "generate_hooks"), toolArgs(0, '{"topic": "x"}')], [textChunk("ok")]];
+
+  it("a paying creator: the directive says the skills already ran, and the stream is their own", async () => {
+    const { out, res, system } = await runAs({ generatorsWithheld: true, sealedVisitor: false }, [[textChunk(QUOTED)]]);
+    expect(system).toContain("already ran earlier in this answer");
+    expect(system).not.toContain("needs an account with credits");
+    expect(system).not.toContain("NO content-generation tools");
+    expect(out).toBe(QUOTED);
+    expect(res.text).toBe(QUOTED);
+  });
+
+  it("a paying creator: a call to a skill whose cards landed is told it already ran, not to buy credits", async () => {
+    const { res, toolResults } = await runAs({ generatorsWithheld: true, deliveredSkills: ["hooks"], sealedVisitor: false }, withheldCall);
+    expect(res.toolCalls[0]).toMatchObject({ name: "generate_hooks", ran: false, note: "already ran" });
+    expect(res.skillRuns).toHaveLength(0);
+    expect(toolResults).toContain("already ran in this answer");
+    expect(toolResults).not.toContain("needs an account with credits");
+  });
+
+  it("a paying creator: a call to any other withheld paid skill is told to finish in words (owner 2026-12-07)", async () => {
+    const ideasCall: StreamChunk[][] = [[toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic": "x"}')], [textChunk("ok")]];
+    const { res, toolResults, system } = await runAs({ generatorsWithheld: true, deliveredSkills: ["hooks"], sealedVisitor: false }, ideasCall);
+    expect(res.toolCalls[0]).toMatchObject({ name: "generate_ideas", ran: false, note: "withheld" });
+    expect(res.skillRuns).toHaveLength(0);
+    expect(toolResults).toContain("finish the answer in words");
+    expect(toolResults).toContain("send a new message");
+    expect(toolResults).not.toContain("already ran");
+    expect(toolResults).not.toContain("needs an account with credits");
+    expect(system).toContain("No content tool is available while you finish it");
+  });
+
+  it("a sealed visitor is unchanged, withheld or not", async () => {
+    for (const generatorsWithheld of [true, false]) {
+      const said = await runAs({ generatorsWithheld, sealedVisitor: true }, [[textChunk(QUOTED)]]);
+      expect(said.system).toContain("NO content-generation tools");
+      expect(said.out).not.toContain("the $47 I lost every month without noticing");
+      const called = await runAs({ generatorsWithheld, sealedVisitor: true }, withheldCall);
+      expect(called.res.toolCalls[0]!.note).toBe("unknown skill");
+      expect(called.toolResults).toContain("needs an account with credits");
+    }
+  });
+});
+
 // ─── Stage A (2026-08-10): warnings, arg caps, post-tool text containment ─────────
 
 describe("runChatAgentStream [Stage A guards]", () => {

@@ -1,38 +1,52 @@
 import Image from "next/image";
-import { Fragment, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { BandFilm } from "./band/band-film";
-import { BEST, bandLine, HOURS, LINE_BOX, RING_TRACK, ringDash } from "./band/band-script";
+import { BEST, bandLine, HOURS, LINE_BOX } from "./band/band-script";
 import b from "./band/band.module.css";
-import { SENTENCE } from "./hero/film-markup";
 import styles from "./landing.module.css";
+import app from "./platform/app.module.css";
+import { SENTENCE } from "./platform/panel-kit";
+import { SlotDone } from "./platform/panels/chat";
+import { LOGOS, type LogoCell } from "./logos";
+import { PROOF_PREVIEW } from "./proof-data";
 import { EXAMPLE_CLIP_POSTER } from "./sample";
 import { MARKS } from "./trust-marks";
 import { WORDS } from "./words";
 
-/** "a, b and c" */
-function list(names: readonly string[]) {
-  return names.map((n, i) => (
-    <Fragment key={n}>
-      {i === 0 ? " " : i === names.length - 1 ? " and " : ", "}
-      <Mark name={n} />
-    </Fragment>
-  ));
+/** One cell of the logo wall: the small word over it, the mark where there is one, the name. */
+function Cell({ cell }: { cell: LogoCell }) {
+  const m = MARKS[cell.name];
+  return (
+    <li className={cn(!cell.live && styles.slot)} data-kind={cell.kind}>
+      <small>{WORDS.wall[cell.kind]}</small>
+      <span>
+        {cell.live && m && (
+          <svg className={styles.tm} viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" fillRule={m.evenOdd ? "evenodd" : undefined} d={m.d} />
+          </svg>
+        )}
+        {cell.name}
+      </span>
+      {!cell.live && <i className={styles.slotTag}>{WORDS.proof.slot.tag}</i>}
+    </li>
+  );
 }
 
-function Mark({ name }: { name: string }) {
-  const m = MARKS[name];
+/**
+ * The logo wall: ruled cells, one name a cell (who it is made for, what it is built on, whose it is). Only live cells
+ * reach a visitor; in a preview build the others are drawn as open slots (logos.ts).
+ */
+function Wall() {
+  const cells = LOGOS.filter((c) => c.live || PROOF_PREVIEW);
   return (
-    <span>
-      {m && (
-        <svg className={styles.tm} viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="currentColor" fillRule={m.evenOdd ? "evenodd" : undefined} d={m.d} />
-        </svg>
-      )}
-      {name}
-    </span>
+    <ul className={styles.wall} style={{ "--n": cells.length } as CSSProperties}>
+      {cells.map((c) => (
+        <Cell key={c.name} cell={c} />
+      ))}
+    </ul>
   );
 }
 
@@ -57,7 +71,8 @@ function Step({ k, title, children }: { k: 1 | 2 | 3; title: string; children?: 
 /** The example clip's first frame, as a phone-shaped thumbnail. */
 const Poster = () => <Image src={EXAMPLE_CLIP_POSTER} alt="" width={44} height={78} />;
 
-/** Attila's line for the example video: drawn, the drop at 0:03 in coral, the end dot (band-script bandLine). */
+/** Attila's line for the example video, as the result page draws it: the drop at 0:03 in coral, the end dot
+    (band-script bandLine). */
 function Line() {
   const { w: W, h: H } = LINE_BOX;
   const L = bandLine();
@@ -68,14 +83,14 @@ function Line() {
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <defs>
           <clipPath id="attila-band-drop">
-            <rect x={f1(L.drop.x)} y="-6" width={f1(L.drop.w)} height={H + 12} />
+            <rect x={L.drop.x} y="-6" width={L.drop.width} height={H + 12} />
           </clipPath>
           <clipPath id="attila-band-draw">
             <rect className="bd-rv" x="-2" y="-6" width={W + 4} height={H + 12} />
           </clipPath>
         </defs>
-        <path d={`M0 ${H - 0.5}H${W}`} stroke="rgba(255,255,255,0.1)" vectorEffect="non-scaling-stroke" />
-        <rect className="bd-co" x={f1(L.soft.x)} y="0" width={f1(L.soft.w)} height={H} rx="3" fill="rgba(255,98,80,0.16)" />
+        <path d={`M0 ${L.base}H${W}`} stroke="rgba(255,255,255,0.1)" vectorEffect="non-scaling-stroke" />
+        <rect className="bd-co" x={L.soft.x} y="0" width={L.soft.width} height={L.base} rx="3" fill="rgba(255,98,80,0.16)" />
         <path className="bd-fi" d={L.fill} fill="rgba(255,255,255,0.06)" />
         <path className="bd-ln" d={L.line} stroke="#efefef" strokeWidth="2" clipPath="url(#attila-band-draw)" {...stroke} />
         <path className="bd-co" d={L.line} stroke="#ff5f4c" strokeWidth="2.5" clipPath="url(#attila-band-drop)" {...stroke} />
@@ -87,8 +102,8 @@ function Line() {
 
 /**
  * Everyone else against Attila, two cards drawn at their final frame (the prototype's d10/top page.html `.cmp`):
- * everyone else posts, waits two days on a flat views line, and it flopped; Attila shows the video to the 1,000, fixes
- * the opening and is done. `BandFilm` (client) plays it once from the start when it comes into view. No figure on
+ * everyone else posts, waits two days on a flat views line, and it flopped; Attila shows the video to the 1,000, the
+ * new opening is simulated, and it is done. `BandFilm` (client) plays it once from the start when it comes into view. No figure on
  * either card that the example account does not have.
  */
 function Comparison() {
@@ -164,20 +179,11 @@ function Comparison() {
             </Step>
             <Step k={2} title={us.steps[1]}>
               <div className="bd-vis bd-v-fix">
-                <div className="bd-hk">
-                  <div className="bd-g44" aria-hidden="true">
-                    <svg viewBox="0 0 44 44">
-                      <g transform="rotate(120 22 22)" fill="none" strokeWidth="4" strokeLinecap="round">
-                        <circle cx="22" cy="22" r="18" stroke="rgba(255,255,255,0.17)" strokeDasharray={RING_TRACK} />
-                        <circle className="bd-ga" cx="22" cy="22" r="18" stroke="#efefef" strokeDasharray={ringDash(1)} />
-                      </g>
-                    </svg>
-                    <b>{BEST.score}</b>
-                  </div>
-                  <div>
-                    <p className="bd-q">{BEST.text}</p>
-                    <p className="bd-qs">{why.testedAgain(BEST.score)}</p>
-                  </div>
+                {/* the new opening, simulated, as a card in the app shows a simulated line: the text, then the small
+                    gauge with its number and "would stop to watch" (thread-next/answer-gauge.tsx GaugeSlot) */}
+                <div className={cn(app.app, "bd-hk")} role="img" aria-label={`${BEST.text} ${BEST.score}% would stop to watch.`}>
+                  <p className="bd-q">{BEST.text}</p>
+                  <SlotDone value={BEST.score} className="bd-slot" />
                 </div>
               </div>
             </Step>
@@ -189,26 +195,16 @@ function Comparison() {
   );
 }
 
-/** The ink band under the hero's window: the example's label, the trust line, and why now. */
+/** The ink band under the hero's window: the example's label, the logo wall, and why now. */
 export function Band() {
-  const { why, trust } = WORDS;
+  const { why } = WORDS;
   return (
     <section id="why" className={cn(styles.band, styles.ink)} data-ink="" aria-labelledby="attila-why">
       <div className={styles.bandIn}>
         <p className={styles.note}>{WORDS.hero.example}</p>
-        <div className={styles.trust}>
-          <p>
-            {trust.reads}
-            {list(trust.platforms)}
-          </p>
-          <p>
-            {trust.builtOn}
-            {list(trust.models)}
-          </p>
-        </div>
+        <Wall />
         <div className={styles.wn}>
           <h2 id="attila-why">{why.title}</h2>
-          <p className={styles.wnLine}>{why.body}</p>
           <Comparison />
         </div>
       </div>

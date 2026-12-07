@@ -86,9 +86,12 @@ importers:
       '@upstash/redis':
         specifier: 1.38.0
         version: 1.38.0
-      '@whop/checkout':
-        specifier: ^0.0.52
-        version: 0.0.52(react@19.2.3)
+      '@whop/elements':
+        specifier: 1.10.0
+        version: 1.10.0
+      '@whop/elements-react':
+        specifier: 1.10.0
+        version: 1.10.0(@whop/elements@1.10.0)(react@19.2.3)
       apify-client:
         specifier: ^2.22.1
         version: 2.22.1
@@ -2250,8 +2253,8 @@ packages:
   '@radix-ui/rect@1.1.1':
     resolution: {integrity: sha512-HPwpGIzkl28mWyZqG52jiqDJ12waP11Pa1lGoiyUkIEuMLBP0oeK/C89esbXrxsky5we7dfd8U58nm0SgAWpVw==}
 
-  '@react-grab/cli@0.1.48':
-    resolution: {integrity: sha512-KXRZFN0b78BeVa4Tq1FC9kiXPpC5lS4pQp/mvQ1azy9dZUJ3zfc7Ei84+yvGh+WoYdceMCFxXfBp6qhU/G056g==}
+  '@react-grab/cli@0.2.0':
+    resolution: {integrity: sha512-LVfA+j5cFT0Szd958WRD8W/B8ucCtz4ViiveDKWLqAwBkZFW9VRW1ZvwOUhp/M3SmVPtjDaRkW12GvAuTArP+Q==}
     hasBin: true
 
   '@react-three/drei@10.7.7':
@@ -3490,13 +3493,14 @@ packages:
   '@webgpu/types@0.1.69':
     resolution: {integrity: sha512-RPmm6kgRbI8e98zSD3RVACvnuktIja5+yLgDAkTmxLr90BEwdTXRQWNLF3ETTTyH/8mKhznZuN5AveXYFEsMGQ==}
 
-  '@whop/checkout@0.0.52':
-    resolution: {integrity: sha512-bbaJUWyzdraYYiTBzSe1w/oNB98ZlIA138KlCljSGOtzt96ByBJvWEPteX0UUvMYvWu/BKfHNTi+IVZD8FRY0g==}
+  '@whop/elements-react@1.10.0':
+    resolution: {integrity: sha512-sWWXeHhIB8zbJV2eAnyVm4gm0Y0uk942oSVa57kqLSBZmirvgJCafs/1T+SE4RxKlK8do0pZszAm+sLgK8k/3g==}
     peerDependencies:
-      react: ^18.0.0 || ^19.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
+      '@whop/elements': ^1.10.0
+      react: ^17.0.0 || ^18.0.0 || ^19.0.0
+
+  '@whop/elements@1.10.0':
+    resolution: {integrity: sha512-lHDGD4z9WYWHh8TgKi8H4yEtqr9a2GI8OWvmzFIoDWCldSYpf51+AkQXmetnhH8iaYCZ+0qgdU9+ynf+1Ss+dA==}
 
   '@xtuc/ieee754@1.2.0':
     resolution: {integrity: sha512-DX8nKgqcGwsc0eJSqYt5lwP4DH5FlHnmuWWBRy7X0NcaGR0ZtuyeESgMwTYVEtxmsNGY+qit4QYT/MIYTOTPeA==}
@@ -3712,8 +3716,8 @@ packages:
     peerDependencies:
       react: '>=17.0.1'
 
-  bippy@0.5.43:
-    resolution: {integrity: sha512-Tvu7b1M7+d8b9/YHaCeODEsi2CgbuoBql+dWSBrNnCuqJ1gMUeY3i0r+319hvjjl5GVBP6FFWxrKnq3fhZER0w==}
+  bippy@0.6.1:
+    resolution: {integrity: sha512-ky4m94Y/KfsddjGkKTsV4uFjZqkJjpOjQ2t5gKPdX6XH1MNxMNX5FrVefsxV4lpjemEmEdwe0e0YbzAMNs3oUQ==}
     peerDependencies:
       react: '>=17.0.1'
 
@@ -5720,8 +5724,8 @@ packages:
     peerDependencies:
       react: ^19.2.3
 
-  react-grab@0.1.48:
-    resolution: {integrity: sha512-p3WnmK9LLvXE/c4ITPLlXcP1fkXo2VFEQqK94tIfcHIWKNdqdhYYFyNVioO50HR+uyHIwT63Z4txZDqJlVcD/Q==}
+  react-grab@0.2.0:
+    resolution: {integrity: sha512-ohhsfXD4qN0j6cMQd56aaVJBPDF3kUdviF/Od1Eak/rEIXQ3svQ4gjkwTfuTZwTBnxHRL16p9JqdlVQO5nUHqA==}
     hasBin: true
     peerDependencies:
       react: '>=17.0.0'
@@ -8599,7 +8603,7 @@ snapshots:
 
   '@radix-ui/rect@1.1.1': {}
 
-  '@react-grab/cli@0.1.48':
+  '@react-grab/cli@0.2.0':
     dependencies:
       agent-install: 0.0.6
       commander: 14.0.3
@@ -9952,9 +9956,13 @@ snapshots:
 
   '@webgpu/types@0.1.69': {}
 
-  '@whop/checkout@0.0.52(react@19.2.3)':
-    optionalDependencies:
+  '@whop/elements-react@1.10.0(@whop/elements@1.10.0)(react@19.2.3)':
+    dependencies:
+      '@whop/elements': 1.10.0
       react: 19.2.3
+      use-sync-external-store: 1.6.0(react@19.2.3)
+
+  '@whop/elements@1.10.0': {}
 
   '@xtuc/ieee754@1.2.0': {}
 
@@ -10202,7 +10210,7 @@ snapshots:
     dependencies:
       react: 19.2.3
 
-  bippy@0.5.43(react@19.2.3):
+  bippy@0.6.1(react@19.2.3):
     dependencies:
       react: 19.2.3
 
@@ -12528,10 +12536,10 @@ snapshots:
       react: 19.2.3
       scheduler: 0.27.0
 
-  react-grab@0.1.48(react@19.2.3):
+  react-grab@0.2.0(react@19.2.3):
     dependencies:
-      '@react-grab/cli': 0.1.48
-      bippy: 0.5.43(react@19.2.3)
+      '@react-grab/cli': 0.2.0
+      bippy: 0.6.1(react@19.2.3)
     optionalDependencies:
       react: 19.2.3
 
@@ -12610,7 +12618,7 @@ snapshots:
       prompts: 2.4.2
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)
-      react-grab: 0.1.48(react@19.2.3)
+      react-grab: 0.2.0(react@19.2.3)
     optionalDependencies:
       esbuild: 0.28.1
       unplugin: 2.1.0

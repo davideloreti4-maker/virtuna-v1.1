@@ -10,6 +10,7 @@ import { viewsLabel } from "@/lib/multiple-words";
 import { groupName, timecode } from "@/lib/result/format";
 import { NO_PROGRESS, arrivedFrames, elapsedSeconds, type RunProgress } from "@/lib/result/run-progress";
 import { forgetRunStill, rememberRunStill, runVideoOf } from "@/lib/result/run-video";
+import { SCORE_ROW_LABELS } from "@/lib/result/score";
 import { cn } from "@/lib/utils";
 import {
   FirstCard,
@@ -60,8 +61,10 @@ const WAIT_BASE_Y = 30;
 // that only move are not drawn at all with reduced motion: then nothing moves by itself.
 /** A band of light down the tile, while it shows a still or nothing. */
 const SWEEP = "motion-safe:animate-[result-sweep_2.8s_cubic-bezier(0.4,0,0.2,1)_infinite]";
-/** A quiet band of light across the plot. */
-const SCAN = "motion-safe:animate-[result-scan_2.2s_linear_infinite]";
+/** A band of light travelling along the dotted base: each dot lights a step after the one before. */
+const WAVE = "motion-safe:animate-[result-wave_2.4s_ease-in-out_infinite]";
+/** A group's dot while the run watches: a slow breath, each group a step after the last. */
+const BREATHE = "motion-safe:animate-[result-breathe_2.4s_ease-in-out_infinite]";
 /** An empty strip tile's shimmer. */
 const SHIMMER = "motion-safe:animate-[result-shimmer_1.6s_ease-in-out_infinite]";
 /** A strip tile's frame once its picture has loaded: a short fade and settle. */
@@ -222,8 +225,15 @@ function BuildingLine({ elapsed }: { elapsed: number }) {
   );
 }
 
-/** Where the line will be: a dotted base with a quiet band of light passing over it. */
+/** Between two dots of the base (its dash, 1, and its gap, 6). */
+const BASE_STEP = 7;
+
+/**
+ * Where the line will be: a dotted base, and a band of light that travels along its dots, left to
+ * right (each dot lights a step after the one before). Not drawn with reduced motion.
+ */
 function WaitPlot({ width, height, still }: { width: number; height: number; still: boolean }) {
+  const dots = Math.max(2, Math.floor(width / BASE_STEP) + 1);
   return (
     <div className="absolute inset-0 overflow-hidden">
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block" aria-hidden="true">
@@ -237,13 +247,23 @@ function WaitPlot({ width, height, still }: { width: number; height: number; sti
           strokeDasharray="1 6"
           strokeLinecap="round"
         />
+        {!still && (
+          <g data-part="wave" fill="var(--color-foreground)">
+            {Array.from({ length: dots }, (_, i) => (
+              <circle
+                key={i}
+                cx={0.5 + i * BASE_STEP}
+                cy={WAIT_BASE_Y}
+                r={1.6}
+                opacity={0}
+                className={WAVE}
+                // Negative: the wave is already under way when the screen opens. 2.4 s across the plot.
+                style={{ animationDelay: `${((i / dots) * 1.6 - 2.4).toFixed(3)}s` }}
+              />
+            ))}
+          </g>
+        )}
       </svg>
-      {!still && (
-        // The carrier is as wide as the plot and moves by its own width; the band rides its left edge.
-        <span data-part="scan" aria-hidden="true" className={cn("absolute inset-0 [transform:translateX(-60px)]", SCAN)}>
-          <i className="block h-full w-[60px] bg-linear-to-r from-transparent via-foreground/[0.07] to-transparent" />
-        </span>
-      )}
     </div>
   );
 }
@@ -333,11 +353,12 @@ const GHOST_NAMES = [96, 64, 104, 72, 112, 88, 76, 100, 92, 116];
 const NAME_IN = "motion-safe:animate-[result-fade_0.42s_ease-out_both]";
 
 /**
- * Who is watching (loading audit 2026-12-05, L4): the viewer groups the stream names in its roster,
- * by the names the result's Audience panel will use, lighting in one after another when the roster
- * lands; until then, ghost names. Over them, for a link, the post being read: its author and views,
- * as the stream's `source` gives them. It says who is in the run and what it reads; never how any
- * group is reacting (the stream carries no reaction until the finish).
+ * Who is watching (loading audit L4): the viewer groups the stream names in its roster, by the names
+ * the result's Audience panel will use, lighting in one after another when the roster lands; until
+ * then, ghost names. Each name has a dot that breathes, one group after another: the run is watching.
+ * Over them, for a link, the post being read: its author and views, as the stream's `source` gives
+ * them. It says who is in the run and what it reads; never how any group is reacting (the stream
+ * carries no reaction until the finish). Under them, the score's shape with nothing in it.
  */
 function Viewers({
   groups,
@@ -355,32 +376,83 @@ function Viewers({
         .join(" · ")
     : "";
   return (
-    <div data-result="running-viewers" className="flex w-full flex-col gap-3">
-      {postLine && (
-        <p data-part="post" className="text-meta text-foreground-secondary">
-          Reading {postLine}
-        </p>
-      )}
-      <p className="text-ui font-[640] text-foreground">Who is watching</p>
-      {names ? (
-        <ul aria-label="Who is watching" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-          {names.map((name, i) => (
-            <li
-              key={name}
-              className={cn("rounded-full bg-surface-sunken px-2.5 py-[3px] text-meta text-foreground-secondary", !still && NAME_IN)}
-              style={still ? undefined : { animationDelay: `${i * 60}ms` }}
-            >
-              {name}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div aria-hidden="true" className="flex flex-wrap gap-1.5">
-          {GHOST_NAMES.map((width, i) => (
-            <ShimmerBox key={i} className="h-[24px] rounded-full" style={{ width }} />
-          ))}
-        </div>
-      )}
+    <div className="w-full">
+      <div data-result="running-viewers" className="flex w-full flex-col gap-3">
+        {postLine && (
+          <p data-part="post" className="text-meta text-foreground-secondary">
+            Reading {postLine}
+          </p>
+        )}
+        <p className="text-ui font-[640] text-foreground">Who is watching</p>
+        {names ? (
+          <ul aria-label="Who is watching" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+            {names.map((name, i) => (
+              <li
+                key={name}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full bg-surface-sunken py-[3px] pl-2 pr-2.5 text-meta text-foreground-secondary",
+                  !still && NAME_IN,
+                )}
+                style={still ? undefined : { animationDelay: `${i * 60}ms` }}
+              >
+                <i
+                  aria-hidden="true"
+                  data-part="watching-dot"
+                  className={cn("block size-1.5 shrink-0 rounded-full bg-foreground", still ? "opacity-40" : BREATHE)}
+                  style={still ? undefined : { animationDelay: `${(i * 0.24).toFixed(2)}s` }}
+                />
+                {name}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div aria-hidden="true" className="flex flex-wrap gap-1.5">
+            {GHOST_NAMES.map((width, i) => (
+              <ShimmerBox key={i} className="h-[24px] rounded-full" style={{ width }} />
+            ))}
+          </div>
+        )}
+      </div>
+      <ScoreGhost />
+    </div>
+  );
+}
+
+/** The score's six numbers, in the score card's order. A clip under 3 s will land without Hook, a run
+ *  without actions without the last three: the stream does not say either before the finish. */
+const SCORE_ROWS = Object.values(SCORE_ROW_LABELS);
+
+/** A place a number will take, shimmering (`motion-safe:` only). */
+function Ghost({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" data-part="ghost" className={cn("relative block overflow-hidden bg-surface-sunken", className)}>
+      <span className="absolute inset-0 [transform:translateX(-100%)] bg-linear-to-r from-transparent from-30% via-surface via-50% to-transparent to-70% motion-safe:animate-[result-shimmer_1.6s_ease-in-out_infinite]" />
+    </span>
+  );
+}
+
+/**
+ * The score card's shape before the result: "Score", an empty place for the number over 100, and the
+ * six names of the breakdown, each over an empty place and an empty meter. Nothing is filled: the stream
+ * carries no number until the finish. The result's score card takes its place in the same shape.
+ */
+function ScoreGhost() {
+  return (
+    <div data-part="score-ghost" aria-hidden="true" className="mt-5 border-t border-border pt-4">
+      <p className="text-label font-[560] text-foreground-secondary">Score</p>
+      <div className="mt-1.5 flex items-baseline gap-1.5">
+        <Ghost className="h-11 w-[84px] self-center rounded-lg" />
+        <span className="text-title font-[640] text-foreground-muted">/100</span>
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-x-5 gap-y-4">
+        {SCORE_ROWS.map((label) => (
+          <div key={label} className="min-w-0">
+            <span className="block truncate text-meta text-foreground-muted">{label}</span>
+            <Ghost className="mt-1.5 h-[18px] w-9 rounded-md" />
+            <Ghost className="mt-2 h-1 w-full rounded-full" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -544,7 +616,7 @@ function LiveRunning({ id, startedAt, viewport }: { id: string; startedAt: numbe
  * without a jump. The tile shows the creator's own clip (a run this tab started from a file), else the
  * post's cover once the stream names it, else the first scene frame that arrived, else nothing; under
  * it "Building your 1,000 viewers" and the time since the start; where the line will be, a dotted base
- * with a band of light passing; the strip's tiles fill with the scenes' frames as they arrive. No
+ * whose dots a band of light travels along; the strip's tiles fill with the scenes' frames as they arrive. No
  * count, no line, no percent: the stream carries none. Who is watching (the roster, by group) and, for
  * a link, the post being read stand where the sentence will (loading audit L4). The row keeps
  * polling (useSimulationRow); the stream's finish asks for it at once, and the page turns into the

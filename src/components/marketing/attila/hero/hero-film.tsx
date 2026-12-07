@@ -6,46 +6,10 @@ import { usePaused } from "../pause";
 import { usePrefersReducedMotion, useInView } from "../use-in-view";
 import { createFilm, type Film } from "./film-engine";
 
-/** The tilt's most, in degrees, at the top of the page. */
-const MAX_TILT = 10;
-const smooth = (x: number) => x * x * (3 - 2 * x);
-
 /**
- * The window stands leaning back a little (rotateX about its top edge) and comes flat as it scrolls up to the middle of
- * the screen (the prototype's page.js 1148–1158, design pass 6). Transform only, on a frame; from 960 px wide only.
- */
-function startTilt(tilt: HTMLElement) {
-  const box = tilt.parentElement ?? tilt;
-  let raf = 0;
-  const set = () => {
-    raf = 0;
-    if (window.innerWidth < 960) {
-      tilt.style.transform = "";
-      return;
-    }
-    const r = box.getBoundingClientRect();
-    const d = r.top + r.height / 2 - window.innerHeight / 2;
-    const p = Math.max(0, Math.min(1, d / (window.innerHeight * 0.55)));
-    tilt.style.transform = p > 0.002 ? `perspective(2200px) rotateX(${(MAX_TILT * smooth(p)).toFixed(3)}deg)` : "";
-  };
-  const ask = () => {
-    if (!raf) raf = requestAnimationFrame(set);
-  };
-  window.addEventListener("scroll", ask, { passive: true });
-  window.addEventListener("resize", ask);
-  set();
-  return () => {
-    window.removeEventListener("scroll", ask);
-    window.removeEventListener("resize", ask);
-    if (raf) cancelAnimationFrame(raf);
-    tilt.style.transform = "";
-  };
-}
-
-/**
- * The hero film's client part, mounted inside the hero next to the server's first frame: the film in the window (it
- * plays only while the window is on screen and the page is not paused: pause.ts) and the tilt. With reduced motion:
- * the film's final frame, no tilt.
+ * The hero film's client part, mounted inside the hero next to the server's frame (the finished result): the film in the
+ * window. It plays only while the window is on screen and the page is not paused (pause.ts). With reduced motion it
+ * holds the server's frame: the result at rest, nothing moving. The window itself never moves: no tilt, no slide.
  */
 export function HeroFilm() {
   const stageRef = useRef<HTMLElement | null>(null);
@@ -64,10 +28,7 @@ export function HeroFilm() {
     const film = createFilm(stage, { reduced });
     if (reduced) film.finalFrame();
     filmRef.current = film;
-    const tilt = stage.closest<HTMLElement>(".hs-tilt");
-    const stopTilt = !reduced && tilt ? startTilt(tilt) : () => {};
     return () => {
-      stopTilt();
       film.destroy();
       filmRef.current = null;
     };

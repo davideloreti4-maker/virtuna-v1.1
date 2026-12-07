@@ -357,6 +357,22 @@ describe("where it came from", () => {
     expect(pageOf({ audience: A.described() }).thin).toBe(false);
   });
 
+  it("a thin read draws no written read: no summary, interests, texts or Ideas (owner 2026-12-07: the niche search wrote them)", () => {
+    const read = { summary: "A made-up crowd.", works: "Hooks mid-action.", flat: "Slow intros.", interests: ["ai_art"] };
+    const thin = A.own({ calibration: { source: "description", handle: "nia.tests" }, goal_label: null }, read);
+    const page = pageOf({ audience: thin, accounts: [ACCOUNT] });
+    expect(page.summary).toBeNull();
+    expect(page.interests).toEqual([]);
+    expect(page.texts).toEqual({ works: null, flat: null });
+    expect(page.ideasPrompt).toBeNull();
+    // The same read, not thin, draws all of it.
+    const full = pageOf({ audience: A.own({}, read), accounts: [ACCOUNT] });
+    expect(full.summary).toBe("A made-up crowd.");
+    expect(full.interests).toEqual(["AI art"]);
+    expect(full.texts.works).not.toBeNull();
+    expect(full.ideasPrompt).not.toBeNull();
+  });
+
   it("nothing known gives an empty line, which the screen does not draw (a decision, not an accident)", () => {
     const bare = A.own(
       { platform: "custom", source_account_id: null, calibration: { source: "scrape", handle: "nia.tests" } },
@@ -824,11 +840,6 @@ describe("the read, insight-first (spec 2026-12-06 section 4)", () => {
     expect(page({}, { scrapedAt: "2026-10-26T09:00:00Z" }).read).toEqual({ words: "Read 30 days ago", stale: false });
     expect(page({}, { scrapedAt: "2026-10-25T09:00:00Z" }).read).toEqual({ words: "Read 31 days ago", stale: true });
     expect(page({}, { scrapedAt: "2026-08-05T09:00:00Z" }).read).toEqual({ words: "Read 3 months ago", stale: true });
-  });
-
-  it("the identity line names the platform and, with a snapshot, the followers", () => {
-    expect(page({}, {}).facts).toBe("TikTok");
-    expect(page({}, {}, { snapshot: A.snapshot({ follower_count: 86_500_000 }) }).facts).toBe("TikTok · 86.5M followers");
   });
 
   it("Ideas for them's field comes from what works; none without it", () => {

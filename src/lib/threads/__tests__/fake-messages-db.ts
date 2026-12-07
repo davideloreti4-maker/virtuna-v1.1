@@ -5,7 +5,8 @@
  * It holds `messages` and `threads` rows and answers the query-builder calls the helpers and the
  * tool routes make: select, eq, is, order, limit, insert, update, single, maybeSingle, and a bare
  * await. Any other table is empty. `failOn` makes the next matching operation return an error, the
- * way a database failure reaches the client.
+ * way a database failure reaches the client. An insert naming an id already in the table fails with
+ * code 23505, as the primary key does in Postgres.
  */
 
 type Row = Record<string, unknown>;
@@ -39,10 +40,13 @@ export function fakeMessagesDb(): FakeMessagesDb {
     let orderBy: { col: string; ascending: boolean } | null = null;
     let limitTo: number | null = null;
 
-    const run = (): { data: Row[] | null; error: { message: string } | null } => {
+    const run = (): { data: Row[] | null; error: { message: string; code?: string } | null } => {
       if (takeFailure(table, op)) return { data: null, error: { message: `fake ${op} failure on ${table}` } };
       const rows = (tables[table] ??= []);
       if (op === "insert") {
+        if (payload && typeof payload.id === "string" && rows.some((r) => r.id === payload!.id)) {
+          return { data: null, error: { message: "duplicate key value violates unique constraint", code: "23505" } };
+        }
         seq += 1;
         const row = { id: `${table}-${seq}`, created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, seq)).toISOString(), ...payload };
         rows.push(row);

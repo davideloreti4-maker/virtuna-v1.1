@@ -125,6 +125,13 @@ describe("Compare, insight-first (spec 2026-12-06 section 6)", () => {
     expect(side!.read).toEqual({ sentence: "A made-up crowd.", works: "Hooks mid-action.", flat: "Slow intros.", interests: ["AI art"] });
   });
 
+  it("a thin read carries no read: Compare says Nothing yet for that side (owner 2026-12-07)", () => {
+    const thin = A.own({ calibration: { source: "description", handle: "nia.tests" }, goal_label: null }, { summary: "A made-up crowd.", works: "Hooks mid-action.", flat: "Slow intros.", interests: ["ai_art"] });
+    const [side] = sidesOf([thin], [A.account()], null);
+    expect(side!.groups.length).toBeGreaterThan(0);
+    expect(side!.read).toEqual({ sentence: null, works: null, flat: null, interests: [] });
+  });
+
   it("viewers in general: their own words, never the baseline's summary", () => {
     const g = generalSide();
     expect(g.read.sentence).toBe("Who Attila simulates without an audience");

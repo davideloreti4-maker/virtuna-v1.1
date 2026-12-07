@@ -1,5 +1,9 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { SAMPLE } from "../sample";
+
+import { SCENES } from "../hero/film-script";
+import { SAMPLE, scenePic } from "../sample";
 
 describe("SAMPLE", () => {
   const { curve, groups } = SAMPLE;
@@ -25,8 +29,27 @@ describe("SAMPLE", () => {
     expect(share((g) => g.goneBy === 3)).toBe(Math.round((1 - at(3)) * 100));
   });
 
-  it("has five openings, best first", () => {
+  it("lets the app's sentence name the first drop: two of the groups gone by 0:03 carry a tenth of the audience or more", () => {
+    /* lib/result/verdict.ts names a scene only when two heavy viewers (10% or more each) leave in it */
+    expect(groups.filter((g) => g.goneBy === 3 && g.share >= 10).length).toBeGreaterThanOrEqual(2);
+    /* and every group leaves at the end of a scene, as a viewer does in the app */
+    const ends = SCENES.map(([, t1]) => t1);
+    for (const g of groups) if (g.goneBy !== null) expect(ends, g.name).toContain(g.goneBy);
+  });
+
+  it("gives every group the two texts its sheet shows in the app, each a full sentence, and no invented row", () => {
+    for (const g of groups) {
+      expect(g.quote.length).toBeGreaterThan(10);
+      expect(g.judge, g.name).toMatch(/\.$/);
+      expect(g.seen, g.name).toMatch(/\.$/);
+      expect(g).not.toHaveProperty("staysFor");
+      expect(g).not.toHaveProperty("scrollsWhen");
+    }
+  });
+
+  it("has five hooks, best first, and the writer's reason for the first", () => {
     expect(SAMPLE.hooks.map((h) => h.score)).toEqual([64, 52, 41, 38, 33]);
+    expect(SAMPLE.pick).toMatch(/^[A-Z].*\.$/);
   });
 
   it("keys its four attention signals over the whole clip, with focus highest at 0:07 and lowest at 0:23", () => {
@@ -41,11 +64,36 @@ describe("SAMPLE", () => {
     expect(by((a, b) => a < b)).toBe(23);
   });
 
-  it("has eight proven videos; the chat's three carry their creators, and the remix is the first one's", () => {
+  it("has eight proven videos, each with a creator and its views, as Discover's card shows them", () => {
     expect(SAMPLE.proven).toHaveLength(8);
-    expect(SAMPLE.proven.slice(0, 3).every((p) => p.by?.startsWith("@"))).toBe(true);
+    for (const p of SAMPLE.proven) {
+      expect(p.by).toMatch(/^@[a-z0-9-]+$/);
+      expect(p.views).toBeGreaterThan(0);
+      expect(p.times).toBeGreaterThan(1);
+    }
+  });
+
+  it("uses no handle that could be a real account: every one holds a hyphen, which TikTok and Instagram do not allow", () => {
+    for (const handle of [SAMPLE.creator.handle, ...SAMPLE.proven.map((p) => p.by)]) expect(handle, handle).toContain("-");
+    expect(new Set(SAMPLE.proven.map((p) => p.by)).size).toBe(SAMPLE.proven.length);
+  });
+
+  it("holds the remix as the app's cards do: her own hook, four steps, a named beat at every time", () => {
     expect(SAMPLE.remix.source.startsWith(SAMPLE.proven[0]!.title)).toBe(true);
-    expect(SAMPLE.remix.beats).toHaveLength(4);
+    expect(SAMPLE.remix.hook).toBe(SAMPLE.hooks[0]!.text);
+    expect(SAMPLE.remix.hook).not.toBe(SAMPLE.remix.source);
+    expect(SAMPLE.remix.steps).toHaveLength(4);
+    expect(SAMPLE.remix.script.map((s) => s.name)).toEqual(["Setup", "Turn", "Payoff", "Call to action"]);
     for (const s of SAMPLE.remix.script) expect(s.line).toMatch(/\.$/);
+  });
+
+  it("says what happens in the named scene and what is said in it, without quotes of its own", () => {
+    expect(SAMPLE.moment.description).toMatch(/\.$/);
+    expect(SAMPLE.moment.spoken).toMatch(/^[^“”"]+\.$/);
+  });
+
+  it("has a frame on file for each of the clip's scenes", () => {
+    const pub = fileURLToPath(new URL("../../../../../public", import.meta.url));
+    SCENES.forEach((_, k) => expect(existsSync(`${pub}${scenePic(k)}`), scenePic(k)).toBe(true));
   });
 });

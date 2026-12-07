@@ -19,10 +19,22 @@ import { isCreditQuotaExceeded, type CreditQuotaExceeded } from "@/lib/billing/q
 
 export const CREDIT_WALL_EVENT = "maven:credit-wall";
 
+/** The wall raised last: the very object the listener hands the dialog. */
+let raised: CreditQuotaExceeded | null = null;
+
 /** Raise the wall with a payload already known to be the credit 402. */
 export function raiseCreditWall(quota: CreditQuotaExceeded): void {
   if (typeof window === "undefined") return;
+  raised = quota;
   window.dispatchEvent(new CustomEvent<CreditQuotaExceeded>(CREDIT_WALL_EVENT, { detail: quota }));
+}
+
+/**
+ * The wall raised last, by identity. `openPaywall` reads it right after it raises its own, to keep its
+ * action for that wall and no other: a server 402's wall is another object, so it never holds one.
+ */
+export function raisedWall(): CreditQuotaExceeded | null {
+  return raised;
 }
 
 /**

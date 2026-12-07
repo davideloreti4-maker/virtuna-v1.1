@@ -22,7 +22,7 @@ import { groupName } from "@/lib/result/format";
 import { ringDots, type WedgeInput } from "@/lib/result/ring-layout";
 import { firstSentence } from "@/lib/thread-next/first-sentence";
 import {
-  AUDIENCE_STRINGS, accountLine, choiceLine, daysSince, factsLine, followersWord, ideasPrompt, interestWord, readAgo, readOn, sourceLine,
+  AUDIENCE_STRINGS, accountLine, choiceLine, daysSince, ideasPrompt, interestWord, readAgo, readOn, sourceLine,
   timesUsual, topicChip, videosTitle,
 } from "./audience-words";
 
@@ -89,7 +89,6 @@ export interface AudiencePage {
   handle: string | null; // without "@", lower case
   face: Face;
   source: { title: string; line: string; description: string | null }; // `line` is "" when nothing is known: draw none
-  facts: string; // the identity row's line (`factsLine`): "TikTok · 86.5M followers"; "" when nothing is known
   read: { words: string; stale: boolean } | null; // "Read 4 months ago", stale past READ_STALE_DAYS; null with no read date
   thin: boolean; // a thin read of a handle (the niche search stood in): the page shows it as no read
   summary: string | null; // the read's summary as written; null when it has none
@@ -409,6 +408,30 @@ export function interestsOf(tags: unknown): string[] {
 /** Attila's summary of the audience, as written; null when the read has none. */
 export const summaryOf = (a: Audience): string | null => textOf(a.signature?.summary);
 
+/** Attila's read in words, as every audience surface draws it; null and empty when there is none. */
+export interface WrittenRead {
+  summary: string | null;
+  interests: string[];
+  works: string | null;
+  flat: string | null;
+}
+
+/**
+ * The read in words: the summary, the interests, what works, what falls flat. A thin read has none of it
+ * (owner 2026-12-07): the niche search stood in and wrote it, so on the page, the overview and Compare it is
+ * no read, as its figures and videos already are.
+ */
+export function writtenReadOf(a: Audience): WrittenRead {
+  if (isThinHandleRead(a)) return { summary: null, interests: [], works: null, flat: null };
+  const read = a.signature?.audience;
+  return {
+    summary: summaryOf(a),
+    interests: interestsOf(read?.interest_tags),
+    works: textOf(read?.what_resonates),
+    flat: textOf(read?.what_falls_flat),
+  };
+}
+
 /** Whole days since the read (`provenance.scraped_at`, else `calibration.scraped_at`); null with no date. */
 export const readDaysOf = (a: Audience, now: Date): number | null =>
   daysSince(textOf(a.signature?.provenance?.scraped_at) ?? textOf(a.calibration?.scraped_at), now);
@@ -499,11 +522,7 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
   const { wedges, groups } = groupsOf(a);
   const goal: GoalIntent = typeof a.goal_intent === "string" && GOALS.has(a.goal_intent) ? a.goal_intent : "grow";
   const days = readDaysOf(a, now);
-  const followers =
-    kind === "described" || thin || !input.snapshot || typeof input.snapshot.follower_count !== "number" || !Number.isFinite(input.snapshot.follower_count)
-      ? null
-      : followersWord(input.snapshot.follower_count);
-  const works = textOf(a.signature?.audience?.what_resonates);
+  const written = writtenReadOf(a);
 
   return {
     id: a.id,
@@ -514,22 +533,18 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
     handle,
     face: faceOf(kind, label, account, platform, a.avatar_url),
     source,
-    facts: factsLine(kind, platform, followers),
     read: days === null ? null : { words: readAgo(days), stale: days > READ_STALE_DAYS },
     thin,
-    summary: summaryOf(a),
-    interests: interestsOf(a.signature?.audience?.interest_tags),
-    ideasPrompt: works === null ? null : ideasPrompt(works),
+    summary: written.summary,
+    interests: written.interests,
+    ideasPrompt: written.works === null ? null : ideasPrompt(written.works),
     wedges,
     groups,
     // A thin read: the niche search stood in, so the snapshot the read seeded is made up (0 followers, its
     // count of niche videos) and the posts archived with it are the niche's, not the account's. No figures and
     // no videos then; a full read brings both back.
     figures: kind === "described" || thin ? [] : figuresOf(input.snapshot, platform, usual),
-    texts: {
-      works: splitFirst(a.signature?.audience?.what_resonates),
-      flat: splitFirst(a.signature?.audience?.what_falls_flat),
-    },
+    texts: { works: splitFirst(written.works), flat: splitFirst(written.flat) },
     videos: thin ? null : videosOf(kind, input.posts, input.pillars, usual, whose),
     isDefault: input.defaultId !== null && a.id === input.defaultId,
     removal: account

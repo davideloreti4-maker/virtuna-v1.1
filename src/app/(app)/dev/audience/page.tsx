@@ -8,7 +8,7 @@ import { DevAudience, type DevAudienceState } from "./dev-audience";
  * /dev/audience — the new Audience (spec 2026-11-25-audience) in each state, on made-up
  * fixtures and local state, inside the real shell. On every state but the overview and Compare ones nothing here sends anything or leaves
  * the page. Dev-only: the /dev layout
- * 404s it in production, and with the flag off it does not exist.
+ * opens it in production too (signed in; owner 2026-12-07), and with the flag off it does not exist.
  *
  *   /dev/audience?state=own|other|described|few|bare|not-default|group|menu|none|loading|failed
  *                      |read-again|reading|reading-thin|reading-failed
