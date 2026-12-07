@@ -158,7 +158,8 @@ registered renderer draws nothing.
 - **`use-chat-stream.ts`:** handles `step`: keeps the active steps in start order (an `active` with the
   same id updates its detail; `done` removes it); exposes `step`, the latest active one, or null. Cleared
   on `reset`, `done`, `error` and Stop.
-- **Composer:** passes `step: chat.step` on the chat run's `LiveRun` only (`composer.tsx:1050-1057`).
+- **Composer:** passes `step: chat.step` on the live turn's `LiveRun` when the chat owns it, beside
+  `preGuess` (`composer.tsx:4209`); `LiveRun` gains `step` (`thread-turn.tsx:106`).
 - **`ThreadTurnNext`:** a step speaks only while no skill run is named (`skill === "chat"`):
   - no text shown yet → the wait line says the step's words instead of "Thinking";
   - text shown → a `RunStatus` line with the step's words under the text, in place of the working mark;
