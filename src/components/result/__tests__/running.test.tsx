@@ -106,7 +106,7 @@ afterEach(() => {
 });
 
 describe("on a phone: the first card building itself", () => {
-  it("just opened: an empty tile with a band of light, the words and the clock, the dotted base with its band, seven empty tiles; who is watching under it, ghosts until the roster", () => {
+  it("just opened: an empty tile with a band of light, the words and the clock, the dotted base with its wave, seven empty tiles; who is watching under it, ghosts until the roster, and the score's empty shape", () => {
     const { container } = renderRunning();
     expect(card(container)).not.toBeNull();
     expect(shows(container)).toBe("none");
@@ -121,7 +121,12 @@ describe("on a phone: the first card building itself", () => {
     expect(clock(container).getAttribute("aria-hidden")).toBe("true");
     expect(container.querySelector('[role="status"], [aria-live]')).toBeNull();
     expect(q(container, '[data-part="base"]')!.getAttribute("stroke-dasharray")).toBe("1 6");
-    expect(q(container, '[data-part="scan"]')).not.toBeNull();
+    // A band of light travels along the base's dots: one dot per dash, each a step later than the last.
+    const wave = [...q(container, '[data-part="wave"]')!.querySelectorAll("circle")];
+    expect(wave.length).toBeGreaterThan(40);
+    expect(wave.map((dot) => Number(dot.getAttribute("cx")) % 7)).toEqual(wave.map(() => 0.5));
+    const delays = wave.map((dot) => parseFloat(dot.style.animationDelay));
+    expect(delays).toEqual([...delays].sort((a, b) => a - b));
     expect(tiles(container)).toHaveLength(7);
     for (const tile of tiles(container)) {
       expect(tile.querySelector("img")).toBeNull();
@@ -131,12 +136,20 @@ describe("on a phone: the first card building itself", () => {
     expect(q(card(container)!, '[data-part="times"]')!.textContent).toBe("");
     // No count, no line, no percent: the words are the wait's and the clock's only.
     expect(container.querySelector('[data-result="count"], [data-result="curve"], [data-result="strip"]')).toBeNull();
-    expect(container.textContent).toBe("Building your 1,000 viewers0:00Who is watching");
+    expect(container.textContent).toBe(
+      "Building your 1,000 viewers0:00Who is watchingScore/100HookWatch timeFinishSharesSavesComments",
+    );
     // Under the card, who is watching (loading audit L4): ghost names until the roster lands, no post yet.
     const under = card(container)!.nextElementSibling!;
     expect(q(under, '[data-result="running-viewers"]')).not.toBeNull();
     expect(under.querySelectorAll('[data-part="loading-box"]')).toHaveLength(10);
     expect(q(under, '[data-part="post"]')).toBeNull();
+    // Under them the score card's shape with nothing in it: the six names, an empty place for each.
+    const ghost = q(under, '[data-part="score-ghost"]')!;
+    expect(ghost.getAttribute("aria-hidden")).toBe("true");
+    expect(ghost.querySelectorAll('[data-part="ghost"]')).toHaveLength(1 + 6 * 2);
+    // No number but the scale's "/100": the stream carries none until the finish.
+    expect(ghost.textContent!.replace("/100", "")).not.toMatch(/\d/);
     expect(under.nextElementSibling).toBeNull();
   });
 
@@ -376,13 +389,13 @@ describe("on a phone: the first card building itself", () => {
     expect(runStillOf("run-1")).toBeNull();
   });
 
-  it("no frame within the time frames take: the strip's tiles stop shimmering; the plot's band goes on", () => {
+  it("no frame within the time frames take: the strip's tiles stop shimmering; the plot's wave goes on", () => {
     const { container } = renderRunning(Date.now() - 19_000);
     expect(tiles(container).every((tile) => tile.querySelector('[data-part="shimmer"]') !== null)).toBe(true);
     wait(1000);
     expect(clock(container).textContent).toBe("0:20");
     expect(tiles(container).some((tile) => tile.querySelector('[data-part="shimmer"]') !== null)).toBe(false);
-    expect(q(container, '[data-part="scan"]')).not.toBeNull();
+    expect(q(container, '[data-part="wave"]')).not.toBeNull();
   });
 
   it("with a frame in, the empty tiles go on shimmering however long the run takes", () => {
@@ -405,7 +418,7 @@ describe("on a phone: the first card building itself", () => {
     expect(video.getAttribute("src")).toMatch(/^blob:x/);
     expect(video.muted).toBe(true);
     expect(play).not.toHaveBeenCalled();
-    for (const name of ["sweep", "scan", "shimmer"]) expect(q(withClip.container, `[data-part="${name}"]`)).toBeNull();
+    for (const name of ["sweep", "wave", "shimmer"]) expect(q(withClip.container, `[data-part="${name}"]`)).toBeNull();
     withClip.unmount();
 
     forgetRunVideos();
@@ -516,7 +529,7 @@ describe("on a phone: the first card building itself", () => {
 });
 
 describe("on a wide window", () => {
-  it("the result's two columns: the large tile with the words under it; who is watching in the sentence's card, the line's card with the base, the band and the strip; no tabs, no panel", () => {
+  it("the result's two columns: the large tile with the words under it; who is watching and the score's shape in the sentence's card, the line's card with the base, the wave and the strip; no tabs, no panel", () => {
     setWidth(1440);
     const { container } = renderRunning();
     const root = card(container)!;
@@ -526,10 +539,11 @@ describe("on a wide window", () => {
     expect(q(column, '[data-part="building"]')).not.toBeNull();
     const sentence = q(root, '[data-result="sentence-card"]')!;
     expect(q(sentence, '[data-result="running-viewers"]')).not.toBeNull();
+    expect(q(sentence, '[data-part="score-ghost"]')).not.toBeNull();
     expect(sentence.className).toContain("min-h-[158px]");
     const lineCard = q(root, '[data-part="line-card"]')!;
     expect(q(lineCard, '[data-part="base"]')).not.toBeNull();
-    expect(q(lineCard, '[data-part="scan"]')).not.toBeNull();
+    expect(q(lineCard, '[data-part="wave"]')).not.toBeNull();
     expect(q(lineCard, '[data-part="plot"]')!.style.height).toBe("104px");
     expect(q(lineCard, '[data-result="running-strip"]')!.style.height).toBe("46px");
     expect(container.querySelector('[role="tablist"], [role="tabpanel"]')).toBeNull();
