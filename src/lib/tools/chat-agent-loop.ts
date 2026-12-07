@@ -39,6 +39,8 @@ import { SEARCH_CORPUS_TOOL, executeCorpusSearch } from "@/lib/grounding/corpus-
 import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
 import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
+import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
+import { webSourcesBlock } from "@/lib/tools/blocks";
 import { CREATIVE_THINKING_BUDGET, QWEN_CREATIVE_MODEL, creativeOn } from "@/lib/engine/qwen/creative";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
 import { stripLeakedReasoning, capRunawayProse } from "@/lib/tools/reasoning-leak";
@@ -347,6 +349,13 @@ export interface ChatAgentStreamInput {
    * free tools (request_input / search_corpus) — nothing runs on those.
    */
   onDispatch?: (skill: string) => void;
+  /**
+   * What the chat is doing while it works (step progress spec §4.1, §4.2): a library search, a web lookup, a
+   * page read or a card being composed. `active` the moment a tool this round binds streams its name in,
+   * `active` again with the model's own words once its arguments are complete, then `done` exactly once on
+   * every path. The route streams it as the `step` SSE frame; live only, never saved.
+   */
+  onStep?: (frame: StepFrame) => void;
   /**
    * Fired when a billable skill is REFUSED by the gate, with the structured 402 body. The route
    * streams it so the client can raise the credit wall — the same dialog, with the same server
@@ -1215,6 +1224,8 @@ export async function runChatAgentStream(
   let paidRuns = 0;
   /** Web lookups made this turn (MAX_WEB_CALLS). */
   let webCalls = 0;
+  /** The turn's steps (step progress §4.2): each started step ends exactly once. */
+  const steps = createStepTracker((frame) => input.onStep?.(frame));
   let fullText = "";
   /**
    * The same text, minus every round that ran BEFORE the first card landed (F-1). This is what a
@@ -1295,6 +1306,7 @@ export async function runChatAgentStream(
       if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || lastRound);
       return true;
     });
+    const roundToolNames = new Set(roundTools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
 
     const stream = await streamComplete({
       model,
@@ -1405,10 +1417,17 @@ export async function runChatAgentStream(
           for (const tc of delta.tool_calls) {
             const idx = tc.index ?? 0;
             const acc = toolAcc.get(idx) ?? { args: "" };
+            const named = !!acc.name;
             if (tc.id) acc.id = tc.id;
             if (tc.function?.name) acc.name = tc.function.name;
             if (tc.function?.arguments) acc.args += tc.function.arguments;
             toolAcc.set(idx, acc);
+            // A step starts the moment its tool's name streams in (step progress §4.2): for a card the
+            // arguments ARE the card, and streaming them is the slow part. Only a tool this round binds.
+            if (!named && acc.name && roundToolNames.has(acc.name)) {
+              const kind = stepKindOf(acc.name);
+              if (kind) steps.start(`${round}:${idx}`, kind);
+            }
           }
         }
       }
@@ -1419,10 +1438,11 @@ export async function runChatAgentStream(
       dash.release();
       throw err;
     }
-    // Resolve the round's calls (ids stable so the assistant message + tool results line up).
-    const calls = [...toolAcc.values()]
-      .filter((c) => c.name)
-      .map((c, i) => ({ id: c.id ?? `call_${round}_${i}`, name: c.name as string, args: c.args }));
+    // Resolve the round's calls (ids stable so the assistant message + tool results line up). `step` is the
+    // call's step id, "<round>:<stream index>", as it started above.
+    const calls = [...toolAcc.entries()]
+      .filter(([, c]) => c.name)
+      .map(([idx, c], i) => ({ id: c.id ?? `call_${round}_${i}`, name: c.name as string, args: c.args, step: `${round}:${idx}` }));
 
     /**
      * The prose-call trigger: the model wrote a call instead of making one. Decided HERE because it
@@ -1494,13 +1514,16 @@ export async function runChatAgentStream(
       governed.map(async ({ call, parsed, verdict }) => {
         if (!verdict.allow) {
           // Not executed: no embed, no RPC, no rows. The refusal IS the tool result.
+          steps.done(call.step);
           return { id: call.id, refusal: verdict.refusal, content: "", citable: [] as RetrievedExample[], record: undefined };
         }
+        steps.detail(call.step, stepDetail("library", parsed));
         // Row ids only when a composed card could carry one — see ROW_ID_NOTE in corpus-tool.ts.
         // A grounded turn with cards off sends exactly the payload it sends today.
         const res = await executeCorpus(parsed, input.context.platform, round, retrieve, {
           includeRowIds: !!input.composedCards,
         });
+        steps.done(call.step);
         return { id: call.id, refusal: undefined, content: res.content, citable: res.citable ?? [], record: res.record };
       }),
     );
@@ -1659,6 +1682,7 @@ export async function runChatAgentStream(
           uiBlocks.push(block); // …and persist, or the card vanishes on reload while the prose stays
           cardsDelivered = true; // …and from here, prose written EARLIER is pre-card narration (F-1)
         }
+        steps.done(call.step); // its card (if any) went out first
         toolCalls.push({
           name: "emit_card",
           ran: blocks.length > 0,
@@ -1738,14 +1762,24 @@ export async function runChatAgentStream(
           /* webRequest says what is missing */
         }
         if (webCalls >= MAX_WEB_CALLS) {
+          steps.done(call.step);
           toolCalls.push({ name: call.name, ran: false, note: "web limit reached" });
           messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: false, error: "no more web lookups this turn: answer from what you found" }) });
           continue;
         }
         webCalls++;
+        steps.detail(call.step, stepDetail(stepKindOf(call.name) ?? "web", parsed));
         const result = await web(call.name as WebToolName, parsed);
+        steps.done(call.step);
         toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
-        messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+        // The links the answer came from, under it (step progress §4.4): saved like the library's Sources card.
+        if (result.ok && result.sources && result.sources.length > 0) {
+          const block = webSourcesBlock(result.sources);
+          input.onBlock(block); // live render this turn…
+          uiBlocks.push(block); // …and persist, or the row vanishes on reload
+        }
+        // The model reads the answer alone, as before: the sources are the creator's.
+        messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result.ok ? { ok: true, answer: result.answer } : result) });
         continue;
       }
 
@@ -1968,6 +2002,8 @@ export async function runChatAgentStream(
         });
       }
     }
+    // A step whose call never ran (refused, malformed, a stopped round) ends here (step progress §4.2).
+    steps.closeAll();
     // The `break`s above leave only this round's call loop; a stopped turn ends here, with no
     // further round and no further checkpoint read.
     if (deps.signal?.aborted) break;
