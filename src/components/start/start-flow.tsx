@@ -8,6 +8,9 @@
  *   steps; the screen's own Back replaces it. An address or a stored step past the first unanswered question
  *   shows that question instead (`resolveStep`), and the address is corrected.
  * - Back on the first step goes to the landing page.
+ * - From the landing the address may carry more, read once on arrival, before the address is rewritten to the
+ *   step alone: `?handle=` (its handle field: a TikTok handle answers the first question, `arrivalOf`) and
+ *   `?plan=` with `&cycle=` (a plan card: kept for the paywall, which reads and clears it; nothing here does).
  * - Storage and the address exist only in the browser: the server and hydration's first pass draw the ground
  *   alone (`useInBrowser`), then the body reads both once, in its state's first value (no effect sets state).
  * - `start_step` once per step shown.
@@ -18,7 +21,8 @@ import { useRouter } from "next/navigation";
 import { track } from "@/lib/analytics/funnel-events";
 import { answersOf, readStart, writeStart, type StartAnswers, type StartStep } from "@/lib/onboarding/answers";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
-import { barOf, previousStep, resolveStep, startHref, stepParamOf } from "@/lib/onboarding/start-steps";
+import { arrivalOf, barOf, previousStep, resolveStep, startHref, stepParamOf, type Arrival } from "@/lib/onboarding/start-steps";
+import { pickedPlanOf, writePickedPlan, type PickedPlan } from "@/lib/paywall/picked-plan";
 
 import { AccountStep, type StartAccount } from "./account-step";
 import { GoalStep } from "./goal-step";
@@ -36,9 +40,10 @@ function useInBrowser(): boolean {
 
 const stepInAddress = (): StartStep | null => stepParamOf(new URLSearchParams(window.location.search).get("step"));
 
-function firstVisit(): { answers: StartAnswers; step: StartStep } {
-  const { step: storedStep, ...answers } = readStart(browserStorage("local"));
-  return { answers, step: resolveStep(stepInAddress() ?? storedStep, answers) };
+/** The stored visit and the address, read once: what to open with, and the plan picked on the landing. */
+function firstVisit(): Arrival & { pick: PickedPlan | null } {
+  const query = new URLSearchParams(window.location.search);
+  return { ...arrivalOf(query, readStart(browserStorage("local"))), pick: pickedPlanOf(query) };
 }
 
 export function StartFlow({ account }: { account: StartAccount | null }) {
@@ -55,6 +60,8 @@ function StartBody({ account }: { account: StartAccount | null }) {
   const [first] = useState(firstVisit);
   const [answers, setAnswers] = useState<StartAnswers>(first.answers);
   const [step, setStep] = useState<StartStep>(first.step);
+  // The landing's handle text that cannot be a handle: on the platform step until the visitor goes on from it.
+  const [tiktokDraft, setTiktokDraft] = useState(first.tiktokDraft);
   const latest = useRef(first.answers);
   const body = useRef<HTMLDivElement>(null);
   const shownStep = useRef(first.step);
@@ -72,10 +79,12 @@ function StartBody({ account }: { account: StartAccount | null }) {
     body.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   }, [step]);
 
-  // The address says the step shown from the first paint on.
+  // The address says the step shown from the first paint on. That drops the plan picked on the landing from
+  // it, so the pick is kept first. No pick in the address writes nothing: an earlier one stays.
   useEffect(() => {
+    if (first.pick) writePickedPlan(browserStorage("local"), first.pick);
     window.history.replaceState(null, "", startHref(first.step));
-  }, [first.step]);
+  }, [first]);
 
   // The browser's Back and Forward between the steps this visit pushed.
   useEffect(() => {
@@ -117,7 +126,16 @@ function StartBody({ account }: { account: StartAccount | null }) {
   return (
     <div ref={body} className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+28px)] md:min-h-0 md:py-16">
       <StartHeader onBack={back} filled={barOf(step)} />
-      {step === "platform" ? <PlatformStep answers={answers} onDone={(patch) => go("niche", patch)} /> : null}
+      {step === "platform" ? (
+        <PlatformStep
+          answers={answers}
+          tiktokDraft={tiktokDraft}
+          onDone={(patch) => {
+            setTiktokDraft(undefined);
+            go("niche", patch);
+          }}
+        />
+      ) : null}
       {step === "niche" ? <NicheStep answers={answers} onDone={(patch) => go("goal", patch)} /> : null}
       {step === "goal" ? <GoalStep answers={answers} onDone={(patch) => go("account", patch)} /> : null}
       {step === "account" ? <AccountStep answers={answers} account={account} /> : null}

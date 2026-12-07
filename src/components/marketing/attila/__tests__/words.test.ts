@@ -11,9 +11,30 @@ describe("WORDS", () => {
     const ours = JSON.stringify({ ...WORDS, offer: { ...WORDS.offer, cost: [] } });
     expect(ours).not.toMatch(/\$\d|\b\d+ days\b|\b\d[\d,]*\s*credits?\b/);
   });
-  it("uses the owner's button words and none of the retired ones", () => {
-    expect(WORDS.action.start).toBe("Simulate my audience");
-    expect(text).not.toMatch(/Build my 1,000 viewers|Free to build|creator cheat code|Maven/i);
+  it("uses none of the retired words", () => {
+    // the main action says the price since 2026-12-06 (price-words.ts headerAction): no button words here but "Open Attila"
+    expect(WORDS.action).toEqual({ open: "Open Attila" });
+    expect(text).not.toMatch(/Build my 1,000 viewers|Free to build|creator cheat code|cheat code|Maven/i);
+  });
+  it("names a category, never a rank in one", () => {
+    expect(WORDS.brand.line).toBe("The audience simulator for creators");
+    expect(WORDS.meta.title).toContain(WORDS.brand.line.toLowerCase());
+    // "#1", "number one", "best", "leading", "the only" and "first ever" are claims nothing on file backs, and ad
+    // policy rejects them ("the first 3 seconds" of a video is not one)
+    expect(text).not.toMatch(/#\s?1\b|number one|\bno\. ?1\b|\bbest\b|\bleading\b|world.s first|first ever|the only\b/i);
+  });
+  it("claims only what the code and the database back", () => {
+    // no model or vendor is named in the page's words as something Attila is: the logo wall names them, from logos.ts,
+    // and only the ones the code calls (logos.test.ts). The one mention is a visitor's own question about ChatGPT.
+    const asked = "Why not just ask ChatGPT?";
+    expect(WORDS.questions.items.map((it) => it.q)).toContain(asked);
+    expect(text.replace(asked, "")).not.toMatch(/Qwen|Gemini|DeepSeek|GPT|Claude|OpenAI|Anthropic/);
+    // no model is trained on the library today (this line changes in the pull request that ships one), no outcome is
+    // promised, and no count is typed here (scale.ts holds them, each with where it was counted)
+    expect(text).not.toMatch(/trained on|guarantee|go viral|\bmillion\b|\bbillion\b/i);
+    // the 1,000 are simulated, and the page says so where it first names them
+    expect(WORDS.hero.sub).toMatch(/1,000 simulated viewers/);
+    expect(WORDS.method.items.map((i) => i.title)).toContain("What it can’t do");
   });
   it("names the pause control's two states", () => {
     expect(WORDS.pause).toEqual({ pause: "Pause animation", play: "Play animation" });
@@ -22,7 +43,6 @@ describe("WORDS", () => {
     expect(WORDS.why).toMatchObject({ posted: "Posted", views: "Views", done: "Done", hoursLabel: "Hours since posting" });
     expect(WORDS.why.hours(0)).toBe("0 h");
     expect(WORDS.why.hours(48)).toBe("48 h");
-    expect(WORDS.why.testedAgain(64)).toBe("Tested again: 64 of every 100 would stop to watch.");
     /* the step names are the live rows'; each row ends on its verdict */
     expect(WORDS.why.rows.map((r) => r.steps.at(-1))).toEqual(["It flopped.", "Post the one that hits."]);
   });

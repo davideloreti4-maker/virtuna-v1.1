@@ -9,7 +9,7 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  * (`.scratch/next-look/part3/answers/answer-system.png`; single renders `answers/renders/ax-*.png`),
  * drawn from the shared fixtures inside the real "Attila" turn, in a column of the drawing's width
  * (the phone's 361, the desktop's 720), so a full-window screenshot lines up with the drawing. For
- * looking at it; nothing here sends anything. Dev-only: the /dev layout 404s it in production,
+ * looking at it; nothing here sends anything. Dev-only: the /dev layout opens it in production too (signed in; owner 2026-12-07),
  * and with the flag off it does not exist.
  *
  *   /dev/answers?state=<state>[&skin=light|dark][&frames=<base>]

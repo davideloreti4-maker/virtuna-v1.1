@@ -20,6 +20,7 @@ import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
 import { sendOtp, verifyOtp } from "@/lib/auth/otp";
 import { START_STORAGE_KEY, type StartAnswers } from "@/lib/onboarding/answers";
 import { FIRST_BUILD_KEY } from "@/lib/onboarding/first-build";
+import { PICKED_PLAN_KEY } from "@/lib/paywall/picked-plan";
 
 import { AccountStep } from "../account-step";
 import { PICKED } from "../start-parts";
@@ -64,6 +65,15 @@ describe("AccountStep", () => {
     expect(screen.getByRole("heading", { level: 1, name: W.accountTitle })).toBeInTheDocument();
     for (const chip of ["budget meals for students", "TikTok @niacooks", "More views and followers"]) expect(screen.getByText(chip)).toBeInTheDocument();
     expect(screen.getByText(W.consent)).toBeInTheDocument();
+  });
+
+  // No trial-reminder email is sent yet, so neither line may promise one (start-words.ts).
+  it("the consent line is about the setup and the box about tips: neither promises a trial email or a reminder", () => {
+    render(<AccountStep answers={ANSWERS} account={null} />);
+    const line = screen.getByText("We'll email you about your setup. Unsubscribe anytime.");
+    const box = screen.getByRole("checkbox", { name: "Email me tips for my first videos" });
+    expect(box).not.toBeChecked();
+    for (const said of [line.textContent, box.closest("label")!.textContent]) expect(said).not.toMatch(/trial|remind/i);
   });
 
   it("the consent box is unticked at first; ticked, the save carries it", async () => {
@@ -116,6 +126,16 @@ describe("AccountStep", () => {
     expect(window.localStorage.getItem(START_STORAGE_KEY)).toBeNull();
     expect(events()).toEqual(["otp_start", "otp_done", "profile_saved"]);
     expect(__funnelBuffer()[2]!.payload).toMatchObject({ next: "/audience/new?guide=1", emailConsent: false, nicheSource: "typed", goal: "growth", platforms: "tiktok", handle: true });
+  });
+
+  it("the save clears the visit, never the plan picked on the landing: the paywall reads and clears that", async () => {
+    const pick = JSON.stringify({ plan: "pro", annual: true });
+    window.localStorage.setItem(PICKED_PLAN_KEY, pick);
+    render(<AccountStep answers={ANSWERS} account={{ email: "nia@example.com" }} />);
+    await act(async () => press(W.continue));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/audience/new?guide=1"));
+    expect(window.localStorage.getItem(START_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(PICKED_PLAN_KEY)).toBe(pick);
   });
 
   it("a code that could not be sent: the message, still on the email", async () => {

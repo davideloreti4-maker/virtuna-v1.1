@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
 import { START_STORAGE_KEY } from "@/lib/onboarding/answers";
+import { PICKED_PLAN_KEY } from "@/lib/paywall/picked-plan";
 
 import { StartFlow } from "../start-flow";
 import { START_WORDS as W } from "../start-words";
@@ -45,6 +46,11 @@ const kept = () => JSON.parse(window.localStorage.getItem(START_STORAGE_KEY) ?? 
 const shown = () => __funnelBuffer().filter((e) => e.event === "start_step").map((e) => e.payload.step);
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const bar = () => screen.queryByRole("progressbar");
+const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+const tiktokField = () => screen.getByLabelText(/Your TikTok handle/);
+const handleIn = (typed: string) => `handle=${encodeURIComponent(typed)}`;
+const plan = () => JSON.parse(window.localStorage.getItem(PICKED_PLAN_KEY) ?? "null");
+const keepPlan = (pick: unknown) => window.localStorage.setItem(PICKED_PLAN_KEY, JSON.stringify(pick));
 
 describe("Where do you post?", () => {
   it("a fresh visit starts here, step 1 of 3, Continue off until a platform is picked", async () => {
@@ -70,6 +76,14 @@ describe("Where do you post?", () => {
     expect(shownSkip).toBe(skip);
     expect(shownSkip).toBeEnabled();
     expect(shownSkip.className).not.toContain("invisible");
+  });
+
+  it("the 1,000 viewers are first named as what they are: simulated, built from the creator's videos", async () => {
+    await open();
+    expect(screen.queryByText(/1,000/)).toBeNull();
+    press("TikTok");
+    expect(screen.getByText(/1,000/)).toHaveTextContent("Attila builds your own 1,000 simulated viewers from your videos");
+    for (const said of Object.values(W)) if (typeof said === "string") expect(said).not.toContain("\u2014");
   });
 
   it("TikTok with a handle: on to the niche, the answers kept, the step in the address", async () => {
@@ -214,5 +228,204 @@ describe("resume and the address", () => {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
     expect(title()).toBe(W.platformTitle);
+  });
+});
+
+describe("from the landing: a TikTok handle in the address", () => {
+  it("a handle with @: TikTok picked with it, straight to the niche, and the address says the step alone", async () => {
+    await open(`/start?${handleIn("@NiaCooks")}`);
+    expect(title()).toBe(W.nicheTitle);
+    expect(window.location.search).toBe("?step=niche");
+    expect(bar()).toHaveAttribute("aria-valuenow", "2");
+    expect(kept()).toEqual({ ...TIKTOK, step: "niche" });
+    expect(screen.getByText(W.workItOutLine("niacooks"))).toBeInTheDocument();
+    expect(shown()).toEqual(["niche"]);
+  });
+
+  it("Back from the niche shows the platform step with TikTok picked and the handle filled", async () => {
+    await open(`/start?${handleIn("@NiaCooks")}`);
+    press(W.back);
+    expect(title()).toBe(W.platformTitle);
+    expect(window.location.search).toBe("?step=platform");
+    expect(pressed("TikTok")).toBe("true");
+    expect(pressed("Instagram")).toBe("false");
+    expect(tiktokField()).toHaveValue("niacooks");
+    expect(screen.queryByRole("alert")).toBeNull();
+    press(W.continue);
+    expect(title()).toBe(W.nicheTitle);
+    expect(kept()).toEqual({ ...TIKTOK, step: "niche" });
+  });
+
+  it.each([
+    ["a profile link", "https://www.tiktok.com/@Nia.Cooks?lang=en", "nia.cooks"],
+    ["a link without its scheme", "tiktok.com/@niacooks", "niacooks"],
+    ["spaces around it", "  @niacooks ", "niacooks"],
+  ])("%s: the handle taken out of it", async (_, typed, handle) => {
+    await open(`/start?${handleIn(typed)}`);
+    expect(title()).toBe(W.nicheTitle);
+    expect(kept()).toEqual({ platforms: ["tiktok"], tiktokHandle: handle, nicheSource: "typed", step: "niche" });
+    press(W.back);
+    expect(pressed("TikTok")).toBe("true");
+    expect(tiktokField()).toHaveValue(handle);
+  });
+
+  it("wins over a stored handle; the other stored answers stay, and the niche is asked again with their words", async () => {
+    await open(`/start?${handleIn("@other")}`, { ...ALL, platforms: ["tiktok", "instagram"], instagramHandle: "nia.ig", step: "account" });
+    expect(title()).toBe(W.nicheTitle);
+    expect(screen.getByLabelText(W.nicheLabel)).toHaveValue("budget meals for students");
+    expect(screen.getByText(W.workItOutLine("other"))).toBeInTheDocument();
+    expect(kept()).toEqual({ ...ALL, platforms: ["tiktok", "instagram"], tiktokHandle: "other", instagramHandle: "nia.ig", step: "niche" });
+  });
+
+  it("a handle that cannot be one: the platform step, TikTok picked, their text in the field; Continue says so", async () => {
+    await open(`/start?${handleIn("nia cooks")}`);
+    expect(title()).toBe(W.platformTitle);
+    expect(window.location.search).toBe("?step=platform");
+    expect(pressed("TikTok")).toBe("true");
+    expect(pressed("Instagram")).toBe("false");
+    expect(tiktokField()).toHaveValue("nia cooks");
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Nothing is answered for them: the niche stays out of reach until they go on themselves.
+    expect(kept()).toEqual({ platforms: [], nicheSource: "typed", step: "platform" });
+    expect(shown()).toEqual(["platform"]);
+
+    press(W.continue);
+    expect(screen.getByRole("alert")).toHaveTextContent(W.handleBad("tiktok"));
+    expect(title()).toBe(W.platformTitle);
+
+    fireEvent.change(tiktokField(), { target: { value: "niacooks" } });
+    press(W.continue);
+    expect(title()).toBe(W.nicheTitle);
+    expect(kept()).toEqual({ ...TIKTOK, step: "niche" });
+    // Back shows what they went on with, not the landing's text again.
+    press(W.back);
+    expect(tiktokField()).toHaveValue("niacooks");
+  });
+
+  it("a handle that cannot be one never overwrites a stored one, and Skip the handle still goes on", async () => {
+    await open(`/start?${handleIn("nia cooks")}`, { ...TIKTOK, step: "niche" });
+    expect(title()).toBe(W.platformTitle);
+    expect(tiktokField()).toHaveValue("nia cooks");
+    expect(kept()).toEqual({ ...TIKTOK, step: "platform" });
+    press(W.skipHandle);
+    expect(title()).toBe(W.nicheTitle);
+    expect(kept()).toEqual({ platforms: ["tiktok"], nicheSource: "typed", step: "niche" });
+  });
+
+  it("their text comes without the spaces around it and the \"@\" the field already shows", async () => {
+    await open(`/start?${handleIn("  @nia cooks ")}`);
+    expect(tiktokField()).toHaveValue("nia cooks");
+  });
+
+  it.each(["!!!", "nia@example.com", "https://example.com/nia", "x".repeat(300)])("%j: the platform step, never a throw", async (typed) => {
+    await open(`/start?${handleIn(typed)}`);
+    expect(title()).toBe(W.platformTitle);
+    expect(pressed("TikTok")).toBe("true");
+    expect(tiktokField()).toHaveValue(typed);
+  });
+
+  it("a broken escape in the address: the platform step, never a throw", async () => {
+    await open("/start?handle=%E0%A4%A");
+    expect(title()).toBe(W.platformTitle);
+    expect(pressed("TikTok")).toBe("true");
+  });
+
+  // The landing's field is a plain form: left untouched (or with scripts off) it still sends `handle=`.
+  it.each([
+    ["empty", "handle="],
+    ["spaces, as a form sends them", "handle=+++"],
+    ["spaces, escaped", "handle=%20%20"],
+    ["only the \"@\" the field shows", "handle=%40"],
+    ["\"@\" and spaces", "handle=+%40+"],
+  ])("a handle that is %s is a visit like any other: nothing picked, nothing filled, nothing said", async (_, query) => {
+    await open(`/start?${query}`);
+    expect(title()).toBe(W.platformTitle);
+    expect(window.location.search).toBe("?step=platform");
+    expect(pressed("TikTok")).toBe("false");
+    expect(pressed("Instagram")).toBe("false");
+    expect(screen.queryByLabelText(/Your TikTok handle/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: W.continue })).toBeDisabled();
+    expect(kept()).toEqual({ platforms: [], nicheSource: "typed", step: "platform" });
+    expect(shown()).toEqual(["platform"]);
+  });
+
+  it("an empty handle leaves a stored visit where it was", async () => {
+    await open("/start?handle=", { ...TIKTOK, step: "niche" });
+    expect(title()).toBe(W.nicheTitle);
+    expect(kept()).toEqual({ ...TIKTOK, step: "niche" });
+    press(W.back);
+    expect(tiktokField()).toHaveValue("niacooks");
+  });
+
+  it("an empty handle with a plan: the plan is still kept", async () => {
+    await open("/start?handle=&plan=pro&cycle=annual");
+    expect(title()).toBe(W.platformTitle);
+    expect(pressed("TikTok")).toBe("false");
+    expect(plan()).toEqual({ plan: "pro", annual: true });
+  });
+});
+
+describe("from the landing: a plan card's pick in the address", () => {
+  it("is kept for the paywall, though the address is rewritten to the step", async () => {
+    await open("/start?plan=pro");
+    expect(title()).toBe(W.platformTitle);
+    expect(window.location.search).toBe("?step=platform");
+    expect(plan()).toEqual({ plan: "pro", annual: false });
+  });
+
+  it("with the yearly cycle", async () => {
+    await open("/start?plan=starter&cycle=annual");
+    expect(plan()).toEqual({ plan: "starter", annual: true });
+  });
+
+  it("a handle and a plan together: both taken", async () => {
+    await open(`/start?${handleIn("@NiaCooks")}&plan=pro&cycle=annual`);
+    expect(title()).toBe(W.nicheTitle);
+    expect(window.location.search).toBe("?step=niche");
+    expect(kept()).toEqual({ ...TIKTOK, step: "niche" });
+    expect(plan()).toEqual({ plan: "pro", annual: true });
+    press(W.back);
+    expect(tiktokField()).toHaveValue("niacooks");
+  });
+
+  it("a handle that cannot be one, and a plan: the pick is still kept", async () => {
+    await open(`/start?plan=starter&${handleIn("nia cooks")}`);
+    expect(title()).toBe(W.platformTitle);
+    expect(tiktokField()).toHaveValue("nia cooks");
+    expect(plan()).toEqual({ plan: "starter", annual: false });
+  });
+
+  it("no pick in the address keeps an earlier one, all the way to the account step", async () => {
+    keepPlan({ plan: "pro", annual: true });
+    await open("/start");
+    expect(plan()).toEqual({ plan: "pro", annual: true });
+    press("TikTok");
+    press(W.continue);
+    fireEvent.change(screen.getByLabelText(W.nicheLabel), { target: { value: "budget meals" } });
+    press(W.continue);
+    fireEvent.click(screen.getByRole("radio", { name: W.goal.growth }));
+    press(W.continue);
+    expect(title()).toBe(W.accountTitle);
+    expect(plan()).toEqual({ plan: "pro", annual: true });
+  });
+
+  // Which plans can be picked is picked-plan.ts's to say (and its tests'); here, only that no pick writes nothing.
+  it.each(["free", "enterprise", ""])("a plan that cannot be picked (%j) keeps an earlier pick too", async (id) => {
+    keepPlan({ plan: "starter", annual: false });
+    await open(`/start?plan=${id}&cycle=annual`);
+    expect(window.location.search).toBe("?step=platform");
+    expect(plan()).toEqual({ plan: "starter", annual: false });
+  });
+
+  it("a new pick replaces an earlier one", async () => {
+    keepPlan({ plan: "starter", annual: true });
+    await open("/start?plan=pro");
+    expect(plan()).toEqual({ plan: "pro", annual: false });
+  });
+
+  it("nothing picked, nothing kept", async () => {
+    await open(`/start?${handleIn("@NiaCooks")}`);
+    expect(window.localStorage.getItem(PICKED_PLAN_KEY)).toBeNull();
   });
 });

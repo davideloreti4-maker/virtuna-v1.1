@@ -4,6 +4,9 @@
  * Where do you post? (funnel spec §3.2, screen 2): TikTok and/or Instagram as two tiles, an optional handle for
  * each picked one, and "Skip the handle". The TikTok handle is what lets Attila read the account (the hint says
  * so); Instagram's is kept for later, the build does not read Instagram.
+ *
+ * `tiktokDraft`: text typed in the landing's handle field that cannot be a TikTok handle. TikTok opens picked
+ * with that text in its field, so going on says what is wrong with it, as for a handle typed here.
  */
 import { useId, useState, type ReactNode } from "react";
 
@@ -41,11 +44,21 @@ function ClockIcon() {
   );
 }
 
-export function PlatformStep({ answers, onDone }: { answers: StartAnswers; onDone: (patch: Partial<StartAnswers>) => void }) {
+export function PlatformStep({
+  answers,
+  tiktokDraft,
+  onDone,
+}: {
+  answers: StartAnswers;
+  tiktokDraft?: string;
+  onDone: (patch: Partial<StartAnswers>) => void;
+}) {
   const base = useId();
-  const [platforms, setPlatforms] = useState<Platform[]>(answers.platforms);
+  const [platforms, setPlatforms] = useState<Platform[]>(() =>
+    tiktokDraft === undefined ? answers.platforms : PLATFORMS.filter((p) => p === "tiktok" || answers.platforms.includes(p)),
+  );
   const [handles, setHandles] = useState<Record<Platform, string>>({
-    tiktok: answers.tiktokHandle ?? "",
+    tiktok: tiktokDraft ?? answers.tiktokHandle ?? "",
     instagram: answers.instagramHandle ?? "",
   });
   const [errors, setErrors] = useState<Partial<Record<Platform, string>>>({});
