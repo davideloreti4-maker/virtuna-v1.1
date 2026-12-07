@@ -153,23 +153,19 @@ describe("vttToText", () => {
   });
 });
 
-// ─── prepareWatchUrl (SSRF guard + Apify token) ───────────────────────────────────
+// ─── prepareWatchUrl (SSRF guard — and NO credential on the URL) ──────────────────
 
 describe("prepareWatchUrl", () => {
-  it("appends the Apify token to an apify.com KV record (DashScope needs it)", () => {
+  it("never puts the Apify token on the URL (the URL's reader is a third party)", () => {
+    // Until 2026-12-06 this asserted the opposite — `token=tok123` appended "because DashScope
+    // needs it" — which pinned the leak in place. The watch re-hosts the record instead; see
+    // enrich-signature.watch-media.test.ts.
     const prev = process.env.APIFY_TOKEN;
     process.env.APIFY_TOKEN = "tok123";
-    const out = prepareWatchUrl("https://api.apify.com/v2/key-value-stores/x/records/v1");
-    expect(out).toContain("token=tok123");
-    process.env.APIFY_TOKEN = prev;
-  });
-
-  it("does not double-append a token", () => {
-    const prev = process.env.APIFY_TOKEN;
-    process.env.APIFY_TOKEN = "tok123";
-    const out = prepareWatchUrl("https://api.apify.com/v2/x?token=already");
-    expect(out).toContain("token=already");
-    expect(out!.match(/token=/g)).toHaveLength(1);
+    const url = "https://api.apify.com/v2/key-value-stores/x/records/v1?signature=abc";
+    const out = prepareWatchUrl(url);
+    expect(out).toBe(url);
+    expect(out).not.toContain("tok123");
     process.env.APIFY_TOKEN = prev;
   });
 
@@ -179,7 +175,7 @@ describe("prepareWatchUrl", () => {
     expect(prepareWatchUrl("not a url")).toBeNull();
   });
 
-  it("passes a TikTok CDN url through without a token", () => {
+  it("passes a TikTok CDN url through unchanged", () => {
     const out = prepareWatchUrl("https://v16.tiktokcdn.com/abc.mp4");
     expect(out).toBe("https://v16.tiktokcdn.com/abc.mp4");
   });
