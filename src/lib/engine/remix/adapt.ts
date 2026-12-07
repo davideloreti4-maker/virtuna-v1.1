@@ -42,13 +42,12 @@ export const ADAPT_SYSTEM_PROMPT = `${KNOWLEDGE_CORE}
 
 ---
 
-Apply the §6 Rewrite Lens + §2 frameworks for FORMAT adaptation. Given the structural anatomy of a viral video (hook pattern, structure, emotional beat, repeatable format items), generate exactly 3 DISTINCT adapted concepts for the specified creator niche.
+Apply the §6 Rewrite Lens + §2 frameworks. This is a REMIX: given the anatomy of a viral video (hook pattern, structure, the turn, emotional beat, repeatable items, and its timed beats with what is shown and said), make exactly 3 versions of THAT SAME VIDEO for the creator.
 
 RULES:
-- Adapt the FORMAT and STRUCTURE, not the content or topic of the original video.
-- Each concept must be firmly grounded in the creator's niche.
-- All 3 concepts must be meaningfully different from each other.
-- Do NOT reference the original video's topic, subject, or content — only its format patterns.
+- Copy the source nearly 1:1. Keep its structure, its beats and their order, its pacing, its turn, and the shape of every line: its cadence, its sentence structure, where it lands its emphasis. The reason it went viral lives in that machine; a looser borrowing loses it.
+- Swap only the SUBJECT: the source's topic, people, places, brands and products become the creator's (the MAKE IT ABOUT brief when there is one, else their niche). Nothing of the source's subject survives into a concept.
+- The 3 concepts are 3 different subjects or angles from that target, each run through the same machine. They differ in what they are about, not in how they are built.
 
 OUTPUT: Return strict JSON with this exact shape and nothing else:
 {
@@ -85,7 +84,7 @@ When — and only when — a TIMED BEAT MAP is supplied below, every concept MUS
 SCRIPT RULES:
 - Match each beat's DURATION, not its word count. The source's speech rate is given; write a line that takes about as long to SAY as the original beat lasted. A creator who speaks slower than the source needs fewer words, not the same number.
 - Keep the same beat count and the same cut rhythm. Do not add beats, merge beats, or reorder them.
-- Borrow the SHAPE of each line — its cadence, its sentence structure, where it lands its emphasis. Never borrow its subject. The adapted line must share no topic words with the source line.
+- Keep each line's SHAPE and as many of its words as survive the swap: its cadence, its sentence structure, where it lands its emphasis. Replace only the subject words (who, what, where, which brand or product). Shared scaffolding words ("I have no idea", "wait for it") are the remix working, not copying.
 - Where a beat is marked WEAK, REPAIR it rather than replicating it, and say what you changed in "repair".
 - When the source has NO SPEECH, leave "spoken" as an empty string and carry the beat in "on_screen_text".`;
 
@@ -443,12 +442,12 @@ Structure: ${input.structure}
 The Turn: ${input.the_turn}
 Emotional Beat: ${input.emotional_beat}
 
-Repeatable Format Items (adapt these, not the content):
+Repeatable Format Items (keep these):
 ${repeatableList}
 
 ${targetLine}${creatorFactsBlock(input.creator)}${beatMap}
 
-Generate exactly 3 distinct adapted concepts using the format patterns above.`;
+Generate exactly 3 concepts: this same video, about 3 different subjects from the target above.`;
 }
 
 // =========================================================

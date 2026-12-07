@@ -84,6 +84,14 @@ export interface OmniStructuralSegment {
   audio_event: string;
   scene_boundary_reason?: string;
   is_hook_zone?: boolean;
+  /**
+   * The words said and shown in this cell. The real `SegmentGrid` carries both and
+   * `omniOutputToStructuralInput` passes them through; declared here (2026-12-07) so the decode can
+   * read the source's own words instead of judging a talking video from scene notes alone.
+   * Optional: a no-speech cell, a fixture, or the fabricated fixed-bucket grid has none.
+   */
+  spoken_text?: string | null;
+  on_screen_text?: string | null;
 }
 
 /** Subset of OmniAnalysisOutput fields consumed by the decode engine */

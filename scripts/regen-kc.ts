@@ -38,12 +38,24 @@ const ROOT   = resolve(__dirname, "..");
 const CORPUS = resolve(ROOT, ".planning/corpus");
 const OUT    = resolve(ROOT, "src/lib/kc/compiled.ts");
 
+// ─── Strip authoring notes ───────────────────────────────────────────────────
+// `<!-- … -->` blocks in the corpus are notes for the people who edit it (curation dates, decision
+// ids, "deferred to P5"). Until 2026-12-07 they compiled into every prompt: ~3,400 chars of planning
+// talk sent to the model on each chat turn. They stay in the .md files and stop here.
+function stripAuthoringNotes(md: string): string {
+  return md
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim() + "\n";
+}
+
 // ─── Read + escape corpus files ──────────────────────────────────────────────
-const base   = escapeForTemplate(readFileSync(resolve(CORPUS, "base.md"),   "utf-8"));
-const ideas  = escapeForTemplate(readFileSync(resolve(CORPUS, "ideas.md"),  "utf-8"));
-const hooks  = escapeForTemplate(readFileSync(resolve(CORPUS, "hooks.md"),  "utf-8"));
-const chat   = escapeForTemplate(readFileSync(resolve(CORPUS, "chat.md"),   "utf-8"));
-const script = escapeForTemplate(readFileSync(resolve(CORPUS, "script.md"), "utf-8"));
+const read   = (name: string) => escapeForTemplate(stripAuthoringNotes(readFileSync(resolve(CORPUS, name), "utf-8")));
+const base   = read("base.md");
+const ideas  = read("ideas.md");
+const hooks  = read("hooks.md");
+const chat   = read("chat.md");
+const script = read("script.md");
 
 // ─── Generate compiled.ts ────────────────────────────────────────────────────
 // The per-mode system prompts are assembled at COMPILE TIME (D-03, Open Q2):
@@ -72,7 +84,7 @@ export const KC_IDEAS_SLICE = \`${ideas}\`;
 /** Hooks SLICE — points BASE at TikTok/Reels/Shorts hook-line generation. */
 export const KC_HOOKS_SLICE = \`${hooks}\`;
 
-/** Chat SLICE — thin stance-slice for open conversational mode (BASE-heavy; D-14). */
+/** Chat SLICE — the chat's own job: answer, compose a card, or hand off to a skill. */
 export const KC_CHAT_SLICE = \`${chat}\`;
 
 /** Script SLICE — points BASE at TikTok/Reels/Shorts beat-structured script generation. */

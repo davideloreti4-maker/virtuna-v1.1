@@ -41,7 +41,12 @@ describe("addCountHint — the measured stimulus, reproduced exactly", () => {
   });
 
   it("works for ideas as well as hooks", () => {
-    expect(addCountHint("give me ideas for my budgeting app")).toBe("give me 5 ideas for my budgeting app");
+    // 4, not 5: one ideas run returns four, and "5 ideas" made the model run the skill twice (2026-12-07).
+    expect(addCountHint("give me ideas for my budgeting app")).toBe("give me 4 ideas for my budgeting app");
+    expect(addCountHint("give me video ideas about surviving night shifts as a nurse")).toBe(
+      "give me video 4 ideas about surviving night shifts as a nurse",
+    );
+    expect(addCountHint("give me angles for my budgeting app")).toBe("give me 4 angles for my budgeting app");
   });
 
   it("attaches to the artefact the creator asked for, not the first noun in the sentence", () => {
