@@ -96,18 +96,24 @@ describe("TestStatus in a slot (the script's opening)", () => {
     expect(screen.getByText("Couldn't test").compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("done with its page: ONE link 'Open the result: <text>', described by the number; the chip and the words inside", () => {
+  it("done with its page: ONE link whose name starts with its visible words (WCAG 2.5.3), then the text it opens", () => {
     render(<TestStatus variant="slot" state={{ kind: "done", value: 41 }} failed={false} text="An opening" label="Test the opening" href="/simulation/hook/t/k?as=opening" />);
-    const link = screen.getByRole("link", { name: "Open the result: An opening" });
+    const link = screen.getByRole("link", { name: "41% would stop to watch: open the result for An opening" });
     expect(link).toHaveAttribute("href", "/simulation/hook/t/k?as=opening");
-    expect(link).toHaveAccessibleDescription("41% would stop to watch");
-    expect(link).toHaveTextContent("41%would stop to watch");
+    expect(link).not.toHaveAccessibleDescription();
+    // Exactly the visible words, in order, and nothing else (no sr-only copy): a reorder or an extra
+    // hidden line fails here.
+    expect(link.textContent).toBe("41%would stop to watch");
+    // Label in name: what a voice-control user sees and says is the name's start.
+    expect(link.getAttribute("aria-label")!.startsWith("41% would stop to watch")).toBe(true);
   });
 
-  it("done without its page: the words, no link (never a dead one)", () => {
+  it("done without its page: the words, shown but hidden from the tree (the chip's name says them), no link (never a dead one)", () => {
     render(<TestStatus variant="slot" state={{ kind: "done", value: 41 }} failed={false} text="An opening" label="Test the opening" />);
     expect(screen.getByRole("img", { name: "41% would stop to watch" })).toBeInTheDocument();
-    expect(screen.getByText("would stop to watch")).toBeInTheDocument();
+    const caption = screen.getByText("would stop to watch");
+    expect(caption).toHaveAttribute("aria-hidden", "true");
+    expect(caption).toBeVisible();
     expect(screen.queryByRole("link")).toBeNull();
   });
 });

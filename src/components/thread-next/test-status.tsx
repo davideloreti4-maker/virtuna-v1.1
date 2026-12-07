@@ -18,7 +18,8 @@ import { ChevronIcon } from "./field-icons";
  * - queued: "Waiting"; running: "Testing" over a thin bar that only moves (it has no number to fake);
  * - done: the number as a chip, "45%", named "45% would stop to watch"; on a row the leader's tag
  *   ("Best", "Ahead") beside it; in a slot "would stop to watch" after it, and with its result page
- *   (`href`: a script has no sheet) the whole is ONE link "Open the result: <text>";
+ *   (`href`: a script has no sheet) the whole is ONE link named "45% would stop to watch: open the
+ *   result for <text>" (its name starts with what it shows, WCAG 2.5.3);
  * - failed (empty again, `failed`): the pill again; in a slot "Couldn't test" before it, describing it
  *   (a row says it under its own text, inside the row's button).
  *
@@ -65,7 +66,6 @@ export interface TestStatusProps {
 }
 
 export function TestStatus({ state, failed, text, label, onTest, tag = null, href = null, variant = "row" }: TestStatusProps) {
-  const numberId = useId();
   const failedId = useId();
   const slot = variant === "slot";
 
@@ -88,26 +88,29 @@ export function TestStatus({ state, failed, text, label, onTest, tag = null, hre
         </span>
       );
     }
-    const body = (
-      <>
-        {chip}
-        <span className={QUIET}>would stop to watch</span>
-      </>
-    );
-    if (!href) return <span className="flex h-10 items-center gap-2">{body}</span>;
+    if (!href) {
+      // The chip's name already says "41% would stop to watch": the words stay drawn, not read twice.
+      return (
+        <span className="flex h-10 items-center gap-2">
+          {chip}
+          <span aria-hidden className={QUIET}>
+            would stop to watch
+          </span>
+        </span>
+      );
+    }
+    // The name starts with the words the link shows (WCAG 2.5.3, label in name; controller ruling
+    // 2026-12-07 over the plan's "Open the result: <text>"), so a voice user can say what they see.
     return (
       <Link
         href={href}
         data-slot="done"
-        aria-label={`Open the result: ${clipName(text)}`}
-        aria-describedby={numberId}
+        aria-label={`${stopWords(value)}: open the result for ${clipName(text)}`}
         className="tap-44 -mx-1.5 flex h-10 w-fit items-center gap-2 rounded-xl px-1.5"
       >
-        {body}
+        {chip}
+        <span className={QUIET}>would stop to watch</span>
         <ChevronIcon size={14} strokeWidth={2.1} aria-hidden className="-ml-1 shrink-0 text-foreground-muted" />
-        <span id={numberId} className="sr-only">
-          {stopWords(value)}
-        </span>
       </Link>
     );
   }
