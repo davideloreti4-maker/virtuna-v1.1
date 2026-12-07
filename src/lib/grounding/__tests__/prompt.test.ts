@@ -342,3 +342,17 @@ describe("corpus budget vs BUNDLE_CHAR_CAP (the profile-eviction guard)", () => 
     expect((hooks.corpus ?? "").length).toBeGreaterThan((ideas.corpus ?? "").length);
   });
 });
+
+describe("buildCorpusBlock — one source (owner 2026-12-07)", () => {
+  it.each(["hooks", "ideas", "script"] as const)("%s: renders the first row only, under a remix header", (skill) => {
+    const { corpus, used } = buildCorpusBlock([ex({ teardownId: "a" }), ex({ teardownId: "b" })], skill, { single: true });
+    expect(used.map((e) => e.teardownId)).toEqual(["a"]);
+    expect(corpus).toContain("ONE real short-form video");
+    expect(corpus).not.toContain("sourceIndex");
+  });
+
+  it("without the option the block is unchanged", () => {
+    const { corpus } = buildCorpusBlock([ex()], "hooks");
+    expect(corpus).toContain("sourceIndex");
+  });
+});

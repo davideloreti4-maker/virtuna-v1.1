@@ -240,6 +240,32 @@ const HEADERS: Record<GroundingSkill, string> = {
     "cite a source you did not use.",
 };
 
+/**
+ * One proven video per run (owner 2026-12-07). The model is shown ONE source and told every item
+ * remixes it: keep the machine (cadence, sentence shapes, where the turn lands), swap the subject
+ * (owner 2026-08-12, "copy the original pretty much 1:1 and just replace for the niche"). No
+ * sourceIndex: the server attaches the source to every item, so the model is never asked to cite.
+ */
+const SINGLE_HEADERS: Record<GroundingSkill, string> = {
+  hooks:
+    "GROUNDING — ONE real short-form video, torn down. Every hook you write REMIXES this video: " +
+    "keep its cadence, its sentence shapes and where its turn lands; fill it with THIS creator's " +
+    "topic, specifics and voice. Never reuse its people, places, brands or subject. " +
+    WARRANT_NOTE,
+  ideas:
+    "GROUNDING — ONE real short-form video, torn into the IDEA that carried it: the BELIEF its " +
+    "audience held and the REALITY that contradicted it. Every idea you write is a NEW subject for " +
+    "THIS creator, told in this video's format and creating the same kind of tension. Never reuse " +
+    "its topic, people, places or brands. " +
+    WARRANT_NOTE,
+  script:
+    "GROUNDING — ONE real short-form video, torn into the BEAT STRUCTURE it ran, with timings " +
+    "measured from the video. Write the script as a remix of it: map Hook → Setup → Turn → Payoff " +
+    "→ CTA onto its beats and pacing, keep the shape of each beat, and fill it with THIS creator's " +
+    "subject. Never reuse its content, people, places or brands. " +
+    WARRANT_NOTE,
+};
+
 // ─── Per-skill example renderers ────────────────────────────────────────────
 
 /**
@@ -369,18 +395,20 @@ export interface CorpusBlock {
 export function buildCorpusBlock(
   examples: RetrievedExample[],
   skill: GroundingSkill,
+  opts: { single?: boolean } = {},
 ): CorpusBlock {
-  if (examples.length === 0) return { corpus: undefined, used: [] };
+  const rows = opts.single ? examples.slice(0, 1) : examples;
+  if (rows.length === 0) return { corpus: undefined, used: [] };
 
   const render = RENDERERS[skill];
-  const header = HEADERS[skill];
+  const header = opts.single ? SINGLE_HEADERS[skill] : HEADERS[skill];
   const budget = SKILL_CHAR_BUDGET[skill];
 
   const rendered: string[] = [];
   const used: RetrievedExample[] = [];
   let size = header.length;
 
-  for (const ex of examples) {
+  for (const ex of rows) {
     const line = render(ex, used.length + 1);
     // +2 for the blank-line join. Keep at least one example even if it alone is over budget:
     // a single over-long proof still beats silently ungrounded generation.
