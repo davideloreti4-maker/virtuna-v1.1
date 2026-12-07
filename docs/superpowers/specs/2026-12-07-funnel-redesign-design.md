@@ -1,195 +1,192 @@
-# The $1 funnel, redesigned: in the app from the first tap
+# The $1 funnel: handle first, their own audience before the price
 
-Status: **design approved section by section by the owner, 2026-12-07; this document awaits the owner's review.**
-Nothing is built. Brainstorm record: `docs/HANDOFF-2026-12-07-checkout-live-and-funnel-redesign.md` (PR #666) and
-this session.
+Status: **design approved section by section by the owner, 2026-12-07 (evening); this document awaits the owner's
+review.** It replaces the teaser-first design approved earlier the same day (this file at `267870307`). Tasks 1–7 of
+that design are built on `feat/funnel-v2`; section 2 says what happens to each.
 
 ## Why
 
-Today a visitor types a handle, gives an email code, waits for a two-minute free build (an Apify run paid by us for
-every visitor) and only then meets the $1 wall. After paying, the action they clicked is lost: Whop leaves the page.
-#662 (no `redirect_url`) made it worse for buyers new to Whop: they ended on whop.com. #667 put the redirect back as a
-stop-gap (live 2026-12-07): every buyer lands in Attila, the clicked action is still lost.
+The owner switched the lead magnet on 2026-12-07: *"users can add their tiktok / instagram handle and get their
+audience built"*. A visitor's own audience, built before the price, is a personal result; the teaser-first design
+showed a stranger's video tested on a generic niche audience and kept everything personal behind the $1. The cost is
+one audience build per visitor who types a handle, paid before they pay.
 
-The new funnel (owner's decisions, 2026-12-07):
+No traffic exists yet: which design converts better is unmeasured.
 
-1. Teaser first, then the $1. The visitor sees something about their niche before paying.
-2. The teaser comes from their niche, instantly: precomputed once per niche, never per visitor.
-3. The account comes after paying: anonymous from the first tap, "save your account" after the checkout.
-4. The first result after paying is their latest posted video, tested on their own audience.
-5. The app opens from the first tap, blurred, with the questions as cards on top (the Sandcastles pattern).
+## Owner rulings
 
-## Section 1: the screens (approved; cards 4 and 5 stay apart)
+Kept from the teaser-first design (do not re-open):
 
-| # | Card, over the blurred app | Cost to us |
+- `FUNNEL_V2` server setting: `off` (today's flow, unchanged), `preview` (only a browser that opened `/?funnel=v2`,
+  held in a cookie), `on`. A change needs a redeploy.
+- The account comes after paying: anonymous from the first submit. Saving it is an email **code**; Google only outside
+  TikTok's and Instagram's in-app browsers (Google refuses web views; a confirmation link opens Safari, a different
+  cookie jar, and loses the anonymous paid session).
+- The webhook stores Whop's buyer email; a paid anonymous plan moves to the account whose email paid.
+- Instagram must work everywhere on the platform (its own session); `FUNNEL_V2=on` waits for it.
+- The checkout is Whop's white form, unchanged. The $1 trial is 3 days.
+
+New, 2026-12-07 evening:
+
+1. The lead magnet is the visitor's own audience, built before payment.
+2. No niche path: no tiles, no niche teaser, no precompute.
+3. A visitor without a usable account (private, no posts, none at all) builds the audience of a creator they name.
+4. The handle field is on the landing (hero and close), as a shared piece the landing session places.
+5. While the audience builds: two questions whose answers are used, then the live build. No question whose answer is
+   thrown away.
+6. The reveal shows the ring and its caption; the rest of the audience page is blurred; the Test of their latest post
+   is the paid part.
+7. After paying, the Test runs while the account is saved.
+8. Over the per-IP daily free-build cap, the visitor pays first and the build runs after payment.
+9. Apify moves to a paid plan (the owner handles it). The funnel has no Apify-cap path.
+
+## Section 1: the screens (approved)
+
+| # | Screen | Cost to us |
 |---|---|---|
-| 1 | Landing: one button, "Try Attila for $1". No handle field in the hero or the close. Tap → anonymous session → the app (Discover), blurred | none |
-| 2 | "Where do you post?" TikTok / Instagram | none |
-| 3 | "Your niche": 12 tiles and "Something else" (below). Behind the blur, Discover switches to that niche | none |
-| 4 | "Your feed is ready": "N outliers in <niche>", a row of covers with Discover's own badge on each, Next | none |
-| 5 | Teaser: the niche's top video and its stored, real Test, e.g. "a third of 1,000 viewers left by 0:03", → "See it for your audience — $1" | none |
-| 6 | The white Whop checkout (unchanged, `checkout-modal.tsx`) | $1 to the buyer |
-| 7 | "Save your account": email code; Google only outside in-app browsers (below) | none |
-| 8 | "Your handle" on the platform from card 2 (Instagram once the parity build ships). Build progress inside the card, ~2 min | one build |
-| 9 | The cards close, the blur lifts, their latest post's result opens | one Test |
+| 1 | Landing hero and close: a TikTok / Instagram switch (TikTok first; a pasted profile link sets it), the field "@yourhandle", the button "Build my audience, free". Submit → anonymous session → the app opens on the audience page's building view (`building-view.tsx`), blurred, with card 2 on top | none |
+| 2 | "Is @x you?" Yes, it's me / No, a creator I look up to. **The answer starts the build** (`personal` or `target`) | 1 build |
+| 3 | "What do you want from your next post?" More views / More sales: the first Test's lens (`grow` / `sell`) | none |
+| 4 | The live build: their avatar, name, followers, latest covers (the build stream's `evidence`) and the ring's stages | none |
+| 5 | Reveal: the cards close; the audience page shows the ring and its caption sharp, the stat tiles and texts blurred, one locked card: "Your latest post, played to them — $1" (creator path: "Test your first video on them — $1") | none |
+| 6 | Whop's white checkout (`checkout-modal.tsx`, unchanged) | $1 to the buyer |
+| 7 | "Unlocking your trial…" until the plan lands; then the Test starts and "Save your account" (email code) sits on top while it runs. Creator path: "Upload your video" comes first | 1 Test |
+| 8 | The result opens; the blur is gone everywhere | none |
 
-- **Resume.** The card shown is derived from facts the server holds (signed in? anonymous? plan? audience? first
-  result?) plus the platform and niche kept in the browser. Leaving at any card and coming back reopens that card.
-- **Signed-in visitors.** With a plan: the button opens the app, no cards. Without a plan: cards from 2, no anonymous
-  session.
-- **No anonymous user without a tap.** The button creates the session in the browser on click
-  (`ensureAnonymousSession()`), so link prefetching and crawlers create no users.
+A build is about $0.05 (the code's own estimate, `src/lib/billing/free-build.ts`; never measured) and takes "about
+two minutes" (the app's own words; never timed). A Test is about 2¢ (the median engine price in the teaser dry run).
+Section 4's live builds measure both.
 
-### Niche tiles
+- **Own handle unreadable** (private, unknown, no posts, too few to build from): the card says so in one sentence and
+  offers "No posts yet? Use a creator you'd like to grow like" with a handle field → a `target` build of that @. A
+  failed read makes no audience, so the free build is still theirs.
+- **Creator path:** everything says "@creator's audience", never "your audience". After paying, the first Test is a
+  video they upload (`video_upload`) on that audience.
+- **Pay-first** (over the per-IP daily cap, or a second build after a successful one): cards 2–3, then "Your audience
+  builds the moment you start — $1" → checkout → the build runs after payment with "Save your account" on top → the
+  reveal with nothing blurred → the Test.
+- **Resume:** the card shown is derived from facts the server holds (anonymous session, a build started or finished,
+  an audience, a plan, a first result) plus the answers kept in this browser (handle, platform, is-it-you, lens,
+  `paidAt`, `buildStartedAt`). Leaving at any point and returning to the landing reopens that card.
+- **Members** (signed in, with a plan) see "Open Attila" instead of the field. "Already paid? Sign in" sits under the
+  field. A signed-in visitor without a plan gets the field and the cards, no anonymous session.
+- **No anonymous user without a submit:** the session is created in the browser on submit, so crawlers and link
+  prefetching create no users.
 
-A video counts as an outlier for card 4 when its multiplier is 2× or more on a basis that names its creator's own
-numbers: `baseline_label` "vs their usual views" or "vs followers". "vs niche" and empty rows never count. Covers must
-be in our own bucket (`…supabase.co` storage): TikTok/Instagram CDN links expire.
+The per-IP daily free-build cap starts at **3** (a constant; the owner may change it).
 
-Measured 2026-12-07 (qualifying rows with a stored cover): Content creation 104, Comedy 80 (comedy + comedy-entertainment,
-one niche in Discover's `SAME_AS`), Business 31, Self-improvement 27, Fitness 16, Tech 15, Family 13, Education 12,
-Lifestyle 12, Art and design 7, Beauty 6, Food 6. These 12 are tiles, labelled with Discover's `NICHE_LABELS`.
-
-Travel (1), Sports (2), Career (3), Finance (3) and Other (5) are under 6 and get no tile: "Something else" covers
-them. It shows the whole library on card 4 ("N outliers") and the overall top video on card 5. The tile set is
-recomputed by the precompute script, so a niche that grows past 6 gains a tile on the next run.
-
-### Card 5: the teaser
-
-Per niche (and once for "Something else"): the TikTok row with the highest qualifying multiplier and a stored cover
-(Test-by-link reads TikTok only), a niche audience built from a description, and one real Test of that video on that
-audience. Every number on the card is read from the stored Test. The sentence is a template in code; a test fails if
-the card's words hold a typed number.
-
-## Section 2: what is reused, what is new (approved)
+## Section 2: reused, new, removed (approved)
 
 ### Reused
 
-- **Anonymous session:** `ensureAnonymousSession()` (`src/lib/auth/anonymous.ts`). The `(app)` layout and the
-  middleware already admit anonymous users; Discover renders for them at `/feed?niche=<key>`. Today only `/go` calls
-  it, and `/go` redirects to `/` under the new look: no anonymous user has been created since 2026-08-05 (111 total).
-- **Checkout:** `checkout-modal.tsx` and `/api/whop/checkout` accept an anonymous user (no email needed). The webhook
-  (`/api/webhooks/whop`) grants by the `supabase_user_id` metadata, so the grant lands on the anonymous id. The
-  anonymous-user reaper keeps users with a subscription.
-- **Waiting for the plan:** `src/lib/paywall/open.ts` checks `/api/subscription` for 25 s.
-- **Claim:** `src/lib/onboarding/claim-account.ts` keeps the same user id (Google `linkIdentity`; email via
-  `updateUser`). Its only button is in a legacy panel (`SealedWallCta`), unreachable under the new look; card 7 is new
-  UI over the same id-keeping calls.
-- **Build:** `POST /api/audiences/calibrate` `{handle, type:"personal", platform:"tiktok"}` (one Apify run, ~$0.05)
-  and the build ring (`src/components/audience-next/building-view.tsx`). The build stores the scraped posts in
-  `account_posts`, newest first: the first row is the latest post.
-- **Test by link:** `POST /api/analyze` with `{ input_mode: "video_url", video_url }` (TikTok or Instagram, read
-  from the link). The latest post comes from `GET /api/account-posts/latest?platform=tiktok|instagram` →
-  `{ url, coverUrl, postedAt }` (server helper `getLatestPost(supabase, userId, platform)`), both built by the
-  Instagram parity session (its PR1; names agreed 2026-12-07). The Test runs in a new thread whose active audience is
-  the buyer's new audience.
-- **Audience from a description:** the same calibrate route with `{description, type:"target", platform:"custom"}`.
-  Used by the precompute script.
-- **Discover niche keys and labels:** `src/lib/discover-next/niches.ts`.
+- **Anonymous session:** `ensureAnonymousSession()` (`src/lib/auth/anonymous.ts`); the `(app)` layout and the
+  middleware admit anonymous users.
+- **The free-build gate:** `src/lib/billing/free-build.ts` (one successful audience per user outside a trial; a failed
+  or thin read does not count). Its 402 (`trial_required`) is the pay-first trigger for a second build.
+- **The build:** `POST /api/audiences/calibrate` `{ handle, type: "personal" | "target", platform, goalIntent: "grow",
+  name }`. The request is sent from the app page after card 2, so the landing's navigation cannot cut it. Its
+  `evidence` event carries `handle`, `displayName`, `avatarUrl`, `followerCount`, `heartCount`, `videoCount`,
+  `videos[{ coverUrl, views }]` (card 4). A `personal` build connects the account (`getOrCreateConnectedAccount`) and
+  stores its posts in `account_posts` (`route.ts:436`); a `target` build stores neither, which is why card 2 comes
+  before the build. The route drops frames on a closed stream and keeps building (Vercel cancellation is opt-in and
+  off), so a visitor who returns mid-build polls for the finished audience.
+- **The audience page** (ring-first, `/audience/[id]`): gains a `locked` mode for the reveal (ring and caption sharp,
+  tiles and texts blurred with an inline `filter`, the locked card on top). A prop, not a redesign.
+- **Checkout and plan:** Task 7's return address (moves from `/feed?funnel=paid` to the audience page with
+  `funnel=paid`), the webhook's re-keying by `whop_membership_id`, `POST /api/funnel/restore`; Task 5's `whop_email`
+  column and `move_paid_anonymous_plan`. `src/lib/paywall/open.ts`'s 25 s plan check.
+- **The first Test:** `POST /api/analyze` `{ input_mode: "video_url", video_url }` with the latest post from
+  `getLatestPost(supabase, userId, platform)` / `GET /api/account-posts/latest?platform=` (Instagram parity PR1,
+  names agreed 2026-12-07), run with card 3's lens on the new audience. Creator path: `video_upload`.
+- **Saving the account:** `src/lib/onboarding/claim-account.ts` keeps the user id: `updateUser({ email })`, then
+  `verifyOtp({ type: "email_change" })`; Google `linkIdentity` outside in-app browsers.
+- **Landing terms:** `buildPriceWords`'s `actionTerms` already says the free part first, then "$1 at your first
+  test", which matches this flow. No change expected; checked when `HandleField` is placed.
 
 ### New
 
-- **`src/components/funnel-next/` + `src/lib/funnel-next/`** (new look only):
-  - `funnelStep(facts)`: a pure function from server facts + kept answers to the card to show.
-  - `FunnelCards`: the card stack. The app behind it is blurred with an inline `filter: blur()` on the page container
-    and made `inert`; the blur is a React inline style, as the app's other blurs are (Lightning CSS strips
-    `backdrop-filter` from classes). Cards follow the new look's tokens; no accent on any button; primary actions are ink.
-  - Card 7 and card 8 UIs over the reused claim and build calls.
-- **`niche_teasers` table** (one row per tile + "Something else"): niche key, label, outlier count, the cover row
-  (teardown ids + cover URLs + badges), the teaser video (teardown id), the stored Test output the card reads, the
-  niche audience (profile + personas, enough to copy into a buyer's `audiences` row), engine version, computed at.
-  Read by anyone, anonymous included; written only by the service role. One migration, applied through the SQL editor
-  (`supabase db push` is unsafe here).
-- **`scripts/precompute-niche-teasers.ts`:** `--dry-run` lists what it would run and prices it; `--niche <key>` runs
-  one; no flag runs the rest. Each paid run only on the owner's word.
-- **Return address:** the funnel's checkout returns to the funnel page (`/feed?funnel=paid`). Whop appends `payment`
-  and `status`; the page reads `status` before treating the visit as a sale (`succeeded` → card 7; `failed` /
-  `canceled` → card 6). Non-funnel checkouts keep `/settings?tab=billing&checkout=success`.
-- **Buyer email on the grant:** the webhook stores Whop's buyer email on the subscription (today it stores none).
-  Used by the plan move (Section 3).
-- **`FUNNEL_V2` server setting:** `off` (today's flow, unchanged), `preview` (only a browser that opened
-  `/?funnel=v2` gets the new flow, held in a cookie), `on`. A change needs a redeploy (Vercel env).
-- **`/start` retired** when `FUNNEL_V2` is on (or previewed): it redirects into the new flow. It asks for an email code
-  before paying and its `signInWithOtp` signs an anonymous visitor into a different user.
+- **`HandleField`** (`src/components/marketing/attila/`, owned by the funnel, placed by the landing session in the hero
+  and the close): platform switch, field, button, "Already paid? Sign in"; "Open Attila" for members. With
+  `FUNNEL_V2` off or not previewed, today's `StartLink` renders, unchanged.
+- **Cards** (`src/components/funnel-next/`, new look only): 2, 3, 4, the unreadable-handle card, the pay-first card,
+  card 7 (unlocking, then the account save over the running Test), the creator path's upload card. Over the app, which
+  is blurred with an inline `filter: blur()` and made `inert` (Lightning CSS strips `backdrop-filter` from classes).
+  New-look tokens; no accent on any button; primary actions are ink.
+- **`funnelStep`** (`src/lib/funnel-next/step.ts`), rewritten for this order, with its tests.
+- **Per-IP daily free-build bucket**, in the same Upstash store as `rateLimitGuard` (`src/lib/http/rate-limit.ts`,
+  which is per user, and a new anonymous session is a new user). Checked before a pre-payment build.
 
-### Landing changes: in the shared pieces only
+### Tasks 1–7 on `feat/funnel-v2`
 
-The owner ruled on 2026-12-07 that the landing is rebuilt section by section by another session (worktree
-`~/virtuna-hero-steal`, uncommitted); `hero.tsx`, `close.tsx` and `landing.tsx` will be mostly rewritten. Agreed with
-that session: this funnel touches only the two shared pieces the rebuilt sections consume. With `FUNNEL_V2` on or
-previewed:
-
-- **`start-link.tsx` (`StartLink`):** tap → `ensureAnonymousSession()` → `/feed?funnel=1`. An anonymous session no
-  longer counts as signed in (today any session cookie shows "Open Attila" → `/home`): an anonymous visitor sees
-  "Try Attila for $1" and resumes their cards. A real signed-in visitor keeps "Open Attila" (the `hasSessionCookie`
-  behaviour `handle-start.tsx` has today moves into `StartLink`).
-- **`price-words.ts` (`buildPriceWords`):** "No card to start" is wrong once the $1 comes before the personal build.
-  The terms words (price, 3 days, then the plan, cancel any time) come from `buildPriceWords` for both the hero's
-  line (`heroTerms`, added in the landing session's uncommitted tree) and `actionTerms`. Whichever change lands second
-  rebases on the first.
-- **`HandleStart`:** the rebuilt sections do not use it, so nothing to remove here.
-
-### Instagram
-
-Instagram buyers take the same path as TikTok buyers: handle → their own audience → their latest post tested.
-Paste-a-link is dropped. The two entry points (`POST /api/audiences/calibrate` with `platform: "instagram"`, and a
-Test from an instagram.com link) plus `getLatestPost` belong to the Instagram parity sub-project (own session, own
-spec; owner 2026-12-07: "make sure instagram integration is here but also everywhere else on the platform available
-and working"). Names are agreed between the two sessions before either spec is final. Until it ships, an Instagram
-buyer gets the Section 3 fallback. `FUNNEL_V2` goes `on` only when Instagram works too.
+| Task | Fate |
+|---|---|
+| 1 `FUNNEL_V2` switch | keep |
+| 2 `funnelStep`, kept answers, Whop return reader | keep the return reader and the answers store (answers change: handle, platform, is-it-you, lens, `paidAt`, `buildStartedAt`; no niche); rewrite `funnelStep`'s order and tests |
+| 3 niche tiles, teaser pick | remove before merge |
+| 4 `FUNNEL_WORDS` | rewrite the words; keep the no-digit guard; remove `teaserLine`, `feedLine`, `teaserAction` |
+| 5 migration | keep `whop_email` and `move_paid_anonymous_plan`; drop `niche_teasers` (applied, empty) in one migration, on the owner's word |
+| 6 `scripts/precompute-niche-teasers.ts` | remove before merge; the paid precompute is not needed |
+| 7 checkout return, webhook re-keying, restore | keep; its review is still owed; the return address moves to the audience page |
 
 ## Section 3: errors (approved)
 
 | Case | Behaviour |
 |---|---|
-| Card declined | Whop shows the reason inside the same checkout; the buyer stays on card 6 |
-| Checkout closed without paying | Back to card 5; anonymous session and niche kept; a later visit resumes there (anonymous users are reaped after 30 days without a plan) |
-| Off-site bank / 3DS step | Whop returns to the funnel page with `status`: `succeeded` → card 7, `failed` / `canceled` → card 6 with one sentence |
-| Buyer new to Whop | The return address is the funnel page, so they come back to Attila (to be proven in the live walk with a new email) |
-| Slow webhook | Card 7 does not need the plan and runs at once. Card 8 waits on the plan: the 25 s check, then a quiet "Unlocking your trial…" that keeps checking. The price is never shown twice |
-| Email already registered, or the paid anonymous session lost (switched browsers, cleared cookies) | Sign in with an email code; if an anonymous user's grant carries that Whop buyer email and is unclaimed, the plan moves to the signed-in account. One server function covers both. If that account already holds an active plan, nothing moves and the card says so in one sentence |
-| Email code not received | "Send again" and "use a different email" |
-| Handle private, unknown, or with no posts | One sentence on card 8, then the fallback: the niche's precomputed audience is copied to the buyer (no Apify run); card 8 offers "Upload your latest video" (`video_upload`), and skipping it opens the niche's top video tested on that audience |
-| Apify cap reached | The same fallback. A cap-out reads today as "check your handle is public": the build must tell the two apart and log the cap |
-| Leaves during the build | The build continues on the server; on return card 8 shows its state |
-| Instagram buyer before parity ships | The fallback |
-
-Card 7 in TikTok's and Instagram's in-app browsers: Google refuses sign-in inside app web views (its
-`disallowed_useragent` policy), and an email confirmation link opens Safari, a different cookie jar from the in-app
-browser, which would lose the anonymous paid session. So card 7 is an email **code** typed into the card
-(`updateUser({email})`, then `verifyOtp({type: "email_change"})`; the Supabase email-change template must carry the
-6-digit code), and Google appears only outside in-app browsers (detected from the user agent).
-
-Cost before the $1: zero per visitor. No Apify run and no engine call happens before payment.
+| Not a handle | One line under the field (`FUNNEL_WORDS.handle.invalid`); no session, no build |
+| Own account private, unknown, no posts, too few to build from (`not_found_or_private`, thin read) | The unreadable-handle card with the creator @ field; the free build is still theirs |
+| Build fails on our side (`provider_unavailable`, `timed_out`) | The route's existing "That's on our side, not your handle" sentence and "Try again" |
+| Over the per-IP daily cap, or a second build after a successful one | The pay-first card |
+| Leaves during the build | The build finishes on the server; a return in the same browser reopens card 4, or the reveal if it is done |
+| Leaves at the reveal, or closes the checkout | The reveal stays with its locked card; a later visit resumes there. Anonymous users without a plan are reaped after 30 days, as today |
+| Card declined | Whop shows the reason inside the checkout; the visitor stays there |
+| Off-site bank / 3DS step | Whop returns with `status`: `succeeded` → card 7; `failed` / `canceled` → the reveal with "The payment didn't go through. Nothing was charged." |
+| Slow webhook | "Unlocking your trial…": the 25 s check, then quiet re-checks. The price is never shown twice (`paidAt`) |
+| Email already has an account, or the paid anonymous session is lost (other browser, cleared cookies) | Sign in with an email code; an unclaimed anonymous grant carrying that Whop buyer email moves to that account (`move_paid_anonymous_plan`). If that account already has an active plan, nothing moves and the card says so in one sentence. Blocked until the buyer email is written (owner input 2) |
+| Code not received | "Send again" / "Use a different email" |
+| Latest post missing after paying | The upload card |
+| Test fails | "The Test didn't finish." and "Try again" |
+| TikTok / Instagram in-app browser | Email code only; no Google, no confirmation link |
+| Instagram before parity PR1 ships | The Instagram option is hidden in preview; `on` waits for parity |
 
 ## Section 4: testing (approved)
 
-- **Unit (vitest), real logic, mocks only at the network edge:** `funnelStep` (order, resume, signed-in and has-plan
-  skips); the Whop return reader (`status` values, missing params); in-app browser detection against real TikTok and
-  Instagram user-agent strings; the teaser card's words hold no typed number.
-- **Real database:** the plan move and the `niche_teasers` reads run once against the real schema inside a
-  transaction that is rolled back. A mocked client cannot see CHECK constraints or silently failed writes.
-- **Precompute:** dry run with a price → one niche, which the owner looks at → the rest. Each paid step on the
-  owner's word.
-- **Playwright on a production build**, one browser context opened at 390×844: cards 1→6, abandon and resume, return
-  with `status=failed` and `status=succeeded` (Whop's network stubbed), and `FUNNEL_V2=off` leaves today's flow
-  unchanged.
-- **Real Mobile Safari:** the iOS Simulator (iPhone 17) for the cards and the blur.
+- **Unit (vitest), real logic, mocks only at the network edge:** `funnelStep` (order, resume, members skip, pay-first,
+  creator path); handle and profile-link parsing with the platform switch; the Whop return reader; in-app browser
+  detection against real TikTok and Instagram user-agent strings; the per-IP bucket's rules; the words hold no digit.
+- **Real database, in a rolled-back transaction:** the plan move (ran clean 2026-12-07), the free-build gate and the
+  latest-post read against an anonymous user's rows.
+- **Live builds, each on the owner's word:** one real TikTok handle, one private handle, one creator handle, run as
+  anonymous users. They measure the build's real cost (Apify's `usageTotalUsd`) and its duration.
+- **Playwright on a production build**, one browser context opened at 390×844: field → cards → locked reveal → checkout
+  (Whop stubbed) → `status=succeeded` and `status=failed`; a reload mid-build resumes; `FUNNEL_V2=off` leaves the
+  landing unchanged.
+- **Real Mobile Safari:** the iOS Simulator (iPhone 17) for the blur, the cards and the keyboard over the field.
 - **Live, before anyone else:** `FUNNEL_V2=preview` on production. The owner opens `attilalabs.com/?funnel=v2` from
-  inside TikTok's in-app browser (link sent to themselves in a DM), with a new `+alias` email Whop does not know: cards
-  → $1 → back in Attila → email code → handle → first result. Then one abandoned checkout and one declined card. The
-  trial is cancelled afterwards.
+  inside TikTok's in-app browser, with a new `+alias` email Whop does not know: handle → reveal → $1 → back in Attila →
+  email code → result. Then one abandoned checkout and one declined card. The trial is cancelled afterwards.
 - **Before every merge:** `tsc`, `next build`, the full vitest suite, the funnel Playwright on a production build.
 
-## Prerequisites the owner checks in the Supabase dashboard
+## Prerequisites (owner)
 
-Before `preview`: anonymous sign-ins on; manual identity linking on (Google `linkIdentity` needs it); the
-"Change email address" template carries `{{ .Token }}`. The local `supabase/config.toml` has the first two off; the
-production values cannot be read from here.
+1. A paid Apify plan before `FUNNEL_V2=on`.
+2. One real Whop webhook delivery JSON (buyer email replaced by `buyer@example.com`), saved as
+   `src/app/api/webhooks/whop/__tests__/fixtures/delivery-2026-12-07.json`: unblocks the buyer-email write.
+3. Supabase dashboard, before `preview`: anonymous sign-ins on; manual identity linking on; the "Change email address"
+   template carries `{{ .Token }}`.
+4. Upstash in production: the per-IP bucket fails open without `UPSTASH_REDIS_REST_URL` / `_TOKEN`, and whether
+   production has them has never been measured.
+
+## Coordination
+
+- **Landing session** (worktree `~/virtuna-hero-steal`): places `HandleField` in the hero and the close; the funnel
+  owns the part. Told once this spec is approved.
+- **Instagram parity session** (spec on `docs/instagram-parity-spec`, nothing built): the funnel uses `parseHandle`,
+  `POST /api/audiences/calibrate` with `platform: "instagram"`, `getLatestPost` / `GET /api/account-posts/latest`,
+  and a Test from an instagram.com link (its PR1). Until PR1 is on `main`, the funnel runs TikTok only.
+- **Audience page:** the `locked` mode is a prop on the ring-first page; the audience session is told before it lands.
 
 ## Not in this spec
 
-- Instagram parity (its own session and spec).
-- The landing's sections (the landing session); this funnel changes only `StartLink` and `buildPriceWords`.
-- The in-app paywall's lost action for existing users (non-funnel checkouts still land on `/settings`).
-- Per-card analytics; the trial reminder email; privacy and terms pages.
+- Instagram parity (its own spec). The landing's sections (the landing session).
+- Caching a creator's build across visitors (log the handles first, to see whether repeats happen).
+- The in-app paywall's lost action for existing users; per-card analytics; the trial reminder email.
