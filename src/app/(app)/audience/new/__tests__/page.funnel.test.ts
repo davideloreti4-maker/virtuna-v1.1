@@ -16,11 +16,16 @@ import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 
 vi.setConfig({ testTimeout: 60_000 });
 
-type Table = "user_subscriptions" | "audiences" | "analysis_results";
+/** The facts' tables: the funnel's reads. Any other read the page makes (Instagram parity PR1's `ownPlatform()` reads
+ *  `connected_accounts` through the same client) is not the funnel's. */
+const FUNNEL_TABLES = ["user_subscriptions", "audiences", "analysis_results"] as const;
+type Table = (typeof FUNNEL_TABLES)[number] | "connected_accounts";
+const funnelReads = () => reads.filter((t) => (FUNNEL_TABLES as readonly string[]).includes(t));
 let user: { id: string; is_anonymous?: boolean } | null;
 let failing: Table | null;
 let throwing: Error | null;
 let cookieOn: boolean;
+let warned: ReturnType<typeof vi.spyOn>;
 const reads: Table[] = [];
 
 /** Supabase as a table-keyed stub: every chain resolves to no rows, or to an error for `failing` (supabase-js
@@ -47,6 +52,8 @@ beforeEach(() => {
   throwing = null;
   cookieOn = true;
   reads.length = 0;
+  // Without Upstash the free-build bucket fails open, and says so once per load (asserted below).
+  warned = vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubEnv("FUNNEL_V2", "preview");
   // The free-build gate's own reads are not this test's (it fails open either way).
   vi.stubEnv("BILLING_ENFORCE_QUOTA", "false");
@@ -60,7 +67,14 @@ async function load(newLook = true) {
     cookies: async () => ({ get: (name: string) => (name === "funnel_v2" && cookieOn ? { name, value: "1" } : undefined) }),
     headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7" }),
   }));
-  vi.doMock("@/lib/audience/resolve-user-audience", () => ({ resolveUserAudience: async () => GENERAL_AUDIENCE }));
+  // The old page's own read, made through the same client and reading another table (as PR1's ownPlatform() does):
+  // it must not count as a funnel read.
+  vi.doMock("@/lib/audience/resolve-user-audience", () => ({
+    resolveUserAudience: async (sb: { from(table: string): { select(columns: string): { eq(column: string, value: string): PromiseLike<unknown> } } }) => {
+      await sb.from("connected_accounts").select("*").eq("user_id", "x");
+      return GENERAL_AUDIENCE;
+    },
+  }));
   const page = await import("../page");
   return {
     Page: page.default,
@@ -91,6 +105,8 @@ describe("/audience/new?funnel", () => {
     expect(el.props.facts).toEqual({
       userId: "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a", anonymous: true, hasPlan: false, audience: null, latestResult: null, freeBuild: "free",
     });
+    expect(funnelReads().sort()).toEqual([...FUNNEL_TABLES].sort());
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining("[rate-limit] UPSTASH_REDIS_REST_URL"));
   });
 
   it.each([
@@ -110,7 +126,14 @@ describe("/audience/new?funnel", () => {
     const el = (await Page(search(params))) as El;
     expect(el.type).toBe(NewAudienceNext);
     expect(el.props.initialDoor).toBe("own");
-    expect(reads).toEqual([]);
+    expect(funnelReads()).toEqual([]);
+  });
+
+  it("another read the page makes is not a funnel read (the stub sees it)", async () => {
+    const { Page } = await load();
+    await Page(search({}));
+    expect(reads).toEqual(["connected_accounts"]);
+    expect(funnelReads()).toEqual([]);
   });
 
   it("under the old look: the old page, no funnel read", async () => {
@@ -118,7 +141,7 @@ describe("/audience/new?funnel", () => {
     const el = (await Page(search({ funnel: "1" }))) as El;
     expect(el.type).not.toBe(FunnelFlow);
     expect(el.type).not.toBe(NewAudienceNext);
-    expect(reads).toEqual([]);
+    expect(funnelReads()).toEqual([]);
   });
 
   it.each(["user_subscriptions", "audiences", "analysis_results"] as const)(
