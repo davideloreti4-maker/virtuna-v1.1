@@ -288,6 +288,49 @@ describe("Try again on the last answer (chat regenerate and edit §6.3, §6.6)",
   });
 });
 
+// final review 2026-12-08 (ledger item 64): the cut-off arm of a replacement, continued from the live turn.
+describe("a cut-off Try again, continued", () => {
+  it("Retry the rest from the live turn resumes the cut-off turn and replaces nothing; after the read the turn is drawn once", async () => {
+    const PART = "Mornings, and";
+    const REST = "weekends too.";
+    threadFixture = oneVersion();
+    streams["/api/tools/chat"] = (signal, n) =>
+      n === 1
+        ? sse(signal, [["token", { delta: PART }], ["error", { message: "The answer was cut off.", resumable: true }]], false)
+        : sse(signal, [["token", { delta: REST }]], true);
+    await renderComposer();
+    await screen.findByText("Evenings.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("The answer was cut off.")).toBeInTheDocument();
+    await settle();
+    const first = bodyOf(requests("/api/tools/chat")[0]!);
+    expect(first).toMatchObject({ replaces: "q1" });
+    // The live turn holds it (the read after the cut-off did not name it yet).
+    expect(answerCount("Evenings.")).toBe(0);
+    expect(answerCount(PART)).toBe(1);
+
+    // What the route stored: the new version, its words, its cut-off row, the current one.
+    const v1 = [q("q1", ASK), a("a1", "Evenings.")];
+    const v2 = [
+      q("q2", ASK, "q1"),
+      a("a2", PART),
+      { id: "s2", thread_id: "t1", role: "assistant", blocks: [{ type: "turn-status", props: { status: "cut-off", turnId: first.turnId } }], created_at: at },
+    ];
+    threadFixture = { threadId: "t1", messages: [{ ...v2[0]!, versions: { current: 1, members: [v1, v2] } }, v2[1]!, v2[2]!], simSeals: {} };
+    fireEvent.click(screen.getByRole("button", { name: "Retry the rest" }));
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(2));
+    expect(bodyOf(requests("/api/tools/chat")[1]!)).toEqual({ ask: ASK, platform: "tiktok", turnId: expect.any(String), resumeOf: first.turnId });
+
+    await waitFor(() => expect(threadText()).toContain(REST));
+    expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+    expect(answerCount(PART)).toBe(1);
+    expect(answerCount("Evenings.")).toBe(0);
+    expect(screen.getAllByText("The answer was cut off.")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+  });
+});
+
 describe("Edit the last question (§6.4)", () => {
   it("the new words are posted with `replaces` and no skill", async () => {
     threadFixture = oneVersion();
