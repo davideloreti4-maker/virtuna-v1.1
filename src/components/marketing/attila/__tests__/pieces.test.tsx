@@ -1,27 +1,28 @@
 /** @vitest-environment happy-dom */
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setPaused } from "../pause";
+import { ROW_MS } from "../platform/panels/pack-engine";
 import { Price } from "../price";
 import { Pieces } from "../price/pieces";
-import { createPieces } from "../price/pieces-engine";
+import { createPieces, PRESS_AT } from "../price/pieces-engine";
 import { START_MARGIN } from "../price/scroll-player";
 import { priceWords } from "../price-words";
 import { EXAMPLE_CLIP_POSTER, provenPic, SAMPLE } from "../sample";
 import { WORDS } from "../words";
 
 /*
- * The three app pieces under the plan cards: the result ring, three hooks scored, three proven videos. The real markup
- * and the real engine; doubled only where happy-dom has no browser: the clock (requestAnimationFrame), what is on screen
- * (IntersectionObserver, told by the test) and the screen's width and motion setting (matchMedia).
+ * The three app pieces under the plan cards: a simulated video's card, a hook pack, the top of Discover's grid. The real
+ * markup and the real engine; doubled only where happy-dom has no browser: the clock (requestAnimationFrame), what is on
+ * screen (IntersectionObserver, told by the test) and the screen's width and motion setting (matchMedia).
  */
 
-const W = WORDS.offer.pieces;
+const CAPTIONS = WORDS.offer.pieces.captions;
 const HOOKS = SAMPLE.hooks.slice(0, 3);
-const PROVEN = SAMPLE.proven.slice(0, 3);
+const SCORES = HOOKS.map((h) => h.score);
 
 /* ── browser doubles ── */
 type Watcher = { cb: IntersectionObserverCallback; margin: string; els: Set<Element> };
@@ -73,14 +74,14 @@ const tick = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 /* ── reading the pieces ── */
 /** a picture's file, through next/image's optimiser URL or not */
 const src = (img: Element | null) => decodeURIComponent(img?.getAttribute("src") ?? "");
-const ringText = (root: ParentNode) => root.querySelector(".ap-gn")!.textContent;
-const gaugeArc = (root: ParentNode) => root.querySelector(".ap-gar")!.getAttribute("stroke-dasharray");
-/** each hook's score: shown (its number's opacity, "" = the CSS's 1) */
-const scoreShown = (root: ParentNode) =>
-  [...root.querySelectorAll<HTMLElement>(".ap-ring b")].map((b) => (b.style.opacity === "" ? 1 : Number(b.style.opacity)));
-/** each proven video: how far in it is (its opacity, "" = the CSS's 1) */
-const videoIn = (root: ParentNode) =>
-  [...root.querySelectorAll<HTMLElement>(".ap-pvc")].map((v) => (v.style.opacity === "" ? 1 : Number(v.style.opacity)));
+const pack = (root: ParentNode) => ({
+  state: root.querySelector(".ax-pack")!.getAttribute("data-hk"),
+  rows: [...root.querySelectorAll(".ax-row")].map((r) => r.getAttribute("data-g")),
+  nums: [...root.querySelectorAll(".ax-row .ax-g-n")].map((n) => Number(n.textContent)),
+  pressed: root.querySelector(".ax-all5")!.classList.contains("press"),
+});
+const UNSCORED = { state: "unscored", rows: ["empty", "empty", "empty"], nums: [0, 0, 0], pressed: false };
+const SCORED = { state: "scored", rows: ["done", "done", "done"], nums: SCORES, pressed: false };
 
 beforeEach(() => {
   stubObserver();
@@ -99,242 +100,179 @@ describe("the pieces' server markup: the final frame", () => {
     document.body.innerHTML = renderToStaticMarkup(createElement(Pieces));
     return document.body;
   };
+  const piece = (body: ParentNode, k: number) => body.querySelectorAll<HTMLElement>(".ap-pc")[k]!;
 
-  it("shows the result ring at the share who watch to the end (46), and Open simulation", () => {
-    const body = html();
-    expect(Math.round((SAMPLE.curve.at(-1) ?? 0) * 100)).toBe(46);
-    expect(ringText(body)).toBe("46");
-    expect(body.querySelector(".ap-gau")).toHaveTextContent(`46%${W.watchToEnd}`);
-    expect(within(body).getByText(W.open)).toBeInTheDocument();
-    expect(src(body.querySelector(".ap-v img"))).toContain(EXAMPLE_CLIP_POSTER);
+  it("shows the result as the app's own card: the picture, the gauge at 46, the small line, the sentence, Open simulation", () => {
+    const one = piece(html(), 0);
+    expect(src(one.querySelector(".ax-th img"))).toContain(EXAMPLE_CLIP_POSTER);
+    expect(one.querySelector(".ax-dial")!.getAttribute("aria-label")).toBe("46% watch to the end");
+    expect([...one.querySelectorAll(".ax-dial text")].map((t) => t.textContent)).toEqual(["46%", "watch to", "the end"]);
+    /* a 270° arc from 135°, filled to 46 of 100: not a 300° ring */
+    const [track, value] = [...one.querySelectorAll(".ax-dial path")];
+    expect(track!.getAttribute("d")).toMatch(/^M[\d.]+ [\d.]+A53\.5 53\.5 0 1 1 /);
+    expect(value!.getAttribute("stroke-dasharray")).toBe("46 100");
+    expect(one.querySelector("circle, [transform*='rotate(120']")).toBeNull();
+    expect(one.querySelector(".ax-cv svg path")).not.toBeNull();
+    expect(one.querySelector(".ax-cv p")!.textContent).toBe("0:000:29");
+    expect(one.querySelector(".ax-say")!.textContent).toBe("A third leave by 0:03.");
+    expect(one.querySelector(".ax-pri")!.textContent).toBe("Open simulation");
   });
 
-  it("scores the first three hooks from the sample: 64, 52, 41", () => {
-    const body = html();
-    expect(HOOKS.map((h) => h.score)).toEqual([64, 52, 41]);
-    const rows = [...body.querySelectorAll(".ap-hr")];
-    expect(rows).toHaveLength(3);
-    rows.forEach((row, k) => {
-      expect(row.querySelector(".ap-ring b")).toHaveTextContent(String(HOOKS[k]!.score));
-      expect(row).toHaveTextContent(HOOKS[k]!.text);
-    });
-    expect(within(body).getByText(W.wouldStop)).toBeInTheDocument();
-    expect(within(body).getByText(W.per100)).toBeInTheDocument();
-    expect(scoreShown(body)).toEqual([1, 1, 1]);
+  it("shows the hooks as the app's pack once simulated: the first three, their numbers out of 100, Best, Script the best", () => {
+    const two = piece(html(), 1);
+    expect(pack(two)).toEqual(SCORED);
+    expect([...two.querySelectorAll(".ax-rt")].map((p) => p.textContent)).toEqual(HOOKS.map((h) => h.text));
+    expect([...two.querySelectorAll(".ax-ch [data-on]")].map((n) => n.textContent)).toEqual(["3 hooks", "Would stop to watch", "out of 100"]);
+    expect(two.querySelector(".ax-row .ax-best")!.textContent).toBe("Best");
+    expect([...two.querySelectorAll(".ax-pri")].map((b) => b.textContent)).toEqual(["Simulate all 3", "Script the best"]);
+    expect(two.querySelector('.ax-line [data-on="scored"]')!.textContent).toBe("Hook 1 leads by 12 points.");
+    expect(two.textContent).not.toContain("of every 100 viewers");
   });
 
-  it("finds three proven videos, each with its handle and how far over usual it went", () => {
-    const body = html();
-    expect(within(body).getByText(W.ask)).toBeInTheDocument();
-    const cards = [...body.querySelectorAll(".ap-pvc")];
-    expect(cards).toHaveLength(3);
+  it("shows the niche as the top of Discover's grid: the count, two cards with their multiple, line, creator and views", () => {
+    const three = piece(html(), 2);
+    expect(three.querySelector(".ax-count")!.textContent).toBe("Food · 8 videosMost viewed");
+    const cards = [...three.querySelectorAll(".ax-vc")];
+    expect(cards).toHaveLength(2);
     cards.forEach((card, k) => {
-      const v = PROVEN[k]!;
-      expect(card).toHaveTextContent(v.title);
-      expect(card).toHaveTextContent(v.by!);
-      expect(card.querySelector("em")).toHaveTextContent(`${v.times}× ${W.usual}`);
+      const v = SAMPLE.proven[k]!;
       expect(src(card.querySelector("img"))).toContain(provenPic(v.img));
+      expect(card.querySelector(".ax-badge")!.textContent).toBe(`${v.times}×`);
+      expect(card.querySelector(".ax-vf b")!.textContent).toBe(v.title);
+      expect(card.querySelector(".ax-vf span")!.textContent).toContain(v.by);
     });
-    expect(cards.map((c) => c.querySelector("em")!.textContent!.replace("▲", "").trim())).toEqual([
-      "10× usual",
-      "27× usual",
-      "16× usual",
-    ]);
-    expect(videoIn(body)).toEqual([1, 1, 1]);
+    /* gone: the typed ask, the name above the answer, "usual" */
+    expect(three.querySelector(".ch-u, .ch-m, .amk")).toBeNull();
+    expect(three.textContent).not.toMatch(/usual|Find proven/);
   });
 
   it("captions each piece", () => {
     const body = html();
-    const caps = [...body.querySelectorAll("figcaption")].map((c) => c.textContent);
-    expect(caps).toEqual(["Your audience, before you post", "Hooks that stop the scroll", "What’s blowing up in your niche"]);
-    expect(caps).toEqual([...W.captions]);
+    expect([...body.querySelectorAll(".ap-pc figcaption")].map((c) => c.textContent)).toEqual([...CAPTIONS]);
+    expect(CAPTIONS[1]).toBe("Hooks tested on your viewers");
   });
 });
 
 describe("the pieces' engine", () => {
-  let root: HTMLElement;
-  let server: string;
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  const mount = () => {
     document.body.innerHTML = renderToStaticMarkup(createElement(Pieces));
-    root = document.querySelector<HTMLElement>("[data-pieces]")!;
-    server = root.innerHTML;
-  });
+    const root = document.querySelector<HTMLElement>("[data-pieces]")!;
+    return { root, hooks: root.querySelectorAll<HTMLElement>(".ap-pc")[1]! };
+  };
+  beforeEach(() => vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] }));
 
-  it("shows the start when made: the ring at 0, the hooks not scored yet, the videos not in", () => {
+  it("shows the start when made: the hooks not simulated, an empty gauge on every row", () => {
+    const { root } = mount();
     const e = createPieces(root);
-    expect(ringText(root)).toBe("0");
-    expect(gaugeArc(root)?.startsWith("0.00 ")).toBe(true);
-    expect(scoreShown(root)).toEqual([0, 0, 0]);
-    expect(videoIn(root)).toEqual([0, 0, 0]);
+    expect(pack(root)).toEqual(UNSCORED);
     e.destroy();
   });
 
-  it("waits until it scrolls in (its top past 76% of the screen), then plays once from 0 to 46", () => {
+  it("waits until the pack scrolls in; then Simulate all 3 is pressed, and only then are the hooks scored, one after another", () => {
+    const { root, hooks } = mount();
     const e = createPieces(root);
     e.play();
-    tick(3000);
-    expect(ringText(root)).toBe("0");
-
-    see(root, true, START_MARGIN);
-    tick(0);
-    expect(ringText(root)).toBe("0");
-    tick(1000);
-    const mid = Number(ringText(root));
-    expect(mid).toBeGreaterThan(0);
-    expect(mid).toBeLessThan(46);
-    /* the videos come in one by one: the first is in, the last still coming */
-    expect(videoIn(root)[0]).toBe(1);
-    expect(videoIn(root)[2]).toBeLessThan(1);
-    /* the hooks are scored in turn, the first before the last */
-    tick(150);
-    const [first, , last] = scoreShown(root);
-    expect(first).toBe(1);
-    expect(last).toBe(0);
-
-    tick(3000);
-    expect(ringText(root)).toBe("46");
-    expect(scoreShown(root)).toEqual([1, 1, 1]);
-    /* the end is the server's markup, exactly: nothing left written on it */
-    expect(root.innerHTML).toBe(server);
-    /* once: nothing more scheduled, and scrolling in again changes nothing */
-    expect(vi.getTimerCount()).toBe(0);
-    see(root, false, START_MARGIN);
-    see(root, true, START_MARGIN);
-    tick(1000);
-    expect(root.innerHTML).toBe(server);
+    vi.advanceTimersByTime(3000);
+    expect(pack(root)).toEqual(UNSCORED); // on screen, but its top has not passed 76% of the screen
+    act(() => see(hooks, true, START_MARGIN));
+    vi.advanceTimersByTime(PRESS_AT * 1000 - 400);
+    expect(pack(root)).toEqual(UNSCORED); // it stands not simulated first: no gauge fills by itself
+    vi.advanceTimersByTime(300);
+    expect(pack(root)).toMatchObject({ state: "unscored", pressed: true });
+    vi.advanceTimersByTime(200);
+    expect(pack(root)).toMatchObject({ state: "running", rows: ["running", "waiting", "waiting"], pressed: false });
+    vi.advanceTimersByTime(ROW_MS + 100);
+    expect(pack(root)).toMatchObject({ state: "running", rows: ["done", "running", "waiting"] });
+    vi.advanceTimersByTime(ROW_MS * 2 + 900);
+    expect(pack(root)).toEqual(SCORED);
+    expect(vi.getTimerCount()).toBe(0); // played once
     e.destroy();
   });
 
   it("holds where it is when paused, and goes on from there when played again", () => {
+    const { root, hooks } = mount();
     const e = createPieces(root);
     e.play();
-    see(root, true, START_MARGIN);
-    tick(900);
+    act(() => see(hooks, true, START_MARGIN));
+    vi.advanceTimersByTime(PRESS_AT * 1000 + ROW_MS + 100);
     e.pause();
-    const held = ringText(root);
-    const heldHtml = root.innerHTML;
-    expect(Number(held)).toBeGreaterThan(0);
-    expect(Number(held)).toBeLessThan(46);
-    tick(5000);
-    expect(root.innerHTML).toBe(heldHtml);
-    expect(vi.getTimerCount()).toBe(0);
+    const held = pack(root);
+    expect(held.rows).toEqual(["done", "running", "waiting"]);
+    vi.advanceTimersByTime(5000);
+    expect(pack(root)).toEqual(held);
     e.play();
-    tick(50);
-    expect(Number(ringText(root))).toBeGreaterThanOrEqual(Number(held));
-    expect(Number(ringText(root))).toBeLessThan(46);
-    tick(3000);
-    expect(ringText(root)).toBe("46");
+    vi.advanceTimersByTime(ROW_MS * 2 + 900);
+    expect(pack(root)).toEqual(SCORED);
     e.destroy();
   });
 
-  it("on a phone plays each piece as it comes into view", () => {
-    stubMedia({ wide: false, reduced: false });
+  it("jumps to the final frame (reduced motion): every hook simulated, nothing scheduled", () => {
+    const { root } = mount();
     const e = createPieces(root);
-    e.play();
-    const [result, hooks, videos] = [...root.querySelectorAll(".ap-pc")] as [Element, Element, Element];
-
-    see(result, true, START_MARGIN);
-    tick(3000);
-    expect(ringText(root)).toBe("46");
-    expect(scoreShown(root)).toEqual([0, 0, 0]);
-    expect(videoIn(root)).toEqual([0, 0, 0]);
-
-    see(hooks, true, START_MARGIN);
-    tick(3000);
-    expect(scoreShown(root)).toEqual([1, 1, 1]);
-    expect(videoIn(root)).toEqual([0, 0, 0]);
-
-    see(videos, true, START_MARGIN);
-    tick(3000);
-    expect(root.innerHTML).toBe(server);
-    e.destroy();
-  });
-
-  it("jumps to the final frame (reduced motion): the server's markup, nothing scheduled", () => {
-    const e = createPieces(root);
-    e.play();
-    see(root, true, START_MARGIN);
-    tick(700);
     e.finalFrame();
-    expect(root.innerHTML).toBe(server);
+    expect(pack(root)).toEqual(SCORED);
     expect(vi.getTimerCount()).toBe(0);
-    e.play();
-    tick(1000);
-    expect(root.innerHTML).toBe(server);
     e.destroy();
   });
 
   it("puts the server's markup back and leaves nothing scheduled when destroyed", () => {
+    const { root, hooks } = mount();
+    const server = root.outerHTML;
     const e = createPieces(root);
     e.play();
-    see(root, true, START_MARGIN);
-    tick(800);
+    act(() => see(hooks, true, START_MARGIN));
+    vi.advanceTimersByTime(PRESS_AT * 1000 + 300);
     e.destroy();
-    expect(root.innerHTML).toBe(server);
-    expect(vi.getTimerCount()).toBe(0);
-    e.play();
-    see(root, true, START_MARGIN);
-    tick(1000);
-    expect(root.innerHTML).toBe(server);
+    expect(root.outerHTML).toBe(server);
     expect(vi.getTimerCount()).toBe(0);
   });
 });
 
 describe("the pieces on the page", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
-  });
+  beforeEach(() => vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] }));
 
   it("plays once on screen and scrolled in, and holds while the page is paused", () => {
     const { container } = render(<Pieces />);
     const root = container.querySelector<HTMLElement>("[data-pieces]")!;
-    expect(ringText(root)).toBe("0");
-
-    /* on screen, not yet 76% of the way up: still at the start */
+    const hooks = root.querySelectorAll<HTMLElement>(".ap-pc")[1]!;
+    expect(pack(root)).toEqual(UNSCORED);
     see(root, true, "0px");
-    tick(1000);
-    expect(ringText(root)).toBe("0");
-
-    see(root, true, START_MARGIN);
-    tick(800);
+    see(hooks, true, START_MARGIN);
+    tick(PRESS_AT * 1000 + ROW_MS + 100);
     act(() => setPaused(true));
-    const held = ringText(root);
-    expect(Number(held)).toBeGreaterThan(0);
+    const held = pack(root);
+    expect(held.state).toBe("running");
     tick(4000);
-    expect(ringText(root)).toBe(held);
-
+    expect(pack(root)).toEqual(held);
     act(() => setPaused(false));
     tick(4000);
-    expect(ringText(root)).toBe("46");
+    expect(pack(root)).toEqual(SCORED);
   });
 
   it("holds while it is off screen", () => {
     const { container } = render(<Pieces />);
     const root = container.querySelector<HTMLElement>("[data-pieces]")!;
+    const hooks = root.querySelectorAll<HTMLElement>(".ap-pc")[1]!;
     see(root, true, "0px");
-    see(root, true, START_MARGIN);
-    tick(800);
+    see(hooks, true, START_MARGIN);
+    tick(PRESS_AT * 1000 + 200);
     see(root, false, "0px");
-    const held = ringText(root);
+    const held = pack(root);
     tick(4000);
-    expect(ringText(root)).toBe(held);
+    expect(pack(root)).toEqual(held);
     see(root, true, "0px");
-    tick(4000);
-    expect(ringText(root)).toBe("46");
+    tick(5000);
+    expect(pack(root)).toEqual(SCORED);
   });
 
   it("shows the final frame with reduced motion, and never plays", () => {
     stubMedia({ wide: true, reduced: true });
     const { container } = render(<Pieces />);
     const root = container.querySelector<HTMLElement>("[data-pieces]")!;
-    expect(ringText(root)).toBe("46");
-    expect(scoreShown(root)).toEqual([1, 1, 1]);
-    expect(videoIn(root)).toEqual([1, 1, 1]);
+    expect(pack(root)).toEqual(SCORED);
     see(root, true, "0px");
-    see(root, true, START_MARGIN);
     tick(1000);
-    expect(ringText(root)).toBe("46");
+    expect(pack(root)).toEqual(SCORED);
     expect(vi.getTimerCount()).toBe(0);
   });
 });
@@ -343,7 +281,7 @@ describe("the pieces in the price section", () => {
   it("sit between the line under the cards and the compare table", () => {
     render(<Price />);
     const under = screen.getByText(priceWords().underCards);
-    const first = screen.getByText(W.captions[0]);
+    const first = screen.getByText(CAPTIONS[0]);
     const table = screen.getByRole("table", { name: WORDS.offer.compare.title });
     expect(under.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(first.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

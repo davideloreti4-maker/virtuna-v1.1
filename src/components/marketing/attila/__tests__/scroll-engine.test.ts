@@ -3,122 +3,149 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CLIP, IN_APP_ORDER } from "../platform/panel-kit";
 import { ScrollPanel } from "../platform/panels/scroll";
-import { createScroll, DUR, PASS, SAY } from "../platform/panels/scroll-engine";
+import { createScroll, DUR, PASS, warp } from "../platform/panels/scroll-engine";
 
 /* The engine runs on the panel's own server markup, with only the clock faked (requestAnimationFrame). */
 let root: HTMLElement;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
   document.body.innerHTML = renderToStaticMarkup(createElement(ScrollPanel, { active: false, reduced: false }));
-  root = document.querySelector<HTMLElement>(".dp")!;
+  root = document.querySelector<HTMLElement>(".ax-res")!;
 });
 afterEach(() => {
   vi.useRealTimers();
   document.body.innerHTML = "";
 });
 
-const f = (k: string) => root.querySelector(`[data-f="${k}"]`)!.textContent;
+const text = (sel: string) => root.querySelector(sel)!.textContent;
 const read = () => ({
-  n: Number(f("n")!.replace(/,/g, "")),
-  line: f("ns"),
-  t: f("t"),
-  say: `${f("at")} ${f("say")}`.trim(),
-  left: [...root.querySelectorAll(".dp-r .s.out")].map((s) => s.textContent),
-  hot: [...root.querySelectorAll('[data-f="hot"]')].reduce((n, p) => n + (p.getAttribute("d")!.match(/M/g) ?? []).length, 0),
-  dim: root.querySelector<HTMLElement>(".dp-rows")!.style.opacity,
+  moving: root.hasAttribute("data-moving"),
+  end: text('[data-cp] [data-f="end"]'),
+  readout: text('[data-cp] [data-f="read"]'),
+  centre: `${text('.ax-rc [data-f="pct"]')}% ${text('.ax-rc [data-f="lbl"]')}`,
+  h2: text('[data-f="h2"]'),
+  frame: [...root.querySelectorAll(".ax-cpt img")].findIndex((i) => i.classList.contains("on")),
+  out: [...root.querySelectorAll("[data-wedge].out")].map((g) => g.getAttribute("data-wedge")),
+  rows: Object.fromEntries([...root.querySelectorAll("[data-group]")].map((li) => [li.getAttribute("data-group"), `${li.getAttribute("data-look")}: ${li.lastElementChild!.textContent}`])),
 });
-const LAST = "460 watched to the end. To keep the first four groups, show the food before you say hello.";
+/** ms into a pass at which the video is at second T */
+const when = (T: number) => (T <= 3.3 ? (T / 3.3) * 0.36 : 0.36 + ((T - 3.3) / (CLIP - 3.3)) * 0.64) * DUR;
+const FIRST = ["Savers", "Fast scrollers", "Searchers", "From other niches"];
 
-describe("the second they scroll", () => {
-  it("says what happens, from the sample: who is gone at each second, and the brief's last line", () => {
-    expect(SAY).toEqual([
-      [0, "", "Everyone is watching."],
-      [3, "0:03", "Fast scrollers, Savers, From other niches and Searchers are gone."],
-      [7, "0:07", "Sharers have left."],
-      [17, "0:17", "Niche experts have left."],
-      [28.6, "0:29", LAST],
-    ]);
-    expect(root.getAttribute("aria-label")).toBe(
-      "Nia’s 29-second video playing to her 1,000 viewers in ten groups. Four groups are gone by 0:03, Sharers by 0:07, Niche experts by 0:17. 460 watch to the end.",
-    );
+describe("the second they scroll: her video's result in the app, playing", () => {
+  it("is served at rest, as the app's page stands when the video has ended", () => {
+    const s = read();
+    expect(s).toMatchObject({ moving: false, end: "460", centre: "46% stayed", h2: "Stayed", frame: 0 });
+    expect(s.out.sort()).toEqual([...FIRST, "Sharers", "Niche experts"].sort());
+    for (const name of FIRST) expect(s.rows[name]).toBe("coral: Left by 0:03");
+    expect(s.rows.Sharers).toBe("left: Left by 0:07");
+    expect(s.rows["Niche experts"]).toBe("left: Left by 0:17");
+    expect(s.rows.Shoppers).toBe("watching: To the end");
+    expect(root.textContent).toContain("One simulated viewer per group.");
   });
 
-  it("is served at its last frame: 460 watched to the end", () => {
-    expect(read()).toEqual({
-      n: 460,
-      line: "of 1,000 watched to the end",
-      t: "0:29",
-      say: `0:29 ${LAST}`,
-      left: ["Left by 0:07", "Left by 0:03", "Left by 0:03", "Left by 0:17", "Left by 0:03", "Left by 0:03"],
-      hot: 0,
-      dim: "",
-    });
+  it("draws the app's parts and none of the invented ones", () => {
+    /* the small player, the switch with Audience chosen, the ring with a wedge per group, the two lists */
+    expect(root.querySelector("[data-cp] .ax-plot svg")).not.toBeNull();
+    expect([...root.querySelectorAll(".ax-tabs3 span")].map((t) => `${t.textContent}${t.classList.contains("on") ? "*" : ""}`)).toEqual(["Brain", "Engagement", "Audience*"]);
+    expect(root.querySelectorAll("[data-wedge]")).toHaveLength(10);
+    expect([...root.querySelectorAll(".ax-rowsc .ax-rh")].map((h) => h.textContent)).toEqual(["Left", "Stayed"]);
+    /* labels inside a drawing of the app are not headings of the page */
+    expect(root.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
+    /* coral is drawn only for the groups gone in the scene the sentence names */
+    expect([...root.querySelectorAll(".ax-wg.coral")].map((p) => p.parentElement!.getAttribute("data-wedge")).sort()).toEqual([...FIRST].sort());
+    /* gone: the rows of dot blocks, the progress bar, the line of advice, the clip itself */
+    expect(root.querySelector(".dp-r, .dp-bar, .dp-say, video")).toBeNull();
+    expect(root.textContent).not.toMatch(/show the food|say hello|To keep/);
   });
 
-  it("waits at the start once made: everyone is watching", () => {
-    const s = createScroll(root);
-    expect(read()).toMatchObject({ n: 1000, line: "of 1,000 still watching", t: "0:00", say: "Everyone is watching.", left: [], hot: 0 });
-    s.destroy();
+  it("waits at the start once made: everyone watching", () => {
+    const d = createScroll(root);
+    const s = read();
+    expect(s).toMatchObject({ moving: true, end: "1,000", readout: "100% · 0:02", centre: "100% watching · 0:02", h2: "Watching", out: [] });
+    expect(Object.values(s.rows).every((r) => r === "watching: Watching")).toBe(true);
+    d.destroy();
   });
 
-  it("plays the video's 29 seconds in 11, holds the end for 3, then starts again", () => {
-    const s = createScroll(root);
-    s.play();
-    /* just past 0:03: the four groups are gone, their last viewers still coral */
-    vi.advanceTimersByTime(4000);
-    const early = read();
-    expect(early.left).toEqual(["Left by 0:03", "Left by 0:03", "Left by 0:03", "Left by 0:03"]);
-    expect(early.n).toBeGreaterThan(600);
-    expect(early.n).toBeLessThan(700);
-    expect(early.say).toBe("0:03 Fast scrollers, Savers, From other niches and Searchers are gone.");
-    expect(early.hot).toBeGreaterThan(0);
-    /* the end of the pass */
-    vi.advanceTimersByTime(DUR + 200 - 4000);
-    expect(read()).toMatchObject({ n: 460, line: "of 1,000 watched to the end", t: "0:29", say: `0:29 ${LAST}`, hot: 0, dim: "" });
-    /* the last quarter second of the hold dims the rows; then the next pass starts from everyone */
-    vi.advanceTimersByTime(PASS - 150 - (DUR + 200));
-    expect(read().dim).toBe("0.2");
-    vi.advanceTimersByTime(300);
-    expect(read()).toMatchObject({ n: 1000, say: "Everyone is watching.", dim: "" });
-    s.destroy();
+  it("plays: a group's wedge empties and its row turns when the scene it leaves in ends", () => {
+    const d = createScroll(root);
+    d.play();
+    /* 0:02.5, inside the named scene: nobody has left, the count already follows the line down */
+    vi.advanceTimersByTime(when(2.5) + 20);
+    let s = read();
+    expect(s.out).toEqual([]);
+    expect(Number(s.end.replace(",", ""))).toBeGreaterThan(670);
+    expect(Number(s.end.replace(",", ""))).toBeLessThan(1000);
+    expect(s).toMatchObject({ readout: "67% · 0:03", centre: "67% watching · 0:03", frame: 1 });
+    /* just past 0:03: the four are gone, coral, and only they */
+    vi.advanceTimersByTime(when(3.2) - when(2.5));
+    s = read();
+    expect(s.out.sort()).toEqual([...FIRST].sort());
+    for (const name of FIRST) expect(s.rows[name]).toBe("coral: Left by 0:03");
+    expect(s.rows.Sharers).toBe("watching: Watching");
+    expect(s).toMatchObject({ readout: "55% · 0:07", h2: "Watching", frame: 2 });
+    /* past 0:07 Sharers are gone, and not in coral: their scene is not the one the sentence names */
+    vi.advanceTimersByTime(when(8) - when(3.2));
+    s = read();
+    expect(s.rows.Sharers).toBe("left: Left by 0:07");
+    expect(s.end).toBe("550");
+    d.destroy();
   });
 
-  it("plays the clip with each pass, and holds still when paused", () => {
-    const s = createScroll(root);
-    expect(root.querySelector("video")).toBeNull();
-    s.play();
-    vi.advanceTimersByTime(100);
-    const v = root.querySelector<HTMLVideoElement>(".dp-vid video")!;
-    expect(v.getAttribute("src")).toBe("/landing/creator.mp4");
-    expect(v.muted).toBe(true);
-    vi.advanceTimersByTime(3000);
-    s.pause();
+  it("moves the playhead by transform only, along the line", () => {
+    const d = createScroll(root);
+    d.play();
+    vi.advanceTimersByTime(when(14.5) + 20);
+    const ph = root.querySelector<HTMLElement>('[data-f="ph"]')!;
+    const share = Number(/translateX\(([\d.]+)%\)/.exec(ph.style.transform)![1]);
+    expect(share).toBeGreaterThan(48);
+    expect(share).toBeLessThan(52);
+    expect(ph.style.left).toBe("");
+    d.destroy();
+  });
+
+  it("rests at the end for the remainder of the pass, then plays again", () => {
+    const d = createScroll(root);
+    d.play();
+    vi.advanceTimersByTime(DUR + 100);
+    expect(read()).toMatchObject({ moving: false, end: "460", centre: "46% stayed", h2: "Stayed", frame: 0 });
+    vi.advanceTimersByTime(PASS - DUR + 200);
+    expect(read()).toMatchObject({ moving: true, h2: "Watching" });
+    expect(read().out).toEqual([]);
+    d.destroy();
+  });
+
+  it("holds the frame when paused, and shows the page at rest as its final frame", () => {
+    const d = createScroll(root);
+    d.play();
+    vi.advanceTimersByTime(when(5));
+    d.pause();
     const held = read();
     vi.advanceTimersByTime(5000);
     expect(read()).toEqual(held);
-    s.destroy();
-  });
-
-  it("holds 460 as its final frame, without the clip", () => {
-    const s = createScroll(root);
-    s.play();
-    vi.advanceTimersByTime(3000);
-    s.finalFrame();
-    expect(read()).toMatchObject({ n: 460, say: `0:29 ${LAST}`, dim: "" });
-    expect(root.querySelector("video")).toBeNull();
-    s.destroy();
+    d.finalFrame();
+    expect(read()).toMatchObject({ moving: false, end: "460", centre: "46% stayed" });
+    d.destroy();
   });
 
   it("leaves the server's markup and nothing scheduled when destroyed", () => {
-    const server = root.innerHTML;
-    const s = createScroll(root);
-    s.play();
-    vi.advanceTimersByTime(PASS - 100);
-    s.destroy();
-    expect(root.innerHTML).toBe(server);
+    const server = root.outerHTML;
+    const d = createScroll(root);
+    d.play();
+    vi.advanceTimersByTime(when(9));
+    d.destroy();
+    expect(root.outerHTML).toBe(server);
     expect(vi.getTimerCount()).toBe(0);
-    s.play();
+    d.play();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("warps time so the first three seconds, the story, take a third of the pass", () => {
+    expect(warp(0)).toBe(0);
+    expect(warp(0.36)).toBeCloseTo(3.3, 6);
+    expect(warp(1)).toBeCloseTo(CLIP, 6);
+    expect(IN_APP_ORDER).toHaveLength(10);
   });
 });

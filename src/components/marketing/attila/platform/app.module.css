@@ -1,0 +1,522 @@
+/*
+ * The app, as the landing draws it: the platform's six panels, the three pieces under the plan cards, the cost table's
+ * pieces and the band's Attila card all draw the app's own screens with these rules, so one part is never styled twice.
+ *
+ * The rule (owner, 2026-12-06): only what the app has, drawn the way the app draws it. Every block below names the app
+ * file it mirrors; its sizes are that file's (Tailwind classes read as px: the next look's radii are 4 / 6 / 8 / 8 / 10 /
+ * 12 / 16 / 20, its type 11 / 12 / 13 / 14 / 15 / 16 / 18 / 22 / 30). Colours are the app's dark tokens (globals.css,
+ * `:root[data-look="next"][data-theme="dark"]`), restated here so a visitor who chose the light theme in the app still
+ * sees the landing dark. Weights are the app's dark weights (globals.css "Dark weights": 560 is drawn 500, 640 is 560).
+ *
+ * Plain (global) class names under .app, so the players can find the parts. A layout follows its own box, as the app's
+ * do (`@container`): a part 560 wide and up takes the app's `md` layout, whatever the window.
+ *
+ * Motion: opacity and transform only. A part that arrives rises 6 px (the app's `thread-rise`, 420 ms, 70 ms apart).
+ */
+
+.app {
+  --a-bg: #191919;
+  --a-surface: #1f1f1f;
+  --a-float: #303030;
+  --a-fg: #efefef;
+  --a-fg2: rgba(255, 255, 255, 0.57);
+  --a-fg3: rgba(255, 255, 255, 0.4);
+  --a-on: #191919;
+  --a-line: rgba(255, 255, 255, 0.1);
+  --a-sunk: rgba(255, 255, 255, 0.06);
+  --a-hover: rgba(255, 255, 255, 0.075);
+  --a-active: rgba(255, 255, 255, 0.15);
+  --a-track: rgba(255, 255, 255, 0.09);
+  --a-gtrack: rgba(255, 255, 255, 0.17);
+  --a-accent: #ff6363;
+  --a-below: #ff5f4c;
+  --a-below-text: #ff8778;
+  --a-below-soft: rgba(255, 98, 80, 0.16);
+  --a-scrim: rgba(0, 0, 0, 0.6);
+  --a-ease: cubic-bezier(0.215, 0.61, 0.355, 1);
+  color: var(--a-fg);
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 400;
+  letter-spacing: -0.009em;
+  text-align: left;
+}
+.app :global(.ax-num) { font-variant-numeric: tabular-nums; }
+.app svg { display: block; }
+
+/* a screen of the app in its frame: the app's ground, the frame's hairline; what does not fit is the rest of the page */
+.app:global(.ax-screen) { position: relative; overflow: hidden; border-radius: 22px; background: var(--a-bg); box-shadow: 0 0 0 1px var(--a-line); container-type: inline-size; }
+
+/* ── a part that arrives (globals.css `[data-thread-landing] .land`) ── */
+.app :global(.ax-part) { display: none; }
+.app :global(.ax-part.in) { display: block; }
+.app :global(.ax-part .ax-land) { opacity: 0; transform: translateY(6px); transition: opacity 0.42s var(--a-ease), transform 0.42s var(--a-ease); transition-delay: calc(var(--i, 0) * 70ms); }
+/* a part's place in its card's landing: its parts come in one after another */
+.app :global(.ax-l1) { --i: 1; }
+.app :global(.ax-l2) { --i: 2; }
+.app :global(.ax-l3) { --i: 3; }
+.app :global(.ax-l4) { --i: 4; }
+.app :global(.ax-l5) { --i: 5; }
+.app :global(.ax-l6) { --i: 6; }
+.app :global(.ax-part.on .ax-land) { opacity: 1; transform: none; }
+
+/* ── the answer card (thread-next/answer-card.tsx): AnswerCard, CardHeader, AnswerPrimary ── */
+.app :global(.ax-card) { border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); padding: 6px 16px 16px; container-type: inline-size; }
+.app :global(.ax-ch) { display: flex; align-items: center; justify-content: space-between; padding: 10px 2px 8px; font-size: 13px; line-height: 21px; font-weight: 490; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-ch b) { font-size: 14px; font-weight: 560; color: var(--a-fg); }
+.app :global(.ax-ch-r) { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.app :global(.ax-ib) { display: grid; place-items: center; width: 32px; height: 32px; margin: -6px 0; border-radius: 8px; color: var(--a-fg2); }
+.app :global(.ax-ib svg) { width: 18px; height: 18px; }
+.app :global(.ax-ib:last-child) { margin-right: -6px; }
+.app :global(.ax-pri) { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 50px; padding: 0 16px 0 18px; border-radius: 10px; background: var(--a-fg); color: var(--a-on); font-size: 15px; font-weight: 560; letter-spacing: -0.014em; transition: transform 0.15s ease; }
+.app :global(.ax-pri > span) { display: flex; min-width: 0; align-items: center; gap: 9px; }
+.app :global(.ax-pri svg) { flex: none; }
+.app :global(.ax-pri > svg) { opacity: 0.7; }
+.app :global(.ax-pri.press) { transform: scale(0.98); }
+.app :global(.ax-foot) { margin-top: 8px; }
+/* "How to film it" beside a card's primary (thread-next/film-button.tsx) */
+.app :global(.ax-quiet) { display: flex; align-items: center; justify-content: center; gap: 7px; height: 40px; margin-top: 6px; border-radius: 10px; font-size: 14px; font-weight: 510; letter-spacing: 0; color: var(--a-fg2); }
+@container (min-width: 560px) {
+  .app :global(.ax-card) { padding: 8px 20px 20px; }
+  .app :global(.ax-card .ax-pri) { width: auto; min-width: 248px; }
+  .app :global(.ax-foot) { margin-top: 20px; }
+  .app :global(.ax-film) { display: flex; align-items: center; gap: 8px; }
+  .app :global(.ax-quiet) { margin-top: 0; padding: 0 14px; }
+}
+
+/* ── the small gauge (thread-next/answer-gauge.tsx): empty, waiting, running, done, read off the nearest [data-g] ── */
+.app :global(.ax-g) { position: relative; display: block; flex: none; }
+.app :global(.ax-g > svg) { overflow: visible; }
+.app :global(.ax-g-tr) { fill: none; stroke: var(--a-gtrack); stroke-linecap: round; }
+.app :global(.ax-g-v) { fill: none; stroke: var(--a-fg); stroke-linecap: round; }
+.app :global(.ax-g-n) { fill: var(--a-fg); font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.app :global(.ax-g-v), .app :global(.ax-g-n), .app :global(.ax-g-p), .app :global(.ax-g-ring) { opacity: 0; transition: opacity 0.24s ease; }
+.app :global(.ax-g-p) { position: absolute; inset: 0; display: grid; place-items: center; color: var(--a-fg3); }
+.app :global(.ax-g-ring) { position: absolute; inset: 0; }
+.app :global(.ax-g-ring path) { fill: none; stroke: var(--a-fg); stroke-linecap: round; }
+.app :global(.ax-g-ring .pale) { opacity: 0.13; }
+.app :global([data-g="empty"] .ax-g-p) { opacity: 1; }
+.app :global([data-g="waiting"] .ax-g) { opacity: 0.7; }
+.app :global([data-g="running"] .ax-g-tr) { opacity: 0; }
+.app :global([data-g="running"] .ax-g-ring) { opacity: 1; animation: ax-spin 2.4s linear infinite; }
+.app :global([data-g="done"] .ax-g-v), .app :global([data-g="done"] .ax-g-n) { opacity: 1; }
+@keyframes ax-spin { to { transform: rotate(360deg); } }
+/* the slot under a hook or a script's opening (GaugeSlot): the outlined button, or the gauge and its words */
+.app :global(.ax-slot) { display: inline-flex; align-items: center; gap: 9px; height: 40px; font-size: 13px; font-weight: 510; letter-spacing: 0; }
+.app :global(.ax-slot[data-g="empty"]) { padding: 0 14px 0 5px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(239, 239, 239, 0.16); }
+
+/* ── the hook pack (thread-next/pack-answer.tsx) and the line under it (answer-sentence.tsx) ── */
+.app :global(.ax-pack) { display: contents; }
+.app :global(.ax-rows) { margin: 0; padding: 0; list-style: none; }
+.app :global(.ax-row) { display: flex; align-items: center; gap: 13px; padding: 10px 2px; border-top: 1px solid var(--a-line); }
+.app :global(.ax-gc) { display: flex; flex: none; width: 46px; flex-direction: column; align-items: center; gap: 5px; }
+.app :global(.ax-best) { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; background: rgba(239, 239, 239, 0.07); font-size: 12px; line-height: 1; font-weight: 580; letter-spacing: 0; white-space: nowrap; }
+.app :global(.ax-rt) { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 480; letter-spacing: -0.01em; text-wrap: pretty; }
+.app :global([data-g="waiting"] .ax-rt) { color: var(--a-fg2); }
+.app :global(.ax-row > svg) { flex: none; color: var(--a-fg3); }
+.app :global(.ax-prog) { display: flex; align-items: center; gap: 12px; padding: 12px 2px 2px; }
+.app :global(.ax-bar) { flex: 1; height: 6px; overflow: hidden; border-radius: 999px; background: var(--a-gtrack); }
+.app :global(.ax-bar i) { display: block; height: 100%; border-radius: 999px; background: var(--a-fg); transform-origin: 0 50%; transition: transform 0.3s var(--a-ease); }
+.app :global(.ax-prog span) { font-size: 13px; line-height: 21px; font-weight: 540; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
+.app :global(.ax-line) { font-size: 15px; line-height: 22px; text-wrap: pretty; }
+/* what the card shows in each of its three states (the player sets data-hk; the server draws "scored") */
+.app :global([data-hk="unscored"] [data-on]:not([data-on~="unscored"])),
+.app :global([data-hk="running"] [data-on]:not([data-on~="running"])),
+.app :global([data-hk="scored"] [data-on]:not([data-on~="scored"])) { display: none; }
+
+/* ── the remix card (thread-next/remix-answer.tsx) ── */
+.app :global(.ax-src) { display: flex; align-items: center; gap: 11px; margin-top: 10px; padding: 10px; border-radius: 10px; background: rgba(239, 239, 239, 0.05); }
+.app :global(.ax-src img) { flex: none; width: 40px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--a-sunk); }
+.app :global(.ax-src div) { flex: 1; min-width: 0; }
+.app :global(.ax-src b) { display: block; overflow: hidden; font-size: 14px; line-height: 21px; font-weight: 560; letter-spacing: 0; white-space: nowrap; text-overflow: ellipsis; }
+.app :global(.ax-src span) { display: block; font-size: 13px; line-height: 21px; letter-spacing: 0; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
+.app :global(.ax-src > svg) { flex: none; color: var(--a-fg3); }
+.app :global(.ax-hl) { padding: 14px 2px 4px; font-size: 18px; line-height: 26px; font-weight: 560; letter-spacing: -0.018em; text-wrap: pretty; }
+.app :global(.ax-rx .ax-slot) { margin-top: 2px; }
+.app :global(.ax-steps) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; padding: 10px 2px 2px; list-style: none; }
+.app :global(.ax-steps li) { display: flex; min-height: 26px; align-items: center; gap: 9px; font-size: 15px; line-height: 20px; }
+.app :global(.ax-steps i) { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--a-sunk); font-style: normal; font-size: 12px; line-height: 1; font-weight: 620; font-variant-numeric: tabular-nums; }
+.app :global(.ax-rx .ax-foot) { margin-top: 14px; }
+.app :global(.ax-acts) { display: flex; justify-content: flex-end; gap: 4px; margin: 4px -6px 0 0; }
+.app :global(.ax-acts .ax-ib) { margin: 0; }
+@container (min-width: 560px) {
+  .app :global(.ax-rx .ax-foot) { margin-top: 20px; }
+}
+
+/* ── the script card (thread-next/script-answer.tsx): the beats on a time rail ── */
+.app :global(.ax-beats) { margin: 0; padding: 0; list-style: none; }
+.app :global(.ax-beat) { display: grid; grid-template-columns: 28px 3px minmax(0, 1fr); column-gap: 10px; padding: 2px; }
+.app :global(.ax-beat > span) { padding-top: 6px; font-size: 12px; line-height: 21px; letter-spacing: 0; color: var(--a-fg3); font-variant-numeric: tabular-nums; }
+.app :global(.ax-beat > i) { display: block; border-radius: 999px; background: rgba(239, 239, 239, 0.13); }
+.app :global(.ax-bn) { padding: 6px 0 1px; font-size: 12px; line-height: 16px; font-weight: 560; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-bx) { padding-bottom: 8px; font-size: 15px; line-height: 21px; text-wrap: pretty; }
+.app :global(.ax-beat:first-child .ax-bx) { padding-bottom: 2px; }
+.app :global(.ax-beat .ax-slot) { margin-bottom: 4px; }
+
+/* ── the video card (thread-next/video-answer.tsx): the picture, the gauge, the small line, the sentence ── */
+.app :global(.ax-vd) { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; column-gap: 10px; padding-top: 10px; }
+.app :global(.ax-th) { position: relative; grid-area: 1 / 1; width: 96px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 10px; background: var(--a-sunk); box-shadow: 0 0 0 1px var(--a-line), 0 10px 22px -10px var(--a-scrim); }
+.app :global(.ax-th img) { width: 100%; height: 100%; object-fit: cover; object-position: 50% 10%; }
+.app :global(.ax-dial) { grid-area: 1 / 2; justify-self: center; }
+.app :global(.ax-dial svg) { overflow: visible; }
+.app :global(.ax-dial text) { font-variant-numeric: tabular-nums; }
+.app :global(.ax-cv) { grid-area: 2 / 1 / 3 / 3; margin-top: 12px; }
+.app :global(.ax-cv svg) { width: 100%; height: 72px; overflow: visible; }
+.app :global(.ax-cv path) { vector-effect: non-scaling-stroke; }
+.app :global(.ax-cv p) { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; line-height: 14px; letter-spacing: 0; color: var(--a-fg3); font-variant-numeric: tabular-nums; }
+.app :global(.ax-say) { grid-area: 3 / 1 / 4 / 3; margin-top: 12px; font-size: 16px; line-height: 21px; font-weight: 580; letter-spacing: -0.016em; }
+.app :global(.ax-vd + .ax-pri) { margin-top: 12px; }
+@container (min-width: 560px) {
+  .app :global(.ax-vd) { grid-template-columns: 120px auto minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; column-gap: 0; }
+  .app :global(.ax-th) { grid-area: 1 / 1 / 3 / 2; width: 120px; }
+  .app :global(.ax-dial) { margin-left: 28px; justify-self: start; }
+  .app :global(.ax-cv) { grid-area: 2 / 2 / 3 / 4; align-self: end; margin: 8px 0 0 28px; }
+  .app :global(.ax-cv svg) { height: 64px; }
+  .app :global(.ax-say) { grid-area: 1 / 3; align-self: center; margin: 0 0 0 22px; font-size: 18px; line-height: 23px; }
+  .app :global(.ax-vd + .ax-pri) { margin-top: 20px; }
+}
+
+/* ── the thread (thread-next/user-turn.tsx, followup-chips.tsx, audience-mark.tsx, streamed-text.tsx) ── */
+.app :global(.ax-thread) { display: flex; height: 100%; flex-direction: column; padding: 0 12px 12px; }
+.app :global(.ax-view) { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+/* newest at the bottom, over the field: what came before is further up the thread */
+.app :global(.ax-col) { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px 2px 14px; container-type: inline-size; transition: transform 0.5s cubic-bezier(0.3, 0.8, 0.2, 1); }
+/* what came before runs out over the view's top edge: there it fades into the ground, so a card or a line of an
+   answer is never sliced through */
+.app :global(.ax-view)::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 32px; background: linear-gradient(to bottom, var(--a-bg), rgba(25, 25, 25, 0)); pointer-events: none; }
+/* a frame too short for the finished answer (strategist-engine.ts): the thread hangs from the view's top with her
+   question first, so the question and the whole answer stay; what stands under the answer runs out under the foot */
+.app :global(.ax-view[data-pin] > .ax-col) { bottom: auto; }
+.app :global(.ax-view[data-pin])::before { content: none; }
+.app :global(.ax-view[data-pin])::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 44px; background: linear-gradient(to top, var(--a-bg) 8%, rgba(25, 25, 25, 0)); pointer-events: none; }
+.app :global(.ax-turn) { display: flex; flex-direction: column; gap: 12px; }
+.app :global(.ax-you) { display: flex; flex-direction: column; align-items: flex-end; margin: 14px 0 -2px; }
+.app :global(.ax-col > :first-child .ax-you), .app :global(.ax-col > .ax-you:first-child) { margin-top: 0; }
+.app :global(.ax-you > p) { max-width: 80%; padding: 10px 15px 11px; border-radius: 16px 16px 6px 16px; background: var(--a-sunk); font-size: 15px; line-height: 21px; overflow-wrap: anywhere; text-wrap: pretty; }
+.app :global(.ax-tile) { position: relative; width: 52px; height: 70px; overflow: hidden; border-radius: 8px; background: var(--a-sunk); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-tile img) { width: 100%; height: 100%; object-fit: cover; }
+.app :global(.ax-tile span) { position: absolute; inset: auto 0 0; height: 24px; padding: 6px 0 0 6px; background: linear-gradient(to top, var(--a-scrim), transparent); font-size: 11px; line-height: 16px; font-weight: 560; letter-spacing: 0; }
+.app :global(.ax-txt) { max-width: 68ch; font-size: 15px; line-height: 22px; text-wrap: pretty; }
+.app :global(.ax-txt p + p) { margin-top: 12px; }
+.app :global(.ax-txt p:empty) { display: none; }
+.app :global(.ax-copy) { display: grid; place-items: center; width: 34px; height: 34px; margin: -4px 0 0 -8px; color: var(--a-fg3); }
+.app :global(.ax-copy svg) { width: 18px; height: 18px; }
+.app :global(.ax-chips) { display: flex; flex-wrap: wrap; gap: 12px 6px; }
+.app :global(.ax-chips span) { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(239, 239, 239, 0.16); font-size: 14px; line-height: 1; font-weight: 500; letter-spacing: 0; white-space: nowrap; transition: background-color 0.15s ease, transform 0.15s ease; }
+.app :global(.ax-chips span.press) { background: var(--a-sunk); transform: scale(0.98); }
+.app :global(.ax-mk) { margin-top: 2px; color: var(--a-fg3); }
+.app :global(.ax-tail[hidden]) { display: none; }
+@container (min-width: 560px) {
+  .app :global(.ax-turn) { gap: 14px; }
+}
+@container (min-width: 600px) {
+  .app :global(.ax-thread) { padding: 0 24px 20px; }
+  .app :global(.ax-col) { gap: 16px; }
+}
+
+/* ── the message field (thread-next/thread-field.tsx): the text on its row, then + · Skills · the audience · send ── */
+.app :global(.ax-field) { flex: none; padding: 12px; border-radius: 16px; background: var(--a-float); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.035); }
+.app :global(.ax-field > p) { padding: 4px 6px; font-size: 16px; line-height: 24px; letter-spacing: -0.01em; color: var(--a-fg3); }
+.app :global(.ax-bar2) { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; line-height: 1; font-weight: 435; letter-spacing: 0; }
+.app :global(.ax-bar2 > span) { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 32px; min-width: 0; padding: 0 8px; border-radius: 8px; white-space: nowrap; }
+.app :global(.ax-bar2 > span:first-child) { width: 32px; justify-content: center; padding: 0; }
+.app :global(.ax-bar2 > span:nth-child(2)) { padding: 0 10px; }
+.app :global(.ax-bar2 > .ax-aud-b) { flex: 0 1 auto; }
+.app :global(.ax-bar2 > .ax-aud-b > span) { overflow: hidden; text-overflow: ellipsis; }
+.app :global(.ax-bar2 > .ax-aud-b > svg:last-child) { opacity: 0.7; transform: rotate(90deg); }
+.app :global(.ax-bar2 em) { display: none; font-style: normal; }
+.app :global(.ax-bar2 > i) { flex: 1; }
+.app :global(.ax-bar2 > .ax-send) { width: 32px; justify-content: center; padding: 0; background: var(--a-fg); color: var(--a-on); opacity: 0.25; }
+@container (min-width: 600px) {
+  .app :global(.ax-bar2 em) { display: inline; }
+}
+
+/* ── Discover (discover-next/discover-screen.tsx, discover-tabs.tsx, videos-panel.tsx, video-card.tsx) ── */
+.app :global(.ax-disc) { height: 100%; padding: 6px 16px 0; }
+.app :global(.ax-h1) { display: flex; height: 44px; align-items: center; padding-left: 4px; font-size: 30px; line-height: 35px; font-weight: 620; letter-spacing: -0.035em; }
+.app :global(.ax-tabs) { display: flex; gap: 24px; margin: 4px -16px 0; padding: 0 20px; border-bottom: 1px solid var(--a-line); }
+.app :global(.ax-tabs span) { position: relative; display: flex; height: 44px; align-items: center; font-size: 15px; font-weight: 540; white-space: nowrap; color: var(--a-fg2); }
+.app :global(.ax-tabs span.on) { color: var(--a-fg); }
+.app :global(.ax-tabs span.on::after) { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 999px; background: var(--a-fg); }
+.app :global(.ax-find) { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.app :global(.ax-search) { display: flex; flex: 1; min-width: 0; height: 44px; align-items: center; gap: 10px; padding: 0 4px 0 14px; border-radius: 10px; background: var(--a-sunk); color: var(--a-fg2); }
+.app :global(.ax-search > span) { flex: 1; min-width: 0; overflow: hidden; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; text-overflow: ellipsis; color: var(--a-fg3); }
+.app :global(.ax-search > i) { display: grid; flex: none; place-items: center; width: 36px; height: 36px; }
+.app :global(.ax-tools) { display: none; align-items: center; gap: 8px; margin-left: auto; }
+.app :global(.ax-chip) { display: inline-flex; flex: none; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 8px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); font-size: 14px; line-height: 1; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
+.app :global(.ax-chip + .ax-chip) { gap: 4px; padding-right: 12px; }
+.app :global(.ax-chip + .ax-chip svg) { color: var(--a-fg2); }
+.app :global(.ax-count) { display: flex; min-height: 44px; align-items: flex-start; gap: 12px; padding-top: 12px; font-size: 15px; }
+.app :global(.ax-count b) { font-weight: 560; font-variant-numeric: tabular-nums; }
+.app :global(.ax-count span) { margin-left: -4px; padding: 0 8px; font-weight: 500; color: var(--a-fg2); }
+.app :global(.ax-count em) { margin-left: auto; font-style: normal; color: var(--a-fg2); }
+.app :global(.ax-gridbox) { margin-top: 6px; container-type: inline-size; }
+.app :global(.ax-grid) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.app :global(.ax-vc) { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 12px; background: var(--a-sunk); }
+.app :global(.ax-vc::after) { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--a-line); pointer-events: none; }
+.app :global(.ax-vc img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* the shade and the words over a cover do not follow the theme (discover-next/cover-look.ts) */
+.app :global(.ax-vc > i) { position: absolute; inset: auto 0 0; height: 58%; background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.62) 50%, rgba(0, 0, 0, 0) 100%); }
+.app :global(.ax-badge) { position: absolute; left: 8px; top: 8px; display: flex; height: 26px; align-items: center; gap: 4px; padding: 0 10px 0 8px; border-radius: 999px; background: rgba(20, 20, 19, 0.62); color: #ffffff; font-size: 13px; line-height: 1; font-weight: 560; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.app :global(.ax-vf) { position: absolute; left: 11px; right: 11px; bottom: 10px; display: flex; flex-direction: column; gap: 3px; color: #ffffff; }
+.app :global(.ax-vf b) { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 14px; line-height: 1.22; font-weight: 560; letter-spacing: 0; }
+.app :global(.ax-vf span) { display: flex; min-width: 0; font-size: 12px; line-height: 18px; letter-spacing: 0; color: rgba(255, 255, 255, 0.74); font-variant-numeric: tabular-nums; }
+.app :global(.ax-vf span span) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app :global(.ax-vf span span + span) { flex: none; white-space: pre; }
+@container (min-width: 560px) {
+  .app :global(.ax-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
+@container (min-width: 740px) {
+  .app :global(.ax-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (min-width: 920px) {
+  .app :global(.ax-grid) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@container (min-width: 600px) {
+  .app :global(.ax-disc) { padding: 20px 16px 0; }
+  .app :global(.ax-h1) { height: auto; padding: 0 0 16px; }
+  .app :global(.ax-tabs) { margin: 0; padding: 0; }
+  .app :global(.ax-find) { margin-top: 16px; }
+  .app :global(.ax-search) { flex: none; width: 360px; }
+  .app :global(.ax-search > span) { font-size: 15px; }
+  .app :global(.ax-search > i) { display: none; }
+  .app :global(.ax-tools) { display: flex; }
+  .app :global(.ax-count) { padding-top: 14px; }
+  .app :global(.ax-count em) { display: none; }
+}
+
+/* ── the result page, scrolled (result/compact-player.tsx, curve.tsx, panel-switch.tsx) ── */
+.app:global(.ax-res) { display: flex; height: 100%; flex-direction: column; padding: 9px 16px 0; }
+.app :global(.ax-cp) { display: flex; flex: none; align-items: flex-start; gap: 14px; padding: 8px 14px 8px 8px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-cpt) { position: relative; flex: none; width: 62px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 8px; background: var(--a-sunk); box-shadow: 0 0 0 1px var(--a-line), 0 10px 22px -10px var(--a-scrim); }
+.app :global(.ax-cpt img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 10%; opacity: 0; }
+.app :global(.ax-cpt img.on) { opacity: 1; }
+/* the round mark on the small player (result/player.tsx PlayMark, "compact"): play at rest, pause while it plays */
+.app :global(.ax-pm) { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(255, 255, 255, 0.25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); color: #ffffff; }
+.app :global(.ax-pm svg) { grid-area: 1 / 1; width: 11px; height: 11px; }
+.app :global(.ax-pm svg:first-child) { transform: translateX(1px); }
+.app :global(.ax-pm svg:last-child), .app:global([data-moving] .ax-pm svg:first-child) { opacity: 0; }
+.app:global([data-moving] .ax-pm svg:last-child) { opacity: 1; }
+.app :global(.ax-cpl) { position: relative; flex: 1; min-width: 0; padding-top: 30px; }
+.app :global(.ax-plot) { position: relative; height: 50px; }
+.app :global(.ax-plot > svg) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.app :global(.ax-plot path) { vector-effect: non-scaling-stroke; }
+/* the playhead: a line that rides the plot's width (its box is the plot, moved by a share of itself) */
+.app :global(.ax-ph) { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.app :global(.ax-ph::before) { content: ""; position: absolute; left: -0.75px; top: 0; bottom: 0; width: 1.5px; background: var(--a-fg); }
+.app :global(.ax-dot) { position: absolute; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; box-sizing: border-box; border: 2px solid var(--a-surface); border-radius: 50%; background: var(--a-fg); }
+.app :global(.ax-read) { position: absolute; top: -26px; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--a-fg); color: var(--a-on); font-size: 12px; line-height: 22px; font-weight: 620; letter-spacing: 0; white-space: nowrap; transform: translateX(-50%); opacity: 0; font-variant-numeric: tabular-nums; }
+.app:global([data-moving] .ax-ph), .app:global([data-moving] .ax-read) { opacity: 1; }
+.app :global(.ax-end) { position: absolute; right: 9px; font-size: 12px; line-height: 14px; font-weight: 580; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.app :global(.ax-times) { display: flex; height: 21px; justify-content: space-between; margin-top: 4px; font-size: 12px; line-height: 21px; letter-spacing: 0; color: var(--a-fg3); font-variant-numeric: tabular-nums; }
+.app :global(.ax-tabs3) { display: flex; flex: none; margin-top: 12px; padding: 4px; border-radius: 10px; background: var(--a-sunk); }
+/* a narrow frame has no room for all of it. There the Audience panel is drawn scrolled on to its rows, under the
+   pinned player (the switch and the ring are further up the page); the Brain panel is drawn from its first card down
+   (the player and the switch are above the frame), so its four signals are whole */
+.app:global(.ax-res > .ax-tabs3), .app:global(.ax-res.br > .ax-cp) { display: none; }
+.app:global(.ax-res.br) { padding-top: 12px; }
+@container (min-width: 600px) {
+  .app:global(.ax-res > .ax-tabs3), .app:global(.ax-res.br > .ax-cp) { display: flex; }
+  .app:global(.ax-res.br) { padding-top: 9px; }
+}
+.app :global(.ax-tabs3 span) { display: flex; flex: 1; min-width: 0; height: 36px; align-items: center; justify-content: center; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--a-fg2); }
+.app :global(.ax-tabs3 span.on) { background: var(--a-float); box-shadow: 0 0 0 1px var(--a-line); color: var(--a-fg); }
+.app :global(.ax-panel) { margin-top: 10px; container-type: inline-size; }
+.app:global(.ax-res.br > .ax-panel) { margin-top: 0; }
+@container (min-width: 600px) {
+  .app:global(.ax-res.br > .ax-panel) { margin-top: 10px; }
+}
+.app :global(.ax-cap) { padding: 0 4px; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-br + .ax-cap) { margin-top: 10px; }
+
+/* ── the Audience panel of a result (result/audience-panel.tsx, audience-ring.tsx): the ring, then Left and Stayed ── */
+.app :global(.ax-au) { display: flex; flex-direction: column; gap: 10px; }
+.app :global(.ax-stage) { display: none; min-height: 372px; align-items: center; justify-content: center; overflow: hidden; border-radius: 16px; background: radial-gradient(80% 70% at 50% 42%, #282828 0%, #1f1f1f 100%); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-ring) { position: relative; flex: none; }
+.app :global(.ax-ring path) { fill: none; stroke-linecap: round; }
+.app :global(.ax-wi) { stroke: var(--a-fg); transition: opacity 0.45s ease; }
+.app :global(.ax-wg) { stroke: var(--a-fg); opacity: 0.13; }
+.app :global(.ax-wg.coral) { stroke: var(--a-below); opacity: 0.42; }
+.app :global(.out > .ax-wi) { opacity: 0; }
+.app :global(.ax-ring g) { transition: opacity 0.2s ease; }
+.app :global(.ax-ring g.dim) { opacity: 0.3; }
+.app :global(.ax-rc) { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.app :global(.ax-rc b) { font-size: 42px; line-height: 42px; font-weight: 620; letter-spacing: -0.05em; color: var(--a-fg); font-variant-numeric: tabular-nums; }
+.app :global(.ax-rc small) { margin-left: 1px; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; color: var(--a-fg3); }
+.app :global(.ax-rc > span), .app :global(.ax-swap > * > span) { margin-top: 4px; font-size: 13px; line-height: 16px; font-weight: 400; letter-spacing: 0; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
+.app :global(.ax-rowsc) { padding: 4px 20px 8px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-rowsc .ax-rh) { padding: 14px 0 7px; font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-rowsc ul) { margin: 0; padding: 0; list-style: none; }
+.app :global(.ax-rowsc li) { display: flex; height: 44px; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
+.app :global(.ax-rowsc li + li) { border-top: 1px solid var(--a-line); }
+.app :global(.ax-rowsc li > i) { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--a-fg); }
+.app :global(.ax-rowsc li > i.lt) { transform: scale(0.55); }
+.app :global(.ax-rowsc li > span:first-of-type) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app :global(.ax-rowsc li > span:last-child) { flex: none; font-variant-numeric: tabular-nums; }
+.app :global(.ax-rowsc li[data-look="left"] > i) { background: rgba(239, 239, 239, 0.13); }
+.app :global(.ax-rowsc li[data-look="left"] > span:last-child) { color: var(--a-fg2); }
+.app :global(.ax-rowsc li[data-look="coral"] > i) { background: var(--a-below); opacity: 0.55; }
+.app :global(.ax-rowsc li[data-look="coral"] > span:last-child) { color: var(--a-below-text); }
+.app :global(.ax-rowsc .ax-cap) { display: none; }
+/* side by side from a panel 600 wide (the app's is 570; the ring is drawn whole there, never scaled) */
+@container (min-width: 600px) {
+  .app :global(.ax-au) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; }
+  .app :global(.ax-stage) { display: flex; }
+  .app :global(.ax-rowsc) { display: flex; flex-direction: column; padding: 24px 24px 18px; }
+  .app :global(.ax-rowsc .ax-rh) { padding: 8px 0 0.5px; font-size: 13px; }
+  .app :global(.ax-rowsc li) { height: 26.5px; gap: 9px; border-top: 0; font-size: 13px; font-weight: 400; letter-spacing: 0; }
+  .app :global(.ax-rowsc li + li) { border-top: 0; }
+  .app :global(.ax-rowsc li > i) { width: 8px; height: 8px; }
+  .app :global(.ax-rowsc li > span:last-child) { font-weight: 500; }
+  .app :global(.ax-rowsc li[data-look="watching"] > span:last-child) { font-weight: 560; }
+  .app :global(.ax-rowsc .ax-cap) { display: block; padding: 8px 0 0; }
+  .app :global(.ax-au + .ax-cap) { display: none; }
+}
+
+/* ── the Brain panel of a result (result/brain-panel.tsx): the brain's card, the signals' card, the caption ── */
+.app :global(.ax-br) { display: flex; flex-direction: column; gap: 10px; }
+.app :global(.ax-bst) { position: relative; height: 232px; overflow: hidden; border-radius: 16px; background: radial-gradient(80% 70% at 50% 42%, #292929 0%, #1f1f1f 100%); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-bat) { position: absolute; left: 18px; top: 16px; z-index: 1; font-size: 13px; line-height: 21px; font-weight: 500; letter-spacing: 0; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
+.app :global(.ax-leg) { position: absolute; right: 18px; top: 17px; z-index: 1; display: flex; align-items: center; gap: 7px; font-size: 12px; line-height: 21px; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-leg i) { display: block; width: 44px; height: 5px; border-radius: 999px; background: linear-gradient(90deg, rgba(239, 239, 239, 0.1), rgb(255 226 208), rgb(250 132 108)); }
+/* the brain in its card: the app's still renders (rest, and lit by --heat) until the 3D brain has drawn, and for good
+   without WebGL; the 3D brain 232 tall, 7 below the card's top on a phone, centred in a taller card; a sheet over it
+   keeps every touch and wheel for the page (the canvas's turn-by-hand would hold them) */
+.app :global(.br-gl) { position: absolute; inset: 0; }
+.app :global(.br-fb), .app :global(.br-cv) { position: absolute; left: 0; right: 0; top: 7px; height: 232px; }
+.app :global(.br-fb) { transition: opacity 0.5s; }
+.app :global(.br-fb img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.app :global(.br-fb .lit) { opacity: var(--heat, 0.7); }
+.app :global(.br-cv) { opacity: 0; filter: drop-shadow(0 26px 24px rgba(0, 0, 0, 0.5)); transition: opacity 0.5s; }
+.app :global(.br-gl.gl .br-cv) { opacity: 1; }
+.app :global(.br-gl.gl .br-fb) { opacity: 0; }
+.app :global(.br-shield) { position: absolute; inset: 0; }
+.app :global(.ax-sgs) { padding: 16px 18px 10px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-sgs > p) { font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
+.app :global(.ax-sgs > div) { margin-top: 4px; }
+.app :global(.ax-sr) { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+.app :global(.ax-sr + .ax-sr) { border-top: 1px solid var(--a-line); }
+.app :global(.ax-sr > p) { flex: none; width: 112px; }
+.app :global(.ax-sr > p b) { display: block; font-size: 15px; line-height: 21px; font-weight: 500; }
+.app :global(.ax-sr > p span) { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-sr > em) { flex: none; width: 74px; margin-left: auto; font-style: normal; font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0; text-align: right; white-space: nowrap; color: var(--a-fg2); }
+/* one signal over the clip (SignalLine): the dashed resting level, the whole curve quiet, the part up to the moment in
+   ink, the moment's coral line, a dot. The ink part is a window slid across the curve, so only transforms move */
+.app :global(.ax-sig) { position: relative; flex: none; width: 116px; height: 34px; }
+.app :global(.ax-sig svg) { position: absolute; left: 0; top: 0; overflow: visible; }
+.app :global(.ax-sig path) { fill: none; stroke-linecap: round; }
+.app :global(.ax-sig .rest) { stroke: var(--a-fg3); stroke-width: 1.25; stroke-dasharray: 2 4; stroke-linecap: butt; }
+.app :global(.ax-sig .all) { stroke: var(--a-fg3); stroke-width: 1.5; }
+.app :global(.ax-sig .past) { stroke: var(--a-fg); stroke-width: 2.25; }
+.app :global(.ax-sig > span) { position: absolute; left: -3px; top: -6px; width: 119px; height: 46px; overflow: hidden; }
+.app :global(.ax-sig > span > svg) { left: 3px; top: 6px; }
+.app :global(.ax-sig > i) { position: absolute; left: -1px; top: 0; width: 2px; height: 34px; background: var(--a-below); }
+.app :global(.ax-sig > b) { position: absolute; left: -6px; top: -6px; box-sizing: border-box; width: 12px; height: 12px; border: 2px solid var(--a-surface); border-radius: 50%; background: var(--a-fg); }
+/* a narrow panel (a phone): the app gives a row's name 96 and its curve what is left between the name and the word
+   (result/brain-panel.tsx). The curve here is drawn 116 wide and moved in px by its player, so it is scaled as one
+   piece to that room, in steps (--k); its box gives back the width it no longer takes. */
+@container (max-width: 357px) {
+  .app :global(.ax-sr > p) { width: 96px; }
+}
+@container (max-width: 341px) {
+  .app :global(.ax-sig) { transform: scale(var(--k), var(--ky, var(--k))); transform-origin: 0 50%; margin-right: calc((var(--k) - 1) * 116px); --k: 0.86; }
+}
+@container (max-width: 325px) {
+  .app :global(.ax-sig) { --k: 0.73; }
+}
+@container (max-width: 310px) {
+  .app :global(.ax-sig) { --k: 0.6; }
+}
+@container (max-width: 295px) {
+  .app :global(.ax-sig) { --k: 0.43; --ky: 0.6; }
+}
+@container (max-width: 275px) {
+  .app :global(.ax-sig) { --k: 0.3; }
+}
+@container (min-width: 520px) {
+  .app :global(.ax-br) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 16px; }
+  .app :global(.ax-bst) { height: auto; }
+  .app :global(.br-fb), .app :global(.br-cv) { top: calc(50% - 116px); }
+  .app :global(.ax-sgs) { padding: 16px 22px 10px; }
+}
+
+/* ── the Audience page (audience-next/audience-screen.tsx, ring-card.tsx, source-card.tsx, groups-card.tsx) ── */
+.app:global(.ax-aud) { height: 100%; }
+.app :global(.ax-pg) { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 0; }
+.app :global(.ax-rstage) { display: flex; flex: none; justify-content: center; overflow: hidden; padding: 24px 0; border-radius: 16px; background: radial-gradient(80% 70% at 50% 42%, #282828 0%, #1f1f1f 100%); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-rstage .ax-rc b) { font-size: 30px; line-height: 34px; letter-spacing: -0.045em; }
+.app :global(.ax-rstage .ax-swap > * > span) { margin-top: 0; }
+.app :global(.ax-rstage .ax-swap > * > span.nm) { font-size: 12px; }
+.app :global(.ax-swap) { display: grid; place-items: center; }
+.app :global(.ax-swap > *) { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; transition: opacity 0.2s ease; }
+.app :global(.ax-swap > .b), .app:global([data-sheet="open"] .ax-swap > .a) { opacity: 0; }
+.app:global([data-sheet="open"] .ax-swap > .b) { opacity: 1; }
+.app :global(.ax-srcc) { display: flex; flex: none; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-face) { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--a-sunk); font-size: 16px; font-weight: 560; }
+.app :global(.ax-face i) { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--a-fg); color: var(--a-on); box-shadow: 0 0 0 2px var(--a-surface); }
+.app :global(.ax-face i svg) { width: 10px; height: 10px; }
+.app :global(.ax-srcc > div) { flex: 1; min-width: 0; }
+.app :global(.ax-srcc b) { display: block; font-size: 16px; line-height: 22px; font-weight: 580; letter-spacing: -0.01em; }
+.app :global(.ax-srcc span) { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
+.app :global(.ax-srcc span svg) { flex: none; width: 12px; height: 12px; }
+.app :global(.ax-rb) { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 8px; background: var(--a-sunk); }
+.app :global(.ax-rb svg) { width: 18px; height: 18px; }
+.app :global(.ax-pg > .ax-pri) { flex: none; justify-content: center; gap: 8px; }
+.app :global(.ax-pg > .ax-pri svg) { opacity: 1; }
+.app :global(.ax-groups) { flex: none; padding: 4px 16px 8px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-gh) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0 4px; }
+.app :global(.ax-gh b) { font-size: 16px; line-height: 22px; font-weight: 580; letter-spacing: -0.01em; }
+.app :global(.ax-gh span) { font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-groups ul) { margin: 0; padding: 0; list-style: none; }
+.app :global(.ax-groups li) { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
+.app :global(.ax-groups li + li) { border-top: 1px solid var(--a-line); }
+.app :global(.ax-groups li > i) { flex: none; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: var(--a-fg); }
+.app :global(.ax-groups li > div) { flex: 1; min-width: 0; }
+.app :global(.ax-groups li b) { display: block; font-size: 15px; line-height: 20px; font-weight: 560; }
+.app :global(.ax-groups li span) { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-groups li em) { flex: none; font-style: normal; font-size: 15px; line-height: 20px; font-weight: 620; font-variant-numeric: tabular-nums; }
+.app :global(.ax-all) { display: flex; height: 44px; align-items: center; justify-content: space-between; margin: 4px 0; padding: 0 12px; border-radius: 10px; background: var(--a-sunk); font-size: 15px; font-weight: 540; }
+.app :global(.ax-all svg) { color: var(--a-fg2); }
+/* one group's sheet (audience-next/group-sheet.tsx on thread-next/answer-sheet.tsx): a bottom sheet on a phone, the
+   centred 560 dialog from 768; over the page's scrim */
+.app :global(.ax-scrim) { position: absolute; inset: 0; background: var(--a-scrim); opacity: 0; transition: opacity 0.2s ease; }
+.app :global(.ax-sheet) { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; padding: 0 20px 34px; border-radius: 20px 20px 0 0; background: var(--a-float); box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.6); transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); }
+.app :global(.ax-grab) { display: flex; height: 28px; justify-content: center; }
+.app :global(.ax-grab::before) { content: ""; width: 38px; height: 5px; margin-top: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); }
+.app:global([data-sheet="open"] .ax-scrim) { opacity: 1; }
+.app:global([data-sheet="open"] .ax-sheet) { transform: none; }
+.app :global(.ax-st) { margin-top: 1px; padding: 0 2px; font-size: 18px; line-height: 26px; font-weight: 560; letter-spacing: -0.018em; }
+.app :global(.ax-sn) { margin-top: 2px; padding: 0 2px; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
+.app :global(.ax-sq) { margin-top: 14px; padding: 0 2px; font-size: 17px; line-height: 23px; font-weight: 500; letter-spacing: -0.01em; text-wrap: pretty; }
+.app :global(.ax-sp) { padding: 14px 2px 0; }
+.app :global(.ax-sp .ax-sl) { font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-sp p + p) { margin-top: 4px; text-wrap: pretty; }
+@container (min-width: 600px) {
+  /* the dialog stands in the middle of a window, under the ring. A frame is shorter than a window, and its middle is
+     the ring's lower half: here the dialog stands 24 px above the frame's foot, so the ring and its lit group show */
+  .app :global(.ax-sheet) { left: 50%; right: auto; bottom: 24px; top: auto; width: min(560px, calc(100% - 32px)); padding: 24px; border-radius: 20px; box-shadow: 0 0 0 1px var(--a-line), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24); opacity: 0; transform: translate(-50%, 0) scale(0.95); transition: opacity 0.2s ease, transform 0.2s ease; }
+  .app:global([data-sheet="open"] .ax-sheet) { opacity: 1; transform: translate(-50%, 0); }
+  .app :global(.ax-grab) { display: none; }
+  .app :global(.ax-st) { margin-top: 0; }
+}
+/* the sheet on its own, where the page behind it is not drawn (the cost table) */
+.app :global(.ax-sheet.alone) { position: static; width: auto; padding: 24px; border-radius: 20px; box-shadow: 0 0 0 1px var(--a-line); opacity: 1; transform: none; transition: none; }
+.app :global(.ax-sheet.alone .ax-grab) { display: none; }
+
+/* ── the moment (result/moment.tsx): the scene's frame, the sentence, what happens in the scene, the words said ── */
+.app :global(.ax-mo) { display: flex; min-height: 44px; align-items: center; gap: 14px; }
+.app :global(.ax-mof) { position: relative; flex: none; width: 64px; height: 114px; overflow: hidden; border-radius: 8px; background: var(--a-sunk); box-shadow: 0 0 0 1px var(--a-line), 0 8px 16px -8px var(--a-scrim); }
+.app :global(.ax-mof img) { width: 100%; height: 100%; object-fit: cover; }
+.app :global(.ax-mof i) { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(0, 0, 0, 0.42); color: #ffffff; }
+.app :global(.ax-mof i svg) { width: 11px; height: 11px; transform: translateX(1px); }
+.app :global(.ax-mo > div) { min-width: 0; }
+.app :global(.ax-mo b) { display: block; font-size: 22px; line-height: 26px; font-weight: 560; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.app :global(.ax-mo span) { display: -webkit-box; overflow: hidden; margin-top: 5px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--a-fg2); }
+.app :global(.ax-mo span + span) { -webkit-line-clamp: 3; }
+/* the sentence's card on a wide window (result/first-block.tsx WideFrame) */
+.app :global(.ax-moc) { display: flex; min-height: 158px; align-items: center; padding: 22px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app :global(.ax-part .ax-land), .app :global(.ax-col), .app :global(.ax-sheet), .app :global(.ax-scrim), .app :global(.ax-wi), .app :global(.ax-ring g), .app :global(.ax-swap > *), .app :global(.ax-bar i), .app :global(.ax-g-v), .app :global(.ax-g-n), .app :global(.ax-g-p), .app :global(.ax-g-ring) { transition: none; }
+  .app :global([data-g="running"] .ax-g-ring) { animation: none; }
+}

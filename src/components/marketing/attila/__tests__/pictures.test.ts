@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { PICS } from "../hero/film-markup";
 import { SCENES } from "../hero/film-script";
-import { EXAMPLE_CLIP, EXAMPLE_CLIP_POSTER, provenPic, SAMPLE } from "../sample";
+import { EXAMPLE_CLIP, EXAMPLE_CLIP_FIRST, EXAMPLE_CLIP_POSTER, provenPic, SAMPLE } from "../sample";
 
 /* Every picture the landing asks for must be a file in public/landing, and every file there must be asked for. */
 const PUBLIC = fileURLToPath(new URL("../../../../../public", import.meta.url));
@@ -44,10 +44,13 @@ describe("the landing's pictures", () => {
     expect(unused).toEqual([]);
   });
 
-  it("keeps the example clip under 1.5 MB, with a still poster", () => {
+  it("keeps the example clip under 1.5 MB, with a still cover, and the hero's tile on the clip's first frame", () => {
     expect(statSync(join(PUBLIC, EXAMPLE_CLIP)).size).toBeLessThan(1.5 * 1024 * 1024);
     expect(EXAMPLE_CLIP_POSTER).toMatch(/\.webp$/);
     expect(PICS.clip).toBe(EXAMPLE_CLIP);
-    expect(PICS.poster).toBe(EXAMPLE_CLIP_POSTER);
+    /* the tile rests on the frame the clip starts on (not the cover, which is a second in): a play starts without a cut */
+    expect(PICS.poster).toBe(EXAMPLE_CLIP_FIRST);
+    expect(EXAMPLE_CLIP_FIRST).not.toBe(EXAMPLE_CLIP_POSTER);
+    expect(statSync(join(PUBLIC, EXAMPLE_CLIP_FIRST)).size).toBeLessThan(60 * 1024);
   });
 });

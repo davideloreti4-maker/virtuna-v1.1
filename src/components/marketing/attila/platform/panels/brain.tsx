@@ -8,9 +8,11 @@ import { cn } from "@/lib/utils";
 
 import { SAMPLE } from "../../sample";
 import { WORDS } from "../../words";
-import { CLIP, countWord, FIRST_GONE, NAME, tc } from "../panel-kit";
+import app from "../app.module.css";
+import { countWord, FIRST_GONE, NAME, tc } from "../panel-kit";
 import { type PanelProps, usePanelEngine } from "../use-panel-engine";
-import { BRAIN_AT, createBrain, curveOf, heatOf, levelsAt, READ, readAt, restWord, SIGNALS, X, Y } from "./brain-engine";
+import { BRAIN_AT, cornerAt, createBrain, curveOf, heatOf, levelsAt, momentLine, restWord, SIG, sigAt, SIGNALS, Y } from "./brain-engine";
+import { Compact, Tabs } from "./result";
 
 type CanvasProps = { t: number; moving: boolean; onReady: () => void; onFail: () => void };
 const giveUp = (why: string, error: unknown) => console.warn(`[landing] The 3D brain ${why}; the still brain stays.`, error);
@@ -49,11 +51,11 @@ class Fallible extends Component<{ onFail: () => void; children: ReactNode }, { 
 
 /* focus at its lowest (0:23) */
 const FOCUS_LOW = SAMPLE.attention.focus.reduce((m, k) => (k[1] < m[1] ? k : m))[0];
-const LABEL = `${NAME}’s video playing beside a model of her viewers’ attention. In the first ${countWord(FIRST_GONE)} seconds their minds drift and a third of them leave; at ${tc(BRAIN_AT)} focus is at its highest; at ${tc(FOCUS_LOW)} at its lowest.`;
+const LABEL = `The Brain panel of the result of ${NAME}’s video in the app: a model of her viewers’ attention as four signals over the clip. In the first ${countWord(FIRST_GONE)} seconds their minds drift and a third of them leave; at ${tc(BRAIN_AT)} focus is at its highest; at ${tc(FOCUS_LOW)} at its lowest.`;
 /* the moment the markup stands at (0:07), and the still picture's warmth there */
 const AT = levelsAt(BRAIN_AT);
 const HEAT = { "--heat": heatOf(AT).toFixed(3) } as CSSProperties;
-const PICTURE_SIZES = "(min-width: 1024px) 600px, 330px";
+const PICTURE_SIZES = "330px";
 
 /** What the 3D brain is shown: the second the panel stands at, whether it may move, and the story's word on how near it
     is (PanelProps.near). A small store, so the player (plain DOM) hands the second over without re-rendering the
@@ -146,75 +148,73 @@ function BrainStage({ feed }: { feed: FeedStore }) {
   );
 }
 
-/* The markup at 0:07 (also the final frame). React renders it once; the player moves it. Every field the player writes
-   is one text node, so what it writes back on destroy is exactly this. */
+/* The markup stopped at 0:07 (also the final frame): the app's Brain panel under its small player and its switch. React
+   renders it once; the player moves it. Every field the player writes is one text node, so what it writes back on
+   destroy is exactly this. */
 const Markup = memo(function Markup({ rootRef, feed }: { rootRef: RefObject<HTMLDivElement | null>; feed: FeedStore }) {
-  const x = X(BRAIN_AT).toFixed(2);
   return (
     <>
-      <div ref={rootRef} className="br" role="img" aria-label={LABEL}>
-        <div className="br-head">
-          {/* the clip's frame at 0:07; the player lays the clip over it while it plays */}
-          <div className="br-vid">
-            <Image src="/landing/clip-f7.webp" alt="" fill sizes="76px" />
-          </div>
-          <div className="br-now">
-            <p className="br-at">
-              At{" "}
-              <b className="num" data-f="t">
-                {tc(BRAIN_AT)}
-              </b>
-              <span className="br-key">
+      <div ref={rootRef} className={cn(app.app, "ax-screen ax-res br")} role="img" aria-label={LABEL} data-moving="">
+        <Compact clip="attila-brain-drop" t={BRAIN_AT} />
+        <Tabs on="Brain" />
+        <div className="ax-panel">
+          <div className="ax-br">
+            <div className="ax-bst">
+              <span className="ax-bat" data-f="at">
+                {cornerAt(BRAIN_AT)}
+              </span>
+              <span className="ax-leg">
                 calm
                 <i />
                 active
               </span>
-            </p>
-            <p className="br-read" data-f="read">
-              {READ[readAt(BRAIN_AT)]![1]}
-            </p>
-            <div className="br-bar">
-              <i data-f="bar" style={{ width: `${((BRAIN_AT / CLIP) * 100).toFixed(2)}%` }} />
+              <BrainStage feed={feed} />
+            </div>
+            <div className="ax-sgs">
+              <p data-f="moment">{momentLine(BRAIN_AT)}</p>
+              <div>
+                {SIGNALS.map((s, k) => {
+                  const at = sigAt(s.keys, BRAIN_AT);
+                  const d = curveOf(s.keys);
+                  const box = { width: SIG.w, height: SIG.h, viewBox: `0 0 ${SIG.w} ${SIG.h}` };
+                  return (
+                    <div key={s.name} className="ax-sr">
+                      <p>
+                        <b>{s.name}</b>
+                        <span>{s.what}</span>
+                      </p>
+                      <span className="ax-sig" aria-hidden="true">
+                        <svg {...box}>
+                          <path className="rest" d={`M0 ${Y(0)}H${SIG.w}`} />
+                          <path className="all" d={d} />
+                        </svg>
+                        <span data-f="win" style={{ transform: at.win }}>
+                          <svg {...box} data-f="past" style={{ transform: at.past }}>
+                            <path className="past" d={d} />
+                          </svg>
+                        </span>
+                        <i data-f="mk" style={{ transform: at.mk }} />
+                        <b data-f="dot" style={{ transform: at.dot }} />
+                      </span>
+                      <em>{restWord(AT[k]!)}</em>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
-        <BrainStage feed={feed} />
-        <div className="br-rows">
-          {SIGNALS.map((s, k) => {
-            const v = AT[k]!;
-            const id = `attila-brc${k}`;
-            return (
-              <div key={s.name} className="br-row">
-                <p>
-                  <b>{s.name}</b>
-                  <span>{s.what}</span>
-                </p>
-                <svg viewBox="0 0 132 40" aria-hidden="true">
-                  <defs>
-                    <clipPath id={id}>
-                      <rect x="-4" y="-12" width={(X(BRAIN_AT) + 4).toFixed(2)} height="64" />
-                    </clipPath>
-                  </defs>
-                  <line className="rest" x1="4" x2="128" y1="20" y2="20" />
-                  <path className="all" d={curveOf(s.keys)} />
-                  <path className="past" d={curveOf(s.keys)} clipPath={`url(#${id})`} />
-                  <line className="mk" x1={x} x2={x} y1="1" y2="39" />
-                  <circle className="dot" r="3.3" cx={x} cy={Y(v).toFixed(2)} />
-                </svg>
-                <em>{restWord(v)}</em>
-              </div>
-            );
-          })}
+          <p className="ax-cap">{WORDS.platform.brainCaption}</p>
         </div>
       </div>
+      {/* the caption again for a phone, where the frame ends above the app's own; from 1024 px only the credit shows */}
       <p className="br-note">
-        {WORDS.platform.chapters[2].caption} <span>Brain surface: “Brain” by dgallichan, CC BY 4.0.</span>
+        <b>{WORDS.platform.brainCaption}</b> <span>Brain surface: “Brain” by dgallichan, CC BY 4.0.</span>
       </p>
     </>
   );
 });
 
-/** 3 · what holds attention: her video beside the four signals and the app's 3D brain, second by second. */
+/** What holds attention: the Brain panel of her video's result, the app's 3D brain and its four signals, second by second. */
 export function BrainPanel(props: PanelProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [feed] = useState(makeFeed);

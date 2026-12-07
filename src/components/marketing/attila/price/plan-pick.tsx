@@ -33,9 +33,11 @@ function setPick(id: string): void {
 
 /**
  * A phone's plan switcher (prototype d10/bottom `.sw` above the cards, `.ct-sw` above the compare table; page.js
- * `pickPlan`): one choice per plan, Pro first. Below 1024 px the cards (price.module.css) and the compare table show
- * the picked plan alone; from 1024 px everything shows and the switchers hide. `label` names the group for screen
- * readers (the cards' one by default); `className` sizes it where it stands.
+ * `pickPlan`): one choice per card in the cards' order (Creator, Pro, Studio; four with the year), Pro picked first.
+ * The choices share the width equally and each is a 44 px target. Below 1024 px the cards (price.module.css) and the
+ * compare table show the picked plan alone, each keyed on the card's id (`[data-plan="studio"]` among them); from
+ * 1024 px everything shows and the switchers hide. `label` names the group for screen readers (the cards' one by
+ * default); `className` sizes it where it stands.
  */
 export function PlanPick({
   ids,

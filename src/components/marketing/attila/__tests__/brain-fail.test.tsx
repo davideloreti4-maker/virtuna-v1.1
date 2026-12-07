@@ -53,7 +53,7 @@ describe("the brain when its 3D chunk fails to load", () => {
     /* the panel gives the 3D brain up (no wrapper left waiting on it) and says why */
     expect(container.querySelector(".br-cv")).toBeNull();
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("3D brain"), expect.anything());
-    expect(screen.getByText("Focus is at its highest.")).toBeTruthy();
+    expect(screen.getByText("At 0:07 · the dashed line is at rest")).toBeTruthy();
     expect(screen.getByText("Brain surface: “Brain” by dgallichan, CC BY 4.0.")).toBeTruthy();
   });
 });

@@ -10,9 +10,9 @@
  *   (`saveStart`), then the creator goes where the server says, the first build held for the building screen.
  *   A failed save keeps them here with the button to try again; the session stays open. A save refused as
  *   signed out (401: the session ended meanwhile) goes back to the email, to sign in again with a new code.
- * - The line over the button says what is sent anyway (the setup and trial emails: transactional). Consent to
- *   anything else is the checkbox alone, unticked by default (German rules need an active yes); its value is
- *   what `email_consent` stores.
+ * - The line over the button says what is sent anyway (the setup emails: transactional). Consent to anything
+ *   else is the checkbox alone, unticked by default (German rules need an active yes); its value is what
+ *   `email_consent` stores. Neither says "trial": no trial-reminder email exists yet (`start-words.ts`).
  * - Events: `otp_start` per code sent, `otp_done` when it checks, `profile_saved` once the profile is written.
  */
 import { useEffect, useMemo, useRef, useState } from "react";

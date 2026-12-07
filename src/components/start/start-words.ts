@@ -18,13 +18,14 @@ export const START_WORDS = {
   platformName: (p: Platform) => PLATFORM_NAME[p],
   handleLabel: (p: Platform) => `Your ${PLATFORM_NAME[p]} handle`,
   optional: "(optional)",
+  // The first time the 1,000 viewers are named: said as what they are, simulated.
   handleHint:
-    "Attila builds your own 1,000 viewers from your videos while you look around. Without it, you start with your niche's audience.",
+    "Attila builds your own 1,000 simulated viewers from your videos while you look around. Without it, you start with your niche's audience.",
   handleBad: (p: Platform) => `That doesn't look like a ${PLATFORM_NAME[p]} handle.`,
-  skipHandle: "Skip the handle",
+  skipHandle: "Skip for now",
 
   nicheTitle: "What are your videos about?",
-  nicheLine: "In your own words. Your outliers, scripts and viewers come from this.",
+  nicheLine: "In your own words. Attila uses it to find viral videos in your niche and build your viewers.",
   nicheLabel: "What your videos are about",
   nichePlaceholder: "e.g. budget meals for students",
   nicheExamples: "“gym tips for beginners”, “my van life”, “skincare under $20”",
@@ -40,7 +41,7 @@ export const START_WORDS = {
     growth: "More views and followers",
     engagement: "More likes, comments and shares",
     brand_deals: "Brand deals",
-    conversion: "Sell my product or services",
+    conversion: "Sell my products or services",
   } satisfies Record<Goal, string>,
 
   accountTitle: "Save your setup",
@@ -53,7 +54,7 @@ export const START_WORDS = {
   sending: "Sending…",
   codeTitle: "Enter the code we sent you",
   codeLabel: `${OTP_LENGTH}-digit code`,
-  codeLine: "No password. The code is typed here, so it works inside TikTok and Instagram.",
+  codeLine: "No password. Type the code here, no need to leave the app.",
   resend: "Send it again",
   resendIn: (seconds: number) => `Send it again in ${seconds}s`,
   changeEmail: "Change email",
@@ -61,8 +62,9 @@ export const START_WORDS = {
   saving: "Saving your setup…",
   signedInAs: (email: string) => `Signed in as ${email}`,
   signedIn: "You're signed in.",
-  consent: "We'll email you about your setup and trial. Unsubscribe anytime.",
-  consentBox: "Email me tips and reminders about my trial",
+  // No trial-reminder email is sent yet: the trial-reminder wording returns here when that email ships.
+  consent: "We'll email you about your setup. Unsubscribe anytime.",
+  consentBox: "Email me tips for my first videos",
   saveFailed: "Couldn't save your setup. Try again.",
   signInAgain: "You were signed out. Enter your email to get a new code.",
   somethingWrong: "Something went wrong. Try again.",
