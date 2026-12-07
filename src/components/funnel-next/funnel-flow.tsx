@@ -41,8 +41,11 @@ import { FunnelOverlay } from "./funnel-overlay";
 import { useFunnel } from "./use-funnel";
 
 /** Where the flow is mounted: the build page (`/audience/new?funnel=1`), or an audience page that draws itself,
- *  locked on the reveal (`render`'s lock) and as it is otherwise. */
-export type FunnelPlace = { kind: "build" } | { kind: "audience"; audienceId: string; render(lock: PageLock | null): ReactNode };
+ *  locked on the reveal (`render`'s lock) and as it is otherwise. `isOwn`: the server's read of that audience (a
+ *  personal read, not a creator's), the path when no answers are kept. */
+export type FunnelPlace =
+  | { kind: "build" }
+  | { kind: "audience"; audienceId: string; isOwn: boolean; render(lock: PageLock | null): ReactNode };
 
 /** Read the facts again this often while a build runs on the server and this page is not reading its stream. */
 const POLL_MS = 5_000;
@@ -66,8 +69,8 @@ interface Build {
  *
  * A funnel visitor (anonymous, no plan: only the funnel makes anonymous sessions) sees an audience page locked from
  * the first frame, the server's: blurred with no card until the kept answers are read in the browser. With none kept
- * for this user, the page is still this funnel's reveal, in the own path's words (or, paid here, "Unlocking your
- * trial…"), so it is never left blurred with nothing to press.
+ * for this user, the page is still this funnel's reveal, in the words of the path the server's read says (or, paid
+ * here, "Unlocking your trial…"), so it is never left blurred with nothing to press.
  *
  * A build ends one of five ways. Made: the audience id is kept the moment the `done` frame is read. Unreadable:
  * the creator card. Ours: the route's sentence with Try again, or the build-failed card when it has none (a
@@ -78,7 +81,7 @@ interface Build {
  */
 export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place: FunnelPlace }) {
   const router = useRouter();
-  const { facts, answers, view, now, answer, markPaid, refresh, markPayFirst, renewSession, dismissNotice } = useFunnel(first);
+  const { facts, answers, view, now, returned, answer, markPaid, refresh, markPayFirst, renewSession, dismissNotice } = useFunnel(first);
   const [build, setBuild] = useState<BuildState | null>(null);
   const [evidence, setEvidence] = useState<FunnelEvidence | null>(null);
   // How this page's last build ended without an audience: the route's sentence, or null (the build-failed card).
@@ -181,7 +184,7 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
 
   const handle = answers.handle ?? "";
   const platform = answers.platform ?? "tiktok";
-  const isOwn = answers.isOwn ?? true;
+  const isOwn = answers.isOwn ?? (place.kind === "audience" ? place.isOwn : true);
   const goal: IntentLens = answers.lens ?? "grow";
   const again = () => void start({ handle, platform, isOwn, goal });
 
@@ -234,7 +237,11 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   // buttons are not the funnel's, and its "Account not found" would blame the handle behind "on our side").
   const drawn = build ?? startBuild({ handle, type: isOwn ? "personal" : "target", platform: "tiktok", goalIntent: goal, name: `@${handle}` });
   const shown: BuildState = drawn.phase === "thin" || drawn.phase === "failed" ? { ...drawn, phase: "running", sentence: null } : drawn;
-  const notice = view.notice === "payment-failed" ? FUNNEL_WORDS.reveal.paymentFailed : null;
+  // Whop's failed or canceled return: the stage's notice, or, on a reveal with no kept answers (no stage of
+  // `funnelStep`'s), the address's, read and cleared once by `useFunnel` and dropped as a new checkout opens.
+  const failedPayment =
+    stage === "none" ? shownStage === "reveal" && (returned === "failed" || returned === "canceled") : view.notice === "payment-failed";
+  const notice = failedPayment ? FUNNEL_WORDS.reveal.paymentFailed : null;
   // The reveal (spec §1 screen 5): no card; the audience page locks itself, and its one action opens the checkout (a
   // failed payment's sentence goes as it opens).
   const lock: AudienceLock | null =

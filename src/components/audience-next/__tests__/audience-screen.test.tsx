@@ -983,6 +983,21 @@ describe("locked: the funnel's reveal (spec 2026-12-07 handle-first, §1 screen 
     expect(screen.queryByRole("button", { name: "Read again" })).toBeNull();
   });
 
+  it("the page drawn again with a new lock of the same kind (the flow's every render): the ring is not drawn again", () => {
+    const l = lock();
+    const p = props({ state: { kind: "audience", page: OWN }, locked: l });
+    const { rerender } = render(<AudienceScreen {...p} />);
+    const wedge = document.querySelector(`[data-wedge-area="${OWN.groups[0]!.group}"]`)!;
+    // React keeps a node's current props on it: a new object means its component rendered again.
+    const propsOf = (el: Element) => (el as unknown as Record<string, unknown>)[Object.keys(el).find((k) => k.startsWith("__reactProps$"))!];
+    const before = propsOf(wedge);
+    rerender(<AudienceScreen {...p} locked={{ ...l }} />);
+    expect(propsOf(wedge)).toBe(before);
+    // Unlocking is a change the ring does take (a wedge opens its sheet again).
+    rerender(<AudienceScreen {...p} locked={null} />);
+    expect(propsOf(wedge)).not.toBe(before);
+  });
+
   it("axe finds nothing on the locked page", async () => {
     const { container } = showing(OWN, { locked: lock({ notice: PAYMENT_FAILED }) });
     await within(block("ring")!).findByText(PAYMENT_FAILED);

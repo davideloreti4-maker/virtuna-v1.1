@@ -117,11 +117,16 @@ describe("the browser takes the server's page over", () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
-  it("no kept answers: the own path's card still joins", async () => {
-    const host = served(renderToString(app(<FunnelAudience facts={VISITOR} read={READ} />)));
+  it.each([
+    ["their own audience (a personal read)", READ, true],
+    ["a creator's audience (a target read)", { ...READ, page: DEV_PAGES.other.page } as AudienceNextRead, false],
+  ])("no kept answers, %s: the card still joins, in the words of the read's path", async (_case, read, own) => {
+    expect(read.kind === "audience" && read.page.kind).toBe(own ? "own" : "other");
+    const facts = { ...VISITOR, audience: read.kind === "audience" ? { id: read.page.id, createdAt: Date.now() } : null };
+    const host = served(renderToString(app(<FunnelAudience facts={facts} read={read} />)));
     await act(async () => {
-      root = hydrateRoot(host, app(<FunnelAudience facts={VISITOR} read={READ} />));
+      root = hydrateRoot(host, app(<FunnelAudience facts={facts} read={read} />));
     });
-    expect(block(host, "ring")!.querySelector("[data-locked-card] button")!.textContent).toBe(lockedAction(true));
+    expect(block(host, "ring")!.querySelector("[data-locked-card] button")!.textContent).toBe(lockedAction(own));
   });
 });

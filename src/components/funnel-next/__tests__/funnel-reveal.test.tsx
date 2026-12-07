@@ -28,6 +28,7 @@ import { FUNNEL_ANSWERS_KEY } from "@/lib/funnel-next/answers";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { PLAN_WAIT } from "@/lib/paywall/open";
+import { QUIET_MS, UnlockingCard } from "../cards/unlocking-card";
 import { FunnelFlow, type FunnelPlace } from "../funnel-flow";
 
 const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
@@ -45,7 +46,7 @@ const page = (lock: PageLock | null) =>
   ) : (
     <p>the audience, unlocked</p>
   );
-const place: FunnelPlace = { kind: "audience", audienceId: AUD, render: page };
+const place: FunnelPlace = { kind: "audience", audienceId: AUD, isOwn: true, render: page };
 const kept = () => JSON.parse(localStorage.getItem(FUNNEL_ANSWERS_KEY)!);
 const keep = (answers: Record<string, unknown>) => localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify(answers));
 
@@ -304,5 +305,57 @@ describe("locked from the first frame (a funnel visitor: anonymous, no plan)", (
     expect(await screen.findByText("the audience, unlocked")).toBeTruthy();
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(screen.queryByRole("button", { name: lockedAction(true) })).toBeNull();
+  });
+});
+
+describe("no kept answers: what the server's read says", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("a creator's audience (a target read): the creator path's words", async () => {
+    render(<FunnelFlow facts={FACTS} place={{ ...place, isOwn: false }} />);
+    expect(await screen.findByRole("button", { name: lockedAction(false) })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: lockedAction(true) })).toBeNull();
+  });
+  it("their own audience (a personal read): the own path's words", async () => {
+    render(<FunnelFlow facts={FACTS} place={place} />);
+    expect(await screen.findByRole("button", { name: lockedAction(true) })).toBeTruthy();
+  });
+  it("Whop failed or canceled: the reveal says so once; the marks leave the address; a new checkout drops it for good", async () => {
+    window.history.replaceState(null, "", `/audience/${AUD}?funnel=paid&payment=pay_1&status=canceled`);
+    render(<FunnelFlow facts={FACTS} place={place} />);
+    expect(await screen.findByText(W.reveal.paymentFailed)).toBeTruthy();
+    expect(window.location.search).toBe("?funnel=1");
+    fireEvent.click(screen.getByRole("button", { name: lockedAction(true) }));
+    await screen.findByRole("dialog", { name: "checkout" });
+    expect(screen.queryByText(W.reveal.paymentFailed)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "close checkout" }));
+    await screen.findByRole("button", { name: lockedAction(true) });
+    expect(screen.queryByText(W.reveal.paymentFailed)).toBeNull();
+  });
+});
+
+describe("the unlocking card's checks", () => {
+  it("after the 25 s check, one quiet read every QUIET_MS, not another burst", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<UnlockingCard onLanded={() => {}} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs + 1);
+    });
+    const first = planReads;
+    expect(first).toBeGreaterThan(3); // the 25 s check backs off from PLAN_WAIT.firstMs
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(planReads - first).toBe(Math.floor(60_000 / QUIET_MS));
+  });
+  it("leaves no timer behind once it is gone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { unmount } = render(<UnlockingCard onLanded={() => {}} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs + 1);
+    });
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

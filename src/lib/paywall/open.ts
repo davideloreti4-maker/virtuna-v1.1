@@ -67,6 +67,11 @@ export const PLAN_WAIT = { firstMs: 700, grow: 1.5, maxStepMs: 4_000, totalMs: 2
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** One fresh read: true when the plan or the trial shows now, false without it or when it cannot be read. */
+export async function planShows(): Promise<boolean> {
+  return (await readPlan(true))?.entitled === true;
+}
+
 /** After a payment, the plan the webhook writes: true once the plan or the trial shows; false when the time is up
  *  (`PLAN_WAIT.totalMs`), or when `wanted` says nobody waits (no read after that). The wall's replay and the funnel's
  *  "Unlocking your trial…" wait on it. */
@@ -75,7 +80,7 @@ export async function waitForPlan(wanted: () => boolean): Promise<boolean> {
   let step: number = PLAN_WAIT.firstMs;
   while (wanted() && Date.now() < deadline) {
     await sleep(Math.min(step, deadline - Date.now()));
-    if (wanted() && (await readPlan(true))?.entitled) return true;
+    if (wanted() && (await planShows())) return true;
     step = Math.min(step * PLAN_WAIT.grow, PLAN_WAIT.maxStepMs);
   }
   return false;

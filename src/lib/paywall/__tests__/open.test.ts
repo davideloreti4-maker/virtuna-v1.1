@@ -5,7 +5,7 @@ import { CREDIT_WALL_EVENT, raiseCreditWall, raisedWall } from "@/lib/billing/cr
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
 
 import { paywallContextOf } from "../context";
-import { openPaywall, paywallClosed, paywallPaid, PLAN_WAIT, waitForPlan } from "../open";
+import { openPaywall, paywallClosed, paywallPaid, PLAN_WAIT, planShows, waitForPlan } from "../open";
 
 let walls: unknown[];
 const hear = (e: Event) => walls.push((e as CustomEvent).detail);
@@ -373,5 +373,22 @@ describe("waitForPlan (the funnel's 'Unlocking your trial…' waits on it too)",
     await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs);
     await expect(landed).resolves.toBe(false);
     expect(reads).not.toHaveBeenCalled();
+  });
+});
+
+describe("planShows (one fresh read: the unlocking card's quiet check)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["a running trial", { tier: "free", isTrial: true }, 200, true],
+    ["a paid plan", { tier: "pro", isTrial: false }, 200, true],
+    ["neither", { tier: "free", isTrial: false }, 200, false],
+    ["billing not enforced is no plan", { tier: "free", isTrial: false, usage: { enforced: false } }, 200, false],
+    ["a read that fails", {}, 500, false],
+  ])("%s: %s", async (_case, body, status, shows) => {
+    const reads = vi.fn(async (..._call: unknown[]) => new Response(JSON.stringify(body), { status }));
+    vi.stubGlobal("fetch", reads);
+    await expect(planShows()).resolves.toBe(shows);
+    expect(reads).toHaveBeenCalledExactlyOnceWith("/api/subscription", { cache: "no-store" });
   });
 });

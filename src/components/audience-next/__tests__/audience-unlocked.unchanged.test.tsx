@@ -12,8 +12,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // page of the dev preview through the real model, the screen alone and inside its container (More, the identity
 // row's Read again), as the markup a browser gets. Each holds the markup's SHA-256 (every byte) and the markup to
 // read a difference in, its long drawing paths (the ring's dots) cut to their length. React's generated ids are
-// numbered per process, so they are read as a placeholder. If one fails, the unlocked page changed: fix the
-// component. Never update these with `-u`.
+// numbered per process, so they are read as a placeholder. If one fails, the unlocked page changed. Update only when
+// the unlocked page is MEANT to change, never in a funnel commit.
 // ─────────────────────────────────────────────────────────────────────────────
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));

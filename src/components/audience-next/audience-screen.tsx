@@ -197,12 +197,14 @@ function RingHero({ page, focus, onPick, lock }: { page: AudiencePage; focus: Ar
 function AudienceBody({ page, props }: { page: AudiencePage; props: AudienceScreenProps }) {
   const { focus, onPickGroup } = props;
   const lock = props.locked ?? null;
+  // A boolean, not the lock: the funnel hands a new lock object on every render, and the ring is memoised.
+  const locked = lock !== null;
   // Locked: a wedge opens no sheet (the groups are part of what the dollar unlocks).
   const pickFromRing = useCallback(
     (group: Archetype) => {
-      if (!lock) onPickGroup(group, null);
+      if (!locked) onPickGroup(group, null);
     },
-    [onPickGroup, lock],
+    [onPickGroup, locked],
   );
   const { works, flat } = page.texts;
   return (
@@ -211,30 +213,30 @@ function AudienceBody({ page, props }: { page: AudiencePage; props: AudienceScre
         <RingHero page={page} focus={focus} onPick={pickFromRing} lock={lock === "pending" ? null : lock} />
       </Block>
       <Block name="identity">
-        <IdentityCard page={page} menu={lock ? undefined : props.menu} onReadAgain={lock ? undefined : props.onReadAgain} />
+        <IdentityCard page={page} menu={locked ? undefined : props.menu} onReadAgain={locked ? undefined : props.onReadAgain} />
       </Block>
       {page.figures.length > 0 && (
-        <Block name="figures" locked={!!lock}>
+        <Block name="figures" locked={locked}>
           <Figures figures={page.figures} />
         </Block>
       )}
-      {!lock && (
+      {!locked && (
         <Block name="actions">
           <Actions ideas={page.ideasPrompt !== null} busy={props.busy} onTry={props.onTry} onIdeas={props.onIdeas} />
         </Block>
       )}
       {page.groups.length > 0 && (
-        <Block name="groups" locked={!!lock}>
+        <Block name="groups" locked={locked}>
           <GroupsCard groups={page.groups} whose={page.whose} focus={focus} onPick={onPickGroup} />
         </Block>
       )}
       {(works || flat || page.interests.length > 0) && (
-        <Block name="texts" locked={!!lock}>
+        <Block name="texts" locked={locked}>
           <TextsCard texts={page.texts} interests={page.interests} />
         </Block>
       )}
       {page.videos && (
-        <Block name="videos" locked={!!lock}>
+        <Block name="videos" locked={locked}>
           <VideosCard videos={page.videos} whose={page.whose} />
         </Block>
       )}
