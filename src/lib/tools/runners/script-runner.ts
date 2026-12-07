@@ -64,7 +64,7 @@ import { gatherCorpusForRun } from "@/lib/grounding/gather-for-run";
 import type { RunEvidence } from "@/lib/tools/evidence";
 import { buildProofFromSource, coerceSourceIndex, sourceProof } from "./build-proof";
 import { buildAdaptProfile } from "./adapt-profile";
-import { anchorHonored, templateInstantiated, trimExamplesToBundle } from "./output-guards";
+import { anchorHonored, remixReadout, templateInstantiated, trimExamplesToBundle } from "./output-guards";
 import {
   buildRevisePrompt,
   findSlotLeaks,
@@ -827,6 +827,13 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
   const proof =
     runProof ??
     (rawProof && (corpusAdapted || templateInstantiated(rawProof.hookTemplate, script.openingBeatSeed)) ? rawProof : null);
+  // A READOUT, never a gate: does the opening instantiate the run source's madlib? The card carries
+  // the source either way; this line is what tells a reader whether the writer remixed it.
+  if (runProof) {
+    console.info(
+      `[attribution] script: run-source(td=${runProof.teardownId ?? "?"},@${runProof.handle}) · ${remixReadout(runProof.hookTemplate, [script.openingBeatSeed])}`,
+    );
+  }
 
   // WHO this script was written for. The reaction half (verdict/quote) is NULL now — no opener SIM
   // ran on this path — so bindTarget receives an EMPTY panel and returns the assignment WITHOUT a

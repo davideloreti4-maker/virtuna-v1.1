@@ -349,6 +349,19 @@ describe("buildCorpusBlock — one source (owner 2026-12-07)", () => {
     expect(used.map((e) => e.teardownId)).toEqual(["a"]);
     expect(corpus).toContain("ONE real short-form video");
     expect(corpus).not.toContain("sourceIndex");
+    expect(corpus).toContain("NEVER call an exemplar proven");
+  });
+
+  it("hooks: the remix header tells the writer to fill the MADLIB the row prints", () => {
+    const { corpus } = buildCorpusBlock([ex()], "hooks", { single: true });
+    expect(corpus).toContain("MADLIB:");
+    expect(corpus).toContain("fill its [brackets] with THIS creator's topic, specifics and voice");
+  });
+
+  it("script: a remix keeps the source's beats and swaps only its subject", () => {
+    const { corpus } = buildCorpusBlock([ex()], "script", { single: true });
+    expect(corpus).toContain("Never reuse its subject");
+    expect(corpus).not.toContain("Never reuse its content");
   });
 
   it("without the option the block is unchanged", () => {

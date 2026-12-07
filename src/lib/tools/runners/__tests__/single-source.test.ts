@@ -123,6 +123,119 @@ describe("hooks — one source on every card", () => {
   });
 });
 
+/**
+ * The writer's instructions must agree with each other. The single-source header tells every hook to
+ * remix ONE video; the pack rule used to ask for N "DISTINCT-mechanism" hooks at the same time. On a
+ * single-source run the pack rule asks for N remixes of that one video instead.
+ */
+describe("hooks — the pack rule on a single-source run asks for remixes of the one video", () => {
+  const calibrated = {
+    id: "aud-1",
+    user_id: "user-1",
+    name: "Students",
+    type: "target",
+    platform: "tiktok",
+    goal_label: "Grow",
+    goal_intent: "grow",
+    is_general: false,
+    is_preset: false,
+    persona_weights: { fyp: 0.4, niche: 0.4, loyalist: 0.15, cross_niche: 0.05 },
+    personas: [
+      { archetype: "lurker", repaint: "Watches quietly.", temperature: "cold", disposition: "scanner", share: 0.3 },
+      { archetype: "saver", repaint: "Saves to try later.", temperature: "warm", disposition: "collector", share: 0.3 },
+    ],
+    profile: null,
+    calibration: null,
+    created_at: "2026-11-25T00:00:00Z",
+    updated_at: "2026-11-25T00:00:00Z",
+  } as never;
+
+  it.each([
+    { name: "general", audience: null },
+    { name: "targeted", audience: calibrated },
+  ])("$name: N remixes of the GROUNDING video, never N distinct mechanisms", async ({ audience }) => {
+    await setGather(gathered());
+    const create = await setQwen({ hooks: [hook(1, 0), hook(2, 0)] });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    await runHooksPipeline({ ask: "2 hooks", platform: "tiktok", profileRow: null, count: 2, audience });
+    info.mockRestore();
+
+    const system = systemPrompt(create);
+    expect(system).toContain('exactly 2 STRONG objects');
+    expect(system).toContain("REMIX of the ONE video in the GROUNDING block");
+    expect(system).not.toContain("DISTINCT-mechanism");
+    expect(system).not.toContain("sourceIndex");
+  });
+
+  it("the corpus shed by the assembler: the writer saw no video, so the plain pack rule stands", async () => {
+    await setGather(gathered());
+    const { assembleBundle } = await import("@/lib/kc/assembler");
+    (assembleBundle as ReturnType<typeof vi.fn>).mockImplementationOnce(() => "PROFILE\n\nASK");
+    const create = await setQwen({ hooks: [hook(1, 0)] });
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    await runHooksPipeline({ ask: "1 hook", platform: "tiktok", profileRow: null, count: 1 });
+
+    const system = systemPrompt(create);
+    expect(system).toContain("exactly 1 STRONG, DISTINCT-mechanism objects");
+    expect(system).not.toContain("REMIX of the ONE video");
+  });
+});
+
+/**
+ * A readout, never a gate: how many hooks on a run-source pack actually instantiate the source's
+ * madlib. Every card carries the receipt either way; the count is what tells a reader whether the
+ * writer remixed the video it was shown.
+ */
+describe("hooks — the attribution line counts the remixes", () => {
+  it("counts the hook lines that instantiate the source's madlib", async () => {
+    await setGather(gathered());
+    await setQwen({
+      hooks: [
+        { ...hook(1, 0), hookLine: "I spent $12 on dorm snacks and regretted it." },
+        { ...hook(2, 0), hookLine: "I spent a week on ramen and regretted it." },
+        hook(3, 0),
+      ],
+    });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    const { blocks } = await runHooksPipeline({ ask: "3 hooks", platform: "tiktok", profileRow: null, count: 3 });
+    const lines = info.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("[attribution] hooks:"));
+    info.mockRestore();
+
+    // Readout only: every card still carries the run's source.
+    expect(blocks.every((b) => b.props.proof?.teardownId === "td-1")).toBe(true);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("kept 3/3");
+    expect(lines[0]).toContain("remix 2/3");
+  });
+
+  it("a source with no madlib says so instead of counting", async () => {
+    await setGather(gathered({ source: { ...SOURCE, hookTemplate: null } }));
+    await setQwen({ hooks: [hook(1, 0)] });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    await runHooksPipeline({ ask: "1 hook", platform: "tiktok", profileRow: null, count: 1 });
+    const line = info.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("[attribution] hooks:"));
+    info.mockRestore();
+
+    expect(line).toContain("remix n/a (no madlib)");
+  });
+
+  it("a run with no run source logs no remix count", async () => {
+    await setGather(gathered({ source: undefined }));
+    await setQwen({ hooks: [hook(1, 0)] });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    await runHooksPipeline({ ask: "1 hook", platform: "tiktok", profileRow: null, count: 1 });
+    const line = info.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("[attribution] hooks:"));
+    info.mockRestore();
+
+    expect(line).toBeDefined();
+    expect(line).not.toContain("remix");
+  });
+});
+
 const ideasResponse = (sourceIndex: number) => ({
   ideas: Array.from({ length: 4 }, (_, i) => ({
     title: `Idea ${i + 1}`,
@@ -172,6 +285,26 @@ describe("script — the run's source, whatever the opening says", () => {
     expect(blocks[0]!.props.proof?.teardownId).toBe("td-1");
     expect(gather).toHaveBeenCalledWith(expect.objectContaining({ single: true, pinnedSourceId: "td-1" }));
     expect(systemPrompt(create)).not.toContain('"sourceIndex": number');
+  });
+});
+
+describe("script — the attribution line counts whether the opening remixes the source", () => {
+  it.each([
+    { opening: "I spent $9 on a cortisol drink and regretted it.", readout: "remix 1/1" },
+    { opening: "Cortisol wrecks your mornings", readout: "remix 0/1" },
+  ])("$readout", async ({ opening, readout }) => {
+    await setGather(gathered());
+    const response = scriptResponse(0);
+    await setQwen({ ...response, openingBeatSeed: opening, beats: [{ ...response.beats[0]!, content: opening }, ...response.beats.slice(1)] });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runScriptPipeline } = await import("@/lib/tools/runners/script-runner");
+    const { blocks } = await runScriptPipeline({ ask: "script", platform: "tiktok", profileRow: null, sourceId: "td-1" });
+    const line = info.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("[attribution] script:"));
+    info.mockRestore();
+
+    // Readout only: the card carries the run's source either way.
+    expect(blocks[0]!.props.proof?.teardownId).toBe("td-1");
+    expect(line).toBe(`[attribution] script: run-source(td=td-1,@study.with.nia) · ${readout}`);
   });
 });
 

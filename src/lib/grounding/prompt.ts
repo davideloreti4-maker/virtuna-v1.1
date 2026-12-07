@@ -249,8 +249,9 @@ const HEADERS: Record<GroundingSkill, string> = {
 const SINGLE_HEADERS: Record<GroundingSkill, string> = {
   hooks:
     "GROUNDING — ONE real short-form video, torn down. Every hook you write REMIXES this video: " +
-    "keep its cadence, its sentence shapes and where its turn lands; fill it with THIS creator's " +
-    "topic, specifics and voice. Never reuse its people, places, brands or subject. " +
+    "keep its cadence, its sentence shapes and where its turn lands; INSTANTIATE its MADLIB — fill " +
+    "its [brackets] with THIS creator's topic, specifics and voice. Never reuse its people, places, " +
+    "brands or subject. " +
     WARRANT_NOTE,
   ideas:
     "GROUNDING — ONE real short-form video, torn into the IDEA that carried it: the BELIEF its " +
@@ -262,7 +263,7 @@ const SINGLE_HEADERS: Record<GroundingSkill, string> = {
     "GROUNDING — ONE real short-form video, torn into the BEAT STRUCTURE it ran, with timings " +
     "measured from the video. Write the script as a remix of it: map Hook → Setup → Turn → Payoff " +
     "→ CTA onto its beats and pacing, keep the shape of each beat, and fill it with THIS creator's " +
-    "subject. Never reuse its content, people, places or brands. " +
+    "subject. Never reuse its subject, people, places or brands. " +
     WARRANT_NOTE,
 };
 
