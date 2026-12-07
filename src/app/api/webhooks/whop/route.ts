@@ -101,6 +101,33 @@ function supabaseUserIdOf(data: WhopWebhookData): string | undefined {
   );
 }
 
+/**
+ * The user a membership's events belong to. After a funnel plan move (move_paid_anonymous_plan) the row moved
+ * from the anonymous buyer to their account, while Whop keeps sending the anonymous id in the metadata. The row
+ * holding the membership wins; the metadata id only when no row holds it yet (the first grant), when the event
+ * names no membership, or when the lookup fails.
+ */
+async function ownerOfMembership(
+  supabase: ReturnType<typeof createServiceClient>,
+  membershipId: string | undefined,
+  metadataUserId: string,
+): Promise<string> {
+  if (!membershipId) return metadataUserId;
+  const { data, error } = await supabase
+    .from("user_subscriptions")
+    .select("user_id")
+    .eq("whop_membership_id", membershipId)
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    log.error("Membership owner lookup failed; using the metadata user", {
+      membership_id: membershipId,
+      error: error.message,
+    });
+  }
+  return data?.user_id ?? metadataUserId;
+}
+
 /** Whop sends period ends as a Unix timestamp (seconds) or an ISO string, depending on age. */
 function periodEndOf(data: WhopWebhookData): string | null {
   const raw = data?.renewal_period_end ?? data?.expires_at ?? null;
@@ -219,10 +246,13 @@ export async function POST(request: Request) {
         const isTrial = isTrialPlanId(skuId);
         const now = new Date();
 
+        // Whose row this is: the one holding the membership (a moved funnel plan), else the metadata user.
+        const userId = await ownerOfMembership(supabase, data.id, supabaseUserId);
+
         const { data: existing } = await supabase
           .from("user_subscriptions")
           .select("whop_membership_id, trial_started_at")
-          .eq("user_id", supabaseUserId)
+          .eq("user_id", userId)
           .maybeSingle();
 
         const sameMembership = existing?.whop_membership_id === data.id;
@@ -240,7 +270,7 @@ export async function POST(request: Request) {
           .from("user_subscriptions")
           .upsert(
             {
-              user_id: supabaseUserId,
+              user_id: userId,
               whop_user_id: data.user_id,
               whop_membership_id: data.id,
               whop_product_id: skuId,
@@ -277,6 +307,9 @@ export async function POST(request: Request) {
           return NextResponse.json({ received: true });
         }
 
+        // Whose row this is: the one holding the membership (a moved funnel plan), else the metadata user.
+        const userId = await ownerOfMembership(supabase, data.id, supabaseUserId);
+
         const { error } = await supabase
           .from("user_subscriptions")
           .update({
@@ -284,7 +317,7 @@ export async function POST(request: Request) {
             status: "cancelled",
             updated_at: new Date().toISOString(),
           })
-          .eq("user_id", supabaseUserId);
+          .eq("user_id", userId);
 
         if (error) {
           log.error("Failed to update subscription", { event, error: error.message });
@@ -312,6 +345,10 @@ export async function POST(request: Request) {
           return NextResponse.json({ received: true });
         }
 
+        // Not re-keyed by membership (ownerOfMembership): this event's `data` is the PAYMENT, so `data.id` is a
+        // payment id, and where a payment names its membership has not been measured from a real delivery. After
+        // a funnel plan move this update finds no row (the anonymous id has none); the tier is untouched either
+        // way, and `membership.went_invalid` (re-keyed) still ends the plan if Whop's retries run out.
         const { error } = await supabase
           .from("user_subscriptions")
           .update({

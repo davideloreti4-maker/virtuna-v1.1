@@ -184,4 +184,22 @@ describe("POST /api/whop/checkout — where the buyer lands after paying", () =>
       "/settings?tab=billing&checkout=success"
     );
   });
+
+  it("funnel v2: Whop returns the buyer to the funnel page", async () => {
+    const calls = mockWhopFetch();
+
+    await post({ planId: "starter", trial: true, funnel: "v2" });
+
+    expect(calls[0]!.body.redirect_url).toBe("http://localhost:3000/feed?funnel=paid");
+  });
+
+  it("the old funnel and a plain checkout keep their returns", async () => {
+    const calls = mockWhopFetch();
+
+    await post({ planId: "starter", trial: true, funnel: true });
+    await post({ planId: "starter", trial: true });
+
+    expect(calls[0]!.body.redirect_url).toBe("http://localhost:3000/home?checkout=success");
+    expect(calls[1]!.body.redirect_url).toBe("http://localhost:3000/settings?tab=billing&checkout=success");
+  });
 });

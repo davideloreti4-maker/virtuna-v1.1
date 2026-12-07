@@ -23,56 +23,86 @@ const FULL_SKU = "prod_full_starter";
 const USER = "cab41c2e-63ae-414e-be94-c1f6074bd676";
 const MEMBERSHIP = "mem_o3mXSuod9Gxteg";
 
-/** The `user_subscriptions` row the route finds before it writes. */
+/** The `user_subscriptions` row of USER the route finds before it writes. */
 let existingRow: Record<string, unknown> | null = null;
-/** What the route upserted. */
+/** Other users' `user_subscriptions` rows, each with its own `user_id`. */
+let otherRows: Array<Record<string, unknown>> = [];
+/** What the route upserted (the last one), and every upsert in order. */
 let upserted: Record<string, unknown> | null = null;
+let upserts: Array<Record<string, unknown>> = [];
+/** Every update the route made: the values, and the `column = value` it was keyed on. */
+let updates: Array<{ values: Record<string, unknown>; key: [string, unknown] }> = [];
 
 vi.mock("@/lib/whop/webhook-verification", () => ({
   verifyWebhookSignature: () => true,
   describeSignatureFailure: () => ({}),
 }));
 
+/** The table the stub reads: USER's row (if any) and everyone else's. */
+const rows = () => [...(existingRow ? [{ user_id: USER, ...existingRow }] : []), ...otherRows];
+
+// `user_subscriptions` as a tiny table: a read answers the first row matching every `eq` it was given,
+// so the user-id read and the membership read each see what the database would answer.
 vi.mock("@/lib/supabase/service", () => ({
   createServiceClient: () => ({
-    from: () => ({
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn(async () => ({ data: existingRow, error: null })),
-      upsert: vi.fn(async (row: Record<string, unknown>) => {
-        upserted = row;
-        return { error: null };
-      }),
-      update: vi.fn().mockReturnThis(),
-    }),
+    from: () => {
+      const filters: Array<[string, unknown]> = [];
+      const query = {
+        select: () => query,
+        eq: (column: string, value: unknown) => {
+          filters.push([column, value]);
+          return query;
+        },
+        limit: () => query,
+        maybeSingle: async () => ({
+          data: rows().find((row) => filters.every(([column, value]) => row[column] === value)) ?? null,
+          error: null,
+        }),
+        upsert: async (row: Record<string, unknown>) => {
+          upserted = row;
+          upserts.push(row);
+          return { error: null };
+        },
+        update: (values: Record<string, unknown>) => ({
+          eq: async (column: string, value: unknown) => {
+            updates.push({ values, key: [column, value] });
+            return { error: null };
+          },
+        }),
+      };
+      return query;
+    },
   }),
 }));
 
-function delivery(skuId: string) {
+function delivery(skuId: string, type: string, metadataUserId: string) {
   return new Request("https://numenmachines.com/api/webhooks/whop", {
     method: "POST",
     body: JSON.stringify({
       // The v2 shape, as actually delivered — the name lives under `type`.
-      type: "membership_went_valid",
+      type,
       data: {
         id: MEMBERSHIP,
         plan: { id: skuId },
-        metadata: { supabase_user_id: USER },
+        metadata: { supabase_user_id: metadataUserId },
         renewal_period_end: "2026-08-30T10:19:45.367Z",
       },
     }),
   });
 }
 
-async function post(skuId: string) {
+async function post(skuId: string, type = "membership_went_valid", metadataUserId = USER) {
   const { POST } = await import("@/app/api/webhooks/whop/route");
-  return POST(delivery(skuId) as never);
+  return POST(delivery(skuId, type, metadataUserId) as never);
 }
 
 beforeEach(() => {
   vi.resetModules();
   existingRow = null;
+  otherRows = [];
   upserted = null;
+  upserts = [];
+  updates = [];
   vi.stubEnv("WHOP_WEBHOOK_SECRET", "test-secret");
   vi.stubEnv("WHOP_TRIAL_PLAN_ID_STARTER", TRIAL_SKU);
   vi.stubEnv("WHOP_PRODUCT_ID_STARTER", FULL_SKU);
@@ -154,5 +184,63 @@ describe("the $1 trial window is stamped exactly once", () => {
 
     expect(upserted).toHaveProperty("trial_started_at");
     expect(upserted!.is_trial).toBe(true);
+  });
+});
+
+/**
+ * AFTER A FUNNEL PLAN MOVE. `move_paid_anonymous_plan` gives the anonymous buyer's row (and its membership) to
+ * their account, but Whop keeps sending the anonymous id in every later event's metadata: the checkout stamped
+ * it there. The row holding the membership decides whose plan an event is about.
+ */
+describe("events follow the membership's row, not the checkout metadata", () => {
+  /** The anonymous visitor who paid: the id Whop's metadata keeps naming. */
+  const ANON = "a11a11a1-0000-4000-8000-000000000001";
+  /** The signed-in account the plan was moved to. */
+  const ACCOUNT = "b22b22b2-0000-4000-8000-000000000002";
+
+  it("a renewal lands on the account's row, and its running trial is not re-opened", async () => {
+    otherRows = [
+      { user_id: ACCOUNT, whop_membership_id: MEMBERSHIP, trial_started_at: "2026-12-07T10:00:00.000Z" },
+    ];
+
+    await post(TRIAL_SKU, "membership_went_valid", ANON);
+
+    expect(upserts).toHaveLength(1); // one row written: the account's; nothing is created for the anonymous id
+    expect(upserted).toMatchObject({
+      user_id: ACCOUNT,
+      whop_membership_id: MEMBERSHIP,
+      virtuna_tier: "starter",
+      status: "active",
+    });
+    // The trial guard read the ACCOUNT's row (same membership, already stamped). Reading the anonymous id's
+    // (no row) would stamp a fresh trial window on every renewal.
+    expect(upserted).not.toHaveProperty("trial_started_at");
+    expect(upserted).not.toHaveProperty("trial_used_at");
+  });
+
+  it("a cancel or refund ends the account's plan, not a row the anonymous id no longer has", async () => {
+    otherRows = [{ user_id: ACCOUNT, whop_membership_id: MEMBERSHIP }];
+
+    await post(TRIAL_SKU, "membership_went_invalid", ANON);
+
+    expect(updates).toEqual([
+      {
+        values: expect.objectContaining({ virtuna_tier: "free", status: "cancelled" }),
+        key: ["user_id", ACCOUNT],
+      },
+    ]);
+  });
+
+  it("with no row holding the membership (the first grant), the metadata user is used as before", async () => {
+    otherRows = [{ user_id: ACCOUNT, whop_membership_id: "mem_someone_else" }];
+
+    await post(TRIAL_SKU, "membership_went_valid", ANON);
+    expect(upserts).toHaveLength(1);
+    expect(upserted).toMatchObject({ user_id: ANON, whop_membership_id: MEMBERSHIP, is_trial: true });
+
+    await post(TRIAL_SKU, "membership_went_invalid", ANON);
+    expect(updates).toEqual([
+      { values: expect.objectContaining({ virtuna_tier: "free", status: "cancelled" }), key: ["user_id", ANON] },
+    ]);
   });
 });

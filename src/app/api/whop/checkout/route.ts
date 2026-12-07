@@ -5,6 +5,7 @@ import { isPaidPlanId } from "@/lib/pricing";
 import { hasUsedTrial } from "@/lib/billing/trial-eligibility";
 import { checkoutReferrer, recordAttributed, type SubscriptionRead } from "@/lib/earn/referrer-of";
 import { whopBaseUrl, whopSettings } from "@/lib/earn/whop-affiliates";
+import { FUNNEL_RETURN_PATH } from "@/lib/funnel-next/whop-return";
 
 /** Whop's current checkout-session endpoint. Exported so the test can pin it. */
 export const WHOP_CHECKOUT_ENDPOINT =
@@ -140,12 +141,13 @@ export async function POST(request: Request) {
             // own hub, and never comes back here (live walk). With it every buyer lands in
             // Attila, but the action the paywall keeps in memory (lib/paywall/open.ts) is
             // lost; the funnel redesign makes the app itself the return address.
-            redirect_url: `${
-              process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
-            }${
-              funnel === true
-                ? "/home?checkout=success"
-                : "/settings?tab=billing&checkout=success"
+            // funnel "v2" (the in-app funnel, spec 2026-12-07): back to /feed, whose cards read Whop's status.
+            redirect_url: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}${
+              funnel === "v2"
+                ? FUNNEL_RETURN_PATH
+                : funnel === true
+                  ? "/home?checkout=success"
+                  : "/settings?tab=billing&checkout=success"
             }`,
             ...(affiliateCode ? { affiliate_code: affiliateCode } : {}),
           }),

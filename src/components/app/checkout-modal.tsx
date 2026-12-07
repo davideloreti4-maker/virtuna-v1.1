@@ -27,9 +27,14 @@ interface CheckoutModalProps {
   /**
    * The onboarding funnel's checkout (the sealed drill's $1 wall). Forwarded to the API so
    * any full-page redirect out of the embed lands back on /home — an anonymous visitor has
-   * no business on /settings.
+   * no business on /settings. `"v2"` is the in-app funnel: its redirect lands on /feed.
    */
-  funnel?: boolean;
+  funnel?: boolean | "v2";
+  /**
+   * Where Whop sends the tab once the payment is done (and after an off-site bank step, with `payment` and
+   * `status`). Only the in-app funnel sets it; without it the buyer stays on this page.
+   */
+  returnUrl?: string;
   /**
    * Title override for the RESOLVED-trial state only. The denied/full-price branches keep
    * their honest defaults — a caller's funnel framing must never dress a full-price charge.
@@ -68,16 +73,19 @@ const WHITE_SHEET = {
  * replaced (`@whop/checkout`'s `WhopCheckoutEmbed`) was retired by Whop: on attilalabs.com every session in it,
  * and a bare plan too, read "This checkout is no longer available", while Elements sells the same `ch_` session.
  *
- * No `returnUrl`: with one, a finished payment sends the tab there and the action the paywall keeps in memory
- * (`lib/paywall/open.ts`) is lost. Without one the buyer stays here, and `onComplete` reports the payment.
+ * No `returnUrl` unless the caller passes one: with one, a finished payment sends the tab there and the action
+ * the paywall keeps in memory (`lib/paywall/open.ts`) is lost. Without one the buyer stays here, and `onComplete`
+ * reports the payment. Only the in-app funnel passes one.
  * Rendered only on the client, once a session exists: `loadWhop` adds Whop's script to the page.
  */
 function WhopCheckout({
   sessionId,
+  returnUrl,
   onPaid,
   onFail,
 }: {
   sessionId: string;
+  returnUrl?: string;
   onPaid: () => void;
   onFail: (reason: string) => void;
 }) {
@@ -86,6 +94,8 @@ function WhopCheckout({
     <WhopElements elements={elements} appearance={WHOP_APPEARANCE} onLoadError={(e) => onFail(e.message)}>
       <Checkout
         checkoutConfiguration={sessionId}
+        // The key only when set: Whop's wrapper spreads every prop into the checkout it creates.
+        {...(returnUrl ? { returnUrl } : {})}
         onComplete={(completion) => {
           // A saved card or a waitlist entry is not a sale.
           if (completion.result === "payment") onPaid();
@@ -103,6 +113,7 @@ export function CheckoutModal({
   planId,
   trial = false,
   funnel = false,
+  returnUrl,
   heading,
   onComplete,
 }: CheckoutModalProps) {
@@ -229,6 +240,7 @@ export function CheckoutModal({
             <WhopCheckout
               key={checkoutConfigId}
               sessionId={checkoutConfigId}
+              returnUrl={returnUrl}
               onPaid={handleComplete}
               onFail={(reason) => {
                 console.error("[checkout] Whop Elements:", reason);
