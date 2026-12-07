@@ -227,7 +227,7 @@ export function Hero() {
         <span aria-hidden="true">
           {COVERS.map((c) => (
             // eslint-disable-next-line @next/next/no-img-element -- 3 KB squares, served as they are
-            <img key={c.url} src={c.img} alt="" width={36} height={36} decoding="async" />
+            <img key={c.url} src={c.img} alt="" width={32} height={32} decoding="async" />
           ))}
         </span>
         <p>{w.covers.line}</p>

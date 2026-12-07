@@ -90,14 +90,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   max-width: 360px;
   margin: 18px auto 0;
   text-align: left;
 }
 .covers > span { display: flex; flex: none; }
-.covers img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
-.covers img + img { margin-left: -8px; }
+.covers img { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
+.covers img + img { margin-left: -12px; }
 .covers p { font-size: 14px; line-height: 19px; color: var(--mute); text-wrap: balance; }
 /* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
    goes on under it anyway); from 960 px the tour stands beside it */
@@ -110,10 +110,9 @@
 @media (min-width: 960px) {
   .hero { padding-top: 48px; }
   .pill { margin-bottom: 22px; height: 30px; font-size: 14px; line-height: 20px; }
-  .h1 { max-width: 15em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
+  .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
   .sub { max-width: 660px; margin-top: 22px; font-size: 19px; line-height: 28px; text-wrap: balance; }
   .covers { max-width: none; margin-top: 22px; }
-  .covers img { width: 32px; height: 32px; }
   .app { width: 22px; height: 22px; }
   .app svg { width: 14px; height: 14px; }
   /* the two buttons side by side, the lines under them centred on the pair */
