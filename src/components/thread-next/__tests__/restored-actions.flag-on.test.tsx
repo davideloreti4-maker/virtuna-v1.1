@@ -253,7 +253,9 @@ describe("an idea's sheet", () => {
     expect(onHooks).toHaveBeenCalledTimes(1);
   });
 
-  it("in the thread: 'Write hooks' sends 'Write hooks for idea N.' as a hooks follow-up with the idea as its card, and closes the sheet; a hook's sheet has none", async () => {
+  // The idea is what the hooks develop (the run's anchor), never a pack of hooks to rewrite: sent as
+  // `cards` it made the run rewrite one line (a pack of one) instead of writing the usual five.
+  it("in the thread: 'Write hooks' sends 'Write hooks for idea N.' as a hooks follow-up with the idea as its anchor and no cards, and closes the sheet; a hook's sheet has none", async () => {
     const followup = vi.fn();
     const writeScript = vi.fn();
     const first = IDEAS_4[0]!.props;
@@ -263,8 +265,9 @@ describe("an idea's sheet", () => {
     const dialog = screen.getByRole("dialog", { name: second.title });
     fireEvent.click(within(dialog).getByRole("button", { name: "Write hooks" }));
     expect(followup).toHaveBeenCalledTimes(1);
+    expect(second.angle).not.toBe("");
     expect(followup).toHaveBeenCalledWith("Write hooks for idea 2.", "hooks", {
-      cards: [second.angle ? `${second.title} — ${second.angle}` : second.title],
+      anchor: `${second.title} — ${second.angle}`,
     });
     expect(writeScript).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

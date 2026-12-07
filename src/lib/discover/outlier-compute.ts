@@ -80,3 +80,21 @@ export function rankOutliers(
         b.shares / (b.views || 1) - a.shares / (a.views || 1), // shares/views tiebreak
     );
 }
+
+/**
+ * An outlier is a video ABOVE its author's norm. Applied to the tiles a creator is SHOWN, after
+ * the per-author receipt is attached (outlier-receipt.ts): the pull is ranked on the within-set
+ * figure, so until this step nothing has looked at the printed number, and a video at 0.06× of
+ * its author's followers could sit in a grid of "outliers" (production, 2026-12).
+ *
+ *   - a KNOWN multiplier under 1 is dropped: the receipt says it underperformed.
+ *   - an UNKNOWN multiplier (null: no honest denominator for that row) stays, listed after the
+ *     known ones. It is not shown to have beaten anything, so it never leads the grid.
+ *
+ * The incoming order is kept inside each group. Never mutates its input.
+ */
+export function keepAboveNorm<T extends { multiplier: number | null }>(tiles: T[]): T[] {
+  const known = tiles.filter((t) => t.multiplier !== null && t.multiplier >= 1);
+  const unknown = tiles.filter((t) => t.multiplier === null);
+  return [...known, ...unknown];
+}

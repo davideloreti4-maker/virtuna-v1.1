@@ -41,6 +41,7 @@ import {
   type ConnectedAccount,
 } from "@/lib/connected-accounts/connected-accounts-repo";
 import type { ProfileBundle } from "@/lib/scraping/types";
+import { apifyFailureKind, type ApifyFailureKind } from "@/lib/scraping/apify-provider";
 import { createLogger } from "@/lib/logger";
 import { freeBuildRefusal } from "@/lib/billing/free-build";
 import { fillProfileFromBuild } from "@/lib/guide/profile-from-build";
@@ -79,6 +80,27 @@ const STAGE_COPY_DESCRIBED: Record<CalibrationStage, string> = {
   watching: "Watching what performs there…",
   synthesizing: "Building your audience profile…",
 };
+
+/**
+ * What the creator is told when the account or its videos could not be read.
+ *
+ * Only a pull that FINISHED and found nothing (`not_found_or_private`) may ask them to check the
+ * handle. Everything else — the usage cap, a failed run, a run that did not finish in time, or a
+ * failure nobody classified — is ours, and until 2026-12-06 all of it read "Check the handle and
+ * try again": a wrong diagnosis the creator acts on by re-entering a handle that was fine.
+ *
+ * "Nothing was charged" is true on every path here: a build costs no credits, and a failed read
+ * makes no audience, so the one free build is still theirs (lib/billing/free-build.ts).
+ */
+function loadFailureMessage(kind: ApifyFailureKind | null, hasHandle: boolean): string {
+  if (!hasHandle) {
+    return "Attila couldn't load videos for this niche right now. That's on our side, and nothing was charged. Try again in a few minutes.";
+  }
+  if (kind === "not_found_or_private") {
+    return "Calibration failed. Check the handle and try again.";
+  }
+  return "Attila couldn't load this account's videos right now. That's on our side, not your handle, and nothing was charged. Try again in a few minutes.";
+}
 
 /**
  * 4d, in one line: these three phases were always real and always honest — they were just emitted
@@ -216,13 +238,16 @@ export async function POST(request: Request): Promise<Response> {
           // broke. Asking for the handle there is a false accusation that costs the creator
           // another paid scrape to act on.
           const synthesisFailed = calibrationResult.error === "synthesis_failed";
+          // calibration.ts keeps only the error's text, so the kind is read back from it.
+          const kind = apifyFailureKind(calibrationResult.message);
           log.warn(`calibration returned ${calibrationResult.error}`, {
             detail: calibrationResult.message ?? null,
+            kind,
           });
           send("error", {
             message: synthesisFailed
               ? `We read @${handle ?? name} fine — building the audience from it is what failed. Nothing is wrong with the handle; try again.`
-              : "Calibration failed. Check the handle and try again.",
+              : loadFailureMessage(kind, Boolean(handle)),
             retry: true,
           });
           return;
@@ -312,7 +337,13 @@ export async function POST(request: Request): Promise<Response> {
             canonicalId: canonicalId ?? null,
             err: e instanceof Error ? e.message : String(e),
           });
-          send("error", { message: "Calibration failed. Check the handle and try again.", retry: true });
+          // The account was read and the audience was built; OUR write is what failed. The
+          // handle has nothing to do with it.
+          send("error", {
+            message:
+              "Attila read the account but couldn't save your audience. That's on our side, and nothing was charged. Try again in a few minutes.",
+            retry: true,
+          });
           return;
         }
 
@@ -389,7 +420,10 @@ export async function POST(request: Request): Promise<Response> {
         }
       } catch (err) {
         send("error", {
-          message: err instanceof Error ? err.message : "Calibration failed. Check the handle and try again.",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Something went wrong on our side while building your audience. Nothing was charged. Try again in a few minutes.",
           retry: true,
         });
       } finally {

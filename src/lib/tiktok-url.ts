@@ -23,3 +23,21 @@ export const TIKTOK_URL_PATTERN = /^https?:\/\/(www\.|vm\.)?tiktok\.com\//;
 export function isTikTokUrl(url: string): boolean {
   return TIKTOK_URL_PATTERN.test(url);
 }
+
+/**
+ * True when `url` is an http(s) link on TikTok itself: tiktok.com or any subdomain of it (www, vm,
+ * vt, m). Wider than `isTikTokUrl` on purpose: the app's "Copy link" hands out vt.tiktok.com and
+ * m.tiktok.com links, which the fetch underneath resolves. Use it to tell "not a TikTok link" apart
+ * from "a TikTok link"; `isTikTokUrl` stays the format gate of /api/analyze.
+ */
+export function isTikTokHost(url: string): boolean {
+  let host: string;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    host = u.hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return host === "tiktok.com" || host.endsWith(".tiktok.com");
+}

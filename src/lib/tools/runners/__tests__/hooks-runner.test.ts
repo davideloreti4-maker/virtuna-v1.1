@@ -472,6 +472,31 @@ describe("runHooksPipeline — per-persona generation (binding preserved)", () =
     await expectNoSecondCall();
   });
 
+  /**
+   * ONE WORDING FOR THE SLUG. The assignment block (target-assignment.ts) asks for "the bare slug ONLY
+   * … WITHOUT the brackets"; the output contract beside it asked for "the exact bracketed slug", the
+   * wording that made the model return "[lurker]" in the first place. Two instructions that disagree
+   * about the one field the binding hangs on.
+   */
+  it("the targeted contract asks for the bare slug, never the bracketed one", async () => {
+    const { getQwenClient } = await import("@/lib/engine/qwen/client");
+    const client = mockQwenReturning(targetedHooks(["lurker", "loyalist", "niche_deep_buyer", "cross_niche_curiosity", "saver"]));
+    (getQwenClient as ReturnType<typeof vi.fn>).mockReturnValue(client);
+
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    await runHooksPipeline({ ask: "Hooks", platform: "tiktok", profileRow: null, audience: targetedAudience });
+
+    const system: string = client.chat.completions.create.mock.calls[0]![0].messages[0].content;
+    const rule = system.slice(system.indexOf('"targetArchetype" is'));
+    expect(rule).toMatch(/^"targetArchetype" is the bare slug of the person this hook was written for/);
+    expect(system).not.toMatch(/bracketed slug/i);
+    // The assignment block's own rule, which the contract now agrees with.
+    const { assembleBundle } = await import("@/lib/kc/assembler");
+    const overrides: string = (assembleBundle as ReturnType<typeof vi.fn>).mock.calls[0]![0].overrides;
+    expect(overrides).toContain("the bare slug ONLY");
+    expect(overrides).toContain("WITHOUT the brackets themselves");
+  });
+
   /** THE REGRESSION GATE. General has no real people — no assignment block, no target on any card. */
   it("General: no assignment block in the prompt, and no target on any card", async () => {
     const { getQwenClient } = await import("@/lib/engine/qwen/client");

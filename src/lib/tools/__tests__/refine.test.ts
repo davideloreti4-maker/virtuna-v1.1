@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { detectRefineIntent, buildRefineAnchor } from "../refine";
+import { detectRefineIntent, buildRefineAnchor, refineCardLine } from "../refine";
 import type { HookCardBlock, IdeaCardBlock } from "../blocks";
 
 describe("detectRefineIntent", () => {
@@ -112,5 +112,55 @@ describe("buildRefineAnchor", () => {
     expect(anchor).toContain("3 things gym beginners always get wrong");
     // Must embed instruction
     expect(anchor).toContain("tighten the angle");
+  });
+});
+
+// The refine route hands the run the ORIGINAL card as the one card to rewrite (the bundle's
+// rewrite pack). It only receives the anchor above, so the card's own line is read back out of it:
+// the same line a rewrite chip sends for that card (chat-followups.ts `cardLinesOf`).
+describe("refineCardLine", () => {
+  const hookProps = {
+    hookLine: "Stop scrolling: the truth about protein shakes",
+    audienceArchetype: "Skeptic",
+    mechanism: "pattern interrupt",
+    seedHook: "Stop scrolling: the truth about protein shakes",
+    rank: 2,
+    band: "Mixed",
+    fraction: "5/10 stop",
+    scrollQuote: "",
+    model: "sim1-flash",
+    channel: "spoken",
+  } as HookCardBlock["props"];
+  const ideaProps = {
+    title: "3 things gym beginners always get wrong",
+    angle: "myth-busting from a coach perspective",
+    whyItFits: "",
+    mechanism: "authority + gap in knowledge",
+    seedHook: "The #1 mistake gym beginners make",
+    needsTake: false,
+    topic: "gym mistakes",
+    take: "",
+    format: null,
+    band: "Mixed",
+    fraction: "5/10 stop",
+    scrollQuote: "",
+    model: "sim1-flash",
+  } as IdeaCardBlock["props"];
+
+  it("a hook's anchor gives back the hook line, without the instruction or the card's other fields", () => {
+    expect(refineCardLine(buildRefineAnchor(hookProps, "make hook 2 punchier"))).toBe(hookProps.hookLine);
+  });
+
+  it("an idea's anchor gives back its title and angle", () => {
+    expect(refineCardLine(buildRefineAnchor(ideaProps, "tighten idea 2"))).toBe(`${ideaProps.title} — ${ideaProps.angle}`);
+  });
+
+  it("an idea with no angle gives back its title alone", () => {
+    expect(refineCardLine(buildRefineAnchor({ ...ideaProps, angle: "" }, "tighten idea 2"))).toBe(ideaProps.title);
+  });
+
+  it("text this module did not build comes back as it is, on one line; nothing gives nothing", () => {
+    expect(refineCardLine("  The hook as the creator\n typed it  ")).toBe("The hook as the creator typed it");
+    expect(refineCardLine("")).toBe("");
   });
 });

@@ -129,8 +129,11 @@ describe("POST /api/channels/ingest", () => {
     expect(json.videosUpserted).toBe(3);
     expect(json.profile.displayName).toBe("Test User");
 
-    // scraped with the normalized handle
-    expect(mockScrapeBundle).toHaveBeenCalledWith("testuser");
+    // scraped with the normalized handle, and WITHOUT video downloads: following a creator never
+    // watches a post, so it must not make the provider download twelve of them.
+    expect(mockScrapeBundle).toHaveBeenCalledWith("testuser", undefined, undefined, {
+      downloadVideos: false,
+    });
 
     const calls = mockUpsert.mock.calls;
     const profileCall = calls.find((c) => !Array.isArray(c[0]))!;

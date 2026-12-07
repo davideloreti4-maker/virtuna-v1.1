@@ -70,9 +70,12 @@ async function defaultComplete(system: string, user: string): Promise<string> {
 
 export async function distillSearchQuery(
   raw: string,
-  deps: { complete?: DistillComplete; timeoutMs?: number } = {},
+  deps: { complete?: DistillComplete; timeoutMs?: number; shouldDistill?: (raw: string) => boolean } = {},
 ): Promise<string> {
-  if (raw.length <= DISTILL_THRESHOLD) return raw;
+  // The default gate is length: a chat ask is long, a search phrase is short. A caller whose short
+  // inputs are still sentences (Explore: "find more viral organic ads") passes its own gate.
+  const shouldDistill = deps.shouldDistill ?? ((r: string) => r.length > DISTILL_THRESHOLD);
+  if (!shouldDistill(raw)) return raw;
   const complete = deps.complete ?? defaultComplete;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   try {

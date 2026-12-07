@@ -4,6 +4,7 @@
  * Exports:
  *   detectRefineIntent(text) — bounded heuristic: refine verb + card noun + ordinal → scoped re-run
  *   buildRefineAnchor(cardProps, instruction) — compact fenced anchor for the scoped re-run
+ *   refineCardLine(anchor) — the original card's own line, read back out of that anchor
  *
  * Design decisions (D-04 / D-05):
  *   - detectRefineIntent is a BOUNDED heuristic — it recognizes an explicit refine verb
@@ -12,8 +13,9 @@
  *     ("what should I post this week?") MUST NOT classify as a refine (Test 3 — cost
  *     honesty + predictability per D-05). No full-NL auto-launch router.
  *   - buildRefineAnchor produces a compact fenced markdown block carrying the original
- *     card content + the user instruction. The route feeds this as the anchor to the
- *     scoped re-run pipeline call so the model can specifically improve on the original.
+ *     card content + the user instruction. The client POSTs it to the route, which reads
+ *     the card's own line back out of it (refineCardLine) and hands that to the scoped
+ *     re-run as the ONE card to rewrite, so the model improves on the specific original.
  *   - Pure module — no React import, no fetch(). Tree-shakeable on the client.
  *
  * Security: detectRefineIntent only reads text; it does NOT execute or dispatch anything.
@@ -219,4 +221,30 @@ export function buildRefineAnchor(card: RefineCardProps, instruction: string): s
     `instruction: ${instruction}`,
     "```",
   ].join("\n");
+}
+
+// ─── refineCardLine ───────────────────────────────────────────────────────────
+
+/**
+ * The original card's own line, read back out of an anchor `buildRefineAnchor` built: a hook's
+ * line, an idea's title and angle. It is the same line a rewrite chip sends for that card
+ * (chat-followups.ts `cardLinesOf`), so the refine route can hand it to the run as the one card
+ * to rewrite (the bundle's rewrite pack) instead of the whole anchor block.
+ *
+ * Text this module did not build (a hand-written anchor) comes back as it is, on one line; an
+ * empty anchor gives an empty string.
+ */
+export function refineCardLine(anchor: string): string {
+  const field = (name: string) => new RegExp(`^${name}: (.*)$`, "m").exec(anchor)?.[1]?.trim() ?? "";
+
+  const hookLine = field("hookLine");
+  if (hookLine) return hookLine;
+
+  const title = field("title");
+  if (title) {
+    const angle = field("angle");
+    return angle ? `${title} — ${angle}` : title;
+  }
+
+  return anchor.replace(/\s+/g, " ").trim();
 }

@@ -6,9 +6,11 @@
  *   2. Fences anchor via assembleBundle ({mode:"hooks", anchor}) for provenance.
  *   3. Loads creator profile by session user_id (for niche grounding — cold-start safe).
  *   4. Gets/creates the user's open thread (createOpenThreadLazy).
- *   5. Runs runHooksPipeline({ ask:"", platform, profileRow, anchor }) — REAL generation (D-07).
+ *   5. Runs runHooksPipeline({ ask:"", platform, profileRow, anchor, audience }) — REAL generation
+ *      (D-07), for the thread's audience.
  *   6. Persists the ranked hook-card blocks to the SAME open thread (KC_GEN_VERSION stamped).
  *   7. Returns { threadId, messageId, fencedHooksBundle, ideaId } — PINNED CONTRACT.
+ *      A run that came back with no hooks stores no answer, bills nothing and returns 502 { error }.
  *
  * PLACEHOLDER REMOVED (D-07): the P3 markdown placeholder block is GONE. The /develop endpoint
  * now performs real Hooks generation inline. Plan 03's "Develop this →" CTA continues to
@@ -40,6 +42,7 @@ import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { insertMessage } from "@/lib/threads/messages";
 import { runHeaderBlock } from "@/lib/tools/run-header";
 import { runHooksPipeline } from "@/lib/tools/runners/hooks-runner";
+import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 
@@ -122,6 +125,12 @@ export async function POST(request: Request): Promise<Response> {
   // ── (5) Get/create open thread ────────────────────────────────────────────
   const openThread = await createOpenThreadLazy(user.id);
 
+  // ── (5a) Load the thread's audience, as the hooks route does ──────────────
+  // This route passed no audience, so the run was always written for General, whatever the
+  // creator had picked. From the thread's pin, else the creator's last-used audience; General on
+  // a missing id or a load failure. The id is never from the request body (CR-01).
+  const activeAudience = await resolveThreadAudience(supabase, openThread, user.id);
+
   // ── (5c) Persist the USER turn (Stage A, N-8) ─────────────────────────────
   // The develop chip used to persist ONLY its assistant message; on reload the grouping
   // folded the new hook cards into the PREVIOUS turn. The action is now a real user row.
@@ -141,7 +150,18 @@ export async function POST(request: Request): Promise<Response> {
     platform,
     profileRow: profileRow ?? null,
     anchor,
+    audience: activeAudience,
   });
+
+  // ── (6b) No hooks came back: nothing to store, nothing to bill ───────────
+  // The runner returns zero blocks when the writer's answer held no usable hook. This route used
+  // to carry on: it stored an answer holding only the run's stamp and charged for it.
+  if (blocks.length === 0) {
+    return Response.json(
+      { error: "No hooks came back this time. You were not charged, so try again." },
+      { status: 502 },
+    );
+  }
 
   // ── (7) Persist hook-card blocks to the open thread (D-10) ──────────────
   // KC_GEN_VERSION stamp: blocks provenance stamped on this message.
@@ -151,7 +171,7 @@ export async function POST(request: Request): Promise<Response> {
   const msgRow = await insertMessage(
     openThread.id,
     "assistant",
-    [runHeaderBlock({ skill: "hooks", platform }), ...blocks],
+    [runHeaderBlock({ skill: "hooks", audienceLabel: activeAudience?.name, platform }), ...blocks],
     kcStamp().kcGenVersion,
   );
 

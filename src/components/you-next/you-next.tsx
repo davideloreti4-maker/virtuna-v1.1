@@ -3,7 +3,7 @@
 import * as React from "react";
 
 import { initialsOf } from "@/components/home-next/greeting";
-import { useCreatorProfile } from "@/hooks/queries/use-creator-profile";
+import { useCreatorProfile, type CreatorProfileResponse } from "@/hooks/queries/use-creator-profile";
 import { useProfile, useUploadAvatar } from "@/hooks/queries/use-profile";
 import {
   CONNECT_FAILED,
@@ -39,6 +39,13 @@ import { SAVE_FAILED, accountLine, accountName, disconnectFailed, isGoal, primar
  *   (`useMakePrimary`, `useDisconnectAccount`); a refusal puts back only that change and says so
  *   under the Accounts card until the next action.
  */
+
+/**
+ * The profile read with /start's own niche column: what the creator typed there
+ * (`src/lib/onboarding/start-profile.ts`). The read's own shape does not list `niche`; absent, the
+ * Niche row is as it was.
+ */
+type CreatorRow = CreatorProfileResponse & { niche?: string | null };
 
 /** True when the request went through. */
 async function went(send: () => Promise<unknown>): Promise<boolean> {
@@ -107,7 +114,10 @@ export function YouNext(): React.JSX.Element {
     picture: a.picture,
   }));
   const read = you.data?.read ?? null;
-  const row = creator.data;
+  const row: CreatorRow | undefined = creator.data;
+  // Nothing picked from the list yet: the row starts from the niche they typed at /start. A pick
+  // saves `niche_primary` and `niche_sub` as it always did, and the row then shows the pick.
+  const typedNiche = row?.niche_primary ? null : row?.niche?.trim() || null;
   const facts = Object.fromEntries(YOU_FACT_KEYS.map((key) => [key, row?.[key] ?? null])) as Record<YouFactKey, string | null>;
   const goal = row?.primary_goal;
   // No saved name: the heading shows the email in its place, and the name opens empty under it.
@@ -131,7 +141,7 @@ export function YouNext(): React.JSX.Element {
       }}
       read={read ? { what: read.contentDescription, how: readHow(read.context), foot: readFoot(read.handle, read.readAt) } : null}
       facts={facts}
-      niche={{ primary: row?.niche_primary ?? null, sub: row?.niche_sub ?? null }}
+      niche={typedNiche ? { primary: typedNiche, sub: null } : { primary: row?.niche_primary ?? null, sub: row?.niche_sub ?? null }}
       goal={isGoal(goal) ? goal : null}
       accounts={rows}
       accountsState={accountsFailed ? "error" : "ready"}

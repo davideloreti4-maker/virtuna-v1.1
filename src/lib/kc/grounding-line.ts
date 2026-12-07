@@ -28,7 +28,7 @@
  * wins, so they still get the baseline line below (plan 2026-11-24-you, O15).
  */
 
-import { isProfileThin, type ProfileRow } from "./profile-role-map";
+import { creatorNiche, isProfileThin, type ProfileRow } from "./profile-role-map";
 
 // ─── Thinness check ───────────────────────────────────────────────────────────
 
@@ -54,10 +54,11 @@ function audienceFragment(profileRow: ProfileRow): string | null {
 
 /**
  * Niche fragment: just the niche slug or sub-niche, human-readable.
- * Returns null when niche_primary is absent.
+ * With no niche_primary, what the creator typed at /start (`creatorNiche`), shown as typed: it is
+ * their own words, not a slug. Returns null with neither.
  */
 function nicheFragment(profileRow: ProfileRow): string | null {
-  if (!profileRow.niche_primary) return null;
+  if (!profileRow.niche_primary) return creatorNiche(profileRow);
   const primary = profileRow.niche_primary.replace(/-/g, " ");
   const sub = profileRow.niche_sub
     ? ` · ${profileRow.niche_sub.replace(/-/g, " ")}`

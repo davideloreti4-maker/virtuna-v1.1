@@ -10,7 +10,7 @@
  * `now` is injected for determinism (no wall-clock flake).
  */
 import { describe, expect, it } from "vitest";
-import { rankOutliers, median, WINDOW_DAYS } from "../outlier-compute";
+import { rankOutliers, median, keepAboveNorm, WINDOW_DAYS } from "../outlier-compute";
 import type { VideoData } from "@/lib/scraping/types";
 
 const NOW = new Date("2026-06-19T00:00:00.000Z").getTime();
@@ -132,5 +132,32 @@ describe("rankOutliers", () => {
     expect(tile).not.toHaveProperty("score");
     expect(typeof tile.multiplier).toBe("number");
     expect(tile.baselineLabel).toBe("vs own");
+  });
+});
+
+describe("keepAboveNorm", () => {
+  const t = (id: string, multiplier: number | null) => ({ id, multiplier });
+
+  it("drops a known multiplier under 1, keeps 1 and above, and puts unknown after known", () => {
+    const out = keepAboveNorm([
+      t("unknown-a", null),
+      t("weak06", 0.06),
+      t("five", 5),
+      t("weak64", 0.64),
+      t("even", 1),
+      t("unknown-b", null),
+    ]);
+    expect(out.map((x) => x.id)).toEqual(["five", "even", "unknown-a", "unknown-b"]);
+  });
+
+  it("keeps the incoming order inside each group and never mutates its input", () => {
+    const input = [t("b", 2), t("a", 9), t("n", null), t("c", 3)];
+    const snapshot = input.map((x) => x.id);
+    expect(keepAboveNorm(input).map((x) => x.id)).toEqual(["b", "a", "c", "n"]);
+    expect(input.map((x) => x.id)).toEqual(snapshot);
+  });
+
+  it("returns nothing when every tile is below its norm", () => {
+    expect(keepAboveNorm([t("x", 0.2), t("y", 0.99)])).toEqual([]);
   });
 });
