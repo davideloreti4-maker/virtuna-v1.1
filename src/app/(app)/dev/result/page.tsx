@@ -10,7 +10,9 @@ import { DevResult } from "./dev-result";
  *   /dev/result?fixture=<name>[&frames=<base>][&video=<url>][&processing=1][&t=<seconds>][&again=1]
  *              [&runframes=<n>][&own=1][&cover=<url>][&elapsed=<seconds>][&land=<seconds>][&spoken=<words>]
  *
- * - fixture: early (default), middle, opening, leak, holds, ending, no-groups, no-audience
+ * - fixture: early (default), middle, opening, leak, holds, ending, no-groups, no-audience; and two rows
+ *   that kept their plays (engine 3.27.0, so the score has a range): plays-steady (three plays that
+ *   agree) and plays-split (one play far from the others)
  * - frames: every scene gets the frame `<base>/<index>.jpg` (the stored frames expire)
  * - video: plays this address as the run's video
  * - processing=1: the run is still in flight, started `elapsed` seconds ago (now when not given).
@@ -37,6 +39,8 @@ const FIXTURES = {
   ending: () => import("@/lib/result/__tests__/fixtures/ending.json"),
   "no-groups": () => import("@/lib/result/__tests__/fixtures/no-groups.json"),
   "no-audience": () => import("@/lib/result/__tests__/fixtures/no-audience.json"),
+  "plays-steady": () => import("@/lib/result/__tests__/fixtures/plays-steady.json"),
+  "plays-split": () => import("@/lib/result/__tests__/fixtures/plays-split.json"),
 } as const;
 
 type Params = Record<string, string | string[] | undefined>;

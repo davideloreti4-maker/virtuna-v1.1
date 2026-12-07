@@ -25,6 +25,29 @@ function spokenOf(row: ResultRow | null | undefined, idx: number): string | null
   return text;
 }
 
+type StoredScene = { t_start: number };
+
+/** The scene a stored leaving second falls in: the first that starts at or after it (the engine's own rule). */
+function sceneLeftAt(segments: readonly StoredScene[], at: number | null | undefined): number | null {
+  if (at == null) return null;
+  const first = segments.findIndex((s) => s.t_start >= at);
+  return first < 0 ? null : first;
+}
+
+/** The still-watching line: 100% at 0:00, then the weight still there at the end of each scene. */
+function pointsOf(scenes: readonly Scene[], viewers: readonly Viewer[]): CurvePoint[] {
+  return [
+    [0, 100],
+    ...scenes.map(
+      (scene) =>
+        [
+          scene.t1,
+          viewers.reduce((sum, v) => sum + (v.leftScene == null || v.leftScene > scene.index ? v.weight : 0), 0),
+        ] as const,
+    ),
+  ];
+}
+
 /**
  * The run's simulated audience: its scenes, its viewers by weight, and the still-watching line.
  *
@@ -63,29 +86,34 @@ export function audienceOf(row: ResultRow | null | undefined): Audience | null {
 
   const viewers: Viewer[] = people.map((p, i) => {
     const weight = (raw[i]! / total) * 100;
-    const at = p.swipe_predicted_at;
-    // Gone from the first scene that starts at or after the stored second: the engine's own rule.
-    const first = at == null ? -1 : segments.findIndex((s) => s.t_start >= at);
     return {
       group: p.archetype as Archetype,
       weight,
       heavy: weight >= HEAVY_PCT,
-      leftScene: first < 0 ? null : first,
+      leftScene: sceneLeftAt(segments, p.swipe_predicted_at),
     };
   });
 
-  const points: CurvePoint[] = [
-    [0, 100],
-    ...scenes.map(
-      (scene) =>
-        [
-          scene.t1,
-          viewers.reduce((sum, v) => sum + (v.leftScene == null || v.leftScene > scene.index ? v.weight : 0), 0),
-        ] as const,
-    ),
-  ];
+  return { clipS: scenes[scenes.length - 1]!.t1, scenes, viewers, points: pointsOf(scenes, viewers) };
+}
 
-  return { clipS: scenes[scenes.length - 1]!.t1, scenes, viewers, points };
+/**
+ * Each play the row kept (`heatmap.plays`), as an audience of its own: the same scenes and the same
+ * viewers by weight as `audience`, leaving where they left in that one play. `audience` holds each
+ * viewer's middle result over these plays; how far the plays' numbers lie apart is the margin.
+ *
+ * A play that does not have every viewer of the audience is left out: its weights would not be the
+ * audience's. Empty for a row from before plays were kept.
+ */
+export function playAudiencesOf(row: ResultRow | null | undefined, audience: Audience): Audience[] {
+  const people = row?.heatmap?.personas ?? [];
+  const segments = row?.heatmap?.segments ?? [];
+  if (people.length !== audience.viewers.length) return [];
+  return (row?.heatmap?.plays ?? []).flatMap((play) => {
+    if (!people.every((p) => p.id in play.left)) return [];
+    const viewers = audience.viewers.map((v, i) => ({ ...v, leftScene: sceneLeftAt(segments, play.left[people[i]!.id]) }));
+    return [{ ...audience, viewers, points: pointsOf(audience.scenes, viewers) }];
+  });
 }
 
 /**

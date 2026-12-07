@@ -41,6 +41,7 @@ import { isAntiViralityGatedFull } from "./anti-virality";
 // buildWeightedCurve + assembleHeatmapPayload consume pass2Results + segments.
 // resolveWeights provides the persona weight config (default mix when no override).
 import { buildWeightedCurve, assembleHeatmapPayload } from "./wave3/weighted-aggregator";
+import { leavingSecondsOf } from "./wave3/fold-plays";
 import { resolveWeights, DEFAULT_PERSONA_WEIGHT_CONFIG } from "./persona-weights";
 import type { HeatmapPayload } from "./types";
 // Phase 1 (R6.1, D-13, D-15, Pitfall #5) — optimal post window niche aggregate
@@ -1167,6 +1168,14 @@ export async function aggregateScores(
     // Assemble full HeatmapPayload (D-13) — WR-07: pass curveResult to avoid
     // a second buildWeightedCurve call inside assembleHeatmapPayload.
     heatmap = assembleHeatmapPayload(heatmapPass2Results, omniSegments, personaWeights, weightsSource, curveResult);
+    // The audience above is each viewer's middle result over several plays (fold-plays.ts). Keep
+    // what every play said about leaving, so the page can show how far the plays disagree.
+    const answered = (pipelineResult.foldOutcome?.plays ?? []).flatMap((play) =>
+      play.fold
+        ? [{ seed: play.seed, temperature: play.temperature, left: leavingSecondsOf(play.fold, omniSegments) }]
+        : [],
+    );
+    if (answered.length > 0) heatmap.plays = answered;
   }
 
   // -------------------------------------------------

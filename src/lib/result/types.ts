@@ -116,6 +116,43 @@ export interface Intent {
   value: number;
 }
 
+/** The lowest and the highest value over the plays of one run (and the shown value itself). */
+export interface Margin {
+  low: number;
+  high: number;
+}
+
+/** A share still watching, whole percent, with its margin; the margin is null without two plays. */
+export interface Stop {
+  value: number;
+  margin: Margin | null;
+}
+
+/**
+ * The score's breakdown: three stops on the still-watching line, the average watch, and the scene
+ * that loses the most. Every number is read off the stored audience; nothing here is graded.
+ */
+export interface Breakdown {
+  /** How many plays the margins come from. Under two there is no margin. */
+  plays: number;
+  /** Still watching at `hookS` (0:03). Null for a clip that ends before it. */
+  hook: Stop | null;
+  hookS: number;
+  /** Still watching halfway through, at `middleS`. */
+  middle: Stop;
+  middleS: number;
+  /** Watched to the end: the page's one number (`headlineOf`). */
+  end: Stop;
+  /** Seconds. */
+  avgWatchS: { value: number; margin: Margin | null };
+  /**
+   * The scene that loses the most viewers (the earlier on a tie): its times, the share lost in it
+   * (whole percent), and in how many of the plays it is also the scene that loses the most (null
+   * without two plays). Null when nobody leaves.
+   */
+  mostLeave: { t0: number; t1: number; lost: number; agree: number | null } | null;
+}
+
 export interface VideoModel {
   id: string;
   /** "Video · 0:29" */
@@ -127,6 +164,7 @@ export interface VideoModel {
   /** The scene the sentence names, or null. */
   moment: Scene | null;
   avgWatchS: number;
+  breakdown: Breakdown;
   /** Longest first. Null when the run stored none. */
   intents: Intent[] | null;
   /** The storage path of the video, for `/api/videos/sign`. Null when there is no file to play. */
