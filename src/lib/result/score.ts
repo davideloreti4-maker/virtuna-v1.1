@@ -4,6 +4,8 @@ export type ScoreRowId = "hook" | "hold" | "finish" | "share" | "save" | "commen
 
 export interface ScoreRow {
   id: ScoreRowId;
+  /** Watching rows are read off when viewers leave (the Audience tab); action rows off what they would do (Engagement). */
+  group: "watching" | "actions";
   label: string;
   /** 0 to 100, whole. */
   value: number;
@@ -29,7 +31,7 @@ const ACTIONS: ReadonlyArray<{ id: Extract<ScoreRowId, Intent["id"]>; label: str
  * clip 29 and 82.
  *
  * Six rows, each 0 to 100: still watching at 0:03 (Hook), the share of the clip watched on average
- * (Hold), the share who watch to the end (Finish), and the engine's share, save and comment intent
+ * (Watch time), the share who watch to the end (Finish), and the engine's share, save and comment intent
  * indexes. The score is their plain average. Measured over every choice of three recorded plays of two
  * files (7 Dec 2026), that average stayed within 49–59 and 52–63.
  *
@@ -37,12 +39,12 @@ const ACTIONS: ReadonlyArray<{ id: Extract<ScoreRowId, Intent["id"]>; label: str
  */
 export function scoreOf({ breakdown: b, intents, clipS }: Pick<VideoModel, "breakdown" | "intents" | "clipS">): Score {
   const rows: ScoreRow[] = [];
-  if (b.hook) rows.push({ id: "hook", label: "Hook", value: b.hook.value });
-  rows.push({ id: "hold", label: "Hold", value: Math.round(Math.min(1, b.avgWatchS.value / clipS) * 100) });
-  rows.push({ id: "finish", label: "Finish", value: b.end.value });
+  if (b.hook) rows.push({ id: "hook", group: "watching", label: "Hook", value: b.hook.value });
+  rows.push({ id: "hold", group: "watching", label: "Watch time", value: Math.round(Math.min(1, b.avgWatchS.value / clipS) * 100) });
+  rows.push({ id: "finish", group: "watching", label: "Finish", value: b.end.value });
   for (const { id, label } of ACTIONS) {
     const intent = intents?.find((i) => i.id === id);
-    if (intent) rows.push({ id, label, value: Math.round(Math.min(100, Math.max(0, intent.value))) });
+    if (intent) rows.push({ id, group: "actions", label, value: Math.round(Math.min(100, Math.max(0, intent.value))) });
   }
   return { value: Math.round(rows.reduce((sum, r) => sum + r.value, 0) / rows.length), rows };
 }

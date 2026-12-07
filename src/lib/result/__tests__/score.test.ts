@@ -23,10 +23,11 @@ const stored = (fixture: unknown, key: string) =>
 describe("scoreOf", () => {
   it("breaks the score into six rows: three on watching, three on what viewers do", () => {
     const s = scoreOf(modelOf(talking));
-    expect(s.rows.map((r) => r.label)).toEqual(["Hook", "Hold", "Finish", "Shares", "Saves", "Comments"]);
+    expect(s.rows.map((r) => r.label)).toEqual(["Hook", "Watch time", "Finish", "Shares", "Saves", "Comments"]);
+    expect(s.rows.map((r) => r.group)).toEqual(["watching", "watching", "watching", "actions", "actions", "actions"]);
   });
 
-  it("reads each row off the run: hook at 0:03, hold as the share of the clip watched, finish, and the stored intents", () => {
+  it("reads each row off the run: hook at 0:03, watch time as the share of the clip watched, finish, and the stored intents", () => {
     const m = modelOf(talking);
     const byId = Object.fromEntries(scoreOf(m).rows.map((r) => [r.id, r.value]));
     expect(byId.hook).toBe(100); // nobody left in the first 3 seconds
