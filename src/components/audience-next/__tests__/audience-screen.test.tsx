@@ -571,7 +571,7 @@ describe("AudienceScreen: no audience yet, failure, loading, building", () => {
     expect(ring.querySelectorAll("text")).toHaveLength(0);
     expect(screen.getByText("These are general viewers")).toBeTruthy();
     expect(
-      screen.getByText("Read your TikTok account and Attila simulates for the people who watch you. About two minutes, free."),
+      screen.getByText("Read your TikTok or Instagram account and Attila simulates for the people who watch you. About two minutes, free."),
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Build my audience" }).getAttribute("href")).toBe("/audience/new?door=connect");
     expect(screen.getByRole("link", { name: "Describe one instead" }).getAttribute("href")).toBe("/audience/new?door=describe");

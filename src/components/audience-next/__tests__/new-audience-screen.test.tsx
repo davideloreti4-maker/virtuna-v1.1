@@ -113,7 +113,7 @@ describe("NewAudienceScreen: the doors and the field", () => {
     expect(screen.getByRole("textbox", { name: S.ownField })).toHaveValue("nia.tests");
   });
 
-  it("About two minutes. Free.; TikTok only, and Connect them on You", () => {
+  it("About two minutes. Free.; YouTube can't be read yet, and Connect it on your profile", () => {
     show();
     expect(screen.getByText(S.buildLine)).toBeInTheDocument();
     expect(screen.getByText(S.noYouTube, { exact: false })).toBeInTheDocument();
