@@ -279,8 +279,33 @@ export function adaptFoldToPass2Results(
       })),
       pass2_latency_ms: 0,   // fold is a single call — no per-persona latency
       pass2_cost_cents: 0,   // fold cost tracked on Wave3FoldOutcome.cost_cents
+      // The slot as a group of 100 (2026-12-07): passed through as answered, absent when it was not.
+      ...(persona.still_watching_early && persona.still_watching
+        ? { still_watching_early: persona.still_watching_early, still_watching: persona.still_watching }
+        : {}),
+      ...(persona.per_100 ? { per_100: persona.per_100 } : {}),
     } satisfies Pass2PersonaResult;
   });
+}
+
+/**
+ * A viewer's group-of-100 answer, kept only whole: two early counts AND one count per segment
+ * (2026-12-07). Anything else takes both lists off, with a warning, and the viewer stays: their line
+ * is then their own leaving scene, as before groups existed. The counts are not smoothed or reordered
+ * here; the result page reads them in time order (lib/result/curve.ts).
+ */
+export function groupAnswerChecked(
+  viewer: FoldResponse["personas"][number],
+  segmentCount: number,
+  warnings: string[],
+): FoldResponse["personas"][number] {
+  const { still_watching_early: early, still_watching: ends } = viewer;
+  if (early === undefined && ends === undefined) return viewer;
+  if (early?.length === 2 && ends?.length === segmentCount) return viewer;
+  warnings.push(
+    `fold group answer dropped for ${viewer.persona_id}: still_watching_early ${early?.length ?? 0}/2, still_watching ${ends?.length ?? 0}/${segmentCount}`,
+  );
+  return { ...viewer, still_watching_early: undefined, still_watching: undefined };
 }
 
 // =====================================================
@@ -464,7 +489,7 @@ async function playFoldOnce(
         continue; // F18 — too few to trust; retry if attempts remain
       }
 
-      const salvaged: FoldResponse = { ...validated.data, personas: validPersonas };
+      const salvaged: FoldResponse = { ...validated.data, personas: validPersonas.map((p) => groupAnswerChecked(p, segments.length, warnings)) };
 
       // F19 diversity nudge: below DIVERSITY_FLOOR the curves are homogenized. Keep this result as
       // a fallback, then nudge ONE retry before accepting; on the final attempt, accept with the
