@@ -1,0 +1,224 @@
+/**
+ * turn-harness.ts — runs POST /api/tools/chat for real, with only its I/O faked (turn durability
+ * plan, Task 6). Import it FIRST in a test file: its `vi.mock` calls must register before the route.
+ *
+ * Real: the route, the agent loop, the block registry, the message helpers (writing to the in-memory
+ * `fake-messages-db`), the stop flags (the dev map) and the turn control.
+ * Faked at the boundary: the Supabase clients (the fake store), the thread lookup, the Qwen client
+ * (scripted rounds, see `script` / `hold` / `failRound`), the credit ledger, the hooks skill's
+ * engine (the skill keeps its real name, schema and price), and `keepAlive` (collects the work).
+ */
+import { beforeEach, afterEach, vi, type Mock } from "vitest";
+import { fakeMessagesDb, type FakeMessagesDb } from "@/lib/threads/__tests__/fake-messages-db";
+import { deriveRowId } from "@/lib/threads/turn-ids";
+import { turnStatusBlock } from "@/lib/tools/blocks";
+import type { StreamChunk } from "@/lib/tools/chat-agent-loop";
+
+const shared = vi.hoisted(() => ({
+  ledger: [] as Array<{ action: string }>,
+  kept: [] as Promise<unknown>[],
+  /** Called while the hooks skill runs (see `failRunWrite`). */
+  onRun: null as (() => void) | null,
+  /** A hook card as the hooks runner returns one (registry-valid, so the real write boundary takes it). */
+  HOOK_CARD: {
+    type: "hook-card",
+    props: {
+      hookLine: "The cafeteria locks at 2am. My shift ends at 7.",
+      audienceArchetype: "night-shift nurses",
+      mechanism: "a concrete stake in the first line",
+      seedHook: "The cafeteria locks at 2am. My shift ends at 7.",
+      rank: 1,
+      band: "Strong",
+      fraction: "7/10 stop",
+      scrollQuote: "I have lived this exact night.",
+      model: "sim1-flash",
+      channel: "spoken",
+    },
+  },
+}));
+export const ledger = shared.ledger;
+export const kept = shared.kept;
+export const HOOK_CARD = shared.HOOK_CARD;
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn() }));
+vi.mock("@/lib/threads/threads", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/threads/threads")>()),
+  createOpenThreadLazy: vi.fn(),
+  getOpenThread: vi.fn(),
+  setThreadTitleIfEmpty: vi.fn(async () => false),
+}));
+vi.mock("@/lib/kc/kc-stamp", () => ({ kcStamp: vi.fn(() => ({ kcGenVersion: "gen.1.0.0" })) }));
+
+const qwen = vi.hoisted(() => ({
+  rounds: [] as Array<() => AsyncIterable<unknown>>,
+  failAt: new Map<number, Error>(),
+  calls: [] as Array<Record<string, unknown>>,
+}));
+vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/engine/qwen/client")>()),
+  getQwenClient: () => ({
+    chat: {
+      completions: {
+        create: async (params: Record<string, unknown>, opts?: { signal?: AbortSignal }) => {
+          qwen.calls.push(params);
+          const n = qwen.calls.length;
+          const failure = qwen.failAt.get(n);
+          if (failure) throw failure;
+          const source = qwen.rounds[n - 1]?.() ?? (async function* () {})();
+          // The SDK's stream stops on the request's signal: a chunk after an abort is an AbortError.
+          return (async function* () {
+            for await (const chunk of source) {
+              if (opts?.signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+              yield chunk;
+            }
+          })();
+        },
+      },
+    },
+  }),
+}));
+
+vi.mock("@/lib/billing/credit-gate", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/billing/credit-gate")>()),
+  creditGate: vi.fn(async () => ({ refusal: null, verdict: { tier: "pro" } })),
+  billUsage: vi.fn(async ({ action }: { action: string }) => void shared.ledger.push({ action })),
+}));
+
+vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/tools/skill-dispatch")>();
+  const hooks = real.SKILL_TOOLS.find((s) => s.skillKey === "hooks")!;
+  // The runner's engine is the I/O here: the skill keeps its real name, schema and price.
+  const fakeHooks = {
+    ...hooks,
+    run: async () => {
+      shared.onRun?.();
+      return { blocks: [shared.HOOK_CARD], warnings: [] };
+    },
+  };
+  return { ...real, SKILL_TOOLS: [fakeHooks], FREE_SKILL_TOOLS: [] };
+});
+
+vi.mock("@/lib/server/keep-alive", () => ({
+  keepAlive: (work: Promise<unknown>) => void shared.kept.push(work),
+}));
+
+import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { createOpenThreadLazy, getOpenThread } from "@/lib/threads/threads";
+import { insertMessageOnce } from "@/lib/threads/messages";
+import { __resetStopFlagsForTests } from "@/lib/threads/stop-flags";
+import { POST } from "@/app/api/tools/chat/route";
+
+export const THREAD = "thread-1";
+let store: FakeMessagesDb;
+export const db = () => store;
+
+/** Resolves when a held round has streamed its first group and is waiting for `release()`. */
+let holding: Promise<void> | null = null;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("CHAT_AGENT_DISPATCH", "true");
+  vi.stubEnv("COMPOSED_CARDS", "false");
+  // No Upstash here: the stop flags use the dev map and the rate limiter fails open.
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+  ledger.length = 0;
+  kept.length = 0;
+  qwen.rounds = [];
+  qwen.failAt.clear();
+  qwen.calls = [];
+  holding = null;
+  shared.onRun = null;
+  __resetStopFlagsForTests();
+  store = fakeMessagesDb();
+  store.tables.threads!.push({ id: THREAD, user_id: "u1", title: null, active_audience_id: null });
+  (createClient as Mock).mockResolvedValue({
+    ...store.client,
+    auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "u1", is_anonymous: false } } }) },
+  });
+  (createServiceClient as Mock).mockReturnValue(store.client);
+  const thread = { id: THREAD, user_id: "u1", active_audience_id: null };
+  (createOpenThreadLazy as Mock).mockResolvedValue(thread);
+  (getOpenThread as Mock).mockResolvedValue(thread);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const chunks = (list: StreamChunk[]) => () => (async function* () { for (const c of list) yield c; })();
+export const textRound = (text: string) => chunks([{ choices: [{ delta: { content: text } }] }]);
+export const callRound = (name: string, args: object) =>
+  chunks([
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", function: { name } }] } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: JSON.stringify(args) } }] } }] },
+  ]);
+
+/** The model's rounds, in order. */
+export function script(rounds: Array<() => AsyncIterable<unknown>>): void {
+  qwen.rounds = rounds;
+}
+/** Round `n` (1-based) throws instead of streaming. */
+export function failRound(n: number, error: Error): void {
+  qwen.failAt.set(n, error);
+}
+/** The next hooks run's row fails to write (armed while it runs, after the user turn is stored). */
+export function failRunWrite(): void {
+  shared.onRun = () => store.failOn("messages", "insert");
+}
+/**
+ * Round `n` streams `first`, then waits for `release()` before streaming `rest`. `post()` resolves only
+ * once the round is waiting, so a test acts on a turn that is mid-prose rather than racing its start.
+ */
+export function hold(n: number, first: Array<{ text: string }>, ...rest: Array<Array<{ text: string }>>): () => void {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let reached!: () => void;
+  holding = new Promise<void>((r) => (reached = r));
+  const toChunk = (t: { text: string }): StreamChunk => ({ choices: [{ delta: { content: t.text } }] });
+  qwen.rounds[n - 1] = () =>
+    (async function* () {
+      for (const t of first) yield toChunk(t);
+      // Reached only after the loop took every chunk of `first` and asked for the next one.
+      reached();
+      await gate;
+      for (const group of rest) for (const t of group) yield toChunk(t);
+    })();
+  return release;
+}
+/** The params of the most recent model call. */
+export const lastRequest = () => qwen.calls.at(-1)!;
+
+export async function post(body: Record<string, unknown>, opts: { signal?: AbortSignal } = {}): Promise<Response> {
+  const res = await POST(
+    new Request("http://localhost/api/tools/chat", {
+      method: "POST",
+      body: JSON.stringify({ platform: "tiktok", ...body }),
+      headers: { "Content-Type": "application/json" },
+      signal: opts.signal,
+    }),
+  );
+  if (holding) {
+    await holding;
+    holding = null;
+  }
+  return res;
+}
+
+export async function readAll(res: Response): Promise<string> {
+  return res.text();
+}
+
+/** A cut-off turn already in the thread, as Task 6 writes one. */
+export function seedCutOffTurn(turnId: string, t: { ask: string; delivered: string[]; prose: string }): void {
+  const rows = store.tables.messages!;
+  const at = (i: number) => new Date(Date.UTC(2025, 11, 31, 0, 0, i)).toISOString();
+  rows.push({ id: `seed-user-${turnId}`, thread_id: THREAD, role: "user", created_at: at(1), body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "markdown", props: { text: t.ask } }] } });
+  t.delivered.forEach((skill, n) =>
+    rows.push({ id: deriveRowId(turnId, `run:${n}`), thread_id: THREAD, role: "assistant", created_at: at(2 + n), body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "run-header", props: { skill } }, HOOK_CARD] } }),
+  );
+  rows.push({ id: deriveRowId(turnId, "text"), thread_id: THREAD, role: "assistant", created_at: at(10), body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "markdown", props: { text: t.prose } }] } });
+  rows.push({ id: deriveRowId(turnId, "status"), thread_id: THREAD, role: "assistant", created_at: at(11), body: { kcGenVersion: "gen.1.0.0", blocks: [turnStatusBlock("cut-off", turnId, t.delivered)] } });
+}
+
+export { insertMessageOnce };

@@ -22,21 +22,36 @@
  *
  * SSE STREAM:
  *   event: dispatch { skill: string }   — the agent committed to a skill run (display key)
- *   event: meta  { coldStart: boolean }  — structured cold-start signal (D-08); emitted FIRST
+ *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id;
+ *                                         emitted FIRST
  *   event: token { delta: string }       — per-token text chunk
  *   event: done  { }                     — stream complete
- *   event: error { message: string }     — on any pipeline throw
+ *   event: error { message: string }     — the turn broke: always "The answer was cut off." (the
+ *                                         provider's message is logged, never sent)
+ *
+ * TURN DURABILITY (spec 2026-12-07-chat-turn-durability-design.md): every agent turn is saved as it
+ * ended. Done → today's rows; Stop → what streamed + a `stopped` status row; an error or the 270 s
+ * soft deadline → what streamed + a `cut-off` status row. Paid cards are written by the loop at
+ * delivery (`persistRun`), before their bill. Every assistant row's id is derived from the turnId,
+ * so a row written twice is kept once. A creator who leaves without Stop gets the turn finished and
+ * saved in the background (`keepAlive`).
  */
 
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy, getOpenThread, setThreadTitleIfEmpty } from "@/lib/threads/threads";
-import { insertMessage, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
+import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
+import { deriveRowId, parseTurnId } from "@/lib/threads/turn-ids";
+import { TurnControl } from "@/lib/tools/turn-control";
+import { TurnRecord } from "@/lib/tools/turn-record";
+import { keepAlive } from "@/lib/server/keep-alive";
+import { createLogger } from "@/lib/logger";
 import { runHeaderBlock } from "@/lib/tools/run-header";
 import { openChatPriorTurns, MAX_PRIOR_TURNS } from "@/lib/threads/chat-prior-turns";
 import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
 import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
+import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
 import { FREE_SKILL_TOOLS } from "@/lib/tools/skill-dispatch";
 import { guessSkill } from "@/lib/tools/pre-router";
 import { detectRepeatAsk, isRepeatAskPinEnabled } from "@/lib/tools/repeat-ask";
@@ -62,6 +77,14 @@ import type { ProfileRow } from "@/lib/kc/profile-role-map";
 
 // The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
 export const maxDuration = 300;
+
+const log = createLogger({ module: "tools.chat" });
+
+/**
+ * The one line a creator sees when a turn breaks (spec §4.5). A provider's own message never reaches
+ * the screen; it is logged with the turnId instead.
+ */
+const CUT_OFF_MESSAGE = "The answer was cut off.";
 
 /** Server-side persona-grounding shape — mirrors ChatPipelineInput.personaGrounding. */
 type PersonaGrounding = {
@@ -334,6 +357,8 @@ export async function POST(request: Request): Promise<Response> {
     skill?: unknown;
     anchor?: unknown;
     cards?: unknown;
+    turnId?: unknown;
+    resumeOf?: unknown;
   } = {};
   try {
     body = await request.json();
@@ -389,6 +414,9 @@ export async function POST(request: Request): Promise<Response> {
   const platform = (
     ["tiktok", "instagram", "youtube"].includes(rawPlatform) ? rawPlatform : "tiktok"
   ) as "tiktok" | "instagram" | "youtube";
+
+  // Turn durability (spec §4.1): the client mints the turnId; an old client gets one minted here.
+  const turnId = parseTurnId(body.turnId) ?? crypto.randomUUID();
 
   // ── (3) Load creator profile (cold-start safe — D-08) ────────────────────
   const { data: rawProfileRow } = await supabase
@@ -475,10 +503,56 @@ export async function POST(request: Request): Promise<Response> {
         }
       };
 
-      try {
-        // meta frame LEADS the stream — Plan 05-03 gates the one-time nudge on this (D-08)
-        send("meta", { coldStart });
+      // ── Turn durability (spec §4.2, §4.3) ──
+      // `control` knows why the turn is ending early, if it is (Stop, the soft deadline, an unreadable
+      // Stop flag); `record` holds what the turn streamed, which every exit but done saves.
+      const control = new TurnControl({ userId: user.id, turnId });
+      // The soft deadline counts from here, inside the route's 300 s maxDuration.
+      control.startDeadline();
+      const record = new TurnRecord();
 
+      // A disconnect reads the Stop flag (up to 1 s). The read is kept so every exit can wait for its
+      // answer before asking `control.reason()`: a Stop must never be taken for the creator leaving.
+      let disconnect: Promise<void> | null = null;
+      const noteDisconnect = () => {
+        disconnect ??= control
+          .onDisconnect()
+          .catch((err) => log.error("chat turn: reading the stop flag failed", { turnId, error: String(err) }));
+      };
+      if (request.signal.aborted) noteDisconnect();
+      else request.signal.addEventListener("abort", noteDisconnect, { once: true });
+      /** Why the turn ended early, once a pending disconnect has been read. Null: it did not. */
+      const reasonSettled = async () => {
+        if (disconnect) await disconnect;
+        return control.reason();
+      };
+
+      /**
+       * Every exit but done: saves what streamed, at the turn's derived ids. Stop → `stopped`, no
+       * frame (the creator's screen already says "Stopped"). Anything else (the deadline, an
+       * unreadable flag, an error: null) → logged with the turnId, `cut-off`, then the plain line.
+       * A failed save is logged, never thrown.
+       */
+      const endEarly = async (why: ReturnType<TurnControl["reason"]>, err?: unknown) => {
+        const exit = why === "stop" ? "stopped" : "cut-off";
+        if (exit === "cut-off") {
+          log.error("chat turn cut off", { turnId, reason: why ?? "error", ...(err !== undefined ? { error: String(err) } : {}) });
+        }
+        if (openThread) {
+          try {
+            for (const row of record.rowsFor(exit, turnId)) {
+              await insertMessageOnce(row.id, openThread.id, "assistant", row.blocks, kcStamp().kcGenVersion);
+            }
+          } catch (saveErr) {
+            log.error("chat turn: saving the turn's end failed", { turnId, exit, error: String(saveErr) });
+          }
+        }
+        if (exit === "cut-off") send("error", { message: CUT_OFF_MESSAGE });
+      };
+
+      // The whole turn runs under keepAlive: a creator who leaves without Stop still gets it finished
+      // and saved (spec §2 rule 3), while `send` drops the frames nobody is reading.
+      const work = (async () => {
         // ── (8a) Chat-as-agent — single STREAMING agent loop (default-off flag) ──
         // Open chat only (persona/meet excluded — a viewer reacts in-voice, it does not orchestrate).
         // ONE streaming completion: the model streams its answer directly (token frames) and pauses only
@@ -486,309 +560,365 @@ export async function POST(request: Request): Promise<Response> {
         // (grounding). No pre-flight, no discarded answer (the old runSkillDispatch + runChatPipeline
         // double-call). Flag OFF or persona → the unchanged runChatPipeline path below.
         let dispatched = false;
-        if (isChatAgentDispatchEnabled() && personaGrounding == null) {
-          dispatched = true;
+        try {
+          // meta frame LEADS the stream — Plan 05-03 gates the one-time nudge on this (D-08)
+          send("meta", { coldStart, turnId });
 
-          // ── (8a-0) Stage B (B3): the predispatch frame — fills the router's ~4.8s dead zone ──
-          // Emitted BEFORE the loop starts, from what is already known:
-          //   · a declared skill (chip/CTA) is CERTAIN — the creator pressed it and round 1 is
-          //     pinned to it, so the client seeds the full capsule immediately;
-          //   · a typed ask gets the cheap heuristic guess, streamed as a HINT (certain:false) the
-          //     client renders next to the thinking dots — the real `dispatch` frame, which still
-          //     fires only after the gate admits the run, confirms or replaces it.
-          // Sealed visitors bind no generators, so neither claim would be honest — no frame.
-          if (ONE_BRAIN && !isSealedVisitor(user)) {
-            if (rawSkill && ["ideas", "hooks", "script"].includes(rawSkill)) {
-              send("predispatch", { skill: rawSkill, certain: true });
-            } else if (!rawSkill) {
-              // `detectGuessPin`, NOT the raw `guessSkill` this read until 2026-08-16. The narrowing
-              // it adds is measured, and it exists for exactly one sentence — "Yes, run the simulate
-              // tool on that hook" — which names another tool as the ACTION while still containing
-              // an artefact noun. The pin at (8a-0c) stands down on it; this frame did not, so the
-              // creator was told "Looks like a hooks run…" for the whole 4–5s wait after asking for
-              // the SIM. `certain:false` marks it as a hint, but a wrong hint is worse here than the
-              // default "Thinking…" — the frame's only job is to make the wait legible.
-              const guess = detectGuessPin(rawAsk);
-              if (guess) send("predispatch", { skill: guess, certain: false });
-            }
-          }
-          // ── (8a-0b) THE REPEAT-ASK PIN (2026-08-10, flagged OFF) ──────────────────────────
-          // Only for a TYPED ask — a chip already declares its own skill and wins below. See
-          // repeat-ask.ts for why the trigger is three conditions rather than the obvious two:
-          // the pre-router's single measured harmful guess ("Yes, run the simulate tool on that
-          // hook") lives in a thread that necessarily HAS a prior hooks run, so "guessed + ran it
-          // before" would have turned the one known false alarm into a forced billed wrong run.
-          const repeatAskSkill =
-            isRepeatAskPinEnabled() && !rawSkill && !isSealedVisitor(user)
-              ? detectRepeatAsk(rawAsk, priorTurns)
-              : null;
+          if (isChatAgentDispatchEnabled() && personaGrounding == null) {
+            dispatched = true;
 
-          // ── (8a-0c) THE GUESS PIN (2026-08-12, flagged OFF) ───────────────────────────────
-          // The broader structural fix for the same family of defect, measured over 183 real
-          // generations: a product- or format-shaped SUBJECT dispatches 7/31 (23%) against 30/30
-          // for a scenario subject. Same scoping as the repeat-ask pin above (typed asks only,
-          // never a sealed visitor), and strictly broader than it — every repeat ask is also a
-          // guess fire — so the two compose by subsumption rather than by precedence. See
-          // guess-pin.ts for why the trigger is the guess and not the observed non-dispatch.
-          const guessPinSkill =
-            isGuessPinEnabled() && !rawSkill && !isSealedVisitor(user) ? detectGuessPin(rawAsk) : null;
-
-          // Grounding (niche/audience/platform) rides the fenced user message, exactly as
-          // runChatPipeline builds it (assembleBundle → <<<USER_CONTENT>>>). Prior turns go to the loop
-          // as real role messages (natural turn structure for the agent), not folded into the anchor.
-          //
-          // modeLabel — NOT cosmetic. The bundle header lands in the USER message, and the bare word
-          // "chat" reads to the model as the chat slice's own stance ("chat mode is conversational,
-          // NOT a generation surface", with over-generating named as a failure mode). That sentence is
-          // right for the pure-chat path below and exactly wrong here, where the generators are bound
-          // and the loop's directive says to dispatch eagerly: the model read the label, obeyed it, and
-          // answered "give me hooks for X" in prose while holding generate_hooks unused. Measured on the
-          // shipped prompts, 4 seeds: 0/4 dispatches with "chat", 4/4 with any other label. `mode` stays
-          // "chat" — it is the MODE_ROLES selector, so the grounding content is unchanged.
-          // ── (8a-0d) THE COUNT HINT (2026-08-12, DEFAULT-ON since #480) ───────────────────
-          // Measured over 32 unpinned runs on both failing subject shapes: a count in the ask takes
-          // dispatch 2/12 → 16/20 and PUSHBACKS 9 → 0. It forces nothing — the model still decides —
-          // so unlike the pin above it carries no wrong-run exposure at all. BUNDLE ONLY:
-          // `currentAsk` below stays the creator's real message, because it feeds the conversation
-          // digest and the app must never quote back words the creator did not type.
-          const countHinted = isCountHintEnabled() && !isSealedVisitor(user) ? addCountHint(rawAsk) : rawAsk;
-
-          // ── (8a-0d2) THE COMPARE HINT (2026-08-13) ───────────────────────────────────────
-          // The composed-card directive fires on "when the answer has structure", and a comparison
-          // ask never says so. Measured clean (isolated threads), same three asks, n=18 per arm:
-          // 1/18 · 5.6% unchanged → 15/18 · 83.3% with the cue, uniform at 5/6 across all three.
-          // The `comparison` recipe was never the blocker — it renders and needs no corpus proof;
-          // the model was answering in markdown prose, which the directive already forbids in
-          // words it demonstrably ignores.
-          //
-          // SCOPED TO COMPOSED CARDS: with the flag off there is no `emit_card` to reach, so
-          // rewriting the ask would steer nothing. Forces no tool call — same "no wrong-run
-          // exposure" argument as the count hint. BUNDLE ONLY, for the same reason.
-          const bundleAsk =
-            isComposedCardsEnabled() && isCompareHintEnabled() && !isSealedVisitor(user)
-              ? addCompareHint(countHinted)
-              : countHinted;
-
-          // ── (8a-0e) THE PROSE-CALL PIN (2026-08-13, flagged OFF) ──────────────────────────
-          // The count above closed the DISPOSITION half of the dispatch defect. What is left is the
-          // model deciding to run and failing to EXPRESS the call, emitting it as creator-visible
-          // text — `generate_hooks(topic="…", count=5)`. Once in 45 runs before the count; 6 of 26
-          // after, because the defect that masked it is gone.
-          //
-          // Same scoping as the two pins above (typed asks only, never a sealed visitor). This is
-          // only the TARGET — the loop fires it just for a round that produced no tool call while
-          // writing one, which is why it never fires on a turn that dispatched (0 of 8 over 107
-          // runs). 🔴 The guess, NOT the name the model wrote: 3 of the 8 fires named the wrong
-          // tool. See prose-call.ts.
-          const proseCallPinSkill =
-            isProseCallPinEnabled() && !rawSkill && !isSealedVisitor(user) ? guessSkill(rawAsk) : null;
-
-          // ── (8a-0f) THE SELECTED AUDIENCE, in the chat's own bundle ───────────────────────
-          // `activeAudience` (5a) reached the generators through `context` below, but the bundle
-          // the chat model itself reads carried no audience at all: a reply in words ignored the
-          // audience picked in the field. These are the two lines the generators fold into their
-          // own bundles (hooks-runner.ts), worded "Answer for…" as the plain chat runner words it
-          // (chat-runner.ts), not "Generate for…": the audience line and the creator steer, fenced by the
-          // assembler as overrides. General or no audience → both undefined → no `overrides` key,
-          // so the bundle is byte-identical to before.
-          const audienceOverride =
-            activeAudience && !activeAudience.is_general
-              ? `Answer for this audience — ${buildAudienceGroundingLine(activeAudience, platform, profileRow).line}`
-              : undefined;
-          const { creatorSteer } = applyCreatorPersona(profileRow, activeAudience);
-          const audienceOverrides = [audienceOverride, creatorSteer].filter(Boolean).join("\n") || undefined;
-
-          const userMessage = assembleBundle(
-            {
-              ask: bundleAsk,
-              platform,
-              mode: "chat",
-              modeLabel: "copilot",
-              ...(audienceOverrides ? { overrides: audienceOverrides } : {}),
-            },
-            profileRow,
-          );
-          const agentResult = await runChatAgentStream(
-            {
-              ask: userMessage,
-              systemPrompt: KC_CHAT_SYSTEM_PROMPT,
-              priorTurns,
-              // The creator's own words this turn, for the conversation digest ONLY. `priorTurns`
-              // is loaded at (6) and this message is persisted at (7), so the digest handed to a
-              // generator was missing the turn being answered — "…but keep them under 30s" never
-              // reached it, and on a thread's first generating turn the digest was empty. `ask`
-              // above cannot serve: it is the assembled bundle, not the message.
-              currentAsk: rawAsk,
-              // The tapped chip's declared generator (see (2c)); undefined for every typed message.
-              // …OR, failing that, a REPEAT ASK: the creator typing a request this thread has
-              // already run, which is the shape that makes the model claim work it did not do
-              // ("Here are 5 hooks for 'morning focus'…" with no dispatch and no cards, measured
-              // live). `forceSkill` is the right seam because it is already exactly this — a
-              // round-1 tool_choice pin, gated and billed like any other run — and because the
-              // fix has to be structural: the directive already forbids the claim in the
-              // strongest words available and is ignored, since the transcript showing the pack
-              // is stronger precedent than any instruction. Never overrides a real chip.
-              ...(rawSkill
-                ? { forceSkill: rawSkill }
-                : repeatAskSkill
-                  ? { forceSkill: repeatAskSkill }
-                  : guessPinSkill
-                    ? { forceSkill: guessPinSkill }
-                    : {}),
-              // The prose-call pin (8a-0e). Deliberately NOT part of the chain above: those all pin
-              // round 1 up front, this one arms a LATER round and only if the model writes a call
-              // instead of making one. The loop ignores it whenever a `forceSkill` above won.
-              ...(proseCallPinSkill ? { proseCallPin: proseCallPinSkill } : {}),
-              // Stage B data riders (see (2d)) — round-1 pinned call only, inside the loop.
-              ...(rawAnchor ? { forceAnchor: rawAnchor } : {}),
-              ...(rawCards ? { forceCards: rawCards } : {}),
-              // Stage B (B2): bind the `cards` slot on the generator schemas (flag-gated).
-              cardsSlot: ONE_BRAIN,
-              grounding: isCorpusChatToolEnabled(),
-              // Phase 2: let the model answer in composed cards (flag-gated, default off).
-              composedCards: isComposedCardsEnabled(),
-              context: {
-                platform,
-                profileRow,
-                audience: activeAudience,
-                // Real skill phase boundaries → the client's progress spine (mirrors skill routes).
-                onStage: (name, status) => send("stage", { name, status }),
-                // …and the artifacts those phases touched. An agent-dispatched hooks run IS the
-                // hooks pipeline, so its wait shows the same proven outliers the skill route's does.
-                onEvidence: (evidence) => send("evidence", evidence),
-              },
-              onToken: (delta) => send("token", { delta }),
-              onBlock: (block) => send("block", { block }),
-              // The run-capsule seam: the moment the agent commits to a skill, tell the client WHICH
-              // (display key), so the spine labels itself + seeds that skill's stage plan before the
-              // first stage event. One frame, additive — old clients simply ignore the event.
-              onDispatch: (skill) => send("dispatch", { skill }),
-              // A streaming turn cannot answer 402, so the refusal body rides its own frame and the
-              // client raises the same paywall dialog every other refused skill raises.
-              onCreditWall: (quota) => send("credit-wall", { quota }),
-              // Phase 5: revise_remix's free-tool side channel. Fires only after a successful
-              // write, so the client's refetch signal never fires on a no-op or a failed revise.
-              onRevised: (r) => send("revised", r),
-            },
-            {
-              // THE TRIAL WALL, on chat's back door. This route is free BY DECISION (the glue of the
-              // product) — but the skills the agent can dispatch are not: ideas, hooks and scripts are
-              // metered actions with their own creditGate and their own 402. An anonymous /go visitor is
-              // entitled to ONE free Test and nothing else, so the paid tools are not even BOUND for
-              // them: the agent answers in words instead of running an engine. Filtering the registry is
-              // the whole fix because `deps.skills` drives both what the model is offered and what the
-              // loop will execute.
-              ...(isSealedVisitor(user) ? { skills: FREE_SKILL_TOOLS } : {}),
-              // The SAME fact, stated to the loop rather than left to be inferred from the line
-              // above. The artefact guard used to arm itself from "no generators are bound", which
-              // is only true while FREE_SKILL_TOOLS happens to be empty — and it is DERIVED from
-              // `billable`, so one non-billable skill (exactly what a free tier is) would flip it
-              // non-empty and silently switch the guard off for every anonymous visitor. Binding
-              // and guarding now read the same predicate, on adjacent lines, so they cannot drift.
-              sealedVisitor: isSealedVisitor(user),
-              // THE TILL, for everyone else. Until this was wired the sentence above ended "…an engine
-              // this route would neither gate nor bill" — and that was literally true for every signed-in
-              // customer too: an agent-dispatched ideas/hooks/script run hit the paid engine with no
-              // admission check and left no ledger row, while the identical pack cost credits when run
-              // from the skill pill. Same price, same helpers, same refusal copy as the dedicated routes,
-              // so the two doors into the engine cannot drift apart.
-              billing: skillBilling(supabase, user),
-              // Phase 5: the write seam for the FREE revise_remix tool — the service client (bypasses
-              // RLS, same client `getBlueprint`/`updateVariantScript` already expect) + the resolved
-              // user id, mirroring how `getBlueprint` is called on the dedicated blueprint route.
-              remix: { service: createServiceClient(), userId: user.id },
-            }
-          );
-
-          // The runners' REAL warnings (Stage A) — the loop used to hardcode `[]`, so a
-          // degraded chat-dispatched run (grounding failed, a card dropped, an anchor not
-          // honored) was indistinguishable from a clean one. Same SSE event the dedicated
-          // routes emit; live-only, like theirs.
-          const runWarnings = agentResult.skillRuns.flatMap((run) => run.warnings);
-          if (runWarnings.length > 0) {
-            send("warning", { warnings: runWarnings });
-          }
-
-          // Persist: each skill's card-blocks first (in run order), then the assistant text. A turn that
-          // ran a skill marks the text origin:"chat-agent" so the thread reloads as ONE ordered stream in
-          // the chat view (rehydrate-thread.ts); a pure-chat turn persists plain markdown → byte-identical
-          // to the old open-chat reload. insertMessage re-validates every block at the write boundary (D-14).
-          if (openThread) {
-            for (const run of agentResult.skillRuns) {
-              if (run.blocks.length > 0) {
-                // Stage A (F-3): stamp the run like every dedicated skill route does. The
-                // chat door was the one unstamped path — a reloaded turn lost its skill +
-                // audience and the intro fell back to the renderer's literal 'General'.
-                const stamped = run.skillKey
-                  ? [
-                      runHeaderBlock({
-                        skill: run.skillKey,
-                        audienceLabel: activeAudience?.name,
-                        platform,
-                      }),
-                      ...run.blocks,
-                    ]
-                  : run.blocks;
-                await insertMessage(openThread.id, "assistant", stamped, kcStamp().kcGenVersion);
+            // ── (8a-0) Stage B (B3): the predispatch frame — fills the router's ~4.8s dead zone ──
+            // Emitted BEFORE the loop starts, from what is already known:
+            //   · a declared skill (chip/CTA) is CERTAIN — the creator pressed it and round 1 is
+            //     pinned to it, so the client seeds the full capsule immediately;
+            //   · a typed ask gets the cheap heuristic guess, streamed as a HINT (certain:false) the
+            //     client renders next to the thinking dots — the real `dispatch` frame, which still
+            //     fires only after the gate admits the run, confirms or replaces it.
+            // Sealed visitors bind no generators, so neither claim would be honest — no frame.
+            if (ONE_BRAIN && !isSealedVisitor(user)) {
+              if (rawSkill && ["ideas", "hooks", "script"].includes(rawSkill)) {
+                send("predispatch", { skill: rawSkill, certain: true });
+              } else if (!rawSkill) {
+                // `detectGuessPin`, NOT the raw `guessSkill` this read until 2026-08-16. The narrowing
+                // it adds is measured, and it exists for exactly one sentence — "Yes, run the simulate
+                // tool on that hook" — which names another tool as the ACTION while still containing
+                // an artefact noun. The pin at (8a-0c) stands down on it; this frame did not, so the
+                // creator was told "Looks like a hooks run…" for the whole 4–5s wait after asking for
+                // the SIM. `certain:false` marks it as a hint, but a wrong hint is worse here than the
+                // default "Thinking…" — the frame's only job is to make the wait legible.
+                const guess = detectGuessPin(rawAsk);
+                if (guess) send("predispatch", { skill: guess, certain: false });
               }
             }
-            // UI affordance blocks (an input-request field from request_link) — persisted so the field
-            // survives the post-turn reload; without this it would render live then vanish (D-14 revalidates).
-            if (agentResult.uiBlocks.length > 0) {
-              await insertMessage(openThread.id, "assistant", agentResult.uiBlocks, kcStamp().kcGenVersion);
-            }
-            const text = agentResult.text.trim();
-            if (text.length > 0) {
-              // origin:"chat-agent" makes the thread reload as ONE ordered stream in the chat view when
-              // the turn produced any blocks (skill cards OR a field), not just skill cards.
-              const producedBlocks = agentResult.skillRuns.length > 0 || agentResult.uiBlocks.length > 0;
-              const props = producedBlocks ? { text, origin: "chat-agent" } : { text };
-              await insertMessage(openThread.id, "assistant", [{ type: "markdown", props }], kcStamp().kcGenVersion);
-            }
-          }
-        }
+            // ── (8a-0b) THE REPEAT-ASK PIN (2026-08-10, flagged OFF) ──────────────────────────
+            // Only for a TYPED ask — a chip already declares its own skill and wins below. See
+            // repeat-ask.ts for why the trigger is three conditions rather than the obvious two:
+            // the pre-router's single measured harmful guess ("Yes, run the simulate tool on that
+            // hook") lives in a thread that necessarily HAS a prior hooks run, so "guessed + ran it
+            // before" would have turned the one known false alarm into a forced billed wrong run.
+            const repeatAskSkill =
+              isRepeatAskPinEnabled() && !rawSkill && !isSealedVisitor(user)
+                ? detectRepeatAsk(rawAsk, priorTurns)
+                : null;
 
-        // ── (8b) Grounded open-chat / persona answer (unchanged path) ───────────
-        // Runs unless a skill was dispatched above. Tokens are emitted via callback as they
-        // arrive; personaGrounding (when present) makes the answer in-voice (D-03).
-        if (!dispatched) {
-          const { fullContent } = await runChatPipeline(
-            {
-              ask: rawAsk,
-              platform,
+            // ── (8a-0c) THE GUESS PIN (2026-08-12, flagged OFF) ───────────────────────────────
+            // The broader structural fix for the same family of defect, measured over 183 real
+            // generations: a product- or format-shaped SUBJECT dispatches 7/31 (23%) against 30/30
+            // for a scenario subject. Same scoping as the repeat-ask pin above (typed asks only,
+            // never a sealed visitor), and strictly broader than it — every repeat ask is also a
+            // guess fire — so the two compose by subsumption rather than by precedence. See
+            // guess-pin.ts for why the trigger is the guess and not the observed non-dispatch.
+            const guessPinSkill =
+              isGuessPinEnabled() && !rawSkill && !isSealedVisitor(user) ? detectGuessPin(rawAsk) : null;
+
+            // Grounding (niche/audience/platform) rides the fenced user message, exactly as
+            // runChatPipeline builds it (assembleBundle → <<<USER_CONTENT>>>). Prior turns go to the loop
+            // as real role messages (natural turn structure for the agent), not folded into the anchor.
+            //
+            // modeLabel — NOT cosmetic. The bundle header lands in the USER message, and the bare word
+            // "chat" reads to the model as the chat slice's own stance ("chat mode is conversational,
+            // NOT a generation surface", with over-generating named as a failure mode). That sentence is
+            // right for the pure-chat path below and exactly wrong here, where the generators are bound
+            // and the loop's directive says to dispatch eagerly: the model read the label, obeyed it, and
+            // answered "give me hooks for X" in prose while holding generate_hooks unused. Measured on the
+            // shipped prompts, 4 seeds: 0/4 dispatches with "chat", 4/4 with any other label. `mode` stays
+            // "chat" — it is the MODE_ROLES selector, so the grounding content is unchanged.
+            // ── (8a-0d) THE COUNT HINT (2026-08-12, DEFAULT-ON since #480) ───────────────────
+            // Measured over 32 unpinned runs on both failing subject shapes: a count in the ask takes
+            // dispatch 2/12 → 16/20 and PUSHBACKS 9 → 0. It forces nothing — the model still decides —
+            // so unlike the pin above it carries no wrong-run exposure at all. BUNDLE ONLY:
+            // `currentAsk` below stays the creator's real message, because it feeds the conversation
+            // digest and the app must never quote back words the creator did not type.
+            const countHinted = isCountHintEnabled() && !isSealedVisitor(user) ? addCountHint(rawAsk) : rawAsk;
+
+            // ── (8a-0d2) THE COMPARE HINT (2026-08-13) ───────────────────────────────────────
+            // The composed-card directive fires on "when the answer has structure", and a comparison
+            // ask never says so. Measured clean (isolated threads), same three asks, n=18 per arm:
+            // 1/18 · 5.6% unchanged → 15/18 · 83.3% with the cue, uniform at 5/6 across all three.
+            // The `comparison` recipe was never the blocker — it renders and needs no corpus proof;
+            // the model was answering in markdown prose, which the directive already forbids in
+            // words it demonstrably ignores.
+            //
+            // SCOPED TO COMPOSED CARDS: with the flag off there is no `emit_card` to reach, so
+            // rewriting the ask would steer nothing. Forces no tool call — same "no wrong-run
+            // exposure" argument as the count hint. BUNDLE ONLY, for the same reason.
+            const bundleAsk =
+              isComposedCardsEnabled() && isCompareHintEnabled() && !isSealedVisitor(user)
+                ? addCompareHint(countHinted)
+                : countHinted;
+
+            // ── (8a-0e) THE PROSE-CALL PIN (2026-08-13, flagged OFF) ──────────────────────────
+            // The count above closed the DISPOSITION half of the dispatch defect. What is left is the
+            // model deciding to run and failing to EXPRESS the call, emitting it as creator-visible
+            // text — `generate_hooks(topic="…", count=5)`. Once in 45 runs before the count; 6 of 26
+            // after, because the defect that masked it is gone.
+            //
+            // Same scoping as the two pins above (typed asks only, never a sealed visitor). This is
+            // only the TARGET — the loop fires it just for a round that produced no tool call while
+            // writing one, which is why it never fires on a turn that dispatched (0 of 8 over 107
+            // runs). 🔴 The guess, NOT the name the model wrote: 3 of the 8 fires named the wrong
+            // tool. See prose-call.ts.
+            const proseCallPinSkill =
+              isProseCallPinEnabled() && !rawSkill && !isSealedVisitor(user) ? guessSkill(rawAsk) : null;
+
+            // ── (8a-0f) THE SELECTED AUDIENCE, in the chat's own bundle ───────────────────────
+            // `activeAudience` (5a) reached the generators through `context` below, but the bundle
+            // the chat model itself reads carried no audience at all: a reply in words ignored the
+            // audience picked in the field. These are the two lines the generators fold into their
+            // own bundles (hooks-runner.ts), worded "Answer for…" as the plain chat runner words it
+            // (chat-runner.ts), not "Generate for…": the audience line and the creator steer, fenced by the
+            // assembler as overrides. General or no audience → both undefined → no `overrides` key,
+            // so the bundle is byte-identical to before.
+            const audienceOverride =
+              activeAudience && !activeAudience.is_general
+                ? `Answer for this audience — ${buildAudienceGroundingLine(activeAudience, platform, profileRow).line}`
+                : undefined;
+            const { creatorSteer } = applyCreatorPersona(profileRow, activeAudience);
+            const audienceOverrides = [audienceOverride, creatorSteer].filter(Boolean).join("\n") || undefined;
+
+            const userMessage = assembleBundle(
+              {
+                ask: bundleAsk,
+                platform,
+                mode: "chat",
+                modeLabel: "copilot",
+                ...(audienceOverrides ? { overrides: audienceOverrides } : {}),
+              },
               profileRow,
-              priorTurns,
-              audience: activeAudience,
-              ...(personaGrounding ? { personaGrounding } : {}),
-            },
-            (delta: string) => send("token", { delta }),
-          );
+            );
+            const agentResult = await runChatAgentStream(
+              {
+                ask: userMessage,
+                systemPrompt: KC_CHAT_SYSTEM_PROMPT,
+                priorTurns,
+                // The creator's own words this turn, for the conversation digest ONLY. `priorTurns`
+                // is loaded at (6) and this message is persisted at (7), so the digest handed to a
+                // generator was missing the turn being answered — "…but keep them under 30s" never
+                // reached it, and on a thread's first generating turn the digest was empty. `ask`
+                // above cannot serve: it is the assembled bundle, not the message.
+                currentAsk: rawAsk,
+                // The tapped chip's declared generator (see (2c)); undefined for every typed message.
+                // …OR, failing that, a REPEAT ASK: the creator typing a request this thread has
+                // already run, which is the shape that makes the model claim work it did not do
+                // ("Here are 5 hooks for 'morning focus'…" with no dispatch and no cards, measured
+                // live). `forceSkill` is the right seam because it is already exactly this — a
+                // round-1 tool_choice pin, gated and billed like any other run — and because the
+                // fix has to be structural: the directive already forbids the claim in the
+                // strongest words available and is ignored, since the transcript showing the pack
+                // is stronger precedent than any instruction. Never overrides a real chip.
+                ...(rawSkill
+                  ? { forceSkill: rawSkill }
+                  : repeatAskSkill
+                    ? { forceSkill: repeatAskSkill }
+                    : guessPinSkill
+                      ? { forceSkill: guessPinSkill }
+                      : {}),
+                // The prose-call pin (8a-0e). Deliberately NOT part of the chain above: those all pin
+                // round 1 up front, this one arms a LATER round and only if the model writes a call
+                // instead of making one. The loop ignores it whenever a `forceSkill` above won.
+                ...(proseCallPinSkill ? { proseCallPin: proseCallPinSkill } : {}),
+                // Stage B data riders (see (2d)) — round-1 pinned call only, inside the loop.
+                ...(rawAnchor ? { forceAnchor: rawAnchor } : {}),
+                ...(rawCards ? { forceCards: rawCards } : {}),
+                // Stage B (B2): bind the `cards` slot on the generator schemas (flag-gated).
+                cardsSlot: ONE_BRAIN,
+                grounding: isCorpusChatToolEnabled(),
+                // Phase 2: let the model answer in composed cards (flag-gated, default off).
+                composedCards: isComposedCardsEnabled(),
+                context: {
+                  platform,
+                  profileRow,
+                  audience: activeAudience,
+                  // Real skill phase boundaries → the client's progress spine (mirrors skill routes).
+                  onStage: (name, status) => send("stage", { name, status }),
+                  // …and the artifacts those phases touched. An agent-dispatched hooks run IS the
+                  // hooks pipeline, so its wait shows the same proven outliers the skill route's does.
+                  onEvidence: (evidence) => send("evidence", evidence),
+                },
+                // The record sees every frame, so an early exit saves what the creator saw. Prose stops
+                // being recorded once Stop is known: an unbound turn can still flush held text after
+                // a Stop the creator never saw.
+                onToken: (delta) => {
+                  if (control.reason() === null) record.text(delta);
+                  send("token", { delta });
+                },
+                onBlock: (block) => {
+                  record.block(block);
+                  send("block", { block });
+                },
+                // The run-capsule seam: the moment the agent commits to a skill, tell the client WHICH
+                // (display key), so the spine labels itself + seeds that skill's stage plan before the
+                // first stage event. One frame, additive — old clients simply ignore the event.
+                onDispatch: (skill) => send("dispatch", { skill }),
+                // A streaming turn cannot answer 402, so the refusal body rides its own frame and the
+                // client raises the same paywall dialog every other refused skill raises.
+                onCreditWall: (quota) => send("credit-wall", { quota }),
+                // Phase 5: revise_remix's free-tool side channel. Fires only after a successful
+                // write, so the client's refetch signal never fires on a no-op or a failed revise.
+                onRevised: (r) => send("revised", r),
+              },
+              {
+                // THE TRIAL WALL, on chat's back door. This route is free BY DECISION (the glue of the
+                // product) — but the skills the agent can dispatch are not: ideas, hooks and scripts are
+                // metered actions with their own creditGate and their own 402. An anonymous /go visitor is
+                // entitled to ONE free Test and nothing else, so the paid tools are not even BOUND for
+                // them: the agent answers in words instead of running an engine. Filtering the registry is
+                // the whole fix because `deps.skills` drives both what the model is offered and what the
+                // loop will execute.
+                ...(isSealedVisitor(user) ? { skills: FREE_SKILL_TOOLS } : {}),
+                // The model, seed and stream the loop would resolve itself, passed as ESM imports
+                // (chat-model.ts) so a route test can fake the Qwen client at the boundary. A sealed
+                // visitor binds no generator, which is exactly the loop's `unbound`.
+                model: chatModel(isSealedVisitor(user)),
+                seed: CHAT_SEED,
+                streamComplete: qwenStreamComplete,
+                // The SAME fact, stated to the loop rather than left to be inferred from the line
+                // above. The artefact guard used to arm itself from "no generators are bound", which
+                // is only true while FREE_SKILL_TOOLS happens to be empty — and it is DERIVED from
+                // `billable`, so one non-billable skill (exactly what a free tier is) would flip it
+                // non-empty and silently switch the guard off for every anonymous visitor. Binding
+                // and guarding now read the same predicate, on adjacent lines, so they cannot drift.
+                sealedVisitor: isSealedVisitor(user),
+                // THE TILL, for everyone else. Until this was wired the sentence above ended "…an engine
+                // this route would neither gate nor bill" — and that was literally true for every signed-in
+                // customer too: an agent-dispatched ideas/hooks/script run hit the paid engine with no
+                // admission check and left no ledger row, while the identical pack cost credits when run
+                // from the skill pill. Same price, same helpers, same refusal copy as the dedicated routes,
+                // so the two doors into the engine cannot drift apart.
+                billing: skillBilling(supabase, user),
+                // Phase 5: the write seam for the FREE revise_remix tool — the service client (bypasses
+                // RLS, same client `getBlueprint`/`updateVariantScript` already expect) + the resolved
+                // user id, mirroring how `getBlueprint` is called on the dedicated blueprint route.
+                remix: { service: createServiceClient(), userId: user.id },
+                // Turn durability (spec §4.2, §4.4): the turn's Stop, read at every round boundary
+                // and cutting the model's stream mid-token.
+                signal: control.signal,
+                checkpoint: () => control.checkpoint(),
+                // Spec §4.3: a skill run's row is written the moment the run returns, before its bill
+                // and before its cards stream (write → bill → deliver). A failed write throws out of
+                // the loop, unbilled, and the turn ends cut off.
+                persistRun: async (run, n) => {
+                  if (!openThread) return;
+                  // Stage A (F-3): stamp the run like every dedicated skill route does. The
+                  // chat door was the one unstamped path — a reloaded turn lost its skill +
+                  // audience and the intro fell back to the renderer's literal 'General'.
+                  const stamped = run.skillKey
+                    ? [runHeaderBlock({ skill: run.skillKey, audienceLabel: activeAudience?.name, platform }), ...run.blocks]
+                    : run.blocks;
+                  await insertMessageOnce(deriveRowId(turnId, `run:${n}`), openThread.id, "assistant", stamped, kcStamp().kcGenVersion);
+                  // Only once the row is held, and the loop's own array: the record matches these
+                  // blocks by identity when they stream, so they are not saved a second time.
+                  record.runPersisted(run.blocks, run.skillKey);
+                },
+              }
+            );
+            // The loop has returned, so there is nothing left for the deadline to cut. Stopping the
+            // timer here keeps it from marking a finished turn cut off while the exit is decided.
+            control.dispose();
 
-          // Persist assistant turn — persona-chat-turn (sub-thread, D-03) or markdown (open chat).
-          // Meet-ephemeral (no thread) → the streamed answer lives only in the drawer.
-          if (openThread) {
-            const assistantBlock = personaGrounding
-              ? {
-                  type: "persona-chat-turn",
-                  props: { archetype: personaGrounding.archetype, role: "assistant", text: fullContent },
-                }
-              : { type: "markdown", props: { text: fullContent } };
-            await insertMessage(openThread.id, "assistant", [assistantBlock], kcStamp().kcGenVersion);
+            // The runners' REAL warnings (Stage A) — the loop used to hardcode `[]`, so a
+            // degraded chat-dispatched run (grounding failed, a card dropped, an anchor not
+            // honored) was indistinguishable from a clean one. Same SSE event the dedicated
+            // routes emit; live-only, like theirs.
+            const runWarnings = agentResult.skillRuns.flatMap((run) => run.warnings);
+            if (runWarnings.length > 0) {
+              send("warning", { warnings: runWarnings });
+            }
+
+            // A Stop seen at a round boundary, the deadline, or an unreadable flag ends the loop
+            // normally: the turn is saved as what streamed, not as the loop's assembled answer.
+            const why = await reasonSettled();
+            if (why) {
+              await endEarly(why);
+              return;
+            }
+
+            // Persist (done): the skill runs' rows are already written, at delivery (`persistRun`
+            // above). Then the turn's UI blocks, then the assistant text, each at its derived id. A
+            // turn that ran a skill marks the text origin:"chat-agent" so the thread reloads as ONE
+            // ordered stream in the chat view (rehydrate-thread.ts); a pure-chat turn persists plain
+            // markdown → byte-identical to the old open-chat reload. Every block is re-validated at
+            // the write boundary (D-14).
+            if (openThread) {
+              // UI affordance blocks (an input-request field from request_link) — persisted so the field
+              // survives the post-turn reload; without this it would render live then vanish (D-14 revalidates).
+              if (agentResult.uiBlocks.length > 0) {
+                await insertMessageOnce(
+                  deriveRowId(turnId, "blocks"),
+                  openThread.id,
+                  "assistant",
+                  agentResult.uiBlocks,
+                  kcStamp().kcGenVersion,
+                );
+              }
+              const text = agentResult.text.trim();
+              if (text.length > 0) {
+                // origin:"chat-agent" makes the thread reload as ONE ordered stream in the chat view when
+                // the turn produced any blocks (skill cards OR a field), not just skill cards.
+                const producedBlocks = agentResult.skillRuns.length > 0 || agentResult.uiBlocks.length > 0;
+                const props = producedBlocks ? { text, origin: "chat-agent" } : { text };
+                await insertMessageOnce(
+                  deriveRowId(turnId, "text"),
+                  openThread.id,
+                  "assistant",
+                  [{ type: "markdown", props }],
+                  kcStamp().kcGenVersion,
+                );
+              }
+            }
+          }
+
+          // ── (8b) Grounded open-chat / persona answer (unchanged path) ───────────
+          // Runs unless a skill was dispatched above. Tokens are emitted via callback as they
+          // arrive; personaGrounding (when present) makes the answer in-voice (D-03).
+          if (!dispatched) {
+            const { fullContent } = await runChatPipeline(
+              {
+                ask: rawAsk,
+                platform,
+                profileRow,
+                priorTurns,
+                audience: activeAudience,
+                ...(personaGrounding ? { personaGrounding } : {}),
+              },
+              (delta: string) => send("token", { delta }),
+            );
+
+            // Persist assistant turn — persona-chat-turn (sub-thread, D-03) or markdown (open chat).
+            // Meet-ephemeral (no thread) → the streamed answer lives only in the drawer.
+            if (openThread) {
+              const assistantBlock = personaGrounding
+                ? {
+                    type: "persona-chat-turn",
+                    props: { archetype: personaGrounding.archetype, role: "assistant", text: fullContent },
+                  }
+                : { type: "markdown", props: { text: fullContent } };
+              await insertMessage(openThread.id, "assistant", [assistantBlock], kcStamp().kcGenVersion);
+            }
+          }
+
+          send("done", {});
+        } catch (err) {
+          if (dispatched) {
+            // A Stop that lands while the model streams surfaces here as the stream's abort.
+            await endEarly(await reasonSettled(), err);
+          } else {
+            // (8b) keeps no record to save from; it only stops showing the provider's message.
+            log.error("chat turn failed", { turnId, error: String(err) });
+            send("error", { message: CUT_OFF_MESSAGE });
+          }
+        } finally {
+          control.dispose();
+          request.signal.removeEventListener("abort", noteDisconnect);
+          try {
+            controller.close();
+          } catch {
+            /* already closed */
           }
         }
-
-        send("done", {});
-      } catch (err) {
-        send("error", {
-          message: err instanceof Error ? err.message : "Chat stream failed",
-        });
-      } finally {
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      }
+      })();
+      keepAlive(work);
+      await work;
     },
   });
 
