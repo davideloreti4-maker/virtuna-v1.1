@@ -190,7 +190,7 @@ Unused headroom is free (you pay actual output, not the cap).
 | **ADAPT** | `remix/adapt` | `qwen3.7-flash` | OFF | 1200 | — | rail |
 | **DECODE** | `remix/decode` | `qwen3.7-flash` | OFF | 1200 | — | rail |
 | **CONVERSE** chat | `chat-runner`, `analyze/[id]/chat`, 4 tool-route follow-ups | `qwen3.7-flash` | OFF | 2000 | — | bound runaway; streamed |
-| **CONVERSE** composed-card chat | `chat-agent-loop` (the live `/api/tools/chat` path) | `qwen3.7-flash` | **ON** | 4000 | — (no explicit budget) | ⚠️ **the highest-volume model call in the product, and the only thinking-ON call on the snappy per-request path.** `composing` (= `COMPOSED_CARDS`, default ON) drives thinking + rounds + budget together. Re-measured 2026-08-21 at n=18/arm: card rate 5/18 OFF vs 8/18 ON (**p = 0.49 — the gain is NOT established**; ~130/arm needed), but the price is: **+3.4s median to first character**, ON slower 7/7 on no-tool pairs. It searches less (19→6 corpus calls, p = 0.008) so cost is a wash (~0.08¢/turn). Seam: `CHAT_THINKING` |
+| **CONVERSE** composed-card chat | `chat-agent-loop` (the live `/api/tools/chat` path) | `qwen4-max` | OFF (sent explicitly) | 4000 | — | the highest-volume model call in the product. Thinking was ON for every composing turn (= every signed-in turn, `COMPOSED_CARDS` default ON) until 2026-12-07. On qwen4-max it cost ~4 s to first text (6.3 / 5.0 s vs 1.9 / 1.8 s off, 2026-12-06); the card rate held without it (comparison asks 6/6 off on local dev vs 5/6 on prod the day before, n=6 per arm). `composing` still drives rounds + budget. Rollback seam: `CHAT_THINKING=true` (budget 1500 on qwen4-max) |
 | **TEXT-ANALYZE** (no-video path) | `pipeline.ts` gemini_analysis | `qwen3.7-flash` | OFF | 2000 | — | fixed 2026-06-25 (was unbounded + thinking-unset) |
 | **FOLD** (Read audience sim) | `wave3/fold` | `qwen3.7-flash` (video, deaf) | OFF | 8000 | — | 10 personas × N segments; independence directive is the diversity lever. ✅ **validated live 2026-06-26** (5-seg video: 40.9s/90s, diversity 0.31 first-attempt no-retry, 0.56¢; `scripts/fold-validate-r1.ts`) |
 | **CALIBRATE** synth | `audience/enrich-signature` (synth call) | `qwen3.7-flash` | OFF | 8000 | — | v2 persona output (~3.5k) + headroom. ✅ **on flash** — raw flash was 0/7 (Σshares 0.75–0.85); normalize-shares + `liftFlattenedAudience()` + 1 retry → 3/3, ~12× cheaper, ~2× faster. Seam: `QWEN_CALIBRATE_MODEL` |
@@ -208,10 +208,10 @@ Unused headroom is free (you pay actual output, not the cap).
   kept so their path can be held or released independently: `QWEN_APOLLO_MODEL`, `QWEN_CALIBRATE_MODEL`,
   `QWEN_UNBOUND_CHAT_MODEL`, `QWEN_WATCH_MODEL`. `QWEN_FAST_MODEL` removed.
 - `enable_thinking: false` is a DashScope extension (apply via the `@ts-expect-error` pattern).
-- **Thinking seams:** `CHAT_THINKING` (`chat-agent-loop.ts`) forces composed-card chat reasoning on
-  or off; UNSET keeps it keyed to `composing`, i.e. today's request byte-for-byte. It exists because
-  reasoning on that path costs ~3.4s of blank screen per turn and there was previously no way to
-  turn it off without a code change. Only the exact strings `"true"` / `"false"` steer.
+- **Thinking seams:** `CHAT_THINKING` (`chat-agent-loop.ts`): chat reasoning is OFF unless it is exactly
+  `"true"` (since 2026-12-07; before that it followed `composing`, i.e. on for every signed-in turn).
+  The request always carries `enable_thinking`, because qwen4-max and the 3.8 models think when it is
+  missing.
 - **Measured NEGATIVE, do not re-run:** thinking on the GENERATORS. `hooks-runner` at its 1500 rail,
   n=6/arm (2026-08-21): 5 cards delivered in every arm — no truncation, and raising the rail to 4000
   changed nothing — but **35.4s against 13.2s** thinking-off. Generation stays thinking-off.
