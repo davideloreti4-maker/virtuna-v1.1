@@ -225,3 +225,129 @@ describe("a source the assembler shed is never claimed", () => {
     expect(systemPrompt(create)).not.toContain("sourceIndex");
   });
 });
+
+/**
+ * The `source` frame names the video the cards carry, so it is announced AFTER assembly, from the
+ * same receipt the cards get — never at pick time, when the assembler may still shed the corpus and
+ * leave cards with no receipt under a frame that promised one. The seam is not handed the callback.
+ */
+describe("the run's source is announced only when its cards carry it", () => {
+  async function shedCorpus() {
+    const { assembleBundle } = await import("@/lib/kc/assembler");
+    (assembleBundle as ReturnType<typeof vi.fn>).mockImplementationOnce(() => "PROFILE\n\nASK");
+  }
+  const gatherArgs = (gather: ReturnType<typeof vi.fn>) => gather.mock.calls[0]![0] as Record<string, unknown>;
+  /** Like the real seam: if a runner hands it `onSource`, it fires at PICK time (before assembly). */
+  async function setGather(result: GatherCorpusResult) {
+    const { gatherCorpusForRun } = await import("@/lib/grounding/gather-for-run");
+    const { sourceProof } = await import("@/lib/tools/runners/build-proof");
+    const gather = gatherCorpusForRun as ReturnType<typeof vi.fn>;
+    gather.mockImplementation(async (args: { onSource?: (p: unknown) => void }) => {
+      if (args.onSource && result.source) args.onSource(sourceProof(result.source));
+      return result;
+    });
+    return gather;
+  }
+
+  it("hooks: once, with the cards' own receipt; the seam is not handed onSource", async () => {
+    const gather = await setGather(gathered());
+    await setQwen({ hooks: [hook(1, 0), hook(2, 0)] });
+    const onSource = vi.fn();
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    const { blocks } = await runHooksPipeline({ ask: "2 hooks", platform: "tiktok", profileRow: null, count: 2, sourceId: "td-1", onSource });
+    info.mockRestore();
+
+    expect(onSource).toHaveBeenCalledTimes(1);
+    expect(onSource.mock.calls[0]![0]).toMatchObject({ teardownId: "td-1", handle: "study.with.nia" });
+    expect(onSource.mock.calls[0]![0]).toEqual(blocks[0]!.props.proof);
+    expect(gatherArgs(gather)).not.toHaveProperty("onSource");
+  });
+
+  it("hooks: not announced when the assembler shed the corpus", async () => {
+    await setGather(gathered());
+    await shedCorpus();
+    await setQwen({ hooks: [hook(1, 0)] });
+    const onSource = vi.fn();
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    const { blocks } = await runHooksPipeline({ ask: "1 hook", platform: "tiktok", profileRow: null, count: 1, sourceId: "td-1", onSource });
+    info.mockRestore();
+
+    expect(blocks[0]!.props.proof).toBeUndefined();
+    expect(onSource).not.toHaveBeenCalled();
+  });
+
+  it("hooks: a throwing onSource does not lose the run", async () => {
+    await setGather(gathered());
+    await setQwen({ hooks: [hook(1, 0)] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    const { blocks } = await runHooksPipeline({
+      ask: "1 hook",
+      platform: "tiktok",
+      profileRow: null,
+      count: 1,
+      onSource: () => {
+        throw new Error("stream closed");
+      },
+    });
+    info.mockRestore();
+
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.props.proof?.teardownId).toBe("td-1");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("source emit failed (ignored): stream closed"));
+    warn.mockRestore();
+  });
+
+  it("ideas: once, with the cards' own receipt; the seam is not handed onSource", async () => {
+    const gather = await setGather(gathered());
+    await setQwen(ideasResponse(0));
+    const onSource = vi.fn();
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    const { blocks } = await runIdeasPipeline({ ask: "ideas", platform: "tiktok", profileRow: null, onSource });
+
+    expect(onSource).toHaveBeenCalledTimes(1);
+    expect(onSource.mock.calls[0]![0]).toMatchObject({ teardownId: "td-1", handle: "study.with.nia" });
+    expect(onSource.mock.calls[0]![0]).toEqual(blocks[0]!.props.proof);
+    expect(gatherArgs(gather)).not.toHaveProperty("onSource");
+  });
+
+  it("ideas: not announced when the assembler shed the corpus", async () => {
+    await setGather(gathered());
+    await shedCorpus();
+    await setQwen(ideasResponse(0));
+    const onSource = vi.fn();
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    const { blocks } = await runIdeasPipeline({ ask: "ideas", platform: "tiktok", profileRow: null, onSource });
+
+    for (const b of blocks) expect(b.props.proof).toBeUndefined();
+    expect(onSource).not.toHaveBeenCalled();
+  });
+
+  it("script: once, with the card's own receipt; the seam is not handed onSource", async () => {
+    const gather = await setGather(gathered());
+    await setQwen(scriptResponse(0));
+    const onSource = vi.fn();
+    const { runScriptPipeline } = await import("@/lib/tools/runners/script-runner");
+    const { blocks } = await runScriptPipeline({ ask: "script", platform: "tiktok", profileRow: null, sourceId: "td-1", onSource });
+
+    expect(onSource).toHaveBeenCalledTimes(1);
+    expect(onSource.mock.calls[0]![0]).toMatchObject({ teardownId: "td-1", handle: "study.with.nia" });
+    expect(onSource.mock.calls[0]![0]).toEqual(blocks[0]!.props.proof);
+    expect(gatherArgs(gather)).not.toHaveProperty("onSource");
+  });
+
+  it("script: not announced when the assembler shed the corpus", async () => {
+    await setGather(gathered());
+    await shedCorpus();
+    await setQwen(scriptResponse(0));
+    const onSource = vi.fn();
+    const { runScriptPipeline } = await import("@/lib/tools/runners/script-runner");
+    const { blocks } = await runScriptPipeline({ ask: "script", platform: "tiktok", profileRow: null, sourceId: "td-1", onSource });
+
+    expect(blocks[0]!.props.proof).toBeUndefined();
+    expect(onSource).not.toHaveBeenCalled();
+  });
+});

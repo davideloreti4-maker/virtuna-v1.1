@@ -328,7 +328,7 @@ export interface HooksPipelineInput {
    * the route from the thread's own cards (`sourceIdForAnchor`); absent → the run picks its own.
    */
   sourceId?: string | null;
-  /** The run's source as a receipt, the moment it is chosen — the route's `source` SSE frame. */
+  /** The run's source as a receipt, sent only once the cards carry it — the route's `source` SSE frame. */
   onSource?: (proof: HookProof) => void;
 }
 
@@ -653,7 +653,6 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     adaptProfile: buildAdaptProfile(profileRow),
     single: true,
     pinnedSourceId: input.sourceId ?? null,
-    onSource: input.onSource,
   });
 
   // ── GENERATE: assemble bundle → Qwen json_object generation ──────────────────
@@ -679,6 +678,15 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
   // sheds the corpus first, and a card must never claim a video its writer did not see.
   const runProof =
     source && corpus && trimExamplesToBundle(userMessage, corpus, [source]).length > 0 ? sourceProof(source) : null;
+  // The `source` frame is announced HERE, from the receipt the cards will carry — not by the seam at
+  // pick time, when assembly could still shed the corpus and leave the cards with no receipt.
+  if (runProof && input.onSource) {
+    try {
+      input.onSource(runProof);
+    } catch (err) {
+      console.warn(`[grounding] source emit failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
   const citeSources = Boolean(corpus) && !source;
 
   // Record which path shipped (Open Q1 resolved decision — mirrors ideas-runner)
