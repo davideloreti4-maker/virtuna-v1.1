@@ -141,6 +141,10 @@ describe("runs whose stages already speak", () => {
   it("a stage no table names says nothing, and evidence for a step that does not exist is dropped", () => {
     expect(run("remix", [stage("Simulating your audience", "active"), evidence("Nope")]).state.steps).toEqual([]);
     expect(run("chat", [stage("Generating", "active")]).state.steps).toEqual([]);
+    // A named step outside the table never falls back to the newest step: its pictures are not that step's.
+    const named = run("remix", [stage("Resolving", "active"), evidence("Nope")]);
+    expect(named.state.steps).toEqual([{ id: "get", words: "Getting the video", status: "active" }]);
+    expect(named.sent).toEqual([["get", "active", "Getting the video"]]);
   });
 });
 
@@ -150,15 +154,16 @@ describe("the chat's own work (its step frames and web sources, chat step progre
     frame: { id, kind, status, ...(detail ? { detail } : {}) },
   });
 
-  it("a web lookup: its question once known, then 'Read these pages' with the domains its sources name", () => {
+  it("a web lookup: a step only once it runs (its question), then 'Read these pages' with the domains its sources name", () => {
     const { state, sent } = run("chat", [
+      // The name streamed in: the call may still be refused, so nothing is a step yet.
       chatStep("1:0", "web", "active"),
+      // Its arguments are complete and it runs (the loop sends the detail exactly then).
       chatStep("1:0", "web", "active", "best time to post on TikTok"),
       chatStep("1:0", "web", "done"),
       { type: "web-sources", urls: ["https://www.later.com/blog/x", "https://sproutsocial.com/a", "https://later.com/b"] },
     ]);
     expect(sent).toEqual([
-      ["tool:1:0", "active", "Searching the web"],
       ["tool:1:0", "active", "Searching the web"],
       ["tool:1:0", "done", "Searched the web"],
       ["tool:1:0:read", "done", "Read these pages"],
@@ -167,19 +172,68 @@ describe("the chat's own work (its step frames and web sources, chat step progre
     expect(state.steps[1]!.evidence).toEqual({ pages: ["later.com", "sproutsocial.com"] });
   });
 
-  it("a page read names its site as a page chip; a library search its query; a card says it is composing", () => {
+  it("a page read names its site as a page chip; a library search its query", () => {
     const { state } = run("chat", [
       chatStep("1:0", "page", "active", "nytimes.com"),
       chatStep("1:0", "page", "done"),
       chatStep("2:0", "library", "active", "meal prep"),
       chatStep("2:0", "library", "done"),
-      chatStep("3:0", "card", "active"),
     ]);
     expect(state.steps).toEqual([
       { id: "tool:1:0", words: "Read a page", status: "done", evidence: { pages: ["nytimes.com"] } },
       { id: "tool:2:0", words: "Looked through proven videos", status: "done", evidence: { query: "meal prep" } },
-      { id: "tool:3:0", words: "Putting it in a card", status: "active" },
     ]);
+  });
+
+  it("a library search the governor refuses never ran: no step, no frame", () => {
+    // chat-agent-loop.ts: a refused search is ended with `done` and no detail (no embed, no RPC, no rows).
+    const { state, sent } = run("chat", [chatStep("1:0", "library", "active"), chatStep("1:0", "library", "done")]);
+    expect(sent).toEqual([]);
+    expect(state.steps).toEqual([]);
+  });
+
+  it("a web lookup over the turn's cap never ran: no step, and its id is not the lookup later sources belong to", () => {
+    const { state } = run("chat", [
+      chatStep("1:0", "web", "active"),
+      chatStep("1:0", "web", "active", "first question"),
+      chatStep("1:0", "web", "done"),
+      chatStep("1:1", "web", "active"),
+      chatStep("1:1", "web", "active", "second question"),
+      chatStep("1:1", "web", "done"),
+      // The third: MAX_WEB_CALLS reached, ended with `done` and no detail.
+      chatStep("1:2", "web", "active"),
+      chatStep("1:2", "web", "done"),
+      // A call that never ran (malformed, a stopped round) ended by closeAll: the same shape.
+      chatStep("1:3", "page", "active"),
+      chatStep("1:3", "page", "done"),
+    ]);
+    expect(state.steps.map((s) => [s.id, s.words])).toEqual([
+      ["tool:1:0", "Searched the web"],
+      ["tool:1:1", "Searched the web"],
+    ]);
+    expect(state.lastLookup).toEqual({ id: "tool:1:1", kind: "web" });
+  });
+
+  it("a card step is kept only when a card went out: 'Put it in a card', done", () => {
+    const { state, sent } = run("chat", [chatStep("3:0", "card", "active"), { type: "card-shown" }, chatStep("3:0", "card", "done")]);
+    expect(sent).toEqual([["tool:3:0", "done", "Put it in a card"]]);
+    expect(state.steps).toEqual([{ id: "tool:3:0", words: "Put it in a card", status: "done" }]);
+  });
+
+  it("an emit_card call that made no card (refused shape, or never ran) leaves no step, and one card's block never vouches for another call", () => {
+    expect(run("chat", [chatStep("3:0", "card", "active"), chatStep("3:0", "card", "done")]).state.steps).toEqual([]);
+    // Two card calls in one round: both names stream first, then each runs in turn, its blocks just before its end.
+    const { state } = run("chat", [
+      chatStep("2:0", "card", "active"),
+      chatStep("2:1", "card", "active"),
+      { type: "card-shown" },
+      chatStep("2:0", "card", "done"),
+      chatStep("2:1", "card", "done"),
+    ]);
+    expect(state.steps.map((s) => s.id)).toEqual(["tool:2:0"]);
+    // A stray card block before a card call starts does not count for it.
+    const stray = run("chat", [{ type: "card-shown" }, chatStep("4:0", "card", "active"), chatStep("4:0", "card", "done")]);
+    expect(stray.state.steps).toEqual([]);
   });
 
   it("a page read's sources join its own chips, never a second step", () => {
@@ -193,7 +247,9 @@ describe("the chat's own work (its step frames and web sources, chat step progre
 
   it("web sources with no lookup before them, or with no http link, make no step", () => {
     expect(run("chat", [{ type: "web-sources", urls: ["https://later.com/x"] }]).state.steps).toEqual([]);
-    expect(run("chat", [chatStep("1:0", "web", "done"), { type: "web-sources", urls: ["ftp://x"] }]).state.steps).toHaveLength(1);
+    expect(
+      run("chat", [chatStep("1:0", "web", "active", "q"), chatStep("1:0", "web", "done"), { type: "web-sources", urls: ["ftp://x"] }]).state.steps,
+    ).toHaveLength(1);
   });
 });
 
@@ -228,6 +284,41 @@ describe("a chat that dispatches", () => {
 
   it("a skill's end means nothing for a skill whose stages speak for it", () => {
     expect(run("chat", [{ type: "dispatch", skill: "hooks" }, { type: "skill-end", skill: "hooks", ok: true }]).state.steps).toEqual([]);
+  });
+
+  it("a dispatched run that throws (the turn goes on, no `fail`): its working steps get the cross where it stopped, the chat's own and finished ones keep theirs", () => {
+    const { state, sent } = run("chat", [
+      { type: "chat-step", frame: { id: "1:0", kind: "library", status: "active", detail: "q" } },
+      { type: "dispatch", skill: "hooks" },
+      stage(GROUNDING_STAGE, "active"),
+      stage(GROUNDING_STAGE, "done"),
+      source(),
+      stage("Generating", "active"),
+      // generateHooksStructured threw between Generating active and done; the loop caught it.
+      { type: "skill-end", skill: "hooks", ok: false },
+    ]);
+    expect(sent.slice(-1)).toEqual([["write", "failed", "Writing hooks on its shape"]]);
+    expect(state.steps.map((s) => [s.id, s.status])).toEqual([
+      ["tool:1:0", "active"],
+      ["find", "done"],
+      ["source", "done"],
+      ["write", "failed"],
+    ]);
+  });
+
+  it("a second dispatch's failure crosses only its own steps", () => {
+    // The first run's step is left working here only to show the scope: the cross never reaches it.
+    const { state } = run("chat", [
+      { type: "dispatch", skill: "hooks" },
+      stage("Generating", "active"),
+      { type: "dispatch", skill: "script" },
+      stage(GROUNDING_STAGE, "active"),
+      { type: "skill-end", skill: "script", ok: false },
+    ]);
+    expect(state.steps.map((s) => [s.id, s.status])).toEqual([
+      ["write", "active"],
+      ["2:find", "failed"],
+    ]);
   });
 });
 

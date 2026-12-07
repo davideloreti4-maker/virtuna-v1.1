@@ -40,6 +40,12 @@ export type StepEvent =
   | { type: "chat-step"; frame: StepFrame }
   /** The pages a lookup kept (its `web-sources` block, sent right after the lookup's step ends). */
   | { type: "web-sources"; urls: string[] }
+  /**
+   * A composed card reached the creator: raise one for each `composed-card` block the chat sends (its
+   * `onBlock`). Only `emit_card` makes one, and the loop sends its blocks just before that call's step
+   * ends (chat-agent-loop.ts: `input.onBlock(block)` … then `steps.done(call.step)`).
+   */
+  | { type: "card-shown" }
   /** A dispatched skill's run returned (ok) or threw (not ok). Not fired for a run cancelled by Stop. */
   | { type: "skill-end"; skill: string; ok: boolean }
   | { type: "fail" };
@@ -54,11 +60,13 @@ export interface StepsState {
   sourced: boolean;
   /** The last web search or page read: the pages a `web-sources` block names are that lookup's. */
   lastLookup: { id: string; kind: "web" | "page" } | null;
+  /** A composed card went out since the last card step started or ended: the next card step to end made it. */
+  cardShown: boolean;
   steps: RunStep[];
 }
 
 export function initialSteps(skill: string): StepsState {
-  return { skill, prefix: "", dispatches: 0, sourced: false, lastLookup: null, steps: [] };
+  return { skill, prefix: "", dispatches: 0, sourced: false, lastLookup: null, cardShown: false, steps: [] };
 }
 
 /**
@@ -123,6 +131,13 @@ const DISPATCH_STEP: Readonly<Record<string, Words>> = {
  * The chat's own work, by its step kind (chat-steps.ts). Its step frames carry no failure (a lookup
  * that failed still ends `done`), so a checkpoint says what was done, never that it succeeded: "Searched
  * the web", not "Found …". The model's argument (the frame's `detail`) is the evidence.
+ *
+ * A step frame is NOT proof the call ran: the tracker starts a step when the tool's name streams in and
+ * ends every one it started, so a library search the governor refuses, a web lookup past the turn's cap
+ * and a malformed call left to `closeAll` all end `done`, with no detail (chat-agent-loop.ts). The loop
+ * sends the detail exactly when a lookup runs, so a library search, web lookup or page read becomes a step
+ * at its first frame with a detail, and a `done` for an id never seen is dropped. A card has no detail:
+ * its step is kept, done, only when a composed card went out just before it ended (`card-shown`).
  */
 const TOOL_WORDS: Readonly<Record<StepKind, Words>> = {
   library: ["Looking through proven videos", "Looked through proven videos"],
@@ -207,7 +222,9 @@ function fromStage(state: StepsState, name: string, status: "active" | "done"): 
 function fromEvidence(state: StepsState, evidence: RunEvidence): Derived {
   // A grounded skill's one picture is its source step (decision 4): the evidence frame is the same video.
   if (WRITE[state.skill]) return nothing(state);
+  // Named: that step's, or nobody's. A name outside the table never falls back to the newest step.
   const named = evidence.step ? STAGES[state.skill]?.[evidence.step] : undefined;
+  if (evidence.step && !named) return nothing(state);
   const id = named ? `${state.prefix}${named.id}` : state.steps[state.steps.length - 1]?.id;
   const target = id ? state.steps.find((s) => s.id === id) : undefined;
   if (!target) return nothing(state);
@@ -244,17 +261,25 @@ function fromDispatch(state: StepsState, skill: string): Derived {
 
 function fromChatStep(state: StepsState, frame: StepFrame): Derived {
   const id = `tool:${frame.id.slice(0, MAX_FRAME_ID)}`;
+  if (frame.kind === "card") return fromCardStep(state, id, frame.status);
   const detail = frame.detail?.trim();
+  // Not a step until it runs (its first frame with a detail): a refused or unrun call ends `done` with none.
+  if (!detail && !state.steps.some((s) => s.id === id)) return nothing(state);
   // The model's own argument: a library query or web question is the step's query; a page's site its chip.
-  const evidence: StepEvidence | undefined = !detail
-    ? undefined
-    : frame.kind === "library" || frame.kind === "web"
-      ? { query: detail }
-      : frame.kind === "page"
-        ? { pages: [detail] }
-        : undefined;
+  const evidence: StepEvidence | undefined = !detail ? undefined : frame.kind === "page" ? { pages: [detail] } : { query: detail };
   const next = frame.kind === "web" || frame.kind === "page" ? { ...state, lastLookup: { id, kind: frame.kind } } : state;
   return put(next, { id, words: tense(TOOL_WORDS[frame.kind], frame.status), status: frame.status, ...(evidence ? { evidence } : {}) });
+}
+
+/**
+ * An `emit_card` call: a step only when it made a card. The loop sends a call's composed cards just before
+ * its step ends, and runs one call at a time, so a `card-shown` since the last card step started or ended
+ * is this call's. Its start clears the mark: a card that went out earlier was another call's.
+ */
+function fromCardStep(state: StepsState, id: string, status: "active" | "done"): Derived {
+  const next: StepsState = { ...state, cardShown: false };
+  if (status === "active" || !state.cardShown) return nothing(next);
+  return put(next, { id, words: TOOL_WORDS.card[1], status: "done" });
 }
 
 function fromWebSources(state: StepsState, urls: readonly string[]): Derived {
@@ -274,11 +299,26 @@ function fromWebSources(state: StepsState, urls: readonly string[]): Derived {
   return put(state, { id: `${lookup.id}:read`, words: READ_PAGES, status: "done", evidence: { pages } });
 }
 
+/** A step of the run now in progress: it carries the current dispatch's prefix; the chat's own steps are not its. */
+function ofCurrentRun(state: StepsState, id: string): boolean {
+  if (id.startsWith("tool:")) return false;
+  return state.prefix ? id.startsWith(state.prefix) : !/^\d+:/.test(id);
+}
+
 function fromSkillEnd(state: StepsState, skill: string, ok: boolean): Derived {
+  if (skill !== state.skill) return nothing(state);
+  if (!ok) {
+    // It threw and the turn goes on (the loop caught it), so no `fail` comes: every step of this run still
+    // working gets the cross where it stopped (spec §3.3a.4). The chat's own steps and earlier runs' keep theirs.
+    let out = nothing(state);
+    for (const s of state.steps) if (s.status === "active" && ofCurrentRun(state, s.id)) out = andPut(out, { ...s, status: "failed" });
+    return out;
+  }
+  // Returned: only a run with no stages of its own has a step to close here.
   const words = DISPATCH_STEP[skill];
   const id = `${state.prefix}run`;
-  if (!words || skill !== state.skill || !state.steps.some((s) => s.id === id)) return nothing(state);
-  return put(state, { id, words: ok ? words[1] : words[0], status: ok ? "done" : "failed" });
+  if (!words || !state.steps.some((s) => s.id === id)) return nothing(state);
+  return put(state, { id, words: words[1], status: "done" });
 }
 
 /** One event applied: the new state, and the steps that changed (the `run-step` frames to send). */
@@ -296,6 +336,8 @@ export function deriveSteps(state: StepsState, event: StepEvent): Derived {
       return fromChatStep(state, event.frame);
     case "web-sources":
       return fromWebSources(state, event.urls);
+    case "card-shown":
+      return nothing({ ...state, cardShown: true });
     case "skill-end":
       return fromSkillEnd(state, event.skill, event.ok);
     case "fail": {
@@ -303,5 +345,8 @@ export function deriveSteps(state: StepsState, event: StepEvent): Derived {
       for (const s of state.steps) if (s.status === "active") out = andPut(out, { ...s, status: "failed" });
       return out;
     }
+    default:
+      // An event this build does not know (an older or newer producer): nothing, never a throw in a stream.
+      return nothing(state);
   }
 }
