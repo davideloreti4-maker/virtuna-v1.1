@@ -187,8 +187,9 @@ export async function POST(request: Request): Promise<Response> {
         if ("error" in result) {
           const kind = apifyFailureKind(result.message);
           if (kind === "quota") {
-            // The usage cap (spec 2026-12-07 §4): nothing ran, nothing was charged.
-            send("error", { message: UPSTREAM_LIMIT_MESSAGE, cause: "source_unavailable", retry: true });
+            // The usage cap (spec 2026-12-07 §4): nothing ran, nothing was charged. Its own cause, so
+            // the stream hook names it (`upstreamLimit`) and the Home turn draws this sentence too.
+            send("error", { message: UPSTREAM_LIMIT_MESSAGE, cause: "upstream_limit", retry: true });
             return;
           }
           if (kind === "provider_unavailable" || kind === "timed_out") {

@@ -299,7 +299,7 @@ describe("POST /api/account-read — a failure that is ours says so", () => {
     return JSON.parse(frame.split("\n").find((l) => l.startsWith("data: "))!.slice(6)) as Record<string, unknown>;
   };
 
-  it("quota: the usage-cap sentence (spec 2026-12-07 §4), still not `scrape_failed`", async () => {
+  it("quota: the usage-cap sentence under its own cause (spec 2026-12-07 §4), not `scrape_failed`", async () => {
     mockGenerate.mockResolvedValue({
       error: "scrape_failed",
       message: new ApifyRunError("quota", "Monthly usage hard limit exceeded").message,
@@ -307,7 +307,9 @@ describe("POST /api/account-read — a failure that is ours says so", () => {
     const data = await errorData();
 
     expect(data.message).toBe("Attila can't read videos right now. Nothing was charged.");
-    expect(data.cause).toBe("source_unavailable");
+    // Its own cause, so the stream hook can name it (`upstreamLimit`) and every surface draws the
+    // spec's sentence, not the account read's "Try again in a few minutes".
+    expect(data.cause).toBe("upstream_limit");
     expect(data.retry).toBe(true);
     expect(mockBillUsage).not.toHaveBeenCalled();
   });
