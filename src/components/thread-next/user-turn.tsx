@@ -3,10 +3,13 @@
 import { useState } from "react";
 
 import { useVideoMeta } from "@/hooks/use-video-meta";
+import { isLinkTurn, isVideoFileName } from "@/lib/thread-next/turn-text";
 import { cn } from "@/lib/utils";
 import { formatLength } from "@/lib/video-file";
 
 import { VideoIcon } from "./answer-icons";
+
+export { isVideoFileName } from "@/lib/thread-next/turn-text";
 
 /**
  * Your message (new look, spec 2026-11-20 §4.4; reference
@@ -47,10 +50,6 @@ export function videoOfTurn(blocks: readonly unknown[]): UserTurnVideo | null {
   }
   return null;
 }
-
-/** A video file's name and nothing else ("take 3.mp4"): what a turn without words is stored as. */
-const FILE_NAME = /^[^\n/\\]{1,200}\.(mp4|mov|m4v|webm|mkv|avi|3gp)$/i;
-export const isVideoFileName = (text: string) => FILE_NAME.test(text.trim());
 
 /**
  * The tile. The still is optional: a stored frame address can expire (the card's schema says so),
@@ -103,14 +102,6 @@ function VideoTile({ posterUrl, durationLabel, alone = false }: UserTurnVideo & 
     </div>
   );
 }
-
-/**
- * A turn whose text is a link (a Simulate run from a TikTok link): the bubble is the link, and no
- * tile, live or reloaded, so the turn reads the same before and after a reload. A file name never
- * holds a "/", so a file turn is never taken for one.
- */
-const LINK = /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}\/\S*$/i;
-const isLinkTurn = (text: string) => LINK.test(text.trim());
 
 /**
  * The bubble and, when there is one, the video's tile above it. A tile needs a still or a length;
