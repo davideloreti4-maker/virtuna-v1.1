@@ -21,11 +21,19 @@ vi.mock("@/lib/threads/threads", () => ({
   getOpenThread: vi.fn(),
   setThreadTitleIfEmpty: vi.fn(async () => false),
 }));
-vi.mock("@/lib/threads/messages", () => ({
-  insertMessage: vi.fn(async () => ({ id: "msg-1" })),
-  insertUserTurnUnlessRepeat: vi.fn(async () => {}),
-  loadMessages: vi.fn(async () => []),
-}));
+vi.mock("@/lib/threads/messages", () => {
+  const insertMessage = vi.fn(async (..._args: unknown[]) => ({ id: "msg-1" }));
+  return {
+    insertMessage,
+    // The turn's rows go through the insert-once helper (turn durability); same stub write.
+    insertMessageOnce: async (_id: string, threadId: string, role: string, blocks: unknown[], kcGenVersion?: string) => ({
+      inserted: true,
+      row: await insertMessage(threadId, role, blocks, kcGenVersion),
+    }),
+    insertUserTurnUnlessRepeat: vi.fn(async () => {}),
+    loadMessages: vi.fn(async () => []),
+  };
+});
 vi.mock("@/lib/tools/chat-agent-loop", async (importOriginal) => ({
   sanitizeCards: (await importOriginal<typeof import("@/lib/tools/chat-agent-loop")>()).sanitizeCards,
   runChatAgentStream: vi.fn(),

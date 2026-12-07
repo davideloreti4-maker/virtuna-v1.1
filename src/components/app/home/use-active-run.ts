@@ -34,6 +34,11 @@ import type { RunEvidence } from '@/lib/tools/evidence';
 /** The normalized view of one skill stream, as <ThreadTurn> wants it. */
 export interface ActiveRun {
   skill: ChatTurnKind;
+  /**
+   * The stream this run is on (`RunCandidate.stream`, else its skill): the chat's run is "chat"
+   * whatever skill it dispatched, so a reader can tell it from that skill's own stream.
+   */
+  stream: string;
   isStreaming: boolean;
   isDone: boolean;
   /**
@@ -121,6 +126,7 @@ export interface RunCandidate {
 function normalize(c: RunCandidate): ActiveRun {
   return {
     skill: c.skill,
+    stream: streamOf(c),
     isStreaming: c.isStreaming,
     isDone: c.isDone ?? false,
     isClosed: c.isClosed ?? true,
