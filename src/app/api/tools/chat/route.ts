@@ -1095,6 +1095,8 @@ async function handlePost(request: Request): Promise<Response> {
           } else {
             // (8b) keeps no record to save from; it only stops showing the provider's message.
             log.error("chat turn failed", { turnId, error: String(err) });
+            // The question's run ends here (sends nothing; a no-op once an answer is stored, or with no thread).
+            recorder.close();
             send("error", { message: CUT_OFF_MESSAGE });
           }
         } finally {

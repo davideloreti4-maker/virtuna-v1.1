@@ -7,7 +7,7 @@
  * (`route-steps.test.ts` beside it holds the chat step progress's own `step` frames, #673.)
  */
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { callRound, db, holdRun, holdRunWrite, kept, post, readAll, reportRun, script, settle, textRound } from "./turn-harness";
+import { callRound, db, failRound, holdRun, holdRunWrite, kept, post, readAll, reportRun, script, settle, textRound } from "./turn-harness";
 import { createServiceClient } from "@/lib/supabase/service";
 import { deriveRowId } from "@/lib/threads/turn-ids";
 import { setStopFlag } from "@/lib/threads/stop-flags";
@@ -183,6 +183,19 @@ describe("chat turn steps", () => {
     run.release();
     await Promise.all(kept);
     await settle();
+  });
+
+  it("a dispatch-off turn that fails: its question's run is stored ended, and nothing is sent after the error", async () => {
+    // The (8b) path (dispatch off, or a persona turn) writes no answer when it breaks: without the end, the
+    // question would claim a run still working.
+    vi.stubEnv("CHAT_AGENT_DISPATCH", "false");
+    failRound(1, new Error("DashScope 500"));
+    const sse = await readAll(await post({ ask: "how often should I post?", turnId: TURN }));
+    expect(sse).toContain("The answer was cut off.");
+    expect(stepsOf(sse)).toEqual([]);
+    expect(sse.trim().split("\n\n").at(-1)).toMatch(/^event: error\n/);
+    expect(assistantRows()).toEqual([]);
+    expect((question().body as { run: unknown }).run).toEqual(expect.objectContaining({ skill: "chat", steps: [], ended: "failed" }));
   });
 
   it("a plain answer: no run-step frame; nothing but the run's name is kept", async () => {
