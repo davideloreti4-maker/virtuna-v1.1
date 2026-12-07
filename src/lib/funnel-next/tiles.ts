@@ -1,5 +1,7 @@
+import { badgeOf } from "@/lib/discover-next/card";
 import { nicheKeyOf, nicheLabel } from "@/lib/discover-next/niches";
-import { basisOf, timesLabel } from "@/lib/multiple-words";
+import { MAX_PRINTABLE_MULTIPLIER, MIN_OUTLIER_MULTIPLIER } from "@/lib/grounding/outlier-gate";
+import { basisOf } from "@/lib/multiple-words";
 
 /** One library row, as the precompute reads it (`outlier_teardowns`). */
 export interface TeardownRow {
@@ -15,8 +17,8 @@ export interface TeardownRow {
 export interface TileCover {
   teardownId: string;
   coverUrl: string;
-  /** Discover's badge words for the multiple ("12×"). */
-  badge: string;
+  /** What Discover's library card prints for this row ("12×", "100×+"), or null where it prints none. */
+  badge: string | null;
 }
 export interface Tile {
   niche: string;
@@ -53,12 +55,48 @@ export function isOutlier(row: TeardownRow, ownHost: string): boolean {
   );
 }
 
-const byMultiple = (a: TeardownRow, b: TeardownRow) => (b.outlier_multiplier ?? 0) - (a.outlier_multiplier ?? 0);
+/**
+ * A row as Discover's library card reads it: `toCorpusVideo` (`discover/corpus-reads.ts`), mirrored here
+ * because that module carries the corpus client. Every judgement reads the RAW multiple; only the printed
+ * one is clamped at the band's top.
+ */
+function asDiscoverCard(row: TeardownRow) {
+  const label = row.baseline_label;
+  const baselined = typeof label === "string" && label.trim().length > 0;
+  const m = row.outlier_multiplier;
+  const raw = baselined && m !== null && Number.isFinite(m) && m >= 1 ? m : null;
+  return {
+    baselineLabel: label,
+    proven: raw !== null && raw >= MIN_OUTLIER_MULTIPLIER,
+    extreme: raw !== null && raw >= MAX_PRINTABLE_MULTIPLIER,
+    multiplier: raw !== null && raw > MAX_PRINTABLE_MULTIPLIER ? MAX_PRINTABLE_MULTIPLIER : raw,
+  };
+}
+
 const byViews = (a: TeardownRow, b: TeardownRow) => (b.views ?? 0) - (a.views ?? 0);
+const byId = (a: TeardownRow, b: TeardownRow) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/**
+ * Discover's "Biggest jump" order (`discover-next/grid.ts`, `COMPARE.jump`): rows under the band's top by
+ * multiple, strongest first, then views; rows at or past it last, by views.
+ */
+function byJump(a: TeardownRow, b: TeardownRow): number {
+  const ca = asDiscoverCard(a);
+  const cb = asDiscoverCard(b);
+  if (ca.extreme !== cb.extreme) return ca.extreme ? 1 : -1;
+  if (ca.extreme) return byViews(a, b) || byId(a, b);
+  const ma = ca.multiplier ?? Number.NEGATIVE_INFINITY;
+  const mb = cb.multiplier ?? Number.NEGATIVE_INFINITY;
+  return (ma === mb ? 0 : mb > ma ? 1 : -1) || byViews(a, b) || byId(a, b);
+}
 const isTikTok = (r: TeardownRow) => r.platform === "tiktok" && !!r.video_url;
 
+/**
+ * The TikTok outlier with the highest multiple under the band's top; with none, the most viewed at or past
+ * it (owner 2026-12-07): the first TikTok outlier in Biggest-jump order. With no TikTok outlier at all, the
+ * most viewed TikTok row with a stored cover.
+ */
 function teaserOf(outliers: TeardownRow[], all: TeardownRow[], ownHost: string): TeardownRow | null {
-  const best = outliers.filter(isTikTok).sort(byMultiple)[0];
+  const best = outliers.filter(isTikTok).sort(byJump)[0];
   if (best) return best;
   return all.filter((r) => isTikTok(r) && storedIn(r.cover_url, ownHost)).sort(byViews)[0] ?? null;
 }
@@ -66,10 +104,10 @@ function teaserOf(outliers: TeardownRow[], all: TeardownRow[], ownHost: string):
 function tileOf(niche: string, label: string, outliers: TeardownRow[], all: TeardownRow[], ownHost: string): Omit<Tile, "sort"> | null {
   const teaser = teaserOf(outliers, all, ownHost);
   if (!teaser) return null;
-  const covers = [...outliers].sort(byMultiple).slice(0, COVERS_PER_TILE).map((r) => ({
+  const covers = [...outliers].sort(byJump).slice(0, COVERS_PER_TILE).map((r) => ({
     teardownId: r.id,
     coverUrl: r.cover_url!,
-    badge: timesLabel(r.outlier_multiplier!),
+    badge: badgeOf(asDiscoverCard(r)),
   }));
   return { niche, label, count: outliers.length, covers, teaser };
 }
@@ -87,7 +125,7 @@ export function pickTiles(rows: TeardownRow[], ownHost: string): Tile[] {
     const tile = tileOf(key, nicheLabel(key), outliers, group, ownHost);
     if (tile) tiles.push(tile);
   }
-  tiles.sort((a, b) => b.count - a.count);
+  tiles.sort((a, b) => b.count - a.count || (a.niche < b.niche ? -1 : a.niche > b.niche ? 1 : 0));
   // "Something else" shows the whole library (spec §1): every outlier, the overall top TikTok video.
   const allOutliers = rows.filter((r) => isOutlier(r, ownHost));
   const other = tileOf(SOMETHING_ELSE, SOMETHING_ELSE_LABEL, allOutliers, rows, ownHost);
