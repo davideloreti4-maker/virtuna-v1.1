@@ -969,6 +969,20 @@ describe("locked: the funnel's reveal (spec 2026-12-07 handle-first, §1 screen 
     }
   });
 
+  it("pending (the server's first frame for a funnel visitor): blurred and inert from the first byte, no card yet", () => {
+    showing(OWN, { locked: "pending", menu: <button type="button">More</button>, onReadAgain: vi.fn() });
+    for (const name of ["figures", "groups", "texts", "videos"]) {
+      expect(block(name)!.style.filter).toBe("blur(8px)");
+      expect(block(name)!.hasAttribute("inert")).toBe(true);
+    }
+    expect(block("ring")!.style.filter).toBe("");
+    expect(block("ring")!.querySelector("[data-locked-card]")).toBeNull();
+    expect(within(block("ring")!).queryAllByRole("button")).toHaveLength(0);
+    expect(block("actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read again" })).toBeNull();
+  });
+
   it("axe finds nothing on the locked page", async () => {
     const { container } = showing(OWN, { locked: lock({ notice: PAYMENT_FAILED }) });
     await within(block("ring")!).findByText(PAYMENT_FAILED);

@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 
 /**
  * The reveal and what follows the payment (spec 2026-12-07 handle-first, §1 screen 5, §3 "Slow webhook"). The audience
@@ -21,7 +22,7 @@ vi.mock("@/components/app/checkout-modal", () => ({
     ) : null,
 }));
 
-import type { AudienceLock } from "@/components/audience-next/locked-card";
+import type { PageLock } from "@/components/audience-next/locked-card";
 import { lockedAction, payFirstAction } from "@/lib/funnel-next/actions";
 import { FUNNEL_ANSWERS_KEY } from "@/lib/funnel-next/answers";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
@@ -33,8 +34,10 @@ const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
 const AUD = "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa";
 const W = FUNNEL_WORDS;
 const FACTS: ServerFacts = { userId: USER, anonymous: true, hasPlan: false, audience: { id: AUD, createdAt: Date.now() }, latestResult: null, freeBuild: "free" };
-const page = (lock: AudienceLock | null) =>
-  lock ? (
+const page = (lock: PageLock | null) =>
+  lock === "pending" ? (
+    <p>the audience, locked, no card yet</p>
+  ) : lock ? (
     <div>
       {lock.notice && <p>{lock.notice}</p>}
       <button onClick={lock.onUnlock}>{lock.action}</button>
@@ -237,5 +240,69 @@ describe("paid first on the build page", () => {
     state = { ...payFirst, hasPlan: true, freeBuild: "free" };
     await waitFor(() => expect(posted).toEqual([expect.objectContaining({ handle: "nia.tests", type: "personal", goalIntent: "sell" })]), { timeout: 3_000 });
     expect(screen.queryByText(W.unlocking.title)).toBeNull();
+  });
+});
+
+describe("locked from the first frame (a funnel visitor: anonymous, no plan)", () => {
+  // Only the funnel makes anonymous sessions: such a visitor on an audience page is in the funnel.
+  it("the server's render (no kept answers read yet): the page locked, no card", () => {
+    const html = renderToString(<FunnelFlow facts={FACTS} place={place} />);
+    expect(html).toContain("the audience, locked, no card yet");
+    expect(html).not.toContain("the audience, unlocked");
+    expect(html).not.toContain(lockedAction(true));
+  });
+  it.each([
+    ["a signed-in visitor without a plan (the flash there is accepted)", { ...FACTS, anonymous: false }],
+    ["an anonymous buyer with the plan", { ...FACTS, hasPlan: true }],
+  ])("%s: the server's render is the page as it is", (_case, facts) => {
+    const html = renderToString(<FunnelFlow facts={facts} place={place} />);
+    expect(html).toContain("the audience, unlocked");
+    expect(html).not.toContain("no card yet");
+  });
+  it("then the kept answers are read: the card joins", async () => {
+    render(<FunnelFlow facts={FACTS} place={place} />);
+    expect(await screen.findByRole("button", { name: lockedAction(true) })).toBeTruthy();
+    expect(screen.queryByText("the audience, locked, no card yet")).toBeNull();
+  });
+  it("no kept answers for this user: still the locked card, with the own path's words, opening the checkout back here", async () => {
+    localStorage.clear();
+    render(<FunnelFlow facts={FACTS} place={place} />);
+    fireEvent.click(await screen.findByRole("button", { name: lockedAction(true) }));
+    const checkout = await screen.findByRole("dialog", { name: "checkout" });
+    expect(checkout.getAttribute("data-return")).toBe(`${window.location.origin}/audience/${AUD}?funnel=paid`);
+    expect(checkout.getAttribute("data-audience")).toBe(AUD);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+  it("answers kept for another user count as none: the same card", async () => {
+    keep({ ...kept(), userId: "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70" });
+    render(<FunnelFlow facts={FACTS} place={place} />);
+    expect(await screen.findByRole("button", { name: lockedAction(true) })).toBeTruthy();
+  });
+  it("no kept answers, paid inside the modal: 'Unlocking your trial…', never the price again", async () => {
+    localStorage.clear();
+    render(<FunnelFlow facts={FACTS} place={place} />);
+    fireEvent.click(await screen.findByRole("button", { name: lockedAction(true) }));
+    fireEvent.click(await screen.findByRole("button", { name: "pay inside" }));
+    expect(await screen.findByText(W.unlocking.title)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: lockedAction(true) })).toBeNull();
+    expect(kept()).toMatchObject({ userId: USER, paidAt: expect.any(Number) });
+  });
+  it("no kept answers, Whop's succeeded return: 'Unlocking your trial…'; the plan lands: the page unlocks", async () => {
+    localStorage.clear();
+    window.history.replaceState(null, "", `/audience/${AUD}?funnel=paid&status=succeeded`);
+    render(<FunnelFlow facts={FACTS} place={place} />);
+    expect(await screen.findByText(W.unlocking.title)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: lockedAction(true) })).toBeNull();
+    planOn = true;
+    state = { ...FACTS, hasPlan: true };
+    expect(await screen.findByText("the audience, unlocked", {}, { timeout: 3_000 })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(W.unlocking.title)).toBeNull());
+  });
+  it("a signed-in visitor without a plan and no kept answers: the page as it is (today's behaviour)", async () => {
+    localStorage.clear();
+    render(<FunnelFlow facts={{ ...FACTS, anonymous: false }} place={place} />);
+    expect(await screen.findByText("the audience, unlocked")).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.queryByRole("button", { name: lockedAction(true) })).toBeNull();
   });
 });

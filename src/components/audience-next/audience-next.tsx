@@ -24,7 +24,7 @@ import { AudienceMenu } from "./audience-menu";
 import { AudienceScreen, type AudienceScreenState } from "./audience-screen";
 import { BuildingView } from "./building-view";
 import { GroupSheet, useGroupSheet } from "./group-sheet";
-import type { AudienceLock } from "./locked-card";
+import type { PageLock } from "./locked-card";
 import { ReadAgainSheet } from "./read-again-sheet";
 
 /**
@@ -106,7 +106,7 @@ const readAgainButton = () =>
   document.querySelector<HTMLElement>('[data-block="identity"] [data-part="read-again"]') ??
   document.querySelector<HTMLElement>(`[data-block="identity"] button[aria-label^="${S.more}: "]`);
 
-export function AudienceNext({ read, locked = null }: { read: AudienceNextRead; locked?: AudienceLock | null }) {
+export function AudienceNext({ read, locked = null }: { read: AudienceNextRead; locked?: PageLock | null }) {
   const router = useRouter();
   const { toast } = useToast();
   const setDefault = useSetDefaultAudience();

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BuildingView } from "@/components/audience-next/building-view";
-import type { AudienceLock } from "@/components/audience-next/locked-card";
+import type { AudienceLock, PageLock } from "@/components/audience-next/locked-card";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { initialOf } from "@/lib/audience-next/audience-model";
 import { startBuild, type BuildState } from "@/lib/audience-next/build-state";
@@ -17,7 +17,15 @@ import {
   type FunnelEvidence,
 } from "@/lib/funnel-next/build";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
-import { isRunning, RESUME_BUILD_MS, startedAfterPaying, type FunnelAnswers, type FunnelPlatform } from "@/lib/funnel-next/step";
+import {
+  isRunning,
+  PAID_GRACE_MS,
+  RESUME_BUILD_MS,
+  startedAfterPaying,
+  type FunnelAnswers,
+  type FunnelPlatform,
+  type FunnelStage,
+} from "@/lib/funnel-next/step";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 
@@ -34,7 +42,7 @@ import { useFunnel } from "./use-funnel";
 
 /** Where the flow is mounted: the build page (`/audience/new?funnel=1`), or an audience page that draws itself,
  *  locked on the reveal (`render`'s lock) and as it is otherwise. */
-export type FunnelPlace = { kind: "build" } | { kind: "audience"; audienceId: string; render(lock: AudienceLock | null): ReactNode };
+export type FunnelPlace = { kind: "build" } | { kind: "audience"; audienceId: string; render(lock: PageLock | null): ReactNode };
 
 /** Read the facts again this often while a build runs on the server and this page is not reading its stream. */
 const POLL_MS = 5_000;
@@ -56,6 +64,11 @@ interface Build {
  * before the plan is on the user (Whop's webhook): "Unlocking your trial…", which waits for the plan and then reads
  * the facts again. A build after paying first starts only once the plan is there.
  *
+ * A funnel visitor (anonymous, no plan: only the funnel makes anonymous sessions) sees an audience page locked from
+ * the first frame, the server's: blurred with no card until the kept answers are read in the browser. With none kept
+ * for this user, the page is still this funnel's reveal, in the own path's words (or, paid here, "Unlocking your
+ * trial…"), so it is never left blurred with nothing to press.
+ *
  * A build ends one of five ways. Made: the audience id is kept the moment the `done` frame is read. Unreadable:
  * the creator card. Ours: the route's sentence with Try again, or the build-failed card when it has none (a
  * refusal, or a session refused twice: a 401 makes the anonymous session again once and sends the build again).
@@ -65,7 +78,7 @@ interface Build {
  */
 export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place: FunnelPlace }) {
   const router = useRouter();
-  const { facts, answers, view, answer, markPaid, refresh, markPayFirst, renewSession, dismissNotice } = useFunnel(first);
+  const { facts, answers, view, now, answer, markPaid, refresh, markPayFirst, renewSession, dismissNotice } = useFunnel(first);
   const [build, setBuild] = useState<BuildState | null>(null);
   const [evidence, setEvidence] = useState<FunnelEvidence | null>(null);
   // How this page's last build ended without an audience: the route's sentence, or null (the build-failed card).
@@ -158,8 +171,13 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
     return () => clearTimeout(t);
   }, [stage, answers, reading, failed, audienceId, facts.hasPlan, start]);
 
+  const visitor = place.kind === "audience" && facts.anonymous && !facts.hasPlan;
   // The audience page keeps one wrapper in every branch, so it never mounts again as the funnel's stage comes in.
-  if (!answers || !view || stage === null || stage === "none") return place.kind === "audience" ? <div className="contents">{place.render(null)}</div> : null;
+  // Before the kept answers are read (the server's render and the first frame), a funnel visitor's page is locked.
+  if (!answers || !view || stage === null) return place.kind === "audience" ? <div className="contents">{place.render(visitor ? "pending" : null)}</div> : null;
+  if (stage === "none" && !visitor) return place.kind === "audience" ? <div className="contents">{place.render(null)}</div> : null;
+  // No kept answers for a funnel visitor on an audience page: this page's reveal, or, paid here, its unlocking.
+  const shownStage: FunnelStage = stage === "none" ? (isRunning(answers.paidAt, now, PAID_GRACE_MS) ? "unlocking" : "reveal") : stage;
 
   const handle = answers.handle ?? "";
   const platform = answers.platform ?? "tiktok";
@@ -209,7 +227,7 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
         }}
       />
     );
-  else if (stage === "unlocking") card = <UnlockingCard onLanded={refresh} />;
+  else if (shownStage === "unlocking") card = <UnlockingCard onLanded={refresh} />;
   // The reveal has no card: the page locks itself (below). Task 16: account. Task 17: upload, testing, test-failed, done.
 
   // The backdrop is the build as it runs, never an outcome: the card says how it ended (a failed view's sentence and
@@ -220,7 +238,7 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   // The reveal (spec §1 screen 5): no card; the audience page locks itself, and its one action opens the checkout (a
   // failed payment's sentence goes as it opens).
   const lock: AudienceLock | null =
-    stage === "reveal"
+    shownStage === "reveal"
       ? {
           action: lockedAction(isOwn),
           notice,
@@ -247,7 +265,7 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
       <>
         {background}
         <FunnelCheckout
-          audienceId={audienceId}
+          audienceId={audienceId ?? placeAudience}
           onClose={() => setCheckout(false)}
           onPaid={() => {
             setCheckout(false);
@@ -263,7 +281,7 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   return (
     <>
       {background}
-      <FunnelOverlay card={stage} notice={notice}>
+      <FunnelOverlay card={shownStage} notice={notice}>
         {card}
       </FunnelOverlay>
     </>

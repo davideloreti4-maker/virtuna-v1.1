@@ -180,5 +180,5 @@ export function useFunnel(first: ServerFacts) {
   // good. State adjusted while rendering (React re-renders at once, before anything is committed).
   if (view?.notice && noticeOn === null) setNoticeOn(view.stage);
   if (view?.notice && noticeOn !== null && view.stage !== noticeOn) setReturned(null);
-  return { facts: shown, answers, view, answer, markPaid, refresh, markPayFirst, renewSession, dismissNotice };
+  return { facts: shown, answers, view, now, answer, markPaid, refresh, markPayFirst, renewSession, dismissNotice };
 }

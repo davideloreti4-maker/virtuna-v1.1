@@ -15,6 +15,10 @@ export interface AudienceLock {
   onUnlock(): void;
 }
 
+/** How the audience page is locked: with its card, or `"pending"`, before the funnel has read which card (the
+ *  server's first frame for a funnel visitor): blurred and inert the same, no card yet. */
+export type PageLock = AudienceLock | "pending";
+
 /** A live region speaks a change, not what it held as it appeared: the notice's words land this long after it
  *  (as on the funnel's cards). */
 const NOTICE_AFTER_MS = 100;

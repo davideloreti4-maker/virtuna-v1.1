@@ -13,7 +13,9 @@
  *   other error is not swallowed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
+import { renderToString } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { DEV_PAGES } from "@/app/(app)/dev/audience/fixtures";
 import type { AudienceRead } from "@/lib/audience-next/audience-model";
@@ -76,9 +78,15 @@ async function load(newLook = true) {
     cookies: async () => ({ get: (name: string) => (name === "funnel_v2" && cookieOn ? { name, value: "1" } : undefined) }),
     headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7" }),
   }));
+  vi.doMock("next/navigation", async (actual) => ({
+    ...(await actual<typeof import("next/navigation")>()),
+    useRouter: () => ({ push() {}, replace() {}, refresh() {}, back() {}, prefetch() {} }),
+    usePathname: () => "/audience/aud-1",
+  }));
   const page = await import("../page");
   return {
     Page: page.default,
+    ToastProvider: (await import("@/components/ui/toast")).ToastProvider,
     AudienceNext: (await import("@/components/audience-next/audience-next")).AudienceNext,
     FunnelAudience: (await import("@/components/funnel-next/funnel-audience")).FunnelAudience,
   };
@@ -90,6 +98,7 @@ afterEach(() => {
   vi.doUnmock("@/lib/supabase/server");
   vi.doUnmock("@/lib/audience-next/read-audience-page");
   vi.doUnmock("next/headers");
+  vi.doUnmock("next/navigation");
   vi.resetModules();
   vi.restoreAllMocks();
 });
@@ -112,6 +121,18 @@ describe("/audience/[id] in the funnel", () => {
     expect(el.props.read).toBe(OWN);
     expect(el.props.facts).toEqual({ userId: USER_ID, anonymous, hasPlan: false, audience: null, latestResult: null, freeBuild: "free" });
     expect(funnelReads().sort()).toEqual([...FUNNEL_TABLES].sort());
+  });
+
+  it("an anonymous visitor without a plan: the server's HTML carries the lock from the first byte (blur, inert), no card yet", async () => {
+    const { Page, ToastProvider } = await load();
+    const el = (await Page(props())) as El;
+    const client = new QueryClient();
+    const html = renderToString(createElement(QueryClientProvider, { client }, createElement(ToastProvider, null, el)));
+    for (const name of ["figures", "groups", "texts", "videos"]) {
+      expect(html).toMatch(new RegExp(`<div data-block="${name}"[^>]* style="filter:blur\\(8px\\)" inert="" aria-hidden="true">`));
+    }
+    expect(html).not.toContain("data-locked-card");
+    expect(html).not.toContain('data-block="actions"');
   });
 
   it.each([

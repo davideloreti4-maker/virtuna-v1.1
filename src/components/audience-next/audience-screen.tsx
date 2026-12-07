@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { Figures } from "./figures";
 import { GroupsCard } from "./groups-card";
-import { LockedCard, type AudienceLock } from "./locked-card";
+import { LockedCard, type AudienceLock, type PageLock } from "./locked-card";
 import { PaleRing, RingCard } from "./ring-card";
 import { IdentityCard } from "./source-card";
 import { TextsCard } from "./texts-card";
@@ -81,9 +81,9 @@ export interface AudienceScreenProps {
   /** Replaces the body while a read runs. */
   building?: ReactNode;
   /** The funnel's reveal: the ring and its caption sharp, the figures, groups, texts and videos blurred and inert,
-   *  one locked card under the ring in place of the main buttons, no More and no Read again, and a wedge opens no
-   *  sheet. Null or absent: the page exactly as before. */
-  locked?: AudienceLock | null;
+   *  one locked card under the ring in place of the main buttons (none yet while `"pending"`), no More and no Read
+   *  again, and a wedge opens no sheet. Null or absent: the page exactly as before. */
+  locked?: PageLock | null;
 }
 
 const S = AUDIENCE_STRINGS;
@@ -208,7 +208,7 @@ function AudienceBody({ page, props }: { page: AudiencePage; props: AudienceScre
   return (
     <>
       <Block name="ring" className={RING_STAGE}>
-        <RingHero page={page} focus={focus} onPick={pickFromRing} lock={lock} />
+        <RingHero page={page} focus={focus} onPick={pickFromRing} lock={lock === "pending" ? null : lock} />
       </Block>
       <Block name="identity">
         <IdentityCard page={page} menu={lock ? undefined : props.menu} onReadAgain={lock ? undefined : props.onReadAgain} />
