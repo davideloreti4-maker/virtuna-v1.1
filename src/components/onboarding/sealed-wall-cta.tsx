@@ -78,7 +78,6 @@ export function SealedWallCta() {
         trial
         funnel
         heading={`Unlock the simulation — ${TRIAL.price}`}
-        subheading={`${TRIAL.price} for ${TRIAL.days} days of ${PLAN.name} · ${TRIAL.credits} credits, then ${PLAN.price}${PLAN.priceSuffix}. Cancel anytime.`}
         onComplete={() => setStage("claim")}
       />
       <ClaimAccountDialog open={stage === "claim"} onClose={() => setStage(null)} />

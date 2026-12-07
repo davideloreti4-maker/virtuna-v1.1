@@ -114,7 +114,8 @@ describe("the plan picked on the landing", () => {
 
     fireEvent.click(within(wall).getByRole("button", { name: `Start for ${TRIAL.price}` }));
     const checkout = await screen.findByRole("dialog", { name: `Start Pro for ${TRIAL.price}` });
-    expect(within(checkout).getByText(offer("pro"))).toBeTruthy();
+    // The checkout no longer repeats the wall's offer (owner, 2026-12-07): its title names the plan, Whop's form the price.
+    expect(within(checkout).queryByText(offer("pro"))).toBeNull();
     await waitFor(() => expect(checkouts).toHaveLength(1));
     expect(checkouts[0]).toMatchObject({ planId: "pro", trial: true });
     expect(screen.queryByText(/Creator/)).toBeNull();
@@ -136,7 +137,8 @@ describe("the plan picked on the landing", () => {
 
     fireEvent.click(within(wall).getByRole("button", { name: `Start for ${TRIAL.price}` }));
     const checkout = await screen.findByRole("dialog", { name: `Start ${getPlan(bought).name} for ${TRIAL.price}` });
-    expect(within(checkout).getByText(offer(bought))).toBeTruthy();
+    // The checkout no longer repeats the wall's offer (owner, 2026-12-07): its title names the plan, Whop's form the price.
+    expect(within(checkout).queryByText(offer(bought))).toBeNull();
     await waitFor(() => expect(checkouts).toHaveLength(1));
     expect(checkouts[0]).toMatchObject({ planId: bought, trial: true });
   });
@@ -149,7 +151,8 @@ describe("the plan picked on the landing", () => {
 
     fireEvent.click(within(wall).getByRole("button", { name: `Start for ${TRIAL.price}` }));
     const checkout = await screen.findByRole("dialog", { name: `Start Creator for ${TRIAL.price}` });
-    expect(within(checkout).getByText(offer("starter"))).toBeTruthy();
+    // The checkout no longer repeats the wall's offer (owner, 2026-12-07): its title names the plan, Whop's form the price.
+    expect(within(checkout).queryByText(offer("starter"))).toBeNull();
     await waitFor(() => expect(checkouts).toHaveLength(1));
     expect(checkouts[0]).toMatchObject({ planId: "starter", trial: true });
   });
