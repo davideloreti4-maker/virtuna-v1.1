@@ -6,6 +6,7 @@ import {
 } from "@/lib/referral/constants";
 import { recordSignInReferral } from "@/lib/earn/referral-row";
 import { safeNext } from "@/lib/auth/safe-next";
+import { funnelLinkFailedPath } from "@/lib/funnel-next/link-return";
 
 /**
  * OAuth PKCE code exchange handler.
@@ -25,8 +26,12 @@ export async function GET(request: NextRequest) {
   // backslash values fall back to /home. Do NOT trust `new URL(next, origin)`
   // alone — it does not enforce same-origin.
   const next = safeNext(searchParams.get("next"), origin);
+  // The funnel's Google link (card 7) failed or was cancelled: back to the funnel's own page, never /login, which
+  // sends a signed-in visitor (the anonymous buyer too) on to /home, unsaved. Null outside the funnel's pages.
+  const funnelPage = funnelLinkFailedPath(next, origin);
 
   if (!code) {
+    if (funnelPage) return NextResponse.redirect(new URL(funnelPage, origin));
     return NextResponse.redirect(
       new URL(`/login?error=${encodeURIComponent("Sign-in was cancelled or failed. Please try again.")}`, origin)
     );
@@ -56,6 +61,7 @@ export async function GET(request: NextRequest) {
   const { error, data } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error) {
+    if (funnelPage) return NextResponse.redirect(new URL(funnelPage, origin));
     return NextResponse.redirect(
       new URL(`/login?error=${encodeURIComponent("Unable to complete sign-in. Please try again.")}`, origin)
     );

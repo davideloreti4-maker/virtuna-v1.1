@@ -14,6 +14,7 @@ const supa = vi.hoisted(() => ({
   signInWithOtp: vi.fn(),
   upsert: vi.fn(async () => ({ error: null })),
 }));
+vi.mock("@/lib/funnel-next/navigate", () => ({ goTo: vi.fn(), reload: vi.fn() }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
@@ -26,10 +27,13 @@ vi.mock("@/lib/supabase/client", () => ({
     from: () => ({ upsert: supa.upsert }),
   }),
 }));
+import { reload } from "@/lib/funnel-next/navigate";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { AccountCard } from "../cards/account-card";
 
 const w = FUNNEL_WORDS.account;
+const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
+const OTHER = "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70";
 const SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 const TIKTOK = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_35.1.0 JsSdk/2.0 NetType/WIFI Channel/App Store ByteLocale/en Region/GB isDarkMode/1 WKWebView/1 RevealType/Dialog BytedanceWebview/d8a21c6";
 const as = (ua: string) => Object.defineProperty(window.navigator, "userAgent", { value: ua, configurable: true });
@@ -46,6 +50,8 @@ afterEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   vi.restoreAllMocks();
+  vi.mocked(reload).mockReset();
+  window.history.replaceState(null, "", "/");
 });
 
 /** The email typed and the code asked for. */
@@ -61,7 +67,7 @@ describe("AccountCard (card 7)", () => {
     supa.updateUser.mockResolvedValue(PENDING);
     supa.verifyOtp.mockResolvedValue({ error: null });
     const onDone = vi.fn();
-    render(<AccountCard next="/audience/a?funnel=1" onDone={onDone} />);
+    render(<AccountCard userId={USER} next="/audience/a?funnel=1" onDone={onDone} />);
     fireEvent.change(screen.getByLabelText(w.email), { target: { value: "buyer@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: w.send }));
     fireEvent.change(await screen.findByLabelText(w.code), { target: { value: "123456" } });
@@ -72,27 +78,32 @@ describe("AccountCard (card 7)", () => {
   });
   it("Google outside the in-app browsers, never inside TikTok's", () => {
     as(SAFARI);
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     expect(screen.getByRole("button", { name: w.google })).toBeTruthy();
     cleanup();
     as(TIKTOK);
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     expect(screen.queryByRole("button", { name: w.google })).toBeNull();
   });
   it("an email that already has an account: one sentence, back to the email (the plan move is off)", async () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue({ error: { code: "email_exists", message: "A user with this email address has already been registered" } });
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(w.email), { target: { value: "buyer@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: w.send }));
     expect(await screen.findByText(w.taken)).toBeTruthy();
     expect(screen.getByLabelText(w.email)).toBeTruthy();
+    // The money rule, guarded by more than the constant: with the move off nothing signs this browser into the
+    // account the address has (the paid anonymous session stays).
+    expect(supa.signInWithOtp).not.toHaveBeenCalled();
+    expect(supa.verifyOtp).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText(w.code)).toBeNull();
   });
   it("'Confirm email' off: no code field, and the card says saving is unavailable", async () => {
     as(SAFARI);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     supa.updateUser.mockResolvedValue({ data: { user: { id: "anon-1", email: "buyer@example.com" } }, error: null });
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(w.email), { target: { value: "buyer@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: w.send }));
     expect(await screen.findByText(w.unavailable)).toBeTruthy();
@@ -103,7 +114,7 @@ describe("AccountCard (card 7)", () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue(PENDING);
     supa.verifyOtp.mockResolvedValue({ error: { message: "Token has expired or is invalid" } });
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(w.email), { target: { value: "buyer@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: w.send }));
     fireEvent.change(await screen.findByLabelText(w.code), { target: { value: "000000" } });
@@ -127,14 +138,14 @@ describe("AccountCard: the save keeps the user id", () => {
       order.push("updateUser");
       return PENDING;
     });
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     await sendTo();
     expect(order).toEqual(["stamp", "updateUser"]);
   });
   it("'Send again' asks Supabase for a new email-change code for the same address (never a sign-in code)", async () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue(PENDING);
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     await sendTo(" Buyer@Example.com ");
     fireEvent.click(screen.getByRole("button", { name: w.resend }));
     await waitFor(() => expect(supa.updateUser).toHaveBeenCalledTimes(2));
@@ -144,7 +155,7 @@ describe("AccountCard: the save keeps the user id", () => {
   it("Google links onto the same user (linkIdentity, never a sign-in), back to the funnel's page", async () => {
     as(SAFARI);
     supa.linkIdentity.mockResolvedValue({ data: { provider: "google", url: "https://accounts.google.com/o" }, error: null });
-    render(<AccountCard next="/audience/a1?funnel=1" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/audience/a1?funnel=1" onDone={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: w.google }));
     await waitFor(() => expect(supa.linkIdentity).toHaveBeenCalledTimes(1));
     expect(supa.linkIdentity).toHaveBeenCalledWith({
@@ -157,7 +168,7 @@ describe("AccountCard: the save keeps the user id", () => {
     as(SAFARI);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     supa.linkIdentity.mockResolvedValue({ data: { provider: "google", url: null }, error: { message: "Manual linking is disabled" } });
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: w.google }));
     expect(await screen.findByText(w.unavailable)).toBeTruthy();
     expect(log).toHaveBeenCalledWith("[funnel] google link refused", "Manual linking is disabled");
@@ -165,7 +176,7 @@ describe("AccountCard: the save keeps the user id", () => {
   });
   it("the server's render draws no Google, even for a browser Google accepts (read once mounted): no flash of a control Google refuses", () => {
     as(SAFARI);
-    const html = renderToString(<AccountCard next="/x" onDone={vi.fn()} />);
+    const html = renderToString(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     expect(html).toContain(w.title);
     expect(html).not.toContain(w.google);
   });
@@ -175,7 +186,7 @@ describe("AccountCard: the code field", () => {
   it("one-time-code friendly: the number pad, the code from the notification, six digits", async () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue(PENDING);
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     const field = (await sendTo()) as HTMLInputElement;
     expect(field.getAttribute("inputmode")).toBe("numeric");
     expect(field.getAttribute("autocomplete")).toBe("one-time-code");
@@ -184,7 +195,7 @@ describe("AccountCard: the code field", () => {
   it("a pasted code with a space keeps its six digits; Save waits for all six", async () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue(PENDING);
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     const field = (await sendTo()) as HTMLInputElement;
     const save = () => screen.getByRole("button", { name: w.save }) as HTMLButtonElement;
     fireEvent.change(field, { target: { value: "419 20" } });
@@ -200,7 +211,7 @@ describe("AccountCard: focus and announcements", () => {
   it("the title takes the focus as the card mounts; the code field once the code is sent; the email field again on 'Use a different email'", async () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue(PENDING);
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: w.title }));
     const code = await sendTo();
     await waitFor(() => expect(document.activeElement).toBe(code));
@@ -210,7 +221,7 @@ describe("AccountCard: focus and announcements", () => {
   it("the card's line is a live region from the start, empty until it speaks, and names the field it is about", async () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue({ error: { code: "email_exists", message: "A user with this email address has already been registered" } });
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     const region = document.querySelector("[data-account-line]")!;
     expect(region.getAttribute("role")).toBe("status");
     expect(region.textContent).toBe("");
@@ -230,11 +241,11 @@ describe("AccountCard: a code on its way survives the card mounting again", () =
     as(SAFARI);
     supa.updateUser.mockResolvedValue(PENDING);
     supa.verifyOtp.mockResolvedValue({ error: null });
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     await sendTo(" Buyer@Example.com ");
     cleanup();
     const onDone = vi.fn();
-    render(<AccountCard next="/x" onDone={onDone} />);
+    render(<AccountCard userId={USER} next="/x" onDone={onDone} />);
     fireEvent.change(screen.getByLabelText(w.code), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: w.save }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(undefined));
@@ -242,18 +253,115 @@ describe("AccountCard: a code on its way survives the card mounting again", () =
     expect(supa.updateUser).toHaveBeenCalledTimes(1);
     // Saved: nothing left to come back to.
     cleanup();
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     expect(screen.getByLabelText(w.email)).toBeTruthy();
   });
   it("'Use a different email' forgets the code on its way", async () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue(PENDING);
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     await sendTo();
     fireEvent.click(screen.getByRole("button", { name: w.otherEmail }));
     cleanup();
-    render(<AccountCard next="/x" onDone={vi.fn()} />);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     expect(screen.getByLabelText(w.email)).toBeTruthy();
     expect(screen.queryByLabelText(w.code)).toBeNull();
+  });
+});
+
+describe("AccountCard: the code on its way belongs to its user", () => {
+  it("an entry kept for another user is not this one's: the card opens at the email, empty", async () => {
+    as(SAFARI);
+    supa.updateUser.mockResolvedValue(PENDING);
+    render(<AccountCard userId={OTHER} next="/x" onDone={vi.fn()} />);
+    await sendTo("someone@example.com");
+    cleanup();
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
+    expect(screen.queryByLabelText(w.code)).toBeNull();
+    expect((screen.getByLabelText(w.email) as HTMLInputElement).value).toBe("");
+  });
+  it("an entry with no user (written before this rule) is nobody's", () => {
+    sessionStorage.setItem("attila.funnel.claim", JSON.stringify({ email: "someone@example.com", phase: "code" }));
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
+    expect(screen.queryByLabelText(w.code)).toBeNull();
+  });
+});
+
+describe("AccountCard: send errors in our words", () => {
+  it.each([
+    ["a rate limit", { code: "over_email_send_rate_limit", message: "For security purposes, you can only request this after 41 seconds." }],
+    ["an address Supabase refuses", { code: "email_address_invalid", message: "Unable to validate email address: invalid format" }],
+    ["no network", { message: "Failed to fetch" }],
+  ])("%s: one sentence of ours, the raw message only in the log, the focus back in the email field", async (_case, error) => {
+    as(SAFARI);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    supa.updateUser.mockResolvedValue({ data: { user: null }, error });
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(w.email), { target: { value: "buyer@example.com" } });
+    const send = screen.getByRole("button", { name: w.send });
+    send.focus();
+    fireEvent.click(send);
+    expect(await screen.findByText(w.sendFailed)).toBeTruthy();
+    expect(document.body.textContent).not.toContain(error.message);
+    expect(log).toHaveBeenCalledWith("[funnel] code not sent", error.message);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(w.email)));
+  });
+  it("an address that has an account: the focus back in the email field", async () => {
+    as(SAFARI);
+    supa.updateUser.mockResolvedValue({ error: { code: "email_exists", message: "A user with this email address has already been registered" } });
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(w.email), { target: { value: "buyer@example.com" } });
+    const send = screen.getByRole("button", { name: w.send });
+    send.focus();
+    fireEvent.click(send);
+    await screen.findByText(w.taken);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(w.email)));
+  });
+});
+
+describe("AccountCard: a Google link that failed or was cancelled", () => {
+  it("back on the funnel's page with link=failed: one sentence, the focus in the email field, the mark gone from the address", () => {
+    as(SAFARI);
+    window.history.replaceState(null, "", "/audience/a1?funnel=1&link=failed");
+    render(<AccountCard userId={USER} next="/audience/a1?funnel=1" onDone={vi.fn()} />);
+    const email = screen.getByLabelText(w.email);
+    expect(document.querySelector("[data-account-line]")!.textContent).toBe(w.googleFailed);
+    expect(document.activeElement).toBe(email);
+    expect(email.getAttribute("aria-describedby")).toBe(document.querySelector("[data-account-line]")!.id);
+    expect(window.location.pathname + window.location.search).toBe("/audience/a1?funnel=1");
+  });
+  it("without the mark: nothing said, the focus on the title", () => {
+    as(SAFARI);
+    window.history.replaceState(null, "", "/audience/a1?funnel=1");
+    render(<AccountCard userId={USER} next="/audience/a1?funnel=1" onDone={vi.fn()} />);
+    expect(document.querySelector("[data-account-line]")!.textContent).toBe("");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: w.title }));
+  });
+});
+
+describe("AccountCard: saved, and the page has not caught up", () => {
+  const saveWith = async (onDone: () => Promise<boolean>) => {
+    as(SAFARI);
+    supa.updateUser.mockResolvedValue(PENDING);
+    supa.verifyOtp.mockResolvedValue({ error: null });
+    render(<AccountCard userId={USER} next="/x" onDone={onDone} />);
+    fireEvent.change(await sendTo(), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: w.save }));
+  };
+  it("the facts never showed the saved account: one sentence and Continue, which reloads the page", async () => {
+    await saveWith(async () => false);
+    const go = await screen.findByRole("button", { name: w.continue });
+    expect(document.querySelector("[data-account-line]")!.textContent).toBe(w.savedStale);
+    await waitFor(() => expect(document.activeElement).toBe(go));
+    fireEvent.click(go);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("the facts show it: nothing to say (the card leaves with the stage)", async () => {
+    const onDone = vi.fn(async () => true);
+    await saveWith(onDone);
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(undefined));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByRole("button", { name: w.continue })).toBeNull();
+    expect(document.querySelector("[data-account-line]")!.textContent).toBe("");
   });
 });

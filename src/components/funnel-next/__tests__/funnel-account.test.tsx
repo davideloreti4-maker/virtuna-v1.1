@@ -12,6 +12,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/app/checkout-modal", () => ({ CheckoutModal: () => null }));
+vi.mock("@/lib/funnel-next/navigate", () => ({ goTo: vi.fn(), reload: vi.fn() }));
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(),
   signInAnonymously: vi.fn(),
@@ -31,7 +32,9 @@ import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { RESUME_BUILD_MS } from "@/lib/funnel-next/step";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
+import { reload } from "@/lib/funnel-next/navigate";
 import { FunnelFlow, type FunnelPlace } from "../funnel-flow";
+import { FACTS_RETRY_MS } from "../use-funnel";
 
 const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
 const AUD = "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa";
@@ -87,6 +90,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   router.replace.mockReset();
+  vi.mocked(reload).mockReset();
   for (const fn of Object.values(auth)) fn.mockReset();
 });
 
@@ -264,5 +268,71 @@ describe("Google comes back to the page it was pressed on", () => {
         options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(back)}` },
       }),
     );
+  });
+});
+
+describe("saved, and the facts do not show it", () => {
+  const made = { ...BUYER, audience: { id: AUD, createdAt: Date.now() - 200_000 } };
+  const save = async () => {
+    auth.updateUser.mockResolvedValue(PENDING);
+    auth.verifyOtp.mockResolvedValue({ error: null });
+    keep({ audienceId: AUD, buildStartedAt: Date.now() - 300_000, paidAt: Date.now() - 120_000 });
+    render(<FunnelFlow facts={made} place={onAudience} />);
+    fireEvent.change(await screen.findByLabelText(a.email), { target: { value: "buyer@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: a.send }));
+    fireEvent.change(await screen.findByLabelText(a.code), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: a.save }));
+  };
+  const allWaits = FACTS_RETRY_MS.reduce((x, y) => x + y, 0);
+
+  it("still anonymous after reading again (the same waits): one sentence and Continue, which reloads", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    state = facts(made);
+    await save();
+    await waitFor(() => expect(stateReads).toBe(1));
+    expect(screen.queryByRole("button", { name: a.continue })).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(allWaits);
+    });
+    await waitFor(() => expect(stateReads).toBe(FACTS_RETRY_MS.length + 1));
+    fireEvent.click(await screen.findByRole("button", { name: a.continue }));
+    expect(screen.getByText(a.savedStale)).toBeTruthy();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("the reads keep failing (503): the same sentence once the waits are spent", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    state = () => new Response(JSON.stringify({ error: "facts_unavailable" }), { status: 503 });
+    await save();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync((FACTS_RETRY_MS.length + 1) * allWaits + allWaits);
+    });
+    expect(await screen.findByRole("button", { name: a.continue })).toBeTruthy();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[funnel] facts not read again"), 503);
+  });
+  it("a later read shows the account: the card leaves, nothing said", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let reads = [facts(made), facts({ ...made, anonymous: false })];
+    state = () => reads.shift()!();
+    await save();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(FACTS_RETRY_MS[0]);
+    });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: a.title })).toBeNull());
+    expect(stateReads).toBe(2);
+    expect(screen.queryByRole("button", { name: a.continue })).toBeNull();
+    reads = [];
+  });
+});
+
+describe("back from a Google link that failed or was cancelled (the callback's link=failed)", () => {
+  it("the save card says so, the focus in the email field, the mark gone", async () => {
+    window.history.replaceState(null, "", `/audience/${AUD}?funnel=1&link=failed`);
+    keep({ audienceId: AUD, buildStartedAt: Date.now() - 300_000, paidAt: Date.now() - 120_000 });
+    render(<FunnelFlow facts={{ ...BUYER, audience: { id: AUD, createdAt: Date.now() - 200_000 } }} place={onAudience} />);
+    const email = await screen.findByLabelText(a.email);
+    await waitFor(() => expect(document.activeElement).toBe(email));
+    expect(screen.getByText(a.googleFailed)).toBeTruthy();
+    expect(window.location.search).toBe("?funnel=1");
   });
 });

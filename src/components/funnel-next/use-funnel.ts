@@ -44,7 +44,7 @@ export function useFunnel(first: ServerFacts) {
   const latest = useRef(first);
   // The answers as last rendered, for the session's guard (a buyer's session is never dropped).
   const kept = useRef<FunnelAnswers | null>(null);
-  const reading = useRef<Promise<void> | null>(null);
+  const reading = useRef<Promise<ServerFacts> | null>(null);
 
   useEffect(() => {
     kept.current = answers;
@@ -95,10 +95,10 @@ export function useFunnel(first: ServerFacts) {
     answer(paidPatch(store ? readAnswers(store) : {}, latest.current.audience, Date.now()));
   }, [answer]);
 
-  /** Reads the facts again. A 503 or no answer is asked again after a short wait; then the facts stay as they were
-   *  (never "nothing"). A 401 (signed out) keeps them too: the build's own 401 makes the session again. One read
-   *  at a time: a call while one runs waits for it. */
-  const refresh = useCallback((): Promise<void> => {
+  /** Reads the facts again, and answers the facts as they stand after it. A 503 or no answer is asked again after a
+   *  short wait; then the facts stay as they were (never "nothing"). A 401 (signed out) keeps them too: the build's
+   *  own 401 makes the session again. One read at a time: a call while one runs waits for it. */
+  const refresh = useCallback((): Promise<ServerFacts> => {
     reading.current ??= (async () => {
       for (let attempt = 0; ; attempt += 1) {
         const res = await fetch("/api/funnel/state", { cache: "no-store" }).catch(() => null);
@@ -117,6 +117,7 @@ export function useFunnel(first: ServerFacts) {
         break;
       }
       setNow(Date.now());
+      return latest.current;
     })().finally(() => {
       reading.current = null;
     });

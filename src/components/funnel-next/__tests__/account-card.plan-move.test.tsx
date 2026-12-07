@@ -63,7 +63,7 @@ afterEach(() => {
 
 /** The address that has an account: a sign-in code goes there, then the code is typed and saved. */
 const signInWithCode = async (onDone = vi.fn(), digits = "123456") => {
-  render(<AccountCard next="/x" onDone={onDone} />);
+  render(<AccountCard userId={USER} next="/x" onDone={onDone} />);
   fireEvent.change(screen.getByLabelText(w.email), { target: { value: " Buyer@Example.com " } });
   fireEvent.click(screen.getByRole("button", { name: w.send }));
   fireEvent.change(await screen.findByLabelText(w.code), { target: { value: digits } });
@@ -77,7 +77,7 @@ describe("AccountCard: the plan move (on)", () => {
   });
   it("an address that has an account: a sign-in code goes there, said in one sentence; the code signs in, and the plan moves", async () => {
     const onDone = vi.fn();
-    render(<AccountCard next="/x" onDone={onDone} />);
+    render(<AccountCard userId={USER} next="/x" onDone={onDone} />);
     fireEvent.change(screen.getByLabelText(w.email), { target: { value: " Buyer@Example.com " } });
     fireEvent.click(screen.getByRole("button", { name: w.send }));
     expect(await screen.findByText(w.restoreTaken)).toBeTruthy();

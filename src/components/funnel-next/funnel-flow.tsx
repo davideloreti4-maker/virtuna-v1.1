@@ -40,7 +40,7 @@ import { UnlockingCard } from "./cards/unlocking-card";
 import { UnreadableCard } from "./cards/unreadable-card";
 import { FunnelCheckout } from "./funnel-checkout";
 import { FunnelOverlay } from "./funnel-overlay";
-import { useFunnel } from "./use-funnel";
+import { FACTS_RETRY_MS, useFunnel } from "./use-funnel";
 
 /** Where the flow is mounted: the build page (`/audience/new?funnel=1`), or an audience page that draws itself,
  *  locked on the reveal (`render`'s lock) and as it is otherwise. `isOwn`: the server's read of that audience (a
@@ -78,7 +78,7 @@ interface Build {
  * account" comes before anything else, on either page, kept answers or none (spec §1 screen 7). A pay-first buyer's
  * build runs under it: read here, or polled for when this page is not reading it; how it ended without an audience is
  * said under the save, which stays open (the buyer's session is never replaced, `renewSession` refuses). The save done,
- * the facts are read again.
+ * the facts are read again until they show the account (the card says so when they never do).
  *
  * A build ends one of five ways. Made: the audience id is kept the moment the `done` frame is read. Unreadable:
  * the creator card. Ours: the route's sentence with Try again, or the build-failed card when it has none (a
@@ -142,6 +142,16 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
     },
     [answer, markPayFirst, refresh, renewSession],
   );
+
+  /** The save is done: the facts are read again until they show the account; a read that still says anonymous is
+   *  asked again after the same waits as a 503. False when they never do (the card then says so, with a reload). */
+  const saveShows = useCallback(async (): Promise<boolean> => {
+    for (let attempt = 0; ; attempt += 1) {
+      if (!(await refresh()).anonymous) return true;
+      if (attempt >= FACTS_RETRY_MS.length) return false;
+      await new Promise((resolve) => setTimeout(resolve, FACTS_RETRY_MS[attempt]));
+    }
+  }, [refresh]);
 
   const stage = view?.stage ?? null;
   const audienceId = view?.audienceId ?? null;
@@ -266,10 +276,11 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
     card = (
       <div ref={accountCard} className="flex flex-col gap-4">
         <AccountCard
+          userId={facts.userId}
           next={place.kind === "audience" ? `/audience/${encodeURIComponent(place.audienceId)}?funnel=1` : FUNNEL_ENTRY}
           onDone={(sentence) => {
             if (sentence) setSaid(sentence);
-            void refresh();
+            return saveShows();
           }}
         />
         {/* Always in the card (an alert region), empty while the build runs or when there is none. */}
