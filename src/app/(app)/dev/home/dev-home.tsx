@@ -126,8 +126,8 @@ const BASE: Audience = {
   updated_at: "2026-11-01T00:00:00Z",
 };
 
-/** Two connected accounts and one described audience; the first is in use. */
-const AUDIENCES: Audience[] = [
+/** Two connected accounts and one described audience; the first is in use. Also /dev/gallery's audience sheet. */
+export const AUDIENCES: Audience[] = [
   { ...BASE, id: "dev-tests", name: "@nia.tests", type: "personal", platform: "tiktok", source_account_id: "dev-acc-1" },
   { ...BASE, id: "dev-cooks", name: "@nia.cooks", type: "personal", platform: "instagram", source_account_id: "dev-acc-2" },
   { ...BASE, id: "dev-gym", name: "Gym people" },
