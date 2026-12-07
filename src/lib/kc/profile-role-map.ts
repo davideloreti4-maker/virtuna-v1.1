@@ -6,7 +6,7 @@
  * needs to update — every consumer references by semantic ROLE, not by column.
  *
  * Eleven roles (GROUND-02 / RESEARCH 3C, and the five facts of You, plan 2026-11-24-you):
- *   niche      — niche_primary + niche_sub
+ *   niche      — niche_primary + niche_sub, else what the creator typed at /start (`creatorNiche`)
  *   audience   — target_audience JSON (age_range, gender_skew, geo, language)
  *   goals      — primary_goal + creator_stage
  *   wins       — past_wins (creator-reported, directional — no scraped content in v1)
@@ -68,6 +68,12 @@ export const YOU_ROLES: readonly Role[] = ["voice", "never", "sells", "about", "
 export interface ProfileRow {
   niche_primary?: string | null;
   niche_sub?: string | null;
+  /**
+   * What the videos are about, in the creator's own words: /start's answer (`creator_profiles.niche`,
+   * `src/lib/onboarding/start-profile.ts`), or worded by the first audience build. Read only through
+   * `creatorNiche`.
+   */
+  niche?: string | null;
   target_audience?: {
     age_range?: string | null;
     gender_skew?: string | null;
@@ -146,16 +152,32 @@ export function youFact(row: ProfileRow | null | undefined, key: YouFactKey): st
 }
 
 /**
+ * The creator's niche as every writer reads it: `niche_primary`, else what they typed at /start
+ * (`niche`: the fence's markers stripped, on one line, trimmed). Null with neither.
+ *
+ * /start writes only `niche`, so without this a new creator's own answer reached no prompt. A row
+ * with `niche_primary` reads exactly as it did. `niche_sub` is not part of it: the readers outside
+ * this file take the primary alone, and `formatNiche` prints the sub only beside `niche_primary`.
+ */
+export function creatorNiche(row: ProfileRow | null | undefined): string | null {
+  if (!row) return null;
+  if (row.niche_primary) return row.niche_primary;
+  if (typeof row.niche !== "string") return null;
+  return stripSentinels(row.niche).replace(/\s+/g, " ").trim() || null;
+}
+
+/**
  * Whether a profile gives the writers nothing (null, or every field empty): the ONE thin check. The
  * assembler prints the cold-start lines for it; the chat route's `coldStart` frame (`isColdStart`) and
  * the ideas card line (`isThin`) are this same function. A creator who filled any of the five facts
  * of You is not thin (with the flag off none is read, so none counts). Today's fields count as they
- * always did (`target_audience` as an object).
+ * always did (`target_audience` as an object); the niche is `creatorNiche`, so /start's typed niche
+ * counts too.
  */
 export function isProfileThin(row: ProfileRow | null): boolean {
   if (row === null) return true;
   const today =
-    Boolean(row.niche_primary) ||
+    Boolean(creatorNiche(row)) ||
     Boolean(row.target_audience) ||
     Boolean(row.primary_goal) ||
     Boolean(row.past_wins?.length) ||
@@ -167,13 +189,16 @@ export function isProfileThin(row: ProfileRow | null): boolean {
 // ─── Role formatters ──────────────────────────────────────────────────────────
 
 /**
- * Format niche: "niche_primary > niche_sub" or just niche_primary.
- * Returns null if niche_primary is absent (niche_sub alone has no value without the primary).
+ * Format niche: "niche_primary > niche_sub" or just niche_primary; with no niche_primary, what the
+ * creator typed at /start (`creatorNiche`).
+ * Returns null with neither (niche_sub alone has no value without the primary, and is never
+ * printed beside the typed niche).
  */
 function formatNiche(row: ProfileRow): string | null {
-  if (!row.niche_primary) return null;
-  const sub = row.niche_sub ? ` > ${row.niche_sub}` : "";
-  return `Niche: ${row.niche_primary}${sub}`;
+  const niche = creatorNiche(row);
+  if (!niche) return null;
+  const sub = row.niche_primary && row.niche_sub ? ` > ${row.niche_sub}` : "";
+  return `Niche: ${niche}${sub}`;
 }
 
 /**

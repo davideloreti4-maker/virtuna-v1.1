@@ -30,8 +30,8 @@ export function EngagementPanel({ model }: { model: VideoModel }) {
   );
 }
 
-/** Both cards' heading, at the same place in each card. */
-const HEADING = "px-0.5 pb-[5px] pt-3 text-label font-[560] text-foreground-secondary";
+/** A card's heading, at the same place in each card (this page's two, and the score's). */
+export const HEADING = "px-0.5 pb-[5px] pt-3 text-label font-[560] text-foreground-secondary";
 
 /** A time of the clip as a share of its length, 0 to 100. */
 const shareOf = (seconds: number, clipS: number) =>
@@ -68,18 +68,51 @@ function Bar({
   );
 }
 
-/** One row of the first card: its name left, its figure right, on one baseline. */
-function Figure({ name, value, suffix, last = false }: { name: string; value: string; suffix?: string; last?: boolean }) {
+/**
+ * One row of a card of figures: its name left, its figure right, on one baseline. `note` stands
+ * under the figure, at the right, in the quiet label role (the score's range over its simulations).
+ */
+export function Figure({
+  name,
+  value,
+  suffix,
+  note,
+  last = false,
+}: {
+  name: string;
+  value: string;
+  suffix?: string;
+  note?: string | null;
+  last?: boolean;
+}) {
+  const figure = (
+    <>
+      <span data-part="figure-value" className="text-heading font-bold tracking-[-0.03em] text-foreground">
+        {value}
+      </span>
+      {suffix && (
+        <span data-part="figure-suffix" className="text-ui font-[560] text-foreground-secondary">
+          {suffix}
+        </span>
+      )}
+    </>
+  );
   return (
     <div
       data-part="figure"
       className={cn("flex items-baseline justify-between gap-3", last ? "pb-1 pt-[9px]" : "border-b border-border py-[9px]")}
     >
       <dt className="text-ui text-foreground-secondary">{name}</dt>
-      <dd className="flex items-baseline gap-1.5 tabular-nums">
-        <span className="text-heading font-bold tracking-[-0.03em] text-foreground">{value}</span>
-        {suffix && <span className="text-ui font-[560] text-foreground-secondary">{suffix}</span>}
-      </dd>
+      {note ? (
+        <dd className="flex flex-col items-end tabular-nums">
+          <span className="flex items-baseline gap-1.5">{figure}</span>
+          <span data-part="figure-note" className="text-label text-foreground-muted">
+            {note}
+          </span>
+        </dd>
+      ) : (
+        <dd className="flex items-baseline gap-1.5 tabular-nums">{figure}</dd>
+      )}
     </div>
   );
 }

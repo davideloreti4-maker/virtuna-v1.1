@@ -116,14 +116,27 @@ describe("/dev/answers states", () => {
     expect(screen.getByRole("region", { name: "Remix 1 of 3" })).toBeInTheDocument();
   });
 
-  // Was the account read in the fallback card; the account read has its own card now (p14, p15), so
-  // the fallback card is shown on a block that still falls back.
-  it("p13: the fallback card (a composed answer)", () => {
+  // The fallback card's look, on a composed card's lines (in a thread a composed card has its own card, p16).
+  it("p13: the fallback card", () => {
     render(<DevAnswers state="p13" skin="light" frames={null} />);
     expect(screen.getByText("Compare my two hooks")).toBeInTheDocument();
     expect(screen.getByText("Two hooks compared")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show all" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("Your account")).toBeNull();
+  });
+
+  it("p16: the composed comparison, its receipts, and the closing line under it", () => {
+    render(<DevAnswers state="p16" skin="light" frames={null} />);
+    expect(screen.getByText("Comparison")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Confession opening" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^@im_roy_lee, / })).toBeInTheDocument();
+    expect(screen.getByText(/^The confession wins for your format/)).toBeInTheDocument();
+  });
+
+  it("p16b: a composed brief with its drawer folded", () => {
+    render(<DevAnswers state="p16b" skin="dark" frames={null} />);
+    expect(screen.getByText("Brief")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show all" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("p7: the hook's result page from the drawing's numbers", () => {

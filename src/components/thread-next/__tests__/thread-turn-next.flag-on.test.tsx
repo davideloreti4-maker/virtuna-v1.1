@@ -23,7 +23,7 @@ import { reactRequestBody } from "@/components/app/home/v8/fire-sim";
 import { FollowupContext, type FollowupHandler } from "@/lib/followup-context";
 import { HookWriteScriptContext, type OnWriteScriptFn } from "@/lib/hook-test-context";
 import { ScriptTestContext, type OnTestScriptFn } from "@/lib/script-test-context";
-import { runErrorCopy } from "@/lib/net/run-failure";
+import { RUN_FAILURE_SENTINEL, runErrorCopy } from "@/lib/net/run-failure";
 import { ThreadIdContext } from "@/lib/save-provenance-context";
 import { scriptBrief } from "@/lib/script-utils";
 import { landingKeyOf, markLanded, resetLanding } from "@/lib/thread-next/landing";
@@ -39,7 +39,9 @@ import {
   SCRIPT_FILMED,
   SEALS_DONE,
   ACCOUNT_READ_FULL,
+  COMPOSED_CLOSING,
   composed,
+  composedComparison,
   corpus,
   hook,
   idea,
@@ -1091,6 +1093,19 @@ describe("while a run is live", () => {
     expect(outline()).toBeNull();
   });
 
+  // The turn draws copy by CAUSE first (run-failure.ts) and never the hook's raw string: an empty
+  // search and a link Remix cannot read are named by their stream hooks, and read as what they are.
+  it.each([
+    ["explore", RUN_FAILURE_SENTINEL.noResults, "No standout videos found.", /Nothing was charged\./],
+    ["remix", RUN_FAILURE_SENTINEL.unsupportedLink, "Remix works with TikTok links for now.", /Paste a TikTok video link\./],
+  ] as const)("a %s run whose route named the cause reads that cause, not the generic copy", (skill, error, headline, body) => {
+    renderTurn({ userTurn: ASK, blocks: [], live: { skill, isStreaming: false, stages: [], error, onRetry: vi.fn() } });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(headline);
+    expect(alert.textContent).toMatch(body);
+    expect(alert.textContent).not.toMatch(/maven:|dropped out|reach that source/i);
+  });
+
   it("a reset live run with nothing in it renders nothing", () => {
     const { container } = renderTurn({ userTurn: null, blocks: [], live: { skill: "hooks", isStreaming: false, stages: [] } });
     expect(container.textContent).toBe("");
@@ -1288,7 +1303,7 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     expect(iOf(screen.getByTestId("followup-row").closest(".land"))).toBe("7");
   });
 
-  it("a fallback answer still comes in as one part", () => {
+  it("a composed answer comes in as one part", () => {
     const live = { skill: "chat" as const, isStreaming: true, stages: [] };
     const { container, rerender } = renderTurn({ userTurn: "Compare my two hooks", blocks: [], live });
     rerender({ userTurn: "Compare my two hooks", blocks: [composed()], live: { ...live, isStreaming: false } });
@@ -1296,6 +1311,40 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     const card = cards(container)[0]!;
     expect(card).toHaveClass("land");
     expect(iOf(card)).toBe("");
+  });
+
+  // Owner 2026-12-06: the chat's composed card is its own card, with the turn's closing line under it.
+  it("a composed card draws as its own card, its sources above it, its closing line under it with no Copy of its own", () => {
+    const { container } = renderTurn({
+      userTurn: "confession opening versus question opening",
+      blocks: [corpus(), composedComparison(), md(COMPOSED_CLOSING, "chat-agent")],
+    });
+    const drawn = cards(container);
+    expect(drawn).toHaveLength(2);
+    expect(within(drawn[0] as HTMLElement).getByText("Sources")).toBeInTheDocument();
+    expect(within(drawn[1] as HTMLElement).getByText("Comparison")).toBeInTheDocument();
+    const closing = screen.getByText(COMPOSED_CLOSING);
+    expect(drawn[1]!.compareDocumentPosition(closing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The card's Copy is the turn's only one.
+    expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(1);
+    expect(within(drawn[1] as HTMLElement).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+  });
+
+  it("while a composed turn streams it waits: no card and no words until the stream ends", () => {
+    const live = { skill: "chat" as const, isStreaming: true, stages: [] };
+    const blocks = [composedComparison(), md("The confession wins", "chat-agent")];
+    const { container, rerender } = renderTurn({ userTurn: "confession vs question", blocks, live });
+    expect(cards(container)).toHaveLength(0);
+    expect(screen.queryByText("The confession wins")).toBeNull();
+    rerender({ userTurn: "confession vs question", blocks: [composedComparison(), md(COMPOSED_CLOSING, "chat-agent")], live: { ...live, isStreaming: false } });
+    expect(cards(container)).toHaveLength(1);
+    expect(screen.getByText(COMPOSED_CLOSING)).toBeInTheDocument();
+  });
+
+  it("a hooks turn still hides its narration, even beside a composed card", () => {
+    renderTurn({ userTurn: ASK, blocks: [composedComparison(), runHeader("hooks"), ...MEAL_PREP_HOOKS, md(OUTRO, "chat-agent")] });
+    expect(screen.queryByText(OUTRO)).toBeNull();
+    expect(screen.getByText("Comparison")).toBeInTheDocument();
   });
 
   it("a plain answer does not land: its words fade in as they stream, and the turn stays at rest", () => {

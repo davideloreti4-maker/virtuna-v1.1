@@ -29,6 +29,11 @@ const PRICING: Record<string, { input: number; output: number }> = {
   "qwen3.7-plus":       { input: 0.40 / 1_000_000, output: 1.60 / 1_000_000 },
   "qwen3.6-flash":      { input: 0.25 / 1_000_000, output: 1.50 / 1_000_000 },
   "qwen3-max":          { input: 1.20 / 1_000_000, output: 6.00 / 1_000_000 },
+  // list, 2026-12-06 (the model page, International:
+  // https://www.alibabacloud.com/help/en/model-studio/qwen4-max): FLAT $1.50 / $4.50 per M for any
+  // input up to 1M, the same with thinking on or off. The writing model (creative.ts); with no row
+  // here its calls were costed at the unknown-model fallback ($0.25 / $1.50).
+  "qwen4-max":          { input: 1.50 / 1_000_000, output: 4.50 / 1_000_000 },
   "qwq-plus":           { input: 0.80 / 1_000_000, output: 2.40 / 1_000_000 },
 };
 

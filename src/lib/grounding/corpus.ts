@@ -195,11 +195,32 @@ async function durableCover(
  * Upsert a SHARED teardown (dedup on platform + platform_video_id). Returns the row id.
  * `onConflict` merges — a later, deeper extraction (e.g. a `watched` pass) overwrites
  * the cheaper cached row for the same video.
+ *
+ * 🔒 EXCEPT over a CURATED row. The curated library is hand-picked and carries its own teardown,
+ * its own basis and full trust; a live search that returns the same video must not replace any of
+ * that with a caption-level extraction at lower trust (it did, silently, until 2026-12-06). A write
+ * from any other pool leaves an existing curated row exactly as it is and returns ITS id, so the
+ * caller still gets a real row to cite. The check runs before the cover re-host: that key is
+ * stable per video, so re-hosting would overwrite the curated row's image in storage too.
  */
 export async function upsertOutlierTeardown(
   supabase: SupabaseClient,
   input: OutlierTeardownInsert,
 ): Promise<string> {
+  if (input.sourcePool !== "curated") {
+    const { data: existing, error: readError } = await supabase
+      .from("outlier_teardowns")
+      .select("id, source_pool")
+      .eq("platform", input.platform)
+      .eq("platform_video_id", input.platformVideoId)
+      .maybeSingle();
+    // A failed look-up must not fall through to the write: that is the one path that could
+    // still replace a curated row.
+    if (readError) throw new Error(`upsertOutlierTeardown failed: ${readError.message}`);
+    const row = existing as { id: string; source_pool: string } | null;
+    if (row?.source_pool === "curated") return row.id;
+  }
+
   const coverUrl = await durableCover(supabase, input);
   const { data, error } = await supabase
     .from("outlier_teardowns")

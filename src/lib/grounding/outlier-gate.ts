@@ -3,8 +3,8 @@
  * and a durable per-account RECEIPT metric (§14 + spike finding #2).
  *
  * Pure arithmetic — NO Apify/Supabase imports (mirrors outlier-compute.ts). The
- * orchestrator does the network (scrape survivors' profiles for follower_count) and
- * calls these.
+ * orchestrator does the network (the search, and a profile run for any survivor that came
+ * without a follower count) and calls these.
  *
  * TWO metrics, two jobs (this is the finding-#2 fix):
  *  - SELECTION (cheap, free): views ÷ result-set-median (shipped rankOutliers "niche").
@@ -12,13 +12,18 @@
  *    here: it only picks WHICH survivors to tear down, never shown as proof.
  *  - RECEIPT (durable, per-account): views ÷ follower_count, "vs followers". Stable
  *    pull-to-pull (followers don't wobble with the scrape window) → the number we SHOW.
- *    Computable only after a per-survivor profile scrape (§14: follower_count is not
- *    inline on a niche/search pull, and VideoData carries none).
+ *    The follower count rides INLINE on a search result (`VideoData.author.fans`, from
+ *    clockworks `authorMeta.fans` — measured 20/20 on a live niche pull, 2026-08-11; see
+ *    discover/author-baseline.ts), so it costs nothing. A per-survivor profile run is only
+ *    the fallback for a row that came without one. (This header said the opposite — "not
+ *    inline on a niche/search pull, and VideoData carries none" — until 2026-12-06, and the
+ *    orchestrator paid for a profile run per survivor because of it.)
  *
  * The LOCKED gate (§12) — `views ÷ followers ≥ 3×` — is applied on the RECEIPT metric,
- * so it only bites once real followers are known (post-scrape). When followers are
- * unavailable, the caller falls back to the cheap metric with an honest sample-based
- * label (never silently passing it off as the durable receipt).
+ * so it only bites once real followers are known. When followers are unavailable, the
+ * caller falls back to the cheap metric with an honest sample-based label for THE CURRENT
+ * RUN ONLY (never silently passing it off as the durable receipt) — such a row is not
+ * written to the shared library: see `meetsLibraryBar`.
  */
 
 import { rankOutliers, type RankedOutlier } from "@/lib/discover/outlier-compute";
@@ -78,4 +83,36 @@ export function accountMultiplier(
 /** §12 gate on the durable receipt: does this multiplier clear the ≥3× bar? */
 export function passesOutlierGate(multiplier: number): boolean {
   return Number.isFinite(multiplier) && multiplier >= MIN_OUTLIER_MULTIPLIER;
+}
+
+/**
+ * Fewest views a live-search row needs to enter the SHARED library.
+ *
+ * A ratio alone is not proof at small numbers: 600 views against 100 followers is 6× and says
+ * nothing a creator should build on. The read side has no view number to borrow — what it calls
+ * proof-grade for a scraped row (retrieve.ts `isProofGrade` / `isAdmissible`) is a named basis and
+ * ≥3× only — so this takes the one view noise floor the codebase already states: 1,000, below
+ * which the engine's own eval refuses to trust per-video rates
+ * (engine/corpus/eval-config.ts `MIN_VIEWS_FOR_MAE_ENGAGEMENT`). Deliberately modest: it removes
+ * noise, it is not a popularity bar.
+ */
+export const MIN_LIBRARY_VIEWS = 1_000;
+
+/**
+ * May a live-search row be WRITTEN to the shared library?
+ *
+ * Exactly what the read side requires before it will call a scraped row proven — a durable
+ * "vs followers" receipt that clears ≥3× — plus the view floor. Unknown followers (`durable` null)
+ * is a no: the only figure such a row has is the within-set one, which moves with how many
+ * results the search returned, and the library is read long after that search is gone.
+ *
+ * This gates the WRITE only. The orchestrator still hands a row that fails it to the current run.
+ */
+export function meetsLibraryBar(views: number, durable: AccountMetric | null): boolean {
+  return (
+    durable !== null &&
+    passesOutlierGate(durable.multiplier) &&
+    Number.isFinite(views) &&
+    views >= MIN_LIBRARY_VIEWS
+  );
 }

@@ -80,7 +80,11 @@ function mockResp(fold: FoldResponse, completion = 500) {
   };
 }
 
-const RUN = () => runFold(makeSlots() as never, makeSegments() as never, "hook verbatim", [], null);
+// ONE play: these tests are about what a single play does on a bad answer (retry, salvage, nudge).
+// Several plays at once are covered in fold-parallel-plays.test.ts.
+const ONE_PLAY = [{ seed: 7, temperature: 0 }];
+const RUN = () =>
+  runFold(makeSlots() as never, makeSegments() as never, "hook verbatim", [], null, undefined, undefined, ONE_PLAY);
 
 describe("runFold — F18 bounded retry", () => {
   beforeEach(() => mockCreate.mockReset());

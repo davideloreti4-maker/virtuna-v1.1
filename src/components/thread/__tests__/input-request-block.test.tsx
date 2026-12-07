@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import type { InputRequestBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
+import { RUN_FAILURE_SENTINEL, runErrorCopy } from "@/lib/net/run-failure";
 
 // ── Mutable mock state per stream hook (flip fields, then render) ─────────────────
 const remixState = { start: vi.fn(async () => {}), isStreaming: false, error: null as string | null, isDone: false, stages: [] as unknown[] };
@@ -143,6 +144,35 @@ describe("Remix field (kind: link)", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/public video URL/i);
     expect(screen.getByText("Adapt it →")).toBeTruthy();
   });
+
+  // The remix route refuses a link that is not TikTok before spending anything, and the stream
+  // hook hands its `error` code to this field. A public Instagram or YouTube link must read as
+  // what it is (not supported yet), never as "check it's a public video URL".
+  it("the route's non-TikTok refusal shows its own sentence, and the field stays to retry", () => {
+    const onComplete = vi.fn();
+    remixState.error = "unsupported_link";
+    renderField(REMIX, onComplete);
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Remix works with TikTok links for now. Paste a TikTok video link.",
+    );
+    expect(screen.getByRole("alert").textContent).not.toMatch(/public video URL/i);
+    expect(screen.getByText("Adapt it →")).toBeTruthy();
+  });
+
+  // The stream hook NAMES that refusal (as it names offline and signed out), and a named cause
+  // reaches this field as a sentinel string (run-failure.ts). Printed raw it put
+  // "maven:run-failure/…" in front of the creator; it must read as that cause's own copy.
+  it("a named failure cause reads as its copy, never as the sentinel", () => {
+    remixState.error = RUN_FAILURE_SENTINEL.unsupportedLink;
+    renderField(REMIX);
+    const copy = runErrorCopy(RUN_FAILURE_SENTINEL.unsupportedLink, "remix");
+    const shown = screen.getByRole("alert").textContent ?? "";
+    expect(shown).not.toMatch(/maven:/);
+    expect(shown).toBe(`${copy.headline} ${copy.body}`);
+    expect(shown).toContain("Remix works with TikTok links for now. Paste a TikTok video link.");
+    expect(screen.getByText("Adapt it →")).toBeTruthy();
+  });
 });
 
 describe("Explore field (kind: text, niche optional)", () => {
@@ -165,6 +195,43 @@ describe("Explore field (kind: text, niche optional)", () => {
     renderField(EXPLORE, onComplete);
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("input-request-done")).toBeTruthy();
+  });
+
+  // A failure the stream hook did not name arrives as the route's own sentence; it is shown as
+  // written. (The hook names an empty search now, so that one arrives as below.)
+  it("shows the route's own sentence for a failure nobody named", () => {
+    const onComplete = vi.fn();
+    exploreState.error = "No standout videos found for “app promo”. Nothing was charged. Try a different search.";
+    renderField(EXPLORE, onComplete);
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "No standout videos found for “app promo”. Nothing was charged. Try a different search.",
+    );
+    expect(screen.getByText("Scan it →")).toBeTruthy();
+  });
+
+  // The stream hook names an empty search (the route's `cause: "no_results"`), so this is the
+  // state the field really gets for one: the sentinel, read as "nothing found, nothing charged".
+  it("an empty search, as the stream hook names it, says nothing was found and nothing was charged", () => {
+    exploreState.error = RUN_FAILURE_SENTINEL.noResults;
+    renderField(EXPLORE);
+    const shown = screen.getByRole("alert").textContent ?? "";
+    expect(shown).not.toMatch(/maven:/);
+    expect(shown).toMatch(/^No standout videos found\./);
+    expect(shown).toMatch(/Nothing was charged\./);
+    expect(shown).not.toMatch(/reach that source|on our side/i);
+    expect(screen.getByText("Scan it →")).toBeTruthy();
+  });
+
+  // A NAMED cause reaches this field as a sentinel string (run-failure.ts). Printed raw it put
+  // "maven:run-failure/…" in front of the creator; it must read as that cause's own copy.
+  it("a named failure cause reads as its copy, never as the sentinel", () => {
+    exploreState.error = RUN_FAILURE_SENTINEL.offline;
+    renderField(EXPLORE);
+    const copy = runErrorCopy(RUN_FAILURE_SENTINEL.offline, "explore");
+    const shown = screen.getByRole("alert").textContent ?? "";
+    expect(shown).not.toMatch(/maven:/);
+    expect(shown).toBe(`${copy.headline} ${copy.body}`);
   });
 });
 

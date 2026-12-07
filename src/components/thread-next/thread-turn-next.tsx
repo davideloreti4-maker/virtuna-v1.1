@@ -81,6 +81,7 @@ import { AudienceMark } from "./audience-mark";
 import type { GaugeState } from "./answer-gauge";
 import { AnswerOutline } from "./answer-outline";
 import { PackSentence } from "./answer-sentence";
+import { ComposedAnswer } from "./composed-answer";
 import { FallbackAnswer } from "./fallback-answer";
 import { LandingGroup } from "./landing-group";
 import { PackAnswer, packLastLand, type PackRow } from "./pack-answer";
@@ -200,13 +201,17 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
     : undefined;
 
   // Hooks from an idea's row: it names the row ("idea 3", 1-based) as the script does, and carries the
-  // idea as the one card the ask points at, so the run writes hooks for it and not for strangers.
+  // idea as the run's anchor (the idea the hooks develop), so the run writes its usual pack about it
+  // and not about strangers. Never as `cards`: that is a pack of hooks to rewrite, and a pack of one
+  // made the run rewrite one line.
   const hooksRow =
     followup && part.kind === "ideas"
       ? (i: number) => {
           const p = part.items[i]?.block.props;
           if (!p) return;
-          followup(`Write hooks for idea ${i + 1}.`, "hooks", { cards: [p.angle ? `${p.title} — ${p.angle}` : p.title] });
+          followup(`Write hooks for idea ${i + 1}.`, "hooks", {
+            anchor: p.angle ? `${p.title} — ${p.angle}` : p.title,
+          });
         }
       : undefined;
 
@@ -344,6 +349,7 @@ function originalIndexOf(part: AnswerPart): number {
     case "video":
     case "edit":
     case "account":
+    case "composed":
       return part.item.index;
     default:
       return part.index;
@@ -395,6 +401,9 @@ function PartView({
       return <RemixPart part={part} origins={part.items.map((i) => origins?.[i.index] ?? null)} />;
     case "account":
       return <AccountPart block={part.item.block} />;
+    case "composed":
+      // The chat's own card; its closing line follows as a text part. In a landing it comes in whole.
+      return <ComposedAnswer block={part.item.block} />;
     case "video":
       // In a landing it comes in whole, first; the video's card is not touched (rulings 9).
       return (
@@ -563,7 +572,8 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
   const chipsLand = Math.max(0, ...shown.map(lastLandOf)) + 3;
 
   // Copy sits under the last text part only, and takes the turn's whole text; none while it is live.
-  const texts = shown.filter((p): p is Extract<AnswerPart, { kind: "text" }> => p.kind === "text");
+  // A composed card's closing line takes no Copy: the card's own Copy holds what is worth taking.
+  const texts = shown.filter((p): p is Extract<AnswerPart, { kind: "text" }> => p.kind === "text" && !p.closing);
   const lastText = texts[texts.length - 1] ?? null;
   const copyText = !isStreaming && lastText ? texts.map((p) => p.text.trim()).filter(Boolean).join("\n\n") : null;
 

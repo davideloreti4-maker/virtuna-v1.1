@@ -261,6 +261,34 @@ describe("YouNext", () => {
     expect(rowButton("Goal")).toHaveTextContent("Grow");
   });
 
+  // /start writes the creator's own words to `niche` and never to `niche_primary`
+  // (`src/lib/onboarding/start-profile.ts`): the row read `niche_primary` alone and said "Add".
+  it("a creator who only answered /start sees the niche they typed; a pick still saves niche_primary and niche_sub", async () => {
+    server.creator = { ...server.creator, niche_primary: null, niche_sub: null, niche: "budget meals for students" };
+    renderYou();
+    await ready();
+    expect(rowButton("Niche")).toHaveTextContent("Budget meals for students");
+    fireEvent.click(rowButton("Niche"));
+    // Their own words are not one of the list's niches: none is marked as the saved one.
+    expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Beauty · Makeup" })));
+    expect(sent("PATCH", "/api/profile/creator-profile").map((c) => c.body)).toEqual([{ niche_primary: "beauty", niche_sub: "makeup" }]);
+    expect(rowButton("Niche")).toHaveTextContent("Beauty · Makeup");
+  });
+
+  it("the typed niche is the starting value only: a picked niche shows instead, and with neither the row says Add", async () => {
+    server.creator = { ...server.creator, niche: "budget meals for students" };
+    const first = renderYou();
+    await ready();
+    expect(rowButton("Niche")).toHaveTextContent("Food & Cooking · Meal Prep");
+    first.unmount();
+
+    server.creator = { ...server.creator, niche_primary: null, niche_sub: null, niche: "  " };
+    renderYou();
+    await ready();
+    expect(rowButton("Niche")).toHaveTextContent("Add");
+  });
+
   it("the name saves through the profile route", async () => {
     renderYou();
     await ready();

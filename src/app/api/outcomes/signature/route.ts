@@ -30,7 +30,7 @@
 
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
+import { ApifyScrapingProvider, apifyFailureKind } from "@/lib/scraping/apify-provider";
 import { IngestError } from "@/lib/scraping/types";
 import {
   realizedSignature,
@@ -75,9 +75,24 @@ function sseHeaders(): HeadersInit {
   };
 }
 
-/** Generic, input-free scrape-failure copy (UI-SPEC §"Scrape-fail error"). */
+/**
+ * Generic, input-free copy for a post that is NOT THERE to read (UI-SPEC §"Scrape-fail error"):
+ * deleted, private, not a video, or not a TikTok link. The one case that is about the link.
+ */
 const SCRAPE_FAIL_COPY =
   "Couldn't read that post. Check the URL is public, or add your metrics by hand below.";
+
+/**
+ * The post could not be LOADED and the link is not why: the usage cap, a failed run, or a run
+ * that did not finish in time. Until 2026-12-06 these also said "Check the URL is public".
+ * "Nothing was charged" is true: this route charges no credits on any path.
+ */
+const LOAD_FAIL_COPY =
+  "Couldn't load that post's numbers right now. That's on our side, not your link, and nothing was charged. Try again in a few minutes, or add your metrics by hand below.";
+
+/** A failure after the post was read (or one nobody classified): ours, and not about the link. */
+const OUR_SIDE_COPY =
+  "Something went wrong on our side, and nothing was charged. Try again in a few minutes, or add your metrics by hand below.";
 
 /** A present private number → a creator_supplied channel; a blank/undefined → null (excluded). */
 function creatorSupplied(v: number | undefined): MetricChannel {
@@ -142,9 +157,13 @@ export async function POST(request: Request): Promise<Response> {
         try {
           video = await provider.scrapeSinglePostMetrics(posted_url);
         } catch (err) {
-          // SSRF reject / scrape failure / empty dataset — generic copy, never echo URL.
-          if (err instanceof IngestError) {
-            send("error", { message: SCRAPE_FAIL_COPY });
+          // SSRF reject / scrape failure / empty dataset — generic copy, never echo URL. Only a
+          // post that is not there to read is about the link; a refused or failed run is ours.
+          const kind = apifyFailureKind(err);
+          if (err instanceof IngestError || kind) {
+            send("error", {
+              message: kind === "not_found_or_private" ? SCRAPE_FAIL_COPY : LOAD_FAIL_COPY,
+            });
             return;
           }
           throw err;
@@ -256,7 +275,7 @@ export async function POST(request: Request): Promise<Response> {
           message:
             err instanceof Error && err.message === "unauthenticated"
               ? "Your session expired. Sign in and try again."
-              : SCRAPE_FAIL_COPY,
+              : OUR_SIDE_COPY,
         });
       } finally {
         try {

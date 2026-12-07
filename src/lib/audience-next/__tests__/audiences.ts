@@ -57,6 +57,8 @@ export interface SignatureSpec {
   videos?: number;
   works?: string;
   flat?: string;
+  summary?: string;
+  interests?: string[];
 }
 
 export function signature(spec: SignatureSpec = {}): AudienceSignature {
@@ -66,13 +68,13 @@ export function signature(spec: SignatureSpec = {}): AudienceSignature {
       follower_tier: null,
       maturity: "growing",
       temperature_mix: { cold: 0.3, warm: 0.5, hot: 0.2 },
-      interest_tags: [],
+      interest_tags: spec.interests ?? [],
       what_resonates: spec.works ?? "",
       what_falls_flat: spec.flat ?? "",
       persona_weights: { fyp: 0.65, niche: 0.2, loyalist: 0.1, cross_niche: 0.05 },
       personas: spec.personas ?? readPersonas(SHARES),
     },
-    summary: "",
+    summary: spec.summary ?? "",
     provenance: {
       handle: spec.handle ?? "",
       scraped_at: spec.scrapedAt ?? "2026-08-14T10:00:00Z",

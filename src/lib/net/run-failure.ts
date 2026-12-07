@@ -20,7 +20,14 @@
  * (thread-turn.tsx:106) — an Error object cannot survive that trip.
  */
 
-export type RunFailureCause = "offline" | "session" | "accountScrape";
+export type RunFailureCause =
+  | "offline"
+  | "session"
+  | "accountScrape"
+  | "sourceUnavailable"
+  | "sourceNotFound"
+  | "noResults"
+  | "unsupportedLink";
 
 /**
  * What a hook writes into its `error` state. Namespaced so it can never collide with a real
@@ -30,6 +37,10 @@ export const RUN_FAILURE_SENTINEL: Record<RunFailureCause, string> = {
   offline: "maven:run-failure/offline",
   session: "maven:run-failure/session",
   accountScrape: "maven:run-failure/account-scrape",
+  sourceUnavailable: "maven:run-failure/source-unavailable",
+  sourceNotFound: "maven:run-failure/source-not-found",
+  noResults: "maven:run-failure/no-results",
+  unsupportedLink: "maven:run-failure/unsupported-link",
 };
 
 /** The user pressed Stop, or the component unmounted. Not a failure; it must draw nothing. */
@@ -57,10 +68,56 @@ function isAccountScrapeFailure(err: unknown): boolean {
   );
 }
 
+/**
+ * WHY the videos could not be loaded, as the video source's own classification names it
+ * (`ApifyRunError` in lib/scraping/apify-provider.ts writes `[apify:<kind>]` into its message, and
+ * a route that forwards `err.message` — Explore does — carries it here intact). The pattern is
+ * repeated rather than imported: that module is server-only and this one runs in the browser.
+ * `run-failure.test.ts` builds a real `ApifyRunError` to keep the two in step.
+ *
+ * Only ONE kind is about what the creator typed: the run finished and found nothing. A usage cap, a
+ * failed run and a run that did not finish in time are ours, and the copy for them must never send
+ * the creator back to re-check a handle that is fine. A hook can also name either cause with a
+ * flag (`sourceUnavailable` / `sourceNotFound`), the way the session refusal is named.
+ */
+const SOURCE_KIND_TAG = /\[apify:(not_found_or_private|provider_unavailable|timed_out|quota)\]/;
+
+function sourceFailureOf(err: unknown): "sourceUnavailable" | "sourceNotFound" | null {
+  if (!err || typeof err !== "object") return null;
+  const e = err as { sourceUnavailable?: unknown; sourceNotFound?: unknown; message?: unknown };
+  if (e.sourceNotFound === true) return "sourceNotFound";
+  if (e.sourceUnavailable === true) return "sourceUnavailable";
+  const kind = typeof e.message === "string" ? SOURCE_KIND_TAG.exec(e.message)?.[1] : undefined;
+  if (!kind) return null;
+  return kind === "not_found_or_private" ? "sourceNotFound" : "sourceUnavailable";
+}
+
+/**
+ * An Explore search that found nothing to show (the route's `cause: "no_results"` frame). Flagged
+ * by the stream hook. Not a failure of the source and not ours: the search ran and nothing in it
+ * stood out.
+ */
+function isEmptyResult(err: unknown): boolean {
+  return !!err && typeof err === "object" && (err as { noResults?: unknown }).noResults === true;
+}
+
+/**
+ * Remix refused a link that is not TikTok (the route's 400, `REMIX_UNSUPPORTED_LINK` in
+ * lib/tools/skill-capabilities.ts), before anything ran. Flagged by the stream hook. It is about
+ * what was pasted, and nothing of ours failed.
+ */
+function isUnsupportedLink(err: unknown): boolean {
+  return !!err && typeof err === "object" && (err as { unsupportedLink?: unknown }).unsupportedLink === true;
+}
+
 export function classifyRunFailure(err: unknown): RunFailureCause | null {
   if (isAbort(err)) return null;
   if (isSessionRefusal(err)) return "session";
   if (isAccountScrapeFailure(err)) return "accountScrape";
+  if (isEmptyResult(err)) return "noResults";
+  if (isUnsupportedLink(err)) return "unsupportedLink";
+  const source = sourceFailureOf(err);
+  if (source) return source;
 
   const isNetworkTypeError = err instanceof TypeError;
   const browserSaysOffline = typeof navigator !== "undefined" && navigator.onLine === false;
@@ -103,30 +160,63 @@ const CAUSE_COPY: Record<RunFailureCause, Copy> = {
     body: "Your session ended before that run started — nothing was charged. Sign in again to pick up where you left off.",
     retryLabel: "Retry after signing in",
   },
-  // Named by the account read's route. Its skill copy below ("Check the handle") blamed a handle
-  // the creator never typed here (it is their own, from their audience) when TikTok blocked the
-  // posts scrape or sent nothing back: measured live twice, 2026-11-26.
+  // Named by the account read's route. Its skill copy below (then "Check the handle") blamed a
+  // handle the creator never typed here (it is their own, from their audience) when TikTok blocked
+  // the posts scrape or sent nothing back: measured live twice, 2026-11-26. The route keeps this
+  // cause for exactly that case; a failure that is OURS arrives as `sourceUnavailable` or unnamed.
   accountScrape: {
     headline: "Couldn’t read your account just now.",
     body: "TikTok didn’t let us load your posts this time. Try again in a few minutes. Nothing was charged.",
     retryLabel: "Retry the account read",
   },
+  // The usage cap, a failed run, or a run that did not finish in time. Ours, so it says so, and it
+  // asks for nothing but a retry: until 2026-12-06 every one of these read "Check the handle".
+  sourceUnavailable: {
+    headline: "Couldn’t load the videos just now.",
+    body: "That’s on our side, not your handle or link. Nothing was charged. Try again in a few minutes.",
+    retryLabel: "Retry",
+  },
+  // The ONE cause that is about what was typed: the run finished and there was nothing to read.
+  sourceNotFound: {
+    headline: "Couldn’t find that account.",
+    body: "Check the handle or link is right and the account is public, then try again. Nothing was charged.",
+    retryLabel: "Retry",
+  },
+  // The search ran and nothing in it stood out. Nothing broke, so nothing here says it did.
+  noResults: {
+    headline: "No standout videos found.",
+    body: "Nothing in that search beat its creator’s usual numbers. Nothing was charged. Try a different search.",
+    retryLabel: "Search again",
+  },
+  // Remix's refusal of a link that is not TikTok. Headline and body are the route's own sentence
+  // (`REMIX_UNSUPPORTED_LINK.message`), split at its full stop: the turn draws copy, never a raw
+  // message, and without this cause it drew "The generation or SIM-1 pass dropped out" for a run
+  // that never started. `run-failure.test.ts` holds the two to the route's constant.
+  unsupportedLink: {
+    headline: "Remix works with TikTok links for now.",
+    body: "Paste a TikTok video link. Nothing was charged.",
+    retryLabel: "Retry",
+  },
 };
 
 /**
- * Per-skill copy, moved here verbatim from `thread-turn.tsx` so cause and skill resolve in one
- * place. The generative skills share the default; these two fail on an EXTERNAL fetch, which the
- * generic "the generation or SIM-1 pass dropped out" would misdescribe.
+ * Per-skill copy, for a failure NO cause was named for. The generative skills share the default;
+ * these two fail on an EXTERNAL fetch, which the generic "the generation or SIM-1 pass dropped
+ * out" would misdescribe.
+ *
+ * ⚠️ An unnamed failure is, by definition, one we cannot blame on the creator. Both bodies used to
+ * say "Check the handle…", so a usage cap, a crashed run and our own errors all sent the creator
+ * to re-enter a handle that was fine. "Check the handle" now belongs to `sourceNotFound` alone.
  */
 const SKILL_COPY: Record<string, Copy> = {
   explore: {
     headline: "Couldn’t reach that source.",
-    body: "Check the handle or niche and try again — nothing was charged.",
+    body: "We couldn’t load videos for that handle or niche just now. That’s on our side — nothing was charged. Try again in a few minutes.",
     retryLabel: "Retry the Explore pull",
   },
   account: {
     headline: "Couldn’t read that account.",
-    body: "Check the handle and try again — nothing was charged.",
+    body: "We couldn’t load its videos just now. That’s on our side — nothing was charged. Try again in a few minutes.",
     retryLabel: "Retry the account read",
   },
 };

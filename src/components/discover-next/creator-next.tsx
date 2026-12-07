@@ -38,7 +38,7 @@ import { useRemoveCreator } from "./use-remove-creator";
  *   the router stand above the page, so a read that ends after the creator has left is still said, and the
  *   page then on screen is read again.
  * - Simulate a video for their viewers: their audience becomes the one new chats use, then Home opens on a
- *   new chat with Simulate picked (`newThreadAt`, as the Audience page's button of that name). The button
+ *   new chat with Test picked (`newThreadAt`, as the Audience page's "Try a video on them"). The button
  *   waits until the page goes; refused, a toast and it is pressable again. An answer that comes after the
  *   creator has left opens nothing over the page they went to.
  * - Build their audience: a link to the new-audience page with the handle filled in; nothing sent here.
@@ -60,7 +60,7 @@ export interface CreatorNextProps {
 
 const S = DISCOVER_STRINGS.creator;
 
-/** Home on a new chat with Simulate picked, as the Audience page's "Simulate a video for them" opens it. */
+/** Home on a new chat with Test picked, as the Audience page's "Try a video on them" opens it. */
 const SIMULATE_HREF = buildThreadLaunchHref({ input: "", verb: "Test" });
 
 const PAGE_PREFIX = "/competitors/";

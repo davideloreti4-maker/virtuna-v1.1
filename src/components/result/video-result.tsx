@@ -17,6 +17,7 @@ import { LAND, useLanding } from "./landing";
 import { Moment } from "./moment";
 import { PanelSwitch, panelId, tabId, type PanelId } from "./panel-switch";
 import { Player } from "./player";
+import { ScoreCard } from "./score-card";
 import { useContentWidth } from "./use-content-width";
 import { useFileFrames } from "./use-file-frames";
 import { ViewerCount } from "./viewer-count";
@@ -58,7 +59,7 @@ interface Parts {
 
 /**
  * Phone (the mock's `simP0`, RUN branch): one column, 16px sides. The first card (`Hero`); the moment
- * 18 below; the switch 20 below; the panel 10 below. Once the first card has scrolled under the header
+ * 18 below; the score's card 18 below (owner 2026-12-06); the switch 20 below; the panel 10 below. Once the first card has scrolled under the header
  * the compact player is pinned there.
  */
 function PhoneResult({ model, tabs, panel, after }: Parts) {
@@ -75,6 +76,9 @@ function PhoneResult({ model, tabs, panel, after }: Parts) {
       {after !== undefined && <div className={cn("mt-3 empty:hidden", rest)}>{after}</div>}
       <div className={cn("mt-[18px]", rest)}>
         <Moment model={model} />
+      </div>
+      <div className={cn("mt-[18px]", rest)}>
+        <ScoreCard model={model} />
       </div>
       <div className={cn("mt-5", rest)}>{tabs}</div>
       <div className={cn("mt-2.5", rest)}>{panel}</div>
@@ -95,7 +99,7 @@ function PhoneResult({ model, tabs, panel, after }: Parts) {
 /**
  * Wide window (`WideFrame`): the video large at the left with the count under it; at the
  * right the sentence's card alone, "After posting", the line's card (plot 104, as wide as the card's
- * inside), the switch and the panel.
+ * inside), the score's card (owner 2026-12-06: the line, then its numbers), the switch and the panel.
  */
 function DesktopResult({ model, tabs, panel, after }: Parts) {
   const [lineCard, lineWidth] = useContentWidth<HTMLDivElement>(WIDE_LINE_FALLBACK);
@@ -115,6 +119,7 @@ function DesktopResult({ model, tabs, panel, after }: Parts) {
       restClassName={rest}
       rest={
         <>
+          <ScoreCard model={model} />
           {tabs}
           {panel}
         </>

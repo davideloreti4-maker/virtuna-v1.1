@@ -40,7 +40,7 @@ import { NEW_THREAD_SENTINEL, clearActiveThreadCookie, getActiveThreadCookie, se
 import { useBoardStore } from "@/stores/board-store";
 import { useShellStore } from "@/stores/shell-store";
 
-import { AudienceNext, SIMULATE_HREF, type AudienceNextRead } from "../audience-next";
+import { AudienceNext, TRY_HREF, ideasHref, type AudienceNextRead } from "../audience-next";
 
 // ─── The edges ───────────────────────────────────────────────────────────────
 
@@ -156,8 +156,8 @@ const block = (name: string) => document.querySelector<HTMLElement>(`[data-block
 const groupRows = () => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-group-row]"));
 const dimmed = () => Array.from(document.querySelectorAll("[data-ring] [data-dimmed]")).map((w) => w.getAttribute("data-wedge"));
 const centre = () => Array.from(document.querySelectorAll("[data-ring-centre] text")).map((t) => t.textContent);
-const simulate = () => screen.getByRole("button", { name: S.simulate });
-const quiet = () => screen.queryByRole("button", { name: S.useForNewChats });
+const tryVideo = () => screen.getByRole("button", { name: S.tryVideo });
+const ideas = () => screen.getByRole("button", { name: S.ideas });
 const more = (name: string) => screen.getByRole("button", { name: moreLabel(name) });
 /** The audience's name as the page shows it: More's label names it. */
 const shownName = () => screen.getByRole("button", { name: new RegExp(`^${S.more}: `), hidden: true }).getAttribute("aria-label");
@@ -169,6 +169,19 @@ const press = (el: HTMLElement) => {
 };
 const openMore = (name: string) => press(more(name));
 const menuItem = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name });
+/** More's Use for new chats: More opened, its item pressed (the menu closes with the focus on More first). */
+const useForNewChats = (name: string) => {
+  openMore(name);
+  fireEvent.click(menuItem(S.useForNewChats));
+};
+/** Whether More offers Use for new chats: opened, looked at, closed again (the focus back on More). */
+async function offersUseForNewChats(name: string): Promise<boolean> {
+  openMore(name);
+  const offered = within(screen.getByRole("dialog")).queryByRole("button", { name: S.useForNewChats }) !== null;
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  return offered;
+}
 function clock() {
   vi.useFakeTimers({ toFake: ["performance"] });
   onTestFinished(() => {
@@ -276,10 +289,10 @@ describe("AudienceNext — a group's sheet", () => {
   });
 });
 
-// ─── The main button and "Use for new chats" ─────────────────────────────────
+// ─── Try, Ideas and "Use for new chats" ──────────────────────────────────────
 
-describe("AudienceNext — Simulate a video for them", () => {
-  it("with a chat open, the main button starts a new chat at the simulate address: the pointer is the new-chat sentinel, no chat is active", async () => {
+describe("AudienceNext — Try a video on them", () => {
+  it("with a chat open, the main button starts a new chat at the try address: the pointer is the new-chat sentinel, no chat is active", async () => {
     setActiveThreadCookie("t-open");
     useBoardStore.setState({ activeThreadId: "t-open" });
     onTestFinished(() => {
@@ -287,31 +300,31 @@ describe("AudienceNext — Simulate a video for them", () => {
       useBoardStore.setState({ activeThreadId: null });
     });
     show(readOf(OWN));
-    press(simulate());
+    press(tryVideo());
     expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
     expect(useBoardStore.getState().activeThreadId).toBeNull();
-    expect(router.push).toHaveBeenCalledWith(SIMULATE_HREF);
+    expect(router.push).toHaveBeenCalledWith(TRY_HREF);
     cleanup();
 
     // Not the default yet: the same, once its write is answered.
     setActiveThreadCookie("t-open");
     useBoardStore.setState({ activeThreadId: "t-open" });
     show(readOf(NOT_DEFAULT, true));
-    press(simulate());
-    await waitFor(() => expect(router.push).toHaveBeenLastCalledWith(SIMULATE_HREF));
+    press(tryVideo());
+    await waitFor(() => expect(router.push).toHaveBeenLastCalledWith(TRY_HREF));
     expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
     expect(useBoardStore.getState().activeThreadId).toBeNull();
   });
 
-  it("SIMULATE_HREF is Home with Simulate picked: no seed, no run, no audience", () => {
-    expect(SIMULATE_HREF).toBe("/home?v=Test");
-    const params = new URL(SIMULATE_HREF, "https://maven.test").searchParams;
+  it("TRY_HREF is Home with Test picked: no seed, no run, no audience", () => {
+    expect(TRY_HREF).toBe("/home?v=Test");
+    const params = new URL(TRY_HREF, "https://maven.test").searchParams;
     expect([...params.keys()]).toEqual(["v"]);
   });
 
   it("the audience new chats use: straight to Home, nothing sent", () => {
     show(readOf(OWN));
-    press(simulate());
+    press(tryVideo());
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenCalledWith("/home?v=Test");
     expect(calls).toEqual([]);
@@ -320,34 +333,36 @@ describe("AudienceNext — Simulate a video for them", () => {
   it("another audience: it is made the one new chats use first; Home only once the server said yes", async () => {
     holding.add(PUT_DEFAULT);
     show(readOf(NOT_DEFAULT, true));
-    press(simulate());
+    press(tryVideo());
     await waitFor(() => expect(calls).toEqual([{ method: "PUT", url: "/api/settings/last-audience", body: { audienceId: NOT_DEFAULT.id } }]));
     expect(router.push).not.toHaveBeenCalled();
-    expect(simulate()).toHaveAttribute("aria-busy", "true");
+    expect(tryVideo()).toHaveAttribute("aria-busy", "true");
     await release(PUT_DEFAULT);
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home?v=Test"));
     expect(router.push).toHaveBeenCalledTimes(1);
   });
 
-  it("a second press while it waits sends nothing more, nor a press on Use for new chats", async () => {
+  it("a second press while it waits sends nothing more, nor a press on Ideas or on More's Use for new chats", async () => {
     holding.add(PUT_DEFAULT);
     show(readOf(NOT_DEFAULT, true));
-    press(simulate());
-    press(simulate());
-    fireEvent.click(simulate());
-    press(quiet()!);
+    press(tryVideo());
+    press(tryVideo());
+    fireEvent.click(tryVideo());
+    press(ideas());
+    useForNewChats(NOT_DEFAULT.name);
     await waitFor(() => expect(calls).toHaveLength(1));
     await settle();
     expect(calls).toHaveLength(1);
     await release(PUT_DEFAULT);
     await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
+    expect(router.push).toHaveBeenCalledWith(TRY_HREF);
     expect(calls).toHaveLength(1);
   });
 
   it("two presses before the page draws again (a double tap) send one request", async () => {
     holding.add(PUT_DEFAULT);
     show(readOf(NOT_DEFAULT, true));
-    const button = simulate();
+    const button = tryVideo();
     act(() => {
       button.click();
       button.click();
@@ -362,59 +377,113 @@ describe("AudienceNext — Simulate a video for them", () => {
   it("refused: Couldn't switch the audience., and the page stays (nothing pushed, the button free again)", async () => {
     refuse.set(PUT_DEFAULT, 500);
     show(readOf(NOT_DEFAULT, true));
-    press(simulate());
+    press(tryVideo());
     expect(await screen.findByText(S.switchFailed)).toBeInTheDocument();
     expect(router.push).not.toHaveBeenCalled();
-    expect(simulate()).not.toHaveAttribute("aria-busy");
+    expect(tryVideo()).not.toHaveAttribute("aria-busy");
   });
 });
 
-describe("AudienceNext — Use for new chats", () => {
-  it("PUTs the audience, says New chats use @handle, reads the page again; the quiet button leaves at once and the focus goes to the main button", async () => {
+describe("AudienceNext — Ideas for them", () => {
+  it("Ideas for them: makes it the default, then opens Make with the field pre-filled from what works", async () => {
+    // A chat open, as Try's test: the sentinel below proves Ideas left it for a new chat (`newThreadAt`).
+    setActiveThreadCookie("t-open");
+    useBoardStore.setState({ activeThreadId: "t-open" });
+    onTestFinished(() => {
+      clearActiveThreadCookie();
+      useBoardStore.setState({ activeThreadId: null });
+    });
+    holding.add(PUT_DEFAULT);
     show(readOf(NOT_DEFAULT, true));
-    press(quiet()!);
+    const href = ideasHref(NOT_DEFAULT.ideasPrompt!);
+    press(ideas());
+    await waitFor(() => expect(calls).toEqual([{ method: "PUT", url: "/api/settings/last-audience", body: { audienceId: NOT_DEFAULT.id } }]));
+    // The default first: Home opens only once the server said yes.
+    expect(router.push).not.toHaveBeenCalled();
+    expect(ideas()).toHaveAttribute("aria-busy", "true");
+    expect(tryVideo()).not.toHaveAttribute("aria-busy");
+    await release(PUT_DEFAULT);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(href));
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
+    expect(useBoardStore.getState().activeThreadId).toBeNull();
+    const params = new URL(href, "http://x").searchParams;
+    expect(params.get("v")).toBe("Make");
+    expect(params.get("seed")).toBe(NOT_DEFAULT.ideasPrompt);
+    // Never sent on its own, and no audience in the address (Home does not read it).
+    expect(params.has("run")).toBe(false);
+    expect(params.has("aud")).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("the audience new chats use: straight to Make, nothing sent", () => {
+    show(readOf(OWN));
+    press(ideas());
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith(ideasHref(OWN.ideasPrompt!));
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("AudienceNext — Use for new chats (More's item)", () => {
+  it("PUTs the audience, says New chats use @handle, reads the page again; the item leaves More at once and the focus stays on More", async () => {
+    show(readOf(NOT_DEFAULT, true));
+    expect(block("identity")).not.toHaveTextContent(S.usedForNewChats);
+    useForNewChats(NOT_DEFAULT.name);
+    // The menu closed with the focus on More before it acted.
+    expect(more(NOT_DEFAULT.name)).toHaveFocus();
     expect(await screen.findByText(newChatsUse("@nia.tests"))).toBeInTheDocument();
     expect(calls).toEqual([{ method: "PUT", url: "/api/settings/last-audience", body: { audienceId: NOT_DEFAULT.id } }]);
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(router.push).not.toHaveBeenCalled();
-    expect(quiet()).toBeNull();
-    expect(simulate()).toHaveFocus();
+    expect(more(NOT_DEFAULT.name)).toHaveFocus();
+    expect(block("identity")).toHaveTextContent(S.usedForNewChats);
+    expect(await offersUseForNewChats(NOT_DEFAULT.name)).toBe(false);
     // Now the default, the main button goes straight to Home.
-    press(simulate());
+    press(tryVideo());
     expect(router.push).toHaveBeenCalledWith("/home?v=Test");
     expect(calls).toHaveLength(1);
   });
 
-  it("the page shown as the default lasts until a new read: one that still says otherwise brings the quiet button back", async () => {
-    const { refreshWith } = show(readOf(NOT_DEFAULT, true));
-    press(quiet()!);
-    expect(await screen.findByText(newChatsUse("@nia.tests"))).toBeInTheDocument();
-    expect(quiet()).toBeNull();
-    // The default was changed elsewhere meanwhile: the read again says this one is not it.
-    refreshWith(readOf(NOT_DEFAULT, true));
-    expect(quiet()).toBeInTheDocument();
+  it("the audience new chats use: More has no Use for new chats", async () => {
+    show(readOf(OWN));
+    expect(await offersUseForNewChats(OWN.name)).toBe(false);
   });
 
-  it("busy while it waits: a second press sends nothing", async () => {
+  it("the page shown as the default lasts until a new read: one that still says otherwise brings More's item back", async () => {
+    const { refreshWith } = show(readOf(NOT_DEFAULT, true));
+    useForNewChats(NOT_DEFAULT.name);
+    expect(await screen.findByText(newChatsUse("@nia.tests"))).toBeInTheDocument();
+    expect(await offersUseForNewChats(NOT_DEFAULT.name)).toBe(false);
+    // The default was changed elsewhere meanwhile: the read again says this one is not it.
+    refreshWith(readOf(NOT_DEFAULT, true));
+    expect(await offersUseForNewChats(NOT_DEFAULT.name)).toBe(true);
+  });
+
+  it("while it waits: a second press sends nothing; the page's buttons are not shown busy", async () => {
     holding.add(PUT_DEFAULT);
     show(readOf(NOT_DEFAULT, true));
-    press(quiet()!);
-    expect(quiet()).toHaveAttribute("aria-busy", "true");
-    press(quiet()!);
+    useForNewChats(NOT_DEFAULT.name);
     await waitFor(() => expect(calls).toHaveLength(1));
+    // The menu's path has no busy state on the page.
+    expect(tryVideo()).not.toHaveAttribute("aria-busy");
+    expect(ideas()).not.toHaveAttribute("aria-busy");
+    useForNewChats(NOT_DEFAULT.name);
     await settle();
     expect(calls).toHaveLength(1);
     await release(PUT_DEFAULT);
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    expect(calls).toHaveLength(1);
   });
 
   it("two presses before the page draws again (a double tap) send one request", async () => {
     holding.add(PUT_DEFAULT);
     show(readOf(NOT_DEFAULT, true));
-    const button = quiet()!;
+    openMore(NOT_DEFAULT.name);
+    const item = menuItem(S.useForNewChats);
     act(() => {
-      button.click();
-      button.click();
+      item.click();
+      item.click();
     });
     await waitFor(() => expect(calls).toHaveLength(1));
     await settle();
@@ -423,22 +492,24 @@ describe("AudienceNext — Use for new chats", () => {
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
   });
 
-  it("refused: Couldn't switch the audience.; nothing read again; the quiet button stays", async () => {
+  it("refused: Couldn't switch the audience.; nothing read again; More still offers it", async () => {
     refuse.set(PUT_DEFAULT, 500);
     show(readOf(NOT_DEFAULT, true));
-    press(quiet()!);
+    useForNewChats(NOT_DEFAULT.name);
     expect(await screen.findByText(S.switchFailed)).toBeInTheDocument();
     expect(router.refresh).not.toHaveBeenCalled();
-    expect(quiet()).not.toHaveAttribute("aria-busy");
+    expect(block("identity")).not.toHaveTextContent(S.usedForNewChats);
+    expect(await offersUseForNewChats(NOT_DEFAULT.name)).toBe(true);
   });
 });
 
 // ─── More ────────────────────────────────────────────────────────────────────
 
 describe("AudienceNext — More", () => {
-  it("an audience has More in the header; none yet and a failed read have none", () => {
+  it("an audience has More in its identity row (not in the header); none yet and a failed read have none", () => {
     show(readOf(OWN));
-    expect(within(document.querySelector("header")!).getByRole("button", { name: moreLabel(OWN.name) })).toBeInTheDocument();
+    expect(within(block("identity")!).getByRole("button", { name: moreLabel(OWN.name) })).toBeInTheDocument();
+    expect(within(document.querySelector("header")!).queryByRole("button", { name: moreLabel(OWN.name) })).toBeNull();
     cleanup();
     show({ kind: "none", pushed: false });
     expect(screen.queryByRole("button", { name: new RegExp(`^${S.more}:`) })).toBeNull();
@@ -589,7 +660,7 @@ describe("AudienceNext — More", () => {
     ]);
   });
 
-  it("while a remove is out, the two main buttons send nothing and open nothing", async () => {
+  it("while a remove is out, Try, Ideas and More's Use for new chats send nothing and open nothing", async () => {
     clock();
     holding.add(`DELETE /api/audiences/${NOT_DEFAULT.id}`);
     show(readOf(NOT_DEFAULT, true));
@@ -599,8 +670,9 @@ describe("AudienceNext — More", () => {
     fireEvent.click(menuItem(S.disconnect));
     await waitFor(() => expect(calls).toHaveLength(1));
     await settle();
-    press(simulate());
-    press(quiet()!);
+    press(tryVideo());
+    press(ideas());
+    useForNewChats(NOT_DEFAULT.name);
     await settle();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`DELETE /api/audiences/${NOT_DEFAULT.id}`]);
     expect(router.push).not.toHaveBeenCalled();
@@ -649,26 +721,26 @@ describe("AudienceNext — an expired session (a 401): the session dialog is the
     noToast();
   });
 
-  it("Use for new chats: no refusal toast; the quiet button stays", async () => {
+  it("Use for new chats: no refusal toast; More still offers it", async () => {
     refuse.set(PUT_DEFAULT, 401);
     show(readOf(NOT_DEFAULT, true));
-    press(quiet()!);
+    useForNewChats(NOT_DEFAULT.name);
     await waitFor(() => expect(raised).toBe(1));
     await settle();
     noToast();
-    expect(quiet()).not.toHaveAttribute("aria-busy");
     expect(router.refresh).not.toHaveBeenCalled();
+    expect(await offersUseForNewChats(NOT_DEFAULT.name)).toBe(true);
   });
 
-  it("the main button: no refusal toast, Home does not open", async () => {
+  it("Try a video on them: no refusal toast, Home does not open", async () => {
     refuse.set(PUT_DEFAULT, 401);
     show(readOf(NOT_DEFAULT, true));
-    press(simulate());
+    press(tryVideo());
     await waitFor(() => expect(raised).toBe(1));
     await settle();
     noToast();
     expect(router.push).not.toHaveBeenCalled();
-    expect(simulate()).not.toHaveAttribute("aria-busy");
+    expect(tryVideo()).not.toHaveAttribute("aria-busy");
   });
 
   it("remove: no refusal toast; the page is read again", async () => {
@@ -710,7 +782,7 @@ describe("AudienceNext — none yet and a failed read", () => {
   });
 });
 
-// ─── The header: More, no pill ───────────────────────────────────────────────
+// ─── The header and the identity row: More, no pill ──────────────────────────
 
 describe("AudienceNext — the header", () => {
   /** A page as the server reads it. */
@@ -720,12 +792,12 @@ describe("AudienceNext — the header", () => {
     page: DEV_PAGES[name].page,
   });
 
-  it("an audience has More in the header and no pill; none yet and a failed read have neither", () => {
+  it("an audience has More in its identity row and no pill; none yet and a failed read have neither", () => {
     show(readWith("own"));
     expect(document.querySelector("[data-audience-pill]")).toBeNull();
-    expect(screen.getByRole("button", { name: moreLabel(OWN.name) })).toBeInTheDocument();
+    expect(within(block("identity")!).getByRole("button", { name: moreLabel(OWN.name) })).toBeInTheDocument();
     const header = document.querySelector("header")!;
-    expect(within(header).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu", moreLabel(OWN.name)]);
+    expect(within(header).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
     cleanup();
     show({ kind: "none", pushed: false });
     expect(document.querySelector("[data-audience-pill]")).toBeNull();
@@ -736,7 +808,7 @@ describe("AudienceNext — the header", () => {
     expect(screen.queryByRole("button", { name: new RegExp(`^${S.more}: `) })).toBeNull();
   });
 
-  it("a rename shows in More and in the source card's face at once", async () => {
+  it("a rename shows in More and in the identity row's face at once", async () => {
     show(readWith("described"));
     openMore(DESCRIBED.name);
     fireEvent.click(menuItem(S.rename));
@@ -745,10 +817,10 @@ describe("AudienceNext — the header", () => {
     await settle();
     expect(shownName()).toBe(moreLabel("Night owls"));
     // The face's initial follows the new name.
-    expect(block("source")!.querySelector("[data-face]")).toHaveTextContent("N");
+    expect(block("identity")!.querySelector("[data-face]")).toHaveTextContent("N");
   });
 
-  it("while a remove is out for the audience shown, Simulate sends nothing and goes nowhere", async () => {
+  it("while a remove is out for the audience shown, Try a video on them sends nothing and goes nowhere", async () => {
     clock();
     holding.add(`DELETE /api/audiences/${DESCRIBED.id}`);
     show(readWith("described"));
@@ -757,7 +829,7 @@ describe("AudienceNext — the header", () => {
     vi.advanceTimersByTime(600);
     fireEvent.click(menuItem(S.delete));
     await waitFor(() => expect(calls).toHaveLength(1));
-    press(simulate());
+    press(tryVideo());
     await settle();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`DELETE /api/audiences/${DESCRIBED.id}`]);
     expect(router.push).not.toHaveBeenCalled();
@@ -821,7 +893,13 @@ describe("AudienceNext — Read again", () => {
     await settle();
   });
 
-  const sourceAgain = () => within(block("source")!).getByRole("button", { name: S.readAgain });
+  /** The identity row's Read again: drawn only while the read is old (every made-up page's is, at DEV_NOW). */
+  const identityAgain = () => within(block("identity")!).getByRole("button", { name: S.readAgain });
+  /** OWN as the server reads it once read again: read today, so the identity row draws no Read again. */
+  const readToday = (): AudiencePage => {
+    const { input } = DEV_PAGES.own;
+    return audiencePageOf(input, new Date(input.audience.signature!.provenance.scraped_at));
+  };
   const question = () => screen.getByRole("dialog", { name: S.readAgain });
   const confirm = () => fireEvent.click(within(question()).getByRole("button", { name: S.readAgain }));
   const header = () => document.querySelector("header")!;
@@ -834,15 +912,15 @@ describe("AudienceNext — Read again", () => {
   }
   async function readAgain(page: AudiencePage = OWN) {
     const view = show(readOf(page));
-    press(sourceAgain());
+    press(identityAgain());
     confirm();
     await settle();
     return view;
   }
 
-  it("the source card's round button asks first; Cancel closes it with the focus back on that button, nothing sent", async () => {
+  it("the identity row's Read again (an old read) asks first; Cancel closes it with the focus back on that button, nothing sent", async () => {
     show(readOf(OWN));
-    const again = sourceAgain();
+    const again = identityAgain();
     press(again);
     expect(within(question()).getByText(readAgainLine("nia.tests"))).toBeInTheDocument();
     fireEvent.click(within(question()).getByRole("button", { name: S.cancel }));
@@ -863,13 +941,13 @@ describe("AudienceNext — Read again", () => {
     expect(calls).toEqual([]);
   });
 
-  it("another creator's audience is read again too; a described one has no round button", () => {
+  it("another creator's audience is read again too; a described one has no Read again in its identity row", () => {
     show(readOf(OTHER));
-    press(sourceAgain());
+    press(identityAgain());
     expect(within(question()).getByText(readAgainLine("leo.makes"))).toBeInTheDocument();
     cleanup();
     show(readOf(DESCRIBED));
-    expect(within(block("source")!).queryByRole("button", { name: S.readAgain })).toBeNull();
+    expect(within(block("identity")!).queryByRole("button", { name: S.readAgain })).toBeNull();
   });
 
   it("confirming reads the same audience again: the request carries its id, and nothing else is sent (no PUT)", async () => {
@@ -884,6 +962,7 @@ describe("AudienceNext — Read again", () => {
     expect(document.querySelector("[data-audience-body]")).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: S.title })).toBeInTheDocument();
     expect(within(header()).queryAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
+    expect(screen.queryByRole("button", { name: moreLabel(OWN.name) })).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: S.building })).toHaveFocus();
     // The audience's own face, and whose videos the evidence names.
     expect(building()!.querySelector("[data-face]")).toHaveTextContent(OWN.face.initial);
@@ -902,7 +981,7 @@ describe("AudienceNext — Read again", () => {
   it("asks to keep the page open while it runs; not once it is over", async () => {
     show(readOf(OWN));
     expect(leaving()).toBe(false);
-    press(sourceAgain());
+    press(identityAgain());
     confirm();
     await settle();
     expect(leaving()).toBe(true);
@@ -911,7 +990,7 @@ describe("AudienceNext — Read again", () => {
     expect(leaving()).toBe(false);
   });
 
-  it("done (once the stream closes): the page is read again; the view stays until the new read arrives (no old groups, no second Read again), then leaves with the focus on Read again; no PUT, no navigation", async () => {
+  it("done (once the stream closes): the page is read again; the view stays until the new read arrives (no old groups, no second Read again), then leaves with the focus on More (the new read is fresh: no Read again beside it); no PUT, no navigation", async () => {
     const { refreshWith } = await readAgain();
     stream.send("done", { audience: { id: OWN.id } });
     await settle();
@@ -925,15 +1004,19 @@ describe("AudienceNext — Read again", () => {
     expect(building()).not.toBeNull();
     expect(document.querySelector("[data-audience-body]")).toBeNull();
     expect(screen.queryByRole("button", { name: S.readAgain })).toBeNull();
+    expect(screen.queryByRole("button", { name: moreLabel(OWN.name) })).toBeNull();
     expect(within(header()).queryAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
     expect(leaving()).toBe(false);
 
-    refreshWith(readOf(OWN));
+    const fresh = readToday();
+    expect(fresh.read?.stale).toBe(false);
+    refreshWith(readOf(fresh));
     await settle();
     expect(building()).toBeNull();
     expect(document.querySelector("[data-audience-body]")).not.toBeNull();
-    expect(sourceAgain()).toHaveFocus();
-    expect(within(header()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu", `${S.more}: ${OWN.name}`]);
+    expect(within(block("identity")!).queryByRole("button", { name: S.readAgain })).toBeNull();
+    expect(within(block("identity")!).getByRole("button", { name: moreLabel(OWN.name) })).toHaveFocus();
+    expect(within(header()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(router.push).not.toHaveBeenCalled();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([CALIBRATE]);
@@ -945,7 +1028,7 @@ describe("AudienceNext — Read again", () => {
       vi.useRealTimers();
     });
     show(readOf(OWN));
-    press(sourceAgain());
+    press(identityAgain());
     confirm();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10);
@@ -966,7 +1049,7 @@ describe("AudienceNext — Read again", () => {
     });
     expect(building()).toBeNull();
     expect(router.refresh).toHaveBeenCalledTimes(2);
-    expect(sourceAgain()).toHaveFocus();
+    expect(identityAgain()).toHaveFocus();
   });
 
   it("an expired session (a 401): the app's session dialog is the whole answer; no sentence about the account, the page as it was, the focus on Read again; no PUT", async () => {
@@ -983,7 +1066,7 @@ describe("AudienceNext — Read again", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(S.accountNotFound)).toBeNull();
     expect(document.querySelector("[data-audience-body]")).not.toBeNull();
-    expect(sourceAgain()).toHaveFocus();
+    expect(identityAgain()).toHaveFocus();
     expect(router.refresh).not.toHaveBeenCalled();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([CALIBRATE]);
     expect(leaving()).toBe(false);
@@ -1011,7 +1094,7 @@ describe("AudienceNext — Read again", () => {
     fireEvent.click(screen.getByRole("button", { name: S.close }));
     expect(building()).toBeNull();
     await settle();
-    expect(sourceAgain()).toHaveFocus();
+    expect(identityAgain()).toHaveFocus();
     expect(router.refresh).not.toHaveBeenCalled();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([CALIBRATE]);
   });
@@ -1031,8 +1114,49 @@ describe("AudienceNext — Read again", () => {
     fireEvent.click(screen.getByRole("button", { name: S.close }));
     expect(building()).toBeNull();
     await settle();
-    expect(sourceAgain()).toHaveFocus();
+    expect(identityAgain()).toHaveFocus();
     expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "done, and the new read is fresh: More (no Read again is drawn)",
+      async (refreshWith: (next: AudienceNextRead) => void) => {
+        stream.send("done", { audience: { id: OWN.id } });
+        stream.close();
+        await settle();
+        refreshWith(readOf(readToday()));
+      },
+      () => more(OWN.name),
+    ],
+    [
+      "done, and the read is still old: the identity row's Read again",
+      async (refreshWith: (next: AudienceNextRead) => void) => {
+        stream.send("done", { audience: { id: OWN.id } });
+        stream.close();
+        await settle();
+        refreshWith(readOf(OWN));
+      },
+      () => identityAgain(),
+    ],
+    [
+      "too little to read, then Close: the identity row's Read again",
+      async () => {
+        stream.send("fallback", { reason: "thin" });
+        await settle();
+        fireEvent.click(screen.getByRole("button", { name: S.close }));
+      },
+      () => identityAgain(),
+    ],
+  ])("once the view closes the focus is in the identity row, never on the page's body: %s", async (_how, end, target) => {
+    const { refreshWith } = await readAgain();
+    expect(building()).not.toBeNull();
+    await end(refreshWith);
+    await settle();
+    expect(building()).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(block("identity")!.contains(document.activeElement)).toBe(true);
+    expect(target()).toHaveFocus();
   });
 
   it("while a remove is out for this audience, Read again does not open", async () => {
@@ -1044,18 +1168,18 @@ describe("AudienceNext — Read again", () => {
     vi.advanceTimersByTime(600);
     fireEvent.click(menuItem(S.disconnect));
     await waitFor(() => expect(calls).toHaveLength(1));
-    press(sourceAgain());
+    press(identityAgain());
     expect(screen.queryByRole("dialog", { name: S.readAgain })).toBeNull();
     await settle();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`DELETE /api/audiences/${OWN.id}`]);
   });
 
-  it("while Use for new chats is out, Read again does not open", async () => {
+  it("while More's Use for new chats is out, Read again does not open", async () => {
     holding.add(PUT_DEFAULT);
     show(readOf(NOT_DEFAULT, true));
-    press(quiet()!);
+    useForNewChats(NOT_DEFAULT.name);
     await waitFor(() => expect(calls).toHaveLength(1));
-    press(sourceAgain());
+    press(identityAgain());
     expect(screen.queryByRole("dialog", { name: S.readAgain })).toBeNull();
     await release(PUT_DEFAULT);
     await settle();
@@ -1066,7 +1190,7 @@ describe("AudienceNext — Read again", () => {
     const first = await readAgain();
     first.unmount();
     show(readOf(OWN));
-    press(sourceAgain());
+    press(identityAgain());
     expect(screen.queryByRole("dialog", { name: S.readAgain })).toBeNull();
     expect(await screen.findByText(stillReading("nia.tests"))).toBeInTheDocument();
     openMore(OWN.name);
@@ -1089,7 +1213,7 @@ describe("AudienceNext — Read again", () => {
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(menuItem(S.save));
     await settle();
-    press(sourceAgain());
+    press(identityAgain());
     confirm();
     await settle();
     const read = calls.find((c) => `${c.method} ${c.url}` === CALIBRATE)!;
@@ -1099,7 +1223,7 @@ describe("AudienceNext — Read again", () => {
 
   it("has no axe violations with the question open, nor while it runs", async () => {
     show(readOf(OWN));
-    press(sourceAgain());
+    press(identityAgain());
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(question())).toHaveNoViolations();
     confirm();
@@ -1125,23 +1249,23 @@ describe("AudienceNext — answers that come late", () => {
     const view = render(tree(read));
     return { ...view, land: (r: AudienceNextRead) => view.rerender(tree(r)), leave: () => view.rerender(tree(null)) };
   }
-  it("Simulate on an audience not yet the default: once the PUT is answered the page counts it as the default; if Home never opens, a press opens it again with no second PUT, and the page answers", async () => {
+  it("Try a video on them on an audience not yet the default: once the PUT is answered the page counts it as the default; if Home never opens, a press opens it again with no second PUT, and the page answers", async () => {
     show(readOf(NOT_DEFAULT, true));
-    press(simulate());
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith(SIMULATE_HREF));
+    press(tryVideo());
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(TRY_HREF));
     await settle();
-    expect(simulate()).not.toHaveAttribute("aria-busy");
-    expect(quiet()).toBeNull();
-    press(simulate());
+    expect(tryVideo()).not.toHaveAttribute("aria-busy");
+    expect(await offersUseForNewChats(NOT_DEFAULT.name)).toBe(false);
+    press(tryVideo());
     expect(router.push).toHaveBeenCalledTimes(2);
-    expect(router.push).toHaveBeenLastCalledWith(SIMULATE_HREF);
+    expect(router.push).toHaveBeenLastCalledWith(TRY_HREF);
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
   });
 
-  it("Simulate answered after the creator left: Home does not open", async () => {
+  it("Try a video on them answered after the creator left: Home does not open", async () => {
     holding.add(PUT_DEFAULT);
     const { leave } = showLeavable(readOf(NOT_DEFAULT, true));
-    press(simulate());
+    press(tryVideo());
     await waitFor(() => expect(calls).toHaveLength(1));
     leave();
     await release(PUT_DEFAULT);
@@ -1152,7 +1276,7 @@ describe("AudienceNext — answers that come late", () => {
   it("Use for new chats answered after the creator left: nothing is read again or focused; the toast still says it", async () => {
     holding.add(PUT_DEFAULT);
     const { leave } = showLeavable(readOf(NOT_DEFAULT, true));
-    press(quiet()!);
+    useForNewChats(NOT_DEFAULT.name);
     await waitFor(() => expect(calls).toHaveLength(1));
     leave();
     await release(PUT_DEFAULT);

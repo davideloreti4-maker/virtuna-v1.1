@@ -11,6 +11,10 @@
  *   result card it is narration (the live preamble, the closing line, persisted chat-agent prose)
  *   and is dropped. A `corpus-references`, `persona-chat-turn` or `input-request` is not a result
  *   card, so the prose beside it stays.
+ * - The one exception: a turn whose only result cards are composed cards keeps its prose, as a
+ *   `closing` text part (owner 2026-12-06). The chat writes that card itself, and its line under the
+ *   card is the turn's answer in words, not a run's narration; a pack's or a script's stays hidden.
+ *   The turn still holds a result card (`hasResultCard`), so its wait and its landing are a card's.
  * - `input-request` and `outlier-grid` keep their legacy renderers (they are interactive).
  * - Every index is the block's position in the ORIGINAL array, so a part can reach back to it.
  *
@@ -27,6 +31,7 @@ import type {
   RemixCardBlock,
 } from "@/lib/tools/blocks";
 import type { EditBlock, VideoTestCardBlock } from "@/lib/tools/profile-blocks";
+import type { ComposedCardBlock } from "@/lib/tools/composed-card-schema";
 
 export interface Indexed<B> {
   /** Position of the block in the ORIGINAL blocks array. */
@@ -43,8 +48,10 @@ export type AnswerPart =
   | { kind: "edit"; item: Indexed<EditBlock> }
   /** The account read's own card (thread depth, second part §3). */
   | { kind: "account"; item: Indexed<AccountReadBlock> }
-  /** Markdown, only in a turn with no result card. */
-  | { kind: "text"; index: number; text: string }
+  /** The chat's composed card (`emit_card`). */
+  | { kind: "composed"; item: Indexed<ComposedCardBlock> }
+  /** Markdown, in a turn with no result card; `closing`, the line under a composed card. */
+  | { kind: "text"; index: number; text: string; closing?: true }
   /** `input-request`, `outlier-grid`: the validated block, for its legacy renderer. */
   | { kind: "legacy"; index: number; block: unknown }
   | { kind: "fallback"; index: number; block: { type: string; props: unknown } };
@@ -90,8 +97,15 @@ export function hasResultCard(blocks: readonly unknown[]): boolean {
   });
 }
 
+/** Is every result card in the turn a composed card (and is there one)? Then its prose is its closing line. */
+function composedOnly(blocks: readonly unknown[]): boolean {
+  const types = blocks.map(typeOf).filter((t): t is string => t !== null && RESULT_TYPES.has(t));
+  return types.length > 0 && types.every((t) => t === "composed-card");
+}
+
 export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
   const showText = !hasResultCard(blocks);
+  const closingText = !showText && composedOnly(blocks);
   const parts: AnswerPart[] = [];
   // The pack the previous block extended, if any. Every block that does not extend it closes it.
   let run: Extract<AnswerPart, { kind: "hooks" | "ideas" | "remix" }> | null = null;
@@ -140,9 +154,15 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
       case "account-read":
         parts.push({ kind: "account", item: { index, block: block as AccountReadBlock } });
         return;
-      case "markdown":
-        if (showText) parts.push({ kind: "text", index, text: (block.props as { text: string }).text });
+      case "composed-card":
+        parts.push({ kind: "composed", item: { index, block: block as ComposedCardBlock } });
         return;
+      case "markdown": {
+        const text = (block.props as { text: string }).text;
+        if (showText) parts.push({ kind: "text", index, text });
+        else if (closingText) parts.push({ kind: "text", index, text, closing: true });
+        return;
+      }
       case "corpus-references": {
         // Sources in a row (only hidden narration between) are ONE Sources card, without repeats
         // (Task 7 critic: two stacked Sources cards above one answer).

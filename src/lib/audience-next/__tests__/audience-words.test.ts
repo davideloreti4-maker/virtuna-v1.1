@@ -9,8 +9,6 @@ import {
   biggestGap,
   choiceLine,
   compareRowLabel,
-  fewerGroup,
-  moreGroup,
   openAudience,
   percentWord,
   pickerLabel,
@@ -39,6 +37,16 @@ import {
   topicChip,
   videosTitle,
   viewsLabel,
+  daysSince,
+  readAgo,
+  interestWord,
+  ideasPrompt,
+  mostly,
+  onlyOf,
+  groupsClose,
+  followersWord,
+  factsLine,
+  interestLine,
 } from "../audience-words";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -47,13 +55,11 @@ const TABLE = {
   title: "Audience",
   ringTotal: "1,000",
   ringUnit: "viewers",
-  simulate: "Simulate a video for them",
   useForNewChats: "Use for new chats",
   readAgain: "Read again",
   describedBy: "Described by you",
   anotherCreator: "Another creator",
   yourAccount: "Your account",
-  groups: "Groups",
   more: "More",
   works: "What works with them",
   flat: "What falls flat",
@@ -119,7 +125,6 @@ const TABLE = {
   compare: "Compare",
   compareLine: "Two side by side, group by group",
   versus: "vs",
-  closeToGeneral: "Close to general viewers",
   noGroupsYet: "No groups yet",
   usedForNewChats: "Used for new chats",
   inviteCreator: "Compare with another creator",
@@ -129,6 +134,14 @@ const TABLE = {
   overviewLoadFailed: "Couldn't load this page.",
   overviewLoading: "Loading the overview",
   compareLoading: "Loading the comparison",
+  tryVideo: "Try a video on them",
+  ideas: "Ideas for them",
+  whoTheyAre: "Who they are",
+  inASentence: "In a sentence",
+  interests: "Interests",
+  both: "Both",
+  noText: "—",
+  noTextSpoken: "Nothing yet",
 };
 
 describe("AUDIENCE_STRINGS", () => {
@@ -242,7 +255,6 @@ describe("the overview's and Compare's words (spec 2026-12-05 section 6)", () =>
       compare: "Compare",
       compareLine: "Two side by side, group by group",
       versus: "vs",
-      closeToGeneral: "Close to general viewers",
       noGroupsYet: "No groups yet",
       usedForNewChats: "Used for new chats",
       inviteCreator: "Compare with another creator",
@@ -260,8 +272,6 @@ describe("the overview's and Compare's words (spec 2026-12-05 section 6)", () =>
     expect(percentWord(null)).toBe("—");
     expect(versusWord(24, 10)).toBe("24% vs 10%");
     expect(versusWord(null, 42)).toBe("— vs 42%");
-    expect(moreGroup("Commenters")).toBe("More Commenters");
-    expect(fewerGroup("Fast scrollers")).toBe("Fewer Fast scrollers");
     expect(biggestGap("Commenters", 24, 10)).toBe("Biggest gap: Commenters, 24% vs 10%");
     expect(openAudience("@leo.makes")).toBe("Open @leo.makes");
     expect(compareRowLabel("Commenters", "@leo.makes", 24, "Viewers in general", 10)).toBe("Commenters: @leo.makes 24%, Viewers in general 10%");
@@ -271,12 +281,66 @@ describe("the overview's and Compare's words (spec 2026-12-05 section 6)", () =>
   });
 });
 
+describe("insight-first words (spec 2026-12-06 section 8)", () => {
+  it("the read's age in whole UTC days", () => {
+    expect(daysSince("2026-11-25T01:00:00Z", NOW)).toBe(0);
+    expect(daysSince("2026-11-24T23:59:00Z", NOW)).toBe(1);
+    expect(daysSince("2026-08-05T10:00:00Z", NOW)).toBe(112);
+    expect(daysSince("2026-12-01T00:00:00Z", NOW)).toBe(0); // ahead of now: today
+    expect(daysSince("", NOW)).toBeNull();
+    expect(daysSince("not a date", NOW)).toBeNull();
+    expect(daysSince(null, NOW)).toBeNull();
+  });
+
+  it("readAgo: today, yesterday, days, then months from 60", () => {
+    expect(readAgo(0)).toBe("Read today");
+    expect(readAgo(1)).toBe("Read yesterday");
+    expect(readAgo(2)).toBe("Read 2 days ago");
+    expect(readAgo(59)).toBe("Read 59 days ago");
+    expect(readAgo(60)).toBe("Read 2 months ago");
+    expect(readAgo(400)).toBe("Read 13 months ago");
+    // Never shown (callers pass `daysSince`'s non-null result), but never "Read NaN months ago" either.
+    expect(readAgo(Number.NaN)).toBe("");
+    expect(readAgo(Number.POSITIVE_INFINITY)).toBe("");
+  });
+
+  it("an interest tag as words", () => {
+    expect(interestWord("visual_effects")).toBe("Visual effects");
+    expect(interestWord("ai_art")).toBe("AI art");
+    expect(interestWord("  diy-home  ")).toBe("DIY home");
+    expect(interestWord("Magic Tricks")).toBe("Magic tricks");
+    expect(interestWord("___")).toBeNull();
+  });
+
+  it("the Ideas field, the fallback line, the sides, the honest headline", () => {
+    expect(ideasPrompt(" Hooks that start mid-action. ")).toBe(
+      "Give me video ideas that would work with this audience. What works with them: Hooks that start mid-action.",
+    );
+    expect(mostly("Silent viewers", "Commenters")).toBe("Mostly silent viewers and commenters");
+    expect(mostly("From other niches", null)).toBe("Mostly from other niches");
+    expect(onlyOf("@leo.makes")).toBe("Only @leo.makes");
+    expect(interestLine("Both", ["Magic", "AI art"])).toBe("Both: Magic, AI art");
+    expect(interestLine(onlyOf("@leo.makes"), ["Travel"])).toBe("Only @leo.makes: Travel");
+    expect(groupsClose(3)).toBe("Their groups are within 3 points");
+    expect(groupsClose(1)).toBe("Their groups are within 1 point");
+  });
+
+  it("followers and the identity line", () => {
+    expect(followersWord(86_500_000)).toBe("86.5M followers");
+    expect(followersWord(1)).toBe("1 follower");
+    expect(factsLine("own", "tiktok", "86.5M followers")).toBe("TikTok · 86.5M followers");
+    expect(factsLine("other", "tiktok", null)).toBe("Another creator · TikTok");
+    expect(factsLine("own", "custom", null)).toBe("");
+    expect(factsLine("described", "tiktok", "2K followers")).toBe("Described by you");
+  });
+});
+
 describe("the words never said", () => {
   it("the scan refuses samples and passes the part's own words", () => {
     for (const bad of ["Test it", "a thread", "Calibrating", "personas", "Sync now", "source", "Simulated", "Audiences", "General"]) {
       expect(refused(bad), bad).toBe(true);
     }
-    for (const good of ["general viewers", "Simulate a video for them", "Attila simulates", "Audience"]) {
+    for (const good of ["general viewers", "Try a video on them", "Attila simulates", "Audience"]) {
       expect(refused(good), good).toBe(false);
     }
   });
@@ -315,12 +379,15 @@ describe("the words never said", () => {
       viewsLabel("259K"),
       percentWord(24),
       versusWord(24, null),
-      moreGroup("Commenters"),
-      fewerGroup("Fast scrollers"),
       biggestGap("Commenters", 24, 10),
       openAudience("@leo.makes"),
       compareRowLabel("Commenters", "@leo.makes", 24, "Viewers in general", 10),
       pickerLabel("a", "@leo.makes"),
+      readAgo(0), readAgo(1), readAgo(12), readAgo(90),
+      interestWord("ai_art")!, ideasPrompt("Hooks that start mid-action."),
+      mostly("Silent viewers", "Commenters"), onlyOf("@leo.makes"), groupsClose(1), groupsClose(4),
+      interestLine("Both", ["Magic", "AI art"]), interestLine(onlyOf("@leo.makes"), ["Travel"]),
+      followersWord(1200), factsLine("other", "tiktok", "1.2K followers"),
     ];
     for (const out of outputs) expect(refused(out), out).toBe(false);
   });

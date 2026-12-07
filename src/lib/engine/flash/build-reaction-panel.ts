@@ -13,7 +13,9 @@
  *
  * BYTE-IDENTICAL CONTRACT: this helper reproduces the runners' inline logic EXACTLY so refactoring
  *   them onto it changes nothing the model sees:
- *     panel          = { niche: resolveNicheKey(profileRow?.niche_primary ?? null), contentType: null }
+ *     panel          = { niche: resolveNicheKey(creatorNiche(profileRow)), contentType: null }
+ *                        (`creatorNiche` is niche_primary, else what the creator typed at /start;
+ *                         a row with niche_primary resolves exactly as it did)
  *     audienceRepaint = (audience && !audience.is_general && audience.personas?.length)
  *                         ? Object.fromEntries(audience.personas.map((p) => [p.archetype, p.repaint]))
  *                         : undefined
@@ -29,8 +31,8 @@
  *   `void resolvedWeights` (dead-wired for the future Max path), not part of the Flash reaction path.
  *
  * ISOLATION: imports only the niche resolver, the archetype vocabulary, the NichePanel type +
- *   the domain types (plus logger/Sentry for the unbindable-archetype warning — see
- *   buildAudienceRepaint). No behaviour change to the prompt bytes.
+ *   the domain types and the profile's niche reader (`creatorNiche`), plus logger/Sentry for the
+ *   unbindable-archetype warning — see buildAudienceRepaint. No behaviour change to the prompt bytes.
  */
 
 import * as Sentry from "@sentry/nextjs";
@@ -39,7 +41,7 @@ import { resolveNicheKey } from "@/lib/engine/wave3/niche-resolver";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 import type { NichePanel } from "@/lib/engine/flash/run-flash-text-mode";
 import type { Audience } from "@/lib/audience/audience-types";
-import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 
 const log = createLogger({ module: "engine.flash.reaction-panel" });
 
@@ -132,7 +134,8 @@ export function buildReactionPanel(
   // Phase 14 (14-01): resolve free-text / sub-slug niche_primary to a top-level
   // NICHE_INSTANTIATION key BEFORE building the panel — otherwise the exact-slug match
   // in selectPersonaSlots silently falls back to generic ("all Mixed").
-  const niche = resolveNicheKey(profileRow?.niche_primary ?? null);
+  // `creatorNiche`: with no niche_primary, the niche the creator typed at /start is resolved.
+  const niche = resolveNicheKey(creatorNiche(profileRow));
   const panel: NichePanel = { niche, contentType: null };
 
   // archetype-slug → repaint map (undefined for General/no audience → byte-identical Flash no-op).

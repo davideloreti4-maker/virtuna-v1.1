@@ -64,7 +64,7 @@ import {
 } from "./target-assignment";
 import type { Audience } from "@/lib/audience/audience-types";
 import type { IntentLens } from "@/lib/audience/intent-lens";
-import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import { HookCardBlockSchema } from "@/lib/tools/blocks";
 import type { HookCardBlock, HookProof } from "@/lib/tools/blocks";
 // pinPredictedSignature (the FLYWHEEL pin) pinned the rank-1 hook's SIM personas; with no SIM on this
@@ -220,7 +220,12 @@ scrolling for, in the register THAT person responds to. A hook that would work e
 any of them has failed its assignment. Do not hedge toward the middle.`,
 };
 
-/** Output contract for a targeted (calibrated) run — adds the one field that carries the binding. */
+/**
+ * Output contract for a targeted (calibrated) run — adds the one field that carries the binding.
+ * It asks for the BARE slug, as the assignment block does (target-assignment.ts, `slugRule`) and as
+ * the ideas and script contracts do: "the exact bracketed slug" is the wording that made the model
+ * return "[lurker]" (see normalizeTargetArchetype), and it contradicted the block beside it.
+ */
 function targetedOutputContract(grounded: boolean, count: number): string {
   const groundedField = grounded
     ? `, "sourceIndex": number`
@@ -235,7 +240,7 @@ function targetedOutputContract(grounded: boolean, count: number): string {
 
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "hooks": [ { "hookLine": string, "mechanism": string, "seedHook": string, "channel": string | null, "needsTake": boolean, "targetArchetype": string${groundedField}${PROJECTION_FIELD}${VISUAL_HOOK_FIELD}${WHY_FIELD} } ] }
-Return a "hooks" array of exactly ${count} STRONG, DISTINCT-mechanism objects, in assignment order — hook N targets person N from the list above. Every field is required; "hookLine" and "seedHook" must be non-empty. "mechanism" is plain-prose reasoning — never a bracket-tag. "channel" is the delivery channel (spoken/visual/caption/edit/audio) or null. "targetArchetype" is the exact bracketed slug of the person this hook was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}${VISUAL_HOOK_RULE}${WHY_RULE}`;
+Return a "hooks" array of exactly ${count} STRONG, DISTINCT-mechanism objects, in assignment order — hook N targets person N from the list above. Every field is required; "hookLine" and "seedHook" must be non-empty. "mechanism" is plain-prose reasoning — never a bracket-tag. "channel" is the delivery channel (spoken/visual/caption/edit/audio) or null. "targetArchetype" is the bare slug of the person this hook was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}${VISUAL_HOOK_RULE}${WHY_RULE}`;
 }
 
 /**
@@ -625,8 +630,9 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     enabled: isGroundingEnabled(),
     skill: "hooks", // → the madlib slice: the reusable skeleton a proven hook ran on
     platform,
-    queryCandidates: [ask, anchor, profileRow?.niche_primary],
-    niche: profileRow?.niche_primary ?? null,
+    // `creatorNiche`: niche_primary, else the niche the creator typed at /start.
+    queryCandidates: [ask, anchor, creatorNiche(profileRow)],
+    niche: creatorNiche(profileRow),
     // Explicit-only spend: the user's "Find new outliers" tap is the ONLY thing that sets this.
     allowScrape: input.allowScrape,
     onStage: input.onStage,

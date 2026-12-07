@@ -67,7 +67,7 @@ describe("/dev/audience — a group and More", () => {
     expect(items).toEqual(expect.arrayContaining([S.rename, S.readAgain, disconnectItem("nia.tests")]));
   });
 
-  it("the other states: a row opens its group's sheet, and More is in the header", async () => {
+  it("the other states: a row opens its group's sheet, and More is on the page", async () => {
     render(<DevAudience state="own" />);
     expect(screen.queryByRole("dialog")).toBeNull();
     const first = OWN.groups[0]!;
@@ -83,7 +83,7 @@ describe("/dev/audience — a group and More", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: S.rename }));
     fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox"), { target: { value: "Night owls" } });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: S.save }));
-    await waitFor(() => expect(document.querySelector('[data-block="source"] h2')).toHaveTextContent("Night owls"));
+    await waitFor(() => expect(screen.getByRole("button", { name: moreLabel("Night owls"), hidden: true })).toBeInTheDocument());
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -97,12 +97,12 @@ describe("/dev/audience — a group and More", () => {
 });
 
 describe("/dev/audience — no pill in the header", () => {
-  it("every audience state has More in its header and no pill", () => {
+  it("every audience state has More in its identity row and no pill", () => {
     render(<DevAudience state="described" />);
     const page = DEV_PAGES.described.page;
     expect(document.querySelector("[data-audience-pill]")).toBeNull();
     const more = screen.getByRole("button", { name: moreLabel(page.name) });
-    expect(document.querySelector("header")!.contains(more)).toBe(true);
+    expect(document.querySelector('[data-block="identity"]')!.contains(more)).toBe(true);
   });
 
   it("none, loading and failed have no More", () => {
@@ -137,9 +137,9 @@ describe("/dev/audience — Read again", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("the source card's Read again and More's item open the question; confirming only closes it", async () => {
+  it("the identity row's Read again and More's item open the question; confirming only closes it", async () => {
     render(<DevAudience state="own" />);
-    fireEvent.click(within(document.querySelector<HTMLElement>('[data-block="source"]')!).getByRole("button", { name: S.readAgain }));
+    fireEvent.click(within(document.querySelector<HTMLElement>('[data-block="identity"]')!).getByRole("button", { name: S.readAgain }));
     let question = await screen.findByRole("dialog", { name: S.readAgain });
     fireEvent.click(within(question).getByRole("button", { name: S.readAgain }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -186,10 +186,11 @@ describe("/dev/audience — Read again", () => {
 });
 
 describe("the overview and Compare in the gallery", () => {
-  it("overview: a card per made-up audience and the invitation", () => {
+  it("overview: a card per made-up audience and New audience (the header's on a desk, the grid's last card on a phone)", () => {
     render(<DevAudience state="overview" />);
     expect(screen.getByRole("link", { name: "@nia.tests" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /New audience/ })).toBeInTheDocument();
+    const news = screen.getAllByRole("link", { name: /New audience/ });
+    expect(news.map((l) => l.getAttribute("href"))).toEqual(["/audience/new", "/audience/new"]);
   });
   it("overview-one: one audience asks for another creator", () => {
     render(<DevAudience state="overview-one" />);

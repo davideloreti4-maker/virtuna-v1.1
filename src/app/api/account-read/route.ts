@@ -36,6 +36,7 @@ import { runHeaderBlock } from "@/lib/tools/run-header";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import type { AccountReadBlock } from "@/lib/tools/blocks";
 import { ACCOUNT_READ_ASK } from "@/lib/threads/account-read-ask";
+import { apifyFailureKind } from "@/lib/scraping/apify-provider";
 
 
 // Apify own-account scrape can take 1-3 minutes — allow max 300s (Pitfall 4 / P7 parity).
@@ -176,7 +177,23 @@ export async function POST(request: Request): Promise<Response> {
         // ── Scrape failure — generic copy, never echo the handle (T-10-13) ──────
         // The handle is the creator's own (from their audience), so it is not blamed: what failed is
         // TikTok loading the posts (a blocked or empty scrape). `cause` lets the client say so.
+        //
+        // `scrape_failed` means what the client says for it: TikTok answered with nothing. A usage
+        // cap, a failed run and a run that did not finish in time are OURS, not TikTok's and not
+        // the account's, so they are sent under their own cause with their own words.
+        // `generateAccountRead` keeps only the error's text; the kind is read back from it.
+        // Nothing was charged on either path: the bill is the last line before `done`.
         if ("error" in result) {
+          const kind = apifyFailureKind(result.message);
+          if (kind === "quota" || kind === "provider_unavailable" || kind === "timed_out") {
+            send("error", {
+              message:
+                "We couldn't load your posts right now. That's on our side, and nothing was charged. Try again in a few minutes.",
+              cause: "source_unavailable",
+              retry: true,
+            });
+            return;
+          }
           send("error", {
             message: "Couldn't read your account just now. Try again in a few minutes.",
             cause: "scrape_failed",
@@ -255,8 +272,11 @@ export async function POST(request: Request): Promise<Response> {
 
         send("done", { block });
       } catch {
+        // Nobody knows why this threw, so nobody may blame the handle for it (it is the creator's
+        // own, and it was read from their audience, not typed). Reached only before the bill.
         send("error", {
-          message: "Couldn't read your account. Check your handle is public and try again.",
+          message:
+            "Couldn't read your account right now. That's on our side, and nothing was charged. Try again in a few minutes.",
           retry: true,
         });
       } finally {

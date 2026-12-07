@@ -7,6 +7,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GENERAL_SIDE, compareHref, compareOf, sidesOf } from "@/lib/audience-next/compare-model";
 import * as A from "@/lib/audience-next/__tests__/audiences";
+import { AUDIENCE_STRINGS, biggestGap, groupsClose, interestLine } from "@/lib/audience-next/audience-words";
 import { CompareScreen } from "../compare-screen";
 
 const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() };
@@ -29,18 +30,58 @@ describe("CompareScreen", () => {
     show();
     expect(screen.getByRole("button", { name: "Compare, left: @nia.tests" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Compare, right: @leo.makes" })).toBeInTheDocument();
-    expect(screen.getByText(/^Biggest gap: |^No gap between them$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Biggest gap: |^No gap between them$|^Their groups are within /)).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(10);
     expect(screen.getByRole("link", { name: "Open @nia.tests" })).toHaveAttribute("href", `/audience/${MINE.id}`);
     expect(screen.getByRole("link", { name: "Open @leo.makes" })).toHaveAttribute("href", `/audience/${LEO.id}`);
   });
 
-  it("the headline is the biggest gap of the real comparison with viewers in general, the left side's percent first", () => {
+  it("the headline is the honest one for the real comparison with viewers in general", () => {
     show(MINE.id, GENERAL_SIDE);
-    const { biggest } = compareOf(SIDES.find((s) => s.id === MINE.id)!, SIDES.find((s) => s.id === GENERAL_SIDE)!);
-    if (!biggest) throw new Error("the made-up pair has no gap");
-    expect(biggest.a).not.toBe(biggest.b);
-    expect(screen.getByText(`Biggest gap: ${biggest.name}, ${biggest.a}% vs ${biggest.b}%`)).toBeInTheDocument();
+    const c = compareOf(SIDES.find((s) => s.id === MINE.id)!, SIDES.find((s) => s.id === GENERAL_SIDE)!);
+    const words = c.biggest ? biggestGap(c.biggest.name, c.biggest.a!, c.biggest.b!) : c.spread === 0 ? AUDIENCE_STRINGS.noGap : groupsClose(c.spread);
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
+  it("the headline names how close the groups are when no gap reaches the minimum", () => {
+    const close = A.other({ id: A.uuid(7), name: "@close.by" }, { personas: A.readPersonas([0.15, 0.11, 0.105, 0.1, 0.1, 0.095, 0.09, 0.09, 0.09, 0.07]) });
+    const sides = sidesOf([MINE, close], [A.account()], MINE.id);
+    render(<CompareScreen state={{ kind: "compare", sides, pair: { a: MINE.id, b: close.id }, invite: "new" }} />);
+    // 13 vs 15 and 9 vs 7: the largest gap is 2 points.
+    expect(screen.getByText("Their groups are within 2 points")).toBeInTheDocument();
+  });
+
+  it("the reads come first: In a sentence, What works with them, What falls flat, each side's text or a dash", () => {
+    show(MINE.id, GENERAL_SIDE);
+    const rows = Array.from(document.querySelectorAll("[data-read-row]")).map((r) => r.getAttribute("data-read-row"));
+    expect(rows).toContain("sentence");
+    expect(rows.filter((r) => r !== "interests")).toEqual(["sentence", "works", "flat"]);
+    const works = document.querySelector('[data-read-row="works"]')!;
+    expect(works.textContent).toContain("A strong opening, a clear payoff");
+    // The side with no text: a dash to the eye, a word to a screen reader.
+    const dash = within(works as HTMLElement).getByText(AUDIENCE_STRINGS.noText);
+    expect(dash).toHaveAttribute("aria-hidden", "true");
+    const spoken = within(works as HTMLElement).getByText(AUDIENCE_STRINGS.noTextSpoken);
+    expect(spoken).toHaveClass("sr-only");
+    expect(spoken.parentElement).toBe(dash.parentElement);
+  });
+
+  it("the interests row: Both, then Only each side, from the two reads", () => {
+    const x = A.own({}, { interests: ["magic", "ai_art"] });
+    const y = A.other({}, { interests: ["magic", "travel"] });
+    const sides = sidesOf([x, y], [A.account()], x.id);
+    render(<CompareScreen state={{ kind: "compare", sides, pair: { a: x.id, b: y.id }, invite: "new" }} />);
+    const row = document.querySelector('[data-read-row="interests"]')!;
+    const lines = Array.from(row.querySelectorAll("p")).map((p) => p.textContent);
+    expect(lines).toEqual([interestLine("Both", ["Magic"]), interestLine("Only @nia.tests", ["AI art"]), interestLine("Only @leo.makes", ["Travel"])]);
+    expect(lines).toEqual(["Both: Magic", "Only @nia.tests: AI art", "Only @leo.makes: Travel"]);
+    // The head in bold, its colon with it.
+    expect(Array.from(row.querySelectorAll("p > span")).map((b) => b.textContent)).toEqual(["Both:", "Only @nia.tests:", "Only @leo.makes:"]);
+  });
+
+  it("the pickers sit centred around vs", () => {
+    show();
+    expect(screen.getByText("vs").parentElement).toHaveClass("justify-center");
   });
 
   it("viewers in general have no page to open", () => {

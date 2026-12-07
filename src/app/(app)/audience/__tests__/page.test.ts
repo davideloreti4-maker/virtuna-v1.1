@@ -98,7 +98,7 @@ describe("/audience, flag off: as before", () => {
 
 describe("/audience, flag on: the new Audience", () => {
   it("the overview: the overview screen with what was read, through the session client", async () => {
-    overview = { kind: "overview", overview: overviewOf([A.own()], [A.account()], null) };
+    overview = { kind: "overview", overview: overviewOf([A.own()], [A.account()], null, new Date("2026-11-25T12:00:00Z")) };
     const { Page, OverviewScreen } = await load(true);
     const element = (await Page(search())) as ReactElement<{ state?: unknown }>;
     expect(element.type).toBe(OverviewScreen);

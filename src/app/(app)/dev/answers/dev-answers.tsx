@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { TextResultView, type TextResultState } from "@/components/result/text-result";
 import { AccountAnswer } from "@/components/thread-next/account-answer";
+import { ComposedAnswer } from "@/components/thread-next/composed-answer";
 import { NextAssistantTurn } from "@/components/thread-next/assistant-label";
 import type { GaugeState } from "@/components/thread-next/answer-gauge";
 import { AnswerOutline } from "@/components/thread-next/answer-outline";
@@ -18,6 +19,7 @@ import { RunStatus } from "@/components/thread-next/run-status";
 import { ScriptAnswer } from "@/components/thread-next/script-answer";
 import { CopyButton, QuietSaveButton, SaveButton } from "@/components/thread-next/sheet-actions";
 import { HookSheetBody, IdeaSheetBody, type SheetGauge } from "@/components/thread-next/sheet-body";
+import { StreamedAnswer } from "@/components/thread-next/streamed-text";
 import { NextUserTurn, type UserTurnVideo } from "@/components/thread-next/user-turn";
 import { VideoAnswerView, posterOf } from "@/components/thread-next/video-answer";
 import { VideoRunning } from "@/components/thread-next/video-running";
@@ -36,7 +38,10 @@ import {
   SCRIPT_FILMED,
   SCRIPT_PLANNED,
   SEALS_DONE,
+  COMPOSED_CLOSING,
   composed,
+  composedBrief,
+  composedComparison,
   population,
   proof,
   remix,
@@ -93,6 +98,8 @@ export type DevAnswersState =
   | "p13"
   | "p14"
   | "p15"
+  | "p16"
+  | "p16b"
   | "d3"
   | "p7"
   | "p7l"
@@ -319,7 +326,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p10p":
       return {
         ask: "Script an AI simulation video",
-        answer: <ScriptAnswer block={state === "p10c" ? SCRIPT_FILMED : SCRIPT_PLANNED} opener={{ state: empty, onSimulate: noop }} onAddTake={noop} save={<QuietSaveButton saved={false} onToggle={noop} />} />,
+        answer: <ScriptAnswer block={state === "p10c" ? SCRIPT_FILMED_MADE : SCRIPT_PLANNED} opener={{ state: empty, onSimulate: noop }} onAddTake={noop} save={<QuietSaveButton saved={false} onToggle={noop} />} />,
         chips: "script",
       };
     case "p11":
@@ -343,11 +350,28 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
         answer: <RemixAnswer items={[state === "p11c" ? REMIX_FILMED : REMIX_DECODED]} hookOf={emptyHook} onScript={noop} loadBeats={readFixedBeats} />,
         chips: "remix",
       };
-    // The fallback card, on a block that still falls back (the drawing's account read has its own card now).
+    // The fallback card's look, drawn on a composed card's lines (in a thread a composed card has its own
+    // card now, p16; this keeps the fallback's look on a fixture with more than three lines).
     case "p13": {
       const { title, lines } = fallbackOf(composed());
       return { ask: "Compare my two hooks", answer: <FallbackAnswer title={title} lines={lines} />, chips: null };
     }
+    // The chat's composed card (owner 2026-12-06): p16 a real comparison with its receipts, reason and note,
+    // and the closing line under it as the turn draws it (no Copy: the card's own Copy holds the title);
+    // p16b a brief with figures, beats, rows, a quote, tags and a drawer folded behind "Show all".
+    case "p16":
+      return {
+        ask: "confession opening versus question opening, which holds attention longer, and why?",
+        answer: (
+          <>
+            <ComposedAnswer block={composedComparison()} />
+            <StreamedAnswer text={COMPOSED_CLOSING} live={false} />
+          </>
+        ),
+        chips: "chat",
+      };
+    case "p16b":
+      return { ask: "Give me a brief for this week", answer: <ComposedAnswer block={composedBrief()} />, chips: null };
     // The account read's own card (thread depth, second part §3): everything; no fix, covers or picture.
     case "p14":
     case "p15":
@@ -456,6 +480,12 @@ function sheetOf(state: DevAnswersState): React.ReactNode {
   }
   return null;
 }
+
+/** p10c's script with what the card shows under its header: its format and topic, and the video it is built on. */
+const SCRIPT_FILMED_MADE = {
+  ...SCRIPT_FILMED,
+  props: { ...SCRIPT_FILMED.props, format: "Talking head with a screen recording", topic: "Testing a video before posting", proof: IDEA_SHEET_PROVEN.props.proof },
+};
 
 export function DevAnswers({ state, skin, frames }: { state: DevAnswersState; skin: DevAnswersSkin; frames: string | null }) {
   // The skin for this page only: painted, not stored; the stored choice comes back on leaving.

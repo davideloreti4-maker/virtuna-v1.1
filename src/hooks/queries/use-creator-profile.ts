@@ -43,6 +43,8 @@ export interface CreatorProfileResponse {
   writing_voice_description?: string | null;
   can_film?: string | null;
   never_do?: string | null;
+  /** What the creator typed at /start; shown on You where `niche_primary` is still empty. New look only. */
+  niche?: string | null;
 }
 
 /**

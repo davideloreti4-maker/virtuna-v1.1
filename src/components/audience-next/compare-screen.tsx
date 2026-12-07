@@ -9,12 +9,13 @@ import { ChevronIcon } from "@/components/thread-next/field-icons";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import type { SwitcherChoice } from "@/lib/audience-next/audience-model";
-import { AUDIENCE_STRINGS, biggestGap, openAudience, pickerLabel } from "@/lib/audience-next/audience-words";
-import { compareHref, compareOf, swapPick, type CompareSide, type Pair } from "@/lib/audience-next/compare-model";
+import { AUDIENCE_STRINGS, biggestGap, groupsClose, openAudience, pickerLabel } from "@/lib/audience-next/audience-words";
+import { compareHref, compareOf, sharedInterests, swapPick, type CompareSide, type Pair } from "@/lib/audience-next/compare-model";
 import type { Invite } from "@/lib/audience-next/overview-model";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 
 import { AudienceSwitcher } from "./audience-switcher";
+import { CompareReads } from "./compare-reads";
 import { CompareRowView } from "./compare-row";
 import { audienceHref } from "./overview-card";
 import { INVITE } from "./overview-screen";
@@ -23,7 +24,7 @@ import { INVITE } from "./overview-screen";
  * Compare (spec 2026-12-05-audience-overview, 3.4), a pushed page: two pickers ("vs" between them), the
  * headline, the ten groups by the size of their gap, a way to each side's page. A pick replaces the address
  * (`router.replace`), so the browser's Back leaves Compare in one step, not once per pick (the shell's Back
- * always pushes `/audience`); the server reads the new pair. In Library's 1012 column; the phone's pushed header names the page, the `h1` is for a desk.
+ * always pushes `/audience`); the server reads the new pair. In a 720 column (the reads read best at that measure); the phone's pushed header names the page, the `h1` is for a desk.
  */
 
 const S = AUDIENCE_STRINGS;
@@ -75,19 +76,20 @@ function Comparison({ sides, pair, invite }: { sides: CompareSide[]; pair: Pair;
   const [openRow, setOpenRow] = useState<Archetype | null>(null);
   const a = sides.find((s) => s.id === pair.a)!;
   const b = sides.find((s) => s.id === pair.b)!;
-  const { rows, biggest, scale } = compareOf(a, b);
+  const { rows, biggest, scale, spread } = compareOf(a, b);
   return (
     <>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-        <div className="flex min-w-0 justify-start">
+      <div className="flex items-center justify-center gap-3">
+        <div className="flex min-w-0 max-w-[45%] justify-end">
           <Picker side="a" pair={pair} sides={sides} invite={invite} />
         </div>
-        <span className="text-meta text-foreground-secondary">{S.versus}</span>
-        <div className="flex min-w-0 justify-end">
+        <span className="shrink-0 text-meta text-foreground-secondary">{S.versus}</span>
+        <div className="flex min-w-0 max-w-[45%] justify-start">
           <Picker side="b" pair={pair} sides={sides} invite={invite} />
         </div>
       </div>
-      <p className="mt-5 text-title font-[640] text-foreground">{biggest ? biggestGap(biggest.name, biggest.a!, biggest.b!) : S.noGap}</p>
+      <CompareReads a={a} b={b} shared={sharedInterests(a.read, b.read)} />
+      <p className="mt-5 text-title font-[640] text-foreground">{biggest ? biggestGap(biggest.name, biggest.a!, biggest.b!) : spread === 0 ? S.noGap : groupsClose(spread)}</p>
       <Card className="mt-3 px-4 py-1">
         <ul className="divide-y divide-border">
           {rows.map((row) => (
@@ -122,7 +124,7 @@ export function CompareScreen({ state }: { state: CompareState }) {
   usePushedTitle(S.compare);
   return (
     <div data-testid="audience-compare" className="flex w-full flex-1 flex-col">
-      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12">
+      <div className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-6 md:pb-12">
         <h1 className="hidden text-3xl font-bold leading-[35px] text-foreground md:block md:pb-[22px] md:pt-11" style={HEADING_STYLE}>
           {S.compare}
         </h1>

@@ -20,7 +20,7 @@
  */
 
 import { createScrapingProvider } from "@/lib/scraping";
-import { rankOutliers, type RankedOutlier } from "@/lib/discover/outlier-compute";
+import { keepAboveNorm, rankOutliers, type RankedOutlier } from "@/lib/discover/outlier-compute";
 import { rankWithAudienceFit } from "@/lib/discover/explore-rank";
 import { attachOutlierReceipt } from "@/lib/discover/outlier-receipt";
 import { OutlierGridBlockSchema, type OutlierGridBlock } from "@/lib/tools/blocks";
@@ -96,6 +96,7 @@ function sourceTag(mode: "profile" | "niche", normalizedInput: string): string {
  * 1. Pull via the apidojo Discover provider (reused SCRAPE_LIMIT).
  * 2. Rank (measured, honest) via P8 rankOutliers, capped to MAX_TILES.
  * 3. Audience-fit re-rank (EXPLORE-03 / D-01) via 11-01 rankWithAudienceFit — PURE math.
+ *    Then the per-author receipt, then keepAboveNorm: a tile below its author's norm is dropped.
  * 4. Build the extended outlier-grid block with per-tile fit + mode-appropriate
  *    trackable/trackHandle.
  * 5. D-14 belt-and-suspenders: OutlierGridBlockSchema.safeParse before returning.
@@ -178,6 +179,12 @@ export async function runExplorePipeline(opts: RunExploreInput): Promise<RunExpl
   // fit estimate. Ordering, fit levels and rankKey are all untouched by this step.
   const receipted = attachOutlierReceipt(fitRanked, opts.mode);
 
+  // ── (3c) Keep only what the receipt supports ──────────────────────────────
+  // The ranking above never read the per-author number, so a video BELOW its author's norm
+  // could reach the grid. Drop those, and list a tile with no receipt after the ones that have
+  // one. This can leave zero tiles: that is an honest empty result, and the route says so.
+  const shown = keepAboveNorm(receipted);
+
   // ── (4) Track handle source (RESEARCH Q3, resolved) ───────────────────────
   // Profile-mode SINGLE-handle pulls are trackable, handle = the pull input (no @,
   // lowercased). RESEARCH Q3: niche-mode video items expose no author handle on
@@ -196,7 +203,7 @@ export async function runExplorePipeline(opts: RunExploreInput): Promise<RunExpl
     type: "outlier-grid" as const,
     props: {
       mode: opts.mode,
-      tiles: receipted.map((t) => ({
+      tiles: shown.map((t) => ({
         platformVideoId: t.platformVideoId,
         videoUrl: t.videoUrl,
         caption: t.caption,

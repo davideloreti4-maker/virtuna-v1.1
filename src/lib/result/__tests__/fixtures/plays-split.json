@@ -1,0 +1,274 @@
+{
+  "id": "plays-split",
+  "engine_version": "3.27.0",
+  "input_mode": "video_upload",
+  "video_storage_path": null,
+  "processing": false,
+  "heatmap": {
+    "segments": [
+      {
+        "idx": 0,
+        "t_start": 0,
+        "t_end": 3,
+        "label": "scene 1",
+        "is_hook_zone": true,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 1,
+        "t_start": 3,
+        "t_end": 5,
+        "label": "scene 2",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 2,
+        "t_start": 5,
+        "t_end": 7,
+        "label": "scene 3",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 3,
+        "t_start": 7,
+        "t_end": 9,
+        "label": "scene 4",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 4,
+        "t_start": 9,
+        "t_end": 9.5,
+        "label": "scene 5",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      }
+    ],
+    "personas": [
+      {
+        "id": "fyp-1-tough_crowd-general",
+        "slot_type": "fyp",
+        "archetype": "tough_crowd",
+        "attentions": [
+          0.85,
+          0.05,
+          0,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 3,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-2-lurker-general",
+        "slot_type": "fyp",
+        "archetype": "lurker",
+        "attentions": [
+          0.6,
+          0.6,
+          0.55,
+          0.5,
+          0.45
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-3-high_engager-general",
+        "slot_type": "fyp",
+        "archetype": "high_engager",
+        "attentions": [
+          0.7,
+          0.6,
+          0.5,
+          0.4,
+          0.3
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-4-saver-general",
+        "slot_type": "fyp",
+        "archetype": "saver",
+        "attentions": [
+          0.5,
+          0.55,
+          0.5,
+          0.45,
+          0.4
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-5-sharer-general",
+        "slot_type": "fyp",
+        "archetype": "sharer",
+        "attentions": [
+          0.6,
+          0.6,
+          0.5,
+          0.45,
+          0.4
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-6-purposeful_viewer-general",
+        "slot_type": "fyp",
+        "archetype": "purposeful_viewer",
+        "attentions": [
+          0.8,
+          0.75,
+          0.7,
+          0.65,
+          0.6
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "niche_deep-1-niche_deep_buyer-general",
+        "slot_type": "niche",
+        "archetype": "niche_deep_buyer",
+        "attentions": [
+          0.9,
+          0.85,
+          0.8,
+          0.75,
+          0.7
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "niche_deep-2-niche_deep_scout-general",
+        "slot_type": "niche",
+        "archetype": "niche_deep_scout",
+        "attentions": [
+          0.5,
+          0.3,
+          0.1,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 5,
+        "segment_reasons": {}
+      },
+      {
+        "id": "loyalist-1-loyalist-general",
+        "slot_type": "loyalist",
+        "archetype": "loyalist",
+        "attentions": [
+          0.95,
+          0.9,
+          0.85,
+          0.8,
+          0.75
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "cross_niche-1-cross_niche_curiosity-lifestyle",
+        "slot_type": "cross_niche",
+        "archetype": "cross_niche_curiosity",
+        "attentions": [
+          0.5,
+          0.4,
+          0.2,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 5,
+        "segment_reasons": {}
+      }
+    ],
+    "weighted_curve": [
+      0.6814606741573035,
+      0.5365168539325844,
+      0.4634831460674158,
+      0.4095505617977529,
+      0.36235955056179775
+    ],
+    "weights": {
+      "fyp": 0.65,
+      "niche": 0.2,
+      "loyalist": 0.1,
+      "cross_niche": 0.05
+    },
+    "weights_source": "default",
+    "niche_completion_pct": 0.49,
+    "vs_niche_diff_pct": 0.000674157303370948,
+    "weighted_completion_pct": 0.49067415730337094,
+    "weighted_hook_score": 0.6814606741573035,
+    "plays": [
+      {
+        "seed": 7,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-general": 3,
+          "fyp-2-lurker-general": 7,
+          "fyp-3-high_engager-general": 5,
+          "fyp-4-saver-general": null,
+          "fyp-5-sharer-general": 5,
+          "fyp-6-purposeful_viewer-general": null,
+          "niche_deep-1-niche_deep_buyer-general": null,
+          "niche_deep-2-niche_deep_scout-general": 3,
+          "loyalist-1-loyalist-general": null,
+          "cross_niche-1-cross_niche_curiosity-lifestyle": 5
+        }
+      },
+      {
+        "seed": 8,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-general": 3,
+          "loyalist-1-loyalist-general": null,
+          "fyp-3-high_engager-general": null,
+          "fyp-4-saver-general": null,
+          "fyp-2-lurker-general": null,
+          "fyp-5-sharer-general": null,
+          "fyp-6-purposeful_viewer-general": null,
+          "niche_deep-1-niche_deep_buyer-general": null,
+          "niche_deep-2-niche_deep_scout-general": 5,
+          "cross_niche-1-cross_niche_curiosity-lifestyle": null
+        }
+      },
+      {
+        "seed": 9,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-general": 3,
+          "fyp-2-lurker-general": null,
+          "fyp-3-high_engager-general": null,
+          "fyp-4-saver-general": null,
+          "fyp-5-sharer-general": null,
+          "fyp-6-purposeful_viewer-general": null,
+          "niche_deep-1-niche_deep_buyer-general": null,
+          "niche_deep-2-niche_deep_scout-general": 5,
+          "loyalist-1-loyalist-general": null,
+          "cross_niche-1-cross_niche_curiosity-lifestyle": 5
+        }
+      }
+    ]
+  },
+  "persona_behavioral_aggregate": {
+    "completion_pct": 50,
+    "completion_percentile": "moderate intent",
+    "share_pct": 20,
+    "share_percentile": "very low intent",
+    "comment_pct": 20,
+    "comment_percentile": "very low intent",
+    "save_pct": 20,
+    "save_percentile": "very low intent",
+    "loop_pct": 20,
+    "loop_percentile": "very low intent"
+  },
+  "variants": null
+}

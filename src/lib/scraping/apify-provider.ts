@@ -294,6 +294,164 @@ export function remapYouTubeChannel(item: unknown, fallbackHandle: string): Prof
   };
 }
 
+// ── Why a pull produced nothing usable ────────────────────────────────────────
+/**
+ * `.call()` resolves after `waitSecs` WHATEVER state the run is in, and a refused run throws a
+ * client error. Until 2026-12-06 nothing here looked at either: the monthly usage cap, a crashed
+ * actor, a run still going when the wait ended and a genuinely private account all came out as
+ * "No profile data returned for handle" (or as an empty list), and every route printed that as
+ * "Check the handle and try again" — sending the creator to re-enter a correct handle.
+ *
+ * Only `not_found_or_private` is about what the creator typed. The other three are ours.
+ */
+export type ApifyFailureKind =
+  /** The run SUCCEEDED and had nothing usable: no such account or post, or it is private. */
+  | "not_found_or_private"
+  /** The run FAILED / was ABORTED, the API answered an error, or the network dropped. */
+  | "provider_unavailable"
+  /** The run was still READY / RUNNING when the wait ended, or the platform timed it out. */
+  | "timed_out"
+  /** The usage cap: HTTP 402, or the platform's monthly hard-limit refusal. */
+  | "quota";
+
+const APIFY_FAILURE_KINDS: readonly string[] = [
+  "not_found_or_private",
+  "provider_unavailable",
+  "timed_out",
+  "quota",
+];
+
+/** `[apify:<kind>]` — how the kind rides in a message (see ApifyRunError). */
+const KIND_TAG = /\[apify:([a-z_]+)\]/;
+
+function taggedKind(message: string): ApifyFailureKind | null {
+  const kind = KIND_TAG.exec(message)?.[1];
+  return kind && APIFY_FAILURE_KINDS.includes(kind) ? (kind as ApifyFailureKind) : null;
+}
+
+/**
+ * A pull that produced nothing usable, with the reason. Thrown only where this provider already
+ * threw (and where a failed run used to pass for an empty result); success returns are untouched.
+ *
+ * The kind is ALSO written into the message, because two callers this file does not own keep
+ * only the text: calibration.ts and account-read.ts both return `{ error: "scrape_failed",
+ * message: err.message }`. `apifyFailureKind` reads it back from either form.
+ */
+export class ApifyRunError extends Error {
+  readonly kind: ApifyFailureKind;
+
+  constructor(kind: ApifyFailureKind, message: string, cause?: unknown) {
+    super(`${message} [apify:${kind}]`);
+    this.name = "ApifyRunError";
+    this.kind = kind;
+    if (cause !== undefined) {
+      this.cause = cause;
+    }
+  }
+}
+
+/**
+ * Classify a finished `.call()` result. `usable` is how many items the caller could actually
+ * use: anything usable is `ok` whatever the run's state (a run cut short that still wrote rows
+ * keeps them). With nothing usable, the run's own status says whose failure it was. A run that
+ * reports no status at all reads as SUCCEEDED — nothing in hand accuses the provider.
+ */
+export function classifyApifyRun(
+  run: { status?: string } | null | undefined,
+  usable: number,
+): "ok" | ApifyFailureKind {
+  if (usable > 0) return "ok";
+  switch (run?.status) {
+    case "FAILED":
+    case "ABORTING":
+    case "ABORTED":
+      return "provider_unavailable";
+    case "READY":
+    case "RUNNING":
+    case "TIMING-OUT":
+    case "TIMED-OUT":
+      return "timed_out";
+    default:
+      return "not_found_or_private";
+  }
+}
+
+/**
+ * Classify an error the Apify client threw. The usage cap arrives in two measured shapes: HTTP 402
+ * `not-enough-usage-to-run-paid-actor` ("Your remaining usage … isn't enough for this run") and
+ * HTTP 403 `platform-feature-disabled` ("Monthly usage hard limit exceeded"). Everything else — a
+ * 5xx, a bad token, a dropped connection — is the provider being unavailable. A thrown error is
+ * never the creator's mistake: a missing account is an empty dataset, not an exception.
+ */
+export function classifyApifyError(err: unknown): ApifyFailureKind {
+  const e = (err && typeof err === "object" ? err : {}) as {
+    statusCode?: unknown;
+    type?: unknown;
+    message?: unknown;
+  };
+  const said = `${typeof e.type === "string" ? e.type : ""} ${typeof e.message === "string" ? e.message : ""}`;
+  if (e.statusCode === 402 || /usage hard limit|not-enough-usage|remaining usage/i.test(said)) {
+    return "quota";
+  }
+  return "provider_unavailable";
+}
+
+/**
+ * The kind behind a failed pull: from the error this provider threw, from an IngestError
+ * (whose own `kind` is unchanged — the reason rides on its `cause`), or from a message that kept
+ * only the text. `null` means this provider never classified it; a caller must then say nothing
+ * about the handle.
+ */
+export function apifyFailureKind(err: unknown): ApifyFailureKind | null {
+  if (typeof err === "string") return taggedKind(err);
+  if (!err || typeof err !== "object") return null;
+  const e = err as { name?: unknown; kind?: unknown; message?: unknown; cause?: unknown };
+  const own = typeof e.message === "string" ? taggedKind(e.message) : null;
+  if (own) return own;
+  // Matched by name, not `instanceof`, so the check survives a duplicated module.
+  if (e.name === "IngestError") {
+    // `scrape_failed` = the actor call threw; every other IngestError kind is about the link
+    // itself (deleted, private, not a video, not an allowed address) unless a cause says otherwise.
+    return (
+      apifyFailureKind(e.cause) ??
+      (e.kind === "scrape_failed" ? "provider_unavailable" : "not_found_or_private")
+    );
+  }
+  return null;
+}
+
+/** A thrown client error, typed. The message is the API's own words; the token is never in it. */
+function asApifyRunError(cause: unknown): ApifyRunError {
+  if (cause instanceof ApifyRunError) return cause;
+  return new ApifyRunError(
+    classifyApifyError(cause),
+    cause instanceof Error && cause.message ? cause.message : "Apify request failed",
+    cause,
+  );
+}
+
+/**
+ * The error for a pull with nothing usable in it: `notFound` when the run succeeded (the account
+ * or post is not there to read), the run's own state when it did not.
+ */
+function nothingUsable(
+  run: { status?: string } | null | undefined,
+  notFound: string,
+): ApifyRunError {
+  return emptyDatasetCause(run) ?? new ApifyRunError("not_found_or_private", notFound);
+}
+
+/**
+ * The cause to hang on an `empty_dataset` IngestError: nothing when the run succeeded (the old
+ * shape — the link simply returned no rows), the run's own failure when it did not.
+ */
+function emptyDatasetCause(run: { status?: string } | null | undefined): ApifyRunError | undefined {
+  const kind = classifyApifyRun(run, 0);
+  // `usable` is 0, so "ok" cannot come back; the first test only narrows the type.
+  if (kind === "ok" || kind === "not_found_or_private") return undefined;
+  return new ApifyRunError(kind, `Apify run status ${run?.status}: nothing to read`);
+}
+
 export class ApifyScrapingProvider implements ScrapingProvider {
   private client: ApifyClient;
 
@@ -337,7 +495,13 @@ export class ApifyScrapingProvider implements ScrapingProvider {
     onPartial: (items: unknown[]) => void,
     { waitSecs = 240, pollMs = 3_000 }: { waitSecs?: number; pollMs?: number } = {},
   ) {
-    const started = await this.client.actor(actorId).start(input);
+    // A run the platform refuses to start (the usage cap) throws HERE, before any polling.
+    const started = await this.client
+      .actor(actorId)
+      .start(input)
+      .catch((cause: unknown): never => {
+        throw asApifyRunError(cause);
+      });
     const runClient = this.client.run(started.id);
     const deadline = Date.now() + waitSecs * 1_000;
 
@@ -374,27 +538,45 @@ export class ApifyScrapingProvider implements ScrapingProvider {
     }
   }
 
-  private async listRunItems(run: { defaultDatasetId?: string }, ctx: string) {
+  private async listRunItems(run: { defaultDatasetId?: string; status?: string }, ctx: string) {
     if (!run.defaultDatasetId) {
-      throw new Error(
+      // Never `not_found_or_private`: a run with no dataset says nothing about the handle.
+      throw new ApifyRunError(
+        classifyApifyRun(run, 0) === "timed_out" ? "timed_out" : "provider_unavailable",
         `Apify ${ctx}: actor run returned no defaultDatasetId (the run likely failed or timed out).`,
       );
     }
-    return this.client.dataset(run.defaultDatasetId).listItems();
+    try {
+      return await this.client.dataset(run.defaultDatasetId).listItems();
+    } catch (cause) {
+      throw asApifyRunError(cause);
+    }
+  }
+
+  /**
+   * `.call()` with its refusals typed. A run the platform would not start (the usage cap) or
+   * could not reach throws here; `asApifyRunError` says which, instead of leaving the caller a
+   * bare client error to print as a bad handle.
+   */
+  private async callActor(actorId: string, input: Record<string, unknown>, waitSecs: number) {
+    try {
+      return await this.client.actor(actorId).call(input, { waitSecs });
+    } catch (cause) {
+      throw asApifyRunError(cause);
+    }
   }
 
   async scrapeProfile(handle: string): Promise<ProfileData> {
-    const run = await this.client
-      .actor(DISCOVER_PROFILE_ACTOR)
-      .call(
-        { profiles: [handle], resultsPerPage: 1 },
-        { waitSecs: 60 },
-      );
+    const run = await this.callActor(
+      DISCOVER_PROFILE_ACTOR,
+      { profiles: [handle], resultsPerPage: 1 },
+      60,
+    );
 
     const { items } = await this.listRunItems(run, "scrape");
 
     if (!items.length) {
-      throw new Error(`No profile data returned for handle: ${handle}`);
+      throw nothingUsable(run, `No profile data returned for handle: ${handle}`);
     }
 
     return remapClockworksProfile(items[0]);
@@ -407,14 +589,12 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    */
   async scrapeInstagramProfile(handle: string): Promise<ProfileData> {
     const clean = handle.replace(/^@/, "").trim();
-    const run = await this.client
-      .actor(IG_PROFILE_ACTOR)
-      .call({ usernames: [clean] }, { waitSecs: 120 });
+    const run = await this.callActor(IG_PROFILE_ACTOR, { usernames: [clean] }, 120);
 
     const { items } = await this.listRunItems(run, "scrape-instagram");
 
     if (!items.length) {
-      throw new Error(`No profile data returned for handle: ${handle}`);
+      throw nothingUsable(run, `No profile data returned for handle: ${handle}`);
     }
 
     return remapInstagramProfile(items[0]);
@@ -428,20 +608,21 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    */
   async scrapeYouTubeChannel(handle: string): Promise<ProfileData> {
     const clean = handle.replace(/^@/, "").trim();
-    const run = await this.client.actor(YT_CHANNEL_ACTOR).call(
+    const run = await this.callActor(
+      YT_CHANNEL_ACTOR,
       {
         startUrls: [{ url: `https://www.youtube.com/@${clean}` }],
         maxResults: 1,
         maxResultsShorts: 0,
         maxResultStreams: 0,
       },
-      { waitSecs: 180 },
+      180,
     );
 
     const { items } = await this.listRunItems(run, "scrape-youtube");
 
     if (!items.length) {
-      throw new Error(`No channel data returned for handle: ${handle}`);
+      throw nothingUsable(run, `No channel data returned for handle: ${handle}`);
     }
 
     return remapYouTubeChannel(items[0], clean);
@@ -479,11 +660,18 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    *   Polling the run's dataset while it fills costs NOTHING extra (same run, same actor, same
    *   Apify spend) and is the only way to show the real material as it lands rather than paying
    *   for a second profile-only scrape.
+   *
+   * @param opts.downloadVideos optional, default TRUE (today's behaviour). Pass `false` when the
+   *   caller will never watch the posts: the run then returns the same profile, posts, covers and
+   *   subtitle links but no `mediaUrl`, and Apify downloads nothing. Following a creator
+   *   (channels/ingest.ts) is that caller — it stored counts and captions while every follow made
+   *   Apify download twelve mp4s nobody read.
    */
   async scrapeProfileBundle(
     handle: string,
     limit = 12,
     onPartial?: (partial: { profile: ProfileData | null; videos: VideoData[] }) => void,
+    opts: { downloadVideos?: boolean } = {},
   ): Promise<ProfileBundle> {
     const capped = Math.min(Math.max(limit, 10), 20); // §P.10b 10-20 cap
     const input = {
@@ -496,7 +684,8 @@ export class ApifyScrapingProvider implements ScrapingProvider {
         // REPLACES the per-video clockworks single-URL rehost (`resolveVideoUrl`), which was
         // the flaky step (3/5 scrape_failed in UAT). Download-count = scrape-count, so limit
         // defaults to 12 (above the THIN_MIN_VIDEOS=10 engagement floor) to bound waste.
-        shouldDownloadVideos: true,
+        // Off only for a caller that never watches (`opts.downloadVideos === false`).
+        shouldDownloadVideos: opts.downloadVideos !== false,
         shouldDownloadCovers: false,
         downloadSubtitlesOptions: "DOWNLOAD_SUBTITLES",
     };
@@ -516,12 +705,12 @@ export class ApifyScrapingProvider implements ScrapingProvider {
 
     const run = emitPartial
       ? await this.runWithPartials(DISCOVER_PROFILE_ACTOR, input, emitPartial)
-      : await this.client.actor(DISCOVER_PROFILE_ACTOR).call(input, { waitSecs: 240 });
+      : await this.callActor(DISCOVER_PROFILE_ACTOR, input, 240);
 
     const { items } = await this.listRunItems(run, "scrape");
 
     if (!items.length) {
-      throw new Error(`No profile data returned for handle: ${handle}`);
+      throw nothingUsable(run, `No profile data returned for handle: ${handle}`);
     }
 
     const profile = remapClockworksProfile(items[0]);
@@ -554,14 +743,15 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    * fall through to a keyword search.
    */
   async searchCreators(query: string, limit = 10): Promise<string[]> {
-    const run = await this.client.actor(DISCOVER_VIDEO_ACTOR).call(
+    const run = await this.callActor(
+      DISCOVER_VIDEO_ACTOR,
       {
         searchQueries: [query],
         // THE point of stage 1 — people, not caption matches (spec D12).
         searchSection: "/user",
         maxProfilesPerQuery: limit,
       },
-      { waitSecs: 240 },
+      240,
     );
     if (!run?.defaultDatasetId) return [];
 
@@ -607,15 +797,23 @@ export class ApifyScrapingProvider implements ScrapingProvider {
             downloadSubtitlesOptions: "DOWNLOAD_SUBTITLES",
           };
 
-    const run = await this.client
-      .actor(DISCOVER_VIDEO_ACTOR)
-      .call(input, { waitSecs: 120 });
+    const run = await this.callActor(DISCOVER_VIDEO_ACTOR, input, 120);
 
     const { items } = await this.listRunItems(run, "scrape");
 
-    return items
+    const videos = items
       .map((item) => remapClockworksVideo(item))
       .filter((v): v is VideoData => v !== null);
+
+    // An empty list is a real answer ONLY from a run that finished: nobody matched, or the
+    // account has no public posts. A run that failed, or was still going when the wait ended,
+    // has no answer, and returning [] for it told the creator their handle or niche was wrong.
+    const outcome = classifyApifyRun(run, videos.length);
+    if (outcome !== "ok" && outcome !== "not_found_or_private") {
+      throw new ApifyRunError(outcome, `Apify run status ${run.status}: nothing to read`);
+    }
+
+    return videos;
   }
 
   /**
@@ -628,12 +826,13 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    * Throws IngestError on any failure class.
    */
   async resolveVideoUrl(url: string): Promise<ResolvedVideo> {
-    let run: { defaultDatasetId: string };
+    let run: { defaultDatasetId: string; status?: string };
 
     try {
-      run = await this.client.actor(VIDEO_ACTOR).call(
+      run = await this.callActor(
+        VIDEO_ACTOR,
         { postURLs: [url], resultsPerPage: 1, shouldDownloadVideos: true },
-        { waitSecs: 180 },
+        180,
       );
     } catch (cause) {
       throw new IngestError("scrape_failed", url, cause);
@@ -643,7 +842,7 @@ export class ApifyScrapingProvider implements ScrapingProvider {
 
     // Empty dataset — unexpected (actor returned no rows at all)
     if (items.length === 0) {
-      throw new IngestError("empty_dataset", url);
+      throw new IngestError("empty_dataset", url, emptyDatasetCause(run));
     }
 
     const item = items[0] as Record<string, unknown>;
@@ -717,13 +916,14 @@ export class ApifyScrapingProvider implements ScrapingProvider {
       throw new IngestError("ssrf_rejected", url);
     }
 
-    let run: { defaultDatasetId: string };
+    let run: { defaultDatasetId: string; status?: string };
     try {
-      run = await this.client.actor(VIDEO_ACTOR).call(
+      run = await this.callActor(
+        VIDEO_ACTOR,
         // clockworks single-URL tier: one postURLs entry → exactly one video. Omit
         // shouldDownloadVideos — metrics capture needs no mp4 (unlike resolveVideoUrl).
         { postURLs: [url], resultsPerPage: 1 },
-        { waitSecs: 180 },
+        180,
       );
     } catch (cause) {
       throw new IngestError("scrape_failed", url, cause);
@@ -733,7 +933,7 @@ export class ApifyScrapingProvider implements ScrapingProvider {
 
     // Empty dataset — unexpected (actor returned no rows at all).
     if (items.length === 0) {
-      throw new IngestError("empty_dataset", url);
+      throw new IngestError("empty_dataset", url, emptyDatasetCause(run));
     }
 
     const item = items[0] as Record<string, unknown>;

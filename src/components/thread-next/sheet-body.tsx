@@ -27,8 +27,9 @@ import { ProofCover, proofStats } from "./remix-answer";
  *   (`onScreen`), "Why it works": the writer's plain reason whole when it has a usable one (`usableWhy`,
  *   Attila's pick), else its `mechanism`'s lead (`foldLead`: the first sentence, or the words that fit
  *   about two lines; "More" opens the rest in place).
- * - An idea: "Proven" when it carries a receipt (as a hook's), "The take" (whole), "Why it fits"
- *   (folded), "Format".
+ * - An idea: "Proven" when it carries a receipt (as a hook's), "Topic" and "The take" (whole), "Why it
+ *   works" (its `mechanism`, folded as a hook's; loading audit card gaps 2026-12-06: every recent idea
+ *   carries one, about 289 characters, and the sheet dropped it), "Why it fits" (folded), "Format".
  * - The one primary "Script this one" (no cost shown); an idea's sheet adds the quiet "Write hooks".
  *
  * Never: fraction, band, scroll quote, target, rank, seed line, channel.
@@ -276,6 +277,8 @@ export function IdeaSheetBody({
   onHooks?: () => void;
 }) {
   const take = idea.take.trim();
+  const topic = idea.topic.trim();
+  const mechanism = idea.mechanism.trim();
   // Today's ideas runner stores its audience grounding line here ("Because: your tiktok audience —
   // warm-leaning · connector · skeptic · scanner"): the same tag list on every idea of a pack, the
   // engine's words, not a reason a creator can read (seen on a real thread, 2026-11-23). Not shown.
@@ -293,7 +296,13 @@ export function IdeaSheetBody({
           <ProofRow proof={idea.proof} />
         </SheetSection>
       )}
+      {topic && <SheetSection label="Topic">{keepHyphens(topic)}</SheetSection>}
       {take && <SheetSection label="The take">{keepHyphens(take)}</SheetSection>}
+      {mechanism && (
+        <SheetSection label="Why it works">
+          <FoldedText text={mechanism} />
+        </SheetSection>
+      )}
       {why && (
         <SheetSection label="Why it fits">
           <FoldedText text={why} />

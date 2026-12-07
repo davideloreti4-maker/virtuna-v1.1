@@ -1,11 +1,11 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { ShellIconProps } from "@/components/shell/icons";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { IconButton } from "@/components/ui/icon-button";
 import type { AudiencePage } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import { cn } from "@/lib/utils";
@@ -13,13 +13,15 @@ import { cn } from "@/lib/utils";
 import { Face, PlatformLine, unbroken } from "./face";
 
 /**
- * Where the audience came from (spec 3.2.3): the face, a title that never repeats the audience's name the
- * pill already shows ("Your account", "Another creator", "Described by you"; the handle when the audience has
- * a name of its own; two lines at most, a long handle broken inside the card), and its line ("TikTok · read
- * 14 Aug · 12 videos"; none when nothing is known). An account's audience that can be
- * read again has a round "Read again" at the right, when the screen is given a handler (the container asks
- * first). A described audience shows its description under it, cut at three lines; "More" (only when the
- * text was cut) shows the rest in place and takes the focus to it.
+ * Who the audience is (spec 2026-12-06-audience-insight-first, 4: the identity row): the face, the facts
+ * ("TikTok · 86.5M followers"; none when nothing is known; never the audience's name, which the title shows),
+ * and under them how old the read is and, for the audience new chats use, "Used for new chats". A read past
+ * its age that can be read again has "Read again" under those lines, when the screen is given a handler (the
+ * container asks first); at the row's right the screen's More. A described audience shows its description
+ * under it, cut at three lines; "More" (only when the text was cut) shows the rest in place and takes the
+ * focus to it.
+ *
+ * `ReadAgainIcon` stays here: the creator card draws it.
  */
 
 const S = AUDIENCE_STRINGS;
@@ -81,31 +83,40 @@ function Description({ text, describedBy }: { text: string; describedBy: string 
   );
 }
 
-export function SourceCard({ page, onReadAgain }: { page: AudiencePage; onReadAgain?: (from: HTMLElement) => void }) {
-  const titleId = useId();
-  const { title, line, description } = page.source;
+export function IdentityCard({
+  page,
+  menu,
+  onReadAgain,
+}: {
+  page: AudiencePage;
+  menu?: ReactNode;
+  onReadAgain?: (from: HTMLElement) => void;
+}) {
+  const factsId = useId();
+  const second = [page.read?.words ?? null, page.isDefault ? S.usedForNewChats : null].filter((p): p is string => p !== null).join(" · ");
+  const stale = page.read?.stale === true && page.readAgain !== null && onReadAgain !== undefined;
   return (
     <Card className="flex flex-col px-4 py-3">
-      <div className="flex items-center gap-3">
+      {/* Top-aligned, one layout at every width: Read again sits under the age line, so on a 320 phone the
+          facts keep the row's width (beside the face it left them ~42 px and broke "TikTok" mid-word). */}
+      <div className="flex items-start gap-3">
         <Face face={page.face} size={40} />
-        <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="line-clamp-2 break-words text-title font-[650] text-foreground">
-            {title}
-          </h2>
-          {/* Nothing known about the source (no platform, date or count): no line. */}
-          {line !== "" && (
-            <p className="text-meta text-foreground-secondary tabular-nums">
-              <PlatformLine line={unbroken(line)} platform={page.face.platform} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          {page.facts !== "" && (
+            <p id={factsId} data-part="facts" className="break-words text-ui font-[560] text-foreground tabular-nums">
+              <PlatformLine line={unbroken(page.facts)} platform={page.face.platform} />
             </p>
           )}
+          {second !== "" && <p className="text-meta text-foreground-secondary">{second}</p>}
+          {stale && (
+            <Button type="button" variant="secondary" size="sm" className="tap-44 mt-2 self-start" data-part="read-again" onClick={(e) => onReadAgain!(e.currentTarget)}>
+              {S.readAgain}
+            </Button>
+          )}
         </div>
-        {onReadAgain && page.readAgain && (
-          <IconButton surface="card" aria-label={S.readAgain} onClick={(e) => onReadAgain(e.currentTarget)}>
-            <ReadAgainIcon aria-hidden />
-          </IconButton>
-        )}
+        {menu}
       </div>
-      {description && <Description text={description} describedBy={titleId} />}
+      {page.source.description && <Description text={page.source.description} describedBy={factsId} />}
     </Card>
   );
 }
