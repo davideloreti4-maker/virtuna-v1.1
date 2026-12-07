@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 vi.mock("@/lib/auth/anonymous", () => ({ ensureAnonymousSession: vi.fn() }));
 vi.mock("@/lib/funnel-next/navigate", () => ({ goTo: vi.fn() }));
 vi.mock("@/lib/analytics/funnel-events", () => ({ track: vi.fn() }));
+const signOut = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { signOut } }) }));
 
 import { track } from "@/lib/analytics/funnel-events";
 import { ensureAnonymousSession, type AnonymousSessionResult } from "@/lib/auth/anonymous";
@@ -32,6 +34,18 @@ const button = () => screen.getByRole("button", { name: w.go }) as HTMLButtonEle
 const type = (text: string) => fireEvent.change(screen.getByLabelText(w.label), { target: { value: text } });
 const keep = (answers: Record<string, unknown>) => localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify(answers));
 const kept = () => JSON.parse(localStorage.getItem(FUNNEL_ANSWERS_KEY) ?? "null");
+/** How the browser says this page was reached (the Navigation Timing entry), or no entry at all. */
+const arrived = (type?: string) =>
+  vi.spyOn(performance, "getEntriesByType").mockImplementation((t) => (t === "navigation" && type ? [{ type } as unknown as PerformanceEntry] : []));
+/** The page shown again from the back/forward cache (happy-dom's PageTransitionEvent is a plain Event). */
+const restored = () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+/** The real sign-in: round trips, then supabase/ssr writes the session cookie. */
+const signsIn = () =>
+  vi.mocked(ensureAnonymousSession).mockImplementation(async () => {
+    await new Promise((r) => setTimeout(r, 10));
+    document.cookie = "sb-x-auth-token=abc; path=/";
+    return { ok: true, userId: USER, created: true };
+  });
 
 beforeEach(() => {
   localStorage.clear();
@@ -44,6 +58,7 @@ afterEach(() => {
   vi.mocked(ensureAnonymousSession).mockReset();
   vi.mocked(goTo).mockReset();
   vi.mocked(track).mockReset();
+  signOut.mockReset();
   for (const c of ["funnel_v2", "sb-x-auth-token"]) document.cookie = `${c}=; ${EXPIRED}`;
 });
 
@@ -211,11 +226,6 @@ describe("HandleField resumes a visitor who already started (spec §1 Resume)", 
 
 describe("HandleField and the Back button", () => {
   const started = { userId: USER, handle: "nia.tests", platform: "tiktok", isOwn: true, lens: "grow" };
-  /** How the browser says this page was reached (the Navigation Timing entry), or no entry at all. */
-  const arrived = (type?: string) =>
-    vi.spyOn(performance, "getEntriesByType").mockImplementation((t) => (t === "navigation" && type ? [{ type } as unknown as PerformanceEntry] : []));
-  /** The page shown again from the back/forward cache (happy-dom's PageTransitionEvent is a plain Event). */
-  const restored = () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
 
   it.each([["navigate"], ["reload"], [undefined]])("a visit by %s (no entry: a fresh visit) resumes", async (type) => {
     arrived(type);
@@ -356,16 +366,194 @@ describe("HandleField when the server's facts cannot be read (Task 11's 503)", (
     expect(goTo).not.toHaveBeenCalled();
   });
 
-  it("a session cookie the server refuses (401) is signed out: the submit makes the anonymous session", async () => {
+  it("a session cookie the server refuses (401: a reaped anonymous user, a bad token) is dropped here first, then a new anonymous session", async () => {
     document.cookie = "sb-x-auth-token=stale; path=/";
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }));
+    signOut.mockResolvedValue({ error: null });
     vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
     render(<HandleField variant="ink" where="hero" />);
     await waitFor(() => expect(button().disabled).toBe(false));
     type("nia.tests");
     fireEvent.click(button());
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(signOut.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(ensureAnonymousSession).mock.invocationCallOrder[0]!);
     expect(ensureAnonymousSession).toHaveBeenCalledTimes(1);
     expect(kept()).toEqual({ userId: USER, handle: "nia.tests", platform: "tiktok" });
+  });
+  it("the refused session could not be dropped (the sign-out call failed): one line, no session reused, nothing kept", async () => {
+    document.cookie = "sb-x-auth-token=stale; path=/";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    signOut.mockResolvedValue({ error: new Error("fetch failed") });
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(button().disabled).toBe(false));
+    type("nia.tests");
+    fireEvent.click(button());
+    expect(await screen.findByText(w.noSession)).toBeTruthy();
+    expect(ensureAnonymousSession).not.toHaveBeenCalled();
+    expect(goTo).not.toHaveBeenCalled();
+    expect(localStorage.getItem(FUNNEL_ANSWERS_KEY)).toBeNull();
+  });
+  it("a signed-out visitor (no cookie) signs nothing out", async () => {
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+    render(<HandleField variant="ink" where="hero" />);
+    type("nia.tests");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe("HandleField never sends the visitor on by itself after this page's own submit or a restore", () => {
+  const started = { userId: USER, handle: "nia.tests", platform: "tiktok", isOwn: true, lens: "grow" };
+
+  it("first visit: the submit's sign-in writes the cookie, then Back restores the page from bfcache: one goTo, the submit's", async () => {
+    arrived("navigate");
+    signsIn();
+    const fetch = facts({ anonymous: true });
+    render(<HandleField variant="ink" where="hero" />);
+    type("nia.tests");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledTimes(1));
+    expect(fetch).not.toHaveBeenCalled();
+    act(() => restored());
+    // the re-render sees the new cookie and reads the facts: they say "started", and still nothing sends them on
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(goTo).toHaveBeenCalledTimes(1);
+  });
+  it("restored from bfcache with a session that appeared meanwhile (another tab): typing reads it, and nothing resumes", async () => {
+    arrived("navigate");
+    keep(started);
+    const fetch = facts({ anonymous: true });
+    render(<HandleField variant="ink" where="hero" />);
+    signIn();
+    act(() => restored());
+    type("nia");
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(goTo).not.toHaveBeenCalled();
+    expect(kept()).toEqual(started);
+  });
+  it("a navigation the visitor stopped (Stop, Esc): after a few seconds the button is back, the new session's facts are read without a resume, and a submit navigates again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      arrived("navigate");
+      signsIn();
+      const fetch = facts({ anonymous: true });
+      render(<HandleField variant="ink" where="hero" />);
+      type("nia.tests");
+      fireEvent.click(button());
+      await waitFor(() => expect(goTo).toHaveBeenCalledTimes(1));
+      expect(button().disabled).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(5_000);
+      });
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(button().disabled).toBe(false));
+      expect(goTo).toHaveBeenCalledTimes(1);
+      fireEvent.click(button());
+      await waitFor(() => expect(goTo).toHaveBeenCalledTimes(2));
+      // the second goes as the user the first one made: no second session
+      expect(ensureAnonymousSession).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("HandleField's stopped navigation, after a resume on submit", () => {
+  it("503, then the submit's read resumes, and that navigation is stopped: the button comes back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      signIn();
+      keep({ userId: USER, handle: "nia.tests", platform: "tiktok" });
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(unavailable())
+        .mockResolvedValueOnce(new Response(factsBody({ anonymous: true })));
+      render(<HandleField variant="ink" where="hero" />);
+      await waitFor(() => expect(button().disabled).toBe(false));
+      type("nia.tests");
+      fireEvent.click(button());
+      await waitFor(() => expect(goTo).toHaveBeenCalledTimes(1));
+      expect(button().disabled).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(5_000);
+      });
+      expect(button().disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("HandleField's facts read, the edges", () => {
+  /** A browser without `AbortSignal.timeout` (Safari before 16); gives back the one it hid (own or inherited). */
+  const withoutTimeout = () => {
+    const own = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true, writable: true });
+    return () => {
+      if (own) Object.defineProperty(AbortSignal, "timeout", own);
+      else delete (AbortSignal as { timeout?: unknown }).timeout;
+    };
+  };
+  afterEach(() => expect(typeof AbortSignal.timeout).toBe("function"));
+
+  it("a browser without AbortSignal.timeout (iOS 15 and older) still reads the facts", async () => {
+    const giveBack = withoutTimeout();
+    try {
+      signIn();
+      facts({ anonymous: false, hasPlan: true });
+      render(<HandleField variant="ink" where="hero" />);
+      expect(await screen.findByRole("link", { name: w.open })).toBeTruthy();
+    } finally {
+      giveBack();
+    }
+  });
+  it("…and its read still gives up after five seconds", async () => {
+    const giveBack = withoutTimeout();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      signIn();
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_ok, fail) => {
+            const signal = init?.signal;
+            if (signal?.aborted) return fail(signal.reason);
+            signal?.addEventListener("abort", () => fail(signal.reason));
+          }),
+      );
+      render(<HandleField variant="ink" where="hero" />);
+      const signal = fetch.mock.calls[0]?.[1]?.signal;
+      expect(signal?.aborted).toBe(false);
+      act(() => {
+        vi.advanceTimersByTime(5_000);
+      });
+      expect(signal?.aborted).toBe(true);
+      await waitFor(() => expect(button().disabled).toBe(false));
+    } finally {
+      vi.useRealTimers();
+      giveBack();
+    }
+  });
+  it("a shared read that settles after a newer one started does not drop the newer one", async () => {
+    signIn();
+    const answers: ((r: Response) => void)[] = [];
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((ok) => answers.push(ok)));
+    render(<HandleField variant="ink" where="hero" />);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    __resetHandleField();
+    render(<HandleField variant="cream" where="close" />);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      answers[0]!(new Response(factsBody({ anonymous: false, hasPlan: false })));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    // a third field joins the read still in flight
+    render(<HandleField variant="cream" where="close" />);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

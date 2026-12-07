@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 
 import { track } from "@/lib/analytics/funnel-events";
 import { ensureAnonymousSession } from "@/lib/auth/anonymous";
@@ -14,6 +14,7 @@ import { useFunnelOn } from "@/lib/funnel-next/use-funnel-on";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 import f from "./handle-field.module.css";
@@ -32,6 +33,17 @@ type Answer = Exclude<Known, "asking">;
 
 /** How long the facts read may take before it counts as no answer (the button waits for it). */
 const STATE_TIMEOUT_MS = 5_000;
+/** A navigation this page started that has not taken it away after this long was stopped (Stop, Esc, a load that
+ *  failed): the field is usable again. Long enough for a slow phone to start the next page. */
+const LEAVE_STALE_MS = 5_000;
+
+/** `AbortSignal.timeout` is missing before Safari 16 (iOS 15 and older): there, the same timeout by hand. */
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
 
 /**
  * GET /api/funnel/state. Its 503 (a read the facts need failed, or the sign-in service did), any other refusal, no
@@ -41,7 +53,7 @@ const STATE_TIMEOUT_MS = 5_000;
 async function askServer(): Promise<Answer> {
   let res: Response;
   try {
-    res = await fetch("/api/funnel/state", { cache: "no-store", signal: AbortSignal.timeout(STATE_TIMEOUT_MS) });
+    res = await fetch("/api/funnel/state", { cache: "no-store", signal: timeoutSignal(STATE_TIMEOUT_MS) });
   } catch (e) {
     console.warn("[funnel] state unreachable", e);
     return "unavailable";
@@ -62,46 +74,58 @@ async function askServer(): Promise<Answer> {
 /** Signed in with a plan: "Open Attila", never the field (owner ruling). */
 const isMember = (facts: ServerFacts) => !facts.anonymous && facts.hasPlan;
 
-/** Back or Forward brought the visitor here (the Navigation Timing entry); no entry counts as a fresh visit. */
+/* This page's life, shared by the hero's field and the close's (two instances on one page). */
+/** The mount read in flight: one request for both fields, as `ensureAnonymousSession` shares its sign-in. */
+let mountRead: Promise<Answer> | null = null;
+/** When this page last sent the visitor on (ms): one navigation at a time, until `LEAVE_STALE_MS` says it stopped. */
+let leftAt = -Infinity;
+/** Shown again from the back/forward cache. A restore makes no new navigation entry (it still says "navigate"). */
+let restored = false;
+/** This page's own submit ran. Its sign-in writes the session cookie, which makes the field read the facts on its
+ *  next render (a bfcache restore, a stopped navigation): they say "started", and must not send the visitor on. */
+let submitted = false;
+
+/** Back or Forward brought the visitor here: the Navigation Timing entry, or a bfcache restore. No entry counts as a
+ *  fresh visit. */
 function cameBack(): boolean {
   const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-  return entry?.type === "back_forward";
+  return restored || entry?.type === "back_forward";
 }
 
 /**
  * A visitor without a plan (anonymous or signed in) who already started, a handle kept for them, goes back to their
- * card (spec §1 "Resume"), on a fresh visit or a reload. Not when Back or Forward brought them here: they left the
- * funnel on purpose, and sending them on again would make Back a loop. Their answers stay; a submit then starts from
- * what they typed.
+ * card (spec §1 "Resume"), on a fresh visit or a reload. Not when Back or Forward brought them here (they left the
+ * funnel on purpose, and sending them on again would make Back a loop), and never after this page's own submit.
+ * Their answers stay; a submit then starts from what they typed.
  */
 function resumes(facts: ServerFacts): boolean {
-  if (isMember(facts) || cameBack()) return false;
+  if (isMember(facts) || cameBack() || submitted) return false;
   const store = browserStorage("local");
   return store !== null && answersFor(readAnswers(store), facts.userId).handle !== undefined;
 }
 
-/* The hero's field and the close's are two instances on one page: they share the mount read (one request, as
-   `ensureAnonymousSession` shares its sign-in) and send the visitor on once. */
-let mountRead: Promise<Answer> | null = null;
-let leaving = false;
-
 function readOnMount(): Promise<Answer> {
-  mountRead ??= askServer().finally(() => {
-    mountRead = null;
-  });
+  if (!mountRead) {
+    const read: Promise<Answer> = askServer().finally(() => {
+      if (mountRead === read) mountRead = null;
+    });
+    mountRead = read;
+  }
   return mountRead;
 }
 
 function leave(href: string): void {
-  if (leaving) return;
-  leaving = true;
+  if (Date.now() - leftAt < LEAVE_STALE_MS) return;
+  leftAt = Date.now();
   goTo(href);
 }
 
-/** Tests only: the module's shared read and "already leaving". */
+/** Tests only: this page's life starts again. */
 export function __resetHandleField(): void {
   mountRead = null;
-  leaving = false;
+  leftAt = -Infinity;
+  restored = false;
+  submitted = false;
 }
 
 /**
@@ -138,6 +162,9 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   const [value, setValue] = useState("");
   const [line, setLine] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Frees the button if this field's navigation never took the page away (Stop, Esc). A timer, not state: a render
+  // while navigating would read the facts for nothing.
+  const unstick = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Signed in (a member, a signed-in visitor without a plan, or an anonymous one from an earlier visit): who, and
   // whether they already started.
@@ -155,15 +182,20 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   }, [signedIn]);
 
   // Shown again from the back/forward cache, the page comes back as it was left, mid-navigation: free the button
-  // and let it navigate again. Nothing navigates by itself (the mount read does not run again).
+  // and let it navigate again. Nothing navigates by itself (`restored`: no resume).
   useEffect(() => {
     const shown = (e: PageTransitionEvent) => {
       if (!e.persisted) return;
-      leaving = false;
+      restored = true;
+      leftAt = -Infinity;
+      clearTimeout(unstick.current);
       setBusy(false);
     };
     window.addEventListener("pageshow", shown);
-    return () => window.removeEventListener("pageshow", shown);
+    return () => {
+      window.removeEventListener("pageshow", shown);
+      clearTimeout(unstick.current);
+    };
   }, []);
 
   const fill = variant === "ink" ? styles.inkBtn : styles.creamBtn;
@@ -180,6 +212,11 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   const stop = (said: string | null) => {
     setLine(said);
     setBusy(false);
+  };
+  /** The submit's way on: the button stays busy while the page goes, and comes back if it never does. */
+  const go = () => {
+    leave(FUNNEL_ENTRY);
+    unstick.current = setTimeout(() => setBusy(false), LEAVE_STALE_MS);
   };
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -199,14 +236,24 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
       setKnown(answer);
       if (answer === "unavailable") return stop(w.noSession);
       if (typeof answer === "object") {
-        if (resumes(answer)) return leave(FUNNEL_ENTRY);
+        if (resumes(answer)) return go();
         // the next render says "Open Attila"
         if (isMember(answer)) return stop(null);
       }
     }
+    submitted = true;
     track("landing_start", { where, handle: true });
     let userId = typeof answer === "object" ? answer.userId : undefined;
     if (!userId) {
+      if (signedIn && answer === "signed-out") {
+        // The server refused this browser's session (a reaped anonymous user, a bad token). Drop it here first:
+        // `ensureAnonymousSession` reuses any session it finds. The sign-out keeps it when its call fails (not a 4xx).
+        const { error } = await createClient().auth.signOut({ scope: "local" });
+        if (error) {
+          console.error("[funnel] refused session not dropped", error);
+          return stop(w.noSession);
+        }
+      }
       const session = await ensureAnonymousSession();
       if (!session.ok) {
         console.error("[funnel] anonymous session failed", session.error);
@@ -219,7 +266,7 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
       clearAnswers(store);
       writeAnswers(store, { userId, handle: ref.handle, platform: ref.platform });
     }
-    leave(FUNNEL_ENTRY);
+    go();
   };
 
   return (
