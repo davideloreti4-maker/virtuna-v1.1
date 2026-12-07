@@ -555,6 +555,53 @@ async function handlePost(request: Request): Promise<Response> {
       ];
     }
   }
+  // ── (6b) Retry the rest (spec §4.5) ──
+  // Only the thread's LATEST cut-off turn that no `resumed` marker names yet; anything else is 409 (an
+  // older turn, a turn that was not cut off, another thread's, or one already resumed). And only while
+  // it is still the thread's last turn (owner 2026-12-07, "last turn only"): the marker and the
+  // continuation are appended at the thread's end, so after a newer question they would be read back
+  // under that question.
+  let deliveredSkills: string[] = [];
+  if (resumeOf) {
+    const statuses = hydratedMessages.flatMap((m) =>
+      m.blocks.filter((b): b is TurnStatusBlock => b.type === "turn-status"),
+    );
+    const resumedIds = new Set(statuses.filter((s) => s.props.status === "resumed").map((s) => s.props.turnId));
+    const latestCut = [...statuses].reverse().find((s) => s.props.status === "cut-off" && !resumedIds.has(s.props.turnId));
+    const cutAt = hydratedMessages.findIndex((m) =>
+      m.blocks.some((b) => b.type === "turn-status" && (b as TurnStatusBlock).props.turnId === resumeOf && (b as TurnStatusBlock).props.status === "cut-off"),
+    );
+    const askedSince = cutAt >= 0 && hydratedMessages.slice(cutAt + 1).some((m) => m.role === "user");
+    if (!openThread || latestCut?.props.turnId !== resumeOf || askedSince) {
+      return Response.json({ error: "nothing to resume" }, { status: 409 });
+    }
+    // The version the creator is continuing is made current first (final review 2026-12-08): a flip saved
+    // since the cut-off would otherwise put the marker and the continuation in another version, and the
+    // model would continue the wrong answer. Applied to the rows before anything reads them, as `chosen`.
+    const cutRowId = hydratedMessages[cutAt]!.id;
+    for (const group of resolveVersions(hydratedMessages).groups) {
+      const at = group.members.findIndex((m) => m.rows.some((r) => r.id === cutRowId));
+      if (at < 0 || at === group.current) continue;
+      const id = deriveRowId(turnId, "choice");
+      const blocks = [turnChoiceBlock(group.members[at]!.userRowId)];
+      await insertMessageOnce(id, openThread.id, "assistant", blocks, kcStamp().kcGenVersion, { touchThread: false });
+      hydratedMessages = [
+        ...hydratedMessages,
+        { id, thread_id: openThread.id, role: "assistant", blocks: blocks as HydratedMessage["blocks"], created_at: new Date().toISOString() },
+      ];
+    }
+    // The marker is the guard: a second resume of this turn, even one racing this one, hits the same id.
+    const { inserted } = await insertMessageOnce(
+      deriveRowId(resumeOf, "resumed"),
+      openThread.id,
+      "assistant",
+      [turnStatusBlock("resumed", resumeOf)],
+      kcStamp().kcGenVersion,
+    );
+    if (!inserted) return Response.json({ error: "nothing to resume" }, { status: 409 });
+    deliveredSkills = latestCut.props.deliveredSkills ?? [];
+  }
+
   // What the model replays: the current path. A replacement leaves its whole turn out, so the new version
   // is answered as if its question were asked for the first time.
   const versions = resolveVersions(hydratedMessages);
@@ -581,38 +628,6 @@ async function handlePost(request: Request): Promise<Response> {
     : // Open chat — markdown turns, each dispatching turn carrying the runs it announced (see
       // openChatPriorTurns for why the runs travel with it). The current path (§5.1 step 3).
       openChatPriorTurns(pathMessages);
-
-  // ── (6b) Retry the rest (spec §4.5) ──
-  // Only the thread's LATEST cut-off turn that no `resumed` marker names yet; anything else is 409 (an
-  // older turn, a turn that was not cut off, another thread's, or one already resumed). And only while
-  // it is still the thread's last turn (owner 2026-12-07, "last turn only"): the marker and the
-  // continuation are appended at the thread's end, so after a newer question they would be read back
-  // under that question.
-  let deliveredSkills: string[] = [];
-  if (resumeOf) {
-    const statuses = hydratedMessages.flatMap((m) =>
-      m.blocks.filter((b): b is TurnStatusBlock => b.type === "turn-status"),
-    );
-    const resumedIds = new Set(statuses.filter((s) => s.props.status === "resumed").map((s) => s.props.turnId));
-    const latestCut = [...statuses].reverse().find((s) => s.props.status === "cut-off" && !resumedIds.has(s.props.turnId));
-    const cutAt = hydratedMessages.findIndex((m) =>
-      m.blocks.some((b) => b.type === "turn-status" && (b as TurnStatusBlock).props.turnId === resumeOf && (b as TurnStatusBlock).props.status === "cut-off"),
-    );
-    const askedSince = cutAt >= 0 && hydratedMessages.slice(cutAt + 1).some((m) => m.role === "user");
-    if (!openThread || latestCut?.props.turnId !== resumeOf || askedSince) {
-      return Response.json({ error: "nothing to resume" }, { status: 409 });
-    }
-    // The marker is the guard: a second resume of this turn, even one racing this one, hits the same id.
-    const { inserted } = await insertMessageOnce(
-      deriveRowId(resumeOf, "resumed"),
-      openThread.id,
-      "assistant",
-      [turnStatusBlock("resumed", resumeOf)],
-      kcStamp().kcGenVersion,
-    );
-    if (!inserted) return Response.json({ error: "nothing to resume" }, { status: 409 });
-    deliveredSkills = latestCut.props.deliveredSkills ?? [];
-  }
 
   // ── (6c) The chip on a resume ──
   // A chip turn cut off before any card is retried as the chip asked: its sentence is subject-less on

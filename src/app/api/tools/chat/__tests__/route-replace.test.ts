@@ -10,6 +10,7 @@ import { deriveRowId } from "@/lib/threads/turn-ids";
 import { setThreadTitleIfEmpty } from "@/lib/threads/threads";
 import { QWEN_SEED } from "@/lib/engine/qwen/client";
 import { resolveVersions } from "@/lib/threads/turn-versions";
+import { turnStatusBlock } from "@/lib/tools/blocks";
 
 const Q0 = "10000000-0000-4000-8000-000000000000";
 const Q1 = "20000000-0000-4000-8000-000000000000";
@@ -149,5 +150,56 @@ describe("chosen: the version on screen when the send was made", () => {
     script([textRound("Third.")]);
     await readAll(await post({ ask: "best time to post?", turnId: T1, replaces: Q1, chosen: Q1 }));
     expect(rowById(deriveRowId(T1, "choice"))).toBeUndefined();
+  });
+});
+
+describe("Retry the rest on a version that is not current (final review 2026-12-08)", () => {
+  it("a resume of the cut-off version makes it current first: the continuation lands in it, and the model continues it", async () => {
+    const CUT_V2 = "80000000-0000-4000-8000-000000000000";
+    seedTurn(Q1, { ask: "best time to post?", answer: "FIRST ANSWER" });
+    seedTurn(Q2, {
+      ask: "best time to post?",
+      replaces: Q1,
+      blocks: [{ type: "markdown", props: { text: "SECOND PART" } }, turnStatusBlock("cut-off", CUT_V2, [])],
+    });
+    seedChoice(Q1);
+    script([textRound("and the rest.")]);
+    const res = await post({ ask: "best time to post?", turnId: T1, resumeOf: CUT_V2 });
+    expect(res.status).toBe(200);
+    await readAll(res);
+
+    // A choice naming the cut-off version, stored before the resumed marker.
+    const choiceId = deriveRowId(T1, "choice");
+    expect(blocksOf(rowById(choiceId))).toEqual([{ type: "turn-choice", props: { chosen: Q2 } }]);
+    const order = stored().map((r) => r.id);
+    expect(order.indexOf(choiceId)).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(choiceId)).toBeLessThan(order.indexOf(deriveRowId(CUT_V2, "resumed")));
+
+    // The model continued version 2, not version 1.
+    expect(context()).toContain("SECOND PART");
+    expect(context()).not.toContain("FIRST ANSWER");
+
+    // Read back, the cut-off version is current and holds the continuation.
+    const { last, rows } = resolveVersions(stored());
+    expect(last?.current).toBe(1);
+    const v2 = last!.members[1]!.rows.map((r) => r.id);
+    expect(v2).toContain(deriveRowId(CUT_V2, "resumed"));
+    expect(v2).toContain(deriveRowId(T1, "text"));
+    expect(last!.members[0]!.rows.map((r) => r.id)).toEqual([Q1, `${Q1}-a`]);
+    expect(rows.map((r) => r.id)).toContain(deriveRowId(T1, "text"));
+  });
+
+  it("a resume of the version already current writes no choice", async () => {
+    const CUT_V2 = "80000000-0000-4000-8000-000000000000";
+    seedTurn(Q1, { ask: "best time to post?", answer: "FIRST ANSWER" });
+    seedTurn(Q2, {
+      ask: "best time to post?",
+      replaces: Q1,
+      blocks: [{ type: "markdown", props: { text: "SECOND PART" } }, turnStatusBlock("cut-off", CUT_V2, [])],
+    });
+    script([textRound("and the rest.")]);
+    await readAll(await post({ ask: "best time to post?", turnId: T1, resumeOf: CUT_V2 }));
+    expect(rowById(deriveRowId(T1, "choice"))).toBeUndefined();
+    expect(rowById(deriveRowId(CUT_V2, "resumed"))).toBeDefined();
   });
 });
