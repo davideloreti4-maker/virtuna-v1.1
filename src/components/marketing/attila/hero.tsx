@@ -4,14 +4,14 @@ import { MavenLogo } from "@/components/brand/maven-logo";
 import { cn } from "@/lib/utils";
 
 import { NAMED_END, shareWord, tcode } from "./hero/film-script";
-import { CountUp } from "./count-up";
+import { DatasetCount } from "./count-up";
+import { COVERS } from "./cover-row-data";
 import { resultHtml } from "./hero/film-markup";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
 import styles from "./landing.module.css";
-import { LEDGER } from "./ledger-data";
+import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
-import { priceWords } from "./price-words";
 import { Rating } from "./proof";
 import { SAMPLE } from "./sample";
 import { count, SCALE, short, spoken } from "./scale";
@@ -167,28 +167,33 @@ function filmLabel() {
 /** The app's result page for the example account, finished and at rest: the film's two layouts, written once here. */
 const RESULT = { wide: { __html: resultHtml(true) }, phone: { __html: resultHtml(false) } } as const;
 
-/** The proof story under the headline: the ledger's first row (the most views per follower). */
+/** The proof story under the headline: the ledger's first row (the most views per follower), named by its creator's @. */
 const STORY = LEDGER[0]!;
-/** The proof row: the ledger's four posts with the most views, most first. Views only: no name, no handle. */
-const POSTS = [...LEDGER].sort((a, b) => b.views - a.views).slice(0, 4);
 
-/** The eye the app draws beside a view count (an outline, the shell's stroke). */
-function Eye() {
+/**
+ * TikTok's app icon, opening the line under the headline as VolumeReel's opens with Pingo AI's: the black square, the
+ * note in white over its cyan and red offsets (the app's own TikTok glyph, FILLED.tiktok).
+ */
+function TikTokIcon() {
+  const d = FILLED.tiktok[1];
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
-      <circle cx="12" cy="12" r="2.8" />
-    </svg>
+    <span className={h.app} role="img" aria-label={WORDS.hero.platform}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d={d} fill="#25F4EE" transform="translate(-0.7 -0.7)" />
+        <path d={d} fill="#FE2C55" transform="translate(0.7 0.7)" />
+        <path d={d} fill="#ffffff" />
+      </svg>
+    </span>
   );
 }
 
 /**
- * The hero, on VolumeReel's skeleton and built for a phone first (owner 2026-12-07; the traffic is TikTok's and
- * Instagram's in-app browsers): the badge, the headline (the dataset's count, counting up once, and "you can steal";
- * the goal in the quiet grey), a real post as the proof story with the product in three verbs, the proof row of real
- * posts' views, the action with the tour beside it and the short terms under it, the three figures, then the app's
- * window under its name ("Your audience, cloned."). The floating action (float-start.tsx) stands in for the button
- * on a phone's first screen, as VolumeReel's bar does.
+ * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (the
+ * twist, one tap from the window, a light travelling round its hairline), the headline (the dataset's live count in the
+ * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
+ * creator's @ in the full tone, then steal and make it yours), the covers row (real viral posts, VolumeReel's app icons,
+ * and the library's views), the action with the tour beside it from 960 px, then the app's window under its caption
+ * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
  * The window is plain HTML: its sidebar and its result page for the example account, finished and at rest (460 of
  * 1,000 watched to the end, the Audience tab open). The server paints that whole screen, so the window is never empty:
@@ -206,47 +211,44 @@ export function Hero() {
   return (
     <section className={h.hero} aria-labelledby="attila-hero">
       <HeroFilm />
-      <p className={h.badge}>{w.badge}</p>
+      <a href="#clone" className={h.pill}>
+        <span className={h.tag}>{w.pill.tag}</span> {w.pill.text(count(SCALE.viewersPerTest))}
+        <svg className={h.chev} viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        {/* the light round the hairline: one dash laps this rect at an even speed (hero.module.css .lap). The rx
+            attribute is for Safari before 17.4, which ignores the CSS rx; the CSS (13.5, 14.5 from 960 px) wins elsewhere. */}
+        <svg className={h.lap} aria-hidden="true">
+          <rect rx={13.5} pathLength={100} />
+        </svg>
+      </a>
       <h1 id="attila-hero" className={h.h1}>
-        <CountUp value={SCALE.dataset} kind="count" /> {w.title} <span>{w.titleEnd}</span>
+        <DatasetCount /> {w.title} <span>{w.titleEnd}</span>
       </h1>
-      <p className={h.sub}>{w.sub(count(STORY.followers), spoken(STORY.views))}</p>
-      <div className={h.posts}>
-        <ul aria-label={w.posts.label}>
-          {POSTS.map((p) => (
-            <li key={p.url}>
-              <Eye />
-              <span aria-hidden="true">{short(p.views)}</span>
-              <span className={styles.vh}>{w.posts.views(short(p.views))}</span>
-            </li>
+      <p className={h.sub}>
+        <TikTokIcon />
+        <b className={h.who}>{handleOf(STORY)}</b> {w.sub.after(count(STORY.followers), spoken(STORY.views))}
+      </p>
+      <div className={h.covers} data-covers="">
+        <span aria-hidden="true">
+          {COVERS.map((c) => (
+            // fetchPriority "low": no auto-preload (React preloads the first server-rendered images); the thumbnails
+            // must not compete with the render-blocking CSS. Not lazy: they are in the first screen.
+            // eslint-disable-next-line @next/next/no-img-element -- 3 KB squares, served as they are
+            <img key={c.url} src={c.img} alt="" width={32} height={32} decoding="async" fetchPriority="low" />
           ))}
-        </ul>
-        <p aria-hidden="true">{w.posts.label}</p>
+        </span>
+        <p>{w.covers.line(short(SCALE.views))}</p>
       </div>
       <div className={h.go}>
         <StartLink variant="ink" />
         <a href="#platform" className={cn(styles.btn, styles.lineBtn, h.demo)}>
           {w.demo}
         </a>
-        <p className={h.terms}>{priceWords().heroTerms}</p>
         <Rating />
       </div>
-      <ul className={h.stats} data-hero-figures="">
-        <li>
-          <b>{short(SCALE.views)}</b>
-          <span>{w.stats.views}</span>
-        </li>
-        <li>
-          <b>{count(SCALE.viewersPerTest)}</b>
-          <span>{w.stats.viewers}</span>
-        </li>
-        <li>
-          <b>{w.minutes}</b>
-          <span>{w.stats.minutes}</span>
-        </li>
-      </ul>
-      <p className={h.clone}>
-        <b>{w.clone.title}</b> {w.clone.line}
+      <p id="clone" className={h.clone}>
+        <b>{w.clone.title}</b> {w.clone.line(Math.floor(SCALE.dataset / 1e6))}
       </p>
       <div className={h.hs} data-ink-half="">
         <PauseControl className={h.pzHero} />

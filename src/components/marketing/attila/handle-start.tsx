@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
 import { priceWords } from "./price-words";
-import { hasSessionCookie, StartLink } from "./start-link";
+import { ActionWords, hasSessionCookie, StartLink } from "./start-link";
 import { WORDS } from "./words";
 
 const stay = () => () => {};
@@ -62,7 +62,7 @@ export function HandleStart({ variant, where, className }: { variant: "ink" | "c
         />
       </span>
       <button type="submit" className={cn(styles.btn, variant === "ink" ? styles.inkBtn : styles.creamBtn)} data-start-main="">
-        {priceWords().headerAction}
+        <ActionWords words={priceWords().headerAction} />
       </button>
     </form>
   );

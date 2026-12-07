@@ -58,10 +58,12 @@ const ROUTE_MAX: Record<string, number> = {
 // Module-scoped singletons — one Redis client, one Ratelimit per route key.
 let redis: Redis | null = null;
 let warned = false;
+let rejectedConfig = false;
 const limiters = new Map<string, Ratelimit>();
 
 function getRedis(): Redis | null {
   if (redis) return redis;
+  if (rejectedConfig) return null;
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) {
@@ -74,7 +76,20 @@ function getRedis(): Redis | null {
     }
     return null;
   }
-  redis = new Redis({ url, token });
+  try {
+    redis = new Redis({ url, token });
+  } catch (err) {
+    // The client validates the values when it is built: a malformed one (a URL saved with literal
+    // quotes took every chat route to 500 on 2026-12-07) throws here, outside the request's try.
+    // Fail open like an unset store, and say so once.
+    rejectedConfig = true;
+    console.error(
+      "[rate-limit] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN rejected by the Upstash client — " +
+        "tool-route rate limiting is DISABLED (fail-open). Re-enter both values.",
+      err,
+    );
+    return null;
+  }
   return redis;
 }
 
