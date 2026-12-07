@@ -7,7 +7,7 @@
  * the engine version tracks video-scoring behavior changes. Never mix them.
  *
  * Bump KC_GEN_VERSION on any deliberate change to .planning/corpus/base.md or
- * any SLICE .md (ideas.md, hooks.md, chat.md). This gives:
+ * any SLICE .md (ideas.md, hooks.md, chat.md, script.md). This gives:
  *   — Reproducible pilot comparison (blind-gate outputs attributed to a KC version)
  *   — Output provenance (which KC authored a given generation)
  *   — Safe iteration: content churn stays off the protected video-scoring boundary
@@ -23,4 +23,8 @@
  *   MINOR: meaningful authoring update to base or any slice (content curation pass)
  *   PATCH: minor wording / typo correction
  */
-export const KC_GEN_VERSION = "gen.1.1.0";
+// gen.1.2.0 (2026-12-07, PR #655): the chat slice rewritten for the chat that ships (short-steps rule
+// kept, owner 2026-12-07); BASE keeps mechanism names for the model's reasoning, not the creator's
+// reading, and names five modes; hooks/ideas/script framed for every short-video feed, not TikTok
+// first; authoring notes stripped at compile time.
+export const KC_GEN_VERSION = "gen.1.2.0";

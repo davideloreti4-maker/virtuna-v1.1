@@ -4,10 +4,11 @@
  * The owner's verdict on Attila's chat writing: it "looks a lot like AI and feels bloated /
  * unclear". Measured over 21 days of stored answers: half carried an em dash, and the ones the
  * creator read said "fires both the pattern interrupt and the curiosity gap" and "Four landed — I
- * can spin up a fifth". The cause is upstream: the shared craft corpus (`KC_BASE`) REQUIRES a
- * named mechanism in every claim ("'Curiosity gap' is a named mechanism") and is itself written
- * with a dash every few lines. That corpus also feeds the card writers, so it is not edited here;
- * this rule is appended LAST to each chat prompt and says it overrides it for what the creator reads.
+ * can spin up a fifth". The cause was upstream: the shared craft corpus (`KC_BASE`) required a
+ * named mechanism in every claim. Since 2026-12-07 (#655) it keeps mechanism names for the
+ * model's reasoning and asks for the why in the viewer's terms, but it is still written with a
+ * dash every few lines and still feeds the card writers, so it is not edited for the chat's voice.
+ * This rule is appended LAST to each chat prompt and overrides it for what the creator reads.
  *
  * Same lessons as `WHY_RULE` (hooks-runner.ts): write from what the viewer sees or does, name the
  * concrete thing. A shape, NO example sentence: the first version had one marked "never reuse its
