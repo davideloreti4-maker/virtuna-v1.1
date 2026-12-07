@@ -24,6 +24,9 @@
  *   event: dispatch { skill: string }   — the agent committed to a skill run (display key)
  *   event: step  { id, kind, detail?, status } — what the chat is doing: a library search, a web lookup, a
  *                                         page read, a card being composed (chat-steps.ts); live only
+ *   event: run-step { id, words, status, evidence? } — the turn's checkpoints (run-steps.ts), derived by its
+ *                                         recorder from the frames, blocks and skill ends it sends; kept on
+ *                                         the question row and the answer's last row
  *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id;
  *                                         emitted FIRST
  *   event: token { delta: string }       — per-token text chunk
@@ -48,7 +51,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy, getOpenThread, setThreadTitleIfEmpty } from "@/lib/threads/threads";
-import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
+import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages, type MessageRow } from "@/lib/threads/messages";
 import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
 import { deriveRowId, parseTurnId } from "@/lib/threads/turn-ids";
 import { TurnControl } from "@/lib/tools/turn-control";
@@ -56,6 +59,8 @@ import { TurnRecord } from "@/lib/tools/turn-record";
 import { keepAlive } from "@/lib/server/keep-alive";
 import { createLogger } from "@/lib/logger";
 import { runHeaderBlock } from "@/lib/tools/run-header";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { questionRunWriter, writeAnswerSteps } from "@/lib/run-steps/question-run";
 import { openChatPriorTurns, MAX_PRIOR_TURNS } from "@/lib/threads/chat-prior-turns";
 import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
 import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
@@ -573,12 +578,15 @@ async function handlePost(request: Request): Promise<Response> {
   // open chat → the existing `markdown` block. Both round-trip loadMessages validation.
   // Meet-ephemeral (no thread) → nothing to persist. A resume writes none: its ask is already the
   // cut-off turn's, in the thread, and the thread already has its title.
+  // The question row also keeps the turn's progress (spec 2026-12-07 §3.3b): a reload mid-run reads it.
+  // A resume stores no question, so its steps are live only.
+  let question: MessageRow | null = null;
   if (openThread && !resumeOf) {
     const userBlock = personaGrounding
       ? { type: "persona-chat-turn", props: { archetype: personaGrounding.archetype, role: "user", text: rawAsk } }
       : { type: "markdown", props: { text: rawAsk } };
     // Not stored again when it is already the thread's last message (a Retry of a failed run).
-    await insertUserTurnUnlessRepeat(openThread.id, userBlock, kcStamp().kcGenVersion);
+    question = await insertUserTurnUnlessRepeat(openThread.id, userBlock, kcStamp().kcGenVersion);
     // First typed question titles the thread (write-once; best-effort).
     await setThreadTitleIfEmpty(user.id, openThread.id, rawAsk);
   }
@@ -632,10 +640,22 @@ async function handlePost(request: Request): Promise<Response> {
        * A frame from the loop goes out only while the turn is live. Once it ended early the record stops
        * too, so what the creator saw and what is saved end at the same moment, and a loop still working
        * after the end (a run that was out) reaches no one.
+       *
+       * Through the turn's recorder (spec 2026-12-07 §3.3): stage, evidence, source and dispatch frames,
+       * the chat's own step frames, the blocks (a lookup's `web-sources` names its pages; a composed card
+       * vouches for its card step) and a dispatched skill's end (`onSkillEnd`) also become the turn's
+       * steps (`run-step` frames), kept on the question row. The same gate holds for them: after Stop or
+       * the deadline no step is sent, derived or kept. The route's own frames after the end (the cut-off
+       * `error`) go out with plain `send`, never through the recorder: an `error` there would cross the
+       * last step of a run whose answer is already stored.
        */
-      const fromLoop = (event: string, data: unknown) => {
-        if (control.reason() === null) send(event, data);
-      };
+      const recorder = createRunRecorder({
+        skill: "chat",
+        send,
+        live: () => control.reason() === null,
+        persist: questionRunWriter(question),
+      });
+      const fromLoop = recorder.send;
 
       /**
        * Every exit but done: saves what streamed, at the turn's derived ids. Stop → `stopped`, no
@@ -652,8 +672,11 @@ async function handlePost(request: Request): Promise<Response> {
         let saved = false;
         if (openThread) {
           try {
-            for (const row of record.rowsFor(exit, turnId)) {
-              await insertMessageOnce(row.id, openThread.id, "assistant", row.blocks, kcStamp().kcGenVersion);
+            const rows = record.rowsFor(exit, turnId);
+            // The turn's steps ride its last saved row (the status row), the ones still working crossed.
+            const steps = recorder.close();
+            for (const [i, row] of rows.entries()) {
+              await insertMessageOnce(row.id, openThread.id, "assistant", row.blocks, kcStamp().kcGenVersion, i === rows.length - 1 ? steps : undefined);
             }
             saved = true;
           } catch (saveErr) {
@@ -805,6 +828,8 @@ async function handlePost(request: Request): Promise<Response> {
             // waits for it, so a run being saved at that moment is listed as delivered and not offered
             // again by Retry the rest.
             let runWrite: Promise<void> = Promise.resolve();
+            // The last run row this turn wrote: a turn that writes no text row keeps its steps there.
+            let lastRunRow: MessageRow | null = null;
             const loop = runChatAgentStream(
               {
                 // A resume adds the app's note after the bundle (see RESUME_NOTE).
@@ -872,14 +897,20 @@ async function handlePost(request: Request): Promise<Response> {
                 onBlock: (block) => {
                   if (control.reason() !== null) return;
                   record.block(block);
-                  send("block", { block });
+                  // Through the recorder: a `web-sources` block becomes the lookup's "Read these pages", a
+                  // composed card vouches for the card step that ends next.
+                  fromLoop("block", { block });
                 },
                 // The run-capsule seam: the moment the agent commits to a skill, tell the client WHICH
                 // (display key), so the spine labels itself + seeds that skill's stage plan before the
                 // first stage event. One frame, additive — old clients simply ignore the event.
                 onDispatch: (skill) => fromLoop("dispatch", { skill }),
-                // What the chat is doing while it works (step progress §4.1): live only, so never recorded.
+                // What the chat is doing while it works (step progress §4.1): live, and through the recorder
+                // (`fromLoop`) also the turn's checkpoints (spec 2026-12-07 §3.3).
                 onStep: (frame) => fromLoop("step", frame),
+                // A dispatched skill's end: the read's one checkpoint closes; a run that made nothing gets the
+                // cross where it stopped (spec 2026-12-07 §3.3a.3, §3.3a.4).
+                onSkillEnd: (skill, ok) => recorder.skillEnd(skill, ok),
                 // A streaming turn cannot answer 402, so the refusal body rides its own frame and the
                 // client raises the same paywall dialog every other refused skill raises.
                 onCreditWall: (quota) => fromLoop("credit-wall", { quota }),
@@ -949,7 +980,8 @@ async function handlePost(request: Request): Promise<Response> {
                     const stamped = run.skillKey
                       ? [runHeaderBlock({ skill: run.skillKey, audienceLabel: activeAudience?.name, platform }), ...run.blocks]
                       : run.blocks;
-                    await insertMessageOnce(deriveRowId(turnId, `run:${n}`), openThread.id, "assistant", stamped, kcStamp().kcGenVersion);
+                    const { row } = await insertMessageOnce(deriveRowId(turnId, `run:${n}`), openThread.id, "assistant", stamped, kcStamp().kcGenVersion);
+                    if (row) lastRunRow = row;
                     // Only once the row is held, and the loop's own array: the record matches these
                     // blocks by identity when they stream, so they are not saved a second time.
                     record.runPersisted(run.blocks, run.skillKey);
@@ -1003,6 +1035,10 @@ async function handlePost(request: Request): Promise<Response> {
             // markdown → byte-identical to the old open-chat reload. Every block is re-validated at
             // the write boundary (D-14).
             if (openThread) {
+              const text = agentResult.text.trim();
+              // The turn's steps ride its last row: the text when there is one, else the blocks row, else
+              // the last run row (written before the turn's last steps, so they are attached to it now).
+              const answer = recorder.forAnswer();
               // UI affordance blocks (an input-request field from request_link) — persisted so the field
               // survives the post-turn reload; without this it would render live then vanish (D-14 revalidates).
               if (agentResult.uiBlocks.length > 0) {
@@ -1012,9 +1048,9 @@ async function handlePost(request: Request): Promise<Response> {
                   "assistant",
                   agentResult.uiBlocks,
                   kcStamp().kcGenVersion,
+                  text.length === 0 ? answer : undefined,
                 );
               }
-              const text = agentResult.text.trim();
               if (text.length > 0) {
                 // origin:"chat-agent" makes the thread reload as ONE ordered stream in the chat view when
                 // the turn produced any blocks (skill cards OR a field), not just skill cards.
@@ -1026,7 +1062,10 @@ async function handlePost(request: Request): Promise<Response> {
                   "assistant",
                   [{ type: "markdown", props }],
                   kcStamp().kcGenVersion,
+                  answer,
                 );
+              } else if (agentResult.uiBlocks.length === 0 && answer) {
+                await writeAnswerSteps(lastRunRow, answer.steps);
               }
             }
           }
@@ -1056,7 +1095,7 @@ async function handlePost(request: Request): Promise<Response> {
                     props: { archetype: personaGrounding.archetype, role: "assistant", text: fullContent },
                   }
                 : { type: "markdown", props: { text: fullContent } };
-              await insertMessage(openThread.id, "assistant", [assistantBlock], kcStamp().kcGenVersion);
+              await insertMessage(openThread.id, "assistant", [assistantBlock], kcStamp().kcGenVersion, recorder.forAnswer());
             }
           }
 
@@ -1068,11 +1107,14 @@ async function handlePost(request: Request): Promise<Response> {
           } else {
             // (8b) keeps no record to save from; it only stops showing the provider's message.
             log.error("chat turn failed", { turnId, error: String(err) });
+            // The question's run ends here (sends nothing; a no-op once an answer is stored, or with no thread).
+            recorder.close();
             send("error", { message: CUT_OFF_MESSAGE });
           }
         } finally {
           control.dispose();
           request.signal.removeEventListener("abort", noteDisconnect);
+          await recorder.flush();
           try {
             controller.close();
           } catch {

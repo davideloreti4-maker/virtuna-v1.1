@@ -296,6 +296,51 @@ describe("Retry on a failed run sends the request the run sent", () => {
     fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
   });
 
+  // The question a remix or explore send stored names its run (spec 2026-12-07 §3.3b). Its Retry stores
+  // no new question: it starts the stored one's run again (`retry`), before the request goes out again,
+  // so the Retry's steps are kept on that question and a reload waits on the Retry (plan decision 8).
+  it.each([
+    ["remix", "Remix", "/api/tools/remix/run", "https://www.tiktok.com/@a/video/123"],
+    ["explore", /^Explore/, "/api/tools/explore", "app promo"],
+  ] as const)("%s: the Retry starts the stored question's run again (its words, its skill, `retry`), then sends the request", async (skill, pick, route, ask) => {
+    streams[route] = (signal, n) => (n === 1 ? refused() : sse(signal, [], true));
+    await renderComposer();
+    if (typeof pick === "string") await ensurePicked(pick);
+    else await pickSkill(pick);
+    fireEvent.change(text(), { target: { value: ask } });
+    fireEvent.click(send());
+    fireEvent.click(await screen.findByRole("button", { name: /retry/i }));
+
+    await waitFor(() => expect(requests(route)).toHaveLength(2));
+    expect(requests("/api/threads/user-turn").map(bodyOf)).toEqual([
+      { text: ask, skill },
+      { text: ask, skill, retry: true },
+    ]);
+    const order = (c: Call) => calls.indexOf(c);
+    expect(order(requests("/api/threads/user-turn")[1]!)).toBeLessThan(order(requests(route)[1]!));
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+  });
+
+  it("explore run from its own Search (no question stored): its Retry restarts no question, not even an earlier one", async () => {
+    streams["/api/tools/explore"] = (signal, n) => (n <= 2 ? refused() : sse(signal, [], true));
+    await renderComposer();
+    await pickSkill(/^Explore/);
+    // A field send stores its question; it fails.
+    fireEvent.change(text(), { target: { value: "app promo" } });
+    fireEvent.click(send());
+    await screen.findByRole("button", { name: /retry/i });
+    // Then a run from Explore's own Search, which stores none; it fails too, and is retried.
+    if (!/^Explore/.test(picked() ?? "")) await pickSkill(/^Explore/);
+    fireEvent.click(await screen.findByRole("button", { name: "Search" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Run Explore" }).find((b) => b.getAttribute("type") !== "submit")!);
+    await waitFor(() => expect(requests("/api/tools/explore")).toHaveLength(2));
+    fireEvent.click(await screen.findByRole("button", { name: /retry/i }));
+
+    await waitFor(() => expect(requests("/api/tools/explore")).toHaveLength(3));
+    expect(requests("/api/threads/user-turn").map(bodyOf)).toEqual([{ text: "app promo", skill: "explore" }]);
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+  });
+
   it("chat: the same ask (Retry used to send nothing)", async () => {
     streams["/api/tools/chat"] = (signal, n) => (n === 1 ? refused() : sse(signal, [], true));
     await renderComposer();

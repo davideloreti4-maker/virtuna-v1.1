@@ -14,6 +14,12 @@ import { deriveRowId } from "@/lib/threads/turn-ids";
 import { turnStatusBlock } from "@/lib/tools/blocks";
 import type { StreamChunk } from "@/lib/tools/chat-agent-loop";
 
+/** The slice of a skill run's context the harness's runs report through. */
+type RunContext = {
+  onStage?: (name: string, status: "active" | "done") => void;
+  onSource?: (proof: unknown) => void;
+};
+
 const shared = vi.hoisted(() => ({
   ledger: [] as Array<{ action: string }>,
   kept: [] as Promise<unknown>[],
@@ -23,6 +29,10 @@ const shared = vi.hoisted(() => ({
   onRun: null as (() => void) | null,
   /** The next hooks run waits here before it returns (see `holdRun`). */
   runHold: null as { reached: () => void; gate: Promise<void> } | null,
+  /** What the next hooks runs report through their context, before and after their hold (`reportRun`). */
+  runReport: { before: null as ((ctx: RunContext) => void) | null, after: null as ((ctx: RunContext) => void) | null },
+  /** The next hooks runs return no card (see `runMakesNoCard`). */
+  noCard: false,
   /** The next `threads` touch (the second half of a message write) waits here (see `holdRunWrite`). */
   writeHold: null as { reached: () => void; gate: Promise<void> } | null,
   /** A hook card as the hooks runner returns one (registry-valid, so the real write boundary takes it). */
@@ -127,15 +137,17 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
   // The runner's engine is the I/O here: the skill keeps its real name, schema and price.
   const fakeHooks = {
     ...hooks,
-    run: async () => {
+    run: async (_args: unknown, ctx: RunContext) => {
       shared.onRun?.();
+      shared.runReport.before?.(ctx);
       const held = shared.runHold;
       if (held) {
         shared.runHold = null;
         held.reached();
         await held.gate;
       }
-      return { blocks: [shared.HOOK_CARD], warnings: [] };
+      shared.runReport.after?.(ctx);
+      return { blocks: shared.noCard ? [] : [shared.HOOK_CARD], warnings: [] };
     },
   };
   // A second generator. It runs and bills like the hooks one, so a test can prove a run did NOT happen
@@ -188,6 +200,9 @@ beforeEach(() => {
   holding = null;
   shared.onRun = null;
   shared.runHold = null;
+  shared.runReport.before = null;
+  shared.runReport.after = null;
+  shared.noCard = false;
   shared.writeHold = null;
   __resetStopFlagsForTests();
   store = fakeMessagesDb();
@@ -269,6 +284,19 @@ export function holdRun(): Held {
   const h = gated();
   shared.runHold = h.slot;
   return { reached: h.reached, release: h.release };
+}
+/**
+ * What the next hooks runs report through their context: `before` as the run starts, `after` once its
+ * hold (if any) is released. Use the order the real runner reports (Task 5 of the steps plan measures
+ * it): grounding active, grounding done, source, Generating active, Generating done.
+ */
+export function reportRun(before: (ctx: RunContext) => void, after?: (ctx: RunContext) => void): void {
+  shared.runReport.before = before;
+  shared.runReport.after = after ?? null;
+}
+/** The hooks runs return no card, as a writer that kept none does (the runner returns, it does not throw). */
+export function runMakesNoCard(): void {
+  shared.noCard = true;
 }
 /**
  * The next hooks run's row write is held after its insert lands (armed while the run works, so the

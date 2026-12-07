@@ -68,6 +68,8 @@ import type { HookCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import { resolveAllowScrape } from "@/lib/grounding/scrape-default";
 import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { questionRunWriter } from "@/lib/run-steps/question-run";
 
 // The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
 export const maxDuration = 300;
@@ -215,7 +217,8 @@ export async function POST(request: Request): Promise<Response> {
       ? `Write hooks from "${rawAnchor.length > 80 ? `${rawAnchor.slice(0, 80).trimEnd()}…` : rawAnchor}"`
       : "Generate hooks");
   // Not stored again when it is already the thread's last message (a Retry of a failed run).
-  await insertUserTurnUnlessRepeat(
+  // The question row also keeps the run's progress (spec 2026-12-07 §3.3b): a reload mid-run reads it.
+  const question = await insertUserTurnUnlessRepeat(
     openThread.id,
     { type: "markdown", props: { text: userAction } },
     kcStamp().kcGenVersion,
@@ -242,7 +245,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) => {
+      const sendFrame = (event: string, data: unknown) => {
         try {
           controller.enqueue(
             encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -251,6 +254,10 @@ export async function POST(request: Request): Promise<Response> {
           /* stream cancelled — drop frame */
         }
       };
+      // Every frame goes out as before; stage, source and error frames also become the run's steps
+      // (`run-step` frames), kept on the question row as they happen (spec 2026-12-07 §3.3).
+      const recorder = createRunRecorder({ skill: "hooks", send: sendFrame, persist: questionRunWriter(question) });
+      const send = recorder.send;
 
       try {
         // Status event: generation starting (legacy status for older clients)
@@ -281,6 +288,12 @@ export async function POST(request: Request): Promise<Response> {
           // FLYWHEEL-02: pin the predicted vector for this run (text skill → no analysis).
           pin: { supabase, analysisId: null },
         });
+
+        // A run that made nothing ended without its result, though no `error` frame says so (the runner
+        // caught its writer's failure, or the writing came back empty): its working step gets the cross,
+        // live and on the question row, and the stored run is ended (spec 2026-12-07 §3.3a.4). The frames
+        // the old look reads (`warning`, `done {count:0}`) are unchanged.
+        if (blocks.length === 0) recorder.fail();
 
         if (warnings.length > 0) {
           send("warning", { warnings });
@@ -350,6 +363,7 @@ export async function POST(request: Request): Promise<Response> {
             "assistant",
             [runHeaderBlock({ skill: "hooks", audienceLabel: activeAudience?.name, platform }), ...blocks],
             kcStamp().kcGenVersion,
+            recorder.forAnswer(),
           );
 
           // Title the thread from the most topical signal this run carries:
@@ -436,6 +450,7 @@ export async function POST(request: Request): Promise<Response> {
           message: err instanceof Error ? err.message : "Hooks generation failed",
         });
       } finally {
+        await recorder.flush();
         try {
           controller.close();
         } catch {
