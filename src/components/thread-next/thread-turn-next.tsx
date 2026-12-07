@@ -57,7 +57,7 @@ import { ThreadUserTurn } from "@/components/thread/thread-shell";
 import type { LiveRun, ThreadTurnProps } from "@/components/thread/thread-turn";
 import { useFollowupHandler } from "@/lib/followup-context";
 import { useOnWriteScriptHook } from "@/lib/hook-test-context";
-import { CUT_OFF_LINE, runErrorCopy } from "@/lib/net/run-failure";
+import { runErrorCopy } from "@/lib/net/run-failure";
 import { BlockOriginContext, ThreadIdContext } from "@/lib/save-provenance-context";
 import { useOnTestScript } from "@/lib/script-test-context";
 import { scriptBrief } from "@/lib/script-utils";
@@ -386,6 +386,7 @@ function PartView({
   live,
   copyText,
   ask,
+  offerResume,
 }: {
   part: AnswerPart;
   origin: BlockOrigin | null;
@@ -396,6 +397,8 @@ function PartView({
   copyText: string | null;
   /** The turn's own ask: what Retry the rest sends again, naming the cut-off turn. */
   ask: string;
+  /** The thread's last turn, no run in flight: its cut-off line may offer Retry the rest. */
+  offerResume: boolean;
 }) {
   switch (part.kind) {
     case "hooks":
@@ -443,7 +446,9 @@ function PartView({
       return <FallbackAnswer {...fallbackOf(part.block)} />;
     case "status":
       // How the turn ended (turn durability §4.6): under what it delivered, as it ended.
-      return <TurnStatusLine status={part.status} turnId={part.turnId} resumable={part.resumable} ask={ask} />;
+      return (
+        <TurnStatusLine status={part.status} turnId={part.turnId} resumable={part.resumable && offerResume} ask={ask} />
+      );
   }
 }
 
@@ -528,7 +533,14 @@ function useLanding(waiting: boolean, answerIn: boolean, key: string | null): nu
 
 // ─── The turn ────────────────────────────────────────────────────────────────
 
-export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollowups = true }: ThreadTurnProps) {
+export function ThreadTurnNext({
+  userTurn,
+  blocks,
+  live,
+  blockOrigins,
+  showFollowups = true,
+  offerResume = false,
+}: ThreadTurnProps) {
   const skill = skillOf(blocks, live);
   const isStreaming = live?.isStreaming ?? false;
   const stages = live?.stages ?? [];
@@ -539,8 +551,8 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
   const hasError = !!live?.error && !isStreaming;
   // The route cut the run off (turn durability §4.5) and saved what it delivered: the line a saved
   // cut-off turn shows, under the words, in place of the failure box; its Retry the rest is the run's
-  // own Retry, which continues the turn.
-  const cutOff = hasError && live?.error === CUT_OFF_LINE;
+  // own Retry, which continues the turn, offered as a saved turn's is (`offerResume`).
+  const cutOff = hasError && !!live?.cutOff;
   // A resume costs a run: a tap that lands twice continues the turn once.
   const retryCutOff = useOncePerBurst(live?.onRetry);
 
@@ -619,13 +631,14 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
                       live={runLive}
                       copyText={part === lastText ? copyText : null}
                       ask={userTurn?.trim() ?? ""}
+                      offerResume={offerResume}
                     />
                   </BlockOriginContext.Provider>
                 );
               })}
               {cutOff && (
                 <div role="alert">
-                  <CutOffLine onRetry={retryCutOff} />
+                  <CutOffLine onRetry={offerResume ? retryCutOff : undefined} />
                 </div>
               )}
               {chips && (

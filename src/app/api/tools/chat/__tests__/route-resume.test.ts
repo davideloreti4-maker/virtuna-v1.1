@@ -78,16 +78,32 @@ describe("Retry the rest", () => {
     await readAll(res);
   });
 
-  it("once the later cut-off is resumed, the older one is the latest open one (the client's rule too)", async () => {
+  it("once the later cut-off is resumed, the older one still cannot be: a question came after it (owner 2026-12-07, last turn only)", async () => {
     const OLDER = "b2c3d4e5-5555-4666-8777-d88899900011";
     seedCutOffTurn(OLDER, { ask: "ideas", delivered: [], prose: "Two ideas" });
     seedCutOffTurn(CUT, { ask: "hooks", delivered: [], prose: "Part" });
     script([textRound("rest"), textRound("the other rest")]);
     await readAll(await post({ ask: "hooks", turnId: NEXT, resumeOf: CUT }));
     const res = await post({ ask: "ideas", turnId: "8e2a3b4c-2222-4333-8444-a55566677788", resumeOf: OLDER });
-    expect(res.status).toBe(200);
-    await readAll(res);
-    expect(db().tables.messages!.some((r) => r.id === deriveRowId(OLDER, "resumed"))).toBe(true);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "nothing to resume" });
+    expect(db().tables.messages!.some((r) => r.id === deriveRowId(OLDER, "resumed"))).toBe(false);
+  });
+
+  it("a cut-off turn with a newer question after it is not resumed: its continuation would land under that question", async () => {
+    seedCutOffTurn(CUT, { ask: "hooks", delivered: [], prose: "Part" });
+    // The creator asked something else after the cut-off (a plain chat turn that finished).
+    db().tables.messages!.push(
+      { id: "later-user", thread_id: "thread-1", role: "user", created_at: "2025-12-31T01:00:00.000Z", body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "markdown", props: { text: "what about captions?" } }] } },
+      { id: "later-answer", thread_id: "thread-1", role: "assistant", created_at: "2025-12-31T01:00:01.000Z", body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "markdown", props: { text: "Keep them short." } }] } },
+    );
+    const before = db().tables.messages!.length;
+    const res = await post({ ask: "hooks", turnId: NEXT, resumeOf: CUT });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "nothing to resume" });
+    expect(db().tables.messages!.some((r) => r.id === deriveRowId(CUT, "resumed"))).toBe(false);
+    expect(db().tables.messages!).toHaveLength(before);
+    expect(lastRequest()).toBeUndefined();
   });
 
   it("two resumes of one turn racing: one runs, the other is refused", async () => {

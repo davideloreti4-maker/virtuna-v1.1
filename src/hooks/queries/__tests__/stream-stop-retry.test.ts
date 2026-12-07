@@ -122,7 +122,7 @@ const STOP_STREAMS: Array<{ name: string; use: () => Omit<StopRetry, 'retry'>; c
   },
 ];
 
-describe.each(STOP_STREAMS)('$name stream: Stop', ({ use, call }) => {
+describe.each(STOP_STREAMS)('$name stream: Stop', ({ name, use, call }) => {
   it('Stop while the request is out: not streaming, and stopped', async () => {
     const { result } = renderHook(() => use());
     act(() => {
@@ -136,7 +136,8 @@ describe.each(STOP_STREAMS)('$name stream: Stop', ({ use, call }) => {
     await waitFor(() => expect(result.current.isStreaming).toBe(false));
     expect(result.current.isStopped).toBe(true);
     // The chat aborts once the server has heard of the Stop (a moment later); the others at once.
-    await waitFor(() => expect(calls[0]!.init?.signal?.aborted).toBe(true));
+    if (name === 'chat') await waitFor(() => expect(calls[0]!.init?.signal?.aborted).toBe(true));
+    else expect(calls[0]!.init?.signal?.aborted).toBe(true);
   });
 
   it('reset() clears it (a thread switch never carries a stopped run over)', async () => {

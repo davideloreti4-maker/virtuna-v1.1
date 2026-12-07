@@ -11,6 +11,7 @@
  * - for good when the route refuses it (409: already continued, not the latest cut-off turn, or
  *   dispatch off), which a read of the thread cannot always show: the line decides "resumable" from
  *   its own turn's rows only.
+ * A resume that fails any other way (a server error, the network) is forgotten (`forgetResumeSent`).
  * Kept for the tab's life; a reload draws the button again from the stored rows alone.
  */
 
@@ -23,6 +24,15 @@ const listeners = new Set<() => void>();
 export function noteResumeSent(turnId: string): void {
   if (sent.has(turnId)) return;
   sent.add(turnId);
+  for (const listener of listeners) listener();
+}
+
+/**
+ * The resume of `turnId` failed before the route could decide (a server error, the network, a refused
+ * session): forget it, so the stored turn decides again whether it offers Retry the rest.
+ */
+export function forgetResumeSent(turnId: string): void {
+  if (!sent.delete(turnId)) return;
   for (const listener of listeners) listener();
 }
 

@@ -453,6 +453,80 @@ describe("a chat answer the route cut off (turn durability §4.5)", () => {
     expect(threadText()).toContain(PARTIAL);
     expect(send()).toHaveAttribute("aria-label", "Send message");
   });
+
+  // ── Fix round 1: last turn only (owner 2026-12-07) ──
+
+  it("a cut-off turn with a newer question after it offers no Retry the rest", async () => {
+    const cut = withCutOffTurn(CUT);
+    threadFixture = { ...cut, messages: [...cut.messages, msg("u3", "user", "what about captions?"), msg("m3", "assistant", "Keep them short.")] };
+    await renderComposer();
+    expect(await screen.findByText("Keep them short.")).toBeInTheDocument();
+    expect(screen.getByText("The answer was cut off.")).toBeInTheDocument();
+    expect(retryTheRest()).toBeNull();
+  });
+
+  it("the last cut-off turn offers it, but not while a run is in flight under it", async () => {
+    threadFixture = withCutOffTurn(CUT);
+    streams["/api/tools/chat"] = (signal) => sse(signal, [], true);
+    await renderComposer();
+    expect(await waitFor(() => retryTheRest()!)).toBeInTheDocument();
+    fireEvent.change(text(), { target: { value: "what about captions?" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(inField().getByRole("button", { name: "Stop the run" })).toBeInTheDocument());
+    expect(retryTheRest()).toBeNull();
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+  });
+
+  it("a read of the thread while the cut-off answer is live brings the turn in: drawn once, its Retry the rest from history", async () => {
+    streams["/api/tools/chat"] = (signal) =>
+      sse(signal, [["token", { delta: PARTIAL }], ["error", { message: "The answer was cut off." }]], false);
+    await renderComposer();
+    fireEvent.change(text(), { target: { value: ASK } });
+    fireEvent.click(send());
+    expect(await screen.findByText("The answer was cut off.")).toBeInTheDocument();
+    const turnId = bodyOf(requests("/api/tools/chat")[0]!).turnId as string;
+
+    // An evidence read: the route stores its card, the composer reads the thread again.
+    const cut = withCutOffTurn(turnId);
+    threadFixture = { ...cut, messages: [...cut.messages, msg("m3", "assistant", "Read your chat.")] };
+    fireEvent.change(evidenceInput(), { target: { files: [new File(["me: hi"], "chat.txt", { type: "text/plain" })] } });
+    fireEvent.click(send());
+    expect(await screen.findByText("Read your chat.")).toBeInTheDocument();
+    await settle();
+
+    expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+    expect(threadText().split(PARTIAL).length - 1).toBe(1);
+    expect(screen.getAllByText("The answer was cut off.")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Retry the rest" })).toHaveLength(1);
+  });
+
+  it("two taps on the live Retry the rest while the read is out (past the double-tap window): one resume", async () => {
+    streams["/api/tools/chat"] = (signal, n) =>
+      n === 1
+        ? sse(signal, [["token", { delta: PARTIAL }], ["error", { message: "The answer was cut off." }]], false)
+        : sse(signal, [["token", { delta: REST }]], true);
+    await renderComposer();
+    fireEvent.change(text(), { target: { value: ASK } });
+    fireEvent.click(send());
+    expect(await screen.findByText("The answer was cut off.")).toBeInTheDocument();
+    threadFixture = withCutOffTurn(bodyOf(requests("/api/tools/chat")[0]!).turnId as string);
+    // The read the resume waits for answers only when the test says so.
+    let answerRead: () => void = () => {};
+    const gate = new Promise<void>((r) => (answerRead = r));
+    streams["/api/threads/open"] = () => gate.then(() => json(threadFixture)) as unknown as Response;
+    const realNow = Date.now.bind(Date);
+    let skew = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() + skew);
+
+    fireEvent.click(retryTheRest()!);
+    skew = 5_000; // well past the 1.5 s double-tap guard
+    fireEvent.click(retryTheRest()!);
+    await act(async () => answerRead());
+    await waitFor(() => expect(threadText()).toContain(REST));
+    await settle();
+    expect(requests("/api/tools/chat")).toHaveLength(2);
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+  });
 });
 
 describe("a stopped run gives the live turn up for good", () => {

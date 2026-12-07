@@ -31,7 +31,7 @@ import { useCallback, useRef, useState } from 'react';
 import { reportCredit402 } from '@/lib/billing/credit-wall';
 import { reportSession401, SessionExpiredRefusal } from '@/lib/auth/session-expired';
 import { CUT_OFF_LINE, resolveRunError } from '@/lib/net/run-failure';
-import { noteResumeSent } from '@/lib/thread-next/resumes-sent';
+import { forgetResumeSent, noteResumeSent } from '@/lib/thread-next/resumes-sent';
 import type { MarkdownBlock } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
 import { parseRunEvidence, type RunEvidence } from '@/lib/tools/evidence';
@@ -579,7 +579,10 @@ export function useChatStream(): UseChatStreamReturn {
       // A null result means draw nothing: an abort is the user's own Stop, not a failure. Nor does a
       // stopped run take an error that was on its way before the abort.
       const message = resolveRunError(err, 'Chat stream error');
-      if (message === null || !ours()) return;
+      if (message === null) return;
+      // A resume that failed (not refused: that returned above) leaves its turn to the stored rows.
+      if (resuming) forgetResumeSent(resuming);
+      if (!ours()) return;
       setError(message);
       if (cutOff) {
         cutOffRef.current = runTurnId;

@@ -219,6 +219,30 @@ describe("useChatStream — Retry on a turn the route cut off continues it", () 
     expect(resumeSent(CUT)).toBe(true);
   });
 
+  it.each([
+    ["a server error", async () => new Response(JSON.stringify({ error: "boom" }), { status: 500 })],
+    ["the network", async () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("a resume that fails on %s is forgotten, so the stored turn decides again (its Retry the rest comes back)", async (_name, answer) => {
+    global.fetch = vi.fn(answer) as unknown as typeof fetch;
+    const { result } = renderHook(() => useChatStream());
+    await act(async () => void (await result.current.start("hooks", "tiktok", undefined, { resumeOf: CUT })));
+    expect(result.current.error).not.toBeNull();
+    expect(resumeSent(CUT)).toBe(false);
+  });
+
+  it("a resume stopped by the creator is not forgotten (the route already holds its marker)", async () => {
+    global.fetch = vi.fn(async (url: unknown, init?: RequestInit) =>
+      String(url).endsWith("/api/tools/chat/stop") ? new Response(null, { status: 204 }) : openStream(init!.signal!),
+    ) as unknown as typeof fetch;
+    const { result } = renderHook(() => useChatStream());
+    act(() => void result.current.start("hooks", "tiktok", undefined, { resumeOf: CUT }));
+    await waitFor(() => expect(result.current.streamingText).toBe("Post three times "));
+    act(() => result.current.stop());
+    await waitFor(() => expect((global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(2));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(resumeSent(CUT)).toBe(true);
+  });
+
   it("a fresh ask refused with 409 is still an error (only a resume is quiet)", async () => {
     global.fetch = vi.fn(async () => new Response(JSON.stringify({ error: "Conflict" }), { status: 409 })) as unknown as typeof fetch;
     const { result } = renderHook(() => useChatStream());

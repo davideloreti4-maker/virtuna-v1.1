@@ -497,7 +497,10 @@ export async function POST(request: Request): Promise<Response> {
 
   // ── (6b) Retry the rest (spec §4.5) ──
   // Only the thread's LATEST cut-off turn that no `resumed` marker names yet; anything else is 409 (an
-  // older turn, a turn that was not cut off, another thread's, or one already resumed).
+  // older turn, a turn that was not cut off, another thread's, or one already resumed). And only while
+  // it is still the thread's last turn (owner 2026-12-07, "last turn only"): the marker and the
+  // continuation are appended at the thread's end, so after a newer question they would be read back
+  // under that question.
   let deliveredSkills: string[] = [];
   if (resumeOf) {
     const statuses = hydratedMessages.flatMap((m) =>
@@ -505,7 +508,11 @@ export async function POST(request: Request): Promise<Response> {
     );
     const resumedIds = new Set(statuses.filter((s) => s.props.status === "resumed").map((s) => s.props.turnId));
     const latestCut = [...statuses].reverse().find((s) => s.props.status === "cut-off" && !resumedIds.has(s.props.turnId));
-    if (!openThread || latestCut?.props.turnId !== resumeOf) {
+    const cutAt = hydratedMessages.findIndex((m) =>
+      m.blocks.some((b) => b.type === "turn-status" && (b as TurnStatusBlock).props.turnId === resumeOf && (b as TurnStatusBlock).props.status === "cut-off"),
+    );
+    const askedSince = cutAt >= 0 && hydratedMessages.slice(cutAt + 1).some((m) => m.role === "user");
+    if (!openThread || latestCut?.props.turnId !== resumeOf || askedSince) {
       return Response.json({ error: "nothing to resume" }, { status: 409 });
     }
     // The marker is the guard: a second resume of this turn, even one racing this one, hits the same id.

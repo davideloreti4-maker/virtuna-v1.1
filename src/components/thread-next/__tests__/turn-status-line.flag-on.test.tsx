@@ -8,7 +8,8 @@
  * The line on its own, then reached the way the thread reaches it: through the real `ThreadTurn`
  * export, whose constant fork picks `ThreadTurnNext` in the flag-on build. A saved turn draws its
  * `turn-status` block; a live run that the route cut off draws the same line, with its own Retry.
- * No stand-ins: nothing here touches the network.
+ * Either offers Retry the rest only as the thread's last turn with no run in flight (`offerResume`,
+ * owner 2026-12-07). No stand-ins: nothing here touches the network.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +20,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { FollowupContext, type FollowupHandler } from "@/lib/followup-context";
 import { CUT_OFF_LINE } from "@/lib/net/run-failure";
+import { PersistedThreadStream } from "@/components/thread/persisted-thread-stream";
 import { forgetResumesSent, noteResumeSent } from "@/lib/thread-next/resumes-sent";
 import { TurnStatusLine } from "@/components/thread-next/turn-status-line";
 import { ThreadTurn, type ThreadTurnProps } from "@/components/thread/thread-turn";
@@ -104,7 +106,7 @@ function renderTurn(props: ThreadTurnProps, followup?: FollowupHandler) {
 
 describe("a saved turn that did not simply finish", () => {
   it("stopped: its words, then Stopped, and nothing to retry", () => {
-    renderTurn({ userTurn: ASK, blocks: [md(PARTIAL), status("stopped", A)] });
+    renderTurn({ userTurn: ASK, blocks: [md(PARTIAL), status("stopped", A)], offerResume: true });
     expect(screen.getByText(ASK)).toBeTruthy();
     expect(screen.getByText(PARTIAL)).toBeTruthy();
     expect(screen.getByText("Stopped")).toBeTruthy();
@@ -113,7 +115,7 @@ describe("a saved turn that did not simply finish", () => {
 
   it("cut off: its words, the line under them, and Retry the rest sends the turn's own ask naming it", () => {
     const send = vi.fn();
-    const { container } = renderTurn({ userTurn: ASK, blocks: [md(PARTIAL), status("cut-off", A)] }, send);
+    const { container } = renderTurn({ userTurn: ASK, blocks: [md(PARTIAL), status("cut-off", A)], offerResume: true }, send);
     const line = screen.getByText("The answer was cut off.");
     // Under the words, as the turn ended.
     expect(screen.getByText(PARTIAL).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -123,9 +125,54 @@ describe("a saved turn that did not simply finish", () => {
   });
 
   it("cut off, then resumed: the line stays where the break was, with no Retry, and the rest follows", () => {
-    renderTurn({ userTurn: ASK, blocks: [md(PARTIAL), status("cut-off", A), status("resumed", A), md("the rest of it.")] }, vi.fn());
+    renderTurn({ userTurn: ASK, blocks: [md(PARTIAL), status("cut-off", A), status("resumed", A), md("the rest of it.")], offerResume: true }, vi.fn());
     expect(screen.getByText("The answer was cut off.")).toBeTruthy();
     expect(screen.getByText("the rest of it.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
+  });
+
+  it("cut off, but not the thread's last turn (or a run is in flight): the line alone, no Retry the rest", () => {
+    renderTurn({ userTurn: ASK, blocks: [md(PARTIAL), status("cut-off", A)] }, vi.fn());
+    expect(screen.getByText("The answer was cut off.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
+  });
+});
+
+describe("the thread decides which turn may offer Retry the rest (owner 2026-12-07: last turn only)", () => {
+  const cutTurn = { userTurn: ASK, blocks: [md(PARTIAL), status("cut-off", A)] };
+  const laterTurn = { userTurn: "what about captions?", blocks: [md("Keep them short.")] };
+  const renderStream = (props: Parameters<typeof PersistedThreadStream>[0]) => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <FollowupContext.Provider value={vi.fn()}>
+          <PersistedThreadStream {...props} />
+        </FollowupContext.Provider>
+      </QueryClientProvider>,
+    );
+  };
+
+  it("the last turn, nothing in flight: offered", () => {
+    renderStream({ persistedTurns: [laterTurn, cutTurn] });
+    expect(screen.getByRole("button", { name: "Retry the rest" })).toBeTruthy();
+  });
+
+  it("a newer question after it: not offered", () => {
+    renderStream({ persistedTurns: [cutTurn, laterTurn] });
+    expect(screen.getByText("The answer was cut off.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
+  });
+
+  it("a run in flight under it: not offered", () => {
+    renderStream({
+      persistedTurns: [cutTurn],
+      liveTurn: { userTurn: "another ask", blocks: [], live: { skill: "chat", isStreaming: true, stages: [] } },
+    });
+    expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
+  });
+
+  it("the video turn after it: not offered", () => {
+    renderStream({ persistedTurns: [cutTurn], tail: <p>a video run</p>, tailRunning: true });
     expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
   });
 });
@@ -135,7 +182,12 @@ describe("a live run the route cut off", () => {
     const onRetry = vi.fn();
     const send = vi.fn();
     renderTurn(
-      { userTurn: ASK, blocks: [md(PARTIAL)], live: { skill: "chat", isStreaming: false, stages: [], error: CUT_OFF_LINE, onRetry } },
+      {
+        userTurn: ASK,
+        blocks: [md(PARTIAL)],
+        live: { skill: "chat", isStreaming: false, stages: [], error: CUT_OFF_LINE, cutOff: true, onRetry },
+        offerResume: true,
+      },
       send,
     );
     const line = screen.getByText("The answer was cut off.");
@@ -152,10 +204,36 @@ describe("a live run the route cut off", () => {
 
   it("cut off before a single word: the line alone, with its Retry", () => {
     const onRetry = vi.fn();
-    renderTurn({ userTurn: ASK, blocks: [], live: { skill: "chat", isStreaming: false, stages: [], error: CUT_OFF_LINE, onRetry } });
+    renderTurn({
+      userTurn: ASK,
+      blocks: [],
+      live: { skill: "chat", isStreaming: false, stages: [], error: CUT_OFF_LINE, cutOff: true, onRetry },
+      offerResume: true,
+    });
     expect(screen.getByText(ASK)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry the rest" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("not the thread's last turn: the line, with no Retry the rest", () => {
+    renderTurn({
+      userTurn: ASK,
+      blocks: [md(PARTIAL)],
+      live: { skill: "chat", isStreaming: false, stages: [], error: CUT_OFF_LINE, cutOff: true, onRetry: vi.fn() },
+    });
+    expect(screen.getByText("The answer was cut off.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
+  });
+
+  it("the run's cut-off is its flag, not its copy: the same words as an ordinary error keep today's box", () => {
+    renderTurn({
+      userTurn: ASK,
+      blocks: [],
+      live: { skill: "chat", isStreaming: false, stages: [], error: CUT_OFF_LINE, onRetry: vi.fn() },
+      offerResume: true,
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t finish that run.");
+    expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
   });
 
   it("any other failure keeps today's error copy", () => {

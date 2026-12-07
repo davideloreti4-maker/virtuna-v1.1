@@ -2374,6 +2374,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     stoppedTailReset();
   }, [stoppedTailReset, persistedChatTurns, lastUserTurn, stoppedResumeTurn]);
 
+  // A chat answer the route cut off, by the same rule: the route saved the turn before it sent the
+  // line, so a read of the thread while the failed tail is on screen brings the whole turn in (its
+  // ask, its words, its line and Retry the rest). Once history names it, the tail is reset, or the
+  // turn is drawn twice. Before paint.
+  const cutOffTail =
+    activeRun?.stream === "chat" && !activeRun.isStreaming && chat.cutOffTurnId !== null ? chat.cutOffTurnId : null;
+  useLayoutEffect(() => {
+    if (cutOffTail && historyNamesTurn(persistedChatTurns, cutOffTail)) chatReset();
+  }, [cutOffTail, persistedChatTurns, chatReset]);
+
   // NOTE (2026-07-29): the "late follow-up → one more reload" effect that lived here is GONE, and
   // deliberately so. It existed because the fold above fired on `done` and therefore always reloaded
   // BEFORE the closing line was written — a second GET /api/threads/open per run, to collect one
@@ -4142,19 +4152,25 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // is read first: the turn goes into history with its words and its line, and the continuation draws
   // under it with no second bubble, as "Retry the rest" on a saved turn does. A failed read retries
   // all the same (the live turn then keeps the ask above the continuation).
+  // One resume per cut-off: a second tap while the read is out (it can outlast the turn's 1.5 s
+  // double-tap guard) is dropped until the first resume has started.
   const activeRunRetry = activeRun?.retry;
-  const retryCutOff = activeRun?.stream === "chat" && chat.cutOffTurnId !== null;
+  const liveCutOff = activeRun?.stream === "chat" && chat.cutOffTurnId !== null;
+  const resumeReadingRef = useRef(false);
   const retryActiveRun = useCallback(() => {
-    if (!retryCutOff) {
+    if (!liveCutOff) {
       void activeRunRetry?.();
       return;
     }
+    if (resumeReadingRef.current) return;
+    resumeReadingRef.current = true;
     void (async () => {
       const messages = await readChatThread();
       if (messages) applyChatThread(messages);
       void activeRunRetry?.();
+      resumeReadingRef.current = false;
     })();
-  }, [activeRunRetry, retryCutOff, readChatThread, applyChatThread]);
+  }, [activeRunRetry, liveCutOff, readChatThread, applyChatThread]);
 
   const findOutliersActiveRun = useCallback(() => {
     switch (activeRun?.skill) {
@@ -4191,6 +4207,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // is read only while the chat run still owns the tail with no skill named. Once the
           // `dispatch` frame lands, `activeRun.skill` is that skill and this is null again.
           preGuess: activeRun.skill === "chat" ? chat.preGuess : null,
+          // The chat route cut it off (turn durability §4.5): the cut-off line and Retry the rest.
+          cutOff: liveCutOff,
           onRetry: retryActiveRun,
           onFindOutliers: activeRun.outliersAvailable ? findOutliersActiveRun : undefined,
         },
