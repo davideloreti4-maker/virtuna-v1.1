@@ -31,7 +31,7 @@ import {
 import type { StageEventCallback, StageEventWave } from "./events";
 import { emitStageStart, emitStageEnd } from "./events";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
-import { fetchApifyMedia } from "@/lib/scraping/fetch-apify-media";
+import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import { IngestError } from "@/lib/scraping/types";
 import { createEmptyRetrievalResult } from "./retrieval-empty";
 // Phase 4 Plan 05 — fold is the sole audience-sim path (10-pass deleted).
@@ -529,8 +529,8 @@ export async function runPredictionPipeline(
       // handed to Omni (which would leak it to DashScope). T-01-05 note: the
       // DAILY_LIMITS/429 check in route.ts:296-310 runs BEFORE the pipeline and is
       // mode-agnostic — it is the cost-exhaustion guard for tiktok_url requests.
-      // The token rides in a header: the record URL carries its own `?signature=` (fetch-apify-media.ts).
-      const fetchResp = await fetchApifyMedia(resolved.mp4Url);
+      // The token rides in a header and goes to Apify hosts only (fetch-video-media.ts).
+      const fetchResp = await fetchVideoMedia(resolved.mp4Url);
       if (!fetchResp.ok) {
         throw new Error(`mp4 download failed: HTTP ${fetchResp.status}`);
       }
