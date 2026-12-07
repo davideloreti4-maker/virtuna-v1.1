@@ -42,14 +42,14 @@ describe("parseRunStep", () => {
       evidence: {
         source: { handle: "@nia.makes", image: "javascript:alert(1)", href: "//evil.example/x", metric: `  ${"9".repeat(60)}  ` },
         query: `  ${"q".repeat(400)}  `,
-        pages: ["Lidl.de", "bad domain", "aldi.de/path", "lidl.de", "a.b", "c.d", "e.f", "g.h"],
+        pages: ["Lidl.de", "bad domain", "aldi.de/path", "lidl.de", "a.bc", "c.de", "e.fg", "g.hi"],
         items: [{ kind: "video", image: "https://cdn.example/v.jpg" }, { kind: "nope" }],
       },
     });
     // A stat past 40 characters is not a stat: dropped, never clipped into a different number.
     expect(step!.evidence!.source).toEqual({ handle: "nia.makes" });
     expect(step!.evidence!.query).toHaveLength(160);
-    expect(step!.evidence!.pages).toEqual(["lidl.de", "a.b", "c.d", "e.f", "g.h"]);
+    expect(step!.evidence!.pages).toEqual(["lidl.de", "a.bc", "c.de", "e.fg", "g.hi"]);
     expect(step!.evidence!.items).toEqual([{ kind: "video", image: "https://cdn.example/v.jpg" }]);
   });
 
@@ -60,6 +60,27 @@ describe("parseRunStep", () => {
     expect(withMetric("x".repeat(41))).toEqual({ handle: "nia.makes" });
     expect(withMetric("   ")).toEqual({ handle: "nia.makes" });
     expect(withMetric(2_100_000)).toEqual({ handle: "nia.makes" });
+  });
+
+  it("a page is a public site: an alphabetic TLD; never an IP literal, localhost or a private-use name (its icon is fetched from it)", () => {
+    const pagesOf = (pages: unknown[]) => parseRunStep({ id: "a", words: "x", status: "done", evidence: { pages } })?.evidence?.pages ?? [];
+    // A chip's favicon is GET https://<domain>/favicon.ico from the creator's browser: none of these may
+    // point it inside their own network.
+    expect(
+      pagesOf([
+        "127.0.0.1", "192.168.1.1", "10.0.0.1", "169.254.169.254", "0x7f.0.0.1", "1.2.3.4.5", "2130706433",
+        "[::1]", "::1", "localhost", "LOCALHOST", "nas.localhost", "app.LocalHost", "printer.local", "db.internal",
+        "router.home.arpa", "a.b", "example.c0m", "-bad.com", "bad-.com", "late r.com", "later.com.",
+      ]),
+    ).toEqual([]);
+    expect(pagesOf(["later.com", "Sprout-Social.co.uk", "news.ycombinator.com", "a1.io", "example.xn--p1ai"])).toEqual([
+      "later.com",
+      "sprout-social.co.uk",
+      "news.ycombinator.com",
+      "a1.io",
+      // An internationalised TLD as a URL's host carries it (.рф).
+      "example.xn--p1ai",
+    ]);
   });
 
   it("an evidence with nothing drawable is no evidence", () => {

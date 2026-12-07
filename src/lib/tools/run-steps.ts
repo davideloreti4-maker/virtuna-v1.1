@@ -72,8 +72,27 @@ const MAX_METRIC = 40;
 const MAX_PAGES = 5;
 /** A run reports a handful of steps; a list past this is a runaway producer, not a run. */
 export const MAX_STEPS = 24;
-/** A bare host name: letters, digits, hyphens, dots, at least one dot. Nothing that could steer a URL. */
-const DOMAIN = /^(?=.{1,253}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+/**
+ * A public site's bare host name: dot-separated labels (letters, digits, inner hyphens), ending in an
+ * alphabetic TLD of 2+ letters (or an internationalised one, `xn--…`). Nothing that could steer a URL.
+ *
+ * A page chip draws the site's icon from `https://<domain>/favicon.ico`, a GET the creator's own browser
+ * makes. So the host must be a public site: the TLD rule refuses every IP literal (`127.0.0.1`,
+ * `169.254.169.254`; an IPv6 literal never matches the labels), and `PRIVATE_NAME` the names that
+ * resolve inside the creator's own network. (A public name that resolves to a private address, as
+ * `*.nip.io` does, cannot be told apart without DNS; the browser's own private-network rules are the
+ * floor there.)
+ */
+const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/i;
+/** `localhost` (RFC 6761), mDNS `.local`, the private-use `.internal` and `home.arpa` (RFC 8375). */
+const PRIVATE_NAME = /(?:^|\.)(?:localhost|local|internal|home\.arpa)$/i;
+
+/** A page a step may draw as a chip (and fetch the icon of): a public site's bare host name. */
+export function isPageDomain(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const v = value.trim();
+  return DOMAIN.test(v) && !PRIVATE_NAME.test(v);
+}
 
 function cleanText(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
@@ -102,7 +121,7 @@ function parseEvidence(raw: unknown): StepEvidence | null {
   const source = parseSource(r.source);
   const query = typeof r.query === "string" && r.query.trim() ? r.query.trim().slice(0, MAX_QUERY) : null;
   const pages = (Array.isArray(r.pages) ? r.pages : [])
-    .filter((p): p is string => typeof p === "string" && DOMAIN.test(p.trim()))
+    .filter(isPageDomain)
     .map((p) => p.trim().toLowerCase())
     .filter((p, i, all) => all.indexOf(p) === i)
     .slice(0, MAX_PAGES);
