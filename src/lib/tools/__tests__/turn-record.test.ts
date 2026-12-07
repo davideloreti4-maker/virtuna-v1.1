@@ -17,7 +17,8 @@ describe("TurnRecord", () => {
     const rows = r.rowsFor("cut-off", TURN);
     expect(rows.map((x) => x.id)).toEqual([deriveRowId(TURN, "blocks"), deriveRowId(TURN, "text"), deriveRowId(TURN, "status")]);
     expect(rows[0]!.blocks).toEqual([sources]);
-    expect(rows[1]!.blocks).toEqual([{ type: "markdown", props: { text: "Checking the library. Five hooks are up.", origin: "chat-agent" } }]);
+    // F-1 (step progress §4.5): the words before the card are its narration; the done path drops them too.
+    expect(rows[1]!.blocks).toEqual([{ type: "markdown", props: { text: "Five hooks are up.", origin: "chat-agent" } }]);
     expect(rows[2]!.blocks).toEqual([{ type: "turn-status", props: { status: "cut-off", turnId: TURN, deliveredSkills: ["hooks"] } }]);
   });
 
@@ -59,5 +60,24 @@ describe("TurnRecord", () => {
     const rows = r.rowsFor("cut-off", TURN);
     expect(rows.map((x) => x.id)).toEqual([deriveRowId(TURN, "text"), deriveRowId(TURN, "status")]);
     expect(rows[0]!.blocks).toEqual([{ type: "markdown", props: { text: "Done.", origin: "chat-agent" } }]);
+  });
+
+  it("a composed card drops the words before it, as the screen and the done path do (F-1)", () => {
+    const r = new TurnRecord();
+    r.text("Here is the comparison:");
+    r.block({ type: "composed-card", props: {} });
+    r.text("\n\nLead with the cost.");
+    const text = r.rowsFor("stopped", TURN).find((x) => x.id === deriveRowId(TURN, "text"))!;
+    expect(text.blocks).toEqual([{ type: "markdown", props: { text: "Lead with the cost.", origin: "chat-agent" } }]);
+  });
+
+  it("a turn with no card keeps all its prose, sources rows and all", () => {
+    const r = new TurnRecord();
+    r.text("Checking. ");
+    r.block(sources);
+    r.block({ type: "web-sources", props: { sources: [{ url: "https://a.com" }] } });
+    r.text("It is sixty minutes.");
+    const text = r.rowsFor("cut-off", TURN).find((x) => x.id === deriveRowId(TURN, "text"))!;
+    expect(text.blocks).toEqual([{ type: "markdown", props: { text: "Checking. It is sixty minutes.", origin: "chat-agent" } }]);
   });
 });

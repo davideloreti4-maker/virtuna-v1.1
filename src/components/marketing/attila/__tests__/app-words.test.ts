@@ -61,18 +61,20 @@ import { WORDS } from "../words";
    as its share, leaving in the scene that ends at its `goneBy` */
 const ARCHETYPE = Object.fromEntries(Object.entries(GROUP_NAME).map(([slug, name]) => [name, slug])) as Record<string, keyof typeof GROUP_NAME>;
 const scenes = SCENES.map(([t0, t1], index) => ({ index, t0, t1, frame: null, description: null, spoken: null }));
-const viewers = SAMPLE.groups.map((g) => ({
-  group: ARCHETYPE[g.name]!,
-  weight: g.share,
-  heavy: g.share >= HEAVY_PCT,
-  leftScene: g.goneBy === null ? null : SCENES.findIndex(([, t1]) => t1 === g.goneBy),
-}));
-const audience: Audience = {
-  clipS: CLIP,
-  scenes,
-  viewers,
-  points: [[0, 100], ...scenes.map((s) => [s.t1, viewers.reduce((sum, v) => sum + (v.leftScene == null || v.leftScene > s.index ? v.weight : 0), 0)] as const)],
-};
+const viewers = SAMPLE.groups.map((g) => {
+  const leftScene = g.goneBy === null ? null : SCENES.findIndex(([, t1]) => t1 === g.goneBy);
+  return {
+    group: ARCHETYPE[g.name]!,
+    weight: g.share,
+    heavy: g.share >= HEAVY_PCT,
+    leftScene,
+    cohort: null,
+    actions: null,
+    line: [[0, 100], ...scenes.map((s) => [s.t1, leftScene == null || leftScene > s.index ? 100 : 0] as const)] as [number, number][],
+  };
+});
+const points: [number, number][] = [[0, 100], ...scenes.map((s) => [s.t1, viewers.reduce((sum, v) => sum + (v.leftScene == null || v.leftScene > s.index ? v.weight : 0), 0)] as [number, number])];
+const audience: Audience = { clipS: CLIP, scenes, viewers, points, line: points, grouped: false };
 const verdict = verdictOf(audience);
 const MOMENTS = [0, 1.2, 2, 2.5, 3, 5.75, 7, 11.9, 12, 17, 22.4, 28.9, CLIP];
 

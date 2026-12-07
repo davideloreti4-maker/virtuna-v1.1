@@ -181,6 +181,22 @@ describe("useChatStream", () => {
     expect(result.current.stages).toEqual([]);
     expect(result.current.streamingText).toBe("");
   });
+
+  it("flag off: toBlocks keeps the words written before a card (legacy renders as before)", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      mockSSEResponse([
+        encodeSSE("token", { delta: "Here is the comparison:" }),
+        encodeSSE("block", { block: { type: "composed-card", props: {} } }),
+        encodeSSE("token", { delta: "\n\nLead with the cost." }),
+        encodeSSE("done", {}),
+      ]),
+    );
+    const { result } = renderHook(() => useChatStream());
+    await act(async () => {
+      await result.current.start("compare", "tiktok");
+    });
+    expect(result.current.toBlocks()).toEqual([{ type: "markdown", props: { text: "Here is the comparison:\n\nLead with the cost." } }]);
+  });
 });
 
 // ── Stage B (B3): the predispatch frame, and (B1/B2) the riders on the request body ────────────

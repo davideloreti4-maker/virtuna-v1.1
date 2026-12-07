@@ -20,6 +20,9 @@
  *   durability §4.3) is a `status` part: "Stopped", or "cut off" with Retry the rest while it is the
  *   turn's last cut-off that no `resumed` marker names. The `resumed` marker itself draws nothing. It
  *   is not a result card, so a stopped plain answer keeps its prose.
+ * - `web-sources` (the links a web answer came from, spec 2026-12-07 step progress §4.4): one part per turn, every
+ *   such block merged (in order, each page once, at most five), placed right after the last text part, else before
+ *   how the turn ended, else last. Not a result card.
  * - Every index is the block's position in the ORIGINAL array, so a part can reach back to it.
  *
  * Pure: no React, no fetch.
@@ -34,9 +37,11 @@ import type {
   ScriptCardBlock,
   RemixCardBlock,
   TurnStatusBlock,
+  WebSourcesBlock,
 } from "@/lib/tools/blocks";
 import type { EditBlock, VideoTestCardBlock } from "@/lib/tools/profile-blocks";
 import type { ComposedCardBlock } from "@/lib/tools/composed-card-schema";
+import { mergeWebSources, type WebSource } from "@/lib/tools/web-sources";
 
 export interface Indexed<B> {
   /** Position of the block in the ORIGINAL blocks array. */
@@ -62,6 +67,8 @@ export type AnswerPart =
    * last cut-off that no later `resumed` marker names (Retry the rest continues it).
    */
   | { kind: "status"; index: number; status: "stopped" | "cut-off"; turnId: string; resumable: boolean }
+  /** The links a web answer came from: every `web-sources` block in the turn, merged, under its words. */
+  | { kind: "web-sources"; index: number; sources: WebSource[] }
   /** `input-request`, `outlier-grid`: the validated block, for its legacy renderer. */
   | { kind: "legacy"; index: number; block: unknown }
   | { kind: "fallback"; index: number; block: { type: string; props: unknown } };
@@ -108,14 +115,14 @@ export function hasResultCard(blocks: readonly unknown[]): boolean {
 }
 
 /** Is every result card in the turn a composed card (and is there one)? Then its prose is its closing line. */
-function composedOnly(blocks: readonly unknown[]): boolean {
+export function isComposedOnly(blocks: readonly unknown[]): boolean {
   const types = blocks.map(typeOf).filter((t): t is string => t !== null && RESULT_TYPES.has(t));
   return types.length > 0 && types.every((t) => t === "composed-card");
 }
 
 export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
   const showText = !hasResultCard(blocks);
-  const closingText = !showText && composedOnly(blocks);
+  const closingText = !showText && isComposedOnly(blocks);
   const parts: AnswerPart[] = [];
   // The pack the previous block extended, if any. Every block that does not extend it closes it.
   let run: Extract<AnswerPart, { kind: "hooks" | "ideas" | "remix" }> | null = null;
@@ -130,6 +137,9 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
   const resumed = new Set(statuses.filter((p) => p?.status === "resumed").map((p) => p!.turnId));
   const lastOpenCut =
     [...statuses].reverse().find((p) => p?.status === "cut-off" && !resumed.has(p.turnId))?.turnId ?? null;
+  // Every web-sources block in the turn, drawn as ONE row under the words (step progress §4.4).
+  const webLists: WebSourcesBlock["props"]["sources"][] = [];
+  let webIndex: number | null = null;
 
   blocks.forEach((raw, index) => {
     const v = validateBlock(raw);
@@ -175,6 +185,11 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
         });
         return;
       }
+      case "web-sources": {
+        webLists.push((block as WebSourcesBlock).props.sources);
+        if (webIndex === null) webIndex = index;
+        return;
+      }
       case "script-card":
         parts.push({ kind: "script", item: { index, block: block as ScriptCardBlock } });
         return;
@@ -214,6 +229,16 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
         else parts.push({ kind: "fallback", index, block });
     }
   });
+
+  if (webIndex !== null) {
+    const sources = mergeWebSources(webLists);
+    if (sources.length > 0) {
+      const lastText = parts.map((p) => p.kind).lastIndexOf("text");
+      const firstStatus = parts.findIndex((p) => p.kind === "status");
+      const at = lastText >= 0 ? lastText + 1 : firstStatus >= 0 ? firstStatus : parts.length;
+      parts.splice(at, 0, { kind: "web-sources", index: webIndex, sources });
+    }
+  }
 
   return parts;
 }

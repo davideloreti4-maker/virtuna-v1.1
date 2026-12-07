@@ -5,6 +5,7 @@ import { timecode } from "./format";
 import { headlineOf } from "./headline";
 import type { Intent, ResultRow, ResultState } from "./types";
 import { verdictOf } from "./verdict";
+import { actionCountsOf, watchTimeOf } from "./watch-time";
 
 const INTENTS: ReadonlyArray<{ id: Intent["id"]; label: string; key: "share_pct" | "comment_pct" | "loop_pct" | "save_pct" }> = [
   { id: "share", label: "Share", key: "share_pct" },
@@ -66,6 +67,8 @@ export function videoStateOf(row: ResultRow | null | undefined, now: number = Da
       moment: verdict.scene == null ? null : audience.scenes[verdict.scene]!,
       avgWatchS: avgWatchSeconds(audience),
       breakdown: breakdownOf(audience, playAudiencesOf(row, audience)),
+      watchTime: watchTimeOf(audience),
+      actions: actionCountsOf(audience.viewers),
       intents: intentsOf(row),
       videoPath: videoPathOf(row),
     },
