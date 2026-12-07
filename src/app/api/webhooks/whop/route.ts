@@ -104,8 +104,12 @@ function supabaseUserIdOf(data: WhopWebhookData): string | undefined {
 /**
  * The user a membership's events belong to. After a funnel plan move (move_paid_anonymous_plan) the row moved
  * from the anonymous buyer to their account, while Whop keeps sending the anonymous id in the metadata. The row
- * holding the membership wins; the metadata id only when no row holds it yet (the first grant), when the event
- * names no membership, or when the lookup fails.
+ * holding the membership wins; the metadata id only when no row holds it yet (the first grant) or when the event
+ * names no membership.
+ *
+ * A failed lookup THROWS (the handler's catch answers 500, so Whop retries). Falling back to the metadata id there
+ * is wrong after a move: that id holds no row, so a cancel would update nothing behind a 200, and a renewal would
+ * create a second paid row holding the same membership.
  */
 async function ownerOfMembership(
   supabase: ReturnType<typeof createServiceClient>,
@@ -120,10 +124,7 @@ async function ownerOfMembership(
     .limit(1)
     .maybeSingle();
   if (error) {
-    log.error("Membership owner lookup failed; using the metadata user", {
-      membership_id: membershipId,
-      error: error.message,
-    });
+    throw new Error(`Membership owner lookup failed (membership ${membershipId}): ${error.message}`);
   }
   return data?.user_id ?? metadataUserId;
 }

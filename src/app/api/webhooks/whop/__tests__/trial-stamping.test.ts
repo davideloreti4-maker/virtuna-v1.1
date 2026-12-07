@@ -32,6 +32,8 @@ let upserted: Record<string, unknown> | null = null;
 let upserts: Array<Record<string, unknown>> = [];
 /** Every update the route made: the values, and the `column = value` it was keyed on. */
 let updates: Array<{ values: Record<string, unknown>; key: [string, unknown] }> = [];
+/** When set, the read by `whop_membership_id` answers this error (supabase-js returns it, never throws). */
+let membershipReadError: { message: string } | null = null;
 
 vi.mock("@/lib/whop/webhook-verification", () => ({
   verifyWebhookSignature: () => true,
@@ -54,10 +56,13 @@ vi.mock("@/lib/supabase/service", () => ({
           return query;
         },
         limit: () => query,
-        maybeSingle: async () => ({
-          data: rows().find((row) => filters.every(([column, value]) => row[column] === value)) ?? null,
-          error: null,
-        }),
+        maybeSingle: async () =>
+          membershipReadError && filters.some(([column]) => column === "whop_membership_id")
+            ? { data: null, error: membershipReadError }
+            : {
+                data: rows().find((row) => filters.every(([column, value]) => row[column] === value)) ?? null,
+                error: null,
+              },
         upsert: async (row: Record<string, unknown>) => {
           upserted = row;
           upserts.push(row);
@@ -103,6 +108,7 @@ beforeEach(() => {
   upserted = null;
   upserts = [];
   updates = [];
+  membershipReadError = null;
   vi.stubEnv("WHOP_WEBHOOK_SECRET", "test-secret");
   vi.stubEnv("WHOP_TRIAL_PLAN_ID_STARTER", TRIAL_SKU);
   vi.stubEnv("WHOP_PRODUCT_ID_STARTER", FULL_SKU);
@@ -110,6 +116,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe("the $1 trial window is stamped exactly once", () => {
@@ -242,5 +249,25 @@ describe("events follow the membership's row, not the checkout metadata", () => 
     expect(updates).toEqual([
       { values: expect.objectContaining({ virtuna_tier: "free", status: "cancelled" }), key: ["user_id", ANON] },
     ]);
+  });
+
+  /**
+   * A failed owner lookup must not fall back to the metadata user: after a move that id holds no row, so a cancel
+   * would update nothing and a renewal would create a second paid row for the anonymous id. Whop retries a 500.
+   */
+  it.each([
+    ["a renewal", "membership_went_valid"],
+    ["a cancel or refund", "membership_went_invalid"],
+  ])("%s whose owner lookup fails answers 500 and writes nothing", async (_label, type) => {
+    otherRows = [{ user_id: ACCOUNT, whop_membership_id: MEMBERSHIP }];
+    membershipReadError = { message: "connection reset" };
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await post(TRIAL_SKU, type, ANON);
+
+    expect(res.status).toBe(500);
+    expect(upserts).toEqual([]);
+    expect(updates).toEqual([]);
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining("connection reset"));
   });
 });
