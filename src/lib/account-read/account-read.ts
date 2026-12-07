@@ -63,11 +63,8 @@ export const TRACK_RECORD_MIN_ROWS = 3;
 const TOP_HOOKS = 3;
 /** A short-form video is ≤ this many seconds (the format-mix split point). */
 const SHORT_FORM_MAX_SECONDS = 30;
-/**
- * The reels an Instagram read pulls: the same 30 TikTok's read pulls (`scrapeVideos(handle, 30)`), from the reel
- * bundle (~$0.08 on the free tier: $0.0026 a reel + the profile).
- */
-const INSTAGRAM_READ_POSTS = 30;
+/** The reels an Instagram read pulls: 20 reels (the bundle's 10–20 clamp), ~$0.055. */
+const INSTAGRAM_READ_POSTS = 20;
 
 // ─── Result types ────────────────────────────────────────────────────────────
 

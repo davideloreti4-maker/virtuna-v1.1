@@ -16,7 +16,34 @@
  *  - determinism: same input → same patterns
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// The Apify client is the network boundary: stood in for so ONE case below can run the real provider and the real
+// instagram.ts and read the actor input it sends. Every other case hands generateAccountRead its own provider.
+const fakeApify = vi.hoisted(() => ({
+  items: {} as Record<string, unknown[]>,
+  calls: [] as Array<{ actorId: string; input: Record<string, unknown> }>,
+}));
+vi.mock("apify-client", () => {
+  class ApifyClient {
+    actor(actorId: string) {
+      return {
+        call: async (input: Record<string, unknown>) => {
+          fakeApify.calls.push({ actorId, input });
+          return { defaultDatasetId: `ds:${actorId}`, status: "SUCCEEDED" };
+        },
+      };
+    }
+    dataset(id: string) {
+      return { listItems: async () => ({ items: fakeApify.items[id.replace(/^ds:/, "")] ?? [] }) };
+    }
+  }
+  return { ApifyClient };
+});
+
+import probe from "@/lib/scraping/__tests__/fixtures/instagram-reels.json";
+import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
+import { IG_PROFILE_ACTOR, IG_REEL_ACTOR } from "@/lib/scraping/instagram";
 import {
   generateAccountRead,
   ACCOUNT_READ_PLAN,
@@ -507,17 +534,51 @@ function makeInstagramProvider(opts: { profile?: ProfileData; videos?: VideoData
 }
 
 describe("generateAccountRead — an Instagram account", () => {
-  it("is read with ONE bundle of 30 reels on Instagram, never TikTok's two scrapes", async () => {
+  it("is read with ONE bundle of 20 reels on Instagram, never TikTok's two scrapes", async () => {
     const { provider, bundleCalls } = makeInstagramProvider();
     const result = await generateAccountRead("zachking", "u1", { ...RICH_DEPS(), platform: "instagram" }, provider);
 
-    expect(bundleCalls).toEqual([{ handle: "zachking", limit: 30, opts: { platform: "instagram" } }]);
+    expect(bundleCalls).toEqual([{ handle: "zachking", limit: 20, opts: { platform: "instagram" } }]);
     expect("patterns" in result).toBe(true);
     const read = result as Extract<AccountReadResult, { patterns: unknown }>;
     expect(read.profile).toMatchObject({ handle: "zachking", displayName: "Zach King", followerCount: 34_000_000 });
     expect(read.analyzedVideos).toHaveLength(12);
     expect(read.analyzedVideos.every((v) => v.videoUrl.startsWith("https://www.instagram.com/reel/"))).toBe(true);
     expect(read.patterns.recurringHooks.length).toBeGreaterThan(0);
+  });
+
+  it("through the REAL provider: the reel actor is asked for 20 reels, pinned skipped, and no TikTok actor runs", async () => {
+    fakeApify.calls.length = 0;
+    fakeApify.items = {
+      [IG_PROFILE_ACTOR]: [
+        {
+          username: "zachking",
+          fullName: "Zach King",
+          biography: "",
+          verified: true,
+          private: false,
+          followersCount: 34_000_000,
+          followsCount: 91,
+          postsCount: 4200,
+          profilePicUrl: "https://scontent.cdninstagram.com/pic.jpg",
+        },
+      ],
+      [IG_REEL_ACTOR]: probe.run1_profile.items,
+    };
+
+    await generateAccountRead(
+      "zachking",
+      "u1",
+      { ...RICH_DEPS(), platform: "instagram" },
+      new ApifyScrapingProvider("apify_api_test_token"),
+    );
+
+    const reel = fakeApify.calls.filter((c) => c.actorId === IG_REEL_ACTOR);
+    expect(reel).toEqual([
+      { actorId: IG_REEL_ACTOR, input: { username: ["zachking"], resultsLimit: 20, skipPinnedPosts: true } },
+    ]);
+    expect(fakeApify.calls.map((c) => c.actorId).sort()).toEqual([IG_PROFILE_ACTOR, IG_REEL_ACTOR].sort());
+    expect(fakeApify.calls.some((c) => c.actorId.startsWith("clockworks/"))).toBe(false);
   });
 
   it("closes the profile row when the profile lands, then the posts row", async () => {
