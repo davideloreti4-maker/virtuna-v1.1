@@ -27,9 +27,13 @@ interface CheckoutModalProps {
   /**
    * The onboarding funnel's checkout (the sealed drill's $1 wall). Forwarded to the API so
    * any full-page redirect out of the embed lands back on /home — an anonymous visitor has
-   * no business on /settings. `"v2"` is the in-app funnel: its redirect lands on /feed.
+   * no business on /settings. `"v2"` is the handle-first funnel: Whop's redirect lands on the audience its build
+   * made (or the build page before one exists).
    */
   funnel?: boolean | "v2";
+  /** The handle-first funnel's audience: the checkout route reads it back from the caller's own row to build the
+   *  return address. Sent only with `funnel: "v2"`. */
+  funnelAudienceId?: string;
   /**
    * Where Whop sends the tab once the payment is done (and after an off-site bank step, with `payment` and
    * `status`). Only the in-app funnel sets it; without it the buyer stays on this page.
@@ -113,6 +117,7 @@ export function CheckoutModal({
   planId,
   trial = false,
   funnel = false,
+  funnelAudienceId,
   returnUrl,
   heading,
   onComplete,
@@ -140,7 +145,7 @@ export function CheckoutModal({
         const res = await fetch("/api/whop/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planId, trial, funnel }),
+          body: JSON.stringify({ planId, trial, funnel, ...(funnel === "v2" && funnelAudienceId ? { funnelAudienceId } : {}) }),
         });
 
         if (!res.ok) {
@@ -162,7 +167,7 @@ export function CheckoutModal({
     };
 
     fetchCheckoutConfig();
-  }, [open, planId, trial, funnel]);
+  }, [open, planId, trial, funnel, funnelAudienceId]);
 
   // Reset state when modal closes
   useEffect(() => {

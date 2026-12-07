@@ -5,7 +5,7 @@ import { isPaidPlanId } from "@/lib/pricing";
 import { hasUsedTrial } from "@/lib/billing/trial-eligibility";
 import { checkoutReferrer, recordAttributed, type SubscriptionRead } from "@/lib/earn/referrer-of";
 import { whopBaseUrl, whopSettings } from "@/lib/earn/whop-affiliates";
-import { FUNNEL_RETURN_PATH } from "@/lib/funnel-next/whop-return";
+import { funnelReturnPath } from "@/lib/funnel-next/whop-return";
 
 /** Whop's current checkout-session endpoint. Exported so the test can pin it. */
 export const WHOP_CHECKOUT_ENDPOINT =
@@ -19,6 +19,20 @@ export const WHOP_CHECKOUT_ENDPOINT =
  */
 function checkoutEndpoint(): string {
   return process.env.WHOP_API_BASE_URL?.trim() ? `${whopBaseUrl()}/checkout_configurations` : WHOP_CHECKOUT_ENDPOINT;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The funnel buyer's audience id, read back from their own row; null for anything else. The return address
+ *  carries only this id, never a value from the request. */
+async function ownAudienceId(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, raw: unknown): Promise<string | null> {
+  if (typeof raw !== "string" || !UUID.test(raw)) return null;
+  const { data, error } = await supabase.from("audiences").select("id").eq("id", raw).eq("user_id", userId).maybeSingle();
+  if (error) {
+    console.error("[checkout] funnel audience read failed; returning to the build page", error);
+    return null;
+  }
+  return (data as { id: string } | null)?.id ?? null;
 }
 
 export async function POST(request: Request) {
@@ -36,7 +50,7 @@ export async function POST(request: Request) {
 
     // 2. Parse and validate request body
     const body = await request.json();
-    const { planId, trial, funnel } = body;
+    const { planId, trial, funnel, funnelAudienceId } = body;
 
     if (!isPaidPlanId(planId)) {
       return NextResponse.json(
@@ -97,6 +111,9 @@ export async function POST(request: Request) {
       );
     }
 
+    // The handle-first funnel's return: its audience's page, or the build page (read before the checkout is made).
+    const funnelReturn = funnel === "v2" ? funnelReturnPath(await ownAudienceId(supabase, user.id, funnelAudienceId)) : null;
+
     // 5. Create the Whop checkout session.
     //    ⚠️ ENDPOINT: `/api/v1/checkout_configurations`. This used to POST
     //    `/api/v5/checkout_sessions`, which Whop has REMOVED — it answers 404, so every
@@ -132,22 +149,15 @@ export async function POST(request: Request) {
               supabase_user_id: user.id,
               supabase_email: user.email,
             },
-            // The funnel's buyer is an anonymous visitor mid-drill: any full-page redirect
-            // out of the embed must land them back in their room, not on /settings. The two
-            // paths are server-side literals (never client-supplied), so no open-redirect
-            // surface is added.
-            // Keep it (restored 2026-12-07, revert of #662). Without a redirect_url a buyer
-            // whose email is new to Whop is sent to whop.com/checkout/return, then to Whop's
-            // own hub, and never comes back here (live walk). With it every buyer lands in
-            // Attila, but the action the paywall keeps in memory (lib/paywall/open.ts) is
-            // lost; the funnel redesign makes the app itself the return address.
-            // funnel "v2" (the in-app funnel, spec 2026-12-07): back to /feed, whose cards read Whop's status.
+            // The funnel's buyer is an anonymous visitor: any full-page redirect out of the embed must land them back
+            // in the app, not on /settings. Every path is a server-side literal; the handle-first funnel's ("v2",
+            // spec 2026-12-07) carries only an audience id read back from the caller's own row (`ownAudienceId`),
+            // never a value from the request, so no open-redirect surface is added. It lands on that audience's
+            // page (the locked reveal), or the build page before an audience exists (pay-first).
+            // Keep it (restored 2026-12-07, revert of #662). Without a redirect_url a buyer whose email is new to
+            // Whop is sent to whop.com/checkout/return, then to Whop's own hub, and never comes back here.
             redirect_url: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}${
-              funnel === "v2"
-                ? FUNNEL_RETURN_PATH
-                : funnel === true
-                  ? "/home?checkout=success"
-                  : "/settings?tab=billing&checkout=success"
+              funnelReturn ?? (funnel === true ? "/home?checkout=success" : "/settings?tab=billing&checkout=success")
             }`,
             ...(affiliateCode ? { affiliate_code: affiliateCode } : {}),
           }),

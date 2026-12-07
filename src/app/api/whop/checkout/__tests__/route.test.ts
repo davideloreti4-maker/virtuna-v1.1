@@ -16,6 +16,12 @@ const TRIAL_STARTER = "plan_trial_starter";
 
 // The subscription row the route reads; each test sets it.
 let subRow: Record<string, unknown> | null = null;
+// The funnel's audience row the route reads back (the caller's own, or none); each funnel test sets it.
+let audienceRow: { id: string } | null = null;
+// supabase-js returns a read's error (it does not throw).
+let audienceError: { message: string } | null = null;
+// Every `audiences` read's filters, so the test sees the read is scoped to the caller.
+const audienceReads: unknown[][][] = [];
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
@@ -25,11 +31,18 @@ vi.mock("@/lib/supabase/server", () => ({
         error: null,
       })),
     },
-    from: vi.fn(() => ({
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn(async () => ({ data: subRow, error: null })),
-    })),
+    from: vi.fn((table: string) => {
+      const calls: unknown[][] = [];
+      if (table === "audiences") audienceReads.push(calls);
+      const chain = {
+        select: vi.fn((...a: unknown[]) => (calls.push(["select", ...a]), chain)),
+        eq: vi.fn((...a: unknown[]) => (calls.push(["eq", ...a]), chain)),
+        maybeSingle: vi.fn(async () =>
+          table === "audiences" ? { data: audienceError ? null : audienceRow, error: audienceError } : { data: subRow, error: null },
+        ),
+      };
+      return chain;
+    }),
   })),
 }));
 
@@ -59,6 +72,9 @@ async function post(body: unknown) {
 beforeEach(() => {
   vi.resetModules();
   subRow = null;
+  audienceRow = null;
+  audienceError = null;
+  audienceReads.length = 0;
   process.env.WHOP_PRODUCT_ID_STARTER = PRODUCT_STARTER;
   process.env.WHOP_TRIAL_PLAN_ID_STARTER = TRIAL_STARTER;
   process.env.WHOP_API_KEY = "test_key";
@@ -185,12 +201,45 @@ describe("POST /api/whop/checkout — where the buyer lands after paying", () =>
     );
   });
 
-  it("funnel v2: Whop returns the buyer to the funnel page", async () => {
+  it("funnel v2: Whop returns the buyer to the audience their build made, read back from their own row", async () => {
     const calls = mockWhopFetch();
+    audienceRow = { id: "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa" };
+    await post({ planId: "starter", trial: true, funnel: "v2", funnelAudienceId: "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa" });
+    expect(calls[0]!.body.redirect_url).toBe("http://localhost:3000/audience/0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa?funnel=paid");
+    expect(audienceReads).toEqual([
+      [["select", "id"], ["eq", "id", "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa"], ["eq", "user_id", "u1"]],
+    ]);
+  });
 
+  it("funnel v2: an id that is not the caller's, not an id, or none returns to the build page, never echoed", async () => {
+    const calls = mockWhopFetch();
+    audienceRow = null; // no row of the caller's holds it
+    await post({ planId: "starter", trial: true, funnel: "v2", funnelAudienceId: "11111111-2222-4333-8444-555555555555" });
+    await post({ planId: "starter", trial: true, funnel: "v2", funnelAudienceId: "../../settings" });
     await post({ planId: "starter", trial: true, funnel: "v2" });
+    for (const c of calls) expect(c.body.redirect_url).toBe("http://localhost:3000/audience/new?funnel=paid");
+    // Only the id-shaped value was looked up; nothing else reaches the database.
+    expect(audienceReads).toHaveLength(1);
+  });
 
-    expect(calls[0]!.body.redirect_url).toBe("http://localhost:3000/feed?funnel=paid");
+  it("funnel v2: a failed read of the caller's audience returns to the build page and is logged", async () => {
+    const calls = mockWhopFetch();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    audienceError = { message: "canceling statement due to statement timeout" };
+    await post({ planId: "starter", trial: true, funnel: "v2", funnelAudienceId: "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa" });
+    expect(calls[0]!.body.redirect_url).toBe("http://localhost:3000/audience/new?funnel=paid");
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("[checkout] funnel audience read failed"), audienceError);
+    logged.mockRestore();
+  });
+
+  it("an audience id outside the v2 funnel is never read and changes no return", async () => {
+    const calls = mockWhopFetch();
+    audienceRow = { id: "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa" };
+    await post({ planId: "starter", trial: true, funnel: true, funnelAudienceId: "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa" });
+    await post({ planId: "starter", trial: true, funnelAudienceId: "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa" });
+    expect(calls[0]!.body.redirect_url).toBe("http://localhost:3000/home?checkout=success");
+    expect(calls[1]!.body.redirect_url).toBe("http://localhost:3000/settings?tab=billing&checkout=success");
+    expect(audienceReads).toEqual([]);
   });
 
   it("the old funnel and a plain checkout keep their returns", async () => {
