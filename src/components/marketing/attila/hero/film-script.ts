@@ -1,95 +1,65 @@
 /**
  * The hero film's timeline as data: the beats, their times, the counts and the app's timing curves. No DOM here
- * (film-engine.ts draws it). Ported from the prototype (landing-2026-11-24/v3/page.js, the fx block, 2026-11-30):
- * one loop of the real app, about 26.6 s:
- *   Home ("Simulate" + "my last video", sent) → the wait → the result lands (1,000 → 460) → the video plays (the
- *   playhead runs along the line, the count under the video ticks down) → Brain (lit as 0:07 arrives) → the video
- *   stops, Audience (46% stayed, who left and when) → the chat: "Fix the first 3 seconds", three openings, scored.
- * T is that loop from Home. The film plays it turned round to open on the result (d10/top page.js 144–149, "the d8
- * clock"): its own clock starts at the landing, after a short hold on the landing's first frame (LEAD, first load only),
- * and liveAt maps it onto T. Every state is a function of the film's clock, so a paused film, a resize or a still shows
- * exactly that moment.
+ * (film-engine.ts draws it).
+ *
+ * Film v2 (2026-12-06): one screen and no scene changes. The window shows the app's result page (/simulation/[id]) for
+ * the example account, finished and at rest from the first frame, and the loop is what that page does when its video
+ * is played:
+ *   wide  (from 960 px), 10 s:  rest 1.4 → the video plays 4.5 → the Brain tab 3.0 (the video runs on) → the end 1.1
+ *   phone (under 960 px), 7 s:  rest 1.4 → the video plays 4.5 → the end 1.1
+ * "The end" is the page at rest again, as the app shows it when a video stops: 460 of 1,000 watched to the end, the
+ * Audience tab. It runs straight into the next loop's rest, so the result stands still for 2.5 s between two plays.
+ * Every state is a function of the film's clock (`frameAt`), so a paused film, a resize or a still shows exactly that
+ * moment.
  */
 import { SAMPLE } from "../sample";
 
 /** The clip's length in seconds; the curve has one point a second, 0..CLIP. */
 export const CLIP = SAMPLE.clipSeconds;
 export const CURVE = SAMPLE.curve;
-/** What the film types: on Home, then in the chat. */
-export const TYPED = SAMPLE.film.typed;
-export const ASK = SAMPLE.film.ask;
 /** Viewers who watch to the end, of 1,000 (460). */
 export const NCOUNT = Math.round((CURVE[CLIP] ?? 0) * 1000);
-
-/* The film's clock, in seconds. A: Home, to TA. B: the result, in after GAP: the wait, the landing at L0, play at P0,
-   Brain at BR, stop and Audience at ST. C: the chat, from C0. TOTAL: the loop. A scene that leaves fades out over GONE. */
-const TA = 2.9;
-const GAP = 0.14;
-const GONE = 0.4;
-const WAIT = 2.0;
-const L0 = TA + GAP + WAIT;
-const P0 = L0 + 2.8;
-const BR = P0 + 3.6;
-const ST = BR + 4.8;
-const C0 = ST + 3.2;
-const TOTAL = C0 + 7.2;
-export const T = { TA, GAP, GONE, WAIT, L0, P0, BR, ST, C0, TOTAL } as const;
-
-/** A hold on the landing's first frame before the very first landing, in seconds (first load only, not in the loop). */
-export const LEAD = 0.25;
-/** The time on T for a time `f` on the film's clock: 0 is the landing, the loop comes round to it; f < 0 is the hold. */
-export const liveAt = (f: number) => (f < 0 ? L0 : (L0 + f) % TOTAL);
-
-/** Home's cues, in seconds from the start: Simulate lit, picked, the words typed one key at a time, send ready, pressed, sent. */
-export const CUE = { lit: 0.98, pick: 1.26, type: 1.62, key: 0.046, ready: 2.28, press: 2.46, sent: 2.62 } as const;
-
-/** The chat's cues, in seconds from C0: the ask is typed and sent; "Writing hooks"; the card; the three scores fill in turn. */
-export const CC = (() => {
-  const type = 0.75;
-  const key = 0.046;
-  const ready = type + ASK.length * key + 0.06;
-  const press = ready + 0.16;
-  const sent = press + 0.15;
-  const think = sent + 0.4;
-  const card = think + 0.85;
-  const score = card + 0.5;
-  return { type, key, ready, press, sent, think, card, score, scoreK: 0.38 } as const;
-})();
-
-/* The wait's strip: tile k takes its frame at FILL0 + k·FILLK s into the wait. GLIDE: the thread moving up for a new
-   message. The phone's view pans down to the switch from PAN0 (just after the drop at 0:03) over PAN_S; there Brain is
-   chosen once it has arrived (on a wide window, where the switch is in view, at BR). */
-export const FILL0 = 0.3;
-export const FILLK = 0.2;
-export const GLIDE = 0.36;
-export const PAN0 = BR - 0.7;
-export const PAN_S = 1.3;
 
 /** The clip's seven scenes [from, to) in seconds, and the named one (0:02–0:03, where a third leave). */
 export const SCENES: readonly (readonly [number, number])[] = [[0, 2], [2, 3], [3, 7], [7, 12], [12, 17], [17, 23], [23, 29]];
 export const NAMED = 1;
 export const NAMED_END = SCENES[NAMED]![1];
 
-const ms = (s: number) => Math.round(s * 1000);
+/* ── the loop ── */
 
-export type SceneId = "home" | "wait" | "land" | "play" | "brain" | "audience" | "chat";
+/** The film's two layouts: the app's wide window (from 960 px) and its phone screen. */
+export type Layout = "desk" | "phone";
+export type BeatId = "rest" | "play" | "brain" | "end";
+export type Beat = { readonly id: BeatId; readonly start: number; readonly end: number };
 
-/** The film's scenes on its clock, in ms. Brain starts at BR on a wide window (0.8 s later on a phone, once the view
-    has panned down to the switch). */
-export const FILM: { totalMs: number; scenes: readonly { id: SceneId; startMs: number; endMs: number }[] } = {
-  totalMs: ms(TOTAL),
-  scenes: (
-    [
-      ["home", 0, TA],
-      ["wait", TA, L0],
-      ["land", L0, P0],
-      ["play", P0, BR],
-      ["brain", BR, ST],
-      ["audience", ST, C0],
-      ["chat", C0, TOTAL],
-    ] as const
-  ).map(([id, a, b]) => ({ id, startMs: ms(a), endMs: ms(b) })),
+/** How long each beat lasts, in seconds. */
+export const BEAT = { rest: 1.4, play: 4.5, brain: 3, end: 1.1 } as const;
+
+const line = (ids: readonly BeatId[]) => {
+  let t = 0;
+  const beats: Beat[] = ids.map((id) => ({ id, start: t, end: (t = Math.round((t + BEAT[id]) * 1000) / 1000) }));
+  return { total: t, beats } as const;
 };
+/** The film's beats on its clock, in seconds, for each layout. The phone has no Brain beat: its stage ends above the tabs. */
+export const FILM: Record<Layout, { readonly total: number; readonly beats: readonly Beat[] }> = {
+  desk: line(["rest", "play", "brain", "end"]),
+  phone: line(["rest", "play", "end"]),
+};
+
+/** One moment of the film: its beat, where the video's playhead is (seconds; -1 = at rest), and whether Brain is open. */
+export type Frame = { readonly beat: BeatId; readonly vt: number; readonly brain: boolean };
+
+/** The film at `f` seconds on its clock (any number: the loop comes round). */
+export function frameAt(layout: Layout, f: number): Frame {
+  const { total, beats } = FILM[layout];
+  /* a clock inside the loop is taken as it is (no rounding at a beat's edge); any other comes round */
+  const t = f >= 0 && f < total ? f : ((f % total) + total) % total;
+  const beat = beats.find((b) => t < b.end) ?? beats[0]!;
+  if (beat.id === "rest" || beat.id === "end") return { beat: beat.id, vt: -1, brain: false };
+  /* the video plays from 0:00 when the play beat starts, and runs on under the Brain tab */
+  const p0 = beats.find((b) => b.id === "play")?.start ?? 0;
+  return { beat: beat.id, vt: t - p0, brain: beat.id === "brain" };
+}
 
 /* ── the app's timing curves: cubic-bezier(x1, y1, x2, y2) as a function of 0..1 ── */
 const bez = (x1: number, y1: number, x2: number, y2: number) => {
@@ -114,6 +84,9 @@ export const INOUT = bez(0.65, 0, 0.35, 1);
 export const SETTLE = bez(0.2, 0.8, 0.2, 1);
 export const c01 = (x: number) => Math.max(0, Math.min(1, x));
 
+/** The step between two scores filling in turn, in seconds (the app's hooks card; price/scroll-player.ts reads it). */
+export const CC = { scoreK: 0.38 } as const;
+
 /** The share still watching t seconds into the clip (the curve, read between its whole seconds). */
 export const at = (t: number) => {
   const k = Math.max(0, Math.min(CLIP, t));
@@ -122,7 +95,10 @@ export const at = (t: number) => {
   const b = CURVE[i + 1] ?? a;
   return a + (b - a) * (k - i);
 };
-/** The landing (landing.tsx): each part's opacity `ms` into it; the line draws over 1.5 s. */
+/**
+ * The app's landing (result/landing.tsx): each part's opacity `ms` into it; the line draws over 1.5 s. The film no
+ * longer plays it (the result is there from the first frame); the band's engine does (band/band-engine.ts).
+ */
 const fade = (msIn: number, delay: number, dur: number) => EASE_OUT(c01((msIn - delay) / dur));
 export const LAND = {
   draw: (msIn: number) => DRAW(c01(msIn / 1500)),
@@ -133,43 +109,24 @@ export const LAND = {
   rest: (msIn: number) => fade(msIn, 900, 500),
 } as const;
 
-/** 0:07 */
-export const tcode = (t: number) => `0:${String(Math.floor(t)).padStart(2, "0")}`;
+/** 0:07 — seconds as the app writes them (lib/result/format.ts `timecode`: rounded to the whole second). */
+export const tcode = (t: number) => `0:${String(Math.max(0, Math.round(t))).padStart(2, "0")}`;
 /** 1,000 */
 export const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** The scene under a moment of the video: its end (curve.tsx: the dot and the chip sit there). */
 export const sceneEnd = (vt: number) => SCENES[Math.max(0, SCENES.findIndex(([, b]) => vt < b))]![1];
 
-/** The count's roll as the result lands (count.ts: ROLL_MS 1500, ease-out cubic, whole numbers), ms into the landing. */
-export const rolled = (msIn: number) =>
-  msIn >= 1500 ? NCOUNT : Math.round(1000 + (NCOUNT - 1000) * (1 - Math.pow(1 - Math.max(0, msIn) / 1500, 3)));
-
-/** Still watching when the video stops at ST (530). */
-export const STOPN = Math.round(at(ST - P0) * 1000);
-
 /**
- * Viewers still watching at `ms` on the film's clock: all 1,000 until the video plays; while it plays, the line's value
- * at the playhead; at the stop it settles on the end (460) over 0.7 s and holds there through the chat.
+ * The count under the video (viewer-count.tsx): at rest (vt < 0) the viewers who watched to the end (460); while the
+ * video plays, the line's value at the playhead. Nothing eases between the two: when the video stops the app shows the
+ * end's count at once.
  */
-export function countAt(msOnClock: number): number {
-  const t = Math.max(0, Math.min(TOTAL, msOnClock / 1000));
-  if (t < P0) return 1000;
-  if (t < ST) return Math.round(at(t - P0) * 1000);
-  return Math.round(STOPN + (NCOUNT - STOPN) * EASE_OUT(c01((t - ST) / 0.7)));
+export function countAt(vt: number): number {
+  return vt < 0 ? NCOUNT : Math.round(at(vt) * 1000);
 }
-
-/** The count as the result reveals it: 1,000 until the landing, then the roll down to 460, held to the loop's end. */
-export function landedAt(msOnClock: number): number {
-  const t = Math.max(0, Math.min(TOTAL, msOnClock / 1000));
-  return t < L0 ? 1000 : rolled((t - L0) * 1000);
-}
-
-/** The number under the clip (the app's count): the roll while the result lands, then the viewers still watching. */
-export function shownAt(msOnClock: number): number {
-  const t = msOnClock / 1000;
-  return t >= L0 && t < P0 ? landedAt(msOnClock) : countAt(msOnClock);
-}
+/** The words beside the count (lib/result/count.ts): "of 1,000" and what the number counts. */
+export const countWords = (vt: number) => `of 1,000 ${vt < 0 ? "watched to the end" : "still watching"}`;
 
 /** How the share who left by a moment reads in the app's sentence: "A third" for 0.33. */
 export function shareWord(share: number): string {

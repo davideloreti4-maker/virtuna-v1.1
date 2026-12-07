@@ -192,6 +192,57 @@
   .lineBtn:hover { background: var(--sunk); }
 }
 
+/* said, not shown (a field's label) */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── the handle field with the action (handle-start.tsx): on a phone the field over the button, from 960 px one row.
+   The field is a step above its ground (the app's own tone) with a hairline; its type is 16.5 px so iOS does not zoom ── */
+.handle { display: grid; gap: 10px; }
+.handleField {
+  display: flex;
+  align-items: center;
+  height: 54px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: left;
+  cursor: text;
+}
+.handleField:focus-within { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45); }
+.handleField > span { margin-right: 1px; font-size: 16.5px; line-height: 24px; font-weight: 500; color: var(--faint); }
+.handleField input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16.5px;
+  line-height: 24px;
+  letter-spacing: -0.012em;
+}
+.handleField input::placeholder { color: var(--faint); opacity: 1; }
+.handle button { border: 0; cursor: pointer; font-family: inherit; }
+@media (min-width: 960px) {
+  .handle { grid-template-columns: 264px auto; }
+  .handle button { padding: 0 30px; }
+}
+
 /* ── the pause control (pause-control.tsx; WCAG 2.2.2; prototype d10/top page.css .pz). Not shown on the page (owner,
    2026-12-04): visually hidden (the standard 1 x 1 clipped rule) until it has keyboard focus, like a skip link; then a
    32 px round control on the app's floating tone, hairline, light glyph, above the section. Each section gives it its spot
@@ -269,6 +320,24 @@
   .h2 { font-size: 56px; line-height: 1.02; letter-spacing: -0.038em; }
 }
 
+/* a section's label, over its title: a quiet chip (the page's one small label, as the hero's line above the headline) */
+.label {
+  width: max-content;
+  margin-bottom: 18px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--sunk);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 520;
+  color: var(--mute);
+}
+/* a title's second tone: what follows the claim, in the quiet grey (as the headline's) */
+.dim { color: rgba(255, 255, 255, 0.42); }
+@media (min-width: 1024px) {
+  .label { margin-bottom: 22px; font-size: 13px; }
+}
+
 /* ── the ink band under the hero's window: the example's label, the trust line, why now ── */
 .band { padding: 0 var(--g) 96px; scroll-margin-top: 72px; }
 .bandIn { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; }
@@ -281,27 +350,52 @@
   line-height: 18px;
   color: rgba(255, 255, 255, 0.4);
 }
-.trust {
+/* the logo wall (band.tsx Wall): ruled cells, one name a cell, the small word over it. Three across on a phone, one row
+   from 960 px (--n cells) */
+.wall {
   display: grid;
-  gap: 12px;
-  justify-items: center;
-  margin-top: 44px;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--cream-mute);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 1120px;
+  margin: 40px auto 0;
+  border-top: 1px solid var(--ink-line);
+  border-left: 1px solid var(--ink-line);
+  list-style: none;
 }
-.trust p { text-align: center; text-wrap: balance; }
-.trust span {
+.wall li {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-height: 92px;
+  padding: 14px 6px;
+  border-right: 1px solid var(--ink-line);
+  border-bottom: 1px solid var(--ink-line);
+  text-align: center;
+}
+.wall small { font-size: 11.5px; line-height: 16px; color: rgba(255, 255, 255, 0.4); }
+.wall span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-left: 3px;
-  vertical-align: top;
-  color: rgba(255, 255, 255, 0.78);
-  font-weight: 500;
+  gap: 8px;
+  font-size: 14.5px;
+  line-height: 20px;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  color: rgba(255, 255, 255, 0.86);
   white-space: nowrap;
 }
-.tm { flex: none; align-self: flex-start; width: 16px; height: 16px; margin-top: 3px; }
+.wall .tm { flex: none; width: 16px; height: 16px; margin-top: 0; align-self: center; }
+/* a model that is coming, not in use: its name a tone quieter than the ones Attila is built on */
+.wall li[data-kind="next"] span, .wall li[data-kind="soon"] span { color: rgba(255, 255, 255, 0.62); }
+.wall li.slot { outline-offset: -6px; }
+.wall .slotTag { margin: 0; font-style: normal; }
+@media (min-width: 960px) {
+  .wall { grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); margin-top: 64px; }
+  .wall li { min-height: 112px; }
+  .wall span { font-size: 16px; gap: 7px; }
+  .wall .tm { width: 19px; height: 19px; }
+}
 .wn { margin-top: 72px; }
 .wn h2 {
   max-width: 13em;
@@ -324,34 +418,231 @@
 
 @media (min-width: 960px) {
   .band { padding-bottom: 120px; }
-  .trust { grid-auto-flow: column; justify-content: center; column-gap: 64px; margin-top: 56px; font-size: 15px; }
-  .tm { width: 17px; height: 17px; margin-top: 2.5px; }
   .wn { margin-top: 104px; }
   .wn h2 { font-size: 56px; line-height: 1.02; letter-spacing: -0.04em; }
   .wnLine { margin-top: 22px; font-size: 18px; line-height: 28px; }
 }
 
-/* ── proof: the ink band, real creators only (proof.tsx renders nothing while proof-data.ts is empty) ── */
-.proof { margin: 96px calc(-1 * var(--g)) 0; padding: 88px var(--g) 72px; scroll-margin-top: 72px; }
-.proof .h2 { color: var(--cream); }
-.proofQ { display: grid; margin-top: 44px; }
-.proofQ figure { padding: 28px 0; border-top: 1px solid var(--ink-line); }
-.proofQ figure > img { display: block; width: 64px; height: 64px; border-radius: 50%; object-fit: cover; object-position: 50% 22%; }
-.proofQ blockquote { margin-top: 18px; font-size: 21px; line-height: 28px; font-weight: 490; letter-spacing: -0.022em; text-wrap: pretty; }
-.proofR { margin-top: 14px; font-size: 14.5px; line-height: 20px; color: var(--cream-mute); }
-.proofR b { margin-right: 4px; font-weight: 580; color: var(--cream); font-variant-numeric: tabular-nums; }
-.proofQ figcaption { margin-top: 16px; font-size: 13.5px; line-height: 19px; color: var(--cream-mute); }
-.proofQ figcaption > * { display: block; }
-.proofQ figcaption b { font-size: 15px; line-height: 20px; font-weight: 560; color: var(--cream); }
+/* a section's line under its title */
+.secLine { max-width: 36em; margin-top: 18px; font-size: 17px; line-height: 26px; color: var(--mute); text-wrap: pretty; }
 @media (min-width: 1024px) {
-  .proof { margin-top: 160px; padding: 150px var(--g) 140px; }
-  .proofIn { max-width: 1120px; margin: 0 auto; }
-  .proofQ { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 48px; margin-top: 64px; }
-  .proofQ figure { display: flex; flex-direction: column; padding: 36px 0 0; }
-  .proofQ figure > img { width: 80px; height: 80px; }
-  .proofQ blockquote { flex: 1; margin-top: 24px; font-size: 24px; line-height: 32px; letter-spacing: -0.026em; }
-  .proofR { margin-top: 20px; font-size: 15px; }
+  .secLine { margin-top: 22px; font-size: 18px; line-height: 28px; }
 }
+
+.ledgerLib { margin-top: 10px; font-size: 14.5px; line-height: 21px; color: var(--faint); font-variant-numeric: tabular-nums; }
+/* ── the ledger (ledger.tsx): real posts on hairlines. Each row: how it opens, its three numbers (each over its name,
+   the multiple in the full tone), the way to the post. From 1024 px one line a row ── */
+.ledgerList { margin-top: 36px; border-bottom: 1px solid var(--line); list-style: none; }
+.ledgerList li { display: grid; gap: 14px; padding: 22px 0 14px; border-top: 1px solid var(--line); }
+.ledgerList q {
+  quotes: "“" "”";
+  font-size: 18px;
+  line-height: 25px;
+  font-weight: 520;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+}
+.ledgerList dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* the number over its name; in the markup the name comes first */
+.ledgerList dl > div { display: flex; flex-direction: column-reverse; gap: 2px; }
+.ledgerList dt { font-size: 12.5px; line-height: 17px; color: var(--faint); }
+.ledgerList dd {
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mute);
+}
+.ledgerList [data-times] dd { color: var(--text); }
+.ledgerList a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  min-height: 44px;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--mute);
+  transition: color 0.2s;
+}
+.ledgerList a svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ledgerList a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+@media (hover: hover) {
+  .ledgerList a:hover { color: var(--text); }
+}
+.ledgerNote { margin-top: 16px; font-size: 12.5px; line-height: 18px; color: var(--faint); text-wrap: pretty; }
+/* stacked, a row is a fifth of a phone's screen: the first five are enough there (all of them from 1024 px) */
+@media (max-width: 1023.98px) {
+  .ledgerList li:nth-child(n + 6) { display: none; }
+}
+@media (min-width: 1024px) {
+  .ledgerList { margin-top: 56px; }
+  .ledgerList li {
+    grid-template-columns: minmax(0, 1fr) 380px 116px;
+    align-items: center;
+    column-gap: 48px;
+    padding: 22px 0;
+  }
+  .ledgerList q { font-size: 20px; line-height: 28px; }
+  .ledgerList dd { font-size: 21px; line-height: 26px; }
+  .ledgerList a { justify-self: end; }
+  .ledgerNote { font-size: 13px; }
+}
+
+/* ── how it works, said plainly (method.tsx): four statements, each under a hairline; from 1024 px side by side ── */
+.methodList { display: grid; margin-top: 32px; list-style: none; border-bottom: 1px solid var(--line); }
+.methodList li { padding: 20px 0 22px; border-top: 1px solid var(--line); }
+.methodList h3 { font-size: 17px; line-height: 24px; font-weight: 540; letter-spacing: -0.018em; }
+.methodList p { max-width: 46ch; margin-top: 6px; font-size: 15.5px; line-height: 23px; color: var(--mute); text-wrap: pretty; }
+/* from 1024 px four cells in one ruled row, a hairline between them */
+@media (min-width: 1024px) {
+  .methodList { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 56px; border-top: 1px solid var(--line); }
+  .methodList li { padding: 28px 28px 34px; border-top: 0; }
+  .methodList li:first-child { padding-left: 0; }
+  .methodList li:last-child { padding-right: 0; }
+  .methodList li + li { box-shadow: -1px 0 0 var(--line); }
+  .methodList h3 { font-size: 18px; line-height: 25px; }
+  .methodList p { margin-top: 10px; font-size: 15.5px; line-height: 24px; }
+}
+
+/* a counted figure: tabular, so a count that runs up does not move the line */
+.figure { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ── proof (proof.tsx): creators' results on an ink band, real ones only. A card: the change in big figures, the
+   creator's sentence, then who they are with the way to check it ── */
+.proof { margin: 96px calc(-1 * var(--g)) 0; padding: 88px var(--g) 80px; scroll-margin-top: 72px; }
+.proof .h2 { color: var(--cream); }
+.proofQ { display: grid; gap: 14px; margin-top: 40px; }
+.proofQ figure {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 22px 22px;
+  border-radius: 20px;
+  background: var(--white);
+  box-shadow: var(--edge);
+}
+.proofR b {
+  display: block;
+  font-size: 30px;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  color: var(--cream);
+}
+.proofR span { display: block; margin-top: 6px; font-size: 14px; line-height: 20px; color: var(--cream-mute); }
+.proofQ blockquote { flex: 1; margin-top: 18px; font-size: 17px; line-height: 25px; font-weight: 480; letter-spacing: -0.016em; text-wrap: pretty; }
+.proofQ figcaption { display: flex; align-items: center; gap: 12px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--ink-line); }
+.proofQ figcaption img, .slotFace { flex: none; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.proofQ figcaption > span { display: grid; min-width: 0; flex: 1; font-size: 13.5px; line-height: 19px; color: var(--cream-mute); }
+.proofQ figcaption > span b { font-size: 15px; line-height: 20px; font-weight: 560; color: var(--cream); }
+.proofQ figcaption a { flex: none; font-size: 13.5px; line-height: 19px; font-weight: 500; color: var(--cream-mute); }
+@media (hover: hover) {
+  .proofQ figcaption a:hover { color: var(--cream); }
+}
+@media (min-width: 1024px) {
+  .proof { margin-top: 160px; padding: 140px var(--g) 140px; }
+  .proofIn { max-width: 1120px; margin: 0 auto; }
+  .proofQ { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 64px; }
+  .proofQ figure { padding: 30px 28px 26px; }
+  .proofR b { font-size: 38px; }
+  .proofQ blockquote { font-size: 18px; line-height: 27px; }
+}
+
+/* an open slot (a preview build only): the same card or block with a dashed edge, its words dimmed, and a tag that
+   says it is a placeholder. No visitor sees one (proof-data.ts) */
+.slot { box-shadow: none !important; outline: 1px dashed rgba(255, 255, 255, 0.22); outline-offset: -1px; }
+.slot > *:not(.slotTag):not(.label) { opacity: 0.5; }
+.slotTag {
+  display: inline-block;
+  width: max-content;
+  margin-bottom: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 11.5px;
+  line-height: 17px;
+  font-weight: 560;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.slotFace { display: block; outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1px; background: var(--sunk); }
+
+/* ── the founder (proof.tsx): a portrait, a few sentences in the first person, their own numbers in a ruled row ── */
+.founder.slot { padding-left: 20px; padding-right: 20px; padding-bottom: 20px; border-radius: 20px; }
+.founderIn { display: grid; gap: 22px; }
+.founderFace { display: block; width: 72px; height: 72px; border-radius: 50%; object-fit: cover; }
+i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1px; background: var(--sunk); }
+.founderIn h2 { max-width: 20em; font-size: 26px; line-height: 1.16; font-weight: 560; letter-spacing: -0.028em; text-wrap: balance; }
+.founderIn p { max-width: 38em; margin-top: 14px; font-size: 17px; line-height: 26px; color: var(--mute); text-wrap: pretty; }
+.founderBy { display: grid; font-size: 14px !important; line-height: 20px !important; }
+.founderBy b { font-size: 15.5px; line-height: 22px; font-weight: 560; color: var(--text); }
+.founderStats { display: grid; margin-top: 32px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); list-style: none; }
+.founderStats li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px 0; }
+.founderStats li + li { border-top: 1px solid var(--line); }
+.founderStats b { font-size: 26px; line-height: 1; font-weight: 600; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.founderStats span { font-size: 14px; line-height: 20px; color: var(--mute); text-align: right; }
+@media (min-width: 1024px) {
+  .founderIn { grid-template-columns: 96px minmax(0, 1fr); gap: 36px; align-items: start; }
+  .founderFace { width: 96px; height: 96px; }
+  .founderIn h2 { font-size: 40px; line-height: 1.08; letter-spacing: -0.034em; }
+  .founderIn p { margin-top: 18px; font-size: 18px; line-height: 28px; }
+  .founderStats { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 48px; }
+  .founderStats li { display: grid; justify-content: start; gap: 8px; padding: 26px 28px; }
+  .founderStats li:first-child { padding-left: 0; }
+  .founderStats li + li { border-top: 0; box-shadow: -1px 0 0 var(--line); }
+  .founderStats b { font-size: 44px; }
+  .founderStats span { font-size: 15px; text-align: left; }
+}
+
+/* ── receipts (proof.tsx): creators' own screenshots, each under the result it shows. One column on a phone so the
+   screenshot can be read; three from 1024 px ── */
+.receiptList { display: grid; gap: 14px; margin-top: 36px; list-style: none; }
+.receiptList li { display: grid; gap: 14px; padding: 18px; border-radius: 20px; background: var(--white); box-shadow: var(--edge); }
+.receiptList p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.receiptList p b { font-size: 13px; line-height: 18px; font-weight: 620; letter-spacing: 0.04em; text-transform: uppercase; }
+.receiptList p span { font-size: 13.5px; line-height: 19px; color: var(--mute); }
+.receiptList p .slotTag { margin: 0; }
+.receiptList img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.receiptFrame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 5;
+  padding: 24px;
+  border-radius: 12px;
+  outline: 1px dashed rgba(255, 255, 255, 0.3);
+  outline-offset: -1px;
+  background: var(--sunk);
+  font-style: normal;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  color: var(--mute);
+}
+.receiptList a { width: max-content; font-size: 13.5px; line-height: 19px; font-weight: 500; color: var(--mute); }
+@media (min-width: 1024px) {
+  .receiptList { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 56px; }
+}
+
+/* how many creators use it, over the rating: a few faces overlapping, then the line */
+.crowd { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin-top: 16px; font-size: 13.5px; line-height: 19px; color: var(--mute); }
+.crowdFaces { display: inline-flex; }
+.crowdFaces > * { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
+.crowdFaces > * + * { margin-left: -8px; }
+.crowd.slot { padding: 6px 10px; border-radius: 10px; }
+.crowd .slotTag { margin: 0 0 0 4px; }
+
+/* ── the rating under the hero's action (proof.tsx): five stars, the score and where it can be read ── */
+.rating { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin-top: 14px; font-size: 13.5px; line-height: 19px; color: var(--mute); }
+.rating svg { width: 84px; height: 16px; fill: var(--text); }
+.rating a { color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.25); text-underline-offset: 3px; }
+.rating.slot { padding: 6px 10px; border-radius: 10px; }
+.rating .slotTag { margin: 0 0 0 4px; }
 
 /* ── questions: the heading at the left, an accordion with hairlines; each row ends in a round toggle (prototype
    d10/bottom .pl): a plus at rest, a cross on the light action's disc when open ── */
@@ -472,6 +763,8 @@
 .closeLine { margin: 18px auto 0; font-size: 17px; line-height: 26px; color: var(--cream-mute); text-wrap: pretty; }
 .closeGo { max-width: 380px; margin: 32px auto 0; }
 .closeGo > a { width: 100%; }
+/* on the ink band the field stands on the page's own tone */
+.closeGo .handleField { background: var(--paper); }
 .micro { margin-top: 12px; text-align: center; font-size: 13.5px; line-height: 19px; color: var(--cream-mute); }
 @media (min-width: 960px) {
   .close { margin-top: 160px; padding-top: 160px; }
@@ -480,7 +773,7 @@
   .close h2 { max-width: 12em; font-size: 84px; line-height: 0.98; letter-spacing: -0.04em; }
   .closeLine { margin-top: 24px; font-size: 19px; line-height: 28px; }
   .closeGo { width: max-content; max-width: none; margin-top: 36px; }
-  .closeGo > a { width: auto; padding: 0 34px; }
+  .closeGo > a { width: auto; margin: 0 auto; padding: 0 34px; }
   .micro { font-size: 14px; }
 }
 
@@ -498,6 +791,7 @@
   border-top: 1px solid var(--ink-line);
 }
 .ft .logo { width: max-content; color: var(--cream); }
+.ftLine { margin-top: 6px; font-size: 14px; line-height: 20px; color: var(--cream-mute); }
 .ft .logo svg { height: 17.4px; }
 .ftNav { display: grid; grid-template-columns: repeat(2, max-content); gap: 12px 40px; }
 .ftNav a {

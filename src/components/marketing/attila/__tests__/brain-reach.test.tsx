@@ -12,6 +12,7 @@ vi.mock("../platform/panels/brain-canvas", async (orig) => {
 });
 
 import { Platform } from "../platform/platform";
+import { WORDS } from "../words";
 
 /*
  * On desktop every panel stands in the same sticky stage (the hidden ones only invisible), so "within a screen" is
@@ -60,6 +61,10 @@ afterEach(() => {
 });
 
 /* the runway is 2,000 tall; its top at `top` (the pin's sticky top is 88): chapter floor((88 - top) / 2000 * 6) */
+const CHAPTERS = WORDS.platform.chapters;
+/** the brain's place in the story (words.ts orders the chapters), and the runway's top with chapter `i` half way through */
+const BRAIN = CHAPTERS.findIndex((c) => c.id === "brain");
+const topAt = (i: number) => 88 - ((i + 0.5) / CHAPTERS.length) * 2000;
 const scrollStoryTo = async (top: number) => {
   storyTop = top;
   await act(async () => {
@@ -93,15 +98,26 @@ describe("desktop: the 3D brain loads with its chapter, not with the stage", () 
     expect(screen.queryByTestId("cortex")).toBeNull();
     expect(loaded.n).toBe(0);
 
+    /* two chapters before the brain's it is still out (when the brain is the third chapter, that is the first one) */
+    expect(BRAIN).toBeGreaterThanOrEqual(2);
+    await scrollStoryTo(topAt(BRAIN - 2));
+    expect(story.dataset.active).toBe(String(BRAIN - 2));
+    near();
+    await settle();
+    expect(screen.queryByTestId("cortex")).toBeNull();
+
     /* the chapter before the brain's: the chunk comes, so the brain is drawn by the time its chapter is */
-    await scrollStoryTo(-300);
-    expect(story.dataset.active).toBe("1");
+    await scrollStoryTo(topAt(BRAIN - 1));
+    expect(story.dataset.active).toBe(String(BRAIN - 1));
     expect(await screen.findByTestId("cortex")).toBeTruthy();
     expect(loaded.n).toBe(1);
 
     /* once made, it stays, wherever the story goes */
-    await scrollStoryTo(-1500);
-    expect(story.dataset.active).toBe("4");
+    await scrollStoryTo(topAt(CHAPTERS.length - 1));
+    expect(story.dataset.active).toBe(String(CHAPTERS.length - 1));
+    expect(screen.getByTestId("cortex")).toBeTruthy();
+    await scrollStoryTo(topAt(0));
+    expect(story.dataset.active).toBe("0");
     expect(screen.getByTestId("cortex")).toBeTruthy();
   });
 });

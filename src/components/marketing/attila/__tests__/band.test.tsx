@@ -40,8 +40,21 @@ describe("band", () => {
     const us = screen.getByRole("group", { name: "With Attila" });
     expect(within(us).getByText("A third leave by 0:03.")).toBeInTheDocument();
     expect(within(us).getByText(SAMPLE.hooks[0]!.text)).toBeInTheDocument();
-    expect(within(us).getByText(`Tested again: ${SAMPLE.hooks[0]!.score} of every 100 would stop to watch.`)).toBeInTheDocument();
+    /* under the new opening: the app's own slot once a line is simulated, its small gauge and "would stop to watch" */
+    const slot = us.querySelector(".bd-slot")!;
+    expect(slot.getAttribute("data-g")).toBe("done");
+    expect(slot.querySelector(":scope > span:last-child")).toHaveTextContent("would stop to watch");
+
+    expect(us).not.toHaveTextContent(/Tested again|of every 100/);
+    /* the gauge is the app's 270° arc from 135°, filled to the score out of 100: no 300° ring */
+    expect(slot.querySelector(".ax-g-v")!.getAttribute("stroke-dasharray")).toBe(`${SAMPLE.hooks[0]!.score} 100`);
+    expect(slot.querySelector(".ax-g-tr")!.getAttribute("d")).toMatch(/^M[\d.]+ [\d.]+A[\d.]+ [\d.]+ 0 1 1 /);
+    expect(us.querySelector("circle, [transform*='rotate(120']")).toBeNull();
     expect(within(us).getByText("Done")).toBeInTheDocument();
+    /* (on the page the band waits at its start, the number at 0; the server's markup is its end) */
+    cleanup();
+    document.body.innerHTML = renderToStaticMarkup(<Band />);
+    expect(document.querySelector(".bd-slot")).toHaveTextContent(`${SAMPLE.hooks[0]!.score}would stop to watch`);
   });
 
   it("finishes Attila before the clock", () => {
@@ -65,8 +78,8 @@ describe("band", () => {
       /* each step's own words (its first paragraph; "Post" is also the pill's word, which is drawn, not read) */
       expect(within(card).getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent)).toEqual([...row.steps]);
     }
-    /* the ring is filled to the score, the score beside it */
-    expect(within(us).getByText(String(hook.score))).toBeInTheDocument();
+    /* the gauge shows the score */
+    expect(us.querySelector(".bd-slot .ax-g-n")).toHaveTextContent(String(hook.score));
     /* no pause control before the page runs */
     expect(within(band).queryByRole("button")).toBeNull();
   });

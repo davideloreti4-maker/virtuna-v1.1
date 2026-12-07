@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 
-import { CURVE, LEAD, NAMED_END, shareWord, T, tcode } from "../src/components/marketing/attila/hero/film-script";
+import { BEAT, CURVE, FILM, NAMED_END, shareWord, tcode } from "../src/components/marketing/attila/hero/film-script";
 import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
 
@@ -133,31 +133,26 @@ const into = (page: Page, sel: string) =>
 const toPanel = (page: Page, s: Size, chapter: number, sel: string) => (s.name === "desktop" ? go(page, chapter) : into(page, sel));
 
 /* ── the film's clock ──
-   BEATS are moments on T, the app's loop with Home at 0 (film-script.ts). The film plays that loop turned round: its
-   own clock starts at the landing, after a hold of LEAD on the landing's first frame (liveAt), so a moment t on T is
-   `onClock(t)` on the film's clock, and the film reaches the beats in that order: landed first, Home and the wait after
-   the chat, when the loop comes round. */
+   The film is one screen, the app's result page for the example account, and its loop is what that page does when its
+   video plays (film-script.ts): rest, the video plays, the Brain tab (wide windows only), the end, then round again.
+   BEATS are moments on that clock, in seconds, for each layout. */
 
+const P0 = BEAT.rest;
 const BEATS = {
-  home: 2.2,
-  wait: 4.1,
-  landed: T.P0 - 0.2,
-  playing: T.P0 + 2.6,
-  brain: T.BR + 3.6,
-  audience: T.ST + 1.6,
-  chat: T.C0 + 6.6,
-};
-type Beat = keyof typeof BEATS;
-const onClock = (t: number) => (t >= T.L0 ? t - T.L0 : t - T.L0 + T.TOTAL);
-/** The beats in the order the film reaches them. */
-const IN_ORDER = (Object.entries(BEATS) as [Beat, number][]).sort((a, b) => onClock(a[1]) - onClock(b[1]));
+  desktop: { rest: 0.6, playing: P0 + 2.6, groups: P0 + 3.6, brain: P0 + 7.1, end: FILM.desk.total - 0.5 },
+  phone: { rest: 0.6, playing: P0 + 2.6, groups: P0 + 3.6, end: FILM.phone.total - 0.5 },
+} as const;
+/** The loop's length for a size, and the layout the stylesheet shows there (the window's page inside the stage). */
+const LOOP = { desktop: FILM.desk.total, phone: FILM.phone.total } as const;
+const LAY = { desktop: ".hf-main.hf-d", phone: ".hf-main.hf-p" } as const;
+const sizeOf = (width: number) => (width >= 960 ? "desktop" : "phone");
 
 /** The app's sentence for the named scene, from the curve: "A third leave by 0:03." */
 const SENTENCE = `${shareWord(1 - (CURVE[NAMED_END] ?? 0))} leave by ${tcode(NAMED_END)}.`;
 
 /**
- * Opens / with Playwright's clock paused, so the film's moments are exact: its clock stands at -LEAD (the hold on the
- * landing's first frame) once its window is on screen, and `to(t)` moves it forward to the moment t on T.
+ * Opens / with Playwright's clock paused and brings the window on screen (the film plays only there), so the film's
+ * moments are exact: its clock stands at 0, the start of the rest, and `to(t)` moves it forward to t seconds.
  */
 async function holdFilm(page: Page) {
   const errors: string[] = [];
@@ -166,12 +161,13 @@ async function holdFilm(page: Page) {
   await page.clock.pauseAt(Date.now() + 2000);
   await page.goto("/", { waitUntil: "load" });
   await page.locator("[data-film-window][data-total]").waitFor({ state: "attached" });
-  let at = -LEAD;
+  await page.locator("[data-film-window]").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(150);
+  let at = 0;
   const to = async (t: number) => {
-    const f = onClock(t);
-    if (f < at) throw new Error(`the film's clock only runs forward: ${f.toFixed(2)} s is before ${at.toFixed(2)} s`);
-    await page.clock.runFor(Math.round((f - at) * 1000));
-    at = f;
+    if (t < at) throw new Error(`the film's clock only runs forward: ${t.toFixed(2)} s is before ${at.toFixed(2)} s`);
+    await page.clock.runFor(Math.round((t - at) * 1000));
+    at = t;
   };
   return { to, errors };
 }
@@ -245,51 +241,81 @@ const bandIntoView = (page: Page) =>
     scrollBy({ top: r.top - innerHeight * 0.25, behavior: "instant" });
   });
 
-const tiltOf = (page: Page) =>
+/**
+ * Whether the window stands flat and still: the transform of the stage and of every box round it up to the hero's
+ * section (all "none": no tilt, no slide, no scale), and the stage's place on the page (it must not move while the film
+ * plays).
+ */
+const flatOf = (page: Page) =>
   page.evaluate(() => {
-    const t = getComputedStyle(document.querySelector(".hs-tilt")!).transform;
-    if (t === "none") return 0;
-    const m = new DOMMatrixReadOnly(t);
-    return +((Math.atan2(m.m23, m.m22) * 180) / Math.PI).toFixed(2);
+    const st = document.querySelector<HTMLElement>("[data-film-window]")!;
+    const moved: string[] = [];
+    for (let n: HTMLElement | null = st; n && n.tagName !== "SECTION"; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.transform !== "none" || cs.rotate !== "none" || cs.translate !== "none" || cs.scale !== "none") moved.push(n.className);
+    }
+    const r = st.getBoundingClientRect();
+    return { moved, box: [r.left, r.top + scrollY, r.width, r.height].map((v) => +v.toFixed(1)) };
   });
 
-/** What each scene of the film shows: the beat, the scenes' states, the count and the words around it. */
+/**
+ * What the film shows at one moment, read off the layout that is on screen: the beat, the count and its words, the
+ * playhead's readout, the open tab, the ring and its rows, the Brain panel, and whether everything that shows lies
+ * inside the window (nothing cut by its edge).
+ */
 const beatOf = (page: Page) =>
   page.evaluate(() => {
-    const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
-    const $$ = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
-    const st = $("[data-film-window]");
+    const st = document.querySelector<HTMLElement>("[data-film-window]")!;
+    const B = [...st.querySelectorAll<HTMLElement>(".hf-main")].find((n) => getComputedStyle(n).display !== "none")!;
+    const $ = (s: string) => B.querySelector<HTMLElement>(s);
+    const $$ = (s: string) => [...B.querySelectorAll<HTMLElement>(s)];
     const sr = st.getBoundingClientRect();
-    const inFrame = (s: string) => {
-      const n = document.querySelector(s);
+    const seen = (n: Element | null) => {
       if (!n) return false;
       const r = n.getBoundingClientRect();
-      return r.top >= sr.top - 0.5 && r.bottom <= sr.bottom + 0.5 && r.height > 0;
+      return r.height > 0 && getComputedStyle(n).visibility === "visible";
     };
+    const inFrame = (s: string) => {
+      const n = $(s);
+      if (!n || !seen(n)) return false;
+      const r = n.getBoundingClientRect();
+      return r.top >= sr.top - 0.5 && r.bottom <= sr.bottom + 0.5 && r.left >= sr.left - 0.5 && r.right <= sr.right + 0.5;
+    };
+    const v = B.querySelector("video");
     return {
       fx: st.dataset.fx,
-      home: $(".fx-a").dataset.st,
-      res: $(".fx-b").dataset.st,
-      chat: $(".hf-c").dataset.st,
-      typed: $(".fx-a .fx-typed").textContent,
-      building: $(".fx-b .vf-bt").textContent,
-      n: $("[data-film-count]").textContent,
-      words: $(".fx-b .vf-w").textContent,
-      chip: $(".fx-b .hf-chip").textContent,
-      chipOp: getComputedStyle($(".fx-b .hf-chip")).opacity,
-      tab: $$(".fx-b .vf-tabs span").findIndex((n) => n.classList.contains("on")),
-      tabsIn: inFrame(".fx-b .vf-tabs"),
-      brainIn: inFrame(".fx-b .hf-pn.on .hf-bs") && inFrame(".fx-b .hf-pn.on .hf-sg"),
-      lit: Number(getComputedStyle($(".fx-b .hf-bl")).opacity),
-      mline: $(".fx-b .hf-sg > p").textContent,
-      words4: $$(".fx-b .hf-sw").map((n) => n.textContent).join("|"),
-      ringIn: inFrame(".fx-b .hf-pn.on .hf-ring"),
-      centre: `${$(".fx-b .hf-rv").textContent} ${$(".fx-b .hf-rlb").textContent}`,
-      coral: $$(".fx-b .hf-rows li.c").map((n) => n.textContent),
-      ask: $$(".hf-c .hf-it.hf-on .hf-u").map((n) => n.textContent).join("|"),
-      scores: $$(".hf-c .hf-g.hf-done b").map((n) => n.textContent).join(","),
-      hooksIn: inFrame(".hf-c .hf-hk"),
-      composer: inFrame(".hf-c .hf-cmp"),
+      layout: B.classList.contains("hf-d") ? "desktop" : "phone",
+      playing: B.classList.contains("hf-play"),
+      n: st.querySelector("[data-film-count]")?.textContent,
+      words: $(".vf-w")?.textContent,
+      chip: seen($(".hf-chip")) ? $(".hf-chip")!.textContent : "",
+      playhead: seen($(".hf-ph")),
+      /* the tile's picture: painted at every moment (1 = shown, first in the tile, under the clip), so the tile is never
+         empty; the clip over it is in view only while it runs; the mark: Play, Pause, or none */
+      picture: (() => {
+        const pic = $(".vf-tile > .vf-pic") as HTMLImageElement;
+        const cs = getComputedStyle(pic);
+        const r = pic.getBoundingClientRect();
+        const under = !v || !!(pic.compareDocumentPosition(v) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return Number(cs.opacity) === 1 && cs.visibility === "visible" && cs.display !== "none" && r.width > 0 && r.height > 0 && pic.naturalWidth > 0 && under ? 1 : 0;
+      })(),
+      clipIn: v ? Number(getComputedStyle(v).opacity) === 1 : false,
+      mark: Number(getComputedStyle($(".vf-pm")!).opacity) === 0 ? "none" : getComputedStyle($(".vf-pm .vf-gs")!).display === "none" ? "play" : "pause",
+      clip: v ? !v.paused : null,
+      tab: $$(".vf-tabs span").findIndex((n) => n.classList.contains("on")),
+      centre: `${$(".hf-rv")?.textContent ?? ""} ${$(".hf-rlb")?.textContent ?? ""}`.trim(),
+      wedges: $$(".hf-ring [data-g]").map((g) => g.getAttribute("data-st")).join(""),
+      rows: $$(".hf-rows li em").map((n) => n.textContent),
+      coral: $$(".hf-rows li.c b").map((n) => n.textContent),
+      heads: $$(".hf-rows h4").map((n) => n.textContent).join("/"),
+      ringIn: inFrame(".hf-pn.on .hf-ring"),
+      rowsIn: inFrame(".hf-pn.on .vf-rows"),
+      brainIn: inFrame(".hf-pn.on .hf-bs") && inFrame(".hf-pn.on .hf-sg") && inFrame(".hf-pn.on .hf-cap"),
+      lit: Number($(".hf-bl") ? getComputedStyle($(".hf-bl")!).opacity : 0),
+      mline: $(".hf-sg > p")?.textContent ?? "",
+      words4: $$(".hf-sw").map((n) => n.textContent).join("|"),
+      /* every part of the page that shows ends inside the window */
+      cut: $$("*").filter((n) => seen(n) && n.getBoundingClientRect().bottom > sr.bottom + 0.5).length,
     };
   });
 
@@ -311,87 +337,104 @@ const story = (page: Page) =>
       p: Number(getComputedStyle(pin).getPropertyValue("--p") || 0),
     };
   });
+/** The Audience page at "Who they are" (panel "Your audience"): its ten groups, its ring, and whether a group's sheet is open over it. */
 const audienceOf = (page: Page) =>
   page.evaluate(() => {
-    const rows = [...document.querySelectorAll(".vw-r")];
-    const f = (k: string) => document.querySelector(`.vw [data-f="${k}"]`)!.textContent;
+    const root = document.querySelector<HTMLElement>(".pn-aud .ax-screen")!;
+    const sheet = root.querySelector<HTMLElement>(".ax-sheet")!;
+    const r = sheet.getBoundingClientRect();
+    const f = root.getBoundingClientRect();
     return {
-      rows: rows.length,
-      share: rows.reduce((a, r) => a + parseInt(r.querySelector("em")!.textContent!, 10), 0),
-      on: rows.findIndex((r) => r.classList.contains("on")),
-      name: f("name"),
-      last: f("last"),
-      q: f("q"),
+      open: root.dataset.sheet === "open",
+      rows: [...root.querySelectorAll(".ax-groups li b")].map((b) => b.textContent),
+      tinted: [...root.querySelectorAll(".ax-gr.on b")].map((b) => b.textContent),
+      heading: root.querySelector(".ax-gh b")!.textContent,
+      wedges: root.querySelectorAll("[data-wedge]").length,
+      dimmed: root.querySelectorAll("[data-wedge].dim").length,
+      sheet: [...sheet.querySelectorAll("p")].map((n) => n.textContent),
+      /* the sheet is a layer inside the frame, over the page */
+      inFrame: r.height > 100 && r.top >= f.top - 1 && r.bottom <= f.bottom + 1,
+      /* how far the sheet's top stands under the ring's foot (negative: it covers the ring) */
+      underRing: Math.round(r.top - root.querySelector(".ax-ring")!.getBoundingClientRect().bottom),
+      centred: Math.abs((r.left + r.right) / 2 - (f.left + f.right) / 2) < 2,
     };
   });
-const dropOf = (page: Page) =>
+/** The result (panel "The second they scroll"): the small player's count, the ring's centre, who has left and in what colour. */
+const resultOf = (page: Page) =>
   page.evaluate(() => {
-    const f = (k: string) => document.querySelector(`.dp [data-f="${k}"]`)!.textContent ?? "";
+    const root = document.querySelector<HTMLElement>(".pn-drop .ax-screen")!;
+    const text = (sel: string) => root.querySelector(sel)!.textContent ?? "";
     return {
-      n: f("n"),
-      ns: f("ns"),
-      left: [...document.querySelectorAll(".dp-r .s.out")].map((s) => s.textContent),
-      say: `${f("at")} ${f("say")}`.trim(),
-      clip: !!document.querySelector(".dp-vid video"),
+      moving: root.hasAttribute("data-moving"),
+      end: text('[data-cp] [data-f="end"]'),
+      centre: `${text('.ax-rc [data-f="pct"]')}% ${text('.ax-rc [data-f="lbl"]')}`,
+      left: [...root.querySelectorAll("[data-group]")].map((li) => li.lastElementChild!.textContent ?? "").filter((w) => /^Left by/.test(w)),
+      coral: [...root.querySelectorAll('[data-group][data-look="coral"]')].map((li) => li.getAttribute("data-group")),
+      clip: !!root.querySelector("video"),
     };
   });
 const brainOf = (page: Page) =>
-  page.evaluate(() => ({
-    t: document.querySelector('.br [data-f="t"]')!.textContent,
-    read: document.querySelector('.br [data-f="read"]')!.textContent,
-    rows: [...document.querySelectorAll(".br-row em")].map((e) => e.textContent).join(","),
-    gl: document.querySelector(".br-gl")!.classList.contains("gl"),
-    canvas: !!document.querySelector(".br-gl canvas"),
-    clip: !!document.querySelector(".br-vid video"),
-  }));
+  page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>(".br")!;
+    return {
+      moment: root.querySelector('[data-f="moment"]')!.textContent,
+      corner: root.querySelector('[data-f="at"]')!.textContent,
+      rows: [...root.querySelectorAll(".ax-sr em")].map((e) => e.textContent).join(","),
+      gl: root.querySelector(".br-gl")!.classList.contains("gl"),
+      canvas: !!root.querySelector(".br-gl canvas"),
+      clip: !!root.querySelector("video"),
+    };
+  });
+/** The chat (panel "Make it yours"): the parts in the thread, and the hook pack's state. */
 const chatOf = (page: Page) =>
   page.evaluate(() => {
-    const on = (k: string) => document.querySelector(`.ch-in[data-k="${k}"]`)!.classList.contains("on");
-    const tx = document.querySelector(".ch-tx")!;
-    const texts = (s: string) => [...document.querySelectorAll(s)].map((n) => n.textContent ?? "");
+    const root = document.querySelector<HTMLElement>(".pn-chat .ax-screen")!;
+    const texts = (sel: string) => [...root.querySelectorAll(sel)].map((n) => n.textContent ?? "");
     return {
-      typed: tx.classList.contains("ch-empty") ? "" : (tx.textContent ?? ""),
-      u1: on("u1"),
-      m1: on("m1"),
-      m2: on("m2"),
-      u3: on("u3"),
-      m3: on("m3"),
-      beats: texts(".ch-rx .ch-st.on .ch-bt").map((b) => b.replace(/^\d/, "")).join(),
-      lines: document.querySelectorAll(".ch-sc .ch-st.on .ch-sl").length,
-      sims: texts(".ch .ch-st.on .ch-sim").join(),
-      hooks: texts(".ch-hk .ch-st.on .ch-g b").join(),
+      shown: [...root.querySelectorAll(".ax-part.in")].map((n) => n.getAttribute("data-k")).join(),
+      pack: root.querySelector(".ax-pack")!.getAttribute("data-hk"),
+      rows: [...root.querySelectorAll(".ax-row")].map((n) => n.getAttribute("data-g")).join(),
+      hooks: texts(".ax-row .ax-g-n").join(),
+      field: root.querySelector(".ax-field p")!.textContent,
     };
   });
 const strategistOf = (page: Page) =>
   page.evaluate(() => {
-    const sg = document.querySelector<HTMLElement>(".sg")!;
-    const th = sg.querySelector(".sg-th")!;
-    const r = th.getBoundingClientRect();
-    const bottoms = [...th.querySelectorAll<HTMLElement>(".sg-ctx, .sg-q, .ch-m, .sg-p, .sg-st.on")]
-      .filter((n) => n.offsetParent && n.getBoundingClientRect().height > 2 && Number(getComputedStyle(n.closest(".sg-in") ?? n).opacity) > 0.5)
-      .map((n) => n.getBoundingClientRect().bottom);
-    const [p1 = "", p2 = ""] = [...sg.querySelectorAll('[data-testid="answer-sentence"]')].map((n) => n.textContent ?? "");
-    const link = sg.querySelector("a.ch-sim");
-    const on = (s: string) => sg.querySelector(s)!.closest(".sg-st")!.classList.contains("on");
+    const root = document.querySelector<HTMLElement>(".pn-ask .ax-screen")!;
+    const [p1 = "", p2 = ""] = [...root.querySelectorAll('[data-testid="answer-sentence"]')].map((n) => n.textContent ?? "");
+    const view = root.querySelector(".ax-view")!.getBoundingClientRect();
+    const col = root.querySelector(".ax-col")!.getBoundingClientRect();
     return {
-      q: sg.querySelector(".sg-q")!.textContent,
-      top: Math.round(sg.querySelector(".sg-q")!.getBoundingClientRect().top - r.top),
+      q: root.querySelector('.ax-part[data-k="ask"]')!.textContent,
       p1,
       p2,
-      curve: on(".sg-curve"),
-      fix: on(".sg-fix"),
-      fill: +((Math.max(...bottoms) - r.top) / r.height).toFixed(2),
-      h: Math.round(sg.getBoundingClientRect().height),
-      link: link && [link.textContent?.trim(), link.getAttribute("href")],
+      /* what the app puts under an ended answer: Copy, the next-step chips, the chat's mark */
+      tail: !root.querySelector<HTMLElement>(".ax-tail")!.hidden,
+      card: root.querySelector(".ax-say")!.textContent,
+      fill: +(Math.min(col.height, view.height) / view.height).toFixed(2),
+      h: Math.round(root.getBoundingClientRect().height),
+      links: root.querySelectorAll("a, button").length,
     };
   });
-/** The proven videos' row i: how far it has drifted. */
-const driftOf = (page: Page, i = 0) =>
-  page.evaluate((i) => {
-    const t = getComputedStyle(document.querySelectorAll(".dv-tr")[i]!).transform;
-    return t === "none" ? 0 : new DOMMatrix(t).m41;
-  }, i);
-/** The brain's pixels: a screenshot of its stage read back in the page (solid = not the paper; warm = red well over blue). */
+/** Discover (panel "What's blowing up"): each card's multiple, and where the cards stand (the grid is still). */
+const discoverOf = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>(".pn-disc .ax-screen")!;
+    const cards = [...root.querySelectorAll<HTMLElement>(".ax-vc")];
+    return {
+      tabs: [...root.querySelectorAll(".ax-tabs span")].map((t) => `${t.textContent}${t.classList.contains("on") ? "*" : ""}`).join(),
+      badges: cards.map((c) => c.querySelector(".ax-badge")!.textContent ?? ""),
+      at: cards.map((c) => Math.round(c.getBoundingClientRect().left)).join(),
+      text: root.textContent ?? "",
+      controls: root.querySelectorAll("a, button").length,
+    };
+  });
+/**
+ * The brain's pixels: a screenshot of its stage read back in the page. The stage is the app's dark ground (every pixel
+ * under 64 of 255) and the brain is light porcelain (over 128), so `solid` is the share of the stage lighter than 90,
+ * the brain itself, and `warm` the share of the brain whose red stands well over its blue (the lit regions). Measured
+ * on this page at 0:07: 0.23 of the stage is brain, 0.20 of the brain warm.
+ */
 async function brainPixels(page: Page) {
   const png = (await page.locator(".br-gl").screenshot()).toString("base64");
   return page.evaluate(async (b64) => {
@@ -407,7 +450,7 @@ async function brainPixels(page: Page) {
     let solid = 0;
     let warm = 0;
     for (let i = 0; i < d.length; i += 4) {
-      if ((d[i]! + d[i + 1]! + d[i + 2]!) / 3 < 235) {
+      if ((d[i]! + d[i + 1]! + d[i + 2]!) / 3 > 90) {
         solid++;
         if (d[i]! - d[i + 2]! > 40) warm++;
       }
@@ -435,19 +478,32 @@ test.describe("first screen", () => {
       test("the first screen: headline, button, and the top of the window", async ({ page }) => {
         await open(page);
         await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
-        await expect(page.getByRole("link", { name: "Simulate my audience" }).first()).toBeInViewport();
+        /* the hero's action: the handle field and its button, both on the first screen */
+        await expect(page.locator("form[data-handle-start] input").first()).toBeInViewport();
+        await expect(page.locator("form[data-handle-start] button").first()).toBeInViewport();
         if (s.name === "desktop") await expect(page.locator("[data-film-window]")).toBeInViewport({ ratio: 0.2 });
       });
 
-      test("every main button opens /start: the hero's and the close's as it is, each plan card's with its plan", async ({ page }) => {
+      test("every main button opens /start: the hero's and the close's with the handle typed beside it, each plan card's with its plan", async ({ page }) => {
         await open(page);
-        const links = await page.getByRole("link", { name: WORDS.action.start }).all();
-        /* the hero's and the close's at least (and the floating one on a phone): an empty list would pass the loop */
-        expect(links.length).toBeGreaterThanOrEqual(2);
-        for (const a of links) expect(await a.getAttribute("href")).toBe("/start");
-        /* in page order: the hero, the plan cards (on a phone the ones not picked stand hidden in place), the close */
-        const main = await page.locator("a[data-start-main]").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-        expect(main).toEqual(["/start", ...priceWords().plans.map((c) => c.href), "/start"]);
+        /* in page order: the hero's form, the plan cards (on a phone the ones not picked stand hidden in place), the close's form */
+        const main = await page.locator("[data-start-main]").evaluateAll((els) =>
+          els.map((el) => (el instanceof HTMLAnchorElement ? el.getAttribute("href") : `form:${el.closest("form")?.getAttribute("action")}`)),
+        );
+        expect(main).toEqual(["form:/start", ...priceWords().plans.map((c) => c.href), "form:/start"]);
+        /* the two forms are plain GET forms with one optional field, so they work before any script */
+        const forms = await page.locator("form[data-handle-start]").evaluateAll((fs) =>
+          (fs as HTMLFormElement[]).map((f) => ({ method: f.method, fields: [...f.querySelectorAll("input")].map((i) => [i.name, i.required]) })),
+        );
+        expect(forms).toEqual([
+          { method: "get", fields: [["handle", false]] },
+          { method: "get", fields: [["handle", false]] },
+        ]);
+        /* a typed handle arrives at /start one question further on (TikTok picked, the handle kept) */
+        await page.locator("form[data-handle-start] input").first().fill("@nia.preps");
+        await page.locator("form[data-handle-start] button").first().click();
+        await page.waitForURL(/\/start\?step=niche$/);
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem("maven.start.v1") ?? "{}"))).toMatchObject({ platforms: ["tiktok"], tiktokHandle: "nia.preps" });
       });
 
       test("the header, the hero's words, the ink band and the close, in that order", async ({ page }) => {
@@ -463,24 +519,27 @@ test.describe("first screen", () => {
         await expect(header.getByRole("link", { name: WORDS.header.signIn, exact: true })).toBeVisible();
         await expect(header.getByRole("link", { name: /^Start for \S+$/ })).toHaveAttribute("href", "/start");
 
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(WORDS.hero.title);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
         await expect(page.getByText(WORDS.hero.sub, { exact: true })).toBeVisible();
-        const hero = page.locator("a[data-start-main]").first();
-        await expect(hero).toHaveText(WORDS.action.start);
-        await expect(hero.locator("svg")).toHaveCount(0);
+        const hero = page.locator("form[data-handle-start]").first();
+        await expect(hero.locator("button")).toHaveText(priceWords().headerAction);
+        await expect(hero.locator("button svg")).toHaveCount(0);
+        /* under it, what the dollar buys and what follows */
+        await expect(page.getByText(priceWords().actionTerms, { exact: true }).first()).toBeVisible();
         const centred = await page.evaluate(() => {
           const mid = (s: string) => {
             const r = document.querySelector(s)!.getBoundingClientRect();
             return Math.abs(r.left + r.width / 2 - innerWidth / 2);
           };
-          return Math.max(mid("h1"), mid("a[data-start-main]"));
+          return Math.max(mid("h1"), mid("form[data-handle-start]"));
         });
         expect(centred).toBeLessThan(2);
 
         const band = page.locator("#why");
         await expect(band.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
-        await expect(band.locator("p").filter({ hasText: WORDS.trust.reads }).locator("svg")).toHaveCount(WORDS.trust.platforms.length);
-        await expect(band.locator("p").filter({ hasText: WORDS.trust.builtOn }).locator("svg")).toHaveCount(WORDS.trust.models.length);
+        /* the logo wall: one ruled cell a name (logos.ts decides which are live); no open slot reaches a visitor */
+        await expect(band.locator("ul li[data-kind]")).toHaveText([/Made for\s*TikTok/, /Made for\s*Instagram/, /Made for\s*YouTube/, /Built on\s*Qwen/, /Built on\s*Gemini/, /Coming soon\s*Claude/, /Coming soon\s*ChatGPT/, /A product of\s*Attila Labs/, /Coming soon to\s*the App Store/]);
+        await expect(band.getByText("Placeholder")).toHaveCount(0);
         await expect(band.getByRole("heading", { level: 2 })).toHaveText(WORDS.why.title);
         await expect(band.getByText(WORDS.why.body, { exact: true })).toBeVisible();
         /* the two cards, each named for screen readers, their three steps in order */
@@ -488,9 +547,10 @@ test.describe("first screen", () => {
 
         const close = page.locator('section[aria-labelledby="attila-close"]');
         await expect(close.getByRole("heading", { level: 2 })).toHaveText(WORDS.close.title);
-        await expect(close.getByText(WORDS.close.line, { exact: true })).toBeVisible();
-        await expect(close.getByRole("link", { name: WORDS.action.start })).toHaveAttribute("href", "/start");
-        await expect(close.locator("p").last()).toHaveText(/\$\d/);
+        await expect(close.getByText(WORDS.close.line(priceWords().trialPrice), { exact: true })).toBeVisible();
+        await expect(close.locator("form[data-handle-start]")).toHaveAttribute("action", "/start");
+        await expect(close.locator("form[data-handle-start] button")).toHaveText(priceWords().headerAction);
+        await expect(close.locator("p").last()).toHaveText(priceWords().actionTerms);
         const foot = page.getByRole("contentinfo");
         /* the footer: the header's anchors, Sign in, the © line */
         const footLinks = foot.getByRole("navigation", { name: WORDS.footer.navLabel }).getByRole("link");
@@ -499,11 +559,12 @@ test.describe("first screen", () => {
         await expect(foot.locator("small")).toHaveText(WORDS.footer.copyright);
         /* the questions: the first one open at rest, the others shut */
         const opened = await page.locator("#questions details").evaluateAll((ds) => ds.map((d) => (d as HTMLDetailsElement).open));
-        expect(opened.length).toBe(WORDS.questions.items.length + 1);
+        /* questions.tsx: the first ones, the price's, the small account's, then the rest */
+        expect(opened.length).toBe(WORDS.questions.first.length + 2 + WORDS.questions.items.length);
         expect(opened).toEqual(opened.map((_, i) => i === 0));
 
         const order = await page.evaluate(() =>
-          ["h1", "#why", "#platform", "#price", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
+          ["h1", "#why", "#platform", "#library", "#method", "#price", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
             (sel) => document.querySelector(sel)!.getBoundingClientRect().top,
           ),
         );
@@ -553,131 +614,237 @@ test.describe("hero film", () => {
       atSize(s);
 
       test("the hero film plays in view and stops out of view", async ({ page }) => {
-        await open(page);
+        await ready(page);
         const count = page.locator("[data-film-count]");
         const clock = () => page.locator("[data-film-window]").getAttribute("data-t");
-        const t0 = Number(await clock());
-        await page.waitForTimeout(12000);
+        /* on a phone the window starts under the first screen: the film waits for it */
+        await page.locator("[data-film-window]").scrollIntoViewIfNeeded();
+        const seen = new Set<string | null>();
+        for (let i = 0; i < 16; i++) {
+          await page.waitForTimeout(250);
+          seen.add(await clock());
+        }
         const a = await count.textContent();
-        expect(Number(await clock()), "its clock ran while the window was on screen").toBeGreaterThan(t0);
+        expect(seen.size, "its clock ran while the window was on screen").toBeGreaterThan(8);
         await page.mouse.wheel(0, 6000); await page.waitForTimeout(1500);
         const b = await count.textContent(); const tb = await clock(); await page.waitForTimeout(1500);
         expect(await count.textContent()).toBe(b);
         expect(await clock(), "its clock stands still out of view").toBe(tb);
-        expect(await page.evaluate(() => document.querySelector<HTMLVideoElement>(".fx-b video")?.paused ?? true), "the clip paused").toBe(true);
+        expect(await page.evaluate(() => document.querySelector<HTMLVideoElement>("[data-film-window] video")?.paused ?? true), "the clip paused").toBe(true);
         expect(a).not.toBeNull();
       });
 
-      test("the film opens on the result: within 2 s of load the window shows 460 and the sentence; no dots round it", async ({ page }) => {
-        const errors = await open(page);
-        /* from the load event: the count rolled to 460 and "A third leave by 0:03." in full, inside the window */
-        const handle = await page.waitForFunction(
-          (sentence) => {
-            const st = document.querySelector("[data-film-window]");
-            if (st?.querySelector("[data-film-count]")?.textContent !== "460") return false;
-            const sr = st.getBoundingClientRect();
-            const ok = [...st.querySelectorAll<HTMLElement>("b, p, span")].some((n) => {
-              if (n.textContent?.trim() !== sentence) return false;
-              const r = n.getBoundingClientRect();
-              if (!(r.height > 0) || r.top < sr.top - 0.5 || r.bottom > sr.bottom + 0.5 || getComputedStyle(n).visibility !== "visible") return false;
-              let o = 1;
-              for (let e: HTMLElement | null = n; e && e !== st; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
-              return o > 0.95;
-            });
-            const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-            return ok && { fromStart: Math.round(performance.now()), fromLoad: Math.round(performance.now() - (nav?.loadEventEnd ?? 0)) };
-          },
-          SENTENCE,
-          { timeout: 2000, polling: "raf" },
-        );
-        const at = (await handle.jsonValue()) as { fromStart: number; fromLoad: number };
-        console.log(`${s.name}: 460 and "${SENTENCE}" ${at.fromLoad} ms after load (${at.fromStart} ms after the start)`);
+      test("the window is never empty: from its first frame it shows the finished result, 460 and the sentence; no dots round it", async ({ page }) => {
+        /* every frame from the start of the page: what the layout on screen shows, and whether the film's engine runs yet */
+        await page.addInitScript(() => {
+          const w = window as unknown as { __film: { n: string | null; said: boolean; pic: number; fx?: string; run: boolean }[] };
+          w.__film = [];
+          const tick = () => {
+            const st = document.querySelector<HTMLElement>("[data-film-window]");
+            const B = st && [...st.querySelectorAll<HTMLElement>(".hf-main")].find((n) => getComputedStyle(n).display !== "none");
+            const pic = B?.querySelector(".vf-pic");
+            if (st && B && pic) {
+              const sr = st.getBoundingClientRect();
+              const b = B.querySelector(".vf-mx b");
+              const r = b?.getBoundingClientRect();
+              w.__film.push({
+                n: B.querySelector(".vf-n")?.textContent ?? null,
+                said: !!b && !!r && r.height > 0 && r.top >= sr.top && r.bottom <= sr.bottom && /leave by/.test(b.textContent ?? ""),
+                pic: Number(getComputedStyle(pic).opacity),
+                fx: st.dataset.fx,
+                run: st.hasAttribute("data-total"),
+              });
+            }
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        const errors = await ready(page);
         expect(await page.locator('section[aria-labelledby="attila-hero"] canvas').count(), "no canvas round the window").toBe(0);
         expect(await page.locator("canvas").count(), "no canvas on the first screen at all").toBe(0);
+        /* on a phone the window starts under the first screen: the film waits for it */
+        await page.locator("[data-film-window]").scrollIntoViewIfNeeded();
+        await expect(page.locator('[data-film-window][data-fx="play"]')).toBeAttached({ timeout: 6000 });
+        const frames = await page.evaluate(() => (window as unknown as { __film: { n: string | null; said: boolean; pic: number; fx?: string; run: boolean }[] }).__film);
+        const played = frames.findIndex((f) => f.fx === "play");
+        const before = frames.slice(0, played);
+        console.log(`${s.name}: ${before.length} frames before the video plays, ${before.filter((f) => !f.run).length} of them before the film's engine ran`);
+        expect(before.length).toBeGreaterThan(10);
+        /* the very first frame is the server's: the result, whole */
+        expect(frames[0]).toMatchObject({ n: "460", said: true, pic: 1 });
+        expect(before.filter((f) => f.n !== "460" || !f.said || f.pic !== 1), "a frame that was not the finished result").toEqual([]);
+        /* and once the video plays, its tile still has its picture painted under the clip at every frame */
+        expect(frames.length).toBeGreaterThan(played);
+        expect(frames.filter((f) => f.pic !== 1).length, "a frame with the tile's picture hidden").toBe(0);
+        expect(await page.locator("[data-film-window]").getByText(SENTENCE, { exact: true }).count()).toBeGreaterThan(0);
         expect(errors).toEqual([]);
       });
 
-      test("every beat holds what it should", async ({ page }) => {
+      test("the video tile is never empty: every frame the browser draws through a loop and a half holds a picture", async ({ page }) => {
+        await ready(page);
+        await page.locator("[data-film-window]").scrollIntoViewIfNeeded();
+        const box = (await page.locator(`${LAY[s.name]} .vf-tile`).boundingBox())!;
+        /* the browser's own screencast: each frame as it is composited (a frame arrives whenever the screen changes) */
+        const cdp = await page.context().newCDPSession(page);
+        const shots: string[] = [];
+        cdp.on("Page.screencastFrame", (f) => {
+          shots.push(f.data);
+          void cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+        });
+        await cdp.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 });
+        await page.waitForTimeout(LOOP[s.name] * 1500);
+        await cdp.send("Page.stopScreencast");
+        /* the middle of the tile (clear of the control at its foot): an empty tile is one flat tone, its brightness spread near 0 */
+        const crop = { x: box.x + box.width * 0.15, y: box.y + box.height * 0.15, w: box.width * 0.7, h: box.height * 0.6 };
+        const spreads: number[] = [];
+        for (let i = 0; i < shots.length; i += 40) {
+          spreads.push(
+            ...(await page.evaluate(
+              async ([part, crop]) => {
+                const out: number[] = [];
+                for (const b64 of part) {
+                  const img = new Image();
+                  img.src = `data:image/jpeg;base64,${b64}`;
+                  await img.decode();
+                  const k = img.width / innerWidth;
+                  const c = document.createElement("canvas");
+                  c.width = 24;
+                  c.height = 24;
+                  const x = c.getContext("2d")!;
+                  x.drawImage(img, crop.x * k, crop.y * k, crop.w * k, crop.h * k, 0, 0, 24, 24);
+                  const d = x.getImageData(0, 0, 24, 24).data;
+                  let sum = 0;
+                  let sq = 0;
+                  for (let p = 0; p < d.length; p += 4) {
+                    const l = 0.299 * d[p]! + 0.587 * d[p + 1]! + 0.114 * d[p + 2]!;
+                    sum += l;
+                    sq += l * l;
+                  }
+                  const n = d.length / 4;
+                  out.push(Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2)));
+                }
+                return out;
+              },
+              [shots.slice(i, i + 40), crop] as const,
+            )),
+          );
+        }
+        console.log(`${s.name}: ${spreads.length} composited frames, the tile's least brightness spread ${Math.min(...spreads).toFixed(1)}`);
+        expect(spreads.length, "the film moved while it was recorded").toBeGreaterThan(60);
+        expect(spreads.filter((v) => v < 6).length, "frames with an empty (flat) video tile").toBe(0);
+      });
+
+      test("every beat holds what it should, on one screen: nothing is cut by the window and the window never moves", async ({ page }) => {
         const { to, errors } = await holdFilm(page);
-        const r = {} as Record<Beat, Awaited<ReturnType<typeof beatOf>>>;
-        for (const [k, t] of IN_ORDER) {
+        const wide = s.name === "desktop";
+        const at = BEATS[s.name];
+        const frame = await flatOf(page);
+        const r = {} as Record<string, Awaited<ReturnType<typeof beatOf>>>;
+        for (const [k, t] of Object.entries(at)) {
           await to(t);
           r[k] = await beatOf(page);
+          /* one window that never moves: flat, and in the same place at every beat */
+          expect(await flatOf(page), `the window at "${k}"`).toEqual(frame);
+          expect(r[k]!.cut, `nothing under the window's edge at "${k}"`).toBe(0);
+          expect(r[k]!.layout).toBe(s.name);
         }
-        const { home, wait, landed, playing: play, brain, audience, chat } = r;
-        expect(home, "Home: on, 'my last video' typed").toMatchObject({ fx: "a", home: "on", typed: "my last video" });
-        expect(wait, "the wait").toMatchObject({ fx: "b", res: "on" });
-        expect(wait.building).toMatch(/Building your 1,000 viewers/);
-        expect(landed, "landed: 460 of 1,000").toMatchObject({ fx: "c", n: "460" });
-        expect(landed.words).toMatch(/watched to the end/);
-        /* the count falls 320 a second here: allow two frames either side of 798 */
-        expect(play, "playing").toMatchObject({ fx: "p", chip: "67% · 0:03", chipOp: "1" });
+        expect(frame.moved).toEqual([]);
+        const { rest, playing: play, groups, end } = r as Record<"rest" | "playing" | "groups" | "end", Awaited<ReturnType<typeof beatOf>>>;
+
+        /* at rest: the finished result, the clip's first frame under the Play mark */
+        /* the tile's picture is painted at every beat, whatever the clip over it is doing: the tile is never empty */
+        for (const [k, b] of Object.entries(r)) expect(b.picture, `the tile's picture at "${k}"`).toBe(1);
+        expect(rest, "rest").toMatchObject({ fx: "rest", playing: false, n: "460", words: "of 1,000 watched to the end", chip: "", playhead: false, picture: 1, clipIn: false, mark: "play" });
+        /* the video plays: the count falls 320 a second here (two frames either side of 798), the readout names 0:03 */
+        expect(play, "playing").toMatchObject({ fx: "play", playing: true, words: "of 1,000 still watching", chip: "67% · 0:03", playhead: true, picture: 1, clip: true });
         expect(Math.abs(Number(play.n) - 798)).toBeLessThanOrEqual(12);
-        expect(play.words).toMatch(/still watching/);
-        expect(brain, "Brain: chosen, in view, lit at 0:07, the four words").toMatchObject({
-          fx: "br", tab: 0, tabsIn: true, brainIn: true, mline: "At 0:07 · the dashed line is at rest", words4: "above rest|above rest|above rest|below rest",
-        });
-        expect(brain.lit).toBeGreaterThan(0.95);
-        expect(audience, "Audience: 46 stayed, 460").toMatchObject({ fx: "au", tab: 2, ringIn: true, centre: "46 stayed", n: "460" });
-        expect(audience.coral).toHaveLength(4);
-        expect(audience.coral.join("|")).toMatch(/Left by 0:03/);
-        expect(chat, "chat: scored 64, 52, 41, the answer and the composer in view").toMatchObject({ fx: "ch", chat: "on", scores: "64,52,41", hooksIn: true, composer: true });
-        expect(chat.ask).toMatch(/Fix the first 3 seconds/);
+        /* the control: gone on a phone while it plays, there as Pause on a wide window */
+        expect(play.mark).toBe(wide ? "pause" : "none");
+        expect(groups.chip).toBe("55% · 0:07");
+        /* the end: at rest again at once, exactly as it began */
+        expect(end, "the end").toEqual({ ...rest, fx: "end", clip: false });
+
+        if (wide) {
+          const brain = r.brain!;
+          expect(rest, "Audience at rest").toMatchObject({ tab: 2, centre: "46 stayed", wedges: "wcwlccwlwc", heads: "Left/Stayed", ringIn: true, rowsIn: true });
+          expect(rest.rows).toEqual([...Array(4).fill("Left by 0:03"), "Left by 0:07", "Left by 0:17", ...Array(4).fill("To the end")]);
+          expect(rest.coral).toEqual(["Savers", "Fast scrollers", "Searchers", "From other niches"]);
+          expect(play, "Audience while it plays").toMatchObject({ tab: 2, centre: "67 watching · 0:03", wedges: "wwwwwwwwww", heads: "Left/Watching" });
+          expect(groups, "the four groups gone by 0:03").toMatchObject({ tab: 2, centre: "55 watching · 0:07", wedges: "wcwwccwwwc" });
+          expect(groups.rows).toEqual([...Array(4).fill("Left by 0:03"), ...Array(6).fill("Watching")]);
+          expect(brain, "Brain: chosen, whole, lit at 0:07, the four words, the video still running").toMatchObject({
+            fx: "brain", tab: 0, playing: true, brainIn: true, mline: "At 0:07 · the dashed line is at rest", words4: "above rest|above rest|above rest|below rest", mark: "pause",
+          });
+          expect(brain.lit).toBeGreaterThan(0.95);
+          expect(Number(brain.n)).toBeGreaterThan(540);
+        } else {
+          /* the phone's screen ends above the switch: no tabs, no ring, no Brain beat */
+          expect(Object.keys(r)).toEqual(["rest", "playing", "groups", "end"]);
+          for (const b of Object.values(r)) expect(b).toMatchObject({ tab: -1, wedges: "", centre: "", words4: "" });
+        }
         expect(errors).toEqual([]);
       });
-
-      if (s.name === "phone")
-        test("no tilt on a phone", async ({ page }) => {
-          await ready(page);
-          await page.waitForTimeout(300);
-          expect(await tiltOf(page)).toBe(0);
-        });
     });
   }
 
-  test.describe("desktop: the tilt, what the film never shows, the window at rest", () => {
+  for (const s of SIZES) {
+    test.describe(`${s.name}: flat and still, what the film never shows`, () => {
+      atSize(s);
+
+      test("the window stands flat wherever the page is scrolled: no tilt at the top, half way or in the middle of the screen", async ({ page }) => {
+        await ready(page);
+        await page.waitForTimeout(300);
+        const top = await flatOf(page);
+        const middleAt = await page.evaluate(() => {
+          const r = document.querySelector("[data-film-window]")!.getBoundingClientRect();
+          return Math.round(r.top + scrollY + r.height / 2 - innerHeight / 2);
+        });
+        await scrollTop(page, Math.round(middleAt / 2)); await page.waitForTimeout(250);
+        const halfway = await flatOf(page);
+        await scrollTop(page, middleAt + 10); await page.waitForTimeout(250);
+        const middle = await flatOf(page);
+        expect(top.moved).toEqual([]);
+        expect(halfway).toEqual(top);
+        expect(middle).toEqual(top);
+        expect(await page.locator(".hs-tilt").count(), "the tilt's frame is gone").toBe(0);
+      });
+
+      test("never shows Home, the wait or a chat, credits, a cursor, a tap dot or step labels; the loop is about 10 s (7 on a phone); labelled '460 of 1,000'", async ({ page }) => {
+        const { to } = await holdFilm(page);
+        const texts: string[] = [];
+        /* through a whole loop and into the next, a step at a time */
+        for (let t = 0.25; t < LOOP[s.name] + 1; t += 0.25) {
+          await to(t);
+          texts.push(await page.evaluate(() => document.querySelector<HTMLElement>("[data-film-window]")!.innerText));
+        }
+        const r = await page.evaluate(() => {
+          const st = document.querySelector<HTMLElement>("[data-film-window]")!;
+          return {
+            parts: st.querySelectorAll('[class*="cursor"], [class*="tap"], [class*="caption"], [class*="step"], .fx-a, .fx-scene, .hf-c, .hf-cmp, .fx-skills').length,
+            fields: st.querySelectorAll("input, textarea, [contenteditable]").length,
+            total: Number(st.dataset.total),
+            label: st.getAttribute("aria-label") ?? "",
+            side: [...st.querySelectorAll(".hf-side .hf-row")].map((n) => n.textContent).join("|"),
+          };
+        });
+        const all = texts.join("\n");
+        for (const words of [/credit/i, /Skip to/, /Message Attila/, /More skills/, /Good evening/, /Building your/, /Writing hooks/, /Would stop to watch/, /Open simulation/, /Fix the first/]) expect(all).not.toMatch(words);
+        expect(r.parts).toBe(0);
+        expect(r.fields).toBe(0);
+        expect(r.total).toBe(LOOP[s.name]);
+        expect(r.total).toBeGreaterThanOrEqual(s.name === "desktop" ? 9 : 6);
+        expect(r.total).toBeLessThanOrEqual(s.name === "desktop" ? 11 : 8);
+        expect(r.label).toMatch(/460 of 1,000/);
+        /* the sidebar's rows, as the app has them today ("Profile", not "You"); it only shows on a wide window */
+        expect(r.side).toBe("New chat⌘N|Home|Discover|Audience|Library|Profile|Earn|My last video|meal prep for busy students|5 hooks to sell my meal plan|Why my last video flopped");
+      });
+    });
+  }
+
+  test.describe("desktop: the window at rest", () => {
     atSize(SIZES[1]);
 
-    test("the window leans back ~10° at the top, less half way, flat in the middle of the screen", async ({ page }) => {
-      await ready(page);
-      await page.waitForTimeout(300);
-      const top = await tiltOf(page);
-      const flatAt = await page.evaluate(() => {
-        const r = document.querySelector(".hs-tilt")!.parentElement!.getBoundingClientRect();
-        return Math.round(r.top + scrollY + r.height / 2 - innerHeight / 2);
-      });
-      await scrollTop(page, Math.round(flatAt / 2)); await page.waitForTimeout(250);
-      const halfway = await tiltOf(page);
-      await scrollTop(page, flatAt + 10); await page.waitForTimeout(250);
-      const middle = await tiltOf(page);
-      expect(top).toBeGreaterThanOrEqual(9);
-      expect(top).toBeLessThanOrEqual(12);
-      expect(halfway).toBeGreaterThan(0.5);
-      expect(halfway).toBeLessThan(top);
-      expect(middle).toBe(0);
-    });
-
-    test("never shows credits, a cursor, a tap dot or step labels; the loop is 24–30 s; labelled '460 of 1,000'", async ({ page }) => {
-      const { to } = await holdFilm(page);
-      await to(BEATS.chat);
-      const r = await page.evaluate(() => {
-        const st = document.querySelector<HTMLElement>("[data-film-window]")!;
-        return {
-          text: st.textContent ?? "",
-          cursor: !!st.querySelector('[class*="cursor"], [class*="tap"], [class*="caption"], [class*="step"]'),
-          total: Number(st.dataset.total),
-          label: st.getAttribute("aria-label") ?? "",
-        };
-      });
-      expect(r.text).not.toMatch(/credit/i);
-      expect(r.text).not.toMatch(/Skip to/);
-      expect(r.cursor).toBe(false);
-      expect(r.total).toBeGreaterThanOrEqual(24);
-      expect(r.total).toBeLessThanOrEqual(30);
-      expect(r.label).toMatch(/460 of 1,000/);
-    });
-
-    test("at rest: the window 1180 × 903, centred; the sidebar, the result's parts inside, no type under 10 px", async ({ page }) => {
+    test("at rest: the window 1180 × 917, centred; the whole result inside it, every row and the full ring with room under them; no row lit in the sidebar; no type under 10 px", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await ready(page);
       await page.waitForTimeout(300);
@@ -686,43 +853,111 @@ test.describe("hero film", () => {
         const sr = st.getBoundingClientRect();
         const win = document.querySelector<HTMLElement>(".hf-win")!;
         const k = win.getBoundingClientRect().width / win.offsetWidth;
-        const B = document.querySelector(".fx-b")!;
-        const inside = (n: Element | null) => {
-          if (!n) return false;
-          const r = n.getBoundingClientRect();
-          return r.bottom <= sr.bottom + 0.5 && r.right <= sr.right + 0.5;
+        const B = document.querySelector(".hf-main.hf-d")!;
+        /* how far a part's foot stands above the window's, in the app's own px (negative: cut off) */
+        const under = (sel: string) => {
+          const n = B.querySelector(sel);
+          return n ? Math.round((sr.bottom - n.getBoundingClientRect().bottom) / k) : -1;
         };
-        const texts = [...win.querySelectorAll<HTMLElement>("*")]
-          .filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim()))
-          .filter((n) => {
-            const r = n.getBoundingClientRect();
-            const cs = getComputedStyle(n);
-            return r.height > 0 && r.top < sr.bottom && r.bottom > sr.top && cs.visibility !== "hidden" && cs.display !== "none" && !n.closest('[data-st="pre"]') && !n.closest(".hf-pn:not(.on)");
-          });
+        const shown = [...win.querySelectorAll<HTMLElement>("*")].filter((n) => {
+          const r = n.getBoundingClientRect();
+          return r.height > 0 && getComputedStyle(n).visibility === "visible";
+        });
+        const texts = shown.filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent?.trim()));
         const lockup = document.querySelector(".hf-brand svg");
+        const lit = [...document.querySelectorAll<HTMLElement>(".hf-side .hf-row")].filter((n) => !/^rgba\(0, 0, 0, 0\)$|^transparent$/.test(getComputedStyle(n).backgroundColor));
         return {
           frame: [Math.round(sr.width), Math.round(sr.height)],
+          design: [win.offsetWidth, win.offsetHeight],
           centred: Math.abs(sr.left + sr.width / 2 - innerWidth / 2) < 1,
           scale: +k.toFixed(4),
           lockup: lockup ? Math.round(lockup.getBoundingClientRect().height) : 0,
           maven: /Maven/.test(`${st.textContent}${st.getAttribute("aria-label")}`),
-          nav: [...document.querySelectorAll(".hf-nav li")].map((n) => n.textContent).join("|"),
-          recent: document.querySelector(".hf-rec li")?.textContent,
-          tile: inside(B.querySelector(".vf-tile")),
-          count: inside(B.querySelector(".vf-ct")),
-          panel: inside(B.querySelector(".hf-pn.on .vf-au")),
-          wedges: B.querySelectorAll(".vf-au .hf-ring path").length,
-          rows: B.querySelectorAll(".vf-au .vf-rows li").length,
+          nav: [...document.querySelectorAll(".hf-side .hf-row:not(.hf-nc):not(.hf-th)")].map((n) => n.textContent).join("|"),
+          newChat: document.querySelector(".hf-side .hf-nc")?.textContent,
+          recent: [...document.querySelectorAll(".hf-side .hf-th")].map((n) => n.textContent).length,
+          lit: lit.length,
+          account: [...document.querySelectorAll(".hf-side .hf-who > *")].map((n) => n.textContent).join("|"),
+          /* nothing that shows is cut by the window: not at its foot, not at its right */
+          cut: shown.filter((n) => n.getBoundingClientRect().bottom > sr.bottom + 0.5 || n.getBoundingClientRect().right > sr.right + 0.5).length,
+          underRing: under(".hf-pn.on .vf-rc"),
+          underRows: under(".hf-pn.on .vf-rows"),
+          underLastRow: under(".hf-pn.on .vf-rows ul:last-of-type li:last-child"),
+          underCount: under(".vf-ct"),
+          wedges: B.querySelectorAll(".hf-pn.on .hf-ring [data-g]").length,
+          rows: B.querySelectorAll(".hf-pn.on .vf-rows li").length,
+          columns: [".vf-left", ".vf-right"].map((s) => Math.round(B.querySelector(s)!.getBoundingClientRect().width / k)),
           smallestPx: +Math.min(...texts.map((n) => parseFloat(getComputedStyle(n).fontSize) * k)).toFixed(2),
         };
       });
       expect(m).toMatchObject({
-        frame: [1180, 903], centred: true, maven: false, nav: "Home|Discover|Audience|Library|You|Earn", recent: "My last video",
-        tile: true, count: true, panel: true, wedges: 10, rows: 10,
+        frame: [1180, 917], design: [1292, 1004], centred: true, maven: false,
+        nav: "Home|Discover|Audience|Library|Profile|Earn", newChat: "New chat⌘N", recent: 4, lit: 0, account: expect.stringMatching(/^[^|@]+\|@[^|@]+$/),
+        cut: 0, wedges: 10, rows: 10, columns: [372, 588],
       });
-      expect(m.scale).toBeGreaterThanOrEqual(0.92);
+      /* the app's 32 under the panel; the ring's card, the rows' card and the last row all above it */
+      expect(m.underRing).toBeGreaterThanOrEqual(24);
+      expect(m.underRows).toBeGreaterThanOrEqual(24);
+      expect(m.underLastRow).toBeGreaterThan(m.underRows);
+      expect(m.underCount).toBeGreaterThan(0);
+      expect(m.scale).toBeGreaterThanOrEqual(0.91);
       expect(m.lockup).toBeGreaterThanOrEqual(16);
       expect(m.smallestPx).toBeGreaterThanOrEqual(10);
+    });
+  });
+
+  test.describe("phone: the stage", () => {
+    atSize(SIZES[0]);
+
+    test("is the app's phone screen down to the sentence, whole, at most 560 tall: the band, the tile, the count, the line with its strip, the sentence row", async ({ page }) => {
+      await ready(page);
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => {
+        const st = document.querySelector("[data-film-window]")!;
+        const sr = st.getBoundingClientRect();
+        const win = document.querySelector<HTMLElement>(".hf-win")!;
+        const k = win.getBoundingClientRect().width / win.offsetWidth;
+        const B = document.querySelector(".hf-main.hf-p")!;
+        const box = (sel: string) => {
+          const n = B.querySelector(sel);
+          if (!n) return null;
+          const r = n.getBoundingClientRect();
+          return r.height > 0 && r.top >= sr.top - 0.5 && r.bottom <= sr.bottom + 0.5 && r.left >= sr.left - 0.5 && r.right <= sr.right + 0.5;
+        };
+        const shown = [...B.querySelectorAll<HTMLElement>("*")].filter((n) => n.getBoundingClientRect().height > 0 && getComputedStyle(n).visibility === "visible");
+        return {
+          stage: [Math.round(sr.width), Math.round(sr.height)],
+          design: [win.offsetWidth, win.offsetHeight],
+          centred: Math.abs(sr.left + sr.width / 2 - innerWidth / 2) < 1,
+          wideHidden: getComputedStyle(document.querySelector(".hf-main.hf-d")!).display === "none" && getComputedStyle(document.querySelector(".hf-side")!).display === "none",
+          band: [box(".hf-band"), B.querySelector(".hf-band b")?.textContent, B.querySelectorAll(".hf-band .hf-btn").length],
+          parts: [".vf-tile", ".vf-ct", ".vf-curve", ".vf-sr", ".vf-tm", ".vf-mo", ".vf-mx b", ".vf-mx span + span"].map(box),
+          cut: shown.filter((n) => n.getBoundingClientRect().bottom > sr.bottom + 0.5 || n.getBoundingClientRect().right > sr.right + 0.5).length,
+          below: Math.round((sr.bottom - B.querySelector(".vf-mo")!.getBoundingClientRect().bottom) / k),
+          more: B.querySelectorAll(".vf-tabs, .hf-pn, .hf-ring").length,
+        };
+      });
+      expect(m).toMatchObject({
+        design: [393, 840], centred: true, wideHidden: true, band: [true, "Video · 0:29", 2], parts: Array(8).fill(true), cut: 0, more: 0,
+      });
+      expect(m.stage[1]).toBeLessThanOrEqual(560);
+      expect(m.stage[1]).toBeGreaterThanOrEqual(540);
+      expect(m.below).toBeGreaterThanOrEqual(8);
+    });
+
+    test("nothing inside it pans or scrolls while the film plays: only the playhead and its readout move", async ({ page }) => {
+      const { to } = await holdFilm(page);
+      const moved = new Set<string>();
+      for (let t = 0.2; t < LOOP.phone + 0.5; t += 0.2) {
+        await to(t);
+        for (const c of await page.evaluate(() => {
+          const st = document.querySelector<HTMLElement>("[data-film-window]")!;
+          return [...st.querySelectorAll<HTMLElement>("*")]
+            .filter((n) => (n.style.transform || n.scrollTop !== 0 || n.scrollLeft !== 0) && !n.matches(".hf-ph, .hf-chip"))
+            .map((n) => n.getAttribute("class") ?? n.tagName);
+        })) moved.add(c);
+      }
+      expect([...moved]).toEqual([]);
     });
   });
 
@@ -741,7 +976,7 @@ test.describe("hero film", () => {
             };
           });
         const all = [await measure()];
-        for (const [, t] of IN_ORDER) {
+        for (const t of Object.values(BEATS[sizeOf(w)])) {
           await to(t);
           all.push(await measure());
         }
@@ -752,22 +987,47 @@ test.describe("hero film", () => {
   }
 });
 
-/* ══ without JavaScript: the window shows Home at rest (hero.tsx's <noscript> style) ══ */
+/* ══ without JavaScript: the window shows the finished result, as the server wrote it ══ */
 
 test.describe("without JavaScript", () => {
   for (const s of SIZES) {
     test.describe(s.name, () => {
       test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr, javaScriptEnabled: false });
 
-      test("the hero's window shows Home, its parts at full strength, the sidebar lit on Home", async ({ page }) => {
+      test("the hero's window shows the result at rest, whole: 460 watched to the end, the sentence, and on a wide window the Audience tab with its ring and rows", async ({ page }) => {
         await page.goto("/");
         const st = page.locator("[data-film-window]");
-        await expect(st.locator(".fx-a")).toHaveCSS("visibility", "visible");
-        await expect(st.locator(".fx-a .fx-hi")).toBeVisible();
-        await expect(st.locator(".fx-a .fx-hi")).toHaveCSS("opacity", "1");
-        await expect(st.locator(".fx-a .fx-skills li").first()).toHaveCSS("opacity", "1");
-        if (s.name === "desktop") await expect(st.locator(".hf-nh")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-        /* the film never ran: no result, no count; no pause control without the page running */
+        const lay = st.locator(LAY[s.name]);
+        await expect(lay).toBeVisible();
+        await expect(st.locator(LAY[s.name === "desktop" ? "phone" : "desktop"])).toBeHidden();
+        await expect(lay.locator(".vf-n")).toHaveText("460");
+        await expect(lay.locator(".vf-w")).toHaveText("of 1,000 watched to the end");
+        await expect(lay.locator(".vf-mx b")).toHaveText(SENTENCE);
+        await expect(lay.locator(".vf-mx b")).toBeVisible();
+        await expect(lay.locator(".vf-tile .vf-pic")).toBeVisible();
+        await expect(lay.locator(".vf-curve")).toBeVisible();
+        await expect(lay.locator(".vf-sr > div")).toHaveCount(7);
+        if (s.name === "desktop") {
+          await expect(lay.locator(".vf-tabs .on")).toHaveText("Audience");
+          await expect(lay.locator(".hf-rv")).toHaveText("46");
+          await expect(lay.locator(".hf-rlb")).toHaveText("stayed");
+          await expect(lay.locator(".hf-ring [data-g]")).toHaveCount(10);
+          await expect(lay.locator(".hf-pn.on .vf-rows li")).toHaveCount(10);
+          await expect(lay.locator(".hf-pn.on .vf-rows li").last()).toBeVisible();
+          await expect(st.locator(".hf-side")).toBeVisible();
+        }
+        /* nothing that shows is cut by the window's edge, and the parts are at full strength */
+        const cut = await st.evaluate((stage) => {
+          const sr = stage.getBoundingClientRect();
+          return [...stage.querySelectorAll<HTMLElement>(".hf-main *")].filter((n) => {
+            const r = n.getBoundingClientRect();
+            return r.height > 0 && getComputedStyle(n).visibility === "visible" && r.bottom > sr.bottom + 0.5;
+          }).length;
+        });
+        expect(cut).toBe(0);
+        await expect(lay.locator(".vf-n")).toHaveCSS("opacity", "1");
+        /* the film never ran: no clip, no engine's mark; no pause control without the page running */
+        await expect(st.locator("video")).toHaveCount(0);
         await expect(st.locator("[data-film-count]")).toHaveCount(0);
         await expect(page.locator('button[aria-label="Pause animation"]')).toHaveCount(0);
       });
@@ -884,11 +1144,14 @@ test.describe("pause", () => {
   }
 });
 
-/* ══ the price: the trial terms once, the plan cards, the phone's switchers, the compare table ══ */
+/* ══ the price: the trial terms once, what the dollar buys, the plan cards (Creator, Pro and Studio while pricing
+   offers them, then the year once pricing has it), the phone's switchers, the compare table ══ */
 
 test.describe("price", () => {
   const W = priceWords();
   const ids = W.plans.map((c) => c.id);
+  /** The monthly cards: each starts its own plan. */
+  const monthly = W.plans.filter((c) => !c.annual);
   /** The cards and the table's plan columns that show, the section's pick, and each switcher's checked choice. */
   const priceOf = (page: Page) =>
     page.evaluate(
@@ -915,8 +1178,12 @@ test.describe("price", () => {
 
   test.describe("desktop", () => {
     atSize(SIZES[1]);
-    test("the trial terms once, above the cards; every card side by side with its own start link; the whole table", async ({ page }) => {
+    test("the trial terms once, above the cards; every card side by side, its rows level, with its own start link and terms; the whole table", async ({ page }) => {
       const errors = await ready(page);
+      /* the compare table is folded away under the cards (closed at rest): open it, as a visitor would */
+      await expect(page.locator("#price details").first()).not.toHaveAttribute("open", "");
+      await page.locator("#price details > summary").first().click();
+      await expect(page.locator("#price details").first()).toHaveAttribute("open", "");
       await page.locator("#price").scrollIntoViewIfNeeded();
       const terms = page.getByText(W.trialLine, { exact: true });
       await expect(terms).toHaveCount(1);
@@ -940,7 +1207,40 @@ test.describe("price", () => {
         expect(b.text).not.toMatch(/days for/);
       }
       for (const c of W.plans) await expect(page.locator(`[data-price-card][data-card="${c.id}"] a`)).toHaveAttribute("href", c.href);
-      expect(W.plans.filter((c) => !c.annual).map((c) => c.href)).toEqual(["/start?plan=starter", "/start?plan=pro"]);
+      expect(monthly.map((c) => c.href)).toEqual(monthly.map((c) => `/start?plan=${c.id}`));
+      /* what the dollar buys, above the cards */
+      const stack = page.locator("#price").getByRole("heading", { level: 3, name: W.stack.title });
+      await expect(stack).toBeVisible();
+      expect((await stack.boundingBox())!.y, "what the dollar buys is above the cards").toBeLessThan(boxes[0]!.top);
+      /* each card says what its plan gives and, under its button, its own terms */
+      for (const c of W.plans) {
+        const card = page.locator(`[data-price-card][data-card="${c.id}"]`);
+        await expect(card.locator("[data-allowance]")).toHaveText(`${c.allowance.figure} ${c.allowance.unit}`);
+        await expect(card.locator("[data-terms]")).toHaveText(c.terms);
+        for (const line of c.included) await expect(card.getByText(line, { exact: true })).toBeVisible();
+      }
+      /* the cards' rows start level across the cards: the name, the price, what the plan gives, the button, the
+         terms and the list (the subgrid); and every button is a full 44 px target or more */
+      const rows = await cards.evaluateAll((ns) =>
+        ns.map((n) => {
+          const top = (sel: string) => Math.round(n.querySelector(sel)!.getBoundingClientRect().top);
+          const link = n.querySelector("a")!.getBoundingClientRect();
+          const terms = n.querySelector("[data-terms]")!.getBoundingClientRect();
+          return {
+            /* the card's last row is what is included (a heading over its list) */
+            tops: [top("h3"), top("[data-allowance]"), top("a"), top("[data-terms]"), top(":scope > div:last-child")],
+            button: link.height,
+            termsUnderButton: terms.top >= link.bottom,
+            bottom: Math.round(n.getBoundingClientRect().bottom),
+          };
+        }),
+      );
+      for (const r of rows) {
+        expect(r.tops, "rows level across the cards").toEqual(rows[0]!.tops);
+        expect(r.bottom, "cards end level").toBe(rows[0]!.bottom);
+        expect(r.button).toBeGreaterThanOrEqual(44);
+        expect(r.termsUnderButton).toBe(true);
+      }
       await page.locator("#price table").scrollIntoViewIfNeeded();
       expect(await priceOf(page)).toMatchObject({ plan: "pro", cards: ids, columns: ids, pickers: 0, sideways: 0 });
       expect(errors).toEqual([]);
@@ -949,13 +1249,49 @@ test.describe("price", () => {
 
   test.describe("phone", () => {
     atSize(SIZES[0]);
-    test("the switcher shows Pro; Creator shows Creator's card and the table's Creator column; the switchers stay in step", async ({ page }) => {
+    test("the switcher shows Pro; Creator shows Creator's card and the table's Creator column; the switchers stay in step; a switch moves nothing under the cards", async ({ page }) => {
       const errors = await ready(page);
+      /* the compare table is folded away under the cards (closed at rest): open it, as a visitor would */
+      await expect(page.locator("#price details").first()).not.toHaveAttribute("open", "");
+      await page.locator("#price details > summary").first().click();
+      await expect(page.locator("#price details").first()).toHaveAttribute("open", "");
       const cardsPick = page.getByRole("radiogroup", { name: WORDS.offer.plans.pick });
       const tablePick = page.getByRole("radiogroup", { name: WORDS.offer.compare.pick });
       await cardsPick.scrollIntoViewIfNeeded();
       await expect(page.getByText(W.trialLine, { exact: true })).toHaveCount(1);
       expect(await priceOf(page)).toEqual({ plan: "pro", cards: ["pro"], columns: ["pro"], pickers: 2, cardsPick: "Pro", tablePick: "Pro", sideways: 0 });
+
+      /* one choice per card; every label whole on one line inside its 44 px target */
+      const choices = await cardsPick.getByRole("radio").evaluateAll((ns) =>
+        ns.map((n) => {
+          const r = n.getBoundingClientRect();
+          return { name: n.textContent, height: r.height, width: r.width, cut: n.scrollWidth > n.clientWidth };
+        }),
+      );
+      expect(choices.map((c) => c.name)).toEqual(W.plans.map((c) => c.name));
+      for (const c of choices) {
+        expect(c.height, `${c.name}: a 44 px target`).toBeGreaterThanOrEqual(44);
+        expect(c.cut, `${c.name}: not cut`).toBe(false);
+        expect(c.width).toBeGreaterThan(60);
+      }
+
+      /* the tallest card sets the height: picking any plan leaves the line under the cards where it was */
+      const under = page.getByText(W.underCards, { exact: true });
+      const underTop = async () => Math.round((await under.evaluate((n) => n.getBoundingClientRect().top + scrollY)));
+      const before = await underTop();
+      for (const c of W.plans) {
+        await cardsPick.getByRole("radio", { name: c.name }).click();
+        const card = page.locator(`[data-price-card][data-card="${c.id}"]`);
+        await expect(card).toBeVisible();
+        await expect(card.locator("a")).toHaveAttribute("href", c.href);
+        await expect(card.locator("[data-allowance]")).toHaveText(`${c.allowance.figure} ${c.allowance.unit}`);
+        await expect(card.locator("[data-terms]")).toHaveText(c.terms);
+        expect(await underTop(), `picking ${c.name} moves nothing under the cards`).toBe(before);
+        await page.waitForTimeout(600);
+        expect(await priceOf(page)).toMatchObject({ plan: c.id, cards: [c.id], columns: [c.id], cardsPick: c.name, tablePick: c.name, sideways: 0 });
+      }
+      await cardsPick.getByRole("radio", { name: "Pro" }).click();
+      await page.waitForTimeout(600);
 
       await cardsPick.getByRole("radio", { name: "Creator" }).click();
       await expect(page.locator('[data-price-card][data-card="starter"]')).toBeVisible();
@@ -1003,49 +1339,54 @@ test.describe("platform", () => {
         await ready(page);
         await page.waitForLoadState("networkidle");
         await expect(page.locator(".pf-tx h3")).toHaveText(WORDS.platform.chapters.map((c) => c.title));
-        const a = await audienceOf(page);
+        expect(WORDS.platform.chapters.map((c) => c.id)).toEqual(["scroll", "audience", "brain", "strategist", "discover", "remix"]);
         expect(await playing(page)).toEqual([]);
-        await page.waitForTimeout(4600);
-        expect([a.name, (await audienceOf(page)).name]).toEqual(["Fast scrollers", "Fast scrollers"]);
+        await page.waitForTimeout(2600);
+        /* made, each waits at its start: the result with everyone watching, the Audience page with no sheet open */
+        expect(await resultOf(page)).toMatchObject({ moving: true, end: "1,000", left: [] });
+        expect((await audienceOf(page)).open).toBe(false);
         expect(await playing(page)).toEqual([]);
       });
 
-      test("the audience: ten groups adding to 100%, opens on Fast scrollers, walks on by itself, a tap opens a group", async ({ page }) => {
+      test("the audience: the app's Audience page; a group's sheet opens over it, and stays on that group", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
-        await toPanel(page, s, 0, ".vw");
+        await toPanel(page, s, 1, ".pn-aud");
         await page.waitForTimeout(300);
         const a1 = await audienceOf(page);
-        expect(a1).toMatchObject({ rows: 10, share: 100, name: "Fast scrollers", last: "Gone by 0:03" });
-        expect(a1.q).toMatch(/first second/);
-        await page.waitForTimeout(4700);
-        expect(await audienceOf(page)).toMatchObject({ on: 5, name: "Savers" });
-        const gap = await page.evaluate(() => Math.round(document.querySelector(".vw-top")!.getBoundingClientRect().top - document.querySelector(".vw-sh")!.getBoundingClientRect().top));
-        expect(gap, "the group's name sits at the top of its sheet").toBeLessThanOrEqual(40);
-        const sheet = () => page.evaluate(() => document.querySelector<HTMLElement>(".vw-sh")!.offsetHeight);
-        const h = await sheet();
-        await page.locator(".vw-r").nth(0).click();
-        await page.waitForTimeout(400);
-        expect(await audienceOf(page)).toMatchObject({ on: 0, name: "Loyal followers", last: "Stayed to the end" });
-        expect(await sheet()).toBe(h);
+        expect(a1).toMatchObject({ open: false, wedges: 10, dimmed: 0, tinted: [], heading: "Who they are" });
+        expect(a1.rows.slice(0, 5)).toEqual(["Loyal followers", "Silent viewers", "Commenters", "Sharers", "Fast scrollers"]);
+        expect(a1.rows).toHaveLength(10);
+        await page.waitForTimeout(2200);
+        const a2 = await audienceOf(page);
+        expect(a2).toMatchObject({ open: true, dimmed: 9, inFrame: true, tinted: ["Fast scrollers"] });
+        expect(a2.sheet.slice(0, 2)).toEqual(["Fast scrollers", "120 of 1,000 viewers"]);
+        expect(a2.sheet[2]).toMatch(/first second/);
+        expect([a2.sheet[3], a2.sheet[5]]).toEqual(["How they judge a video", "Seen in your numbers"]);
+        if (s.name === "desktop") {
+          expect(a2.centred, "a centred dialog on a wide frame").toBe(true);
+          expect(a2.underRing, "the dialog stands under the ring, not over it").toBeGreaterThanOrEqual(0);
+        }
+        /* nothing walks from group to group by itself */
+        await page.waitForTimeout(5000);
+        expect((await audienceOf(page)).sheet).toEqual(a2.sheet);
+        expect(await page.locator(".pn-aud").textContent()).not.toMatch(/Stays for|Scrolls when|Simulate a video for them|All 10/);
       });
 
-      test("the drop plays its pass: four groups gone by 0:03, then 460 to the end and the last line", async ({ page }) => {
+      test("the result plays: four groups gone by 0:03, in coral, then at rest 460 watched to the end", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
-        await toPanel(page, s, 1, ".dp");
+        await toPanel(page, s, 0, ".pn-drop");
         await page.waitForTimeout(5200);
-        const d1 = await dropOf(page);
+        const d1 = await resultOf(page);
         expect(d1.left.filter((x) => x === "Left by 0:03")).toHaveLength(4);
-        expect(parseInt(d1.n.replace(/,/g, ""), 10)).toBeLessThan(700);
-        expect(d1.say).toMatch(/gone|left/);
-        expect(d1.clip).toBe(true);
+        expect([...d1.coral].sort()).toEqual(["Fast scrollers", "From other niches", "Savers", "Searchers"]);
+        expect(parseInt(d1.end.replace(/,/g, ""), 10)).toBeLessThan(700);
+        /* the app's small player shows the scene's frame: no clip plays in the panel */
+        expect(d1).toMatchObject({ moving: true, clip: false });
         await page.waitForTimeout(6400);
-        expect(await dropOf(page)).toMatchObject({
-          n: "460",
-          ns: "of 1,000 watched to the end",
-          say: "0:29 460 watched to the end. To keep the first four groups, show the food before you say hello.",
-        });
+        expect(await resultOf(page)).toMatchObject({ moving: false, end: "460", centre: "46% stayed" });
+        expect(await page.locator(".pn-drop").textContent()).not.toMatch(/show the food|To keep/);
       });
     });
   }
@@ -1095,7 +1436,7 @@ test.describe("platform", () => {
       expect(lay.map((c) => c.shown)).toEqual([true, true, true, true, true, true]);
       lay.slice(1).forEach((c, i) => expect(c.top).toBeGreaterThanOrEqual(lay[i]!.bottom - 1));
       expect(await playing(page)).toEqual([]);
-      await into(page, ".vw");
+      await into(page, ".pn-drop");
       await expect.poll(() => playing(page)).toContain(0);
       expect(await playing(page)).not.toContain(5);
     });
@@ -1103,15 +1444,33 @@ test.describe("platform", () => {
 
   test.describe("phone: the height", () => {
     atSize(SIZES[0]);
-    test("the platform stays within 3,600 px at 393 (each chapter 600 or less)", async ({ page }) => {
+    test("the platform stays within 3,760 px at 393 (each chapter 600 or less; the audience's 680, for its ring over the sheet)", async ({ page }) => {
       await ready(page);
       await page.waitForLoadState("networkidle");
       const hs = await page.evaluate(() => ({
         platform: Math.round(document.querySelector("#platform")!.getBoundingClientRect().height),
         chapters: [...document.querySelectorAll(".pf-ch")].map((c) => Math.round(c.getBoundingClientRect().height)),
       }));
-      expect(hs.platform).toBeLessThanOrEqual(3600);
-      for (const c of hs.chapters) expect(c).toBeLessThanOrEqual(600);
+      expect(hs.platform).toBeLessThanOrEqual(3760);
+      /* the audience's frame is 560, not 400: a group's sheet comes up over its foot, and the ring it belongs to must show above it */
+      hs.chapters.forEach((c, i) => expect(c, `chapter ${i}`).toBeLessThanOrEqual(i === 1 ? 680 : 600));
+    });
+
+    test("the audience's ring shows above the open sheet: its lit group's count and name are not covered", async ({ page }) => {
+      await ready(page);
+      await page.waitForLoadState("networkidle");
+      await into(page, ".pn-aud");
+      await expect.poll(async () => (await audienceOf(page)).open, { timeout: 8000 }).toBe(true);
+      await page.waitForTimeout(500);
+      const r = await page.evaluate(() => {
+        const root = document.querySelector<HTMLElement>(".pn-aud .ax-screen")!;
+        const sheet = root.querySelector(".ax-sheet")!.getBoundingClientRect();
+        const centre = root.querySelector(".ax-rc .b")!.getBoundingClientRect();
+        const ring = root.querySelector(".ax-ring")!.getBoundingClientRect();
+        return { clear: Math.round(sheet.top - centre.bottom), ringShown: +((sheet.top - ring.top) / ring.height).toFixed(2) };
+      });
+      expect(r.clear, "the count and the group's name end above the sheet").toBeGreaterThanOrEqual(0);
+      expect(r.ringShown, "most of the ring shows").toBeGreaterThanOrEqual(0.6);
     });
   });
 });
@@ -1131,7 +1490,7 @@ test.describe("panels", () => {
         expect(await heavy.settled(), "the first screen").toEqual([]);
         /* each "nothing" below is checked against the same matcher that then sees three.js (by its code) and the mesh */
         if (s.name === "desktop") {
-          /* down from the top: nothing while "Your audience" is active; three.js and the mesh with "The second they scroll" */
+          /* down from the top: nothing while the first chapter is active; three.js and the mesh with the one before the brain's */
           await go(page, 0);
           await page.waitForTimeout(1500);
           expect(await heavy.settled(), "chapter 0 active").toEqual([]);
@@ -1165,19 +1524,17 @@ test.describe("panels", () => {
         }
       });
 
-      test("out of view the panels wait: the chat at its seed, the row still, nothing playing", async ({ page }) => {
+      test("out of view the panels wait: the chat at her first turn, the hooks not simulated, nothing playing", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
         const c = await chatOf(page);
-        const x0 = await driftOf(page);
         await page.waitForTimeout(1500);
-        expect(c.u1).toBe(false);
-        expect(c.typed).toBe("");
-        expect(await driftOf(page)).toBe(x0);
+        expect(c).toMatchObject({ shown: "u0", pack: "unscored", field: "Reply…" });
+        expect(await chatOf(page)).toEqual(c);
         expect(await playing(page)).toEqual([]);
       });
 
-      test("the brain plays while shown, draws in 3D under a sheet that lets the page scroll, and keeps its caption", async ({ page }) => {
+      test("the brain plays while shown, draws in 3D under a sheet that lets the page scroll, and keeps the app's caption", async ({ page }) => {
         const errors = await ready(page);
         await page.waitForLoadState("networkidle");
         await toPanel(page, s, 2, ".br");
@@ -1185,77 +1542,77 @@ test.describe("panels", () => {
         const b1 = await brainOf(page);
         await page.waitForTimeout(1600);
         const b2 = await brainOf(page);
-        expect(b2.t, "its clock moves").not.toBe(b1.t);
-        expect(b2).toMatchObject({ clip: true, gl: true, canvas: true });
-        const caption = (await page.locator(".br-note").textContent()) ?? "";
-        expect(caption.startsWith(WORDS.platform.chapters[2].caption)).toBe(true);
-        expect(caption).toMatch(/dgallichan, CC BY 4\.0/);
+        expect(b2.moment, "its moment moves").not.toBe(b1.moment);
+        expect(b2.moment).toMatch(/^At 0:\d\d · the dashed line is at rest$/);
+        expect(b2).toMatchObject({ clip: false, gl: true, canvas: true });
+        if (s.name === "desktop") expect(await page.locator(".br .ax-br + .ax-cap").textContent()).toBe(WORDS.platform.brainCaption);
+        const note = (await page.locator(".br-note").textContent()) ?? "";
+        expect(note.startsWith(WORDS.platform.brainCaption)).toBe(true);
+        expect(note).toMatch(/dgallichan, CC BY 4\.0/);
         const top = await page.evaluate(() => {
           const r = document.querySelector(".br-gl")!.getBoundingClientRect();
           return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className;
         });
         expect(top, "the sheet over the 3D brain takes the pointer").toBe("br-shield");
+        expect(await page.locator(".pn-brain").textContent()).not.toMatch(/Focus is at its|minds start to drift/);
         expect(errors).toEqual([]);
       });
 
-      test("what's blowing up: the proven videos drift, each with ▲ N×", async ({ page }) => {
+      test("what's blowing up: the app's Discover, still, each card with its multiple and no button on it", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
-        await toPanel(page, s, 3, ".dv");
+        await toPanel(page, s, 4, ".pn-disc");
         await page.waitForTimeout(400);
-        const d0 = [await driftOf(page, 0), await driftOf(page, 1)];
+        const d0 = await discoverOf(page);
         await page.waitForTimeout(1500);
-        const d1 = [await driftOf(page, 0), await driftOf(page, 1)];
-        expect(d1[0]!, "the first row drifts left").toBeLessThan(d0[0]!);
-        if (s.name === "desktop") expect(d1[1]!, "the second row drifts right").toBeGreaterThan(d0[1]!);
-        const cards = await page.evaluate(() => [...document.querySelectorAll(".dv-tr:not(.dv-back) .dv-c")].map((c) => c.querySelector("b")!.textContent!.trim()));
-        expect(cards).toHaveLength(16);
-        for (const c of cards) expect(c).toMatch(/^▲ \d+×$/);
+        const d1 = await discoverOf(page);
+        expect(d1.at, "nothing drifts").toBe(d0.at);
+        expect(d1.tabs).toBe("Outliers*,Collections,Watchlist");
+        expect(d1.badges).toHaveLength(8);
+        for (const b of d1.badges) expect(b).toMatch(/^\d+×$/);
+        expect(d1.text).not.toMatch(/usual|Remix/);
+        expect(d1.controls).toBe(0);
       });
 
-      test("make it yours: the chat types the remix ask and plays the exchange", async ({ page }) => {
+      test("make it yours: the exchange plays, and the hooks get their numbers only after Simulate all 5", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
-        if (s.name === "desktop") {
-          await go(page, 4);
-          await page.waitForTimeout(1300);
-          expect((await chatOf(page)).typed).toMatch(/^Remix.{3,}/);
-          return;
-        }
-        await into(page, ".ch");
-        await page.waitForTimeout(1300);
-        expect((await chatOf(page)).typed).toMatch(/^Remix this for me/);
-        await page.waitForTimeout(9700);
-        const c2 = await chatOf(page);
-        expect(c2).toMatchObject({ m1: true, m2: true, beats: "The receipt,The $40 rule,One shop,Five dinners", lines: 5 });
-        expect(c2.sims).toMatch(/Simulate the opening/);
-        await page.waitForTimeout(5400);
-        expect(await chatOf(page)).toMatchObject({ u3: true, m3: true, hooks: "64,52,41,38,33" });
+        await toPanel(page, s, 5, ".pn-chat");
+        await page.waitForTimeout(1500);
+        expect((await chatOf(page)).shown).toBe("u0,m1");
+        await expect.poll(async () => (await chatOf(page)).shown, { timeout: 12000 }).toBe("u0,m1,u1,m2,u2,m3");
+        /* the pack lands not simulated: an empty gauge on every row */
+        expect(await chatOf(page)).toMatchObject({ pack: "unscored", rows: "empty,empty,empty,empty,empty" });
+        await expect.poll(async () => (await chatOf(page)).pack, { timeout: 8000 }).toBe("running");
+        await expect.poll(async () => (await chatOf(page)).pack, { timeout: 12000 }).toBe("scored");
+        await page.waitForTimeout(900);
+        expect(await chatOf(page)).toMatchObject({ rows: "done,done,done,done,done", hooks: "64,52,41,38,33", field: "Reply…" });
+        expect(await page.locator(".pn-chat").textContent()).not.toMatch(/Remix this for me|Message Attila|of every 100 viewers/);
       });
 
-      test("the strategist: the question at the top, the answer fills the frame, then the curve and the fix to /start", async ({ page }) => {
+      test("the strategist: her video's card and her question, then the answer streams in and Copy and the chips follow", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
-        await toPanel(page, s, 5, ".sg");
-        await page.waitForTimeout(700);
+        await toPanel(page, s, 3, ".pn-ask");
+        await page.waitForTimeout(500);
         const early = await strategistOf(page);
-        await page.waitForTimeout(3300);
+        await page.waitForTimeout(3500);
         const late = await strategistOf(page);
         expect(early.q).toBe("Why did they scroll at 0:03?");
-        expect(early.top).toBeLessThan(120);
-        expect(early.fill, "the thread fill at 0.7 s").toBeGreaterThanOrEqual(0.6);
+        expect(early.tail, "nothing stands under an answer that is still streaming").toBe(false);
+        expect(late).toMatchObject({ tail: true, card: "A third leave by 0:03.", links: 0, h: s.name === "desktop" ? 640 : 400 });
         expect(late.fill).toBeGreaterThanOrEqual(0.8);
-        expect(late).toMatchObject({ curve: true, fix: true, h: s.name === "desktop" ? 640 : 500, link: ["Simulate the new opening", "/start"] });
         expect(late.p1).toMatch(/four groups/);
         expect(late.p1).toMatch(/\.$/);
         expect(late.p2).toMatch(/\.$/);
+        expect(await page.locator(".pn-ask").textContent()).not.toMatch(/Simulate the new opening|Message Attila/);
       });
 
-      test("every picture in panels 3–6 loads, and no panel names a cost per action", async ({ page }) => {
+      test("every picture in the panels loads, and no panel names a cost per action", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
         const imgs = await page.evaluate(async () => {
-          const all = [...document.querySelectorAll<HTMLImageElement>(".pn-brain img, .pn-disc img, .pn-chat img, .pn-ask img")];
+          const all = [...document.querySelectorAll<HTMLImageElement>(".pf-pn img")];
           for (const i of all) {
             i.loading = "eager";
             if (!i.complete) await new Promise((r) => { i.onload = i.onerror = r; setTimeout(r, 4000); });
@@ -1326,7 +1683,7 @@ test.describe("floating button", () => {
       await expect.poll(() => shown(page)).toBe(true);
       await expect(float).toBeInViewport();
       await expect(float).toHaveAttribute("href", "/start");
-      await expect(float).toHaveText(WORDS.action.start);
+      await expect(float).toHaveText(priceWords().headerAction);
 
       /* the card a phone shows (the others stand hidden in the same place) */
       await page.locator("[data-price-card]").filter({ visible: true }).first().scrollIntoViewIfNeeded();
@@ -1358,7 +1715,9 @@ test.describe("reduced motion", () => {
     await open(page);
     await expect(page.locator("[data-film-count]")).toHaveText(/460/);
     await page.locator("#platform").scrollIntoViewIfNeeded();
-    await expect(page.getByText("Simulate the new opening")).toHaveCount(1);
+    /* the hooks stand simulated, and the invented button is gone */
+    await expect(page.locator(".pn-chat .ax-pack")).toHaveAttribute("data-hk", "scored");
+    await expect(page.getByText("Simulate the new opening")).toHaveCount(0);
   });
 
   for (const s of SIZES) {
@@ -1367,29 +1726,16 @@ test.describe("reduced motion", () => {
 
       test("the hero shows the result at rest at once, without the clip, and nothing in it moves; the window stands flat", async ({ page }) => {
         const errors = await ready(page);
-        const frame = () =>
-          page.evaluate(() => {
-            const st = document.querySelector<HTMLElement>("[data-film-window]")!;
-            const B = st.querySelector<HTMLElement>(".fx-b")!;
-            return {
-              fx: st.dataset.fx,
-              n: st.querySelector("[data-film-count]")!.textContent,
-              words: B.querySelector(".vf-w")!.textContent,
-              land: B.classList.contains("vf-land"),
-              st: B.dataset.st,
-              rest: [...B.querySelectorAll<HTMLElement>(".vf-r")].every((n) => Number(n.style.opacity) === 1),
-              clip: !!B.querySelector("video"),
-              tab: [...B.querySelectorAll(".vf-tabs span")].findIndex((n) => n.classList.contains("on")),
-              html: st.innerHTML,
-            };
-          });
+        await page.locator("[data-film-window]").scrollIntoViewIfNeeded();
+        const frame = async () => ({ ...(await beatOf(page)), html: await page.evaluate(() => document.querySelector("[data-film-window]")!.innerHTML) });
         const a = await frame();
-        await page.waitForTimeout(1300);
+        /* longer than the rest beat: a film that ran would be playing by now */
+        await page.waitForTimeout(2600);
         const b = await frame();
-        expect(a).toMatchObject({ fx: "c", n: "460", land: true, st: "on", rest: true, clip: false, tab: 2 });
-        expect(a.words).toMatch(/watched to the end/);
+        expect(a).toMatchObject({ fx: "rest", layout: s.name, playing: false, n: "460", words: "of 1,000 watched to the end", chip: "", playhead: false, picture: 1, mark: "play", clip: null, cut: 0 });
+        if (s.name === "desktop") expect(a).toMatchObject({ tab: 2, centre: "46 stayed", wedges: "wcwlccwlwc", ringIn: true, rowsIn: true });
         expect(b.html, "nothing moves").toBe(a.html);
-        expect(await tiltOf(page)).toBe(0);
+        expect((await flatOf(page)).moved).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(s.width);
         expect(errors).toEqual([]);
       });
@@ -1416,27 +1762,25 @@ test.describe("reduced motion", () => {
       test("the platform: every panel holds its last frame, the 3D brain drawn and warm, nothing plays, no clip", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
-        await toPanel(page, s, 0, ".vw");
-        await page.waitForTimeout(300);
-        const a1 = await audienceOf(page);
-        await page.waitForTimeout(4700);
-        expect([a1.name, (await audienceOf(page)).name]).toEqual(["Fast scrollers", "Fast scrollers"]);
+        await toPanel(page, s, 0, ".pn-drop");
+        await page.waitForTimeout(1500);
+        expect(await resultOf(page)).toMatchObject({ moving: false, end: "460", centre: "46% stayed", clip: false });
         expect(await playing(page)).toEqual([]);
 
-        await toPanel(page, s, 1, ".dp");
-        await page.waitForTimeout(1500);
-        const d = await dropOf(page);
-        expect(d).toMatchObject({ n: "460", clip: false });
-        expect(d.ns).toMatch(/watched to the end/);
+        await toPanel(page, s, 1, ".pn-aud");
+        await page.waitForTimeout(300);
+        const a1 = await audienceOf(page);
+        await page.waitForTimeout(2500);
+        expect(a1).toMatchObject({ open: true, dimmed: 9 });
+        expect(await audienceOf(page)).toEqual(a1);
 
         await toPanel(page, s, 2, ".br");
         await expect(page.locator(".br-gl.gl")).toBeAttached({ timeout: 25000 });
         const b1 = await brainOf(page);
         await page.waitForTimeout(1500);
         const b2 = await brainOf(page);
-        expect(b1).toMatchObject({ t: "0:07", rows: "above rest,above rest,above rest,below rest", gl: true });
-        expect(b1.read).toMatch(/highest/);
-        expect(b2).toMatchObject({ t: "0:07", clip: false });
+        expect(b1).toMatchObject({ moment: "At 0:07 · the dashed line is at rest", corner: "At 0:07", rows: "above rest,above rest,above rest,below rest", gl: true });
+        expect(b2).toMatchObject({ moment: b1.moment, clip: false });
         const px = await brainPixels(page);
         expect(px.solid, "the 3D brain drawn").toBeGreaterThan(0.1);
         expect(px.warm, "and warm").toBeGreaterThan(0.05);
@@ -1444,14 +1788,14 @@ test.describe("reduced motion", () => {
 
         const c1 = await chatOf(page);
         const sg = await strategistOf(page);
-        const x1 = await driftOf(page);
+        const d1 = await discoverOf(page);
         await page.waitForTimeout(1500);
-        expect(c1).toMatchObject({ m3: true, hooks: "64,52,41,38,33" });
+        expect(c1).toMatchObject({ shown: "u0,m1,u1,m2,u2,m3", pack: "scored", hooks: "64,52,41,38,33" });
         expect(await chatOf(page)).toEqual(c1);
-        expect(sg).toMatchObject({ fix: true, curve: true });
+        expect(sg).toMatchObject({ tail: true, links: 0 });
         expect(sg.p1).toMatch(/four groups/);
         expect(sg.p2).toMatch(/\.$/);
-        expect([x1, await driftOf(page)]).toEqual([0, 0]);
+        expect((await discoverOf(page)).at).toBe(d1.at);
       });
     });
   }

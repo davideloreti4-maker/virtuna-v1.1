@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { TRIAL } from "@/lib/pricing";
 import { AttilaLanding } from "../landing";
 import { WORDS } from "../words";
 
@@ -45,16 +46,18 @@ afterEach(() => {
 });
 
 const startIn = (section: Element | null) => section!.querySelector<HTMLAnchorElement>('a[href="/start"]')!;
+/** The hero's and the close's action: the button of the handle form (handle-start.tsx). */
+const formStartIn = (section: Element | null) =>
+  section!.querySelector<HTMLButtonElement>('form[action="/start"] button[type="submit"]')!;
 
 function page() {
   const { container } = render(<AttilaLanding />);
   const float = container.querySelector<HTMLAnchorElement>("[data-float-start]")!;
-  const hero = startIn(screen.getByRole("heading", { level: 1 }).closest("section"));
-  const close = startIn(screen.getByRole("heading", { name: WORDS.close.title }).closest("section"));
+  const hero = formStartIn(screen.getByRole("heading", { level: 1 }).closest("section"));
+  const close = formStartIn(screen.getByRole("heading", { name: WORDS.close.title }).closest("section"));
   const cards = [...container.querySelectorAll("#price article")];
   const film = container.querySelector("[data-film-window]")!;
   const header = startIn(container.querySelector("header"));
-  const chip = container.querySelector("a.ch-sim");
   const obs = observers.find((o) => o.targets.includes(hero));
   /** The observer reports every target it watches; those in `on` are on screen. */
   const show = (...on: Element[]) =>
@@ -69,26 +72,25 @@ function page() {
       y = to;
       window.dispatchEvent(new Event("scroll"));
     });
-  return { float, hero, close, cards, film, header, chip, obs, show, scrollTo };
+  return { float, hero, close, cards, film, header, obs, show, scrollTo };
 }
 
 describe("FloatStart (the floating button on phones)", () => {
   it("is the page's action, rendered hidden and out of reach until the page has scrolled", () => {
     const { float } = page();
     expect(float).toHaveAttribute("href", "/start");
-    expect(float).toHaveTextContent(WORDS.action.start);
+    expect(float).toHaveTextContent(`Start for ${TRIAL.price}`);
     expect(float).toHaveAttribute("inert");
     expect(float).not.toHaveAttribute("aria-hidden");
   });
 
   it("watches every main button, the hero window and the price cards, and nothing else", () => {
-    const { obs, hero, close, cards, film, header, chip, float } = page();
+    const { obs, hero, close, cards, film, header, float } = page();
     expect(obs).toBeDefined();
     expect(cards.length).toBeGreaterThanOrEqual(1);
     for (const t of [hero, close, film, ...cards]) expect(obs!.targets).toContain(t);
     expect(obs!.targets).not.toContain(header);
-    expect(chip).not.toBeNull();
-    expect(obs!.targets).not.toContain(chip);
+    // (no panel holds a link or a button any more: the strategist panel's invented start link is gone)
     expect(obs!.targets).not.toContain(float);
   });
 

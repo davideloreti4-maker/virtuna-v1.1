@@ -60,7 +60,9 @@ describe("the brain panel", () => {
   it("shows the still brain, the caption and the surface's credit, and loads no 3D before it is near", () => {
     const { container } = render(<BrainPanel active={false} reduced={false} />);
     expect(container.querySelectorAll('.br-fb img[src*="brain-m-light"]')).toHaveLength(2);
-    expect(screen.getByText(WORDS.platform.chapters[2].caption, { exact: false })).toBeTruthy();
+    /* the app's caption stands inside the frame, under the panel's two cards, and again under the frame for a phone */
+    expect(container.querySelector(".ax-br + .ax-cap")!.textContent).toBe(WORDS.platform.brainCaption);
+    expect(container.querySelector(".br-note b")!.textContent).toBe(WORDS.platform.brainCaption);
     expect(screen.getByText("Brain surface: “Brain” by dgallichan, CC BY 4.0.")).toBeTruthy();
     expect(screen.queryByTestId("cortex")).toBeNull();
     expect(loaded.n).toBe(0);
@@ -140,7 +142,7 @@ describe("the brain panel", () => {
     expect(container.querySelector(".br-gl")!.classList.contains("gl")).toBe(false);
     expect(screen.queryByTestId("cortex")).toBeNull();
     expect(container.querySelector(".br-cv")).toBeNull();
-    expect(screen.getByText("Focus is at its highest.")).toBeTruthy();
+    expect(screen.getByText("At 0:07 · the dashed line is at rest")).toBeTruthy();
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("3D brain"), expect.anything());
     err.mockRestore();
   });

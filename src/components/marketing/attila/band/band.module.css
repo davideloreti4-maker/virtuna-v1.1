@@ -149,7 +149,7 @@
 }
 .cmp :global(.bd-say) { margin: 6px 0 0; font-size: 15.5px; line-height: 20px; font-weight: 560; letter-spacing: -0.016em; }
 
-/* step 2. Everyone else waits two days: the views line stays flat. Attila fixes the opening and tests it again */
+/* step 2. Everyone else waits two days: the views line stays flat. Attila: the new opening, simulated */
 .cmp :global(.bd-ax) { display: block; font-size: 11.5px; line-height: 14px; letter-spacing: 0; color: rgba(255, 255, 255, 0.42); }
 .cmp :global(.bd-chart) { position: relative; height: 24px; margin-top: 2px; }
 .cmp :global(.bd-base) { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: rgba(255, 255, 255, 0.18); }
@@ -184,30 +184,10 @@
   color: rgba(255, 255, 255, 0.42);
   font-variant-numeric: tabular-nums;
 }
-.cmp :global(.bd-hk) {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 14px;
-  align-items: center;
-  padding: 11px 14px 11px 12px;
-  border-radius: 16px;
-  background: var(--app-card);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
-}
-.cmp :global(.bd-g44) { position: relative; width: 44px; height: 44px; }
-.cmp :global(.bd-g44 svg) { display: block; width: 44px; height: 44px; }
-.cmp :global(.bd-g44 b) {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 14.5px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-.cmp :global(.bd-q) { margin: 0; font-size: 14.5px; line-height: 20px; font-weight: 500; letter-spacing: -0.012em; }
-.cmp :global(.bd-qs) { margin: 3px 0 0; font-size: 12.5px; line-height: 17px; letter-spacing: 0; color: var(--app-ink2); }
+/* the new opening in the app's card; the gauge and its words under it are the app's part (platform/app.module.css) */
+.cmp :global(.bd-hk) { padding: 12px 14px 6px; border-radius: 16px; background: var(--app-card); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.cmp :global(.bd-q) { margin: 0; font-size: 15px; line-height: 21px; letter-spacing: -0.009em; }
+.cmp :global(.bd-slot) { margin-top: 2px; }
 
 @media (min-width: 960px) {
   .box { margin-top: 84px; }
