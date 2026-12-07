@@ -176,3 +176,61 @@ describe("blockRefId", () => {
     expect(blockRefId(undefined)).toBeNull();
   });
 });
+
+describe("a turn's steps (spec 2026-12-07 §1.3, §0.5)", () => {
+  const md = (text: string) => ({ type: "markdown", props: { text } });
+  const steps = [{ id: "tool:1:0", words: "Searched the web", status: "done" }];
+  const failedSteps = [
+    { id: "find", words: "Looked through proven videos", status: "done" },
+    { id: "write", words: "Writing hooks on its shape", status: "failed" },
+  ];
+
+  it("come from the turn's first answer that stored them; a turn without any has none", () => {
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("when should I post?")] },
+      { id: "a1", role: "assistant", blocks: [md("Mornings.")], steps },
+      { id: "a2", role: "assistant", blocks: [md("Want a plan?")], steps: [{ id: "x", words: "Other", status: "done" }] },
+      { id: "u2", role: "user", blocks: [md("thanks")] },
+      { id: "a3", role: "assistant", blocks: [md("Any time.")] },
+    ]);
+    expect(turns[0]!.steps).toEqual(steps);
+    expect(turns[1]).not.toHaveProperty("steps");
+  });
+
+  it("a run kept as failed on its question, with no answer: the steps it reached, the cross where it stopped", () => {
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("3 hooks on meal prep")], run: { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: failedSteps, ended: "failed" } },
+    ]);
+    expect(turns[0]!.blocks).toEqual([]);
+    expect(turns[0]!.steps).toEqual(failedSteps);
+  });
+
+  it("a run still going (not ended), or one whose answer came after all, never shows the question's own list", () => {
+    const going = orderedTurns([{ id: "u1", role: "user", blocks: [md("q")], run: { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: failedSteps } }]);
+    expect(going[0]).not.toHaveProperty("steps");
+    const answered = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")], run: { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: failedSteps, ended: "failed" } },
+      { id: "a1", role: "assistant", blocks: [md("Here.")], steps },
+    ]);
+    expect(answered[0]!.steps).toEqual(steps);
+  });
+
+  it("an answer that stored no steps still means the run was answered: no question list; a later unanswered failure keeps its own", () => {
+    const failed = { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: failedSteps, ended: "failed" };
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")], run: failed },
+      { id: "a1", role: "assistant", blocks: [md("Here.")] },
+      { id: "u2", role: "user", blocks: [md("again")], run: failed },
+    ]);
+    expect(turns[0]).not.toHaveProperty("steps");
+    expect(turns[1]!.steps).toEqual(failedSteps);
+  });
+
+  it("malformed stored steps or runs are dropped, never thrown", () => {
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")], run: "nope" },
+      { id: "a1", role: "assistant", blocks: [md("a")], steps: "nope" },
+    ]);
+    expect(turns[0]).not.toHaveProperty("steps");
+  });
+});

@@ -12,6 +12,8 @@
  * on); this module reads that stamp back. Absent stamp → a normal/selector thread, unchanged reload.
  */
 
+import { parseRunSteps, parseStoredRun, type RunStep } from "@/lib/tools/run-steps";
+
 /** A persisted block as it comes back from GET /api/threads/open (props are loosely typed). */
 export interface RehydrateBlock {
   type?: string;
@@ -29,6 +31,10 @@ export interface RehydrateMessage {
   id?: string;
   role?: string;
   blocks?: RehydrateBlock[];
+  /** An answer's stored steps (`body.steps`, spec 2026-12-07 §1.3), unparsed off the wire. */
+  steps?: unknown;
+  /** A question's run (`body.run`, spec 2026-12-07 §4), unparsed off the wire. */
+  run?: unknown;
 }
 
 /** Where a rendered block came from — the seam that lets a save name its own origin. */
@@ -109,6 +115,12 @@ export interface RehydrateTurn {
    * always populates it.
    */
   blockOrigins?: BlockOrigin[];
+  /**
+   * The turn's steps: its first answer's that stored any; with no answer, a run kept as failed on its
+   * question (the steps it reached, the cross where it stopped: owner 2026-12-07 §0.5). Absent for a
+   * turn with none.
+   */
+  steps?: RunStep[];
 }
 
 /**
@@ -123,6 +135,9 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
   type BuildingTurn = RehydrateTurn & { blockOrigins: BlockOrigin[] };
   const turns: BuildingTurn[] = [];
   let current: BuildingTurn | null = null;
+  // A run kept as failed on its question (owner 2026-12-07 §0.5): the steps it reached, the cross where
+  // it stopped. Held until the thread is read through: they are the turn's only if no answer follows.
+  const failedRuns = new Map<BuildingTurn, RunStep[]>();
   for (const m of messages) {
     if (m.role === "user") {
       const props = (m.blocks ?? []).find((b) => b.type === "markdown")?.props as
@@ -133,6 +148,8 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
         blocks: [],
         blockOrigins: [],
       };
+      const run = parseStoredRun(m.run);
+      if (run?.ended && run.steps.length > 0) failedRuns.set(current, run.steps);
       turns.push(current);
     } else {
       if (!current) {
@@ -147,7 +164,16 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
       current.blockOrigins.push(
         ...blocks.map((_, index) => ({ messageId: m.id ?? null, index })),
       );
+      // An answer came after all: the question's failed list is not the turn's, whether or not the
+      // answer stored steps of its own. The first answer that did gives the turn its steps; a later
+      // answer's never replace them.
+      failedRuns.delete(current);
+      if (!current.steps) {
+        const steps = parseRunSteps(m.steps);
+        if (steps.length > 0) current.steps = steps;
+      }
     }
   }
+  for (const [turn, steps] of failedRuns) turn.steps = steps;
   return turns;
 }

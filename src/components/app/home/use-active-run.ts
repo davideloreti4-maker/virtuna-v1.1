@@ -30,6 +30,7 @@ import { useState } from 'react';
 import type { ChatTurnKind } from '@/lib/tools/chat-followups';
 import type { StageState } from '@/components/thread/progress-checklist';
 import type { RunEvidence } from '@/lib/tools/evidence';
+import type { RunStep } from '@/lib/tools/run-steps';
 
 /** The normalized view of one skill stream, as <ThreadTurn> wants it. */
 export interface ActiveRun {
@@ -61,6 +62,12 @@ export interface ActiveRun {
    * produce evidence (explore, account) simply omits it and this is null.
    */
   evidence: RunEvidence | null;
+  /** The run's steps (spec 2026-12-07 §3). Empty for a stream that has none yet. */
+  steps: readonly RunStep[];
+  /** When the run began, for a wait drawn after the send (a reopened chat); null: from the send. */
+  startedAt: number | null;
+  /** A video test reopened mid-run: its running card. */
+  videoRun: { analysisId: string; startedAt: number } | null;
   followupText: string | null;
   warnings: string[];
   error: string | null;
@@ -97,6 +104,9 @@ export interface RunCandidate {
   blocks?: unknown[];
   stages?: StageState[];
   evidence?: RunEvidence | null;
+  steps?: readonly RunStep[];
+  startedAt?: number | null;
+  videoRun?: { analysisId: string; startedAt: number } | null;
   followupText?: string | null;
   warnings?: string[];
   error?: string | null;
@@ -123,6 +133,9 @@ export interface RunCandidate {
   retry?: () => void;
 }
 
+/** No steps: one array, so a run without any does not hand a new one down each render. */
+const NO_STEPS: readonly RunStep[] = [];
+
 function normalize(c: RunCandidate): ActiveRun {
   return {
     skill: c.skill,
@@ -133,6 +146,9 @@ function normalize(c: RunCandidate): ActiveRun {
     blocks: c.blocks ?? [],
     stages: c.stages ?? [],
     evidence: c.evidence ?? null,
+    steps: c.steps ?? NO_STEPS,
+    startedAt: c.startedAt ?? null,
+    videoRun: c.videoRun ?? null,
     followupText: c.followupText ?? null,
     warnings: c.warnings ?? [],
     error: c.error ?? null,

@@ -56,6 +56,7 @@ import { SKILL_RUN_META } from '@/components/thread/run-capsule';
 import { ChatTypingIndicator } from '@/components/thread/thread-loading';
 import type { RunEvidence } from '@/lib/tools/evidence';
 import type { ActiveStep } from '@/lib/tools/chat-steps';
+import type { RunStep } from '@/lib/tools/run-steps';
 import {
   cardLinesOf,
   classifyTurn,
@@ -116,6 +117,16 @@ export interface LiveRun {
    * shows the receipt without it, exactly as it shows no stage timings.
    */
   evidence?: RunEvidence | null;
+  /**
+   * The run's checkpoints so far (spec 2026-12-07 §3): its `run-step` frames; a run left and come back
+   * to, its left run's (this tab) or its question row's (a reload). The new look's wait draws them. Not
+   * `step`, the chat's live line below.
+   */
+  steps?: readonly RunStep[];
+  /** When the run began, for a wait drawn after the send (a reopened chat): its "about N s" counts from it. */
+  startedAt?: number | null;
+  /** A video test reopened mid-run: its running card (`VideoRunning`) in the wait's place. */
+  videoRun?: { analysisId: string; startedAt: number } | null;
   followupText?: string | null;
   warnings?: string[];
   error?: string | null;
@@ -162,6 +173,11 @@ export interface ThreadTurnProps {
    * not persisted yet.
    */
   blockOrigins?: BlockOrigin[];
+  /**
+   * A stored turn's steps (its answer's `body.steps`; a run kept as failed with no answer, its question's):
+   * the new look draws them above the answer, folded to one line, or open when one failed.
+   */
+  steps?: readonly RunStep[];
   /**
    * Show the next-step chips under this turn's outro. Default `true` (every settled turn, as
    * before). Under the new look `PersistedThreadStream` passes `false` for every turn but the
