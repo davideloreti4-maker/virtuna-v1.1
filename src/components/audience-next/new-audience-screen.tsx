@@ -147,7 +147,7 @@ function Doors({ door, onDoor }: { door: NewDoor; onDoor(door: NewDoor): void })
 /** Your own account's platform: two chips, TikTok first; the chosen one takes the ink fill (never the accent). */
 function Platforms({ shown, onPlatform }: { shown: VideoPlatform; onPlatform(platform: VideoPlatform): void }) {
   return (
-    <div role="group" aria-label={S.ownPlatform} className="flex gap-2 px-1">
+    <div role="group" aria-label={S.ownPlatform} className="flex gap-2">
       {OWN_PLATFORMS.map((p) => (
         <Chip key={p} selected={shown === p} onClick={() => onPlatform(p)}>
           {PLATFORM_LABEL[p]}
