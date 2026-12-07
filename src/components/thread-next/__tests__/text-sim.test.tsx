@@ -19,7 +19,7 @@ import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 import type { SimSeal } from "@/lib/threads/sim-seals";
 import type { WireSimSealMap } from "@/lib/onboarding/verdict-seal";
 import { TextSimProvider, useTextSim, type TextKind } from "../text-sim";
-import { population } from "./fixtures/answers";
+import { population, segmentsPopulation } from "./fixtures/answers";
 
 // ─── The network stand-in ────────────────────────────────────────────────────
 
@@ -472,5 +472,60 @@ describe("the state lives in the provider", () => {
     await settle();
     expect(calls).toHaveLength(1);
     expect(onSealed).not.toHaveBeenCalled();
+  });
+});
+
+describe("resultOf: a text's groups, as the result page reads them (spec 2026-12-07 §2.2)", () => {
+  function Groups({ text }: { text: string }) {
+    const result = useTextSim()!.resultOf(text);
+    return <p data-testid="groups">{result ? result.groups.map((g) => `${g.group}:${g.percent}`).join(",") || "none" : "null"}</p>;
+  }
+  const initial: WireSimSealMap = {
+    [A]: { pct: 70, band: null, at: "2026-11-21T00:00:00Z", population: segmentsPopulation([["saver", 0.6, 50], ["lurker", 0.4, 20]]) },
+    [B]: { pct: 70, band: null, at: "2026-11-21T00:00:00Z", population: population(30) },
+    [C]: { sealed: true, at: "2026-11-21T00:00:00Z", video: { analysisId: "an-1", craftScore: null } },
+  };
+  const draw = (text: string) => (
+    <TextSimProvider seals={initial} onSealed={() => {}}>
+      <Groups text={text} />
+    </TextSimProvider>
+  );
+  const groups = () => screen.getByTestId("groups").textContent;
+
+  it("the seal's population by group; a number with no groups has none; no number, or a sealed wire seal, is null", () => {
+    const { rerender } = render(draw(A));
+    expect(groups()).toBe("saver:50,lurker:20");
+    rerender(draw(B));
+    expect(groups()).toBe("none");
+    rerender(draw(C));
+    expect(groups()).toBe("null");
+    rerender(draw("A text never tested"));
+    expect(groups()).toBe("null");
+  });
+
+  it("a test that lands in this visit: its groups come from the seal the composer merged", async () => {
+    function Fire({ text }: { text: string }) {
+      const sim = useTextSim()!;
+      return (
+        <button type="button" onClick={() => sim.fire(text, "hook")}>
+          go
+        </button>
+      );
+    }
+    function Live() {
+      const [seals, setSeals] = useState<WireSimSealMap>({});
+      return (
+        <TextSimProvider seals={seals} onSealed={(key, seal) => setSeals((m) => ({ ...m, [key]: seal }))}>
+          <Groups text={A} />
+          <Fire text={A} />
+        </TextSimProvider>
+      );
+    }
+    render(<Live />);
+    expect(groups()).toBe("null");
+    fireEvent.click(screen.getByRole("button", { name: "go" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await answer(0, json(200, { ...ok(null), population: segmentsPopulation([["sharer", 1, 64]]) }));
+    expect(groups()).toBe("sharer:64");
   });
 });

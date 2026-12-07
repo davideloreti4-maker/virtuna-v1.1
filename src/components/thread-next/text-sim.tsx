@@ -34,6 +34,7 @@ import { reportSession401 } from "@/lib/auth/session-expired";
 import { sealKey, type SimSeal } from "@/lib/threads/sim-seals";
 import type { WireSimSealMap } from "@/lib/onboarding/verdict-seal";
 import { stopNumberOf } from "@/lib/thread-next/stop-number";
+import { textResultOf, type TextResultModel } from "@/lib/result/text-result";
 import type { GaugeState } from "./answer-gauge";
 
 /** The legacy descriptor kinds (`ambient-descriptors.ts` `KIND_BY_BLOCK_TYPE`). */
@@ -56,6 +57,12 @@ export interface TextSimApi {
    * two single taps read "1 of 2", then "2 of 2".
    */
   progress(texts: readonly string[]): { done: number; total: number } | null;
+  /**
+   * The per-group result of a text with a number (spec 2026-12-07 §2.2): `textResultOf` of its seal's
+   * population, the result page's own model, so the detail sheet and the page cannot read one result two
+   * ways. Null without a number (no seal, none usable, a sealed wire seal).
+   */
+  resultOf(text: string): TextResultModel | null;
 }
 
 // ─── The queue (pure) ────────────────────────────────────────────────────────
@@ -306,6 +313,11 @@ export function TextSimProvider({
       fire,
       fireAll,
       progress: (texts) => progressOf(sim, texts),
+      resultOf(text) {
+        const key = sealKey(text);
+        if (numberOf(key) === null) return null;
+        return textResultOf((seals[key] as { population?: unknown }).population);
+      },
     };
   }, [seals, sim, fire, fireAll]);
 
