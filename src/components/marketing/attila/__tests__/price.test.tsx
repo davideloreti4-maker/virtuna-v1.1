@@ -109,12 +109,12 @@ describe("price", () => {
     const [creator, pro, studio] = cards as [HTMLElement, HTMLElement, HTMLElement];
 
     expect(said(creator.querySelector("[data-allowance]"))).toBe("50 videos tested a month");
-    expect(within(creator).getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=starter");
+    expect(within(creator).getByRole("link", { name: "Try Attila for $1" })).toHaveAttribute("href", "/start?plan=starter");
     whole(creator, "$1 today, then $49 a month. Cancel anytime.");
 
     expect(within(pro).getByText("Best value")).toBeInTheDocument();
     expect(said(pro.querySelector("[data-allowance]"))).toBe("150 videos tested a month");
-    expect(within(pro).getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=pro");
+    expect(within(pro).getByRole("link", { name: "Try Attila for $1" })).toHaveAttribute("href", "/start?plan=pro");
     whole(pro, "$1 today, then $99 a month. Cancel anytime.");
     // one badge on the page: the highlighted plan's
     expect(within(creator).queryByText("Best value")).toBeNull();
@@ -123,7 +123,7 @@ describe("price", () => {
     expect(within(studio).getByRole("heading", { level: 3 })).toHaveTextContent("Studio");
     expect(within(studio).getByText("$499")).toBeInTheDocument();
     expect(said(studio.querySelector("[data-allowance]"))).toBe("Unlimited videos tested, up to 30 a day");
-    expect(within(studio).getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=studio");
+    expect(within(studio).getByRole("link", { name: "Try Attila for $1" })).toHaveAttribute("href", "/start?plan=studio");
     whole(studio, "$1 today, then $499 a month. Cancel anytime.");
     // nothing the app cannot give: no seats (price-words.ts TEAM_SEATS_LIVE), no API
     expect(document.getElementById("price")!.textContent).not.toMatch(/seats?\b|\bAPI\b/i);
@@ -136,7 +136,7 @@ describe("price", () => {
     for (const [i, card] of [solo, max, team].entries()) expectCard(card, w.plans[i]!);
     expect(said(solo.querySelector("[data-allowance]"))).toBe("35 videos tested a month");
     whole(solo, "$2 today, then $50 a month. Cancel anytime.");
-    expect(within(solo).getByRole("link", { name: "Start for $2" })).toHaveAttribute("href", "/start?plan=starter");
+    expect(within(solo).getByRole("link", { name: "Try Attila for $2" })).toHaveAttribute("href", "/start?plan=starter");
     expect(within(max).getByText("Top")).toBeInTheDocument();
     expect(said(max.querySelector("[data-allowance]"))).toBe("140 videos tested a month");
     expect(said(team.querySelector("[data-allowance]"))).toBe("Unlimited videos tested, up to 22 a day");
@@ -152,9 +152,9 @@ describe("price", () => {
     for (const [i, card] of cards.entries()) expectCard(card, w.plans[i]!);
 
     const [creator, pro, year] = cards as [HTMLElement, HTMLElement, HTMLElement];
-    expect(within(creator).getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=starter");
+    expect(within(creator).getByRole("link", { name: "Try Attila for $1" })).toHaveAttribute("href", "/start?plan=starter");
     expect(within(pro).getByText("Best value")).toBeInTheDocument();
-    expect(within(pro).getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=pro");
+    expect(within(pro).getByRole("link", { name: "Try Attila for $1" })).toHaveAttribute("href", "/start?plan=pro");
 
     expect(within(year).getByRole("heading", { level: 3 })).toHaveTextContent(/^Yearly$/); // the saving is beside the name, not in it
     expect(within(year).getByText("Save $189")).toBeInTheDocument();
