@@ -1,8 +1,30 @@
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn() }));
 vi.mock("@/lib/kc/kc-stamp", () => ({ kcStamp: vi.fn(() => ({ kcGenVersion: "gen.1.0.0" })) }));
+// The shared limiter's store (Upstash) is the boundary: its SDK is stood in, `rateLimitGuard` runs for real.
+// Upstash env stays unset except in the rate-limit test (the guard then fails open).
+const limiter = vi.hoisted(() => ({
+  answer: { success: true, limit: 20, remaining: 19, reset: 0 },
+  prefixes: [] as string[],
+  calls: [] as string[],
+}));
+vi.mock("@upstash/redis", () => ({ Redis: class {} }));
+vi.mock("@upstash/ratelimit", () => ({
+  Ratelimit: class {
+    static slidingWindow() {
+      return {};
+    }
+    constructor(opts: { prefix: string }) {
+      limiter.prefixes.push(opts.prefix);
+    }
+    async limit(id: string) {
+      limiter.calls.push(id);
+      return limiter.answer;
+    }
+  },
+}));
 
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -18,6 +40,9 @@ let store: FakeMessagesDb;
 let user: { id: string } | null;
 
 beforeEach(() => {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+  limiter.answer = { success: true, limit: 20, remaining: 19, reset: 0 };
   store = fakeMessagesDb();
   user = { id: "u1" };
   store.tables.threads!.push({ id: T, user_id: "u1", updated_at: "before" });
@@ -36,6 +61,8 @@ beforeEach(() => {
     store.tables.messages!.push({ id, thread_id: T, role, body, created_at: new Date(Date.UTC(2025, 0, 1, 0, 0, i)).toISOString() }),
   );
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 const post = (threadId: string, body: unknown) =>
   POST(
@@ -65,6 +92,24 @@ describe("POST /api/threads/[id]/turn-choice (chat regenerate and edit §5.2)", 
   it("refuses a question that is not a version of the last turn (409) and a chosen that is not a uuid (400)", async () => {
     expect((await post(T, { chosen: Q0 })).status).toBe(409);
     expect((await post(T, { chosen: "q1" })).status).toBe(400);
+    expect(choices()).toHaveLength(0);
+  });
+
+  // final review 2026-12-08: a body of `null` is a bad request, not a crash.
+  it("refuses a null body (400), and a body with no chosen", async () => {
+    expect((await post(T, null)).status).toBe(400);
+    expect((await post(T, {})).status).toBe(400);
+    expect(choices()).toHaveLength(0);
+  });
+
+  it("is rate limited per user: a refused request gets 429 and writes nothing", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.upstash.io");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
+    limiter.answer = { success: false, limit: 20, remaining: 0, reset: Date.now() + 30_000 };
+    const res = await post(T, { chosen: Q1 });
+    expect(res.status).toBe(429);
+    expect(limiter.calls).toEqual(["u1"]);
+    expect(limiter.prefixes).toEqual(["rl:tools:turn-choice"]);
     expect(choices()).toHaveLength(0);
   });
 

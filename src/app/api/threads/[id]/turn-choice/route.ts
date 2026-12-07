@@ -9,6 +9,7 @@
  */
 import { createClient } from "@/lib/supabase/server";
 import { csrfGuard } from "@/lib/http/csrf-guard";
+import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { insertMessageOnce, loadMessages } from "@/lib/threads/messages";
 import { parseTurnId } from "@/lib/threads/turn-ids";
@@ -25,15 +26,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const guard = csrfGuard(request);
   if (guard) return guard;
 
+  const limited = await rateLimitGuard(user.id, "turn-choice");
+  if (limited) return limited;
+
   const { id: threadId } = await params;
-  let body: { chosen?: unknown } = {};
+  let body: { chosen?: unknown } | null = {};
   try {
     body = await request.json();
   } catch {
     // refused below
   }
   // A question row id is a uuid the block schema accepts (the same check as a turn id).
-  const chosen = parseTurnId(body.chosen);
+  const chosen = parseTurnId(body?.chosen);
   if (!threadId || !chosen) return Response.json({ error: "chosen is required" }, { status: 400 });
 
   const { data: thread } = await supabase.from("threads").select("id").eq("id", threadId).eq("user_id", user.id).maybeSingle();
