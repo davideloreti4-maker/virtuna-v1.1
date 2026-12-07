@@ -147,19 +147,40 @@ candidate.) `QWEN_FAST_MODEL` is removed.
 
 ## The thinking principle
 
-**Thinking (chain-of-thought) is OFF everywhere except two places.** We feed rich input (KC craft
-prompts, audience repaint, grounding lines, omni sensor dumps), so CoT is usually redundant and its
-latency isn't worth it. Live-proven on the SIM: thinking-off held identical verdict bands + better
-persona voice at **~3–4× lower latency** (~55s → ~15s batched).
+**Thinking (chain-of-thought) is OFF by default.** We feed rich input (KC craft prompts, audience
+repaint, grounding lines, omni sensor dumps), so CoT is usually redundant and its latency isn't worth
+it. Live-proven on the SIM: thinking-off held identical verdict bands + better persona voice at
+**~3–4× lower latency** (~55s → ~15s batched).
 
-**Thinking is ON in exactly TWO places:**
-- **APOLLO video insight** — cited, framework-grounded expert judgment (the video moat). Budget A/B-tuned
-  (`deepseek.ts:28`): depth held identically 3000→1000; 1500 chosen. Video reads are heavy + infrequent.
+**Where thinking is ON** (recounted 2026-12-07 after #650, by grepping non-test `src/` for
+`enable_thinking: true`, `creative(` and `thinking_budget`):
+- **APOLLO video insight** — `engine/deepseek.ts`, `enable_thinking: true` with `thinking_budget` =
+  `DEEPSEEK_THINKING_BUDGET` (1500). Cited, framework-grounded expert judgment (the video moat). Budget
+  A/B-tuned: depth held identically 3000→1000; 1500 chosen. Video reads are heavy + infrequent.
   Judgment-heavy *and* off the snappy per-request path.
-- **COMPOSED-CARD CHAT** — `chat-agent-loop.ts`, `enable_thinking: chatThinkingEnabled(composing)`.
-  Default-ON for every signed-in chat turn since 2026-08-12, because `COMPOSED_CARDS` defaults ON.
-  This one IS on the snappy per-request path, which is the whole tension — see the row in the table
-  below and the measurement at the call site.
+- **The writing calls, through `creative()`** (`engine/qwen/creative.ts`): hooks (`hooks-runner`),
+  ideas (`ideas-runner`), script (`script-runner`), the grounding brief (`grounding/adapt.ts`, per
+  skill: hooks / ideas / script), remix adapt (`engine/remix/adapt.ts`) and remix revise
+  (`engine/remix/revise.ts`). For a tool listed in `QWEN_CREATIVE_TOOLS` (unset = every tool) the
+  call moves to `QWEN_CREATIVE_MODEL` (qwen4-max) with thinking on, capped at
+  `CREATIVE_THINKING_BUDGET` (1500). A tool that is off keeps its own params: flash, thinking off,
+  which is what the GENERATE / ADAPT rows in the table below describe. This count did not read
+  production's `QWEN_CREATIVE_TOOLS`.
+
+**OFF unless switched on:**
+- **COMPOSED-CARD CHAT** — `chat-agent-loop.ts`, `enable_thinking: thinking` with
+  `thinking = chatThinkingEnabled()`. Off on every turn since 2026-12-07 (#650), and sent explicitly
+  as `false`, because qwen4-max and the 3.8 models think when the field is missing.
+  `CHAT_THINKING=true` turns it back on for every turn (budget 1500 on qwen4-max). From 2026-08-12
+  to 2026-12-07 it followed `composing`, so it was on for every signed-in turn, on the snappy
+  per-request path. See the row in the table below and the measurement at the call site.
+- **EDIT agent** — `edit/agent/model.ts` sends `enable_thinking: thinking` from
+  `AGENT_LIMITS.thinking`, which is `false` (`edit/agent/loop.ts`).
+
+> 🔴 **CORRECTED 2026-12-07.** This section said *"Thinking is ON in exactly TWO places"*: Apollo
+> and the composed-card chat (`chatThinkingEnabled(composing)`). #650 turned the chat off, and the
+> count had already missed the `creative()` writing calls (qwen4-max, thinking capped at 1500) since
+> `creative.ts` landed. Same lesson as the note below: re-grep before trusting a count here.
 
 > 🔴 **CORRECTED 2026-08-21.** This section said *"Thinking is ON in exactly ONE place"* and
 > *"`engine/deepseek.ts:554` is the only `enable_thinking: true` in non-test source"*, verified by
@@ -190,7 +211,7 @@ Unused headroom is free (you pay actual output, not the cap).
 | **ADAPT** | `remix/adapt` | `qwen3.7-flash` | OFF | 1200 | — | rail |
 | **DECODE** | `remix/decode` | `qwen3.7-flash` | OFF | 1200 | — | rail |
 | **CONVERSE** chat | `chat-runner`, `analyze/[id]/chat`, 4 tool-route follow-ups | `qwen3.7-flash` | OFF | 2000 | — | bound runaway; streamed |
-| **CONVERSE** composed-card chat | `chat-agent-loop` (the live `/api/tools/chat` path) | `qwen3.7-flash` | **ON** | 4000 | — (no explicit budget) | ⚠️ **the highest-volume model call in the product, and the only thinking-ON call on the snappy per-request path.** `composing` (= `COMPOSED_CARDS`, default ON) drives thinking + rounds + budget together. Re-measured 2026-08-21 at n=18/arm: card rate 5/18 OFF vs 8/18 ON (**p = 0.49 — the gain is NOT established**; ~130/arm needed), but the price is: **+3.4s median to first character**, ON slower 7/7 on no-tool pairs. It searches less (19→6 corpus calls, p = 0.008) so cost is a wash (~0.08¢/turn). Seam: `CHAT_THINKING` |
+| **CONVERSE** composed-card chat | `chat-agent-loop` (the live `/api/tools/chat` path) | `qwen4-max` for signed-in turns that can make things (`chat` in `QWEN_CREATIVE_TOOLS`); visitor turns, which bind no generator, use `QWEN_UNBOUND_CHAT_MODEL` | OFF for both (sent explicitly) | 4000 | — | the highest-volume model call in the product. Thinking was ON for every composing turn (= every signed-in turn, `COMPOSED_CARDS` default ON) until 2026-12-07. On qwen4-max it cost ~4 s to first text (6.3 / 5.0 s vs 1.9 / 1.8 s off, 2026-12-06); the card rate held without it on comparison asks (6/6 off on local dev vs 5/6 on prod the day before, n=6 per arm). Re-measured 2026-12-07 on qwen4-max with thinking off (local dev, `scripts/probe-composed-card-rate.ts` asks 2-4, one fresh thread each): 2/3 carded — endings (first text 13.9 s) and story-time structure (15.1 s) composed a card; the format breakdown ran 3 library searches and answered in prose (~87 s, machine heavily loaded). With the comparison check (6/6), 8/9. One sample per ask, so a rate, not a verdict; rollback is `CHAT_THINKING=true` + redeploy. `composing` still drives rounds + budget. Rollback seam: `CHAT_THINKING=true` (budget 1500 on qwen4-max) |
 | **TEXT-ANALYZE** (no-video path) | `pipeline.ts` gemini_analysis | `qwen3.7-flash` | OFF | 2000 | — | fixed 2026-06-25 (was unbounded + thinking-unset) |
 | **FOLD** (Read audience sim) | `wave3/fold` | `qwen3.7-flash` (video, deaf) | OFF | 8000 | — | 10 personas × N segments; independence directive is the diversity lever. ✅ **validated live 2026-06-26** (5-seg video: 40.9s/90s, diversity 0.31 first-attempt no-retry, 0.56¢; `scripts/fold-validate-r1.ts`) |
 | **CALIBRATE** synth | `audience/enrich-signature` (synth call) | `qwen3.7-flash` | OFF | 8000 | — | v2 persona output (~3.5k) + headroom. ✅ **on flash** — raw flash was 0/7 (Σshares 0.75–0.85); normalize-shares + `liftFlattenedAudience()` + 1 retry → 3/3, ~12× cheaper, ~2× faster. Seam: `QWEN_CALIBRATE_MODEL` |
@@ -208,10 +229,10 @@ Unused headroom is free (you pay actual output, not the cap).
   kept so their path can be held or released independently: `QWEN_APOLLO_MODEL`, `QWEN_CALIBRATE_MODEL`,
   `QWEN_UNBOUND_CHAT_MODEL`, `QWEN_WATCH_MODEL`. `QWEN_FAST_MODEL` removed.
 - `enable_thinking: false` is a DashScope extension (apply via the `@ts-expect-error` pattern).
-- **Thinking seams:** `CHAT_THINKING` (`chat-agent-loop.ts`) forces composed-card chat reasoning on
-  or off; UNSET keeps it keyed to `composing`, i.e. today's request byte-for-byte. It exists because
-  reasoning on that path costs ~3.4s of blank screen per turn and there was previously no way to
-  turn it off without a code change. Only the exact strings `"true"` / `"false"` steer.
+- **Thinking seams:** `CHAT_THINKING` (`chat-agent-loop.ts`): chat reasoning is OFF unless it is exactly
+  `"true"` (since 2026-12-07; before that it followed `composing`, i.e. on for every signed-in turn).
+  The request always carries `enable_thinking`, because qwen4-max and the 3.8 models think when it is
+  missing.
 - **Measured NEGATIVE, do not re-run:** thinking on the GENERATORS. `hooks-runner` at its 1500 rail,
   n=6/arm (2026-08-21): 5 cards delivered in every arm — no truncation, and raising the rail to 4000
   changed nothing — but **35.4s against 13.2s** thinking-off. Generation stays thinking-off.
