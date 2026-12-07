@@ -3,6 +3,8 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { BEAT, CURVE, FILM, NAMED_END, shareWord, tcode } from "../src/components/marketing/attila/hero/film-script";
 import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
+import { LEDGER } from "../src/components/marketing/attila/ledger-data";
+import { count, SCALE, spoken } from "../src/components/marketing/attila/scale";
 
 /*
  * The Attila landing at / (new look), in a real browser. Run it against a production build:
@@ -440,27 +442,29 @@ test.describe("first screen", () => {
       test("the first screen: headline, button, and the top of the window", async ({ page }) => {
         await open(page);
         await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
-        /* the hero's action: the handle field and its button, both on the first screen */
-        await expect(page.locator("form[data-handle-start] input").first()).toBeInViewport();
-        await expect(page.locator("form[data-handle-start] button").first()).toBeInViewport();
-        if (s.name === "desktop") await expect(page.locator("[data-film-window]")).toBeInViewport({ ratio: 0.2 });
+        /* the hero's action on the first screen (a phone's in-app browser too; else the floating bar stands in) */
+        await expect(page.locator('section[aria-labelledby="attila-hero"] a[data-start-main]')).toBeInViewport();
+        /* desktop: the first screen is the hero's words, its action and its three figures (VolumeReel's first screen
+           has no window either); the window starts just under it, within a quarter screen (owner 2026-12-07) */
+        if (s.name === "desktop") {
+          await expect(page.locator("[data-hero-figures]")).toBeInViewport();
+          const top = await page.locator("[data-film-window]").evaluate((el) => el.getBoundingClientRect().top / innerHeight);
+          expect(top).toBeLessThan(1.25);
+        }
       });
 
-      test("every main button opens /start: the hero's and the close's with the handle typed beside it, each plan card's with its plan", async ({ page }) => {
+      test("every main button opens /start: the hero's plainly, the close's with the handle typed beside it, each plan card's with its plan", async ({ page }) => {
         await open(page);
-        /* in page order: the hero's form, the plan cards (on a phone the ones not picked stand hidden in place), the close's form */
+        /* in page order: the hero's link, the plan cards (on a phone the ones not picked stand hidden in place), the close's form */
         const main = await page.locator("[data-start-main]").evaluateAll((els) =>
           els.map((el) => (el instanceof HTMLAnchorElement ? el.getAttribute("href") : `form:${el.closest("form")?.getAttribute("action")}`)),
         );
-        expect(main).toEqual(["form:/start", ...priceWords().plans.map((c) => c.href), "form:/start"]);
-        /* the two forms are plain GET forms with one optional field, so they work before any script */
+        expect(main).toEqual(["/start", ...priceWords().plans.map((c) => c.href), "form:/start"]);
+        /* the close's form is a plain GET form with one optional field, so it works before any script */
         const forms = await page.locator("form[data-handle-start]").evaluateAll((fs) =>
           (fs as HTMLFormElement[]).map((f) => ({ method: f.method, fields: [...f.querySelectorAll("input")].map((i) => [i.name, i.required]) })),
         );
-        expect(forms).toEqual([
-          { method: "get", fields: [["handle", false]] },
-          { method: "get", fields: [["handle", false]] },
-        ]);
+        expect(forms).toEqual([{ method: "get", fields: [["handle", false]] }]);
         /* a typed handle arrives at /start one question further on (TikTok picked, the handle kept) */
         await page.locator("form[data-handle-start] input").first().fill("@nia.preps");
         await page.locator("form[data-handle-start] button").first().click();
@@ -479,21 +483,31 @@ test.describe("first screen", () => {
           else await expect(link).toBeHidden();
         }
         await expect(header.getByRole("link", { name: WORDS.header.signIn, exact: true })).toBeVisible();
-        await expect(header.getByRole("link", { name: /^Start for \S+$/ })).toHaveAttribute("href", "/start");
+        await expect(header.getByRole("link", { name: /^Try Attila for \S+$/ })).toHaveAttribute("href", "/start");
 
-        await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-        await expect(page.getByText(WORDS.hero.sub, { exact: true })).toBeVisible();
-        const hero = page.locator("form[data-handle-start]").first();
-        await expect(hero.locator("button")).toHaveText(priceWords().headerAction);
-        await expect(hero.locator("button svg")).toHaveCount(0);
-        /* under it, what the dollar buys and what follows */
-        await expect(page.getByText(priceWords().actionTerms, { exact: true }).first()).toBeVisible();
+        /* the headline as a reader hears it: the dataset's count, what it is, the goal */
+        await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
+        await expect(page.getByText(WORDS.hero.badge, { exact: true })).toBeVisible();
+        await expect(page.getByText(WORDS.hero.sub(count(LEDGER[0]!.followers), spoken(LEDGER[0]!.views)), { exact: true })).toBeVisible();
+        /* the hero's action: one plain link to /start (no field in a phone's first screen), the tour beside it */
+        const heroSection = page.locator('section[aria-labelledby="attila-hero"]');
+        await expect(heroSection.locator("form")).toHaveCount(0);
+        await expect(heroSection.getByRole("link", { name: priceWords().headerAction, exact: true })).toHaveAttribute("href", "/start");
+        // (the tour stands beside the action from 960 px; a phone's hero has the action alone)
+        await expect(heroSection.getByRole("link", { name: WORDS.hero.demo, exact: true, includeHidden: true })).toHaveAttribute("href", "#platform");
+        /* under it, the short terms */
+        await expect(heroSection.getByText(priceWords().heroTerms, { exact: true })).toBeVisible();
         const centred = await page.evaluate(() => {
-          const mid = (s: string) => {
-            const r = document.querySelector(s)!.getBoundingClientRect();
-            return Math.abs(r.left + r.width / 2 - innerWidth / 2);
+          const mid = (s: string, row = false) => {
+            const el = document.querySelector(s)!;
+            // a row: the span of the visible buttons beside this one (its parent's links that take up room)
+            const rs = (row ? [...el.parentElement!.querySelectorAll(":scope > a")] : [el]).map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0);
+            const left = Math.min(...rs.map((r) => r.left));
+            const right = Math.max(...rs.map((r) => r.right));
+            return Math.abs((left + right) / 2 - innerWidth / 2);
           };
-          return Math.max(mid("h1"), mid("form[data-handle-start]"));
+          // the action's row: on a phone the button alone, from 960 px the button and the tour as one centred pair
+          return Math.max(mid("h1"), mid('section[aria-labelledby="attila-hero"] a[data-start-main]', true));
         });
         expect(centred).toBeLessThan(2);
 
@@ -1532,7 +1546,9 @@ test.describe("platform", () => {
   test.describe("phone: the height", () => {
     atSize(SIZES[0]);
 
-    test("the whole page stays within 7,100 px at 393; the platform is one stage, every panel's frame 560 tall", async ({ page }) => {
+    // 7,100 since #660 (cut to VolumeReel's length); 7,250 since the hero took its proof row, its three figures and the
+    // window's name (owner 2026-12-07): ~130 px of proof on a phone's first screens
+    test("the whole page stays within 7,250 px at 393; the platform is one stage, every panel's frame 560 tall", async ({ page }) => {
       await ready(page);
       await page.waitForLoadState("networkidle");
       /* down the whole page, so whatever comes in late has taken its room */
@@ -1551,7 +1567,7 @@ test.describe("platform", () => {
         frames: [...document.querySelectorAll(".pf-pn > .ax-screen")].map((n) => Math.round(n.getBoundingClientRect().height)),
       }));
       console.log(`phone: the page ${m.page} px, the platform ${m.platform} px`);
-      expect(m.page).toBeLessThanOrEqual(7100);
+      expect(m.page).toBeLessThanOrEqual(7250);
       expect(m.frames).toEqual([560, 560, 560, 560]);
     });
 

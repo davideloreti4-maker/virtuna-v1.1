@@ -13,68 +13,119 @@
 .hero {
   --hg: var(--g);
   position: relative;
-  padding: 36px var(--hg) 0;
+  padding: 28px var(--hg) 0;
   text-align: center;
 }
-/* the page's first line, over the headline: two counts from the library, the figures in the full tone */
-.stat {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: 2px 12px;
-  margin-bottom: 16px;
-  font-size: 15px;
-  line-height: 22px;
-  letter-spacing: -0.008em;
-  color: var(--mute);
+/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the headline, the proof story and
+   the proof row fill the first screen, and the floating action stands in for the button until the button is on screen. */
+.hero > :not(.hs) { position: relative; z-index: 2; }
+/* the badge over the headline, where Sandcastles puts its trust line */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 auto 16px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 520;
+  letter-spacing: -0.005em;
+  color: var(--text);
 }
-.stat b { color: var(--text); font-weight: 620; }
-/* the dot between the two counts */
-.stat i { align-self: center; width: 3px; height: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.32); }
 .h1 {
-  position: relative;
-  z-index: 2;
   max-width: 11em;
   margin: 0 auto;
-  font-size: 46px;
-  line-height: 1;
-  font-weight: 580;
-  letter-spacing: -0.04em;
+  font-size: 40px;
+  line-height: 1.02;
+  font-weight: 600;
+  letter-spacing: -0.042em;
   color: var(--text);
   text-wrap: balance;
 }
+/* the headline's second tone: the goal, on its own line in the quiet grey (the count's own spans are not this) */
+.h1 > span { display: block; color: rgba(255, 255, 255, 0.42); }
 .sub {
-  position: relative;
-  z-index: 2;
   max-width: 34em;
   margin: 16px auto 0;
   font-size: 16px;
-  line-height: 24px;
+  line-height: 23px;
   color: var(--mute);
   text-wrap: pretty;
 }
-/* the headline's second tone: when ("Before you post."), on its own line in the quiet grey */
-.h1 span { display: block; color: rgba(255, 255, 255, 0.42); }
-.go { position: relative; z-index: 2; max-width: 380px; margin: 24px auto 0; }
+/* the proof row: real posts' views as chips, the line naming them under (VolumeReel's row of app icons) */
+.posts { margin-top: 16px; }
+.posts ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.posts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.posts li svg { width: 15px; height: 15px; color: var(--mute); }
+.posts p { margin-top: 8px; font-size: 12.5px; line-height: 17px; color: var(--mute); }
+/* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
+   goes on under it anyway); from 960 px the tour stands beside it */
+.go { display: grid; gap: 10px; max-width: 380px; margin: 22px auto 0; }
 .go > a { width: 100%; }
-/* under the action: what the dollar buys, what follows, the way out */
-.terms { margin-top: 12px; font-size: 13.5px; line-height: 19px; color: var(--mute); text-wrap: balance; }
+.demo { display: none; }
+/* under the action: no card, the dollar and what follows, the way out */
+.terms { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--mute); text-wrap: balance; }
+/* MinoAI's numbers strip: three figures, each with its name under it */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  max-width: 400px;
+  margin: 28px auto 0;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.stats li { display: grid; gap: 4px; align-content: start; }
+.stats b {
+  font-size: 24px;
+  line-height: 28px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.stats span { font-size: 12px; line-height: 16px; color: var(--mute); text-wrap: balance; }
+/* the window's name, over it */
+.clone { max-width: 30em; margin: 32px auto 0; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
+.clone b { display: block; margin-bottom: 2px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
 @media (min-width: 960px) {
-  .hero { padding-top: 52px; }
-  .stat { gap: 2px 14px; margin-bottom: 24px; font-size: 18px; line-height: 26px; letter-spacing: -0.014em; }
-  .h1 { max-width: 13em; font-size: 84px; line-height: 0.96; letter-spacing: -0.046em; }
-  .sub { max-width: 640px; margin-top: 24px; font-size: 19px; line-height: 28px; text-wrap: balance; }
-  /* the form keeps its own width; the lines under it centre on it */
-  .go { display: grid; justify-items: center; width: max-content; max-width: none; margin-top: 30px; }
-  .go > a { width: auto; margin: 0 auto; padding: 0 34px; }
-  .terms { font-size: 14px; }
+  .hero { padding-top: 48px; }
+  .badge { margin-bottom: 22px; padding: 6px 14px; font-size: 14px; line-height: 20px; }
+  .h1 { max-width: 15em; font-size: 72px; line-height: 0.98; letter-spacing: -0.046em; }
+  .sub { max-width: 660px; margin-top: 22px; font-size: 19px; line-height: 28px; text-wrap: balance; }
+  .posts { margin-top: 20px; }
+  .posts ul { gap: 8px; }
+  /* the two buttons side by side, the lines under them centred on the pair */
+  .go { grid-template-columns: auto auto; justify-content: center; gap: 12px; max-width: none; margin-top: 28px; }
+  .go > a { width: auto; padding: 0 30px; }
+  .demo { display: flex; }
+  .go > p, .go > :not(a) { grid-column: 1 / -1; }
+  .terms { margin-top: 4px; font-size: 14px; }
+  .stats { max-width: 620px; gap: 24px; margin-top: 36px; padding-top: 24px; }
+  .stats b { font-size: 34px; line-height: 38px; }
+  .stats span { font-size: 13.5px; line-height: 18px; }
+  .clone { margin-top: 56px; font-size: 17px; line-height: 25px; }
+  .clone b { font-size: 26px; line-height: 32px; }
 }
 
 /* the window, across the line between the paper and the ink band */
-.hs { position: relative; margin: 28px calc(-1 * var(--hg)) 0; padding: 0 var(--hg); }
+.hs { position: relative; margin: 20px calc(-1 * var(--hg)) 0; padding: 0 var(--hg); }
 /* the ink half under the window (its dots put on the page's grid by grid-align.tsx, from half way down) */
 .hs::before {
   content: "";
@@ -145,7 +196,7 @@
 /* the stage's shape: the window's own, so nothing in it is cut and nothing under it moves while the film plays */
 .body { position: relative; aspect-ratio: var(--fx-w) / var(--fx-h); }
 @media (min-width: 960px) {
-  .hs { margin-top: 44px; }
+  .hs { margin-top: 32px; }
   .stage {
     /* the app's wide window, whole: 1292 is the narrowest window with the result's grid at its full 980. Drawn 1000
        wide (owner 2026-12-07, was 1180): the page gets shorter; the app's 13 px running text stays at 10 px on screen */

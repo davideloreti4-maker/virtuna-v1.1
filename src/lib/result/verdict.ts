@@ -18,6 +18,7 @@ const part = (lostPct: number) =>
  * No cut and no projected gain follow from this data, so the sentence promises none.
  */
 export function verdictOf(audience: Audience): Verdict {
+  if (audience.grouped) return cohortVerdictOf(audience);
   const { scenes, viewers, points } = audience;
   const after = (k: number) => points[k + 1]![1];
   const loss = scenes.map((_, k) => points[k]![1] - after(k));
@@ -34,7 +35,37 @@ export function verdictOf(audience: Audience): Verdict {
     const everyone = heavyGone === 0 && after(scenes.length - 1) >= 99.5;
     return { kind: "holds", sentence: everyone ? "They watch to the end." : "Most watch to the end.", scene: null };
   }
+  return namedVerdict(audience, named);
+}
 
+/**
+ * A scene has to lose this much of a cohort audience to be named. It is the share one heavy viewer
+ * carried, the step the count rule above names a scene on.
+ */
+const COHORT_NAMED_LOSS = 15;
+
+/**
+ * The sentence for an audience of cohorts (engine 3.29.0): there are no single viewers to count, the
+ * line is 1,000 people. The scene that loses the most is named when it loses 15 points or more (the
+ * earlier on a tie). Otherwise the line thins evenly: "Most watch to the end." while half or more
+ * are there at the end, "They leave bit by bit." under that.
+ */
+function cohortVerdictOf(audience: Audience): Verdict {
+  const { scenes, points } = audience;
+  const loss = scenes.map((_, k) => points[k]![1] - points[k + 1]![1]);
+  let named = -1;
+  loss.forEach((lost, k) => {
+    if (lost >= COHORT_NAMED_LOSS && (named < 0 || lost > loss[named]! + 0.01)) named = k;
+  });
+  if (named >= 0) return namedVerdict(audience, named);
+  return points[points.length - 1]![1] >= 50
+    ? { kind: "holds", sentence: "Most watch to the end.", scene: null }
+    : { kind: "leak", sentence: "They leave bit by bit.", scene: null };
+}
+
+/** The sentence that names scene `named`: everyone gone by its end, as a plain fraction. */
+function namedVerdict({ scenes, points }: Audience, named: number): Verdict {
+  const after = (k: number) => points[k + 1]![1];
   const { t0, t1 } = scenes[named]!;
   const who = part(Math.round(100 - after(named)));
   const kind: VerdictKind =

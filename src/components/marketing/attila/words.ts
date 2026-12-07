@@ -16,15 +16,33 @@ export const WORDS = {
     description: "Attila turns your account into 1,000 simulated viewers in about two minutes. Play them your video, see who scrolls, when and why, and fix it first.",
   },
   header: { nav: NAV, signIn: "Sign in", home: "Attila home", navLabel: "Main" },
-  // The page's one action says the price ("Start for $1": priceWords().headerAction). Signed in, it opens the app.
+  // The page's one action says the price ("Try Attila for $1": priceWords().headerAction). Signed in, it opens the app.
   action: { open: "Open Attila" },
+  /*
+   * The hero, rebuilt on VolumeReel's skeleton (owner 2026-12-07): a count of what you get and the word "steal" in the
+   * full tone, the goal in the quiet grey, then a real post as the proof story and the product in three verbs. Every
+   * figure comes from scale.ts or ledger-data.ts; these are the words around them.
+   */
   hero: {
-    // the headline in two tones: the claim, then when (hero.tsx draws `titleEnd` in the quiet grey)
-    title: "See the exact second viewers scroll away.",
-    titleEnd: "Before you post.",
-    sub: "Attila turns your account into 1,000 simulated viewers in about two minutes. Play them your video, see who scrolls, when and why, and fix it first.",
-    // the first line of the page, over the headline: the dataset's count from scale.ts, counting up once (count-up.tsx)
-    stat: { dataset: "videos analyzed" },
+    // over the headline, where Sandcastles puts its trust line (owner 2026-12-07: "the cheat code")
+    badge: "The cheat code for short-form video",
+    // the headline: the dataset's count (scale.ts, counting up once), then these words; `titleEnd` in the quiet grey.
+    // The count is the owner's dataset; the library plus live search is what a member steals from (owner 2026-12-07).
+    title: "viral videos you can steal",
+    // the goal, as VolumeReel names its own ("to scale your app to $10K a month+"): a goal, not a promise
+    titleEnd: "to get your next post to 1\u00a0million views.", // "1 million" never breaks across lines
+    // a real post from the ledger (its first row), then the product in three verbs: steal, rewrite, test
+    sub: (followers: string, views: string) =>
+      `A ${followers}-follower account hit ${views} views with one video. Steal one like it, let Attila rewrite it for your niche, and play it to a clone of your audience before you post.`,
+    // the second button, beside the action: the tour of the app on this page
+    demo: "See how it works",
+    // the proof row under the line: real posts from the ledger, their views only (no name, no handle)
+    posts: { label: "Views on real posts in the library", views: (n: string) => `${n} views` },
+    // the numbers strip under the action, MinoAI's three figures: each figure from scale.ts
+    stats: { views: "views on the library’s videos", viewers: "simulated viewers in your clone", minutes: "to clone your audience" },
+    minutes: "2 min",
+    // over the app's window: what it shows
+    clone: { title: "Your audience, cloned.", line: "1,000 simulated viewers built from your account, watching your video." },
     example: "Example account",
   },
   // The handle field beside the action (handle-start.tsx). It is optional: an empty field starts the same setup.
@@ -134,6 +152,8 @@ export const WORDS = {
      * No price, trial length or credit count in it (price-words.ts adds the paid sentence after it).
      */
     setup: "Free setup: 3 questions, about 2 minutes, no card.",
+    /** the free part in three words, first in the hero's short terms (price-words.ts heroTerms) */
+    noCard: "No card to start",
     // What the dollar buys, above the plan cards (price.tsx): the trial's own contents, each line with its note. The
     // counts in it are pricing's and scale.ts's (price-words.ts fills them in); a line with no count is said here whole.
     stack: {

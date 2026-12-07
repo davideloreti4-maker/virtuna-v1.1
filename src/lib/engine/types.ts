@@ -35,6 +35,15 @@ export interface VerbatimPayload {
   }>;
 }
 
+/** What 100 people of one viewer group do with a video, as counts of people (fold, 2026-12-07). */
+export interface Per100 {
+  likes: number;
+  comments: number;
+  shares: number;
+  saves: number;
+  follows: number;
+}
+
 // D-13 (Phase 3) + Phase 4 slot_type (OQ-1 / Plan 04-02): per-persona attention timeline + archetype slot.
 // Backwards-compatible additive payload on PredictionResult. Phase 4 (Audience node)
 // consumes this; null when Pass 2 < SUCCESS_THRESHOLD per D-06.
@@ -54,6 +63,14 @@ export interface HeatmapPayload {
     attentions: number[];                    // length === segments.length
     swipe_predicted_at: number | null;       // t value; from engine 3.27.0 never the LAST scene's start (still watching then = watched to the end)
     segment_reasons: Record<number, string>; // sparse, inflection points only
+    /** From engine 3.29.0 (2026-12-07) the viewer also answers for a GROUP of 100 people like them:
+     *  how many still watch at 1 s and at 2 s. Absent on older rows and when the answer was malformed. */
+    still_watching_early?: number[];
+    /** How many of the 100 still watch at the end of each segment (length === segments.length);
+     *  the last is how many watched the whole video. Present exactly when `still_watching_early` is. */
+    still_watching?: number[];
+    /** What the same 100 people do, as counts (not the 0–100 intent scores). */
+    per_100?: Per100;
   }>;
   weighted_curve: number[];                  // weighted aggregate attention per segment
   weights: {                                 // transparency surface, default mix

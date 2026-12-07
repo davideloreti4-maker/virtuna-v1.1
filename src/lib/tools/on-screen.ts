@@ -258,6 +258,8 @@ export const NON_RECORD_BLOCKS: Record<string, string> = {
   "script-card":
     "a generator's card — replayed as a tool run when a chat-agent line announced it, otherwise one record line built in chat-prior-turns.ts",
   "run-header": "UI chrome (the run capsule's title), carries no result",
+  "turn-status": "how a turn ended (stopped, cut off, resumed), not a result; a resume tells the model itself",
+  "web-sources": "the links a web answer came from, drawn under it; not a result, the answer itself is replayed as its turn",
   "input-request": "an inline FIELD awaiting the creator, not a result — recording it would read as an answer",
   "corpus-references": "a citation the model itself produced in the turn it is attached to",
   "persona-chat-turn": "the persona sub-thread — replayed on its own anchor, never mixed into open chat",

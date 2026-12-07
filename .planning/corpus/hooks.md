@@ -41,7 +41,8 @@ kept the building. When the hook is verbal, give the words; when it is visual, a
 the concrete direction the creator executes (e.g. "open on the burnt pan, no intro — caption: '…'").
 The mechanism and the fit are there to justify the hook; they never replace it.
 
-TikTok-first framing: the algorithm's first decision fires at approximately 1.5 seconds; a hook that
+Platform framing (TikTok, Reels and Shorts alike; the creator's own platform is in the context): the
+feed's first decision fires at approximately 1.5 seconds; a hook that
 lands after 3 seconds (a spoken hook ≈10–14 words; a visual/audio hook must register just as fast) has
 already lost the first cut. Every hook you generate must be engineered to capture inside that window —
 whichever channel carries it. On Reels/Shorts, the same timing rule applies but on-screen caption text
@@ -97,7 +98,7 @@ before 3s; the viewer must not be able to predict the resolution within the firs
 can form a clear question) and genuinely surprising once resolved (prediction error fires the payoff).
 
 **Execution failure:** the gap is either too vague ("something unexpected happened") — no real question
-installed — or too solvable ("the secret to growing on TikTok is…") — the viewer's prediction is so
+installed — or too solvable ("the secret to growing your account is…") — the viewer's prediction is so
 obvious the loop closes before the video does. On Reels/Shorts, caption text should carry the withheld
 resolution explicitly since the first-impression caption read precedes audio — structure the gap so
 the caption alone is not fully self-resolved.

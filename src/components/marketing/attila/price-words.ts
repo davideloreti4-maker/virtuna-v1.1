@@ -93,8 +93,10 @@ export type PriceWords = {
   /** How many videos the trial's credits test: the offer is said in these ("Test 5 videos for $1."). */
   trialTests: number;
   headerAction: string; offerTitle: string; underClose: string; underCards: string;
-  /** The line under the hero's and the close's action: the free part first, then the dollar, what follows, the way out. */
+  /** The line under the close's action: the free part first, then the dollar, what follows, the way out. */
   actionTerms: string;
+  /** The hero's shorter line under its action, for a phone's first screen: the same facts in three beats. */
+  heroTerms: string;
   /** What the dollar gets, above the cards: the trial's own contents. */
   stack: { title: string; rows: readonly StackRow[] };
   reminder: { title: string; line: string } | null;
@@ -131,7 +133,7 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
   const monthly = creator.price;
   /** how many videos a pool of credits tests */
   const testsOf = (credits: number) => Math.floor(credits / CREDIT_COSTS.score);
-  const headerAction = `Start for ${TRIAL.price}`;
+  const headerAction = `Try Attila for ${TRIAL.price}`;
   const trialTests = testsOf(TRIAL.credits);
 
   const offered = new Set((src.OFFERED_PLANS ?? src.PLANS).map((p) => p.id));
@@ -296,6 +298,8 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
     headerAction,
     offerTitle: `Test ${trialTests} videos for ${TRIAL.price}.`,
     actionTerms,
+    // three beats a phone reads at a glance: no card, the dollar and what follows, the way out
+    heroTerms: `${WORDS.offer.noCard} · ${TRIAL.price} for ${TRIAL.days} days, then ${monthly} a month · ${cancel}`,
     underClose: actionTerms,
     underCards: `Setting up is free: your audience is built before you pay. The ${TRIAL.price} starts with your first test.`,
     trialLine: `${TRIAL.price} gets you ${TRIAL.days} days and ${num(TRIAL.credits)} credits, enough to test ${trialTests} videos. After that, the plan you picked below. Cancel before the ${TRIAL.days} days end and you’ve paid ${TRIAL.price}, nothing more.`,

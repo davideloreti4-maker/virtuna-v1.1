@@ -14,7 +14,9 @@ describe("WORDS", () => {
   it("uses none of the retired words", () => {
     // the main action says the price since 2026-12-06 (price-words.ts headerAction): no button words here but "Open Attila"
     expect(WORDS.action).toEqual({ open: "Open Attila" });
-    expect(text).not.toMatch(/Build my 1,000 viewers|Free to build|creator cheat code|cheat code|Maven/i);
+    // "cheat code" came back as the hero's badge (owner 2026-12-07); the other retired words stay out
+    expect(text).not.toMatch(/Build my 1,000 viewers|Free to build|creator cheat code|Maven/i);
+    expect(text.match(/cheat code/gi)).toEqual([WORDS.hero.badge.match(/cheat code/i)![0]]);
   });
   it("names a category, never a rank in one", () => {
     expect(WORDS.brand.line).toBe("The audience simulator for creators");
@@ -28,10 +30,15 @@ describe("WORDS", () => {
     // and only the ones the code calls (logos.test.ts)
     expect(text).not.toMatch(/Qwen|Gemini|DeepSeek|GPT|Claude|OpenAI|Anthropic/);
     // no model is trained on the library today (this line changes in the pull request that ships one), no outcome is
-    // promised, and no count is typed here (scale.ts holds them, each with where it was counted)
-    expect(text).not.toMatch(/trained on|guarantee|go viral|\bmillion\b|\bbillion\b/i);
-    // the 1,000 are simulated, and the page says so where it first names them
-    expect(WORDS.hero.sub).toMatch(/1,000 simulated viewers/);
+    // promised, and no count is typed here (scale.ts holds them, each with where it was counted). One line names a
+    // goal: the headline's grey half, as VolumeReel's names its own ("to scale your app to $10K a month+"), owner
+    // 2026-12-07. It is a goal ("to get…"), never a promise ("you will get…").
+    const { titleEnd, ...hero } = WORDS.hero;
+    expect(titleEnd).toBe("to get your next post to 1\u00a0million views.");
+    expect(JSON.stringify({ ...WORDS, hero })).not.toMatch(/trained on|guarantee|go viral|\bmillion\b|\bbillion\b|you will get/i);
+    // the 1,000 are simulated, and the page says so wherever the hero names them
+    expect(WORDS.hero.stats.viewers).toMatch(/^simulated viewers/);
+    expect(WORDS.hero.clone.line).toMatch(/1,000 simulated viewers/);
     // and the page says what it cannot do, where a visitor asks (the questions)
     expect(WORDS.questions.first.map((it) => it.a).join(" ")).toMatch(/can’t tell you how many views you’ll get\. Nobody can\./);
   });

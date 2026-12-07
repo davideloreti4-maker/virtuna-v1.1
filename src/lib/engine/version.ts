@@ -211,5 +211,14 @@
  * video ends): thirty plays of one 9.5 s file scored 2% to 81% without the rule, and 65% to 81%
  * with it and three plays; forty-two plays of a 29 s file, 46–71% → 65–71%. The audience of every
  * video changes, on both branches of the flag. `FOLD_PLAYS=1` makes the single call of 3.25.0.
+ *
+ * 3.27.0 → 3.29.0, and the rollback value 3.26.0 → 3.28.0 (2026-12-07, groups of 100): the result's
+ * still-watching line was ten viewers who each stay or leave once, so it was a few steps and then
+ * flat. On every 3.27.0 run it read 100% at 0:01, 0:02 and 0:03 (no swipe lands in the 0-3 s hook
+ * scene) and ended at 70-84% (owner: "most viewers always leave in the first seconds"). Each viewer
+ * now also answers for 100 people like them: how many still watch at 1 s, 2 s and the end of every
+ * segment, and how many like, comment, share, save and follow (`still_watching_early`,
+ * `still_watching`, `per_100` on `heatmap.personas`). The single viewer's own fields are unchanged.
+ * The fold's prompt changes on both branches of the flag.
  */
-export const ENGINE_VERSION = process.env.ENGINE_AUDIO_SPLIT === "false" ? "3.26.0" : "3.27.0";
+export const ENGINE_VERSION = process.env.ENGINE_AUDIO_SPLIT === "false" ? "3.28.0" : "3.29.0";

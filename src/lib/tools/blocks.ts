@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { HookProofSchema, type HookProof } from "./proof-schema";
 import { SKILL_INPUT_ACTIONS } from "./skill-capabilities";
+import { MAX_WEB_SOURCES, MAX_WEB_SOURCE_URL, hostOf, type WebSource } from "./web-sources";
 import {
   ProfileReadBlockSchema,
   ReactionDistributionBlockSchema,
@@ -1075,6 +1076,63 @@ export const RunHeaderBlockSchema = z.object({
 });
 
 export type RunHeaderBlock = z.infer<typeof RunHeaderBlockSchema>;
+
+/**
+ * How a chat turn ended, when it did not simply finish (spec 2026-12-07-chat-turn-durability §4.3).
+ * `stopped`: the creator pressed Stop; `cut-off`: an error or the soft deadline ended it, and
+ * `deliveredSkills` lists the skills whose cards were saved, so "Retry the rest" binds none of them;
+ * `resumed`: a marker appended when "Retry the rest" starts, naming the cut-off turn it continues.
+ */
+export const TurnStatusBlockSchema = z.object({
+  type: z.literal("turn-status"),
+  props: z.object({
+    status: z.enum(["stopped", "cut-off", "resumed"]),
+    turnId: z.string().uuid(),
+    deliveredSkills: z.array(z.string().max(32)).max(8).optional(),
+  }),
+});
+
+export type TurnStatusBlock = z.infer<typeof TurnStatusBlockSchema>;
+
+export function turnStatusBlock(
+  status: TurnStatusBlock["props"]["status"],
+  turnId: string,
+  deliveredSkills?: string[],
+): TurnStatusBlock {
+  return {
+    type: "turn-status",
+    props: { status, turnId, ...(deliveredSkills ? { deliveredSkills } : {}) },
+  };
+}
+
+/**
+ * The links a web answer came from (spec 2026-12-07-chat-step-progress §4.4): each cited by the answer AND
+ * returned by the search (`sourcesOf`, web-tool.ts). The new look draws them as one row under the answer;
+ * the legacy look draws nothing.
+ */
+export const WebSourcesBlockSchema = z.object({
+  type: z.literal("web-sources"),
+  props: z.object({
+    sources: z
+      .array(
+        z.object({
+          url: z.string().max(MAX_WEB_SOURCE_URL).refine((u) => hostOf(u) !== null, "an http(s) address"),
+          title: z.string().max(200).optional(),
+        }),
+      )
+      .min(1)
+      .max(MAX_WEB_SOURCES),
+  }),
+});
+
+export type WebSourcesBlock = z.infer<typeof WebSourcesBlockSchema>;
+
+export function webSourcesBlock(sources: readonly WebSource[]): WebSourcesBlock {
+  return {
+    type: "web-sources",
+    props: { sources: sources.slice(0, MAX_WEB_SOURCES).map((s) => ({ url: s.url, ...(s.title ? { title: s.title } : {}) })) },
+  };
+}
 
 // ─── Union ────────────────────────────────────────────────────────────────────
 

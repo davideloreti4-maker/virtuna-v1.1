@@ -9,14 +9,19 @@
  *     → the "Attila" label
  *     → the error and Retry (today's copy), when the run failed
  *     → while the run is live (thread feel §4.2): the line that says what it is doing ("Thinking"
- *       before the run is named; then the words of the stage it reports, and how long such a run
- *       takes), and for a run that ends in a card of its own (hooks, ideas, script, remix) that card
- *       drawn at once as its outline with the line as its header (§4.3); what the run reads under
- *       the line. A plain chat answer's text as it streams, word by word (`StreamedAnswer`)
+ *       before the run is named; the chat's step while it searches, reads a page or composes a card,
+ *       in place of "Thinking" or under its words (step progress spec 2026-12-07); then the words of
+ *       the stage it reports, and how long such a run takes), and for a run that ends in a card of its
+ *       own (hooks, ideas, script, remix) that card drawn at once as its outline with the line as its
+ *       header (§4.3); what the run reads under the line. A plain chat answer's text as it streams,
+ *       word by word (`StreamedAnswer`); a composed card draws the moment it lands, its closing line
+ *       streaming under it (step progress §4.5).
  *     → after: one part per result (`partsOf`): a card per pack, script, remix, video and account
  *       read, a chat answer's text (Copy under the last text part once the turn has ended, rulings
  *       17), the interactive legacy blocks, the fallback card for the rest; under a pack, Attila's
- *       pick before the numbers are in (hooks), then the one computed sentence
+ *       pick before the numbers are in (hooks), then the one computed sentence; how the turn ended
+ *       when it did not simply finish ("Stopped", or cut off with Retry the rest: `TurnStatusLine`),
+ *       and a live run the route has just cut off the same line, its Retry the run's own
  *     → the two chips, under the last answer only
  *
  * The landing (§4.3, rulings 11): a turn that waited in this visit and then shows its cards draws
@@ -61,16 +66,18 @@ import { useOnTestScript } from "@/lib/script-test-context";
 import { scriptBrief } from "@/lib/script-utils";
 import { accountCardOf } from "@/lib/thread-next/account-card";
 import { answerIsIn } from "@/lib/thread-next/answer-in";
-import { hasResultCard, partsOf, type AnswerPart } from "@/lib/thread-next/answer-parts";
+import { hasResultCard, isComposedOnly, partsOf, type AnswerPart } from "@/lib/thread-next/answer-parts";
 import { fallbackOf } from "@/lib/thread-next/fallback-lines";
 import { ideaLineOf } from "@/lib/thread-next/idea-line";
 import { landStyle, landedAgo, landingGrew, landingKeyOf, markLanded } from "@/lib/thread-next/landing";
 import { nextFollowups } from "@/lib/thread-next/next-followups";
 import { rowProofOf } from "@/lib/thread-next/row-proof";
 import { USUAL_S, fieldWaitWords, outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
+import { stepWords } from "@/lib/thread-next/step-words";
 import { sealKey } from "@/lib/threads/sim-seals";
 import { blockTypesOf, cardLinesOf, classifyTurn, type ChatTurnKind } from "@/lib/tools/chat-followups";
 import type { AccountReadBlock, ScriptCardBlock } from "@/lib/tools/blocks";
+import type { ActiveStep } from "@/lib/tools/chat-steps";
 import type { RunEvidence } from "@/lib/tools/evidence";
 import type { BlockOrigin } from "@/components/app/home/rehydrate-thread";
 import type { TextResultAs } from "@/lib/result/text-result";
@@ -91,12 +98,14 @@ import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
 import { ScriptAnswer, scriptLastLand } from "./script-answer";
 import { StreamedAnswer } from "./streamed-text";
+import { CutOffLine, TurnStatusLine } from "./turn-status-line";
 import { useTextSim, type TextKind, type TextSimApi } from "./text-sim";
 import { resultLinkOf, useSealKeys } from "./use-seal-keys";
 import { useOncePerBurst } from "./use-once-per-burst";
 import { videoOfTurn } from "./user-turn";
 import { VideoAnswer } from "./video-answer";
 import { EditAnswer } from "./edit-answer";
+import { WebSourcesRow } from "./web-sources-row";
 
 const EMPTY: GaugeState = { kind: "empty" };
 
@@ -382,6 +391,8 @@ function PartView({
   origins,
   live,
   copyText,
+  ask,
+  offerResume,
 }: {
   part: AnswerPart;
   origin: BlockOrigin | null;
@@ -390,6 +401,10 @@ function PartView({
   live: boolean;
   /** The turn's whole text, for the Copy under its last text part (rulings 17). */
   copyText: string | null;
+  /** The turn's own ask: what Retry the rest sends again, naming the cut-off turn. */
+  ask: string;
+  /** The thread's last turn, no run in flight: its cut-off line may offer Retry the rest. */
+  offerResume: boolean;
 }) {
   switch (part.kind) {
     case "hooks":
@@ -435,6 +450,14 @@ function PartView({
       );
     case "fallback":
       return <FallbackAnswer {...fallbackOf(part.block)} />;
+    case "status":
+      // How the turn ended (turn durability §4.6): under what it delivered, as it ended.
+      return (
+        <TurnStatusLine status={part.status} turnId={part.turnId} resumable={part.resumable && offerResume} ask={ask} />
+      );
+    case "web-sources":
+      // The links a web answer came from (step progress §4.4): under its words, above the chips.
+      return <WebSourcesRow sources={part.sources} />;
   }
 }
 
@@ -468,9 +491,20 @@ function useUsualNote(skill: string): string | null {
  * from the send until the answer shows, so its note counts from the send (the usual lengths were
  * measured from it), across the moment a typed ask is named.
  */
-function RunWait({ skill, stages, evidence }: { skill: string; stages: readonly StageState[]; evidence: RunEvidence | null | undefined }) {
+function RunWait({
+  skill,
+  stages,
+  evidence,
+  step = null,
+}: {
+  skill: string;
+  stages: readonly StageState[];
+  evidence: RunEvidence | null | undefined;
+  /** The chat's step (step progress §4.6): its words replace "Thinking" while the run is not named. */
+  step?: ActiveStep | null;
+}) {
   const note = useUsualNote(skill);
-  const words = statusWords(skill, stages);
+  const words = step ? stepWords(step) : statusWords(skill, stages);
   const outline = outlineOf(skill);
   if (outline) return <AnswerOutline kind={outline} words={words} note={note} evidence={evidence} />;
   return (
@@ -519,7 +553,14 @@ function useLanding(waiting: boolean, answerIn: boolean, key: string | null): nu
 
 // ─── The turn ────────────────────────────────────────────────────────────────
 
-export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollowups = true }: ThreadTurnProps) {
+export function ThreadTurnNext({
+  userTurn,
+  blocks,
+  live,
+  blockOrigins,
+  showFollowups = true,
+  offerResume = false,
+}: ThreadTurnProps) {
   const skill = skillOf(blocks, live);
   const isStreaming = live?.isStreaming ?? false;
   const stages = live?.stages ?? [];
@@ -528,6 +569,12 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
   // stream stays open for the closing line.
   const runLive = isStreaming && (stages.length === 0 || stages.some((s) => s.status !== "done"));
   const hasError = !!live?.error && !isStreaming;
+  // The route cut the run off (turn durability §4.5) and saved what it delivered: the line a saved
+  // cut-off turn shows, under the words, in place of the failure box; its Retry the rest is the run's
+  // own Retry, which continues the turn, offered as a saved turn's is (`offerResume`).
+  const cutOff = hasError && !!live?.cutOff;
+  // A resume costs a run: a tap that lands twice continues the turn once.
+  const retryCutOff = useOncePerBurst(live?.onRetry);
 
   // `partsOf` runs on this turn's assistant blocks only (a user turn's blocks live in its message).
   const parts = partsOf(blocks);
@@ -537,6 +584,8 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
   // §4.5). Most guessed asks are answered in plain words, so a guessed turn streams like any plain
   // answer until `dispatch` names a run, which then shows its wait in the named-run branch below.
   const chatText = skill === "chat" && !cardsIn;
+  // The chat's step while it works (step progress §4.6): only while no skill run is named.
+  const step = skill === "chat" ? (live?.step ?? null) : null;
 
   // What the wait is for: the run's kind, or `UNNAMED` ("Thinking", no outline) before it is named.
   // The answer is in by the rule the composer's settle and field read too (`answerIsIn`): its cards
@@ -546,10 +595,15 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
   let waitFor: string | null = null;
   if (isStreaming && !answerIsIn({ isStreaming, stages, blocks })) {
     if (chatText) {
-      // A plain chat answer: its text as it streams (while the run is live), "Thinking" before its
-      // first word, and the wait kept rather than an empty flash.
+      // A plain chat answer: its text as it streams (while the run is live), "Thinking" (or the chat's step)
+      // before its first word, and the wait kept rather than an empty flash.
       if (runLive) shown = parts.filter((p) => p.kind === "text");
       if (shown.length === 0) waitFor = UNNAMED;
+    } else if (skill === "chat" && isComposedOnly(blocks)) {
+      // A composed card shows the moment it lands (step progress §4.5): the card, then its closing line as it
+      // streams. `answerIsIn` is untouched, so Stop stays in the field and the chips wait for the end; the
+      // card's own Copy shows with the card, which lands whole. A web Sources row waits for the end too (§4.4).
+      if (runLive) shown = parts.filter((p) => p.kind !== "web-sources");
     } else {
       // A named run shows its wait and nothing else: no preamble, no half-landed cards. A
       // chat-dispatched run finishes its stages, then bills, then writes its cards, so for a round
@@ -588,9 +642,9 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
       {userTurn?.trim() ? <ThreadUserTurn text={userTurn.trim()} video={videoOfTurn(blocks)} /> : null}
       {hasAssistantContent && (
         <NextAssistantTurn>
-          {hasError && <RunError live={live} skill={skill} />}
-          {waitFor !== null && <RunWait skill={waitFor} stages={stages} evidence={live?.evidence} />}
-          {(shown.length > 0 || chips) && (
+          {hasError && !cutOff && <RunError live={live} skill={skill} />}
+          {waitFor !== null && <RunWait skill={waitFor} stages={stages} evidence={live?.evidence} step={step} />}
+          {(shown.length > 0 || chips || cutOff) && (
             <LandingGroup sinceMs={landedMs}>
               {shown.map((part) => {
                 const index = originalIndexOf(part);
@@ -603,10 +657,17 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
                       origins={blockOrigins}
                       live={runLive}
                       copyText={part === lastText ? copyText : null}
+                      ask={userTurn?.trim() ?? ""}
+                      offerResume={offerResume}
                     />
                   </BlockOriginContext.Provider>
                 );
               })}
+              {cutOff && (
+                <div role="alert">
+                  <CutOffLine onRetry={offerResume ? retryCutOff : undefined} />
+                </div>
+              )}
               {chips && (
                 // The legacy row is not this look's to change: its place in a landing rides on a wrapper.
                 <div className="land -mt-0.5" style={landStyle(chipsLand)}>
@@ -615,7 +676,14 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
               )}
             </LandingGroup>
           )}
-          {writing || resting ? <AudienceMark state={writing ? "working" : "rest"} className="mt-0.5" /> : null}
+          {writing && step ? (
+            // The chat's step under words already written (step progress §4.6): its line, with its own mark.
+            <div className="mt-0.5">
+              <RunStatus words={stepWords(step)} />
+            </div>
+          ) : writing || resting ? (
+            <AudienceMark state={writing ? "working" : "rest"} className="mt-0.5" />
+          ) : null}
         </NextAssistantTurn>
       )}
     </>

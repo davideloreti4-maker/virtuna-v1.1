@@ -5,15 +5,17 @@ import { cn } from "@/lib/utils";
 
 import { NAMED_END, shareWord, tcode } from "./hero/film-script";
 import { CountUp } from "./count-up";
-import { HandleStart } from "./handle-start";
 import { resultHtml } from "./hero/film-markup";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
+import styles from "./landing.module.css";
+import { LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
 import { priceWords } from "./price-words";
 import { Rating } from "./proof";
 import { SAMPLE } from "./sample";
-import { SCALE } from "./scale";
+import { count, SCALE, short, spoken } from "./scale";
+import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
 /* ── the app's own sidebar for the example account, as it stands on a result page (shell/side-nav.tsx, nav-config.ts) ──
@@ -165,12 +167,32 @@ function filmLabel() {
 /** The app's result page for the example account, finished and at rest: the film's two layouts, written once here. */
 const RESULT = { wide: { __html: resultHtml(true) }, phone: { __html: resultHtml(false) } } as const;
 
+/** The proof story under the headline: the ledger's first row (the most views per follower). */
+const STORY = LEDGER[0]!;
+/** The proof row: the ledger's four posts with the most views, most first. Views only: no name, no handle. */
+const POSTS = [...LEDGER].sort((a, b) => b.views - a.views).slice(0, 4);
+
+/** The eye the app draws beside a view count (an outline, the shell's stroke). */
+function Eye() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </svg>
+  );
+}
+
 /**
- * The hero: the library in two counts (each counting up once), the headline in two tones (the claim, then when), the line under it, the handle field with the action
- * and, under them, what the dollar buys and what follows (owner 2026-12-06; until then the hero had no line under its
- * button). Then the app's window as plain HTML: its sidebar and its result page for the example account, finished and
- * at rest (460 of 1,000 watched to the end, the Audience tab open). The server paints that whole screen, so the window
- * is never empty: not before hydration, not without scripts, not with reduced motion.
+ * The hero, on VolumeReel's skeleton and built for a phone first (owner 2026-12-07; the traffic is TikTok's and
+ * Instagram's in-app browsers): the badge, the headline (the dataset's count, counting up once, and "you can steal";
+ * the goal in the quiet grey), a real post as the proof story with the product in three verbs, the proof row of real
+ * posts' views, the action with the tour beside it and the short terms under it, the three figures, then the app's
+ * window under its name ("Your audience, cloned."). The floating action (float-start.tsx) stands in for the button
+ * on a phone's first screen, as VolumeReel's bar does.
+ *
+ * The window is plain HTML: its sidebar and its result page for the example account, finished and at rest (460 of
+ * 1,000 watched to the end, the Audience tab open). The server paints that whole screen, so the window is never empty:
+ * not before hydration, not without scripts, not with reduced motion.
  *
  * `HeroFilm` (client) moves it: `[data-film-window]` is the stage; inside it `.hf-view > .hf-win` is the window, drawn
  * in the app's design px and scaled to the stage by the stylesheet. `.hf-main.hf-d` is the wide window's page and
@@ -180,23 +202,52 @@ const RESULT = { wide: { __html: resultHtml(true) }, phone: { __html: resultHtml
  * (hero-film.tsx).
  */
 export function Hero() {
+  const w = WORDS.hero;
   return (
     <section className={h.hero} aria-labelledby="attila-hero">
       <HeroFilm />
-      <p className={h.stat}>
-        <span>
-          <CountUp value={SCALE.dataset} kind="count" /> {WORDS.hero.stat.dataset}
-        </span>
-      </p>
+      <p className={h.badge}>{w.badge}</p>
       <h1 id="attila-hero" className={h.h1}>
-        {WORDS.hero.title} <span>{WORDS.hero.titleEnd}</span>
+        <CountUp value={SCALE.dataset} kind="count" /> {w.title} <span>{w.titleEnd}</span>
       </h1>
-      <p className={h.sub}>{WORDS.hero.sub}</p>
+      <p className={h.sub}>{w.sub(count(STORY.followers), spoken(STORY.views))}</p>
+      <div className={h.posts}>
+        <ul aria-label={w.posts.label}>
+          {POSTS.map((p) => (
+            <li key={p.url}>
+              <Eye />
+              <span aria-hidden="true">{short(p.views)}</span>
+              <span className={styles.vh}>{w.posts.views(short(p.views))}</span>
+            </li>
+          ))}
+        </ul>
+        <p aria-hidden="true">{w.posts.label}</p>
+      </div>
       <div className={h.go}>
-        <HandleStart variant="ink" where="hero" />
-        <p className={h.terms}>{priceWords().actionTerms}</p>
+        <StartLink variant="ink" />
+        <a href="#platform" className={cn(styles.btn, styles.lineBtn, h.demo)}>
+          {w.demo}
+        </a>
+        <p className={h.terms}>{priceWords().heroTerms}</p>
         <Rating />
       </div>
+      <ul className={h.stats} data-hero-figures="">
+        <li>
+          <b>{short(SCALE.views)}</b>
+          <span>{w.stats.views}</span>
+        </li>
+        <li>
+          <b>{count(SCALE.viewersPerTest)}</b>
+          <span>{w.stats.viewers}</span>
+        </li>
+        <li>
+          <b>{w.minutes}</b>
+          <span>{w.stats.minutes}</span>
+        </li>
+      </ul>
+      <p className={h.clone}>
+        <b>{w.clone.title}</b> {w.clone.line}
+      </p>
       <div className={h.hs} data-ink-half="">
         <PauseControl className={h.pzHero} />
         <div className={cn(h.stage, "fx-stage")} data-film-window="" role="img" aria-label={filmLabel()}>

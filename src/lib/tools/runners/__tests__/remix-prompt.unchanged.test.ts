@@ -8,6 +8,12 @@
  * day, as its length and sha256. If it fails, a remix prompt changed for a creator who never filled
  * You in: fix the code. Never update this snapshot with `-u`.
  *
+ * ONE deliberate re-record, 2026-12-07 (engine review step 3, the 1:1 remix ruling): two lines of
+ * every user turn changed on purpose — "Repeatable Format Items (adapt these, not the content):" became
+ * "(keep these):" and the closing ask became "Generate exactly 3 concepts: this same video, about 3
+ * different subjects from the target above." Before re-recording, those two lines were put back and
+ * all seven tests here passed against the old digests, so nothing else in any prompt moved.
+ *
  * The inputs are the four callers' own shapes, built by the callers' own builders:
  * - the remix runner: `decodeResultToAdaptInput` on the audience-steered niche, the timed blueprint,
  *   the brief as the target and, since Task 9, `creator: remixCreatorOf(profileRow, brief)` (the lines

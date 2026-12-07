@@ -7,7 +7,7 @@ import { HandleStart } from "../handle-start";
 import { WORDS } from "../words";
 
 const EXPIRED = "expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
-const START = `Start for ${TRIAL.price}`;
+const START = `Try Attila for ${TRIAL.price}`;
 
 /** What the funnel's sink received since the last test: event and payload (the page's clock left out). */
 const seen: { event: string; payload: Record<string, unknown> }[] = [];

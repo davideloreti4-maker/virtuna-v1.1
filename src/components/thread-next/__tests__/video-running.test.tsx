@@ -12,7 +12,7 @@ import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
-import { VideoRunning } from "../video-running";
+import { DOTS, VideoRunning } from "../video-running";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -90,6 +90,91 @@ describe("VideoRunning", () => {
       vi.advanceTimersByTime(32_000);
     });
     expect(screen.getByText("taking longer")).toBeInTheDocument();
+  });
+
+  describe("the dial: a clock face for the run's first minute (owner 2026-12-07)", () => {
+    const realMatchMedia = window.matchMedia;
+    const motion = (allowed: boolean) => {
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes("no-preference") ? allowed : !allowed,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+    };
+    afterEach(() => {
+      window.matchMedia = realMatchMedia;
+    });
+    const dial = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-part="run-dial"]')!;
+    const lit = (c: HTMLElement) => dial(c).querySelectorAll("circle[data-on]").length;
+    const moving = (c: HTMLElement) => [...dial(c).querySelectorAll("circle")].filter((dot) => dot.getAttribute("class")!.includes("animate-"));
+
+    it("uploading: no dot lit, a band of light runs round all of them", () => {
+      motion(true);
+      const { container } = render(<VideoRunning file={null} analysisId={null} />);
+      expect(dial(container).dataset.phase).toBe("uploading");
+      expect(lit(container)).toBe(0);
+      expect(moving(container)).toHaveLength(DOTS);
+    });
+
+    it("running: the dots light one by one over the minute, the next one breathing", () => {
+      motion(true);
+      const { container } = render(<VideoRunning file={null} analysisId="run-1" />);
+      expect(dial(container).dataset.phase).toBe("running");
+      expect(lit(container)).toBe(0);
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(lit(container)).toBe(DOTS / 2);
+      const next = moving(container);
+      expect(next).toHaveLength(1);
+      expect(next[0]).toBe(dial(container).querySelectorAll("circle")[DOTS / 2]);
+    });
+
+    it("past the minute every dot is lit and the band runs round again; the words still say what to expect", () => {
+      motion(true);
+      const { container } = render(<VideoRunning file={null} analysisId="run-1" />);
+      act(() => {
+        vi.advanceTimersByTime(61_000);
+      });
+      expect(dial(container).dataset.phase).toBe("over");
+      expect(lit(container)).toBe(DOTS);
+      expect(moving(container)).toHaveLength(DOTS);
+      expect(screen.getByText("of about a minute")).toBeInTheDocument();
+    });
+
+    it("every motion is motion-safe; with reduced motion nothing moves, and the thumbnail has no band", () => {
+      motion(true);
+      const live = render(<VideoRunning file={null} analysisId="run-1" />);
+      const animated = [...live.container.querySelectorAll("[class*='animate-']")];
+      expect(animated.length).toBeGreaterThan(0);
+      for (const el of animated) {
+        for (const name of el.getAttribute("class")!.split(/\s+/).filter((c) => c.includes("animate-"))) {
+          expect(name).toMatch(/^motion-safe:animate-\[result-/);
+        }
+      }
+      expect(live.container.querySelector('[data-part="sweep"]')).not.toBeNull();
+      live.unmount();
+
+      motion(false);
+      const still = render(<VideoRunning file={null} analysisId={null} />);
+      expect(still.container.querySelector("[class*='animate-']")).toBeNull();
+      expect(still.container.querySelector('[data-part="sweep"]')).toBeNull();
+    });
+
+    it("stands where the done card's compact gauge lands: 104 wide, its label one line under the arc", () => {
+      render(<VideoRunning file={null} analysisId="run-1" />);
+      const d = document.querySelector<HTMLElement>('[data-part="run-dial"]')!;
+      expect(d.style.width).toBe("104px");
+      expect(d.querySelectorAll("circle")).toHaveLength(DOTS);
+      expect(d.querySelector("svg")!.nextElementSibling!.textContent).toBe("of about a minute");
+    });
+
+    it("says what it is building, beside the dial", () => {
+      render(<VideoRunning file={null} analysisId="run-1" />);
+      expect(screen.getByText("Building your 1,000 viewers")).toBeInTheDocument();
+      expect(screen.getByText("Each one watches until they would swipe away.")).toBeInTheDocument();
+    });
   });
 
   it("starts from a given moment", () => {

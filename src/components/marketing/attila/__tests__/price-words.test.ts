@@ -22,14 +22,16 @@ describe("priceWords", () => {
     // the offer is said as what the trial's credits buy: videos tested
     const tests = Math.floor(TRIAL.credits / pricing.CREDIT_COSTS.score);
     expect(w.trialTests).toBe(tests);
-    expect(w.headerAction).toBe(`Start for ${TRIAL.price}`);
+    expect(w.headerAction).toBe(`Try Attila for ${TRIAL.price}`);
     expect(w.offerTitle).toBe(`Test ${tests} videos for ${TRIAL.price}.`);
     // under the hero's and the close's action: the free part first, then the dollar
     expect(w.actionTerms).toBe(
       `${WORDS.offer.setup} ${TRIAL.price} at your first test: ${tests} tests over ${TRIAL.days} days, then ${realCreator.price} a month. Cancel anytime.`,
     );
     expect(w.actionTerms.startsWith("Free setup:")).toBe(true);
-    expect(w.underClose).toBe(w.actionTerms); // the hero and the close say the same terms
+    expect(w.underClose).toBe(w.actionTerms); // the close says the long terms
+    // the hero says the same facts in three beats a phone reads at a glance
+    expect(w.heroTerms).toBe(`No card to start · ${TRIAL.price} for ${TRIAL.days} days, then ${realCreator.price} a month · Cancel anytime`);
     expect(w.afterTrialQuestion).toBe(`What happens after ${TRIAL.days} days?`);
     // the answer names every monthly plan pricing offers, cheapest first, and what a cancelled trial has cost
     const prices = realMonthly.map((p, i) => (i === 0 ? `${p.price} a month for ${p.name}` : `${p.price} for ${p.name}`)).join(", ");
@@ -168,7 +170,7 @@ describe("plan cards", () => {
     expect(c).toMatchObject({
       id: "starter", name: "Creator", badge: null, saving: null, tagline: "For creators posting a few times a week.",
       price: "$49", per: "a month", struck: null, billing: "Billed monthly, after your $1 trial", billingAmount: null,
-      action: "Start for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false,
+      action: "Try Attila for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false,
       terms: "$1 today, then $49 a month. Cancel anytime.",
       includedTitle: "What’s included",
     });
@@ -208,7 +210,7 @@ describe("plan cards", () => {
     expect(s).toMatchObject({
       id: "studio", name: "Studio", badge: null, ink: false, tagline: "For agencies and creators running several accounts.",
       price: "$499", per: "a month", billing: "Billed monthly, after your $1 trial",
-      action: "Start for $1", plan: "studio", annual: false, href: "/start?plan=studio",
+      action: "Try Attila for $1", plan: "studio", annual: false, href: "/start?plan=studio",
       terms: "$1 today, then $499 a month. Cancel anytime.",
       includedTitle: "Everything in Pro, plus:",
     });
@@ -246,7 +248,7 @@ describe("plan cards", () => {
     expect(w.actionTerms).toBe("Free setup: 3 questions, about 2 minutes, no card. $2 at your first test: 12 tests over 14 days, then $50 a month. Cancel anytime.");
     expect(w.afterTrialAnswer).toBe("The plan you picked starts: $50 a month for Solo, $120 for Max, $600 for Team. Cancel before then and you’ve paid $2, nothing more.");
 
-    expect(c).toMatchObject({ name: "Solo", action: "Start for $2", billing: "Billed monthly, after your $2 trial", terms: "$2 today, then $50 a month. Cancel anytime." });
+    expect(c).toMatchObject({ name: "Solo", action: "Try Attila for $2", billing: "Billed monthly, after your $2 trial", terms: "$2 today, then $50 a month. Cancel anytime." });
     expect(c!.allowance).toEqual({
       figure: "35", unit: "videos tested a month",
       credits: "700 credits a month. Spend them on tests, remixes, scripts and hooks.",
@@ -322,7 +324,7 @@ describe("plan cards", () => {
     expect(w.offerTitle).toBe("Test 10 videos for $1.");
     expect(w.actionTerms).toBe("Free setup: 3 questions, about 2 minutes, no card. $1 at your first test: 10 tests over 7 days, then $49 a month. Cancel anytime.");
     expect(w.afterTrialAnswer).toBe("The plan you picked starts: $49 a month for Creator, $99 for Pro. Cancel before then and you’ve paid $1, nothing more.");
-    expect(c).toMatchObject({ price: "$49", per: "a month", billing: "Billed monthly, after your $1 trial", billingAmount: null, action: "Start for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false, includedTitle: "What’s included" });
+    expect(c).toMatchObject({ price: "$49", per: "a month", billing: "Billed monthly, after your $1 trial", billingAmount: null, action: "Try Attila for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false, includedTitle: "What’s included" });
     expect(p).toMatchObject({ badge: "Best value", ink: true, plan: "pro", annual: false, href: "/start?plan=pro", includedTitle: "Everything in Creator, plus:" });
     expect(y).toMatchObject({
       name: "Yearly", saving: "Save $189", tagline: "The Creator plan, paid once a year.", price: "$33", per: "a month",

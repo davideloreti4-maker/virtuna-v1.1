@@ -36,7 +36,7 @@
  *   useIdeasStream drives IdeasThreadView rendered above the composer when active.
  */
 
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 // CreditWallRefusal / isCreditWallRefusal went with `askAudience` (step 4) — it was the one
 // caller here that had to distinguish "refused" from "failed" to avoid recording a dead ask.
 import { reportCredit402 } from "@/lib/billing/credit-wall";
@@ -364,6 +364,18 @@ function storeUserTurn(text: string): void {
 // close and fold before it is sent anyway (a stream that hangs); set again while one of the look's
 // sheets is open (Task 3, `onHeldFollowupDue`).
 const HELD_FOLLOWUP_MAX_MS = 8_000;
+
+/**
+ * Does history hold a `turn-status` row naming `turnId` (turn durability, spec 2026-12-07 §4.3)? A
+ * cut-off turn's row names it, as does the `resumed` marker and a stopped turn's row: the turn is in
+ * history, with what it delivered.
+ */
+function historyNamesTurn(turns: readonly RehydrateTurn[], turnId: string): boolean {
+  return turns.some((t) =>
+    t.blocks.some((b) => b.type === "turn-status" && (b.props as { turnId?: unknown } | undefined)?.turnId === turnId),
+  );
+}
+
 // A chat opened while its run still goes on, on the server (a creator who left mid-run and came
 // back): its last stored message is the question, with no answer yet. For this long after the
 // question was stored the run may still be going, so the chat shows the run's wait and is read
@@ -1242,7 +1254,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // (evidenceInputRef is declared above, near activeTool, so handleUserSelectTool
   //  can open the Profile evidence picker within the user-gesture call stack.)
   /** Optimistic echo of the last submitted composer draft (presentation-only). */
-  const [lastUserTurn, setLastUserTurn] = useState<string | null>(null);
+  const [lastUserTurn, setLastUserTurnState] = useState<string | null>(null);
+  // Every write of the live turn's ask goes through here and is counted, so the open-thread load can
+  // tell that a send was made while it was out (`loadPersistedBlocks`). Without the count, a load
+  // that answered after a send put the chat's last SAVED question on the send's bubble until the run
+  // folded (measured live on a cold server, 2026-12-07). Only the load's own restore writes past it.
+  const userTurnWritesRef = useRef(0);
+  const setLastUserTurn = useCallback((next: SetStateAction<string | null>) => {
+    userTurnWritesRef.current += 1;
+    setLastUserTurnState(next);
+  }, []);
   // New look (Home plan 2026-11-23): `lastUserTurn` as last committed, for the upload path of
   // `handleSubmit`, which puts it back when its run never starts. A ref rather than a dependency:
   // `handleSubmit`'s identity is bound into effects, flag off included.
@@ -1570,6 +1591,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         if (cancelled || applied || seededId === null) return;
         if (useBoardStore.getState().activeThreadId === seededId) setActiveThreadId(null);
       };
+      // How often the live turn's ask has been written as this load begins (`setLastUserTurn` counts).
+      // A send made while the load is out owns the live turn: then the restores below leave it alone.
+      const userTurnWrites = userTurnWritesRef.current;
       try {
         const res = await fetch('/api/threads/open');
         if (!res.ok) {
@@ -1629,7 +1653,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           .map((m) => (m.blocks ?? []).find((b) => b.type === 'markdown'))
           .map((b) => (b?.props as { text?: string } | undefined)?.text)
           .filter((t): t is string => typeof t === 'string' && t.length > 0);
-        if (userTurns.length > 0) setLastUserTurn(userTurns[userTurns.length - 1] ?? null);
+        // A send made while this load was out: its ask is the live turn's, and stays.
+        const sentMeanwhile = userTurnWritesRef.current !== userTurnWrites;
+        if (!sentMeanwhile && userTurns.length > 0) setLastUserTurnState(userTurns[userTurns.length - 1] ?? null);
         // Flatten ASSISTANT/tool blocks across messages, split by type (user turns
         // are surfaced via lastUserTurn above, never as assistant cards/bubbles).
         const allBlocks = orderedAssistantBlocks(messages);
@@ -1678,7 +1704,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         const lastTurn = turns[turns.length - 1];
         const chatId = data.threadId ?? null;
         const waitWindow = isSimulationTurn(lastTurn?.userTurn) ? REOPENED_SIM_WAIT_MS : REOPENED_WAIT_MS;
-        if (
+        if (sentMeanwhile) {
+          // The send's run is the live turn, so no wait for a reopened chat (a send ends that wait, and
+          // its question goes into history). Its route may have stored its ask before this read: then
+          // the last turn is that ask with no answer yet, and it is left out, as the live turn's own
+          // (a fold puts it in history once its answer is in).
+          const liveAsk = lastUserTurnRef.current?.trim();
+          const liveStored = !!liveAsk && lastTurn?.blocks.length === 0 && lastTurn.userTurn?.trim() === liveAsk;
+          setPersistedChatTurns(liveStored ? turns.slice(0, -1) : turns);
+          setReopenedWait(null);
+        } else if (
           chatId &&
           lastTurn?.userTurn &&
           lastTurn.blocks.length === 0 &&
@@ -1687,7 +1722,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           !runEndedHere(chatId, lastTurn.userTurn)
         ) {
           setPersistedChatTurns(turns.slice(0, -1));
-          setLastUserTurn(lastTurn.userTurn);
+          setLastUserTurnState(lastTurn.userTurn);
           setReopenedWait({ threadId: chatId, turn: lastTurn, until: askedAt + waitWindow });
         } else {
           setPersistedChatTurns(turns);
@@ -1921,7 +1956,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         // ask empty — the carried hookLine anchors the script generation.
         void script.start("", platform, hookLine, intent);
       }),
-    [script, chat, platform, intent, showSentTurn, sendOrHold],
+    [script, chat, platform, intent, showSentTurn, sendOrHold, setLastUserTurn],
   );
 
   // ── New look: "Script this one" from a text's result page (thread answers step 2) ──────────────
@@ -2337,19 +2372,40 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // stream is reset, as a fold resets a finished run once its turn is in. Only a turn that came in
   // after the stop counts: an earlier ask in the same words is another turn, and a read that brings
   // nothing new leaves the stopped turn on screen. Before paint, so the ask is never drawn twice.
+  // A stopped "Retry the rest" (turn durability §4.5) stores no ask: its words join the cut-off turn
+  // already in history. It is in once a read brings the row the route saves for its Stop, named by
+  // the resume's own turn id (`historyNamesTurn`); the ask is not looked for.
   const stoppedTailReset = activeRun?.isStopped ? activeRun.reset : null;
-  const stoppedSinceRef = useRef<{ turns: number; ask: string | null } | null>(null);
+  const stoppedResumeTurn = activeRun?.stream === "chat" && chat.resumeOf ? chat.turnId : null;
+  const stoppedSinceRef = useRef<{ turns: number; ask: string | null; turnId: string | null } | null>(null);
   useLayoutEffect(() => {
     if (!stoppedTailReset) {
       stoppedSinceRef.current = null;
       return;
     }
-    const since = (stoppedSinceRef.current ??= { turns: persistedChatTurns.length, ask: lastUserTurn?.trim() || null });
-    if (since.ask === null) return;
-    if (!persistedChatTurns.slice(since.turns).some((t) => t.userTurn?.trim() === since.ask)) return;
+    const since = (stoppedSinceRef.current ??= {
+      turns: persistedChatTurns.length,
+      ask: stoppedResumeTurn ? null : lastUserTurn?.trim() || null,
+      turnId: stoppedResumeTurn,
+    });
+    const inHistory =
+      since.turnId !== null
+        ? historyNamesTurn(persistedChatTurns, since.turnId)
+        : since.ask !== null && persistedChatTurns.slice(since.turns).some((t) => t.userTurn?.trim() === since.ask);
+    if (!inHistory) return;
     stoppedSinceRef.current = null;
     stoppedTailReset();
-  }, [stoppedTailReset, persistedChatTurns, lastUserTurn]);
+  }, [stoppedTailReset, persistedChatTurns, lastUserTurn, stoppedResumeTurn]);
+
+  // A chat answer the route cut off, by the same rule: the route saved the turn before it sent the
+  // line, so a read of the thread while the failed tail is on screen brings the whole turn in (its
+  // ask, its words, its line and Retry the rest). Once history names it, the tail is reset, or the
+  // turn is drawn twice. Before paint.
+  const cutOffTail =
+    activeRun?.stream === "chat" && !activeRun.isStreaming && chat.cutOffTurnId !== null ? chat.cutOffTurnId : null;
+  useLayoutEffect(() => {
+    if (cutOffTail && historyNamesTurn(persistedChatTurns, cutOffTail)) chatReset();
+  }, [cutOffTail, persistedChatTurns, chatReset]);
 
   // NOTE (2026-07-29): the "late follow-up → one more reload" effect that lived here is GONE, and
   // deliberately so. It existed because the fold above fired on `done` and therefore always reloaded
@@ -2443,10 +2499,24 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // "Write hooks" sends the idea here (as a card's script sends its hook, `handleWriteScript`). It is
   // not a pack: sent as `cards` the hooks run counted the pack (one) and rewrote that one line. A
   // follow-up carries one or the other; same flag.
+  //
+  // `opts.resumeOf` is "Retry the rest" on a cut-off turn (turn durability §4.5): `prompt` is that
+  // turn's own ask. The route stores no ask for it and its answer joins the cut-off turn, so it sets
+  // no bubble (`lastUserTurn` is left as it is): the live turn draws none while that turn is in
+  // history (`liveTurn`, below). No skill and no rider: a resume carries no chip.
   const sendChatFollowup = useCallback(
-    (prompt: string, skill?: string, opts?: { cards?: string[]; anchor?: string }) => {
+    (prompt: string, skill?: string, opts?: { cards?: string[]; anchor?: string; resumeOf?: string }) => {
       const t = prompt.trim();
       if (!t) return;
+      const resumeOf = opts?.resumeOf;
+      if (resumeOf) {
+        sendOrHold(() => {
+          showSentTurn();
+          chat.reset();
+          void chat.start(t, platform, undefined, { resumeOf });
+        });
+        return;
+      }
       // New look: held while the last answer's stream is still open (`sendOrHold`, as a card's script).
       sendOrHold(() => {
         // The answer appends at the BOTTOM, but the chip that started it can be thousands of pixels
@@ -2468,7 +2538,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         );
       });
     },
-    [chat, platform, showSentTurn, sendOrHold],
+    [chat, platform, showSentTurn, sendOrHold, setLastUserTurn],
   );
 
   // Stage a dropped/selected evidence file. Unsupported types (.docx/.pdf — D-09)
@@ -2744,7 +2814,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     } finally {
       starterAccountRunRef.current = false;
     }
-  }, [account, ensureThreadForSend, hintThreadTitle]);
+  }, [account, ensureThreadForSend, hintThreadTitle, setLastUserTurn]);
 
   // ── Submit -> create (lifted/adapted from Board.tsx handleContentSubmit) ──
   // Slim: only the TikTok-URL and video-upload paths for Test; Ideas pipeline for Idea.
@@ -3776,7 +3846,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         setSubmitting(false);
       }
     },
-    [ensureThreadForSend, stream],
+    [ensureThreadForSend, stream, setLastUserTurn],
   );
 
   // ── The funnel-return inlet (ONBOARDING-FUNNEL-DESIGN.md §0b②) ─────────────
@@ -4099,10 +4169,31 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // intent, anchor hook, link or params. It used to be `start("", platform)` per skill, which ran a
   // different (Auto) run, sent a remix with no link, and for a run the chat dispatched (named by the
   // skill it ran) started that skill's own route instead of the chat.
+  //
+  // A chat answer the route cut off (turn durability §4.5) is continued, not asked again: the chat's
+  // Retry names the cut-off turn (`chat.retry`). The route stored that turn as it ended, so the thread
+  // is read first: the turn goes into history with its words and its line, and the continuation draws
+  // under it with no second bubble, as "Retry the rest" on a saved turn does. A failed read retries
+  // all the same (the live turn then keeps the ask above the continuation).
+  // One resume per cut-off: a second tap while the read is out (it can outlast the turn's 1.5 s
+  // double-tap guard) is dropped until the first resume has started.
   const activeRunRetry = activeRun?.retry;
+  const liveCutOff = activeRun?.stream === "chat" && chat.cutOffTurnId !== null;
+  const resumeReadingRef = useRef(false);
   const retryActiveRun = useCallback(() => {
-    void activeRunRetry?.();
-  }, [activeRunRetry]);
+    if (!liveCutOff) {
+      void activeRunRetry?.();
+      return;
+    }
+    if (resumeReadingRef.current) return;
+    resumeReadingRef.current = true;
+    void (async () => {
+      const messages = await readChatThread();
+      if (messages) applyChatThread(messages);
+      void activeRunRetry?.();
+      resumeReadingRef.current = false;
+    })();
+  }, [activeRunRetry, liveCutOff, readChatThread, applyChatThread]);
 
   const findOutliersActiveRun = useCallback(() => {
     switch (activeRun?.skill) {
@@ -4113,9 +4204,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     }
   }, [activeRun?.skill, ideas, hooks, script]);
 
+  // "Retry the rest" continues a cut-off turn: while that turn is in history (it holds the ask), the
+  // continuation draws no bubble of its own.
+  const liveResumesHistory =
+    activeRun?.stream === "chat" && chat.resumeOf !== null && historyNamesTurn(persistedChatTurns, chat.resumeOf);
   const liveTurn: LiveTurn | null = activeRun
     ? {
-        userTurn: lastUserTurn,
+        userTurn: liveResumesHistory ? null : lastUserTurn,
         blocks: activeRun.blocks,
         live: {
           skill: activeRun.skill,
@@ -4135,6 +4230,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // is read only while the chat run still owns the tail with no skill named. Once the
           // `dispatch` frame lands, `activeRun.skill` is that skill and this is null again.
           preGuess: activeRun.skill === "chat" ? chat.preGuess : null,
+          // The chat's step while it works (step progress §4.6), only while the chat run owns the tail.
+          step: activeRun.stream === "chat" ? chat.step : null,
+          // The chat route cut it off (turn durability §4.5): the cut-off line and Retry the rest.
+          cutOff: liveCutOff,
           onRetry: retryActiveRun,
           onFindOutliers: activeRun.outliersAvailable ? findOutliersActiveRun : undefined,
         },
