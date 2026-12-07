@@ -6,8 +6,8 @@ import { DevYou, type DevYouState } from "./dev-you";
 
 /**
  * /dev/you — You (spec 2026-11-24 §3.3, "Done when" 2) in each state, on fixtures and local state,
- * inside the real shell. Nothing here sends anything. Dev-only: the /dev layout 404s it in
- * production, and with the flag off it does not exist.
+ * inside the real shell. Nothing here sends anything. Dev-only: the /dev layout opens it in
+ * production too (signed in; owner 2026-12-07), and with the flag off it does not exist.
  *
  *   /dev/you?state=loading|empty|full|no-account|read|not-read|read-no-account|open|failed|signup
  *

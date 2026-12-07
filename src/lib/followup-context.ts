@@ -28,11 +28,16 @@ import { createContext, useContext } from 'react';
  * `opts.anchor` is the ONE piece a button was pressed on that the run should develop (an idea's
  * "Write hooks" sends the idea). Not a pack: the composer forwards it as the chat body's `anchor`,
  * and a follow-up carries one or the other.
+ *
+ * `opts.resumeOf` is "Retry the rest" on a cut-off turn (`TurnStatusLine`, spec
+ * 2026-12-07-chat-turn-durability §4.5): `prompt` is that turn's own ask, and the id names the turn to
+ * continue. The composer sends it as the chat body's `resumeOf`, with no skill and no new bubble: the
+ * route writes no user row for it, so its answer joins the cut-off turn.
  */
 export type FollowupHandler = (
   prompt: string,
   skill?: string,
-  opts?: { cards?: string[]; anchor?: string },
+  opts?: { cards?: string[]; anchor?: string; resumeOf?: string },
 ) => void;
 
 export const FollowupContext = createContext<FollowupHandler | undefined>(undefined);

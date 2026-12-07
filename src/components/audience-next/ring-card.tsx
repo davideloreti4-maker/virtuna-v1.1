@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useMemo } from "react";
 
 import { AudienceRing } from "@/components/result/audience-ring";
 import { equalRing } from "@/components/result/running-ring";
@@ -9,9 +9,6 @@ import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { ringDots, type WedgeInput, type WedgeLook } from "@/lib/result/ring-layout";
 import { wedgeAreas } from "@/lib/result/text-result";
-
-/** The page's ring, drawn at this share of its 286 box (about 180 px); its layout and counts stay the model's. */
-export const RING_SCALE = 0.63;
 
 /**
  * The audience's ring (spec 3.2.2, 3.3): the 1,000 viewers in one wedge per group, each as wide
@@ -24,7 +21,6 @@ export const RING_SCALE = 0.63;
  * One line says the total to a screen reader: the percentages are on the rows, the 1,000 nowhere else.
  *
  * `PaleRing`: ten equal pale wedges with nothing in the middle (no audience yet; an audience with no groups).
- * `SmallPaleRing`: the same at `RING_SCALE`, for the audience page's groups card.
  */
 
 const COUNT = new Intl.NumberFormat("en-US");
@@ -33,20 +29,12 @@ const COUNT = new Intl.NumberFormat("en-US");
 const FULL = (layout: { wedges: readonly { dots: readonly unknown[] }[] }): WedgeLook[] =>
   layout.wedges.map((w) => ({ on: w.dots.length, coral: false, outline: false }));
 
-/** The centre's type: full size the text result's; on the small ring sizes that still read (scaled with
- *  the drawing, the word came out at about 8 px). */
-const CENTRE_TYPE = {
-  full: { number: 30, numberY: 1.9, word: 13, name: 12, wordY: 21.7 },
-  small: { number: 20, numberY: 1, word: 12, name: 11, wordY: 14.5 },
-} as const;
-
 /**
  * The middle of the ring, as the text result's (`text-result.tsx`, `RingCentre`): the number 30 at 700 over
  * its word 13 (12 for a group's name, so the longest stays inside the innermost dots). In SVG, centred in its
- * box. `small`: drawn over a scaled ring, outside its transform, the number 20 over the word 12 (a name 11).
+ * box.
  */
-function RingCentre({ group, small = false }: { group: PageGroup | null; small?: boolean }) {
-  const type = small ? CENTRE_TYPE.small : CENTRE_TYPE.full;
+function RingCentre({ group }: { group: PageGroup | null }) {
   return (
     <svg
       aria-hidden
@@ -56,10 +44,10 @@ function RingCentre({ group, small = false }: { group: PageGroup | null; small?:
       viewBox="-60 -30 120 60"
       className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 overflow-visible"
     >
-      <text y={type.numberY} textAnchor="middle" fontSize={type.number} fontWeight={700} letterSpacing="-0.045em" className="fill-foreground tabular-nums">
+      <text y={1.9} textAnchor="middle" fontSize={30} fontWeight={700} letterSpacing="-0.045em" className="fill-foreground tabular-nums">
         {group ? COUNT.format(group.count) : AUDIENCE_STRINGS.ringTotal}
       </text>
-      <text y={type.wordY} textAnchor="middle" fontSize={group ? type.name : type.word} className="fill-foreground-secondary">
+      <text y={21.7} textAnchor="middle" fontSize={group ? 12 : 13} className="fill-foreground-secondary">
         {group ? group.name : AUDIENCE_STRINGS.ringUnit}
       </text>
     </svg>
@@ -72,34 +60,18 @@ export interface RingCardProps {
   /** The group whose sheet is open: the other wedges step back. */
   focus: Archetype | null;
   onPick(group: Archetype): void;
-  /** Drawn at this share of its size; 1 by default. */
-  scale?: number;
 }
 
-/** A ring drawn at `scale`: a box of the scaled size, the ring inside it scaled from its top left corner, and
- *  the `centre` over it, outside the transform (so its type keeps its own size), centred in the box. */
-function Scaled({ size, scale, centre, children }: { size: number; scale: number; centre?: ReactNode; children: ReactNode }) {
-  return (
-    <div data-ring-scaled="" className="relative shrink-0" style={{ width: size * scale, height: size * scale }}>
-      <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
-        {children}
-      </div>
-      {centre}
-    </div>
-  );
-}
-
-export const RingCard = memo(function RingCard({ wedges, groups, focus, onPick, scale = 1 }: RingCardProps) {
+export const RingCard = memo(function RingCard({ wedges, groups, focus, onPick }: RingCardProps) {
   const layout = useMemo(() => ringDots(wedges, AUDIENCE_RING), [wedges]);
   const looks = useMemo(() => FULL(layout), [layout]);
   const areas = useMemo(() => wedgeAreas(layout, AUDIENCE_RING), [layout]);
   const group = focus ? (groups.find((g) => g.group === focus) ?? null) : null;
-  const full = scale === 1;
-  const ring = (
+  return (
     <div className="relative shrink-0" style={{ width: layout.size, height: layout.size }}>
       <p className="sr-only">{`${AUDIENCE_STRINGS.ringTotal} ${AUDIENCE_STRINGS.ringUnit}`}</p>
       <AudienceRing layout={layout} looks={looks} focus={group ? group.group : null} />
-      {full && <RingCentre group={group} />}
+      <RingCentre group={group} />
       {/* The wedges' tap areas: for a pointer. A keyboard and a screen reader have the rows. */}
       <svg aria-hidden viewBox={`0 0 ${layout.size} ${layout.size}`} width={layout.size} height={layout.size} className="absolute inset-0 block">
         {areas.map((area) => (
@@ -115,12 +87,6 @@ export const RingCard = memo(function RingCard({ wedges, groups, focus, onPick, 
       </svg>
     </div>
   );
-  if (full) return ring;
-  return (
-    <Scaled size={layout.size} scale={scale} centre={<RingCentre group={group} small />}>
-      {ring}
-    </Scaled>
-  );
 });
 
 /** Ten equal wedges, every dot pale, nothing in the middle. */
@@ -133,13 +99,3 @@ export const PaleRing = memo(function PaleRing() {
     </div>
   );
 });
-
-/** The pale ring at `RING_SCALE`: an audience with no groups, in its groups card. */
-export function SmallPaleRing() {
-  const { layout } = equalRing(10, AUDIENCE_RING.r1, AUDIENCE_RING.R, 1000);
-  return (
-    <Scaled size={layout.size} scale={RING_SCALE}>
-      <PaleRing />
-    </Scaled>
-  );
-}

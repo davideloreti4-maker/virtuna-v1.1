@@ -1,6 +1,6 @@
 /**
  * The account step's call to `POST /api/onboarding/start`. `emailConsent` is the account screen's checkbox
- * ("Email me tips and reminders about my trial"), unticked by default. The answer's `next` is followed only
+ * ("Email me tips for my first videos"), unticked by default. The answer's `next` is followed only
  * when it is a path on this site (never another origin, never "//host" or "/\host", which browsers read as one,
  * nor "/\t/host": the URL parser drops tabs and newlines, so the path is resolved the way a browser does and its
  * origin compared).

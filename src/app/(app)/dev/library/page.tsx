@@ -7,7 +7,7 @@ import { DevLibrary, type DevLibraryState } from "./dev-library";
 /**
  * /dev/library — the new Library (spec 2026-11-23-library; reference v11 Library A and the desktop
  * table) in each state, on fixtures and local state, inside the real shell. For looking at it;
- * nothing here sends anything. Dev-only: the /dev layout 404s it in production, and with the flag
+ * nothing here sends anything. Dev-only: the /dev layout opens it in production too (signed in; owner 2026-12-07), and with the flag
  * off it does not exist.
  *
  *   /dev/library?state=chats|loading|empty|drafts|simulated|saved|search|error[&q=<query>]

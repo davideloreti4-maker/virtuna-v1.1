@@ -1,0 +1,558 @@
+/**
+ * catalog.ts — what /dev/gallery shows, as data: its tabs, their sections, and each exhibit. No JSX, so
+ * the drift guard (`__tests__/catalog.test.ts`) can read it without rendering anything.
+ *
+ * An exhibit is one of:
+ * - `answer`: a /dev/answers state drawn as a thread turn (`DevAnswerTurn`), the same parts the thread uses
+ * - `sheet`: a /dev/answers state whose sheet opens on a press (`sheetOf`)
+ * - `result`: the hook's result page (`DevTextResult`)
+ * - `part`: a part drawn by the gallery itself (`parts.tsx`), keyed by `part`
+ * - `frame`: another dev page in a phone-sized frame (a whole screen inside the shell)
+ *
+ * The Pages tab is `PAGES`: every state of every per-screen dev page, opened one at a time in a frame.
+ */
+
+import type { DevAnswersState, DevTextResultState } from "../answers/dev-answers";
+import type { DevAudienceState } from "../audience/dev-audience";
+import type { DevCollectionState } from "../discover/dev-collection";
+import type { DevCreatorState } from "../discover/dev-creator";
+import type { DevDiscoverState } from "../discover/dev-discover";
+import type { DevPullState } from "../discover/dev-pull";
+import type { DevVideoState } from "../discover/dev-video";
+import type { DevWatchlistState } from "../discover/dev-watchlist";
+import type { DevFieldState } from "../field/dev-field";
+import type { DevHomeState } from "../home/dev-home";
+import type { DevLibraryState } from "../library/dev-library";
+import type { DevSettingsState } from "../settings/dev-settings";
+import type { DevYouState } from "../you/dev-you";
+
+/** The parts the gallery draws itself (`parts.tsx`). */
+export type PartId =
+  | "edit-ready"
+  | "edit-uploading"
+  | "edit-failed"
+  | "edit-gone"
+  | "streamed-answer"
+  | "streamed-live"
+  | "field-rest"
+  | "field-hooks"
+  | "field-typed"
+  | "field-simulate"
+  | "field-brief"
+  | "field-streaming"
+  | "more-sheet"
+  | "audience-sheet"
+  | "skeleton"
+  | "spinner"
+  | "buttons"
+  | "chips"
+  | "icon-buttons"
+  | "followups"
+  | "gauges"
+  | "gauge-slots"
+  | "marks"
+  | "card-actions"
+  | "card-anatomy"
+  | "folds"
+  | "evidence"
+  | "icons"
+  | "type"
+  | "colors";
+
+interface Base {
+  id: string;
+  label: string;
+  note?: string;
+}
+
+export type Exhibit =
+  | (Base & { kind: "answer"; state: DevAnswersState })
+  | (Base & { kind: "sheet"; state: DevAnswersState })
+  | (Base & { kind: "result"; state: DevTextResultState })
+  | (Base & { kind: "part"; part: PartId })
+  | (Base & { kind: "frame"; href: string });
+
+export interface GallerySection {
+  id: string;
+  label: string;
+  /** The component (or file) the section mounts, shown beside its name. */
+  code: string;
+  note?: string;
+  exhibits: Exhibit[];
+}
+
+export type TabId = "overview" | "skills" | "loading" | "sheets" | "field" | "results" | "kit" | "pages";
+
+export interface GalleryTab {
+  id: TabId;
+  label: string;
+  blurb: string;
+  sections: GallerySection[];
+}
+
+const answer = (state: DevAnswersState, label: string, note?: string): Exhibit => ({ kind: "answer", id: state, state, label, note });
+const part = (p: PartId, label: string, note?: string): Exhibit => ({ kind: "part", id: p, part: p, label, note });
+const frame = (id: string, href: string, label: string, note?: string): Exhibit => ({ kind: "frame", id, href, label, note });
+
+// ─── Skills: every answer a skill lands in the thread, done ─────────────────────────────────────
+
+const SKILLS: GallerySection[] = [
+  {
+    id: "hooks",
+    label: "Hooks",
+    code: "PackAnswer kind=hook",
+    note: "The pack of three, each row with the proven video it is built on; Attila's pick under it until every row is simulated.",
+    exhibits: [
+      answer("p3", "Not simulated", "Three hooks, Attila's pick and its reason under the pack."),
+      answer("p5", "All simulated", "Every gauge sealed; the measured line takes the pick's place."),
+      answer("p3v", "The three proof kinds", "A cover and views · views alone · a cover alone."),
+      answer("p3n", "No reasons", "A pack written before the plain reasons: no line under it."),
+    ],
+  },
+  {
+    id: "ideas",
+    label: "Ideas",
+    code: "PackAnswer kind=idea",
+    exhibits: [answer("p12", "Four ideas, not simulated")],
+  },
+  {
+    id: "script",
+    label: "Script",
+    code: "ScriptAnswer",
+    note: "Beats by name; the opening has its own gauge. \"How to film it\" opens its sheet where a script has cues or a plan.",
+    exhibits: [
+      answer("p10", "Opening not simulated"),
+      answer("p10b", "Opening simulated"),
+      answer("p10c", "Cues, a plan and its edit", "Format, topic and the video it is built on in the header; \"How to film it\" opens the sheet."),
+      answer("p10p", "A plan, no edit"),
+    ],
+  },
+  {
+    id: "remix",
+    label: "Remix",
+    code: "RemixAnswer",
+    exhibits: [
+      answer("p11", "One remix"),
+      answer("p11b", "Three on the pager"),
+      answer("p11c", "Decode, beats and a plan", "The beats arrive after 900 ms, so the two ghost rows show first in the sheet."),
+      answer("p11d", "Decode only", "The sheet is \"Why the original worked\" alone."),
+    ],
+  },
+  {
+    id: "simulate",
+    label: "Simulate (video)",
+    code: "VideoAnswerView",
+    note: "The recorded run `middle`, read by the real videoStateOf. Its frames have expired, so the thumbnail is the plain tile.",
+    exhibits: [answer("p9", "Video result")],
+  },
+  {
+    id: "account",
+    label: "Account read",
+    code: "AccountAnswer",
+    exhibits: [
+      answer("p14", "Everything", "Picture, counts, two videos, two fixes, both habits (the fixture's pictures are not served here)."),
+      answer("p15", "Bare", "No fix, no covers, no picture; most videos long."),
+    ],
+  },
+  {
+    id: "chat",
+    label: "Chat",
+    code: "ComposedAnswer · StreamedAnswer",
+    note: "The chat's composed card, and a plain streamed answer.",
+    exhibits: [
+      answer("p16", "Comparison card", "Receipts, reason, two columns, a note, and the closing line under it."),
+      answer("p16b", "Brief card", "Figures, beats, rows, a quote, tags and a drawer behind \"Show all\"."),
+      part("streamed-answer", "Streamed answer, done", "Markdown prose with its Copy row."),
+    ],
+  },
+  {
+    id: "fallback",
+    label: "Fallback",
+    code: "FallbackAnswer",
+    note: "Any block without a card of its own, on a composed card's lines.",
+    exhibits: [answer("p13", "Fallback card")],
+  },
+  {
+    id: "edit",
+    label: "Edit",
+    code: "EditAnswerView",
+    note: "The edit's card as the thread reads it from /api/edit/edits/[id]; here on a fixed view.",
+    exhibits: [
+      part("edit-ready", "Ready"),
+      part("edit-uploading", "Take still uploading", "No length, no picture yet."),
+      part("edit-failed", "Read failed", "With Try again."),
+      part("edit-gone", "Not found", "A 404: nothing to try again."),
+    ],
+  },
+];
+
+// ─── Loading: every wait the creator can see ────────────────────────────────────────────────────
+
+const LOADING: GallerySection[] = [
+  {
+    id: "waits",
+    label: "The wait",
+    code: "RunStatus · AnswerOutline",
+    note: "Before an answer lands: the line alone, or the card's outline with the line as its header. Words from the real statusWords and usualNote.",
+    exhibits: [
+      answer("w1", "Chat · the line", "\"Thinking\"."),
+      answer("w2", "Hooks · outline", "No evidence yet."),
+      answer("w3", "Hooks · grounded", "The evidence of three videos and the topical headline."),
+      answer("w4", "Script · outline"),
+      answer("w5", "Remix · outline", "With the post it fetched."),
+      answer("w6", "Explore · the line"),
+      answer("wa", "Account read · first phase", "The profile not in yet."),
+      answer("wap", "Account read · both phases", "The profile, then the posts after 600 ms."),
+      part("streamed-live", "Chat · streaming", "The answer arriving word by word; it starts over when whole."),
+    ],
+  },
+  {
+    id: "landing",
+    label: "Landing",
+    code: "LandingGroup",
+    note: "The hooks outline, then after 2.5 s the pack lands in its place, row after row, then the chips. Replay to see it again.",
+    exhibits: [answer("wl", "Outline → pack")],
+  },
+  {
+    id: "mid-run",
+    label: "Mid-run",
+    code: "PackAnswer · VideoRunning · VideoAnswerView",
+    exhibits: [
+      answer("p4", "Simulate all at 2 of 3", "Hook 1 sealed, hook 2 running, hook 3 waiting its turn."),
+      answer("p8", "Video simulating", "The running dial; the clock from 0:41."),
+      answer("p9b", "Video row loading", "The result card before its row is read."),
+    ],
+  },
+  {
+    id: "result-loading",
+    label: "Result page loading",
+    code: "TextResultView",
+    exhibits: [{ kind: "result", id: "p7l", state: "p7l", label: "Hook result · loading" }],
+  },
+  {
+    id: "primitives",
+    label: "Placeholders",
+    code: "Skeleton · Spinner",
+    exhibits: [part("skeleton", "Skeleton rows"), part("spinner", "Spinner")],
+  },
+  {
+    id: "screens",
+    label: "Screens loading",
+    code: "per-screen dev pages",
+    note: "Whole screens inside the shell, at phone width. Each frame loads the app, so they load as you scroll.",
+    exhibits: [
+      frame("library-loading", "/dev/library?state=loading", "Library"),
+      frame("discover-loading", "/dev/discover?state=loading", "Discover"),
+      frame("creator-loading", "/dev/discover?state=creator-loading", "A creator's page"),
+      frame("pull-running", "/dev/discover?state=pull-running", "A pull running"),
+      frame("audience-loading", "/dev/audience?state=loading", "Audience"),
+      frame("audience-building", "/dev/audience?state=building", "Audience · building"),
+      frame("audience-reading", "/dev/audience?state=reading", "Audience · read again"),
+      frame("you-loading", "/dev/you?state=loading", "You"),
+      frame("settings-loading", "/dev/settings?state=loading", "Settings · plan"),
+      frame("home-warming", "/dev/home?state=chats&remixes=warming", "Home · remixes warming"),
+      frame("result-running", "/dev/result?fixture=middle&processing=1&elapsed=41", "Video result · running"),
+    ],
+  },
+];
+
+// ─── Sheets ─────────────────────────────────────────────────────────────────────────────────────
+
+const SHEETS: GallerySection[] = [
+  {
+    id: "answer-sheets",
+    label: "A row's sheet",
+    code: "AnswerSheet · HookSheetBody · IdeaSheetBody",
+    note: "What a pack's row opens. Bottom sheet on a phone, centred panel on a desk.",
+    exhibits: [
+      { kind: "sheet", id: "p6", state: "p6", label: "Hook · simulated" },
+      { kind: "sheet", id: "p6b", state: "p6b", label: "Hook · not simulated" },
+      { kind: "sheet", id: "p6i", state: "p6i", label: "Idea · built on a proven video" },
+    ],
+  },
+  {
+    id: "field-sheets",
+    label: "The field's sheets",
+    code: "MoreSheet · AudienceSheet",
+    note: "A popover standing on its button from 768 px; a bottom sheet below.",
+    exhibits: [part("more-sheet", "More · the skill menu"), part("audience-sheet", "Audience")],
+  },
+  {
+    id: "film-sheets",
+    label: "How to film it",
+    code: "FilmSheet · RemixFilmSheet",
+    note: "Opened from its card: press \"How to film it\".",
+    exhibits: [answer("p10c", "Script's sheet"), answer("p11c", "Remix's sheet")],
+  },
+];
+
+// ─── Field ──────────────────────────────────────────────────────────────────────────────────────
+
+const FIELD: GallerySection[] = [
+  {
+    id: "field",
+    label: "Message field",
+    code: "ThreadField",
+    note: "The thread's field on local state; nothing is sent. Type / for the slash menu.",
+    exhibits: [
+      part("field-rest", "At rest"),
+      part("field-hooks", "A skill picked", "Hooks, with its price."),
+      part("field-typed", "Typed"),
+      part("field-simulate", "Simulate, waiting for a video"),
+      part("field-brief", "With a hook brief", "The brief a card hands over to Simulate."),
+      part("field-streaming", "Streaming", "Stop in place of Send."),
+    ],
+  },
+];
+
+// ─── Results ────────────────────────────────────────────────────────────────────────────────────
+
+const RESULTS: GallerySection[] = [
+  {
+    id: "text-result",
+    label: "A text's result",
+    code: "TextResultView",
+    exhibits: [
+      { kind: "result", id: "p7", state: "p7", label: "Hook result" },
+      { kind: "result", id: "p7n", state: "p7n", label: "Not found" },
+    ],
+  },
+  {
+    id: "video-result",
+    label: "A video's result",
+    code: "/dev/result",
+    note: "The result page on recorded runs; pick one in Pages → Result, or see these.",
+    exhibits: [
+      frame("result-middle", "/dev/result?fixture=middle", "middle"),
+      frame("result-plays-split", "/dev/result?fixture=plays-split", "plays-split", "Three plays, one far from the others."),
+      frame("result-no-audience", "/dev/result?fixture=no-audience", "no-audience"),
+    ],
+  },
+];
+
+// ─── UI kit ─────────────────────────────────────────────────────────────────────────────────────
+
+const KIT: GallerySection[] = [
+  {
+    id: "controls",
+    label: "Controls",
+    code: "Button · Chip · IconButton",
+    exhibits: [
+      part("buttons", "Buttons", "Five variants, four sizes. Primary is the neutral ink, never the accent."),
+      part("chips", "Chips", "On the ground (36) and under a card (32); selected takes the action fill."),
+      part("icon-buttons", "Icon buttons"),
+      part("followups", "Follow-up chips", "The outlined row under an answer."),
+    ],
+  },
+  {
+    id: "gauges",
+    label: "Gauges",
+    code: "SmallGauge · GaugeSlot",
+    exhibits: [
+      part("gauges", "Small gauge", "Empty (Simulate), waiting, running, done."),
+      part("gauge-slots", "Gauge slot", "The opening's slot on a script."),
+    ],
+  },
+  {
+    id: "card",
+    label: "Card anatomy",
+    code: "AnswerCard · CardHeader · AnswerPrimary",
+    exhibits: [
+      part("card-anatomy", "A card", "Header, body, the one primary."),
+      part("card-actions", "Card actions", "Copy and Save, loud and quiet, each before and after."),
+      part("folds", "Folds", "More, Show all / Show less, the jump button."),
+      part("evidence", "Evidence row", "The videos a run is reading."),
+    ],
+  },
+  {
+    id: "marks",
+    label: "Marks",
+    code: "AudienceMark · PulseGlyph",
+    exhibits: [part("marks", "Marks")],
+  },
+  {
+    id: "icons",
+    label: "Icons",
+    code: "shell/icons · answer-icons · field-icons",
+    exhibits: [part("icons", "Every icon")],
+  },
+  {
+    id: "type",
+    label: "Type",
+    code: "--text-* roles",
+    exhibits: [part("type", "Text roles")],
+  },
+  {
+    id: "colors",
+    label: "Colour",
+    code: "--color-* (next look)",
+    note: "The semantic tokens as this theme paints them, read from the page.",
+    exhibits: [part("colors", "Tokens")],
+  },
+];
+
+// ─── Pages: every state of every per-screen dev page ────────────────────────────────────────────
+
+export interface PageGroup {
+  id: string;
+  label: string;
+  /** The page's path. */
+  path: `/dev/${string}`;
+  /** The search param that picks the state. */
+  param: "state" | "fixture";
+  states: readonly string[];
+  /** Read in `page.tsx`'s source by the drift guard: the names of the arrays these states must match. */
+  source: { file: string; arrays: readonly string[] };
+}
+
+// Typed by each page's own state type, so a renamed state fails tsc; the drift guard checks none is missing.
+const HOME_STATES: readonly DevHomeState[] = ["empty", "chats", "plain", "picked", "simulate", "noname", "unlimited", "audience", "money"];
+const LIBRARY_STATES: readonly DevLibraryState[] = ["chats", "loading", "empty", "drafts", "simulated", "saved", "search", "error"];
+const DISCOVER_STATES: readonly (DevDiscoverState | DevVideoState | DevCollectionState | DevWatchlistState | DevPullState | DevCreatorState)[] = [
+  "videos",
+  "loading",
+  "error",
+  "filtered",
+  "search",
+  "nomatch",
+  "collections",
+  "collection-search",
+  "offer",
+  "offer-words",
+  "offer-link",
+  "video",
+  "video-plain",
+  "video-shaky",
+  "video-gone",
+  "collection",
+  "collection-gone",
+  "watchlist",
+  "watchlist-empty",
+  "watchlist-error",
+  "pull-offer",
+  "pull-running",
+  "pull-done",
+  "pull-empty",
+  "pull-limit",
+  "pull-failed",
+  "creator",
+  "creator-audience",
+  "creator-fresh",
+  "creator-reading",
+  "creator-held",
+  "creator-empty",
+  "creator-long",
+  "creator-gone",
+  "creator-failed",
+  "creator-loading",
+  "creator-sheet",
+];
+const AUDIENCE_STATES: readonly DevAudienceState[] = [
+  "own",
+  "other",
+  "described",
+  "few",
+  "bare",
+  "not-default",
+  "group",
+  "menu",
+  "read-again",
+  "reading",
+  "reading-thin",
+  "reading-failed",
+  "none",
+  "loading",
+  "failed",
+  "new",
+  "new-describe",
+  "building",
+  "slow",
+  "thin",
+  "build-failed",
+  "overview",
+  "overview-one",
+  "compare",
+  "compare-general",
+];
+const YOU_STATES: readonly DevYouState[] = ["loading", "empty", "full", "no-account", "read", "not-read", "read-no-account", "open", "failed", "signup"];
+const SETTINGS_STATES: readonly DevSettingsState[] = [
+  "paid",
+  "none",
+  "none-used",
+  "trial",
+  "cancelled",
+  "pastdue",
+  "studio",
+  "google",
+  "noemail",
+  "loading",
+  "error",
+  "delete-blocked",
+  "delete-confirm",
+  "delete-failed",
+  "delete-whop",
+];
+const FIELD_STATES: readonly DevFieldState[] = ["rest", "hooks", "typed", "video", "simulate", "more", "streaming"];
+/** /dev/result's recorded runs (its FIXTURES). */
+const RESULT_FIXTURES = [
+  "early",
+  "middle",
+  "opening",
+  "leak",
+  "holds",
+  "ending",
+  "no-groups",
+  "no-audience",
+  "plays-steady",
+  "plays-split",
+  "plays-talking",
+] as const;
+
+export const PAGES: readonly PageGroup[] = [
+  { id: "home", label: "Home", path: "/dev/home", param: "state", states: HOME_STATES, source: { file: "home/page.tsx", arrays: ["STATES"] } },
+  { id: "library", label: "Library", path: "/dev/library", param: "state", states: LIBRARY_STATES, source: { file: "library/page.tsx", arrays: ["STATES"] } },
+  {
+    id: "discover",
+    label: "Discover",
+    path: "/dev/discover",
+    param: "state",
+    states: DISCOVER_STATES,
+    source: { file: "discover/page.tsx", arrays: ["STATES", "VIDEO_STATES", "COLLECTION_STATES", "WATCHLIST_STATES", "PULL_STATES", "CREATOR_STATES"] },
+  },
+  { id: "audience", label: "Audience", path: "/dev/audience", param: "state", states: AUDIENCE_STATES, source: { file: "audience/page.tsx", arrays: ["STATES"] } },
+  { id: "you", label: "You", path: "/dev/you", param: "state", states: YOU_STATES, source: { file: "you/page.tsx", arrays: ["STATES"] } },
+  { id: "settings", label: "Settings", path: "/dev/settings", param: "state", states: SETTINGS_STATES, source: { file: "settings/page.tsx", arrays: ["STATES"] } },
+  { id: "field", label: "Field", path: "/dev/field", param: "state", states: FIELD_STATES, source: { file: "field/page.tsx", arrays: ["STATES"] } },
+  { id: "result", label: "Result", path: "/dev/result", param: "fixture", states: RESULT_FIXTURES, source: { file: "result/page.tsx", arrays: ["FIXTURES"] } },
+];
+
+export const pageHref = (group: PageGroup, state: string) => `${group.path}?${group.param}=${encodeURIComponent(state)}`;
+
+// ─── The tabs ───────────────────────────────────────────────────────────────────────────────────
+
+export const TABS: readonly GalleryTab[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    blurb: "Everything in the gallery, by tab. Every exhibit mounts the real new-look component on fixtures; nothing here sends anything.",
+    sections: [],
+  },
+  { id: "skills", label: "Skills", blurb: "Every answer a skill lands in the thread, done: the creator's ask, the card, the line under it and the follow-ups.", sections: SKILLS },
+  { id: "loading", label: "Loading", blurb: "Every wait the creator sees: the thread's line and outlines, a pack landing, runs mid-flight, and whole screens loading.", sections: LOADING },
+  { id: "sheets", label: "Sheets", blurb: "The sheets and popovers. Each opens on a press and closes as in the app (Escape, the scrim, the handle).", sections: SHEETS },
+  { id: "field", label: "Field", blurb: "The message field in each state, docked as a thread docks it.", sections: FIELD },
+  { id: "results", label: "Results", blurb: "The result pages a simulation opens.", sections: RESULTS },
+  { id: "kit", label: "UI kit", blurb: "The new look's parts on their own: controls, gauges, the card's anatomy, marks, icons, type and colour.", sections: KIT },
+  { id: "pages", label: "Pages", blurb: "Every state of every screen's dev page. Pick one to see it in the frame, or open it alone.", sections: [] },
+];
+
+export const isTabId = (value: string): value is TabId => TABS.some((t) => t.id === value);
+
+/** Every /dev/answers state the gallery shows, in any tab. */
+export function answerStatesShown(): Set<DevAnswersState> {
+  const shown = new Set<DevAnswersState>();
+  for (const tab of TABS)
+    for (const section of tab.sections)
+      for (const e of section.exhibits) if ("state" in e) shown.add(e.state);
+  return shown;
+}

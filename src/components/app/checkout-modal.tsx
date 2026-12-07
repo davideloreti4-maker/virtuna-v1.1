@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { WhopCheckoutEmbed } from "@whop/checkout/react";
+import { useState, useEffect, type CSSProperties } from "react";
+import { loadWhop } from "@whop/elements";
+import { Checkout, CheckoutElement, WhopElements, type Appearance } from "@whop/elements-react";
 import {
   Dialog,
   DialogContent,
@@ -30,12 +31,70 @@ interface CheckoutModalProps {
    */
   funnel?: boolean;
   /**
-   * Copy overrides for the RESOLVED-trial state only. The denied/full-price branches keep
+   * Title override for the RESOLVED-trial state only. The denied/full-price branches keep
    * their honest defaults — a caller's funnel framing must never dress a full-price charge.
    */
   heading?: string;
-  subheading?: string;
   onComplete?: () => void;
+}
+
+/** What the modal says when no checkout can be shown: the server could not make one, or Whop could not load it. */
+const CHECKOUT_FAILED = "Checkout didn’t open. Try again in a minute.";
+
+/**
+ * The checkout is white, on phone and desktop: Whop's standard light checkout, unrestyled (owner, 2026-12-07,
+ * after a dark version). Gray accent keeps the pay button ink, not a colour.
+ */
+const WHOP_APPEARANCE: Appearance = { theme: { appearance: "light", accentColor: "gray" } };
+
+/**
+ * The dialog around it is white too, so the checkout is one white sheet in a dark app. The app's tokens are
+ * set on `:root` for the whole page, so the new look's LIGHT values (`:root[data-look="next"]` in
+ * globals.css) are re-declared on this dialog alone; its title, text and surface read them through the
+ * usual utilities. Keep them in step with globals.css.
+ */
+const WHITE_SHEET = {
+  "--color-float": "#ffffff",
+  "--color-surface": "#ffffff",
+  "--color-foreground": "#191918",
+  "--color-foreground-secondary": "rgba(25, 25, 24, 0.64)",
+  "--color-foreground-muted": "rgba(25, 25, 24, 0.48)",
+  "--color-border": "rgba(25, 25, 24, 0.1)",
+  colorScheme: "light",
+} as CSSProperties;
+
+/**
+ * Whop's checkout for the session `/api/whop/checkout` made, on Whop Elements (2026-12-07). The iframe this
+ * replaced (`@whop/checkout`'s `WhopCheckoutEmbed`) was retired by Whop: on attilalabs.com every session in it,
+ * and a bare plan too, read "This checkout is no longer available", while Elements sells the same `ch_` session.
+ *
+ * No `returnUrl`: with one, a finished payment sends the tab there and the action the paywall keeps in memory
+ * (`lib/paywall/open.ts`) is lost. Without one the buyer stays here, and `onComplete` reports the payment.
+ * Rendered only on the client, once a session exists: `loadWhop` adds Whop's script to the page.
+ */
+function WhopCheckout({
+  sessionId,
+  onPaid,
+  onFail,
+}: {
+  sessionId: string;
+  onPaid: () => void;
+  onFail: (reason: string) => void;
+}) {
+  const [elements] = useState(loadWhop);
+  return (
+    <WhopElements elements={elements} appearance={WHOP_APPEARANCE} onLoadError={(e) => onFail(e.message)}>
+      <Checkout
+        checkoutConfiguration={sessionId}
+        onComplete={(completion) => {
+          // A saved card or a waitlist entry is not a sale.
+          if (completion.result === "payment") onPaid();
+        }}
+      >
+        <CheckoutElement onError={(e) => onFail(e.message)} />
+      </Checkout>
+    </WhopElements>
+  );
 }
 
 export function CheckoutModal({
@@ -45,7 +104,6 @@ export function CheckoutModal({
   trial = false,
   funnel = false,
   heading,
-  subheading,
   onComplete,
 }: CheckoutModalProps) {
   const plan = getPlan(planId);
@@ -75,14 +133,18 @@ export function CheckoutModal({
         });
 
         if (!res.ok) {
-          throw new Error(`Failed to create checkout session: ${res.statusText}`);
+          // The route's reason is for the log; the buyer gets one plain sentence. (This read
+          // `res.statusText`, which HTTP/2 leaves empty, so the buyer saw a line ending in a colon.)
+          const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+          throw new Error(`/api/whop/checkout ${res.status}: ${String(body?.error ?? "no reason given")}`);
         }
 
         const data = await res.json();
         setCheckoutConfigId(data.checkoutConfigId);
         setTrialApplied(Boolean(data.trialApplied));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load checkout");
+        console.error("[checkout]", err);
+        setError(CHECKOUT_FAILED);
       } finally {
         setLoading(false);
       }
@@ -126,7 +188,15 @@ export function CheckoutModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent size="lg" className="p-0 overflow-hidden">
+      {/* Whop's checkout is taller than a phone screen (969 px at 514 wide). Unbounded and clipped, the centred
+          dialog hid its title above the screen and its pay button below; capped, it scrolls inside itself. */}
+      <DialogContent
+        size="lg"
+        className="p-0 max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto"
+        style={WHITE_SHEET}
+        // The $1 trial has no line under its title (below), so nothing describes the dialog.
+        {...(trialApplied ? { "aria-describedby": undefined } : {})}
+      >
         <DialogHeader className="p-6 pb-4">
           <DialogTitle>
             {trialApplied
@@ -135,14 +205,16 @@ export function CheckoutModal({
                 ? `Get ${plan.name}`
                 : `Upgrade to ${plan.name}`}
           </DialogTitle>
-          <DialogDescription>
-            {trialApplied
-              ? (subheading ??
-                `${TRIAL.price} for ${TRIAL.days} days, then ${plan.price}${plan.priceSuffix}. Cancel anytime.`)
-              : trial
-                ? `Your account has already used its $1 trial — ${plan.name} is ${plan.price}${plan.priceSuffix}.`
+          {/* The $1 trial: no line. Whop's form right under the title states the price and when the plan
+              starts (owner, 2026-12-07). A refused trial or a plain upgrade keeps its line: it is why the
+              price is the plan's. */}
+          {!trialApplied && (
+            <DialogDescription>
+              {trial
+                ? `Your account has already used its ${TRIAL.price} trial — ${plan.name} is ${plan.price}${plan.priceSuffix}.`
                 : `Complete your payment to unlock ${plan.name}.`}
-          </DialogDescription>
+            </DialogDescription>
+          )}
         </DialogHeader>
         <div className="px-6 pb-6">
           {loading && (
@@ -154,11 +226,15 @@ export function CheckoutModal({
             <div className="text-sm text-red-400 py-4">{error}</div>
           )}
           {checkoutConfigId && (
-            <WhopCheckoutEmbed
+            <WhopCheckout
+              key={checkoutConfigId}
               sessionId={checkoutConfigId}
-              theme="dark"
-              skipRedirect
-              onComplete={handleComplete}
+              onPaid={handleComplete}
+              onFail={(reason) => {
+                console.error("[checkout] Whop Elements:", reason);
+                setCheckoutConfigId(null);
+                setError(CHECKOUT_FAILED);
+              }}
             />
           )}
         </div>

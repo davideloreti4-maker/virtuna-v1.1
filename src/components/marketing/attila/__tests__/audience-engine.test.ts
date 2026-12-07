@@ -3,126 +3,161 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AudiencePanel } from "../platform/panels/audience";
-import { createAudience, HOLD, START, STEP, SWAP } from "../platform/panels/audience-engine";
 import { BY_SHARE } from "../platform/panel-kit";
+import { AudiencePanel } from "../platform/panels/audience";
+import { createAudience, OPEN, WAIT } from "../platform/panels/audience-engine";
 
-/* The engine runs on the panel's own server markup. Only the clock is faked (requestAnimationFrame), so the walk can be
-   moved to an exact moment; everything it writes and reads is the real DOM. */
+/* The engine runs on the panel's own server markup. Only the clock is faked (its one timer); everything it writes and
+   reads is the real DOM. */
 let root: HTMLElement;
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  vi.useFakeTimers();
   document.body.innerHTML = renderToStaticMarkup(createElement(AudiencePanel, { active: false, reduced: false }));
-  root = document.querySelector<HTMLElement>(".vw")!;
+  root = document.querySelector<HTMLElement>(".ax-aud")!;
 });
 afterEach(() => {
   vi.useRealTimers();
   document.body.innerHTML = "";
 });
 
-const field = (k: string) => root.querySelector(`[data-f="${k}"]`)!.textContent;
-const open = () => [...root.querySelectorAll(".vw-r")].findIndex((r) => r.classList.contains("on"));
-const fading = () => root.querySelector(".vw-in")!.classList.contains("sw");
-const tap = (name: string) => root.querySelectorAll<HTMLElement>(".vw-r")[BY_SHARE.findIndex((g) => g.name === name)]!.click();
+const sheet = () => root.querySelector<HTMLElement>(".ax-sheet")!;
+const open = () => root.getAttribute("data-sheet") === "open";
+const dimmed = () => [...root.querySelectorAll("[data-wedge].dim")].map((g) => g.getAttribute("data-wedge"));
 
-describe("createAudience", () => {
-  it("opens on Fast scrollers, the first of the groups gone by 0:03", () => {
-    expect(START).toBe(4);
-    expect(BY_SHARE[START]!.name).toBe("Fast scrollers");
+describe("your audience: the app's Audience page, and one group's sheet", () => {
+  it("opens Fast scrollers, the first by share of the groups gone by 0:03", () => {
+    expect(BY_SHARE[OPEN]!.name).toBe("Fast scrollers");
     expect(BY_SHARE.map((g) => g.name)).toEqual(["Loyal followers", "Silent viewers", "Commenters", "Sharers", "Fast scrollers", "Savers", "Niche experts", "From other niches", "Searchers", "Shoppers"]);
-    expect(field("name")).toBe("Fast scrollers");
-    expect(field("n")).toBe("90 of 1,000 viewers");
-    expect(field("last")).toBe("Gone by 0:03");
-    expect(root.querySelector('[data-f="last"]')!.classList.contains("gone")).toBe(true);
   });
 
-  it("changes nothing when made, then walks on to the next group by itself while it plays", () => {
-    const server = root.innerHTML;
+  it("is served with the group's sheet open, holding what the app's sheet holds", () => {
+    expect(open()).toBe(true);
+    const parts = [...sheet().querySelectorAll("p")].map((n) => n.textContent);
+    expect(root.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull(); // a drawing of the app adds no heading to the page
+    expect(parts).toEqual([
+      "Fast scrollers",
+      "120 of 1,000 viewers",
+      "“Show me the food in the first second or I’m gone.”",
+      "How they judge a video",
+      BY_SHARE[OPEN]!.judge,
+      "Seen in your numbers",
+      BY_SHARE[OPEN]!.seen,
+    ]);
+    /* the other nine wedges step back, and the ring's centre says the group's count over its name */
+    expect(dimmed()).toHaveLength(9);
+    expect(dimmed()).not.toContain("Fast scrollers");
+    expect(root.querySelector(".ax-swap .b")!.textContent).toBe("120Fast scrollers");
+  });
+
+  it("has none of the invented rows, strips or layouts", () => {
+    expect(root.textContent).not.toMatch(/Stays for|Scrolls when|last video|Gone by|Stayed to the end/);
+    expect(root.querySelector(".vw-dots, .vw-dl, .vw-rows")).toBeNull();
+    /* the sheet is a layer over the page (a scrim under it), not a column beside the list */
+    expect(sheet().previousElementSibling!.className).toBe("ax-scrim");
+    expect(sheet().parentElement).toBe(root);
+  });
+
+  it("draws the page as the app does, ring first: the ring of 1,000, the account, the main button, then Who they are", () => {
+    /* the page's order (spec 2026-12-07-audience-ring-first) */
+    expect([...root.querySelector(".ax-pg")!.children].map((el) => el.className)).toEqual(["ax-rstage", "ax-srcc", "ax-pri", "ax-groups"]);
+    expect(root.querySelectorAll("[data-wedge]")).toHaveLength(10);
+    const dots = [...root.querySelectorAll("[data-wedge] path")].reduce((n, p) => n + (p.getAttribute("d")!.match(/M/g) ?? []).length, 0);
+    expect(dots).toBe(1000);
+    expect(root.querySelector(".ax-swap .a")!.textContent).toBe("1,000viewers");
+    /* the ring at full size on its own card, its centre inside it: no small copy, no scaling */
+    const ring = root.querySelector<HTMLElement>(".ax-rstage > .ax-ring")!;
+    expect([ring.style.width, ring.style.height]).toEqual(["286px", "286px"]);
+    expect(ring.style.transform).toBe("");
+    expect(ring.querySelector(".ax-rc")).not.toBeNull();
+    expect(root.querySelector(".ax-rsm")).toBeNull();
+    /* the account it was read from, More at its right (not the old round Read again) */
+    expect(root.querySelector(".ax-srcc b")!.textContent).toBe("Your account");
+    expect(root.querySelector(".ax-srcc > div > span")!.textContent).toBe("TikTok · read 2 Dec · 12 videos");
+    expect(root.querySelector(".ax-srcc .ax-rb")!.getAttribute("data-glyph")).toBe("more");
+    expect(root.querySelector(".ax-pri")!.textContent).toBe("Try a video on them");
+    const rows = [...root.querySelectorAll(".ax-groups li")];
+    expect(rows.map((li) => li.querySelector("b")!.textContent)).toEqual(BY_SHARE.map((g) => g.name));
+    expect(rows.map((li) => li.querySelector("em")!.textContent)).toEqual(BY_SHARE.map((g) => `${g.share}%`));
+    for (const li of rows) expect(li.querySelector(".ax-gr > span > span")!.textContent).toMatch(/^“.+”$/);
+    expect(root.querySelector(".ax-gh")!.textContent).toBe("Who they areshare of your viewers");
+    /* what the app's page no longer has, and what it draws only with a written read, is not drawn */
+    expect(root.textContent).not.toMatch(/Simulate a video for them|All 10|Ideas for them|What works with them|Interests/);
+    expect(root.querySelector(".ax-all")).toBeNull();
+  });
+
+  it("tints the open group's row while its sheet is open, and no row at rest", () => {
+    const tinted = () => [...root.querySelectorAll(".ax-gr.on")].map((r) => r.getAttribute("data-row"));
+    expect(tinted()).toEqual(["Fast scrollers"]);
     const a = createAudience(root);
-    expect(root.innerHTML).toBe(server);
+    expect(tinted()).toEqual([]);
     a.play();
-    vi.advanceTimersByTime(STEP - 100);
-    expect(open()).toBe(START);
-    /* the row moves at once; the sheet fades out on the old group, then comes back on the new one */
-    vi.advanceTimersByTime(200);
-    expect(open()).toBe(START + 1);
-    expect(fading()).toBe(true);
-    expect(field("name")).toBe("Fast scrollers");
-    vi.advanceTimersByTime(SWAP + 50);
-    expect(fading()).toBe(false);
-    expect(field("name")).toBe("Savers");
-    expect(field("q")).toBe("“Saving this so I can copy the shopping list.”");
-    vi.advanceTimersByTime(STEP);
-    expect(field("name")).toBe("Niche experts");
-    expect(field("last")).toBe("Gone by 0:17");
-    expect(root.querySelector('[data-f="last"]')!.classList.contains("gone")).toBe(false);
+    vi.advanceTimersByTime(WAIT + 10);
+    expect(tinted()).toEqual(["Fast scrollers"]);
+    a.destroy();
+    expect(tinted(), "destroyed, the server's markup is back").toEqual(["Fast scrollers"]);
+  });
+
+  it("waits at rest once made: the whole ring lit, no sheet", () => {
+    const a = createAudience(root);
+    expect(open()).toBe(false);
+    expect(dimmed()).toEqual([]);
     a.destroy();
   });
 
-  it("draws the open group's viewers in ink on the strip of the 1,000", () => {
+  it("opens the group a moment after it plays, and then stays on it: nothing walks from group to group", () => {
     const a = createAudience(root);
-    const dots = (k: string) => (root.querySelector(`[data-f="${k}"]`)!.getAttribute("d")!.match(/M/g) ?? []).length;
-    expect([dots("ink"), dots("pale")]).toEqual([90, 910]);
-    tap("Loyal followers");
-    expect([dots("ink"), dots("pale")]).toEqual([160, 840]);
+    a.play();
+    vi.advanceTimersByTime(WAIT - 50);
+    expect(open()).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(open()).toBe(true);
+    expect(dimmed()).toHaveLength(9);
+    const shown = sheet().textContent;
+    vi.advanceTimersByTime(60_000);
+    expect(open()).toBe(true);
+    expect(sheet().textContent).toBe(shown);
+    expect(vi.getTimerCount()).toBe(0);
     a.destroy();
   });
 
-  it("opens a tapped group and holds it before walking on", () => {
+  it("drops its wait when paused, and starts again at rest when played", () => {
     const a = createAudience(root);
     a.play();
-    vi.advanceTimersByTime(1000);
-    tap("Loyal followers");
-    expect(open()).toBe(0);
-    vi.advanceTimersByTime(SWAP + 50);
-    expect(field("name")).toBe("Loyal followers");
-    expect(field("last")).toBe("Stayed to the end");
-    vi.advanceTimersByTime(STEP + 500);
-    expect(field("name")).toBe("Loyal followers");
-    vi.advanceTimersByTime(HOLD - STEP);
-    expect(open()).toBe(1);
-    a.destroy();
-  });
-
-  it("stops walking when paused, and opens a tap at once (no fade) while still", () => {
-    const a = createAudience(root);
-    a.play();
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(WAIT - 200);
     a.pause();
-    vi.advanceTimersByTime(STEP * 5);
-    expect(field("name")).toBe("Fast scrollers");
-    tap("Shoppers");
-    expect(fading()).toBe(false);
-    expect(field("name")).toBe("Shoppers");
+    vi.advanceTimersByTime(5000);
+    expect(open()).toBe(false);
+    a.play();
+    vi.advanceTimersByTime(WAIT + 10);
+    expect(open()).toBe(true);
+    /* played again after it opened (the chapter was left and came back): at rest first, then it opens */
+    a.pause();
+    a.play();
+    expect(open()).toBe(false);
+    vi.advanceTimersByTime(WAIT + 10);
+    expect(open()).toBe(true);
     a.destroy();
   });
 
-  it("holds Fast scrollers as its final frame", () => {
+  it("holds the open sheet as its final frame", () => {
     const a = createAudience(root);
-    a.play();
-    vi.advanceTimersByTime(STEP * 3 + 100);
-    expect(field("name")).not.toBe("Fast scrollers");
     a.finalFrame();
-    expect(open()).toBe(START);
-    expect(fading()).toBe(false);
-    expect(field("name")).toBe("Fast scrollers");
-    vi.advanceTimersByTime(STEP * 3);
-    expect(field("name")).toBe("Fast scrollers");
+    expect(open()).toBe(true);
+    expect(dimmed()).toHaveLength(9);
+    expect(vi.getTimerCount()).toBe(0);
     a.destroy();
   });
 
   it("leaves the server's markup and nothing scheduled when destroyed", () => {
-    const server = root.innerHTML;
+    const server = root.outerHTML;
     const a = createAudience(root);
     a.play();
-    vi.advanceTimersByTime(STEP + 100);
-    tap("Commenters");
+    vi.advanceTimersByTime(300);
     a.destroy();
-    expect(root.innerHTML).toBe(server);
+    expect(root.outerHTML).toBe(server);
     expect(vi.getTimerCount()).toBe(0);
-    tap("Loyal followers");
     a.play();
     expect(vi.getTimerCount()).toBe(0);
-    expect(root.innerHTML).toBe(server);
+    expect(root.outerHTML).toBe(server);
   });
 });

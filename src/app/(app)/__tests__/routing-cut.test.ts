@@ -14,8 +14,8 @@
  * competitors list and the intelligence section link compare. So the hub could not come back
  * alone — restoring /feed while they stayed stubbed would have shipped a tab bar whose own tabs
  * bounce to /home. Their guards now assert they RENDER, which is the same invariant read the
- * other way: the subtree agrees with itself. /start + /calendar are still hidden, and /dev is
- * still 404 in prod — those guards are unchanged.
+ * other way: the subtree agrees with itself. /start + /calendar are still hidden. /dev was 404 in
+ * prod until 2026-12-07, when the owner opened it (no users in prod yet; see the dev gate below).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -127,8 +127,10 @@ describe('Discover subtree — reactivated 2026-07-29, every entry point resolve
   });
 });
 
-// ── Behavioral — /dev/* is gated OFF real production (the dev-cards gallery leaked to prod) ──
-describe('P3 dev gate — /dev is notFound in production', () => {
+// ── Behavioral — /dev/* was gated OFF real production by P3 (the dev-cards gallery leaked to prod). ──
+// Owner 2026-12-07 ("no users are in prod"): open again, so /dev/gallery can be looked at on prod. Before real
+// users, restore the gate in dev/layout.tsx and flip the first case back to expecting notFound().
+describe('dev gate — /dev renders everywhere, production included (owner 2026-12-07)', () => {
   const notFound = vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   });
@@ -147,13 +149,12 @@ describe('P3 dev gate — /dev is notFound in production', () => {
     return (await import('../dev/layout')).default;
   }
 
-  it('calls notFound() when VERCEL_ENV=production', async () => {
+  it('renders children in production (VERCEL_ENV=production)', async () => {
     process.env.VERCEL_ENV = 'production';
     const Layout = await loadLayout();
-    expect(() => (Layout as (p: { children: unknown }) => unknown)({ children: null })).toThrow(
-      'NEXT_NOT_FOUND',
-    );
-    expect(notFound).toHaveBeenCalled();
+    const out = (Layout as (p: { children: unknown }) => unknown)({ children: 'kids' });
+    expect(notFound).not.toHaveBeenCalled();
+    expect(out).toBe('kids');
   });
 
   it('renders children on preview / local (VERCEL_ENV !== production)', async () => {

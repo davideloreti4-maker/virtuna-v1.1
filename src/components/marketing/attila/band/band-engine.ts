@@ -5,10 +5,10 @@
  * pause holds exactly that moment. `finalFrame()` jumps to the end (reduced motion); `destroy()` puts the server markup
  * back and leaves nothing scheduled. The parts are found by their plain class names (`bd-*`).
  */
-import { c01, EASE_OUT, LAND, SETTLE } from "../hero/film-script";
+import { c01, EASE_OUT, LAND } from "../hero/film-script";
 import { rafClock } from "../platform/panel-kit";
 import { WORDS } from "../words";
-import { BAND, DIM, HOURS, IN, LINE_BOX, RING_FOR, ringDash, STEP, TURNS } from "./band-script";
+import { BAND, BEST, COUNT_FOR, DIM, HOURS, IN, LINE_BOX, RING_FOR, STEP, TURNS } from "./band-script";
 
 export type Band = { play(): void; pause(): void; finalFrame(): void; destroy(): void };
 
@@ -46,9 +46,8 @@ export function createBand(root: HTMLElement, { onEnd }: { onEnd?: () => void } 
     dt: one(nu, ".bd-dt"),
     say: one(nu, ".bd-say"),
     hk: one(nu, ".bd-hk"),
-    ga: nu.querySelector<SVGElement>(".bd-ga"),
-    gb: one(nu, ".bd-g44 b"),
-    qs: one(nu, ".bd-qs"),
+    slot: one(nu, ".bd-slot"),
+    num: nu.querySelector<SVGElement>(".bd-slot .ax-g-n"),
     done: one(nu, ".bd-done"),
   };
 
@@ -90,7 +89,7 @@ export function createBand(root: HTMLElement, { onEnd }: { onEnd?: () => void } 
     fill(O.dots[2], fp);
     verdict(O.tt[2], tb, BAND.flopAt, fp);
 
-    /* Attila: shown to the 1,000 (the line draws, the drop at 0:03), the opening fixed and tested again, post */
+    /* Attila: shown to the 1,000 (the line draws, the drop at 0:03), the new opening simulated, post */
     fill(N.dots[0], inP(0));
     const ms = tb * 1000;
     N.draw?.setAttribute("width", ((LINE_BOX.w + 4) * LAND.draw(ms)).toFixed(1));
@@ -102,11 +101,10 @@ export function createBand(root: HTMLElement, { onEnd }: { onEnd?: () => void } 
     fill(N.dots[1], inP(STEP.test2));
     lit(N.tt[1], tb >= STEP.test2);
     rise(N.hk, inP(STEP.opening));
-    const rp = c01((tb - STEP.ring) / RING_FOR);
-    N.ga?.setAttribute("stroke-dasharray", ringDash(SETTLE(rp)));
-    op(N.ga, rp > 0 ? 1 : 0);
-    op(N.gb, inP(STEP.ring));
-    op(N.qs, inP(STEP.ring + 0.3));
+    /* the opening's score lands: its slot comes in and its number counts up from 0, as a landing score does in the app */
+    op(N.slot, inP(STEP.ring));
+    const counted = String(Math.round(BEST.score * (1 - (1 - c01((tb - STEP.ring) / COUNT_FOR)) ** 3)));
+    if (N.num && N.num.textContent !== counted) N.num.textContent = counted;
     segp(N.segs[1], EASE_OUT(c01((tb - (STEP.ring + RING_FOR)) / (STEP.hit - STEP.ring - RING_FOR))));
     const hp = inP(STEP.hit);
     fill(N.dots[2], hp);

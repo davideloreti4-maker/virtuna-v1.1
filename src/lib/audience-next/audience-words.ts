@@ -10,7 +10,6 @@
  * Audiences, General (`__tests__/audience-words.test.ts` scans every string and output).
  */
 import { roundRatio } from "@/lib/posted/posted";
-import { viewsWord } from "@/lib/posted/posted-words";
 import type { AudienceKind, Whose } from "./audience-model";
 
 /** Every fixed string of the part, word for word. */
@@ -316,8 +315,6 @@ export const interestLine = (head: string, items: readonly string[]): string => 
 /** Compare's headline when no gap reaches `HEADLINE_GAP_MIN`: "Their groups are within 3 points" ("1 point"). */
 export const groupsClose = (n: number): string => `Their groups are within ${n} ${n === 1 ? "point" : "points"}`;
 
-/** "86.5M followers", "1 follower". */
-export const followersWord = (n: number): string => `${viewsWord(n)} ${n === 1 ? "follower" : "followers"}`;
 
 /**
  * The identity row's line: "TikTok · 86.5M followers"; another creator's starts "Another creator · "; a

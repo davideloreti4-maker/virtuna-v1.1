@@ -7,10 +7,15 @@ export const HEAVY_PCT = 10;
 
 const KNOWN_GROUPS = new Set<string>(ARCHETYPES);
 
-/** The engine writes one sentence per scene. Prompt text and stubs are not one. */
+/**
+ * The engine writes one sentence per scene. Prompt text and stubs are not one: a segment the engine did
+ * not describe keeps its placeholder label ("hook zone", "segment 3s"; the first real 3.27.0 run in
+ * production has only those, 7 Dec 2026).
+ */
 function descriptionOf(label: string | undefined): string | null {
   const text = label?.trim() ?? "";
   if (text.length < 8 || /^instruction\b/i.test(text)) return null;
+  if (/^(hook zone|segment \d+(\.\d+)?s)$/i.test(text)) return null;
   return text;
 }
 
