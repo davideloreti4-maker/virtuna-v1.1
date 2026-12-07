@@ -842,11 +842,6 @@ describe("the read, insight-first (spec 2026-12-06 section 4)", () => {
     expect(page({}, { scrapedAt: "2026-08-05T09:00:00Z" }).read).toEqual({ words: "Read 3 months ago", stale: true });
   });
 
-  it("the identity line names the platform and, with a snapshot, the followers", () => {
-    expect(page({}, {}).facts).toBe("TikTok");
-    expect(page({}, {}, { snapshot: A.snapshot({ follower_count: 86_500_000 }) }).facts).toBe("TikTok · 86.5M followers");
-  });
-
   it("Ideas for them's field comes from what works; none without it", () => {
     expect(page({}, { works: "Hooks that start mid-action." }).ideasPrompt).toBe(
       "Give me video ideas that would work with this audience. What works with them: Hooks that start mid-action.",

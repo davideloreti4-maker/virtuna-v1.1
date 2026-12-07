@@ -22,7 +22,7 @@ import { groupName } from "@/lib/result/format";
 import { ringDots, type WedgeInput } from "@/lib/result/ring-layout";
 import { firstSentence } from "@/lib/thread-next/first-sentence";
 import {
-  AUDIENCE_STRINGS, accountLine, choiceLine, daysSince, factsLine, followersWord, ideasPrompt, interestWord, readAgo, readOn, sourceLine,
+  AUDIENCE_STRINGS, accountLine, choiceLine, daysSince, ideasPrompt, interestWord, readAgo, readOn, sourceLine,
   timesUsual, topicChip, videosTitle,
 } from "./audience-words";
 
@@ -89,7 +89,6 @@ export interface AudiencePage {
   handle: string | null; // without "@", lower case
   face: Face;
   source: { title: string; line: string; description: string | null }; // `line` is "" when nothing is known: draw none
-  facts: string; // the identity row's line (`factsLine`): "TikTok · 86.5M followers"; "" when nothing is known
   read: { words: string; stale: boolean } | null; // "Read 4 months ago", stale past READ_STALE_DAYS; null with no read date
   thin: boolean; // a thin read of a handle (the niche search stood in): the page shows it as no read
   summary: string | null; // the read's summary as written; null when it has none
@@ -523,10 +522,6 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
   const { wedges, groups } = groupsOf(a);
   const goal: GoalIntent = typeof a.goal_intent === "string" && GOALS.has(a.goal_intent) ? a.goal_intent : "grow";
   const days = readDaysOf(a, now);
-  const followers =
-    kind === "described" || thin || !input.snapshot || typeof input.snapshot.follower_count !== "number" || !Number.isFinite(input.snapshot.follower_count)
-      ? null
-      : followersWord(input.snapshot.follower_count);
   const written = writtenReadOf(a);
 
   return {
@@ -538,7 +533,6 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
     handle,
     face: faceOf(kind, label, account, platform, a.avatar_url),
     source,
-    facts: factsLine(kind, platform, followers),
     read: days === null ? null : { words: readAgo(days), stale: days > READ_STALE_DAYS },
     thin,
     summary: written.summary,
