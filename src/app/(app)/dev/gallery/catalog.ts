@@ -506,6 +506,7 @@ const RESULT_FIXTURES = [
   "plays-steady",
   "plays-split",
   "plays-talking",
+  "plays-cohorts",
 ] as const;
 
 export const PAGES: readonly PageGroup[] = [
