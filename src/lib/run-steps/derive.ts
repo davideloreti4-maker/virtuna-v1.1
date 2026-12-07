@@ -1,0 +1,307 @@
+/**
+ * derive.ts — a run's steps, derived from what the server already reports (spec 2026-12-07 §3.3).
+ *
+ * One table of words for every run, so a step is said the same way on every route: the grounded
+ * skills (hooks, ideas, script), the runs whose stages already speak (remix, explore, the account
+ * read, the text simulation, a refine), a chat's dispatched `read_concept`, and the chat's own work —
+ * read off the chat step progress it already streams (chat-steps.ts `step` frames: a library search, a
+ * web lookup, a page, a card) and the `web-sources` block a lookup leaves. Each step comes from a server
+ * event at its real boundary and is re-sent with the same id when its status changes; its words change
+ * tense ("Searching the web" → "Searched the web").
+ *
+ * THE GROUNDED ORDER (hooks-runner.ts since b6bc33d06; ideas and script the same): grounding lights
+ * and ends inside `gatherCorpusForRun`; the runner announces the run's one video (`source`) only after
+ * assembly, from the receipt its cards will carry; then Generating. So grounding's end says nothing:
+ * the find step turns done when the source arrives, or closes neutrally when the writing starts
+ * without one (the corpus was empty, or the assembler shed the video — not a fault to report).
+ *
+ * HONESTY (owner rulings 2026-08-05, 2026-08-13, 2026-12-07 §3.3a):
+ *  - no step the server did not report: a stage no table names says nothing;
+ *  - no step for the sort ("Ranking");
+ *  - no number in step words: no count of what was scraped, pulled or read ("Read these pages"), no
+ *    count of what the run will make ("Writing hooks on its shape"); the one number is the picked
+ *    video's own views, a measured stat of a public video, as every receipt shows it.
+ *
+ * Pure: no I/O.
+ */
+
+import { formatCount } from "@/lib/account-metrics/account-metrics";
+import type { StepFrame, StepKind } from "@/lib/tools/chat-steps";
+import { isSafeEvidenceUrl, normalizeHandle, type RunEvidence } from "@/lib/tools/evidence";
+import type { RunStep, StepEvidence } from "@/lib/tools/run-steps";
+import { hostOf } from "@/lib/tools/web-sources";
+
+export type StepEvent =
+  | { type: "stage"; name: string; status: "active" | "done" }
+  | { type: "evidence"; evidence: RunEvidence }
+  | { type: "source"; handle: string; image: string | null; href: string | null; views: number | null }
+  | { type: "dispatch"; skill: string }
+  /** The chat's own work, as its step progress streams it (chat-agent-loop.ts `onStep`, a `step` frame). */
+  | { type: "chat-step"; frame: StepFrame }
+  /** The pages a lookup kept (its `web-sources` block, sent right after the lookup's step ends). */
+  | { type: "web-sources"; urls: string[] }
+  /** A dispatched skill's run returned (ok) or threw (not ok). Not fired for a run cancelled by Stop. */
+  | { type: "skill-end"; skill: string; ok: boolean }
+  | { type: "fail" };
+
+export interface StepsState {
+  /** The run's kind; a chat turn's becomes the skill it dispatched. */
+  skill: string;
+  /** A second dispatch in one turn prefixes its ids ("2:write"), so it never overwrites the first's steps. */
+  prefix: string;
+  dispatches: number;
+  /** A `source` frame arrived for the current run: its writing is "on its shape". */
+  sourced: boolean;
+  /** The last web search or page read: the pages a `web-sources` block names are that lookup's. */
+  lastLookup: { id: string; kind: "web" | "page" } | null;
+  steps: RunStep[];
+}
+
+export function initialSteps(skill: string): StepsState {
+  return { skill, prefix: "", dispatches: 0, sourced: false, lastLookup: null, steps: [] };
+}
+
+/**
+ * The stage every hooks / ideas / script run reports while it finds its proven video
+ * (`GROUNDING_STAGE_NAME` in gather-for-run.ts; not imported, that module pulls the retrieval graph in —
+ * derive.test.ts reads the source to keep the two equal).
+ */
+export const GROUNDING_STAGE = "Finding proven outliers";
+
+/** The text simulation's three phases, as `/api/tools/react` reports them (spec §3.4). */
+export const REACT_PHASES = {
+  build: "Building your audience",
+  watch: "Your viewers are watching",
+  count: "Counting who stops",
+} as const;
+
+type Words = readonly [active: string, done: string];
+
+const FIND = { active: "Finding a proven video on this", done: "Found a proven video on this", none: "No proven video to build on" } as const;
+
+/** The writing step of each grounded skill: on the picked video, or plain when there is none. */
+const WRITE: Readonly<Record<string, { plain: Words; onSource: Words }>> = {
+  hooks: { plain: ["Writing hooks", "Wrote hooks"], onSource: ["Writing hooks on its shape", "Wrote hooks on its shape"] },
+  ideas: { plain: ["Finding ideas", "Found ideas"], onSource: ["Finding ideas in its format", "Found ideas in its format"] },
+  script: { plain: ["Writing your script", "Wrote your script"], onSource: ["Writing your script on its beats", "Wrote your script on its beats"] },
+};
+
+/** Stage → step for the runs whose stages already speak (run-status.ts STAGE_WORDS), by stage name. */
+const STAGES: Readonly<Record<string, Readonly<Record<string, { id: string; words: Words }>>>> = {
+  remix: {
+    Resolving: { id: "get", words: ["Getting the video", "Got the video"] },
+    Decoding: { id: "decode", words: ["Working out why it worked", "Worked out why it worked"] },
+    Adapting: { id: "adapt", words: ["Reworking it for your audience", "Reworked it for your audience"] },
+  },
+  explore: {
+    "Pulling outliers": { id: "find", words: ["Finding videos", "Found videos"] },
+    "Scoring for your audience": { id: "check", words: ["Checking them against your audience", "Checked them against your audience"] },
+  },
+  account: {
+    "Finding your profile": { id: "profile", words: ["Finding your profile", "Found your profile"] },
+    "Reading your recent posts": { id: "posts", words: ["Reading your recent posts", "Read your recent posts"] },
+  },
+  react: {
+    [REACT_PHASES.build]: { id: "build", words: [REACT_PHASES.build, "Built your audience"] },
+    [REACT_PHASES.watch]: { id: "watch", words: [REACT_PHASES.watch, "Your viewers watched it"] },
+    [REACT_PHASES.count]: { id: "count", words: [REACT_PHASES.count, "Counted who stops"] },
+  },
+  // A refine rewrites ONE card (refine/route.ts): never "Writing hooks" for a one-card rewrite.
+  "refine:hooks": { Generating: { id: "write", words: ["Rewriting the hook", "Rewrote the hook"] } },
+  "refine:ideas": { Generating: { id: "write", words: ["Rewriting the idea", "Rewrote the idea"] } },
+};
+
+/**
+ * A dispatched skill whose own stages are not reported yet (owner §3.3a.3: they come in the next PR)
+ * gets ONE step, from its `dispatch` to its run's end (the loop's `skill` end event).
+ */
+const DISPATCH_STEP: Readonly<Record<string, Words>> = {
+  read: ["Reading it past your audience", "Read it past your audience"],
+};
+
+/**
+ * The chat's own work, by its step kind (chat-steps.ts). Its step frames carry no failure (a lookup
+ * that failed still ends `done`), so a checkpoint says what was done, never that it succeeded: "Searched
+ * the web", not "Found …". The model's argument (the frame's `detail`) is the evidence.
+ */
+const TOOL_WORDS: Readonly<Record<StepKind, Words>> = {
+  library: ["Looking through proven videos", "Looked through proven videos"],
+  web: ["Searching the web", "Searched the web"],
+  page: ["Reading a page", "Read a page"],
+  card: ["Putting it in a card", "Put it in a card"],
+};
+/** No count (owner 2026-08-05, §3.3a.1): the pages are drawn as chips beside it. */
+const READ_PAGES = "Read these pages";
+
+/** Every word a step can be given from the tables (derive.test.ts holds them to the honesty rules). */
+export const STEP_WORDS: readonly string[] = [
+  ...Object.values(FIND),
+  ...Object.values(WRITE).flatMap((w) => [...w.plain, ...w.onSource]),
+  ...Object.values(STAGES).flatMap((table) => Object.values(table).flatMap((e) => [...e.words])),
+  ...Object.values(DISPATCH_STEP).flatMap((w) => [...w]),
+  ...Object.values(TOOL_WORDS).flatMap((w) => [...w]),
+  READ_PAGES,
+];
+
+/** A step frame's id as part of a step id: the client refuses ids past 64 characters. */
+const MAX_FRAME_ID = 40;
+
+type Derived = { state: StepsState; changed: RunStep[] };
+const nothing = (state: StepsState): Derived => ({ state, changed: [] });
+const tense = (words: Words, status: "active" | "done") => (status === "active" ? words[0] : words[1]);
+
+/** Put a step in (new: at the end; known: in place), keeping the evidence it had unless it brings its own. */
+function put(state: StepsState, step: RunStep): Derived {
+  const i = state.steps.findIndex((s) => s.id === step.id);
+  const before: StepEvidence | undefined = i === -1 ? undefined : state.steps[i]!.evidence;
+  const evidence = before && step.evidence ? { ...before, ...step.evidence } : (step.evidence ?? before);
+  const next: RunStep = { id: step.id, words: step.words, status: step.status, ...(evidence ? { evidence } : {}) };
+  const steps = i === -1 ? [...state.steps, next] : state.steps.map((s, j) => (j === i ? next : s));
+  return { state: { ...state, steps }, changed: [next] };
+}
+
+/** A second step put after the first, both reported as changed. */
+function andPut(first: Derived, step: RunStep): Derived {
+  const second = put(first.state, step);
+  return { state: second.state, changed: [...first.changed, ...second.changed] };
+}
+
+/** The current run's find step, while it still works. */
+function workingFind(state: StepsState): RunStep | undefined {
+  return state.steps.find((s) => s.id === `${state.prefix}find` && s.status === "active");
+}
+
+/** The pages a lookup kept, by site: each http(s) link's host without "www.", once each, at most five. */
+export function domainsOf(urls: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const url of urls) {
+    const host = typeof url === "string" ? hostOf(url) : null;
+    if (host && !out.includes(host)) out.push(host);
+    if (out.length === 5) break;
+  }
+  return out;
+}
+
+function fromStage(state: StepsState, name: string, status: "active" | "done"): Derived {
+  const { skill, prefix } = state;
+  const write = WRITE[skill];
+  if (write) {
+    if (name === GROUNDING_STAGE) {
+      // Lit: the find step works. Ended: nothing yet — the source is announced after assembly.
+      return status === "active" ? put(state, { id: `${prefix}find`, words: FIND.active, status: "active" }) : nothing(state);
+    }
+    if (name === "Generating") {
+      let out = nothing(state);
+      // The writing starts with no video announced: the find step closes, neutrally (decision 5).
+      if (status === "active" && !state.sourced && workingFind(state)) {
+        out = put(state, { id: `${prefix}find`, words: FIND.none, status: "done" });
+      }
+      return andPut(out, { id: `${prefix}write`, words: tense(state.sourced ? write.onSource : write.plain, status), status });
+    }
+    return nothing(state);
+  }
+  const entry = STAGES[skill]?.[name];
+  return entry ? put(state, { id: `${prefix}${entry.id}`, words: tense(entry.words, status), status }) : nothing(state);
+}
+
+function fromEvidence(state: StepsState, evidence: RunEvidence): Derived {
+  // A grounded skill's one picture is its source step (decision 4): the evidence frame is the same video.
+  if (WRITE[state.skill]) return nothing(state);
+  const named = evidence.step ? STAGES[state.skill]?.[evidence.step] : undefined;
+  const id = named ? `${state.prefix}${named.id}` : state.steps[state.steps.length - 1]?.id;
+  const target = id ? state.steps.find((s) => s.id === id) : undefined;
+  if (!target) return nothing(state);
+  return put(state, { ...target, evidence: { ...target.evidence, items: evidence.items } });
+}
+
+function fromSource(state: StepsState, e: Extract<StepEvent, { type: "source" }>): Derived {
+  const handle = normalizeHandle(e.handle);
+  if (!handle) return nothing(state);
+  const sourced = { ...state, sourced: true };
+  // The find step, if this run lit one, is done now: its video is picked. Never invented.
+  const found = workingFind(state) ? put(sourced, { id: `${state.prefix}find`, words: FIND.done, status: "done" }) : nothing(sourced);
+  const views = typeof e.views === "number" && Number.isFinite(e.views) && e.views > 0 ? ` · ${formatCount(e.views)} views` : "";
+  return andPut(found, {
+    id: `${state.prefix}source`,
+    words: `Picked @${handle}${views}`,
+    status: "done",
+    evidence: {
+      source: {
+        handle,
+        ...(isSafeEvidenceUrl(e.image) ? { image: e.image.trim() } : {}),
+        ...(isSafeEvidenceUrl(e.href) ? { href: e.href.trim() } : {}),
+      },
+    },
+  });
+}
+
+function fromDispatch(state: StepsState, skill: string): Derived {
+  const dispatches = state.dispatches + 1;
+  const next: StepsState = { ...state, skill, dispatches, prefix: dispatches > 1 ? `${dispatches}:` : "", sourced: false };
+  const words = DISPATCH_STEP[skill];
+  return words ? put(next, { id: `${next.prefix}run`, words: words[0], status: "active" }) : nothing(next);
+}
+
+function fromChatStep(state: StepsState, frame: StepFrame): Derived {
+  const id = `tool:${frame.id.slice(0, MAX_FRAME_ID)}`;
+  const detail = frame.detail?.trim();
+  // The model's own argument: a library query or web question is the step's query; a page's site its chip.
+  const evidence: StepEvidence | undefined = !detail
+    ? undefined
+    : frame.kind === "library" || frame.kind === "web"
+      ? { query: detail }
+      : frame.kind === "page"
+        ? { pages: [detail] }
+        : undefined;
+  const next = frame.kind === "web" || frame.kind === "page" ? { ...state, lastLookup: { id, kind: frame.kind } } : state;
+  return put(next, { id, words: tense(TOOL_WORDS[frame.kind], frame.status), status: frame.status, ...(evidence ? { evidence } : {}) });
+}
+
+function fromWebSources(state: StepsState, urls: readonly string[]): Derived {
+  // A lookup's pages (web-tool.ts `sourcesOf`; both web tools leave them). No lookup before them, or no
+  // page to name: nothing.
+  const lookup = state.lastLookup;
+  const pages = domainsOf(urls);
+  if (!lookup || pages.length === 0) return nothing(state);
+  const step = state.steps.find((s) => s.id === lookup.id);
+  // A page read already names its site: the sites its answer drew on join that chip row, no second step.
+  if (lookup.kind === "page") {
+    if (!step) return nothing(state);
+    const merged = [...new Set([...(step.evidence?.pages ?? []), ...pages])].slice(0, 5);
+    return put(state, { ...step, evidence: { pages: merged } });
+  }
+  // A search's pages, said once beside it.
+  return put(state, { id: `${lookup.id}:read`, words: READ_PAGES, status: "done", evidence: { pages } });
+}
+
+function fromSkillEnd(state: StepsState, skill: string, ok: boolean): Derived {
+  const words = DISPATCH_STEP[skill];
+  const id = `${state.prefix}run`;
+  if (!words || skill !== state.skill || !state.steps.some((s) => s.id === id)) return nothing(state);
+  return put(state, { id, words: ok ? words[1] : words[0], status: ok ? "done" : "failed" });
+}
+
+/** One event applied: the new state, and the steps that changed (the `run-step` frames to send). */
+export function deriveSteps(state: StepsState, event: StepEvent): Derived {
+  switch (event.type) {
+    case "stage":
+      return fromStage(state, event.name, event.status);
+    case "evidence":
+      return fromEvidence(state, event.evidence);
+    case "source":
+      return fromSource(state, event);
+    case "dispatch":
+      return fromDispatch(state, event.skill);
+    case "chat-step":
+      return fromChatStep(state, event.frame);
+    case "web-sources":
+      return fromWebSources(state, event.urls);
+    case "skill-end":
+      return fromSkillEnd(state, event.skill, event.ok);
+    case "fail": {
+      let out = nothing(state);
+      for (const s of state.steps) if (s.status === "active") out = andPut(out, { ...s, status: "failed" });
+      return out;
+    }
+  }
+}

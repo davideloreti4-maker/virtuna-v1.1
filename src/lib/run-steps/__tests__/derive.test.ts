@@ -1,0 +1,265 @@
+// src/lib/run-steps/__tests__/derive.test.ts
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  GROUNDING_STAGE,
+  REACT_PHASES,
+  STEP_WORDS,
+  deriveSteps,
+  domainsOf,
+  initialSteps,
+  type StepEvent,
+  type StepsState,
+} from "../derive";
+
+/** Run events through the deriver; the list at the end and every frame it would have sent. */
+function run(skill: string, events: StepEvent[]): { state: StepsState; sent: Array<[string, string, string]> } {
+  let state = initialSteps(skill);
+  const sent: Array<[string, string, string]> = [];
+  for (const event of events) {
+    const out = deriveSteps(state, event);
+    state = out.state;
+    for (const s of out.changed) sent.push([s.id, s.status, s.words]);
+  }
+  return { state, sent };
+}
+const stage = (name: string, status: "active" | "done"): StepEvent => ({ type: "stage", name, status });
+const source = (over: Partial<Extract<StepEvent, { type: "source" }>> = {}): StepEvent => ({
+  type: "source",
+  handle: "@nia.makes",
+  image: "https://cdn.example/c.jpg",
+  href: "https://www.tiktok.com/@nia.makes/video/1",
+  views: 2_100_000,
+  ...over,
+});
+const evidence = (step?: string): StepEvent => ({
+  type: "evidence",
+  evidence: { headline: "x", items: [{ kind: "video", image: "https://cdn.example/v.jpg", label: "creator_one", metric: "154K views" }], ...(step ? { step } : {}) },
+});
+
+describe("grounded skills (hooks, ideas, script), in the runners' real order", () => {
+  it("grounding ends before the source is announced: the find step waits for the source, then the writing on its shape; Ranking says nothing", () => {
+    const { state, sent } = run("hooks", [
+      stage(GROUNDING_STAGE, "active"),
+      evidence(),
+      stage(GROUNDING_STAGE, "done"),
+      source(),
+      stage("Generating", "active"),
+      stage("Generating", "done"),
+      stage("Ranking", "active"),
+      stage("Ranking", "done"),
+    ]);
+    expect(sent).toEqual([
+      ["find", "active", "Finding a proven video on this"],
+      ["find", "done", "Found a proven video on this"],
+      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["write", "active", "Writing hooks on its shape"],
+      ["write", "done", "Wrote hooks on its shape"],
+    ]);
+    expect(state.steps.map((s) => s.id)).toEqual(["find", "source", "write"]);
+    expect(state.steps[1]!.evidence).toEqual({
+      source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", href: "https://www.tiktok.com/@nia.makes/video/1" },
+    });
+    // The evidence frame drew nothing: the source step is the run's one picture.
+    expect(state.steps[0]!.evidence).toBeUndefined();
+  });
+
+  it("no source by the time the writing starts (an empty corpus, a shed video): a neutral close, never a failure, and plain writing words", () => {
+    const { sent } = run("hooks", [stage(GROUNDING_STAGE, "active"), stage(GROUNDING_STAGE, "done"), stage("Generating", "active")]);
+    expect(sent).toEqual([
+      ["find", "active", "Finding a proven video on this"],
+      ["find", "done", "No proven video to build on"],
+      ["write", "active", "Writing hooks"],
+    ]);
+  });
+
+  it("grounding off (no grounding stage): the writing alone", () => {
+    expect(run("hooks", [stage("Generating", "active")]).sent).toEqual([["write", "active", "Writing hooks"]]);
+  });
+
+  it.each([
+    ["ideas", "Finding ideas in its format", "Found ideas in its format"],
+    ["script", "Writing your script on its beats", "Wrote your script on its beats"],
+  ])("%s says its own writing words", (skill, active, done) => {
+    const { sent } = run(skill, [stage(GROUNDING_STAGE, "active"), stage(GROUNDING_STAGE, "done"), source(), stage("Generating", "active"), stage("Generating", "done")]);
+    expect(sent.slice(-2)).toEqual([
+      ["write", "active", active],
+      ["write", "done", done],
+    ]);
+  });
+
+  it("a source with no views names the handle alone, and an unsafe cover is not kept", () => {
+    const { state } = run("hooks", [source({ views: null, image: "javascript:x", href: null })]);
+    expect(state.steps[0]).toEqual({ id: "source", words: "Picked @nia.makes", status: "done", evidence: { source: { handle: "nia.makes" } } });
+  });
+
+  it("a source with no handle is no step, and no find step is ever invented", () => {
+    expect(run("hooks", [source({ handle: "  " })]).state.steps).toEqual([]);
+    expect(run("hooks", [source()]).state.steps.map((s) => s.id)).toEqual(["source"]);
+  });
+});
+
+describe("runs whose stages already speak", () => {
+  it("remix: its post lands on the newest step", () => {
+    const { state, sent } = run("remix", [stage("Resolving", "active"), stage("Resolving", "done"), evidence(), stage("Decoding", "active")]);
+    expect(sent.map(([, status, words]) => [status, words])).toEqual([
+      ["active", "Getting the video"],
+      ["done", "Got the video"],
+      ["done", "Got the video"],
+      ["active", "Working out why it worked"],
+    ]);
+    expect(state.steps[0]!.evidence!.items![0]!.label).toBe("creator_one");
+  });
+
+  it("the account read: each phase's evidence lands on its own step, by name", () => {
+    const { state } = run("account", [
+      stage("Finding your profile", "active"),
+      stage("Reading your recent posts", "active"),
+      stage("Reading your recent posts", "done"),
+      evidence("Reading your recent posts"),
+      stage("Finding your profile", "done"),
+    ]);
+    expect(state.steps.map((s) => [s.words, !!s.evidence])).toEqual([
+      ["Found your profile", false],
+      ["Read your recent posts", true],
+    ]);
+  });
+
+  it("explore, the text simulation, and a refine (one card, not a pack)", () => {
+    expect(run("explore", [stage("Pulling outliers", "active"), stage("Scoring for your audience", "active")]).state.steps.map((s) => s.words)).toEqual([
+      "Finding videos",
+      "Checking them against your audience",
+    ]);
+    expect(
+      run("react", [stage(REACT_PHASES.build, "done"), stage(REACT_PHASES.watch, "done"), stage(REACT_PHASES.count, "active")]).state.steps.map((s) => s.words),
+    ).toEqual(["Built your audience", "Your viewers watched it", "Counting who stops"]);
+    expect(run("refine:hooks", [stage("Generating", "active")]).sent).toEqual([["write", "active", "Rewriting the hook"]]);
+    expect(run("refine:ideas", [stage("Generating", "done")]).sent).toEqual([["write", "done", "Rewrote the idea"]]);
+  });
+
+  it("a stage no table names says nothing, and evidence for a step that does not exist is dropped", () => {
+    expect(run("remix", [stage("Simulating your audience", "active"), evidence("Nope")]).state.steps).toEqual([]);
+    expect(run("chat", [stage("Generating", "active")]).state.steps).toEqual([]);
+  });
+});
+
+describe("the chat's own work (its step frames and web sources, chat step progress)", () => {
+  const chatStep = (id: string, kind: "library" | "web" | "page" | "card", status: "active" | "done", detail?: string): StepEvent => ({
+    type: "chat-step",
+    frame: { id, kind, status, ...(detail ? { detail } : {}) },
+  });
+
+  it("a web lookup: its question once known, then 'Read these pages' with the domains its sources name", () => {
+    const { state, sent } = run("chat", [
+      chatStep("1:0", "web", "active"),
+      chatStep("1:0", "web", "active", "best time to post on TikTok"),
+      chatStep("1:0", "web", "done"),
+      { type: "web-sources", urls: ["https://www.later.com/blog/x", "https://sproutsocial.com/a", "https://later.com/b"] },
+    ]);
+    expect(sent).toEqual([
+      ["tool:1:0", "active", "Searching the web"],
+      ["tool:1:0", "active", "Searching the web"],
+      ["tool:1:0", "done", "Searched the web"],
+      ["tool:1:0:read", "done", "Read these pages"],
+    ]);
+    expect(state.steps[0]!.evidence).toEqual({ query: "best time to post on TikTok" });
+    expect(state.steps[1]!.evidence).toEqual({ pages: ["later.com", "sproutsocial.com"] });
+  });
+
+  it("a page read names its site as a page chip; a library search its query; a card says it is composing", () => {
+    const { state } = run("chat", [
+      chatStep("1:0", "page", "active", "nytimes.com"),
+      chatStep("1:0", "page", "done"),
+      chatStep("2:0", "library", "active", "meal prep"),
+      chatStep("2:0", "library", "done"),
+      chatStep("3:0", "card", "active"),
+    ]);
+    expect(state.steps).toEqual([
+      { id: "tool:1:0", words: "Read a page", status: "done", evidence: { pages: ["nytimes.com"] } },
+      { id: "tool:2:0", words: "Looked through proven videos", status: "done", evidence: { query: "meal prep" } },
+      { id: "tool:3:0", words: "Putting it in a card", status: "active" },
+    ]);
+  });
+
+  it("a page read's sources join its own chips, never a second step", () => {
+    const { state } = run("chat", [
+      chatStep("1:0", "page", "active", "nytimes.com"),
+      chatStep("1:0", "page", "done"),
+      { type: "web-sources", urls: ["https://www.nytimes.com/a", "https://apnews.com/b"] },
+    ]);
+    expect(state.steps).toEqual([{ id: "tool:1:0", words: "Read a page", status: "done", evidence: { pages: ["nytimes.com", "apnews.com"] } }]);
+  });
+
+  it("web sources with no lookup before them, or with no http link, make no step", () => {
+    expect(run("chat", [{ type: "web-sources", urls: ["https://later.com/x"] }]).state.steps).toEqual([]);
+    expect(run("chat", [chatStep("1:0", "web", "done"), { type: "web-sources", urls: ["ftp://x"] }]).state.steps).toHaveLength(1);
+  });
+});
+
+describe("a chat that dispatches", () => {
+  it("tools first, then the skill's own steps; a second dispatch never overwrites the first's", () => {
+    const { state } = run("chat", [
+      { type: "chat-step", frame: { id: "1:0", kind: "web", status: "active", detail: "q" } },
+      { type: "dispatch", skill: "hooks" },
+      stage(GROUNDING_STAGE, "active"),
+      { type: "dispatch", skill: "script" },
+      stage("Generating", "active"),
+    ]);
+    expect(state.skill).toBe("script");
+    expect(state.steps.map((s) => s.id)).toEqual(["tool:1:0", "find", "2:write"]);
+  });
+
+  it("read_concept (skill read): one step from its dispatch to the run's end (owner §3.3a.3)", () => {
+    const ok = run("chat", [
+      { type: "dispatch", skill: "read" },
+      { type: "skill-end", skill: "read", ok: true },
+    ]);
+    expect(ok.sent).toEqual([
+      ["run", "active", "Reading it past your audience"],
+      ["run", "done", "Read it past your audience"],
+    ]);
+    const failed = run("chat", [
+      { type: "dispatch", skill: "read" },
+      { type: "skill-end", skill: "read", ok: false },
+    ]);
+    expect(failed.state.steps).toEqual([{ id: "run", words: "Reading it past your audience", status: "failed" }]);
+  });
+
+  it("a skill's end means nothing for a skill whose stages speak for it", () => {
+    expect(run("chat", [{ type: "dispatch", skill: "hooks" }, { type: "skill-end", skill: "hooks", ok: true }]).state.steps).toEqual([]);
+  });
+});
+
+describe("a run that fails", () => {
+  it("every step still working gets the cross; finished ones keep their check", () => {
+    let state = run("hooks", [stage(GROUNDING_STAGE, "active"), stage(GROUNDING_STAGE, "done"), source(), stage("Generating", "active")]).state;
+    const out = deriveSteps(state, { type: "fail" });
+    state = out.state;
+    expect(out.changed.map((s) => [s.id, s.status])).toEqual([["write", "failed"]]);
+    expect(state.steps.map((s) => s.status)).toEqual(["done", "done", "failed"]);
+  });
+});
+
+describe("honesty", () => {
+  it("no word in the tables counts, ranks or claims a simulation of a generation", () => {
+    expect(STEP_WORDS.length).toBeGreaterThan(20);
+    for (const words of STEP_WORDS) {
+      expect(words).not.toMatch(/\d/);
+      expect(words).not.toMatch(/Ranking|Simulating/);
+    }
+  });
+
+  it("the grounding stage's name is the one gather-for-run reports", () => {
+    const gather = readFileSync(join(__dirname, "../../grounding/gather-for-run.ts"), "utf8");
+    expect(gather).toContain(`GROUNDING_STAGE_NAME = "${GROUNDING_STAGE}"`);
+  });
+});
+
+describe("domainsOf", () => {
+  it("every http(s) link's host, without www., once each, at most five", () => {
+    const urls = ["https://a.com/1", "http://www.b.org/x", "https://a.com/2", "ftp://c.net", "https://d.io", "https://e.io", "https://f.io", "https://g.io", "not a url"];
+    expect(domainsOf(urls)).toEqual(["a.com", "b.org", "d.io", "e.io", "f.io"]);
+    expect(domainsOf([])).toEqual([]);
+  });
+});
