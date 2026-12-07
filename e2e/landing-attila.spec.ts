@@ -500,7 +500,8 @@ test.describe("first screen", () => {
         const band = page.locator("#why");
         await expect(band.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
         /* the logo wall: one ruled cell a name (logos.ts decides which are live); no open slot reaches a visitor */
-        await expect(band.locator("ul li[data-kind]")).toHaveText([/Made for\s*TikTok/, /Made for\s*Instagram/, /Made for\s*YouTube/, /Built on\s*Qwen/, /Built on\s*Gemini/, /Coming soon\s*Claude/, /Coming soon\s*ChatGPT/, /A product of\s*Attila Labs/, /Coming soon to\s*the App Store/]);
+        await expect(band.locator("ul li[data-kind]")).toHaveText([/Made for\s*TikTok/, /Made for\s*Instagram/, /Made for\s*YouTube/, /Built on\s*Qwen/, /Built on\s*Gemini/, /A product of\s*Attila Labs/]);
+        await expect(band.getByText(/Coming soon/)).toHaveCount(0);
         await expect(band.getByText("Placeholder")).toHaveCount(0);
         await expect(band.getByRole("heading", { level: 2 })).toHaveText(WORDS.why.title);
         /* under its title straight to the two cards: no paragraph */
@@ -811,7 +812,7 @@ test.describe("hero film", () => {
   test.describe("desktop: the window at rest", () => {
     atSize(SIZES[1]);
 
-    test("at rest: the window 1180 × 917, centred; the whole result inside it, every row and the full ring with room under them; no row lit in the sidebar; no type under 10 px", async ({ page }) => {
+    test("at rest: the window 1000 × 777, centred; the whole result inside it, every row and the full ring with room under them; no row lit in the sidebar; the app's running text at 10 px or more", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       await ready(page);
       await page.waitForTimeout(300);
@@ -855,10 +856,12 @@ test.describe("hero film", () => {
           rows: B.querySelectorAll(".hf-pn.on .vf-rows li").length,
           columns: [".vf-left", ".vf-right"].map((s) => Math.round(B.querySelector(s)!.getBoundingClientRect().width / k)),
           smallestPx: +Math.min(...texts.map((n) => parseFloat(getComputedStyle(n).fontSize) * k)).toFixed(2),
+          /* the app's running text: its 13 px and up (a few 11 and 12 px labels sit under it) */
+          runningPx: +Math.min(...texts.filter((n) => parseFloat(getComputedStyle(n).fontSize) >= 13).map((n) => parseFloat(getComputedStyle(n).fontSize) * k)).toFixed(2),
         };
       });
       expect(m).toMatchObject({
-        frame: [1180, 917], design: [1292, 1004], centred: true, maven: false,
+        frame: [1000, 777], design: [1292, 1004], centred: true, maven: false,
         nav: "Home|Discover|Audience|Library|Profile|Earn", newChat: "New chat⌘N", recent: 4, lit: 0, account: expect.stringMatching(/^[^|@]+\|@[^|@]+$/),
         cut: 0, wedges: 10, rows: 10, columns: [372, 588],
       });
@@ -867,9 +870,12 @@ test.describe("hero film", () => {
       expect(m.underRows).toBeGreaterThanOrEqual(24);
       expect(m.underLastRow).toBeGreaterThan(m.underRows);
       expect(m.underCount).toBeGreaterThan(0);
-      expect(m.scale).toBeGreaterThanOrEqual(0.91);
-      expect(m.lockup).toBeGreaterThanOrEqual(16);
-      expect(m.smallestPx).toBeGreaterThanOrEqual(10);
+      /* drawn 1000 wide (owner 2026-12-07, was 1180): the app's 13 px running text stays at 10 px or more; its few
+         11 and 12 px labels go to about 8.5 and 9.3 */
+      expect(m.scale).toBeGreaterThanOrEqual(0.77);
+      expect(m.runningPx).toBeGreaterThanOrEqual(10);
+      expect(m.smallestPx).toBeGreaterThanOrEqual(8.5);
+      expect(m.lockup, "the lockup, at the window's scale").toBeGreaterThanOrEqual(13);
     });
   });
 

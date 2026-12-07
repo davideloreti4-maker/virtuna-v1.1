@@ -32,7 +32,7 @@ export const WORDS = {
   handle: { label: "Your TikTok handle", placeholder: "yourtiktok", at: "@" },
   // The logo wall (band.tsx): the small word over each cell's name. Which cells there are, and which are live, is
   // logos.ts's (a model is on the page only while the code calls it).
-  wall: { platform: "Made for", model: "Built on", next: "Coming soon", company: "A product of", soon: "Coming soon to" },
+  wall: { platform: "Made for", model: "Built on", company: "A product of" },
   // The numbers strip (band.tsx): the figures are scale.ts's, these are their names and the line that dates them.
   why: {
     title: "Everyone else finds out after they post.",

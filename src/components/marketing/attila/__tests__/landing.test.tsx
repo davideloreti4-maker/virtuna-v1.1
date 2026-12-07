@@ -87,12 +87,8 @@ describe("AttilaLanding", () => {
     const cells = [...band.querySelectorAll("ul li[data-kind]")];
     expect(cells.map((li) => li.querySelector("span")!.textContent)).toEqual(LOGOS.filter((c) => c.live).map((c) => c.name));
     expect(cells.map((li) => li.querySelector("small")!.textContent)).toEqual(LOGOS.filter((c) => c.live).map((c) => WORDS.wall[c.kind]));
-    // Claude and ChatGPT are on the wall as coming, and nowhere as something Attila is built on
-    for (const name of ["Claude", "ChatGPT"]) {
-      const cell = cells.find((li) => li.querySelector("span")!.textContent === name)!;
-      expect(cell.querySelector("small")!.textContent).toBe("Coming soon");
-      expect(cell.querySelector("svg")).toBeNull();
-    }
+    // nothing announced as coming (owner 2026-12-07), and no model the code does not call
+    expect(band.textContent).not.toMatch(/Coming soon|Claude|ChatGPT|App Store/);
     expect(document.body.textContent).not.toMatch(/OpenAI|Anthropic|DeepSeek|Placeholder/);
   });
 
