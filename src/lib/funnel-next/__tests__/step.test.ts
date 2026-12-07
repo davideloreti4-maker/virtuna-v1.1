@@ -37,6 +37,11 @@ describe("funnelStep: after paying", () => {
     expect(card({ ...started, anonymous: false, hasPlan: true, hasAudience: true })).toBe("result");
     expect(card({ ...started, anonymous: false, hasPlan: true, hasAudience: true, firstResultId: "abc" })).toBe("none");
   });
+  it("a reload after a successful return, before the webhook: still not the teaser", () => {
+    const paid = { platform: "tiktok" as const, niche: "comedy", feedSeen: true as const, paidAt: 1 };
+    expect(card({ answers: paid, hasPlan: false, returned: null })).toBe("account");
+    expect(card({ answers: paid, hasPlan: false, returned: null, anonymous: false })).toBe("handle");
+  });
 });
 
 describe("funnelStep: who never sees cards", () => {

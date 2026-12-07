@@ -32,6 +32,12 @@ describe("answers", () => {
     expect(writeAnswers(s, { buildStartedAt: 1765100000000 })).toEqual({ buildStartedAt: 1765100000000 });
     expect(readAnswers(memory({ [FUNNEL_ANSWERS_KEY]: JSON.stringify({ buildStartedAt: "soon" }) }))).toEqual({});
   });
+  it("keeps when Whop returned a success, and drops a paidAt that is not a number", () => {
+    const s = memory();
+    expect(writeAnswers(s, { paidAt: 1765100000000 })).toEqual({ paidAt: 1765100000000 });
+    expect(readAnswers(s)).toEqual({ paidAt: 1765100000000 });
+    expect(readAnswers(memory({ [FUNNEL_ANSWERS_KEY]: JSON.stringify({ paidAt: "yes" }) }))).toEqual({});
+  });
   it("clears", () => {
     const s = memory();
     writeAnswers(s, { platform: "instagram" });

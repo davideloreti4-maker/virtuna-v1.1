@@ -6,6 +6,8 @@ export interface FunnelAnswers {
   feedSeen?: true;
   /** When card 8 started the audience build (ms since epoch): a return mid-build waits instead of asking again. */
   buildStartedAt?: number;
+  /** Set when Whop returned `status=succeeded` (ms since epoch): the price is never shown twice, even before the webhook lands. Grants nothing: the plan itself is granted on the server. */
+  paidAt?: number;
 }
 export type WhopStatus = "succeeded" | "failed" | "canceled";
 
@@ -38,7 +40,7 @@ export function funnelStep(f: FunnelFacts): FunnelView {
   // A member who did not come through the funnel never gets its cards.
   if (!f.anonymous && f.hasPlan && f.answers.niche === undefined) return NONE;
 
-  if (f.hasPlan || f.returned === "succeeded") {
+  if (f.hasPlan || f.returned === "succeeded" || f.answers.paidAt !== undefined) {
     if (f.anonymous) return { card: "account", notice: null };
     if (!f.hasAudience) return { card: "handle", notice: null };
     return { card: "result", notice: null };

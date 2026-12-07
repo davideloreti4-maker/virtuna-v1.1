@@ -12,6 +12,7 @@ function clean(raw: unknown): FunnelAnswers {
   if (typeof r.niche === "string" && /^[a-z0-9-]{1,40}$/.test(r.niche)) out.niche = r.niche;
   if (r.feedSeen === true) out.feedSeen = true;
   if (typeof r.buildStartedAt === "number" && Number.isFinite(r.buildStartedAt)) out.buildStartedAt = r.buildStartedAt;
+  if (typeof r.paidAt === "number" && Number.isFinite(r.paidAt)) out.paidAt = r.paidAt;
   return out;
 }
 
