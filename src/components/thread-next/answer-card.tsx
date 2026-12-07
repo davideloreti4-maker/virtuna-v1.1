@@ -110,6 +110,9 @@ function ArrowGlyph() {
 const PRIMARY =
   "w-full justify-between gap-3 px-0 pl-[18px] tracking-[-0.014em] md:[[data-answer=card]_&]:w-auto md:[[data-answer=card]_&]:min-w-[248px]";
 
+/** `wide`: the card's full width at every size (the pack's footer, spec 2026-12-07 §2.1). */
+const PRIMARY_WIDE = "w-full justify-between gap-3 px-0 pl-[18px] tracking-[-0.014em]";
+
 /**
  * The card's one primary (`cta()`). It never shows what an action costs (owner 2026-11-27: no credit
  * cost anywhere in the product); it may end on the arrow. A link with `href`, a button with
@@ -121,12 +124,15 @@ export function AnswerPrimary({
   onClick,
   href,
   trailingArrow = false,
+  wide = false,
 }: {
   icon: React.ReactNode;
   label: string;
   onClick?: () => void;
   href?: string;
   trailingArrow?: boolean;
+  /** The card's full width at every size, instead of its content's width from md inside a card. */
+  wide?: boolean;
 }) {
   const end = trailingArrow ? <ArrowGlyph /> : null;
   const body = (
@@ -138,7 +144,7 @@ export function AnswerPrimary({
       {end}
     </>
   );
-  const className = cn(PRIMARY, "pr-4");
+  const className = cn(wide ? PRIMARY_WIDE : PRIMARY, "pr-4");
 
   if (href) {
     return (

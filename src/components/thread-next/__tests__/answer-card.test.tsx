@@ -57,6 +57,17 @@ describe("AnswerPrimary", () => {
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-disabled", "true");
   });
+
+  it("wide: the card's full width at every size (the pack's footer, spec 2026-12-07 §2.1)", () => {
+    render(
+      <AnswerCard>
+        <AnswerPrimary icon={null} label="Test all 3 on your audience" onClick={() => {}} wide />
+      </AnswerCard>,
+    );
+    const classes = screen.getByRole("button", { name: "Test all 3 on your audience" }).className.split(/\s+/);
+    expect(classes).toContain("w-full");
+    expect(classes.some((c) => c.includes("w-auto") || c.includes("min-w-[248px]"))).toBe(false);
+  });
 });
 
 describe("AnswerCard and CardHeader", () => {
