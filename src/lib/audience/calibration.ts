@@ -439,8 +439,8 @@ export async function calibrateFromScrape(
   // ── Reveal payload (§P.5) — the real account + its top posts by engagement ────────
   const topPosts = [...videos]
     .sort((a, b) => {
-      const ea = (a.saves + a.shares) / (a.views > 0 ? a.views : 1);
-      const eb = (b.saves + b.shares) / (b.views > 0 ? b.views : 1);
+      const ea = ((a.saves ?? 0) + (a.shares ?? 0)) / (a.views > 0 ? a.views : 1);
+      const eb = ((b.saves ?? 0) + (b.shares ?? 0)) / (b.views > 0 ? b.views : 1);
       return eb - ea;
     })
     .slice(0, 6)
@@ -448,8 +448,8 @@ export async function calibrateFromScrape(
       const plays = v.views > 0 ? v.views : 1;
       return {
         plays: v.views,
-        saveRate: Number(((v.saves / plays) * 100).toFixed(2)),
-        shareRate: Number(((v.shares / plays) * 100).toFixed(2)),
+        saveRate: Number((((v.saves ?? 0) / plays) * 100).toFixed(2)),
+        shareRate: Number((((v.shares ?? 0) / plays) * 100).toFixed(2)),
         caption: v.caption,
       };
     });

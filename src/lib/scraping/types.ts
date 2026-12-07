@@ -30,8 +30,10 @@ export interface VideoData {
   views: number;
   likes: number;
   comments: number;
-  shares: number;
-  saves: number;
+  /** null when the platform does not expose it (Instagram): an honest gap, never a 0. */
+  shares: number | null;
+  /** null when the platform does not expose it (Instagram): an honest gap, never a 0. */
+  saves: number | null;
   hashtags: string[];
   durationSeconds: number;
   postedAt: Date;
