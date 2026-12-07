@@ -117,11 +117,11 @@ function owner(id: string, code: string, username: string | null, affiliateId: s
   h.db.state.tables.referral_codes!.push({ id: `c-${id}`, user_id: id, code, whop_username: username, whop_affiliate_id: affiliateId });
 }
 
-/** The body the route sends without a referrer, written out by hand: the bytes must not move. (No
- *  redirect_url since 2026-12-07: the buyer stays on the page; see route.test.ts.) */
+/** The body the route sent before Earn, written out by hand: the bytes must not move. */
 const TODAY = JSON.stringify({
   plan_id: PRODUCT_STARTER,
   metadata: { supabase_user_id: BUYER, supabase_email: "buyer@example.test" },
+  redirect_url: `${APP}/settings?tab=billing&checkout=success`,
 });
 const WITH_NIA = `${TODAY.slice(0, -1)},"affiliate_code":"nia.cooks"}`;
 const ANSWER = { checkoutConfigId: "chk_123", planId: "starter", trialApplied: false, trialDenied: false };
@@ -177,6 +177,7 @@ describe("a referred buyer's first checkout", () => {
         body: JSON.stringify({
           plan_id: "plan_trial_starter",
           metadata: { supabase_user_id: BUYER, supabase_email: "buyer@example.test" },
+          redirect_url: `${APP}/home?checkout=success`,
           affiliate_code: "nia.cooks",
         }),
       },
@@ -342,6 +343,7 @@ describe("otherwise the request to Whop is byte for byte today's", () => {
         body: JSON.stringify({
           plan_id: "plan_trial_starter",
           metadata: { supabase_user_id: BUYER, supabase_email: "buyer@example.test" },
+          redirect_url: `${APP}/home?checkout=success`,
         }),
       },
     ]);
