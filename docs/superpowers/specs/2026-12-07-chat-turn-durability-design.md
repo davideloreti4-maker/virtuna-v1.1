@@ -73,10 +73,12 @@ cards.
   does not wait for a loop still in a run (only for a run row already being written).
   - Flag set → the turn is stopped: the controller aborts, the model's token stream is cut, no further
     round or run starts.
-  - Disconnect with no flag → the creator left: nothing stops. The turn's whole body runs under
-    `keepAlive` (`src/lib/server/keep-alive.ts`, `after()` / Vercel `waitUntil`), so the function lives
-    until the turn is saved even with the tab closed. `send()` already drops frames once the stream is
-    gone (`route.ts:473-475`).
+  - Disconnect with no flag → the creator left: nothing stops. The request is kept alive from its first
+    line (`keepAlive`, `src/lib/server/keep-alive.ts`, `after()` / Vercel `waitUntil`; 2026-12-07, final
+    review): a hold registered before auth covers the steps before the stream exists (profile, thread,
+    the user row, a resume's marker), and the turn's own work is registered as the stream is built, so
+    the function lives until the turn is saved even with the tab closed. The hold is released on every
+    way out. `send()` already drops frames once the stream is gone (`route.ts:473-475`).
   - Flag unreadable (Upstash error) → neither guess is safe: keep what was streamed and end the turn as
     **cut off** (§4.5), so the creator can Retry the rest.
 

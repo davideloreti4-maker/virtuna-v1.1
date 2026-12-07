@@ -17,6 +17,8 @@ import type { StreamChunk } from "@/lib/tools/chat-agent-loop";
 const shared = vi.hoisted(() => ({
   ledger: [] as Array<{ action: string }>,
   kept: [] as Promise<unknown>[],
+  /** The order of a request's first steps: `keepAlive`, the auth client, and every table it touches. */
+  order: [] as string[],
   /** Called while the hooks skill runs (see `failRunWrite`, `holdRunWrite`). */
   onRun: null as (() => void) | null,
   /** The next hooks run waits here before it returns (see `holdRun`). */
@@ -61,6 +63,17 @@ const shared = vi.hoisted(() => ({
 }));
 export const ledger = shared.ledger;
 export const kept = shared.kept;
+export const order = shared.order;
+/** "resolved" once `p` has settled, "pending" while it still holds the function open. */
+export async function stateOf(p: Promise<unknown>): Promise<"resolved" | "pending"> {
+  return Promise.race([
+    p.then(
+      () => "resolved" as const,
+      () => "resolved" as const,
+    ),
+    new Promise<"pending">((r) => setImmediate(() => r("pending"))),
+  ]);
+}
 export const HOOK_CARD = shared.HOOK_CARD;
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
@@ -133,7 +146,10 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
 });
 
 vi.mock("@/lib/server/keep-alive", () => ({
-  keepAlive: (work: Promise<unknown>) => void shared.kept.push(work),
+  keepAlive: (work: Promise<unknown>) => {
+    shared.order.push("keepAlive");
+    shared.kept.push(work);
+  },
 }));
 
 import { createClient } from "@/lib/supabase/server";
@@ -145,6 +161,11 @@ import { POST } from "@/app/api/tools/chat/route";
 
 export const THREAD = "thread-1";
 let store: FakeMessagesDb;
+let signedInAs: { id: string; is_anonymous: boolean } | null = null;
+/** The request is made by no one (a signed-out visitor): the route answers 401. */
+export function signOut(): void {
+  signedInAs = null;
+}
 export const db = () => store;
 
 /** Resolves when a held round has streamed its first group and is waiting for `release()`. */
@@ -160,6 +181,7 @@ beforeEach(() => {
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
   ledger.length = 0;
   kept.length = 0;
+  order.length = 0;
   qwen.rounds = [];
   qwen.failAt.clear();
   qwen.calls = [];
@@ -169,14 +191,25 @@ beforeEach(() => {
   shared.writeHold = null;
   __resetStopFlagsForTests();
   store = fakeMessagesDb();
+  signedInAs = { id: "u1", is_anonymous: false };
   store.tables.threads!.push({ id: THREAD, user_id: "u1", title: null, active_audience_id: null });
-  (createClient as Mock).mockResolvedValue({
+  (createClient as Mock).mockImplementation(async () => ({
     ...store.client,
-    auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "u1", is_anonymous: false } } }) },
-  });
+    from: (table: string) => {
+      order.push(`db:${table}`);
+      return store.client.from(table);
+    },
+    auth: {
+      getUser: vi.fn(async () => {
+        order.push("auth");
+        return { data: { user: signedInAs } };
+      }),
+    },
+  }));
   // The service client is the store's, except that a held write's `threads` touch waits for its gate.
   (createServiceClient as Mock).mockReturnValue({
     from: (table: string) => {
+      order.push(`db:${table}`);
       const held = shared.writeHold;
       if (table !== "threads" || !held) return store.client.from(table);
       shared.writeHold = null;

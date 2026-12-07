@@ -345,7 +345,26 @@ export async function GET(request: Request): Promise<Response> {
 
 // ── POST /api/tools/chat ──────────────────────────────────────────────────────
 
+/**
+ * Kept alive from its first line (turn durability, final review). With `supportsCancellation` on, Vercel
+ * ends the function when the browser disconnects, except work handed to `after()` / `waitUntil`. The
+ * steps before the stream exists (auth, profile, thread, the user row, a resume's marker) take a few
+ * hundred ms; cut there, a creator who left would get the ask saved with no answer, a Stop would leave
+ * no `stopped` row, and a resume would have spent its marker (409 for good). The hold is released on
+ * every way out: by then a stream's own work is registered (`keepAlive(work)` runs while the stream is
+ * constructed, before the handler returns), so the cover passes from one to the other with no gap.
+ */
 export async function POST(request: Request): Promise<Response> {
+  let release!: () => void;
+  keepAlive(new Promise<void>((resolve) => (release = resolve)));
+  try {
+    return await handlePost(request);
+  } finally {
+    release();
+  }
+}
+
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate — before any DB read ───────────────────────────────────
@@ -1051,6 +1070,7 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
       })();
+      // Registered synchronously while the stream is constructed, so before POST's own hold is released.
       keepAlive(work);
       await work;
     },
