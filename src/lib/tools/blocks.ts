@@ -51,6 +51,10 @@ export const MarkdownBlockSchema = z.object({
     // render as ONE ordered stream in the chat view. Optional + non-strict-safe: absent on every
     // existing block and every flag-off write, so rehydration of old threads is byte-identical.
     origin: z.string().optional(),
+    // Chat regenerate and edit (spec 2026-12-07-chat-regenerate-edit §4.1): on a user row only, the
+    // `messages.id` of the question this one replaces (a Try again or an Edit). Declared, or the
+    // rehydration re-parse would strip it.
+    replaces: z.string().uuid().optional(),
   }),
 });
 
@@ -1103,6 +1107,24 @@ export function turnStatusBlock(
     type: "turn-status",
     props: { status, turnId, ...(deliveredSkills ? { deliveredSkills } : {}) },
   };
+}
+
+/**
+ * Which version of a turn the creator chose (spec 2026-12-07-chat-regenerate-edit §4.2): the user row id
+ * of the chosen version's question, in an assistant row of its own. Read only by the version resolver
+ * (`src/lib/threads/turn-versions.ts`); never drawn, never replayed.
+ */
+export const TurnChoiceBlockSchema = z.object({
+  type: z.literal("turn-choice"),
+  props: z.object({
+    chosen: z.string().uuid(),
+  }),
+});
+
+export type TurnChoiceBlock = z.infer<typeof TurnChoiceBlockSchema>;
+
+export function turnChoiceBlock(chosen: string): TurnChoiceBlock {
+  return { type: "turn-choice", props: { chosen } };
 }
 
 /**
