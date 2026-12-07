@@ -451,6 +451,17 @@ test.describe("first screen", () => {
           const top = await page.locator("[data-film-window]").evaluate((el) => el.getBoundingClientRect().top / innerHeight);
           expect(top).toBeLessThan(1.25);
         }
+        /* line counts: a layout that fails by wrapping is invisible to every other check here. Desktop: the headline in
+           2 lines (owner spec, hero v2). Phone: the covers row's text in at most 2 lines beside the covers (owner spec;
+           36 px covers wrapped it to 3, fix round 2026-12-07). Height against the element's own line height. */
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        const lines = await page.evaluate((sel) => {
+          const el = document.querySelector(sel)!;
+          return { height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) };
+        }, s.name === "desktop" ? "#attila-hero" : "[data-covers] p");
+        expect(lines.height).toBeLessThanOrEqual(2 * lines.line + 1);
       });
 
       test("every main button opens /start: the hero's plainly, the close's with the handle typed beside it, each plan card's with its plan", async ({ page }) => {
@@ -487,7 +498,9 @@ test.describe("first screen", () => {
 
         /* the headline as a reader hears it: the dataset's count, what it is, the goal */
         await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-        await expect(page.getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text}` })).toHaveAttribute("href", "#clone");
+        const pill = page.getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text}` });
+        await expect(pill).toBeVisible();
+        await expect(pill).toHaveAttribute("href", "#clone");
         await expect(page.getByText(WORDS.hero.sub(count(LEDGER[0]!.followers), spoken(LEDGER[0]!.views)), { exact: true })).toBeVisible();
         /* the hero's action: one plain link to /start (no field in a phone's first screen), the tour beside it */
         const heroSection = page.locator('section[aria-labelledby="attila-hero"]');
@@ -593,14 +606,15 @@ test.describe("first screen", () => {
 test.describe("headline figure", () => {
   atSize(SIZES[0]);
   test("counts up to the dataset now, grows one video at a time, in the headline's own type", async ({ page }) => {
-    await open(page);
+    /* after hydration (the run starts there, not at `load`); then polls, never fixed waits */
+    await ready(page);
     const fig = page.locator("#attila-hero b > span[aria-hidden]");
     const read = async () => Number((await fig.textContent())!.replace(/,/g, ""));
-    await page.waitForTimeout(3000);
+    await expect.poll(async () => Math.abs((await read()) - datasetAt(Date.now())), { timeout: 10_000 }).toBeLessThanOrEqual(1);
     const a = await read();
-    expect(Math.abs(a - datasetAt(Date.now()))).toBeLessThanOrEqual(1);
-    await page.waitForTimeout(DATASET_TICK_MS + 1500);
-    expect(await read()).toBeGreaterThan(a);
+    await expect.poll(read, { timeout: DATASET_TICK_MS + 3_000 }).toBeGreaterThan(a);
+    /* one video at a time: the poll resolves at the first step, and the next is DATASET_TICK_MS away */
+    expect(await read()).toBe(a + 1);
     const type = await page.evaluate(() => {
       const h = document.querySelector("#attila-hero")!;
       const b = h.querySelector("b")!;

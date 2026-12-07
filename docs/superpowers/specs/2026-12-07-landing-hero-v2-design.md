@@ -89,9 +89,10 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
 - **Why squares:** they read as videos. Circles would read as users, and a row of users was declined as implied
   endorsement.
 - **Covers:**
-  - 36 px on phones, 32 px on desktop, radius 8, overlapping by 8 px.
+  - 32 px on phones and desktop, radius 8, overlapping by 12 px, 8 px gap to the text. At 36 px the text wrapped to
+    3 lines on phones; 32/12/8 keeps it to 2 at 360–390 px (fix round, 2026-12-07).
   - Each sits on a 2 px ring in the page's own colour. No names, no handles.
-- **Text:** 14 px, muted. On phones it may wrap to two lines beside the covers.
+- **Text:** 14 px, muted. On phones it wraps to at most two lines beside the covers.
 - **Source:**
   - Real public TikTok posts from the library: `outlier_teardowns` with `source_pool = 'scraped'`,
     `status = 'extracted'`, `views >= 1_000_000`, and a cover already in our `covers` bucket.
