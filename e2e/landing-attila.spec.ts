@@ -677,6 +677,27 @@ test.describe("short first screen", () => {
   }
 });
 
+/* the headline on a small phone: four lines at most, down to 344 wide (owner 2026-12-07: at 36 px the owner's 357-wide
+   phone broke it to five; under 360 px it steps down to 34, and its grey half reads "1M views") */
+test.describe("headline on a small phone", () => {
+  for (const width of [344, 357]) {
+    test.describe(`${width} wide`, () => {
+      test.use({ viewport: { width, height: 780 }, deviceScaleFactor: 3 });
+      test("stands in four lines at most", async ({ page }) => {
+        await open(page);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        const h = await page.locator("#attila-hero").evaluate((el) => ({
+          height: el.getBoundingClientRect().height,
+          line: parseFloat(getComputedStyle(el).lineHeight),
+        }));
+        expect(h.height).toBeLessThanOrEqual(4 * h.line + 1);
+      });
+    });
+  }
+});
+
 /* ══ the headline's live figure ══ */
 
 test.describe("headline figure", () => {
