@@ -316,7 +316,7 @@ describe("Retry on a failed run sends the request the run sent", () => {
   it("a run the chat dispatched and the route cut off: the chat again, continuing that turn, not the skill's own route with an empty ask", async () => {
     streams["/api/tools/chat"] = (signal, n) =>
       n === 1
-        ? sse(signal, [["dispatch", { skill: "ideas" }], ["error", { message: "The answer was cut off." }]], false)
+        ? sse(signal, [["dispatch", { skill: "ideas" }], ["error", { message: "The answer was cut off.", resumable: true }]], false)
         : sse(signal, [], true);
     await renderComposer();
     fireEvent.change(text(), { target: { value: "give me ideas for leg day" } });
@@ -328,6 +328,23 @@ describe("Retry on a failed run sends the request the run sent", () => {
     const [first, again] = requests("/api/tools/chat").map(bodyOf);
     expect(again).toEqual({ ask: first!.ask, platform: first!.platform, turnId: expect.any(String), resumeOf: first!.turnId });
     expect(again!.turnId).not.toBe(first!.turnId);
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+  });
+
+  it("an error the route did not save as cut off (no `resumable`): the failure box, and its Retry asks again as asked (Minor 2)", async () => {
+    streams["/api/tools/chat"] = (signal, n) =>
+      n === 1 ? sse(signal, [["error", { message: "The answer was cut off." }]], false) : sse(signal, [], true);
+    await renderComposer();
+    fireEvent.change(text(), { target: { value: "what should I post this week?" } });
+    fireEvent.click(send());
+    const retry = await screen.findByRole("button", { name: /retry/i });
+    expect(screen.queryByRole("button", { name: "Retry the rest" })).toBeNull();
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(2));
+    const [first, again] = requests("/api/tools/chat").map(bodyOf);
+    expect({ ...again, turnId: null }).toEqual({ ...first, turnId: null });
+    expect(again).not.toHaveProperty("resumeOf");
     fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
   });
 });
@@ -352,7 +369,7 @@ describe("a chat answer the route cut off (turn durability §4.5)", () => {
   it("on the live turn: the line under its words, and Retry the rest reads the thread, then continues the turn; the ask is drawn once and the words stay", async () => {
     streams["/api/tools/chat"] = (signal, n) =>
       n === 1
-        ? sse(signal, [["token", { delta: PARTIAL }], ["error", { message: "The answer was cut off." }]], false)
+        ? sse(signal, [["token", { delta: PARTIAL }], ["error", { message: "The answer was cut off.", resumable: true }]], false)
         : sse(signal, [["token", { delta: REST }]], true);
     await renderComposer();
     fireEvent.change(text(), { target: { value: ASK } });
@@ -479,7 +496,7 @@ describe("a chat answer the route cut off (turn durability §4.5)", () => {
 
   it("a read of the thread while the cut-off answer is live brings the turn in: drawn once, its Retry the rest from history", async () => {
     streams["/api/tools/chat"] = (signal) =>
-      sse(signal, [["token", { delta: PARTIAL }], ["error", { message: "The answer was cut off." }]], false);
+      sse(signal, [["token", { delta: PARTIAL }], ["error", { message: "The answer was cut off.", resumable: true }]], false);
     await renderComposer();
     fireEvent.change(text(), { target: { value: ASK } });
     fireEvent.click(send());
@@ -503,7 +520,7 @@ describe("a chat answer the route cut off (turn durability §4.5)", () => {
   it("two taps on the live Retry the rest while the read is out (past the double-tap window): one resume", async () => {
     streams["/api/tools/chat"] = (signal, n) =>
       n === 1
-        ? sse(signal, [["token", { delta: PARTIAL }], ["error", { message: "The answer was cut off." }]], false)
+        ? sse(signal, [["token", { delta: PARTIAL }], ["error", { message: "The answer was cut off.", resumable: true }]], false)
         : sse(signal, [["token", { delta: REST }]], true);
     await renderComposer();
     fireEvent.change(text(), { target: { value: ASK } });

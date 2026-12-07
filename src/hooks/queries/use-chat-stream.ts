@@ -10,8 +10,10 @@
  *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id; FIRST
  *   event: token { delta: string }       — per-token text chunk
  *   event: done  { }                     — stream complete
- *   event: error { message: string }     — the turn broke: always "The answer was cut off." (the
- *                                          route saved what was delivered, with a `cut-off` status)
+ *   event: error { message: string, resumable?: true } — the turn broke: always "The answer was cut
+ *                                          off." `resumable`: the route saved what was delivered, with a
+ *                                          `cut-off` status, so Retry continues it; without it Retry
+ *                                          asks again
  *
  * Turn durability (spec 2026-12-07-chat-turn-durability §4.1, §4.2, §4.5): every send mints a turn id
  * and posts it with the ask; Stop tells the route (`/api/tools/chat/stop`) BEFORE it drops the request,
@@ -92,8 +94,9 @@ export interface UseChatStreamReturn {
   /** The cut-off turn this run continues (`start`'s `resumeOf`: "Retry the rest"), else null. */
   resumeOf: string | null;
   /**
-   * The turn the route cut off (its `error` frame), when this run ended that way: its Retry continues
-   * that turn (`retry`). Null for any other ending, and after `reset()`.
+   * The turn the route cut off and saved (its `error` frame, marked `resumable`), when this run ended
+   * that way: its Retry continues that turn (`retry`). Null for any other ending (an error frame
+   * without `resumable` included), and after `reset()`.
    */
   cutOffTurnId: string | null;
   /** True once the stream has completed (done event received). */
@@ -163,11 +166,11 @@ export interface UseChatStreamReturn {
     opts?: { anchor?: string; cards?: string[]; resumeOf?: string },
   ) => Promise<void>;
   /**
-   * The failed turn's Retry. A turn the route cut off (`cutOffTurnId`) is continued: its ask again,
-   * naming that turn (`resumeOf`), since the route already stored the ask and what was delivered,
-   * and asking again would store the ask twice and run the turn again. Any other failure replays
-   * the last start() exactly as it was made: same ask, platform, skill and riders. No-op before the
-   * first start.
+   * The failed turn's Retry. A turn the route cut off (`cutOffTurnId`) is continued: its ask, skill and
+   * riders again, naming that turn (`resumeOf`), since the route already stored the ask and what was
+   * delivered, and asking again would store the ask twice and run the turn again (the route keeps the
+   * chip only when no card had landed). Any other failure replays the last start() exactly as it was
+   * made: same ask, platform, skill and riders. No-op before the first start.
    */
   retry: () => Promise<void>;
   /**
@@ -377,7 +380,8 @@ export function useChatStream(): UseChatStreamReturn {
     textRef.current = '';
     blocksRef.current = [];
     stagesRef.current = [];
-    // Set by the route's `error` frame: the turn was cut off (spec §4.5).
+    // Set by the route's `error` frame when it saved the turn as cut off (spec §4.5): only then is
+    // there a turn for Retry to continue.
     let cutOff = false;
 
     try {
@@ -568,9 +572,10 @@ export function useChatStream(): UseChatStreamReturn {
             }
 
           } else if (eventType === 'error') {
-            // The turn broke and the route saved what was delivered (spec §4.5). One plain line,
-            // never the frame's own text; its Retry continues the turn (`retry`).
-            cutOff = true;
+            // The turn broke (spec §4.5). One plain line, never the frame's own text. Its Retry
+            // continues the turn only when the route saved it as cut off (`resumable`); otherwise
+            // (dispatch off, or the save failed) there is nothing to continue and Retry asks again.
+            cutOff = data.resumable === true;
             throw new Error(CUT_OFF_LINE);
           }
         }
@@ -601,9 +606,9 @@ export function useChatStream(): UseChatStreamReturn {
     const last = lastCallRef.current;
     if (!last) return;
     const cut = cutOffRef.current;
-    // A cut-off turn is continued under its own ask, with no skill: the route binds none of what it
-    // delivered, and a resume carries no chip.
-    if (cut) await start(last[0], last[1], undefined, { resumeOf: cut });
+    // A cut-off turn is continued under its own ask, chip and riders: the route keeps the chip only
+    // when no card had landed (a resume after cards finishes in words).
+    if (cut) await start(last[0], last[1], last[2], { ...last[3], resumeOf: cut });
     else await start(...last);
   }, [start]);
 

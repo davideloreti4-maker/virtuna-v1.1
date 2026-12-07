@@ -158,21 +158,23 @@ describe("useChatStream — what Stop leaves", () => {
 describe("useChatStream — Retry on a turn the route cut off continues it", () => {
   const CUT = "5b0c3a7e-2d4f-4e1a-9b8c-7d6e5f4a3b2c";
 
-  it("Retry after an error frame sends the same ask naming the cut-off turn (the id the meta frame gave), with a fresh id and no skill", async () => {
+  it("Retry after a resumable error frame sends the same ask, chip and riders naming the cut-off turn (the id the meta frame gave), with a fresh id", async () => {
     const bodies: Record<string, unknown>[] = [];
     global.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)));
       return bodies.length === 1
-        ? frames(encodeSSE("meta", { coldStart: false, turnId: CUT }), encodeSSE("token", { delta: "Part " }), encodeSSE("error", { message: "The answer was cut off." }))
+        ? frames(encodeSSE("meta", { coldStart: false, turnId: CUT }), encodeSSE("token", { delta: "Part " }), encodeSSE("error", { message: "The answer was cut off.", resumable: true }))
         : frames(encodeSSE("done", {}));
     }) as unknown as typeof fetch;
     const { result } = renderHook(() => useChatStream());
     await act(async () => void (await result.current.start("give me hooks for leg day", "tiktok", "hooks", { anchor: "leg day" })));
     expect(result.current.error).toBe("The answer was cut off.");
+    expect(result.current.cutOffTurnId).toBe(CUT);
 
     await act(async () => void (await result.current.retry()));
     expect(bodies).toHaveLength(2);
-    expect(bodies[1]).toEqual({ ask: "give me hooks for leg day", platform: "tiktok", turnId: expect.stringMatching(UUID), resumeOf: CUT });
+    // The chip and its rider ride along: the route keeps them only when no card had landed (Minor 3).
+    expect(bodies[1]).toEqual({ ask: "give me hooks for leg day", platform: "tiktok", turnId: expect.stringMatching(UUID), resumeOf: CUT, skill: "hooks", anchor: "leg day" });
     expect(bodies[1]!.turnId).not.toBe(bodies[0]!.turnId);
     expect(result.current.error).toBeNull();
     expect(result.current.resumeOf).toBe(CUT);
@@ -185,7 +187,7 @@ describe("useChatStream — Retry on a turn the route cut off continues it", () 
       bodies.push(body);
       // The route echoes the id the client sent.
       return bodies.length < 3
-        ? frames(encodeSSE("meta", { coldStart: false, turnId: body.turnId }), encodeSSE("error", { message: "The answer was cut off." }))
+        ? frames(encodeSSE("meta", { coldStart: false, turnId: body.turnId }), encodeSSE("error", { message: "The answer was cut off.", resumable: true }))
         : frames(encodeSSE("done", {}));
     }) as unknown as typeof fetch;
     const { result } = renderHook(() => useChatStream());
@@ -194,6 +196,23 @@ describe("useChatStream — Retry on a turn the route cut off continues it", () 
     await act(async () => void (await result.current.retry()));
     expect(bodies[1]!.resumeOf).toBe(bodies[0]!.turnId);
     expect(bodies[2]!.resumeOf).toBe(bodies[1]!.turnId);
+  });
+
+  it("an error frame the route did not mark resumable (no cut-off row saved, or dispatch off) is a plain failure: Retry asks again as it was asked (Minor 2)", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    global.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return bodies.length === 1
+        ? frames(encodeSSE("meta", { coldStart: false, turnId: CUT }), encodeSSE("error", { message: "The answer was cut off." }))
+        : frames(encodeSSE("done", {}));
+    }) as unknown as typeof fetch;
+    const { result } = renderHook(() => useChatStream());
+    await act(async () => void (await result.current.start("hooks", "tiktok", "hooks")));
+    expect(result.current.error).toBe("The answer was cut off.");
+    expect(result.current.cutOffTurnId).toBeNull();
+    await act(async () => void (await result.current.retry()));
+    expect(bodies[1]).not.toHaveProperty("resumeOf");
+    expect({ ...bodies[1], turnId: null }).toEqual({ ...bodies[0], turnId: null });
   });
 
   it("Retry after a refused request (no error frame) asks again as it was asked: no resumeOf", async () => {
