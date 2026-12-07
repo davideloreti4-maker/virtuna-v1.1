@@ -8,7 +8,7 @@ import { DevField, type DevFieldState } from "./dev-field";
  * /dev/field — the new message field and its More sheet in each state of the reference
  * (`.scratch/next-look/part3/field-reference.png`), on local state over a plain background,
  * docked where a thread docks it. For looking at it; nothing here sends anything. Dev-only: the
- * /dev layout 404s it in production, and with the flag off it does not exist.
+ * /dev layout opens it in production too (signed in; owner 2026-12-07), and with the flag off it does not exist.
  *
  *   /dev/field?state=rest|hooks|typed|video|simulate|more|streaming[&brief=1]
  *

@@ -7,7 +7,7 @@ import { DevSettings, type DevSettingsState } from "./dev-settings";
 /**
  * /dev/settings — Settings under the new look (spec 2026-11-26-settings, sections 2.1 to 2.4 and 8) in
  * each state, on fixtures (`fixtures.ts`, fixed days) and local handlers, inside the real shell.
- * Nothing here sends anything. Dev-only: the /dev layout 404s it in production, and with the flag off
+ * Nothing here sends anything. Dev-only: the /dev layout opens it in production too (signed in; owner 2026-12-07), and with the flag off
  * it does not exist.
  *
  *   /dev/settings?state=paid|none|none-used|trial|cancelled|pastdue|studio

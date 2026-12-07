@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
 
 /**
- * /dev/* — developer-only tooling (the /dev/cards visual gallery — "the cheapest visual gate in the
- * repo"). It was auth-gated by the (app) layout, but auth is not dev-only: any signed-in user could
- * open /dev/cards in production, despite its "dev" header (P3, ambient-room-v2).
+ * /dev/* — developer-only tooling: the galleries (/dev/cards for the old look, /dev/gallery for the new) and
+ * each screen's states. Signed-in only, through the (app) layout.
  *
- * This layout 404s the whole /dev tree in REAL production (VERCEL_ENV === 'production') while keeping
- * it usable on preview deploys + local dev, where the team actually reviews cards (VERCEL_ENV is
- * 'preview' / undefined there). Tighten to `NODE_ENV !== 'development'` if it should be local-only.
+ * OPEN in production since 2026-12-07 (owner: "no users are in prod"), so /dev/gallery can be looked at on
+ * attilalabs.com; its frames and "Open alone" links open the other /dev pages, so the whole tree is open, not
+ * the gallery alone. From P3 (ambient-room-v2) until then, this layout 404'd the tree in real production,
+ * because auth is not dev-only: any signed-in user could open it. Before real users, close it again with
+ * `if (process.env.VERCEL_ENV === "production") notFound();` here (and flip its test in routing-cut.test.ts).
  */
 export default function DevLayout({ children }: { children: ReactNode }) {
-  if (process.env.VERCEL_ENV === "production") notFound();
   return children;
 }

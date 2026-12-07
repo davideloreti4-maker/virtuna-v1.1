@@ -5,7 +5,7 @@ import { DevResult } from "./dev-result";
 
 /**
  * /dev/result — the result page on a recorded run, for looking at it (and for
- * `scripts/result-shots.cjs`). Dev-only: the /dev layout 404s it in production.
+ * `scripts/result-shots.cjs`). Dev-only: the /dev layout opens it in production too (signed in; owner 2026-12-07).
  *
  *   /dev/result?fixture=<name>[&frames=<base>][&video=<url>][&processing=1][&t=<seconds>][&again=1]
  *              [&runframes=<n>][&own=1][&cover=<url>][&elapsed=<seconds>][&land=<seconds>][&spoken=<words>]
