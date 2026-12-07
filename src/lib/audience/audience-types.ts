@@ -294,6 +294,13 @@ export interface Audience {
    */
   source_account_id?: string | null;
   /**
+   * The picture of the account this audience was read from when no connected account stands behind it
+   * (another creator's handle): OUR storage URL (`avatars` bucket, key `account/tiktok/<handle>`), stored by
+   * `/api/audiences/calibrate` on every read. Null/absent: none — an own account's picture lives on its
+   * connected account, a described audience has none. Optional so every existing Audience literal stays valid.
+   */
+  avatar_url?: string | null;
+  /**
    * Pre-baked PersonaWeights: goal-intent bias already applied at calibration time (D-05).
    * Stored directly as the four weight fields on the row; surfaced here as a typed object.
    * General audience: default mix { fyp:0.65, niche:0.20, loyalist:0.10, cross_niche:0.05 }.

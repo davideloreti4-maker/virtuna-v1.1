@@ -620,6 +620,26 @@ describe("the rest of the page", () => {
     expect(shouting.handle).toBe("nia.tests");
   });
 
+  it("the face's picture: the connected account's first, then the one the audience keeps, then the initial", () => {
+    const leos = "https://proj.supabase.co/storage/v1/object/public/avatars/account/tiktok/leo.makes.jpg";
+    const nias = "https://proj.supabase.co/storage/v1/object/public/avatars/account/tiktok/nia.tests.jpg";
+    // Another creator's audience: no connected account, so the picture it keeps.
+    expect(pageOf({ audience: A.other({ avatar_url: leos }) }).face).toEqual({ initial: "L", picture: leos, platform: "tiktok" });
+    // An own account's audience: the account's picture wins over anything the row keeps.
+    expect(ownPage({ audience: A.own({ avatar_url: leos }), accounts: [A.account({ picture: nias })] }).face.picture).toBe(nias);
+    // The account has none: the row's is next.
+    expect(ownPage({ audience: A.own({ avatar_url: leos }), accounts: [A.account({ picture: null })] }).face.picture).toBe(leos);
+    // Neither: the initial alone.
+    expect(pageOf({ audience: A.other({ avatar_url: null }) }).face).toEqual({ initial: "L", picture: null, platform: "tiktok" });
+    expect(pageOf({ audience: A.other() }).face.picture).toBeNull();
+    // Only an https address is drawn, wherever it was kept.
+    expect(pageOf({ audience: A.other({ avatar_url: "javascript:alert(1)" }) }).face.picture).toBeNull();
+    expect(pageOf({ audience: A.other({ avatar_url: "http://proj.supabase.co/a.jpg" }) }).face.picture).toBeNull();
+    expect(pageOf({ audience: A.other({ avatar_url: "  " }) }).face.picture).toBeNull();
+    // A described audience has no account: no picture, whatever the row holds.
+    expect(pageOf({ audience: A.described({ avatar_url: leos }) }).face).toEqual({ initial: "B", picture: null, platform: null });
+  });
+
   it("is serialisable: no Map, no Date, nothing lost through JSON", () => {
     const page = ownPage({ snapshot: A.snapshot(), posts: A.posts([1_000, 2_000, 3_000]), pillars: [{ name: "Future tech", count: 6 }] });
     expect(JSON.parse(JSON.stringify(page))).toEqual(page);
@@ -663,6 +683,14 @@ describe("switcherChoicesOf", () => {
     const choices = switcherChoicesOf(list, [A.account({ picture: url })], null);
     expect(choices.find((c) => c.id === mine.id)!.face.picture).toBe(url);
     expect(choices.find((c) => c.id === leo.id)!.face.picture).toBeNull();
+  });
+
+  it("another creator's row shows the picture its audience keeps", () => {
+    const url = "https://proj.supabase.co/storage/v1/object/public/avatars/account/tiktok/leo.makes.jpg";
+    const pictured = A.other({ avatar_url: url });
+    const choices = switcherChoicesOf([mine, pictured], [ACCOUNT], null);
+    expect(choices.find((c) => c.id === pictured.id)!.face).toEqual({ initial: "L", picture: url, platform: "tiktok" });
+    expect(choices.find((c) => c.id === mine.id)!.face.picture).toBeNull();
   });
 
   it("no audience of their own: no rows", () => {

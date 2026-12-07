@@ -7,9 +7,10 @@
  * is given (`now`). What leaves here is serialisable (no Map, no Date): the server read hands it to the client.
  *
  * The counts a group shows are the ring's: `ringDots` decides them, so the ring and the text never disagree,
- * and they add up to 1,000. A face shows the connected account's stored picture (`connected_accounts.avatar_url`,
- * our rehosted copy) over its initial, and its platform's badge; an audience with no account behind it shows the
- * initial. A video row carries its stored cover (`account_posts.cover_url`), or null.
+ * and they add up to 1,000. A face shows a stored picture over its initial, and its platform's badge: the connected
+ * account's (`connected_accounts.avatar_url`, our rehosted copy) first, else the one the audience keeps for another
+ * creator's account (`audiences.avatar_url`, the same kind of copy), else the initial alone. A described audience
+ * has no account and shows the initial. A video row carries its stored cover (`account_posts.cover_url`), or null.
  */
 import { accountForAudience, groupAudiences } from "@/components/audience/audience-display";
 import type { AccountSnapshot } from "@/lib/account-metrics/account-metrics";
@@ -437,12 +438,17 @@ function pictureOf(value: unknown): string | null {
 
 const PLATFORMS: ReadonlySet<string> = new Set<PagePlatform>(["tiktok", "instagram", "youtube"]);
 
-/** The face of an audience: the account's picture (only an account's), the initial, the platform's badge. */
-function faceOf(kind: AudienceKind, label: string, account: AccountRef | undefined, platform: string): Face {
+/**
+ * The face of an audience: its picture, the initial, the platform's badge. The picture is the connected account's,
+ * else the one the audience keeps (another creator's account, which no connected account stands behind), else
+ * none and the initial shows. A described audience has no account: no picture and no badge, whatever is stored.
+ */
+function faceOf(kind: AudienceKind, label: string, account: AccountRef | undefined, platform: string, kept: unknown): Face {
+  const described = kind === "described";
   return {
     initial: initialOf(label),
-    picture: pictureOf(account?.picture),
-    platform: kind !== "described" && PLATFORMS.has(platform) ? (platform as PagePlatform) : null,
+    picture: described ? null : (pictureOf(account?.picture) ?? pictureOf(kept)),
+    platform: !described && PLATFORMS.has(platform) ? (platform as PagePlatform) : null,
   };
 }
 
@@ -506,7 +512,7 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
     kind,
     whose,
     handle,
-    face: faceOf(kind, label, account, platform),
+    face: faceOf(kind, label, account, platform, a.avatar_url),
     source,
     facts: factsLine(kind, platform, followers),
     read: days === null ? null : { words: readAgo(days), stale: days > READ_STALE_DAYS },
@@ -556,7 +562,7 @@ export function switcherChoicesOf(
       name,
       label,
       line: choiceLine(kind, platform, videosRead(a)),
-      face: faceOf(kind, label, account, platform),
+      face: faceOf(kind, label, account, platform, a.avatar_url),
       selected: defaultId !== null && a.id === defaultId,
     };
     return { kind, choice };

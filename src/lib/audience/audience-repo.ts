@@ -283,6 +283,9 @@ export const WritableAudienceSchema = z.object({
   is_preset: z.boolean().optional().default(false),
   // Nullable FK → connected_accounts (the account this audience calibrated from).
   source_account_id: z.string().uuid().nullable().optional(),
+  // Our storage copy of another creator's picture (set by the calibrate route only; the API routes' own
+  // schemas do not carry it, so a request body cannot set it). https only: the face draws nothing else.
+  avatar_url: z.string().url().startsWith("https://").max(2048).nullable().optional(),
   persona_weights: WeightsSchema.optional(),
   // The repo is the last app-layer gate and is never weaker than its callers (IN-01): the
   // element shape is validated HERE, so both POST /api/audiences and PATCH /api/audiences/[id]
@@ -312,6 +315,8 @@ interface AudienceRow {
   is_general: boolean;
   is_preset: boolean;
   source_account_id: string | null;
+  /** Absent on a row read before the column existed (`select("*")` returns what the table has). */
+  avatar_url?: string | null;
   fyp: number;
   niche: number;
   loyalist: number;
@@ -341,6 +346,7 @@ export function rowToAudience(row: AudienceRow): Audience {
     is_general: row.is_general,
     is_preset: row.is_preset,
     source_account_id: row.source_account_id ?? null,
+    avatar_url: row.avatar_url ?? null,
     persona_weights: {
       fyp: Number(row.fyp),
       niche: Number(row.niche),
@@ -377,6 +383,7 @@ export function audienceToRow(
   if (a.is_general !== undefined) row.is_general = a.is_general;
   if (a.is_preset !== undefined) row.is_preset = a.is_preset;
   if ("source_account_id" in a) row.source_account_id = a.source_account_id ?? null;
+  if ("avatar_url" in a) row.avatar_url = a.avatar_url ?? null;
   if (a.persona_weights !== undefined) {
     row.fyp = a.persona_weights.fyp;
     row.niche = a.persona_weights.niche;
@@ -596,6 +603,34 @@ export async function updateAudience(
   }
 
   return rowToAudience(data as AudienceRow);
+}
+
+/**
+ * Store the (already rehosted) picture of the account an audience was read from. Pass only OUR storage URL —
+ * the caller rehosts first (`rehostCreatorAvatar`). A write of its own, apart from the read's persist, so a
+ * failure here (a table without the column, say) never fails the read. Returns false on any refusal or write
+ * error (supabase-js returns errors, it does not throw); never throws. Scoped to the session's user, like
+ * every other write here (RLS remains the primary boundary).
+ */
+export async function setAudienceAvatar(
+  supabase: SupabaseClient,
+  id: string,
+  userId: string,
+  avatarUrl: string,
+): Promise<boolean> {
+  if (SENTINEL_IDS.has(id)) return false;
+  const parsed = WritableAudienceSchema.shape.avatar_url.safeParse(avatarUrl);
+  if (!parsed.success || !parsed.data) return false;
+  try {
+    const { error } = await supabase
+      .from("audiences")
+      .update({ avatar_url: parsed.data })
+      .eq("id", id)
+      .eq("user_id", userId);
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 /**
