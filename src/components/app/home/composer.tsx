@@ -2922,8 +2922,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // `test` belongs here since the D-05 seal-in-thread rework: the run ends as a
     // video-test-card IN the thread, so a reload without this shows a card with no
     // question above it (upload path persists the file name, URL path the URL).
-    // Not `account`: its route stores its message together with the read, and only once the read is
-    // in, so a refused, thin, failed or stopped read leaves no message in the chat with no answer.
+    // Not `account`: its route stores its message (new look: at the start of the read, taken back out on
+    // every exit that delivers no read; flag off: together with the read), so no message is left with no answer.
     const USER_TURN_TOOLS: ToolId[] = ["remix", "explore", "simulate", "predict", "test"];
     const captureUserTurn = (raw: string) => {
       const t = raw.trim();
