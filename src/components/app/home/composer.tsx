@@ -89,6 +89,7 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/components/ui/toast";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOnline } from "@/hooks/use-online";
+import { useTurnChoice } from "@/hooks/use-turn-choice";
 import { createClient } from "@/lib/supabase/client";
 import {
   ComposerControls,
@@ -143,6 +144,8 @@ import { answerIsIn } from "@/lib/thread-next/answer-in";
 import { subscribeLetGoRunsEnded } from "@/lib/thread-next/let-go-runs";
 import { noteRunEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
 import { anySheetOpen, subscribeOpenSheets } from "@/lib/thread-next/open-sheets";
+import { TurnOpsContext, type TurnOps } from "@/lib/thread-next/turn-ops-context";
+import { chooseVersion, shownChoiceOf } from "@/lib/thread-next/turn-ops";
 import { cleanThreadTitle, isSimulationTurn } from "@/lib/threads/title";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import type { ThreadSummary } from "@/hooks/queries/use-threads";
@@ -2374,9 +2377,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // nothing new leaves the stopped turn on screen. Before paint, so the ask is never drawn twice.
   // A stopped "Retry the rest" (turn durability §4.5) stores no ask: its words join the cut-off turn
   // already in history. It is in once a read brings the row the route saves for its Stop, named by
-  // the resume's own turn id (`historyNamesTurn`); the ask is not looked for.
+  // the resume's own turn id (`historyNamesTurn`); the ask is not looked for. A stopped Try again or Edit
+  // goes by the same rule (below).
   const stoppedTailReset = activeRun?.isStopped ? activeRun.reset : null;
-  const stoppedResumeTurn = activeRun?.stream === "chat" && chat.resumeOf ? chat.turnId : null;
+  // …and a stopped Try again or Edit (chat regenerate and edit §6.6): it adds no turn and its words can equal
+  // the version it replaces, so it is in once a read brings the row its Stop saved, named by its turn id.
+  const stoppedResumeTurn = activeRun?.stream === "chat" && (chat.resumeOf || chat.replaces) ? chat.turnId : null;
   const stoppedSinceRef = useRef<{ turns: number; ask: string | null; turnId: string | null } | null>(null);
   useLayoutEffect(() => {
     if (!stoppedTailReset) {
@@ -2540,6 +2546,45 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     },
     [chat, platform, showSentTurn, sendOrHold, setLastUserTurn],
   );
+
+  // ── Try again, Edit and the version arrows (spec 2026-12-07-chat-regenerate-edit §6.3–§6.6) ──
+  // A replacement is a chat send naming the version it replaces (`replaces`): the turn re-runs in place,
+  // held like a chip while the last stream closes. `versionCount` is the arrows' n while it runs (one more
+  // than the turn has, or as many when it answers a failed version in place).
+  // A flip of the last turn's arrows: drawn at once, saved once flips settle (`useTurnChoice`), and named by
+  // every chat send meanwhile (`chat.chosenRef`, kept below).
+  const { save: saveTurnChoice, cancel: cancelTurnChoice } = useTurnChoice(openThreadId);
+  const [replaceVersionCount, setReplaceVersionCount] = useState<number | null>(null);
+  const replaceLastTurn = useCallback(
+    (replaces: string, ask: string, versionCount: number, skill?: string) => {
+      const t = ask.trim();
+      if (!t) return;
+      sendOrHold(() => {
+        // A flip still settling is dropped: the replacement makes its own version current, and a flip
+        // saved after its new question would make the older version current on reload.
+        cancelTurnChoice();
+        showSentTurn();
+        setLastUserTurn(t);
+        setReplaceVersionCount(versionCount);
+        chat.reset();
+        void chat.start(t, platform, skill, { replaces });
+      });
+    },
+    [chat, platform, showSentTurn, sendOrHold, setLastUserTurn, cancelTurnChoice],
+  );
+  const chooseLastVersion = useCallback(
+    (userMessageId: string) => {
+      setPersistedChatTurns((turns) => chooseVersion(turns, userMessageId));
+      saveTurnChoice(userMessageId);
+    },
+    [saveTurnChoice],
+  );
+  // The version of the last turn on screen, for every chat send (`chosen`). Before paint, so no send reads
+  // a stale one.
+  const chosenRef = chat.chosenRef;
+  useLayoutEffect(() => {
+    chosenRef.current = shownChoiceOf(persistedChatTurns);
+  }, [persistedChatTurns, chosenRef]);
 
   // Stage a dropped/selected evidence file. Unsupported types (.docx/.pdf — D-09)
   // set the inline muted reject; never a blocking modal. Server re-validates (T-05-18).
@@ -3662,7 +3707,15 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // inert tiles. Those handlers now come from OutlierGridActionsContext (provided at the thread
   // root), so Explore renders in the one stream like every other skill and NOTHING is filtered:
   // the flat indices the stream anchors and the ledger scores are the same array, by construction.
-  const persistedStreamTurns = persistedChatTurns;
+  //
+  // A live Try again or Edit (§6.6) draws in place of the turn it replaces: that turn is not drawn while the
+  // replacement owns the live slot. The fold (or a stopped replacement's reset) brings it back, on its new
+  // version.
+  const replacingId = activeRun?.stream === "chat" ? chat.replaces : null;
+  const lastPersisted = persistedChatTurns[persistedChatTurns.length - 1];
+  const replacingLast =
+    !!replacingId && !!lastPersisted && (lastPersisted.versions ?? [lastPersisted]).some((v) => v.userMessageId === replacingId);
+  const persistedStreamTurns = replacingLast ? persistedChatTurns.slice(0, -1) : persistedChatTurns;
   const persistedFlatBlocks = persistedStreamTurns.flatMap((t) => t.blocks);
   // The live tail's cards — whichever run owns the thread's last turn. Keyed on the RUN, never on a
   // chip: the room reacts to what is on screen, and what is on screen is now always the active run.
@@ -4234,6 +4287,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           step: activeRun.stream === "chat" ? chat.step : null,
           // The chat route cut it off (turn durability §4.5): the cut-off line and Retry the rest.
           cutOff: liveCutOff,
+          // A live Try again or Edit: its arrows at n / n, disabled (§6.6).
+          versionCount: replacingId ? replaceVersionCount : null,
           onRetry: retryActiveRun,
           onFindOutliers: activeRun.outliersAvailable ? findOutliersActiveRun : undefined,
         },
@@ -4279,6 +4334,20 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     stream.analysisId !== cardedId;
   const testSubmitPending =
     (runningTool === "test" || testUploading) && (submitting || testAnalyzing || carding || testCardDue);
+  // The thread's Try again, Edit and version choice (§6.3–§6.5), for the turn renderer. Busy (every arrow
+  // disabled) while any run is live, the video's included. Flag off: none.
+  const turnOps = useMemo<TurnOps | null>(
+    () =>
+      NEW_LOOK_ENABLED
+        ? {
+            tryAgain: ({ userMessageId, ask, skill, versionCount }) => replaceLastTurn(userMessageId, ask, versionCount, skill),
+            edit: ({ userMessageId, text, versionCount }) => replaceLastTurn(userMessageId, text, versionCount),
+            choose: chooseLastVersion,
+            busy: isAnyStreaming || testSubmitPending,
+          }
+        : null,
+    [replaceLastTurn, chooseLastVersion, isAnyStreaming, testSubmitPending],
+  );
   // New look: the video this turn sent, as a tile above the bubble (plan 2026-11-20, Task 4). Only
   // while `file` is still that video: the upload path echoes `file.name` as the turn
   // (captureUserTurn), so the names match. A clip staged after the send (or a link run) never
@@ -4528,6 +4597,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
      <SimulateVideoContext.Provider value={simulateVideoInRoom}>
      <InThreadInputContext.Provider value={inThreadInputValue}>
       <FollowupContext.Provider value={sendChatFollowup}>
+      <TurnOpsContext.Provider value={turnOps}>
        {/* Card-CTA contexts lifted to the thread root (thread-unification Phase 1): any card rendered
            through MessageBlocks — persisted stream OR live view — keeps its "Test full →" / "Write the
            script →" / "Develop into hooks →" / "Develop this →" action. The callbacks already exist in
@@ -4578,6 +4648,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
          </HookWriteScriptContext.Provider>
         </HookTestContext.Provider>
        </PlatformContext.Provider>
+      </TurnOpsContext.Provider>
       </FollowupContext.Provider>
      </InThreadInputContext.Provider>
     </SimulateVideoContext.Provider>

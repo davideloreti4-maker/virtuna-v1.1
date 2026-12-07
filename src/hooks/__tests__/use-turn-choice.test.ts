@@ -1,0 +1,55 @@
+// src/hooks/__tests__/use-turn-choice.test.ts
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { TURN_CHOICE_SETTLE_MS, useTurnChoice } from "@/hooks/use-turn-choice";
+
+const posts = () => (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map((c) => [String(c[0]), JSON.parse(String((c[1] as RequestInit).body))]);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  global.fetch = vi.fn(async () => new Response("{}", { status: 200 })) as unknown as typeof fetch;
+});
+afterEach(() => vi.useRealTimers());
+
+describe("useTurnChoice (chat regenerate and edit §6.5)", () => {
+  it("saves the last flip once flips have stopped for 600 ms", () => {
+    const { result } = renderHook(() => useTurnChoice("t1"));
+    act(() => result.current.save("q1"));
+    act(() => result.current.save("q2"));
+    act(() => vi.advanceTimersByTime(TURN_CHOICE_SETTLE_MS - 1));
+    expect(posts()).toEqual([]);
+    act(() => vi.advanceTimersByTime(1));
+    expect(posts()).toEqual([["/api/threads/t1/turn-choice", { chosen: "q2" }]]);
+  });
+
+  it("leaving the chat sends what is pending to that chat at once", () => {
+    const { result, rerender } = renderHook(({ id }) => useTurnChoice(id), { initialProps: { id: "t1" as string | null } });
+    act(() => result.current.save("q1"));
+    rerender({ id: "t2" });
+    expect(posts()).toEqual([["/api/threads/t1/turn-choice", { chosen: "q1" }]]);
+  });
+
+  it("unmounting sends what is pending; no chat, nothing", () => {
+    const { result, unmount } = renderHook(() => useTurnChoice("t1"));
+    act(() => result.current.save("q1"));
+    unmount();
+    expect(posts()).toHaveLength(1);
+    const none = renderHook(() => useTurnChoice(null));
+    act(() => none.result.current.save("q1"));
+    act(() => vi.advanceTimersByTime(TURN_CHOICE_SETTLE_MS));
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("a cancelled flip is never sent: not when its 600 ms pass, not on unmount", () => {
+    // A replacement cancels a flip still settling: sent after the replacement's new question, it would make
+    // the older version current on reload.
+    const { result, unmount } = renderHook(() => useTurnChoice("t1"));
+    act(() => result.current.save("q1"));
+    act(() => result.current.cancel());
+    act(() => vi.advanceTimersByTime(TURN_CHOICE_SETTLE_MS * 2));
+    expect(posts()).toEqual([]);
+    unmount();
+    expect(posts()).toEqual([]);
+  });
+});
