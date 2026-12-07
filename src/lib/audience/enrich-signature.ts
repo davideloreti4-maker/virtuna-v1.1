@@ -4,7 +4,7 @@
  * Turns ONE profile-bundle scrape into the frozen `AudienceSignature` via:
  *   (a) select the top ~3-5 videos by engagement (save+share weighted),
  *   (b) fetch their native subtitles (free, same scrape) — this happens BEFORE the watch,
- *       so each watch gets the exact words beside what it hears,
+ *       because the watcher is deaf and this is the only way speech reaches it,
  *   (c) `QWEN_WATCH_MODEL` WATCHES each video with its transcript attached → content / format /
  *       voice notes (universal — works for talkers AND silent visual creators, the Khaby class,
  *       P.13, which is precisely the class a transcript-only reading would have failed),
@@ -100,17 +100,19 @@ export type WatchNote = z.infer<typeof WatchNoteSchema>;
 
 // Call A system prompt — BYTE-STABLE (cache prefix, D-17). Mirrors §P.14 Call A.
 //
-// The watcher SEES AND HEARS (QWEN_WATCH_MODEL, qwen3.8-omni-flash since 2026-12-07: omni hears a
-// video's own track). From 2026-08-05 it ran deaf on qwen3.7-flash, told it could not hear, with
-// `audio` scoped to the subtitles. The subtitles still arrive as text where the post has them:
-// they are the exact words, and a listener can mishear. `audio` stays bounded to what is heard —
-// guessing a soundtrack from the picture was the failure the deaf version was written against.
+// The watcher is SIGHTED BUT DEAF (QWEN_WATCH_MODEL). It used to be told to "LISTEN to the
+// audio", which was true of omni and would now be an instruction to hallucinate: the model has
+// no audio channel, so anything it wrote under `audio` would be inferred from the picture. The
+// spoken words arrive in the user message as native subtitles instead, and `audio` is scoped to
+// what those can actually support. "no speech" was already a legal value; "unknown" is the new
+// one, and it is the honest answer when TikTok published no subtitles for the post.
 const WATCH_SYSTEM = `You analyze ONE TikTok to model the CREATOR's style and WHY their audience rewards it.
-WATCH the visuals and LISTEN to the audio. Where the post has subtitles, the exact words are also supplied as a transcript.
+WATCH the visuals. You CANNOT hear this video — any speech is supplied to you as a transcript.
 Return ONLY JSON, concrete, no preamble:
 {"content","format","visual_style","audio","hook_type","why_it_works","creator_voice_1liner"}
-("audio" = how it sounds: how they speak, and any music or sound effects you actually hear.
-"no speech" if nobody speaks. Describe only what you hear; never infer sound from the picture.)`;
+("audio" = how they speak, judged ONLY from the supplied transcript: "no speech" if the video
+carries none, "unknown" if no transcript was supplied. NEVER guess music, sound effects or tone
+of voice from the picture.)`;
 
 // ─── Synthesis (Call B) output — LLM returns everything except provenance ────────
 
@@ -293,9 +295,10 @@ export interface EnrichDeps {
    * must never be made fetchable by putting the Apify token on the URL: the default re-hosts it
    * first (see `withWatchableUrl`).
    *
-   * `transcript` is the post's native subtitles when TikTok published any: the exact words, beside
-   * what the watcher hears (it hears since 2026-12-07). Absent ⇒ the watch judges speech by ear,
-   * which is also the normal case for a silent visual creator.
+   * `transcript` is the post's native subtitles when TikTok published any. The watcher is
+   * SIGHTED BUT DEAF, so this is the only route by which anything spoken reaches it — the same
+   * arrangement the fold runs (video item + the words as text). Absent ⇒ the watch is visual
+   * only, which is honest and is the normal case for a silent visual creator.
    */
   watchVideo?: (mp4Url: string, ctx: string, transcript?: string | null) => Promise<WatchNote | null>;
   /** Fetch a subtitle URL → plain text (default: real no-auth fetch + VTT strip). */
@@ -463,11 +466,11 @@ async function watchHostedVideo(
   const ai = getQwenClient();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), OMNI_TIMEOUT_MS);
-  // Native subtitles come free with the same bundle scrape that produced this mp4: the exact words,
-  // beside what the watcher hears. A post without them is judged by ear alone.
+  // The watcher is deaf, so anything spoken has to arrive as text. Native subtitles come free
+  // with the same bundle scrape that produced this mp4 — no extra call, no transcription.
   const spoken = transcript?.trim()
     ? `\nWhat is said (native subtitles): ${transcript.trim()}`
-    : `\nNo subtitles were published for this post; judge the speech by ear.`;
+    : `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`;
   try {
     const completion = await ai.chat.completions.create(
       {
@@ -486,10 +489,7 @@ async function watchHostedVideo(
         temperature: 0,
         seed: QWEN_SEED,
         max_tokens: 600,
-        // Sent explicitly: the 3.8 models think when the field is missing (2026-12-06), which makes
-        // a small JSON call 2–3× slower and spends the 600 tokens on reasoning.
-        enable_thinking: false,
-      } as never,
+      },
       { signal: controller.signal },
     );
     const raw = completion.choices[0]?.message?.content ?? "";
@@ -646,13 +646,15 @@ export async function enrichSignature(
 
   // ── Fetch native subtitles for the watched set (free, no-auth tiktokLink) ─────────
   //
-  // This runs BEFORE the watch, so each watch gets the post's exact words beside what it hears
-  // (QWEN_WATCH_MODEL hears since 2026-12-07; from 2026-08-05 it was deaf and the transcript was its
-  // only channel for speech). These subtitles came free with the bundle scrape that produced the
-  // mp4s, and the synthesis payload reads the same map.
+  // This runs BEFORE the watch, which is the whole reason the watch can be deaf. The watcher is
+  // sighted-but-deaf (QWEN_WATCH_MODEL), so the transcript is the only channel by which anything
+  // spoken reaches it — the same arrangement the fold runs and the Wave 0 split shipped. These
+  // subtitles came free with the bundle scrape that produced the mp4s; they were already being
+  // fetched, just afterwards, for the synthesis payload alone. Moving the fetch costs nothing
+  // and both consumers read the same map.
   //
   // Subtitle coverage is partial by nature (a live @zachking run recorded 8/12), so a post with
-  // none is normal, not an error: it is still watched, and judged by ear.
+  // none is normal, not an error: it is watched visually and its `audio` reads "unknown".
   const transcriptTargets = top.filter((v) => v.subtitleUrl).slice(0, MAX_TRANSCRIPTS);
   const transcripts = new Map<string, string>();
   await Promise.all(

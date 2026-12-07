@@ -405,9 +405,7 @@ export async function analyzeVideoWithOmni(
           temperature: 0, // reproducible factors/hook/segments — same video → same score
           seed: QWEN_SEED,
           ...(OMNI_MAX_TOKENS ? { max_tokens: OMNI_MAX_TOKENS } : {}),
-          // Sent explicitly (2026-12-07): qwen4-max and the 3.8 models think when the field is missing.
-          enable_thinking: false,
-        } as never,
+        },
         { signal: controller.signal },
       );
 

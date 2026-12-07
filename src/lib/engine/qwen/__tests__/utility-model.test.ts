@@ -14,7 +14,6 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
 
 import { QWEN_UTILITY_MODEL } from "../models";
 import { distillSearchQuery } from "@/lib/grounding/distill-query";
-import { askQwen } from "@/lib/edit/agent/model";
 
 const answer = (content: string) => ({
   choices: [{ message: { content }, finish_reason: "stop" }],
@@ -36,11 +35,5 @@ describe("QWEN_UTILITY_MODEL", () => {
       "lets you simulate how your personal audience will react to your video before you post it";
     await distillSearchQuery(ask);
     expect(lastRequest()).toMatchObject({ model: "qwen3.8-flash", enable_thinking: false });
-  });
-
-  it("the edit agent asks it, with the thinking the loop chose", async () => {
-    model.create.mockResolvedValue(answer("{}"));
-    await askQwen([{ role: "user", content: "hi" }], { maxTokens: 600, thinking: false });
-    expect(lastRequest()).toMatchObject({ model: "qwen3.8-flash", enable_thinking: false, max_tokens: 600 });
   });
 });

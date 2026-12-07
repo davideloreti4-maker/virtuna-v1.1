@@ -16,6 +16,7 @@ import {
 import { buildStrategyPrompt, buildRecommendationsPrompt } from "./prompts";
 import { stripModelOutput } from "../engine/utils/strip";
 import { QWEN_REASONING_MODEL } from "../engine/qwen/client";
+import type { QwenParams } from "../engine/qwen/creative";
 
 const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 // Single source of truth — was a divergent `?? "qwen3.6-plus"` literal that drifted
@@ -52,13 +53,14 @@ async function callQwen<T>(
       ? prompt
       : `${prompt}\n\nIMPORTANT: Your previous response was not valid JSON. Respond with ONLY valid JSON, no markdown fences, no explanation.`;
 
-    const completion = await ai.chat.completions.create({
+    const params: QwenParams = {
       model: MODEL,
       messages: [{ role: "user", content: finalPrompt }],
       response_format: { type: "json_object" },
-      // Sent explicitly (2026-12-07): qwen4-max and the 3.8 models think when the field is missing.
+      // Sent explicitly (2026-12-07): the qwen3.5–3.8 series and qwen4-max think when it is missing.
       enable_thinking: false,
-    } as never);
+    };
+    const completion = await ai.chat.completions.create(params);
 
     const raw     = completion.choices[0]?.message?.content ?? "";
     const cleaned = stripModelOutput(raw);

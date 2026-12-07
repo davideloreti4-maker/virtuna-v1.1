@@ -4,7 +4,7 @@
  * JPEGs). The door (`applyOps`, `checkEdit`), `review`, the context and the edits are the real ones.
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
+import { QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
 import { calculateCost } from "@/lib/engine/qwen/cost";
 import type { Analyses, FaceSample, TakeAnalysis } from "../../analysis";
 import { filmFrames, placed } from "../../derive";
@@ -1252,10 +1252,10 @@ describe("change: time", () => {
 
     expect(result.rounds.map((round) => round.tokens)).toEqual(usage);
     expect(result.tokens).toEqual({ input: 52_000, output: 700 });
-    const each = usage.map((one) => calculateCost(QWEN_UTILITY_MODEL, { prompt_tokens: one.input, completion_tokens: one.output }));
+    const each = usage.map((one) => calculateCost(QWEN_REASONING_MODEL, { prompt_tokens: one.input, completion_tokens: one.output }));
     expect(result.cost).toBeCloseTo(each[0]! + each[1]!, 12);
-    // On qwen3.7-flash (tiered by input size) this also proved the sum was not priced at once. qwen3.8-flash
-    // is priced flat (cost.ts), so per call and at once coincide and that check no longer discriminates.
+    // The second call is past 32K input, so it is priced in the dearer band: pricing the sum at once would differ.
+    expect(result.cost).not.toBeCloseTo(calculateCost(QWEN_REASONING_MODEL, { prompt_tokens: 52_000, completion_tokens: 700 }), 12);
     expect(result.rounds.map((round) => round.ms)).toEqual([2_500, 3_000]);
     expect(result.rounds.map((round) => round.askMs)).toEqual([2_500, 3_000]);
     expect(result.ms).toBe(5_500);

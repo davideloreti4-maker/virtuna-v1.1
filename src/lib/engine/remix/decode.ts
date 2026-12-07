@@ -30,7 +30,7 @@ import type { OmniAnalysisOutput } from "@/lib/engine/qwen/omni-analysis";
 
 const log = createLogger({ module: "engine.remix.decode" });
 
-// Env-overridable model — defaults to qwen3.6-plus (same as stage11)
+// Env-overridable model — defaults to QWEN_UTILITY_MODEL (qwen3.8-flash): decode scores nothing a creator sees
 const QWEN_DECODE_MODEL = process.env.QWEN_DECODE_MODEL ?? QWEN_UTILITY_MODEL;
 
 // 90s fail-fast. The original 45s assumed "smaller context than stage11 ⇒ faster",
