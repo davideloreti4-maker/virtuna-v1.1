@@ -30,6 +30,7 @@ import {
   InputRequestBlockSchema,
   CorpusReferencesBlockSchema,
   BroughtCardBlockSchema,
+  WebSourcesBlockSchema,
 } from "./blocks";
 import {
   ProfileReadBlockSchema,
@@ -47,6 +48,8 @@ export const BLOCK_REGISTRY = {
   "run-header": { schema: RunHeaderBlockSchema as z.ZodType },
   // How a turn ended when it did not simply finish: stopped, cut off, or resumed (turn durability).
   "turn-status": { schema: TurnStatusBlockSchema as z.ZodType },
+  // The links a web answer came from (step progress): drawn under the answer in the new look only.
+  "web-sources": { schema: WebSourcesBlockSchema as z.ZodType },
   band: { schema: BandBlockSchema as z.ZodType },
   personas: { schema: PersonasBlockSchema as z.ZodType },
   "idea-card": { schema: IdeaCardBlockSchema as z.ZodType },

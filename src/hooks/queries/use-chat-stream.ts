@@ -9,6 +9,7 @@
  * SSE event contract (from 05-01-SUMMARY.md / route.ts):
  *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id; FIRST
  *   event: token { delta: string }       — per-token text chunk
+ *   event: step  { id, kind, detail?, status } — what the chat is doing (chat-steps.ts); the latest active one is `step`
  *   event: done  { }                     — stream complete
  *   event: error { message: string, resumable?: true } — the turn broke: always "The answer was cut
  *                                          off." `resumable`: the route saved what was delivered, with a
@@ -38,6 +39,9 @@ import type { MarkdownBlock } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
 import { parseRunEvidence, type RunEvidence } from '@/lib/tools/evidence';
 import { useLetGoRun } from '@/hooks/queries/use-let-go-run';
+import { NEW_LOOK_ENABLED } from '@/lib/flags/new-look';
+import { RESULT_TYPES } from '@/lib/thread-next/answer-parts';
+import { parseStepFrame, type ActiveStep, type StepFrame } from '@/lib/tools/chat-steps';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -57,6 +61,12 @@ export interface UseChatStreamReturn {
    * each `dispatch` event so a second skill run in one turn starts a fresh spine.
    */
   stages: StageState[];
+  /**
+   * What the chat is doing right now (`step` SSE frame, spec 2026-12-07-chat-step-progress §4.6): the latest
+   * step still running, with the model's own words once they are known. Null between steps, and cleared on
+   * done, on the stream's end and on Stop. Live only.
+   */
+  step: ActiveStep | null;
   /**
    * The real artifacts this run touched mid-flight (`evidence` SSE frame): the proven outlier
    * videos it is grounded on, or the post it resolved. Rendered by the loading spine's evidence
@@ -194,7 +204,9 @@ export interface UseChatStreamReturn {
   reset: () => void;
   /**
    * Convert the in-flight assistant turn to a MarkdownBlock array for rendering
-   * via MessageBlocks. Returns [] when streamingText is empty.
+   * via MessageBlocks. Returns [] when streamingText is empty. Flag on, once a result
+   * card has landed, only the text streamed after it (F-1), so it can return [] while
+   * only pre-card words exist.
    */
   toBlocks: () => MarkdownBlock[];
 }
@@ -263,6 +275,12 @@ export function useChatStream(): UseChatStreamReturn {
   // Ref copies so block/stage events patch without a stale closure (mirrors use-ideas-stream).
   const blocksRef = useRef<unknown[]>([]);
   const stagesRef = useRef<StageState[]>([]);
+  const [step, setStep] = useState<ActiveStep | null>(null);
+  // The steps still running, in start order; the last is the one the turn shows.
+  const stepsRef = useRef<StepFrame[]>([]);
+  // Flag on (step progress §4.5): where the text stood when the first card landed; the words before it go.
+  const [cardTextAt, setCardTextAt] = useState<number | null>(null);
+  const cardTextAtRef = useRef<number | null>(null);
   // Phase 5 (Task 2): revisedSheets accumulator + the per-blueprintId nonce counter. Both persist
   // for the life of the hook instance — never reset by start()/reset() — so a nonce keeps
   // incrementing correctly even across turns, and the append-only log never loses an earlier bump.
@@ -275,6 +293,12 @@ export function useChatStream(): UseChatStreamReturn {
 
   // Keep a ref copy of accumulated text to avoid stale closures during streaming
   const textRef = useRef('');
+
+  /** The turn's step, from the steps still running: the latest, without its wire fields. */
+  const showStep = useCallback(() => {
+    const last = stepsRef.current[stepsRef.current.length - 1];
+    setStep(last ? { kind: last.kind, ...(last.detail ? { detail: last.detail } : {}) } : null);
+  }, []);
 
   const reset = useCallback(() => {
     setStreamingText('');
@@ -296,6 +320,10 @@ export function useChatStream(): UseChatStreamReturn {
     textRef.current = '';
     blocksRef.current = [];
     stagesRef.current = [];
+    stepsRef.current = [];
+    setStep(null);
+    cardTextAtRef.current = null;
+    setCardTextAt(null);
   }, []);
 
   const stop = useCallback(() => {
@@ -306,6 +334,8 @@ export function useChatStream(): UseChatStreamReturn {
     if (isMountedRef.current) {
       setIsStreaming(false);
       if (inFlight) setIsStopped(true);
+      stepsRef.current = [];
+      setStep(null);
     }
     if (!inFlight) return;
     // Rule 1: the route must learn it was a Stop before it sees the disconnect, or it takes the
@@ -380,6 +410,10 @@ export function useChatStream(): UseChatStreamReturn {
     textRef.current = '';
     blocksRef.current = [];
     stagesRef.current = [];
+    stepsRef.current = [];
+    setStep(null);
+    cardTextAtRef.current = null;
+    setCardTextAt(null);
     // Set by the route's `error` frame when it saved the turn as cut off (spec §4.5): only then is
     // there a turn for Retry to continue.
     let cutOff = false;
@@ -484,6 +518,12 @@ export function useChatStream(): UseChatStreamReturn {
             const block = (data as { block?: unknown }).block;
             if (block !== undefined) {
               blocksRef.current = [...blocksRef.current, block];
+              // Flag on (step progress §4.5): the first card ends the narration before it, as the save does.
+              const type = (block as { type?: unknown } | null)?.type;
+              if (NEW_LOOK_ENABLED && cardTextAtRef.current === null && typeof type === 'string' && RESULT_TYPES.has(type)) {
+                cardTextAtRef.current = textRef.current.length;
+                if (isLive()) setCardTextAt(cardTextAtRef.current);
+              }
               if (isLive()) setStreamingBlocks([...blocksRef.current]);
             }
 
@@ -550,6 +590,21 @@ export function useChatStream(): UseChatStreamReturn {
             const parsedEvidence = parseRunEvidence(data);
             if (parsedEvidence && isLive()) setEvidence(parsedEvidence);
 
+          } else if (eventType === 'step') {
+            // What the chat is doing (step progress §4.6). parseStepFrame is total: a malformed frame is
+            // dropped, never thrown, since a throw here would end the whole turn.
+            const frame = parseStepFrame(data);
+            if (frame && isLive()) {
+              if (frame.status === 'done') {
+                stepsRef.current = stepsRef.current.filter((s) => s.id !== frame.id);
+              } else if (stepsRef.current.some((s) => s.id === frame.id)) {
+                stepsRef.current = stepsRef.current.map((s) => (s.id === frame.id ? { ...s, detail: frame.detail ?? s.detail } : s));
+              } else {
+                stepsRef.current = [...stepsRef.current, frame];
+              }
+              showStep();
+            }
+
           } else if (eventType === 'stage') {
             // Dispatched skill's real pipeline phase — upsert by name, preserve first-seen order
             // (mirrors use-ideas-stream). Feeds the progress spine during a chat-run skill.
@@ -569,6 +624,8 @@ export function useChatStream(): UseChatStreamReturn {
           } else if (eventType === 'done') {
             if (isLive()) {
               setIsDone(true);
+              stepsRef.current = [];
+              setStep(null);
             }
 
           } else if (eventType === 'error') {
@@ -598,9 +655,15 @@ export function useChatStream(): UseChatStreamReturn {
       letGo.finish(gen);
       if (isLive()) {
         setIsStreaming(false);
+        // Steps a round left open (it threw, or the stream ended early) end with the stream. Only when one
+        // is showing: `step` is null whenever none runs, so a clear would be a no-op render.
+        if (stepsRef.current.length > 0) {
+          stepsRef.current = [];
+          setStep(null);
+        }
       }
     }
-  }, [letGo]);
+  }, [letGo, showStep]);
 
   const retry = useCallback(async () => {
     const last = lastCallRef.current;
@@ -614,22 +677,22 @@ export function useChatStream(): UseChatStreamReturn {
 
   /**
    * Convert the in-flight assistant turn to a single MarkdownBlock array.
-   * Returns [] when streamingText is empty (idle or no tokens yet).
+   * Returns [] when streamingText is empty (idle or no tokens yet). Flag on, once a
+   * result card has landed, only the text streamed after it (F-1), so it can return []
+   * while only pre-card words exist.
    */
   const toBlocks = useCallback((): MarkdownBlock[] => {
-    if (!streamingText) return [];
-    return [
-      {
-        type: 'markdown',
-        props: { text: streamingText },
-      },
-    ];
-  }, [streamingText]);
+    // Flag on: once a card landed, only the words after it (step progress §4.5; the save's F-1 rule).
+    const text = cardTextAt === null ? streamingText : streamingText.slice(cardTextAt).trimStart();
+    if (!text) return [];
+    return [{ type: 'markdown', props: { text } }];
+  }, [streamingText, cardTextAt]);
 
   return {
     streamingText,
     streamingBlocks,
     stages,
+    step,
     evidence,
     warnings,
     dispatchedSkill,

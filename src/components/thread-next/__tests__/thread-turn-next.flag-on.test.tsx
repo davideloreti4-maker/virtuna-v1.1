@@ -1330,12 +1330,13 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     expect(within(drawn[1] as HTMLElement).getByRole("button", { name: "Copy" })).toBeInTheDocument();
   });
 
-  it("while a composed turn streams it waits: no card and no words until the stream ends", () => {
+  // Step progress (owner 2026-12-07, spec §4.5): it no longer waits for the end.
+  it("while a composed turn streams its card shows at once, and its closing line streams under it", () => {
     const live = { skill: "chat" as const, isStreaming: true, stages: [] };
     const blocks = [composedComparison(), md("The confession wins", "chat-agent")];
     const { container, rerender } = renderTurn({ userTurn: "confession vs question", blocks, live });
-    expect(cards(container)).toHaveLength(0);
-    expect(screen.queryByText("The confession wins")).toBeNull();
+    expect(cards(container)).toHaveLength(1);
+    expect(container.textContent).toContain("The confession wins");
     rerender({ userTurn: "confession vs question", blocks: [composedComparison(), md(COMPOSED_CLOSING, "chat-agent")], live: { ...live, isStreaming: false } });
     expect(cards(container)).toHaveLength(1);
     expect(screen.getByText(COMPOSED_CLOSING)).toBeInTheDocument();

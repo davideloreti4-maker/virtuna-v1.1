@@ -22,6 +22,8 @@
  *
  * SSE STREAM:
  *   event: dispatch { skill: string }   — the agent committed to a skill run (display key)
+ *   event: step  { id, kind, detail?, status } — what the chat is doing: a library search, a web lookup, a
+ *                                         page read, a card being composed (chat-steps.ts); live only
  *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id;
  *                                         emitted FIRST
  *   event: token { delta: string }       — per-token text chunk
@@ -870,6 +872,8 @@ async function handlePost(request: Request): Promise<Response> {
                 // (display key), so the spine labels itself + seeds that skill's stage plan before the
                 // first stage event. One frame, additive — old clients simply ignore the event.
                 onDispatch: (skill) => fromLoop("dispatch", { skill }),
+                // What the chat is doing while it works (step progress §4.1): live only, so never recorded.
+                onStep: (frame) => fromLoop("step", frame),
                 // A streaming turn cannot answer 402, so the refusal body rides its own frame and the
                 // client raises the same paywall dialog every other refused skill raises.
                 onCreditWall: (quota) => fromLoop("credit-wall", { quota }),
