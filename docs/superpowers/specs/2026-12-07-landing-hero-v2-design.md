@@ -29,15 +29,29 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
 
 ### 1. Pill (announcement style)
 
-- **Words:** a small **New** tag, then "Clone your audience", then a chevron.
+- **Words (owner follow-up, 2026-12-07):** a small **New** tag, then "Test on 1,000 clones of your audience", then a
+  chevron. Accessible name: "New Test on 1,000 clones of your audience".
+  - "1,000" is `count(SCALE.viewersPerTest)`, never typed: `words.ts` `hero.pill.text` is
+    `(viewers) => "Test on ${viewers} clones of your audience"`.
+  - Replaces "Clone your audience". The line under the headline no longer says the test (§3), so the pill does.
 - **Tap:** scrolls to the app window (`#clone`, a new id on the window's caption).
 - **Form:**
-  - One line at 390 px. 13 px text, height 28, fully round.
+  - One line at 360, 375 and 390 px. 13 px text, 28 high, fully round. The height is its padding round the New tag
+    (4 px top and bottom; 5 px and 30 high from 960 px), not a fixed height, so a wrapped line would show as a taller
+    pill. The e2e checks it at the phone size and at 360/375/390: box height ≤ line-height + vertical padding + 2.
   - Fill `rgba(255,255,255,.04)` with a 10% hairline. The hairline goes to 16% on hover.
   - The New tag is a cream fill with ink text, 11 px, weight 600.
+- **The light (owner follow-up, 2026-12-07):** a thin highlight travels round the hairline, one lap in 4 s, linear,
+  forever.
+  - White at low alpha (peak 0.5), never the accent: the counter holds it. No glow, no blur, no shadow spread.
+  - The static 10% hairline stays underneath, so the border is always visible.
+  - Built as a `::before` with its own rule (the build folds selector lists into `:is()`, where a pseudo-element
+    never renders): a `conic-gradient` turned by an `@property` angle (`--pill-a`), masked to a 1 px ring with the
+    `content-box` / `xor` (`exclude`) technique.
+  - Reduced motion: no light, only the hairline. The page's pause control (`data-paused`) holds it.
+  - On a pill this wide a conic light crawls through the middle of the long edges and wraps each end as a broader
+    arc; that is the technique's look.
 - **Colour:** no accent anywhere in it.
-- **Why "Clone your audience" without "before you post":** the line under the headline already ends that way. The
-  pill puts the test on the first screen, and the headline sells the steal.
 
 ### 2. Headline and live counter
 
@@ -61,31 +75,59 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
   - Once mounted, the client counts up to `value(now)` over about 2.4 s, easing out, from the highest round figure
     under it. It never starts with fewer digits than the figure has.
   - After that it adds 1 every `86,400,000 / datasetPerDay` ms, about every 8.6 s, and keeps going while the page
-    is open.
+    is open, for at most `SCALE.datasetMaxDays` (90) days after `datasetSince`; then it holds until someone recounts
+    (owner 2026-12-07).
   - It pauses while the tab is hidden and catches up on return.
-- **Reduced motion:** no run and no ticking. The figure is set once to `value(now)` on mount.
+- **The counter's colour (owner follow-up, 2026-12-07):** the live figure is in the accent, made premium.
+  - **An owner exception to the one-accent rule:** the counter is now the hero's one accent element (with the brand
+    mark). The pill's light is white for that reason.
+  - A vertical gradient clipped to the glyphs (`background-clip: text`, `-webkit-background-clip: text` kept for
+    older WebViews, transparent fill): top `#ff9e93` (a lit coral), middle `#ff6363` (`--coral`, the app's
+    `--color-accent`), bottom `#e84f4f` (`--color-accent-active`). Local custom properties on `.figure`. No glow, no
+    text-shadow. The darkest stop reads on `#111` at 36–60 px.
+  - The server's markup is already painted, so there is no colour change at hydration.
+- **The roll (owner follow-up, 2026-12-07):**
+  - Once the page runs, the moving copy is written one `<span>` per character, each painting its own gradient, so a
+    character that moves keeps its paint.
+  - On each live tick (after the 2.4 s run), only the digits that changed roll in: up from 0.35em under the line while
+    they fade in, 380 ms, ease-out. The digits that did not change and the commas do not move.
+  - The opening run writes plainly every frame and never rolls. Tabular figures keep the line's width still.
+- **Reduced motion:** no run, no ticking and no roll. The figure is set once to `value(now)` on mount.
 - **Screen readers:**
   - They get the rendered figure once, through the existing visually hidden copy.
   - The moving copy stays `aria-hidden`.
 
 ### 3. The line under the headline, opening with TikTok's icon (VolumeReel's "Pingo AI" pattern)
 
-- **Words:**
+- **Words (owner follow-up, 2026-12-07):**
 
-  > [TikTok icon] A 767-follower account hit 3.8 million views with one video. Stop guessing: steal what already
-  > works, make it yours, and test it on a clone of your audience before you post.
+  > [TikTok icon] **@paula.eatss** had 767 followers when one video hit 3.8 million views. Stop guessing: steal what
+  > already works and make it yours.
 
-  - 767 and 3.8 million come from `LEDGER[0]`, worked out as they are today, never typed.
+  - The handle, 767 and 3.8 million all come from `LEDGER[0]`, never typed. The handle is `handleOf(LEDGER[0])`
+    (`ledger-data.ts`): `@` plus the post link's first path segment without its `@`.
+  - The handle is in the full text tone (`var(--text)`) at weight 500 inside the muted line: words, not a link.
+  - The line ends after "make it yours.": the test moved to the pill (§1).
+  - **The data rule changes (owner ruling 2026-12-07):** `ledger-data.ts` said no creator's name or handle in the
+    page's words. This line now names `LEDGER[0]`'s handle; the ledger section itself still names nobody, and nobody
+    is shown as a user of Attila.
 - **Icon:** TikTok's app icon, inline. A rounded square with a black fill and the white glyph with its cyan and red
   offsets. 22 px on desktop, 20 px on phones, lowered to sit on the text's baseline. `role="img"`
   `aria-label="TikTok"`.
 - **Measured** with a 22 px icon at the current line style (16/23 phone, 19/28 desktop): 4 lines on phones, 3 on
-  desktop.
+  desktop. The shorter line (2026-12-07): 3 lines at 390, 4 at 360, 2 on desktop.
 
 ### 4. The covers row (VolumeReel's row of app icons)
 
 - **What it is:** six overlapping **rounded-square** covers of real viral posts, each at least 1M views, with small
-  text beside them: "Creators are pulling millions of views with these formats".
+  text beside them: "41.7B views on the videos in the library" (owner follow-up, 2026-12-07; it replaced "Creators
+  are pulling millions of views with these formats").
+  - `41.7B` is `short(SCALE.views)`, counted in the library, never typed: `hero.covers.line` is
+    `(views) => "${views} views on the videos in the library"`.
+  - **Not the owner's wording, by the controller's ruling:** the owner suggested "46.1B views generated for
+    creators". "Generated for creators" would claim Attila produced those views, and there are no users yet; 46.1B
+    has no source in `scale.ts`. The counted figure and plain words stand instead; never "generated" or "for
+    creators".
 - **Why squares:** they read as videos. Circles would read as users, and a row of users was declined as implied
   endorsement.
 - **Covers:**

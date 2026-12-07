@@ -10,11 +10,11 @@ import { resultHtml } from "./hero/film-markup";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
 import styles from "./landing.module.css";
-import { LEDGER } from "./ledger-data";
+import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
 import { Rating } from "./proof";
 import { SAMPLE } from "./sample";
-import { count, SCALE, spoken } from "./scale";
+import { count, SCALE, short, spoken } from "./scale";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
@@ -167,7 +167,7 @@ function filmLabel() {
 /** The app's result page for the example account, finished and at rest: the film's two layouts, written once here. */
 const RESULT = { wide: { __html: resultHtml(true) }, phone: { __html: resultHtml(false) } } as const;
 
-/** The proof story under the headline: the ledger's first row (the most views per follower). */
+/** The proof story under the headline: the ledger's first row (the most views per follower), named by its creator's @. */
 const STORY = LEDGER[0]!;
 
 /**
@@ -189,10 +189,11 @@ function TikTokIcon() {
 
 /**
  * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (the
- * twist, one tap from the window), the headline (the dataset's live count and "you can steal"; the goal in the quiet
- * grey), the line opened by TikTok's icon (a real post, then the product in three verbs), the covers row (real viral
- * posts, VolumeReel's app icons), the action with the tour beside it from 960 px, then the app's window under its
- * caption (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
+ * twist, one tap from the window, a light travelling round its hairline), the headline (the dataset's live count in the
+ * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
+ * creator's @ in the full tone, then steal and make it yours), the covers row (real viral posts, VolumeReel's app icons,
+ * and the library's views), the action with the tour beside it from 960 px, then the app's window under its caption
+ * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
  * The window is plain HTML: its sidebar and its result page for the example account, finished and at rest (460 of
  * 1,000 watched to the end, the Audience tab open). The server paints that whole screen, so the window is never empty:
@@ -211,7 +212,7 @@ export function Hero() {
     <section className={h.hero} aria-labelledby="attila-hero">
       <HeroFilm />
       <a href="#clone" className={h.pill}>
-        <span className={h.tag}>{w.pill.tag}</span> {w.pill.text}
+        <span className={h.tag}>{w.pill.tag}</span> {w.pill.text(count(SCALE.viewersPerTest))}
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -221,7 +222,7 @@ export function Hero() {
       </h1>
       <p className={h.sub}>
         <TikTokIcon />
-        {w.sub(count(STORY.followers), spoken(STORY.views))}
+        <b className={h.who}>{handleOf(STORY)}</b> {w.sub.after(count(STORY.followers), spoken(STORY.views))}
       </p>
       <div className={h.covers} data-covers="">
         <span aria-hidden="true">
@@ -232,7 +233,7 @@ export function Hero() {
             <img key={c.url} src={c.img} alt="" width={32} height={32} decoding="async" fetchPriority="low" />
           ))}
         </span>
-        <p>{w.covers.line}</p>
+        <p>{w.covers.line(short(SCALE.views))}</p>
       </div>
       <div className={h.go}>
         <StartLink variant="ink" />

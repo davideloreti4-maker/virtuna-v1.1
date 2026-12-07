@@ -8,6 +8,10 @@ const NAV = [{ label: "Platform", href: "#platform" }, { label: "Pricing", href:
  */
 const BRAND_LINE = "The audience simulator for creators";
 
+/** The hero's line after its creator's handle (WORDS.hero.sub). */
+const subAfter = (followers: string, views: string) =>
+  `had ${followers} followers when one video hit ${views} views. Stop guessing: steal what already works and make it yours.`;
+
 /** Every word on the landing except prices (those: price-words.ts). A copy change is a change to this file only. */
 export const WORDS = {
   brand: { line: BRAND_LINE },
@@ -20,27 +24,33 @@ export const WORDS = {
   action: { open: "Open Attila" },
   /**
    * The hero (owner 2026-12-07, v2): the announcement pill, the dataset's live count and the word "steal" in the full
-   * tone, the goal in the quiet grey, then a real post opened by TikTok's icon (VolumeReel's "Pingo AI" line) and the
-   * product in three verbs, the covers row, the action. Every figure comes from scale.ts, ledger-data.ts or
-   * cover-row-data.ts; these are the words around them.
+   * tone, the goal in the quiet grey, then a real post opened by TikTok's icon (VolumeReel's "Pingo AI" line) and its
+   * creator's @, steal and make it yours, the covers row with the library's views, the action. Every figure and the
+   * handle come from scale.ts, ledger-data.ts or cover-row-data.ts; these are the words around them.
    */
   hero: {
-    // the pill over the headline: the twist nobody else has, one tap from the window that shows it
-    pill: { tag: "New", text: "Clone your audience" },
+    // the pill over the headline: the twist nobody else has, one tap from the window that shows it (owner 2026-12-07).
+    // `viewers` is the test's size, scale.ts viewersPerTest.
+    pill: { tag: "New", text: (viewers: string) => `Test on ${viewers} clones of your audience` },
     // the headline: the dataset's live count (count-up.tsx), then these words; `titleEnd` in the quiet grey.
     title: "viral videos you can steal",
     // the goal, as VolumeReel names its own ("to scale your app to $10K a month+"): a goal, not a promise
     titleEnd: "to get your next post to 1\u00a0million views.", // "1 million" never breaks across lines
-    // the line under the headline, opened by the platform's icon: a real post from the ledger (its first row), then
-    // the product in three verbs: steal, make it yours, test
-    sub: (followers: string, views: string) =>
-      `A ${followers}-follower account hit ${views} views with one video. Stop guessing: steal what already works, make it yours, and test it on a clone of your audience before you post.`,
+    // the line under the headline, opened by the platform's icon: a real post from the ledger (its first row), named by
+    // its creator's @ (owner 2026-12-07; ledger-data.ts handleOf), then steal it and make it yours. It ends there: the
+    // pill says the test. `line` is the whole sentence; `after` is what follows the handle, which the hero sets apart.
+    sub: {
+      line: (handle: string, followers: string, views: string) => `${handle} ${subAfter(followers, views)}`,
+      after: subAfter,
+    },
     // the icon's name for a screen reader
     platform: "TikTok",
     // the second button, beside the action: the tour of the app on this page
     demo: "See how it works",
-    // the covers row under the line: real posts from the library (cover-row-data.ts), VolumeReel's app icons
-    covers: { line: "Creators are pulling millions of views with these formats" },
+    // the covers row under the line: real posts from the library (cover-row-data.ts), VolumeReel's app icons, and the
+    // library's views as counted (`views` is scale.ts short(SCALE.views)). Not views "generated for creators": with no
+    // users yet that is an outcome the page cannot claim (controller ruling 2026-12-07).
+    covers: { line: (views: string) => `${views} views on the videos in the library` },
     // over the app's window: what it shows, and what the clone runs on (the owner's model, trained on the dataset)
     clone: {
       title: "Your audience, cloned.",

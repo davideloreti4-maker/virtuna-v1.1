@@ -20,14 +20,17 @@
    the covers row and the button fill the first screen, and the floating action stands in for the button until the
    button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
-/* the pill over the headline: the twist, announced, one tap from the window that shows it (owner 2026-12-07) */
+/* the pill over the headline: the twist, announced, one tap from the window that shows it (owner 2026-12-07). Its
+   height is its padding round the New tag (20 + 2 x 4 = 28), not a fixed height, so a line that wrapped would show as
+   a taller pill (the e2e one-line check) instead of spilling out of it. */
 .pill {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
   margin: 0 auto 16px;
-  padding: 0 10px 0 4px;
+  padding: 4px 10px 4px 4px;
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04);
@@ -53,6 +56,36 @@
 @media (hover: hover) {
   .pill:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 }
+/* A light travelling round the pill's hairline (owner 2026-12-07): a thin white highlight, peak 50%, one lap every 4 s,
+   linear, forever. Never the accent (the counter holds it); no glow, no blur. The 10% hairline (the box-shadow above)
+   stays under it, so the edge is always there; with reduced motion there is no light, only the hairline. A conic
+   gradient turned by a registered angle, masked to a 1 px ring. The pseudo-element has its own rule: the build folds a
+   selector list into :is(), where a pseudo-element never renders. The page's pause control holds it. */
+@property --pill-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes pillLap {
+  to { --pill-a: 360deg; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pill::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: conic-gradient(from var(--pill-a), transparent 0 72%, rgba(255, 255, 255, 0.5) 82%, transparent 92%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    animation: pillLap 4s linear infinite;
+  }
+  :global([data-paused]) .pill::before { animation-play-state: paused; }
+}
 .h1 {
   max-width: 11em;
   margin: 0 auto;
@@ -73,6 +106,8 @@
   color: var(--mute);
   text-wrap: pretty;
 }
+/* the post's creator, named in the muted line in the full tone (owner 2026-12-07); words, not a link */
+.who { font-weight: 500; color: var(--text); }
 /* TikTok's app icon, opening the line as VolumeReel's opens with Pingo AI's */
 .app {
   display: inline-flex;
@@ -110,7 +145,7 @@
 .clone b { display: block; margin-bottom: 2px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
 @media (min-width: 960px) {
   .hero { padding-top: 48px; }
-  .pill { margin-bottom: 22px; height: 30px; font-size: 14px; line-height: 20px; }
+  .pill { margin-bottom: 22px; padding-block: 5px; font-size: 14px; line-height: 20px; }
   .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
   .sub { max-width: 660px; margin-top: 22px; font-size: 19px; line-height: 28px; text-wrap: balance; }
   .covers { max-width: none; margin-top: 22px; }

@@ -8,7 +8,7 @@ import { TRIAL } from "@/lib/pricing";
 import { COVERS } from "../cover-row-data";
 import { AttilaLanding } from "../landing";
 import styles from "../landing.module.css";
-import { LEDGER, SMALLEST } from "../ledger-data";
+import { handleOf, LEDGER, SMALLEST } from "../ledger-data";
 import { LEDGER_SHOWN } from "../ledger";
 import { LOGOS } from "../logos";
 import { priceWords } from "../price-words";
@@ -32,14 +32,25 @@ describe("AttilaLanding", () => {
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
     const hero = h1.closest("section")!;
     // the pill over the headline: the twist, one tap from the window that shows it
-    const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text}` });
+    // (its viewers are scale.ts's, the test's size, never typed)
+    const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text(count(SCALE.viewersPerTest))}` });
+    expect(pill).toHaveAccessibleName("New Test on 1,000 clones of your audience");
     expect(pill).toHaveAttribute("href", "#clone");
     expect(pill.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hero.querySelector("#clone")).toHaveTextContent(WORDS.hero.clone.title);
-    // the line: TikTok's icon, then the ledger's first row as counted, then the product in three verbs
+    // the line: TikTok's icon, then the ledger's first row as counted, its creator's @ in the full tone (owner
+    // 2026-12-07), then steal and make it yours; it ends there
     const story = LEDGER[0]!;
-    const sub = within(hero).getByText(WORDS.hero.sub(count(story.followers), spoken(story.views)));
+    const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
+    // (the handle is its own element, so the line is found by the <p>'s whole text)
+    const sub = within(hero).getByText((_, el) => el?.tagName === "P" && el.textContent === line);
+    expect(sub.textContent).toBe(line);
+    expect(sub.textContent).toMatch(/^@paula\.eatss had 767 followers when one video hit 3\.8 million views\. .* make it yours\.$/);
     expect(within(sub).getByRole("img", { name: WORDS.hero.platform })).toBeInTheDocument();
+    // the handle stands in its own element (the full tone), not a link
+    const who = within(sub).getByText("@paula.eatss");
+    expect(who.tagName).toBe("B");
+    expect(who.closest("a")).toBeNull();
     // the covers row: the six real posts in order, then its words; no handle anywhere in it
     const row = hero.querySelector<HTMLElement>("[data-covers]")!;
     expect([...row.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual(COVERS.map((c) => c.img));
@@ -49,7 +60,7 @@ describe("AttilaLanding", () => {
       expect(img).toHaveAttribute("fetchpriority", "low");
       expect(img).not.toHaveAttribute("loading", "lazy");
     }
-    expect(row.textContent).toBe(WORDS.hero.covers.line);
+    expect(row.textContent).toBe(WORDS.hero.covers.line(short(SCALE.views)));
     expect(row.textContent).not.toMatch(/@\w/);
     // gone (owner 2026-12-07): the views chips, the terms line under the button, the three figures
     expect(hero.textContent).not.toContain("Views on real posts in the library");
@@ -137,11 +148,12 @@ describe("AttilaLanding", () => {
       expect(link).toHaveAttribute("target", "_blank");
       expect(link.getAttribute("rel")).toContain("noopener");
     });
-    // nobody is named in the page's words or shown as a user
-    for (const post of LEDGER) {
-      const handle = /@([^/]+)/.exec(post.url)![1]!;
-      expect(document.body.textContent).not.toContain(handle);
-    }
+    // nobody is named in the ledger's words or shown as a user; the page names one creator, the first row's, once, in the
+    // hero's line (owner 2026-12-07)
+    for (const post of LEDGER) expect(ledger.textContent).not.toContain(handleOf(post).slice(1));
+    for (const post of LEDGER.slice(1)) expect(document.body.textContent).not.toContain(handleOf(post).slice(1));
+    expect(document.body.textContent!.split(handleOf(LEDGER[0]!).slice(1))).toHaveLength(2);
+    expect(document.querySelector("section[aria-labelledby='attila-hero'] p")!.textContent).toContain(handleOf(LEDGER[0]!));
     expect(ledger.textContent).toContain("no connection to Attila");
   });
 
@@ -169,6 +181,15 @@ describe("AttilaLanding", () => {
     const { container } = render(<AttilaLanding />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up (the repo's other axe tests say the same)
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("handleOf", () => {
+  it("reads a post's creator from its link: @ and the link's first path segment", () => {
+    expect(LEDGER[0]!.url).toBe("https://www.tiktok.com/@paula.eatss/video/7696061059580300552");
+    expect(handleOf(LEDGER[0]!)).toBe("@paula.eatss");
+    // one @, whatever the link carries
+    for (const post of LEDGER) expect(handleOf(post)).toMatch(/^@[^@/]+$/);
   });
 });
 

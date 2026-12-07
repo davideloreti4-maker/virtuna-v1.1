@@ -3,8 +3,8 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { BEAT, CURVE, FILM, NAMED_END, shareWord, tcode } from "../src/components/marketing/attila/hero/film-script";
 import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
-import { LEDGER } from "../src/components/marketing/attila/ledger-data";
-import { count, DATASET_TICK_MS, datasetAt, SCALE, spoken } from "../src/components/marketing/attila/scale";
+import { handleOf, LEDGER } from "../src/components/marketing/attila/ledger-data";
+import { count, DATASET_TICK_MS, datasetAt, SCALE, short, spoken } from "../src/components/marketing/attila/scale";
 
 /*
  * The Attila landing at / (new look), in a real browser. Run it against a production build:
@@ -24,6 +24,8 @@ const SIZES = [
 ] as const;
 type Size = (typeof SIZES)[number];
 const atSize = (s: Size) => test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr });
+/** The pill over the headline (hero.tsx). */
+const PILL = 'section[aria-labelledby="attila-hero"] a[href="#clone"]';
 
 /*
  * The brain's real weight: three.js, react-three-fiber, three-stdlib's GLTF loader, and the mesh. Production chunks are
@@ -462,6 +464,15 @@ test.describe("first screen", () => {
           return { height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) };
         }, s.name === "desktop" ? "#attila-hero" : "[data-covers] p");
         expect(lines.height).toBeLessThanOrEqual(2 * lines.line + 1);
+        /* the pill on one line on a phone (owner 2026-12-07): its height is its padding round its line, so a wrapped
+           line would make it taller */
+        if (s.name === "phone") {
+          const pill = await page.locator(PILL).evaluate((el) => {
+            const cs = getComputedStyle(el);
+            return { height: el.getBoundingClientRect().height, max: parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2 };
+          });
+          expect(pill.height).toBeLessThanOrEqual(pill.max);
+        }
       });
 
       test("every main button opens /start: the hero's plainly, the close's with the handle typed beside it, each plan card's with its plan", async ({ page }) => {
@@ -498,10 +509,15 @@ test.describe("first screen", () => {
 
         /* the headline as a reader hears it: the dataset's count, what it is, the goal */
         await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-        const pill = page.getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text}` });
+        const pill = page.getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text(count(SCALE.viewersPerTest))}` });
         await expect(pill).toBeVisible();
         await expect(pill).toHaveAttribute("href", "#clone");
-        await expect(page.getByText(WORDS.hero.sub(count(LEDGER[0]!.followers), spoken(LEDGER[0]!.views)), { exact: true })).toBeVisible();
+        /* the line: the first ledger row's creator by their @ (owner 2026-12-07), its numbers, ending on "make it yours." */
+        const story = LEDGER[0]!;
+        const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
+        await expect(page.locator('section[aria-labelledby="attila-hero"] > p').first()).toHaveText(line);
+        await expect(page.getByText(handleOf(story), { exact: true })).toBeVisible();
+        await expect(page.locator("[data-covers] p")).toHaveText(WORDS.hero.covers.line(short(SCALE.views)));
         /* the hero's action: one plain link to /start (no field in a phone's first screen), the tour beside it */
         const heroSection = page.locator('section[aria-labelledby="attila-hero"]');
         await expect(heroSection.locator("form")).toHaveCount(0);
@@ -601,20 +617,51 @@ test.describe("first screen", () => {
   }
 });
 
+/* the pill over the headline: one line at a phone's common widths (owner 2026-12-07) */
+test.describe("pill", () => {
+  for (const width of [360, 375, 390]) {
+    test.describe(`${width} wide`, () => {
+      test.use({ viewport: { width, height: 740 }, deviceScaleFactor: 2 });
+      test("stands on one line, inside the page", async ({ page }) => {
+        await open(page);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        const pill = await page.locator(PILL).evaluate((el) => {
+          const cs = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          return { height: r.height, max: parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2, left: r.left, right: r.right };
+        });
+        expect(pill.height).toBeLessThanOrEqual(pill.max);
+        expect(pill.left).toBeGreaterThanOrEqual(0);
+        expect(pill.right).toBeLessThanOrEqual(width);
+      });
+    });
+  }
+});
+
 /* ══ the headline's live figure ══ */
 
 test.describe("headline figure", () => {
   atSize(SIZES[0]);
-  test("counts up to the dataset now, grows one video at a time, in the headline's own type", async ({ page }) => {
+  test("counts up to the dataset now, grows one video at a time (holds after the 90-day cap), in the headline's own type, in the accent", async ({ page }) => {
     /* after hydration (the run starts there, not at `load`); then polls, never fixed waits */
     await ready(page);
     const fig = page.locator("#attila-hero b > span[aria-hidden]");
     const read = async () => Number((await fig.textContent())!.replace(/,/g, ""));
     await expect.poll(async () => Math.abs((await read()) - datasetAt(Date.now())), { timeout: 10_000 }).toBe(0);
     const a = await read();
-    await expect.poll(read, { timeout: DATASET_TICK_MS + 3_000 }).toBeGreaterThan(a);
-    /* one video at a time: the poll resolves at the first step, and the next is DATASET_TICK_MS away */
-    expect(await read()).toBe(a + 1);
+    /* scale.ts: the figure grows for SCALE.datasetMaxDays after the count, then holds until someone recounts */
+    const capped = Date.now() >= Date.parse(SCALE.datasetSince) + SCALE.datasetMaxDays * 86_400_000;
+    if (capped) {
+      expect(a).toBe(datasetAt(Date.now()));
+      await page.waitForTimeout(3_000); // holding still is the claim: a fixed wait is the measure
+      expect(await read()).toBe(a);
+    } else {
+      await expect.poll(read, { timeout: DATASET_TICK_MS + 3_000 }).toBeGreaterThan(a);
+      /* one video at a time: the poll resolves at the first step, and the next is DATASET_TICK_MS away */
+      expect(await read()).toBe(a + 1);
+    }
     const type = await page.evaluate(() => {
       const h = document.querySelector("#attila-hero")!;
       const b = h.querySelector("b")!;
@@ -622,6 +669,14 @@ test.describe("headline figure", () => {
     });
     expect(type[1]).toBe(type[0]);
     expect(type[3]).toBe(type[2]);
+    /* the accent (owner 2026-12-07): each character paints a gradient clipped to its glyph */
+    const paint = await page.evaluate(() => {
+      const d = document.querySelector<HTMLElement>("#attila-hero b > span[aria-hidden] > span")!;
+      const cs = getComputedStyle(d);
+      return { clip: [cs.backgroundClip, cs.getPropertyValue("-webkit-background-clip")], image: cs.backgroundImage };
+    });
+    expect(paint.clip).toContain("text");
+    expect(paint.image).toMatch(/^linear-gradient\(/);
   });
 });
 

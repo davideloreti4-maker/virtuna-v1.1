@@ -39,6 +39,17 @@ describe("WORDS", () => {
     // the one "trained on": the owner's model, trained on the owner's dataset (verified outside this repository,
     // owner 2026-12-07), in the window's caption, its count from scale.ts
     expect(WORDS.hero.clone.line(10)).toBe("By a model trained on 10 million viral videos.");
+    // the hero's other functions, exactly (the JSON guards above cannot see a function's words; the figures are passed
+    // in from scale.ts and ledger-data.ts, never typed here)
+    expect(WORDS.hero.pill.text("1,000")).toBe("Test on 1,000 clones of your audience");
+    expect(WORDS.hero.sub.line("@paula.eatss", "767", "3.8 million")).toBe(
+      "@paula.eatss had 767 followers when one video hit 3.8 million views. Stop guessing: steal what already works and make it yours.",
+    );
+    expect(`@paula.eatss ${WORDS.hero.sub.after("767", "3.8 million")}`).toBe(WORDS.hero.sub.line("@paula.eatss", "767", "3.8 million"));
+    // the library's own views, counted (controller 2026-12-07): never views "generated for creators", an outcome the
+    // page cannot claim with no users yet
+    expect(WORDS.hero.covers.line("41.7B")).toBe("41.7B views on the videos in the library");
+    expect(WORDS.hero.covers.line("41.7B")).not.toMatch(/generated|for creators/i);
     // and the page says what it cannot do, where a visitor asks (the questions)
     expect(WORDS.questions.first.map((it) => it.a).join(" ")).toMatch(/can’t tell you how many views you’ll get\. Nobody can\./);
   });

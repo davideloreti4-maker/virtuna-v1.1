@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 
 import { DatasetCount, runFrom } from "../count-up";
+import styles from "../landing.module.css";
 import { count, DATASET_TICK_MS, datasetAt, SCALE } from "../scale";
 
 const DAY = 86_400_000;
@@ -25,6 +26,14 @@ function hidden(on: boolean) {
 function parts(root: HTMLElement) {
   const [said, moving] = root.querySelectorAll("b > span");
   return { said: said!.textContent, moving: moving!.textContent, movingHidden: moving!.getAttribute("aria-hidden") };
+}
+/** The moving copy's characters, one span each once the page runs. */
+function cells(root: HTMLElement) {
+  return [...root.querySelectorAll<HTMLElement>("b > span[aria-hidden] > span")];
+}
+/** The characters rolling in now. */
+function rolling(root: HTMLElement) {
+  return cells(root).filter((c) => c.classList.contains(styles.roll!));
 }
 
 beforeEach(() => {
@@ -78,6 +87,52 @@ describe("DatasetCount", () => {
     expect(parts(container).moving).toBe(count(datasetAt(NOW)));
     act(() => vi.advanceTimersByTime(DATASET_TICK_MS * 5));
     expect(parts(container).moving).toBe(count(datasetAt(NOW)));
+  });
+
+  it("on a live tick rolls in only the digits that changed; the rest, commas too, stay the same nodes", () => {
+    motion(false);
+    const { container } = render(<DatasetCount />);
+    act(() => vi.advanceTimersByTime(2600));
+    const before = cells(container);
+    const was = before.map((c) => c.textContent);
+    expect(was.join("")).toBe(count(datasetAt(NOW))); // 10,313,914: one span a character
+    expect(rolling(container)).toEqual([]);
+    act(() => vi.advanceTimersByTime(DATASET_TICK_MS));
+    const after = cells(container);
+    expect(after.map((c) => c.textContent).join("")).toBe(count(datasetAt(NOW) + 1)); // 10,313,915
+    // the same nodes; only the last one's text changed, and only it rolls
+    after.forEach((c, i) => expect(c).toBe(before[i]));
+    expect(after.flatMap((c, i) => (c.textContent === was[i] ? [] : [i]))).toEqual([after.length - 1]);
+    expect(rolling(container)).toEqual([after.at(-1)]);
+    // the roll's class goes when its animation ends, so the next change can roll again
+    act(() => {
+      after.at(-1)!.dispatchEvent(new Event("animationend", { bubbles: true }));
+    });
+    expect(rolling(container)).toEqual([]);
+  });
+
+  it("never rolls during the opening run: every frame is a plain write", () => {
+    motion(false);
+    const { container } = render(<DatasetCount />);
+    const seen = new Set<string>();
+    for (let t = 0; t < 2600; t += 16) {
+      act(() => vi.advanceTimersByTime(16));
+      seen.add(parts(container).moving!);
+      expect(rolling(container)).toEqual([]);
+    }
+    // it did run: many figures went by, ending on the figure now
+    expect(seen.size).toBeGreaterThan(20);
+    expect(parts(container).moving).toBe(count(datasetAt(NOW)));
+  });
+
+  it("with reduced motion writes the characters with no roll, and nothing rolls later", () => {
+    motion(true);
+    const { container } = render(<DatasetCount />);
+    // the counted figure became the figure now (10,283,914 → 10,313,914): changed characters, none rolling
+    expect(cells(container).map((c) => c.textContent).join("")).toBe(count(datasetAt(NOW)));
+    expect(rolling(container)).toEqual([]);
+    act(() => vi.advanceTimersByTime(DATASET_TICK_MS * 3));
+    expect(rolling(container)).toEqual([]);
   });
 
   it("runs up from the highest round figure with as many digits", () => {

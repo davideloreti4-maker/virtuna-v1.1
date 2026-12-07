@@ -521,7 +521,47 @@
 
 /* a counted figure: tabular, so a count that runs up does not move the line */
 /* the headline's live figure (count-up.tsx): the headline's own weight and tracking, not <b>'s "bolder" */
-.figure { font-weight: inherit; letter-spacing: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.figure {
+  /* The figure in the accent, lit from above (owner 2026-12-07: the counter is the hero's one accent element, an
+     exception to the one-accent rule). A vertical gradient clipped to the glyphs; no glow, no shadow. The darkest stop
+     on the page's #111 still reads at 36-60 px. */
+  --count-top: #ff9e93; /* a lit coral */
+  --count-mid: var(--coral); /* #ff6363, the app's --color-accent */
+  --count-low: #e84f4f; /* --color-accent-active */
+  font-weight: inherit;
+  letter-spacing: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* The moving copy is painted while it holds the server's text; once the script writes it one span per character
+   (`data-cells`), each character paints itself, so a character that rolls in keeps its paint while it moves. The
+   copy and each character are inline blocks one line tall, so the gradient spans the same height on both. */
+.live,
+.glyph {
+  display: inline-block;
+  color: var(--coral);
+  background-image: linear-gradient(180deg, var(--count-top), var(--count-mid) 50%, var(--count-low));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.live[data-cells] { background-image: none; }
+/* a changed digit on a live tick: up from under the line while it fades in. Never during the opening run, never with
+   reduced motion (count-up.tsx adds the class only on a tick) */
+.roll { animation: countRoll 0.38s ease-out; }
+@keyframes countRoll {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll { animation: none; }
+}
+@media (forced-colors: active) {
+  .live,
+  .glyph { -webkit-text-fill-color: currentColor; }
+}
 
 /* ── proof (proof.tsx): creators' results on an ink band, real ones only. A card: the change in big figures, the
    creator's sentence, then who they are with the way to check it ── */
