@@ -368,6 +368,9 @@ describe("runDecode", () => {
       expect.objectContaining({
         temperature: 0,
         seed: 7,
+        // Owner ruling 2026-12-06: three models only. Decode scores nothing a creator sees.
+        model: "qwen3.8-flash",
+        enable_thinking: false,
       }),
       expect.anything(),
     );
