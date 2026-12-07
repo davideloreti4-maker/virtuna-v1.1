@@ -411,6 +411,42 @@ describe("an Instagram reel's speech reaches the watch as a transcript (Task 31)
     expect(transcribed).toEqual([]);
   });
 
+  it("never transcribes a reel of unknown length (0 s): the three-minute cap cannot be checked", async () => {
+    const transcribed: string[] = [];
+    const transcribe = async (url: string) => { transcribed.push(url); return "x"; };
+    const unknown = { ...makeVideo(0, IG), audioUrl: AUDIO, durationSeconds: 0 };
+    await enrichSignature(makeInput([unknown], "instagram"), { ...otherStages, transcribe });
+    expect(transcribed).toEqual([]);
+  });
+
+  it.each([
+    ["the bare CDN domain", "https://cdninstagram.com/o1/v/t2/a.m4a"],
+    ["the bare fbcdn domain", "https://fbcdn.net/o1/v/t2/a.m4a"],
+    ["http, not https", "http://scontent-fco2-1.cdninstagram.com/o1/v/t2/a.m4a"],
+    ["a look-alike host", "https://scontent.cdninstagram.com.evil.io/a.m4a"],
+    ["a host that only ends in the name", "https://evilcdninstagram.com/a.m4a"],
+    ["another host altogether", "https://audio.example.com/a.m4a"],
+    ["not a URL", "not a url"],
+  ])("never sends %s to the transcriber", async (_name, audioUrl) => {
+    const transcribed: string[] = [];
+    const transcribe = async (url: string) => { transcribed.push(url); return "x"; };
+    await enrichSignature(makeInput([{ ...makeVideo(0, IG), audioUrl, durationSeconds: 19 }], "instagram"), {
+      ...otherStages,
+      transcribe,
+    });
+    expect(transcribed).toEqual([]);
+  });
+
+  it("transcribes from a labelled fbcdn subdomain too", async () => {
+    const transcribed: string[] = [];
+    const audio = "https://instagram.ffco2-1.fna.fbcdn.net/o1/v/t2/a.m4a?oe=1";
+    await enrichSignature(makeInput([{ ...makeVideo(0, IG), audioUrl: audio, durationSeconds: 19 }], "instagram"), {
+      ...otherStages,
+      transcribe: async (url: string) => { transcribed.push(url); return "x"; },
+    });
+    expect(transcribed).toEqual([audio]);
+  });
+
   it("tells the watcher where the words came from: transcribed audio on Instagram, native subtitles on TikTok (unchanged)", async () => {
     await enrichSignature(makeInput([{ ...makeVideo(0, IG), audioUrl: AUDIO }], "instagram"), {
       ...otherStages,

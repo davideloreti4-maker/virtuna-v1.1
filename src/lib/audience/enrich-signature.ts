@@ -421,6 +421,23 @@ const MP4_HOST_SUFFIXES = [
 const LABELLED_ONLY = new Set([".cdninstagram.com", ".fbcdn.net"]);
 
 /**
+ * An Instagram reel's audio track the transcriber may be handed: https on a labelled subdomain of Instagram's CDN
+ * (`scontent-fco2-1.cdninstagram.com`, `instagram.ffco2-1.fna.fbcdn.net`), never the bare domain, never another host.
+ * The same LABELLED_ONLY rule as the watch's `prepareWatchUrl`.
+ */
+function isInstagramAudioUrl(audioUrl: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(audioUrl);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:") return false;
+  const host = u.hostname.toLowerCase();
+  return [...LABELLED_ONLY].some((s) => host.endsWith(s));
+}
+
+/**
  * The hosts whose files are downloaded here and handed to the model as a short-lived signed copy of our own:
  * Apify's records (PRIVATE, readable only with the token) and Instagram's CDN (signed links that expire in
  * ~1.5 days, from a CDN the model provider may not be able to reach). Only a request to Apify carries the
@@ -754,10 +771,19 @@ export async function enrichSignature(
   // ── Instagram: no subtitles exist, so the audio track is transcribed (owner 2026-12-07) ──
   // Same map, same consumers (the watch and the synthesis payload): the text takes the slot TikTok's native
   // subtitles fill. Only for an Instagram run, only for a reel with an audio track and no transcript yet, and only
-  // up to MAX_ASR_SECONDS. A failure is null → the reel is watched visually, as a TikTok post with no subtitles is.
+  // up to MAX_ASR_SECONDS (a reel of unknown length, 0, is skipped: the cap cannot be checked), and only from
+  // Instagram's own CDN (`isInstagramAudioUrl`). A failure is null → the reel is watched visually, as a TikTok post
+  // with no subtitles is.
   if (platform === "instagram") {
     const asrTargets = top
-      .filter((v) => v.audioUrl && !transcripts.has(v.platformVideoId) && v.durationSeconds <= MAX_ASR_SECONDS)
+      .filter(
+        (v) =>
+          v.audioUrl &&
+          isInstagramAudioUrl(v.audioUrl) &&
+          !transcripts.has(v.platformVideoId) &&
+          v.durationSeconds > 0 &&
+          v.durationSeconds <= MAX_ASR_SECONDS,
+      )
       .slice(0, MAX_TRANSCRIPTS);
     await Promise.all(
       asrTargets.map(async (v) => {
