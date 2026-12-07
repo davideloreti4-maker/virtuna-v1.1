@@ -8,6 +8,41 @@ How to read the labels: **[checked]** = the session lead read the code or querie
 itself. **[audit]** = reported by one of eight read-only audits, not re-read. **[measured]** = from
 the 30-call live comparison in §3 (single samples).
 
+## 0. Start the next session with this
+
+```text
+Continue the Attila engine review. Read docs/HANDOFF-2026-12-06-engine-review.md first: it holds the
+owner's rulings, what batch 1 shipped, the three-model comparison and the open findings.
+
+Rulings that stand: the engine runs on three models only (qwen4-max, qwen3.8-flash,
+qwen3.8-omni-flash); the bar for the chat experience and the other pages is Claude, ChatGPT and
+Perplexity; use Opus for subagents; small paid samples, agreed first.
+
+Do next, in this order, each as its own PR:
+1. Chat speed: thinking off on plain chat replies (measured 6.3 s -> 1.9 s to first text on
+   qwen4-max). First run the 6-call check that composed cards still fire without it
+   (scripts/probe-composed-card-rate.ts), then make the change in src/lib/tools/chat-agent-loop.ts.
+2. Model move, non-scoring calls: audience synthesis to qwen4-max; text panel, characterize,
+   distill, pillars, closing lines, edit agent, remix decode to qwen3.8-flash; the audio leg and the
+   audience watch step to qwen3.8-omni-flash. Send enable_thinking:false explicitly at every call
+   site that sends no switch today (section 3, migration hazards).
+3. Prompt rewrite: the chat slice and base in .planning/corpus (regenerate with scripts/regen-kc.ts),
+   remix adapt and decode for the 1:1 ruling with the transcript, platform-neutral wording, the
+   [PLACEHOLDER] persona text. Small live sample per skill.
+4. Then design, before building: the chat experience to the Claude/ChatGPT/Perplexity bar (progress
+   while it searches, reads or composes; saving partial turns; a rolling thread summary; memory
+   extracted from chats with a receipt; regenerate / edit / copy). Blueprint:
+   git show lane/chat-parity:docs/HANDOFF-2026-08-21-chat-parity-execution.md
+
+Ask me before: moving any call that changes a score creators see (ten viewers, the judge, the
+transcript-to-viewers and per-group-weight fixes), any Apify-backed live run, and the SQL cleanup of
+below-average rows in outlier_teardowns.
+
+Local traps: start dev with LIVE_SCRAPE_DEFAULT=false ENGINE_GUESS_PIN=false (the trunk .env.local
+sets both true; production sets neither). The probe scripts are in .scratch/model-probe-2026-12-06/
+of the engine-review worktree, gitignored.
+```
+
 ## 1. Owner rulings this session
 
 1. **Three models only:** `qwen4-max`, `qwen3.8-flash`, `qwen3.8-omni-flash`. `qwen3.7-flash` and
