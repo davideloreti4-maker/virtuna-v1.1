@@ -79,6 +79,18 @@ export function textResultOf(population: unknown): TextResultModel | null {
   return { value, groups, wedges };
 }
 
+/**
+ * The detail sheet's short read of a result (spec 2026-12-07 §2.2): the two groups that stop most and the
+ * one that stops least, from the same sorted groups the result page lists. A group is never named twice:
+ * three or more give two and one; two give one and one; one gives one and no least; none gives nothing.
+ */
+export function stopExtremes(model: TextResultModel): { most: TextGroup[]; least: TextGroup | null } {
+  const groups = model.groups;
+  if (groups.length === 0) return { most: [], least: null };
+  if (groups.length === 1) return { most: [groups[0]!], least: null };
+  return { most: groups.slice(0, groups.length >= 3 ? 2 : 1), least: groups[groups.length - 1]! };
+}
+
 /** Each wedge lit to its group's percent, ink only; a group with no segment is outlines. */
 export function textRingLooks(model: TextResultModel, layout: RingLayout): WedgeLook[] {
   const lit = new Map(model.groups.map((g) => [g.group, g.stopPct / 100] as const));

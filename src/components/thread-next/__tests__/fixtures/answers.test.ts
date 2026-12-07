@@ -6,11 +6,15 @@ import {
   ACCOUNT_READ_FULL,
   IDEAS_4,
   MEAL_PREP_HOOKS,
+  ONE_SOURCE_HOOKS,
+  ONE_SOURCE_IDEAS,
   REMIX_CAMERA,
   REMIX_DECODED,
   REMIX_FILMED,
+  RUN_SOURCE,
   SCRIPT_AI,
   SCRIPT_FILMED,
+  SCRIPT_ONE_SOURCE,
   SCRIPT_PLANNED,
   SEALS_DONE,
   accountRead,
@@ -132,5 +136,15 @@ describe("fixtures", () => {
     const src = readFileSync(join(__dirname, "answers.ts"), "utf8");
     expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\(/);
     expect(src).not.toMatch(/https?:\/\//);
+  });
+});
+
+describe("one proven video per run (spec 2026-12-07 §1.3)", () => {
+  it("every item of the new packs carries the run's one proof, and each is a block the registry accepts", () => {
+    for (const block of [...ONE_SOURCE_HOOKS, ...ONE_SOURCE_IDEAS, SCRIPT_ONE_SOURCE]) {
+      expect(validateBlock(block).ok).toBe(true);
+      expect(block.props.proof).toEqual(RUN_SOURCE);
+    }
+    expect(RUN_SOURCE).toMatchObject({ teardownId: "td-run-1", spokenHook: "Stop meal prepping on Sundays. Do this instead." });
   });
 });
