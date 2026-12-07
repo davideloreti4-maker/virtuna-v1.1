@@ -143,14 +143,10 @@ describe("runChatAgentStream [production defaults]", () => {
 
   it("caps thinking at 1500 on qwen4-max when CHAT_THINKING=true turns it back on, and only there", async () => {
     vi.stubEnv("CHAT_THINKING", "true");
-    try {
-      const on = await firstParams({ skills: [hooks], composedCards: true });
-      expect(on.enable_thinking).toBe(true);
-      expect(on.thinking_budget).toBe(1500);
-      expect(await firstParams({ skills: [hooks], composedCards: true, model: "qwen3.7-flash" })).not.toHaveProperty("thinking_budget");
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    const on = await firstParams({ skills: [hooks], composedCards: true });
+    expect(on.enable_thinking).toBe(true);
+    expect(on.thinking_budget).toBe(1500);
+    expect(await firstParams({ skills: [hooks], composedCards: true, model: "qwen3.8-flash" })).not.toHaveProperty("thinking_budget");
   });
 
   it("a turn that can only refuse never gets the web", async () => {

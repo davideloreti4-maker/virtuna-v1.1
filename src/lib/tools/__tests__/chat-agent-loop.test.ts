@@ -2296,12 +2296,14 @@ describe("runChatAgentStream [search budget]", () => {
 
 // ── Model config for composed cards ────────────────────────────────────────────────────────────
 //
-// Measured 2026-08-12. flash composing against the shipped contract, 6 asks:
+// History — measured 2026-08-12, flash composing against the shipped contract, 6 asks:
 //   baseline (no governor, no thinking, 6 rounds)  2/6, 3/6, 4/6
 //   governor + thinking, 6 rounds                  6/6, 5/6   ← plus's own range (5/6, 6/6, 5/6)
-//   governor + thinking, 4 rounds (today's cap)    4/6
-// Reasoning is what closes the gap, and on flash it is cheap: $0.13/M output against plus's $1.60.
-// The round cap has to move with it — searching costs rounds, so 4 leaves nothing to compose in.
+//   governor + thinking, 4 rounds (the cap then)   4/6
+// On flash, reasoning was read as what closed the gap, so it was on for every composing turn until
+// 2026-12-07. Since then it is OFF and comes back only when `CHAT_THINKING=true` (qwen4-max held
+// the comparison-ask card rate without it). The round cap still moves with `composing`: searching
+// costs rounds, so 4 leaves nothing to compose in.
 describe("runChatAgentStream [composed-card model config]", () => {
   const params = (stream: StreamingChatComplete, round = 0) =>
     (stream as unknown as ReturnType<typeof vi.fn>).mock.calls[round]![0] as Record<string, unknown>;

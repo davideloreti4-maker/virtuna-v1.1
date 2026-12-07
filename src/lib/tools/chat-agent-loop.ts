@@ -532,6 +532,8 @@ const COMPOSING_MAX_TOKENS = 4000;
  * `scripts/probe-composed-card-rate.ts`, twice each, fresh threads, local dev on qwen4-max carded
  * 6/6 thinking OFF, against 5/6 thinking ON on production the day before (same asks, same design).
  * n=6 per arm cannot tell those rates apart; it does rule out the collapse that would block this.
+ * Comparison asks only. The non-comparison asks (format breakdown, endings, story-time structure),
+ * one live call each, thinking OFF: CARD-RATE-PENDING.
  *
  * "true" turns it back on for every turn (the rollback), with the 1500 cap on the big model.
  * `max_tokens` stays keyed to `composing`, so a composing turn keeps its room either way.
@@ -1995,7 +1997,8 @@ export async function runChatAgentStream(
   // one: `FREE_SKILL_TOOLS` is empty, so a sealed `/go` visitor binds no generator and lands here,
   // reasoning could reach them whenever thinking is on (`CHAT_THINKING=true`), and `textCap` is
   // `Infinity` because no skill ran. A TAGLESS monologue — the shape of the largest of the three
-  // rows, 33,165 chars — is returned byte-identical by the strip by design, so the strip alone is not a ceiling. Measured at 36,236 in / 36,236 out before this.
+  // rows, 33,165 chars — is returned byte-identical by the strip by design, so the strip alone is
+  // not a ceiling. Measured at 36,236 in / 36,236 out before this.
   // Same threshold because it is the same population: a visitor turn is all prose and has no card
   // pack, exactly like the no-card branch above.
   //
