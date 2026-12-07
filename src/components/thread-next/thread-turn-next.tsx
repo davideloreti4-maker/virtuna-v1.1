@@ -100,6 +100,7 @@ import { useOncePerBurst } from "./use-once-per-burst";
 import { videoOfTurn } from "./user-turn";
 import { VideoAnswer } from "./video-answer";
 import { EditAnswer } from "./edit-answer";
+import { WebSourcesRow } from "./web-sources-row";
 
 const EMPTY: GaugeState = { kind: "empty" };
 
@@ -449,6 +450,9 @@ function PartView({
       return (
         <TurnStatusLine status={part.status} turnId={part.turnId} resumable={part.resumable && offerResume} ask={ask} />
       );
+    case "web-sources":
+      // The links a web answer came from (step progress §4.4): under its words, above the chips.
+      return <WebSourcesRow sources={part.sources} />;
   }
 }
 
