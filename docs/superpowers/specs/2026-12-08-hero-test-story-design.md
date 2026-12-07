@@ -104,7 +104,9 @@ page under the hero is rebuilt piece by piece), not this one's.
   `storyAt(t)` to the nodes (no React render per frame), plays and holds the clip.
 - `hero.tsx`: the caption's line; under 960 px the story window and the main button; from 960 px the film as today.
   `[data-film-window]` on the visible window (the float bar and the tests key on it).
-- The film's phone layout (`.hf-p`, `FILM.phone`) goes: nothing draws it any more.
+- The film's phone layout (`.hf-p`, `FILM.phone`, ~6.7 kB of the hero's markup) is drawn nowhere now. Removing it touches
+  about 50 film test references, so it is the next cleanup, not this build; until then the hero's markup budget
+  (`film-markup.test.ts`) is 56 kB (52.4 kB measured), back to 48 kB with the cleanup.
 
 ## 7. Tests and checks
 
