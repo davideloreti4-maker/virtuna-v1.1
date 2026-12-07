@@ -1409,6 +1409,12 @@ it("the old funnel and a plain checkout keep their returns", async () => {
 
 In the webhook's test file, add a case that posts the Step 1 fixture (signed the way that file's other cases sign) and asserts the upsert carried `whop_email: "buyer@example.com"`; and a case whose payload has no email asserting the upsert has no `whop_email` key (an old value is never wiped).
 
+Also add the re-keying cases (review of Task 5: after `move_paid_anonymous_plan`, the membership's row belongs to the account, but every later Whop event still carries the anonymous `supabase_user_id` in its metadata):
+- a `went_valid` (renewal) whose metadata names anonymous user A, while a row with `whop_membership_id = data.id` belongs to account B: the write lands on B's row (`user_id` B), and no second row is created for A;
+- a `went_invalid` (cancel/refund) in the same situation updates B's row;
+- with no row holding that membership, the metadata user id is used exactly as today.
+Use the same Supabase stub the file already uses; extend it so the membership lookup is answered.
+
 `src/app/api/funnel/restore/__tests__/route.test.ts`:
 ```ts
 /** @vitest-environment node */
@@ -1498,6 +1504,27 @@ export function buyerEmailOf(data: WhopWebhookData): string | null {
 }
 ```
 - In the upsert object add `...(buyerEmailOf(data) ? { whop_email: buyerEmailOf(data) } : {}),` after `...trialFields,`.
+- Re-key by membership: add
+```ts
+/** The user a membership's events belong to. After a funnel plan move (move_paid_anonymous_plan) the row moved
+ *  from the anonymous buyer to their account, while Whop keeps sending the anonymous id in the metadata. The row
+ *  holding the membership wins; the metadata id only when no row holds it yet (the first grant). */
+async function ownerOfMembership(
+  supabase: ReturnType<typeof createServiceClient>,
+  membershipId: string,
+  metadataUserId: string,
+): Promise<string> {
+  const { data, error } = await supabase
+    .from("user_subscriptions")
+    .select("user_id")
+    .eq("whop_membership_id", membershipId)
+    .limit(1)
+    .maybeSingle();
+  if (error) console.error("[whop] membership owner lookup failed; using metadata user", error);
+  return (data as { user_id: string } | null)?.user_id ?? metadataUserId;
+}
+```
+  and in every branch that writes by user (the grant upsert and the `went_invalid` / `past_due` / cancel branches, today keyed on the metadata `supabase_user_id` near lines 183, 223-227, 271-278, 316-322), replace that id with `await ownerOfMembership(supabase, data.id, supabaseUserId)`. Read each branch first; if a branch is keyed differently, say so in the report.
 
 `src/app/api/funnel/restore/route.ts`:
 ```ts
@@ -2141,11 +2168,18 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { sendOtp, verifyOtp } from "@/lib/auth/otp";
 import { sendClaimCode, verifyClaimCode } from "@/lib/funnel-next/claim-code";
+import { readAnswers } from "@/lib/funnel-next/answers";
 import { isInAppBrowser } from "@/lib/funnel-next/in-app";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
+import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { beginGoogleLink } from "@/lib/onboarding/claim-account";
 
 type Phase = "email" | "code" | "taken-code";
+/** This browser's kept `paidAt` (Task 2): set when Whop returned `status=succeeded` here. */
+function readPaidAt(): number | undefined {
+  const store = browserStorage("local");
+  return store ? readAnswers(store).paidAt : undefined;
+}
 /** `restore`: a buyer who paid in another browser (spec §3 "lost the in-app session") signs in to their email
  *  and the plan moves to it; no anonymous claim is attempted. */
 const w = FUNNEL_WORDS.account;
@@ -2197,10 +2231,18 @@ export function AccountCard({ whopEmail, restore = false, onDone }: { whopEmail:
       setError(w.failed);
       return;
     }
-    const res = await fetch("/api/funnel/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    const body = res.ok ? ((await res.json()) as { outcome: string }) : { outcome: "error" };
+    // Paid in this browser a moment ago: the grant may not have landed yet, so 'none' is retried briefly
+    // (the plan move only finds a row the webhook has written).
+    const paidHere = readPaidAt() !== undefined;
+    let outcome = "error";
+    for (let attempt = 0; attempt < (paidHere ? 10 : 1); attempt++) {
+      const res = await fetch("/api/funnel/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      outcome = res.ok ? ((await res.json()) as { outcome: string }).outcome : "error";
+      if (outcome !== "none") break;
+      await new Promise((r) => setTimeout(r, 3_000));
+    }
     setBusy(false);
-    onDone(body.outcome === "target-has-plan" ? w.targetHasPlan : undefined);
+    onDone(outcome === "target-has-plan" ? w.targetHasPlan : undefined);
   };
 
   return (
