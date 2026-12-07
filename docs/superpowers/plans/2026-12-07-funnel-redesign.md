@@ -1557,7 +1557,7 @@ git commit -m "feat(funnel): checkout returns to /feed for funnel v2; webhook ke
 ```tsx
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FUNNEL_ANSWERS_KEY } from "@/lib/funnel-next/answers";
 import type { NicheTeaser } from "@/lib/funnel-next/teasers";
 import opening from "@/lib/result/__tests__/fixtures/opening.json";
@@ -1607,6 +1607,18 @@ describe("FunnelCards before paying", () => {
     render(<FunnelCards facts={facts} entered teasers={teasers} />);
     expect(await screen.findByText("The payment didn't go through. Nothing was charged.")).toBeTruthy();
     expect(window.location.search).not.toContain("status=");
+  });
+  it("a successful return is kept, so a reload before the webhook never shows the price again", async () => {
+    localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify({ platform: "tiktok", niche: "comedy", feedSeen: true }));
+    window.history.replaceState(null, "", "/feed?funnel=paid&payment=pay_1&status=succeeded");
+    render(<FunnelCards facts={facts} entered teasers={teasers} />);
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(FUNNEL_ANSWERS_KEY)!).paidAt).toEqual(expect.any(Number)));
+    expect(screen.queryByRole("button", { name: /See it for your audience/ })).toBeNull();
+    cleanup();
+    window.history.replaceState(null, "", "/feed?funnel=1");
+    render(<FunnelCards facts={facts} entered teasers={teasers} />);
+    await Promise.resolve();
+    expect(screen.queryByRole("button", { name: /See it for your audience/ })).toBeNull();
   });
   it("shows nothing to a member who never started", async () => {
     const { container } = render(<FunnelCards facts={{ ...facts, anonymous: false }} entered={false} teasers={teasers} />);
@@ -1737,8 +1749,11 @@ export function FunnelCards({ facts: firstFacts, entered, teasers }: FunnelCards
 
   useEffect(() => {
     const store = browserStorage("local");
-    setAnswers(store ? readAnswers(store) : {});
     const back = whopReturnOf(new URLSearchParams(window.location.search));
+    let kept: FunnelAnswers = store ? readAnswers(store) : {};
+    // Keep the success: a reload before the webhook lands must never show the price again (spec §3).
+    if (back.status === "succeeded") kept = store ? writeAnswers(store, { paidAt: Date.now() }) : { ...kept, paidAt: Date.now() };
+    setAnswers(kept);
     if (back.status) {
       setReturned(back.status);
       window.history.replaceState(null, "", addressWithoutReturn(new URL(window.location.href)));
@@ -1775,6 +1790,12 @@ export function FunnelCards({ facts: firstFacts, entered, teasers }: FunnelCards
       <CheckoutModal
         open
         onClose={() => setCheckout(false)}
+        onComplete={() => {
+          // Paid inside the modal (Whop then also navigates to returnUrl): same as a succeeded return.
+          setCheckout(false);
+          setReturned("succeeded");
+          answer({ paidAt: Date.now() });
+        }}
         planId={plan}
         trial
         funnel="v2"
