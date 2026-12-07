@@ -222,7 +222,21 @@ worktree's gitignored `.scratch/step-progress/shots/`):
 | Library examples of gym transformations | Looking through proven videos 3,716 → with the query 4,217 → Thinking 5,245 → Putting it in a card 7,726 | not timed (script) | Sources card, two composed cards, closing line |
 | Confession vs question opening | two library searches 6,077–8,938 → Putting it in a card 11,642 | card on screen while streaming at 17,957; stream ended 21,720 | Sources card + comparison card, as landed |
 
-No server errors. The page read's reply shape is still unmeasured (a fourth paid turn, not yet agreed).
+| Read support.tiktok.com's camera-tools page (owner OK'd a fourth turn) | Reading a page 10,557 → Reading support.tiktok.com 11,071 → Thinking 35,817 | 41,621 | same text; Sources row: support.tiktok.com · sociality.io · serastudio.app |
+
+No server errors.
+
+**`read_page` reply, measured on that turn** (a temporary server log, not committed): `output` = `reasoning`,
+`web_extractor_call` (keys `goal`, `id`, `output`, `status`, `type`, `urls`; no `action`, no `sources`),
+`reasoning`, `web_search_call` (`action.sources`, 18 addresses: the extraction failed and the model searched
+instead), `reasoning`, `message` (`annotations` empty; a "Sources:" line citing three links). So the extractor
+item carries no `action.sources`, as feared, and the rule in §4.4 holds as written: the page the creator gave
+counts as returned, the search's addresses count, and the row showed the given page plus the two cited search
+results. The answer itself said the page would not load and named where its figures came from.
+
+Seen in passing (not this feature, already on the base): the first ask after a cold server start drew the
+previous question in the live turn's bubble until the turn folded. `composer.tsx:1644` sets `lastUserTurn` from
+the thread's saved history when `/api/threads/open` answers, with no check for a send made meanwhile.
 
 ## 7. Out of scope
 
