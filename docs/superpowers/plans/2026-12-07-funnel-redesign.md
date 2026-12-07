@@ -3919,6 +3919,11 @@ Message to the landing session ("Attila landing page rebuild", worktree `~/virtu
 
 ### Task 14: The build page: the overlay, cards 2–4, the unreadable and pay-first cards, the checkout's funnel return
 
+> **Errata (controller, after Tasks 9–10 were built and reviewed; these override the text below):**
+> - `payFirstAction` is now `payFirstAction(isOwn: boolean, handle: string): string` (`7190782a1`..`e5895830b`, `src/lib/funnel-next/actions.ts`). Every `payFirstAction()` below passes the kept answers' `isOwn` and `handle` (the creator path reads "@x's audience builds…"). The pay-first card takes both as props.
+> - `FUNNEL_WORDS.unreadable.field` (`{ label, placeholder }`) is the creator field's words; never reuse the own-handle field's words there.
+> - From Task 9's reviews: (1) every `writeAnswers` patch after a session exists carries `userId: facts.userId` (the two-tab case); keep the stored `userId` unless a patch carries a different VALID one — fix that in `answers.ts` here (`answers.ts:58-60`, a patch with an undefined/invalid `userId` strips the stored owner tag), with a test. (2) In `funnelStep`'s paid branch, `buildStartedAt < paidAt` is a pre-payment attempt and means "start now", not `build-failed` (`step.ts:139-140`), with a test. (3) Write `lens` and `buildStartedAt` in one patch; a build refused with 402, or ended without an audience, clears `buildStartedAt`; recording a pay-first payment clears it too. (4) The creator retry from `unreadable` clears `unreadable` and sets `isOwn: false`. (5) `f.now` is the browser's `Date.now()`. (6) Handles are written lowercased, without `@` (use `readHandle`'s output).
+
 **Files:**
 - Create: `src/components/funnel-next/use-funnel.ts`, `src/components/funnel-next/funnel-overlay.tsx`, `src/components/funnel-next/funnel-flow.tsx`, `src/components/funnel-next/funnel-checkout.tsx`, `src/components/funnel-next/cards/is-it-you-card.tsx`, `cards/lens-card.tsx`, `cards/building-card.tsx`, `cards/unreadable-card.tsx`, `cards/build-failed-card.tsx`, `cards/pay-first-card.tsx`
 - Modify: `src/app/(app)/audience/new/page.tsx`, `src/app/api/whop/checkout/route.ts:37-39, 134-151`, `src/components/app/checkout-modal.tsx:27-31` + its body, `src/lib/funnel-next/whop-return.ts` (drop `FUNNEL_RETURN_PATH`)
@@ -5109,6 +5114,10 @@ Tell the audience session: `AudienceScreen` / `AudienceNext` take `locked?: Audi
 
 ### Task 16: Card 7: save the account with an email code; the plan-move path (off until the buyer email lands)
 
+> **Errata (controller, after Task 10 was built and reviewed; these override the text below):**
+> - There is ONE in-app detector: `src/lib/auth/in-app-browser.ts` (the login forms use it; Threads added in `e5895830b`). `src/lib/funnel-next/in-app.ts` no longer exists. Card 7 imports `isGoogleOAuthAvailable(userAgent: string | null | undefined): boolean` from `@/lib/auth/in-app-browser` and reads it in a `useEffect` into a `boolean | null` state, as `src/components/…/login-next.tsx:58-69` does (find it with `git grep -n isGoogleOAuthAvailable src`), never during render (a server/browser mismatch, and a flash of the Google button). While the state is `null`, Google is not shown. Every `isInAppBrowser` / `navigator.userAgent` line below is replaced by this.
+> - From Task 9's reviews: write `paidAt` (with `userId`) BEFORE `history.replaceState` strips Whop's `status`, and BEFORE the account save (both the `funnel=paid` + `succeeded` return and the checkout modal's `onComplete`). The save keeps the user id (`updateUser` + `verifyOtp({ type: "email_change" })`, or `linkIdentity`). The own-path Test effect checks `view.resultId` as well as `testStartedAt`, so an `account` stage carrying a `resultId` never starts a second Test.
+
 Owner ruling (2026-12-07): a plan moves only to a session signed in by a method that proves the inbox. The restore route is final at `e9d281b08` (Task 7's fix round; `git show e9d281b08 -- src/app/api/funnel/restore/route.ts`): 200 `{ outcome: "moved" | "none" | "target-has-plan" }`; 401 (signed out, anonymous, no email, or claims whose `sub` is not the caller); **403 `{ error: "verify_email" }` unless the verified access token's `amr` holds `otp` or `magiclink`, or `oauth` with a Google identity whose email is the account's**; 500 (claims unverifiable, or the move failed). `restorePlan` consumes exactly that: 403 `verify_email` → the card says "Sign in with an email code to restore"; any other non-200 → an error, never a silent "none". The card's own sign-in for a taken email is an email code (`sendOtp` / `verifyOtp`, `amr` `otp`), so it passes.
 
 Card 7's code path assumes Supabase "Confirm email" is ON (Task 19 prerequisite 0): then an anonymous user's `updateUser({ email })` keeps the address as `new_email`, sets `email_change_sent_at` and sends the 6-digit code. If it comes back with the email already applied (no pending `new_email`, no `email_change_sent_at`), the setting is off: the card does not claim the email is proven, logs `confirm_email_off` and shows "Saving is unavailable right now."
@@ -6252,6 +6261,8 @@ git commit -m "test(funnel): Playwright on a production build at 390x844 (field,
 ---
 
 ### Task 19: Ship gates, real Mobile Safari, and the owner's live walk
+
+> **Errata (controller):** the recorded TikTok / Instagram / Threads (iOS) user-agent strings go into `src/lib/auth/__tests__/in-app-browser.test.ts` (the one detector since `e5895830b`), not a funnel test file. Ship gate added by the owner (via the landing session, 2026-12-07): `StartLink` treats an anonymous session as signed out while `FUNNEL_V2` is on (the landing session's small PR) must be on `main` before `preview`.
 
 **Files:** none new (the in-app test gains the strings recorded in Step 6).
 
