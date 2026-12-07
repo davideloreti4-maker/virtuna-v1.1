@@ -59,3 +59,12 @@ describe("the chat route feeds its own work to the recorder", () => {
     expect(source).not.toMatch(/recorder\.send\(\s*["']error["']/);
   });
 });
+
+describe("the analyze route names its run on the video's question", () => {
+  const source = readFileSync(join(ROOT, "src/app/api/analyze/route.ts"), "utf8");
+  it("right after the full pipeline's started frame, in the card's chat, never awaited", () => {
+    const at = source.lastIndexOf('send("started", { id: analysisId });');
+    expect(at).toBeGreaterThan(-1);
+    expect(source.slice(at, at + 400)).toContain("if (cardThread) void stampRecentVideoRun(cardThread.id, analysisId);");
+  });
+});

@@ -24,8 +24,10 @@
  *    more, and the Retry's writer takes the row. A run the client lost but the server still runs (a
  *    dropped connection) can still write its own start back over it: the Retry's progress is then not
  *    kept, nothing else is lost.
- *  - `stampRecentVideoRun` (Task 10) writes only `test` rows, which no recorder writes (a video's run
- *    is not recorded here). The two kinds never meet, so they cannot clobber each other.
+ *  - `stampRecentVideoRun` (`/api/analyze`) writes only `test` rows, which no recorder writes (a video's
+ *    run is not recorded here). The two kinds never meet, so they cannot clobber each other. It takes a
+ *    row only while it is the chat's latest message of any role (never one with an answer after it),
+ *    its run not ended, not yet stamped, and begun inside `VIDEO_STAMP_WINDOW_MS`.
  *
  * Writes use the service client (the caller holds a row of the session's own chat). A failed write is
  * logged and the run goes on: progress is a courtesy, the answer is the product.
@@ -65,12 +67,14 @@ export function withRun(body: unknown, run: StoredRun): Record<string, unknown> 
   return base ? { ...base, run } : null;
 }
 
-async function writeBody(id: string, body: Record<string, unknown>, what: string): Promise<void> {
+/** True when the row took the body; a refused write is logged here and reported false. */
+async function writeBody(id: string, body: Record<string, unknown>, what: string): Promise<boolean> {
   const { error } = await createServiceClient()
     .from("messages")
     .update({ body: body as unknown as Json })
     .eq("id", id);
   if (error) console.warn(`[run-steps] ${what} write failed for ${id}: ${error.message}`);
+  return !error;
 }
 
 /**
@@ -229,5 +233,51 @@ export async function writeAnswerSteps(
     await writeBody(row.id, { ...base, steps }, "answer steps");
   } catch (err) {
     console.warn(`[run-steps] answer steps write failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** A video test's question is stamped only while its run is this fresh (owner 2026-12-07, MUST-FIX C). */
+export const VIDEO_STAMP_WINDOW_MS = 60_000;
+/** The composer stores the question as the run starts; one more look after this long. */
+const VIDEO_STAMP_RETRY_MS = 2_000;
+
+/**
+ * A video test's run, named on its question once it has an id (spec 2026-12-07 §4): a creator who
+ * leaves and comes back sees the run's own card (`VideoRunning`), not "Thinking". The question is the
+ * one the composer stored as the run was sent (`/api/threads/user-turn`, `skill: "test"`), and it is
+ * taken only while it is the chat's LATEST message of ANY role — never a question with an assistant
+ * message after it (its run is answered) or a newer question after it — its run is `test`'s, not ended,
+ * not already stamped, and began inside `VIDEO_STAMP_WINDOW_MS` (`findRecentQuestion`). The client's
+ * store races the `started` frame, so a miss (no such question, or only a stamped one) is looked at once
+ * more after `retryMs`. Any other row — a newer question, an older run, one already stamped — is left
+ * alone. Never throws; true when it stamped.
+ */
+export async function stampRecentVideoRun(
+  threadId: string,
+  analysisId: string,
+  {
+    withinMs = VIDEO_STAMP_WINDOW_MS,
+    retryMs = VIDEO_STAMP_RETRY_MS,
+    now = Date.now,
+  }: { withinMs?: number; retryMs?: number; now?: () => number } = {},
+): Promise<boolean> {
+  // A question already stamped is a previous run's (a failed test sent again): a miss, like no question.
+  const look = async () => {
+    const hit = await findRecentQuestion(threadId, "test", withinMs, now());
+    return hit && !hit.run.analysisId ? hit : null;
+  };
+  try {
+    let found = await look();
+    if (!found && retryMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, retryMs));
+      found = await look();
+    }
+    if (!found) return false;
+    const next = withRun(found.body, { ...found.run, analysisId });
+    if (!next) return false;
+    return await writeBody(found.id, next, "video run stamp");
+  } catch (err) {
+    console.warn(`[run-steps] video run stamp failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+    return false;
   }
 }

@@ -11,7 +11,15 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
 import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
-import { findRecentQuestion, questionRunWriter, recentQuestionRunWriter, withRun, writeAnswerSteps } from "../question-run";
+import {
+  findRecentQuestion,
+  questionRunWriter,
+  recentQuestionRunWriter,
+  stampRecentVideoRun,
+  VIDEO_STAMP_WINDOW_MS,
+  withRun,
+  writeAnswerSteps,
+} from "../question-run";
 import type { RunStep, StoredRun } from "@/lib/tools/run-steps";
 
 const THREAD = "thread-1";
@@ -191,6 +199,85 @@ describe("a question the client stored (remix, explore): found, then kept", () =
     expect(db.tables.messages!.find((r) => r.id === previous.id)).toEqual(beforeFirst.find((r) => r.id === previous.id));
     const messages = await loadMessages(THREAD);
     expect(messages.find((m) => m.id === current.id)!.run).toEqual({ skill: "remix", startedAt, steps: [step] });
+  });
+});
+
+describe("stampRecentVideoRun", () => {
+  const testRun = (agoMs: number) => ({ skill: "test", startedAt: new Date(Date.now() - agoMs).toISOString(), steps: [] });
+
+  it("the latest question, a video test begun inside the window: its run gets the id", async () => {
+    await insertMessage(THREAD, "user", [ask("take.mp4")], undefined, { run: testRun(5_000) });
+    expect(await stampRecentVideoRun(THREAD, "an-1", { retryMs: 0 })).toBe(true);
+    expect((await loadMessages(THREAD))[0]!.run).toMatchObject({ skill: "test", analysisId: "an-1" });
+  });
+
+  it("the question lands after the first look: one retry finds it", async () => {
+    const stamping = stampRecentVideoRun(THREAD, "an-2", { retryMs: 30 });
+    await new Promise((r) => setTimeout(r, 5));
+    await insertMessage(THREAD, "user", [ask("take.mp4")], undefined, { run: testRun(0) });
+    expect(await stamping).toBe(true);
+    expect((await loadMessages(THREAD))[0]!.run!.analysisId).toBe("an-2");
+  });
+
+  it("the latest question at the first look is a previous run's, already stamped (a failed test, sent again): the retry finds this run's own", async () => {
+    const previous = await insertMessage(THREAD, "user", [ask("take.mp4")], undefined, { run: { ...testRun(20_000), analysisId: "an-prev" } });
+    const stamping = stampRecentVideoRun(THREAD, "an-new", { retryMs: 30 });
+    await new Promise((r) => setTimeout(r, 5));
+    const current = await insertMessage(THREAD, "user", [ask("take.mp4")], undefined, { run: testRun(0) });
+    expect(await stamping).toBe(true);
+    const messages = await loadMessages(THREAD);
+    expect(messages.find((m) => m.id === previous.id)!.run!.analysisId).toBe("an-prev");
+    expect(messages.find((m) => m.id === current.id)!.run!.analysisId).toBe("an-new");
+  });
+
+  it("never stamps: a run older than the window, a latest question that is not a video test, a run already stamped, no question", async () => {
+    expect(await stampRecentVideoRun(THREAD, "an-0", { retryMs: 0 })).toBe(false);
+    await insertMessage(THREAD, "user", [ask("old take")], undefined, { run: testRun(VIDEO_STAMP_WINDOW_MS + 5_000) });
+    expect(await stampRecentVideoRun(THREAD, "an-3", { retryMs: 0 })).toBe(false);
+    await insertMessage(THREAD, "user", [ask("hooks")], "gen.1.0.0", { run: RUN });
+    expect(await stampRecentVideoRun(THREAD, "an-4", { retryMs: 0 })).toBe(false);
+    await insertMessage(THREAD, "user", [ask("take.mp4")], undefined, { run: { ...testRun(1_000), analysisId: "an-5" } });
+    expect(await stampRecentVideoRun(THREAD, "an-6", { retryMs: 0 })).toBe(false);
+    const runs = (await loadMessages(THREAD)).map((m) => m.run?.analysisId ?? null);
+    expect(runs).toEqual([null, null, "an-5"]);
+  });
+
+  it("never a question with an answer after it: a video test whose card already landed is left alone", async () => {
+    await insertMessage(THREAD, "user", [ask("take.mp4")], undefined, { run: testRun(5_000) });
+    await insertMessage(THREAD, "assistant", [ask("Here is how it went.")], "gen.1.0.0");
+    const before = snapshot();
+    expect(await stampRecentVideoRun(THREAD, "an-7", { retryMs: 0 })).toBe(false);
+    expect(db.tables.messages).toEqual(before);
+  });
+
+  it("writes the question's row only, its blocks and start intact: earlier rows and another chat's stay as they were", async () => {
+    await insertMessage(THREAD, "user", [ask("an earlier take")], undefined, { run: { ...testRun(40_000), analysisId: "an-old" } });
+    await insertMessage(THREAD, "assistant", [ask("an earlier answer")], "gen.1.0.0");
+    await insertMessage("thread-other", "user", [ask("another chat's take")], undefined, { run: testRun(1_000) });
+    const run = testRun(2_000);
+    const question = await insertMessage(THREAD, "user", [ask("take.mp4")], undefined, { run });
+    const before = snapshot();
+    expect(await stampRecentVideoRun(THREAD, "an-8", { retryMs: 0 })).toBe(true);
+    expectOnlyChanged(before, question.id);
+    const stamped = (await loadMessages(THREAD)).find((m) => m.id === question.id)!;
+    expect(stamped.blocks).toEqual([ask("take.mp4")]);
+    expect(stamped.run).toEqual({ ...run, analysisId: "an-8" });
+  });
+
+  it("a failed read or write is logged, never thrown, and reports no stamp", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await insertMessage(THREAD, "user", [ask("take.mp4")], undefined, { run: testRun(5_000) });
+    db.failOn("messages", "update");
+    await expect(stampRecentVideoRun(THREAD, "an-9", { retryMs: 0 })).resolves.toBe(false);
+    expect((await loadMessages(THREAD))[0]!.run).not.toHaveProperty("analysisId");
+    db.failOn("messages", "select");
+    await expect(stampRecentVideoRun(THREAD, "an-10", { retryMs: 0 })).resolves.toBe(false);
+    (createServiceClient as Mock).mockImplementationOnce(() => {
+      throw new Error("no service client");
+    });
+    await expect(stampRecentVideoRun(THREAD, "an-11", { retryMs: 0 })).resolves.toBe(false);
+    expect(warn).toHaveBeenCalledTimes(3);
+    warn.mockRestore();
   });
 });
 

@@ -18,6 +18,8 @@ import { resolvePack } from "@/lib/engine/packs";
 import { createOpenThreadLazy, getOwnedOpenThread } from "@/lib/threads/threads";
 // The Test card, added by the server to the chat the run was started in (lib/tools/test-card.ts).
 import { addTestCardToThread, withinWait } from "@/lib/tools/test-card";
+// The video's question names its run (spec 2026-12-07 §4), so a creator who comes back sees its card.
+import { stampRecentVideoRun } from "@/lib/run-steps/question-run";
 import { keepAlive } from "@/lib/server/keep-alive";
 import { getAudience, GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import { requireSocialsAudience } from "@/lib/audience/require-socials-audience";
@@ -1137,6 +1139,10 @@ export async function POST(request: Request) {
           // Pitfall #6 (Plan 01-02) — emit started FIRST so consumer captures
           // analysisId before any stage / phase / complete frame.
           send("started", { id: analysisId });
+          // The video's question names its run (spec 2026-12-07 §4): a creator who leaves and comes
+          // back sees this run's card, not "Thinking". Best-effort and never awaited: its one retry waits
+          // ~2 s for the composer's store, which must not hold the run.
+          if (cardThread) void stampRecentVideoRun(cardThread.id, analysisId);
 
           // Phase 1: Run full pipeline (handles Wave 1 + Wave 2 internally).
           // Phase 3 — forward fine-grained stage events to SSE client as `event: stage`.
