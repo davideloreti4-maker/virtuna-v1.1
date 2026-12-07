@@ -337,7 +337,7 @@ const story = (page: Page) =>
       p: Number(getComputedStyle(pin).getPropertyValue("--p") || 0),
     };
   });
-/** The Audience page at "Who they are" (panel "Your audience"): its ten groups, its ring, and whether a group's sheet is open over it. */
+/** The Audience page, ring first (panel "Your audience"): its ring, its ten groups under "Who they are", and whether a group's sheet is open over it. */
 const audienceOf = (page: Page) =>
   page.evaluate(() => {
     const root = document.querySelector<HTMLElement>(".pn-aud .ax-screen")!;

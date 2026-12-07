@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BY_SHARE } from "../platform/panel-kit";
 import { AudiencePanel } from "../platform/panels/audience";
-import { createAudience, OPEN, RING_SCALE, WAIT } from "../platform/panels/audience-engine";
+import { createAudience, OPEN, WAIT } from "../platform/panels/audience-engine";
 
 /* The engine runs on the panel's own server markup. Only the clock is faked (its one timer); everything it writes and
    reads is the real DOM. */
@@ -57,25 +57,32 @@ describe("your audience: the app's Audience page, and one group's sheet", () => 
     expect(sheet().parentElement).toBe(root);
   });
 
-  it("draws the page under it as the app does: Who they are, the small ring of 1,000 and its ten rows, largest first", () => {
+  it("draws the page as the app does, ring first: the ring of 1,000, the account, the main button, then Who they are", () => {
+    /* the page's order (spec 2026-12-07-audience-ring-first) */
+    expect([...root.querySelector(".ax-pg")!.children].map((el) => el.className)).toEqual(["ax-rstage", "ax-srcc", "ax-pri", "ax-groups"]);
     expect(root.querySelectorAll("[data-wedge]")).toHaveLength(10);
     const dots = [...root.querySelectorAll("[data-wedge] path")].reduce((n, p) => n + (p.getAttribute("d")!.match(/M/g) ?? []).length, 0);
     expect(dots).toBe(1000);
     expect(root.querySelector(".ax-swap .a")!.textContent).toBe("1,000viewers");
-    /* the ring at 0.63 of its 286 box, its centre's words outside the scaling */
-    const small = root.querySelector<HTMLElement>(".ax-rsm")!;
-    expect([small.style.width, small.style.height]).toEqual(["180px", "180px"]);
-    expect(small.querySelector<HTMLElement>(".ax-ring")!.style.transform).toBe(`scale(${RING_SCALE})`);
-    expect(root.querySelector(".ax-ring .ax-rc")).toBeNull();
-    expect(root.querySelector(".ax-rsm > .ax-rc")).not.toBeNull();
+    /* the ring at full size on its own card, its centre inside it: no small copy, no scaling */
+    const ring = root.querySelector<HTMLElement>(".ax-rstage > .ax-ring")!;
+    expect([ring.style.width, ring.style.height]).toEqual(["286px", "286px"]);
+    expect(ring.style.transform).toBe("");
+    expect(ring.querySelector(".ax-rc")).not.toBeNull();
+    expect(root.querySelector(".ax-rsm")).toBeNull();
+    /* the account it was read from, More at its right (not the old round Read again) */
+    expect(root.querySelector(".ax-srcc b")!.textContent).toBe("Your account");
+    expect(root.querySelector(".ax-srcc > div > span")!.textContent).toBe("TikTok · read 2 Dec · 12 videos");
+    expect(root.querySelector(".ax-srcc .ax-rb")!.getAttribute("data-glyph")).toBe("more");
+    expect(root.querySelector(".ax-pri")!.textContent).toBe("Try a video on them");
     const rows = [...root.querySelectorAll(".ax-groups li")];
     expect(rows.map((li) => li.querySelector("b")!.textContent)).toEqual(BY_SHARE.map((g) => g.name));
     expect(rows.map((li) => li.querySelector("em")!.textContent)).toEqual(BY_SHARE.map((g) => `${g.share}%`));
     for (const li of rows) expect(li.querySelector(".ax-gr > span > span")!.textContent).toMatch(/^“.+”$/);
     expect(root.querySelector(".ax-gh")!.textContent).toBe("Who they areshare of your viewers");
-    /* what the app's page no longer has, and what stands further up it, is not drawn */
-    expect(root.textContent).not.toMatch(/Simulate a video for them|Your account|All 10|Try a video/);
-    expect(root.querySelector(".ax-srcc, .ax-rstage, .ax-all, .ax-pri")).toBeNull();
+    /* what the app's page no longer has, and what it draws only with a written read, is not drawn */
+    expect(root.textContent).not.toMatch(/Simulate a video for them|All 10|Ideas for them|What works with them|Interests/);
+    expect(root.querySelector(".ax-all")).toBeNull();
   });
 
   it("tints the open group's row while its sheet is open, and no row at rest", () => {

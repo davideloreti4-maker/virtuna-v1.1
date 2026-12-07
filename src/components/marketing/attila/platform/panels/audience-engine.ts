@@ -1,10 +1,10 @@
 /**
- * Your audience: who her 1,000 viewers are, as the app's Audience page shows it under "Who they are"
- * (audience-next/audience-screen.tsx, groups-card.tsx, ring-card.tsx), then one group's sheet (group-sheet.tsx). The
- * card stands at rest, the small ring whole beside its ten rows; then Fast scrollers, the group behind "a third leave
+ * Your audience: the app's Audience page for her account, ring first (audience-next/audience-screen.tsx, ring-card.tsx,
+ * source-card.tsx, groups-card.tsx; spec 2026-12-07-audience-ring-first), then one group's sheet (group-sheet.tsx).
+ * The page stands at rest, the ring of her 1,000 viewers whole; then Fast scrollers, the group behind "a third leave
  * by 0:03", is opened as a tap on its wedge or its row opens it in the app: the other nine wedges step back, the
- * ring's centre says the group's count over its name, its row is tinted, and its sheet comes up (a bottom sheet on a
- * phone, a dialog on a wide window). It stays open: nothing here walks from group to group by itself.
+ * ring's centre says the group's count over its name, its row under "Who they are" is tinted, and its sheet comes up
+ * (a bottom sheet on a phone, a dialog on a wide window). It stays open: nothing here walks from group to group.
  *
  * The motion is the app's own (the sheet's slide or fade, the wedges' fade), written in app.module.css; the player only
  * says when: a short wait, then `data-sheet="open"` on the screen.
@@ -17,13 +17,14 @@ export const OPEN = BY_SHARE.findIndex((g) => g.goneBy === FIRST_GONE);
 /** How long the page stands at rest before the group is opened (ms). */
 export const WAIT = 1400;
 
-/** The page's ring is drawn at this share of its 286 box, about 180 px (audience-next/ring-card.tsx `RING_SCALE`). */
-export const RING_SCALE = 0.63;
-
-/** The Audience page's own words (lib/audience-next/audience-words.ts). */
+/** The Audience page's own words (lib/audience-next/audience-words.ts). The example account has no written read, so
+    the page draws no caption, no "Ideas for them" and no texts (the app's own rule for a page with no read). */
 export const WORDS_APP = {
   ringTotal: "1,000",
   ringUnit: "viewers",
+  yourAccount: "Your account",
+  source: "TikTok · read 2 Dec · 12 videos",
+  tryVideo: "Try a video on them",
   whoTheyAre: "Who they are",
   shareOf: "share of your viewers",
   judge: "How they judge a video",

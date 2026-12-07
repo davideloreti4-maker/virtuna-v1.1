@@ -8,9 +8,8 @@
 import { describe, expect, it } from "vitest";
 
 import { NEXT_PLACEHOLDER_BY_TOOL } from "@/components/thread-next/field-copy";
-import { RING_SCALE as APP_RING_SCALE } from "@/components/audience-next/ring-card";
 import { AUDIENCE_RING as APP_AUDIENCE_RING } from "@/lib/audience-next/audience-model";
-import { AUDIENCE_STRINGS, groupCount, seenIn, shareOf } from "@/lib/audience-next/audience-words";
+import { AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
 import { DISCOVER_STRINGS, filterLine } from "@/lib/discover-next/discover-words";
 import { NICHE_LABELS } from "@/lib/discover-next/niches";
 import { timesLabel as appTimes, viewsLabel as appViews } from "@/lib/multiple-words";
@@ -55,7 +54,7 @@ import {
   viewsLabel,
   watchingAt,
 } from "../platform/panel-kit";
-import { OPEN, RING_SCALE, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
+import { OPEN, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
 import { cornerAt, momentLine, SIGNALS } from "../platform/panels/brain-engine";
 import { CHIPS, HOOKS_ASK, LABELS, packWords, REPLY, SCRIPT_ASK, SOURCE_STATS } from "../platform/panels/chat";
 import { DISCOVER } from "../platform/panels/discover";
@@ -169,17 +168,20 @@ describe("the words inside the panels are the app's own", () => {
 
   it("the Audience page and a group's sheet", () => {
     const S = AUDIENCE_STRINGS;
-    /* every word the panel's page says, and no other: the page's heading over its groups is "Who they are" */
+    /* every word the panel's page says, and no other (spec 2026-12-07-audience-ring-first): the ring, the account
+       it was read from (its line by the app's own rule), the main button, then "Who they are". The example account
+       has no written read, so the app draws no caption, no Ideas and no texts: neither does the panel. */
     expect(WORDS_APP).toEqual({
       ringTotal: S.ringTotal,
       ringUnit: S.ringUnit,
+      yourAccount: S.yourAccount,
+      source: sourceLine("own", "tiktok", "read 2 Dec", 12),
+      tryVideo: S.tryVideo,
       whoTheyAre: S.whoTheyAre,
       shareOf: shareOf("your"),
       judge: S.judge,
       seen: seenIn("your"),
     });
-    /* the page draws its ring small, at the app's own scale */
-    expect(RING_SCALE).toBe(APP_RING_SCALE);
     expect(sheetOf(OPEN).count).toBe(groupCount(BY_SHARE[OPEN]!.share * 10));
   });
 
