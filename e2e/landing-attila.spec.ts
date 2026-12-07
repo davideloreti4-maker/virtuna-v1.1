@@ -1788,7 +1788,7 @@ test.describe("panels", () => {
         /* its frame: the 640 stage on a wide screen, a phone's 560 */
         expect(late).toMatchObject({ tail: true, card: "A third leave by 0:03.", links: 0, h: s.name === "desktop" ? 640 : 560 });
         expect(late.fill).toBeGreaterThanOrEqual(0.8);
-        expect(late.p1).toMatch(/four groups/);
+        expect(late.p1).toMatch(/Fast scrollers don’t wait/);
         expect(late.p1).toMatch(/\.$/);
         expect(late.p2).toMatch(/\.$/);
         expect(await page.locator(".pn-ask").textContent()).not.toMatch(/Simulate the new opening|Message Attila/);
@@ -1949,7 +1949,7 @@ test.describe("reduced motion", () => {
         expect(before.audience).toMatchObject({ open: true, dimmed: 9 });
         expect(before.chat).toMatchObject({ shown: "u0,m1,u1,m2,u2,m3", pack: "scored", hooks: "64,52,41,38,33" });
         expect(before.strategist).toMatchObject({ tail: true, links: 0 });
-        expect(before.strategist.p1).toMatch(/four groups/);
+        expect(before.strategist.p1).toMatch(/Fast scrollers don’t wait/);
         expect(before.strategist.p2).toMatch(/\.$/);
 
         /* a minute on screen (every timer and frame in it run): no chapter gives way, nothing plays, nothing changes */
