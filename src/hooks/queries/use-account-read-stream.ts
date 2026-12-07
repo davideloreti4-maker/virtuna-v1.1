@@ -20,7 +20,8 @@ import { resolveRunError } from '@/lib/net/run-failure';
 import type { AccountReadBlock } from "@/lib/tools/blocks";
 import { parseRunEvidence, type RunEvidence } from "@/lib/tools/evidence";
 import type { StageState } from "@/components/thread/progress-checklist";
-import { useLetGoRun } from "@/hooks/queries/use-let-go-run";
+import { useLetGoRun, type StreamHookOptions } from "@/hooks/queries/use-let-go-run";
+import type { RunStep } from "@/lib/tools/run-steps";
 
 export interface UseAccountReadStreamReturn {
   /** The composed account-read block from the done event (null until it arrives). */
@@ -47,6 +48,12 @@ export interface UseAccountReadStreamReturn {
    * lands, then the post covers as a filmstrip. Null until one arrives ⇒ no rail, not an empty one.
    */
   evidence: RunEvidence | null;
+  /**
+   * The run's steps (`run-step` SSE frames, spec 2026-12-07 §3): each checkpoint the server reported,
+   * upserted by id. Cleared by every start and by reset(). A run let go keeps writing them to its left run
+   * instead. (Not the chat's `step`, its live line, which stays as it is.)
+   */
+  steps: RunStep[];
   /** The two real scrape phases, for the loading spine. Empty until the first frame (4a). */
   stages: StageState[];
   /**
@@ -62,7 +69,7 @@ export interface UseAccountReadStreamReturn {
   reset: () => void;
 }
 
-export function useAccountReadStream(): UseAccountReadStreamReturn {
+export function useAccountReadStream(streamOpts: StreamHookOptions = {}): UseAccountReadStreamReturn {
   const [block, setBlock] = useState<AccountReadBlock | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +77,7 @@ export function useAccountReadStream(): UseAccountReadStreamReturn {
   const [runs, setRuns] = useState(0);
   const [fallbackMessage, setFallbackMessage] = useState<string | null>(null);
   const [evidence, setEvidence] = useState<RunEvidence | null>(null);
+  const [steps, setSteps] = useState<RunStep[]>([]);
   const [stages, setStages] = useState<StageState[]>([]);
 
   // The in-flight request's controller; null once its stream has ended, so Stop can tell a read it
@@ -79,7 +87,7 @@ export function useAccountReadStream(): UseAccountReadStreamReturn {
 
   // The let-go machinery (`use-let-go-run`): each request's number and liveness, a thread switch or an
   // unmount letting the run go on in the background, and the mount effect that owns `isMountedRef`.
-  const letGo = useLetGoRun(abortRef, isMountedRef);
+  const letGo = useLetGoRun(abortRef, isMountedRef, { setSteps, onLeave: streamOpts.onLeave });
 
   const reset = useCallback(() => {
     // A read still out is let go, not ended: the composer resets every stream when the creator opens
@@ -94,6 +102,7 @@ export function useAccountReadStream(): UseAccountReadStreamReturn {
     setFallbackMessage(null);
     setEvidence(null);
     setStages([]);
+    setSteps([]);
   }, [letGo]);
 
   const stop = useCallback(() => {
@@ -113,7 +122,7 @@ export function useAccountReadStream(): UseAccountReadStreamReturn {
     abortRef.current = controller;
     // This request's number and liveness (`use-let-go-run`): once let go, every frame it still sends
     // is read and dropped, so it reaches its end without touching the next chat's run.
-    const { gen, isLive } = letGo.begin();
+    const { gen, isLive, steps: feed } = letGo.begin();
 
     setBlock(null);
     setError(null);
@@ -164,7 +173,7 @@ export function useAccountReadStream(): UseAccountReadStreamReturn {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (!isLive()) continue; // detached: read on to the end, draw nothing
+        if (!feed.wanted()) continue; // let go, kept by no left run: read on to the end, draw nothing
         buffer += decoder.decode(value, { stream: true });
 
         const frames = buffer.split("\n\n");
@@ -185,6 +194,14 @@ export function useAccountReadStream(): UseAccountReadStreamReturn {
           } catch {
             continue; // malformed JSON — skip frame
           }
+
+          // The run's steps (spec 2026-12-07 §3): drawn while live; a run let go keeps writing them to its
+          // left run (`left-runs`) and draws nothing else.
+          if (eventType === "run-step") {
+            feed.frame(data);
+            continue;
+          }
+          if (!isLive()) continue;
 
           if (eventType === "stage") {
             // 4a — the two real scrape phases. Last-write-wins per name so a repeat frame cannot
@@ -251,5 +268,5 @@ export function useAccountReadStream(): UseAccountReadStreamReturn {
     }
   }, [letGo]);
 
-  return { block, isStreaming, error, isStopped, runs, fallbackMessage, evidence, stages, start, stop, reset };
+  return { block, isStreaming, error, isStopped, runs, fallbackMessage, evidence, steps, stages, start, stop, reset };
 }

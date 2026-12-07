@@ -35,7 +35,8 @@ import { parsePopulationProp, parseProofProp } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
 import { parseRunEvidence, type RunEvidence } from '@/lib/tools/evidence';
 import type { IntentLens } from '@/lib/audience/intent-lens';
-import { useLetGoRun } from '@/hooks/queries/use-let-go-run';
+import { useLetGoRun, type StreamHookOptions } from '@/hooks/queries/use-let-go-run';
+import type { RunStep } from '@/lib/tools/run-steps';
 
 // ── Partial remix card (band/fraction absent until score event) ────────────────
 
@@ -134,6 +135,12 @@ export interface UseRemixStreamReturn {
   /** Pipeline stages — populated by SSE stage events (STUDIO-01). */
   stages: StageState[];
   /**
+   * The run's steps (`run-step` SSE frames, spec 2026-12-07 §3): each checkpoint the server reported,
+   * upserted by id. Cleared by every start and by reset(). A run let go keeps writing them to its left run
+   * instead. (Not the chat's `step`, its live line, which stays as it is.)
+   */
+  steps: RunStep[];
+  /**
    * The real artifacts this run touched mid-flight (`evidence` SSE frame): the proven outlier
    * videos it is grounded on, or the post it resolved. Rendered by the loading spine's evidence
    * rail (run-evidence.tsx). null on a run that produced none — an ungrounded generation, a
@@ -173,7 +180,7 @@ export interface UseRemixStreamReturn {
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
-export function useRemixStream(): UseRemixStreamReturn {
+export function useRemixStream(streamOpts: StreamHookOptions = {}): UseRemixStreamReturn {
   const [streamingCards, setStreamingCards] = useState<PartialRemixCard[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -196,6 +203,7 @@ export function useRemixStream(): UseRemixStreamReturn {
    */
   const [isClosed, setIsClosed] = useState(false);
   const [stages, setStages] = useState<StageState[]>([]);
+  const [steps, setSteps] = useState<RunStep[]>([]);
   /**
    * The artifacts this run has touched so far (`evidence` SSE frame) — the proven outliers it is
    * grounded on, or the post it resolved. Feeds the loading spine's evidence rail. Cleared at the
@@ -213,7 +221,7 @@ export function useRemixStream(): UseRemixStreamReturn {
 
   // The let-go machinery (`use-let-go-run`): each request's number and liveness, a thread switch or an
   // unmount letting the run go on in the background, and the mount effect that owns `isMountedRef`.
-  const letGo = useLetGoRun(abortRef, isMountedRef);
+  const letGo = useLetGoRun(abortRef, isMountedRef, { setSteps, onLeave: streamOpts.onLeave });
 
   const cardsRef = useRef<PartialRemixCard[]>([]);
   const stagesRef = useRef<StageState[]>([]);
@@ -226,6 +234,7 @@ export function useRemixStream(): UseRemixStreamReturn {
     setIsStopped(false);
     setIsClosed(false);
     setStages([]);
+    setSteps([]);
     setEvidence(null);
     setFollowupText(null);
     cardsRef.current = [];
@@ -252,7 +261,7 @@ export function useRemixStream(): UseRemixStreamReturn {
     abortRef.current = controller;
     // This request's number and liveness (`use-let-go-run`): once let go, every frame it still sends
     // is read and dropped, so it reaches its end without touching the next chat's run.
-    const { gen, isLive } = letGo.begin();
+    const { gen, isLive, steps: feed } = letGo.begin();
     lastCallRef.current = [url, platform, intent, brief];
 
     setStreamingCards([]);
@@ -304,7 +313,7 @@ export function useRemixStream(): UseRemixStreamReturn {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (!isLive()) continue; // detached: read on to the end, draw nothing
+        if (!feed.wanted()) continue; // let go, kept by no left run: read on to the end, draw nothing
         buffer += decoder.decode(value, { stream: true });
 
         const frames = buffer.split('\n\n');
@@ -326,6 +335,14 @@ export function useRemixStream(): UseRemixStreamReturn {
           } catch {
             continue;
           }
+
+          // The run's steps (spec 2026-12-07 §3): drawn while live; a run let go keeps writing them to its
+          // left run (`left-runs`) and draws nothing else.
+          if (eventType === 'run-step') {
+            feed.frame(data);
+            continue;
+          }
+          if (!isLive()) continue;
 
           if (eventType === 'evidence') {
             // Real artifacts, mid-run. parseRunEvidence is total (null on anything malformed)
@@ -491,6 +508,7 @@ export function useRemixStream(): UseRemixStreamReturn {
     runs,
     isClosed,
     stages,
+    steps,
     evidence,
     followupText,
     start,

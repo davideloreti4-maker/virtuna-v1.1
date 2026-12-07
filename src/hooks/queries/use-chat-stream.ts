@@ -38,7 +38,8 @@ import { forgetResumeSent, noteResumeSent } from '@/lib/thread-next/resumes-sent
 import type { MarkdownBlock } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
 import { parseRunEvidence, type RunEvidence } from '@/lib/tools/evidence';
-import { useLetGoRun } from '@/hooks/queries/use-let-go-run';
+import { useLetGoRun, type StreamHookOptions } from '@/hooks/queries/use-let-go-run';
+import type { RunStep } from '@/lib/tools/run-steps';
 import { NEW_LOOK_ENABLED } from '@/lib/flags/new-look';
 import { RESULT_TYPES } from '@/lib/thread-next/answer-parts';
 import { parseStepFrame, type ActiveStep, type StepFrame } from '@/lib/tools/chat-steps';
@@ -61,6 +62,12 @@ export interface UseChatStreamReturn {
    * each `dispatch` event so a second skill run in one turn starts a fresh spine.
    */
   stages: StageState[];
+  /**
+   * The run's steps (`run-step` SSE frames, spec 2026-12-07 §3): each checkpoint the server reported,
+   * upserted by id. Cleared by every start and by reset(). A run let go keeps writing them to its left run
+   * instead. (Not the chat's `step`, its live line, which stays as it is.)
+   */
+  steps: RunStep[];
   /**
    * What the chat is doing right now (`step` SSE frame, spec 2026-12-07-chat-step-progress §4.6): the latest
    * step still running, with the model's own words once they are known. Null between steps, and cleared on
@@ -230,12 +237,14 @@ function newTurnId(): string {
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
-export function useChatStream(): UseChatStreamReturn {
+export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStreamReturn {
   const [streamingText, setStreamingText] = useState('');
   // Skill card-blocks + stages from a chat-as-agent dispatch (CHAT_AGENT_DISPATCH). Empty on a
   // plain chat turn — these paths only fire when the route ran a skill (event: block / stage).
   const [streamingBlocks, setStreamingBlocks] = useState<unknown[]>([]);
   const [stages, setStages] = useState<StageState[]>([]);
+  // The run's checkpoints (`run-step` frames). Not `step` / `stepsRef` below: those are the live line's.
+  const [steps, setSteps] = useState<RunStep[]>([]);
   /**
    * The artifacts this run has touched so far (`evidence` SSE frame) — the proven outliers it is
    * grounded on, or the post it resolved. Feeds the loading spine's evidence rail. Cleared at the
@@ -289,7 +298,7 @@ export function useChatStream(): UseChatStreamReturn {
 
   // The let-go machinery (`use-let-go-run`): each request's number and liveness, a thread switch or an
   // unmount letting the run go on in the background, and the mount effect that owns `isMountedRef`.
-  const letGo = useLetGoRun(abortRef, isMountedRef);
+  const letGo = useLetGoRun(abortRef, isMountedRef, { setSteps, onLeave: streamOpts.onLeave });
 
   // Keep a ref copy of accumulated text to avoid stale closures during streaming
   const textRef = useRef('');
@@ -304,6 +313,7 @@ export function useChatStream(): UseChatStreamReturn {
     setStreamingText('');
     setStreamingBlocks([]);
     setStages([]);
+    setSteps([]);
     setEvidence(null);
     setWarnings([]);
     setDispatchedSkill(null);
@@ -376,11 +386,13 @@ export function useChatStream(): UseChatStreamReturn {
     abortRef.current = controller;
     // This request's number and liveness (`use-let-go-run`): once let go, every frame it still sends
     // is read and dropped, so it reaches its end without touching the next chat's run.
-    const { gen, isLive } = letGo.begin();
+    const { gen, isLive, steps: feed } = letGo.begin();
     // Still the run on screen: live (not let go, and no newer run) and not stopped. Stop takes the
     // request out of `abortRef` at once but aborts it only once the route has heard (`stop`), so
     // frames still arriving in between are read and dropped: the turn keeps what was on screen.
     const ours = () => isLive() && abortRef.current === controller;
+    // Still worth decoding: the run on screen, or a run let go into a left run (never one stopped here).
+    const keeps = () => ours() || (!isLive() && feed.wanted());
     lastCallRef.current = [ask, platform, skill, opts];
     // The turn's id (spec §4.1): minted here, posted with the ask; the `meta` frame confirms it.
     let runTurnId = newTurnId();
@@ -465,7 +477,7 @@ export function useChatStream(): UseChatStreamReturn {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (!ours()) continue; // detached or stopped: read on to the end, draw nothing
+        if (!keeps()) continue; // stopped, or let go into no left run: read on to the end, draw nothing
         buffer += decoder.decode(value, { stream: true });
 
         // Frames are delimited by \n\n (SSE spec)
@@ -488,6 +500,14 @@ export function useChatStream(): UseChatStreamReturn {
           } catch {
             continue; // malformed JSON — skip frame
           }
+
+          // The run's checkpoints (spec 2026-12-07 §3): drawn while ours; a run let go keeps writing them to
+          // its left run. Not the live line's `step` frame, read below as before.
+          if (eventType === 'run-step') {
+            feed.frame(data);
+            continue;
+          }
+          if (!ours()) continue;
 
           if (eventType === 'meta') {
             // meta leads the stream — parse coldStart signal (D-08) and the turn's id: the one the
@@ -692,6 +712,7 @@ export function useChatStream(): UseChatStreamReturn {
     streamingText,
     streamingBlocks,
     stages,
+    steps,
     step,
     evidence,
     warnings,

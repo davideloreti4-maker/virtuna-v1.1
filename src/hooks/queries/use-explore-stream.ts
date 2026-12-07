@@ -31,7 +31,8 @@ import { reportSession401, SessionExpiredRefusal } from '@/lib/auth/session-expi
 import { resolveRunError } from '@/lib/net/run-failure';
 import type { OutlierGridBlock } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
-import { useLetGoRun } from '@/hooks/queries/use-let-go-run';
+import { useLetGoRun, type StreamHookOptions } from '@/hooks/queries/use-let-go-run';
+import type { RunStep } from '@/lib/tools/run-steps';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -80,6 +81,12 @@ export interface UseExploreStreamReturn {
   /** Pipeline stages — populated by SSE stage events. Ephemeral: shown during streaming. */
   stages: StageState[];
   /**
+   * The run's steps (`run-step` SSE frames, spec 2026-12-07 §3): each checkpoint the server reported,
+   * upserted by id. Cleared by every start and by reset(). A run let go keeps writing them to its left run
+   * instead. (Not the chat's `step`, its live line, which stays as it is.)
+   */
+  steps: RunStep[];
+  /**
    * Start the Explore pull. Call from the composer Explore send or a quick-action.
    * Re-expose as the retry entry point for the skill-run error state.
    */
@@ -108,7 +115,7 @@ export interface UseExploreStreamReturn {
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
 
-export function useExploreStream(): UseExploreStreamReturn {
+export function useExploreStream(streamOpts: StreamHookOptions = {}): UseExploreStreamReturn {
   const [streamingBlock, setStreamingBlock] = useState<OutlierGridBlock | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -117,6 +124,7 @@ export function useExploreStream(): UseExploreStreamReturn {
   const [isStopped, setIsStopped] = useState(false);
   const [runs, setRuns] = useState(0);
   const [stages, setStages] = useState<StageState[]>([]);
+  const [steps, setSteps] = useState<RunStep[]>([]);
 
   // The in-flight request's controller; null once its stream has ended, so Stop can tell a run it
   // cut short from one that was already over.
@@ -129,7 +137,7 @@ export function useExploreStream(): UseExploreStreamReturn {
 
   // The let-go machinery (`use-let-go-run`): each request's number and liveness, a thread switch or an
   // unmount letting the run go on in the background, and the mount effect that owns `isMountedRef`.
-  const letGo = useLetGoRun(abortRef, isMountedRef);
+  const letGo = useLetGoRun(abortRef, isMountedRef, { setSteps, onLeave: streamOpts.onLeave });
 
   const reset = useCallback(() => {
     setStreamingBlock(null);
@@ -139,6 +147,7 @@ export function useExploreStream(): UseExploreStreamReturn {
     setIsDone(false);
     setIsStopped(false);
     setStages([]);
+    setSteps([]);
     stagesRef.current = [];
   }, []);
 
@@ -163,7 +172,7 @@ export function useExploreStream(): UseExploreStreamReturn {
     abortRef.current = controller;
     // This request's number and liveness (`use-let-go-run`): once let go, every frame it still sends
     // is read and dropped, so it reaches its end without touching the next chat's run.
-    const { gen, isLive } = letGo.begin();
+    const { gen, isLive, steps: feed } = letGo.begin();
     lastCallRef.current = params;
 
     // Reset state for a new run.
@@ -209,7 +218,7 @@ export function useExploreStream(): UseExploreStreamReturn {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (!isLive()) continue; // detached: read on to the end, draw nothing
+        if (!feed.wanted()) continue; // let go, kept by no left run: read on to the end, draw nothing
         buffer += decoder.decode(value, { stream: true });
 
         // Frames are delimited by \n\n (SSE spec).
@@ -232,6 +241,14 @@ export function useExploreStream(): UseExploreStreamReturn {
           } catch {
             continue; // malformed JSON — skip frame
           }
+
+          // The run's steps (spec 2026-12-07 §3): drawn while live; a run let go keeps writing them to its
+          // left run (`left-runs`) and draws nothing else.
+          if (eventType === 'run-step') {
+            feed.frame(data);
+            continue;
+          }
+          if (!isLive()) continue;
 
           if (eventType === 'stage') {
             // Upsert stage by name — preserve order of first appearance (verbatim use-hooks-stream).
@@ -321,6 +338,7 @@ export function useExploreStream(): UseExploreStreamReturn {
     isStopped,
     runs,
     stages,
+    steps,
     start,
     retry,
     stop,
