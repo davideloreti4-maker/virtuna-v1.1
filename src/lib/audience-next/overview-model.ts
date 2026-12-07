@@ -6,7 +6,7 @@
  */
 import type { Audience } from "@/lib/audience/audience-types";
 import {
-  groupsOf, identityOf, interestsOf, ownAudiences, readDaysOf, summaryOf, switcherChoicesOf, type AccountRef, type Face,
+  groupsOf, identityOf, ownAudiences, readDaysOf, switcherChoicesOf, writtenReadOf, type AccountRef, type Face,
 } from "./audience-model";
 import { factsLine, mostly, readAgo } from "./audience-words";
 
@@ -55,7 +55,7 @@ export function overviewOf(
     const { kind, platform } = identityOf(a, accounts, audiences);
     const { groups } = groupsOf(a);
     const days = readDaysOf(a, now);
-    const summary = summaryOf(a);
+    const { summary, interests } = writtenReadOf(a);
     return {
       id: choice.id,
       name: choice.name,
@@ -64,7 +64,7 @@ export function overviewOf(
       isDefault: choice.selected,
       read: days === null ? null : readAgo(days),
       summary,
-      interests: interestsOf(a.signature?.audience?.interest_tags).slice(0, CARD_INTERESTS),
+      interests: interests.slice(0, CARD_INTERESTS),
       fallback: summary === null && groups.length > 0 ? mostly(groups[0]!.name, groups[1]?.name ?? null) : null,
       hasGroups: groups.length > 0,
     };

@@ -37,16 +37,24 @@ const FULL = (layout: { wedges: readonly { dots: readonly unknown[] }[] }): Wedg
  *  the drawing, the word came out at about 8 px). */
 const CENTRE_TYPE = {
   full: { number: 30, numberY: 1.9, word: 13, name: 12, wordY: 21.7 },
-  small: { number: 20, numberY: 1, word: 12, name: 11, wordY: 14.5 },
+  small: { number: 20, word: 12, name: 11 },
 } as const;
+
+/**
+ * The widest a group's name runs in the small ring's centre before it wraps. Measured 2026-12-07 at 11 px
+ * against the innermost dots (a 79 px opening, narrower below the centre where the name sits): "Fast scrollers"
+ * (69 px) touched none; "Silent viewers" and "Niche experts" (72), "Loyal followers" (78) and
+ * "From other niches" (94) did.
+ */
+export const SMALL_NAME_MAX = 70;
 
 /**
  * The middle of the ring, as the text result's (`text-result.tsx`, `RingCentre`): the number 30 at 700 over
  * its word 13 (12 for a group's name, so the longest stays inside the innermost dots). In SVG, centred in its
- * box. `small`: drawn over a scaled ring, outside its transform, the number 20 over the word 12 (a name 11).
+ * box.
  */
-function RingCentre({ group, small = false }: { group: PageGroup | null; small?: boolean }) {
-  const type = small ? CENTRE_TYPE.small : CENTRE_TYPE.full;
+function RingCentre({ group }: { group: PageGroup | null }) {
+  const type = CENTRE_TYPE.full;
   return (
     <svg
       aria-hidden
@@ -63,6 +71,26 @@ function RingCentre({ group, small = false }: { group: PageGroup | null; small?:
         {group ? group.name : AUDIENCE_STRINGS.ringUnit}
       </text>
     </svg>
+  );
+}
+
+/**
+ * The small ring's middle: drawn over the scaled ring, outside its transform, the number 20 over the word 12
+ * (a name 11). In HTML, so a name wider than `SMALL_NAME_MAX` wraps onto two balanced lines ("From other" /
+ * "niches"); the two or three lines are centred as one block, so a second line lifts the first instead of
+ * sinking into the dots, where the opening narrows.
+ */
+function SmallRingCentre({ group }: { group: PageGroup | null }) {
+  const type = CENTRE_TYPE.small;
+  return (
+    <div aria-hidden data-ring-centre="" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+      <span data-centre-line="" style={{ fontSize: type.number, lineHeight: "20px" }} className="font-bold tracking-[-0.045em] tabular-nums text-foreground">
+        {group ? COUNT.format(group.count) : AUDIENCE_STRINGS.ringTotal}
+      </span>
+      <span data-centre-line="" style={{ fontSize: group ? type.name : type.word, lineHeight: "13px", maxWidth: SMALL_NAME_MAX }} className="text-balance text-foreground-secondary">
+        {group ? group.name : AUDIENCE_STRINGS.ringUnit}
+      </span>
+    </div>
   );
 }
 
@@ -117,7 +145,7 @@ export const RingCard = memo(function RingCard({ wedges, groups, focus, onPick, 
   );
   if (full) return ring;
   return (
-    <Scaled size={layout.size} scale={scale} centre={<RingCentre group={group} small />}>
+    <Scaled size={layout.size} scale={scale} centre={<SmallRingCentre group={group} />}>
       {ring}
     </Scaled>
   );

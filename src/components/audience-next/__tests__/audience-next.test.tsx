@@ -155,7 +155,8 @@ function show(read: AudienceNextRead) {
 const block = (name: string) => document.querySelector<HTMLElement>(`[data-block="${name}"]`);
 const groupRows = () => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-group-row]"));
 const dimmed = () => Array.from(document.querySelectorAll("[data-ring] [data-dimmed]")).map((w) => w.getAttribute("data-wedge"));
-const centre = () => Array.from(document.querySelectorAll("[data-ring-centre] text")).map((t) => t.textContent);
+// The page's ring is the small one: its centre is HTML lines (a long name wraps), not SVG text.
+const centre = () => Array.from(document.querySelectorAll("[data-ring-centre] [data-centre-line]")).map((t) => t.textContent);
 const tryVideo = () => screen.getByRole("button", { name: S.tryVideo });
 const ideas = () => screen.getByRole("button", { name: S.ideas });
 const more = (name: string) => screen.getByRole("button", { name: moreLabel(name) });

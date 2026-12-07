@@ -11,7 +11,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { DEV_PAGES } from "@/app/(app)/dev/audience/fixtures";
 
-import { PaleRing, RING_SCALE, RingCard } from "../ring-card";
+import { PaleRing, RING_SCALE, RingCard, SMALL_NAME_MAX } from "../ring-card";
 
 afterEach(cleanup);
 
@@ -76,7 +76,10 @@ describe("RingCard", () => {
 describe("RingCard at RING_SCALE (the audience page's small ring)", () => {
   const small = (focus: (typeof page.groups)[number]["group"] | null = null) =>
     render(<RingCard wedges={page.wedges} groups={page.groups} focus={focus} onPick={vi.fn()} scale={RING_SCALE} />);
-  const sizes = (root: HTMLElement) => Array.from(root.querySelectorAll("[data-ring-centre] text")).map((t) => t.getAttribute("font-size"));
+  // The small centre is HTML (a name wraps); its lines are the `[data-centre-line]` spans.
+  const lines = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>("[data-ring-centre] [data-centre-line]"));
+  const smallCentre = (root: HTMLElement) => lines(root).map((l) => l.textContent);
+  const sizes = (root: HTMLElement) => lines(root).map((l) => l.style.fontSize.replace("px", ""));
 
   it("the centre is drawn outside the scaled drawing, at sizes that read: 20 over 12", () => {
     const { container } = small();
@@ -86,7 +89,7 @@ describe("RingCard at RING_SCALE (the audience page's small ring)", () => {
     expect(transformed[0]!.contains(middle)).toBe(false);
     expect(container.querySelector("[data-ring-scaled]")!.contains(middle)).toBe(true);
     expect(middle.getAttribute("aria-hidden")).toBe("true");
-    expect(centre(container)).toEqual(["1,000", "viewers"]);
+    expect(smallCentre(container)).toEqual(["1,000", "viewers"]);
     expect(sizes(container)).toEqual(["20", "12"]);
     // What a screen reader hears: still the total, once.
     expect(Array.from(container.querySelectorAll(".sr-only")).map((el) => el.textContent)).toEqual(["1,000 viewers"]);
@@ -95,13 +98,29 @@ describe("RingCard at RING_SCALE (the audience page's small ring)", () => {
   it("a group looked at: its count over its name, the name at 11", () => {
     const savers = page.groups.find((g) => g.group === "saver")!;
     const { container } = small("saver");
-    expect(centre(container)).toEqual([String(savers.count), "Savers"]);
+    expect(smallCentre(container)).toEqual([String(savers.count), "Savers"]);
     expect(sizes(container)).toEqual(["20", "11"]);
+  });
+
+  it("a name wider than the opening wraps: capped at SMALL_NAME_MAX, balanced, the block centred (measured 2026-12-07)", () => {
+    // At 11 px "From other niches" is 94 px and "Loyal followers" 78 against a 79 px opening that narrows below
+    // the centre; "Fast scrollers" (69) is the widest that touched no dot on one line.
+    expect(SMALL_NAME_MAX).toBe(70);
+    const { container } = small("cross_niche_curiosity");
+    const [count, name] = lines(container);
+    expect(smallCentre(container)).toEqual([String(page.groups.find((g) => g.group === "cross_niche_curiosity")!.count), "From other niches"]);
+    expect(name!.style.maxWidth).toBe("70px");
+    expect(name!.className).toContain("text-balance");
+    expect(count!.style.maxWidth).toBe("");
+    // Centred as one block, so a second line lifts the first instead of sinking into the dots.
+    const middle = container.querySelector<HTMLElement>("[data-ring-centre]")!;
+    expect(middle.className).toMatch(/\binset-0\b/);
+    expect(middle.className).toMatch(/\bjustify-center\b/);
   });
 
   it("full size, the centre is the ring's own: 30 over 13, inside the ring's box", () => {
     const { container } = ring();
-    expect(sizes(container)).toEqual(["30", "13"]);
+    expect(Array.from(container.querySelectorAll("[data-ring-centre] text")).map((t) => t.getAttribute("font-size"))).toEqual(["30", "13"]);
     expect(container.querySelector("[data-ring-scaled]")).toBeNull();
   });
 });
