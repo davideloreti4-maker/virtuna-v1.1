@@ -28,7 +28,7 @@ const SYNTHESIS = "We read @nia.tests fine — building the audience from it is 
 
 const stage = (name: string, status: "active" | "done"): BuildEvent => ({ type: "stage", name, status });
 const covers = (n: number) => Array.from({ length: n }, (_, i) => `https://cdn.example.test/cover-${i}.jpg`);
-const evidence = (count: number, picture: string | null = null): BuildEvent => ({ type: "evidence", handle: "nia.tests", picture, covers: covers(count), count });
+const evidence = (count: number, picture: string | null = null): BuildEvent => ({ type: "evidence", handle: "nia.tests", name: null, followers: null, picture, covers: covers(count), count });
 const stateOf = (events: BuildEvent[], request: BuildRequest = OWN): BuildState => events.reduce(applyEvent, startBuild(request));
 
 const AT_WATCH = [stage(READ, "active"), stage(READ, "done"), stage(WATCH, "active")];
@@ -126,7 +126,7 @@ describe("BuildingView: while the read runs", () => {
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const same = "https://cdn.example.test/same.jpg";
-      const { container } = show({ state: stateOf([{ type: "evidence", handle: "nia.tests", picture: null, covers: [same, same, covers(1)[0]!], count: 3 }]) });
+      const { container } = show({ state: stateOf([{ type: "evidence", handle: "nia.tests", name: null, followers: null, picture: null, covers: [same, same, covers(1)[0]!], count: 3 }]) });
       const imgs = [...container.querySelector("[data-evidence]")!.querySelectorAll("img")].map((i) => i.getAttribute("src"));
       expect(imgs).toEqual([same, same, covers(1)[0]]);
       expect(warn.mock.calls.filter((c) => String(c[0]).includes("same key"))).toEqual([]);
@@ -209,7 +209,7 @@ describe("BuildingView: too little to read", () => {
 
 describe("BuildingView: a failed read", () => {
   it("new: the server's synthesis sentence as an alert, and Try again", () => {
-    const { onTryAgain } = show({ state: stateOf([{ type: "error", message: SYNTHESIS }]) });
+    const { onTryAgain } = show({ state: stateOf([{ type: "error", message: SYNTHESIS, unreadable: false }]) });
     expect(screen.getByRole("alert")).toHaveTextContent(SYNTHESIS);
     fireEvent.click(screen.getByRole("button", { name: S.tryAgain }));
     expect(onTryAgain).toHaveBeenCalledTimes(1);
@@ -217,7 +217,7 @@ describe("BuildingView: a failed read", () => {
   });
 
   it("new: under Try again, the quiet way to change what was typed (a mistyped handle is not a dead end)", () => {
-    const { onTryAnother } = show({ state: stateOf([{ type: "error", message: null }]), tryAnotherLabel: S.tryAnother });
+    const { onTryAnother } = show({ state: stateOf([{ type: "error", message: null, unreadable: false }]), tryAnotherLabel: S.tryAnother });
     const buttons = screen.getAllByRole("button").map((b) => b.textContent);
     expect(buttons).toEqual([S.tryAgain, S.tryAnother]);
     expect(screen.getByRole("button", { name: S.tryAnother }).className).not.toMatch(/bg-action/);
@@ -226,17 +226,17 @@ describe("BuildingView: a failed read", () => {
   });
 
   it("new, a description's: Change the description", () => {
-    show({ state: stateOf([{ type: "error", message: null }], DESCRIBED), whose: null, tryAnotherLabel: S.changeDescription });
+    show({ state: stateOf([{ type: "error", message: null, unreadable: false }], DESCRIBED), whose: null, tryAnotherLabel: S.changeDescription });
     expect(screen.getByRole("button", { name: S.changeDescription })).toBeInTheDocument();
   });
 
   it("new: the local sentence", () => {
-    show({ state: stateOf([{ type: "error", message: "Calibration failed. Check the handle and try again." }]) });
+    show({ state: stateOf([{ type: "error", message: "Calibration failed. Check the handle and try again.", unreadable: false }]) });
     expect(screen.getByRole("alert")).toHaveTextContent(S.accountNotFound);
   });
 
   it("again: the sentence, Try again, Close", () => {
-    const { onTryAgain, onClose } = show({ state: stateOf([{ type: "error", message: null }]), mode: "again" });
+    const { onTryAgain, onClose } = show({ state: stateOf([{ type: "error", message: null, unreadable: false }]), mode: "again" });
     expect(screen.getByRole("alert")).toHaveTextContent(S.accountNotFound);
     fireEvent.click(screen.getByRole("button", { name: S.tryAgain }));
     fireEvent.click(screen.getByRole("button", { name: S.close }));
@@ -245,7 +245,7 @@ describe("BuildingView: a failed read", () => {
   });
 
   it("Try again takes the focus", () => {
-    show({ state: stateOf([{ type: "error", message: null }]) });
+    show({ state: stateOf([{ type: "error", message: null, unreadable: false }]) });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: S.tryAgain }));
   });
 });
@@ -297,9 +297,9 @@ describe("BuildingView: axe", () => {
     ["running with evidence", { state: stateOf([...AT_WATCH, evidence(12, "https://cdn.example.test/nia.jpg")]), slow: true }],
     ["settling", { state: stateOf([{ type: "done", audienceId: "a-1" }]) }],
     ["thin", { state: stateOf([{ type: "fallback" }]) }],
-    ["failed", { state: stateOf([{ type: "error", message: SYNTHESIS }]) }],
+    ["failed", { state: stateOf([{ type: "error", message: SYNTHESIS, unreadable: false }]) }],
     ["again, thin", { state: stateOf([{ type: "fallback" }]), mode: "again" as const }],
-    ["again, failed", { state: stateOf([{ type: "error", message: null }]), mode: "again" as const }],
+    ["again, failed", { state: stateOf([{ type: "error", message: null, unreadable: false }]), mode: "again" as const }],
   ])("%s is clean", async (_name, props) => {
     const { container } = show(props);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up

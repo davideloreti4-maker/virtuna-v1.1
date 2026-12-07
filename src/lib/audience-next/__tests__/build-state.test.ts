@@ -95,6 +95,8 @@ describe("applyEvent: the evidence", () => {
   const evidence = (count: number, picture: string | null = null): BuildEvent => ({
     type: "evidence",
     handle: "nia.tests",
+    name: null,
+    followers: null,
     picture,
     covers: coversOf(count),
     count,
@@ -137,16 +139,16 @@ describe("applyEvent: the outcomes", () => {
   });
 
   it("an error: failed, with the sentence failureSentence gives", () => {
-    const s = run(OWN, [{ type: "error", message: SYNTHESIS }]);
+    const s = run(OWN, [{ type: "error", message: SYNTHESIS, unreadable: false }]);
     expect(s.phase).toBe("failed");
     expect(s.sentence).toBe(SYNTHESIS);
-    expect(run(OWN, [{ type: "error", message: null }]).sentence).toBe(S.accountNotFound);
+    expect(run(OWN, [{ type: "error", message: null, unreadable: false }]).sentence).toBe(S.accountNotFound);
   });
 
   it.each(["thin", "failed"] as const)("nothing changes after %s", (phase) => {
-    const end: BuildEvent = phase === "thin" ? { type: "fallback" } : { type: "error", message: null };
+    const end: BuildEvent = phase === "thin" ? { type: "fallback" } : { type: "error", message: null, unreadable: false };
     const s = run(OWN, [end]);
-    for (const e of [stage(READ, "done"), { type: "done", audienceId: ID } as BuildEvent, { type: "fallback" } as BuildEvent, { type: "error", message: SYNTHESIS } as BuildEvent]) {
+    for (const e of [stage(READ, "done"), { type: "done", audienceId: ID } as BuildEvent, { type: "fallback" } as BuildEvent, { type: "error", message: SYNTHESIS, unreadable: false } as BuildEvent]) {
       expect(applyEvent(s, e)).toBe(s);
     }
     expect(endOfStream(s)).toBe(s);
@@ -155,14 +157,14 @@ describe("applyEvent: the outcomes", () => {
   it("nothing changes after done", () => {
     const s = endOfStream(run(OWN, [{ type: "done", audienceId: ID }]));
     expect(s.phase).toBe("done");
-    expect(applyEvent(s, { type: "error", message: SYNTHESIS })).toBe(s);
+    expect(applyEvent(s, { type: "error", message: SYNTHESIS, unreadable: false })).toBe(s);
     expect(applyEvent(s, stage(READ, "active"))).toBe(s);
     expect(endOfStream(s)).toBe(s);
   });
 
   it("once the audience is made, a late error or fallback does not undo it; a second done keeps the first id", () => {
     const s = run(OWN, [{ type: "done", audienceId: ID }]);
-    expect(applyEvent(s, { type: "error", message: null })).toBe(s);
+    expect(applyEvent(s, { type: "error", message: null, unreadable: false })).toBe(s);
     expect(applyEvent(s, { type: "fallback" })).toBe(s);
     expect(applyEvent(s, { type: "done", audienceId: "another" })).toBe(s);
   });

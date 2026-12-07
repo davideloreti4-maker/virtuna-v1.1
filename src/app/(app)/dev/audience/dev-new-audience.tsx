@@ -39,7 +39,7 @@ const PICTURE = still(
 );
 
 const stage = (name: string, status: "active" | "done"): BuildEvent => ({ type: "stage", name, status });
-const EVIDENCE: Extract<BuildEvent, { type: "evidence" }> = { type: "evidence", handle: "nia.tests", picture: null, covers: COVERS, count: COVERS.length };
+const EVIDENCE: Extract<BuildEvent, { type: "evidence" }> = { type: "evidence", handle: "nia.tests", name: null, followers: null, picture: null, covers: COVERS, count: COVERS.length };
 const at = (events: BuildEvent[]): BuildState => events.reduce(applyEvent, startBuild(NIA));
 
 /** The read a state shows, or null for the form. */
@@ -55,7 +55,7 @@ function readOf(state: DevNewAudienceState): { build: BuildState; slow: boolean 
     case "thin":
       return { build: at([stage(READ, "active"), { type: "fallback" }]), slow: false };
     case "build-failed":
-      return { build: at([stage(READ, "active"), { type: "error", message: null }]), slow: false };
+      return { build: at([stage(READ, "active"), { type: "error", message: null, unreadable: false }]), slow: false };
     default:
       return null;
   }

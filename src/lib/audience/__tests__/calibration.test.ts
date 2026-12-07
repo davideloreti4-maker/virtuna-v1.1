@@ -201,6 +201,22 @@ describe("calibrateFromScrape — thin fallback (honesty spine D-06)", () => {
   });
 });
 
+describe("calibrateFromScrape — the funnel asks for no niche stand-in (nicheFallback: false)", () => {
+  it("a thin own account is the thin fallback, with no niche search and no enrichment", async () => {
+    const deps = makeDeps({ scrapeBundle: vi.fn(async () => makeBundle(0, 3)) });
+    const result = await calibrateFromScrape({ ...BASE_INPUT, nicheFallback: false }, deps);
+    expect(result).toEqual({ fallback: "general", reason: "thin" });
+    expect(deps.scrapeNiche).not.toHaveBeenCalled();
+    expect(deps.enrich).not.toHaveBeenCalled();
+  });
+  it("without it a thin account still takes the niche search (today's /audience/new, unchanged)", async () => {
+    const deps = makeDeps({ scrapeBundle: vi.fn(async () => makeBundle(0, 3)) });
+    const result = await calibrateFromScrape(BASE_INPUT, deps);
+    expect(deps.scrapeNiche).toHaveBeenCalled();
+    expect("audience" in result).toBe(true);
+  });
+});
+
 describe("calibrateFromScrape — target path", () => {
   it("target with a reference handle scrapes that profile", async () => {
     const deps = makeDeps();

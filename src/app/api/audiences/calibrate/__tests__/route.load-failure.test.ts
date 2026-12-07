@@ -81,7 +81,7 @@ const DESCRIBED = {
 };
 
 /** Run the route to the end of its stream and return the one error frame. */
-async function errorFrame(body: unknown, advanceMs = 0): Promise<{ message: string; retry: unknown }> {
+async function errorFrame(body: unknown, advanceMs = 0): Promise<{ message: string; retry: unknown; unreadable?: unknown }> {
   const res = await POST(
     new Request("http://localhost/api/audiences/calibrate", {
       method: "POST",
@@ -169,5 +169,17 @@ describe("an account that is not there is the one case that asks for the handle"
 
     expect(frame.message).toMatch(/check the handle/i);
     expect(frame.retry).toBe(true);
+  });
+});
+
+describe("the funnel reads the failure's kind, not its words (unreadable)", () => {
+  it("an account the run found missing or private is unreadable", async () => {
+    vi.useFakeTimers();
+    fake.run = { defaultDatasetId: "ds-1", status: "SUCCEEDED" };
+    expect((await errorFrame(PERSONAL, 3_100)).unreadable).toBe(true);
+  });
+  it("a failure that is ours is not", async () => {
+    fake.clientError = HARD_LIMIT();
+    expect("unreadable" in (await errorFrame(PERSONAL))).toBe(false);
   });
 });

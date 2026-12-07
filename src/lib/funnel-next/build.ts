@@ -1,0 +1,98 @@
+import type { IntentLens } from "@/lib/audience/intent-lens";
+import type { BuildRequest } from "@/lib/audience-next/build-request";
+import { applyEvent, endOfStream, startBuild, type BuildState } from "@/lib/audience-next/build-state";
+import { readBuildStream } from "@/lib/audience-next/build-stream";
+
+import type { FunnelPlatform } from "./step";
+
+/**
+ * The funnel's build (spec 2026-12-07 handle-first, §1 screens 2–4): today's calibrate stream, started from the app
+ * page after cards 2 and 3 (card 3's answer is its goal, owner ruling 2026-12-07), so the landing's navigation
+ * cannot cut it. No niche stand-in for a thin account.
+ */
+export interface FunnelBuildRequest {
+  handle: string;
+  type: "personal" | "target";
+  platform: FunnelPlatform;
+  /** Card 3: "More views" → grow, "More sales" → sell. */
+  goalIntent: IntentLens;
+  name: string;
+  nicheFallback: false;
+}
+
+export function funnelBuildRequest(handle: string, platform: FunnelPlatform, isOwn: boolean, goal: IntentLens): FunnelBuildRequest {
+  return { handle, type: isOwn ? "personal" : "target", platform, goalIntent: goal, name: `@${handle}`, nicheFallback: false };
+}
+
+/** Card 4's account: what the stream's `evidence` frame says. */
+export interface FunnelEvidence {
+  handle: string;
+  name: string | null;
+  followers: number | null;
+  picture: string | null;
+  covers: string[];
+}
+
+export type FunnelBuildOutcome =
+  | { kind: "made"; audienceId: string }
+  | { kind: "unreadable" }
+  | { kind: "ours"; sentence: string | null }
+  | { kind: "pay-first" }
+  | { kind: "lost" };
+
+export interface FunnelBuildListener {
+  state(s: BuildState): void;
+  evidence(e: FunnelEvidence): void;
+  /** The `done` frame was read: the audience exists (the route still stores the account's posts until it closes). */
+  made(audienceId: string): void;
+}
+
+/** The building view's request: it reads only the handle and the step names. `BuildRequest` is TikTok-only until
+ *  Instagram parity PR1 widens it (Task 17 passes the platform through). */
+function shownRequest(r: FunnelBuildRequest): BuildRequest {
+  return { handle: r.handle, type: r.type, platform: "tiktok", goalIntent: r.goalIntent, name: r.name };
+}
+
+export async function runFunnelBuild(request: FunnelBuildRequest, on: FunnelBuildListener, fetcher: typeof fetch = fetch): Promise<FunnelBuildOutcome> {
+  let s = startBuild(shownRequest(request));
+  on.state(s);
+  let res: Response;
+  try {
+    res = await fetcher("/api/audiences/calibrate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+  } catch {
+    return { kind: "lost" };
+  }
+  if (res.status === 402) return { kind: "pay-first" };
+  if (!res.ok || !res.body) return { kind: "ours", sentence: null };
+
+  let made: string | null = null;
+  let unreadable = false;
+  let sentence: string | null = null;
+  try {
+    for await (const e of readBuildStream(res.body)) {
+      if (e.type === "evidence") on.evidence({ handle: e.handle, name: e.name, followers: e.followers, picture: e.picture, covers: e.covers });
+      if (e.type === "fallback") unreadable = true;
+      if (e.type === "error") {
+        unreadable = e.unreadable;
+        sentence = e.message;
+      }
+      s = applyEvent(s, e);
+      on.state(s);
+      if (e.type === "done" && made === null) {
+        made = e.audienceId;
+        on.made(made);
+      }
+    }
+  } catch {
+    return made ? { kind: "made", audienceId: made } : { kind: "lost" };
+  }
+  on.state(endOfStream(s));
+  if (made) return { kind: "made", audienceId: made };
+  if (unreadable) return { kind: "unreadable" };
+  if (sentence !== null) return { kind: "ours", sentence };
+  return { kind: "lost" };
+}
