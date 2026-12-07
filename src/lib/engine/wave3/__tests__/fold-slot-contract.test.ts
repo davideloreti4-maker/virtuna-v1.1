@@ -108,7 +108,9 @@ describe("fold request — the reaction count is the last thing the model reads"
 describe("runFold — only the viewers that were asked for count", () => {
   beforeEach(() => mockCreate.mockReset());
 
-  const run = (slots: PersonaSlot[]) => runFold(slots, SEGMENTS as never, "hook", [], null);
+  // ONE play: the contract is about a single answer. Several plays: fold-parallel-plays.test.ts.
+  const run = (slots: PersonaSlot[]) =>
+    runFold(slots, SEGMENTS as never, "hook", [], null, undefined, undefined, [{ seed: 7, temperature: 0 }]);
 
   it("drops a viewer nobody asked for and keeps the nine asked viewers", async () => {
     // talking_head: two loyalists, no purposeful_viewer. The model answers "one per archetype".

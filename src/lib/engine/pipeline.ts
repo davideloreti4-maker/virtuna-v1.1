@@ -38,6 +38,7 @@ import { createEmptyRetrievalResult } from "./retrieval-empty";
 // Wave3Pass2Outcome kept for PipelineResult back-compat (field always null after deletion).
 import type { Wave3Pass2Outcome } from "./wave3/pass2";
 import { runFold, type Wave3FoldOutcome } from "./wave3/fold";
+import type { FoldPlay } from "./wave3/fold-plays";
 import { aggregatePersonaResults } from "./wave3/aggregator";
 import { triggerFilmstripGeneration } from "./filmstrip/queue";
 // R1′b — the active audience flows in via PipelineOptions; buildAudienceRepaint projects it
@@ -179,6 +180,11 @@ export interface PipelineOptions {
    * skill). General / null / is_general → no repaint → byte-identical fold (regression-safe).
    */
   audience?: Audience;
+  /**
+   * The plays of the audience step, for measuring only (scripts/measure-fold-plays.ts compares
+   * plans on one file). Left out everywhere else: the fold then makes its own plays (`foldPlays`).
+   */
+  foldPlays?: FoldPlay[];
 }
 
 // =====================================================
@@ -872,6 +878,7 @@ export async function runPredictionPipeline(
         signedVideoUrl, // sighted/deaf fold: qwen3.7-flash watches the video; audio via Wave 0 audio_event
         onStageEvent,
         foldAudienceRepaint,
+        opts?.foldPlays,
       );
       warnings.push(...foldOutcome.warnings);
     } catch (error) {
@@ -893,6 +900,7 @@ export async function runPredictionPipeline(
         warnings: [], // already pushed above — do not double-report
         cost_cents: 0,
         fold_success: false,
+        plays: [],
       };
     }
   }
