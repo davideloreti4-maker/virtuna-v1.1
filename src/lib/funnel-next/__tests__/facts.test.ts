@@ -54,6 +54,8 @@ describe("loadServerFacts", () => {
     expect(f.latestResult).toEqual({ id: "res-1", createdAt: Date.parse("2026-12-08T11:59:00Z") });
   });
   it("scopes every read to the user: own built audiences, live results, newest first (a null time last)", async () => {
+    // The free-build gate's own reads (while enforced) are not this test's; pin it off so the shell's env cannot add them.
+    vi.stubEnv("BILLING_ENFORCE_QUOTA", "false");
     const d = db({});
     await loadServerFacts(d.client, user, null, { now, peek: async () => "free" });
     const readOf = (table: Table) => d.chains.filter((c) => c.table === table).map((c) => c.calls);

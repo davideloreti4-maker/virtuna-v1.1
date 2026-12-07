@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js";
+import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 let user: { id: string; is_anonymous: boolean } | null = null;
@@ -52,6 +52,25 @@ describe("GET /api/funnel/state", () => {
     expect((await GET(req())).status).toBe(401);
     expect(error).toHaveBeenCalledOnce();
     expect(String(error.mock.calls[0]?.[0])).toContain("[funnel/state]");
+  });
+  it("a token the service refused (a stale cookie, 4xx) is a plain 401, nothing logged", async () => {
+    vi.stubEnv("FUNNEL_V2", "on");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    authError = new AuthApiError("invalid JWT: token is expired", 403, "bad_jwt");
+    expect((await GET(req())).status).toBe(401);
+    authError = new AuthApiError("User from sub claim in JWT does not exist", 401, "user_not_found");
+    expect((await GET(req())).status).toBe(401);
+    expect(error).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["a 5xx", 500, "unexpected_failure"],
+    ["a 429 (busy, the session may be fine)", 429, "over_request_rate_limit"],
+  ])("%s from the sign-in service is an outage: 401, logged", async (_label, status, code) => {
+    vi.stubEnv("FUNNEL_V2", "on");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    authError = new AuthApiError("the service failed", status, code);
+    expect((await GET(req())).status).toBe(401);
+    expect(error).toHaveBeenCalledOnce();
   });
   it("the facts, never cached", async () => {
     vi.stubEnv("FUNNEL_V2", "preview");

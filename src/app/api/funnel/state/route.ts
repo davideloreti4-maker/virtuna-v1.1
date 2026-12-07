@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAuthSessionMissingError } from "@supabase/supabase-js";
+import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 
 import { clientIpOf } from "@/lib/funnel-next/client-ip";
 import { FactsUnavailableError, loadServerFacts, type ServerFacts } from "@/lib/funnel-next/facts";
@@ -23,8 +23,10 @@ export async function GET(request: Request): Promise<Response> {
     error: authError,
   } = await supabase.auth.getUser();
   if (!user) {
-    // No session is the plain signed-out case; anything else is the sign-in service failing (still a 401 here).
-    if (authError && !isAuthSessionMissingError(authError)) console.error("[funnel/state] getUser failed", authError);
+    // No session, or a token the service refused (a 4xx: a stale cookie), is the plain signed-out case; a 5xx, a
+    // 429 or no answer is the sign-in service failing (still a 401 here), as `src/app/api/edit/creator.ts` reads it.
+    const refused = isAuthApiError(authError) && authError.status < 500 && authError.status !== 429;
+    if (authError && !isAuthSessionMissingError(authError) && !refused) console.error("[funnel/state] getUser failed", authError);
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   let facts: ServerFacts;
