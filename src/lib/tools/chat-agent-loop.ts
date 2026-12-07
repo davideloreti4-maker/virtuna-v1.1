@@ -56,7 +56,7 @@ import {
   isSkillInputAction,
   type SkillCapability,
 } from "@/lib/tools/skill-capabilities";
-import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
+import { parseVideoLink } from "@/lib/platform/video-link";
 import type { BillableAction } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
 
@@ -123,8 +123,8 @@ const PREFILL_CAP = 2000;
  *
  * The URL shapes matter because a pasted link is exactly what a creator should not have to type
  * twice: `remix` is seeded with the link as pasted (Remix reads TikTok video links only — its route
- * refuses any other link before anything is spent), `test` takes only a TikTok
- * URL (the same TIKTOK_URL_PATTERN its field validates against, so client and loop can't disagree).
+ * refuses any other link before anything is spent), `test` takes a TikTok or Instagram video link
+ * (parseVideoLink, the parser its field validates with, so client and loop can't disagree).
  */
 function resolvePrefill(shape: SkillCapability["prefill"], raw: unknown): string | undefined {
   if (!shape) return undefined;
@@ -136,8 +136,10 @@ function resolvePrefill(shape: SkillCapability["prefill"], raw: unknown): string
       return value;
     case "url":
       return /^https?:\/\/\S+$/.test(value) ? value : undefined;
+    case "video-url":
+      return parseVideoLink(value) !== null ? value : undefined;
     case "tiktok-url":
-      return TIKTOK_URL_PATTERN.test(value) ? value : undefined;
+      return parseVideoLink(value)?.platform === "tiktok" ? value : undefined;
   }
 }
 
@@ -1625,7 +1627,7 @@ export async function runChatAgentStream(
           continue;
         }
         shownInputFields.add(action);
-        // Prefill per the capability's declared shape (text / url / tiktok-url); a value that
+        // Prefill per the capability's declared shape (text / url / video-url / tiktok-url); a value that
         // doesn't match is dropped, and a non-prefillable field never takes one.
         const prefill = resolvePrefill(cap.prefill, rawValue);
         const fieldBlock = {
