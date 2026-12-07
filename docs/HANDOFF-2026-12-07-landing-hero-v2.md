@@ -126,6 +126,34 @@ asked for a fresh session to continue the hero from here.
 8. **Then the rest of the page.** Everything under the hero gets rebuilt section by section with the owner (band →
    platform → ledger → proof → price → questions → close).
 
+## Funnel coordination (2026-12-07, evening; from the funnel session)
+
+- 🔴 **`origin/feat/funnel-v2` contains this whole branch.** At `b17510f9b` it includes `3d398f8d7` (Task 9) and
+  everything before it. If the funnel PR merges to `main` first, hero v2 deploys inside it.
+  - Hero v2 has not had its own PR prep: no merge of `origin/main`, and no production e2e after Task 9.
+  - The owner must decide the order: hero v2's own PR first, or ship them together.
+- **`HandleField`** is built and reviewed on `feat/funnel-v2` (`42db0f51f`). It is not on main.
+  - **Import:** `import { HandleField } from "./handle-field";` inside `src/components/marketing/attila/`.
+  - **Props:** `{ variant: "ink" | "cream"; where: "hero" | "close"; className?: string; off?: ReactNode }`.
+  - **Hero:** `<HandleField variant="ink" where="hero" />` replaces `<StartLink variant="ink" />`.
+  - **Close:**
+    `<HandleField variant="cream" where="close" off={<HandleStart variant="cream" where="close" />} />` replaces
+    `<HandleStart …>`.
+  - **With `FUNNEL_V2` off** it renders `off`, which is our `StartLink` byte for byte. It reuses `ActionWords`, `.handle`,
+    `.handleField` and `.btn`, so the round 52/48 sizes apply.
+- **Owner decisions this raises:**
+  1. **Desktop hero ≥960 with the field.** `.go > :not(a) { grid-column: 1 / -1 }` makes the form span the row, so
+     "See how it works" sits alone, left-aligned, under the centred field. It needs a layout rule for the field case.
+     Phone looks right.
+  2. **The close's terms line** under the funnel reads "Free setup: 3 questions, about 2 minutes, no card." The
+     handle-first funnel asks 2. The funnel session suggests "Free setup: about 2 minutes, no card." (`buildPriceWords`
+     setup words, shared).
+  3. **The anonymous-session `StartLink` PR** (owner: separate small PR after the hero lands).
+     - If the `is_anonymous` check becomes asynchronous, start from "signed in" while the cookie is present, and switch
+       only once the session is confirmed anonymous. Otherwise every member-facing button flashes "Try Attila for $1".
+     - The same PR could send funnel visitors from the header and floating buttons to the field: while the funnel is
+       on, `/start` redirects to `/` and drops `?plan=`.
+
 ## How to look and verify
 
 - **Launch configs** (`.claude/launch.json` in this worktree, gitignored), all with placeholder env:
