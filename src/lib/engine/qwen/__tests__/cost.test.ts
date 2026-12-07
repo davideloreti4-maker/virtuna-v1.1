@@ -71,6 +71,15 @@ describe("calculateCost — banded pricing for qwen3.7-flash", () => {
     expect(short).toBeLessThan(fallback);
   });
 
+  it("rates qwen4-max (the writing model) at its own list price, not the unknown-model fallback", () => {
+    // list, 2026-12-06: $1.50 in / $4.50 out per M. With no row it was costed as qwen3.6-flash
+    // ($0.25 / $1.50): a sixth of the true input price and a third of the output.
+    const max = calculateCost("qwen4-max", { prompt_tokens: 10_000, completion_tokens: 1_000 });
+    expect(max).toBeCloseTo(cents((10_000 * 1.5 + 1_000 * 4.5) / 1_000_000), 10);
+    const fallback = calculateCost("qwen3.6-flash", { prompt_tokens: 10_000, completion_tokens: 1_000 });
+    expect(max).toBeGreaterThan(fallback * 3);
+  });
+
   it("falls back on a genuinely unknown model rather than throwing", () => {
     expect(() => calculateCost("qwen9-imaginary", { prompt_tokens: 100, completion_tokens: 10 })).not.toThrow();
   });

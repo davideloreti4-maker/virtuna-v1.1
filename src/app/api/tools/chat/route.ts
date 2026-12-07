@@ -53,6 +53,8 @@ import { assembleBundle } from "@/lib/kc/assembler";
 import { KC_CHAT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
+import { buildAudienceGroundingLine } from "@/lib/audience/audience-grounding";
+import { applyCreatorPersona } from "@/lib/audience/apply-creator-persona";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { ARCHETYPES, type Archetype } from "@/lib/engine/wave3/persona-registry";
@@ -581,8 +583,29 @@ export async function POST(request: Request): Promise<Response> {
           const proseCallPinSkill =
             isProseCallPinEnabled() && !rawSkill && !isSealedVisitor(user) ? guessSkill(rawAsk) : null;
 
+          // ── (8a-0f) THE SELECTED AUDIENCE, in the chat's own bundle ───────────────────────
+          // `activeAudience` (5a) reached the generators through `context` below, but the bundle
+          // the chat model itself reads carried no audience at all: a reply in words ignored the
+          // audience picked in the field. These are the two lines the generators fold into their
+          // own bundles (hooks-runner.ts), worded "Answer for…" as the plain chat runner words it
+          // (chat-runner.ts), not "Generate for…": the audience line and the creator steer, fenced by the
+          // assembler as overrides. General or no audience → both undefined → no `overrides` key,
+          // so the bundle is byte-identical to before.
+          const audienceOverride =
+            activeAudience && !activeAudience.is_general
+              ? `Answer for this audience — ${buildAudienceGroundingLine(activeAudience, platform, profileRow).line}`
+              : undefined;
+          const { creatorSteer } = applyCreatorPersona(profileRow, activeAudience);
+          const audienceOverrides = [audienceOverride, creatorSteer].filter(Boolean).join("\n") || undefined;
+
           const userMessage = assembleBundle(
-            { ask: bundleAsk, platform, mode: "chat", modeLabel: "copilot" },
+            {
+              ask: bundleAsk,
+              platform,
+              mode: "chat",
+              modeLabel: "copilot",
+              ...(audienceOverrides ? { overrides: audienceOverrides } : {}),
+            },
             profileRow,
           );
           const agentResult = await runChatAgentStream(

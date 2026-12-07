@@ -60,7 +60,7 @@ import type { Audience } from "@/lib/audience/audience-types";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { RemixCardBlockSchema } from "@/lib/tools/blocks";
 import type { RemixCardBlock, HookProof } from "@/lib/tools/blocks";
-import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 // pinPredictedSignature (the FLYWHEEL pin) pinned the rank-1 adapted hook's SIM personas; with no SIM
 // on this path it moves to the fired simulation. Only the RunnerPinContext type is still referenced
 // (the accepted-but-unused `pin` input, kept so the route call site is unchanged).
@@ -348,7 +348,8 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
     // generateAdaptConcepts: 3 niche-adapted concepts or null on graceful failure
     // REMIX-01 steer: when a calibrated audience is active, the adapt niche targets that
     // audience (name + goal) instead of the generic profile niche alone. General → profile niche.
-    const profileNiche = profileRow?.niche_primary ?? "general";
+    // `creatorNiche`: niche_primary, else the niche the creator typed at /start.
+    const profileNiche = creatorNiche(profileRow) ?? "general";
     const audienceNiche =
       isCalibrated && audience
         ? `${profileNiche} · ${audience.name}${audience.goal_label ? ` (${audience.goal_label})` : ""}`

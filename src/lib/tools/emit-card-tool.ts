@@ -142,18 +142,32 @@ export const EMIT_CARD_TOOL = {
                 items: {
                   type: "object",
                   properties: {
-                    kind: { type: "string", enum: SLOT_KINDS, description: SLOT_KINDS.map((k) => `${k}: ${SLOT_DOC[k]}`).join(" ") },
+                    // A pointer, not the slot documentation again: the full text is in the tool
+                    // description (SLOTS) and was sent a second time here, word for word.
+                    kind: {
+                      type: "string",
+                      enum: SLOT_KINDS,
+                      description: "Which slot this is. Each kind and the fields it needs are listed under SLOTS in the tool description.",
+                    },
                     receiptRefs: { type: "array", items: { type: "string" }, description: "proof_strip: teardown row ids, 1-4." },
                     // Untyped on purpose: `items` is a string list for bullets/chips and an
                     // object list for beats. A JSON-schema union here is worse understood by the
                     // model than no constraint — the zod parse is the real gate either way.
                     items: { type: "array", items: {} },
+                    // The validator's shape (composed-card-schema.ts `stat_row`), not the retired
+                    // {value,label}: the model names a row and which of its numbers to show, and
+                    // has no field to write the number in. This said {value,label} while SLOT_DOC
+                    // and the validator said otherwise, and a card written to it was thrown away.
                     stats: {
                       type: "array",
                       items: {
                         type: "object",
-                        properties: { value: { type: "string" }, label: { type: "string" } },
-                        required: ["value", "label"],
+                        properties: {
+                          metric: { type: "string", enum: ["multiplier", "views"] },
+                          label: { type: "string" },
+                          receiptRef: { type: "string" },
+                        },
+                        required: ["metric", "label", "receiptRef"],
                       },
                     },
                     rows: {

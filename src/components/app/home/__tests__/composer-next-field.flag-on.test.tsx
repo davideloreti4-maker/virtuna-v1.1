@@ -49,7 +49,7 @@ import { dropCardToRemixBlocks } from "@/lib/surfaces/drop-seed";
 import { useBoardStore } from "@/stores/board-store";
 import { ACTIVE_THREAD_COOKIE, NEW_THREAD_SENTINEL } from "@/lib/threads/active-thread-cookie";
 import { reactRequestBody } from "../v8/fire-sim";
-import { MEAL_PREP_HOOKS, population } from "@/components/thread-next/__tests__/fixtures/answers";
+import { IDEAS_4, MEAL_PREP_HOOKS, population } from "@/components/thread-next/__tests__/fixtures/answers";
 import { useShellStore } from "@/stores/shell-store";
 import { forgetRunVideos, runVideoOf } from "@/lib/result/run-video";
 import { settleClock } from "@/components/thread-next/answer-sheet";
@@ -4076,6 +4076,41 @@ describe("thread feel (Task 4): a card's script button names its row (spec §4.7
     fireEvent.click(await screen.findByRole("button", { name: "Script the best" }));
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
     expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({ ask: "Write the script for hook 3.", anchor: h3 });
+  });
+});
+
+// ── "Write hooks" on an idea: the idea is the run's anchor, not a pack of hooks to rewrite ──────
+// Sent as `cards` it made the hooks run count the pack (one) and rewrite that one line; as `anchor`
+// the run writes its usual pack about that idea.
+describe("an idea's 'Write hooks' sends the idea as the run's anchor", () => {
+  const realSettleNow = settleClock.now;
+  beforeEach(() => {
+    // A sheet takes no click in its first moment; here its clock jumps a second at every read.
+    let tick = 0;
+    settleClock.now = () => (tick += 1000);
+  });
+  afterEach(() => {
+    settleClock.now = realSettleNow;
+  });
+
+  it("the request carries the idea as `anchor` and no `cards`", async () => {
+    const at = "2026-11-21T00:00:00.000Z";
+    threadFixture = {
+      threadId: "t1",
+      messages: [
+        { id: "u1", thread_id: "t1", role: "user", blocks: [{ type: "markdown", props: { text: "ideas about studying" } }], created_at: at },
+        { id: "m1", thread_id: "t1", role: "assistant", blocks: [{ type: "run-header", props: { skill: "ideas" } }, ...IDEAS_4], created_at: at },
+      ],
+      simSeals: {},
+    };
+    const second = IDEAS_4[1]!.props;
+    await renderComposer();
+    fireEvent.click(await screen.findByRole("button", { name: (n) => n.startsWith(`Open: ${second.title.slice(0, 30)}`) }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: second.title })).getByRole("button", { name: "Write hooks" }));
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    const sent = bodyOf(requests("/api/tools/chat")[0]!);
+    expect(sent).toMatchObject({ ask: "Write hooks for idea 2.", skill: "hooks", anchor: `${second.title} — ${second.angle}` });
+    expect(sent.cards).toBeUndefined();
   });
 });
 

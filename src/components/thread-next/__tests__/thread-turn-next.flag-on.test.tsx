@@ -23,7 +23,7 @@ import { reactRequestBody } from "@/components/app/home/v8/fire-sim";
 import { FollowupContext, type FollowupHandler } from "@/lib/followup-context";
 import { HookWriteScriptContext, type OnWriteScriptFn } from "@/lib/hook-test-context";
 import { ScriptTestContext, type OnTestScriptFn } from "@/lib/script-test-context";
-import { runErrorCopy } from "@/lib/net/run-failure";
+import { RUN_FAILURE_SENTINEL, runErrorCopy } from "@/lib/net/run-failure";
 import { ThreadIdContext } from "@/lib/save-provenance-context";
 import { scriptBrief } from "@/lib/script-utils";
 import { landingKeyOf, markLanded, resetLanding } from "@/lib/thread-next/landing";
@@ -1091,6 +1091,19 @@ describe("while a run is live", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("status")).toBeNull();
     expect(outline()).toBeNull();
+  });
+
+  // The turn draws copy by CAUSE first (run-failure.ts) and never the hook's raw string: an empty
+  // search and a link Remix cannot read are named by their stream hooks, and read as what they are.
+  it.each([
+    ["explore", RUN_FAILURE_SENTINEL.noResults, "No standout videos found.", /Nothing was charged\./],
+    ["remix", RUN_FAILURE_SENTINEL.unsupportedLink, "Remix works with TikTok links for now.", /Paste a TikTok video link\./],
+  ] as const)("a %s run whose route named the cause reads that cause, not the generic copy", (skill, error, headline, body) => {
+    renderTurn({ userTurn: ASK, blocks: [], live: { skill, isStreaming: false, stages: [], error, onRetry: vi.fn() } });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(headline);
+    expect(alert.textContent).toMatch(body);
+    expect(alert.textContent).not.toMatch(/maven:|dropped out|reach that source/i);
   });
 
   it("a reset live run with nothing in it renders nothing", () => {

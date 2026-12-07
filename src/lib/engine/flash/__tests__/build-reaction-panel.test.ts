@@ -131,4 +131,18 @@ describe("buildReactionPanel", () => {
     expect(panel).toEqual(expectedPanel);
     expect(audienceRepaint).toEqual(expectedRepaint);
   });
+
+  // /start writes `creator_profiles.niche` and never `niche_primary` (start-profile.ts): the panel
+  // read only `niche_primary`, so a new creator's reactions came from the generic panel.
+  it("a creator who only typed a niche at /start gets that niche's panel, not the generic one", () => {
+    const typed = "fitness for new mums";
+    const { panel } = buildReactionPanel({ niche: typed }, null);
+    expect(panel.niche).toBe(resolveNicheKey(typed));
+    expect(panel.niche).not.toBeNull();
+  });
+
+  it("niche_primary still decides when both are there", () => {
+    const { panel } = buildReactionPanel({ niche_primary: "fitness", niche: "personal finance tips" }, null);
+    expect(panel.niche).toBe(resolveNicheKey("fitness"));
+  });
 });

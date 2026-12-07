@@ -63,7 +63,7 @@ import { creative } from "@/lib/engine/qwen/creative";
 import { bandFromStops } from "@/lib/engine/flash/flash-aggregate";
 import { buildAudienceGroundingLine } from "@/lib/audience/audience-grounding";
 import { applyCreatorPersona } from "@/lib/audience/apply-creator-persona";
-import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import type { Audience } from "@/lib/audience/audience-types";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { IdeaCardBlockSchema } from "@/lib/tools/blocks";
@@ -540,8 +540,9 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
     enabled: isGroundingEnabled(),
     skill: "ideas", // → the belief↔reality slice: the tension that made the video travel
     platform,
-    queryCandidates: [ask, profileRow?.niche_primary],
-    niche: profileRow?.niche_primary ?? null,
+    // `creatorNiche`: niche_primary, else the niche the creator typed at /start.
+    queryCandidates: [ask, creatorNiche(profileRow)],
+    niche: creatorNiche(profileRow),
     // Explicit-only spend: the user's "Find new outliers" tap is the ONLY thing that sets this.
     allowScrape: input.allowScrape,
     onStage: input.onStage,
