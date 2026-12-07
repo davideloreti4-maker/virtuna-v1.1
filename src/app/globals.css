@@ -368,9 +368,6 @@
   --color-below: #ec4a35;
   --color-below-text: #c5371f;
   --color-below-soft: #fde9e4;
-  --color-orange: #e8691c;
-  --color-orange-text: #b04c0c;
-  --color-orange-soft: #fdecdf;
   --color-glass: rgba(255, 255, 255, 0.78);
   --color-scrim: rgba(0, 0, 0, 0.42);
   /* Floating layer fill (message field, popover, menu, dialog, sheet, toast). An alias, not the
@@ -452,10 +449,6 @@
   --color-below: #ec4a35;
   --color-below-text: #c5371f;
   --color-below-soft: #fde9e4;
-  /* The Audience panel's accent (owner 2026-12-07: "accents with orange"): the viewers who left. */
-  --color-orange: #e8691c;
-  --color-orange-text: #b04c0c;
-  --color-orange-soft: #fdecdf;
   --color-glass: rgba(255, 255, 255, 0.78);
   --color-scrim: rgba(0, 0, 0, 0.42);
   --color-success: var(--color-above);
@@ -532,9 +525,6 @@
   --color-below: #ff5f4c;
   --color-below-text: #ff8778;
   --color-below-soft: rgba(255, 98, 80, 0.16);
-  --color-orange: #ff8a3d;
-  --color-orange-text: #ffa366;
-  --color-orange-soft: rgba(255, 138, 61, 0.16);
   --color-glass: rgba(48, 48, 48, 0.8);
   --color-scrim: rgba(0, 0, 0, 0.6);
 

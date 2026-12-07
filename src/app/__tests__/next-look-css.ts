@@ -23,7 +23,6 @@ export const NEXT_LOOK_THEMED = [
   '--color-action', '--color-action-foreground', '--color-hover', '--color-active',
   '--color-track', '--color-gauge-track', '--color-above', '--color-above-soft',
   '--color-below', '--color-below-text', '--color-below-soft',
-  '--color-orange', '--color-orange-text', '--color-orange-soft',
   '--color-glass', '--color-scrim',
   '--shadow-rest', '--shadow-lift', '--shadow-press', '--shadow-control', '--shadow-float', '--shadow-button',
   '--shadow-sheet', '--shadow-field', '--shadow-field-focus',
