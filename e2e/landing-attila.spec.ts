@@ -1570,8 +1570,9 @@ test.describe("platform", () => {
     atSize(SIZES[0]);
 
     // 7,100 since #660 (cut to VolumeReel's length); 7,250 since the hero took its proof row, its three figures and the
-    // window's name (owner 2026-12-07): ~130 px of proof on a phone's first screens
-    test("the whole page stays within 7,250 px at 393; the platform is one stage, every panel's frame 560 tall", async ({ page }) => {
+    // window's name (owner 2026-12-07): ~130 px of proof on a phone's first screens; 7,000 since hero v2 dropped its
+    // chips, terms and figures (2026-12-07, measured 6,870)
+    test("the whole page stays within 7,000 px at 393; the platform is one stage, every panel's frame 560 tall", async ({ page }) => {
       await ready(page);
       await page.waitForLoadState("networkidle");
       /* down the whole page, so whatever comes in late has taken its room */
@@ -1590,7 +1591,7 @@ test.describe("platform", () => {
         frames: [...document.querySelectorAll(".pf-pn > .ax-screen")].map((n) => Math.round(n.getBoundingClientRect().height)),
       }));
       console.log(`phone: the page ${m.page} px, the platform ${m.platform} px`);
-      expect(m.page).toBeLessThanOrEqual(7250);
+      expect(m.page).toBeLessThanOrEqual(7000);
       expect(m.frames).toEqual([560, 560, 560, 560]);
     });
 
