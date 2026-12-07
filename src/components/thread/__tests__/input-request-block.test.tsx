@@ -11,7 +11,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import type { InputRequestBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
-import { RUN_FAILURE_SENTINEL, runErrorCopy } from "@/lib/net/run-failure";
+import { RUN_FAILURE_SENTINEL, runErrorCopy, UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 
 // ── Mutable mock state per stream hook (flip fields, then render) ─────────────────
 const remixState = { start: vi.fn(async () => {}), isStreaming: false, error: null as string | null, isDone: false, stages: [] as unknown[] };
@@ -303,6 +303,32 @@ describe("Account field (kind: none — a confirm button)", () => {
     expect(screen.getByRole("status").textContent).toMatch(/not enough history/i);
     // The run button is still available.
     expect(screen.getByText("Read my account →")).toBeTruthy();
+  });
+
+  // The stream hook names the usage cap (the route's `cause: "upstream_limit"`) and a scrape TikTok
+  // refused (`scrape_failed`) as sentinels (run-failure.ts). Printed raw they put
+  // "maven:run-failure/…" in front of the creator; they must read as the cause's own copy.
+  it("the usage cap, as the stream hook names it, says the spec sentence (2026-12-07 §4)", () => {
+    accountState.error = RUN_FAILURE_SENTINEL.upstreamLimit;
+    renderField(ACCOUNT);
+    const shown = screen.getByRole("alert").textContent ?? "";
+    expect(shown).not.toMatch(/maven:/);
+    expect(shown).toBe(UPSTREAM_LIMIT_MESSAGE);
+  });
+
+  it("a named failure cause reads as its copy, never as the sentinel", () => {
+    accountState.error = RUN_FAILURE_SENTINEL.accountScrape;
+    renderField(ACCOUNT);
+    const copy = runErrorCopy(RUN_FAILURE_SENTINEL.accountScrape, "account");
+    const shown = screen.getByRole("alert").textContent ?? "";
+    expect(shown).not.toMatch(/maven:/);
+    expect(shown).toBe(`${copy.headline} ${copy.body}`);
+  });
+
+  it("a failure nobody named shows the route's own sentence as written", () => {
+    accountState.error = "We couldn't load your posts right now. That's on our side, and nothing was charged. Try again in a few minutes.";
+    renderField(ACCOUNT);
+    expect(screen.getByRole("alert").textContent).toBe(accountState.error);
   });
 });
 

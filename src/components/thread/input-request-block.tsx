@@ -613,9 +613,22 @@ function AccountField({ block }: InputRequestBlockRendererProps) {
           {fallbackMessage}
         </p>
       )}
-      {error && <ErrorLine text={error} />}
+      {error && <ErrorLine text={accountErrorCopy(error)} />}
     </div>
   );
+}
+
+/**
+ * What an account-read failure says in this field. A failure nobody named shows the route's own
+ * sentence as written. A NAMED cause arrives from the stream hook as a sentinel string
+ * (lib/net/run-failure.ts): the usage cap (spec 2026-12-07 §4), a scrape TikTok refused, offline,
+ * signed out. It reads as that cause's copy, as in the Explore field; printed raw it put
+ * "maven:run-failure/…" in front of the creator.
+ */
+function accountErrorCopy(error: string): string {
+  if (!runFailureCauseOf(error)) return error;
+  const copy = runErrorCopy(error, 'account');
+  return `${copy.headline} ${copy.body}`;
 }
 
 // ── Test (kind: upload — a real video file OR a TikTok URL) ──────────────────────
