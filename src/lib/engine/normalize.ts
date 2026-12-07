@@ -1,3 +1,4 @@
+import { videoLinkOf } from "@/lib/platform/video-link";
 import type { AnalysisInput, ContentPayload } from "./types";
 
 /**
@@ -52,7 +53,8 @@ export function normalizeInput(input: AnalysisInput): ContentPayload {
     //     the storage key into video_url is what caused fetch(payload.video_url) to throw
     //     TypeError in production)
     //   - text mode: null
-    video_url: input.video_url ?? input.tiktok_url ?? null,
+    //   Picked by input_mode (videoLinkOf): a foreign field beside the mode's own is never read.
+    video_url: videoLinkOf(input) ?? null,
     // NEW Phase 4 gap-closure: explicit field for the storage key. The Wave 0
     // content-type detector reads THIS field (not video_url) to call
     // supabase.storage.from("videos").download(...) — fixes GAP-04-01.

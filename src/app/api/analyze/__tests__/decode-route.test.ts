@@ -552,3 +552,22 @@ describe("C4: decode route cleanup (derive-and-drop)", () => {
     );
   });
 });
+
+// =====================================================
+// Trust boundary: the remix decode reads the link the gate validated
+// =====================================================
+
+describe("remix decode picks the link by input_mode", () => {
+  it("tiktok_url mode with a foreign video_url: the resolver receives the tiktok_url", async () => {
+    const res = await POST(
+      makeRemixRequest({
+        ...VALID_REMIX_BODY,
+        video_url: "https://evil.example/anything.mp4",
+      } as typeof VALID_REMIX_BODY),
+    );
+    await readSSE(res);
+
+    expect(mockResolveAndRehost).toHaveBeenCalledTimes(1);
+    expect(mockResolveAndRehost.mock.calls[0]![0]).toBe(VALID_REMIX_BODY.tiktok_url);
+  });
+});

@@ -5,7 +5,14 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { PLATFORM_LABEL, parseHandle, parseVideoLink, type HandleRef, type VideoLink } from "../video-link";
+import {
+  PLATFORM_LABEL,
+  parseHandle,
+  parseVideoLink,
+  videoLinkOf,
+  type HandleRef,
+  type VideoLink,
+} from "../video-link";
 
 const REEL = "https://www.instagram.com/reel/DgkqUK1xkF0/";
 const reel = (id = "DgkqUK1xkF0"): VideoLink => ({
@@ -141,5 +148,20 @@ describe("parseHandle", () => {
 describe("PLATFORM_LABEL", () => {
   it("names both platforms the way the copy does", () => {
     expect(PLATFORM_LABEL).toEqual({ tiktok: "TikTok", instagram: "Instagram" });
+  });
+});
+
+describe("videoLinkOf — the link a run reads is picked by input_mode, never by which field is filled", () => {
+  const TT = "https://www.tiktok.com/@zachking/video/7386776370245815560";
+  it.each<[string, { input_mode: string; video_url?: string; tiktok_url?: string }, string | undefined]>([
+    ["video_url mode", { input_mode: "video_url", video_url: REEL }, REEL],
+    ["tiktok_url mode", { input_mode: "tiktok_url", tiktok_url: TT }, TT],
+    ["tiktok_url mode ignores a foreign video_url", { input_mode: "tiktok_url", tiktok_url: TT, video_url: REEL }, TT],
+    ["video_url mode ignores a foreign tiktok_url", { input_mode: "video_url", video_url: REEL, tiktok_url: TT }, REEL],
+    ["video_url mode with no video_url", { input_mode: "video_url", tiktok_url: TT }, undefined],
+    ["text mode", { input_mode: "text", video_url: REEL, tiktok_url: TT }, undefined],
+    ["video_upload mode", { input_mode: "video_upload", video_url: REEL }, undefined],
+  ])("%s", (_name, input, expected) => {
+    expect(videoLinkOf(input)).toBe(expected);
   });
 });

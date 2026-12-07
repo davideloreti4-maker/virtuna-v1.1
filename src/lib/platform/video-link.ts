@@ -1,9 +1,9 @@
 /**
  * video-link.ts — the ONE answer to "which platform is this video link / handle on?".
  *
- * Client and server import this same function (composer, thread field, offer hero, simulate intake,
- * /api/analyze, the scraper's dispatch), so the two sides cannot drift the way `TIKTOK_URL_PATTERN`
- * and the remix route's `isTikTokHost` did. Built on `parseSourceUrl` (remix/source-platform.ts),
+ * Client and server import this same function, `parseVideoLink` (composer, thread field, offer hero,
+ * simulate intake, /api/analyze, the scraper's dispatch), so the two sides judge a link the same way
+ * and cannot drift. Built on `parseSourceUrl` (remix/source-platform.ts),
  * which stays the embed parser; this file adds the rules for a link we will SCRAPE:
  *
  *   - https/http only; exact-or-subdomain host (`evil-tiktok.com`, `instagram.com.evil.io` are not ours);
@@ -35,6 +35,17 @@ export interface HandleRef {
   platform: VideoPlatform | null;
   /** Lowercased, no "@". */
   handle: string;
+}
+
+/**
+ * The video link a run reads, picked by `input_mode`: `video_url` mode → `video_url`, `tiktok_url` mode →
+ * `tiktok_url`, any other mode → undefined. Never `video_url ?? tiktok_url`: the schema and the route's gate
+ * validate only the field that matches the mode, so a foreign field beside it is unvalidated input.
+ */
+export function videoLinkOf(input: { input_mode: string; video_url?: string; tiktok_url?: string }): string | undefined {
+  if (input.input_mode === "video_url") return input.video_url;
+  if (input.input_mode === "tiktok_url") return input.tiktok_url;
+  return undefined;
 }
 
 export const PLATFORM_LABEL: Record<VideoPlatform, string> = {
@@ -162,9 +173,9 @@ export function parseHandle(raw: string | null | undefined, platform?: VideoPlat
 
 /**
  * True when `url` is an http(s) link on TikTok itself: tiktok.com or any subdomain of it (www, vm,
- * vt, m). Wider than `isTikTokUrl` on purpose: the app's "Copy link" hands out vt.tiktok.com and
- * m.tiktok.com links, which the fetch underneath resolves. Use it to tell "not a TikTok link" apart
- * from "a TikTok link"; `isTikTokUrl` stays the format gate of /api/analyze.
+ * vt, m), whatever the path. Wider than `parseVideoLink` on purpose: a profile or photo link on a
+ * TikTok host counts here. Use it to tell "not a TikTok link" apart from "a TikTok link";
+ * `parseVideoLink` stays the format gate of /api/analyze.
  */
 export function isTikTokHost(url: string): boolean {
   let host: string;

@@ -11,7 +11,7 @@ import { quotaRefusalBody } from "@/lib/billing/credit-gate";
 import { isSealedVisitor, sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
 import { recordUsage } from "@/lib/billing/record-usage";
 import { CREDITS_PER_READING } from "@/lib/pricing";
-import { parseVideoLink } from "@/lib/platform/video-link";
+import { parseVideoLink, videoLinkOf } from "@/lib/platform/video-link";
 import { resolveRunPlatform } from "@/lib/engine/platform-frame";
 import { LinkReadError, linkReadErrorBody } from "@/lib/engine/link-read-error";
 import { resolvePack } from "@/lib/engine/packs";
@@ -310,7 +310,7 @@ async function runDecodeStream(
 
   // Derive-and-drop: always call cleanup() in finally (T-03-02 / pitfall C4)
   const { signedUrl, cleanup } = await resolveAndRehost(
-    (validated.video_url ?? validated.tiktok_url)!,
+    videoLinkOf(validated)!,
     analysisId,
   );
 
@@ -483,8 +483,7 @@ export async function POST(request: Request) {
     // Instagram) and `tiktok_url` (older clients). WR-01: the shared parser
     // (src/lib/platform/video-link.ts) is the one every client checks with, so the composer and
     // this trust boundary cannot drift.
-    const videoLink =
-      body.input_mode === "video_url" ? body.video_url : body.input_mode === "tiktok_url" ? body.tiktok_url : undefined;
+    const videoLink = videoLinkOf(body);
     if (videoLink && (typeof videoLink !== "string" || parseVideoLink(videoLink) === null)) {
       return Response.json(
         { error: "Paste a TikTok or Instagram video link." },
@@ -722,12 +721,7 @@ export async function POST(request: Request) {
     // 2026-12-07 §2-D); a link's platform is already in its URL; TikTok keys are unchanged.
     // The run platform is resolved ONCE, here: the link the same way the pipeline picks it, an
     // upload from the audience pinned at the MODE-01 guard above.
-    const runLink =
-      validated.input_mode === "video_url"
-        ? validated.video_url
-        : validated.input_mode === "tiktok_url"
-          ? validated.tiktok_url
-          : undefined;
+    const runLink = videoLinkOf(validated);
     const runPlatform = resolveRunPlatform({
       input_mode: validated.input_mode,
       linkPlatform: parseVideoLink(runLink)?.platform ?? null,

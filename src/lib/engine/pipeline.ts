@@ -34,7 +34,7 @@ import { emitStageStart, emitStageEnd } from "./events";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
 import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import { IngestError } from "@/lib/scraping/types";
-import { parseVideoLink, type VideoPlatform } from "@/lib/platform/video-link";
+import { parseVideoLink, videoLinkOf, type VideoPlatform } from "@/lib/platform/video-link";
 import { resolveRunPlatform } from "./platform-frame";
 import { LinkReadError } from "./link-read-error";
 import { createEmptyRetrievalResult } from "./retrieval-empty";
@@ -436,12 +436,7 @@ export async function runPredictionPipeline(
   // its audience's when that is Instagram; text TikTok (resolveRunPlatform). It names the feed in
   // every prompt below; a TikTok run's prompts are byte-identical (platform-prompts.test.ts).
   // -------------------------------------------------------
-  const linkUrl =
-    validated.input_mode === "video_url"
-      ? validated.video_url
-      : validated.input_mode === "tiktok_url"
-        ? validated.tiktok_url
-        : undefined;
+  const linkUrl = videoLinkOf(validated);
   const platform: VideoPlatform = resolveRunPlatform({
     input_mode: validated.input_mode,
     linkPlatform: parseVideoLink(linkUrl)?.platform ?? null,
