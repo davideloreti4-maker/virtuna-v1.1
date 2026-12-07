@@ -17,6 +17,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/simulation/x" }));
 
+import { scoreOf } from "@/lib/result/score";
 import { videoStateOf } from "@/lib/result/video-model";
 import { forgetRunVideos, runVideoOf } from "@/lib/result/run-video";
 import type { ResultRow, ResultState } from "@/lib/result/types";
@@ -236,11 +237,11 @@ describe("running", () => {
     expect(hero.querySelector('[data-part="band"]')!.getAttribute("class")).toBe(LAND.coral);
     expect(hero.querySelector('[data-part="fill"]')!.getAttribute("class")).toBe(LAND.fill);
     expect(hero.querySelector('[data-part="strip-slot"]')!.className).toContain(LAND.strip);
-    // Outside the first card: After posting, the moment, the switch and the panel.
+    // Outside the first card: After posting, the score's card (the moment is inside it), the switch and the panel.
     for (const el of [
       screen.getByTestId("after").parentElement!,
-      container.querySelector('[data-result="moment"]')!.parentElement!,
-      container.querySelector('[data-result="tabs"]')!.parentElement!,
+      container.querySelector('[data-result="score-card"]')!.parentElement!,
+      container.querySelector('[data-part="tabs-anchor"]')!.parentElement!,
       container.querySelector('[data-result="panel"]')!.parentElement!,
     ]) {
       expect(el.className).toContain(LAND.rest);
@@ -273,7 +274,7 @@ describe("running", () => {
     expect(sentence.className).not.toContain("animate-[");
     expect(sentence.firstElementChild!.className).toContain(LAND.rest);
     expect(screen.getByTestId("after").parentElement!.className).toContain(LAND.rest);
-    expect(container.querySelector('[data-result="tabs"]')!.parentElement!.className).toContain(LAND.rest);
+    expect(container.querySelector('[data-part="tabs-anchor"]')!.parentElement!.className).toContain(LAND.rest);
     const lineCard = container.querySelector('[data-part="line-card"]')!;
     expect(lineCard.className).not.toContain("animate-[");
     expect(lineCard.querySelector('[data-part="line"]')!.getAttribute("class")).toBe(LAND.draw);
@@ -528,16 +529,19 @@ describe("result", () => {
     if (state.kind !== "result") return;
     expect(screen.getByText(sentence ?? state.model.verdict.sentence)).toBeInTheDocument();
     const text = document.body.textContent ?? "";
-    // The craft grader's score must not be on the page. The page's own number can happen to equal
-    // it (`opening`: both are 71), and a time such as "0:29" is not a score.
+    // The craft grader's score must not be on the page. The page's own numbers can happen to equal
+    // it (`opening`: the headline and it are both 71; `ending`: a row of the audience score is 77),
+    // and a time such as "0:29" is not a score.
     const craft = (fixture as { overall_score: number }).overall_score;
-    if (craft !== state.model.headline.value) {
+    const score = scoreOf(state.model);
+    const own = new Set([state.model.headline.value, score.value, ...score.rows.map((r) => r.value)]);
+    if (!own.has(craft)) {
       expect(text).not.toMatch(new RegExp(`(^|[^\\d:])${craft}(?![\\d:])`));
     }
     expect(text).not.toMatch(/Low confidence|Don.t post yet|craft/i);
   });
 
-  it("desktop: the video with the count under it, the sentence's card alone, the line as its own card, the switch and a panel; no gauge", () => {
+  it("desktop: the video with the count under it, the score's card first (the sentence inside it), the line as its own card, the switch and a panel; no gauge", () => {
     const { container } = renderPage(stateOf(early));
     for (const name of ["video", "count", "sentence-card", "moment", "curve", "tabs", "panel"]) {
       expect(container.querySelector(`[data-result="${name}"]`), name).not.toBeNull();
@@ -548,9 +552,9 @@ describe("result", () => {
     const column = container.querySelector('[data-result="video"]')!.parentElement!;
     expect(column.getAttribute("data-part")).toBe("tile-column");
     expect(column.querySelector('[data-result="count"]')).toHaveTextContent("461 of 1,000 watched to the end");
-    // The sentence has the first card to itself.
+    // The first card holds the score, and the sentence inside it (owner 2026-12-07: "score leads, tabs explain").
     const card = container.querySelector('[data-result="sentence-card"]')!;
-    expect([...card.querySelectorAll("[data-result]")].map((el) => el.getAttribute("data-result"))).toEqual(["moment"]);
+    expect([...card.querySelectorAll("[data-result]")].map((el) => el.getAttribute("data-result"))).toEqual(["score-card", "moment"]);
   });
 
   it("phone: the first card with the video and the count, the moment, the switch and a panel; no gauge", async () => {
