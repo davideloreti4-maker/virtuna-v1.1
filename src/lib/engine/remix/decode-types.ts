@@ -84,6 +84,14 @@ export interface OmniStructuralSegment {
   audio_event: string;
   scene_boundary_reason?: string;
   is_hook_zone?: boolean;
+  /**
+   * The words said and shown in this cell. The real `SegmentGrid` carries both and
+   * `omniOutputToStructuralInput` passes them through; declared here (2026-12-07) so the decode can
+   * read the source's own words instead of judging a talking video from scene notes alone.
+   * Optional: a no-speech cell, a fixture, or the fabricated fixed-bucket grid has none.
+   */
+  spoken_text?: string | null;
+  on_screen_text?: string | null;
 }
 
 /** Subset of OmniAnalysisOutput fields consumed by the decode engine */
@@ -276,13 +284,13 @@ export type AdaptWireDecode = Omit<AdaptInput, "niche" | "blueprint" | "target" 
  * - `who_its_for`     → muted sub-row
  */
 export interface AdaptConcept {
-  /** Bold actionable headline — the adapted hook in the creator's niche. */
+  /** The source's opening line with only the subject swapped (a remix is a 1:1 copy, 2026-12-07). */
   hook: string;
-  /** The structural angle or narrative approach borrowed from the source. */
+  /** What this version is about: its subject or angle from the target. The build is the source's. */
   angle: string;
   /** Who this concept is for in the creator's niche. */
   who_its_for: string;
-  /** The format pattern borrowed from the source (chip text, e.g. "open-loop cold open"). */
+  /** The source's format, kept whole, as a short label (chip text, e.g. "open-loop cold open"). */
   format_borrowed: string;
   /**
    * PROJECTION (new Qwen call system, 2026-07-22 — fan-out from hooks): the adapt call's OWN estimate
