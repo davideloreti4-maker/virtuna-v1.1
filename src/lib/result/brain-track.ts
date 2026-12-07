@@ -26,13 +26,13 @@ export function brainTrackOf(model: VideoModel): BrainTrack {
   // second when the clip is a whole number of seconds). `driveFor` reads sample i at the share
   // i / (n - 1) of the clip, so the samples must be spread over the clip, not over whole seconds.
   const steps = Math.max(1, Math.round(clipS));
-  const retentionCurve = Array.from({ length: steps + 1 }, (_, i) => clamp01(watchingAt(audience.points, (i * clipS) / steps) / 100));
+  const retentionCurve = Array.from({ length: steps + 1 }, (_, i) => clamp01(watchingAt(audience.line, (i * clipS) / steps) / 100));
 
   // `buildBrainFrameData` takes `clamp(stopPct / 100, 0, 1)`, where stopPct is the stored hook hold
   // (the first-2s hold). That number is not on the page's model, so the line's share at 0:02 stands
   // in for it. In a grounded drive the model does not read it (only a text concept's simulated
   // envelope does); the test holds that.
-  const stopRatio = clamp01(watchingAt(audience.points, Math.min(HOLD_S, clipS)) / 100);
+  const stopRatio = clamp01(watchingAt(audience.line, Math.min(HOLD_S, clipS)) / 100);
 
   const drive = driveFor({ seedKey: model.id, stopRatio, durationS: clipS, retentionCurve });
 

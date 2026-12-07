@@ -91,12 +91,18 @@ describe("VideoAnswerView — a finished run", () => {
     expect(doc.querySelectorAll('[data-result="gauge"]')).toHaveLength(1);
   });
 
-  it("the gauge's label in two lines, as drawn at 140", () => {
+  it("the gauge is compact (owner 2026-12-07: too big at 140): 104 wide, stroke 8, the number alone in the arc, the label one line under it", () => {
     const { container } = render(
       <VideoAnswerView state={resultState()} posterUrl={null} href="/simulation/fixture-middle" />,
     );
-    const gauge = container.querySelector('[data-result="gauge"]')!;
-    expect([...gauge.querySelectorAll("text")].slice(1).map((t) => t.textContent)).toEqual(["watch to", "the end"]);
+    const gauge = container.querySelector<HTMLElement>('[data-result="gauge"]')!;
+    expect(gauge.dataset.look).toBe("compact");
+    expect(gauge.style.width).toBe("104px");
+    expect(gauge.querySelector('[data-part="track"]')!.getAttribute("stroke-width")).toBe("8");
+    expect([...gauge.querySelectorAll("text")].map((t) => t.textContent)).toEqual(["46%"]);
+    // 27% of the size: 28 for a two-figure number.
+    expect(gauge.querySelector("tspan")!.getAttribute("font-size")).toBe("28");
+    expect(gauge.querySelector('[data-part="gauge-label"]')!.textContent).toBe("watch to the end");
   });
 
   it("draws the line with the named scene banded", () => {

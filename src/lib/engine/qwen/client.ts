@@ -73,14 +73,17 @@ export const QWEN_OMNI_MODEL      = process.env.QWEN_OMNI_MODEL      ?? "qwen3.5
 // newer model, but it is the thing to watch — the fold's diversity-collapse retry
 // (FOLD_DIVERSITY_RETRY_TEMP) is the tripwire. Rollback: QWEN_REASONING_MODEL=qwen3.7-plus.
 export const QWEN_REASONING_MODEL = process.env.QWEN_REASONING_MODEL ?? "qwen3.7-flash";
-// The platform runs on TWO models and, as of 2026-08-05, ZERO holdouts: QWEN_OMNI_MODEL (the
-// Wave 0 / audience-bake AUDIO sensor — a different family because 3.7 is deaf) and
-// QWEN_REASONING_MODEL (everything else — text and video). See docs/MODEL-POLICY.md.
-// The three scoped constants below (APOLLO, CALIBRATE, UNBOUND_CHAT) all resolve to flash now.
-// They are KEPT as separate constants, not collapsed: each one is the seam that let its path be
-// held back and released independently, and each was retired by fixing OUR layer — Apollo's cite
-// contract and CALIBRATE's transport in #431, the artefact guard's structure blindness in #438's
-// follow-up. Keeping the seam costs nothing and is what makes the next holdout cheap.
+// Owner ruling 2026-12-06: the engine moves, call by call, onto three models — qwen4-max
+// (QWEN_CREATIVE_MODEL, creative.ts), qwen3.8-flash (QWEN_UTILITY_MODEL, models.ts) and
+// qwen3.8-omni-flash. A call that has not moved runs where the 2026-08-05 split put it:
+// QWEN_OMNI_MODEL (the Wave 0 / audience-bake AUDIO sensor — a different family because 3.7 is
+// deaf) or QWEN_REASONING_MODEL (text and video). See docs/MODEL-POLICY.md.
+// The scoped constants below (APOLLO, CALIBRATE, WATCH, UNBOUND_CHAT) each name their model on
+// their own line. They are KEPT as separate constants, not collapsed: each one is the seam that
+// lets its path be held back and released independently. APOLLO, CALIBRATE and UNBOUND_CHAT were
+// holdouts, each retired by fixing OUR layer — Apollo's cite contract and CALIBRATE's transport in
+// #431, the artefact guard's structure blindness in #438's follow-up. Keeping the seam costs
+// nothing and is what makes the next holdout cheap.
 // Apollo reasoner model (the score-mode judge in deepseek.ts) — SCOPED separately from
 // QWEN_REASONING_MODEL so Apollo can move independently of chat/decode/adapt/text-mode.
 // ✅ Apollo IS ON 3.7-FLASH as of 2026-08-04 (#431) — the holdout was RETIRED by fixing our own

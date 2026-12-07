@@ -16,9 +16,9 @@ import type { RingDot, RingLayout, WedgeLook } from "@/lib/result/ring-layout";
  * `focus` (the text result's ring): one group is being looked at, and every other wedge steps back
  * to 30%. No colour is added, so it works where a page is ink and greys only.
  *
- * `tone="orange"` (the video result's Audience panel, owner 2026-12-07: "accents with orange"): the
- * viewers who have gone are orange instead of pale, and those who left in the scene the sentence
- * names are a stronger orange instead of coral. Their wedges read `left` and `named`.
+ * `tone="coral"` (the video result's Audience panel, owner 2026-12-07): the viewers who have gone are
+ * coral instead of pale, and those who left in the scene the sentence names a stronger coral. Their
+ * wedges read `left` and `named`.
  */
 
 /** Dots as circles in one path: each is two half arcs. */
@@ -33,7 +33,7 @@ export function circles(dots: readonly RingDot[], r: number): string {
 // A wedge that empties or fills fades (the mock's .rg.live); not with reduced motion.
 const FADE = "motion-safe:transition-[fill,opacity] motion-safe:duration-[450ms]";
 
-export type RingTone = "ink" | "orange";
+export type RingTone = "ink" | "coral";
 
 type WedgeProps = { group: string; dots: readonly RingDot[]; r: number; dimmed?: boolean; tone: RingTone } & WedgeLook;
 
@@ -43,9 +43,9 @@ const GONE: Record<RingTone, Record<"named" | "other", { fill: string; opacity: 
     named: { fill: "var(--color-below)", opacity: 0.42, look: "coral" },
     other: { fill: "var(--color-foreground)", opacity: 0.13, look: "pale" },
   },
-  orange: {
-    named: { fill: "var(--color-orange)", opacity: 0.9, look: "named" },
-    other: { fill: "var(--color-orange)", opacity: 0.5, look: "left" },
+  coral: {
+    named: { fill: "var(--color-below)", opacity: 0.9, look: "named" },
+    other: { fill: "var(--color-below)", opacity: 0.42, look: "left" },
   },
 };
 
@@ -98,7 +98,7 @@ export const AudienceRing = memo(
   }: {
     layout: RingLayout;
     looks: readonly WedgeLook[];
-    /** What the gone dots are painted in: pale and coral (the default), or orange. */
+    /** What the gone dots are painted in: pale, coral for the named scene (the default); or all coral. */
     tone?: RingTone;
     /**
      * The group being looked at: the other wedges step back. `null`: a ring that can be looked into,

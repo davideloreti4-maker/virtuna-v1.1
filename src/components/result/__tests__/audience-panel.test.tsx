@@ -87,14 +87,14 @@ describe("AudiencePanel, rows", () => {
     expect(screen.queryByRole("heading", { name: "Watching" })).toBeNull();
   });
 
-  it("orange marks who left (owner 2026-12-07): the groups of the named scene strongest, the others lighter, nobody who stayed", () => {
+  it("coral marks who left (owner 2026-12-07): the groups of the named scene strongest, the others lighter, nobody who stayed", () => {
     mount(early);
     const named = allRows().filter((li) => li.dataset.look === "named");
     expect(named.map((li) => li.querySelector("[data-name]")!.textContent)).toEqual(["Fast scrollers", "Searchers"]);
     for (const li of named) {
-      expect(li.querySelector("[data-dot]")!.className).toContain("bg-orange");
+      expect(li.querySelector("[data-dot]")!.className).toContain("bg-below");
       expect(li.querySelector("[data-dot]")!.className).not.toContain("opacity-60");
-      expect(li.querySelector("[data-word]")!.className).toContain("text-orange-text");
+      expect(li.querySelector("[data-word]")!.className).toContain("text-below-text");
     }
     const left = allRows().filter((li) => li.dataset.look === "left");
     expect(left.map((li) => li.querySelector("[data-name]")!.textContent)).toEqual([
@@ -104,15 +104,15 @@ describe("AudiencePanel, rows", () => {
       "From other niches",
     ]);
     for (const li of left) {
-      expect(li.querySelector("[data-dot]")!.className).toContain("bg-orange opacity-60");
-      expect(li.querySelector("[data-word]")!.className).toContain("text-orange-text");
+      expect(li.querySelector("[data-dot]")!.className).toContain("bg-below opacity-60");
+      expect(li.querySelector("[data-word]")!.className).toContain("text-below-text");
     }
-    for (const li of allRows().filter((row) => row.dataset.look === "watching")) expect(li.innerHTML).not.toContain("orange");
-    // Coral stays the line's and the strip's: the panel draws none.
-    expect(panel().innerHTML).not.toMatch(/below|coral/);
+    for (const li of allRows().filter((row) => row.dataset.look === "watching")) expect(li.innerHTML).not.toContain("below");
+    // The app's one accent, no other colour.
+    expect(panel().innerHTML).not.toMatch(/orange|accent/);
   });
 
-  it("each group's meter runs as far into the clip as it watched: orange once gone, ink for who stayed", () => {
+  it("each group's meter runs as far into the clip as it watched: coral once gone, ink for who stayed", () => {
     mount(early);
     const meter = (name: string) =>
       allRows()
@@ -120,10 +120,10 @@ describe("AudiencePanel, rows", () => {
         .querySelector<HTMLElement>('[data-part="watched"] [data-fill]')!;
     // Left by 0:03 of a 29 s clip; by 0:14; to the end.
     expect(meter("Fast scrollers").style.width).toBe("10%");
-    expect(meter("Fast scrollers").className).toContain("bg-orange");
+    expect(meter("Fast scrollers").className).toContain("bg-below");
     expect(meter("Shoppers").style.width).toBe("48%");
     expect(meter("Commenters").style.width).toBe("100%");
-    expect(meter("Commenters").className).not.toContain("orange");
+    expect(meter("Commenters").className).not.toContain("below");
   });
 
   it("a group only partly gone keeps an ink meter: it stayed to the end with the viewers who stayed", () => {
@@ -147,7 +147,7 @@ describe("AudiencePanel, rows", () => {
     const partly = allRows().filter((li) => li.dataset.look === "leaving");
     expect(partly).toHaveLength(1);
     expect(partly[0]!.querySelector("[data-word]")!.textContent).toBe("Some left");
-    expect(partly[0]!.querySelector('[data-part="watched"] [data-fill]')!.className).not.toContain("orange");
+    expect(partly[0]!.querySelector('[data-part="watched"] [data-fill]')!.className).not.toContain("below");
   });
 
   it("desktop: only the first section's heading sits at the card's top; the others keep their gap", () => {
@@ -224,7 +224,7 @@ describe("AudiencePanel, the playhead", () => {
     expect(legend()).toBe("100%watching0%gone");
   });
 
-  it("at 0:03.5 the two named groups have gone and turn the strong orange", () => {
+  it("at 0:03.5 the two named groups have gone and turn the strong coral", () => {
     const model = mount(early);
     seek(3.5);
     // The legend counts by weight what the ring shows gone.
@@ -248,7 +248,7 @@ describe("AudiencePanel, the ring", () => {
     const svg = panel().querySelector<SVGSVGElement>("svg[data-ring]")!;
     expect(svg.getAttribute("width")).toBe("326");
     expect(svg.closest('[data-result="ring"]')).not.toBeNull();
-    // The legend under the ring: who stayed (ink) and who left (orange), by weight.
+    // The legend under the ring: who stayed (ink) and who left (coral), by weight.
     expect(legend()).toBe("46%stayed54%left");
     expect(wedges()).toHaveLength(10);
     expect(wedges().reduce((sum, g) => sum + Number(g.dataset.dots), 0)).toBe(1000);
@@ -267,7 +267,7 @@ describe("AudiencePanel, the ring", () => {
     expect(screen.getByText("One to three simulated viewers per group.")).toBeInTheDocument();
   });
 
-  it("early at rest: four wedges full, two the strong orange (the named scene), four orange", () => {
+  it("early at rest: four wedges full, two the strong coral (the named scene), four coral", () => {
     mount(early);
     const looks = Object.fromEntries(wedges().map((g) => [g.dataset.wedge, g.dataset.look]));
     expect(looks).toEqual({

@@ -45,12 +45,12 @@ export function endCount(audience: Audience): number {
  */
 export function countAt(audience: Audience, t: number, resting: boolean): Count {
   if (resting) return { n: endCount(audience), words: COUNT_WORDS.end };
-  return { n: toCount(watchingAt(audience.points, t)), words: COUNT_WORDS.now };
+  return { n: toCount(watchingAt(audience.line, t)), words: COUNT_WORDS.now };
 }
 
 /** Still watching after the opening: the count at 0:03, or at the clip's end for a shorter clip. */
 export function pastOpening(audience: Audience): number {
-  return toCount(watchingAt(audience.points, Math.min(OPENING_S, audience.clipS)));
+  return toCount(watchingAt(audience.line, Math.min(OPENING_S, audience.clipS)));
 }
 
 /** How long the count rolls when a result lands. */

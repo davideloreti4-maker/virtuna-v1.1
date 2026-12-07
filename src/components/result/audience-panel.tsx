@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { AudienceRing } from "./audience-ring";
 import { usePlayhead } from "./playhead";
 import { STAGE } from "./stage";
+import { WatchTimeCard } from "./watch-numbers";
 
 /**
  * The Audience panel (spec §5 "Audience"; the mock's `lens`, RUN branches, with `rrows`), the result's
@@ -21,9 +22,9 @@ import { STAGE } from "./stage";
  * its dot, its name, how far into the clip the group watched (a thin meter) and when it left.
  * Everything is counted by weight; a row carries no percentage and no count.
  *
- * Orange is this panel's accent (owner 2026-12-07: "accents with orange"): the viewers who have gone,
- * in the ring, the legend, the rows' dots, meters and words; stronger for the groups that left in the
- * scene the sentence names. Ink is who stays.
+ * Coral, the app's one accent (owner 2026-12-07), marks the viewers who have gone: in the ring, the
+ * legend, the rows' dots, meters and words; strongest for the groups that left in the scene the
+ * sentence names, the scene the line and the strip mark in coral too. Ink is who stays.
  *
  * Stacked (the phone, and any column too narrow for both): the ring in its card (inner radius 74,
  * outer 158) with the legend under it, the rows in a card under that, the caption under them. Side by side (the desktop
@@ -108,25 +109,25 @@ function rowItem(row: GroupRow, t: number, clipS: number): RowItem {
   return { group: row.group, name: row.name, word: groupWord(row, t, clipS), look, heavy: row.heavy, watched };
 }
 
-/** Gone: the rows whose meter the Audience panel paints orange. A group only partly gone ("Some left")
+/** Gone: the rows whose meter the Audience panel paints coral. A group only partly gone ("Some left")
  *  keeps an ink meter: its meter runs to the end with the viewers who stayed. */
 const GONE_LOOKS: ReadonlySet<RowLook> = new Set(["left", "named"]);
 
-/** A row's dot: ink while watching, half ink half orange while leaving, orange once gone (stronger
+/** A row's dot: ink while watching, half ink half coral while leaving, coral once gone (stronger
  *  for the scene the sentence names), an outline when the group is not in the run. */
 const DOT: Record<RowLook, string> = {
   watching: "bg-foreground",
-  leaving: "bg-[linear-gradient(90deg,var(--color-foreground)_50%,var(--color-orange)_50%)]",
-  left: "bg-orange opacity-60",
-  named: "bg-orange",
+  leaving: "bg-[linear-gradient(90deg,var(--color-foreground)_50%,var(--color-below)_50%)]",
+  left: "bg-below opacity-60",
+  named: "bg-below",
   absent: "shadow-[inset_0_0_0_1.2px_color-mix(in_srgb,var(--color-foreground)_35%,transparent)]",
 };
 
 const WORD: Record<RowLook, string> = {
   watching: "text-foreground",
   leaving: "text-foreground",
-  left: "text-orange-text",
-  named: "text-orange-text",
+  left: "text-below-text",
+  named: "text-below-text",
   absent: "text-foreground-muted",
 };
 
@@ -139,8 +140,8 @@ interface Section {
 
 /**
  * How far a group watched: a thin track the clip's length under its name, filled to where its last
- * viewer left (or to the playhead while the video plays): ink for a group still there, orange for one
- * that has gone. Decorative: the row's words say when they left.
+ * viewer left (or to the playhead while the video plays): ink for a group still there, coral for one
+ * that has gone (coral). Decorative: the row's words say when they left.
  */
 function Watched({ row }: { row: RowItem }) {
   return (
@@ -149,7 +150,7 @@ function Watched({ row }: { row: RowItem }) {
         data-fill
         className={cn(
           "block h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300",
-          GONE_LOOKS.has(row.look) ? "bg-orange" : "bg-foreground/45",
+          GONE_LOOKS.has(row.look) ? "bg-below" : "bg-foreground/45",
         )}
         style={{ width: `${row.watched * 100}%` }}
       />
@@ -229,7 +230,7 @@ const GroupList = memo(
 );
 
 /**
- * Under the ring: who it shows, in its own colours. Stayed (ink) and left (orange) with their shares
+ * Under the ring: who it shows, in its own colours. Stayed (ink) and left (coral) with their shares
  * of the audience, at the playhead while the video plays ("watching", "gone"); an outline for the
  * groups that are not in the run, when there are any.
  */
@@ -243,8 +244,8 @@ function RingLegend({ stayed, playing, absent }: { stayed: number; playing: bool
         <span className="text-foreground-secondary">{playing ? "watching" : "stayed"}</span>
       </span>
       <span className="flex items-center gap-1.5">
-        <i aria-hidden="true" className="block size-2 rounded-full bg-orange" />
-        <span className="font-[560] text-orange-text">{gone}%</span>
+        <i aria-hidden="true" className="block size-2 rounded-full bg-below" />
+        <span className="font-[560] text-below-text">{gone}%</span>
         <span className="text-foreground-secondary">{playing ? "gone" : "left"}</span>
       </span>
       {absent && (
@@ -257,11 +258,16 @@ function RingLegend({ stayed, playing, absent }: { stayed: number; playing: bool
   );
 }
 
-/** Most runs have one viewer per group; some have a group twice or three times and another missing. */
-const captionOf = (viewers: VideoModel["audience"]["viewers"]) =>
-  new Set(viewers.map((v) => v.group)).size === viewers.length
-    ? "One simulated viewer per group."
-    : "One to three simulated viewers per group.";
+/**
+ * Most runs have one viewer per group; some have a group twice or three times and another missing.
+ * From engine 3.29.0 each viewer stands for a cohort of 100 people like them.
+ */
+const captionOf = ({ viewers, grouped }: VideoModel["audience"]) =>
+  grouped
+    ? "Each simulated viewer stands for 100 people like them."
+    : new Set(viewers.map((v) => v.group)).size === viewers.length
+      ? "One simulated viewer per group."
+      : "One to three simulated viewers per group.";
 
 export function AudiencePanel({ model }: { model: VideoModel }) {
   const { audience, verdict, clipS, headline } = model;
@@ -308,15 +314,23 @@ export function AudiencePanel({ model }: { model: VideoModel }) {
         transform: ringScale < 1 ? `scale(${ringScale})` : undefined,
       }}
     >
-      <AudienceRing layout={layout} looks={looks} tone="orange" />
+      <AudienceRing layout={layout} looks={looks} tone="coral" />
       <RingCentre value={share.pct} label={share.label} box={2 * (phone ? PHONE_RING.r1 : DESKTOP_RING.r1) - 28} />
     </div>
   );
 
   const legend = <RingLegend stayed={legendShare} playing={!atEnd} absent={absent.length > 0} />;
 
+  // Watch time first (TikTok Studio's numbers, owner 2026-12-07), then who left.
+  const withWatchTime = (body: React.ReactNode) => (
+    <div className="flex flex-col gap-2.5 md:gap-4">
+      <WatchTimeCard model={model} />
+      {body}
+    </div>
+  );
+
   if (phone) {
-    return (
+    return withWatchTime(
       <div ref={panelRef} data-result="audience" className="flex flex-col gap-2.5">
         <Card
           data-result="audience-ring"
@@ -329,13 +343,13 @@ export function AudiencePanel({ model }: { model: VideoModel }) {
           <GroupList sections={sections} sig={sig} phone />
         </Card>
         <p data-result="audience-caption" className="px-1 text-label font-[430] text-foreground-secondary">
-          {captionOf(audience.viewers)}
+          {captionOf(audience)}
         </p>
-      </div>
+      </div>,
     );
   }
 
-  return (
+  return withWatchTime(
     <div ref={panelRef} data-result="audience" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-4">
       <Card
         data-result="audience-ring"
@@ -347,9 +361,9 @@ export function AudiencePanel({ model }: { model: VideoModel }) {
       <Card data-result="audience-rows" className="flex flex-col px-6 pb-[18px] pt-5">
         <GroupList sections={sections} sig={sig} phone={false} />
         <p data-result="audience-caption" className="mt-auto pt-3 text-label font-[430] text-foreground-secondary">
-          {captionOf(audience.viewers)}
+          {captionOf(audience)}
         </p>
       </Card>
-    </div>
+    </div>,
   );
 }

@@ -1,0 +1,477 @@
+{
+  "id": "plays-cohorts",
+  "engine_version": "3.29.0",
+  "input_mode": "video_upload",
+  "video_storage_path": null,
+  "processing": false,
+  "heatmap": {
+    "segments": [
+      {
+        "idx": 0,
+        "label": "hook zone",
+        "t_end": 3,
+        "t_start": 0,
+        "is_hook_zone": true
+      },
+      {
+        "idx": 1,
+        "label": "segment 3s",
+        "t_end": 5,
+        "t_start": 3,
+        "is_hook_zone": false
+      },
+      {
+        "idx": 2,
+        "label": "segment 5s",
+        "t_end": 7,
+        "t_start": 5,
+        "is_hook_zone": false
+      },
+      {
+        "idx": 3,
+        "label": "segment 7s",
+        "t_end": 9,
+        "t_start": 7,
+        "is_hook_zone": false
+      },
+      {
+        "idx": 4,
+        "label": "segment 9s",
+        "t_end": 11,
+        "t_start": 9,
+        "is_hook_zone": false
+      },
+      {
+        "idx": 5,
+        "label": "segment 11s",
+        "t_end": 12,
+        "t_start": 11,
+        "is_hook_zone": false
+      }
+    ],
+    "personas": [
+      {
+        "id": "fyp-1-tough_crowd-lifestyle",
+        "slot_type": "fyp",
+        "archetype": "tough_crowd",
+        "attentions": [
+          0.65,
+          0.05,
+          0,
+          0,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 3,
+        "segment_reasons": {},
+        "still_watching_early": [
+          45,
+          15
+        ],
+        "still_watching": [
+          15,
+          3,
+          1,
+          0,
+          0,
+          0
+        ],
+        "per_100": {
+          "likes": 0,
+          "comments": 0,
+          "shares": 0,
+          "saves": 0,
+          "follows": 0
+        }
+      },
+      {
+        "id": "fyp-2-lurker-lifestyle",
+        "slot_type": "fyp",
+        "archetype": "lurker",
+        "attentions": [
+          0.85,
+          0.82,
+          0.79,
+          0.75,
+          0.72,
+          0.68
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {},
+        "still_watching_early": [
+          88,
+          82
+        ],
+        "still_watching": [
+          82,
+          78,
+          74,
+          70,
+          66,
+          61
+        ],
+        "per_100": {
+          "likes": 1,
+          "comments": 0,
+          "shares": 0,
+          "saves": 1,
+          "follows": 0
+        }
+      },
+      {
+        "id": "fyp-3-high_engager-lifestyle",
+        "slot_type": "fyp",
+        "archetype": "high_engager",
+        "attentions": [
+          0.95,
+          0.92,
+          0.88,
+          0.85,
+          0.82,
+          0.78
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {},
+        "still_watching_early": [
+          96,
+          93
+        ],
+        "still_watching": [
+          92,
+          88,
+          84,
+          80,
+          76,
+          72
+        ],
+        "per_100": {
+          "likes": 18,
+          "comments": 4,
+          "shares": 6,
+          "saves": 3,
+          "follows": 2
+        }
+      },
+      {
+        "id": "fyp-4-saver-lifestyle",
+        "slot_type": "fyp",
+        "archetype": "saver",
+        "attentions": [
+          0.7,
+          0.68,
+          0.65,
+          0.6,
+          0.55,
+          0.48
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {},
+        "still_watching_early": [
+          72,
+          68
+        ],
+        "still_watching": [
+          68,
+          65,
+          61,
+          55,
+          48,
+          42
+        ],
+        "per_100": {
+          "likes": 2,
+          "comments": 0,
+          "shares": 0,
+          "saves": 4,
+          "follows": 0
+        }
+      },
+      {
+        "id": "niche_deep-1-niche_deep_buyer-lifestyle",
+        "slot_type": "niche",
+        "archetype": "niche_deep_buyer",
+        "attentions": [
+          0.9,
+          0.88,
+          0.85,
+          0.82,
+          0.78,
+          0.75
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {},
+        "still_watching_early": [
+          90,
+          88
+        ],
+        "still_watching": [
+          88,
+          85,
+          82,
+          78,
+          74,
+          69
+        ],
+        "per_100": {
+          "likes": 5,
+          "comments": 1,
+          "shares": 1,
+          "saves": 6,
+          "follows": 1
+        }
+      },
+      {
+        "id": "niche_deep-2-niche_deep_scout-lifestyle",
+        "slot_type": "niche",
+        "archetype": "niche_deep_scout",
+        "attentions": [
+          0.8,
+          0.6,
+          0.3,
+          0,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 5,
+        "segment_reasons": {},
+        "still_watching_early": [
+          82,
+          65
+        ],
+        "still_watching": [
+          65,
+          40,
+          20,
+          5,
+          2,
+          1
+        ],
+        "per_100": {
+          "likes": 1,
+          "comments": 1,
+          "shares": 1,
+          "saves": 1,
+          "follows": 0
+        }
+      },
+      {
+        "id": "loyalist-1-loyalist-lifestyle",
+        "slot_type": "loyalist",
+        "archetype": "loyalist",
+        "attentions": [
+          0.98,
+          0.97,
+          0.95,
+          0.93,
+          0.91,
+          0.89
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {},
+        "still_watching_early": [
+          98,
+          97
+        ],
+        "still_watching": [
+          97,
+          96,
+          94,
+          92,
+          90,
+          88
+        ],
+        "per_100": {
+          "likes": 22,
+          "comments": 6,
+          "shares": 7,
+          "saves": 4,
+          "follows": 3
+        }
+      },
+      {
+        "id": "loyalist-2-loyalist-lifestyle",
+        "slot_type": "loyalist",
+        "archetype": "loyalist",
+        "attentions": [
+          0.97,
+          0.96,
+          0.94,
+          0.92,
+          0.89,
+          0.87
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {},
+        "still_watching_early": [
+          97,
+          95
+        ],
+        "still_watching": [
+          96,
+          93,
+          90,
+          88,
+          85,
+          83
+        ],
+        "per_100": {
+          "likes": 20,
+          "comments": 5,
+          "shares": 6,
+          "saves": 3,
+          "follows": 2
+        }
+      },
+      {
+        "id": "loyalist-3-loyalist-lifestyle",
+        "slot_type": "loyalist",
+        "archetype": "loyalist",
+        "attentions": [
+          0.95,
+          0.94,
+          0.92,
+          0.9,
+          0.87,
+          0.84
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {},
+        "still_watching_early": [
+          95,
+          93
+        ],
+        "still_watching": [
+          94,
+          91,
+          89,
+          86,
+          83,
+          81
+        ],
+        "per_100": {
+          "likes": 19,
+          "comments": 4,
+          "shares": 5,
+          "saves": 3,
+          "follows": 2
+        }
+      },
+      {
+        "id": "cross_niche-1-cross_niche_curiosity-fashion-style",
+        "slot_type": "cross_niche",
+        "archetype": "cross_niche_curiosity",
+        "attentions": [
+          0.5,
+          0.4,
+          0.25,
+          0,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 5,
+        "segment_reasons": {},
+        "still_watching_early": [
+          55,
+          42
+        ],
+        "still_watching": [
+          42,
+          25,
+          10,
+          4,
+          1,
+          0
+        ],
+        "per_100": {
+          "likes": 2,
+          "comments": 1,
+          "shares": 1,
+          "saves": 0,
+          "follows": 0
+        }
+      }
+    ],
+    "weighted_curve": [
+      0.8067164179104477,
+      0.6592537313432835,
+      0.6064179104477612,
+      0.557910447761194,
+      0.5317910447761193,
+      0.49880597014925365
+    ],
+    "weights": {
+      "fyp": 0.65,
+      "niche": 0.2,
+      "loyalist": 0.1,
+      "cross_niche": 0.05
+    },
+    "weights_source": "default",
+    "niche_completion_pct": 0.5566666666666666,
+    "vs_niche_diff_pct": 0.05348258706467657,
+    "weighted_completion_pct": 0.6101492537313432,
+    "weighted_hook_score": 0.8067164179104477,
+    "plays": [
+      {
+        "seed": 7,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-lifestyle": 3,
+          "fyp-2-lurker-lifestyle": null,
+          "fyp-3-high_engager-lifestyle": null,
+          "fyp-4-saver-lifestyle": null,
+          "niche_deep-1-niche_deep_buyer-lifestyle": null,
+          "niche_deep-2-niche_deep_scout-lifestyle": 5,
+          "loyalist-1-loyalist-lifestyle": null,
+          "loyalist-2-loyalist-lifestyle": null,
+          "loyalist-3-loyalist-lifestyle": null,
+          "cross_niche-1-cross_niche_curiosity-fashion-style": 5
+        }
+      },
+      {
+        "seed": 8,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-lifestyle": 3,
+          "fyp-2-lurker-lifestyle": null,
+          "fyp-3-high_engager-lifestyle": null,
+          "fyp-4-saver-lifestyle": null,
+          "niche_deep-1-niche_deep_buyer-lifestyle": null,
+          "niche_deep-2-niche_deep_scout-lifestyle": 7,
+          "loyalist-1-loyalist-lifestyle": null,
+          "loyalist-2-loyalist-lifestyle": null,
+          "loyalist-3-loyalist-lifestyle": null,
+          "cross_niche-1-cross_niche_curiosity-fashion-style": 7
+        }
+      },
+      {
+        "seed": 9,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-lifestyle": 3,
+          "fyp-2-lurker-lifestyle": null,
+          "fyp-3-high_engager-lifestyle": null,
+          "fyp-4-saver-lifestyle": null,
+          "niche_deep-1-niche_deep_buyer-lifestyle": null,
+          "niche_deep-2-niche_deep_scout-lifestyle": 5,
+          "loyalist-1-loyalist-lifestyle": null,
+          "loyalist-2-loyalist-lifestyle": null,
+          "loyalist-3-loyalist-lifestyle": null,
+          "cross_niche-1-cross_niche_curiosity-fashion-style": 5
+        }
+      }
+    ]
+  },
+  "persona_behavioral_aggregate": {
+    "completion_pct": 70,
+    "completion_percentile": "moderate intent",
+    "share_pct": 53,
+    "share_percentile": "moderate intent",
+    "comment_pct": 54.22857142857143,
+    "comment_percentile": "moderate intent",
+    "save_pct": 48.31428571428572,
+    "save_percentile": "low intent",
+    "loop_pct": 48.74285714285715,
+    "loop_percentile": "low intent"
+  },
+  "variants": null
+}

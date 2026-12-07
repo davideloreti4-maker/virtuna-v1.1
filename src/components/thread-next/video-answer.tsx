@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { Gauge } from "@/components/result/gauge";
+import { compactArc, Gauge } from "@/components/result/gauge";
 import { useSignedVideo } from "@/components/result/use-signed-video";
 import { useSimulationRow } from "@/hooks/queries/use-simulation-row";
 import { timecode } from "@/lib/result/format";
@@ -13,7 +13,6 @@ import type { VideoTestCardBlock } from "@/lib/tools/profile-blocks";
 import { cn } from "@/lib/utils";
 
 import { AnswerCard, AnswerPrimary, PROSE } from "./answer-card";
-import { arcPath } from "./answer-gauge";
 import { ExpandIcon, VideoIcon } from "./answer-icons";
 import { MiniCurve } from "./mini-curve";
 
@@ -23,8 +22,9 @@ import { MiniCurve } from "./mini-curve";
  * video simulation found, read from the SAME model as `/simulation/[id]` (`useSimulationRow` →
  * `videoStateOf`), so the card and the page cannot disagree.
  *
- * - The result: the thumbnail; the result page's gauge (`Gauge`, 140, `headlineOf`: "watch to the
- *   end"); the still mini line (`MiniCurve`) with the named scene banded in coral; the sentence
+ * - The result: the thumbnail; the gauge, compact (`Gauge`, 104, stroke 8, the number alone in the arc
+ *   and "watch to the end" as a caption under it; owner 2026-12-07: the number and the gauge were too
+ *   big at 140); the still mini line (`MiniCurve`) with the named scene banded in coral; the sentence
  *   (`verdictOf`); the one primary "Open simulation" (free, a link, the arrow).
  * - While the row loads or the run is still in flight: the thumbnail and the gauge's track with
  *   no number, and the primary.
@@ -51,15 +51,8 @@ import { MiniCurve } from "./mini-curve";
  * as drawn (the drawing's answers re-value `--track` for every gauge).
  */
 
-const GAUGE_SIZE = 140;
-
-/** The big gauge's arc at a size, as the result page's `Gauge` draws it: stroke 13, 10 inside the box. */
-export function bigArc(size: number) {
-  const stroke = 13;
-  const m = size / 2;
-  const r = m - stroke / 2 - 10;
-  return { stroke, m, r, d: arcPath(m, r, 135, 405), height: Math.round(size * 0.88) };
-}
+/** The card's gauge (and the running card's dial, which stands where it lands). */
+export const GAUGE_SIZE = 104;
 
 /**
  * The picture of the video: a frame; without one, the video mark and over it `still` (the stored
@@ -140,40 +133,21 @@ export function StoredStill({ path }: { path: string }) {
   );
 }
 
-/**
- * A label in two lines of about equal length ("watch to" / "the end"): at 140 one line runs into
- * the arc. One word stays one line.
- */
-export function twoLines(label: string): string[] {
-  const words = label.trim().split(/\s+/);
-  if (words.length < 2) return [label.trim()];
-  let best = 1;
-  let bestLength = Infinity;
-  for (let k = 1; k < words.length; k++) {
-    const longer = Math.max(words.slice(0, k).join(" ").length, words.slice(k).join(" ").length);
-    if (longer < bestLength) {
-      bestLength = longer;
-      best = k;
-    }
-  }
-  return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
-}
-
-/** The gauge with its number, the thread's stronger track, the label in two lines. */
+/** The gauge with its number, the thread's stronger track, the label under it. */
 function BigGauge({ model }: { model: VideoModel }) {
   return (
     <div className="shrink-0 [--color-track:var(--color-gauge-track)]">
-      <Gauge headline={model.headline} size={GAUGE_SIZE} lines={twoLines(model.headline.label)} />
+      <Gauge headline={model.headline} size={GAUGE_SIZE} compact />
     </div>
   );
 }
 
 /** The gauge's track alone: the run's number is not there yet. */
 function TrackOnly({ label }: { label: string }) {
-  const { stroke, d, height } = bigArc(GAUGE_SIZE);
+  const { stroke, d, height } = compactArc(GAUGE_SIZE);
   return (
     <div data-part="track-only" role="img" aria-label={label} className="shrink-0" style={{ width: GAUGE_SIZE, height }}>
-      <svg aria-hidden width={GAUGE_SIZE} height={GAUGE_SIZE} viewBox={`0 0 ${GAUGE_SIZE} ${GAUGE_SIZE}`} className="block overflow-visible">
+      <svg aria-hidden width={GAUGE_SIZE} height={height} viewBox={`0 0 ${GAUGE_SIZE} ${height}`} className="block overflow-visible">
         <path d={d} fill="none" stroke="var(--color-gauge-track)" strokeWidth={stroke} strokeLinecap="round" />
       </svg>
     </div>
@@ -218,7 +192,14 @@ function CurveBox({ model, className, boxClassName }: { model: VideoModel; class
   return (
     <div data-part="curve-wrap" className={className}>
       <div ref={ref} data-part="curve-box" className={boxClassName}>
-        <MiniCurve points={model.audience.points} clipS={model.clipS} band={band} width={size.width} height={size.height} />
+        <MiniCurve
+          points={model.audience.line}
+          ticks={model.audience.scenes.slice(1).map((s) => s.t0)}
+          clipS={model.clipS}
+          band={band}
+          width={size.width}
+          height={size.height}
+        />
       </div>
       <div aria-hidden data-part="curve-ends" className="mt-1 flex justify-between text-caption leading-[14px] tracking-normal text-foreground-muted tabular-nums">
         <span>0:00</span>

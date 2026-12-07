@@ -4230,6 +4230,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // is read only while the chat run still owns the tail with no skill named. Once the
           // `dispatch` frame lands, `activeRun.skill` is that skill and this is null again.
           preGuess: activeRun.skill === "chat" ? chat.preGuess : null,
+          // The chat's step while it works (step progress §4.6), only while the chat run owns the tail.
+          step: activeRun.stream === "chat" ? chat.step : null,
           // The chat route cut it off (turn durability §4.5): the cut-off line and Retry the rest.
           cutOff: liveCutOff,
           onRetry: retryActiveRun,

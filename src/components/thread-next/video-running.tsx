@@ -10,7 +10,9 @@ import { cn } from "@/lib/utils";
 
 import { AnswerCard, AnswerPrimary } from "./answer-card";
 import { PlayIcon } from "./answer-icons";
-import { VideoThumb, bigArc } from "./video-answer";
+import { compactArc } from "@/components/result/gauge";
+
+import { GAUGE_SIZE, VideoThumb } from "./video-answer";
 
 /**
  * The video card while it simulates (spec §4.5, P8; drawing
@@ -20,7 +22,7 @@ import { VideoThumb, bigArc } from "./video-answer";
  * - The staged file's thumbnail (`useVideoMeta`), a plain tile until the browser has drawn it. A link
  *   run has no file: it shows the post's cover once the run has fetched it, else the first frame the
  *   run cut (loading audit 2026-12-05, L8).
- * - In the gauge's place, its track as dots (28 along the arc) and a clock counting from the moment the
+ * - In the gauge's place, its track as dots (22 along the arc) and a clock counting from the moment the
  *   card appeared (or `startedAt`): "0:41". Under it "uploading" until the run has an id, then what to
  *   expect: "of about a minute" (a run takes 45 to 90 seconds, measured 2026-11-19/20), and "taking
  *   longer" past 90 seconds (`runLabel`). A clock that only counts up gave the wait no end (review
@@ -36,15 +38,13 @@ import { VideoThumb, bigArc } from "./video-answer";
  *
  * No percentage and no stage: the stream carries none the card could name (seam map §2.5).
  *
- * Geometry as drawn: the thumbnail 96 (120 on a desk) and the dial 140 × 123 centred in the rest,
- * 10 apart; the clock 35 / 700 at −0.04em, its baseline 30% of the box down plus 0.97 em; the label
- * 11 (drawn 11.5) / 430 in the secondary ink, its baseline 20 under the clock's; the primary 12 under.
+ * Geometry: the thumbnail 96 (120 on a desk); the dial is the done card's compact gauge (104, its arc
+ * as 22 dots), the clock 26 / 700 centred in it, the label one caption line under the arc; the
+ * primary 12 under (owner 2026-12-07: the 140 gauge and its number were too big).
  */
 
-const SIZE = 140;
-const DOTS = 28;
-/** How far out of the gauge's centre line the dots sit: "of about a minute" touched the ring at the line. */
-const DOT_OUT = 3.5;
+/** The dots along the dial's arc. */
+export const DOTS = 22;
 
 /** A run usually lands inside this many seconds (45 to 90 measured). */
 const USUAL_RUN_S = 90;
@@ -60,31 +60,20 @@ function runLabel(running: boolean, elapsedS: number): string {
   return elapsedS <= USUAL_RUN_S ? "of about a minute" : "taking longer";
 }
 
-/** Inter's ascent and content area per em: where a line's baseline sits. */
-const ASCENT = 0.96875;
-const CONTENT = 1.2109;
-/** The label's role (caption, 11) on a 14 line. */
-const LABEL_SIZE = 11;
-const LABEL_LINE = 14;
-
 type DialPhase = "uploading" | "running" | "over";
 
 function RunDial({ clock, label, phase, lit, still }: { clock: string; label: string; phase: DialPhase; lit: number; still: boolean }) {
-  const { m, r: arcR, height } = bigArc(SIZE);
-  // The dots ride the outer half of the gauge's stroke (13 wide): the label under the clock clears them.
-  const r = arcR + DOT_OUT;
+  // The done card's compact gauge: its arc, its size; the dots ride the arc's line.
+  const { m, r, height } = compactArc(GAUGE_SIZE);
   const dots = Array.from({ length: DOTS }, (_, i) => {
     const a = ((135 + (270 * i) / (DOTS - 1)) * Math.PI) / 180;
     return { cx: (m + r * Math.cos(a)).toFixed(2), cy: (m + r * Math.sin(a)).toFixed(2) };
   });
-  const clockSize = Math.round(SIZE * 0.25);
-  const clockBase = 0.3 * height + clockSize * 0.97;
-  const labelBase = clockBase + 20;
-  const labelTop = labelBase - ((LABEL_LINE - CONTENT * LABEL_SIZE) / 2 + ASCENT * LABEL_SIZE);
+  const clockSize = Math.round(GAUGE_SIZE * 0.25);
 
   return (
-    <div data-part="run-dial" data-phase={phase} data-lit={lit} className="relative shrink-0" style={{ width: SIZE, height }}>
-      <svg aria-hidden width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} className="block overflow-visible">
+    <div data-part="run-dial" data-phase={phase} data-lit={lit} className="shrink-0" style={{ width: GAUGE_SIZE }}>
+      <svg aria-hidden width={GAUGE_SIZE} height={height} viewBox={`0 0 ${GAUGE_SIZE} ${height}`} className="block overflow-visible">
         {dots.map((dot, i) => {
           const on = i < lit;
           // The band round the dial (uploading, or past the minute), or the next dot to light, breathing.
@@ -96,7 +85,7 @@ function RunDial({ clock, label, phase, lit, still }: { clock: string; label: st
               data-on={on ? "" : undefined}
               cx={dot.cx}
               cy={dot.cy}
-              r={2.7}
+              r={2.2}
               fill="var(--color-foreground)"
               opacity={on ? 0.92 : 0.2}
               className={cn("motion-safe:transition-opacity motion-safe:duration-700", (round || next) && ROUND)}
@@ -104,9 +93,10 @@ function RunDial({ clock, label, phase, lit, still }: { clock: string; label: st
             />
           );
         })}
+        {/* The figures centred on the arc's centre, as the gauge's number is. */}
         <text
           x={m}
-          y={clockBase.toFixed(2)}
+          y={(m + clockSize * 0.36).toFixed(2)}
           textAnchor="middle"
           fontSize={clockSize}
           fontWeight={700}
@@ -117,11 +107,8 @@ function RunDial({ clock, label, phase, lit, still }: { clock: string; label: st
           {clock}
         </text>
       </svg>
-      <span
-        aria-live="polite"
-        className="absolute inset-x-0 text-center text-caption font-[430] leading-[14px] tracking-normal text-foreground-secondary"
-        style={{ top: labelTop }}
-      >
+      {/* Under the arc, where the done gauge's label stands. */}
+      <span aria-live="polite" className="-mt-1 block whitespace-nowrap text-center text-caption font-[430] leading-[14px] text-foreground-secondary">
         {label}
       </span>
     </div>

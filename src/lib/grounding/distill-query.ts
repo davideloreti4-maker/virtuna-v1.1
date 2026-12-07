@@ -7,7 +7,8 @@
  * X. Degrade-safe by contract: ANY failure (throw, timeout, malformed/oversized output)
  * returns the input unchanged — retrieval never blocks on the distiller.
  */
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 
 /** Queries at or under this length are already search-shaped — no LLM call. */
@@ -53,7 +54,7 @@ async function defaultComplete(system: string, user: string): Promise<string> {
   const ai = getQwenClient();
   const completion = await ai.chat.completions.create(
     {
-      model: QWEN_REASONING_MODEL,
+      model: QWEN_UTILITY_MODEL,
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },

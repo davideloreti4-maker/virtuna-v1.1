@@ -39,18 +39,71 @@ function sceneLeftAt(segments: readonly StoredScene[], at: number | null | undef
   return first < 0 ? null : first;
 }
 
-/** The still-watching line: 100% at 0:00, then the weight still there at the end of each scene. */
-function pointsOf(scenes: readonly Scene[], viewers: readonly Viewer[]): CurvePoint[] {
-  return [
-    [0, 100],
-    ...scenes.map(
-      (scene) =>
-        [
-          scene.t1,
-          viewers.reduce((sum, v) => sum + (v.leftScene == null || v.leftScene > scene.index ? v.weight : 0), 0),
-        ] as const,
-    ),
-  ];
+type StoredViewer = { still_watching_early?: unknown; still_watching?: unknown; per_100?: unknown };
+
+/** The five action counts of a cohort as stored, or null unless all five are numbers. */
+function actionsOf(p: StoredViewer): Viewer["actions"] {
+  const raw = p.per_100 as Record<string, unknown> | undefined;
+  if (!raw || typeof raw !== "object") return null;
+  const n = (key: string) => (typeof raw[key] === "number" && Number.isFinite(raw[key]) ? (raw[key] as number) : null);
+  const [likes, comments, shares, saves, follows] = ["likes", "comments", "shares", "saves", "follows"].map(n);
+  if ([likes, comments, shares, saves, follows].some((x) => x == null)) return null;
+  return { likes: likes!, comments: comments!, shares: shares!, saves: saves!, follows: follows! };
+}
+
+/** When a cohort's two early counts are taken: 1 s and 2 s. */
+const EARLY_S = [1, 2] as const;
+
+/** A viewer's cohort of 100 as stored (engine 3.29.0), or null unless the answer is whole and numeric. */
+function cohortOf(p: StoredViewer, sceneCount: number): Viewer["cohort"] {
+  const { still_watching_early: early, still_watching: ends } = p;
+  const counts = (v: unknown, n: number): v is number[] =>
+    Array.isArray(v) && v.length === n && v.every((x) => typeof x === "number" && Number.isFinite(x));
+  if (!counts(early, 2) || !counts(ends, sceneCount)) return null;
+  return { early: [early[0]!, early[1]!], ends };
+}
+
+/**
+ * One viewer's still-watching line, 0 to 100.
+ *
+ * With a cohort: 100 at 0:00, the counts at 1 s and 2 s (those that fall inside the clip), and each
+ * scene's end, in time order. People who left do not come back, so a count above an earlier one is
+ * read as the earlier one: the model writes each number on its own. In the two test runs of 7 Dec 2026,
+ * 6 of 60 cohort answers went up 1 or 2 points from 0:02 to the end of the first scene.
+ *
+ * Without one: 100 at every scene end before the scene they leave in, 0 from its end on. Between two
+ * points the line is straight (`watchingAt`), so their leaving is spread over that scene.
+ */
+function viewerLineOf(scenes: readonly Scene[], leftScene: number | null, cohort: Viewer["cohort"]): CurvePoint[] {
+  if (!cohort) {
+    return [[0, 100], ...scenes.map((s) => [s.t1, leftScene == null || leftScene > s.index ? 100 : 0] as const)];
+  }
+  const clipS = scenes[scenes.length - 1]!.t1;
+  const answered: CurvePoint[] = [
+    ...EARLY_S.flatMap((t, i) => (t < clipS ? [[t, cohort.early[i]!] as const] : [])),
+    ...scenes.map((s, k) => [s.t1, cohort.ends[k]!] as const),
+  ].sort((a, b) => a[0] - b[0]);
+  const line: CurvePoint[] = [[0, 100]];
+  for (const [t, pct] of answered) {
+    const last = line[line.length - 1]!;
+    const value = Math.min(last[1], Math.max(0, pct));
+    if (t === last[0]) line[line.length - 1] = [t, value];
+    else line.push([t, value]);
+  }
+  return line;
+}
+
+/**
+ * The audience's line and its scene-end points: at every time any viewer's line has a value, the
+ * viewers' lines at that time added up by weight (the weights add up to 100). Without cohorts every
+ * viewer's line has the same times, the scene ends, so the two are one list.
+ */
+function linesOf(scenes: readonly Scene[], viewers: readonly Viewer[]): { line: CurvePoint[]; points: CurvePoint[] } {
+  const times = [...new Set(viewers.flatMap((v) => v.line.map(([t]) => t)))].sort((a, b) => a - b);
+  const at = (t: number) => viewers.reduce((sum, v) => sum + (v.weight * watchingAt(v.line, t)) / 100, 0);
+  const line = times.map((t) => [t, t === 0 ? 100 : at(t)] as const);
+  const points: CurvePoint[] = [[0, 100], ...scenes.map((s) => line.find(([t]) => t === s.t1) ?? ([s.t1, at(s.t1)] as const))];
+  return { line, points };
 }
 
 /**
@@ -91,15 +144,26 @@ export function audienceOf(row: ResultRow | null | undefined): Audience | null {
 
   const viewers: Viewer[] = people.map((p, i) => {
     const weight = (raw[i]! / total) * 100;
+    const leftScene = sceneLeftAt(segments, p.swipe_predicted_at);
+    const cohort = cohortOf(p, scenes.length);
     return {
       group: p.archetype as Archetype,
       weight,
       heavy: weight >= HEAVY_PCT,
-      leftScene: sceneLeftAt(segments, p.swipe_predicted_at),
+      leftScene,
+      cohort,
+      line: viewerLineOf(scenes, leftScene, cohort),
+      actions: actionsOf(p),
     };
   });
 
-  return { clipS: scenes[scenes.length - 1]!.t1, scenes, viewers, points: pointsOf(scenes, viewers) };
+  return {
+    clipS: scenes[scenes.length - 1]!.t1,
+    scenes,
+    viewers,
+    ...linesOf(scenes, viewers),
+    grouped: viewers.every((v) => v.cohort != null),
+  };
 }
 
 /**
@@ -108,16 +172,20 @@ export function audienceOf(row: ResultRow | null | undefined): Audience | null {
  * viewer's middle result over these plays; how far the plays' numbers lie apart is the margin.
  *
  * A play that does not have every viewer of the audience is left out: its weights would not be the
- * audience's. Empty for a row from before plays were kept.
+ * audience's. Empty for a row from before plays were kept, and for an audience with cohorts: a play
+ * keeps only when each viewer left, not their cohort, so it says nothing about that line.
  */
 export function playAudiencesOf(row: ResultRow | null | undefined, audience: Audience): Audience[] {
   const people = row?.heatmap?.personas ?? [];
   const segments = row?.heatmap?.segments ?? [];
-  if (people.length !== audience.viewers.length) return [];
+  if (people.length !== audience.viewers.length || audience.viewers.some((v) => v.cohort)) return [];
   return (row?.heatmap?.plays ?? []).flatMap((play) => {
     if (!people.every((p) => p.id in play.left)) return [];
-    const viewers = audience.viewers.map((v, i) => ({ ...v, leftScene: sceneLeftAt(segments, play.left[people[i]!.id]) }));
-    return [{ ...audience, viewers, points: pointsOf(audience.scenes, viewers) }];
+    const viewers = audience.viewers.map((v, i) => {
+      const leftScene = sceneLeftAt(segments, play.left[people[i]!.id]);
+      return { ...v, leftScene, line: viewerLineOf(audience.scenes, leftScene, null) };
+    });
+    return [{ ...audience, viewers, ...linesOf(audience.scenes, viewers) }];
   });
 }
 

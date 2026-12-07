@@ -99,16 +99,28 @@ describe("R12 decode prompt references KNOWLEDGE_CORE (Plan 03 — GREEN)", () =
 describe("R12 adapt prompt references KNOWLEDGE_CORE (Plan 03 — GREEN)", () => {
   it("adapt prompt references KNOWLEDGE_CORE — ADAPT_SYSTEM_PROMPT contains the core brain", async () => {
     // Plan 03: ADAPT_SYSTEM_PROMPT now prepends KNOWLEDGE_CORE.
-    //   ADAPT_SYSTEM_PROMPT = `${KNOWLEDGE_CORE}\n\n---\n\n` + [§6+§2 lens + existing rules]
+    //   ADAPT_SYSTEM_PROMPT = `${KNOWLEDGE_CORE}\n\n---\n\n` + [§2 as the reading + the 1:1 rules]
     const { ADAPT_SYSTEM_PROMPT } = await import("../remix/adapt");
 
     const coreOpening = "Apollo Knowledge Core";
     expect(ADAPT_SYSTEM_PROMPT).toContain(coreOpening);
   });
 
-  it("ADAPT_SYSTEM_PROMPT references §6 Rewrite lens (the knowledge-grounded lens)", async () => {
-    // Plan 03: ADAPT_SYSTEM_PROMPT references "§6 Rewrite" (from KNOWLEDGE_CORE §6).
+  // Until 2026-12-07 this asserted the adapt prompt applied the §6 Rewrite lens. §6 asks for 2–3
+  // variants "each fixing a *different* §2 lever": a rebuild, which the 1:1 remix ruling forbids (copy
+  // the source nearly 1:1, swap only the SUBJECT; the 3 concepts differ in what they are about, not in
+  // how they are built). The core still carries §6 for the scorer, so the check reads only the
+  // adapt's own instruction, the text after the core.
+  it("ADAPT_SYSTEM_PROMPT's own instruction does not apply the §6 Rewrite lens: a remix is a 1:1 copy", async () => {
     const { ADAPT_SYSTEM_PROMPT } = await import("../remix/adapt");
-    expect(ADAPT_SYSTEM_PROMPT).toContain("§6");
+    expect(ADAPT_SYSTEM_PROMPT.startsWith(KNOWLEDGE_CORE)).toBe(true);
+    const instruction = ADAPT_SYSTEM_PROMPT.slice(KNOWLEDGE_CORE.length);
+
+    expect(instruction).not.toMatch(/§6|Rewrite Lens/i);
+    // The hook is the source's own opening line with the subject swapped, not a fresh headline,
+    // and the format is the source's, kept whole, not a pattern "borrowed" from it.
+    expect(instruction).not.toMatch(/bold, actionable headline/i);
+    expect(instruction).not.toMatch(/format pattern borrowed/i);
+    expect(instruction).toMatch(/"hook": "string — the source's opening line/);
   });
 });

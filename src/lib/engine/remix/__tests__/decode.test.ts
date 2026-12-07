@@ -242,6 +242,24 @@ describe("buildDecodeContext", () => {
     expect(context).toContain(comedyFixture.content_summary.slice(0, 20));
     expect(context).toContain(comedyFixture.content_type);
   });
+
+  // The decode judged a talking video's hook and turn from scene notes alone until 2026-12-07: the
+  // read's per-cell words travelled into the input object and were never written into the prompt.
+  it("writes what is said and shown in each segment, and nothing for a silent cell", () => {
+    const [first, second, ...rest] = comedyFixture.segments!;
+    const context = buildDecodeContext({
+      ...comedyFixture,
+      segments: [
+        { ...first!, spoken_text: "My best friend is John.", on_screen_text: "POV: you meet him" },
+        { ...second!, spoken_text: null, on_screen_text: "  " },
+        ...rest,
+      ],
+    });
+    expect(context).toContain('said: "My best friend is John."');
+    expect(context).toContain('on screen: "POV: you meet him"');
+    expect(context.match(/said: /g)).toHaveLength(1);
+    expect(context.match(/on screen: /g)).toHaveLength(1);
+  });
 });
 
 // =====================================================
@@ -350,6 +368,9 @@ describe("runDecode", () => {
       expect.objectContaining({
         temperature: 0,
         seed: 7,
+        // Owner ruling 2026-12-06: three models only. Decode scores nothing a creator sees.
+        model: "qwen3.8-flash",
+        enable_thinking: false,
       }),
       expect.anything(),
     );
