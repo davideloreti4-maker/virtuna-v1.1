@@ -364,6 +364,18 @@ function storeUserTurn(text: string): void {
 // close and fold before it is sent anyway (a stream that hangs); set again while one of the look's
 // sheets is open (Task 3, `onHeldFollowupDue`).
 const HELD_FOLLOWUP_MAX_MS = 8_000;
+
+/**
+ * Does history hold a `turn-status` row naming `turnId` (turn durability, spec 2026-12-07 §4.3)? A
+ * cut-off turn's row names it, as does the `resumed` marker and a stopped turn's row: the turn is in
+ * history, with what it delivered.
+ */
+function historyNamesTurn(turns: readonly RehydrateTurn[], turnId: string): boolean {
+  return turns.some((t) =>
+    t.blocks.some((b) => b.type === "turn-status" && (b.props as { turnId?: unknown } | undefined)?.turnId === turnId),
+  );
+}
+
 // A chat opened while its run still goes on, on the server (a creator who left mid-run and came
 // back): its last stored message is the question, with no answer yet. For this long after the
 // question was stored the run may still be going, so the chat shows the run's wait and is read
@@ -2337,19 +2349,30 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // stream is reset, as a fold resets a finished run once its turn is in. Only a turn that came in
   // after the stop counts: an earlier ask in the same words is another turn, and a read that brings
   // nothing new leaves the stopped turn on screen. Before paint, so the ask is never drawn twice.
+  // A stopped "Retry the rest" (turn durability §4.5) stores no ask: its words join the cut-off turn
+  // already in history. It is in once a read brings the row the route saves for its Stop, named by
+  // the resume's own turn id (`historyNamesTurn`); the ask is not looked for.
   const stoppedTailReset = activeRun?.isStopped ? activeRun.reset : null;
-  const stoppedSinceRef = useRef<{ turns: number; ask: string | null } | null>(null);
+  const stoppedResumeTurn = activeRun?.stream === "chat" && chat.resumeOf ? chat.turnId : null;
+  const stoppedSinceRef = useRef<{ turns: number; ask: string | null; turnId: string | null } | null>(null);
   useLayoutEffect(() => {
     if (!stoppedTailReset) {
       stoppedSinceRef.current = null;
       return;
     }
-    const since = (stoppedSinceRef.current ??= { turns: persistedChatTurns.length, ask: lastUserTurn?.trim() || null });
-    if (since.ask === null) return;
-    if (!persistedChatTurns.slice(since.turns).some((t) => t.userTurn?.trim() === since.ask)) return;
+    const since = (stoppedSinceRef.current ??= {
+      turns: persistedChatTurns.length,
+      ask: stoppedResumeTurn ? null : lastUserTurn?.trim() || null,
+      turnId: stoppedResumeTurn,
+    });
+    const inHistory =
+      since.turnId !== null
+        ? historyNamesTurn(persistedChatTurns, since.turnId)
+        : since.ask !== null && persistedChatTurns.slice(since.turns).some((t) => t.userTurn?.trim() === since.ask);
+    if (!inHistory) return;
     stoppedSinceRef.current = null;
     stoppedTailReset();
-  }, [stoppedTailReset, persistedChatTurns, lastUserTurn]);
+  }, [stoppedTailReset, persistedChatTurns, lastUserTurn, stoppedResumeTurn]);
 
   // NOTE (2026-07-29): the "late follow-up → one more reload" effect that lived here is GONE, and
   // deliberately so. It existed because the fold above fired on `done` and therefore always reloaded
@@ -2443,10 +2466,24 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // "Write hooks" sends the idea here (as a card's script sends its hook, `handleWriteScript`). It is
   // not a pack: sent as `cards` the hooks run counted the pack (one) and rewrote that one line. A
   // follow-up carries one or the other; same flag.
+  //
+  // `opts.resumeOf` is "Retry the rest" on a cut-off turn (turn durability §4.5): `prompt` is that
+  // turn's own ask. The route stores no ask for it and its answer joins the cut-off turn, so it sets
+  // no bubble (`lastUserTurn` is left as it is): the live turn draws none while that turn is in
+  // history (`liveTurn`, below). No skill and no rider: a resume carries no chip.
   const sendChatFollowup = useCallback(
-    (prompt: string, skill?: string, opts?: { cards?: string[]; anchor?: string }) => {
+    (prompt: string, skill?: string, opts?: { cards?: string[]; anchor?: string; resumeOf?: string }) => {
       const t = prompt.trim();
       if (!t) return;
+      const resumeOf = opts?.resumeOf;
+      if (resumeOf) {
+        sendOrHold(() => {
+          showSentTurn();
+          chat.reset();
+          void chat.start(t, platform, undefined, { resumeOf });
+        });
+        return;
+      }
       // New look: held while the last answer's stream is still open (`sendOrHold`, as a card's script).
       sendOrHold(() => {
         // The answer appends at the BOTTOM, but the chip that started it can be thousands of pixels
@@ -4099,10 +4136,25 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // intent, anchor hook, link or params. It used to be `start("", platform)` per skill, which ran a
   // different (Auto) run, sent a remix with no link, and for a run the chat dispatched (named by the
   // skill it ran) started that skill's own route instead of the chat.
+  //
+  // A chat answer the route cut off (turn durability §4.5) is continued, not asked again: the chat's
+  // Retry names the cut-off turn (`chat.retry`). The route stored that turn as it ended, so the thread
+  // is read first: the turn goes into history with its words and its line, and the continuation draws
+  // under it with no second bubble, as "Retry the rest" on a saved turn does. A failed read retries
+  // all the same (the live turn then keeps the ask above the continuation).
   const activeRunRetry = activeRun?.retry;
+  const retryCutOff = activeRun?.stream === "chat" && chat.cutOffTurnId !== null;
   const retryActiveRun = useCallback(() => {
-    void activeRunRetry?.();
-  }, [activeRunRetry]);
+    if (!retryCutOff) {
+      void activeRunRetry?.();
+      return;
+    }
+    void (async () => {
+      const messages = await readChatThread();
+      if (messages) applyChatThread(messages);
+      void activeRunRetry?.();
+    })();
+  }, [activeRunRetry, retryCutOff, readChatThread, applyChatThread]);
 
   const findOutliersActiveRun = useCallback(() => {
     switch (activeRun?.skill) {
@@ -4113,9 +4165,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     }
   }, [activeRun?.skill, ideas, hooks, script]);
 
+  // "Retry the rest" continues a cut-off turn: while that turn is in history (it holds the ask), the
+  // continuation draws no bubble of its own.
+  const liveResumesHistory =
+    activeRun?.stream === "chat" && chat.resumeOf !== null && historyNamesTurn(persistedChatTurns, chat.resumeOf);
   const liveTurn: LiveTurn | null = activeRun
     ? {
-        userTurn: lastUserTurn,
+        userTurn: liveResumesHistory ? null : lastUserTurn,
         blocks: activeRun.blocks,
         live: {
           skill: activeRun.skill,

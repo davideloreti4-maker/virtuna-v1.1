@@ -16,7 +16,9 @@
  *     → after: one part per result (`partsOf`): a card per pack, script, remix, video and account
  *       read, a chat answer's text (Copy under the last text part once the turn has ended, rulings
  *       17), the interactive legacy blocks, the fallback card for the rest; under a pack, Attila's
- *       pick before the numbers are in (hooks), then the one computed sentence
+ *       pick before the numbers are in (hooks), then the one computed sentence; how the turn ended
+ *       when it did not simply finish ("Stopped", or cut off with Retry the rest: `TurnStatusLine`),
+ *       and a live run the route has just cut off the same line, its Retry the run's own
  *     → the two chips, under the last answer only
  *
  * The landing (§4.3, rulings 11): a turn that waited in this visit and then shows its cards draws
@@ -55,7 +57,7 @@ import { ThreadUserTurn } from "@/components/thread/thread-shell";
 import type { LiveRun, ThreadTurnProps } from "@/components/thread/thread-turn";
 import { useFollowupHandler } from "@/lib/followup-context";
 import { useOnWriteScriptHook } from "@/lib/hook-test-context";
-import { runErrorCopy } from "@/lib/net/run-failure";
+import { CUT_OFF_LINE, runErrorCopy } from "@/lib/net/run-failure";
 import { BlockOriginContext, ThreadIdContext } from "@/lib/save-provenance-context";
 import { useOnTestScript } from "@/lib/script-test-context";
 import { scriptBrief } from "@/lib/script-utils";
@@ -91,6 +93,7 @@ import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
 import { ScriptAnswer, scriptLastLand } from "./script-answer";
 import { StreamedAnswer } from "./streamed-text";
+import { CutOffLine, TurnStatusLine } from "./turn-status-line";
 import { useTextSim, type TextKind, type TextSimApi } from "./text-sim";
 import { resultLinkOf, useSealKeys } from "./use-seal-keys";
 import { useOncePerBurst } from "./use-once-per-burst";
@@ -382,6 +385,7 @@ function PartView({
   origins,
   live,
   copyText,
+  ask,
 }: {
   part: AnswerPart;
   origin: BlockOrigin | null;
@@ -390,6 +394,8 @@ function PartView({
   live: boolean;
   /** The turn's whole text, for the Copy under its last text part (rulings 17). */
   copyText: string | null;
+  /** The turn's own ask: what Retry the rest sends again, naming the cut-off turn. */
+  ask: string;
 }) {
   switch (part.kind) {
     case "hooks":
@@ -435,6 +441,9 @@ function PartView({
       );
     case "fallback":
       return <FallbackAnswer {...fallbackOf(part.block)} />;
+    case "status":
+      // How the turn ended (turn durability §4.6): under what it delivered, as it ended.
+      return <TurnStatusLine status={part.status} turnId={part.turnId} resumable={part.resumable} ask={ask} />;
   }
 }
 
@@ -528,6 +537,12 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
   // stream stays open for the closing line.
   const runLive = isStreaming && (stages.length === 0 || stages.some((s) => s.status !== "done"));
   const hasError = !!live?.error && !isStreaming;
+  // The route cut the run off (turn durability §4.5) and saved what it delivered: the line a saved
+  // cut-off turn shows, under the words, in place of the failure box; its Retry the rest is the run's
+  // own Retry, which continues the turn.
+  const cutOff = hasError && live?.error === CUT_OFF_LINE;
+  // A resume costs a run: a tap that lands twice continues the turn once.
+  const retryCutOff = useOncePerBurst(live?.onRetry);
 
   // `partsOf` runs on this turn's assistant blocks only (a user turn's blocks live in its message).
   const parts = partsOf(blocks);
@@ -588,9 +603,9 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
       {userTurn?.trim() ? <ThreadUserTurn text={userTurn.trim()} video={videoOfTurn(blocks)} /> : null}
       {hasAssistantContent && (
         <NextAssistantTurn>
-          {hasError && <RunError live={live} skill={skill} />}
+          {hasError && !cutOff && <RunError live={live} skill={skill} />}
           {waitFor !== null && <RunWait skill={waitFor} stages={stages} evidence={live?.evidence} />}
-          {(shown.length > 0 || chips) && (
+          {(shown.length > 0 || chips || cutOff) && (
             <LandingGroup sinceMs={landedMs}>
               {shown.map((part) => {
                 const index = originalIndexOf(part);
@@ -603,10 +618,16 @@ export function ThreadTurnNext({ userTurn, blocks, live, blockOrigins, showFollo
                       origins={blockOrigins}
                       live={runLive}
                       copyText={part === lastText ? copyText : null}
+                      ask={userTurn?.trim() ?? ""}
                     />
                   </BlockOriginContext.Provider>
                 );
               })}
+              {cutOff && (
+                <div role="alert">
+                  <CutOffLine onRetry={retryCutOff} />
+                </div>
+              )}
               {chips && (
                 // The legacy row is not this look's to change: its place in a landing rides on a wrapper.
                 <div className="land -mt-0.5" style={landStyle(chipsLand)}>

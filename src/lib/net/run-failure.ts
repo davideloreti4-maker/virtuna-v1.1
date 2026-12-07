@@ -43,6 +43,14 @@ export const RUN_FAILURE_SENTINEL: Record<RunFailureCause, string> = {
   unsupportedLink: "maven:run-failure/unsupported-link",
 };
 
+/**
+ * The chat's one line for a turn that broke (spec 2026-12-07-chat-turn-durability §4.5): the route's
+ * `error` frame always carries it, and the chat stream writes it into its `error` whatever the frame
+ * says, so a provider's raw message never reaches the glass. Not a sentinel: it is the copy itself,
+ * and the new-look turn draws it as the cut-off line with "Retry the rest" (`CutOffLine`).
+ */
+export const CUT_OFF_LINE = "The answer was cut off.";
+
 /** The user pressed Stop, or the component unmounted. Not a failure; it must draw nothing. */
 export function isAbort(err: unknown): boolean {
   return !!err && typeof err === "object" && (err as { name?: unknown }).name === "AbortError";

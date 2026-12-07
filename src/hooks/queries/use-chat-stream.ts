@@ -7,10 +7,16 @@
  * EventSource is GET-only and cannot POST a body (BLOCKER-1).
  *
  * SSE event contract (from 05-01-SUMMARY.md / route.ts):
- *   event: meta  { coldStart: boolean }  — structured cold-start signal (D-08); emitted FIRST
+ *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id; FIRST
  *   event: token { delta: string }       — per-token text chunk
  *   event: done  { }                     — stream complete
- *   event: error { message: string }     — on any pipeline throw
+ *   event: error { message: string }     — the turn broke: always "The answer was cut off." (the
+ *                                          route saved what was delivered, with a `cut-off` status)
+ *
+ * Turn durability (spec 2026-12-07-chat-turn-durability §4.1, §4.2, §4.5): every send mints a turn id
+ * and posts it with the ask; Stop tells the route (`/api/tools/chat/stop`) BEFORE it drops the request,
+ * so the route stops instead of finishing the turn for a creator it thinks has left; a turn the route
+ * cut off is continued by its Retry (`resumeOf`), never asked again.
  *
  * Exposes:
  *   - streamingText: accumulated assistant turn text (in-flight)
@@ -24,7 +30,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { reportCredit402 } from '@/lib/billing/credit-wall';
 import { reportSession401, SessionExpiredRefusal } from '@/lib/auth/session-expired';
-import { resolveRunError } from '@/lib/net/run-failure';
+import { CUT_OFF_LINE, resolveRunError } from '@/lib/net/run-failure';
+import { noteResumeSent } from '@/lib/thread-next/resumes-sent';
 import type { MarkdownBlock } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
 import { parseRunEvidence, type RunEvidence } from '@/lib/tools/evidence';
@@ -72,8 +79,23 @@ export interface UseChatStreamReturn {
   warnings: string[];
   /** True while the SSE stream is active. */
   isStreaming: boolean;
-  /** Error string if the stream or route failed. Null when no error. */
+  /**
+   * Error string if the stream or route failed. Null when no error. A turn the route cut off (its
+   * `error` frame) is always `CUT_OFF_LINE`, whatever the frame said.
+   */
   error: string | null;
+  /**
+   * This run's turn id: minted by `start` and posted with the ask, then the one the `meta` frame
+   * names. Null before the first start and after `reset()`.
+   */
+  turnId: string | null;
+  /** The cut-off turn this run continues (`start`'s `resumeOf`: "Retry the rest"), else null. */
+  resumeOf: string | null;
+  /**
+   * The turn the route cut off (its `error` frame), when this run ended that way: its Retry continues
+   * that turn (`retry`). Null for any other ending, and after `reset()`.
+   */
+  cutOffTurnId: string | null;
   /** True once the stream has completed (done event received). */
   isDone: boolean;
   /**
@@ -129,20 +151,31 @@ export interface UseChatStreamReturn {
    *   re-litigated as a vague ask. Ignored server-side unless that skill is bound for this user.
    * opts: OPTIONAL Stage B data riders (one-brain flag) — `anchor` is the exact line a card CTA
    *   was pressed on (B1); `cards` is the pack a tapped chip refers to (B2). Only meaningful
-   *   beside `skill`; the server drops them otherwise.
+   *   beside `skill`; the server drops them otherwise. `resumeOf` is "Retry the rest": the id of
+   *   the cut-off turn this run continues (the ask is that turn's own). A resume the route refuses
+   *   (409: already continued, not the latest cut-off turn) is quiet: no error, and the run ends as
+   *   done, so the composer's fold reads the thread again and the stored turn decides what it shows.
    */
   start: (
     ask: string,
     platform: string,
     skill?: string,
-    opts?: { anchor?: string; cards?: string[] },
+    opts?: { anchor?: string; cards?: string[]; resumeOf?: string },
   ) => Promise<void>;
   /**
-   * Replay the last start() exactly as it was made (the failed turn's Retry): same ask, platform,
-   * skill and riders. No-op before the first start.
+   * The failed turn's Retry. A turn the route cut off (`cutOffTurnId`) is continued: its ask again,
+   * naming that turn (`resumeOf`), since the route already stored the ask and what was delivered,
+   * and asking again would store the ask twice and run the turn again. Any other failure replays
+   * the last start() exactly as it was made: same ask, platform, skill and riders. No-op before the
+   * first start.
    */
   retry: () => Promise<void>;
-  /** Abort the in-flight stream. */
+  /**
+   * End the run in flight: Stopped at once (frames still on their way are dropped), then the route
+   * is told (`/api/tools/chat/stop`), then the request is aborted. The abort waits for that call, at
+   * most `STOP_TELL_MS`: a disconnect the route has no Stop for reads as the creator leaving, and
+   * the route finishes the turn in the background.
+   */
   stop: () => void;
   /**
    * Let go of the request in flight without ending it (a thread switch): it runs to its end in the
@@ -161,6 +194,23 @@ export interface UseChatStreamReturn {
    * via MessageBlocks. Returns [] when streamingText is empty.
    */
   toBlocks: () => MarkdownBlock[];
+}
+
+/** How long Stop waits for the route to hear of it before the request is aborted anyway. */
+const STOP_TELL_MS = 1500;
+
+/**
+ * A send's turn id, a uuid v4. `crypto.randomUUID` exists only in a secure context (https,
+ * localhost); a phone on the LAN over http has `getRandomValues` alone, so the same layout is built
+ * from it there.
+ */
+function newTurnId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
@@ -189,6 +239,9 @@ export function useChatStream(): UseChatStreamReturn {
   const [error, setError] = useState<string | null>(null);
   const [isDone, setIsDone] = useState(false);
   const [isStopped, setIsStopped] = useState(false);
+  const [turnId, setTurnId] = useState<string | null>(null);
+  const [resumeOf, setResumeOf] = useState<string | null>(null);
+  const [cutOffTurnId, setCutOffTurnId] = useState<string | null>(null);
   const [runs, setRuns] = useState(0);
   const [coldStart, setColdStart] = useState(false);
   // Sticky session-level flag — set once when coldStart fires, never reset (D-08).
@@ -200,6 +253,10 @@ export function useChatStream(): UseChatStreamReturn {
   const isMountedRef = useRef(true);
   // The last start()'s arguments, so Retry replays the run the creator asked for.
   const lastCallRef = useRef<Parameters<UseChatStreamReturn['start']> | null>(null);
+  // The latest run's turn id, for Stop to name to the route; and the turn the route cut off, for
+  // Retry to continue (refs: both are read in callbacks, not drawn).
+  const turnIdRef = useRef<string | null>(null);
+  const cutOffRef = useRef<string | null>(null);
   // Ref copies so block/stage events patch without a stale closure (mirrors use-ideas-stream).
   const blocksRef = useRef<unknown[]>([]);
   const stagesRef = useRef<StageState[]>([]);
@@ -229,6 +286,10 @@ export function useChatStream(): UseChatStreamReturn {
     setIsDone(false);
     setIsStopped(false);
     setColdStart(false);
+    setTurnId(null);
+    setResumeOf(null);
+    setCutOffTurnId(null);
+    cutOffRef.current = null;
     textRef.current = '';
     blocksRef.current = [];
     stagesRef.current = [];
@@ -236,12 +297,34 @@ export function useChatStream(): UseChatStreamReturn {
 
   const stop = useCallback(() => {
     const inFlight = abortRef.current;
-    inFlight?.abort();
+    const stoppedTurn = turnIdRef.current;
+    // No longer the run in flight: its reader drops every frame still on its way (`ours`, in start).
     abortRef.current = null;
     if (isMountedRef.current) {
       setIsStreaming(false);
       if (inFlight) setIsStopped(true);
     }
+    if (!inFlight) return;
+    // Rule 1: the route must learn it was a Stop before it sees the disconnect, or it takes the
+    // disconnect for the creator leaving and finishes the turn (rule 3). Bounded: a slow or lost stop
+    // call never holds the abort for more than STOP_TELL_MS.
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    const told = stoppedTurn
+      ? Promise.race([
+          fetch('/api/tools/chat/stop', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ turnId: stoppedTurn }),
+          }).catch(() => undefined),
+          new Promise<void>((resolve) => {
+            bound = setTimeout(resolve, STOP_TELL_MS);
+          }),
+        ])
+      : Promise.resolve();
+    void told.then(() => {
+      clearTimeout(bound);
+      inFlight.abort();
+    });
   }, []);
 
   // A thread switch lets the run go on in the background (see the interface): its request is left
@@ -252,7 +335,7 @@ export function useChatStream(): UseChatStreamReturn {
     ask: string,
     platform: string,
     skill?: string,
-    opts?: { anchor?: string; cards?: string[] },
+    opts?: { anchor?: string; cards?: string[]; resumeOf?: string },
   ) => {
     // Abort any prior in-flight stream
     abortRef.current?.abort();
@@ -261,7 +344,18 @@ export function useChatStream(): UseChatStreamReturn {
     // This request's number and liveness (`use-let-go-run`): once let go, every frame it still sends
     // is read and dropped, so it reaches its end without touching the next chat's run.
     const { gen, isLive } = letGo.begin();
+    // Still the run on screen: live (not let go, and no newer run) and not stopped. Stop takes the
+    // request out of `abortRef` at once but aborts it only once the route has heard (`stop`), so
+    // frames still arriving in between are read and dropped: the turn keeps what was on screen.
+    const ours = () => isLive() && abortRef.current === controller;
     lastCallRef.current = [ask, platform, skill, opts];
+    // The turn's id (spec §4.1): minted here, posted with the ask; the `meta` frame confirms it.
+    let runTurnId = newTurnId();
+    turnIdRef.current = runTurnId;
+    cutOffRef.current = null;
+    const resuming = opts?.resumeOf ?? null;
+    // Its turn's line stops offering Retry the rest from now: one tap, one resume.
+    if (resuming) noteResumeSent(resuming);
 
     // Reset state for a new run (clears error, coldStart, streamingText, dispatch blocks/stages)
     setStreamingText('');
@@ -275,11 +369,16 @@ export function useChatStream(): UseChatStreamReturn {
     setIsDone(false);
     setIsStopped(false);
     setColdStart(false);
+    setTurnId(runTurnId);
+    setResumeOf(resuming);
+    setCutOffTurnId(null);
     setIsStreaming(true);
     setRuns((r) => r + 1);
     textRef.current = '';
     blocksRef.current = [];
     stagesRef.current = [];
+    // Set by the route's `error` frame: the turn was cut off (spec §4.5).
+    let cutOff = false;
 
     try {
       // CRITICAL: fetch + getReader, NOT EventSource (POST needs a body — BLOCKER-1).
@@ -292,6 +391,8 @@ export function useChatStream(): UseChatStreamReturn {
         body: JSON.stringify({
           ask,
           platform,
+          turnId: runTurnId,
+          ...(resuming ? { resumeOf: resuming } : {}),
           ...(skill ? { skill } : {}),
           ...(opts?.anchor ? { anchor: opts.anchor } : {}),
           ...(opts?.cards && opts.cards.length > 0 ? { cards: opts.cards } : {}),
@@ -299,6 +400,13 @@ export function useChatStream(): UseChatStreamReturn {
         signal: controller.signal,
       });
 
+      if (res.status === 409 && resuming) {
+        // Nothing to resume (already continued, not the latest cut-off turn, dispatch off): no
+        // error. Ended as done, so the fold reads the thread and the stored turn decides what it
+        // shows; its line already offers no Retry the rest (`noteResumeSent`, above).
+        if (ours()) setIsDone(true);
+        return;
+      }
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: 'Chat request failed' }));
         // The odd one out, deliberately. This hook's 402 is not a response status at all — the
@@ -319,7 +427,7 @@ export function useChatStream(): UseChatStreamReturn {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (!isLive()) continue; // detached: read on to the end, draw nothing
+        if (!ours()) continue; // detached or stopped: read on to the end, draw nothing
         buffer += decoder.decode(value, { stream: true });
 
         // Frames are delimited by \n\n (SSE spec)
@@ -344,7 +452,13 @@ export function useChatStream(): UseChatStreamReturn {
           }
 
           if (eventType === 'meta') {
-            // meta leads the stream — parse coldStart signal (D-08)
+            // meta leads the stream — parse coldStart signal (D-08) and the turn's id: the one the
+            // route stores the turn under, so Stop and Retry name that one.
+            if (typeof data.turnId === 'string' && data.turnId) {
+              runTurnId = data.turnId;
+              turnIdRef.current = runTurnId;
+              setTurnId(runTurnId);
+            }
             const cs = data.coldStart === true;
             if (isLive()) {
               setColdStart(cs);
@@ -454,16 +568,23 @@ export function useChatStream(): UseChatStreamReturn {
             }
 
           } else if (eventType === 'error') {
-            const msg = typeof data.message === 'string' ? data.message : 'Chat stream error';
-            throw new Error(msg);
+            // The turn broke and the route saved what was delivered (spec §4.5). One plain line,
+            // never the frame's own text; its Retry continues the turn (`retry`).
+            cutOff = true;
+            throw new Error(CUT_OFF_LINE);
           }
         }
       }
     } catch (err) {
-      // A null result means draw nothing: an abort is the user's own Stop, not a failure.
+      // A null result means draw nothing: an abort is the user's own Stop, not a failure. Nor does a
+      // stopped run take an error that was on its way before the abort.
       const message = resolveRunError(err, 'Chat stream error');
-      if (message === null) return;
-      if (isLive()) setError(message);
+      if (message === null || !ours()) return;
+      setError(message);
+      if (cutOff) {
+        cutOffRef.current = runTurnId;
+        setCutOffTurnId(runTurnId);
+      }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       letGo.finish(gen);
@@ -475,7 +596,12 @@ export function useChatStream(): UseChatStreamReturn {
 
   const retry = useCallback(async () => {
     const last = lastCallRef.current;
-    if (last) await start(...last);
+    if (!last) return;
+    const cut = cutOffRef.current;
+    // A cut-off turn is continued under its own ask, with no skill: the route binds none of what it
+    // delivered, and a resume carries no chip.
+    if (cut) await start(last[0], last[1], undefined, { resumeOf: cut });
+    else await start(...last);
   }, [start]);
 
   /**
@@ -503,6 +629,9 @@ export function useChatStream(): UseChatStreamReturn {
     revisedSheets,
     isStreaming,
     error,
+    turnId,
+    resumeOf,
+    cutOffTurnId,
     isDone,
     isStopped,
     runs,
