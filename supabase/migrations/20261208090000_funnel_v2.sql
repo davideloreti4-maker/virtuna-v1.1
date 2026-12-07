@@ -35,6 +35,7 @@ as $$
 declare
   src public.user_subscriptions%rowtype;
   dst public.user_subscriptions%rowtype;
+  dst_trial timestamptz;
 begin
   if p_to is null or p_email is null or length(trim(p_email)) = 0 then
     return 'none';
@@ -60,10 +61,16 @@ begin
     if dst.status = 'active' and dst.virtuna_tier <> 'free' then
       return 'target-has-plan';
     end if;
+    -- The account's own row goes; its one-trial stamp stays (hasUsedTrial reads trial_used_at || trial_started_at).
+    dst_trial := coalesce(dst.trial_used_at, dst.trial_started_at);
     delete from public.user_subscriptions where id = dst.id;
   end if;
 
-  update public.user_subscriptions set user_id = p_to, updated_at = now() where id = src.id;
+  update public.user_subscriptions
+     set user_id = p_to,
+         trial_used_at = coalesce(src.trial_used_at, dst_trial),
+         updated_at = now()
+   where id = src.id;
   return 'moved';
 end;
 $$;
