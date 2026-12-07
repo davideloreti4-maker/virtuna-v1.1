@@ -78,11 +78,11 @@ the card's words hold a typed number.
 - **Build:** `POST /api/audiences/calibrate` `{handle, type:"personal", platform:"tiktok"}` (one Apify run, ~$0.05)
   and the build ring (`src/components/audience-next/building-view.tsx`). The build stores the scraped posts in
   `account_posts`, newest first: the first row is the latest post.
-- **Test by link:** `POST /api/analyze` with the latest post's URL (`input_mode: "tiktok_url"` today; Instagram's
-  input mode comes from the parity work). The latest post comes from a shared server helper,
-  `getLatestPost(userId, platform)` → `{ url, coverUrl, postedAt }`, built by the Instagram parity session for both
-  platforms; the funnel calls it through one small funnel route. The Test runs in a new thread whose active audience
-  is the buyer's new audience.
+- **Test by link:** `POST /api/analyze` with `{ input_mode: "video_url", video_url }` (TikTok or Instagram, read
+  from the link). The latest post comes from `GET /api/account-posts/latest?platform=tiktok|instagram` →
+  `{ url, coverUrl, postedAt }` (server helper `getLatestPost(supabase, userId, platform)`), both built by the
+  Instagram parity session (its PR1; names agreed 2026-12-07). The Test runs in a new thread whose active audience is
+  the buyer's new audience.
 - **Audience from a description:** the same calibrate route with `{description, type:"target", platform:"custom"}`.
   Used by the precompute script.
 - **Discover niche keys and labels:** `src/lib/discover-next/niches.ts`.

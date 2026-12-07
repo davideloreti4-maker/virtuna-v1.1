@@ -46,19 +46,26 @@
 | `src/lib/funnel-next/facts.ts` | Server facts: anonymous, plan, audience, first result, Whop email |
 | `src/lib/funnel-next/claim-code.ts` | Card 7: save the account with an email code |
 | `src/lib/funnel-next/first-test.ts` | Card 9: thread + audience + Test of a link |
-| `src/lib/funnel-next/instagram.ts` | The seam the Instagram parity work flips |
 | `src/components/funnel-next/funnel-cards.tsx` | The blurred overlay and the card switch |
 | `src/components/funnel-next/cards/*.tsx` | One file per card |
 | `src/app/api/funnel/state/route.ts` | GET server facts |
 | `src/app/api/funnel/restore/route.ts` | POST: move a paid anonymous plan to the signed-in account |
 | `src/app/api/funnel/niche-audience/route.ts` | POST: copy a niche's precomputed audience to the buyer |
-| `src/app/api/funnel/latest-post/route.ts` | GET: the buyer's newest post URL |
 | `supabase/migrations/20261208090000_funnel_v2.sql` | `niche_teasers`, `user_subscriptions.whop_email`, `move_paid_anonymous_plan` |
 | `supabase/checks/20261208_funnel_v2_check.sql` | Rolled-back transaction that proves the migration on the real schema |
 | `scripts/precompute-niche-teasers.ts` | Fills `niche_teasers` (dry run / one niche / all) |
 | `e2e/funnel-v2.spec.ts` | Playwright on a production build |
 
 Modified: `src/proxy.ts`, `src/app/(app)/feed/page.tsx`, `src/app/api/whop/checkout/route.ts` (+ test), `src/components/app/checkout-modal.tsx`, `src/app/api/webhooks/whop/route.ts` (+ test), `src/lib/paywall/open.ts`, `src/lib/onboarding/claim-account.ts`, `src/components/marketing/attila/start-link.tsx` (+ test), `src/components/marketing/attila/price-words.ts` (+ test), `src/app/(funnel)/start/page.tsx`, `e2e/playwright.config.ts`.
+
+**Depends on the Instagram parity work (session "Instagram parity across the platform", its PR1).** Agreed
+interfaces, 2026-12-07: the personal build takes `platform: "instagram"` on the same `POST /api/audiences/calibrate`
+stream; `parseHandle(raw)` in `src/lib/platform/video-link.ts`; `GET /api/account-posts/latest?platform=tiktok|instagram`
+→ `{ url, coverUrl, postedAt }` or 404 `{ error: "no_posts" }` (server helper `getLatestPost(supabase, userId, platform)`
+in `src/lib/account-metrics/latest-post.ts`); `POST /api/analyze` with `{ input_mode: "video_url", video_url }`
+(TikTok or Instagram, read from the link; `tiktok_url` stays accepted). **Execution order: Tasks 1–9, 11, 12, then
+Task 10 once PR1 is on `main`, then 13.** Before Task 10, `git fetch` and check those four exist on `origin/main`
+(`git cat-file -e origin/main:src/lib/account-metrics/latest-post.ts`); if they differ, ask that session, do not guess.
 
 **Deviation from the spec, for the owner's eye:** the spec blurs "the page container". The sidebar lives outside `<main>`, so the plan blurs with one full-screen overlay carrying an inline `backdrop-filter` instead (same look, sidebar included). The precompute's "all niches" run needs an explicit `--all` flag instead of "no flag", so a bare run never spends money.
 
@@ -906,6 +913,7 @@ export const FUNNEL_WORDS = {
     go: "Build my audience",
     unlocking: "Unlocking your trial…",
     stillBuilding: "Still building your audience. This takes about two minutes.",
+    invalid: "That doesn't look like a handle. Type it as it shows on your profile.",
     stillUnlocking: "Payment received. Your trial is still on its way; this page keeps checking.",
     unreadable: "We couldn't read that account. It may be private, or have no posts yet.",
     fallbackLead: "You can still test today, on an audience built for your niche:",
@@ -2256,13 +2264,15 @@ git commit -m "feat(funnel): card 7 saves the account with an email code; Google
 ### Task 10: Card 8 (handle, build, fallback) and card 9 (first result)
 
 **Files:**
-- Create: `src/lib/funnel-next/instagram.ts`, `src/lib/funnel-next/first-test.ts`, `src/app/api/funnel/latest-post/route.ts`, `src/app/api/funnel/niche-audience/route.ts`, `src/components/funnel-next/cards/handle-card.tsx`, `src/components/funnel-next/cards/result-card.tsx`
+Blocked on the Instagram parity PR1 being on `main` (see "Depends on" above).
+
+- Create: `src/lib/funnel-next/first-test.ts`, `src/app/api/funnel/niche-audience/route.ts`, `src/components/funnel-next/cards/handle-card.tsx`, `src/components/funnel-next/cards/result-card.tsx`
 - Modify: `src/lib/paywall/open.ts` (export `waitForPlan`), `src/components/funnel-next/funnel-cards.tsx`
-- Test: `src/lib/funnel-next/__tests__/first-test.test.ts`, `src/app/api/funnel/latest-post/__tests__/route.test.ts`, `src/app/api/funnel/niche-audience/__tests__/route.test.ts`
+- Test: `src/lib/funnel-next/__tests__/first-test.test.ts`, `src/app/api/funnel/niche-audience/__tests__/route.test.ts`
 
 **Interfaces:**
-- Consumes: `useAudienceBuild` (`src/hooks/queries/use-audience-next.ts:172`); `BuildingView` (`src/components/audience-next/building-view.tsx`); `BuildRequest` (`src/lib/audience-next/build-request.ts`); `createAudience` (`src/lib/audience/audience-repo.ts:461`); `resultHref` (`src/lib/result/href.ts`); `clearAnswers` (Task 2).
-- Produces: `RESUME_BUILD_MS = 6 * 60_000`; `INSTAGRAM_BUILD_READY = false`; `export async function waitForPlan(wanted: () => boolean): Promise<boolean>` (open.ts, the former private `planLanded`); `GET /api/funnel/latest-post?platform=tiktok` → `{ url: string; coverUrl: string | null; postedAt: string | null } | 404`; `POST /api/funnel/niche-audience { niche }` → `{ audienceId: string }`; `runFirstTest(audienceId: string, url: string, fetcher?: typeof fetch): Promise<string>` (resolves the new result id); `<HandleCard platform niche onBuilt />`; `<ResultCard audienceId videoUrl? onDone />`.
+- Consumes: from the Instagram parity PR1: `parseHandle` (`src/lib/platform/video-link.ts`), `GET /api/account-posts/latest?platform=`, `input_mode: "video_url"`, the build's `platform: "instagram"`; `useAudienceBuild` (`src/hooks/queries/use-audience-next.ts:172`); `BuildingView` (`src/components/audience-next/building-view.tsx`); `BuildRequest` (`src/lib/audience-next/build-request.ts`); `createAudience` (`src/lib/audience/audience-repo.ts:461`); `resultHref` (`src/lib/result/href.ts`); `clearAnswers` (Task 2).
+- Produces: `RESUME_BUILD_MS = 6 * 60_000`; `export async function waitForPlan(wanted: () => boolean): Promise<boolean>` (open.ts, the former private `planLanded`); `POST /api/funnel/niche-audience { niche }` → `{ audienceId: string }`; `runFirstTest(audienceId: string, url: string, fetcher?: typeof fetch): Promise<string>` (resolves the new result id); `<HandleCard platform niche buildStartedAt onBuildStart onPoll onBuilt onFallback />`; `<ResultCard audienceId platform videoUrl? />`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -2291,59 +2301,22 @@ describe("runFirstTest", () => {
     expect(calls.map(([u]) => u)).toEqual(["/api/threads/new", "/api/threads/th1", "/api/analyze", "/api/funnel/state"]);
     expect(JSON.parse(String(calls[1]![1]!.body))).toEqual({ active_audience_id: "aud1" });
     expect(JSON.parse(String(calls[2]![1]!.body))).toEqual({
-      input_mode: "tiktok_url",
-      tiktok_url: "https://www.tiktok.com/@me/video/9",
+      input_mode: "video_url",
+      video_url: "https://www.tiktok.com/@me/video/9",
       content_type: "video",
       thread_id: "th1",
     });
+  });
+  it("an Instagram reel goes through the same call", async () => {
+    const { fetcher, calls } = fakeFetch();
+    await runFirstTest("aud1", "https://www.instagram.com/reel/C9xYz/", fetcher);
+    expect(JSON.parse(String(calls[2]![1]!.body))).toMatchObject({ input_mode: "video_url", video_url: "https://www.instagram.com/reel/C9xYz/" });
   });
   it("throws when the Test fails, so the card can offer a retry", async () => {
     const fetcher = vi.fn(async (url: string) =>
       url === "/api/analyze" ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ threadId: "th1" })),
     ) as unknown as typeof fetch;
     await expect(runFirstTest("aud1", "https://www.tiktok.com/@me/video/9", fetcher)).rejects.toThrow();
-  });
-});
-```
-
-`src/app/api/funnel/latest-post/__tests__/route.test.ts`:
-```ts
-/** @vitest-environment node */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-let user: { id: string } | null = { id: "u1" };
-let row: { handle: string; post_id: string; cover_url: string | null; posted_at: string | null } | null = null;
-const calls: unknown[][] = [];
-const chain = {
-  select: (...a: unknown[]) => (calls.push(["select", ...a]), chain),
-  eq: (...a: unknown[]) => (calls.push(["eq", ...a]), chain),
-  order: (...a: unknown[]) => (calls.push(["order", ...a]), chain),
-  limit: () => chain,
-  maybeSingle: async () => ({ data: row, error: null }),
-};
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) }, from: () => chain }),
-}));
-
-import { GET } from "../route";
-
-beforeEach(() => {
-  user = { id: "u1" };
-  row = null;
-  calls.length = 0;
-});
-
-describe("GET /api/funnel/latest-post", () => {
-  it("builds the TikTok link of the newest post", async () => {
-    row = { handle: "maker", post_id: "7311", cover_url: "https://x/c.jpg", posted_at: "2026-12-01T10:00:00Z" };
-    const res = await GET(new Request("https://attilalabs.com/api/funnel/latest-post?platform=tiktok"));
-    expect(await res.json()).toEqual({ url: "https://www.tiktok.com/@maker/video/7311", coverUrl: "https://x/c.jpg", postedAt: "2026-12-01T10:00:00Z" });
-    expect(calls).toContainEqual(["eq", "user_id", "u1"]);
-    expect(calls).toContainEqual(["order", "posted_at", { ascending: false, nullsFirst: false }]);
-  });
-  it("404 with no posts, 400 for a platform the route does not read yet", async () => {
-    expect((await GET(new Request("https://attilalabs.com/api/funnel/latest-post?platform=tiktok"))).status).toBe(404);
-    expect((await GET(new Request("https://attilalabs.com/api/funnel/latest-post?platform=instagram"))).status).toBe(400);
   });
 });
 ```
@@ -2393,20 +2366,11 @@ describe("POST /api/funnel/niche-audience", () => {
 });
 ```
 
-- [ ] **Step 2: Run them to see them fail** — `NODE_OPTIONS=--no-experimental-webstorage node node_modules/vitest/vitest.mjs run src/lib/funnel-next/__tests__/first-test.test.ts src/app/api/funnel` → FAIL.
+- [ ] **Step 2: Run them to see them fail** — `NODE_OPTIONS=--no-experimental-webstorage node node_modules/vitest/vitest.mjs run src/lib/funnel-next/__tests__/first-test.test.ts src/app/api/funnel/niche-audience` → FAIL.
+
+If `parseHandle`'s return type is not `string | null`, or `BuildRequest`'s `platform` on `main` does not include `"instagram"`, stop and ask the Instagram parity session; do not widen their types here.
 
 - [ ] **Step 3: Implement the libs and routes**
-
-`src/lib/funnel-next/instagram.ts`:
-```ts
-/**
- * The seam the Instagram parity work flips (spec §2 "Instagram"). While false, an Instagram buyer goes straight to
- * card 8's fallback (niche audience + upload or the niche's top video). When the parity session ships a personal
- * build from an Instagram handle and `getLatestPost` for Instagram, set this to true and widen
- * `/api/funnel/latest-post` to read `platform=instagram`.
- */
-export const INSTAGRAM_BUILD_READY = false;
-```
 
 `src/lib/paywall/open.ts` — rename `planLanded` to `waitForPlan`, export it, and update its one caller in the same file:
 ```ts
@@ -2438,7 +2402,7 @@ export async function runFirstTest(audienceId: string, url: string, fetcher: typ
   const tested = await fetcher("/api/analyze", {
     method: "POST",
     headers: { ...JSON_HEADERS, Accept: "application/json" },
-    body: JSON.stringify({ input_mode: "tiktok_url", tiktok_url: url, content_type: "video", thread_id: threadId }),
+    body: JSON.stringify({ input_mode: "video_url", video_url: url, content_type: "video", thread_id: threadId }),
   });
   if (!tested.ok) throw new Error(`test ${tested.status}`);
 
@@ -2446,43 +2410,6 @@ export async function runFirstTest(audienceId: string, url: string, fetcher: typ
   const { firstResultId } = (await state.json()) as { firstResultId: string | null };
   if (!firstResultId) throw new Error("no result row");
   return firstResultId;
-}
-```
-
-`src/app/api/funnel/latest-post/route.ts`:
-```ts
-import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-
-/** The buyer's newest scraped post as a link the Test accepts. TikTok only until the Instagram parity work
- *  replaces this with its `getLatestPost(userId, platform)`. */
-export async function GET(request: Request): Promise<Response> {
-  const platform = new URL(request.url).searchParams.get("platform");
-  if (platform !== "tiktok") return NextResponse.json({ error: "unsupported_platform" }, { status: 400 });
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { data, error } = await supabase
-    .from("account_posts")
-    .select("handle, post_id, cover_url, posted_at")
-    .eq("user_id", user.id)
-    .eq("platform", "tiktok")
-    .order("posted_at", { ascending: false, nullsFirst: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) {
-    console.error("[funnel/latest-post] read failed", error);
-    return NextResponse.json({ error: "read_failed" }, { status: 500 });
-  }
-  if (!data) return NextResponse.json({ error: "no_posts" }, { status: 404 });
-  const handle = String(data.handle).replace(/^@/, "");
-  return NextResponse.json({
-    url: `https://www.tiktok.com/@${handle}/video/${data.post_id}`,
-    coverUrl: data.cover_url ?? null,
-    postedAt: data.posted_at ?? null,
-  });
 }
 ```
 
@@ -2533,7 +2460,7 @@ import { useEffect, useRef, useState } from "react";
 import { BuildingView } from "@/components/audience-next/building-view";
 import { Button } from "@/components/ui/button";
 import { useAudienceBuild } from "@/hooks/queries/use-audience-next";
-import { INSTAGRAM_BUILD_READY } from "@/lib/funnel-next/instagram";
+import { parseHandle } from "@/lib/platform/video-link";
 import type { FunnelPlatform } from "@/lib/funnel-next/step";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { waitForPlan } from "@/lib/paywall/open";
@@ -2564,11 +2491,12 @@ export function HandleCard({
   /** The buyer chose: "upload" (their own video, in the app) or "top" (the niche's top video). */
   onFallback: (audienceId: string, choice: "upload" | "top") => void;
 }) {
-  const canBuild = platform === "tiktok" || INSTAGRAM_BUILD_READY;
+  const canBuild = true;
   const resuming = buildStartedAt !== undefined && Date.now() - buildStartedAt < RESUME_BUILD_MS;
   const [phase, setPhase] = useState<Phase | "resuming">(resuming ? "resuming" : canBuild ? "ask" : "fallback");
   const [handle, setHandle] = useState("");
   const [stillUnlocking, setStillUnlocking] = useState(false);
+  const [invalid, setInvalid] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
   const build = useAudienceBuild(undefined, (audienceId) => onBuilt(audienceId));
@@ -2600,8 +2528,13 @@ export function HandleCard({
       paid = await waitForPlan(() => alive.current);
     }
     if (!alive.current) return;
-    const clean = handle.trim().replace(/^@/, "");
-    if (build.start({ handle: clean, type: "personal", platform: "tiktok", goalIntent: "grow", name: `@${clean}` })) onBuildStart();
+    const clean = parseHandle(handle);
+    if (!clean) {
+      setPhase("ask");
+      setInvalid(true);
+      return;
+    }
+    if (build.start({ handle: clean, type: "personal", platform, goalIntent: "grow", name: `@${clean}` })) onBuildStart();
     setPhase("building");
   };
 
@@ -2621,7 +2554,7 @@ export function HandleCard({
         slow={build.slow}
         mode="new"
         whose={null}
-        initial={handle.trim().replace(/^@/, "").charAt(0).toUpperCase()}
+        initial={(parseHandle(handle) ?? "").charAt(0).toUpperCase()}
         onTryAgain={() => setPhase("ask")}
       />
     );
@@ -2655,13 +2588,17 @@ export function HandleCard({
               autoCapitalize="none"
               autoCorrect="off"
               value={handle}
-              onChange={(e) => setHandle(e.target.value)}
+              onChange={(e) => {
+                setHandle(e.target.value);
+                setInvalid(false);
+              }}
             />
           </label>
           <Button variant="primary" size="lg" disabled={phase === "unlocking" || handle.trim().length < 2} onClick={() => void go()}>
             {phase === "unlocking" ? w.unlocking : w.go}
           </Button>
           {stillUnlocking && <p role="status" className="text-ui text-foreground-secondary">{w.stillUnlocking}</p>}
+          {invalid && <p role="status" className="text-ui text-foreground-secondary">{w.invalid}</p>}
         </>
       )}
     </div>
@@ -2682,6 +2619,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { clearAnswers } from "@/lib/funnel-next/answers";
 import { runFirstTest } from "@/lib/funnel-next/first-test";
+import type { FunnelPlatform } from "@/lib/funnel-next/step";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { resultHref } from "@/lib/result/href";
@@ -2689,7 +2627,7 @@ import { resultHref } from "@/lib/result/href";
 const w = FUNNEL_WORDS.result;
 
 /** Runs the first Test once and opens its result: the buyer's latest post, or `videoUrl` when given. */
-export function ResultCard({ audienceId, videoUrl }: { audienceId: string; videoUrl?: string }) {
+export function ResultCard({ audienceId, platform, videoUrl }: { audienceId: string; platform: FunnelPlatform; videoUrl?: string }) {
   const router = useRouter();
   const [failed, setFailed] = useState(false);
   const started = useRef(false);
@@ -2699,7 +2637,7 @@ export function ResultCard({ audienceId, videoUrl }: { audienceId: string; video
     try {
       let url = videoUrl;
       if (!url) {
-        const res = await fetch("/api/funnel/latest-post?platform=tiktok", { cache: "no-store" });
+        const res = await fetch(`/api/account-posts/latest?platform=${platform}`, { cache: "no-store" });
         if (!res.ok) throw new Error(`latest ${res.status}`);
         url = ((await res.json()) as { url: string }).url;
       }
@@ -2762,7 +2700,7 @@ Wire both into `funnel-cards.tsx`:
       />
     );
   else if (view.card === "result" && (audienceId ?? facts.audienceId))
-    card = <ResultCard audienceId={(audienceId ?? facts.audienceId)!} videoUrl={topVideo} />;
+    card = <ResultCard audienceId={(audienceId ?? facts.audienceId)!} platform={answers.platform ?? "tiktok"} videoUrl={topVideo} />;
 ```
 with, in the same file:
 ```tsx
@@ -3091,4 +3029,4 @@ Expected: tsc exit 0; vitest green except the known load flakes listed in memory
 
 - [ ] **Step 6: The owner's live walk** — on their iPhone: send `https://attilalabs.com/?funnel=v2` to themselves in a TikTok DM, open it inside TikTok, with a NEW `+alias` email Whop has never seen: cards → $1 (note whether Apple Pay shows inside TikTok's web view) → back in Attila on card 7 (not whop.com) → email code → handle → first result. Then one abandoned checkout and one declined card (Whop's test decline is not available live; use a card the bank declines, or skip and say so). Record what happened at each step. The owner cancels the trial in Whop afterwards.
 
-- [ ] **Step 7: Turning it on** — only after the walk passes AND the Instagram parity work has shipped (`INSTAGRAM_BUILD_READY = true`, latest-post route reads Instagram): owner's word → `FUNNEL_V2=on` → redeploy → confirm a fresh browser gets the cookie and the cards.
+- [ ] **Step 7: Turning it on** — only after the walk passes AND the Instagram parity work has shipped (PR1 on `main`; one Instagram buyer walk done the same way as Step 6): owner's word → `FUNNEL_V2=on` → redeploy → confirm a fresh browser gets the cookie and the cards.
