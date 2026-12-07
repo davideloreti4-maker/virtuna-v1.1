@@ -148,8 +148,11 @@ describe("the window's size and weight", () => {
     expect(css).toMatch(/\.vf-tile > video\) \{ opacity: 0; \}/);
     expect(css).toMatch(/\.vf-tile > img\) \{[^}]*position: absolute; inset: 0;/);
   });
-  it("stays light: the whole hero is under 48 kB of markup, the ring's thousand dots under 12 kB", () => {
-    expect(html.length).toBeLessThan(48_000);
+  it("stays light: the whole hero is under 56 kB of markup, the ring's thousand dots under 12 kB", () => {
+    // 56 kB since 2026-12-08: the hero holds two windows, the film (from 960 px) and the test story on phones
+    // (hero/story.tsx, ~13 kB). The film's phone layout (~6.7 kB) is drawn nowhere since then; removing it is the next
+    // cleanup, and this goes back to 48 kB with it.
+    expect(html.length).toBeLessThan(56_000);
     const ring = /<div class="vf-ring[\s\S]*?<\/svg>/.exec(resultHtml(true))![0];
     expect(ring.length).toBeLessThan(12_000);
   });

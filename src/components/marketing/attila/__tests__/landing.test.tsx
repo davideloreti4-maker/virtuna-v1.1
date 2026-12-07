@@ -22,6 +22,17 @@ const START = `Try Attila for ${TRIAL.price}`;
 afterEach(cleanup);
 
 describe("AttilaLanding", () => {
+  it("holds the phone window (the test story) beside the film, and the main button after the example's label", () => {
+    const { container } = render(<AttilaLanding />);
+    const hero = container.querySelector('section[aria-labelledby="attila-hero"]')!;
+    expect(hero.querySelector("[data-story-window]")).not.toBeNull();
+    expect(hero.querySelector("[data-film-window]")).not.toBeNull();
+    const note = container.querySelector("#why p")!;
+    expect(note.textContent).toBe(WORDS.hero.example);
+    expect(note.nextElementSibling!.matches("a[data-start-main]")).toBe(true);
+    expect(note.nextElementSibling).toHaveTextContent(START);
+  });
+
   it("leads with the pill, the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
     render(<AttilaLanding />);
     const h1 = screen.getByRole("heading", { level: 1 });

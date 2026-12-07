@@ -258,6 +258,10 @@
 }
 /* the stage's shape: the window's own, so nothing in it is cut and nothing under it moves while the film plays */
 .body { position: relative; aspect-ratio: var(--fx-w) / var(--fx-h); }
+/* under 960 px the window is the test story (story.tsx, owner 2026-12-08); the film is the wide window's */
+@media (max-width: 959.98px) {
+  .stage { display: none; }
+}
 @media (min-width: 960px) {
   .hs { margin-top: 32px; }
   .stage {

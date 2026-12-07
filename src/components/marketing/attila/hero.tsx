@@ -9,6 +9,9 @@ import { COVERS } from "./cover-row-data";
 import { resultHtml } from "./hero/film-markup";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
+import { Story } from "./hero/story";
+import st from "./hero/story.module.css";
+import { StoryPlayer } from "./hero/story-player";
 import styles from "./landing.module.css";
 import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
@@ -195,6 +198,10 @@ function TikTokIcon() {
  * and the library's views), the action with the tour beside it from 960 px, then the app's window under its caption
  * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
+ * Under 960 px the window is the test story (hero/story.tsx, owner 2026-12-08): the app's result page plays her video to
+ * 0:03, then Back to her chat, where she asks why and the answer ends on the fix; the main button stands under it, in
+ * the band (band.tsx). From 960 px the window is the film below.
+ *
  * The window is plain HTML: its sidebar and its result page for the example account, finished and at rest (460 of
  * 1,000 watched to the end, the Audience tab open). The server paints that whole screen, so the window is never empty:
  * not before hydration, not without scripts, not with reduced motion.
@@ -261,6 +268,11 @@ export function Hero() {
               <div className="hf-main hf-p" dangerouslySetInnerHTML={RESULT.phone} />
             </div>
           </div>
+        </div>
+        {/* under 960 px the window is the test story: the result page, then the chat (hero/story.tsx) */}
+        <div className={st.wrap}>
+          <StoryPlayer />
+          <Story />
         </div>
       </div>
     </section>
