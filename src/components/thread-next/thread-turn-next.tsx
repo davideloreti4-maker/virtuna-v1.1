@@ -8,14 +8,12 @@
  *     the user turn (slice 1's bubble, a reloaded video's tile above it)
  *     → the "Attila" label
  *     → the error and Retry (today's copy), when the run failed
- *     → while the run is live (thread feel §4.2): the line that says what it is doing ("Thinking"
- *       before the run is named; the chat's step while it searches, reads a page or composes a card,
- *       in place of "Thinking" or under its words (step progress spec 2026-12-07); then the words of
- *       the stage it reports, and how long such a run takes), and for a run that ends in a card of its
- *       own (hooks, ideas, script, remix) that card drawn at once as its outline with the line as its
- *       header (§4.3); what the run reads under the line. A plain chat answer's text as it streams,
- *       word by word (`StreamedAnswer`); a composed card draws the moment it lands, its closing line
- *       streaming under it (step progress §4.5).
+ *     → while the run is live (spec 2026-12-07 §1.1): its steps as they arrive (`RunSteps`), or before
+ *       the first one the line that says what it is doing ("Thinking" before the run is named, the
+ *       chat's step words while it searches); never a card, outline or skeleton. A plain chat answer's
+ *       text as it streams, word by word (`StreamedAnswer`); once the answer is in, the steps fold to one
+ *       line above it (`StepsLine`), open while one works or when one failed; a composed card draws the
+ *       moment it lands, its closing line streaming under it (step progress §4.5).
  *     → after: one part per result (`partsOf`): a card per pack, script, remix, video and account
  *       read, a chat answer's text (Copy under the last text part once the turn has ended, rulings
  *       17), the interactive legacy blocks, the fallback card for the rest; under a pack, Attila's
@@ -72,13 +70,14 @@ import { ideaLineOf } from "@/lib/thread-next/idea-line";
 import { landStyle, landedAgo, landingGrew, landingKeyOf, markLanded } from "@/lib/thread-next/landing";
 import { nextFollowups } from "@/lib/thread-next/next-followups";
 import { rowProofOf } from "@/lib/thread-next/row-proof";
-import { USUAL_S, fieldWaitWords, outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
+import { USUAL_S, fieldWaitWords, statusWords, usualNote } from "@/lib/thread-next/run-status";
 import { stepWords } from "@/lib/thread-next/step-words";
 import { sealKey } from "@/lib/threads/sim-seals";
 import { blockTypesOf, cardLinesOf, classifyTurn, type ChatTurnKind } from "@/lib/tools/chat-followups";
 import type { AccountReadBlock, ScriptCardBlock } from "@/lib/tools/blocks";
 import type { ActiveStep } from "@/lib/tools/chat-steps";
 import type { RunEvidence } from "@/lib/tools/evidence";
+import type { RunStep } from "@/lib/tools/run-steps";
 import type { BlockOrigin } from "@/components/app/home/rehydrate-thread";
 import type { TextResultAs } from "@/lib/result/text-result";
 
@@ -86,7 +85,6 @@ import { AccountAnswer, accountLands } from "./account-answer";
 import { NextAssistantTurn } from "./assistant-label";
 import { AudienceMark } from "./audience-mark";
 import type { GaugeState } from "./answer-gauge";
-import { AnswerOutline } from "./answer-outline";
 import { PackSentence } from "./answer-sentence";
 import { ComposedAnswer } from "./composed-answer";
 import { FallbackAnswer } from "./fallback-answer";
@@ -96,6 +94,7 @@ import { PackSheet } from "./pack-sheet";
 import { CardSave } from "./sheet-actions";
 import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
+import { RunSteps, StepsLine } from "./run-steps";
 import { ScriptAnswer, scriptLastLand } from "./script-answer";
 import { StreamedAnswer } from "./streamed-text";
 import { CutOffLine, TurnStatusLine } from "./turn-status-line";
@@ -104,10 +103,24 @@ import { resultLinkOf, useSealKeys } from "./use-seal-keys";
 import { useOncePerBurst } from "./use-once-per-burst";
 import { videoOfTurn } from "./user-turn";
 import { VideoAnswer } from "./video-answer";
+import { VideoRunning } from "./video-running";
 import { EditAnswer } from "./edit-answer";
 import { WebSourcesRow } from "./web-sources-row";
 
 const EMPTY: GaugeState = { kind: "empty" };
+
+/** No steps: one array, so a turn without any does not draw a new one each render. */
+const NO_STEPS: readonly RunStep[] = [];
+
+/**
+ * A run that failed live: its working steps take the cross. A stream hook stops reading at the `error`
+ * frame, and the recorder sends the crosses right after it (recorder.ts `fail`), so they never arrive;
+ * these are the crosses it sent, and the ones the stored run keeps. The same list when none works.
+ */
+function crossWorking(steps: readonly RunStep[]): readonly RunStep[] {
+  if (!steps.some((s) => s.status === "active")) return steps;
+  return steps.map((s) => (s.status === "active" ? { ...s, status: "failed" as const } : s));
+}
 
 /** The wait of a run not named yet: the line "Thinking" (`statusWords` of a kind it does not know). */
 const UNNAMED = "chat";
@@ -464,53 +477,77 @@ function PartView({
 // ─── The wait ────────────────────────────────────────────────────────────────
 
 /**
- * The usual length's note (§4.2), from the seconds since the wait began: one timer, set for the one
- * moment the note changes ("about 20 s" to "taking longer", past twice the usual length in whole
- * seconds), and none for a run whose length is not known. No counting clock (rulings 4).
+ * The usual length's note (§4.2), from the seconds since the wait began — the send, or the run's own
+ * start when the wait is drawn later (a reopened chat): one timer, set for the one moment the note
+ * changes ("about 20 s" to "taking longer", past twice the usual length in whole seconds), and none for
+ * a run whose length is not known. No counting clock (rulings 4).
  */
-function useUsualNote(skill: string): string | null {
-  const [startedAt] = useState(() => Date.now());
-  const [elapsedS, setElapsedS] = useState(0);
+function useUsualNote(skill: string, startedAt?: number | null): string | null {
+  const [since] = useState(() => startedAt ?? Date.now());
+  const [elapsedS, setElapsedS] = useState(() => Math.max(0, Math.floor((Date.now() - since) / 1000)));
   const usual = USUAL_S[skill];
   useEffect(() => {
     if (usual === undefined) return;
     const changeAtS = 2 * usual + 1;
     if (elapsedS >= changeAtS) return;
     const timer = setTimeout(
-      () => setElapsedS(Math.floor((Date.now() - startedAt) / 1000)),
-      Math.max(0, startedAt + changeAtS * 1000 - Date.now()),
+      () => setElapsedS(Math.floor((Date.now() - since) / 1000)),
+      Math.max(0, since + changeAtS * 1000 - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [usual, elapsedS, startedAt]);
+  }, [usual, elapsedS, since]);
   return usualNote(skill, elapsedS);
 }
 
 /**
- * The wait under the label: for a run that ends in a card of its own, that card as its outline with
- * the line as its header; for the others the line alone, with what the run reads under it. Mounted
- * from the send until the answer shows, so its note counts from the send (the usual lengths were
- * measured from it), across the moment a typed ask is named.
+ * The wait under the label (spec 2026-12-07 §1.1): the run's steps as they arrive, the usual length on
+ * the working one; before the first step, the one line that says what the run is doing (the chat's step
+ * words, step progress §4.6, or the run's stage words; "Thinking" before it is named), with what it reads
+ * under it. Never a result card, outline or skeleton (owner 2026-12-07). A video test reopened mid-run
+ * draws its own running card instead. Mounted from the send until the answer shows, so its note counts
+ * from the send (the usual lengths were measured from it), across the moment a typed ask is named.
+ *
+ * One polite region holds the line and then the steps in its place, from the send: a region swapped in
+ * with its content already there is often not read, so the first step would go unannounced. Atomic for
+ * the line (its words and note read together, as `RunStatus` alone is); once the list is there only
+ * what changed is read, as `RunSteps` alone is. A card being put together has no checkpoint until it is
+ * out (derive.ts), so while nothing on the list works the chat's own step keeps its line under it.
  */
 function RunWait({
   skill,
   stages,
   evidence,
   step = null,
+  steps,
+  startedAt,
+  videoRun,
 }: {
   skill: string;
   stages: readonly StageState[];
   evidence: RunEvidence | null | undefined;
   /** The chat's step (step progress §4.6): its words replace "Thinking" while the run is not named. */
   step?: ActiveStep | null;
+  steps: readonly RunStep[];
+  startedAt?: number | null;
+  videoRun?: { analysisId: string; startedAt: number } | null;
 }) {
-  const note = useUsualNote(skill);
-  const words = step ? stepWords(step) : statusWords(skill, stages);
-  const outline = outlineOf(skill);
-  if (outline) return <AnswerOutline kind={outline} words={words} note={note} evidence={evidence} />;
+  const note = useUsualNote(skill, startedAt);
+  if (videoRun) return <VideoRunning file={null} analysisId={videoRun.analysisId} startedAt={videoRun.startedAt} />;
+  const listed = steps.length > 0;
+  const lineStep = listed && step && !steps.some((s) => s.status === "active") ? step : null;
   return (
     <>
-      <RunStatus words={words} note={note} />
-      <EvidenceRow evidence={evidence} />
+      <div data-part="run-wait" role="status" aria-live="polite" aria-atomic={!listed} className="flex flex-col gap-2.5">
+        {listed ? (
+          <>
+            <RunSteps steps={steps} note={note} live={false} />
+            {lineStep && <RunStatus words={stepWords(lineStep)} live={false} />}
+          </>
+        ) : (
+          <RunStatus words={step ? stepWords(step) : statusWords(skill, stages)} note={note} live={false} />
+        )}
+      </div>
+      {!listed && <EvidenceRow evidence={evidence} />}
     </>
   );
 }
@@ -558,6 +595,7 @@ export function ThreadTurnNext({
   blocks,
   live,
   blockOrigins,
+  steps: storedSteps,
   showFollowups = true,
   offerResume = false,
 }: ThreadTurnProps) {
@@ -575,6 +613,16 @@ export function ThreadTurnNext({
   const cutOff = hasError && !!live?.cutOff;
   // A resume costs a run: a tap that lands twice continues the turn once.
   const retryCutOff = useOncePerBurst(live?.onRetry);
+
+  // The run's steps: the live run's, else the stored turn's (its answer's `body.steps`, or a run kept as
+  // failed on its question); a run that failed live with its working steps crossed (`crossWorking`). After
+  // the wait they stay open while one still works (only while the stream is open: a stored or ended list
+  // works no more), on a live error, or when one failed (the cross shows where the run stopped); else
+  // they fold to one line (spec §1.3).
+  const runSteps = live?.steps ?? storedSteps ?? NO_STEPS;
+  const steps = hasError ? crossWorking(runSteps) : runSteps;
+  const stepsWorking = isStreaming && steps.some((s) => s.status === "active");
+  const stepsOpen = stepsWorking || hasError || steps.some((s) => s.status === "failed");
 
   // `partsOf` runs on this turn's assistant blocks only (a user turn's blocks live in its message).
   const parts = partsOf(blocks);
@@ -613,14 +661,15 @@ export function ThreadTurnNext({
     }
   }
 
-  // The chips follow the answer: none while it is still on its way, nor while its rows simulate (P4).
+  // The chips follow the answer: none while it is still on its way, nor while its rows simulate (P4), nor
+  // under a run's steps alone (a run kept as failed with no answer).
   const sim = useTextSim();
   const simulating = !!sim && sim.progress(simTextsOf(parts)) !== null;
   const followups = nextFollowups(skill);
   // An edit's card is the whole answer: the next step is in the editor, not in the chat (plan 2026-11-24-editor-screens-a).
   const chips =
-    showFollowups && !runLive && waitFor === null && !simulating && followups.length > 0 && !parts.some((part) => part.kind === "edit");
-  const hasAssistantContent = shown.length > 0 || waitFor !== null || hasError;
+    showFollowups && !runLive && waitFor === null && (shown.length > 0 || hasError) && !simulating && followups.length > 0 && !parts.some((part) => part.kind === "edit");
+  const hasAssistantContent = shown.length > 0 || waitFor !== null || hasError || steps.length > 0;
 
   const landedMs = useLanding(waitFor !== null, cardsIn && shown.length > 0, landingKeyOf(blocks));
   const chipsLand = Math.max(0, ...shown.map(lastLandOf)) + 3;
@@ -642,8 +691,28 @@ export function ThreadTurnNext({
       {userTurn?.trim() ? <ThreadUserTurn text={userTurn.trim()} video={videoOfTurn(blocks)} /> : null}
       {hasAssistantContent && (
         <NextAssistantTurn>
+          {waitFor !== null ? (
+            <RunWait
+              skill={waitFor}
+              stages={stages}
+              evidence={live?.evidence}
+              step={step}
+              steps={steps}
+              startedAt={live?.startedAt}
+              videoRun={live?.videoRun}
+            />
+          ) : steps.length > 0 ? (
+            stepsWorking ? (
+              // Still working (a chat answer begun before its search ended): the list as the live region.
+              <RunSteps steps={steps} note={null} />
+            ) : (
+              // Keyed on the rule: `StepsLine` reads `defaultOpen` at mount only, so a list drawn folded opens
+              // when it turns out to hold a failure (a stored step crossed later, a run failing after its cards).
+              // A finished list that stays open is this line, open, so a tap can fold it.
+              <StepsLine key={stepsOpen ? "open" : "folded"} steps={steps} defaultOpen={stepsOpen} />
+            )
+          ) : null}
           {hasError && !cutOff && <RunError live={live} skill={skill} />}
-          {waitFor !== null && <RunWait skill={waitFor} stages={stages} evidence={live?.evidence} step={step} />}
           {(shown.length > 0 || chips || cutOff) && (
             <LandingGroup sinceMs={landedMs}>
               {shown.map((part) => {
@@ -676,8 +745,9 @@ export function ThreadTurnNext({
               )}
             </LandingGroup>
           )}
-          {writing && step ? (
-            // The chat's step under words already written (step progress §4.6): its line, with its own mark.
+          {writing && step && !stepsWorking ? (
+            // The chat's step under words already written (step progress §4.6): its line, with its own mark;
+            // not while a step on the list works, which says it already (decision 22: one place says it).
             <div className="mt-0.5">
               <RunStatus words={stepWords(step)} />
             </div>

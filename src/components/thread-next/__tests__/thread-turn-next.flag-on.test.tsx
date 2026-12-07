@@ -30,6 +30,7 @@ import { landingKeyOf, markLanded, resetLanding } from "@/lib/thread-next/landin
 import { nextFollowups } from "@/lib/thread-next/next-followups";
 import { sealHashOf } from "@/lib/thread-next/seal-hash";
 import type { WireSimSealMap } from "@/lib/onboarding/verdict-seal";
+import type { RunStep } from "@/lib/tools/run-steps";
 import {
   IDEAS_4,
   IDEA_SHEET,
@@ -850,17 +851,15 @@ describe("while a run is live", () => {
   const preamble = md("On it, generating a few angles.");
   const outline = (kind?: string) => document.querySelector(kind ? `[data-outline="${kind}"]` : "[data-outline]");
 
-  it("a hooks run shows the pack's outline, its line \"Writing hooks\", no card rows and no chips; then the card", () => {
+  it("a hooks run with no step yet waits on its line \"Writing hooks\": no outline, no card, no chips; then the card", () => {
     const live = { skill: "hooks" as const, isStreaming: true, stages: [{ name: "Generating", status: "active" as const }] };
     const { container, rerender } = renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), preamble, ...MEAL_PREP_HOOKS], live });
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("Writing hooks");
     expect(status).toHaveTextContent("about 20 s");
-    // The answer's card, drawn at once as its outline: the line is its header.
-    expect(outline("pack")!.querySelectorAll('[data-part="ghost-row"]')).toHaveLength(3);
-    expect(cards(container)).toHaveLength(1);
-    expect(cards(container)[0]!.contains(status)).toBe(true);
-    // No card rows: no hook, no gauge, no primary.
+    // No result card, outline or skeleton while a run works (owner 2026-12-07).
+    expect(outline()).toBeNull();
+    expect(cards(container)).toHaveLength(0);
     expect(container.querySelectorAll("li")).toHaveLength(0);
     expect(gauges()).toHaveLength(0);
     expect(screen.queryByText(HOOK_1)).toBeNull();
@@ -869,7 +868,7 @@ describe("while a run is live", () => {
     expect(screen.queryByTestId("followup-row")).toBeNull();
     expectNoNarration();
 
-    // The stages are done: the card takes the outline's place while the stream stays open for the closing line.
+    // The stages are done: the card comes in while the stream stays open for the closing line.
     rerender({
       userTurn: ASK,
       blocks: [runHeader("hooks"), preamble, ...MEAL_PREP_HOOKS],
@@ -905,7 +904,7 @@ describe("while a run is live", () => {
     expect(status).toHaveTextContent("Writing hooks");
   });
 
-  it("what the run reads shows under the line, its headline word for word", () => {
+  it("before its first step, what the run reads shows under the line, its headline word for word; no outline", () => {
     const evidence = {
       headline: "Reading 3 real videos matched to this subject",
       items: [1, 2, 3].map((n) => ({ kind: "video" as const, image: `/covers/c${n}.jpg`, label: `creator_${n}`, metric: `${n}K views` })),
@@ -915,9 +914,9 @@ describe("while a run is live", () => {
       blocks: [runHeader("hooks")],
       live: { skill: "hooks", isStreaming: true, stages: [{ name: "Finding proven outliers", status: "done" }], evidence },
     });
-    const ghost = outline("pack")!;
-    expect(within(ghost as HTMLElement).getByText("Reading 3 real videos matched to this subject")).toBeInTheDocument();
-    expect(ghost.querySelectorAll('[data-part="evidence-cover"] img')).toHaveLength(3);
+    expect(outline()).toBeNull();
+    expect(screen.getByText("Reading 3 real videos matched to this subject")).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-part="evidence-cover"] img')).toHaveLength(3);
     expect(screen.queryByText(/creator_/)).toBeNull();
   });
 
@@ -941,60 +940,51 @@ describe("while a run is live", () => {
     }
   });
 
-  it("stages done but no card in yet: the outline stays and no chips show (never an empty flash)", () => {
+  it("stages done but no card in yet: the line stays, no outline, no chips (never an empty flash)", () => {
     renderTurn({ userTurn: ASK, blocks: [runHeader("hooks")], live: { skill: "hooks", isStreaming: true, stages: [{ name: "Generating", status: "done" }] } });
     expect(screen.getByRole("status")).toHaveTextContent("Writing hooks");
-    expect(outline("pack")).not.toBeNull();
+    expect(outline()).toBeNull();
     expect(screen.queryByTestId("followup-row")).toBeNull();
   });
 
   it("a fresh dispatch with no stages yet is live too", () => {
     renderTurn({ userTurn: ASK, blocks: [], live: { skill: "hooks", isStreaming: true, stages: [] } });
     expect(screen.getByRole("status")).toHaveTextContent("Writing hooks");
-    expect(outline("pack")).not.toBeNull();
+    expect(outline()).toBeNull();
   });
 
   it.each([
-    ["ideas", "Finding ideas", "about 30 s", "pack"],
-    ["script", "Writing your script", "about 30 s", "script"],
-    ["remix", "Reworking the video", null, "remix"],
-    // The account read draws its card's outline (loading audit L5); the other kinds wait on the line alone.
-    ["account", "Reading your account", null, "account"],
-    ["explore", "Scanning for outliers", null, null],
+    ["ideas", "Finding ideas", "about 30 s"],
+    ["script", "Writing your script", "about 30 s"],
+    ["remix", "Reworking the video", null],
+    ["account", "Reading your account", null],
+    ["explore", "Scanning for outliers", null],
     // Not one of the named runs: the honest "Thinking" (never "Testing your video").
-    ["test", "Thinking", null, null],
-    ["predict", "Thinking", null, null],
-  ] as const)("a live %s run says \"%s\"", (skill, words, note, kind) => {
+    ["test", "Thinking", null],
+    ["predict", "Thinking", null],
+  ] as const)("a live %s run with no step yet says \"%s\", and draws no card and no outline", (skill, words, note) => {
     const { container } = renderTurn({ userTurn: "go", blocks: [md("preamble text")], live: { skill, isStreaming: true, stages: [] } });
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent(new RegExp(`^${words}${note ?? ""}$`));
-    if (kind) {
-      expect(outline(kind)).not.toBeNull();
-      expect(cards(container)).toHaveLength(1);
-    } else {
-      expect(outline()).toBeNull();
-      expect(cards(container)).toHaveLength(0);
-    }
+    expect(screen.getByRole("status")).toHaveTextContent(new RegExp(`^${words}${note ?? ""}$`));
+    expect(outline()).toBeNull();
+    expect(cards(container)).toHaveLength(0);
     expect(screen.queryByText("preamble text")).toBeNull();
     expect(screen.queryByText(/Testing/)).toBeNull();
   });
 
-  it("the account read's outline takes the real profile, then the posts, as they land (loading audit L5)", () => {
-    const profile = { headline: "Your profile", items: [{ kind: "profile" as const, image: "/fixtures/me.jpg", label: "nia.tests", metric: "12K followers" }] };
-    const posts = { headline: "Your recent posts", items: [{ kind: "frame" as const, image: "/fixtures/p0.jpg", idx: 0 }, { kind: "frame" as const, image: "/fixtures/p1.jpg", idx: 1 }] };
-    const stages = [{ name: "Finding your profile", status: "active" as const }];
-    const { container, rerender } = renderTurn({ userTurn: "Read my account", blocks: [], live: { skill: "account", isStreaming: true, stages } });
+  it("the account read's steps take its profile picture, then its posts, as they land", () => {
+    const finding: RunStep = { id: "profile", words: "Finding your profile", status: "active" };
+    const found: RunStep = { id: "profile", words: "Found your profile", status: "done", evidence: { items: [{ kind: "profile", image: "/fixtures/me.jpg", label: "nia.tests", metric: "12K followers" }] } };
+    const reading: RunStep = { id: "posts", words: "Reading your recent posts", status: "active" };
+    const read: RunStep = { id: "posts", words: "Read your recent posts", status: "done", evidence: { items: [{ kind: "frame", image: "/fixtures/p0.jpg", idx: 0 }, { kind: "frame", image: "/fixtures/p1.jpg", idx: 1 }] } };
+    const live = (steps: RunStep[]) => ({ skill: "account" as const, isStreaming: true, stages: [], steps });
+    const { rerender } = renderTurn({ userTurn: "Read my account", blocks: [], live: live([finding, reading]) });
     expect(screen.getByRole("status")).toHaveTextContent("Finding your profile");
-    expect(container.querySelector('[data-part="ghost-who"]')).toHaveTextContent("");
-    rerender({ userTurn: "Read my account", blocks: [], live: { skill: "account", isStreaming: true, stages, evidence: profile } });
-    expect(container.querySelector('[data-part="ghost-who"]')).toHaveTextContent("@nia.tests12K followers");
-    // The posts' evidence replaces the profile's on the stream; the profile stays drawn.
-    const both = [...stages, { name: "Reading your recent posts", status: "active" as const }];
-    rerender({ userTurn: "Read my account", blocks: [], live: { skill: "account", isStreaming: true, stages: both, evidence: posts } });
-    expect(screen.getByRole("status")).toHaveTextContent("Reading your recent posts");
-    expect(container.querySelector('[data-part="ghost-who"]')).toHaveTextContent("@nia.tests12K followers");
-    expect(container.querySelector('[data-part="ghost-posts"]')).toHaveTextContent("Your recent posts");
-    expect(container.querySelectorAll('[data-part="ghost-posts"] img')).toHaveLength(2);
+    rerender({ userTurn: "Read my account", blocks: [], live: live([found, reading]) });
+    expect(screen.getByRole("status")).toHaveTextContent("@nia.tests · 12K followers");
+    rerender({ userTurn: "Read my account", blocks: [], live: live([found, read]) });
+    const rows = document.querySelectorAll('[data-part="run-step"]');
+    expect(rows[1]!.querySelectorAll('[data-part="step-cover"] img')).toHaveLength(2);
+    expect(outline()).toBeNull();
   });
 
   it("a plain question (no guess) says \"Thinking\" on the line alone until its text streams, then streams the text", () => {
@@ -1029,7 +1019,7 @@ describe("while a run is live", () => {
 
   // Once `dispatch` names the run, the named-run wait takes over: the prose that streamed before it
   // was a preamble and leaves, the outline shows.
-  it("a guessed ask whose prose streamed, then the run is named: the preamble leaves for the run's outline", () => {
+  it("a guessed ask whose prose streamed, then the run is named: the preamble leaves for the run's wait", () => {
     const preamble = md("On it, generating a few angles.");
     const { container, rerender } = renderTurn({
       userTurn: ASK,
@@ -1039,17 +1029,17 @@ describe("while a run is live", () => {
     expect(container.querySelector(".md")).toHaveTextContent("On it, generating a few angles.");
     rerender({ userTurn: ASK, blocks: [preamble], live: { skill: "hooks", isStreaming: true, stages: [] } });
     expect(screen.getByRole("status")).toHaveTextContent("Writing hooks");
-    expect(outline("pack")).not.toBeNull();
+    expect(outline()).toBeNull();
     expect(container.querySelector(".md")).toBeNull();
     expect(screen.queryByText("Thinking")).toBeNull();
   });
 
-  it("a typed ask, then the run is named: the line becomes the run's outline", () => {
+  it("a typed ask, then the run is named: the line becomes the run's wait", () => {
     const { rerender } = renderTurn({ userTurn: ASK, blocks: [], live: { skill: "chat", isStreaming: true, stages: [], preGuess: "hooks" } });
     expect(screen.getByRole("status")).toHaveTextContent(/^Thinking$/);
     rerender({ userTurn: ASK, blocks: [], live: { skill: "hooks", isStreaming: true, stages: [] } });
     expect(screen.getByRole("status")).toHaveTextContent("Writing hooks");
-    expect(outline("pack")).not.toBeNull();
+    expect(outline()).toBeNull();
     expect(screen.queryByText("Thinking")).toBeNull();
   });
 
@@ -1073,10 +1063,10 @@ describe("while a run is live", () => {
   it.each([
     ["a skill run", [runHeader("hooks"), md("On it, generating a few angles.")]],
     ["a chat-dispatched run (no stamp yet)", [md("On it, generating a few angles.")]],
-  ])("%s with every stage done and no card yet: the outline only", (_, blocks) => {
+  ])("%s with every stage done and no card yet: the line only", (_, blocks) => {
     renderTurn({ userTurn: ASK, blocks, live: { skill: "hooks", isStreaming: true, stages: [{ name: "Ranking", status: "done" }] } });
     expect(screen.getByRole("status")).toHaveTextContent("Writing hooks");
-    expect(outline("pack")).not.toBeNull();
+    expect(outline()).toBeNull();
     expect(screen.queryByText("On it, generating a few angles.")).toBeNull();
     expect(screen.queryByTestId("followup-row")).toBeNull();
   });
@@ -1243,7 +1233,7 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
   it("a script lands beat by beat, then its button, then the chips", () => {
     const live = { skill: "script" as const, isStreaming: true, stages: [{ name: "Generating", status: "active" as const }] };
     const { container, rerender } = renderTurn({ userTurn: "a script", blocks: [runHeader("script")], live });
-    expect(document.querySelector('[data-outline="script"]')).not.toBeNull();
+    expect(document.querySelector("[data-outline]")).toBeNull();
     rerender({ userTurn: "a script", blocks: [runHeader("script"), SCRIPT_AI], live: { ...live, stages: [{ name: "Generating", status: "done" }] } });
     const group = container.querySelector("[data-thread-landing]")!;
     const beats = [...group.querySelectorAll('[data-part="beat"]')];
@@ -1257,7 +1247,7 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
   it("a remix that waited lands, and its persisted copy mounted 300 ms later carries on", () => {
     const live = { skill: "remix" as const, isStreaming: true, stages: [{ name: "Decoding", status: "active" as const }] };
     const first = renderTurn({ userTurn: "Remix this video", blocks: [runHeader("remix")], live });
-    expect(document.querySelector('[data-outline="remix"]')).not.toBeNull();
+    expect(document.querySelector("[data-outline]")).toBeNull();
     first.rerender({ userTurn: "Remix this video", blocks: [runHeader("remix"), REMIX_CAMERA], live: { ...live, stages: [{ name: "Adapting", status: "done" }] } });
     const group = first.container.querySelector("[data-thread-landing]")!;
     expect(group).not.toBeNull();
@@ -1286,11 +1276,11 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
 
   // Was: the account read's answer came in as one part (the fallback card at 0, the chips at 3). Its
   // own card lands as the others do (thread depth, second part §3): its parts one after another.
-  it("the account read waits on its card's outline, then its card's parts come in one after another, the chips 3 after", () => {
+  it("the account read waits on its line, then its card's parts come in one after another, the chips 3 after", () => {
     const live = { skill: "account" as const, isStreaming: true, stages: [] };
     const { container, rerender } = renderTurn({ userTurn: "Read my account", blocks: [runHeader("account")], live });
     expect(screen.getByRole("status")).toHaveTextContent("Reading your account");
-    expect(container.querySelector('[data-outline="account"]')).not.toBeNull();
+    expect(container.querySelector("[data-outline]")).toBeNull();
     rerender({ userTurn: "Read my account", blocks: [runHeader("account"), ACCOUNT_READ_FULL], live: { ...live, isStreaming: false } });
     const group = container.querySelector("[data-thread-landing]")!;
     expect(group).not.toBeNull();
@@ -1399,5 +1389,179 @@ describe("the chat's mark", () => {
   it("no visible name: the turn's heading is the hidden \"Attila\"", () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
     expect(screen.getByRole("heading", { level: 2, name: "Attila" })).toHaveClass("sr-only");
+  });
+});
+
+describe("the run's steps (spec 2026-12-07 §3)", () => {
+  const FOUND: RunStep = { id: "find", words: "Looked through proven videos", status: "done" };
+  const PICKED: RunStep = { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", metric: "2.1M views" } } };
+  const WRITING: RunStep = { id: "write", words: "Writing hooks on its shape", status: "active" };
+  const WROTE: RunStep = { id: "write", words: "Wrote hooks on its shape", status: "done" };
+  const SEARCHED: RunStep = { id: "tool:1:0", words: "Searched the web", status: "done", evidence: { query: "best time to post" } };
+  const READ_PAGES: RunStep = { id: "tool:1:0:read", words: "Read these pages", status: "done", evidence: { pages: ["later.com"] } };
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-part="run-step"]')];
+  const workingMarks = () => document.querySelectorAll('[data-part="audience-mark"][data-state="working"]');
+
+  it("while the run works: its steps replace the line, the note on the working step only; no outline, no card, no evidence row", () => {
+    const evidence = { headline: "Reading 1 real video", items: [{ kind: "video" as const, image: "/covers/c1.jpg", label: "creator_1", metric: "1K views" }] };
+    renderTurn({ userTurn: ASK, blocks: [runHeader("hooks")], live: { skill: "hooks", isStreaming: true, stages: [{ name: "Generating", status: "active" }], evidence, steps: [FOUND, PICKED, WRITING] } });
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "done", "active"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Picked the video to build on");
+    expect(document.querySelector('[data-part="run-status"]')).toBeNull();
+    expect(rows()[2]!.querySelector('[data-part="step-note"]')).toHaveTextContent("about 20 s");
+    expect(rows()[0]!.querySelector('[data-part="step-note"]')).toBeNull();
+    // What a run touched is on its steps: the evidence frame draws nothing more.
+    expect(document.querySelector('[data-part="evidence"]')).toBeNull();
+    expect(document.querySelector("[data-outline]")).toBeNull();
+    expect(cards()).toHaveLength(0);
+  });
+
+  // Carry-forward (Task 13 review): a polite region swapped in with its content already there is often
+  // not read, so the wait is ONE region from the send: the line, then the first step in its place.
+  it("the wait is one polite region from the send: the line, then the steps in its place, so the first step is read as it lands", () => {
+    const live = (steps: RunStep[]) => ({ skill: "hooks" as const, isStreaming: true, stages: [], steps });
+    const { rerender } = renderTurn({ userTurn: ASK, blocks: [runHeader("hooks")], live: live([]) });
+    const region = screen.getByRole("status");
+    expect(region).toHaveTextContent("Writing hooks");
+    rerender({ userTurn: ASK, blocks: [runHeader("hooks")], live: live([{ id: "find", words: "Looking through proven videos", status: "active" }]) });
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveAttribute("aria-live", "polite");
+    // Only what changed is read once the list is there: a step's change, not every step again.
+    expect(region).toHaveAttribute("aria-atomic", "false");
+    expect(region.querySelectorAll('[data-part="run-step"]')).toHaveLength(1);
+    // One region: the line and the list inside it are not regions of their own.
+    expect(region.querySelectorAll('[role="status"], [aria-live]')).toHaveLength(0);
+    expect(document.querySelector('[data-part="run-status"]')).toBeNull();
+  });
+
+  it("once the cards are in: one line above the card, 'Built on @nia.makes · 3 steps'; a tap reopens the list in place", () => {
+    renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), ...MEAL_PREP_HOOKS], live: { skill: "hooks", isStreaming: true, stages: [{ name: "Generating", status: "done" }], steps: [FOUND, PICKED, WROTE] } });
+    const line = screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" });
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(rows()).toHaveLength(0);
+    expect(cards()).toHaveLength(1);
+    expect(line.compareDocumentPosition(cards()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(line);
+    expect(rows().map((r) => r.querySelector('[data-part="step-words"]')!.textContent)).toEqual([
+      "Looked through proven videos",
+      "Picked the video to build on",
+      "Wrote hooks on its shape",
+    ]);
+  });
+
+  it("a reloaded turn draws its stored steps as the one line; a turn stored without steps draws none", () => {
+    const { unmount } = renderTurn({ userTurn: ASK, blocks: HOOKS_TURN, steps: [FOUND, PICKED, WROTE] });
+    expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toBeInTheDocument();
+    unmount();
+    renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
+    expect(document.querySelector('[data-part="steps-line"]')).toBeNull();
+  });
+
+  it("a stored run that failed with no answer (owner §0.5): its steps open, the cross where it stopped, no wait, no chips", () => {
+    const failed: RunStep = { ...WRITING, status: "failed" };
+    renderTurn({ userTurn: ASK, blocks: [], steps: [FOUND, PICKED, failed] });
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "done", "failed"]);
+    expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("status")).toBeNull();
+    // The chips follow an answer; a run that left none takes none.
+    expect(screen.queryByTestId("followup-row")).toBeNull();
+  });
+
+  // Carry-forward (Task 13 review): `StepsLine` reads `defaultOpen` at mount only, so the turn keys it on
+  // the rule: a list drawn folded opens when it turns out to hold a failure.
+  it("a folded stored list opens when a failed step reaches it after it was drawn", () => {
+    const { rerender } = renderTurn({ userTurn: ASK, blocks: HOOKS_TURN, steps: [FOUND, PICKED, WROTE] });
+    const line = () => screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" });
+    expect(line()).toHaveAttribute("aria-expanded", "false");
+    rerender({ userTurn: ASK, blocks: HOOKS_TURN, steps: [FOUND, PICKED, { ...WRITING, status: "failed" }] });
+    expect(line()).toHaveAttribute("aria-expanded", "true");
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "done", "failed"]);
+  });
+
+  it("a list folded over cards already in opens when the run then fails", () => {
+    const live = { skill: "hooks" as const, isStreaming: true, stages: [{ name: "Generating", status: "done" as const }], steps: [FOUND, PICKED, WROTE] };
+    const { rerender } = renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), ...MEAL_PREP_HOOKS], live });
+    const line = () => screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" });
+    expect(line()).toHaveAttribute("aria-expanded", "false");
+    rerender({ userTurn: ASK, blocks: [runHeader("hooks"), ...MEAL_PREP_HOOKS], live: { ...live, isStreaming: false, error: "boom", onRetry: vi.fn() } });
+    expect(line()).toHaveAttribute("aria-expanded", "true");
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("a chat answer begun before its search ended: the list stays open while a step works, the live line under the words gives way to it, then it folds", () => {
+    const searching: RunStep = { id: "tool:1:0", words: "Searching the web", status: "active", evidence: { query: "best time to post" } };
+    const live = (steps: RunStep[], step: { kind: "web"; detail: string } | null) => ({ skill: "chat" as const, isStreaming: true, stages: [], steps, step });
+    const { rerender } = renderTurn({ userTurn: "when should I post?", blocks: [md("Let me check.")], live: live([searching], { kind: "web", detail: "best time to post" }) });
+    expect(rows()).toHaveLength(1);
+    expect(document.querySelector(".md")).toHaveTextContent("Let me check.");
+    // One place says what it is doing: the list, not also the live line under the words.
+    expect(screen.getAllByText(/Searching the web/)).toHaveLength(1);
+    rerender({ userTurn: "when should I post?", blocks: [md("Let me check. Mornings.")], live: live([SEARCHED, READ_PAGES], null) });
+    expect(rows()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Searched the web · 2 steps" })).toBeInTheDocument();
+  });
+
+  it("with no list (a run from before this change), the chat's live line under the words is as it was", () => {
+    renderTurn({ userTurn: "when should I post?", blocks: [md("Let me check.")], live: { skill: "chat", isStreaming: true, stages: [], step: { kind: "web", detail: "best time to post" } } });
+    expect(screen.getByRole("status")).toHaveTextContent("Searching the web: best time to post");
+  });
+
+  // A card's step is no checkpoint until the card is out (derive.ts), so while the chat puts one together
+  // the list has nothing working: the live line is the one place that says it, under the words or in the wait.
+  it("a card being put together after a search: the list folded above the words, the live line says it under them", () => {
+    renderTurn({ userTurn: "compare them", blocks: [md("Here is how they compare.")], live: { skill: "chat", isStreaming: true, stages: [], steps: [SEARCHED, READ_PAGES], step: { kind: "card" } } });
+    expect(screen.getByRole("button", { name: "Searched the web · 2 steps" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("status")).toHaveTextContent(/^Putting it in a card$/);
+  });
+
+  it("the same before any word: the list, and under it in the same region the line that says the card", () => {
+    renderTurn({ userTurn: "compare them", blocks: [], live: { skill: "chat", isStreaming: true, stages: [], steps: [SEARCHED, READ_PAGES], step: { kind: "card" } } });
+    const region = screen.getByRole("status");
+    expect(region.querySelectorAll('[data-part="run-step"]')).toHaveLength(2);
+    expect(region).toHaveTextContent("Putting it in a card");
+    expect(region.querySelectorAll('[role="status"], [aria-live]')).toHaveLength(0);
+  });
+
+  it("a failed run keeps its list open, the cross where it stopped, above the error", () => {
+    renderTurn({
+      userTurn: ASK,
+      blocks: [],
+      live: { skill: "hooks", isStreaming: false, stages: [], error: "boom", onRetry: vi.fn(), steps: [FOUND, { ...WRITING, status: "failed" }] },
+    });
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "failed"]);
+    const alert = screen.getByRole("alert");
+    expect(rows()[1]!.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  // A stream hook stops reading at the `error` frame, and the recorder sends its crosses right after it
+  // (recorder.ts), so they never arrive: the run's working step takes the cross the server gives it.
+  it("a run whose read ended at its error frame: its working step takes the cross, never the working mark", () => {
+    renderTurn({ userTurn: ASK, blocks: [], live: { skill: "hooks", isStreaming: false, stages: [], error: "boom", onRetry: vi.fn(), steps: [FOUND, WRITING] } });
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "failed"]);
+    expect(workingMarks()).toHaveLength(0);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("a run that stopped with a step still marked working: nothing works any more, so no live list; the line folded", () => {
+    renderTurn({ userTurn: ASK, blocks: [], live: { skill: "hooks", isStreaming: false, stages: [], steps: [FOUND, WRITING] } });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("button", { name: "Looked through proven videos · 2 steps" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("a wait drawn after the send (a reopened chat) counts its usual length from the run's own start", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-07T10:00:00Z") });
+    try {
+      renderTurn({ userTurn: ASK, blocks: [], live: { skill: "hooks", isStreaming: true, stages: [], startedAt: Date.now() - 45_000, steps: [WRITING] } });
+      expect(document.querySelector('[data-part="step-note"]')).toHaveTextContent("taking longer");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a video test reopened mid-run draws its running card in the wait's place", () => {
+    renderTurn({ userTurn: "take.mp4", blocks: [], live: { skill: "test", isStreaming: true, stages: [], videoRun: { analysisId: "an-1", startedAt: Date.now() - 41_000 } } });
+    expect(screen.getByRole("link", { name: /Watch it run/ })).toBeInTheDocument();
+    expect(screen.queryByText("Thinking")).toBeNull();
   });
 });
