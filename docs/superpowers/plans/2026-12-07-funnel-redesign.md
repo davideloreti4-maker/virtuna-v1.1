@@ -1267,9 +1267,13 @@ async function main() {
     .from("outlier_teardowns")
     .select("id, platform, video_url, cover_url, niche, views, outlier_multiplier, baseline_label")
     .eq("status", "extracted")
+    .order("id")
     .limit(5000);
   if (error) throw error;
-  const tiles = pickTiles(rows ?? [], new URL(url).host);
+  // Postgres numeric/bigint arrive as strings from PostgREST: make them numbers, or badges and order break.
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  const typed = (rows ?? []).map((r) => ({ ...r, outlier_multiplier: num(r.outlier_multiplier), views: num(r.views) }));
+  const tiles = pickTiles(typed, new URL(url).host);
 
   console.table(
     tiles.map((t) => ({ niche: t.niche, count: t.count, covers: t.covers.length, teaser: t.teaser.video_url, x: t.teaser.outlier_multiplier })),
@@ -1916,7 +1920,9 @@ export function FeedCard({ tile, onNext }: { tile: NicheTeaser; onNext: () => vo
           <div key={c.teardownId} className="relative aspect-[9/16] w-[88px] shrink-0 self-start overflow-hidden rounded-lg bg-scrim">
             {/* eslint-disable-next-line @next/next/no-img-element -- stored covers */}
             <img src={c.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
-            <span className="absolute left-1 top-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-[640] tabular-nums text-white">{c.badge}</span>
+            {c.badge && (
+              <span className="absolute left-1 top-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-[640] tabular-nums text-white">{c.badge}</span>
+            )}
           </div>
         ))}
       </div>
