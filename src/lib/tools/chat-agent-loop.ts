@@ -155,12 +155,15 @@ export interface StreamChunk {
 }
 
 /** A streaming completion: params in → an async-iterable of chunks out. Injectable for tests. */
-export type StreamingChatComplete = (params: Record<string, unknown>) => Promise<AsyncIterable<StreamChunk>>;
+export type StreamingChatComplete = (
+  params: Record<string, unknown>,
+  opts?: { signal?: AbortSignal },
+) => Promise<AsyncIterable<StreamChunk>>;
 
-const defaultStreamComplete: StreamingChatComplete = async (params) => {
+const defaultStreamComplete: StreamingChatComplete = async (params, opts) => {
   /* eslint-disable-next-line @typescript-eslint/no-require-imports */
   const { getQwenClient } = require("@/lib/engine/qwen/client");
-  return getQwenClient().chat.completions.create({ ...params, stream: true });
+  return getQwenClient().chat.completions.create({ ...params, stream: true }, opts?.signal ? { signal: opts.signal } : undefined);
 };
 
 // ─── Public types ────────────────────────────────────────────────────────────
@@ -469,6 +472,26 @@ export interface ChatAgentStreamDeps {
    * same fail-closed shape `billing`'s "no seam" case uses for skills.
    */
   remix?: Omit<ReviseRemixDeps, "onRevised">;
+  /**
+   * The turn's Stop (spec §4.4). Checked at every round boundary, before a run is admitted (before
+   * `billing.gate`), and when a run returns (before it is written, billed or streamed); passed to
+   * `streamComplete`, so the model's stream is cut mid-token. A run that returns after Stop is
+   * discarded whole. Unset: the turn cannot be stopped, as before.
+   */
+  signal?: AbortSignal;
+  /**
+   * Called at the start of every round (spec §4.2, §4.4): the route reads the Stop flag here and
+   * aborts `signal` if it is set. Unset: no read.
+   */
+  checkpoint?: () => Promise<void>;
+  /**
+   * Writes one skill run's row (run header + cards) the moment the run returns, BEFORE it is billed
+   * or streamed (spec §4.3: write → bill → deliver, the dedicated skill routes' order). `index` is the
+   * run's position in the turn. A throw ends the turn before the bill and before any frame, so a run
+   * the thread does not hold is never charged. Called only for a run with cards. Unset: nothing is
+   * written here.
+   */
+  persistRun?: (run: { name: string; skillKey?: string; blocks: unknown[] }, index: number) => Promise<void>;
 }
 
 const DEFAULT_MAX_ROUNDS = 4;
@@ -1208,6 +1231,11 @@ export async function runChatAgentStream(
   let alreadyProsePinned = false;
 
   for (let round = 1; round <= maxRounds; round++) {
+    // Turn durability (§4.2, §4.4): the route reads the Stop flag here, and a stopped turn starts no
+    // further round. Whatever streamed so far is the route's to save.
+    await deps.checkpoint?.();
+    if (deps.signal?.aborted) break;
+
     // CONSUMED, not merely read: a pin left standing would force the same tool every remaining
     // round, which is the exact failure `forceSkill`'s "round 1 ONLY" rule exists to prevent.
     const roundPin = pinNextRound;
@@ -1295,7 +1323,7 @@ export async function runChatAgentStream(
       enable_thinking: chatThinkingEnabled(composing),
       // On the big model, thinking is capped as the writing calls' is (creative.ts).
       ...(model === QWEN_CREATIVE_MODEL && chatThinkingEnabled(composing) ? { thinking_budget: CREATIVE_THINKING_BUDGET } : {}),
-    });
+    }, deps.signal ? { signal: deps.signal } : undefined);
 
     // Accumulate the round: text streams straight through; tool-call fragments accumulate by index.
     // Once cards have been delivered this turn, the round's text budget drops to the closing-line
@@ -1725,6 +1753,10 @@ export async function runChatAgentStream(
         continue;
       }
 
+      // A stopped turn admits no run (spec §4.4): checked before the gate, so nothing is reserved,
+      // dispatched or run. Free runs too: their result would be discarded below anyway.
+      if (deps.signal?.aborted) break;
+
       // ── THE GATE — before the runner, because a refused run must cost nothing ──
       // The leash above bounds HOW MANY runs a turn may fire; it says nothing about whether this
       // creator can afford one. A run count is a blast radius, not consent to spend, and it was
@@ -1768,17 +1800,34 @@ export async function runChatAgentStream(
         }
       }
 
+      // True only while the run's row is being written, so the catch below can tell a failed WRITE
+      // from a failed RUN. A failed run is the model's to relay; a failed write ends the turn (the
+      // route saves what streamed and marks it cut off), unbilled and unstreamed (spec §4.3).
+      let writing = false;
       try {
         // Announce the dispatch BEFORE the run: the client's capsule labels itself + seeds the
         // skill's stage plan off this, ahead of the first onStage event (~seconds later).
         input.onDispatch?.(skill.skillKey);
         const { blocks, warnings } = await skill.run(args, skillContextFor());
+        // Stop arrived while the run worked (rule 2): it is cancelled, so nothing of it is written,
+        // billed or shown. Its own model calls already finished; that cost is ours (spec §4.4, v1).
+        if (deps.signal?.aborted) {
+          toolCalls.push({ name: skill.name, ran: false, note: "stopped" });
+          break;
+        }
+        // WRITE → BILL → DELIVER (spec §4.3), the order the skill routes use. A failed write throws
+        // here, before the bill, so a run the thread does not hold is never charged.
+        if (blocks.length > 0) {
+          writing = true;
+          await deps.persistRun?.({ name: skill.name, skillKey: skill.skillKey, blocks }, skillRuns.length);
+          writing = false;
+        }
         if (skill.billable) {
           paidRuns++;
           // BILL ON DELIVERY — the cards are about to stream to the creator and nothing after this
           // can un-deliver them. (The dedicated routes bill after their insertMessage; here the
-          // route persists once the loop returns, so this is the same "delivered" moment reached a
-          // beat earlier. Best-effort by contract, so a ledger hiccup never costs the answer.)
+          // run's row was written just above through `persistRun`, so it is the same "delivered"
+          // moment. Best-effort by contract, so a ledger hiccup never costs the answer.)
           await deps.billing!.bill(skill.billable, admission?.tier);
         }
         for (const block of blocks) input.onBlock(block);
@@ -1840,6 +1889,7 @@ export async function runChatAgentStream(
           }),
         });
       } catch (err) {
+        if (writing) throw err;
         toolCalls.push({ name: skill.name, ran: false, note: "error" });
         messages.push({
           role: "tool",
@@ -1848,6 +1898,9 @@ export async function runChatAgentStream(
         });
       }
     }
+    // The `break`s above leave only this round's call loop; a stopped turn ends here, with no
+    // further round and no further checkpoint read.
+    if (deps.signal?.aborted) break;
   }
 
   // The guarded text is what the creator SAW, so it is also what gets persisted — otherwise the
