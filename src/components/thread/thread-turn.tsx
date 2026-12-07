@@ -55,6 +55,7 @@ import { OutliersOffer } from '@/components/thread/outliers-offer';
 import { SKILL_RUN_META } from '@/components/thread/run-capsule';
 import { ChatTypingIndicator } from '@/components/thread/thread-loading';
 import type { RunEvidence } from '@/lib/tools/evidence';
+import type { ActiveStep } from '@/lib/tools/chat-steps';
 import {
   cardLinesOf,
   classifyTurn,
@@ -130,6 +131,12 @@ export interface LiveRun {
    * and this row is replaced by the run spine. Absent ⇒ the honest "Thinking…".
    */
   preGuess?: string | null;
+  /**
+   * What the chat is doing while it works (spec 2026-12-07-chat-step-progress §4.6): a library search, a web
+   * lookup, a page read or a card being composed, with the model's own words once known. Read only by the new
+   * look, only while no skill run is named. Live only.
+   */
+  step?: ActiveStep | null;
   /**
    * The chat route cut this run off (turn durability §4.5): it saved what was delivered, and the new
    * look draws the cut-off line in place of the failure box, its Retry the run's own (`onRetry`,
