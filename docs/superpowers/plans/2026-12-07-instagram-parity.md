@@ -12545,3 +12545,22 @@ Spec Section 3 is the source of truth; this outline only keeps the order and the
 - Grounding live scrape for Instagram: probe `apify/instagram-scraper` `searchType:"user"` first (one run, owner
   yes); if it finds niche creators, `src/lib/grounding/gather-for-run.ts:130`, `orchestrator.ts:214,277,349`,
   `extract.ts:46`; if not, drop the item and record why.
+
+## Found while building PR1 (2026-12-08) — carry into the next plans
+
+**PR3 additions:** readers of `shares`/`saves` the type checker cannot see, which reject or mis-show a null once
+Instagram videos reach them: `src/lib/tools/blocks.ts:661-662` (`OutlierGridBlockSchema` requires numbers),
+`src/lib/tools/runners/explore-runner.ts:215`, `src/app/api/tools/explore/route.ts:168`,
+`src/app/(app)/feed/discover/discover-client.tsx:48`, `src/components/discover/outlier-tile.tsx:49,390`.
+
+**PR4 additions:** `src/lib/posted/read-posts.ts:78-85` (`numbersOf`) treats a null count as a failed read.
+
+**Follow-ups (not tied to a PR):**
+- Bake watch on Instagram: in the paid @garyvee build (2026-12-08) only 2 of 5 top reels were watched (2 Supabase
+  re-host uploads failed with "fetch failed", 1 hit the 60 s watch timeout). Log the upload error's cause and the file
+  size, then decide (size cap, retry, or watching the CDN URL directly).
+- `mp4_download_failed` logs `String(err)` only; log `err.cause` too (undici puts the real reason there).
+- The fold's archetype text (`persona-registry.ts:104-114`, "scroll TikTok", "TikTok FYP") and Apollo's §4.1 platform
+  table still name TikTok on Instagram runs: the Instagram behaviour model, its own spec.
+- `docs/MODEL-POLICY.md`: add `QWEN_ASR_MODEL` (`qwen3-asr-flash`, owner-approved 2026-12-07 for Instagram speech).
+- Text-simulation prompts (`flash-prompts.ts`) for Instagram creators: already listed under PR4.
