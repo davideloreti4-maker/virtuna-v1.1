@@ -17,7 +17,7 @@ Owner decisions (AskUserQuestion, 2026-12-07):
 Changes made while planning (2026-12-07, after the owner's approval; each found by reading the code): the upload
 platform hint on `/api/analyze` (for the funnel); a thin Instagram account goes straight to General; the corrected
 YouTube refusal copy; the watch model is deaf, so Instagram speech reaches the build through captions only (owner
-decision pending: omni watch for Instagram); flash text-SIM prompts move to PR4; a failed link read ends the run
+ruling: transcribe Instagram audio with qwen3-asr-flash); flash text-SIM prompts move to PR4; a failed link read ends the run
 unbilled on both platforms; Instagram uploads get their own cache key; Test-card grounding moves to PR2.
 
 Coordinated with the funnel-redesign session (`docs/superpowers/specs/2026-12-07-funnel-redesign-design.md`, branch
@@ -179,7 +179,9 @@ export async function resolveInstagramVideo(url: string): Promise<ResolvedVideo>
   shares/saves are null. Speech: the watch model (`QWEN_WATCH_MODEL`, `qwen3.7-flash`) is deaf and gets TikTok's
   speech from its free native subtitles (`engine/qwen/client.ts:131-153`). Instagram has no subtitle track, so in PR1
   an Instagram creator's speech reaches the build through captions only (the watch notes say `audio: "unknown"`).
-  Whether to route Instagram watches to the hearing omni model is an owner decision recorded with the plan.
+  Owner ruling 2026-12-07: Instagram speech reaches the build the SAME way as TikTok's, as transcript text for the
+  deaf watch model: each top reel's `audioUrl` (≤ 180 s) is transcribed by DashScope `qwen3-asr-flash` ($0.000035/s,
+  ~$0.01 per build; a 4th model, approved for this). Measured: one 13 s reel → 200 in 3.3 s, correct English text.
 - Instagram covers drawn during the build: the CDN answers `Cross-Origin-Resource-Policy: cross-origin` and
   `Access-Control-Allow-Origin: *` (measured 2026-12-07), so the raw URLs draw.
 - Reveal (`calibration.ts:440-455`): save/share rates are not drawn for Instagram posts.

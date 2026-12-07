@@ -81,6 +81,7 @@ when the previous PR merges (outline at the end of this file so nothing is lost)
 | `src/lib/account-read/account-read.ts`, `src/app/api/account-read/route.ts` | account read on Instagram | 28 |
 | (manual) | one paid Instagram build | 29 |
 | `src/lib/net/run-failure.ts` | the account-read failure copy stops naming TikTok | 30 |
+| `src/lib/engine/qwen/transcribe.ts` (new) + `enrich-signature.ts` | Instagram speech → transcript (`qwen3-asr-flash`) | 31 |
 | `src/lib/engine/platform-frame.ts` (new) + Test-path prompt builders | `PLATFORM_FRAME`, `resolveRunPlatform`, "Instagram Reels" naming, TikTok byte-identical guard | 40–43 |
 | `src/lib/engine/types.ts`, hooks, `supabase/migrations/20261207120100_*.sql` | `video_url` + `platform` input; migration M2 | 44 |
 | `src/lib/engine/cache/prediction-cache.ts` | cache keys for `video_url` and Instagram uploads | 45 |
@@ -90,7 +91,7 @@ when the previous PR merges (outline at the end of this file so nothing is lost)
 | thread prefill, test-from, discover-next `testOffered`, composer, thread field, offer hero, simulate intake | every link field takes Instagram; `src/lib/tiktok-url.ts` deleted | 51–53 |
 | (manual) | 2-reel paid check + composer browser check | 54 |
 
-Task numbers are grouped (1–8 shared layer, 20–30 build, 40–54 Test) so the three groups read apart; execute in
+Task numbers are grouped (1–8 shared layer, 20–31 build, 40–54 Test) so the three groups read apart; execute in
 numeric order.
 
 ---
@@ -7292,6 +7293,342 @@ git commit -m "fix(account-read): the failure copy no longer names TikTok
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
+### Task 31: An Instagram reel's speech reaches the build as a transcript (`qwen3-asr-flash`)
+
+Owner ruling 2026-12-07: an Instagram build hears speech the SAME way a TikTok build does: as transcript text handed
+to the deaf watch model (TikTok's text comes from its free native subtitles; Instagram has none). The text comes from
+DashScope's speech-to-text model `qwen3-asr-flash` (a 4th model next to the three ruled on 2026-12-06, approved by the
+owner for this). Measured 2026-12-07: one call on a 13 s reel's `audioUrl` → HTTP 200 in 3.3 s,
+`choices[0].message.content` = "Hey, hey, stop! Here you go. He kicked my butt.", `annotations[0]` =
+`{ type: "audio_info", language: "en", emotion: "happy" }`, `usage.seconds` = 13. Price $0.000035 per second
+(~$0.01 per Instagram build). DashScope fetched the Instagram CDN audio URL itself.
+
+Runs after Tasks 6 (reel remap) and 21 (watch takes `platform`).
+
+**Files:**
+- Modify: `src/lib/scraping/types.ts` (`VideoData`: add `audioUrl?`, next to `mediaUrl?`)
+- Modify: `src/lib/scraping/instagram.ts` (`igReelSchema` + `remapInstagramReel`, from Task 6)
+- Modify: `src/lib/engine/qwen/client.ts:3` (export `DASHSCOPE_ENDPOINT`), and add `QWEN_ASR_MODEL` after `QWEN_WATCH_MODEL` (~line 153)
+- Create: `src/lib/engine/qwen/transcribe.ts`
+- Modify: `src/lib/audience/enrich-signature.ts` (`EnrichDeps`, the transcript block in `enrichSignature`, the `spoken` line in `watchHostedVideo`)
+- Test: `src/lib/engine/qwen/__tests__/transcribe.test.ts` (create), `src/lib/scraping/__tests__/instagram.test.ts` (append), `src/lib/audience/__tests__/enrich-signature.watch-media.test.ts` (append)
+
+**Interfaces:**
+- Consumes: `remapInstagramReel` (Task 6); `EnrichInput.platform`, `watchVideo(mp4Url, ctx, transcript?, platform?)`, `makeInput(videos, platform?)` and `makeVideo(i, mediaUrl)` test helpers (Task 21).
+- Produces:
+  - `VideoData.audioUrl?: string` — the reel's audio track (Instagram only).
+  - `QWEN_ASR_MODEL` (`process.env.QWEN_ASR_MODEL ?? "qwen3-asr-flash"`), `DASHSCOPE_ENDPOINT` exported.
+  - `transcribeAudio(url: string, opts?: { signal?: AbortSignal }): Promise<{ text: string; language: string | null; seconds: number | null } | null>` — null on any failure (never throws).
+  - `MAX_ASR_SECONDS = 180` (exported from `transcribe.ts`): a reel longer than this is not transcribed.
+  - `EnrichDeps.transcribe?: (audioUrl: string) => Promise<string | null>`.
+
+- [ ] **Step 1: Write the failing tests**
+
+`src/lib/engine/qwen/__tests__/transcribe.test.ts` (create):
+
+```ts
+/**
+ * transcribeAudio — the one DashScope speech-to-text call (spec 2026-12-07 §2-A, owner ruling: Instagram speech
+ * reaches the build as text, like TikTok's subtitles). `fetch` is replaced at the DashScope boundary only; the
+ * response body is the one measured live on 2026-12-07.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { transcribeAudio, MAX_ASR_SECONDS } from "../transcribe";
+
+const AUDIO = "https://scontent-fra3-1.cdninstagram.com/o1/v/t2/f2/m78/DgkqUK1xkF0.m4a?oe=6B18B1F4";
+const LIVE_BODY = {
+  choices: [{
+    message: {
+      role: "assistant",
+      content: "Hey, hey, stop! Here you go. He kicked my butt.",
+      annotations: [{ emotion: "happy", language: "en", type: "audio_info" }],
+    },
+  }],
+  usage: { prompt_tokens: 329, completion_tokens: 22, seconds: 13, total_tokens: 351 },
+};
+
+let calls: Array<{ url: string; body: unknown; auth: string | null }> = [];
+beforeEach(() => {
+  calls = [];
+  vi.stubEnv("DASHSCOPE_API_KEY", "sk-test");
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+function stubFetch(res: () => Response | Promise<Response>) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
+    calls.push({ url: String(url), body: JSON.parse(String(init?.body)), auth: new Headers(init?.headers).get("authorization") });
+    return res();
+  }));
+}
+
+describe("transcribeAudio", () => {
+  it("sends the audio URL to qwen3-asr-flash and returns the text, language and seconds", async () => {
+    stubFetch(() => new Response(JSON.stringify(LIVE_BODY), { status: 200 }));
+    const out = await transcribeAudio(AUDIO);
+    expect(out).toEqual({ text: "Hey, hey, stop! Here you go. He kicked my butt.", language: "en", seconds: 13 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions");
+    expect(calls[0]!.auth).toBe("Bearer sk-test");
+    expect(calls[0]!.body).toEqual({
+      model: "qwen3-asr-flash",
+      messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: AUDIO } }] }],
+      stream: false,
+    });
+  });
+
+  it("returns null on an HTTP error, an empty transcript, a thrown fetch, or a non-https URL", async () => {
+    stubFetch(() => new Response("{}", { status: 400 }));
+    expect(await transcribeAudio(AUDIO)).toBeNull();
+    stubFetch(() => new Response(JSON.stringify({ choices: [{ message: { content: "  " } }] }), { status: 200 }));
+    expect(await transcribeAudio(AUDIO)).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("socket hang up"); }));
+    expect(await transcribeAudio(AUDIO)).toBeNull();
+    calls = [];
+    stubFetch(() => new Response(JSON.stringify(LIVE_BODY), { status: 200 }));
+    expect(await transcribeAudio("http://example.com/a.m4a")).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("caps reels at three minutes", () => {
+    expect(MAX_ASR_SECONDS).toBe(180);
+  });
+});
+```
+
+`src/lib/scraping/__tests__/instagram.test.ts`, append:
+
+```ts
+describe("remapInstagramReel keeps the reel's audio track for transcription (Task 31)", () => {
+  it("copies audioUrl when the item has one, and omits it when it does not", () => {
+    const base = {
+      type: "Video", shortCode: "DgkqUK1xkF0", timestamp: "2026-12-05T16:02:17.000Z", videoPlayCount: 10628594,
+    };
+    const withAudio = remapInstagramReel({ ...base, audioUrl: "https://scontent-fra3-1.cdninstagram.com/a.m4a" });
+    expect(withAudio?.audioUrl).toBe("https://scontent-fra3-1.cdninstagram.com/a.m4a");
+    expect(remapInstagramReel(base)).not.toHaveProperty("audioUrl");
+  });
+});
+```
+
+`src/lib/audience/__tests__/enrich-signature.watch-media.test.ts`, append (uses Task 21's `makeInput`, `makeVideo`, `otherStages`, and the file's `watchVideo` recorder; read the file first and use its exact helper names):
+
+```ts
+describe("an Instagram reel's speech reaches the watch as a transcript (Task 31)", () => {
+  const IG = "https://scontent-fco2-1.cdninstagram.com/v/t16/Dgh9RgKBJN2.mp4?oe=6B18B1F4";
+  const AUDIO = "https://scontent-fco2-1.cdninstagram.com/o1/v/t2/Dgh9RgKBJN2.m4a?oe=6B18B1F4";
+
+  it("transcribes an Instagram reel with no subtitles and hands the text to the watch and the synthesis", async () => {
+    const transcribed: string[] = [];
+    const seen: Array<string | null | undefined> = [];
+    const video = { ...makeVideo(0, IG), audioUrl: AUDIO, durationSeconds: 19 };
+    await enrichSignature(makeInput([video], "instagram"), {
+      ...otherStages,
+      transcribe: async (url: string) => { transcribed.push(url); return "Hey, hey, stop!"; },
+      watchVideo: async (_mp4: string, _ctx: string, transcript?: string | null) => { seen.push(transcript); return null; },
+    });
+    expect(transcribed).toEqual([AUDIO]);
+    expect(seen).toEqual(["Hey, hey, stop!"]);
+  });
+
+  it("never transcribes a TikTok video (subtitles stay the only route) nor a reel longer than three minutes", async () => {
+    const transcribed: string[] = [];
+    const transcribe = async (url: string) => { transcribed.push(url); return "x"; };
+    const tiktok = { ...makeVideo(0, "https://api.apify.com/v2/key-value-stores/s/records/a.mp4"), audioUrl: AUDIO };
+    await enrichSignature(makeInput([tiktok], "tiktok"), { ...otherStages, transcribe });
+    const long = { ...makeVideo(1, IG), audioUrl: AUDIO, durationSeconds: 181 };
+    await enrichSignature(makeInput([long], "instagram"), { ...otherStages, transcribe });
+    expect(transcribed).toEqual([]);
+  });
+});
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `NODE_OPTIONS=--no-experimental-webstorage node node_modules/vitest/vitest.mjs run src/lib/engine/qwen/__tests__/transcribe.test.ts src/lib/scraping/__tests__/instagram.test.ts src/lib/audience/__tests__/enrich-signature.watch-media.test.ts`
+Expected: FAIL — `Failed to resolve import "../transcribe"`; `expected undefined to be "https://scontent-fra3-1…a.m4a"`; `expected [] to deeply equal [ "https://…Dgh9RgKBJN2.m4a…" ]`.
+
+- [ ] **Step 3: Write minimal implementation**
+
+`src/lib/scraping/types.ts`, in `VideoData`, directly after the `mediaUrl?: string;` member (and its doc comment):
+```ts
+  /**
+   * The post's audio track (Instagram reels only, the actor's `audioUrl`). The input to speech-to-text when the
+   * platform publishes no subtitles (spec 2026-12-07, Task 31). Signed CDN URL, short-lived.
+   */
+  audioUrl?: string;
+```
+
+`src/lib/scraping/instagram.ts`: in `igReelSchema`, after `displayUrl: z.string().nullish(),` add
+```ts
+  audioUrl: z.string().nullish(),
+```
+and in `remapInstagramReel`'s returned object, after `...(r.videoUrl ? { mediaUrl: r.videoUrl } : {}),` add
+```ts
+    ...(r.audioUrl?.startsWith("https://") ? { audioUrl: r.audioUrl } : {}),
+```
+
+`src/lib/engine/qwen/client.ts` line 3, current:
+```ts
+const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
+```
+New:
+```ts
+export const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
+```
+and directly after the `export const QWEN_WATCH_MODEL …` line add:
+```ts
+// SPEECH-TO-TEXT for the bake (owner 2026-12-07): Instagram publishes no subtitles, so a reel's speech is
+// transcribed from its audio track and handed to the deaf watch as TEXT, the same channel TikTok's free native
+// subtitles use. $0.000035 per second (~$0.01 per Instagram build). Rollback: QWEN_ASR_MODEL=<another asr id>.
+export const QWEN_ASR_MODEL       = process.env.QWEN_ASR_MODEL       ?? "qwen3-asr-flash";
+```
+
+`src/lib/engine/qwen/transcribe.ts` (create):
+```ts
+/**
+ * transcribeAudio — one speech-to-text call on DashScope (`QWEN_ASR_MODEL`, default qwen3-asr-flash).
+ *
+ * Why it exists: the bake's watch model is deaf, and a TikTok post's speech reaches it as TEXT from TikTok's
+ * free native subtitles. Instagram publishes none, so an Instagram reel's audio track is transcribed here and the
+ * text takes the same slot (spec 2026-12-07 §2-A, owner ruling). Request and response shape measured live
+ * 2026-12-07: `input_audio.data` is a public URL that DashScope fetches itself; the transcript is
+ * `choices[0].message.content`; `annotations[0].language` names the language; `usage.seconds` is what is billed.
+ *
+ * Never throws: a transcript is an enrichment, so every failure is null and the reel is watched visually, exactly
+ * like a TikTok post with no subtitles.
+ */
+import { createLogger } from "@/lib/logger";
+import { DASHSCOPE_ENDPOINT, QWEN_ASR_MODEL } from "./client";
+
+const log = createLogger({ module: "qwen-asr" });
+
+/** Reels longer than this are not transcribed (the flash ASR model is for short audio). */
+export const MAX_ASR_SECONDS = 180;
+const ASR_TIMEOUT_MS = 30_000;
+const USD_PER_SECOND = 0.000035;
+
+export interface Transcript {
+  text: string;
+  language: string | null;
+  seconds: number | null;
+}
+
+export async function transcribeAudio(
+  url: string,
+  opts: { signal?: AbortSignal } = {},
+): Promise<Transcript | null> {
+  if (!url.startsWith("https://")) return null;
+  const apiKey = process.env.DASHSCOPE_API_KEY;
+  if (!apiKey) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ASR_TIMEOUT_MS);
+  const onAbort = () => controller.abort();
+  opts.signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    const res = await fetch(`${DASHSCOPE_ENDPOINT}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: QWEN_ASR_MODEL,
+        messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: url } }] }],
+        stream: false,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      log.warn("asr failed", { status: res.status });
+      return null;
+    }
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: unknown; annotations?: Array<{ language?: unknown }> } }>;
+      usage?: { seconds?: unknown };
+    };
+    const message = json.choices?.[0]?.message;
+    const text = typeof message?.content === "string" ? message.content.trim() : "";
+    if (!text) return null;
+    const language = typeof message?.annotations?.[0]?.language === "string" ? message.annotations[0].language : null;
+    const seconds = typeof json.usage?.seconds === "number" ? json.usage.seconds : null;
+    log.info("asr ok", { model: QWEN_ASR_MODEL, seconds, cost_cents: seconds === null ? null : seconds * USD_PER_SECOND * 100 });
+    return { text, language, seconds };
+  } catch (err) {
+    log.warn("asr threw", { error: err instanceof Error ? err.message : String(err) });
+    return null;
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener("abort", onAbort);
+  }
+}
+```
+(If `@/lib/logger` exports a different factory name, use the one `enrich-signature.ts` imports — read its import block.)
+
+`src/lib/audience/enrich-signature.ts`:
+
+1. Imports: add `import { transcribeAudio, MAX_ASR_SECONDS } from "@/lib/engine/qwen/transcribe";`
+2. `EnrichDeps`, after the `fetchSubtitle?` member:
+```ts
+  /**
+   * Speech-to-text on a post's audio track → plain text (default: `transcribeAudio`, qwen3-asr-flash). Used only
+   * for an Instagram reel, which has no subtitles (owner 2026-12-07); a TikTok post never reaches it.
+   */
+  transcribe?: (audioUrl: string) => Promise<string | null>;
+```
+3. In `enrichSignature`, next to `const fetchSubtitle = deps.fetchSubtitle ?? defaultFetchSubtitle;`:
+```ts
+  const transcribe = deps.transcribe ?? (async (u: string) => (await transcribeAudio(u))?.text ?? null);
+```
+4. Directly after the `await Promise.all(transcriptTargets.map(...))` block that fills `transcripts` from subtitles:
+```ts
+  // ── Instagram: no subtitles exist, so the audio track is transcribed (owner 2026-12-07) ──
+  // Same map, same consumers (the watch and the synthesis payload): the text takes the slot TikTok's native
+  // subtitles fill. Only for an Instagram run, only for a reel with an audio track and no transcript yet, and only
+  // up to MAX_ASR_SECONDS. A failure is null → the reel is watched visually, as a TikTok post with no subtitles is.
+  if (input.platform === "instagram") {
+    const asrTargets = top
+      .filter((v) => v.audioUrl && !transcripts.has(v.platformVideoId) && v.durationSeconds <= MAX_ASR_SECONDS)
+      .slice(0, MAX_TRANSCRIPTS);
+    await Promise.all(
+      asrTargets.map(async (v) => {
+        const text = v.audioUrl ? await transcribe(v.audioUrl) : null;
+        if (text) transcripts.set(v.platformVideoId, text);
+      }),
+    );
+  }
+```
+5. In `watchHostedVideo` (after Task 21 it takes `platform`), the `spoken` lines, current:
+```ts
+  const spoken = transcript?.trim()
+    ? `\nWhat is said (native subtitles): ${transcript.trim()}`
+    : `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`;
+```
+New (TikTok text byte-identical):
+```ts
+  const spoken = transcript?.trim()
+    ? platform === "instagram"
+      ? `\nWhat is said (transcribed from the audio): ${transcript.trim()}`
+      : `\nWhat is said (native subtitles): ${transcript.trim()}`
+    : platform === "instagram"
+      ? `\nNo speech could be transcribed for this reel — judge "audio" as unknown, not as silence.`
+      : `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`;
+```
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `NODE_OPTIONS=--no-experimental-webstorage node node_modules/vitest/vitest.mjs run src/lib/engine/qwen/__tests__/transcribe.test.ts src/lib/scraping/__tests__/instagram.test.ts src/lib/audience/__tests__/`
+Expected: PASS (the TikTok enrich tests unchanged: no `transcribe` call on a TikTok run).
+Then `node node_modules/typescript/bin/tsc --noEmit -p .` — Expected: no errors.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/lib/scraping/types.ts src/lib/scraping/instagram.ts src/lib/engine/qwen/client.ts src/lib/engine/qwen/transcribe.ts src/lib/audience/enrich-signature.ts src/lib/engine/qwen/__tests__/transcribe.test.ts src/lib/scraping/__tests__/instagram.test.ts src/lib/audience/__tests__/enrich-signature.watch-media.test.ts
+git commit -m "feat(audience): an Instagram reel's speech reaches the build as a transcript
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
 ### Task 40: The platform frame and the run's platform (`platform-frame.ts`)
 
 **Files:**
@@ -12078,8 +12415,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Instagram covers draw cross-origin during a build (measured: `CORP: cross-origin`, `ACAO: *`).
 - The account-read failure copy becomes platform-neutral (Task 30).
 - New copy invented by the plan: "Your Instagram handle", "Where you post" (chip group's accessible name).
-- Files deleted by this plan (owner rule: confirm before deleting): `src/lib/scraping/fetch-apify-media.ts` + its
-  test (Task 2, zero importers left), `src/lib/tiktok-url.ts` (Task 53, zero importers left).
+- Files deleted by this plan, CONFIRMED by the owner 2026-12-07: `src/lib/scraping/fetch-apify-media.ts` + its test
+  (Task 2, zero importers left), `src/lib/tiktok-url.ts` (Task 53, zero importers left).
+- Instagram speech (owner 2026-12-07): transcribed from each reel's audio by `qwen3-asr-flash` and handed to the deaf
+  watch as text, the same channel as TikTok's subtitles (Task 31). Not omni.
 - Known nit: Part A's two reused messages use straight apostrophes (as the spec writes them); the older `CAUSE_COPY`
   sentences use typographic ones. Left as is.
 
