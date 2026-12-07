@@ -12,7 +12,13 @@ Owner decisions (AskUserQuestion, 2026-12-07):
 2. **Simulation:** Instagram runs name "Instagram Reels" where the prompts say TikTok; TikTok runs stay
    byte-identical; one small paid check (2 Instagram videos) before PR1 merges.
 3. **Probe:** two Apify runs allowed to pin the actor (done, $0.033, below).
-4. Design sections 1–5 approved as written here.
+4. Design sections 1–5 approved; spec approved for planning.
+
+Changes made while planning (2026-12-07, after the owner's approval; each found by reading the code): the upload
+platform hint on `/api/analyze` (for the funnel); a thin Instagram account goes straight to General; the corrected
+YouTube refusal copy; the watch model is deaf, so Instagram speech reaches the build through captions only (owner
+decision pending: omni watch for Instagram); flash text-SIM prompts move to PR4; a failed link read ends the run
+unbilled on both platforms; Instagram uploads get their own cache key; Test-card grounding moves to PR2.
 
 Coordinated with the funnel-redesign session (`docs/superpowers/specs/2026-12-07-funnel-redesign-design.md`, branch
 `docs/funnel-redesign-spec`): its Instagram buyers take the same path as TikTok buyers (handle → own audience →
@@ -163,12 +169,19 @@ export async function resolveInstagramVideo(url: string): Promise<ResolvedVideo>
 
 ### A. Build an audience from an Instagram handle
 
-- `calibration.ts`: the guard refuses only `youtube` (copy unchanged for YouTube). `scrapeBundle` is called with the
-  input's platform. A thin Instagram account returns `{ fallback: "general", reason: "thin" }` exactly as TikTok does
-  (no Instagram niche search is needed: the niche path is only used without a handle).
+- `calibration.ts`: the guard refuses only `youtube`, with corrected copy "YouTube can't be read into an audience
+  yet." (today's copy says "only … from a TikTok account", which stops being true). `scrapeBundle` is called with the
+  input's platform. A thin Instagram account returns `{ fallback: "general", reason: "thin" }` directly: TikTok's thin
+  path runs a TikTok niche search (`calibration.ts:349-360`), which must not stand in for an Instagram creator. TikTok
+  unchanged.
 - `enrich-signature.ts`: Instagram CDN hosts allowed for the watch step (§1.4); `WATCH_SYSTEM` ("ONE TikTok",
   `:109`) names the platform (TikTok text byte-identical); top-video ranking uses views, likes and comments when
-  shares/saves are null. Transcripts: none for Instagram; the watch step hears the audio.
+  shares/saves are null. Speech: the watch model (`QWEN_WATCH_MODEL`, `qwen3.7-flash`) is deaf and gets TikTok's
+  speech from its free native subtitles (`engine/qwen/client.ts:131-153`). Instagram has no subtitle track, so in PR1
+  an Instagram creator's speech reaches the build through captions only (the watch notes say `audio: "unknown"`).
+  Whether to route Instagram watches to the hearing omni model is an owner decision recorded with the plan.
+- Instagram covers drawn during the build: the CDN answers `Cross-Origin-Resource-Policy: cross-origin` and
+  `Access-Control-Allow-Origin: *` (measured 2026-12-07), so the raw URLs draw.
 - Reveal (`calibration.ts:440-455`): save/share rates are not drawn for Instagram posts.
 - `api/audiences/calibrate/route.ts`: the "another creator's avatar" step (`:316`) allows Instagram; `account_posts`
   rows are written with `platform: "instagram"`, `handle`, `post_id` = shortcode, real `posted_at`, `is_pinned`,
@@ -222,14 +235,26 @@ export async function resolveInstagramVideo(url: string): Promise<ResolvedVideo>
 ### D. The simulation names Instagram Reels
 
 - A `platform: VideoPlatform` (default `"tiktok"`) is threaded from the analyze route through the pipeline into the
-  prompt builders. For a link, it is the link's platform. For an upload, it is the platform of the audience the run is
-  tested on (`activeAudience.platform`, loaded at `api/analyze/route.ts:880-890` from the thread's
-  `active_audience_id`; `custom`, General and anything else → TikTok). Text mode → TikTok, as today.
-- Prompts that name TikTok as the viewing context take a platform name: `qwen/omni-analysis.ts:145,399`,
-  `qwen/split/prompts.ts:23`, `wave3/fold-prompts.ts:36`, `wave3/persona-prompts.ts:39,52,60`,
-  `flash/flash-prompts.ts:169,334,466,610`, `apollo-core.ts:237`, `pipeline.ts:692-693`, `packs/socials.ts:64`.
-  Instagram text: "Instagram Reels" (feed) / "Instagram Reel" (one video). `SIMULABLE_SCENES` is unchanged (the scene
-  dial is a separate control).
+  prompt builders. For a link, it is the link's platform (any `platform` sent is ignored). For an upload, it is the
+  request's optional `platform` field (`"tiktok" | "instagram"`, added to `AnalysisInputSchema`) when sent, else the
+  platform of the audience the run is tested on (`activeAudience.platform`, loaded at `api/analyze/route.ts:880-890`
+  from the thread's `active_audience_id`; `custom`, General and anything else → TikTok). Text mode → TikTok, as
+  today. The precedence lives in one pure function, `resolveRunPlatform`. (Added 2026-12-07 for the funnel: its
+  Instagram buyers' upload fallback runs on a copied niche audience whose platform is `custom`, and sends
+  `platform: "instagram"`.)
+- Prompts on the Test path that name TikTok as the viewing context take a platform name: `qwen/omni-analysis.ts:145,399`,
+  `qwen/split/prompts.ts:23`, `wave3/fold-prompts.ts:36`, `wave3/persona-prompts.ts:39,52,60`, `apollo-core.ts:237`,
+  `pipeline.ts:692-693`, `packs/socials.ts:64`. Instagram text: "Instagram Reels" (feed) / "Instagram Reel" (one
+  video). `SIMULABLE_SCENES` is unchanged (the scene dial is a separate control). The run platform is resolved in the
+  pipeline (it already receives the input and the audience from both route branches).
+- Not in PR1: the text-simulation prompts (`flash/flash-prompts.ts:169,334,466,610`, used by ideas / hooks / script /
+  react, never by a Test) move to PR4; the fold's archetype definitions (`wave3/persona-registry.ts:104-120,268,474,547`,
+  "scroll TikTok") are the behaviour model and stay out of scope (the fold emits numbers only).
+- A failed link read fails the run with no charge, on both platforms: a link Test whose video cannot be resolved or
+  downloaded no longer falls back to a charged text-only Reading on an empty caption (today's TikTok behaviour); it
+  ends with the §4 copy for its error kind.
+- The prediction cache key of an upload whose run platform is Instagram ends in `::platform=instagram`; every TikTok
+  key is unchanged.
 - **Guard:** a test renders every one of those prompts for TikTok and asserts it is byte-identical to the
   pre-change text (fixtures captured before the change). TikTok scores cannot move.
 - **Paid check before merge:** 2 Instagram reels from the library, one run each, Reels-named. Pass = both complete,
@@ -241,7 +266,8 @@ export async function resolveInstagramVideo(url: string): Promise<ResolvedVideo>
 |---|---|---|
 | Build | `POST /api/audiences/calibrate` | `{ handle, type: "personal", platform: "instagram", goalIntent, name }`; same SSE stream as TikTok; handle from `parseHandle` |
 | Latest post | `GET /api/account-posts/latest?platform=…` | 200 `{ url, coverUrl, postedAt }` / 404 `{ error: "no_posts" }` |
-| Test | `POST /api/analyze` | `{ input_mode: "video_url", video_url }`; uploads run on the audience's platform |
+| Test | `POST /api/analyze` | `{ input_mode: "video_url", video_url }`; an upload `{ input_mode: "video_upload", video_storage_path, platform: "instagram" }` runs as Reels |
+| Handle | `parseHandle(raw, platform?)` | → `{ platform: "tiktok" \| "instagram" \| null; handle } \| null` (`src/lib/platform/video-link.ts`) |
 
 ## Section 3 — PR2 to PR4
 
@@ -253,8 +279,10 @@ export async function resolveInstagramVideo(url: string): Promise<ResolvedVideo>
 - Remix's grounding line reads the SOURCE platform from the source link (`parseSourceUrl`), not the request flag.
   The request's `platform` stays the run's target. This closes the open defect in memory
   `corpus-is-majority-instagram` (every Instagram remix grounded as TikTok).
-- Discover (new look): `REMIX_PLATFORMS` and `testOffered` include Instagram, so the 333 Instagram library videos get
-  Remix and "Test on my viewers"; the composer hand-off from Discover (`composer.tsx:3322`) accepts them.
+- Discover (new look): `REMIX_PLATFORMS` includes Instagram (`testOffered` already does from PR1), so the 333
+  Instagram library videos get Remix; the composer hand-off from Discover (`composer.tsx:3322`) accepts them.
+- The Test card's fixes are grounded in the TikTok corpus for every Test (`lib/tools/test-card.ts:176`, `"tiktok"`
+  hard-coded): it grounds on the run's platform.
 - `skill-capabilities.ts:91-107,170-172`: tool description and copy say TikTok or Instagram.
 - Paid check before merge: one Instagram remix from the library.
 
@@ -290,6 +318,9 @@ export async function resolveInstagramVideo(url: string): Promise<ResolvedVideo>
   the profile actor into `instagram_followers`.
 - `refresh-account-snapshots` cron (`:72-98`): the Instagram branch also writes reels to `account_posts` and builds
   pillars, as the TikTok branch does. The cron is unscheduled (deliberate cost control); parity only.
+- Text simulation for Instagram creators: `flash/flash-prompts.ts:169,334,466,610` take the platform frame, threaded
+  from the runners' existing `platform` into `runFlashTextMode*` (`src/lib/tools/runners/*`,
+  `api/tools/react/route.ts`); TikTok byte-identical, same guard as PR1.
 - Grounding live scrape for Instagram creators (`gather-for-run.ts:130`, `orchestrator.ts:214,277,349`,
   `extract.ts:46`): needs an Instagram creator search (`apify/instagram-scraper`, `searchType: "user"`). Gated on one
   more probe run (~$0.01). If the probe cannot find niche creators, this item is dropped and Instagram runs keep
