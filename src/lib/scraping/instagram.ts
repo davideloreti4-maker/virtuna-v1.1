@@ -20,10 +20,23 @@
 import { ApifyClient } from "apify-client";
 import { z } from "zod";
 
-import { ApifyRunError, asApifyRunError, classifyApifyRun } from "./apify-errors";
-import type { VideoData } from "./types";
+import { parseVideoLink, type VideoLink } from "@/lib/platform/video-link";
+import { instagramProfileSchema } from "@/lib/schemas/competitor";
+import {
+  ApifyRunError,
+  asApifyRunError,
+  classifyApifyError,
+  classifyApifyRun,
+  emptyDatasetCause,
+  nothingUsable,
+} from "./apify-errors";
+import { isAllowedMp4Host } from "./media-hosts";
+import { IngestError } from "./types";
+import type { ProfileBundle, ProfileData, ResolvedVideo, ScrapePartial, VideoData } from "./types";
 
 export const IG_REEL_ACTOR = "apify/instagram-reel-scraper";
+/** Profile counters (followers, following, posts). Probe-verified plan-compatible 2026-07-07. */
+export const IG_PROFILE_ACTOR = "apify/instagram-profile-scraper";
 
 /** How long `.call()` waits for a run (the probe's runs took 48–59 s). */
 export const WAIT_SECS = 150;
@@ -105,6 +118,26 @@ export function remapInstagramReel(item: unknown): VideoData | null {
     ...(r.ownerUsername
       ? { author: { handle: r.ownerUsername.toLowerCase(), fans: 0, heart: 0, videoCount: 0 } }
       : {}),
+  };
+}
+
+/**
+ * Remap one apify/instagram-profile-scraper item onto ProfileData. IG exposes no
+ * profile-level total-likes (heartCount:0 — honest, dropped by the analytics tiles, never
+ * shown as "Likes: 0") and no profile view total (viewCount left undefined → no Views tile).
+ */
+export function remapInstagramProfile(item: unknown): ProfileData {
+  const p = instagramProfileSchema.parse(item);
+  return {
+    handle: p.username,
+    displayName: p.fullName || p.username,
+    bio: p.biography,
+    avatarUrl: p.profilePicUrlHD ?? p.profilePicUrl ?? "",
+    verified: p.verified,
+    followerCount: p.followersCount,
+    followingCount: p.followsCount,
+    heartCount: 0,
+    videoCount: p.postsCount,
   };
 }
 
@@ -193,4 +226,122 @@ export async function scrapeInstagramReels(
     throw new ApifyRunError(outcome, `Apify run status ${run.status}: nothing to read`);
   }
   return reels.sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime());
+}
+
+/** A progressive nicety must never fail the build it decorates (same rule as runWithPartials). */
+function emitSafely(onPartial: ScrapePartial | undefined, partial: Parameters<ScrapePartial>[0]): void {
+  if (!onPartial) return;
+  try {
+    onPartial(partial);
+  } catch {
+    // Swallowed on purpose.
+  }
+}
+
+/**
+ * The Instagram counterpart of the TikTok profile bundle: the profile actor and the reel actor run in
+ * parallel. `videos` = the reels newest first with pinned ones removed (the actor is asked to skip
+ * them, and any it returns anyway are dropped here). `subCoverage` is "none": Instagram has no
+ * subtitle track. `onPartial` fires with the profile when it lands, then with the reels.
+ *
+ * Throws ApifyRunError: `not_found_or_private` when the account is missing, or private with no reels
+ * we can read; the run's own failure kind otherwise. A public account with few or no reels returns
+ * them as they are (the caller's thin rule decides).
+ */
+export async function scrapeInstagramBundle(
+  handle: string,
+  limit = 12,
+  onPartial?: ScrapePartial,
+  deps: ApifyDeps = {},
+): Promise<ProfileBundle> {
+  const client = deps.client ?? defaultApifyClient();
+  const clean = handle.replace(/^@/, "").trim().toLowerCase();
+  const capped = Math.min(Math.max(limit, 10), 20); // the TikTok bundle's 10–20 cap
+
+  const profileRead = runInstagramActor(client, IG_PROFILE_ACTOR, { usernames: [clean] }, "instagram-profile").then(
+    ({ run, items }) => {
+      const first = items[0] as Record<string, unknown> | undefined;
+      if (!first || first.error !== undefined) {
+        throw nothingUsable(run, `No profile data returned for handle: ${clean}`);
+      }
+      const profile = remapInstagramProfile(first);
+      emitSafely(onPartial, { profile, videos: [] });
+      return { profile, isPrivate: first.private === true };
+    },
+  );
+  const reelsRead = scrapeInstagramReels(clean, capped, { client });
+
+  const [{ profile, isPrivate }, reels] = await Promise.all([profileRead, reelsRead]);
+  const videos = reels.filter((v) => !v.isPinned);
+  if (isPrivate && videos.length === 0) {
+    throw new ApifyRunError("not_found_or_private", `No profile data returned for handle: ${clean} (private account)`);
+  }
+  emitSafely(onPartial, { profile, videos });
+  return { profile, videos, subCoverage: "none" };
+}
+
+/** Run the reel actor on ONE reel link (already parsed). Shared by the resolver and the metrics read. */
+async function readOneReel(url: string, deps: ApifyDeps, ctx: string): Promise<{ link: VideoLink; read: ActorRead }> {
+  const link = parseVideoLink(url);
+  if (!link || link.platform !== "instagram") throw new IngestError("ssrf_rejected", url);
+  try {
+    const read = await runInstagramActor(
+      deps.client ?? defaultApifyClient(),
+      IG_REEL_ACTOR,
+      { username: [link.canonicalUrl], resultsLimit: 1 },
+      ctx,
+    );
+    return { link, read };
+  } catch (cause) {
+    throw new IngestError(classifyApifyError(cause), url, cause);
+  }
+}
+
+/**
+ * Resolve ONE Instagram reel link to its downloadable mp4 (the reel's own signed CDN file, ~1.5 days;
+ * download it right after). Throws IngestError (spec 2026-12-07 §4):
+ *   - `not_found`      — the run finished with nothing, or an error item: a deleted or private reel;
+ *   - `no_media_url`   — the post is a photo or a carousel, or carries no video file;
+ *   - `ssrf_rejected`  — not an Instagram reel link, or the file is not on an allowed host;
+ *   - `upstream_limit` — the usage cap; `scrape_failed` — any other refusal, a failed run, a hang.
+ */
+export async function resolveInstagramVideo(url: string, deps: ApifyDeps = {}): Promise<ResolvedVideo> {
+  const { link, read } = await readOneReel(url, deps, "instagram-reel");
+  const { run, items } = read;
+  if (items.length === 0) {
+    if (classifyApifyRun(run, 0) === "not_found_or_private") throw new IngestError("not_found", url);
+    throw new IngestError("scrape_failed", url, emptyDatasetCause(run));
+  }
+  const raw = items[0] as Record<string, unknown>;
+  if (raw.error !== undefined || raw.errorCode !== undefined) throw new IngestError("not_found", url);
+  const r = parseInstagramReelItem(raw);
+  if (!r || r.type !== "Video" || !r.videoUrl) throw new IngestError("no_media_url", url);
+  if (!isAllowedMp4Host(r.videoUrl)) throw new IngestError("ssrf_rejected", url);
+
+  return {
+    mp4Url: r.videoUrl,
+    durationSeconds: r.videoDuration ?? 0,
+    ...(r.displayUrl ? { coverUrl: r.displayUrl } : {}),
+    ...(r.ownerUsername ? { handle: r.ownerUsername.toLowerCase() } : {}),
+    ...(typeof r.videoPlayCount === "number" && r.videoPlayCount > 0 ? { views: r.videoPlayCount } : {}),
+    videoUrl: link.canonicalUrl,
+    platform: "instagram",
+  };
+}
+
+/**
+ * Public numbers for ONE posted Instagram reel (the "Posted it?" read, PR4). null for a deleted or
+ * private reel (the run finished with nothing, or an error item) and for a post that is not a usable
+ * reel; throws IngestError when the run itself failed (same contract as the TikTok read).
+ */
+export async function scrapeInstagramPostMetrics(url: string, deps: ApifyDeps = {}): Promise<VideoData | null> {
+  const { read } = await readOneReel(url, deps, "instagram-reel-metrics");
+  const { run, items } = read;
+  if (items.length === 0) {
+    if (classifyApifyRun(run, 0) === "not_found_or_private") return null;
+    throw new IngestError("empty_dataset", url, emptyDatasetCause(run));
+  }
+  const raw = items[0] as Record<string, unknown>;
+  if (raw.error !== undefined || raw.errorCode !== undefined) return null;
+  return remapInstagramReel(raw);
 }

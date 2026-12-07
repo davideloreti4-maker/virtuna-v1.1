@@ -1,3 +1,5 @@
+import type { VideoPlatform } from "@/lib/platform/video-link";
+
 export interface ProfileData {
   handle: string;
   displayName: string;
@@ -115,7 +117,15 @@ export interface ResolvedVideo {
   views?: number;
   /** Canonical post permalink (`webVideoUrl`) — makes the receipt clickable back to source. */
   videoUrl?: string;
+  /** Which platform the post is on. Set by the Instagram resolver; absent means TikTok. */
+  platform?: VideoPlatform;
 }
+
+/**
+ * Called with the profile and posts as a bundle scrape lands them (same run(s), no extra spend).
+ * The same shape `scrapeProfileBundle`'s `onPartial` has always had (calibration.ts names it too).
+ */
+export type ScrapePartial = (partial: { profile: ProfileData | null; videos: VideoData[] }) => void;
 
 /**
  * Typed failure discriminant for all non-success paths in resolveVideoUrl.

@@ -4,7 +4,6 @@ import {
   apifyProfileSchema,
   apidojoProfileSchema,
   apidojoVideoSchema,
-  instagramProfileSchema,
   youtubeChannelSchema,
   normalizeHandle,
 } from "@/lib/schemas/competitor";
@@ -24,6 +23,11 @@ import {
   emptyDatasetCause,
   nothingUsable,
 } from "./apify-errors";
+import { IG_PROFILE_ACTOR, remapInstagramProfile } from "./instagram";
+import { PRIVATE_IP_PATTERNS, isAllowedMp4Host } from "./media-hosts";
+
+// Moved to instagram.ts (2026-12-07); re-exported for multiplatform-remap.test.ts and any other importer.
+export { remapInstagramProfile } from "./instagram";
 
 // Moved to apify-errors.ts (2026-12-07); re-exported so every existing importer keeps working.
 export {
@@ -63,38 +67,11 @@ const VIDEO_ACTOR = "clockworks/tiktok-scraper";
 //   - IG: apify/instagram-profile-scraper — one item = the profile.
 //   - YT: streamers/youtube-scraper — video items with the channel block denormalized on
 //     each; maxResults:1 bounds cost (one video is enough to surface the channel).
-const IG_PROFILE_ACTOR = "apify/instagram-profile-scraper";
+// IG_PROFILE_ACTOR = "apify/instagram-profile-scraper" lives in instagram.ts (imported above).
 const YT_CHANNEL_ACTOR = "streamers/youtube-scraper";
 
-/**
- * SSRF allowlist for resolved mp4 URLs.
- *
- * Derived from spike 2026-06-01:
- *   - api.apify.com          — confirmed: mediaUrls[0] is a private Apify KV-store record
- *   - apifyusercontent.com   — Apify public CDN (additive resilience)
- *   - tiktokcdn.com          — TikTok CDN suffix (fallback resilience)
- *   - tiktokcdn-us.com       — TikTok US CDN suffix (fallback resilience)
- *
- * All entries require HTTPS. Any non-matching host is rejected with ssrf_rejected.
- */
-const SSRF_ALLOWLIST_SUFFIXES = [
-  ".apify.com",
-  ".apifyusercontent.com",
-  ".tiktokcdn.com",
-  ".tiktokcdn-us.com",
-] as const;
-
-/** Internal IP ranges and loopback that must never reach the fetcher. */
-const PRIVATE_IP_PATTERNS = [
-  /^127\./,
-  /^10\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
-  /^192\.168\./,
-  /^::1$/,
-  /^fc00:/,
-  /^fe80:/,
-  /^localhost$/i,
-];
+// The mp4 SSRF allow-list (SSRF_ALLOWLIST_SUFFIXES, PRIVATE_IP_PATTERNS, isAllowedMp4Host) lives in
+// media-hosts.ts since 2026-12-07, shared with the Instagram resolver.
 
 /**
  * Allowlisted host suffixes for a PASTED post URL (input to scrapeSinglePostMetrics).
@@ -121,29 +98,6 @@ export function isAllowedPostUrl(postUrl: string): boolean {
   // bare apex (host === "tiktok.com") — real post URLs are always subdomains
   // (www./vm./vt.tiktok.com), and the apex needlessly widens the SSRF surface.
   return POST_URL_ALLOWLIST_SUFFIXES.some((suffix) => host.endsWith(suffix));
-}
-
-function isAllowedMp4Host(mp4Url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(mp4Url);
-  } catch {
-    return false;
-  }
-
-  // Require HTTPS
-  if (parsed.protocol !== "https:") return false;
-
-  const host = parsed.hostname;
-
-  // Reject private/internal IPs
-  if (PRIVATE_IP_PATTERNS.some((re) => re.test(host))) return false;
-
-  // Must match an allowlisted suffix as a labeled subdomain.
-  // #9: require `endsWith(".apify.com")` — resolved mp4 hosts are always subdomains
-  // (api.apify.com, vXX.tiktokcdn.com); reject the bare apex (apify.com / tiktokcdn.com),
-  // which the old `host === suffix.slice(1)` clause needlessly permitted.
-  return SSRF_ALLOWLIST_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
 /**
@@ -264,26 +218,6 @@ export function remapClockworksProfile(item: unknown): ProfileData {
     followingCount: authorMeta.following,
     heartCount: authorMeta.heart,
     videoCount: authorMeta.video,
-  };
-}
-
-/**
- * Remap one apify/instagram-profile-scraper item onto ProfileData. IG exposes no
- * profile-level total-likes (heartCount:0 — honest, dropped by the analytics tiles, never
- * shown as "Likes: 0") and no profile view total (viewCount left undefined → no Views tile).
- */
-export function remapInstagramProfile(item: unknown): ProfileData {
-  const p = instagramProfileSchema.parse(item);
-  return {
-    handle: p.username,
-    displayName: p.fullName || p.username,
-    bio: p.biography,
-    avatarUrl: p.profilePicUrlHD ?? p.profilePicUrl ?? "",
-    verified: p.verified,
-    followerCount: p.followersCount,
-    followingCount: p.followsCount,
-    heartCount: 0,
-    videoCount: p.postsCount,
   };
 }
 

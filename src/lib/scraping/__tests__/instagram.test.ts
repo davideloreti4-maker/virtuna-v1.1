@@ -11,7 +11,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import probe from "./fixtures/instagram-reels.json";
 import { apifyFailureKind, classifyApifyError } from "../apify-errors";
-import { DEADLINE_MS, IG_REEL_ACTOR, remapInstagramReel, scrapeInstagramReels } from "../instagram";
+import {
+  DEADLINE_MS,
+  IG_PROFILE_ACTOR,
+  IG_REEL_ACTOR,
+  remapInstagramReel,
+  resolveInstagramVideo,
+  scrapeInstagramBundle,
+  scrapeInstagramPostMetrics,
+  scrapeInstagramReels,
+} from "../instagram";
+import { IngestError } from "../types";
 
 const REELS: unknown[] = probe.run1_profile.items;
 const ONE_REEL: unknown[] = probe.run2_single_reel.items;
@@ -167,5 +177,238 @@ describe("scrapeInstagramReels", () => {
     const err = await pending;
     expect(apifyFailureKind(err)).toBe("timed_out");
     expect(classifyApifyError(err)).toBe("scrape_failed");
+  });
+});
+
+// The real @nasa item of the 2026-07-07 profile-actor probe (multiplatform-remap.test.ts). The bundle
+// does not cross-check the reels' owner against the profile, so one real item per actor is enough.
+const PROFILE = {
+  id: "528817151",
+  username: "nasa",
+  fullName: "NASA",
+  biography: "Making the seemingly impossible, possible. ✨",
+  verified: true,
+  private: false,
+  followersCount: 104_352_987,
+  followsCount: 91,
+  postsCount: 4200,
+  profilePicUrl: "https://scontent.cdninstagram.com/pic.jpg",
+  profilePicUrlHD: "https://scontent.cdninstagram.com/pic_hd.jpg",
+};
+const REEL_LINK = "https://www.instagram.com/zachking/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==";
+const CANONICAL = "https://www.instagram.com/reel/DgkqUK1xkF0/";
+
+const kindOf = async (p: Promise<unknown>) => {
+  const err = await p.then(
+    () => {
+      throw new Error("expected a failure");
+    },
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(IngestError);
+  return (err as IngestError).kind;
+};
+
+describe("scrapeInstagramBundle", () => {
+  it("runs the profile actor and the reel actor, and returns 9 unpinned reels newest first", async () => {
+    const { client, calls } = fakeApify({
+      [IG_PROFILE_ACTOR]: { items: [PROFILE] },
+      [IG_REEL_ACTOR]: { items: REELS },
+    });
+    const bundle = await scrapeInstagramBundle("@NASA", 12, undefined, { client });
+
+    expect(calls.map((c) => [c.actorId, c.input])).toEqual([
+      [IG_PROFILE_ACTOR, { usernames: ["nasa"] }],
+      [IG_REEL_ACTOR, { username: ["nasa"], resultsLimit: 12, skipPinnedPosts: true }],
+    ]);
+    expect(bundle.profile).toMatchObject({ handle: "nasa", followerCount: 104_352_987, heartCount: 0 });
+    expect(bundle.videos.map((v) => v.platformVideoId)).toEqual([
+      "DgkqUK1xkF0",
+      "Dgibu5_vifM",
+      "Dgh9rnOB1TS",
+      "Dgh9RgKBJN2",
+      "Dgcxpt0BzzT",
+      "DgbyzARBWHX",
+      "DgRkKApBhG_",
+      "DgAng-EhZZ6",
+      "DgAeVJVB1rC",
+    ]);
+    expect(bundle.videos.every((v) => v.shares === null && v.saves === null && !v.isPinned)).toBe(true);
+    expect(bundle.subCoverage).toBe("none");
+  });
+
+  it("keeps the TikTok bundle's 10–20 limit cap", async () => {
+    const { client, calls } = fakeApify({ [IG_PROFILE_ACTOR]: { items: [PROFILE] } });
+    await scrapeInstagramBundle("nasa", 50, undefined, { client });
+    await scrapeInstagramBundle("nasa", 3, undefined, { client });
+    expect(calls.filter((c) => c.actorId === IG_REEL_ACTOR).map((c) => c.input.resultsLimit)).toEqual([20, 10]);
+  });
+
+  it("onPartial: the profile first, then the reels; a throwing listener never fails the build", async () => {
+    const { client } = fakeApify({ [IG_PROFILE_ACTOR]: { items: [PROFILE] }, [IG_REEL_ACTOR]: { items: REELS } });
+    const seen: Array<[string | undefined, number]> = [];
+    const bundle = await scrapeInstagramBundle(
+      "nasa",
+      12,
+      ({ profile, videos }) => {
+        seen.push([profile?.handle, videos.length]);
+        throw new Error("listener bug");
+      },
+      { client },
+    );
+    expect(seen).toEqual([
+      ["nasa", 0],
+      ["nasa", 9],
+    ]);
+    expect(bundle.videos).toHaveLength(9);
+  });
+
+  it("a public account with no reels comes back empty (the caller's thin rule decides)", async () => {
+    const { client } = fakeApify({ [IG_PROFILE_ACTOR]: { items: [PROFILE] }, [IG_REEL_ACTOR]: { items: [] } });
+    await expect(scrapeInstagramBundle("nasa", 12, undefined, { client })).resolves.toMatchObject({ videos: [] });
+  });
+
+  // The calibrate route reads `[apify:not_found_or_private]` off the message (apifyFailureKind), the
+  // same marker the TikTok bundle's empty account carries; channels/ingest.ts keys on the sentence.
+  it.each([
+    ["no profile item", []],
+    ["an error item", [{ error: "not_found", username: "ghost" }]],
+  ])("a missing account (%s) is not_found_or_private, with the TikTok bundle's marker", async (_name, items) => {
+    const { client } = fakeApify({ [IG_PROFILE_ACTOR]: { items }, [IG_REEL_ACTOR]: { items: [] } });
+    const err = await scrapeInstagramBundle("ghost", 12, undefined, { client }).catch((e: unknown) => e);
+    expect(apifyFailureKind(err)).toBe("not_found_or_private");
+    expect((err as Error).message).toContain("[apify:not_found_or_private]");
+    expect((err as Error).message).toMatch(/No profile data returned for handle: ghost/);
+  });
+
+  it("a private account with no readable reels is not_found_or_private, same marker", async () => {
+    const { client } = fakeApify({
+      [IG_PROFILE_ACTOR]: { items: [{ ...PROFILE, private: true }] },
+      [IG_REEL_ACTOR]: { items: [] },
+    });
+    const err = await scrapeInstagramBundle("nasa", 12, undefined, { client }).catch((e: unknown) => e);
+    expect(apifyFailureKind(err)).toBe("not_found_or_private");
+    expect((err as Error).message).toContain("[apify:not_found_or_private]");
+  });
+
+  it("a profile run that FAILED is ours, never 'check the account'", async () => {
+    const { client } = fakeApify({
+      [IG_PROFILE_ACTOR]: { run: { defaultDatasetId: `ds:${IG_PROFILE_ACTOR}`, status: "FAILED" } },
+      [IG_REEL_ACTOR]: { items: REELS },
+    });
+    const err = await scrapeInstagramBundle("nasa", 12, undefined, { client }).catch((e: unknown) => e);
+    expect(apifyFailureKind(err)).toBe("provider_unavailable");
+  });
+
+  it("the usage cap on either actor is the quota", async () => {
+    const { client } = fakeApify({
+      [IG_PROFILE_ACTOR]: { items: [PROFILE] },
+      [IG_REEL_ACTOR]: {
+        error: apiError(402, "not-enough-usage-to-run-paid-actor", "Your remaining usage of $0.307117 this billing cycle isn't enough for this run."),
+      },
+    });
+    const err = await scrapeInstagramBundle("nasa", 12, undefined, { client }).catch((e: unknown) => e);
+    expect(apifyFailureKind(err)).toBe("quota");
+  });
+});
+
+describe("resolveInstagramVideo", () => {
+  it("asks the reel actor for the canonical link and returns its CDN file and receipt", async () => {
+    const { client, calls } = fakeApify({ [IG_REEL_ACTOR]: { items: ONE_REEL } });
+    const resolved = await resolveInstagramVideo(REEL_LINK, { client });
+
+    expect(calls).toEqual([
+      { actorId: IG_REEL_ACTOR, input: { username: [CANONICAL], resultsLimit: 1 }, options: { waitSecs: 150 } },
+    ]);
+    expect(resolved).toEqual({
+      mp4Url: "https://scontent-fra3-1.cdninstagram.com/v/t16/DgkqUK1xkF0.mp4?oe=6B18B1F4",
+      durationSeconds: 13.179847,
+      coverUrl: "https://scontent-fra3-1.cdninstagram.com/v/t51/DgkqUK1xkF0.jpg",
+      handle: "zachking",
+      views: 10628594,
+      videoUrl: CANONICAL,
+      platform: "instagram",
+    });
+  });
+
+  it("a deleted or private reel (a finished run with nothing) is not_found", async () => {
+    const { client } = fakeApify({ [IG_REEL_ACTOR]: { items: [] } });
+    expect(await kindOf(resolveInstagramVideo(REEL_LINK, { client }))).toBe("not_found");
+  });
+
+  it("an error item is not_found", async () => {
+    const { client } = fakeApify({ [IG_REEL_ACTOR]: { items: [{ error: "not_found", url: CANONICAL }] } });
+    expect(await kindOf(resolveInstagramVideo(REEL_LINK, { client }))).toBe("not_found");
+  });
+
+  it("a photo or carousel post is no_media_url", async () => {
+    const { client } = fakeApify({ [IG_REEL_ACTOR]: { items: [withChanges(ONE_REEL[0], { type: "Image" })] } });
+    expect(await kindOf(resolveInstagramVideo(REEL_LINK, { client }))).toBe("no_media_url");
+  });
+
+  it("a file on a host off the allow-list is ssrf_rejected", async () => {
+    const { client } = fakeApify({
+      [IG_REEL_ACTOR]: { items: [withChanges(ONE_REEL[0], { videoUrl: "https://evil.example.com/x.mp4" })] },
+    });
+    expect(await kindOf(resolveInstagramVideo(REEL_LINK, { client }))).toBe("ssrf_rejected");
+  });
+
+  it("a link that is not an Instagram reel never reaches the actor", async () => {
+    const { client, calls } = fakeApify({});
+    expect(await kindOf(resolveInstagramVideo("https://www.instagram.com/zachking/", { client }))).toBe("ssrf_rejected");
+    expect(await kindOf(resolveInstagramVideo("https://www.tiktok.com/@x/video/123456789", { client }))).toBe("ssrf_rejected");
+    expect(calls).toEqual([]);
+  });
+
+  it("the usage cap is upstream_limit; any other refusal is scrape_failed", async () => {
+    const capped = fakeApify({
+      [IG_REEL_ACTOR]: { error: apiError(403, "platform-feature-disabled", "Monthly usage hard limit exceeded") },
+    });
+    expect(await kindOf(resolveInstagramVideo(REEL_LINK, { client: capped.client }))).toBe("upstream_limit");
+    const down = fakeApify({ [IG_REEL_ACTOR]: { error: apiError(502, "bad-gateway", "Bad Gateway") } });
+    expect(await kindOf(resolveInstagramVideo(REEL_LINK, { client: down.client }))).toBe("scrape_failed");
+  });
+
+  it("a FAILED run with nothing in it is scrape_failed, not the reel's fault", async () => {
+    const { client } = fakeApify({
+      [IG_REEL_ACTOR]: { run: { defaultDatasetId: `ds:${IG_REEL_ACTOR}`, status: "FAILED" } },
+    });
+    expect(await kindOf(resolveInstagramVideo(REEL_LINK, { client }))).toBe("scrape_failed");
+  });
+
+  it("a call that never comes back is scrape_failed at the deadline", async () => {
+    vi.useFakeTimers();
+    const { client } = fakeApify({ [IG_REEL_ACTOR]: { hang: true } });
+    const pending = kindOf(resolveInstagramVideo(REEL_LINK, { client }));
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS + 1);
+    expect(await pending).toBe("scrape_failed");
+  });
+});
+
+describe("scrapeInstagramPostMetrics", () => {
+  it("returns the reel's public numbers with shares and saves null", async () => {
+    const { client } = fakeApify({ [IG_REEL_ACTOR]: { items: ONE_REEL } });
+    await expect(scrapeInstagramPostMetrics(REEL_LINK, { client })).resolves.toMatchObject({
+      platformVideoId: "DgkqUK1xkF0",
+      views: 10628594,
+      likes: 57238,
+      comments: 64,
+      shares: null,
+      saves: null,
+    });
+  });
+
+  it("a deleted or private reel is null (never zero-filled)", async () => {
+    const { client } = fakeApify({ [IG_REEL_ACTOR]: { items: [] } });
+    await expect(scrapeInstagramPostMetrics(REEL_LINK, { client })).resolves.toBeNull();
+  });
+
+  it("a FAILED run is empty_dataset with the run's cause", async () => {
+    const { client } = fakeApify({
+      [IG_REEL_ACTOR]: { run: { defaultDatasetId: `ds:${IG_REEL_ACTOR}`, status: "FAILED" } },
+    });
+    const err = await scrapeInstagramPostMetrics(REEL_LINK, { client }).catch((e: unknown) => e);
+    expect((err as IngestError).kind).toBe("empty_dataset");
+    expect(apifyFailureKind(err)).toBe("provider_unavailable");
   });
 });
