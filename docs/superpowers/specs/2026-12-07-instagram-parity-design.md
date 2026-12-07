@@ -267,6 +267,7 @@ export async function resolveInstagramVideo(url: string): Promise<ResolvedVideo>
 | | Call | Shape |
 |---|---|---|
 | Build | `POST /api/audiences/calibrate` | `{ handle, type: "personal", platform: "instagram", goalIntent, name }`; same SSE stream as TikTok; handle from `parseHandle` |
+| Build another creator's audience | `POST /api/audiences/calibrate` | `{ handle, type: "target", platform: "instagram", goalIntent: "grow", name }` (funnel, API only; added 2026-12-07 evening; the `/audience/new` door stays TikTok until PR3) |
 | Latest post | `GET /api/account-posts/latest?platform=…` | 200 `{ url, coverUrl, postedAt }` / 404 `{ error: "no_posts" }` |
 | Test | `POST /api/analyze` | `{ input_mode: "video_url", video_url }`; an upload `{ input_mode: "video_upload", video_storage_path, platform: "instagram" }` runs as Reels |
 | Handle | `parseHandle(raw, platform?)` | → `{ platform: "tiktok" \| "instagram" \| null; handle } \| null` (`src/lib/platform/video-link.ts`) |
