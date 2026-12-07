@@ -26,25 +26,40 @@ function clean(raw: unknown): FunnelAnswers {
   return out;
 }
 
+/** The last kept value whose dropped answers were logged: a bad value is logged once, not on every read. */
+let loggedBadValue: string | null = null;
+
 export function readAnswers(store: Pick<Storage, "getItem">): FunnelAnswers {
+  let text: string | null;
   let raw: unknown;
   try {
-    raw = JSON.parse(store.getItem(FUNNEL_ANSWERS_KEY) ?? "null");
+    text = store.getItem(FUNNEL_ANSWERS_KEY);
+    raw = JSON.parse(text ?? "null");
   } catch {
     return {};
   }
   const kept = clean(raw);
   if (raw && typeof raw === "object") {
     const dropped = Object.keys(raw as object).filter((k) => !(k in kept) && (raw as Record<string, unknown>)[k] !== undefined);
-    if (dropped.length) console.warn("[funnel] kept answers dropped", dropped);
+    if (dropped.length && text !== loggedBadValue) {
+      loggedBadValue = text;
+      console.warn("[funnel] kept answers dropped", dropped);
+    }
   }
   return kept;
 }
 
-/** Merges a patch (an `undefined` value removes that answer). A store that refuses to write keeps the answers
- *  for this page only, and says so in the log. */
+/** Merges a patch (an `undefined` value removes that answer) and logs any patch value that is not an answer.
+ *  A patch carrying another user's id starts clean; answers kept with no user id are this browser's own, written
+ *  before the session existed, and the first id adopts them. A store that refuses to write keeps the answers for
+ *  this page only, and says so in the log. */
 export function writeAnswers(store: Pick<Storage, "getItem" | "setItem">, patch: FunnelAnswers): FunnelAnswers {
-  const next = clean({ ...readAnswers(store), ...patch });
+  const kept = readAnswers(store);
+  const userId = clean({ userId: patch.userId }).userId;
+  const otherUser = userId !== undefined && kept.userId !== undefined && kept.userId !== userId;
+  const next = clean({ ...(otherUser ? {} : kept), ...patch });
+  const dropped = Object.entries(patch).filter(([k, v]) => v !== undefined && !(k in next)).map(([k]) => k);
+  if (dropped.length) console.warn("[funnel] answers dropped", dropped);
   try {
     store.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify(next));
   } catch (e) {

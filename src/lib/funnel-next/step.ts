@@ -62,6 +62,15 @@ export type FunnelStage =
   | "test-failed"
   | "done";
 
+/**
+ * The stage, and what the page opens with it.
+ * - `building` and `testing` do not say whether the work runs yet: with `answers.buildStartedAt` (or
+ *   `answers.testStartedAt`) undefined the page starts it now and writes that time as it sends the request; with
+ *   the time set it is running and the page waits for it (a time older than it can run gives `build-failed` /
+ *   `test-failed` instead).
+ * - `resultId` is set on `done`, and on `account` when the result is ready before an anonymous buyer saved the
+ *   account: it opens after the save.
+ */
 export interface FunnelView {
   stage: FunnelStage;
   notice: "payment-failed" | null;
@@ -75,6 +84,8 @@ export const RESUME_BUILD_MS = 6 * 60_000;
 export const RESUME_TEST_MS = 6 * 60_000;
 /** Browser and database clocks differ: times compared across them get this much slack. */
 export const CLOCK_SKEW_MS = 5 * 60_000;
+/** Without a plan, a kept `paidAt` counts as paid this long (a slow webhook); after it the price shows again. */
+export const PAID_GRACE_MS = 30 * 60_000;
 
 const NONE: FunnelView = { stage: "none", notice: null, audienceId: null, resultId: null };
 
@@ -99,7 +110,9 @@ const noticeOf = (f: FunnelFacts): FunnelView["notice"] =>
 export function funnelStep(f: FunnelFacts): FunnelView {
   const a = f.answers;
   if (a.handle === undefined) return NONE;
-  const paid = f.hasPlan || f.returned === "succeeded" || a.paidAt !== undefined;
+  // Without a plan, `paidAt` counts only within the grace, so a lapsed trial or a hand-typed return does not hold
+  // the funnel at "unlocking". With a plan it marks "bought in this funnel" at any age (the guard below).
+  const paid = f.hasPlan || f.returned === "succeeded" || isRunning(a.paidAt, f.now, PAID_GRACE_MS);
   // A member with a plan who did not pay in this funnel never gets its cards.
   if (!f.anonymous && f.hasPlan && a.paidAt === undefined && f.returned !== "succeeded") return NONE;
 
@@ -109,7 +122,9 @@ export function funnelStep(f: FunnelFacts): FunnelView {
   // The first result: a Test made after this funnel's Test (or payment) started; an older Test is not it.
   const since = a.testStartedAt ?? a.paidAt;
   if (audienceId && f.latestResult && since !== undefined && f.latestResult.createdAt >= since - CLOCK_SKEW_MS) {
-    return { stage: "done", notice: null, audienceId, resultId: f.latestResult.id };
+    // An anonymous buyer saves the account before the result opens: the save protects the purchase.
+    const stage = f.anonymous && f.hasPlan ? "account" : "done";
+    return { stage, notice: null, audienceId, resultId: f.latestResult.id };
   }
 
   // Cards 2 and 3 come before any build: card 3's answer is the build's goal (owner ruling 2026-12-07).
@@ -121,7 +136,9 @@ export function funnelStep(f: FunnelFacts): FunnelView {
     if (paid) {
       if (!f.hasPlan) return at("unlocking");
       // Pay-first: the build runs after payment, under "Save your account" while the buyer is anonymous.
-      return at(f.anonymous ? "account" : "building");
+      if (f.anonymous) return at("account");
+      if (a.buildStartedAt !== undefined && !isRunning(a.buildStartedAt, f.now, RESUME_BUILD_MS)) return at("build-failed");
+      return at("building");
     }
     if (isRunning(a.buildStartedAt, f.now, RESUME_BUILD_MS)) return at("building");
     if (f.freeBuild === "pay-first") return at("pay-first", noticeOf(f));

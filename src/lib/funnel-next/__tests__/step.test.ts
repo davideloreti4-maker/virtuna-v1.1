@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOCK_SKEW_MS, RESUME_BUILD_MS, RESUME_TEST_MS, funnelAudienceOf, funnelStep, type FunnelFacts } from "../step";
+import { CLOCK_SKEW_MS, PAID_GRACE_MS, RESUME_BUILD_MS, RESUME_TEST_MS, funnelAudienceOf, funnelStep, type FunnelFacts } from "../step";
 
 const NOW = 1_765_100_000_000;
 const fresh: FunnelFacts = {
@@ -50,9 +50,42 @@ describe("funnelStep: before paying", () => {
 
 describe("funnelStep: after paying", () => {
   const ready = { ...fresh, audience: built, answers: { ...asked, buildStartedAt: NOW - 90_000 } };
-  it("paid but the plan has not landed: unlocking (a succeeded return or a kept paidAt, never the price again)", () => {
+  it("paid but the plan has not landed: unlocking (a succeeded return or a kept paidAt, not the price again)", () => {
     expect(funnelStep({ ...ready, returned: "succeeded" }).stage).toBe("unlocking");
     expect(funnelStep({ ...ready, answers: { ...ready.answers, paidAt: NOW - 1_000 } }).stage).toBe("unlocking");
+  });
+  it("without a plan a kept paidAt counts only within the grace (a slow webhook); after it the price shows again", () => {
+    expect(PAID_GRACE_MS).toBe(30 * 60_000);
+    const revealed = { ...ready, answers: { ...ready.answers, paidAt: NOW - 10 * 60_000 } };
+    expect(funnelStep(revealed).stage).toBe("unlocking");
+    expect(funnelStep({ ...revealed, answers: { ...revealed.answers, paidAt: NOW - 40 * 60_000 } }).stage).toBe("reveal");
+    expect(funnelStep({ ...revealed, answers: { ...revealed.answers, paidAt: NOW - PAID_GRACE_MS } }).stage).toBe("reveal");
+    const payFirst = { ...fresh, freeBuild: "pay-first" as const, answers: { ...asked, paidAt: NOW - 10 * 60_000 } };
+    expect(funnelStep(payFirst).stage).toBe("unlocking");
+    expect(funnelStep({ ...payFirst, answers: { ...payFirst.answers, paidAt: NOW - 40 * 60_000 } }).stage).toBe("pay-first");
+  });
+  it("with a plan an old paidAt still marks bought in this funnel (the members guard)", () => {
+    const saved = { ...ready, hasPlan: true, anonymous: false, answers: { ...ready.answers, paidAt: NOW - 40 * 60_000 } };
+    expect(funnelStep(saved).stage).toBe("testing");
+  });
+  it("an anonymous buyer saves the account before the result opens; the save opens it", () => {
+    const tested = {
+      ...ready, hasPlan: true, latestResult: { id: "res-1", createdAt: NOW - 1_000 },
+      answers: { ...ready.answers, paidAt: NOW - 60_000, testStartedAt: NOW - 30_000 },
+    };
+    expect(funnelStep(tested)).toEqual({ stage: "account", notice: null, audienceId: "aud-1", resultId: "res-1" });
+    expect(funnelStep({ ...tested, anonymous: false })).toEqual({ stage: "done", notice: null, audienceId: "aud-1", resultId: "res-1" });
+    const creator = { ...tested, answers: { ...tested.answers, isOwn: false } };
+    expect(funnelStep(creator)).toEqual({ stage: "account", notice: null, audienceId: "aud-1", resultId: "res-1" });
+    expect(funnelStep({ ...creator, anonymous: false }).stage).toBe("done");
+  });
+  it("pay-first after paying: building with no buildStartedAt is the build to start, a set one runs, a stale one failed", () => {
+    const payFirst = { ...fresh, anonymous: false, freeBuild: "pay-first" as const, hasPlan: true, answers: { ...asked, paidAt: NOW - 1_000 } };
+    const started = (buildStartedAt: number) => ({ ...payFirst, answers: { ...payFirst.answers, buildStartedAt } });
+    expect(funnelStep(payFirst).stage).toBe("building");
+    expect(funnelStep(started(NOW - 5_000)).stage).toBe("building");
+    expect(funnelStep(started(NOW - RESUME_BUILD_MS)).stage).toBe("build-failed");
+    expect(funnelStep({ ...started(NOW - RESUME_BUILD_MS), anonymous: true }).stage).toBe("account");
   });
   it("own path: the plan landed, an anonymous buyer saves the account while the Test runs, then it runs on", () => {
     expect(funnelStep({ ...ready, hasPlan: true }).stage).toBe("account");
