@@ -131,10 +131,13 @@ export function NextUserTurn({
   const hasTile = !isLinkTurn(text) && (fileTile || (!!video && (!!video.posterUrl || !!video.durationLabel)));
   const tileOnly = hasTile && isVideoFileName(text);
   const [editing, setEditing] = useState(false);
-  // Open only while there is an edit to make: a turn that stops being the last (a question sent from the
-  // composer meanwhile) puts its bubble back rather than keep a box whose Send would do nothing.
-  const open = editing && !!onEdit;
   const [draft, setDraft] = useState(text);
+  // A turn that loses its edit (a question sent from the composer meanwhile, a Retry the rest on it) closes its
+  // box and forgets the draft: no box whose Send would do nothing, and none that reopens by itself later.
+  if (editing && !onEdit) {
+    setEditing(false);
+    setDraft(text);
+  }
   const pencilRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   // The box grows with its words, as the bubble did.
@@ -143,14 +146,14 @@ export function NextUserTurn({
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [draft, open]);
+  }, [draft, editing]);
   // Opened: the caret at the end of the words.
   useEffect(() => {
-    if (!open) return;
+    if (!editing) return;
     const el = boxRef.current;
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
-  }, [open]);
+  }, [editing]);
   const cancel = () => {
     setEditing(false);
     setDraft(text);
@@ -168,10 +171,11 @@ export function NextUserTurn({
     // sits 12 under the bubble, 14 from md, as the answer-system drawing has it (`.ax-msgs` and
     // `.desk .thread` gaps). `mt-3.5` (not on the first turn): a later question sits 16 further down
     // than that rhythm (`.ax-t2`), 28 under the answer above on a phone and 30 from md.
-    <div className="group/ask -mb-0.5 mt-3.5 flex flex-col items-end first:mt-0">
+    // `relative`: the Edit pencil hangs below the turn without taking room in it.
+    <div className="group/ask relative -mb-0.5 mt-3.5 flex flex-col items-end first:mt-0">
       <h2 className="sr-only">You</h2>
       {hasTile && <VideoTile posterUrl={video?.posterUrl} durationLabel={video?.durationLabel} alone={tileOnly} />}
-      {open ? (
+      {editing ? (
         <div className="flex w-full flex-col items-end gap-2">
           <textarea
             ref={boxRef}
@@ -181,10 +185,13 @@ export function NextUserTurn({
             rows={1}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
+              // An input method's key: Esc closing its candidate list, or the Enter that ends a composition
+              // (Safari fires it not composing, as the composer's key, 229). As `editor-field.tsx`.
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Escape") {
                 e.preventDefault();
                 cancel();
-              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              } else if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 send();
               }
@@ -214,22 +221,29 @@ export function NextUserTurn({
           {text}
         </p>
       )}
-      {onEdit && !open ? (
-        // From a fine pointer it waits for the question (hover or focus), hidden and not pressable while hidden;
-        // on touch it is always there (the library row menu's rule, row-menu-layer.tsx).
-        <IconButton
-          ref={pencilRef}
-          surface="quiet"
-          aria-label="Edit"
-          title="Edit"
-          onClick={() => {
-            setDraft(text);
-            setEditing(true);
-          }}
-          className="mt-1 h-[34px] w-[34px] rounded-lg text-foreground-muted pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/ask:pointer-events-auto pointer-fine:group-hover/ask:opacity-100 pointer-fine:group-focus-within/ask:pointer-events-auto pointer-fine:group-focus-within/ask:opacity-100"
-        >
-          <PencilIcon aria-hidden size={16} />
-        </IconButton>
+      {onEdit && !editing ? (
+        // Below the bubble at its end edge, out of the flow: the turn's spacing is the same with or without it
+        // (it comes and goes with every send). A wrapper places it, as `tap-44` sets the button's own `position`
+        // on touch. The wrapper lets every press through to what lies under it, except while the question is
+        // hovered: then its `pt-1` (not a margin) covers the 4 under the bubble, so the pointer stays on the
+        // question on its way down to the pencil.
+        <span className="pointer-events-none absolute right-0 top-full flex pt-1 pointer-fine:group-hover/ask:pointer-events-auto">
+          {/* From a fine pointer it waits for the question (hover or focus), hidden and not pressable while
+              hidden; on touch it is always there (the library row menu's rule, row-menu-layer.tsx). */}
+          <IconButton
+            ref={pencilRef}
+            surface="quiet"
+            aria-label="Edit"
+            title="Edit"
+            onClick={() => {
+              setDraft(text);
+              setEditing(true);
+            }}
+            className="pointer-events-auto h-[34px] w-[34px] rounded-lg text-foreground-muted pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/ask:pointer-events-auto pointer-fine:group-hover/ask:opacity-100 pointer-fine:group-focus-within/ask:pointer-events-auto pointer-fine:group-focus-within/ask:opacity-100"
+          >
+            <PencilIcon aria-hidden />
+          </IconButton>
+        </span>
       ) : null}
     </div>
   );
