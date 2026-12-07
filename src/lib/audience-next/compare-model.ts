@@ -9,7 +9,7 @@
 import type { Audience } from "@/lib/audience/audience-types";
 import { GENERAL_BASELINE_SIGNATURE } from "@/lib/audience/general-baseline-signature";
 import { ARCHETYPES, type Archetype } from "@/lib/engine/wave3/persona-registry";
-import { groupsOf, groupsOfPersonas, initialOf, interestsOf, ownAudiences, summaryOf, switcherChoicesOf, type AccountRef, type Face, type PageGroup } from "./audience-model";
+import { groupsOf, groupsOfPersonas, initialOf, interestsOf, ownAudiences, switcherChoicesOf, writtenReadOf, type AccountRef, type Face, type PageGroup } from "./audience-model";
 import { firstSentence } from "@/lib/thread-next/first-sentence";
 import { AUDIENCE_STRINGS } from "./audience-words";
 import type { Invite } from "./overview-model";
@@ -84,13 +84,8 @@ const text = (value: unknown): string | null => (typeof value === "string" && va
 
 /** An audience's read for Compare. */
 function readOfAudience(a: Audience): SideRead {
-  const summary = summaryOf(a);
-  return {
-    sentence: summary === null ? null : (firstSentence(summary) ?? summary),
-    works: text(a.signature?.audience?.what_resonates),
-    flat: text(a.signature?.audience?.what_falls_flat),
-    interests: interestsOf(a.signature?.audience?.interest_tags),
-  };
+  const { summary, works, flat, interests } = writtenReadOf(a);
+  return { sentence: summary === null ? null : (firstSentence(summary) ?? summary), works, flat, interests };
 }
 
 /** Viewers in general: what Attila simulates without an audience. */

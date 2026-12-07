@@ -236,7 +236,7 @@ const LAUNCH_VERB_TOOL: Record<Verb, ToolId> = {
 /**
  * The quota wall, loaded ONLY when someone actually hits it.
  *
- * Statically imported, this pulls `CheckoutModal` → `@whop/checkout/react` (a 328KB package)
+ * Statically imported, this pulls `CheckoutModal` → Whop Elements (`@whop/elements-react`)
  * into the bundle of /home — the app's hottest route — to render a dialog that appears when a
  * customer runs out of credits, i.e. almost never, and today literally never (enforcement is
  * off). Every visitor was paying to download a checkout embed they will not see.

@@ -2,6 +2,9 @@ import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
 import { LEDGER, LEDGER_COUNTED, timesOf, type LedgerRow } from "./ledger-data";
+
+/** How many posts the page shows: the top of the ledger, enough to check, short enough for a phone. */
+export const LEDGER_SHOWN = 3;
 import { count, SCALE, short, spoken } from "./scale";
 import { WORDS } from "./words";
 
@@ -40,18 +43,16 @@ function Row({ row }: { row: LedgerRow }) {
  * numbers; every row links to the public post, so a visitor can check it. No creator is named in the page's words
  * and none is shown as a user: the note under the list says so. `rows` is for a test; the page passes nothing.
  */
-export function Ledger({ rows = LEDGER }: { rows?: readonly LedgerRow[] }) {
+export function Ledger({ rows = LEDGER.slice(0, LEDGER_SHOWN) }: { rows?: readonly LedgerRow[] }) {
   const first = rows[0];
   if (!first) return null;
   const w = WORDS.ledger;
   return (
     <section id="library" className={cn(styles.sec, styles.ledger)} aria-labelledby="attila-library">
       <div className={styles.ledgerHead}>
-        <p className={styles.label}>{WORDS.labels.library}</p>
         <h2 id="attila-library" className={styles.h2}>
           {w.title(count(first.followers), spoken(first.views))}
         </h2>
-        <p className={styles.secLine}>{w.line}</p>
         <p className={styles.ledgerLib}>{w.library(count(SCALE.videos), short(SCALE.views))}</p>
       </div>
       <ul className={styles.ledgerList}>

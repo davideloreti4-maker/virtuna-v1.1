@@ -5,7 +5,6 @@
  */
 
 .title { max-width: 14ch; }
-.terms { max-width: 38em; margin-top: 14px; font-size: 17px; line-height: 26px; color: var(--mute); text-wrap: pretty; }
 
 /* what the dollar buys: the trial's own contents, each line over its note. Not a card: a list on hairlines on a phone,
    one ruled row of cells from 1024 px (as "how it works"), so it reads as the offer and the plan cards under it stay
@@ -23,6 +22,24 @@
   .stack li:first-child { padding-left: 0; }
   .stack li:last-child { padding-right: 0; }
   .stack li + li { box-shadow: -1px 0 0 var(--line); }
+}
+
+/* what the same help costs elsewhere (price.tsx Anchor): ruled rows, name left, price right; the last row is Attila's,
+   in the page's light text, its price the one that is not a range. One row of four cells from 1024 px. */
+.anchor { margin-top: 32px; }
+.anchor h3 { font-size: 13px; line-height: 18px; font-weight: 540; letter-spacing: 0; color: var(--mute); }
+.anchor ul { display: grid; margin-top: 12px; border-bottom: 1px solid var(--line); list-style: none; }
+.anchor li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 11px 0 12px; border-top: 1px solid var(--line); font-size: 15px; line-height: 21px; color: var(--mute); }
+.anchor li b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mute); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.28); }
+.anchor li[data-ours] { color: var(--text); }
+.anchor li[data-ours] b { color: var(--text); font-weight: 600; text-decoration: none; }
+@media (min-width: 1024px) {
+  .anchor { margin-top: 40px; }
+  .anchor ul { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 16px; border-top: 1px solid var(--line); }
+  .anchor li { display: grid; gap: 6px; justify-content: start; padding: 18px 22px 20px; border-top: 0; }
+  .anchor li:first-child { padding-left: 0; }
+  .anchor li + li { box-shadow: -1px 0 0 var(--line); }
+  .anchor li b { font-size: 20px; line-height: 26px; letter-spacing: -0.02em; }
 }
 
 /* the compare table folded away: a quiet line with a chevron that opens it (native <details>, no script) */
@@ -164,21 +181,7 @@
 }
 .allow span { font-size: 15.5px; line-height: 22px; font-weight: 520; letter-spacing: -0.014em; font-variant-numeric: tabular-nums; text-wrap: pretty; }
 
-/* row 5: the credits behind it, one quiet line; then one way to spend them, each count over its name, set a step
-   into the card */
-/* (a column: where a card's quiet line is shorter than its neighbor's, its example still ends level with theirs) */
-.spend { display: flex; flex-direction: column; margin-top: 10px; }
-.spend > p { margin-bottom: 14px; font-size: 14px; line-height: 20px; color: var(--mute); font-variant-numeric: tabular-nums; text-wrap: pretty; }
-.mix { margin-top: auto; padding: 11px 14px 13px; border-radius: 12px; background: var(--sunk); }
-.mix p { font-size: 12.5px; line-height: 18px; color: var(--mute); }
-.mix ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 7px; list-style: none; }
-.mix li { display: grid; gap: 1px; padding-left: 12px; }
-.mix li:first-child { padding-left: 0; }
-.mix li + li { box-shadow: -1px 0 0 var(--line); }
-.mix b { font-size: 18px; line-height: 24px; font-weight: 560; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
-.mix span { font-size: 12.5px; line-height: 17px; color: var(--mute); }
-
-/* row 6: the card's button (start-link.tsx), radius as the page's; .plan raises it over .btn */
+/* row 5: the card's button (start-link.tsx), radius as the page's; .plan raises it over .btn */
 .plan .btn { width: 100%; height: 52px; margin-top: 20px; font-size: 16px; }
 /* one light action among the cards: the highlighted plan's. The others' (price.tsx gives them .quiet) stand back on a
    dark fill, the year's is outlined. 0-2-0 over the landing's .inkBtn */
@@ -186,27 +189,13 @@
 @media (hover: hover) {
   .plan .quiet:hover { background: #333333; }
 }
-/* row 7: this plan's terms, one line under its button */
+/* row 6: this plan's terms, one line under its button */
 .under { margin-top: 10px; text-align: center; font-size: 13px; line-height: 18px; color: var(--mute); font-variant-numeric: tabular-nums; }
 /* each sentence holds together: a card too narrow for the line breaks it between the sentences */
 .under span { display: inline-block; }
 
-/* row 8: what is included: a heading ("What's included" / "Everything in Creator, plus:"), then a short list */
-.inc { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
-.incH { font-size: 13.5px; line-height: 20px; font-weight: 540; letter-spacing: -0.005em; }
-.list { display: grid; align-content: start; gap: 10px; margin-top: 12px; list-style: none; }
-.list li {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 10px;
-  font-size: 14.5px;
-  line-height: 21px;
-  font-variant-numeric: tabular-nums;
-  text-wrap: pretty;
-}
-/* the check: quiet beside a card's line; in the compare table it is the value, in the full tone */
+/* the check: in the compare table it is the value, in the full tone */
 .ck { width: 18px; height: 18px; margin-top: 1px; color: var(--text); }
-.list .ck { width: 16px; height: 16px; margin-top: 2.5px; color: var(--mute); }
 
 .free { margin-top: 18px; text-align: center; font-size: 14.5px; line-height: 20px; color: var(--mute); text-wrap: balance; }
 
@@ -215,15 +204,15 @@
   /* at most 360 px a card (three fill the 1120 px column); two sit in the middle */
   .plans {
     grid-template-columns: repeat(var(--n), minmax(0, 1fr));
-    grid-template-rows: repeat(8, auto);
+    grid-template-rows: repeat(6, auto);
     column-gap: 20px;
     max-width: calc(var(--n) * 360px + (var(--n) - 1) * 20px);
     margin: 40px auto 0;
   }
-  /* the card's eight rows (price.tsx) on the grid's rows, so each row starts level across the cards */
+  /* the card's six rows (price.tsx) on the grid's rows, so each row starts level across the cards */
   .plan {
     grid-area: auto;
-    grid-row: span 8;
+    grid-row: span 6;
     display: grid;
     grid-template-rows: subgrid;
     row-gap: 0;
@@ -240,49 +229,17 @@
   .allow { margin-top: 22px; padding-top: 22px; }
   .allow b { font-size: 36px; line-height: 40px; }
   .plan .btn { margin-top: 24px; }
-  .inc { margin-top: 24px; padding-top: 22px; }
   .free { margin-top: 22px; }
   /* four cards (three plans and the year): the full column, each a little tighter */
   .plans[data-many] { column-gap: 14px; max-width: none; }
   .plans[data-many] .plan { padding: 24px 20px 26px; }
   .plans[data-many] .price b { font-size: 44px; line-height: 44px; }
-  .plans[data-many] .mix { padding: 10px 10px 12px; }
-  .plans[data-many] .mix li { padding-left: 8px; }
-  .plans[data-many] .mix li:first-child { padding-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .plan,
   [data-plan] .plans > [data-card],
   .pick button { transition: none; }
-}
-
-/* ── The app's pieces under the cards (price/pieces.tsx): a card on the app's ground with three pieces of the app,
-   each over its caption; stacked on a phone, in a row from 1024 px. What is INSIDE a piece is the app, drawn by
-   platform/app.module.css (the same parts as the platform's panels); here only where the pieces stand.
-   price/pieces-engine.ts moves the hook pack: nothing here transitions ── */
-.pieces {
-  margin-top: 40px;
-  padding: 24px 20px;
-  border-radius: 24px;
-  /* the app's ground (--color-background, dark), so its cards stand a tone above it as they do in the app */
-  background: #191919;
-  color: var(--cream);
-}
-.pieces :global(.ap-pcs) { display: grid; gap: 24px; }
-.pieces :global(.ap-pc) { display: grid; grid-template-rows: minmax(0, 1fr) auto; margin: 0; min-width: 0; }
-.pieces :global(.ap-pc figcaption) { margin-top: 12px; font-size: 15px; line-height: 20px; font-weight: 540; letter-spacing: -0.015em; color: var(--cream); }
-/* a piece: the app's part at the top of its cell; the hook pack's card and the line under it 12 apart, as in a chat */
-.pieces :global(.ap) { min-width: 0; align-self: start; }
-.pieces :global(.ap.ax-turn) { display: flex; flex-direction: column; gap: 12px; }
-/* Discover's grid starts under its count line; its two cards to a row */
-.pieces :global(.ap .ax-count) { padding-top: 0; min-height: 0; margin-bottom: 10px; }
-.pieces :global(.ap .ax-count em) { display: block; }
-
-@media (min-width: 1024px) {
-  .pieces { margin-top: 56px; padding: 40px 44px 44px; border-radius: 28px; }
-  .pieces :global(.ap-pcs) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-  .pieces :global(.ap-pc figcaption) { margin-top: 14px; font-size: 15.5px; }
 }
 
 /* ── Compare plans (price/compare.tsx; prototype d10/bottom `.ct`): groups of rows, a check for what each plan has. On a
@@ -370,94 +327,7 @@
   .group th { padding: 36px 0 12px; }
 }
 
-/* ── What creators pay today (price/cost.tsx): each fact and its price, and beside it, in one "Attila" column on the
-   app's ground, the piece of the app that does that job; the column ends with Attila's price. On a phone each cost
-   over its own tile, then Attila's price on its own. What is INSIDE a piece is the app, drawn by
-   platform/app.module.css; here only where the pieces stand. price/cost-engine.ts moves them: nothing here
-   transitions ── */
-.cost { margin-top: 88px; }
-.costTitle { font-size: 24px; line-height: 30px; font-weight: 560; letter-spacing: -0.03em; color: var(--text); text-wrap: balance; }
-.cost :global(.cs-cmp) { display: grid; margin-top: 24px; }
-.cost :global(.cs-row) { display: grid; }
-.cost :global(.cs-row + .cs-row) { margin-top: 20px; }
-.cost :global(.cs-pay) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 16px;
-  align-items: baseline;
-  padding: 16px 0 12px;
-  border-top: 1px solid var(--line);
-  font-size: 16px;
-  line-height: 22px;
-}
-.cost :global(.cs-pay span) { font-weight: 460; }
-.cost :global(.cs-pay b) { font-weight: 560; text-align: right; font-variant-numeric: tabular-nums; }
-.cost :global(.cs-never) { grid-template-columns: 1fr; }
-.cost :global(.cs-never b) { text-align: left; font-weight: 500; color: var(--mute); }
-/* the column is the app's ground (--color-background, dark), so its cards stand a tone above it as they do in the app */
-.cost :global(.cs-att) { padding: 12px; border-radius: 20px; background: #191919; color: var(--cream); }
-.cost :global(.amk) { width: 14px; height: 12px; flex: none; color: var(--coral); }
-/* the column's end: Attila and its price */
-.cost :global(.cs-tot .cs-pay) { display: none; }
-.cost :global(.cs-tot .cs-att) {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 18px 20px;
-  border-radius: 16px;
-  font-size: 17px;
-  line-height: 22px;
-}
-.cost :global(.cs-tot .cs-att > span) { display: flex; align-items: center; gap: 9px; font-weight: 560; }
-.cost :global(.cs-tot .amk) { width: 16px; height: 14px; align-self: center; }
-.cost :global(.cs-tot .cs-att > b) { font-weight: 580; font-variant-numeric: tabular-nums; }
-
-/* a piece of the app in the column */
-.cost :global(.cs-ap) { min-width: 0; }
-/* the strategist: her question at the end edge, the answer under it, as a chat sets them */
-.cost :global(.cs-sg) { display: flex; flex-direction: column; gap: 14px; padding: 4px 4px 2px; }
-.cost :global(.cs-sg .ax-you) { margin: 0; }
-
 /* from 1024 px: the facts on the left, the Attila column (600 px) beside them, a row per fact */
-@media (min-width: 1024px) {
-  .cost { margin-top: 136px; }
-  .costTitle { font-size: 32px; line-height: 38px; letter-spacing: -0.032em; }
-  .cost :global(.cs-cmp) { grid-template-columns: minmax(0, 1fr) 600px; margin-top: 44px; }
-  .cost :global(.cs-row) { display: contents; }
-  .cost :global(.cs-row + .cs-row) { margin-top: 0; }
-  .cost :global(.cs-pay) {
-    align-items: center;
-    align-content: center;
-    padding: 0 40px 0 0;
-    font-size: 17px;
-    line-height: 24px;
-  }
-  .cost :global(.cs-never) { grid-template-columns: minmax(0, 1fr) auto; }
-  .cost :global(.cs-never span) { max-width: 15em; }
-  .cost :global(.cs-never b) { text-align: right; }
-  .cost :global(.cs-row:nth-last-child(2) .cs-pay) { border-bottom: 1px solid var(--line); }
-  .cost :global(.cs-att) { padding: 12px 24px; border-radius: 0; }
-  .cost :global(.cs-row:first-child .cs-att) { padding-top: 24px; border-radius: 24px 24px 0 0; }
-  .cost :global(.cs-row:first-child .cs-pay) { padding-top: 12px; }
-  .cost :global(.cs-row:nth-last-child(2) .cs-att) { padding-bottom: 24px; }
-  .cost :global(.cs-tot .cs-pay) { display: block; border-top: 0; }
-  .cost :global(.cs-tot .cs-att) {
-    position: relative;
-    padding: 26px 28px 24px;
-    border-radius: 0 0 24px 24px;
-    font-size: 19px;
-    line-height: 26px;
-  }
-  .cost :global(.cs-tot .cs-att::before) {
-    content: "";
-    position: absolute;
-    left: 28px;
-    right: 28px;
-    top: 0;
-    height: 1px;
-    background: var(--ink-line);
-  }
-}
 
 /* the reminder, once it is real: under the Attila column from 1024 px */
 .reminder { margin-top: 36px; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: pretty; }

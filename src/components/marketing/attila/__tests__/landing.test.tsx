@@ -8,6 +8,7 @@ import { TRIAL } from "@/lib/pricing";
 import { AttilaLanding } from "../landing";
 import styles from "../landing.module.css";
 import { LEDGER, SMALLEST } from "../ledger-data";
+import { LEDGER_SHOWN } from "../ledger";
 import { LOGOS } from "../logos";
 import { priceWords } from "../price-words";
 import { Questions } from "../questions";
@@ -86,21 +87,18 @@ describe("AttilaLanding", () => {
     const cells = [...band.querySelectorAll("ul li[data-kind]")];
     expect(cells.map((li) => li.querySelector("span")!.textContent)).toEqual(LOGOS.filter((c) => c.live).map((c) => c.name));
     expect(cells.map((li) => li.querySelector("small")!.textContent)).toEqual(LOGOS.filter((c) => c.live).map((c) => WORDS.wall[c.kind]));
-    // Claude and ChatGPT are on the wall as coming, and nowhere as something Attila is built on
-    for (const name of ["Claude", "ChatGPT"]) {
-      const cell = cells.find((li) => li.querySelector("span")!.textContent === name)!;
-      expect(cell.querySelector("small")!.textContent).toBe("Coming soon");
-      expect(cell.querySelector("svg")).toBeNull();
-    }
+    // nothing announced as coming (owner 2026-12-07), and no model the code does not call
+    expect(band.textContent).not.toMatch(/Coming soon|Claude|ChatGPT|App Store/);
     expect(document.body.textContent).not.toMatch(/OpenAI|Anthropic|DeepSeek|Placeholder/);
   });
 
-  it("shows real posts from the library, each with its numbers and the way to check it", () => {
+  it("shows the top real posts from the library, each with its numbers and the way to check it", () => {
     render(<AttilaLanding />);
     const ledger = document.getElementById("library")!;
     const rows = within(ledger).getAllByRole("listitem");
-    expect(rows).toHaveLength(LEDGER.length);
-    LEDGER.forEach((post, i) => {
+    expect(LEDGER_SHOWN).toBe(3);
+    expect(rows).toHaveLength(LEDGER_SHOWN);
+    LEDGER.slice(0, LEDGER_SHOWN).forEach((post, i) => {
       const row = within(rows[i]!);
       expect(rows[i]!.textContent).toContain(post.hook);
       expect(row.getByText(count(post.followers))).toBeInTheDocument();
@@ -119,17 +117,16 @@ describe("AttilaLanding", () => {
     expect(ledger.textContent).toContain("no connection to Attila");
   });
 
-  it("says plainly that it is a simulation, and what it cannot do", () => {
+  it("is cut to the length of the references: no method section, no app pieces or cost panels under the price", () => {
     render(<AttilaLanding />);
-    const method = document.getElementById("method")!;
-    expect(within(method).getByRole("heading", { level: 2 })).toHaveTextContent(WORDS.method.title);
-    expect(within(method).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(
-      WORDS.method.items.map((i) => i.title),
-    );
-    expect(method.textContent).toContain("It can’t promise views");
+    expect(document.getElementById("method")).toBeNull();
+    const price = document.getElementById("price")!;
+    expect(price.querySelector("[class*=pieces], [class*=cost], .ax-screen")).toBeNull();
+    // what it cannot do is still said, where a visitor asks
+    expect(document.getElementById("questions")!.textContent).toContain("It can’t tell you how many views you’ll get. Nobody can.");
   });
 
-  it("shows the six chapters and none of the retired tiles", () => {
+  it("shows the four chapters and none of the retired tiles", () => {
     render(<AttilaLanding />);
     for (const c of WORDS.platform.chapters) expect(screen.getAllByText(c.title).length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(/Edit the take|Keep score/);
@@ -148,7 +145,7 @@ describe("AttilaLanding", () => {
 });
 
 describe("Questions", () => {
-  it("opens the first question at rest, the others closed, each with its round toggle", () => {
+  it("lists the six questions closed at rest, each with its round toggle", () => {
     const { container } = render(<Questions />);
     const rows = [...container.querySelectorAll("details")];
     const p = priceWords();
@@ -161,7 +158,8 @@ describe("Questions", () => {
     // it opens on what happens when they tap, and never promises views
     expect(rows[0]!.querySelector("summary")!.textContent).toBe("What happens when I tap Start?");
     expect(container.textContent).toContain("It can’t tell you how many views you’ll get.");
-    expect(rows.map((d) => d.open)).toEqual([true, ...rows.slice(1).map(() => false)]);
+    expect(rows).toHaveLength(6);
+    expect(rows.every((d) => !d.open)).toBe(true);
     // the small-account answer quotes the ledger's smallest account, not a typed number
     expect(container.textContent).toContain(`${count(SMALLEST.followers)} followers`);
     for (const d of rows) {

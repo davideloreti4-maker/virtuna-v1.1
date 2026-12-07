@@ -37,27 +37,19 @@ describe("the logo wall", () => {
     }
   });
 
-  it("names Claude and ChatGPT only as coming, never as built on, while nothing in the source calls them", () => {
-    // The owner is adding both (2026-12-06). Until a call ships they stand under "Coming soon", in words, with no
-    // mark. The day the source calls one, this test goes red by design: change that cell's kind to "model".
-    for (const name of ["Claude", "ChatGPT"]) {
-      const cell = LOGOS.find((c) => c.name === name)!;
-      expect(calledIn(cell.evidence!), `${name} is now called from the source: make it kind "model"`).toEqual([]);
-      expect(cell.kind).toBe("next");
-      expect(MARKS[name]).toBeUndefined();
-    }
-    expect(WORDS.wall.next).toBe("Coming soon");
+  it("announces nothing as coming: no Claude, ChatGPT or App Store cell while the source does not call or ship them", () => {
+    // Owner 2026-12-07: the "Coming soon" cells are gone. A model joins as kind "model" in the pull request that makes
+    // the code call it (the test above then needs a call in src/ to pass).
+    for (const name of ["Claude", "ChatGPT", "the App Store"]) expect(LOGOS.find((c) => c.name === name), name).toBeUndefined();
+    expect(Object.values(WORDS.wall).join(" ")).not.toMatch(/Coming soon/);
     expect(WORDS.wall.model).toBe("Built on");
   });
 
   it("names the platforms, the models in use and the company, each live cell with its mark where one is drawn", () => {
     const live = LOGOS.filter((c) => c.live).map((c) => c.name);
-    expect(live).toEqual(["TikTok", "Instagram", "YouTube", "Qwen", "Gemini", "Claude", "ChatGPT", "Attila Labs", "the App Store"]);
+    expect(live).toEqual(["TikTok", "Instagram", "YouTube", "Qwen", "Gemini", "Attila Labs"]);
     // only the models the code calls are "Built on"
     expect(LOGOS.filter((c) => c.kind === "model").map((c) => c.name)).toEqual(["Qwen", "Gemini"]);
-    // the app is announced in words ("Coming soon to"), never with a store badge or mark while it is not listed
-    expect(LOGOS.find((c) => c.name === "the App Store")!.kind).toBe("soon");
-    expect(MARKS["the App Store"]).toBeUndefined();
     // the company is the one the footer's © line names
     expect(WORDS.footer.copyright).toContain("Attila Labs");
     for (const name of ["TikTok", "Instagram", "YouTube", "Qwen", "Gemini"]) expect(MARKS[name], name).toBeDefined();

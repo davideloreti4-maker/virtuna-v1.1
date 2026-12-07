@@ -28,8 +28,8 @@ export function Questions() {
         {WORDS.questions.title}
       </h2>
       <div className={styles.qaList}>
-        {items.map((it, i) => (
-          <details key={it.q} open={i === 0}>
+        {items.map((it) => (
+          <details key={it.q}>
             <summary>
               {it.q}
               <i className={styles.toggle} aria-hidden="true" />

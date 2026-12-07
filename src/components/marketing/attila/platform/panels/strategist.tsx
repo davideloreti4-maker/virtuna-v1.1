@@ -13,8 +13,7 @@ import { createStrategist } from "./strategist-engine";
 /* what the answer is about: the groups gone by the first drop (0:03) */
 const GONE = BY_SHARE.filter((g) => g.goneBy === FIRST_GONE).map((g) => g.name);
 const AT = tc(FIRST_GONE);
-/** Her question, and the answer in two paragraphs (each sentence ends with a full stop). The price section's cost
-    table (price/cost.tsx) shows the same chat. */
+/** Her question, and the answer in two paragraphs (each sentence ends with a full stop). */
 export const ASK = `Why did they scroll at ${AT}?`;
 export const P1 = `A third left before anything was on screen. You say hello first, and ${countWord(GONE.length)} groups don’t wait: ${listOf(GONE)}.`;
 export const P2 = "Open on the receipt instead, and say hello later.";

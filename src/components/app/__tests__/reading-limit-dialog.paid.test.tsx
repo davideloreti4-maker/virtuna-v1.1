@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-import { StrictMode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,17 +24,20 @@ import { CREDIT_COSTS, TRIAL, getPlan, type PaidPlanId } from "@/lib/pricing";
  * dollar buys, and what happens to the action.
  */
 const embed = vi.hoisted(() => ({ completions: 1 }));
-vi.mock("@whop/checkout/react", () => ({
-  WhopCheckoutEmbed: ({ onComplete }: { onComplete?: () => void }) => (
+vi.mock("@whop/elements", () => ({ loadWhop: () => Promise.resolve({}) }));
+vi.mock("@whop/elements-react", () => ({
+  WhopElements: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Checkout: ({ onComplete }: { onComplete?: (c: { result: string; sessionId: string; paymentId: string }) => void }) => (
     <button
       type="button"
       onClick={() => {
-        for (let i = 0; i < embed.completions; i++) onComplete?.();
+        for (let i = 0; i < embed.completions; i++) onComplete?.({ result: "payment", sessionId: "chs_1", paymentId: "pay_1" });
       }}
     >
       finish-payment
     </button>
   ),
+  CheckoutElement: () => null,
 }));
 
 const FREE = { tier: "free", isTrial: false, trialUsed: false };
@@ -111,7 +114,8 @@ describe("the plan picked on the landing", () => {
 
     fireEvent.click(within(wall).getByRole("button", { name: `Start for ${TRIAL.price}` }));
     const checkout = await screen.findByRole("dialog", { name: `Start Pro for ${TRIAL.price}` });
-    expect(within(checkout).getByText(offer("pro"))).toBeTruthy();
+    // The checkout no longer repeats the wall's offer (owner, 2026-12-07): its title names the plan, Whop's form the price.
+    expect(within(checkout).queryByText(offer("pro"))).toBeNull();
     await waitFor(() => expect(checkouts).toHaveLength(1));
     expect(checkouts[0]).toMatchObject({ planId: "pro", trial: true });
     expect(screen.queryByText(/Creator/)).toBeNull();
@@ -133,7 +137,8 @@ describe("the plan picked on the landing", () => {
 
     fireEvent.click(within(wall).getByRole("button", { name: `Start for ${TRIAL.price}` }));
     const checkout = await screen.findByRole("dialog", { name: `Start ${getPlan(bought).name} for ${TRIAL.price}` });
-    expect(within(checkout).getByText(offer(bought))).toBeTruthy();
+    // The checkout no longer repeats the wall's offer (owner, 2026-12-07): its title names the plan, Whop's form the price.
+    expect(within(checkout).queryByText(offer(bought))).toBeNull();
     await waitFor(() => expect(checkouts).toHaveLength(1));
     expect(checkouts[0]).toMatchObject({ planId: bought, trial: true });
   });
@@ -146,7 +151,8 @@ describe("the plan picked on the landing", () => {
 
     fireEvent.click(within(wall).getByRole("button", { name: `Start for ${TRIAL.price}` }));
     const checkout = await screen.findByRole("dialog", { name: `Start Creator for ${TRIAL.price}` });
-    expect(within(checkout).getByText(offer("starter"))).toBeTruthy();
+    // The checkout no longer repeats the wall's offer (owner, 2026-12-07): its title names the plan, Whop's form the price.
+    expect(within(checkout).queryByText(offer("starter"))).toBeNull();
     await waitFor(() => expect(checkouts).toHaveLength(1));
     expect(checkouts[0]).toMatchObject({ planId: "starter", trial: true });
   });

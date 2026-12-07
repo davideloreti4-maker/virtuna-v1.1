@@ -40,6 +40,15 @@ describe("overviewOf — the cards", () => {
     expect(card!.fallback).toBe(`Mostly ${first!.name[0]!.toLowerCase()}${first!.name.slice(1)} and ${second!.name[0]!.toLowerCase()}${second!.name.slice(1)}`);
   });
 
+  it("a thin read is no read: no summary or interests, the two largest groups in words (owner 2026-12-07)", () => {
+    const thin = A.own({ calibration: { source: "description", handle: "nia.tests" }, goal_label: null }, { summary: "A made-up crowd.", interests: ["ai_art"] });
+    const [card] = overviewOf([thin], ACCOUNTS, null, NOW).cards;
+    const [first] = groupsOf(thin).groups;
+    expect(card!.summary).toBeNull();
+    expect(card!.interests).toEqual([]);
+    expect(card!.fallback).toMatch(new RegExp(`^Mostly ${first!.name[0]!.toLowerCase()}${first!.name.slice(1)}`));
+  });
+
   it("no groups: no fallback, no Compare from it", () => {
     const [card] = overviewOf([EMPTY], ACCOUNTS, null, NOW).cards;
     expect(card!.hasGroups).toBe(false);

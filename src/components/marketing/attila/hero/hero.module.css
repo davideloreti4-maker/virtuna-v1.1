@@ -147,10 +147,11 @@
 @media (min-width: 960px) {
   .hs { margin-top: 44px; }
   .stage {
-    /* the app's wide window, whole: 1292 is the narrowest window with the result's grid at its full 980 */
+    /* the app's wide window, whole: 1292 is the narrowest window with the result's grid at its full 980. Drawn 1000
+       wide (owner 2026-12-07, was 1180): the page gets shorter; the app's 13 px running text stays at 10 px on screen */
     --fx-w: 1292;
     --fx-h: 1004;
-    width: 1180px;
+    width: 1000px;
     max-width: 100%;
     border-radius: 16px;
     box-shadow: 0 70px 120px -50px rgba(0, 0, 0, 0.6);
@@ -160,7 +161,7 @@
    bottom-left corner; from 960 px at the right edge of the 44 px between the button and the window */
 .pzHero { top: calc(100% + 12px); left: max(var(--hg), calc((100% - 262px) / 2)); }
 @media (min-width: 960px) {
-  .pzHero { top: -38px; left: auto; right: max(var(--hg), calc((100% - 1180px) / 2)); }
+  .pzHero { top: -38px; left: auto; right: max(var(--hg), calc((100% - 1000px) / 2)); }
 }
 
 /* ── the window ── */

@@ -8,13 +8,9 @@
 import { describe, expect, it } from "vitest";
 
 import { NEXT_PLACEHOLDER_BY_TOOL } from "@/components/thread-next/field-copy";
-import { RING_SCALE as APP_RING_SCALE } from "@/components/audience-next/ring-card";
 import { AUDIENCE_RING as APP_AUDIENCE_RING } from "@/lib/audience-next/audience-model";
-import { AUDIENCE_STRINGS, groupCount, seenIn, shareOf } from "@/lib/audience-next/audience-words";
-import { DISCOVER_STRINGS, filterLine } from "@/lib/discover-next/discover-words";
-import { NICHE_LABELS } from "@/lib/discover-next/niches";
+import { AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
 import { timesLabel as appTimes, viewsLabel as appViews } from "@/lib/multiple-words";
-import { momentLine as appMomentLine, SIGNAL_MEANING } from "@/lib/result/brain-read";
 import { COUNT_WORDS as APP_COUNT_WORDS, countAt as appCountAt, OF_VIEWERS as APP_OF_VIEWERS } from "@/lib/result/count";
 import { HEAVY_PCT, sceneEndShareAt as appSceneEnd, watchingAt as appWatchingAt } from "@/lib/result/curve";
 import { timecode as appTimecode } from "@/lib/result/format";
@@ -55,10 +51,8 @@ import {
   viewsLabel,
   watchingAt,
 } from "../platform/panel-kit";
-import { OPEN, RING_SCALE, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
-import { cornerAt, momentLine, SIGNALS } from "../platform/panels/brain-engine";
+import { OPEN, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
 import { CHIPS, HOOKS_ASK, LABELS, packWords, REPLY, SCRIPT_ASK, SOURCE_STATS } from "../platform/panels/chat";
-import { DISCOVER } from "../platform/panels/discover";
 import { CAPTION, headingAt, LEFT } from "../platform/panels/scroll-engine";
 import { SAMPLE } from "../sample";
 import { WORDS } from "../words";
@@ -169,38 +163,21 @@ describe("the words inside the panels are the app's own", () => {
 
   it("the Audience page and a group's sheet", () => {
     const S = AUDIENCE_STRINGS;
-    /* every word the panel's page says, and no other: the page's heading over its groups is "Who they are" */
+    /* every word the panel's page says, and no other (spec 2026-12-07-audience-ring-first): the ring, the account
+       it was read from (its line by the app's own rule), the main button, then "Who they are". The example account
+       has no written read, so the app draws no caption, no Ideas and no texts: neither does the panel. */
     expect(WORDS_APP).toEqual({
       ringTotal: S.ringTotal,
       ringUnit: S.ringUnit,
+      yourAccount: S.yourAccount,
+      source: sourceLine("own", "tiktok", "read 2 Dec", 12),
+      tryVideo: S.tryVideo,
       whoTheyAre: S.whoTheyAre,
       shareOf: shareOf("your"),
       judge: S.judge,
       seen: seenIn("your"),
     });
-    /* the page draws its ring small, at the app's own scale */
-    expect(RING_SCALE).toBe(APP_RING_SCALE);
     expect(sheetOf(OPEN).count).toBe(groupCount(BY_SHARE[OPEN]!.share * 10));
-  });
-
-  it("Discover: its places, its field, its order, the niche's name, the line over a filtered grid", () => {
-    const D = DISCOVER_STRINGS;
-    expect(DISCOVER.title).toBe(D.hub.title);
-    expect(DISCOVER.tabs).toEqual([D.tabs.videos, D.tabs.collections, D.tabs.watchlist]);
-    expect(DISCOVER.search).toBe(D.placeholders.videos);
-    expect(DISCOVER.filter).toBe(D.hub.filter);
-    expect(DISCOVER.order).toBe(D.orders.views);
-    expect(DISCOVER.clear).toBe(D.videos.clear);
-    expect(DISCOVER.niche).toBe(NICHE_LABELS.food);
-    expect(DISCOVER.count([DISCOVER.niche], 8)).toBe(filterLine([NICHE_LABELS.food!], 8));
-  });
-
-  it("the Brain panel: the four signals, what each stands for, the line over them, the caption", () => {
-    expect(SIGNALS.map((s) => s.name)).toEqual(["Eyes", "Focus", "Feeling", "Wandering"]);
-    expect(SIGNALS.map((s) => s.what)).toEqual([SIGNAL_MEANING.visual, SIGNAL_MEANING.dorsal_attention, SIGNAL_MEANING.limbic, SIGNAL_MEANING.default]);
-    for (const t of [0, 6.75, 7, 29]) expect(momentLine(t)).toBe(appMomentLine(t));
-    expect(cornerAt(7)).toBe(`At ${appTimecode(7)}`);
-    expect(WORDS.platform.brainCaption).toBe("A model of attention, not a scan."); // result/brain-panel.tsx, under its two cards
   });
 
   it("the chips under an answer, and what a press sends as her turn", () => {
@@ -232,7 +209,7 @@ describe("the words inside the panels are the app's own", () => {
   });
 
   it("none of the invented words is left in what the panels say", () => {
-    const said = JSON.stringify([WORDS_APP, DISCOVER, LABELS, CHIPS, REPLY, SCRIPT_ASK, HOOKS_ASK, SOURCE_STATS, WORDS.platform, WORDS.why, WORDS.offer.pieces]);
+    const said = JSON.stringify([WORDS_APP, LABELS, CHIPS, REPLY, SCRIPT_ASK, HOOKS_ASK, SOURCE_STATS, WORDS.platform, WORDS.why]);
     for (const gone of ["Stays for", "Scrolls when", "usual”", "× usual", "Simulate the new opening", "Message Attila", "of every 100 viewers", "Tested again", "Remix this for me"]) {
       expect(said, gone).not.toContain(gone);
     }

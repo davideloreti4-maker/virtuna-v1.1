@@ -55,28 +55,33 @@ function expectCard(card: HTMLElement, plan: PlanCard) {
   expect(within(card).getByText(plan.tagline)).toBeInTheDocument();
   expect(within(card).getByText(plan.price)).toBeInTheDocument();
   whole(card, plan.billing);
-  // what the plan gives: the figure and its unit, the credits behind it, one way to spend them
+  // what the plan gives, in the creator's unit
   expect(said(card.querySelector("[data-allowance]"))).toBe(`${plan.allowance.figure} ${plan.allowance.unit}`);
-  expect(within(card).getByText(plan.allowance.credits)).toBeInTheDocument();
-  const mix = card.querySelector<HTMLElement>("[data-mix]")!;
-  expect(within(mix).getByText(plan.allowance.mixTitle)).toBeInTheDocument();
-  expect(within(mix).getAllByRole("listitem").map(said)).toEqual(plan.allowance.mix.map((m) => `${m.count} ${m.what}`));
-  // the button, then this plan's terms right under it, then what is included
+  // the button, then this plan's terms right under it, last
   const link = within(card).getByRole("link", { name: plan.action });
   expect(link).toHaveAttribute("href", plan.href);
   expect(link.nextElementSibling).toHaveAttribute("data-terms");
   expect(link.nextElementSibling).toHaveTextContent(plan.terms);
-  expect(link.nextElementSibling!.nextElementSibling).toHaveTextContent(plan.includedTitle);
-  for (const line of plan.included) expect(within(card).getByText(line)).toBeInTheDocument();
-  // the card's eight rows, which the CSS grid lines up across the cards (price.module.css: `repeat(8, auto)`)
-  expect(card.children).toHaveLength(8);
+  expect(link.nextElementSibling!.nextElementSibling).toBeNull();
+  // the credits, the month's mix and the included list are the compare table's, not the card's
+  expect(card.textContent).not.toContain(plan.allowance.credits);
+  expect(card.querySelector("[data-mix]")).toBeNull();
+  expect(card.textContent).not.toContain(plan.includedTitle);
+  // the card's six rows, which the CSS grid lines up across the cards (price.module.css: `repeat(6, auto)`)
+  expect(card.children).toHaveLength(6);
 }
 
 describe("price", () => {
-  it("shows the trial line once, what the dollar buys, and one card per plan with its own terms", () => {
+  it("shows what the dollar buys, what the same help costs, and one card per plan with its own terms", () => {
     render(<Price />);
     const w = priceWords();
-    expect(screen.getAllByText(w.trialLine)).toHaveLength(1);
+    // the trial's terms are the hero's line, each card's line and the questions': no paragraph of them here
+    expect(screen.queryByText(w.trialLine)).toBeNull();
+    // the anchor: each cost elsewhere, struck, then Attila's
+    const anchor = within(screen.getByRole("heading", { level: 3, name: WORDS.offer.costTitle }).parentElement!);
+    const costs = anchor.getAllByRole("listitem").map(said);
+    expect(costs).toEqual(WORDS.offer.cost.map((c) => (c.price === null ? `${WORDS.offer.costLastName} ${w.costLast}` : `${c.what} ${c.price}`)));
+    expect(anchor.getAllByRole("listitem").at(-1)).toHaveAttribute("data-ours");
     // what the dollar buys: every line with its note (a card's list may say a line again, so look inside the box)
     const stack = within(screen.getByRole("heading", { level: 3, name: w.stack.title }).parentElement!);
     for (const row of w.stack.rows) expect(stack.getByText(row.what).closest("li")).toHaveTextContent(row.note);
@@ -104,17 +109,13 @@ describe("price", () => {
     const [creator, pro, studio] = cards as [HTMLElement, HTMLElement, HTMLElement];
 
     expect(said(creator.querySelector("[data-allowance]"))).toBe("50 videos tested a month");
-    expect(within(creator).getByText("500 credits a month. Spend them on tests, remixes, scripts and hooks.")).toBeInTheDocument();
-    expect(within(creator.querySelector<HTMLElement>("[data-mix]")!).getAllByRole("listitem").map(said)).toEqual(["30 tests", "15 remixes", "25 scripts"]);
     expect(within(creator).getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=starter");
     whole(creator, "$1 today, then $49 a month. Cancel anytime.");
-    expect(within(creator).getByText("What’s included")).toBeInTheDocument();
 
     expect(within(pro).getByText("Best value")).toBeInTheDocument();
     expect(said(pro.querySelector("[data-allowance]"))).toBe("150 videos tested a month");
     expect(within(pro).getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=pro");
     whole(pro, "$1 today, then $99 a month. Cancel anytime.");
-    expect(within(pro).getByText("Everything in Creator, plus:")).toBeInTheDocument();
     // one badge on the page: the highlighted plan's
     expect(within(creator).queryByText("Best value")).toBeNull();
     expect(within(studio).queryByText("Best value")).toBeNull();
@@ -122,11 +123,8 @@ describe("price", () => {
     expect(within(studio).getByRole("heading", { level: 3 })).toHaveTextContent("Studio");
     expect(within(studio).getByText("$499")).toBeInTheDocument();
     expect(said(studio.querySelector("[data-allowance]"))).toBe("Unlimited videos tested, up to 30 a day");
-    expect(within(studio).getByText("No monthly limit. Up to 300 credits a day for tests, remixes, scripts and hooks.")).toBeInTheDocument();
-    expect(within(studio.querySelector<HTMLElement>("[data-mix]")!).getByText("One day could be")).toBeInTheDocument();
     expect(within(studio).getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=studio");
     whole(studio, "$1 today, then $499 a month. Cancel anytime.");
-    expect(within(studio).getByText("Everything in Pro, plus:")).toBeInTheDocument();
     // nothing the app cannot give: no seats (price-words.ts TEAM_SEATS_LIVE), no API
     expect(document.getElementById("price")!.textContent).not.toMatch(/seats?\b|\bAPI\b/i);
   });
@@ -137,11 +135,10 @@ describe("price", () => {
     const [solo, max, team] = cardsOf() as [HTMLElement, HTMLElement, HTMLElement];
     for (const [i, card] of [solo, max, team].entries()) expectCard(card, w.plans[i]!);
     expect(said(solo.querySelector("[data-allowance]"))).toBe("35 videos tested a month");
-    expect(within(solo.querySelector<HTMLElement>("[data-mix]")!).getAllByRole("listitem").map(said)).toEqual(["21 tests", "14 remixes", "23 scripts"]);
     whole(solo, "$2 today, then $50 a month. Cancel anytime.");
     expect(within(solo).getByRole("link", { name: "Start for $2" })).toHaveAttribute("href", "/start?plan=starter");
     expect(within(max).getByText("Top")).toBeInTheDocument();
-    expect(within(max).getByText("4× the videos tested: 140 a month")).toBeInTheDocument();
+    expect(said(max.querySelector("[data-allowance]"))).toBe("140 videos tested a month");
     expect(said(team.querySelector("[data-allowance]"))).toBe("Unlimited videos tested, up to 22 a day");
     whole(team, "$2 today, then $600 a month. Cancel anytime.");
     expect(document.getElementById("price")!.textContent).not.toMatch(/\$49|\$99|\$499|1,500|\b30 a day/);
@@ -186,17 +183,19 @@ describe("price", () => {
     expect(screen.getByText(w.underCards)).toBeInTheDocument();
     for (const card of cardsOf()) {
       expect(card.textContent).not.toContain(w.trialLine);
-      expect(card.textContent).not.toMatch(/days for|\d+ days/); // the trial's length is said once, above
+      expect(card.textContent).not.toMatch(/days for|\d+ days/); // the trial's length is the hero's and the questions'
     }
   });
 
-  it("puts what the dollar buys above the cards, after the trial line", () => {
+  it("puts what the dollar buys, then what the same help costs, above the cards, after the title", () => {
     const w = buildPriceWords(MAIN);
     render(<Price words={w} />);
     const stack = screen.getByRole("heading", { level: 3, name: "What $1 gets you" });
+    const anchor = screen.getByRole("heading", { level: 3, name: WORDS.offer.costTitle });
     const after = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(after(screen.getByText(w.trialLine), stack)).toBe(true);
-    expect(after(stack, cardsOf()[0]!)).toBe(true);
+    expect(after(screen.getByRole("heading", { level: 2, name: w.offerTitle }), stack)).toBe(true);
+    expect(after(stack, anchor)).toBe(true);
+    expect(after(anchor, cardsOf()[0]!)).toBe(true);
     const rows = within(stack.parentElement!).getAllByRole("listitem");
     expect(rows.map(said)).toEqual(w.stack.rows.map((r) => `${r.what} ${r.note}`));
   });

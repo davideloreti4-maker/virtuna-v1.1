@@ -32,11 +32,10 @@ export const WORDS = {
   handle: { label: "Your TikTok handle", placeholder: "yourtiktok", at: "@" },
   // The logo wall (band.tsx): the small word over each cell's name. Which cells there are, and which are live, is
   // logos.ts's (a model is on the page only while the code calls it).
-  wall: { platform: "Made for", model: "Built on", next: "Coming soon", company: "A product of", soon: "Coming soon to" },
+  wall: { platform: "Made for", model: "Built on", company: "A product of" },
   // The numbers strip (band.tsx): the figures are scale.ts's, these are their names and the line that dates them.
   why: {
     title: "Everyone else finds out after they post.",
-    body: "You post, wait two days, and the numbers tell you it flopped. By then it’s public, and it’s too late to fix. Attila shows you while you can still change it.",
     // the band's two cards (band.tsx): each row's steps, the last one its verdict
     rows: [
       { label: "Everyone else", steps: ["Post", "Wait two days", "It flopped."] },
@@ -55,28 +54,19 @@ export const WORDS = {
     // in two tones: the test the visitor came for, then what it leads to
     title: "Test the video.",
     titleEnd: "Then make the next one.",
-    // The tour opens with the test (the result, who the viewers are, what holds their attention, asking why), then
-    // the next video (find one that worked, make it yours). Each line says only what its panel shows, and the panel
-    // shows only what the app has (owner 2026-12-06): the result names who leaves and when; hooks get their numbers
-    // when the creator simulates them; a video's page is where the app says why it worked.
+    // The tour plays on one stage (platform.tsx): the test (the result, who the viewers are, asking why), then the next
+    // video (make it yours). Each line says only what its panel shows, and the panel shows only what the app has
+    // (owner 2026-12-06): the result names who leaves and when; hooks get their numbers when the creator simulates them.
     chapters: [
       { id: "scroll", title: "The second they scroll.", line: "Your video plays to your 1,000 viewers. You see which groups leave, and at which second." },
-      { id: "audience", title: "Your audience.", line: "1,000 simulated viewers in ten groups, built from your account. Open a group to see how it judges a video." },
-      { id: "brain", title: "What holds attention.", line: "Where eyes go, how closely they follow, how much it moves them, when minds wander. Second by second." },
-      { id: "strategist", title: "Ask why they left.", line: "“Why did they scroll at 0:03?” Attila answers from your results and tells you what to change." },
-      { id: "discover", title: "What’s blowing up in your niche.", line: "Videos that beat their creator’s usual views. Open one to see why it worked." },
-      { id: "remix", title: "Make it yours.", line: "Pick one. Attila turns it into your own hook and script. Then test 5 hooks on your audience." },
+      { id: "audience", title: "Your audience.", line: "1,000 simulated viewers in ten groups, built from your account." },
+      { id: "strategist", title: "Ask why they left.", line: "Attila answers from your results and tells you what to change." },
+      { id: "remix", title: "Make it yours.", line: "Pick a video that worked in your niche. Attila turns it into your own hook and script. Then test 5 hooks on your audience." },
     ],
-    /** the app's own caption under its Brain panel (result/brain-panel.tsx): inside the brain panel's frame, and under
-        it on a phone (panels/brain.tsx), before the surface's credit */
-    brainCaption: "A model of attention, not a scan.",
   },
-  // The small label over a section's title (landing.module.css .label).
-  labels: { platform: "The platform", library: "The library", method: "How it works", offer: "Pricing" },
   // The ledger (ledger.tsx): real posts from the library. Its title is the first row's own numbers (ledger-data.ts).
   ledger: {
     title: (followers: string, views: string) => `${followers} followers. ${views} views.`,
-    line: "Real TikTok posts from the library, ranked by views per follower. Open one in Attila to see why it worked and turn it into your script.",
     /** the library's size, said once, here (scale.ts counts it; the hero's first line is the whole dataset) */
     library: (videos: string, views: string) => `From a library of ${videos} viral videos with ${views} views between them.`,
     cols: { hook: "Hook", followers: "Followers", views: "Views", times: "vs. followers" },
@@ -84,18 +74,6 @@ export const WORDS = {
     see: "See the post",
     seeLabel: (hook: string) => `See the post that opens “${hook}”`,
     note: (date: string) => `Public TikTok posts, counted ${date}. Their creators have no connection to Attila.`,
-  },
-  // How it works, said plainly (method.tsx): what the simulation is built from, and what it does not promise.
-  method: {
-    // in two tones, as the headline: the statement, then what follows from it
-    title: "It’s a simulation.",
-    titleEnd: "Here’s what that means.",
-    items: [
-      { title: "Built from your account", line: "Attila reads your public TikTok videos and builds ten viewer groups from them: who they are, what they stay for, what makes them scroll." },
-      { title: "Ten groups, 1,000 viewers", line: "Each group gets its share of your audience. If 16% of your viewers are loyal followers, that group is 160 of the 1,000." },
-      { title: "The whole video, second by second", line: "Attila watches your video, picture and sound. Each group decides at every second whether it stays." },
-      { title: "What it can’t do", line: "It can’t promise views. Nothing can. It shows where your viewers would leave, while you can still change the video." },
-    ],
   },
   // Creators' results (proof.tsx). The entries are proof-data.ts's; `slot` is what an open slot says it is waiting for
   // (a preview build only: visitors never see a slot).
@@ -173,8 +151,8 @@ export const WORDS = {
     },
     /** the way out, as every line of terms ends */
     cancel: "Cancel anytime",
-    // What the same help costs elsewhere. The last fact has no price of its own: the column's end says Attila's
-    // (`priceWords().costLast`, the trial offer).
+    // What the same help costs elsewhere (price.tsx Anchor, struck). The last fact has no price of its own: the row
+    // says Attila's (`priceWords().costLast`, the trial offer).
     costTitle: "What the same help costs",
     cost: [
       { what: "A content strategist", price: "$150–300 an hour" },
@@ -183,12 +161,6 @@ export const WORDS = {
       { what: "Your audience’s reaction before you post", price: null },
     ],
     costLastName: "Attila",
-    // The pieces beside the costs (price/cost.tsx) and the three under the plan cards (price/pieces.tsx) are the app's
-    // own parts, drawn with the app's own labels (platform/panels/chat.tsx and its neighbours; a test holds each label
-    // to the app's). The page's words here are only the three captions.
-    pieces: {
-      captions: ["Your audience, before you post", "Hooks tested on your viewers", "What’s blowing up in your niche"],
-    },
     // The plan cards (price-words.ts builds them). Plan names, prices, credit counts and savings come from pricing:
     // the functions take them as they are shown ("1,500", "$189", "Creator"). A card says what a plan gives in the
     // creator's unit (videos tested), then the credits behind it and one way to spend them.
@@ -322,7 +294,7 @@ export const WORDS = {
   },
   questions: {
     title: "Questions",
-    // The objections a creator arrives with, in the order they come up, answered plainly (questions.tsx puts the
+    // The six objections a creator arrives with, in the order they come up, answered plainly (questions.tsx puts the
     // price's question, which is pricing's, after `first`, then the small-account one, whose numbers are the ledger's).
     first: [
       { q: "What happens when I tap Start?", a: "Three quick questions and your email. Attila builds your 1,000 viewers for free, in about two minutes. You pay when you test your first video." },
@@ -335,9 +307,6 @@ export const WORDS = {
     items: [
       { q: "Does it work for Instagram?", a: "Yes. The library and the tests work for Reels too. Your simulated viewers are built from a TikTok account today. No TikTok? Tell Attila what your videos are about and it builds an audience for your niche." },
       { q: "What does it need from my account?", a: "Your handle. Attila reads your public videos and their numbers. It never asks for your password." },
-      { q: "Why not just ask ChatGPT?", a: "A chatbot hasn’t watched your video and doesn’t know your viewers. Attila watches the whole video, picture and sound, and plays it to an audience built from your account." },
-      { q: "I don’t have anything filmed.", a: "Start from a viral video in your niche. Attila turns it into your script and tells you what to film." },
-      { q: "Will I sound like everyone else?", a: "A remix keeps the structure that worked and swaps in your subject and your words. The script is written for your audience, then tested on it." },
     ],
   },
   // the close removes the last objection: what is free, how long it takes, what the first test costs (the price is pricing's)

@@ -4,11 +4,9 @@ import { useCallback, useId } from "react";
 
 import { Card } from "@/components/ui/card";
 import { useCoverSource } from "@/lib/covers/use-cover-source";
-import type { AudiencePage, Figure, ReadVideo, Whose } from "@/lib/audience-next/audience-model";
+import type { AudiencePage, ReadVideo, Whose } from "@/lib/audience-next/audience-model";
 import { postsAbout, viewsLabel } from "@/lib/audience-next/audience-words";
 import { cn } from "@/lib/utils";
-
-import { Figures } from "./figures";
 
 /**
  * The videos Attila read (spec 3.2.8): "Your videos Attila read" ("Their …"), with no count beside it (the
@@ -25,8 +23,7 @@ import { Figures } from "./figures";
  * With no cover on the card at all, no tiles: three blank boxes said nothing and took the captions'
  * room (2026-12-04: no account read had stored a cover yet, so every card was led by blank tiles).
  *
- * The account's figures (`figures`), when given: one compact row under the heading (spec
- * 2026-12-06-audience-insight-first, 4).
+ * The account's figures are the page's tiles (spec 2026-12-07-audience-ring-first, 3), never this card's.
  */
 
 const TONE: Record<NonNullable<ReadVideo["times"]>["tone"], string> = {
@@ -65,15 +62,7 @@ function Thumb({ src }: { src: string | null }) {
   );
 }
 
-export function VideosCard({
-  videos,
-  whose,
-  figures = [],
-}: {
-  videos: NonNullable<AudiencePage["videos"]>;
-  whose: Whose;
-  figures?: readonly Figure[];
-}) {
+export function VideosCard({ videos, whose }: { videos: NonNullable<AudiencePage["videos"]>; whose: Whose }) {
   const headingId = useId();
   const pictured = videos.rows.some((row) => row.cover !== null);
   return (
@@ -84,11 +73,6 @@ export function VideosCard({
             {videos.heading}
           </h2>
         </div>
-        {figures.length > 0 && (
-          <div className="pb-2">
-            <Figures figures={figures} compact />
-          </div>
-        )}
         <ul className="divide-y divide-border">
           {videos.rows.map((row) => (
             <li key={row.key} data-video="" className="flex items-start gap-3 py-3">
