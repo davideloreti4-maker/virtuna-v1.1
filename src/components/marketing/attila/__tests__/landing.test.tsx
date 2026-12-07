@@ -34,7 +34,7 @@ describe("AttilaLanding", () => {
     // the pill over the headline: the twist, one tap from the window that shows it
     // (its viewers are scale.ts's, the test's size, never typed)
     const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text(count(SCALE.viewersPerTest))}` });
-    expect(pill).toHaveAccessibleName("New Test your video on 1,000 clones of your audience");
+    expect(pill).toHaveAccessibleName("New Test your video on 1,000 audience clones");
     expect(pill).toHaveAttribute("href", "#clone");
     // the light round its hairline: a rect tracing the border, its length normalised to 100 so one dash laps it at an
     // even speed (owner 2026-12-07); hidden from readers, no title

@@ -29,22 +29,24 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
 
 ### 1. Pill (announcement style)
 
-- **Words (owner follow-up, round 2, 2026-12-07):** a small **New** tag, then "Test your video on 1,000 clones of your
-  audience", then a chevron. Accessible name: "New Test your video on 1,000 clones of your audience".
+- **Words (owner follow-up, round 2, 2026-12-07):** a small **New** tag, then "Test your video on 1,000 audience
+  clones", then a chevron, on phones and desktop alike. Accessible name: "New Test your video on 1,000 audience
+  clones".
   - "1,000" is `count(SCALE.viewersPerTest)`, never typed: `words.ts` `hero.pill.text` is
-    `(viewers) => "Test your video on ${viewers} clones of your audience"`.
+    `(viewers) => "Test your video on ${viewers} audience clones"`.
   - Replaces "Test on 1,000 clones of your audience" (round 1), which replaced "Clone your audience". The line under
     the headline no longer says the test (§3), so the pill does.
+  - Owner ruling (round 2 fix): "Test your video on 1,000 clones of your audience" could not stand on one line on any
+    phone (unwrapped 379.7 px at 13 px, 368.1 at 12.5; the room inside the gutters is 328–361), so the words were
+    cut to "audience clones".
 - **Tap:** scrolls to the app window (`#clone`, a new id on the window's caption).
 - **Form:**
   - One line at 360, 375 and 390 px. 13 px text (12.5 px under 380 px, never less; 14 px from 960 px), 28 high,
     fully round. The height is its padding round the New tag (4 px top and bottom; 5 px and 30 high from 960 px), not
     a fixed height, so a wrapped line would show as a taller pill instead of spilling out of it. The e2e counts the
     line boxes of the words after the tag (one distinct top) at 393 and at 360/375/390.
-  - **Measured (round 2): the round-2 words do not fit one line on any phone.** Unwrapped, the pill is 379.7 px at
-    13 px and 368.1 px at 12.5 px; the room inside the 16 px gutters is 328 (360), 343 (375), 358 (390), 361 (393).
-    With no padding and no gaps at all it is still 328.1 px at 12.5 px. It wraps to two lines (44 high) at 360–393;
-    one line from 960 px (403 × 30). Open for the owner.
+  - **Measured (round 2, "audience clones"):** one line, 28 high, at 360 (322.9 wide at 12.5 px, room 328), 375
+    (322.9), 390 and 393 (332.7 at 13 px); one line from 960 px (352.3 × 30).
   - Fill `rgba(255,255,255,.04)` with a 10% hairline. The hairline goes to 16% on hover.
   - **The words carry it (round 2):** `var(--text)`, weight 500, `letter-spacing: -0.006em`.
   - **The New tag is quiet (round 2; the solid cream fill outweighed the words):** its word in `var(--text)` on a faint
@@ -220,9 +222,9 @@ landing's spacing steps.
 | `.covers` top margin | 24 (was 18) | 28 (was 22) |
 | `.go` top margin | 28 (was 22) | 36 (was 28) |
 
-Measured with the round-2 words (the pill on two lines on phones): the button ends at 535 of 664 at 390×664 and at
-558 of 640 at 360×640; the page is 6,889 px at 393 (budget 7,000); at 1440×900 the window's top is at 681 px (0.76
-of a screen; bound 1.25).
+Measured with the round-2 words (the pill on one line): the button ends at 519 of 664 at 390×664 and at 542 of 640
+at 360×640; the page is 6,873 px at 393 (budget 7,000); at 1440×900 the window's top is at 681 px (0.76 of a screen;
+bound 1.25).
 
 ## Rules this design keeps
 

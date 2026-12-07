@@ -53,7 +53,7 @@ describe("WORDS", () => {
     expect(WORDS.hero.clone.line(10)).toBe("By a model trained on 10 million viral videos.");
     // the hero's other functions, exactly (the JSON guards above cannot see a function's words; the figures are passed
     // in from scale.ts and ledger-data.ts, never typed here)
-    expect(WORDS.hero.pill.text("1,000")).toBe("Test your video on 1,000 clones of your audience");
+    expect(WORDS.hero.pill.text("1,000")).toBe("Test your video on 1,000 audience clones");
     // a period after "Stop guessing", so "Steal" opens its own sentence (owner 2026-12-07, round 2)
     expect(WORDS.hero.sub.line("@paula.eatss", "767", "3.8 million")).toBe(
       "@paula.eatss had 767 followers when one video hit 3.8 million views. Stop guessing. Steal what already works and make it yours.",

@@ -512,7 +512,7 @@ test.describe("first screen", () => {
         await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
         const pill = page.getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text(count(SCALE.viewersPerTest))}` });
         await expect(pill).toBeVisible();
-        await expect(pill).toHaveAccessibleName("New Test your video on 1,000 clones of your audience");
+        await expect(pill).toHaveAccessibleName("New Test your video on 1,000 audience clones");
         await expect(pill).toHaveAttribute("href", "#clone");
         /* the line: the first ledger row's creator by their @ (owner 2026-12-07), its numbers, then "Stop guessing." and
            its own sentence, ending on "make it yours." */

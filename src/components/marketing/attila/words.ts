@@ -30,8 +30,8 @@ export const WORDS = {
    */
   hero: {
     // the pill over the headline: the twist nobody else has, one tap from the window that shows it (owner 2026-12-07,
-    // words round 2). `viewers` is the test's size, scale.ts viewersPerTest.
-    pill: { tag: "New", text: (viewers: string) => `Test your video on ${viewers} clones of your audience` },
+    // words round 2, cut to one line on every phone). `viewers` is the test's size, scale.ts viewersPerTest.
+    pill: { tag: "New", text: (viewers: string) => `Test your video on ${viewers} audience clones` },
     // the headline: the dataset's live count (count-up.tsx), then these words; `titleEnd` in the quiet grey.
     title: "viral videos you can steal",
     // the goal, as VolumeReel names its own ("to scale your app to $10K a month+"): a goal, not a promise
