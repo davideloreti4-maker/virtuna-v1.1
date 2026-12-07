@@ -12,7 +12,7 @@ import { axe } from "vitest-axe";
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { DEV_NOW, DEV_PAGES } from "@/app/(app)/dev/audience/fixtures";
-import { audiencePageOf, type AudiencePage } from "@/lib/audience-next/audience-model";
+import { audiencePageOf, splitFirst, type AudiencePage } from "@/lib/audience-next/audience-model";
 import type { SignaturePersona } from "@/lib/audience/audience-types";
 import { MenuButton } from "@/components/shell/menu-button";
 import { useShellStore } from "@/stores/shell-store";
@@ -22,7 +22,6 @@ import { AudienceNextLoading, AudienceScreen, type AudienceScreenProps } from ".
 /** A line's text with its non-breaking spaces read as spaces (`PlatformLine` keeps each part on one line). */
 const spaced = (text: string | null): string | null => text?.replace(/\u00a0/g, " ") ?? null;
 import { Face } from "../face";
-import { Figures } from "../figures";
 
 afterEach(() => {
   cleanup();
@@ -68,63 +67,69 @@ const press = (el: HTMLElement) => {
 };
 
 describe("AudienceScreen: an audience, what it shows", () => {
-  it("own: the heading, where it came from, the figures, the main button, the groups, the texts, the videos", () => {
+  it("own: the ring and its caption, where it came from, the figures, the buttons, the groups, the texts, the videos", () => {
     showing(OWN);
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Audience"]);
 
-    // Where it came from, not the name again: the name is not the identity row's line (2026-12-05).
+    // The ring leads, full size, the read's first sentence under it (spec 2026-12-07, 1).
+    const ring = block("ring")!;
+    expect(ring.querySelectorAll("[data-wedge]")).toHaveLength(10);
+    expect(ring.querySelector("[data-ring-scaled]")).toBeNull();
+    expect(ring.querySelector('[data-part="caption"]')!.textContent).toBe(splitFirst(OWN.summary)!.first);
+    expect(screen.queryByText(OWN.summary!)).toBeNull(); // never the whole summary
+
+    // Where it came from, not the name again: the name is not the title (2026-12-05).
     const identity = within(block("identity")!);
+    expect(identity.getByRole("heading", { level: 2 })).toHaveTextContent(/^Your account$/);
     expect(identity.queryByText("@nia.tests")).toBeNull();
-    expect(identity.getByText("TikTok · 48.2K followers")).toBeTruthy();
+    expect(spaced(identity.getByText(/read 14 Aug/).textContent)).toBe("TikTok · read 14 Aug · 12 videos");
 
-    // The figures: one compact row under the videos' heading.
-    const figures = block("videos")!.querySelector<HTMLElement>("[data-figures]")!;
-    const terms = Array.from(figures.querySelectorAll("dt")).map((d) => d.textContent);
-    const values = Array.from(figures.querySelectorAll("dd")).map((d) => d.textContent);
-    expect(figures.tagName).toBe("DL");
-    expect(terms).toEqual(["Followers", "Likes", "Posts", "Usual views"]);
-    expect(values).toEqual(OWN.figures.map((f) => f.value));
-    expect(values[3]).toBe("12.8K");
+    // The figures: the tiles, under the identity, and nowhere else.
+    const figures = block("figures")!;
+    expect(Array.from(figures.querySelectorAll("dt")).map((d) => d.textContent)).toEqual(["Followers", "Likes", "Posts", "Usual views"]);
+    expect(Array.from(figures.querySelectorAll("dd")).map((d) => d.textContent)).toEqual(OWN.figures.map((f) => f.value));
+    expect(document.querySelectorAll("dl")).toHaveLength(1);
+    expect(document.body.textContent!.match(/Followers/g)).toHaveLength(1);
 
-    expect(screen.getByRole("button", { name: /Try a video on them/ })).toBeTruthy();
+    expect(within(block("actions")!).getAllByRole("button").map((b) => b.textContent)).toEqual(["Try a video on them", "Ideas for them"]);
     expect(screen.queryByRole("button", { name: "Use for new chats" })).toBeNull();
 
     const groups = within(block("groups")!);
     expect(groups.getByRole("heading", { name: "Who they are" })).toBeTruthy();
     expect(groups.getByText("share of your viewers")).toBeTruthy();
+    expect(block("groups")!.querySelector("[data-wedge]")).toBeNull(); // the ring is the page's, not the card's
     const first = OWN.groups[0]!;
     expect(groupRows()[0]!.textContent).toContain(first.name);
     expect(groupRows()[0]!.textContent).toContain(`“${first.line}”`);
     expect(groupRows()[0]!.textContent).toContain(`${first.percent}%`);
 
+    // The texts: each its first sentence and More; then the interests.
     const texts = within(block("texts")!);
-    expect(texts.getByRole("heading", { name: "What works with them" })).toBeTruthy();
-    expect(texts.getByRole("heading", { name: "What falls flat" })).toBeTruthy();
-    // Each text whole, in the primary colour: no More.
-    expect(texts.getByText(`${OWN.texts.works!.first} ${OWN.texts.works!.rest!}`)).toHaveClass("text-foreground");
-    expect(texts.getByText(`${OWN.texts.flat!.first} ${OWN.texts.flat!.rest!}`)).toBeTruthy();
-    expect(texts.queryAllByRole("button", { name: "More" })).toHaveLength(0);
+    expect(texts.getAllByRole("heading").map((h) => h.textContent)).toEqual(["What works with them", "What falls flat", "Interests"]);
+    expect(texts.getByText(OWN.texts.works!.first, { exact: false })).toBeTruthy();
+    expect(texts.queryByText(OWN.texts.works!.rest!, { exact: false })).toBeNull();
+    expect(texts.getAllByRole("button", { name: "More" })).toHaveLength(2);
+    expect(texts.getByRole("list", { name: "Interests" }).textContent).toContain(OWN.interests[0]!);
 
     const videos = within(block("videos")!);
     expect(videos.getByRole("heading", { name: "Your videos Attila read" })).toBeTruthy();
     // No count beside the heading, shown or said: the archive can hold more than one read's posts, so its
-    // number disagrees with the source line's "12 videos". (The figures' Posts, a bare number, sits under it.)
-    const headingRow = videos.getByRole("heading", { name: "Your videos Attila read" }).parentElement!;
-    expect(headingRow.textContent).toBe("Your videos Attila read");
-    expect(within(headingRow).queryByText(/^\d+( read)?$/)).toBeNull();
+    // number disagrees with the source line's "12 videos". No figures under it either: they are the tiles.
+    expect(videos.getByRole("heading", { name: "Your videos Attila read" }).parentElement!.textContent).toBe("Your videos Attila read");
+    expect(videos.queryByText(/^\d+( read)?$/)).toBeNull();
     const rows = videos.getAllByRole("listitem").filter((li) => li.hasAttribute("data-video"));
     expect(rows).toHaveLength(3);
     expect(rows[0]!.textContent).toContain(OWN.videos!.rows[0]!.text);
     expect(within(rows[0]!).getByText("259K views")).toBeTruthy();
     expect(rows[0]!.textContent).toContain("20× your usual");
-    expect(videos.getByText("Budget meal prep · 6")).toBeTruthy();
     expect(videos.getByRole("list", { name: "What you post about" }).textContent).toContain("Budget meal prep · 6");
     expect(videos.queryAllByRole("button")).toHaveLength(0); // the topics are chips, not buttons
   });
 
-  it("an identity with nothing known about it: no line", () => {
-    showing({ ...OWN, facts: "", read: null, isDefault: false });
-    expect(block("identity")!.querySelector('[data-part="facts"]')).toBeNull();
+  it("an identity with nothing known about it: the title alone", () => {
+    showing({ ...OWN, source: { ...OWN.source, line: "" }, isDefault: false });
+    const title = within(block("identity")!).getByRole("heading", { name: "Your account" });
+    expect(title.nextElementSibling).toBeNull();
     expect(block("identity")!.querySelectorAll("p")).toHaveLength(0);
   });
 
@@ -135,63 +140,41 @@ describe("AudienceScreen: an audience, what it shows", () => {
     expect(text.className).toMatch(/\bline-clamp-2\b/);
   });
 
-  it("the figures' tiles (the creator page's): one row of as many tiles as figures; four go two by two in a body under 360", () => {
-    const { container, rerender } = render(<Figures figures={OWN.figures} />);
-    expect(container.querySelector("dl")!.className).toMatch(/(^|\s)grid-cols-2(\s|$)/);
-    expect(container.querySelector("dl")!.className).toContain("@min-[360px]:grid-cols-4");
+  it("the figures: one row of as many tiles as figures; four go two by two in a body under 360", () => {
+    showing(OWN);
+    expect(block("figures")!.querySelector("dl")!.className).toMatch(/(^|\s)grid-cols-2(\s|$)/);
+    expect(block("figures")!.querySelector("dl")!.className).toContain("@min-[360px]:grid-cols-4");
     // 16 in, as the cards' words; 8 only where four share a row in a body from 360 to 480 ("Usual views").
-    const tile = container.querySelector("dl > div")!.classList;
+    const tile = block("figures")!.querySelector("dl > div")!.classList;
     expect(tile.contains("px-4")).toBe(true);
     expect(tile.contains("@min-[360px]:@max-[480px]:px-2")).toBe(true);
-    rerender(<Figures figures={DEV_PAGES.few.page.figures} />);
-    expect(container.querySelector("dl")!.className).toMatch(/(^|\s)grid-cols-3(\s|$)/);
+    cleanup();
+    showing(DEV_PAGES.few.page);
+    expect(block("figures")!.querySelector("dl")!.className).toMatch(/(^|\s)grid-cols-3(\s|$)/);
   });
 
-  it("the page's figures: one compact row that wraps, each value beside its label", () => {
+  it("the blocks follow the phone's order, each a direct child of the body", () => {
     showing(OWN);
-    const figures = block("videos")!.querySelector<HTMLElement>("[data-figures]")!;
-    expect(figures).toHaveClass("flex", "flex-wrap");
-    const pairs = Array.from(figures.querySelectorAll<HTMLElement>(":scope > div"));
-    expect(pairs).toHaveLength(OWN.figures.length);
-    // HTML's order in a group, dt then dd; the value is drawn first on screen (`order-2` on the label).
-    for (const pair of pairs) {
-      expect(pair.children[0]!.tagName).toBe("DT");
-      expect(pair.children[1]!.tagName).toBe("DD");
-      expect(pair).toHaveClass("flex");
-      expect(pair.children[0]).toHaveClass("order-2");
-    }
-    expect(pairs.map((pair) => pair.textContent)).toEqual(OWN.figures.map((f) => `${f.label}${f.value}`));
-  });
-
-  it("with figures and no videos: a figures block holds them", () => {
-    showing({ ...OWN, videos: null });
-    expect(blockNames()).toEqual(["identity", "read", "texts", "actions", "groups", "figures"]);
-    expect(Array.from(block("figures")!.querySelectorAll("dt")).map((d) => d.textContent)).toEqual(OWN.figures.map((f) => f.label));
-  });
-
-  it("the blocks follow the reading order, each a direct child of the body", () => {
-    showing(OWN);
-    expect(blockNames()).toEqual(["identity", "read", "texts", "actions", "groups", "videos"]);
-    const body = block("identity")!.parentElement!;
+    expect(blockNames()).toEqual(["ring", "identity", "figures", "actions", "groups", "texts", "videos"]);
+    const body = block("ring")!.parentElement!;
     expect(Array.from(body.children).map((c) => c.getAttribute("data-block"))).toEqual(blockNames());
   });
 
-  it("another creator: Another creator in its line, their viewers; no figures and no videos when none were read", () => {
+  it("another creator: titled Another creator, their line, their viewers; no figures and no videos when none were read", () => {
     const page = DEV_PAGES.other.page;
     showing(page);
-    expect(within(block("identity")!).getByText(page.facts)).toBeTruthy();
-    expect(page.facts.startsWith("Another creator")).toBe(true);
+    expect(within(block("identity")!).getByRole("heading", { level: 2 })).toHaveTextContent(/^Another creator$/);
     expect(page.source.line.startsWith("TikTok")).toBe(true);
     expect(screen.getByText("share of their viewers")).toBeTruthy();
-    expect(blockNames()).toEqual(["identity", "read", "texts", "actions", "groups"]);
+    expect(blockNames()).toEqual(["ring", "identity", "actions", "groups", "texts"]);
   });
 
-  it("described: Described by you (More has the name), the description; the viewers", () => {
+  it("described: titled Described by you (More has the name), the description; the viewers", () => {
     const page = DEV_PAGES.described.page;
     showing(page);
     const identity = within(block("identity")!);
     expect(identity.queryByText("Busy parents who meal-prep")).toBeNull();
-    expect(identity.getByText("Described by you")).toBeTruthy();
+    expect(identity.getByRole("heading", { level: 2 })).toHaveTextContent(/^Described by you$/);
     expect(identity.getByText(page.source.description!)).toBeTruthy();
     expect(screen.getByText("share of the viewers")).toBeTruthy();
     expect(block("figures")).toBeNull();
@@ -201,7 +184,7 @@ describe("AudienceScreen: an audience, what it shows", () => {
   it("few: no Usual views, and the read videos carry no multiple", () => {
     const page = DEV_PAGES.few.page;
     showing(page);
-    expect(Array.from(block("videos")!.querySelectorAll("[data-figures] dt")).map((d) => d.textContent)).toEqual(["Followers", "Likes", "Posts"]);
+    expect(Array.from(block("figures")!.querySelectorAll("dt")).map((d) => d.textContent)).toEqual(["Followers", "Likes", "Posts"]);
     expect(block("videos")!.textContent).not.toMatch(/usual/);
     expect(block("videos")!.querySelectorAll("[data-video]")).toHaveLength(2);
     expect(within(block("videos")!).queryByText("2")).toBeNull(); // no count beside the heading
@@ -209,36 +192,26 @@ describe("AudienceScreen: an audience, what it shows", () => {
 
   it("bare: a block with nothing to show is not drawn; the rows have no line", () => {
     showing(DEV_PAGES.bare.page);
-    expect(blockNames()).toEqual(["identity", "groups", "actions"]);
+    expect(blockNames()).toEqual(["ring", "identity", "actions", "groups"]);
+    expect(block("ring")!.querySelector('[data-part="caption"]')).toBeNull();
     expect(groupRows()[0]!.textContent).not.toMatch(/[“”]/);
   });
 
-  it("a thin read is no read: no read block, the groups right after the identity", () => {
-    // A thin read's summary and interests are the niche search's, not the account's: not shown.
-    showing({ ...OWN, thin: true, summary: "A made-up crowd.", interests: ["Magic"] });
-    expect(block("read")).toBeNull();
-    expect(screen.queryByText("A made-up crowd.")).toBeNull();
-    expect(blockNames().slice(0, 2)).toEqual(["identity", "groups"]);
-    cleanup();
-    // The same page not thin: the read leads.
-    showing({ ...OWN, thin: false, summary: "A made-up crowd.", interests: ["Magic"] });
-    expect(blockNames().slice(0, 2)).toEqual(["identity", "read"]);
+  it("a thin read is no read: no caption, no texts, no interests (the model empties them)", () => {
+    const input = DEV_PAGES.own.input;
+    const thin = audiencePageOf({ ...input, audience: { ...input.audience, calibration: { source: "description", handle: "nia.tests" }, goal_label: null } }, DEV_NOW);
+    expect(thin.thin).toBe(true);
+    showing(thin);
+    expect(block("ring")!.querySelector('[data-part="caption"]')).toBeNull();
+    expect(block("texts")).toBeNull();
+    expect(within(block("actions")!).queryByRole("button", { name: "Ideas for them" })).toBeNull();
+    expect(blockNames()).toEqual(["ring", "identity", "actions", "groups"]);
   });
 
-  it("an audience with no groups: No groups yet under the heading, in place of the rows; no share line", () => {
+  it("an audience with no groups: the pale ring, no groups card", () => {
     showing({ ...OWN, wedges: [], groups: [] });
-    const groups = within(block("groups")!);
-    expect(groups.getByRole("heading", { name: "Who they are" })).toBeTruthy();
-    const empty = groups.getByText("No groups yet");
-    expect(empty).toHaveClass("text-foreground-secondary");
-    expect(groups.queryByRole("list")).toBeNull();
-    expect(groups.queryByText(/^share of /)).toBeNull();
-  });
-
-  it("an audience with no groups: the pale ring, small, and no rows", () => {
-    showing({ ...OWN, wedges: [], groups: [] });
-    expect(groupRows()).toHaveLength(0);
-    const ring = block("groups")!.querySelector<HTMLElement>("[data-ring-scaled]")!;
+    expect(blockNames()).not.toContain("groups");
+    const ring = block("ring")!;
     expect(ring.querySelectorAll("[data-wedge]")).toHaveLength(10);
     expect(Array.from(ring.querySelectorAll("[data-wedge]")).every((w) => w.getAttribute("data-look") === "pale")).toBe(true);
     expect(ring.querySelectorAll("text")).toHaveLength(0);
@@ -391,31 +364,42 @@ describe("AudienceScreen: the groups", () => {
   it("the focused group's wedge stays; the ring names it", () => {
     const focus = OWN.groups[2]!;
     showing(OWN, { focus: focus.group });
-    const ring = block("groups")!.querySelector<HTMLElement>("[data-ring-scaled]")!;
+    const ring = block("ring")!;
     expect(ring.querySelectorAll("[data-dimmed]")).toHaveLength(9);
-    expect(ring.textContent).toContain(focus.name);
+    expect(ring.querySelector("[data-ring-centre]")!.textContent).toContain(focus.name);
   });
 });
 
 describe("AudienceScreen: the texts", () => {
-  it("each text shows whole, side by side from a body of 560", () => {
+  it("a text's More shows the rest in place and moves the focus to it", () => {
     showing(OWN);
     const texts = within(block("texts")!);
-    expect(texts.getByText(`${OWN.texts.works!.first} ${OWN.texts.works!.rest!}`)).toBeTruthy();
-    expect(texts.getByText(`${OWN.texts.flat!.first} ${OWN.texts.flat!.rest!}`)).toBeTruthy();
-    expect(texts.queryByRole("button", { name: "More" })).toBeNull();
-    expect(block("texts")!.firstElementChild).toHaveClass("grid", "@min-[560px]:grid-cols-2");
+    press(texts.getAllByRole("button", { name: "More" })[0]!);
+    const rest = texts.getByText(OWN.texts.works!.rest!);
+    expect(document.activeElement).toBe(rest);
+    expect(texts.getAllByRole("button", { name: "More" })).toHaveLength(1);
+    expect(texts.queryByText(OWN.texts.flat!.rest!)).toBeNull();
   });
 
-  it("a missing text is left out; with both missing, no card", () => {
-    showing({ ...OWN, texts: { works: { first: "Short and plain.", rest: null }, flat: null } });
+  it("a missing text is left out; with both texts and the interests missing, no card", () => {
+    showing({ ...OWN, texts: { works: { first: "Short and plain.", rest: null }, flat: null }, interests: [] });
     const texts = within(block("texts")!);
     expect(texts.getByRole("heading", { name: "What works with them" })).toBeTruthy();
     expect(texts.queryByRole("heading", { name: "What falls flat" })).toBeNull();
+    expect(texts.queryByRole("heading", { name: "Interests" })).toBeNull();
     expect(texts.queryByRole("button", { name: "More" })).toBeNull();
     cleanup();
-    showing({ ...OWN, texts: { works: null, flat: null } });
+    showing({ ...OWN, texts: { works: null, flat: null }, interests: [] });
     expect(block("texts")).toBeNull();
+  });
+
+  it("interests alone still get the card: chips, cut on the chip, never breaking the row", () => {
+    const long = `Made-up interest ${"x".repeat(40)}`;
+    showing({ ...OWN, texts: { works: null, flat: null }, interests: ["Magic", long] });
+    const list = within(block("texts")!).getByRole("list", { name: "Interests" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Magic", long]);
+    expect(within(list).getByText(long)).toHaveClass("truncate");
+    expect(hasClasses(within(list).getByText(long).closest("li")!, "max-w-full", "min-w-0")).toBe(true);
   });
 });
 
@@ -467,7 +451,9 @@ describe("AudienceScreen: the buttons", () => {
     const ideas = screen.getByRole("button", { name: "Ideas for them" });
     expect(tryVideo.compareDocumentPosition(ideas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(block("actions")!).getAllByRole("button")).toEqual([tryVideo, ideas]);
-    expect(block("actions")!.firstElementChild).toHaveClass("flex-col", "@min-[560px]:flex-row");
+    // One row that wraps: side by side when both fit, each the row's full width when not (a 320 phone).
+    expect(block("actions")!.firstElementChild).toHaveClass("flex", "flex-wrap", "gap-2");
+    for (const button of [tryVideo, ideas]) expect(button).toHaveClass("grow", "basis-auto");
     expect(screen.queryByRole("button", { name: "Use for new chats" })).toBeNull();
   });
 
@@ -520,18 +506,18 @@ describe("AudienceScreen: the buttons", () => {
   });
 });
 
-describe("insight-first: what the page says", () => {
-  it("the summary and interests lead; Try and Ideas are the two actions", () => {
-    const page = { ...OWN, summary: "A made-up crowd that rewards a payoff.", interests: ["Visual effects", "AI art"], ideasPrompt: "Give me video ideas…" };
-    const onTry = vi.fn();
-    const onIdeas = vi.fn();
-    showing(page, { onTry, onIdeas });
-    expect(within(block("read")!).getByText("A made-up crowd that rewards a payoff.")).toBeInTheDocument();
-    expect(within(block("read")!).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Visual effects", "AI art"]);
-    press(within(block("actions")!).getByRole("button", { name: "Try a video on them" }));
-    press(within(block("actions")!).getByRole("button", { name: "Ideas for them" }));
-    expect(onTry).toHaveBeenCalledTimes(1);
-    expect(onIdeas).toHaveBeenCalledTimes(1);
+describe("ring-first: what the page says (spec 2026-12-07)", () => {
+  it("the caption is the read's first sentence, at most three lines, under the ring; none without a summary", () => {
+    showing({ ...OWN, summary: "A made-up crowd that rewards a payoff. They stay for the twist." });
+    const caption = block("ring")!.querySelector<HTMLElement>('[data-part="caption"]')!;
+    expect(caption.textContent).toBe("A made-up crowd that rewards a payoff.");
+    expect(hasClasses(caption, "line-clamp-3", "text-balance", "text-center", "break-words")).toBe(true);
+    // Under the ring, in the same card.
+    const ringBox = block("ring")!.querySelector("[data-ring]")!;
+    expect(ringBox.compareDocumentPosition(caption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    showing({ ...OWN, summary: null });
+    expect(block("ring")!.querySelector('[data-part="caption"]')).toBeNull();
   });
 
   it("no Ideas without what works; no Use for new chats on the page (it is in More)", () => {
@@ -540,44 +526,35 @@ describe("insight-first: what the page says", () => {
     expect(screen.queryByRole("button", { name: "Use for new chats" })).toBeNull();
   });
 
-  it("the identity row: the facts, the age, Used for new chats, and Read again only when stale", () => {
+  it("the identity row: the title, its line, Used for new chats when the default, and Read again only when stale", () => {
     const onReadAgain = vi.fn();
-    showing({ ...OWN, facts: "TikTok · 86.5M followers", read: { words: "Read 4 months ago", stale: true }, isDefault: true }, { onReadAgain });
+    showing({ ...OWN, read: { words: "Read 4 months ago", stale: true }, isDefault: true }, { onReadAgain });
     const row = block("identity")!;
-    expect(spaced(row.textContent)).toContain("TikTok · 86.5M followers");
-    expect(row.textContent).toContain("Read 4 months ago");
+    expect(within(row).getByRole("heading", { level: 2 })).toHaveTextContent(/^Your account$/);
+    expect(spaced(row.textContent)).toContain("TikTok · read 14 Aug · 12 videos");
     expect(row.textContent).toContain("Used for new chats");
     press(within(row).getByRole("button", { name: "Read again" }));
     expect(onReadAgain).toHaveBeenCalledTimes(1);
     cleanup();
-    showing({ ...OWN, read: { words: "Read 3 days ago", stale: false } }, { onReadAgain });
+    showing({ ...OWN, read: { words: "Read 3 days ago", stale: false }, isDefault: false }, { onReadAgain });
     expect(within(block("identity")!).queryByRole("button", { name: "Read again" })).toBeNull();
+    expect(block("identity")!.textContent).not.toContain("Used for new chats");
   });
 
-  it("Read again sits in the text column under the age line, not beside the face (a narrow phone keeps the facts wide)", () => {
+  it("Read again sits in the text column under the line, not beside the face (a narrow phone keeps the line wide)", () => {
     showing({ ...OWN, isDefault: false }, { onReadAgain: vi.fn(), menu: <button type="button">dots</button> });
     const identity = block("identity")!;
     const again = within(identity).getByRole("button", { name: "Read again" });
-    const facts = identity.querySelector<HTMLElement>('[data-part="facts"]')!;
-    // The same column as the facts line, right under the age line.
-    expect(again.parentElement).toBe(facts.parentElement);
-    expect(again.previousElementSibling!.textContent).toBe(OWN.read!.words);
+    const title = within(identity).getByRole("heading", { level: 2 });
+    expect(again.parentElement).toBe(title.parentElement);
     expect(hasClasses(again, "tap-44", "mt-2", "self-start")).toBe(true);
     // The row: the face, the column, More; top-aligned, one layout at every width.
-    const row = facts.parentElement!.parentElement!;
+    const row = title.parentElement!.parentElement!;
     expect(row).toHaveClass("items-start");
     expect(row.children).toHaveLength(3);
     expect(row.lastElementChild!.textContent).toBe("dots");
     // The tab order: Read again, then More.
     expect(within(identity).getAllByRole("button").map((b) => b.textContent)).toEqual(["Read again", "dots"]);
-  });
-
-  it("Who they are holds the ring, small, and the rows", () => {
-    showing(OWN);
-    const groups = block("groups")!;
-    expect(within(groups).getByRole("heading", { name: "Who they are" })).toBeInTheDocument();
-    expect(groups.querySelector("[data-ring-scaled]")).not.toBeNull();
-    expect(groups.querySelectorAll("[data-group-row]").length).toBeGreaterThan(0);
   });
 });
 
@@ -679,24 +656,24 @@ describe("Face", () => {
     showing(OWN);
     const identity = block("identity")!;
     expect(identity.querySelector("[data-platform-badge]")!.getAttribute("data-platform-badge")).toBe("tiktok");
-    const line = within(identity).getByText("TikTok · 48.2K followers");
+    const line = within(identity).getByText(/read 14 Aug/);
     const logo = line.querySelector("[data-platform-logo]")!;
     expect(logo.getAttribute("data-platform-logo")).toBe("tiktok");
-    expect(spaced(logo.nextSibling!.textContent)).toBe("TikTok · 48.2K followers");
+    expect(spaced(logo.nextSibling!.textContent)).toBe("TikTok · read 14 Aug · 12 videos");
   });
 
   it("the line breaks only between its parts, the dot kept with the part before it (seen live 2026-12-04: \"read 25\" / \"Nov\")", () => {
-    showing({ ...OWN, facts: "TikTok · 1.2M followers · read 14 Aug" });
-    const line = within(block("identity")!).getByText("TikTok · 1.2M followers · read 14 Aug");
+    showing({ ...OWN, source: { ...OWN.source, line: "TikTok · 1.2M followers · read 14 Aug" } });
+    const line = within(block("identity")!).getByText(/1\.2M/);
     const text = line.querySelector("[data-platform-logo]")!.nextSibling!.textContent!;
     // The ordinary spaces are the only places a line may break.
     expect(text.split(" ")).toEqual(["TikTok\u00a0·", "1.2M\u00a0followers\u00a0·", "read\u00a014\u00a0Aug"]);
   });
 
   it("another creator's line: the mark sits before the platform's name, mid-line", () => {
-    const other = { ...OWN, face: { ...OWN.face, platform: "tiktok" as const }, facts: "Another creator · TikTok · 8 videos" };
+    const other = { ...OWN, face: { ...OWN.face, platform: "tiktok" as const }, source: { ...OWN.source, line: "Another creator · TikTok · 8 videos" } };
     showing(other);
-    const line = within(block("identity")!).getByText("Another creator · TikTok · 8 videos");
+    const line = within(block("identity")!).getByText(/8 videos/);
     const logo = line.querySelector("[data-platform-logo]")!;
     expect(spaced(logo.previousSibling!.textContent)).toBe("Another creator · ");
     expect(spaced(logo.nextSibling!.textContent)).toBe("TikTok · 8 videos");
@@ -781,21 +758,21 @@ describe("AudienceScreen: fewer groups, missing parts, long words", () => {
   });
 
   it("no first text: only What falls flat", () => {
-    showing({ ...OWN, texts: { works: null, flat: OWN.texts.flat } });
+    showing({ ...OWN, texts: { works: null, flat: OWN.texts.flat }, interests: [] });
     const texts = within(block("texts")!);
     expect(texts.getAllByRole("heading").map((h) => h.textContent)).toEqual(["What falls flat"]);
     expect(texts.getByText(OWN.texts.flat!.first, { exact: false })).toBeTruthy();
   });
 
-  it("a long handle wraps onto two lines at most as the pushed title; a long line breaks inside the identity row", () => {
+  it("a long handle wraps onto two lines at most, as the pushed title and inside the identity row", () => {
     const handle = `@${"made.up.handle.".repeat(4)}end`;
-    showing({ ...OWN, name: handle, facts: `Another creator · ${handle}` }, { pushed: true });
-    const title = screen.getByRole("heading", { level: 1, name: handle });
+    showing({ ...OWN, name: handle, source: { ...OWN.source, title: handle } }, { pushed: true });
+    const h1 = screen.getByRole("heading", { level: 1, name: handle });
+    expect(hasClasses(h1, "line-clamp-2", "break-words")).toBe(true);
+    expect(h1.classList.contains("truncate")).toBe(false);
+    const title = within(block("identity")!).getByRole("heading", { level: 2, name: handle });
     expect(hasClasses(title, "line-clamp-2", "break-words")).toBe(true);
-    expect(title.classList.contains("truncate")).toBe(false);
-    const facts = block("identity")!.querySelector<HTMLElement>('[data-part="facts"]')!;
-    expect(facts.classList.contains("break-words")).toBe(true);
-    expect(facts.parentElement!.classList.contains("min-w-0")).toBe(true);
+    expect(title.parentElement!.classList.contains("min-w-0")).toBe(true);
   });
 
   it("a long group line and a long group name break inside the row", () => {
@@ -831,7 +808,7 @@ describe("AudienceScreen: fewer groups, missing parts, long words", () => {
 describe("AudienceScreen: what a screen reader hears", () => {
   it("the ring says its total; the pale ring says nothing", () => {
     showing(OWN);
-    const total = within(block("groups")!.querySelector<HTMLElement>("[data-ring-scaled]")!).getByText("1,000 viewers");
+    const total = within(block("ring")!).getByText("1,000 viewers");
     expect(total.className).toMatch(/\bsr-only\b/);
     cleanup();
     render(<AudienceScreen {...props({ state: { kind: "none" } })} />);
@@ -849,7 +826,7 @@ describe("AudienceScreen: what a screen reader hears", () => {
     try {
       showing(DEV_PAGES.described.page);
       const mores = screen.getAllByRole("button", { name: "More" });
-      expect(mores).toHaveLength(1); // the description's (the texts show whole)
+      expect(mores).toHaveLength(3); // the description's and the two texts'
       for (const more of mores) expect(more.getAttribute("aria-expanded")).toBe("false");
     } finally {
       restore();

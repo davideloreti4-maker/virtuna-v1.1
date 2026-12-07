@@ -1,38 +1,88 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 
 import { Card } from "@/components/ui/card";
 import type { AudiencePage, SplitText } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 
 /**
- * What works with them / What falls flat (spec 3.2.7; 2026-12-06-audience-insight-first, 4): the read's two
- * texts, each whole in its own card, in the primary colour; side by side from a body of 560. A missing text
- * is left out (the screen draws no block with both missing).
+ * What works with them / What falls flat / Interests (spec 3.2.7; 2026-12-07-audience-ring-first, 6): one
+ * card. Each text is its first sentence and, when there is more, an inline "More" that shows the rest in
+ * place and takes the focus to it; under them the read's interests as chips, each cut on its chip. A missing
+ * part is left out (the screen draws no card with all three missing).
  */
 
 const S = AUDIENCE_STRINGS;
 
+/** The focus lands on a text that is not a control: no ring (the app-wide outline is unlayered: inline). */
+const NO_RING: CSSProperties = { outline: "none" };
+
 function Text({ heading, text }: { heading: string; text: SplitText }) {
   const headingId = useId();
+  const textId = useId();
+  const restRef = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const more = () => {
+    flushSync(() => setOpen(true));
+    restRef.current?.focus();
+  };
   return (
-    <Card className="px-4 py-4">
-      <section aria-labelledby={headingId}>
-        <h2 id={headingId} className="text-title font-[650] text-foreground">
-          {heading}
-        </h2>
-        <p className="mt-1.5 break-words text-ui text-foreground">{text.rest === null ? text.first : `${text.first} ${text.rest}`}</p>
-      </section>
-    </Card>
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="text-title font-[650] text-foreground">
+        {heading}
+      </h2>
+      <p id={textId} className="mt-1 break-words text-ui text-foreground-secondary">
+        {text.first}
+        {text.rest !== null && " "}
+        {text.rest !== null &&
+          (open ? (
+            <span ref={restRef} tabIndex={-1} style={NO_RING}>
+              {text.rest}
+            </span>
+          ) : (
+            // Spoken "More, What works with them": two of them sit on the card.
+            <button
+              type="button"
+              aria-expanded={false}
+              aria-controls={textId}
+              aria-describedby={headingId}
+              onClick={more}
+              className="font-[620] text-foreground"
+            >
+              {S.more}
+            </button>
+          ))}
+      </p>
+    </section>
   );
 }
 
-export function TextsCard({ texts }: { texts: AudiencePage["texts"] }) {
+function Interests({ interests }: { interests: readonly string[] }) {
+  const headingId = useId();
   return (
-    <div className="grid gap-3 @min-[560px]:grid-cols-2">
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="text-title font-[650] text-foreground">
+        {S.interests}
+      </h2>
+      <ul aria-labelledby={headingId} className="mt-2 flex flex-wrap gap-1.5">
+        {interests.map((interest) => (
+          <li key={interest} className="inline-flex h-7 min-w-0 max-w-full items-center rounded-lg bg-surface-sunken px-2.5 text-meta font-[560] text-foreground">
+            <span className="truncate">{interest}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function TextsCard({ texts, interests }: { texts: AudiencePage["texts"]; interests: readonly string[] }) {
+  return (
+    <Card className="flex flex-col gap-4 px-4 py-4">
       {texts.works && <Text heading={S.works} text={texts.works} />}
       {texts.flat && <Text heading={S.flat} text={texts.flat} />}
-    </div>
+      {interests.length > 0 && <Interests interests={interests} />}
+    </Card>
   );
 }

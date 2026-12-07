@@ -10,43 +10,39 @@ import { ChevronIcon } from "@/components/thread-next/field-icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
-import type { AudiencePage } from "@/lib/audience-next/audience-model";
+import { splitFirst, type AudiencePage } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { cn } from "@/lib/utils";
 
 import { Figures } from "./figures";
 import { GroupsCard } from "./groups-card";
-import { ReadCard } from "./read-card";
-import { PaleRing, RING_SCALE, RingCard, SmallPaleRing } from "./ring-card";
+import { PaleRing, RingCard } from "./ring-card";
 import { IdentityCard } from "./source-card";
 import { TextsCard } from "./texts-card";
 import { VideosCard } from "./videos-card";
 
 /**
- * Audience (spec 2026-11-25-audience, sections 3.1 to 3.3, 3.7 and 3.9; spec 2026-12-06-audience-insight-first,
- * section 4): one page about the audience Attila simulates for, led by what the read says. Presentational:
- * the container reads nothing here and the screen sends nothing; every action is a handler.
+ * Audience (spec 2026-11-25-audience, sections 3.1 to 3.4, 3.7 and 3.9; spec 2026-12-07-audience-ring-first):
+ * one page about the audience Attila simulates for, the audience itself first. Presentational: the container
+ * reads nothing here and the screen sends nothing; every action is a handler.
  *
- *   one column of 720, the same at every width (the inner layouts by the body's own width)
- *   < Audience                                     the header, a desk's when pushed: the way back, then
- *   @nia.tests                                     the audience's name as the h1
- *   (N) TikTok · 86.5M followers              (···)   identity (Read again only when the read is old;
- *       Read 4 months ago · Used for new chats          More is the container's slot)
- *       [Read again]
- *   A made-up crowd of quick scrollers …           read: the summary, then the interests as words
- *   (Visual effects) (AI art) (Magic)
- *   What works with them | What falls flat         texts (side by side from 560)
- *   [ Try a video on them → ] [ Ideas for them ]   actions (Ideas only with what works; side by side from 560)
- *   Who they are ········ share of your viewers    groups: the ring, small, beside the rows from 600
- *   Your videos Attila read                        videos, the figures one row under the heading (with no
- *   48.2K Followers  1.9M Likes  214 Posts         videos, a figures block holds them)
+ *   phone                                         (a desk, from a body 920 wide: the same blocks in two
+ *                                                  columns, ring, actions and groups on the right; `COLUMN`)
+ *   ( the ring of 1,000 )                         ring, and under it the read's first sentence
+ *   A made-up crowd of quick scrollers …
+ *   (N) Your account                        (···) identity: the title, its line, Used for new chats; Read
+ *       TikTok · read 14 Aug · 12 videos           again only when the read is old; More is the container's
+ *   Followers · Likes · Posts · Usual views       figures (those known)
+ *   [ Try a video on them → ] [ Ideas for them ]  actions (Ideas only with what works; one wrapping row)
+ *   Who they are ········ share of your viewers   groups (four rows, then "All 10")
+ *   What works / What falls flat / Interests      texts (each text's first sentence and More)
+ *   Your videos Attila read                       videos
  *
- * With no read (no summary and neither text, or a thin read, whose summary and interests are not drawn) the
- * groups come right after the identity. Every block is a direct child of the body with `data-block`, in this
- * order at every width; a block with nothing to show is not drawn. States: an audience, none yet (the pale
- * ring and the invitation), loading (the outline), failed (one card and Try again); `building` (a read
- * running again) replaces the body under the same header.
+ * Every block is a direct child of the body with `data-block`, in the phone's order; a block with nothing to
+ * show is not drawn. A thin read has no caption and no texts (the model empties them). States: an audience,
+ * none yet (the pale ring and the invitation), loading (the outline), failed (one card and Try again);
+ * `building` (a read running again) replaces the body under the same header.
  *
  * The title: on `/audience` (now only the invitation, the overview being its own screen) the page's `h1`
  * "Audience", the phone's band taken back as Library's. Pushed (`/audience/[id]`, `/audience/general`), the
@@ -97,15 +93,38 @@ const NEW_FROM_DESCRIPTION_HREF = "/audience/new?door=describe";
 /** The global `h1` tracking is unlayered and beats a utility: set inline (Library's). */
 const HEADING_STYLE: CSSProperties = { letterSpacing: "-0.035em" };
 
-/** The ring's card when there is no audience yet: the text result's stage (`STAGE`), the ring centred, 24 above and below. */
-const RING_STAGE = cn("flex justify-center overflow-hidden rounded-3xl py-6 shadow-[var(--shadow-rest)]", STAGE);
+/** The ring's card: the text result's stage (`STAGE`), the ring centred, 24 above and below. */
+const RING_STAGE = cn("flex flex-col items-center overflow-hidden rounded-3xl py-6 shadow-[var(--shadow-rest)]", STAGE);
 
 /** The ink buttons: full width (their corners are the button's own, radius 10). */
 const WIDE = "w-full";
 
+/**
+ * A desk's two columns (spec 2026-11-25-audience 3.4; 2026-12-07-audience-ring-first), from a body 920 wide
+ * as the result page's, without changing the DOM's order (a screen reader and the keyboard read the phone's
+ * order at every width). The right column's blocks float right, 432 wide, each clearing the last; a float
+ * never sits higher than a block before it (CSS 2, 9.5.1 rule 6), so the right column reads ring, actions,
+ * groups and the left identity, figures, texts, videos, with no gaps. The left blocks keep clear of it: 432
+ * and the 20 between. The body holds its floats (`flow-root`) and, being no longer a flex column there,
+ * takes margins for the phone's 12 gap: none above the first block of each column.
+ */
+const RIGHT = "@min-[920px]:float-right @min-[920px]:clear-right @min-[920px]:w-[432px]";
+const LEFT = "@min-[920px]:mr-[452px]";
+const BELOW = "@min-[920px]:mt-3";
+const COLUMN: Readonly<Record<string, string>> = {
+  ring: RIGHT,
+  identity: LEFT,
+  figures: cn(LEFT, BELOW),
+  actions: cn(RIGHT, BELOW),
+  groups: cn(RIGHT, BELOW),
+  texts: cn(LEFT, BELOW),
+  videos: cn(LEFT, BELOW),
+  invite: LEFT,
+};
+
 function Block({ name, className, children }: { name: string; className?: string; children?: ReactNode }) {
   return (
-    <div data-block={name} className={className}>
+    <div data-block={name} className={cn(COLUMN[name], className)}>
       {children}
     </div>
   );
@@ -127,13 +146,16 @@ function Actions({ ideas, busy, onTry, onIdeas }: { ideas: boolean; busy: Audien
     if (busy !== name) run();
   };
   return (
-    <div className="flex flex-col gap-2 @min-[560px]:flex-row">
-      <Button type="button" variant="primary" size="lg" {...state("try")} onClick={unlessBusy("try", onTry)} className="w-full aria-busy:cursor-progress aria-busy:opacity-70 @min-[560px]:flex-1">
+    // One row that wraps: side by side when both fit, each the row's full width when not. Measured
+    // 2026-12-07: 213 + 152 + the 8 between = 373, so a phone's body (358 at 390) stacks them and the desk's
+    // 432 column holds them in one row. Each grows from its own width, so the main one stays the wider.
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="primary" size="lg" {...state("try")} onClick={unlessBusy("try", onTry)} className="grow basis-auto aria-busy:cursor-progress aria-busy:opacity-70">
         {S.tryVideo}
         <ArrowGlyph />
       </Button>
       {ideas && (
-        <Button type="button" variant="secondary" size="lg" {...state("ideas")} onClick={unlessBusy("ideas", onIdeas)} className="w-full aria-busy:cursor-progress aria-busy:opacity-70 @min-[560px]:flex-1">
+        <Button type="button" variant="secondary" size="lg" {...state("ideas")} onClick={unlessBusy("ideas", onIdeas)} className="grow basis-auto aria-busy:cursor-progress aria-busy:opacity-70">
           {S.ideas}
         </Button>
       )}
@@ -141,59 +163,55 @@ function Actions({ ideas, busy, onTry, onIdeas }: { ideas: boolean; busy: Audien
   );
 }
 
+/** The ring's card: the ring (pale with no groups), and under it the read's first sentence when there is one. */
+function RingHero({ page, focus, onPick }: { page: AudiencePage; focus: Archetype | null; onPick(group: Archetype): void }) {
+  const caption = splitFirst(page.summary)?.first ?? null;
+  return (
+    <>
+      {page.groups.length > 0 ? <RingCard wedges={page.wedges} groups={page.groups} focus={focus} onPick={onPick} /> : <PaleRing />}
+      {caption && (
+        <p data-part="caption" className="mt-4 line-clamp-3 max-w-[340px] break-words px-5 text-center text-ui text-balance text-foreground">
+          {caption}
+        </p>
+      )}
+    </>
+  );
+}
+
 function AudienceBody({ page, props }: { page: AudiencePage; props: AudienceScreenProps }) {
   const { focus, onPickGroup } = props;
   const pickFromRing = useCallback((group: Archetype) => onPickGroup(group, null), [onPickGroup]);
-  const grouped = page.groups.length > 0;
   const { works, flat } = page.texts;
-  // A thin read is no read (spec section 4): the niche search stood in, so its summary is not the account's.
-  const hasRead = !page.thin && (page.summary !== null || works !== null || flat !== null);
-  const groups = (
-    <Block name="groups">
-      <GroupsCard
-        groups={page.groups}
-        whose={page.whose}
-        focus={focus}
-        onPick={onPickGroup}
-        lead={
-          grouped ? <RingCard wedges={page.wedges} groups={page.groups} focus={focus} onPick={pickFromRing} scale={RING_SCALE} /> : <SmallPaleRing />
-        }
-      />
-    </Block>
-  );
   return (
     <>
+      <Block name="ring" className={RING_STAGE}>
+        <RingHero page={page} focus={focus} onPick={pickFromRing} />
+      </Block>
       <Block name="identity">
         <IdentityCard page={page} menu={props.menu} onReadAgain={props.onReadAgain} />
       </Block>
-      {/* No read yet: who they are leads, as the ring did. */}
-      {!hasRead && groups}
-      {!page.thin && (page.summary !== null || page.interests.length > 0) && (
-        <Block name="read">
-          <ReadCard summary={page.summary} interests={page.interests} />
-        </Block>
-      )}
-      {(works || flat) && (
-        <Block name="texts">
-          <TextsCard texts={page.texts} />
+      {page.figures.length > 0 && (
+        <Block name="figures">
+          <Figures figures={page.figures} />
         </Block>
       )}
       <Block name="actions">
         <Actions ideas={page.ideasPrompt !== null} busy={props.busy} onTry={props.onTry} onIdeas={props.onIdeas} />
       </Block>
-      {hasRead && groups}
-      {page.videos ? (
-        <Block name="videos">
-          <VideosCard videos={page.videos} whose={page.whose} figures={page.figures} />
+      {page.groups.length > 0 && (
+        <Block name="groups">
+          <GroupsCard groups={page.groups} whose={page.whose} focus={focus} onPick={onPickGroup} />
         </Block>
-      ) : (
-        page.figures.length > 0 && (
-          <Block name="figures">
-            <Card className="px-4 py-3">
-              <Figures figures={page.figures} compact />
-            </Card>
-          </Block>
-        )
+      )}
+      {(works || flat || page.interests.length > 0) && (
+        <Block name="texts">
+          <TextsCard texts={page.texts} interests={page.interests} />
+        </Block>
+      )}
+      {page.videos && (
+        <Block name="videos">
+          <VideosCard videos={page.videos} whose={page.whose} />
+        </Block>
       )}
     </>
   );
@@ -222,8 +240,8 @@ function NoneBody() {
   );
 }
 
-/** The screen's own outline (spec 3.9): quiet blocks where the identity, the read, the buttons and the
- *  groups will be, busy, with one line for screen readers. */
+/** The screen's own outline (spec 3.9): quiet blocks where the ring, the identity, the figures, the buttons
+ *  and the groups will be, busy, with one line for screen readers. */
 function LoadingBody() {
   const quiet = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
   return (
@@ -231,8 +249,9 @@ function LoadingBody() {
       <p role="status" className="sr-only">
         {S.loading}
       </p>
+      <Block name="ring" className={cn("h-[334px]", quiet)} />
       <Block name="identity" className={cn("h-16", quiet)} />
-      <Block name="read" className="ghost-bar h-24 rounded-2xl bg-surface-sunken" />
+      <Block name="figures" className="ghost-bar h-[62px] rounded-2xl bg-surface-sunken" />
       <Block name="actions" className="ghost-bar h-[50px] rounded-xl bg-surface-sunken" />
       <Block name="groups" className={cn("h-[300px]", quiet)} />
     </>
@@ -268,7 +287,7 @@ export function AudienceScreen(props: AudienceScreenProps) {
 
   return (
     <div data-testid="audience-next" className={cn("flex w-full flex-1 flex-col", !pushed && "max-md:-mt-[var(--mobile-nav-band)]")}>
-      <div className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-6 md:pb-12">
+      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12">
         {/* Phone: the header row sits where the band was, 44 tall, as Library's. Pushed, the phone has no row
             at all: the shell's pushed header names the page and has Back. A desk's pushed row: the way back
             over the audience's name. */}
@@ -294,14 +313,13 @@ export function AudienceScreen(props: AudienceScreenProps) {
           </h1>
         </header>
 
-        {/* `@container`: the body's own width decides its inner layouts (the sidebar's width varies): the
-            texts and the buttons side by side from 560, the ring beside the groups from 600. A read standing
-            in for it keeps to the new audience page's 560. */}
+        {/* `@container`: the body's own width decides its layout (the sidebar's width varies). From 920 the
+            body is two columns (`COLUMN`). A read standing in for it keeps to the new audience page's 560. */}
         <div className="@container mt-3 md:mt-0">
           {building ? (
             <div className="max-w-[560px]">{building}</div>
           ) : (
-            <div data-audience-body="" aria-busy={loading || undefined} className="flex flex-col gap-3">
+            <div data-audience-body="" aria-busy={loading || undefined} className="flex flex-col gap-3 @min-[920px]:flow-root">
               {body}
             </div>
           )}
