@@ -17,9 +17,9 @@
   text-align: center;
 }
 /* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the pill, the headline, the line,
-   the covers row and the button fill the first screen with VolumeReel's air (owner 2026-12-07, "way more stacked"),
-   the caption and the window start under it, and the floating action stands in for the button until the button is on
-   screen. */
+   the covers row and the button fill the first screen with VolumeReel's air (owner 2026-12-07, "way more stacked"); on
+   a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
+   button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
 /* the pill over the headline: the twist, announced, one tap from the window that shows it (owner 2026-12-07). Its
    height is its padding round the New tag (20 + 2 x 4 = 28), not a fixed height, so a line that wrapped would show as
@@ -159,13 +159,14 @@
 .go { display: grid; gap: 10px; max-width: 380px; margin: 40px auto 0; }
 .go > a { width: 100%; }
 .demo { display: none; }
-/* the window's name, over it. On a phone it starts under the first screen, the window with it: VolumeReel's first
-   screen shows no picture (at 390 x 664 the caption's top is just under the fold) */
+/* the window's name, over it. On a ~664-tall first screen it starts under the fold, the window with it: VolumeReel's
+   first screen shows no picture (at 390 x 664 the caption's top is just under the fold; on a taller phone, 390 x 844
+   or 357 x 780, the caption still shows) */
 .clone { max-width: 30em; margin: 96px auto 0; scroll-margin-top: 88px; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
 .clone b { display: block; margin-bottom: 2px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
-  .pill { padding-block: 5px; font-size: 14px; line-height: 20px; }
+  .pill { margin-bottom: 28px; padding-block: 5px; font-size: 14px; line-height: 20px; }
   .lap rect { rx: 14.5px; }
   .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
   .sub { max-width: 660px; margin-top: 32px; font-size: 19px; line-height: 30px; text-wrap: balance; }

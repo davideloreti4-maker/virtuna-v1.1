@@ -219,14 +219,15 @@ screen.
 
 **Spacing, round 3 (owner 2026-12-07, Task 9: "way more stacked" than volumereel.com on the same ~357 × 780 phone):**
 VolumeReel's rhythm on phones. Its line under the headline runs 16 px on about 28 and its blocks stand about 28–40 apart;
-its first screen shows no picture. So the line opens up, the gaps step up, and on a phone the caption and the window
-start under the first screen. Desktop takes a light touch only. Every value is on the landing's spacing steps (4 / 8 /
+its first screen shows no picture. So the line opens up, the gaps step up, and on a ~664-tall first screen (390 × 664)
+the caption and the window start under the fold; on a taller phone (390 × 844, the owner's 357 × 780) the caption
+still shows. Desktop takes a light touch only. Every value is on the landing's spacing steps (4 / 8 /
 12 / 16 / 20 / 24 / 28 / 32 / 36 / 40 / 48 / 56 / 64 / 72 / 80 / 96).
 
 | | Phone | ≥960 px |
 |---|---|---|
 | `.hero` top padding | 40 (round 2: 36; was 28) | 64 (round 2; was 48) |
-| `.pill` bottom margin | 28 (round 2: 20; was 16) | 28 (round 2; was 22) |
+| `.pill` bottom margin | 28 (round 2: 20; was 16) | 28 (round 2; was 22; its own rule, so desktop does not follow phone retunes) |
 | `.sub` line height | 27 at 16 px (was 23) | 30 at 19 px (was 28) |
 | `.sub` top margin | 28 (round 2: 20; was 16) | 32 (round 2: 28; was 22) |
 | `.covers` top margin | 32 (round 2: 24; was 18) | 32 (round 2: 28; was 22) |

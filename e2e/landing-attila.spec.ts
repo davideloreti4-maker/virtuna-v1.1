@@ -649,6 +649,34 @@ test.describe("pill", () => {
   }
 });
 
+/* a short first screen (owner 2026-12-07, Task 9: VolumeReel's air): the whole button on screen at 390 × 664 and at
+   360 × 640, and at 390 × 664 the caption (#clone), with the window under it, starts below the fold. Read from the boxes:
+   toBeInViewport() passes on 1 px. The line under the headline is built from LEDGER[0], so a data change can undo this
+   without anyone touching the hero. */
+test.describe("short first screen", () => {
+  for (const s of [
+    { width: 390, height: 664, caption: true },
+    { width: 360, height: 640, caption: false },
+  ]) {
+    test.describe(`${s.width} × ${s.height}`, () => {
+      test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: 2 });
+      test(s.caption ? "the whole button on screen, the caption under the fold" : "the whole button on screen", async ({ page }) => {
+        await ready(page);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        const m = await page.evaluate(() => {
+          const btn = document.querySelector('section[aria-labelledby="attila-hero"] a[data-start-main]')!.getBoundingClientRect();
+          return { fold: innerHeight, top: btn.top, bottom: btn.bottom, caption: document.getElementById("clone")!.getBoundingClientRect().top };
+        });
+        expect(m.top, "the button's top on screen").toBeGreaterThanOrEqual(0);
+        expect(m.bottom, "the button's bottom on screen").toBeLessThanOrEqual(m.fold);
+        if (s.caption) expect(m.caption, "the caption starts below the fold").toBeGreaterThanOrEqual(m.fold);
+      });
+    });
+  }
+});
+
 /* ══ the headline's live figure ══ */
 
 test.describe("headline figure", () => {
@@ -700,7 +728,7 @@ test.describe("hero film", () => {
         await ready(page);
         const count = page.locator("[data-film-count]");
         const clock = () => page.locator("[data-film-window]").getAttribute("data-t");
-        /* on a phone the window starts under the first screen: the film waits for it */
+        /* on a ~664-tall first screen the window starts under the fold: the film waits for it */
         await page.locator("[data-film-window]").scrollIntoViewIfNeeded();
         const seen = new Set<string | null>();
         for (let i = 0; i < 16; i++) {
@@ -745,7 +773,7 @@ test.describe("hero film", () => {
         const errors = await ready(page);
         expect(await page.locator('section[aria-labelledby="attila-hero"] canvas').count(), "no canvas round the window").toBe(0);
         expect(await page.locator("canvas").count(), "no canvas on the first screen at all").toBe(0);
-        /* on a phone the window starts under the first screen: the film waits for it */
+        /* on a ~664-tall first screen the window starts under the fold: the film waits for it */
         await page.locator("[data-film-window]").scrollIntoViewIfNeeded();
         await expect(page.locator('[data-film-window][data-fx="play"]')).toBeAttached({ timeout: 6000 });
         const frames = await page.evaluate(() => (window as unknown as { __film: { n: string | null; said: boolean; pic: number; fx?: string; run: boolean }[] }).__film);
