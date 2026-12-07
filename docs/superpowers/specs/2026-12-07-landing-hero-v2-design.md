@@ -139,7 +139,8 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
   offsets. 22 px on desktop, 20 px on phones, lowered to sit on the text's baseline. `role="img"`
   `aria-label="TikTok"`.
 - **Measured** with a 22 px icon at the current line style (16/23 phone, 19/28 desktop): 4 lines on phones, 3 on
-  desktop. The shorter line (2026-12-07): 3 lines at 390, 4 at 360, 2 on desktop. Round 2's words: the same.
+  desktop. The shorter line (2026-12-07): 3 lines at 390, 4 at 360, 2 on desktop. Round 2's words: the same. At
+  Task 9's line style (16/27 phone, 19/30 desktop): the same.
 
 ### 4. The covers row (VolumeReel's row of app icons)
 
@@ -216,22 +217,41 @@ Pill → headline → line under it → covers row → button → (desktop: "See
 The floating phone bar still stands in for the button whenever no main button, the window or a price card is on
 screen.
 
-**Spacing (owner round 2, "give the hero a bit more space"):** each gap up about a quarter to a third, on the
-landing's own spacing steps. Those include 36, which the round-2 brief's list (4 … 32 / 40 / 48 …) left out but the
-page already uses for vertical rhythm (the ledger's and the receipts' lists, the close's action, the price's reminder);
-the two 36s here stand by the controller's ruling.
+**Spacing, round 3 (owner 2026-12-07, Task 9: "way more stacked" than volumereel.com on the same ~357 × 780 phone):**
+VolumeReel's rhythm on phones. Its line under the headline runs 16 px on about 28 and its blocks stand about 28–40 apart;
+its first screen shows no picture. So the line opens up, the gaps step up, and on a phone the caption and the window
+start under the first screen. Desktop takes a light touch only. Every value is on the landing's spacing steps (4 / 8 /
+12 / 16 / 20 / 24 / 28 / 32 / 36 / 40 / 48 / 56 / 64 / 72 / 80 / 96).
 
 | | Phone | ≥960 px |
 |---|---|---|
-| `.hero` top padding | 36 (was 28) | 64 (was 48) |
-| `.pill` bottom margin | 20 (was 16) | 28 (was 22) |
-| `.sub` top margin | 20 (was 16) | 28 (was 22) |
-| `.covers` top margin | 24 (was 18) | 28 (was 22) |
-| `.go` top margin | 28 (was 22) | 36 (was 28) |
+| `.hero` top padding | 40 (round 2: 36; was 28) | 64 (round 2; was 48) |
+| `.pill` bottom margin | 28 (round 2: 20; was 16) | 28 (round 2; was 22) |
+| `.sub` line height | 27 at 16 px (was 23) | 30 at 19 px (was 28) |
+| `.sub` top margin | 28 (round 2: 20; was 16) | 32 (round 2: 28; was 22) |
+| `.covers` top margin | 32 (round 2: 24; was 18) | 32 (round 2: 28; was 22) |
+| `.go` top margin | 40 (round 2: 28; was 22) | 40 (round 2: 36; was 28) |
+| `.clone` top margin | 96 (was 32) | 56 (unchanged) |
 
-Measured with the round-2 words (the pill on one line): the button ends at 519 of 664 at 390×664 and at 542 of 640
-at 360×640; the page is 6,873 px at 393 (budget 7,000); at 1440×900 the window's top is at 681 px (0.76 of a screen;
-bound 1.25).
+- **The caption's 96 on phones:** the caption's top must clear a 390×664 first screen, so it has to sit at least 113 px
+  lower than it did. 96 is the step that does it with the gaps above at their targets; any smaller step leaves the
+  caption's title on screen. That move is also what the page pays at 393, so the slack under the budget is small.
+- **The line's 27, not VolumeReel's 28:** 27 (1.69) keeps the air; the hard floor is 26.
+
+Measured (Task 9, one browser context per viewport, created at that size):
+- The button ends at 569.9 of 664 at 390×664 and at 596.9 of 640 at 360×640. At 390×664 the caption starts at 665.9,
+  just under the fold; at 360×640 at 692.9.
+- At 390×844, the blocks' tops and bottoms: pill 96–124, headline 152–298.9, line 326.9–407.9 (3 lines), covers
+  439.9–477.9, button 517.9–569.9, caption 665.9–715.9, window from 735.9.
+- The page is 6,988 px at 393 (budget 7,000, unchanged; it was 6,873).
+- At 1440×900 the window's top is at 697 px (0.77 of a screen; bound 1.25; it was 681).
+- Line counts held: the line in 3 lines at 390, 4 at 360 and 357, 2 on desktop; the covers' words in 2 on phones; the
+  pill on one line at 360, 375 and 390.
+
+Round 2 (owner, "give the hero a bit more space") raised each gap about a quarter to a third and admitted 36 as a step,
+which the page already uses for vertical rhythm (the ledger's and the receipts' lists, the close's action, the price's
+reminder). With its values the button ended at 519 of 664 at 390×664 and at 542 of 640 at 360×640, the page was 6,873
+px at 393, and the window's top at 1440×900 was at 681 px.
 
 ## Rules this design keeps
 

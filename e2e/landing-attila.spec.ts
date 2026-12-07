@@ -1649,7 +1649,8 @@ test.describe("platform", () => {
 
     // 7,100 since #660 (cut to VolumeReel's length); 7,250 since the hero took its proof row, its three figures and the
     // window's name (owner 2026-12-07): ~130 px of proof on a phone's first screens; 7,000 since hero v2 dropped its
-    // chips, terms and figures (2026-12-07, measured 6,870)
+    // chips, terms and figures (2026-12-07, measured 6,870). The hero's VolumeReel air (Task 9, 2026-12-07: bigger gaps,
+    // the caption under a 664-tall first screen) spent ~115 px of the slack: measured 6,988. The budget stays the owner's
     test("the whole page stays within 7,000 px at 393; the platform is one stage, every panel's frame 560 tall", async ({ page }) => {
       await ready(page);
       await page.waitForLoadState("networkidle");
