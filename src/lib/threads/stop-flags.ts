@@ -19,8 +19,19 @@ function client(): Redis | null {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   // Fail fast: the chat route reads the flag at every round, so the client's default retries
-  // (5 more attempts, ~4.3 s of backoff) would stall each round while Upstash is down.
-  redis = url && token ? new Redis({ url, token, retry: { retries: 1, backoff: () => 50 } }) : null;
+  // (5 more attempts, ~4.3 s of backoff) would stall each round while Upstash is down, and a
+  // request that hangs without erroring would stall it for good. Each request gets a fresh 1 s
+  // abort (a function, so the client calls it per request); an abort is final, never retried, and
+  // lands in the catches below.
+  redis =
+    url && token
+      ? new Redis({
+          url,
+          token,
+          retry: { retries: 1, backoff: () => 50 },
+          signal: () => AbortSignal.timeout(1000),
+        })
+      : null;
   return redis;
 }
 
