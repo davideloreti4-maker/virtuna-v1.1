@@ -27,7 +27,7 @@ export function CompactPlayer({ model }: { model: VideoModel }) {
   const { t, resting } = usePlayhead();
   const [lineRef, width] = useContentWidth<HTMLDivElement>(FALLBACK_WIDTH);
   const end = useMemo(() => {
-    const { points, clipS } = model.audience;
+    const { line: points, clipS } = model.audience;
     const last = points[points.length - 1]![1];
     // Clear of the line both at its end and a little before it (the mock's `endL`).
     const before = watchingAt(points, (Math.max(0, width - 36) / width) * clipS);

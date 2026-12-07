@@ -4,7 +4,7 @@ import {
   type PersonaWeights,
   type WeightsSource,
 } from "../persona-weights";
-import type { HeatmapPayload, SegmentGrid } from "../types";
+import type { HeatmapPayload, Per100, SegmentGrid } from "../types";
 
 const log = createLogger({ module: "engine.wave3.weighted-aggregator" });
 
@@ -44,6 +44,12 @@ export interface Pass2PersonaResult {
   }>;
   pass2_latency_ms: number;
   pass2_cost_cents: number;
+  /** The slot as a group of 100 (fold, 2026-12-07): how many still watch at 1 s and at 2 s. */
+  still_watching_early?: number[];
+  /** How many of the 100 still watch at the end of each segment; same length as `segment_reactions`. */
+  still_watching?: number[];
+  /** What the same 100 do, as counts of people. */
+  per_100?: Per100;
 }
 
 function mean(xs: number[]): number {
@@ -242,6 +248,10 @@ export function assembleHeatmapPayload(
         attentions: r.segment_reactions.map((sr) => sr.attention),
         swipe_predicted_at: swipeReaction?.t_start ?? null,
         segment_reasons,
+        ...(r.still_watching_early && r.still_watching
+          ? { still_watching_early: r.still_watching_early, still_watching: r.still_watching }
+          : {}),
+        ...(r.per_100 ? { per_100: r.per_100 } : {}),
       };
     }),
     weighted_curve,

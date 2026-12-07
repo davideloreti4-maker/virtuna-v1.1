@@ -104,9 +104,40 @@ export function combineFoldPlays(plays: FoldResponse[], slots: PersonaSlot[]): F
         attention: middle(entries.flatMap((v) => v.segment_reactions[scene]?.attention ?? [])),
         swipe_predicted: left !== null && scene >= left,
       })),
+      ...groupOf(entries),
     });
   }
   return { personas };
+}
+
+/**
+ * The viewer as a group of 100 over several plays (2026-12-07): each count is the middle of the plays
+ * that gave a group answer, point by point, and so is each action count. When no play's list goes up,
+ * neither does their middle. Nothing when no play answered.
+ */
+function groupOf(entries: FoldViewer[]): Pick<FoldViewer, "still_watching_early" | "still_watching" | "per_100"> {
+  const grouped = entries.filter((v) => v.still_watching_early && v.still_watching);
+  const acted = entries.flatMap((v) => v.per_100 ?? []);
+  const pointwise = (lists: number[][]) => lists[0]!.map((_, i) => middle(lists.map((l) => l[i]!)));
+  return {
+    ...(grouped.length > 0
+      ? {
+          still_watching_early: pointwise(grouped.map((v) => v.still_watching_early!)),
+          still_watching: pointwise(grouped.map((v) => v.still_watching!)),
+        }
+      : {}),
+    ...(acted.length > 0
+      ? {
+          per_100: {
+            likes: middle(acted.map((a) => a.likes)),
+            comments: middle(acted.map((a) => a.comments)),
+            shares: middle(acted.map((a) => a.shares)),
+            saves: middle(acted.map((a) => a.saves)),
+            follows: middle(acted.map((a) => a.follows)),
+          },
+        }
+      : {}),
+  };
 }
 
 /**

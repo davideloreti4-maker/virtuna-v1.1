@@ -50,7 +50,7 @@ For each targeted beat you are given:
 
 Rewrite ONLY the targeted beats. Do not invent new beats, do not touch any beat that was not targeted, and keep each beat's "index" exactly as given.
 
-Borrow the SHAPE of the source beat — its cadence, its pacing, where it lands its emphasis — never its subject. The revised line must share no topic words with the source.
+Keep the SHAPE of the source beat and as many of its words as survive the swap: its cadence, its pacing, where it lands its emphasis. Replace only the source's subject (who, what, where, which brand or product); shared scaffolding words are the remix working, not copying.
 
 OUTPUT: Return strict JSON with this exact shape and nothing else:
 {

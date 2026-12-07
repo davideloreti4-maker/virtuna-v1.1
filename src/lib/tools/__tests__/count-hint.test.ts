@@ -41,7 +41,12 @@ describe("addCountHint — the measured stimulus, reproduced exactly", () => {
   });
 
   it("works for ideas as well as hooks", () => {
-    expect(addCountHint("give me ideas for my budgeting app")).toBe("give me 5 ideas for my budgeting app");
+    // 4, not 5: one ideas run returns four, and "5 ideas" made the model run the skill twice (2026-12-07).
+    expect(addCountHint("give me ideas for my budgeting app")).toBe("give me 4 ideas for my budgeting app");
+    expect(addCountHint("give me video ideas about surviving night shifts as a nurse")).toBe(
+      "give me video 4 ideas about surviving night shifts as a nurse",
+    );
+    expect(addCountHint("give me angles for my budgeting app")).toBe("give me 4 angles for my budgeting app");
   });
 
   it("attaches to the artefact the creator asked for, not the first noun in the sentence", () => {
@@ -73,6 +78,17 @@ describe("addCountHint — what it must leave alone", () => {
     expect(addCountHint("Turn the strongest idea into a full script.")).toBe(
       "Turn the strongest idea into a full script.",
     );
+  });
+
+  it("does not count scripts or outlines: one run makes one, so a count reruns the paid skill", () => {
+    // "5 scripts" against a skill that returns one script per run, with a loop that allows two runs,
+    // is the double-billing "5 ideas" caused before ideas got 4 (2026-12-07). No count at all.
+    expect(addCountHint("write scripts for my budgeting app")).toBe("write scripts for my budgeting app");
+    expect(addCountHint("write outlines for my budgeting app")).toBe("write outlines for my budgeting app");
+    // The destination decides, as for hooks: no count lands on the ideas being turned into scripts.
+    expect(addCountHint("turn the best ideas into scripts")).toBe("turn the best ideas into scripts");
+    // Ideas are unchanged by this: they still get the four one run returns.
+    expect(addCountHint("give me ideas for my budgeting app")).toBe("give me 4 ideas for my budgeting app");
   });
 
   it("does not touch a question about existing work", () => {

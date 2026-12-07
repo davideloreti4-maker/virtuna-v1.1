@@ -3,22 +3,22 @@
 import { useRef } from "react";
 import { cn } from "@/lib/utils";
 
-export type PanelId = "brain" | "engagement" | "audience";
+export type PanelId = "audience" | "engagement";
 
-/** The three panels, in the order the switch shows them. */
+/** The two panels, in the order the switch shows them (owner 2026-12-07: Audience first; the Brain
+ *  page folded into Engagement). */
 const PANELS: ReadonlyArray<{ id: PanelId; label: string }> = [
-  { id: "brain", label: "Brain" },
-  { id: "engagement", label: "Engagement" },
   { id: "audience", label: "Audience" },
+  { id: "engagement", label: "Engagement" },
 ];
 
 export const tabId = (base: string, id: PanelId) => `${base}-tab-${id}`;
 export const panelId = (base: string) => `${base}-panel`;
 
 /**
- * Brain · Engagement · Audience: a segmented control (the mock's `.tabs`). A 4px tint track
- * (radius 16), three equal segments (radius 12), 36 tall on the phone and 38 on desktop; the
- * selected one is the card surface with the control shadow.
+ * Audience · Engagement: a segmented control (the mock's `.tabs`). A 4px tint track (radius 16), two
+ * equal segments (radius 12), 36 tall on the phone and 38 on desktop; the selected one is the card
+ * surface with the control shadow.
  *
  * Keyboard (WAI-ARIA tabs, automatic activation): only the selected tab is in the Tab order; left
  * and right arrows move the selection and the focus and wrap; Home and End go to the ends.

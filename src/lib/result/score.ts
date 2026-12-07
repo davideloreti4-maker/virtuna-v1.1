@@ -17,13 +17,19 @@ export interface Score {
   rows: ScoreRow[];
 }
 
+/** Each row's name, in the card's order (the running screen draws the card's empty shape from it). */
+export const SCORE_ROW_LABELS: Readonly<Record<ScoreRowId, string>> = {
+  hook: "Hook",
+  hold: "Watch time",
+  finish: "Finish",
+  share: "Shares",
+  save: "Saves",
+  comment: "Comments",
+};
+
 /** The three actions that count, in the card's order. Rewatch is left out: over repeat runs of one file
  *  it moved the most (19–42 and 24–45, every choice of three recorded plays, 7 Dec 2026). */
-const ACTIONS: ReadonlyArray<{ id: Extract<ScoreRowId, Intent["id"]>; label: string }> = [
-  { id: "share", label: "Shares" },
-  { id: "save", label: "Saves" },
-  { id: "comment", label: "Comments" },
-];
+const ACTIONS: ReadonlyArray<Extract<ScoreRowId, Intent["id"]>> = ["share", "save", "comment"];
 
 /**
  * The video's score, 0 to 100, built from the simulated audience only (owner 2026-12-07: "just add the
@@ -39,12 +45,13 @@ const ACTIONS: ReadonlyArray<{ id: Extract<ScoreRowId, Intent["id"]>; label: str
  */
 export function scoreOf({ breakdown: b, intents, clipS }: Pick<VideoModel, "breakdown" | "intents" | "clipS">): Score {
   const rows: ScoreRow[] = [];
-  if (b.hook) rows.push({ id: "hook", group: "watching", label: "Hook", value: b.hook.value });
-  rows.push({ id: "hold", group: "watching", label: "Watch time", value: Math.round(Math.min(1, b.avgWatchS.value / clipS) * 100) });
-  rows.push({ id: "finish", group: "watching", label: "Finish", value: b.end.value });
-  for (const { id, label } of ACTIONS) {
+  const L = SCORE_ROW_LABELS;
+  if (b.hook) rows.push({ id: "hook", group: "watching", label: L.hook, value: b.hook.value });
+  rows.push({ id: "hold", group: "watching", label: L.hold, value: Math.round(Math.min(1, b.avgWatchS.value / clipS) * 100) });
+  rows.push({ id: "finish", group: "watching", label: L.finish, value: b.end.value });
+  for (const id of ACTIONS) {
     const intent = intents?.find((i) => i.id === id);
-    if (intent) rows.push({ id, group: "actions", label, value: Math.round(Math.min(100, Math.max(0, intent.value))) });
+    if (intent) rows.push({ id, group: "actions", label: L[id], value: Math.round(Math.min(100, Math.max(0, intent.value))) });
   }
   return { value: Math.round(rows.reduce((sum, r) => sum + r.value, 0) / rows.length), rows };
 }

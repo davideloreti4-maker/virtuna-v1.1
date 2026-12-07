@@ -39,6 +39,9 @@ windows at its own `#191919`, so the app stands a step above the page with no gl
 - In new-look code write `shadow-[var(--shadow-float)]`, never `shadow-float`: Tailwind copies a
   shadow token's value into its utility, so the utility ignores the scoped re-valuation.
 - Do not patch a legacy screen to look right inside the flag; each is replaced by its own part.
+- **Coral on the result's Audience panel (owner 2026-12-07):** who left is drawn in the app's coral
+  (`--color-below`, `-text`), the one exception to the dosage rule below; no other accent colour (an
+  orange was tried and removed the same day). Rules: `docs/DESIGN-SYSTEM.md` → result page.
 
 ### 🔒 Accent dosage (LOCKED 2026-06-24) — read this before adding any colour
 

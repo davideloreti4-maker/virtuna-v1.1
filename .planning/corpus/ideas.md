@@ -29,7 +29,8 @@ seed, but the product the creator takes away is the concept — subject + angle 
 line + why-it-pulls, with the actual video left invisible, has failed this mode: it shipped the
 trailer, not the film. Writing the full set of hook options is the HOOKS tool's job, not this one.
 
-TikTok-first framing: the algorithm rewards clearly-defined niche content it can place in a
+Platform framing (TikTok, Reels and Shorts alike; the creator's own platform is in the context): the
+algorithm rewards clearly-defined niche content it can place in a
 distribution category, tested fast against a small sample audience and boosted on fit. Narrow
 topic + consistent avatar sharpens that fit; scattered topics blur it. On Reels/Shorts, niche
 specificity matters equally but aesthetic production signal carries more weight in the

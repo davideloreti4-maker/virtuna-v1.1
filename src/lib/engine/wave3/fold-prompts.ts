@@ -23,7 +23,7 @@
 import { z } from "zod";
 import { ARCHETYPE_DEFINITIONS } from "./persona-registry";
 import type { PersonaSlot } from "./persona-registry";
-import type { SegmentGrid, EmotionArcPoint } from "../types";
+import type { SegmentGrid, EmotionArcPoint, Per100 } from "../types";
 
 // =====================================================
 // STABLE system prompt (D-17 + D-03 cache discipline).
@@ -87,6 +87,22 @@ curve bias another, do NOT average or normalize attention across the 10, do NOT 
 one persona to the next. Each archetype reaches its own attention level and its own swipe moment
 based solely on its definition. Near-identical curves across archetypes is a FAILURE.
 
+## Each slot is also a GROUP of 100 people
+
+The reactions above are one typical viewer of the slot. The slot also stands for 100 people of that
+archetype who get this video in their feed. Say how that group of 100 thins out while the video plays:
+- still_watching_early: two numbers, how many of the 100 are still watching at 1 second and at 2 seconds.
+- still_watching: one number per segment, how many of the 100 are still watching when that segment
+  ends. For the LAST segment that is how many watched the whole video.
+People who left do not come back, so the numbers never go up. On a short-video feed most people decide
+in the first one or two seconds, so a group usually loses the most people right at the start and then
+thins more slowly. Decide every number from THIS video and THIS archetype.
+
+Then say what the same 100 people do, as counts of people (0-100), not as intent scores. On a feed most
+people who watch do none of these:
+- per_100: { likes, comments, shares, saves, follows } — how many of the 100 like the video, comment,
+  share it, save it, and follow the creator.
+
 ## Output Schema
 
 Return ONLY a JSON object matching this EXACT shape and types. This is a worked example for a
@@ -106,7 +122,10 @@ Return ONLY a JSON object matching this EXACT shape and types. This is a worked 
       "segment_reactions": [
         { "attention": 0.75, "swipe_predicted": false },
         { "attention": 0.15, "swipe_predicted": true }
-      ]
+      ],
+      "still_watching_early": [52, 31],
+      "still_watching": [18, 4],
+      "per_100": { "likes": 1, "comments": 0, "shares": 0, "saves": 0, "follows": 0 }
     },
     {
       "archetype": "loyalist",
@@ -120,7 +139,10 @@ Return ONLY a JSON object matching this EXACT shape and types. This is a worked 
       "segment_reactions": [
         { "attention": 0.9, "swipe_predicted": false },
         { "attention": 0.95, "swipe_predicted": false }
-      ]
+      ],
+      "still_watching_early": [93, 88],
+      "still_watching": [81, 66],
+      "per_100": { "likes": 14, "comments": 2, "shares": 3, "saves": 2, "follows": 1 }
     }
     // ... exactly 10 entries total, one per persona slot, in the order the slots are listed ...
   ]
@@ -134,6 +156,9 @@ TYPE RULES (STRICT — a wrong type breaks parsing and discards the whole result
 - attention: number between 0.0 and 1.0 — no exceptions
 - swipe_predicted: boolean true/false (not "true"); becomes true at the scroll-away moment and
   stays true for all subsequent segments
+- still_watching_early: EXACTLY 2 numbers 0-100 (at 1 s, at 2 s)
+- still_watching: EXACTLY N numbers 0-100, one per segment, in grid order, never going up
+- per_100: an object with the five numbers likes, comments, shares, saves, follows, each 0-100
 - EXACTLY 10 persona entries — ONE PER PERSONA SLOT in the user message, IN THE SAME ORDER, each with that slot's exact persona_id and archetype. Two slots with the same archetype are two separate viewers: each gets its own entry. Never add an archetype that has no slot.
 - EXACTLY N segment_reactions per persona, ONE PER INPUT SEGMENT, IN THE SAME ORDER as the
   segment grid (index i = segment i). Do NOT include timestamps — timing comes from the input grid.
@@ -255,7 +280,7 @@ function buildFoldTextBlock(
   // copied the worked example's 2-item arrays and returned 2 reactions per viewer; with this as the
   // final line it returned the full count (0 of 3 before, 6 of 7 after on that request).
   lines.push(
-    `Every entry's "segment_reactions" array MUST have exactly ${segments.length} items: one for each segment idx 0 to ${segments.length - 1} of the Segment Grid, in order. The 2-item arrays in the instructions are only an example of the shape.`,
+    `Every entry's "segment_reactions" array MUST have exactly ${segments.length} items, and its "still_watching" array exactly ${segments.length} numbers: one for each segment idx 0 to ${segments.length - 1} of the Segment Grid, in order. The 2-item arrays in the instructions are only an example of the shape.`,
   );
 
   return lines.join("\n");
@@ -271,6 +296,17 @@ function buildFoldTextBlock(
 // jitter) at zero user-visible cost. Any `reason` the model still emits is stripped
 // by Zod (.object default strip). See quick/20260605-engine-latency-quality-spine-ab.
 // =====================================================
+
+/** What 100 people of one slot do, as counts of people (2026-12-07). Not the 0–100 intent scores. */
+export const PER_100_KEYS = ["likes", "comments", "shares", "saves", "follows"] as const satisfies ReadonlyArray<keyof Per100>;
+export type { Per100 };
+const Per100Schema = z.object({
+  likes: z.number().min(0).max(100),
+  comments: z.number().min(0).max(100),
+  shares: z.number().min(0).max(100),
+  saves: z.number().min(0).max(100),
+  follows: z.number().min(0).max(100),
+});
 
 /**
  * Per-archetype entry in the fold response.
@@ -296,6 +332,12 @@ const FoldArchetypeSchema = z.object({
       swipe_predicted: z.boolean(),
     }),
   ),
+  // The slot as a GROUP of 100 people (2026-12-07). Optional: an answer without them keeps its
+  // viewer, who is then read as one person who stays or leaves (as before). runFold drops a group
+  // answer of the wrong length rather than the viewer.
+  still_watching_early: z.array(z.number().min(0).max(100)).optional(), // at 1 s, at 2 s
+  still_watching: z.array(z.number().min(0).max(100)).optional(),       // at the end of each segment
+  per_100: Per100Schema.optional(),
 });
 
 // No count here (2026-12-06). This was `.length(10)` (D-01), and it threw a short answer away before
@@ -332,6 +374,35 @@ function coerceNumber(v: unknown, fallback = 0): number {
 }
 const clampRange = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
+/** A number the model wrote, read like `coerceNumber`, or null when there is none to read. */
+function readNumber(v: unknown): number | null {
+  const n = coerceNumber(v, Number.NaN);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * A list of head counts out of 100, or undefined when any entry is not a number. A missing count is
+ * left out, never filled in: a made-up 0 or 100 would draw a line the model did not answer.
+ */
+function coerceCounts(v: unknown): number[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const counts = v.map(readNumber);
+  return counts.every((n): n is number => n !== null) ? counts.map((n) => clampRange(n, 0, 100)) : undefined;
+}
+
+/** The five action counts, or undefined unless all five are numbers (same rule as `coerceCounts`). */
+function coercePer100(v: unknown): Per100 | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const raw = v as Record<string, unknown>;
+  const out = {} as Per100;
+  for (const key of PER_100_KEYS) {
+    const n = readNumber(raw[key]);
+    if (n === null) return undefined;
+    out[key] = clampRange(n, 0, 100);
+  }
+  return out;
+}
+
 /** Coerce a raw parsed fold response into FoldResponseSchema-compatible shape (types only). */
 export function coerceFoldResponse(raw: unknown): unknown {
   // Flash sometimes returns a bare array of personas instead of {personas:[...]}.
@@ -357,6 +428,9 @@ export function coerceFoldResponse(raw: unknown): unknown {
             swipe_predicted: rr.swipe_predicted === true || rr.swipe_predicted === "true",
           };
         }),
+        still_watching_early: coerceCounts(pp.still_watching_early),
+        still_watching: coerceCounts(pp.still_watching),
+        per_100: coercePer100(pp.per_100),
       };
     }),
   };
