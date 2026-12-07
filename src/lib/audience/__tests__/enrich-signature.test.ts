@@ -10,6 +10,8 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   enrichSignature,
+  engagementScore,
+  watchContext,
   selectTopVideos,
   vttToText,
   prepareWatchUrl,
@@ -54,6 +56,24 @@ function makeVideo(i: number, views: number, saves: number, shares: number): Vid
     postedAt: new Date("2026-06-01"),
     subtitleUrl: `https://www.tiktok.com/subs/${i}.vtt`,
     mediaUrl: `https://api.apify.com/v2/key-value-stores/abc/records/video-${i}`,
+  };
+}
+
+/** An Instagram reel as the remap writes it: shares and saves null. */
+function makeReel(i: number, views: number, likes: number, comments: number): VideoData {
+  return {
+    platformVideoId: `DgReel${i}`,
+    videoUrl: `https://www.instagram.com/reel/DgReel${i}/`,
+    caption: `Reel ${i}`,
+    views,
+    likes,
+    comments,
+    shares: null,
+    saves: null,
+    hashtags: [],
+    durationSeconds: 20,
+    postedAt: new Date("2026-12-01T10:00:00Z"),
+    mediaUrl: `https://scontent-fco2-1.cdninstagram.com/v/t16/DgReel${i}.mp4?oe=6B18B1F4`,
   };
 }
 
@@ -465,5 +485,81 @@ describe("enrichSignature — what the synthesis is told about the account", () 
 
     expect((watch.mock.calls[0] as unknown as unknown[])[3]).toBe("instagram");
     expect((watch.mock.calls[1] as unknown as unknown[])[3]).toBe("tiktok");
+  });
+});
+
+describe("engagementScore — Instagram publishes no shares or saves", () => {
+  it("TikTok: (saves + shares) / views, as before", () => {
+    expect(engagementScore(makeVideo(0, 10_000, 400, 100))).toBe(0.05);
+  });
+
+  it("a post without shares/saves is ranked on (likes + comments) / views", () => {
+    expect(engagementScore(makeReel(0, 1_709_124, 51_371, 354))).toBeCloseTo((51_371 + 354) / 1_709_124, 12);
+  });
+
+  it("selectTopVideos orders reels by likes + comments per view (never all tied at 0)", () => {
+    const reels = [
+      makeReel(0, 10_000, 100, 0), // 0.01
+      makeReel(1, 10_000, 900, 50), // 0.095
+      makeReel(2, 1_000, 300, 10), // 0.31
+      makeReel(3, 10_000, 500, 0), // 0.05
+    ];
+    expect(selectTopVideos(reels).map((v) => v.platformVideoId)).toEqual(["DgReel2", "DgReel1", "DgReel3", "DgReel0"]);
+  });
+});
+
+describe("watchContext — the engagement line each watched post carries", () => {
+  it("TikTok's line is unchanged", () => {
+    expect(watchContext(makeVideo(0, 10_000, 80, 10))).toBe(
+      "Engagement: plays=10000 saves=80 shares=10 (saveRate 0.80%, shareRate 0.10%).",
+    );
+  });
+
+  it("a reel names likes and comments, never saves=null", () => {
+    expect(watchContext(makeReel(0, 1_709_124, 51_371, 354))).toBe(
+      "Engagement: plays=1709124 likes=51371 comments=354 (likeRate 3.01%, commentRate 0.02%).",
+    );
+  });
+
+  it("is the line each watch is handed", async () => {
+    const watch = vi.fn(async () => WATCH_NOTE);
+    await enrichSignature(
+      { ...makeInput([makeReel(0, 1_709_124, 51_371, 354)]), platform: "instagram" },
+      { watchVideo: watch, fetchSubtitle: vi.fn(async () => null), synthesize: vi.fn(async () => makeSynth()) },
+    );
+    expect((watch.mock.calls[0] as unknown as unknown[])[1]).toBe(
+      "Engagement: plays=1709124 likes=51371 comments=354 (likeRate 3.01%, commentRate 0.02%).",
+    );
+  });
+});
+
+describe("the synthesis payload — null for what the platform does not publish", () => {
+  it("a reel's row: share, save and both rates null, the same keys in the same order", async () => {
+    const synth = vi.fn(async (_p: SynthPayload) => makeSynth());
+    await enrichSignature(
+      { ...makeInput([makeReel(0, 1_709_124, 51_371, 354)]), platform: "instagram" },
+      { watchVideo: vi.fn(async () => WATCH_NOTE), fetchSubtitle: vi.fn(async () => null), synthesize: synth },
+    );
+    expect(JSON.stringify(synth.mock.calls[0]![0].videos[0])).toBe(
+      JSON.stringify({
+        play: 1_709_124, like: 51_371, comment: 354, share: null, save: null,
+        saveRate: null, shareRate: null, dur: 20, caption: "Reel 0",
+      }),
+    );
+  });
+
+  it("TikTok's row is byte for byte what it was", async () => {
+    const synth = vi.fn(async (_p: SynthPayload) => makeSynth());
+    await enrichSignature(makeInput([makeVideo(0, 10_000, 400, 100)]), {
+      watchVideo: vi.fn(async () => WATCH_NOTE),
+      fetchSubtitle: vi.fn(async () => "If you want more views it's called hook alignment"),
+      synthesize: synth,
+    });
+    expect(JSON.stringify(synth.mock.calls[0]![0].videos[0])).toBe(
+      JSON.stringify({
+        play: 10_000, like: 500, comment: 100, share: 100, save: 400, saveRate: 4, shareRate: 1, dur: 30,
+        caption: "Caption 0 #adhd #productivity", subtitleText: "If you want more views it's called hook alignment",
+      }),
+    );
   });
 });

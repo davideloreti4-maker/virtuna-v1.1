@@ -255,10 +255,26 @@ FIXED ARCHETYPES (archetype | temperature | disposition | weight-slot):
 
 // ─── Engagement scoring + selection ──────────────────────────────────────────────
 
-/** Engagement weight = saveRate + shareRate (the §P.13 "top performers" lever). */
-function engagementScore(v: VideoData): number {
+/**
+ * Engagement weight for ranking a creator's posts: saveRate + shareRate (the §P.13 "top performers" lever).
+ * Instagram publishes neither (null, never 0), so a post without them is ranked on what it does publish:
+ * (likes + comments) per view. One account is one platform, so one formula ranks a whole list. Exported:
+ * the reveal ranks with it too (calibration.ts).
+ */
+export function engagementScore(v: VideoData): number {
   const plays = v.views > 0 ? v.views : 1;
-  return ((v.saves ?? 0) + (v.shares ?? 0)) / plays;
+  if (v.saves === null || v.shares === null) return (v.likes + v.comments) / plays;
+  return (v.saves + v.shares) / plays;
+}
+
+/** The engagement line each watched post carries. TikTok's is unchanged; a post without saves/shares names what it has. */
+export function watchContext(v: VideoData): string {
+  const plays = v.views > 0 ? v.views : 1;
+  const pct = (n: number) => ((n / plays) * 100).toFixed(2);
+  if (v.saves === null || v.shares === null) {
+    return `Engagement: plays=${v.views} likes=${v.likes} comments=${v.comments} (likeRate ${pct(v.likes)}%, commentRate ${pct(v.comments)}%).`;
+  }
+  return `Engagement: plays=${v.views} saves=${v.saves} shares=${v.shares} (saveRate ${pct(v.saves)}%, shareRate ${pct(v.shares)}%).`;
 }
 
 /** Top N videos by engagement (N in [MIN_WATCH, MAX_WATCH], clamped to available). */
@@ -350,10 +366,11 @@ export interface SynthPayload {
     play: number;
     like: number;
     comment: number;
+    /** share/save and their rates: null where the platform publishes none (Instagram) — "not published", never "0". */
     share: number | null;
     save: number | null;
-    saveRate: number;
-    shareRate: number;
+    saveRate: number | null;
+    shareRate: number | null;
     dur: number;
     caption: string;
     subtitleText?: string;
@@ -708,8 +725,7 @@ export async function enrichSignature(
         try {
           const mp4 = v.mediaUrl ? prepareWatchUrl(v.mediaUrl) : null;
           if (!mp4) return null;
-          const plays = v.views > 0 ? v.views : 1;
-          const ctx = `Engagement: plays=${v.views} saves=${v.saves} shares=${v.shares} (saveRate ${(((v.saves ?? 0) / plays) * 100).toFixed(2)}%, shareRate ${(((v.shares ?? 0) / plays) * 100).toFixed(2)}%).`;
+          const ctx = watchContext(v);
           return await watchVideo(mp4, ctx, transcripts.get(v.platformVideoId) ?? null, platform);
         } catch (err) {
           log.warn("watch pipeline failed for video", { id: v.platformVideoId, error: String(err) });
@@ -735,10 +751,11 @@ export async function enrichSignature(
         play: v.views,
         like: v.likes,
         comment: v.comments,
+        // Instagram publishes neither: null tells the model "not published", where 0 would say "nobody did".
         share: v.shares,
         save: v.saves,
-        saveRate: Number((((v.saves ?? 0) / plays) * 100).toFixed(3)),
-        shareRate: Number((((v.shares ?? 0) / plays) * 100).toFixed(3)),
+        saveRate: v.saves === null ? null : Number(((v.saves / plays) * 100).toFixed(3)),
+        shareRate: v.shares === null ? null : Number(((v.shares / plays) * 100).toFixed(3)),
         dur: v.durationSeconds,
         caption: v.caption,
         ...(transcripts.has(v.platformVideoId)

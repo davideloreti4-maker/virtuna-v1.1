@@ -30,6 +30,7 @@ import type { ProfileData, VideoData, ProfileBundle, ScrapePartial } from "@/lib
 import { parseHandle, type VideoPlatform } from "@/lib/platform/video-link";
 import { getFollowerTier } from "@/lib/engine/corpus/follower-tier";
 import {
+  engagementScore,
   enrichSignature,
   type EnrichInput,
   type EnrichDeps,
@@ -206,7 +207,8 @@ export interface RevealData {
     heartCount: number;
     videoCount: number;
   };
-  posts: Array<{ plays: number; saveRate: number; shareRate: number; caption: string }>;
+  /** saveRate / shareRate: null where the platform publishes no saves or shares (Instagram), never drawn as 0%. */
+  posts: Array<{ plays: number; saveRate: number | null; shareRate: number | null; caption: string }>;
 }
 
 export interface CalibrationSuccess {
@@ -449,19 +451,18 @@ export async function calibrateFromScrape(
   }
 
   // ── Reveal payload (§P.5) — the real account + its top posts by engagement ────────
+  // Ranked as the watch ranks them (`engagementScore`). A rate the platform does not publish (Instagram's
+  // saves and shares) is null, never drawn as 0%.
+  const rate = (n: number | null, plays: number) => (n === null ? null : Number(((n / plays) * 100).toFixed(2)));
   const topPosts = [...videos]
-    .sort((a, b) => {
-      const ea = ((a.saves ?? 0) + (a.shares ?? 0)) / (a.views > 0 ? a.views : 1);
-      const eb = ((b.saves ?? 0) + (b.shares ?? 0)) / (b.views > 0 ? b.views : 1);
-      return eb - ea;
-    })
+    .sort((a, b) => engagementScore(b) - engagementScore(a))
     .slice(0, 6)
     .map((v) => {
       const plays = v.views > 0 ? v.views : 1;
       return {
         plays: v.views,
-        saveRate: Number((((v.saves ?? 0) / plays) * 100).toFixed(2)),
-        shareRate: Number((((v.shares ?? 0) / plays) * 100).toFixed(2)),
+        saveRate: rate(v.saves, plays),
+        shareRate: rate(v.shares, plays),
         caption: v.caption,
       };
     });

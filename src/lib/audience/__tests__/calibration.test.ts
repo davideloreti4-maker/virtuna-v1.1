@@ -19,6 +19,7 @@ import type { AudienceSignature } from "../audience-types";
 import {
   calibrateFromScrape,
   THIN_MIN_VIDEOS,
+  type RevealData,
 } from "../calibration";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 
@@ -575,5 +576,32 @@ describe("calibrateFromScrape — onBundle (one scrape feeds persistence too)", 
     await calibrateFromScrape(BASE_INPUT, deps);
 
     expect(onBundle).not.toHaveBeenCalled();
+  });
+});
+
+describe("calibrateFromScrape — the reveal draws no rate a platform does not publish", () => {
+  it("Instagram: top reels by likes + comments per view; saveRate and shareRate null", async () => {
+    const result = await calibrateFromScrape(IG_INPUT, makeDeps({ scrapeBundle: vi.fn(async () => makeIgBundle(50_000, 11)) }));
+    const { reveal } = result as { reveal: RevealData };
+
+    expect(reveal.posts.map((p) => p.caption)).toEqual(["Reel 0", "Reel 1", "Reel 2", "Reel 3", "Reel 4", "Reel 5"]);
+    expect(reveal.posts[0]).toEqual({ plays: 10_000, saveRate: null, shareRate: null, caption: "Reel 0" });
+    expect(reveal.posts.every((p) => p.saveRate === null && p.shareRate === null)).toBe(true);
+  });
+
+  it("Instagram: the ranking is by likes + comments per view, not the order the scrape returned", async () => {
+    // makeIgBundle lists Reel 0 (most liked) first, so a tie-at-0 stable sort would pass the test above.
+    const reversed = { ...makeIgBundle(50_000, 11), videos: makeIgVideos(11).reverse() };
+    const result = await calibrateFromScrape(IG_INPUT, makeDeps({ scrapeBundle: vi.fn(async () => reversed) }));
+    const { reveal } = result as { reveal: RevealData };
+
+    expect(reveal.posts.map((p) => p.caption)).toEqual(["Reel 0", "Reel 1", "Reel 2", "Reel 3", "Reel 4", "Reel 5"]);
+  });
+
+  it("TikTok: unchanged — the top post by (saves + shares) per view, with both rates", async () => {
+    const result = await calibrateFromScrape(BASE_INPUT, makeDeps());
+    const { reveal } = result as { reveal: RevealData };
+    // makeVideos(15): vid_14 has views 2400, saves 17, shares 19 → 0.71% / 0.79%.
+    expect(reveal.posts[0]).toEqual({ plays: 2400, saveRate: 0.71, shareRate: 0.79, caption: "Video caption 14 #content #creator" });
   });
 });
