@@ -1,7 +1,8 @@
 /**
  * turn-record.ts — what the chat route actually streamed in one turn, so any exit can save exactly
  * that (turn durability spec §4.3). Done turns keep today's assembly; this serves Stop, errors and
- * the soft deadline, where the loop may never return.
+ * the soft deadline, where the loop may never return. Like the done path, it saves only the prose
+ * after the first card (F-1).
  *
  * Fed from the route's own frame callbacks: `onToken` fires after the artefact and dash guards, so
  * the prose here is what reached the creator's screen. Skill-run cards are saved by the loop at
@@ -31,11 +32,24 @@ export class TurnRecord {
     this.prose += delta;
   }
 
+  /**
+   * Where the prose stood when the first card landed (F-1, the loop's `postCardText`): the words before a
+   * card are its narration, which the done path does not save and the new look drops when the card lands
+   * (step progress spec §4.5), so a stopped or cut-off turn reloads as the screen showed it. Null until a card.
+   */
+  private cardAt: number | null = null;
+
+  private markCard(): void {
+    if (this.cardAt === null) this.cardAt = this.prose.length;
+  }
+
   block(b: unknown): void {
+    if ((b as { type?: unknown } | null)?.type === "composed-card") this.markCard();
     if (!this.persisted.has(b)) this.blocks.push(b);
   }
 
   runPersisted(blocks: unknown[], skillKey?: string): void {
+    if (blocks.length > 0) this.markCard();
     for (const b of blocks) this.persisted.add(b);
     if (skillKey && !this.skills.includes(skillKey)) this.skills.push(skillKey);
   }
@@ -44,7 +58,8 @@ export class TurnRecord {
   rowsFor(exit: "stopped" | "cut-off", turnId: string): Array<{ id: string; blocks: unknown[] }> {
     const rows: Array<{ id: string; blocks: unknown[] }> = [];
     if (this.blocks.length > 0) rows.push({ id: deriveRowId(turnId, "blocks"), blocks: [...this.blocks] });
-    const text = capRunawayProse(stripLeakedReasoning(this.prose)).trim();
+    const prose = this.cardAt === null ? this.prose : this.prose.slice(this.cardAt);
+    const text = capRunawayProse(stripLeakedReasoning(prose)).trim();
     if (text.length > 0) {
       // Same rule as the route's done-turn assembly: any blocks this turn (streamed here or saved by a
       // run, with or without a skill key) make the prose reload inside the chat-agent stream.
