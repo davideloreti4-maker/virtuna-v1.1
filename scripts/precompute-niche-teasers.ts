@@ -4,7 +4,8 @@
  *
  *   /Users/davideloreti/virtuna-v1.1/scripts/run-with-env.sh npx tsx scripts/precompute-niche-teasers.ts --dry-run
  *   … --niche comedy
- *   … --all
+ *   … --all            (skips a niche already computed for the same teaser on this engine; --all --force redoes it)
+ *   typecheck: node node_modules/typescript/bin/tsc -p scripts/tsconfig.precompute.json
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -20,46 +21,49 @@ import type { TeardownRow } from "../src/lib/funnel-next/tiles";
 import type { ResultRow } from "../src/lib/result/types";
 
 /**
- * The audience build searches TikTok with the description's first five whitespace-separated words
- * (`nicheQuery` in calibration.ts), so each one opens with five plain search words. The separator after
- * them stands alone (" — "): a colon would stick to the fifth word and ride into the query.
+ * The audience build searches TikTok with its description's first five whitespace-separated words (`nicheQuery`
+ * in calibration.ts), so the description it gets is `search — sentence`: a colon would stick to the fifth word
+ * and ride into the query. The stored audience keeps only the sentence as its `goal_label` (buyers read it, and
+ * `createAudience` caps it).
  */
-const DESCRIPTIONS: Record<string, string> = {
-  "content-creation": "content creator tips video editing — Creators who post about making content: filming, editing, growth tactics and the creator life.",
-  comedy: "funny comedy skits relatable sketches — Short comedy: sketches, skits, relatable bits and characters people send to friends.",
-  business: "business entrepreneur startup side hustle — Business and entrepreneurship: founders, side hustles, selling, marketing and money lessons.",
-  "self-improvement": "self improvement discipline mindset motivation — Self-improvement: discipline, mindset, habits, productivity and becoming a better version of yourself.",
-  "health-fitness": "gym workout fitness transformation nutrition — Fitness and health: workouts, gym progress, nutrition and body transformation.",
-  tech: "tech gadgets ai tools apps — Tech: gadgets, apps, AI tools, setups and how-to tips for everyday technology.",
-  "relationships-family": "couples relationship family parenting dating — Relationships and family: couples, parenting, dating and family life moments.",
-  "education-science": "science facts history education explained — Education and science: explainers, facts, history and learning something new in a minute.",
-  lifestyle: "day in my life routine — Lifestyle: day-in-the-life, routines, home, aesthetics and everyday moments.",
-  "art-design": "art drawing painting crafts design — Art and design: drawing, painting, crafts, design process and creative work.",
-  "beauty-fashion": "makeup skincare outfit fashion beauty — Beauty and fashion: makeup, skincare, outfits, hauls and style tips.",
-  food: "easy recipes cooking food review — Food: recipes, cooking, eating out, food reviews and kitchen hacks.",
-  "something-else": "viral trending fyp funny lifehacks — A broad short-form audience on TikTok and Instagram Reels across every popular niche.",
+const NICHE_WORDS: Record<string, { search: string; sentence: string }> = {
+  "content-creation": { search: "content creator tips video editing", sentence: "Creators who post about making content: filming, editing, growth tactics and the creator life." },
+  comedy: { search: "funny comedy skits relatable sketches", sentence: "Short comedy: sketches, skits, relatable bits and characters people send to friends." },
+  business: { search: "business entrepreneur startup side hustle", sentence: "Business and entrepreneurship: founders, side hustles, selling, marketing and money lessons." },
+  "self-improvement": { search: "self improvement discipline mindset motivation", sentence: "Self-improvement: discipline, mindset, habits, productivity and becoming a better version of yourself." },
+  "health-fitness": { search: "gym workout fitness transformation nutrition", sentence: "Fitness and health: workouts, gym progress, nutrition and body transformation." },
+  tech: { search: "tech gadgets ai tools apps", sentence: "Tech: gadgets, apps, AI tools, setups and how-to tips for everyday technology." },
+  "relationships-family": { search: "couples relationship family parenting dating", sentence: "Relationships and family: couples, parenting, dating and family life moments." },
+  "education-science": { search: "science facts history education explained", sentence: "Education and science: explainers, facts, history and learning something new in a minute." },
+  lifestyle: { search: "day in my life routine", sentence: "Lifestyle: day-in-the-life, routines, home, aesthetics and everyday moments." },
+  "art-design": { search: "art drawing painting crafts design", sentence: "Art and design: drawing, painting, crafts, design process and creative work." },
+  "beauty-fashion": { search: "makeup skincare outfit fashion beauty", sentence: "Beauty and fashion: makeup, skincare, outfits, hauls and style tips." },
+  food: { search: "easy recipes cooking food review", sentence: "Food: recipes, cooking, eating out, food reviews and kitchen hacks." },
+  "something-else": { search: "viral trending fyp funny lifehacks", sentence: "A broad short-form audience on TikTok and Instagram Reels across every popular niche." },
 };
+const descriptionOf = (w: { search: string; sentence: string }) => `${w.search} — ${w.sentence}`;
 /** What the audience build will search for: the same split as `nicheQuery`. */
 const searchOf = (description: string) => description.trim().split(/\s+/).slice(0, 5).join(" ");
 const PAGE = 1000;
 
-type Mode = { kind: "dry" } | { kind: "one"; niche: string } | { kind: "all" };
+type Mode = { kind: "dry" } | { kind: "one"; niche: string } | { kind: "all"; force: boolean };
 function modeOf(argv: string[]): Mode | null {
   if (argv.includes("--dry-run")) return { kind: "dry" };
   const i = argv.indexOf("--niche");
   if (i >= 0 && argv[i + 1]) return { kind: "one", niche: argv[i + 1]! };
-  if (argv.includes("--all")) return { kind: "all" };
+  if (argv.includes("--all")) return { kind: "all", force: argv.includes("--force") };
   return null;
 }
 
 async function main() {
   const mode = modeOf(process.argv.slice(2));
   if (!mode) {
-    console.log("usage: --dry-run | --niche <key> | --all");
+    console.log("usage: --dry-run | --niche <key> | --all [--force]");
     process.exit(2);
   }
   const { pickTiles } = await import("../src/lib/funnel-next/tiles");
   const { teaserLine } = await import("../src/lib/funnel-next/teaser-words");
+  const { WritableAudienceSchema } = await import("../src/lib/audience/audience-repo");
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
@@ -87,22 +91,29 @@ async function main() {
   console.table(
     tiles.map((t) => ({ niche: t.niche, count: t.count, covers: t.covers.length, teaser: t.teaser.video_url, x: t.teaser.outlier_multiplier })),
   );
-  const missing = tiles.filter((t) => !DESCRIPTIONS[t.niche]).map((t) => t.niche);
+  const missing = tiles.filter((t) => !NICHE_WORDS[t.niche]).map((t) => t.niche);
   if (missing.length) throw new Error(`no description for: ${missing.join(", ")}`);
-  // The owner sees every search before anything is paid for; a query that is not five plain words stops the run.
-  const searches = tiles.map((t) => ({ niche: t.niche, search: searchOf(DESCRIPTIONS[t.niche]!) }));
-  console.table(searches);
-  const unclean = searches.filter((s) => !/^[a-z0-9]+( [a-z0-9]+){4}$/.test(s.search)).map((s) => `${s.niche} ("${s.search}")`);
+  // The owner sees every search and sentence before anything is paid for. A search that is not five plain words,
+  // or a sentence `createAudience` would refuse as a goal_label, stops the run.
+  const words = tiles.map((t) => {
+    const w = NICHE_WORDS[t.niche]!;
+    return { niche: t.niche, search: searchOf(descriptionOf(w)), sentence: w.sentence.length };
+  });
+  console.table(words);
+  const unclean = words.filter((w) => !/^[a-z0-9]+( [a-z0-9]+){4}$/.test(w.search)).map((w) => `${w.niche} ("${w.search}")`);
   if (unclean.length) throw new Error(`search is not five plain words: ${unclean.join(", ")}`);
+  const tooLong = tiles.filter((t) => !WritableAudienceSchema.shape.goal_label.safeParse(NICHE_WORDS[t.niche]!.sentence).success);
+  if (tooLong.length) throw new Error(`sentence is not a valid goal_label: ${tooLong.map((t) => t.niche).join(", ")}`);
 
   if (mode.kind === "dry") {
-    const { data: recent } = await db
+    const { data: recent, error: costError } = await db
       .from("analysis_results")
       .select("cost_cents")
       .eq("input_mode", "tiktok_url")
       .not("cost_cents", "is", null)
       .order("created_at", { ascending: false })
       .limit(50);
+    if (costError) throw new Error(`analysis_results cost_cents: ${costError.message}`);
     const cents = (recent ?? []).map((r) => Number(r.cost_cents)).sort((a, b) => a - b);
     const median = cents.length ? cents[Math.floor(cents.length / 2)]! : NaN;
     console.log(`${tiles.length} tiles. Engine per Test, median of the last ${cents.length}: ${median.toFixed(2)} cents.`);
@@ -115,22 +126,41 @@ async function main() {
 
   const { calibrateFromScrape } = await import("../src/lib/audience/calibration");
   const { resolvePack } = await import("../src/lib/engine/packs");
+  const { ENGINE_VERSION } = await import("../src/lib/engine/version");
   const pack = resolvePack("socials");
 
+  // `--all` skips a niche whose stored Test is this teaser on this engine (the aggregator stamps every
+  // result with ENGINE_VERSION), so a rerun after a failure pays only for what is missing.
+  const done = new Set<string>();
+  if (mode.kind === "all" && !mode.force) {
+    const { data: stored, error: storedError } = await db.from("niche_teasers").select("niche, teaser_teardown_id, engine_version");
+    if (storedError) throw new Error(`niche_teasers: ${storedError.message}`);
+    for (const s of stored ?? []) if (s.engine_version === ENGINE_VERSION) done.add(`${s.niche}/${s.teaser_teardown_id}`);
+  }
+
   for (const tile of chosen) {
+    if (done.has(`${tile.niche}/${tile.teaser.id}`)) {
+      console.log(`skip ${tile.niche} (already computed)`);
+      continue;
+    }
     const started = Date.now();
+    const nicheWords = NICHE_WORDS[tile.niche]!;
     const built = await calibrateFromScrape({
       type: "target",
       platform: "custom",
       goalIntent: "grow",
       name: `${tile.label} audience`,
-      description: DESCRIPTIONS[tile.niche]!,
+      description: descriptionOf(nicheWords),
     });
     if (!("audience" in built) || !built.audience) throw new Error(`${tile.niche}: audience build failed: ${JSON.stringify(built).slice(0, 300)}`);
+    // What is stored is what a buyer's copy goes through: createAudience's own schema, checked before the Test is paid for.
+    const nicheAudience = { ...built.audience, goal_label: nicheWords.sentence };
+    const writable = WritableAudienceSchema.safeParse(nicheAudience);
+    if (!writable.success) throw new Error(`${tile.niche}: createAudience would refuse the audience: ${JSON.stringify(writable.error.issues)}`);
 
     const input: AnalysisInput = { input_mode: "tiktok_url", tiktok_url: tile.teaser.video_url!, content_type: "video", mode: "score" };
     const now = new Date().toISOString();
-    const audience: Audience = { ...built.audience, id: `teaser-${tile.niche}`, created_at: now, updated_at: now };
+    const audience: Audience = { ...nicheAudience, id: `teaser-${tile.niche}`, created_at: now, updated_at: now };
     const pipeline = await pack.run(input, { requestId: `teaser-${tile.niche}`, bypassCache: true, audience });
     const result = await pack.scoring.run(pipeline, undefined);
     const row: ResultRow = { id: `teaser-${tile.niche}`, heatmap: result.heatmap ?? null, engine_version: result.engine_version ?? null };
@@ -146,7 +176,7 @@ async function main() {
       teaser_cover_url: tile.teaser.cover_url!,
       teaser_video_url: tile.teaser.video_url!,
       result: row,
-      audience: built.audience,
+      audience: nicheAudience,
       sort: tile.sort,
       engine_version: String(result.engine_version ?? "unknown"),
       computed_at: new Date().toISOString(),
