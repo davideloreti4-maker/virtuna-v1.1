@@ -11,6 +11,12 @@
 /** At most this many links in a row: more stops being a citation. */
 export const MAX_WEB_SOURCES = 5;
 
+/**
+ * The longest address a source may have, in characters: the `web-sources` block refuses a longer one, and a
+ * block the registry refuses fails the turn's save. `sourcesOf` never keeps a longer one.
+ */
+export const MAX_WEB_SOURCE_URL = 2048;
+
 export interface WebSource {
   url: string;
   /** The words the answer put before the link on its Sources line, when there were any. */

@@ -41,6 +41,7 @@ import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/li
 import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
 import { webSourcesBlock } from "@/lib/tools/blocks";
+import { validateBlock } from "@/lib/tools/block-registry";
 import { CREATIVE_THINKING_BUDGET, QWEN_CREATIVE_MODEL, creativeOn } from "@/lib/engine/qwen/creative";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
 import { stripLeakedReasoning, capRunawayProse } from "@/lib/tools/reasoning-leak";
@@ -1235,6 +1236,13 @@ export async function runChatAgentStream(
   let postCardText = "";
   /** Has ANY card reached the creator this turn — a skill's blocks or a composed `emit_card` one. */
   let cardsDelivered = false;
+  /**
+   * Characters sent to the creator's `onToken` so far (after every guard), and where they stood when the
+   * first card landed. The unbound exit saves only what streamed after that point (F-1), so its cut lands
+   * where the screen (`toBlocks`) and an early exit (`TurnRecord`) cut: by streamed characters.
+   */
+  let streamedChars = 0;
+  let streamedAtCard: number | null = null;
 
   // The artefact guard (see createArtefactGuard) — no longer "defence in depth under the model
   // choice", but the thing that OWNS this property: as of 2026-08-05 it is what an unpaid visitor's
@@ -1246,7 +1254,10 @@ export async function runChatAgentStream(
   // everyone: the artefact and prose-call guards still read the model's own text, and the
   // creator's stream changes only at an em or en dash. Released at the end of every round; the
   // stored text is put through `plainDashes` per round, so live and reload read the same.
-  const dash = createDashGuard(input.onToken);
+  const dash = createDashGuard((delta) => {
+    streamedChars += delta.length;
+    input.onToken(delta);
+  });
   const guard: ArtefactGuard = guardArtefacts
     ? createArtefactGuard(dash.push)
     : {
@@ -1681,6 +1692,7 @@ export async function runChatAgentStream(
           input.onBlock(block); // live render this turn…
           uiBlocks.push(block); // …and persist, or the card vanishes on reload while the prose stays
           cardsDelivered = true; // …and from here, prose written EARLIER is pre-card narration (F-1)
+          streamedAtCard ??= streamedChars;
         }
         steps.done(call.step); // its card (if any) went out first
         toolCalls.push({
@@ -1773,10 +1785,14 @@ export async function runChatAgentStream(
         steps.done(call.step);
         toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
         // The links the answer came from, under it (step progress §4.4): saved like the library's Sources card.
+        // Only a block the registry takes: the save re-validates every block, and one it refuses would lose
+        // the whole turn's save. A refused row is dropped silently; the answer still streams and saves.
         if (result.ok && result.sources && result.sources.length > 0) {
           const block = webSourcesBlock(result.sources);
-          input.onBlock(block); // live render this turn…
-          uiBlocks.push(block); // …and persist, or the row vanishes on reload
+          if (validateBlock(block).ok) {
+            input.onBlock(block); // live render this turn…
+            uiBlocks.push(block); // …and persist, or the row vanishes on reload
+          }
         }
         // The model reads the answer alone, as before: the sources are the creator's.
         messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result.ok ? { ok: true, answer: result.answer } : result) });
@@ -1940,7 +1956,10 @@ export async function runChatAgentStream(
         // looked identical to a clean one through the chat door. skillKey rides along so
         // the route can stamp the persisted turn (run-header) with what actually ran.
         skillRuns.push({ name: skill.name, skillKey: skill.skillKey, blocks, warnings });
-        if (blocks.length > 0) cardsDelivered = true; // F-1: prose written earlier is pre-card
+        if (blocks.length > 0) {
+          cardsDelivered = true; // F-1: prose written earlier is pre-card
+          streamedAtCard ??= streamedChars;
+        }
         toolCalls.push({ name: skill.name, ran: true });
         // ── THE CARDS THE CREATOR IS NOW LOOKING AT (flagged, 2026-08-11) ──────────────────
         // Until this, a live run reported a COUNT and nothing else, while `replayPriorTurn`
@@ -2062,9 +2081,13 @@ export async function runChatAgentStream(
   // 🔴 `guard.flush()` stays INSIDE the ternary (via `flushUnbound`, called only there). It is not
   // a getter: it settles held state and `emit()`s the release through `onToken`, so hoisting it to
   // a `const` would push extra tokens into the creator's stream on the bound path.
+  //
+  // F-1 holds here too: once a card landed, only what streamed after it (the bound exit's `postCardText`).
+  // Sliced out of the stream's own record, so the cut is the one the screen and `TurnRecord` make.
   const flushUnbound = () => {
     guard.flush();
-    return dash.flush();
+    const streamed = dash.flush();
+    return streamedAtCard === null ? streamed : streamed.slice(streamedAtCard);
   };
   return {
     // Unbound: the artefact guard releases what it held into the dash guard, whose own record is

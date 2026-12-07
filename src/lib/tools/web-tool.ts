@@ -16,7 +16,7 @@
  */
 import { QWEN_CREATIVE_MODEL } from "@/lib/engine/qwen/creative";
 import { createLogger } from "@/lib/logger";
-import { MAX_WEB_SOURCES, webPathKey, webSourceKey, type WebSource } from "@/lib/tools/web-sources";
+import { MAX_WEB_SOURCES, MAX_WEB_SOURCE_URL, webPathKey, webSourceKey, type WebSource } from "@/lib/tools/web-sources";
 
 const log = createLogger({ module: "tools.web" });
 
@@ -173,7 +173,8 @@ export function sourcesOf(reply: unknown, givenPage?: string): WebSource[] {
   const byKey = new Map<string, string>();
   const byPath = new Map<string, string>();
   const add = (url: unknown) => {
-    if (typeof url !== "string") return;
+    // Longer than the block allows: never shown, never counted toward the five.
+    if (typeof url !== "string" || url.trim().length > MAX_WEB_SOURCE_URL) return;
     const key = webSourceKey(url);
     const path = webPathKey(url);
     if (!key || !path) return;

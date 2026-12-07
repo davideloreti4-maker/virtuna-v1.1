@@ -146,6 +146,17 @@ describe("sourcesOf", () => {
   it("is empty for a reply with no output", () => {
     expect(sourcesOf(null)).toEqual([]);
   });
+  it("skips a returned link over 2048 characters, cited or not, and keeps a shorter cited one", () => {
+    const long = `https://shop.example.com/p?q=${"x".repeat(2049 - "https://shop.example.com/p?q=".length)}`;
+    expect(long).toHaveLength(2049);
+    const reply = {
+      output: [
+        { type: "web_search_call", action: { sources: [{ type: "url", url: long }, { type: "url", url: "https://shop.example.com/price" }] } },
+        { type: "message", content: [{ text: `It is 9 euros.\n\nSources:\n- Shop, ${long}\n- Price list, https://shop.example.com/price` }] },
+      ],
+    };
+    expect(sourcesOf(reply)).toEqual([{ url: "https://shop.example.com/price", title: "Price list" }]);
+  });
 });
 
 describe("runWebTool sources", () => {

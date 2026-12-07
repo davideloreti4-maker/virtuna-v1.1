@@ -16,7 +16,7 @@
 import { z } from "zod";
 import { HookProofSchema, type HookProof } from "./proof-schema";
 import { SKILL_INPUT_ACTIONS } from "./skill-capabilities";
-import { MAX_WEB_SOURCES, hostOf, type WebSource } from "./web-sources";
+import { MAX_WEB_SOURCES, MAX_WEB_SOURCE_URL, hostOf, type WebSource } from "./web-sources";
 import {
   ProfileReadBlockSchema,
   ReactionDistributionBlockSchema,
@@ -1116,7 +1116,7 @@ export const WebSourcesBlockSchema = z.object({
     sources: z
       .array(
         z.object({
-          url: z.string().max(2048).refine((u) => hostOf(u) !== null, "an http(s) address"),
+          url: z.string().max(MAX_WEB_SOURCE_URL).refine((u) => hostOf(u) !== null, "an http(s) address"),
           title: z.string().max(200).optional(),
         }),
       )

@@ -3,6 +3,8 @@
  * the moment a bound tool's name streams in, says the model's own words once its arguments are complete, and
  * ends exactly once on every path; a web lookup's sources become a saved block while the model reads the
  * answer alone. The model stream, the web runner and the corpus executor are the scripted I/O boundaries.
+ * And F-1 on every path (§4.5): a composed turn saves only the words streamed after its first card, for an
+ * anonymous visitor too, so live, the early-exit save and the done save read the same.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -13,6 +15,7 @@ import {
   type StreamingChatComplete,
 } from "@/lib/tools/chat-agent-loop";
 import type { StepFrame } from "@/lib/tools/chat-steps";
+import { TurnRecord } from "@/lib/tools/turn-record";
 import type { WebRunner } from "@/lib/tools/web-tool";
 
 const textChunk = (s: string): StreamChunk => ({ choices: [{ delta: { content: s } }] });
@@ -111,6 +114,21 @@ describe("runChatAgentStream [steps]", () => {
     }
   });
 
+  it("a sources block the registry would refuse is neither sent nor kept; the answer still streams", async () => {
+    const { events, input } = recorder();
+    const tokens: string[] = [];
+    const long = `https://shop.example.com/p?q=${"x".repeat(2049 - "https://shop.example.com/p?q=".length)}`;
+    const web = vi.fn<WebRunner>(async () => ({ ok: true, answer: "9 euros.", sources: [{ url: long }] }));
+    const stream = scripted([[nameChunk(0, "w1", "web_search"), argsChunk(0, { question: "q" })], [textChunk("It is 9 euros.")]], events);
+
+    const res = await runChatAgentStream(input({ onToken: (d) => tokens.push(d) }), deps(stream, { web }));
+
+    expect(events.filter((e) => e.startsWith("block"))).toEqual([]);
+    expect(res.uiBlocks).toEqual([]);
+    expect(res.text).toBe("It is 9 euros.");
+    expect(tokens.join("")).toBe("It is 9 euros.");
+  });
+
   it("a page read says the page's site", async () => {
     const { frames, input } = recorder();
     const stream = scripted([[nameChunk(0, "p1", "read_page"), argsChunk(0, { url: "https://www.lidl.de/offers" })], [textChunk("ok")]], []);
@@ -193,5 +211,42 @@ describe("runChatAgentStream [steps]", () => {
     expect(web).toHaveBeenCalledTimes(1);
     expect(donesOf(frames)).toEqual(["1:0", "1:1"]);
     expect(frames.some((f) => f.id === "1:1" && f.detail)).toBe(false);
+  });
+});
+
+describe("runChatAgentStream [F-1 for an anonymous visitor]", () => {
+  const TURN = "0f6b1a52-8f0e-4c4e-9a4b-2a0f6a1d9c11";
+  // The dash is there on purpose: the stream says "3–5" as "3 to 5", so a cut by the model's own text length
+  // would land three characters short of the cut the screen and the early-exit save make.
+  const PRE = "It costs 3–5 euros, so here it is.";
+
+  /** One turn: what the done path saves (the route trims), what streamed, and what an early exit would save. */
+  async function turn(rounds: StreamChunk[][], over: Partial<ChatAgentStreamDeps>) {
+    const rec = new TurnRecord();
+    const { input } = recorder();
+    const res = await runChatAgentStream(
+      input({ composedCards: true, onToken: (d) => rec.text(d), onBlock: (b) => rec.block(b) }),
+      deps(scripted(rounds, []), over),
+    );
+    const early = rec.rowsFor("stopped", TURN).find((r) => (r.blocks[0] as { type: string }).type === "markdown");
+    return { saved: res.text.trim(), early: (early?.blocks[0] as { props: { text: string } } | undefined)?.props.text };
+  }
+
+  it("a sealed visitor's composed turn saves only the words after its card, as the screen and an early exit do", async () => {
+    const rounds = [[textChunk(PRE), nameChunk(0, "c1", "emit_card"), argsChunk(0, BRIEF)], [textChunk("That's the brief.")]];
+    const sealed = await turn(rounds, { sealedVisitor: true });
+    expect(sealed.saved).toBe("That's the brief.");
+    expect(sealed.early).toBe("That's the brief.");
+    // A paying creator's words-only resume (the bound exit) saves the same.
+    const paying = await turn(rounds, { generatorsWithheld: true, sealedVisitor: false });
+    expect(paying.saved).toBe("That's the brief.");
+  });
+
+  it("a sealed visitor's turn with no card keeps all its prose", async () => {
+    // The card fails its recipe, so nothing landed and nothing before it is narration.
+    const rounds = [[textChunk(PRE), nameChunk(0, "c1", "emit_card"), argsChunk(0, { cards: [] })], [textChunk("In words, then.")]];
+    const { saved, early } = await turn(rounds, { sealedVisitor: true });
+    expect(saved).toBe("It costs 3 to 5 euros, so here it is.\n\nIn words, then.");
+    expect(early).toBe(saved);
   });
 });
