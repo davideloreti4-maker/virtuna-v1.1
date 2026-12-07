@@ -11,6 +11,8 @@ import {
   classifyRunFailure,
   DOWNLOAD_FAILED_MESSAGE,
   isAbort,
+  isRunFailureCause,
+  linkReadFailureCause,
   resolveRunError,
   runErrorCopy,
   RUN_FAILURE_SENTINEL,
@@ -357,5 +359,50 @@ describe("the usage cap and a failed download are their own causes", () => {
     const copy = runErrorCopy(RUN_FAILURE_SENTINEL.downloadFailed, "remix");
     expect(`${copy.headline} ${copy.body}`).toBe(DOWNLOAD_FAILED_MESSAGE);
     expect(DOWNLOAD_FAILED_MESSAGE).toBe("Couldn't read the video. Nothing was charged.");
+  });
+});
+
+describe("a video link whose video could not be read (spec 2026-12-07 §4)", () => {
+  it.each([
+    ["not_found", "instagram", "reelUnavailable", "We couldn’t open that reel.", "It may be private or deleted. Nothing was charged."],
+    ["not_found", "tiktok", "videoUnavailable", "We couldn’t open that video.", "It may be private or deleted. Nothing was charged."],
+    ["no_media_url", "instagram", "reelIsPhoto", "That post is a photo.", "Paste a reel link. Nothing was charged."],
+    ["no_media_url", "tiktok", "postIsPhoto", "That post is a photo.", "Paste a video link. Nothing was charged."],
+    // Part A's two causes (Task 4), reused: the same words the build routes send.
+    ["download_failed", "instagram", "downloadFailed", "Couldn't read the video.", "Nothing was charged."],
+    ["download_failed", "tiktok", "downloadFailed", "Couldn't read the video.", "Nothing was charged."],
+    ["upstream_limit", "instagram", "upstreamLimit", "Attila can't read videos right now.", "Nothing was charged."],
+    ["upstream_limit", "tiktok", "upstreamLimit", "Attila can't read videos right now.", "Nothing was charged."],
+  ] as const)("%s on %s is %s, in the spec's words", (kind, platform, cause, headline, body) => {
+    expect(linkReadFailureCause(kind, platform)).toBe(cause);
+    const copy = runErrorCopy(RUN_FAILURE_SENTINEL[cause], "test");
+    expect(copy.headline).toBe(headline);
+    expect(copy.body).toBe(body);
+  });
+
+  it("a refused download and the usage cap read exactly as Part A's sentences", () => {
+    const sentence = (cause: "downloadFailed" | "upstreamLimit") => {
+      const copy = runErrorCopy(RUN_FAILURE_SENTINEL[cause], "test");
+      return `${copy.headline} ${copy.body}`;
+    };
+    expect(sentence(linkReadFailureCause("download_failed", "instagram") as "downloadFailed")).toBe(DOWNLOAD_FAILED_MESSAGE);
+    expect(sentence(linkReadFailureCause("upstream_limit", "tiktok") as "upstreamLimit")).toBe(UPSTREAM_LIMIT_MESSAGE);
+  });
+
+  it.each([["scrape_failed"], ["empty_dataset"], ["ssrf_rejected"], [null]] as const)(
+    "%s names no cause, so the Test keeps its generic failure copy",
+    (kind) => {
+      expect(linkReadFailureCause(kind, "instagram")).toBeNull();
+      expect(linkReadFailureCause(kind, "tiktok")).toBeNull();
+    },
+  );
+
+  it("isRunFailureCause knows the causes and nothing else", () => {
+    expect(isRunFailureCause("reelUnavailable")).toBe(true);
+    expect(isRunFailureCause("session")).toBe(true);
+    expect(isRunFailureCause("toString")).toBe(false);
+    expect(isRunFailureCause("somethingNew")).toBe(false);
+    expect(isRunFailureCause(undefined)).toBe(false);
+    expect(isRunFailureCause(null)).toBe(false);
   });
 });

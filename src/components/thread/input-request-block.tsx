@@ -859,7 +859,12 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
   );
 }
 
-/** Map an analysis stream error to a plain sentence (the raw message is usually already human). */
+/** Map an analysis stream error to a plain sentence: a named cause in its own words (run-failure.ts),
+ *  else the raw message, which is usually already human. A sentinel never reaches the glass. */
 function testErrorCopy(error: string): string {
+  if (runFailureCauseOf(error)) {
+    const copy = runErrorCopy(error, 'test');
+    return `${copy.headline} ${copy.body}`;
+  }
   return error || 'Something went wrong testing that video — try again.';
 }

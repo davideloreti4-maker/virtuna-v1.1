@@ -405,6 +405,14 @@ describe("Test field (kind: upload — a video file OR a TikTok URL)", () => {
     expect(onComplete).not.toHaveBeenCalled();
     expect((screen.getByText("See the full breakdown →") as HTMLAnchorElement).getAttribute("href")).toBe("/analyze/an-2");
   });
+
+  it("a run that ended on an unreadable link shows the cause's words, never the sentinel", () => {
+    analysisState.phase = "error";
+    analysisState.error = RUN_FAILURE_SENTINEL.reelIsPhoto;
+    renderField(TEST);
+    expect(screen.getByRole("alert").textContent).toBe("That post is a photo. Paste a reel link. Nothing was charged.");
+    expect(document.body.textContent).not.toContain("maven:run-failure");
+  });
 });
 
 // ── The run-capsule waits (2026-07-19) — every field's in-flight state speaks the spine idiom ──

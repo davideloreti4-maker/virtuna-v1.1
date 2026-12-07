@@ -29,7 +29,13 @@ export type RunFailureCause =
   | "noResults"
   | "unsupportedLink"
   | "upstreamLimit"
-  | "downloadFailed";
+  | "downloadFailed"
+  // A video link whose video could not be read (spec 2026-12-07 §4) — named by the analyze route. A refused
+  // download and the usage cap reuse `downloadFailed` / `upstreamLimit` above (Part A).
+  | "reelUnavailable"
+  | "videoUnavailable"
+  | "reelIsPhoto"
+  | "postIsPhoto";
 
 /**
  * What a hook writes into its `error` state. Namespaced so it can never collide with a real
@@ -45,6 +51,10 @@ export const RUN_FAILURE_SENTINEL: Record<RunFailureCause, string> = {
   unsupportedLink: "maven:run-failure/unsupported-link",
   upstreamLimit: "maven:run-failure/upstream-limit",
   downloadFailed: "maven:run-failure/download-failed",
+  reelUnavailable: "maven:run-failure/reel-unavailable",
+  videoUnavailable: "maven:run-failure/video-unavailable",
+  reelIsPhoto: "maven:run-failure/reel-is-photo",
+  postIsPhoto: "maven:run-failure/post-is-photo",
 };
 
 /**
@@ -167,6 +177,33 @@ export function classifyRunFailure(err: unknown): RunFailureCause | null {
   return null;
 }
 
+/** Is `x` one of this module's causes? A cause the client does not know is never trusted. */
+export function isRunFailureCause(x: unknown): x is RunFailureCause {
+  return typeof x === "string" && Object.prototype.hasOwnProperty.call(RUN_FAILURE_SENTINEL, x);
+}
+
+/**
+ * The cause a video link that could not be read names (spec 2026-12-07 §4), by the ingest kind
+ * (lib/scraping/types IngestErrorKind) and the link's platform. Instagram says "reel", TikTok "video".
+ * A refused download and the usage cap are the causes the build routes already name (`downloadFailed`,
+ * `upstreamLimit`). `scrape_failed`, every other kind, and a failure that was not an ingest error (null)
+ * name NO cause: the Test keeps its generic failure copy.
+ */
+export function linkReadFailureCause(kind: string | null, platform: "tiktok" | "instagram"): RunFailureCause | null {
+  switch (kind) {
+    case "not_found":
+      return platform === "instagram" ? "reelUnavailable" : "videoUnavailable";
+    case "no_media_url":
+      return platform === "instagram" ? "reelIsPhoto" : "postIsPhoto";
+    case "download_failed":
+      return "downloadFailed";
+    case "upstream_limit":
+      return "upstreamLimit";
+    default:
+      return null;
+  }
+}
+
 /**
  * THE WHOLE CATCH POLICY, IN ONE CALL — what a stream hook should put in its `error` state.
  *
@@ -252,6 +289,30 @@ const CAUSE_COPY: Record<RunFailureCause, Copy> = {
     headline: "Couldn't read the video.",
     body: "Nothing was charged.",
     retryLabel: "Retry",
+  },
+  // Spec 2026-12-07 §4 — a video link whose video could not be read. The analyze route ended the
+  // run unbilled (it bills only a delivered result). The spec's sentence, split at its first full
+  // stop; Instagram says "reel", a TikTok link the same sentence with "video". A refused download
+  // and the usage cap use `downloadFailed` / `upstreamLimit` above.
+  reelUnavailable: {
+    headline: "We couldn’t open that reel.",
+    body: "It may be private or deleted. Nothing was charged.",
+    retryLabel: "Retry the video test",
+  },
+  videoUnavailable: {
+    headline: "We couldn’t open that video.",
+    body: "It may be private or deleted. Nothing was charged.",
+    retryLabel: "Retry the video test",
+  },
+  reelIsPhoto: {
+    headline: "That post is a photo.",
+    body: "Paste a reel link. Nothing was charged.",
+    retryLabel: "Retry the video test",
+  },
+  postIsPhoto: {
+    headline: "That post is a photo.",
+    body: "Paste a video link. Nothing was charged.",
+    retryLabel: "Retry the video test",
   },
 };
 

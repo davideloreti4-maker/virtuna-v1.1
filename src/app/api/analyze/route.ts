@@ -13,6 +13,7 @@ import { recordUsage } from "@/lib/billing/record-usage";
 import { CREDITS_PER_READING } from "@/lib/pricing";
 import { parseVideoLink } from "@/lib/platform/video-link";
 import { resolveRunPlatform } from "@/lib/engine/platform-frame";
+import { LinkReadError, linkReadErrorBody } from "@/lib/engine/link-read-error";
 import { resolvePack } from "@/lib/engine/packs";
 // R1′b — load the user's active calibrated audience (same per-thread pin the generative
 // skills use) so the Read fold simulates the REAL audience, not generic archetypes.
@@ -938,6 +939,11 @@ export async function POST(request: Request) {
         const message =
           pipelineError instanceof Error ? pipelineError.message : "Pipeline failed";
         log.error("Pipeline error (json)", { error: message });
+        // Spec 2026-12-07 §4: the link's video could not be read. The creator's words and the cause;
+        // unbilled — recordUsage below is only reached by a delivered result.
+        if (pipelineError instanceof LinkReadError) {
+          return Response.json(linkReadErrorBody(pipelineError), { status: 422 });
+        }
         return Response.json({ error: message }, { status: 500 });
       }
       const tAgg = performance.now();
@@ -1368,7 +1374,10 @@ export async function POST(request: Request) {
           const message =
             error instanceof Error ? error.message : "Pipeline failed";
           log.error("Pipeline error", { error: message });
-          send("error", { error: message });
+          // Spec 2026-12-07 §4: a link whose video could not be read is told in the creator's words,
+          // with its cause for the client's copy (run-failure.ts). Unbilled: the bill above is written
+          // only for a delivered result, and this run delivered none.
+          send("error", error instanceof LinkReadError ? linkReadErrorBody(error) : { error: message });
           // Phase 3 (260528-nsb): cleanup orphan on SSE pipeline throw. After the error frame,
           // so the client hears first; before the stream closes, so the function stays alive.
           await cleanupOrphanUpload(service, validated, user.id, retentionOptedIn, log);

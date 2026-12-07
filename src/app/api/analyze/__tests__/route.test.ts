@@ -83,6 +83,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const mockInsert = vi.fn(() => Promise.resolve({ error: null }));
+// The bill: one reading_events row per DELIVERED Reading (lib/billing/record-usage.ts).
+const mockLedgerInsert = vi.fn(() => Promise.resolve({ error: null }));
 const mockUpsert = vi.fn(() => Promise.resolve({ error: null }));
 const mockStorageRemove = vi.fn(() => Promise.resolve({ error: null }));
 
@@ -132,6 +134,9 @@ vi.mock("@/lib/supabase/service", () => ({
           upsert: mockUpsert,
         };
       }
+      if (table === "reading_events") {
+        return { insert: mockLedgerInsert };
+      }
       return {};
     }),
     storage: {
@@ -158,6 +163,9 @@ import {
 import type { StageEventCallback } from "@/lib/engine/events";
 import { resolveRunPlatform } from "@/lib/engine/platform-frame";
 import { createHash } from "node:crypto";
+import { LinkReadError } from "@/lib/engine/link-read-error";
+import type { IngestErrorKind } from "@/lib/scraping/types";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 
 // =====================================================
 // Test helpers
@@ -1164,5 +1172,51 @@ describe("POST /api/analyze — the cache key carries an upload's Instagram plat
         audiencePlatform: opts.audience.platform,
       }),
     ).toBe("instagram");
+  });
+});
+
+describe("POST /api/analyze — a link whose video cannot be read ends unbilled (spec 2026-12-07 §4)", () => {
+  const REEL = "https://www.instagram.com/reel/DgkqUK1xkF0/";
+  const linkRun = (accept: string) =>
+    POST(makeRequest({ input_mode: "video_url", video_url: REEL, content_type: "video" }, { Accept: accept }));
+  const failWith = (kind: IngestErrorKind | null, platform: VideoPlatform) =>
+    (runPredictionPipeline as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new LinkReadError(kind, platform, new Error("upstream said no")),
+    );
+
+  it("CONTROL: a delivered link run writes exactly one ledger row — the spy is live", async () => {
+    await readSSEPayload(await linkRun("text/event-stream"));
+    expect(mockLedgerInsert).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["not_found", "instagram", "reelUnavailable", "We couldn’t open that reel. It may be private or deleted. Nothing was charged."],
+    ["no_media_url", "instagram", "reelIsPhoto", "That post is a photo. Paste a reel link. Nothing was charged."],
+    ["download_failed", "instagram", "downloadFailed", "Couldn't read the video. Nothing was charged."],
+    ["upstream_limit", "instagram", "upstreamLimit", "Attila can't read videos right now. Nothing was charged."],
+    ["not_found", "tiktok", "videoUnavailable", "We couldn’t open that video. It may be private or deleted. Nothing was charged."],
+    ["scrape_failed", "tiktok", null, "Couldn’t finish that read. Nothing was charged."],
+    [null, "instagram", null, "Couldn’t finish that read. Nothing was charged."],
+  ] as const)("%s on %s: one error frame naming %s, no result, no bill", async (kind, platform, cause, sentence) => {
+    failWith(kind, platform);
+    const payload = await readSSEPayload(await linkRun("text/event-stream"));
+    expect(payload).toContain(`event: error\ndata: ${JSON.stringify({ error: sentence, cause })}\n\n`);
+    expect(payload).not.toContain("event: complete");
+    expect(aggregateScores).not.toHaveBeenCalled();
+    expect(mockLedgerInsert).not.toHaveBeenCalled(); // no reading_events row: nothing charged
+    expect(mockUpsert).not.toHaveBeenCalled(); // no result row, no daily usage count
+    expect(populatePredictionCache).not.toHaveBeenCalled();
+  });
+
+  it("the JSON branch answers 422 with the same body, and bills nothing", async () => {
+    failWith("not_found", "instagram");
+    const res = await linkRun("application/json");
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: "We couldn’t open that reel. It may be private or deleted. Nothing was charged.",
+      cause: "reelUnavailable",
+    });
+    expect(mockLedgerInsert).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 });

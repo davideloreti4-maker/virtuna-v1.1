@@ -194,3 +194,30 @@ describe('an unexplained failure keeps the skill copy', () => {
     expect(screen.getByRole('button', { name: 'Retry the video test' })).toBeTruthy();
   });
 });
+
+/**
+ * Spec 2026-12-07 §4: the run ended because the link's video could not be read. The cause is named
+ * (the route's error frame → use-analysis-stream), so the turn says what happened in the spec's words
+ * and never adds the region-lock guess.
+ */
+describe('the Test run ended because the link’s video could not be read', () => {
+  it('a private or deleted reel says so, and nothing more', async () => {
+    streamState = { phase: 'error', error: RUN_FAILURE_SENTINEL.reelUnavailable, quotaError: null };
+    landFromFunnel();
+    renderWithClient(<Composer />);
+
+    await waitFor(() => expect(screen.getByText('We couldn’t open that reel.')).toBeTruthy());
+    expect(screen.getByText('It may be private or deleted. Nothing was charged.')).toBeTruthy();
+    expect(screen.queryByText(ACCUSES_THE_POST)).toBeNull();
+  });
+
+  it('a reading cap says videos cannot be read right now, and that nothing was charged', async () => {
+    streamState = { phase: 'error', error: RUN_FAILURE_SENTINEL.upstreamLimit, quotaError: null };
+    landFromFunnel();
+    renderWithClient(<Composer />);
+
+    await waitFor(() => expect(screen.getByText("Attila can't read videos right now.")).toBeTruthy());
+    expect(screen.getByText('Nothing was charged.')).toBeTruthy();
+    expect(screen.queryByText(ACCUSES_THE_POST)).toBeNull();
+  });
+});

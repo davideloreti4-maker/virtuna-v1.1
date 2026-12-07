@@ -11,6 +11,12 @@
  */
 import type { IngestErrorKind } from "@/lib/scraping/types";
 import type { VideoPlatform } from "@/lib/platform/video-link";
+import {
+  linkReadFailureCause,
+  runErrorCopy,
+  RUN_FAILURE_SENTINEL,
+  type RunFailureCause,
+} from "@/lib/net/run-failure";
 
 export class LinkReadError extends Error {
   readonly kind: IngestErrorKind | null;
@@ -23,4 +29,18 @@ export class LinkReadError extends Error {
     this.platform = platform;
     if (cause !== undefined) this.cause = cause;
   }
+}
+
+/** What the run's failure says when no cause has its own words (scrape_failed, a storage failure). */
+export const LINK_READ_GENERIC = "Couldn’t finish that read. Nothing was charged.";
+
+/**
+ * The SSE `error` frame (and the JSON 422 body) for a link whose video could not be read: the
+ * creator's sentence, and the cause the client draws its copy from (run-failure.ts).
+ */
+export function linkReadErrorBody(err: LinkReadError): { error: string; cause: RunFailureCause | null } {
+  const cause = linkReadFailureCause(err.kind, err.platform);
+  if (!cause) return { error: LINK_READ_GENERIC, cause: null };
+  const copy = runErrorCopy(RUN_FAILURE_SENTINEL[cause], "test");
+  return { error: `${copy.headline} ${copy.body}`, cause };
 }
