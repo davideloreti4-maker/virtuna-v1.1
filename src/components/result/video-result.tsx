@@ -7,7 +7,6 @@ import type { VideoModel } from "@/lib/result/types";
 import { withFrames } from "@/lib/result/with-frames";
 import { cn } from "@/lib/utils";
 import { AudiencePanel } from "./audience-panel";
-import { BrainPanel } from "./brain-panel";
 import { CompactPlayer } from "./compact-player";
 import { Curve } from "./curve";
 import { EngagementPanel } from "./engagement-panel";
@@ -22,9 +21,8 @@ import { useFileFrames } from "./use-file-frames";
 import { ViewerCount } from "./viewer-count";
 
 const PANEL_VIEWS: Record<PanelId, (props: { model: VideoModel }) => React.ReactNode> = {
-  brain: BrainPanel,
-  engagement: EngagementPanel,
   audience: AudiencePanel,
+  engagement: EngagementPanel,
 };
 
 /**

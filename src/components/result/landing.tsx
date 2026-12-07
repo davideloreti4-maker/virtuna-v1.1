@@ -11,8 +11,9 @@ import { createContext, useContext, useEffect, useState } from "react";
  * arrives from its run, and only with motion allowed: a result opened directly, or with reduced
  * motion, is all there at once.
  *
- * Opacity and the line's stroke only: an animated transform or filter on an ancestor of the pinned
- * compact player (position: fixed) would make it place itself against that ancestor, not the screen.
+ * Opacity and the line's stroke only, and the score's meters growing in: an animated transform or
+ * filter on an ancestor of the pinned compact player (position: fixed) would make it place itself
+ * against that ancestor, not the screen. A meter's fill is a leaf, never an ancestor of anything.
  */
 const LandingContext = createContext(false);
 
@@ -50,7 +51,7 @@ export function useLandingWindow(on: boolean): boolean {
   return on && !over;
 }
 
-/** The landing's classes (keyframes `result-draw` and `result-fade` in globals.css), motion-safe only. */
+/** The landing's classes (keyframes `result-draw`, `result-fade` and `result-grow` in globals.css), motion-safe only. */
 export const LAND = {
   /** The line draws itself in 1.5 s (on a path with `pathLength` 1 and a dash of 1). */
   draw: "motion-safe:animate-[result-draw_1.5s_cubic-bezier(0.3,0.1,0.2,1)_both]",
@@ -64,4 +65,10 @@ export const LAND = {
   strip: "motion-safe:animate-[result-fade_0.5s_ease-out_both]",
   /** Everything outside the first block, after 0.9 s. */
   rest: "motion-safe:animate-[result-fade_0.5s_ease-out_0.9s_both]",
+  /** A score meter's fill growing in from the left, as its card comes in; each row's delay is its own
+   *  (`GROW_DELAY_MS`), so the last ends at 2.27 s, inside the window. */
+  grow: "origin-left motion-safe:animate-[result-grow_0.9s_cubic-bezier(0.2,0.8,0.2,1)_both]",
 } as const;
+
+/** When a score meter starts to grow, by its place among the six: as the card has come in, 70 ms apart. */
+export const GROW_DELAY_MS = (order: number) => 1020 + order * 70;

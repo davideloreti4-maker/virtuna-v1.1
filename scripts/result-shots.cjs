@@ -3,7 +3,7 @@
  * writes a screenshot plus the measured box of every [data-result] element.
  *
  *   node scripts/result-shots.cjs --out <dir> [--fixture early] [--view phone|desktop]
- *        [--theme light|dark] [--tab brain|engagement|audience] [--scroll <px>] [--t <seconds>]
+ *        [--theme light|dark] [--tab audience|engagement] [--scroll <px>] [--t <seconds>]
  *        [--processing] [--full] [--clean] [--no-frames] [--name <file>] [--base http://127.0.0.1:3021]
  *        [--cookies .scratch/next-look/cookie.json] [--video <url>] [--video-file <path>]
  *        [--width <px>] [--height <px>] [--reduced-motion] [--query "<k=v&k=v>"]
@@ -11,7 +11,7 @@
  * Phone 393×852, desktop 1440×900, device scale 2. The scene frames are served from the local copy
  * of the reference run (.scratch/next-look/part2/frames/ZVDugmW7*), because stored frame addresses
  * expire: the page is opened with frames=https://frames.fixture/early and those requests are
- * answered from disk. Chromium runs with SwiftShader WebGL (the Brain panel is WebGL).
+ * answered from disk. Chromium runs with SwiftShader WebGL (the Engagement panel's brain is WebGL).
  *
  * Writes <out>/<name>.png and <out>/<name>.json. In the JSON each [data-result] name maps to a list
  * of boxes { x, y, width, height } relative to the page's content (the scroll container is <main>,
@@ -65,7 +65,7 @@ const extraQuery = (() => {
 
 if (!outDir || !["phone", "desktop"].includes(view) || !["light", "dark"].includes(theme)) {
   console.error(
-    "usage: result-shots.cjs --out <dir> [--fixture early] [--view phone|desktop] [--theme light|dark] [--tab brain|engagement|audience] [--scroll px] [--t s] [--processing] [--full] [--name file]",
+    "usage: result-shots.cjs --out <dir> [--fixture early] [--view phone|desktop] [--theme light|dark] [--tab audience|engagement] [--scroll px] [--t s] [--processing] [--full] [--name file]",
   );
   process.exit(2);
 }
@@ -145,7 +145,7 @@ const VIEWPORTS = { phone: { width: 393, height: 852 }, desktop: { width: 1440, 
   await page.evaluate(() => document.fonts.ready);
 
   if (tab) {
-    const label = { brain: "Brain", engagement: "Engagement", audience: "Audience" }[tab];
+    const label = { engagement: "Engagement", audience: "Audience" }[tab];
     if (!label) throw new Error(`unknown tab ${tab}`);
     await page.getByRole("tab", { name: label }).click();
   }
@@ -170,7 +170,7 @@ const VIEWPORTS = { phone: { width: 393, height: 852 }, desktop: { width: 1440, 
   // ready signal is the canvas wrapper turning `opacity-100` (BrainStage sets it on CortexCanvas's
   // onReady: the mesh is parsed and the field built). Then give the surface time to walk to its
   // reading (the canvas eases toward it, and slow software frames ease slowly).
-  if (tab === "brain") {
+  if (tab === "engagement") {
     const ready = await page
       .waitForFunction(() => document.querySelector('[data-result="brain-stage"] .opacity-100 canvas'), null, { timeout: 20_000 })
       .then(() => true)

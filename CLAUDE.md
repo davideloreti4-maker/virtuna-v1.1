@@ -39,6 +39,9 @@ windows at its own `#191919`, so the app stands a step above the page with no gl
 - In new-look code write `shadow-[var(--shadow-float)]`, never `shadow-float`: Tailwind copies a
   shadow token's value into its utility, so the utility ignores the scoped re-valuation.
 - Do not patch a legacy screen to look right inside the flag; each is replaced by its own part.
+- **Orange (owner 2026-12-07):** the video result's Audience panel has its own accent, `--color-orange`
+  (`-text`, `-soft`), meaning "who left" there only. It is the one exception to the dosage rule below;
+  don't spread it to other screens. Rules: `docs/DESIGN-SYSTEM.md` → result page.
 
 ### 🔒 Accent dosage (LOCKED 2026-06-24) — read this before adding any colour
 
