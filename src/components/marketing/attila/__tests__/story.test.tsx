@@ -1,9 +1,11 @@
 /** @vitest-environment happy-dom */
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SENTENCE } from "../hero/film-data";
 import { Story, storyLabel } from "../hero/story";
+import { createStory } from "../hero/story-engine";
+import { STORY_END, storyAt } from "../hero/story-script";
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
 
 describe("the hero's window on phones", () => {
@@ -47,5 +49,72 @@ describe("the hero's window on phones", () => {
     const { container } = render(<Story />);
     const win = container.querySelector("[data-story-window]")!;
     expect(win.querySelectorAll("a, button, input, textarea, [tabindex]")).toHaveLength(0);
+  });
+});
+
+describe("the phone window's engine", () => {
+  let win: HTMLElement;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    const { container } = render(<Story />);
+    win = container.querySelector<HTMLElement>("[data-story-window]")!;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const read = () => ({
+    count: win.querySelector("[data-story-count]")!.textContent,
+    readout: win.querySelector("[data-story-readout]")!.textContent,
+    s1: win.querySelector<HTMLElement>("[data-story-s1]")!.style.transform,
+    s2: win.querySelector<HTMLElement>("[data-story-s2]")!.style.transform,
+    field: win.querySelector(".ax-field > p")!.textContent,
+    asked: win.querySelector('.ax-part[data-k="ask"]')!.classList.contains("in"),
+    answered: win.querySelector('.ax-part[data-k="answer"]')!.classList.contains("in"),
+    p2: win.querySelector("[data-story-p2]")!.textContent,
+    chips: !win.querySelector<HTMLElement>(".ax-tail")!.hidden,
+  });
+
+  it("writes any moment of the story to the markup", () => {
+    const st = createStory(win, { reduced: false });
+    st.apply(storyAt(0));
+    expect(read()).toMatchObject({ count: "1,000", s1: "translateX(0%)", s2: "translateX(-100%)", field: "Reply…", asked: false, answered: false, chips: false });
+    st.apply(storyAt(3.3));
+    expect(read().count).toBe("670");
+    expect(win.querySelector("[data-story-back]")!.hasAttribute("data-press")).toBe(true);
+    st.apply(storyAt(4.7));
+    expect(read()).toMatchObject({ s1: "translateX(100%)", s2: "translateX(0%)", field: "Why did they scroll at 0:03?" });
+    st.apply(storyAt(6.9));
+    expect(read()).toMatchObject({ asked: true, answered: true, p2: "Open on the finished meals, and say hello after.", chips: true });
+    st.destroy();
+  });
+
+  it("runs its own clock while it plays, and holds it while paused", () => {
+    const st = createStory(win, { reduced: false });
+    st.play();
+    act(() => vi.advanceTimersByTime(3500));
+    expect(Number(win.dataset.t)).toBeGreaterThan(3.3);
+    expect(read().count).toBe("670");
+    st.pause();
+    const held = win.dataset.t;
+    act(() => vi.advanceTimersByTime(2000));
+    expect(win.dataset.t).toBe(held);
+    st.restart();
+    expect(read().count).toBe("1,000");
+    st.destroy();
+  });
+
+  it("holds the last frame for reduced motion: the chat with the fix", () => {
+    const st = createStory(win, { reduced: true });
+    st.finalFrame();
+    expect(read()).toMatchObject({ s2: "translateX(0%)", asked: true, p2: STORY_END.p2, chips: true });
+    st.destroy();
+  });
+
+  it("fetches the clip only when asked to get ready", () => {
+    const st = createStory(win, { reduced: false });
+    const clip = win.querySelector<HTMLVideoElement>("[data-story-clip]")!;
+    expect(clip.getAttribute("src")).toBeNull();
+    st.preload();
+    expect(clip.getAttribute("src")).toBe("/landing/creator.mp4");
+    st.destroy();
   });
 });
