@@ -472,6 +472,13 @@ export interface ChatAgentStreamDeps {
    */
   generatorsWithheld?: boolean;
   /**
+   * With `generatorsWithheld`: the skill keys whose cards already landed in this answer. A call to one of
+   * these is told it already ran; a call to any other withheld paid skill is told to finish in words
+   * (the creator can send a new message to run it). Owner ruling 2026-12-07: words only once cards
+   * have landed.
+   */
+  deliveredSkills?: readonly string[];
+  /**
    * Phase 5: the write seam for the FREE `revise_remix` tool — the service client + resolved
    * user id, plus the repo/generator functions (injectable for hermetic tests; default to the
    * real ones). `onRevised` is threaded in separately, from `input.onRevised`, at call time — it
@@ -611,8 +618,9 @@ function toolUseDirective(
         ? // Nothing generative is bound because every content tool already ran in this answer (a resume
           // of a cut-off turn). The creator has paid; "needs an account with credits" would be false.
           "The content tools already ran earlier in this answer, and their cards are on the creator's " +
-          "screen. Do NOT make that content again: no tool call for it, and no ideas, hooks or script " +
-          "written out in prose. Continue the answer in words from where it stopped. "
+          "screen. No content tool is available while you finish it. Do NOT make more content: no tool " +
+          "call for it, and no ideas, hooks or script written out in prose. Finish the answer in words " +
+          "from where it stopped; if the creator wants another run, they can send a new message. "
       : // Nothing generative is bound (an anonymous visitor). Say so honestly instead of silently
         // becoming the generator yourself — writing the pack in prose IS delivering the paid product.
         // The wording is deliberately concrete: "offer the thinking instead" ALONE was read as licence to
@@ -1731,17 +1739,28 @@ export async function runChatAgentStream(
       }
 
       const skill = byName.get(call.name);
-      if (!skill && deps.generatorsWithheld && !sealed && SKILL_TOOLS.some((s) => s.name === call.name)) {
-        // A resume withholds exactly the skills its cut-off turn delivered, so an unbound registry
-        // skill here already ran in this answer: it must neither run again nor be refused as unpaid.
-        toolCalls.push({ name: call.name, ran: false, note: "already ran" });
+      const withheld = !skill && deps.generatorsWithheld && !sealed ? SKILL_TOOLS.find((s) => s.name === call.name) : undefined;
+      if (withheld) {
+        // A words-only resume (see `generatorsWithheld`): no paid skill runs, and none is refused as
+        // unpaid. One whose cards landed already ran; any other waits for the creator's next message.
+        const ran = deps.deliveredSkills?.includes(withheld.skillKey) ?? false;
+        toolCalls.push({ name: call.name, ran: false, note: ran ? "already ran" : "withheld" });
         messages.push({
           role: "tool",
           tool_call_id: call.id,
-          content: JSON.stringify({
-            error: "this skill already ran in this answer; its cards are on screen",
-            note: "do NOT run it again or write its content in prose; continue the answer in words",
-          }),
+          content: JSON.stringify(
+            ran
+              ? {
+                  error: "this skill already ran in this answer; its cards are on screen",
+                  note: "do NOT run it again or write its content in prose; continue the answer in words",
+                }
+              : {
+                  error: "no content tool runs while this answer is being finished",
+                  note:
+                    "do NOT write its content in prose; finish the answer in words, and tell the creator " +
+                    "they can send a new message to run it",
+                },
+          ),
         });
         continue;
       }

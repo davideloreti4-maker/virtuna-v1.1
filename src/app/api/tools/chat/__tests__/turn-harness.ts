@@ -6,8 +6,7 @@
  * `fake-messages-db`), the stop flags (the dev map) and the turn control.
  * Faked at the boundary: the Supabase clients (the fake store), the thread lookup, the Qwen client
  * (scripted rounds, see `script` / `hold` / `failRound`), the credit ledger, the hooks and ideas skills'
- * engines (each keeps its real name, schema and price; only hooks runs), and `keepAlive` (collects the
- * work).
+ * engines (each keeps its real name, schema and price), and `keepAlive` (collects the work).
  */
 import { beforeEach, afterEach, vi, type Mock } from "vitest";
 import { fakeMessagesDb, type FakeMessagesDb } from "@/lib/threads/__tests__/fake-messages-db";
@@ -34,6 +33,25 @@ const shared = vi.hoisted(() => ({
       scrollQuote: "I have lived this exact night.",
       model: "sim1-flash",
       channel: "spoken",
+    },
+  },
+  /** An idea card as the ideas runner returns one (registry-valid). */
+  IDEA_CARD: {
+    type: "idea-card",
+    props: {
+      title: "The 2am cafeteria",
+      angle: "a night shift told through the one meal it allows",
+      whyItFits: "night-shift nurses live this",
+      mechanism: "a concrete stake",
+      seedHook: "The cafeteria locks at 2am. My shift ends at 7.",
+      needsTake: false,
+      topic: "meal prep",
+      take: "prep for the hours nobody feeds you",
+      format: null,
+      band: "Strong",
+      fraction: "7/10 stop",
+      scrollQuote: "I have lived this exact night.",
+      model: "sim1-flash",
     },
   },
 }));
@@ -97,15 +115,10 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
       return { blocks: [shared.HOOK_CARD], warnings: [] };
     },
   };
-  // A second generator, so a resume that withholds hooks still binds one (as production always does:
-  // two runs a turn at most, three generators). No test scripts an ideas run; one that calls it fails.
+  // A second generator. It runs and bills like the hooks one, so a test can prove a run did NOT happen
+  // by the ledger, not only by the tool list.
   const ideas = real.SKILL_TOOLS.find((s) => s.skillKey === "ideas")!;
-  const fakeIdeas = {
-    ...ideas,
-    run: async () => {
-      throw new Error("turn-harness: the ideas run is not scripted");
-    },
-  };
+  const fakeIdeas = { ...ideas, run: async () => ({ blocks: [shared.IDEA_CARD], warnings: [] }) };
   return { ...real, SKILL_TOOLS: [fakeHooks, fakeIdeas], FREE_SKILL_TOOLS: [] };
 });
 

@@ -135,7 +135,12 @@ order, and the prose it sent through `onToken`). Every exit takes this path:
   - replays the thread as saved, so the model sees the cut-off turn's cards on screen and its prose so
     far (`openChatPriorTurns`, unchanged), plus one app note: "Your previous answer was cut off. Continue
     it from where it stopped. The cards on screen are already delivered; do not make them again.";
-  - **does not bind** any skill in that turn's `deliveredSkills`, so they cannot run or charge again;
+  - **Words only if cards landed (owner ruling 2026-12-07).** If any card landed anywhere in the chain
+    (`deliveredSkills` non-empty), the resume binds **no paid skill at all**, not only the delivered
+    ones: a live resume of a hooks turn otherwise ran ideas, charged a credit and called them "fresh
+    hooks". The model is told the content tools already ran and to finish in words; a call to a paid
+    skill is answered "already ran" (one that landed) or "the creator can send a new message" (any
+    other). A cut-off before any card binds skills as a normal turn, like a retry;
   - appends a `resumed` marker row (id derived from the cut-off turnId, written insert-once, so a second
     resume of the same turn is a 409), then the new rows under a new turnId. The renderer hides Retry
     when a later marker names the turn.
@@ -163,7 +168,7 @@ the loop, the block registry and the turn control run for real.
 - A run that returns after Stop: no row, no bill, no frame.
 - A disconnect without a flag: the turn completes and saves (keepAlive registered).
 - An unreadable flag: the turn ends cut off.
-- A resume: writes no user row, binds no delivered skill, appends a `resumed` marker and then its rows
+- A resume: writes no user row, binds no paid skill once cards landed (§4.5), appends a `resumed` marker and then its rows
   after the cut-off turn; a second resume of the same turn, a resume of an older or another user's turn,
   or one after a newer question → 409.
 - Derived ids: writing any part twice leaves one row.

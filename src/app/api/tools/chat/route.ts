@@ -35,8 +35,9 @@
  * delivery (`persistRun`), before their bill. Every assistant row's id is derived from the turnId,
  * so a row written twice is kept once. A creator who leaves without Stop gets the turn finished and
  * saved in the background (`keepAlive`). "Retry the rest" posts `resumeOf: <cut-off turnId>`: no user
- * row, none of that turn's delivered skills bound, a note to the model, and a `resumed` marker row
- * whose derived id refuses a second resume (409, as does any turn but the latest unresumed cut-off).
+ * row, no paid skill bound once any card landed (words only; a cut-off before any card binds as usual),
+ * a note to the model, and a `resumed` marker row whose derived id refuses a second resume (409, as
+ * does any turn but the latest unresumed cut-off).
  */
 
 import { createClient } from "@/lib/supabase/server";
@@ -54,7 +55,7 @@ import { openChatPriorTurns, MAX_PRIOR_TURNS } from "@/lib/threads/chat-prior-tu
 import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
 import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
-import { FREE_SKILL_TOOLS, SKILL_TOOLS } from "@/lib/tools/skill-dispatch";
+import { FREE_SKILL_TOOLS } from "@/lib/tools/skill-dispatch";
 import { turnStatusBlock, type TurnStatusBlock } from "@/lib/tools/blocks";
 import { guessSkill } from "@/lib/tools/pre-router";
 import { detectRepeatAsk, isRepeatAskPinEnabled } from "@/lib/tools/repeat-ask";
@@ -825,15 +826,11 @@ export async function POST(request: Request): Promise<Response> {
                 // the whole fix because `deps.skills` drives both what the model is offered and what the
                 // loop will execute.
                 //
-                // A resume binds none of the skills its cut-off turn delivered (spec §4.5): their cards
-                // are on screen and paid for, so they can neither run nor charge again.
-                ...(isSealedVisitor(user) || deliveredSkills.length > 0
-                  ? {
-                      skills: (isSealedVisitor(user) ? FREE_SKILL_TOOLS : SKILL_TOOLS).filter(
-                        (s) => !deliveredSkills.includes(s.skillKey),
-                      ),
-                    }
-                  : {}),
+                // A resume after cards landed finishes in WORDS (owner ruling 2026-12-07, spec §4.5): it
+                // binds no paid skill at all, not just the delivered ones. Withholding only those let a
+                // live resume of a hooks turn run ideas instead, charge for it and call them "fresh hooks".
+                // A cut-off before any card binds as a normal turn, like a retry.
+                ...(isSealedVisitor(user) || deliveredSkills.length > 0 ? { skills: FREE_SKILL_TOOLS } : {}),
                 // The model, seed and stream the loop would resolve itself, passed as ESM imports
                 // (chat-model.ts) so a route test can fake the Qwen client at the boundary. A sealed
                 // visitor binds no generator, which is exactly the loop's `unbound`.
@@ -847,9 +844,11 @@ export async function POST(request: Request): Promise<Response> {
                 // non-empty and silently switch the guard off for every anonymous visitor. Binding
                 // and guarding now read the same predicate, on adjacent lines, so they cannot drift.
                 sealedVisitor: isSealedVisitor(user),
-                // A resume withholds what its cut-off turn delivered. Stated, so that withholding every
-                // generator reads to the loop as "already ran", never as an unpaid visitor.
+                // …stated, so that a paying creator's words-only resume reads to the loop as "already ran",
+                // never as an unpaid visitor; and which skills landed, so a call to one of those hears it
+                // already ran while a call to any other paid skill hears to send a new message.
                 generatorsWithheld: deliveredSkills.length > 0,
+                deliveredSkills,
                 // THE TILL, for everyone else. Until this was wired the sentence above ended "…an engine
                 // this route would neither gate nor bill" — and that was literally true for every signed-in
                 // customer too: an agent-dispatched ideas/hooks/script run hit the paid engine with no

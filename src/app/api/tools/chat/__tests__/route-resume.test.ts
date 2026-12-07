@@ -147,7 +147,8 @@ describe("Retry the rest", () => {
     expect(res.status).toBe(200);
     await readAll(res);
     expect(boundTools()).not.toContain("generate_hooks");
-    expect(boundTools()).toContain("generate_ideas");
+    // Words only once cards landed (owner 2026-12-07): no other paid skill either.
+    expect(boundTools()).not.toContain("generate_ideas");
     expect(ledger).toEqual([]);
   });
 
@@ -186,5 +187,33 @@ describe("Retry the rest", () => {
     expect((await post({ ask: "hooks", turnId: NEXT, resumeOf: CUT })).status).toBe(409);
     expect(db().tables.messages!).toHaveLength(before);
     expect(lastRequest()).toBeUndefined();
+  });
+
+  // ── Owner ruling 2026-12-07: words only once cards landed ──
+
+  const toolResults = () =>
+    (lastRequest().messages as Array<{ role: string; content?: string }>).filter((m) => m.role === "tool").map((m) => m.content).join(" ");
+
+  it("cards landed: the resume binds no paid skill, and a call to another one is told to finish in words, unbilled", async () => {
+    seedCutOffTurn(CUT, { ask: "hooks for meal prep", delivered: ["hooks"], prose: "Five hooks are" });
+    // The live failure: the model reached for a DIFFERENT paid skill and called its cards "fresh hooks".
+    script([callRound("generate_ideas", { topic: "meal prep" }), textRound("up. I'd open with the cafeteria one.")]);
+    const sse = await readAll(await post({ ask: "hooks for meal prep", turnId: NEXT, resumeOf: CUT }));
+    expect(boundTools()).not.toContain("generate_hooks");
+    expect(boundTools()).not.toContain("generate_ideas");
+    expect(toolResults()).toContain("send a new message");
+    expect(toolResults()).not.toContain("needs an account with credits");
+    expect(sse).not.toContain('"idea-card"');
+    expect(sse).not.toContain("event: dispatch");
+    expect(ledger).toEqual([]);
+  });
+
+  it("no card landed: the resume binds skills as a normal turn, and the note still goes to the model", async () => {
+    seedCutOffTurn(CUT, { ask: "hooks for meal prep", delivered: [], prose: "Let me" });
+    script([textRound("make those.")]);
+    await readAll(await post({ ask: "hooks for meal prep", turnId: NEXT, resumeOf: CUT }));
+    expect(boundTools()).toContain("generate_hooks");
+    expect(boundTools()).toContain("generate_ideas");
+    expect(JSON.stringify(lastRequest().messages)).toContain("Your previous answer was cut off.");
   });
 });

@@ -1781,12 +1781,24 @@ describe("a resume that withheld every generator is not an unpaid visitor", () =
     expect(res.text).toBe(QUOTED);
   });
 
-  it("a paying creator: a call to a withheld skill is told it already ran, not to buy credits", async () => {
-    const { res, toolResults } = await runAs({ generatorsWithheld: true, sealedVisitor: false }, withheldCall);
+  it("a paying creator: a call to a skill whose cards landed is told it already ran, not to buy credits", async () => {
+    const { res, toolResults } = await runAs({ generatorsWithheld: true, deliveredSkills: ["hooks"], sealedVisitor: false }, withheldCall);
     expect(res.toolCalls[0]).toMatchObject({ name: "generate_hooks", ran: false, note: "already ran" });
     expect(res.skillRuns).toHaveLength(0);
     expect(toolResults).toContain("already ran in this answer");
     expect(toolResults).not.toContain("needs an account with credits");
+  });
+
+  it("a paying creator: a call to any other withheld paid skill is told to finish in words (owner 2026-12-07)", async () => {
+    const ideasCall: StreamChunk[][] = [[toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic": "x"}')], [textChunk("ok")]];
+    const { res, toolResults, system } = await runAs({ generatorsWithheld: true, deliveredSkills: ["hooks"], sealedVisitor: false }, ideasCall);
+    expect(res.toolCalls[0]).toMatchObject({ name: "generate_ideas", ran: false, note: "withheld" });
+    expect(res.skillRuns).toHaveLength(0);
+    expect(toolResults).toContain("finish the answer in words");
+    expect(toolResults).toContain("send a new message");
+    expect(toolResults).not.toContain("already ran");
+    expect(toolResults).not.toContain("needs an account with credits");
+    expect(system).toContain("No content tool is available while you finish it");
   });
 
   it("a sealed visitor is unchanged, withheld or not", async () => {
