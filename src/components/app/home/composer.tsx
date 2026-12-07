@@ -36,7 +36,7 @@
  *   useIdeasStream drives IdeasThreadView rendered above the composer when active.
  */
 
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 // CreditWallRefusal / isCreditWallRefusal went with `askAudience` (step 4) — it was the one
 // caller here that had to distinguish "refused" from "failed" to avoid recording a dead ask.
 import { reportCredit402 } from "@/lib/billing/credit-wall";
@@ -1242,7 +1242,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // (evidenceInputRef is declared above, near activeTool, so handleUserSelectTool
   //  can open the Profile evidence picker within the user-gesture call stack.)
   /** Optimistic echo of the last submitted composer draft (presentation-only). */
-  const [lastUserTurn, setLastUserTurn] = useState<string | null>(null);
+  const [lastUserTurn, setLastUserTurnState] = useState<string | null>(null);
+  // Every write of the live turn's ask goes through here and is counted, so the open-thread load can
+  // tell that a send was made while it was out (`loadPersistedBlocks`). Without the count, a load
+  // that answered after a send put the chat's last SAVED question on the send's bubble until the run
+  // folded (measured live on a cold server, 2026-12-07). Only the load's own restore writes past it.
+  const userTurnWritesRef = useRef(0);
+  const setLastUserTurn = useCallback((next: SetStateAction<string | null>) => {
+    userTurnWritesRef.current += 1;
+    setLastUserTurnState(next);
+  }, []);
   // New look (Home plan 2026-11-23): `lastUserTurn` as last committed, for the upload path of
   // `handleSubmit`, which puts it back when its run never starts. A ref rather than a dependency:
   // `handleSubmit`'s identity is bound into effects, flag off included.
@@ -1570,6 +1579,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         if (cancelled || applied || seededId === null) return;
         if (useBoardStore.getState().activeThreadId === seededId) setActiveThreadId(null);
       };
+      // How often the live turn's ask has been written as this load begins (`setLastUserTurn` counts).
+      // A send made while the load is out owns the live turn: then the restores below leave it alone.
+      const userTurnWrites = userTurnWritesRef.current;
       try {
         const res = await fetch('/api/threads/open');
         if (!res.ok) {
@@ -1629,7 +1641,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           .map((m) => (m.blocks ?? []).find((b) => b.type === 'markdown'))
           .map((b) => (b?.props as { text?: string } | undefined)?.text)
           .filter((t): t is string => typeof t === 'string' && t.length > 0);
-        if (userTurns.length > 0) setLastUserTurn(userTurns[userTurns.length - 1] ?? null);
+        // A send made while this load was out: its ask is the live turn's, and stays.
+        const sentMeanwhile = userTurnWritesRef.current !== userTurnWrites;
+        if (!sentMeanwhile && userTurns.length > 0) setLastUserTurnState(userTurns[userTurns.length - 1] ?? null);
         // Flatten ASSISTANT/tool blocks across messages, split by type (user turns
         // are surfaced via lastUserTurn above, never as assistant cards/bubbles).
         const allBlocks = orderedAssistantBlocks(messages);
@@ -1678,7 +1692,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         const lastTurn = turns[turns.length - 1];
         const chatId = data.threadId ?? null;
         const waitWindow = isSimulationTurn(lastTurn?.userTurn) ? REOPENED_SIM_WAIT_MS : REOPENED_WAIT_MS;
-        if (
+        if (sentMeanwhile) {
+          // The send's run is the live turn, so no wait for a reopened chat (a send ends that wait, and
+          // its question goes into history). Its route may have stored its ask before this read: then
+          // the last turn is that ask with no answer yet, and it is left out, as the live turn's own
+          // (a fold puts it in history once its answer is in).
+          const liveAsk = lastUserTurnRef.current?.trim();
+          const liveStored = !!liveAsk && lastTurn?.blocks.length === 0 && lastTurn.userTurn?.trim() === liveAsk;
+          setPersistedChatTurns(liveStored ? turns.slice(0, -1) : turns);
+          setReopenedWait(null);
+        } else if (
           chatId &&
           lastTurn?.userTurn &&
           lastTurn.blocks.length === 0 &&
@@ -1687,7 +1710,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           !runEndedHere(chatId, lastTurn.userTurn)
         ) {
           setPersistedChatTurns(turns.slice(0, -1));
-          setLastUserTurn(lastTurn.userTurn);
+          setLastUserTurnState(lastTurn.userTurn);
           setReopenedWait({ threadId: chatId, turn: lastTurn, until: askedAt + waitWindow });
         } else {
           setPersistedChatTurns(turns);
@@ -1921,7 +1944,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         // ask empty — the carried hookLine anchors the script generation.
         void script.start("", platform, hookLine, intent);
       }),
-    [script, chat, platform, intent, showSentTurn, sendOrHold],
+    [script, chat, platform, intent, showSentTurn, sendOrHold, setLastUserTurn],
   );
 
   // ── New look: "Script this one" from a text's result page (thread answers step 2) ──────────────
@@ -2468,7 +2491,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         );
       });
     },
-    [chat, platform, showSentTurn, sendOrHold],
+    [chat, platform, showSentTurn, sendOrHold, setLastUserTurn],
   );
 
   // Stage a dropped/selected evidence file. Unsupported types (.docx/.pdf — D-09)
@@ -2744,7 +2767,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     } finally {
       starterAccountRunRef.current = false;
     }
-  }, [account, ensureThreadForSend, hintThreadTitle]);
+  }, [account, ensureThreadForSend, hintThreadTitle, setLastUserTurn]);
 
   // ── Submit -> create (lifted/adapted from Board.tsx handleContentSubmit) ──
   // Slim: only the TikTok-URL and video-upload paths for Test; Ideas pipeline for Idea.
@@ -3776,7 +3799,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         setSubmitting(false);
       }
     },
-    [ensureThreadForSend, stream],
+    [ensureThreadForSend, stream, setLastUserTurn],
   );
 
   // ── The funnel-return inlet (ONBOARDING-FUNNEL-DESIGN.md §0b②) ─────────────
