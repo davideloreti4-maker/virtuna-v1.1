@@ -17,11 +17,14 @@
  *       word by word (`StreamedAnswer`); a composed card draws the moment it lands, its closing line
  *       streaming under it (step progress §4.5).
  *     → after: one part per result (`partsOf`): a card per pack, script, remix, video and account
- *       read, a chat answer's text (Copy under the last text part once the turn has ended, rulings
- *       17), the interactive legacy blocks, the fallback card for the rest; under a pack, Attila's
- *       pick before the numbers are in (hooks), then the one computed sentence; how the turn ended
- *       when it did not simply finish ("Stopped", or cut off with Retry the rest: `TurnStatusLine`),
- *       and a live run the route has just cut off the same line, its Retry the run's own
+ *       read, a chat answer's text, the interactive legacy blocks, the fallback card for the rest;
+ *       under a pack, Attila's pick before the numbers are in (hooks), then the one computed
+ *       sentence; how the turn ended when it did not simply finish ("Stopped", or cut off with Retry
+ *       the rest: `TurnStatusLine`), and a live run the route has just cut off the same line, its
+ *       Retry the run's own
+ *     → the turn's action row (Copy · Try again · ‹ k/n ›, `TurnActions`) under its parts, above the
+ *       chips; versions (chat regenerate and edit): Copy once the turn has ended (rulings 17), Try
+ *       again on the thread's last chat turn, the arrows on a turn with more than one version
  *     → the two chips, under the last answer only
  *
  * The landing (§4.3, rulings 11): a turn that waited in this visit and then shows its cards draws
@@ -63,6 +66,8 @@ import { useOnWriteScriptHook } from "@/lib/hook-test-context";
 import { runErrorCopy } from "@/lib/net/run-failure";
 import { BlockOriginContext, ThreadIdContext } from "@/lib/save-provenance-context";
 import { useOnTestScript } from "@/lib/script-test-context";
+import { useTurnOps } from "@/lib/thread-next/turn-ops-context";
+import { isReplaceable, tryAgainSkillOf } from "@/lib/thread-next/turn-ops";
 import { scriptBrief } from "@/lib/script-utils";
 import { accountCardOf } from "@/lib/thread-next/account-card";
 import { answerIsIn } from "@/lib/thread-next/answer-in";
@@ -98,6 +103,7 @@ import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
 import { ScriptAnswer, scriptLastLand } from "./script-answer";
 import { StreamedAnswer } from "./streamed-text";
+import { TurnActions, type VersionNav } from "./turn-actions";
 import { CutOffLine, TurnStatusLine } from "./turn-status-line";
 import { useTextSim, type TextKind, type TextSimApi } from "./text-sim";
 import { resultLinkOf, useSealKeys } from "./use-seal-keys";
@@ -390,7 +396,6 @@ function PartView({
   origin,
   origins,
   live,
-  copyText,
   ask,
   offerResume,
 }: {
@@ -399,8 +404,6 @@ function PartView({
   /** The turn's block origins: a pack's sheet saves with its row's own. */
   origins: readonly BlockOrigin[] | undefined;
   live: boolean;
-  /** The turn's whole text, for the Copy under its last text part (rulings 17). */
-  copyText: string | null;
   /** The turn's own ask: what Retry the rest sends again, naming the cut-off turn. */
   ask: string;
   /** The thread's last turn, no run in flight: its cut-off line may offer Retry the rest. */
@@ -435,8 +438,8 @@ function PartView({
       );
     case "text":
       // A plain chat answer (thread feel §4.5): word by word while it streams, read politely; today's
-      // markdown once it has ended, with Copy under the turn's last text part.
-      return <StreamedAnswer text={part.text} live={live} copyText={copyText} />;
+      // markdown once it has ended. Its Copy is the turn's action row's.
+      return <StreamedAnswer text={part.text} live={live} />;
     case "legacy":
       // Interactive (a link field, the outlier grid): today's renderer, with its own origin; in a
       // landing it comes in whole.
@@ -553,14 +556,64 @@ function useLanding(waiting: boolean, answerIn: boolean, key: string | null): nu
 
 // ─── The turn ────────────────────────────────────────────────────────────────
 
-export function ThreadTurnNext({
+/**
+ * A turn and its versions (spec 2026-12-07-chat-regenerate-edit §6.5). The last turn's arrows choose (the
+ * composer shows and saves the choice); any other turn's browse it here. The body is keyed by the version
+ * shown, so a flip remounts it: no sheet, landing or Copy state carries from one version to another, and a
+ * flip never plays the landing.
+ */
+export function ThreadTurnNext(props: ThreadTurnProps) {
+  const ops = useTurnOps();
+  const { versions, versionIndex = 0, offerOps = false, live } = props;
+  const count = versions && versions.length > 1 ? versions.length : 0;
+  const chooses = offerOps && !!ops;
+  const [browsed, setBrowsed] = useState<number | null>(null);
+  const shownIndex = count === 0 ? 0 : chooses ? versionIndex : (browsed ?? versionIndex);
+  const shown = count > 0 && shownIndex !== versionIndex ? versions![shownIndex]! : null;
+  // Retry the rest continues only the newest version (the route refuses an older one: a later question is
+  // stored after it), so an older version shown offers none (§7).
+  const newest = count === 0 || shownIndex === count - 1;
+  const turn: ThreadTurnProps = shown
+    ? {
+        ...props,
+        userTurn: shown.userTurn,
+        blocks: shown.blocks,
+        blockOrigins: shown.blockOrigins,
+        userMessageId: shown.userMessageId ?? null,
+        offerResume: !!props.offerResume && newest,
+      }
+    : { ...props, offerResume: !!props.offerResume && newest };
+  const flip = (to: number) => {
+    if (!chooses) return setBrowsed(to);
+    const id = versions![to]?.userMessageId;
+    if (id) ops!.choose(id);
+  };
+  const frozen = !!ops?.busy;
+  const nav: VersionNav | null = live?.versionCount
+    ? { index: live.versionCount - 1, count: live.versionCount }
+    : count > 0
+      ? {
+          index: shownIndex,
+          count,
+          onPrev: !frozen && shownIndex > 0 ? () => flip(shownIndex - 1) : undefined,
+          onNext: !frozen && shownIndex < count - 1 ? () => flip(shownIndex + 1) : undefined,
+        }
+      : null;
+  return <TurnBody key={turn.userMessageId ?? "turn"} {...turn} nav={nav} nextVersionCount={count || 1} />;
+}
+
+function TurnBody({
   userTurn,
   blocks,
   live,
   blockOrigins,
   showFollowups = true,
   offerResume = false,
-}: ThreadTurnProps) {
+  userMessageId = null,
+  offerOps = false,
+  nav,
+  nextVersionCount,
+}: ThreadTurnProps & { nav: VersionNav | null; nextVersionCount: number }) {
   const skill = skillOf(blocks, live);
   const isStreaming = live?.isStreaming ?? false;
   const stages = live?.stages ?? [];
@@ -575,6 +628,22 @@ export function ThreadTurnNext({
   const cutOff = hasError && !!live?.cutOff;
   // A resume costs a run: a tap that lands twice continues the turn once.
   const retryCutOff = useOncePerBurst(live?.onRetry);
+  // Try again (§6.2, §6.3): the thread's last turn, nothing live, a typed question, only the chat's blocks.
+  const ops = useTurnOps();
+  const canReplace = !!ops && offerOps && !live && isReplaceable({ userTurn, userMessageId, blocks });
+  // A version with no answer is answered in place (§5.1 step 4): its count does not grow.
+  const replaceCount = blocks.length === 0 ? nextVersionCount : nextVersionCount + 1;
+  const tryAgain = useOncePerBurst(
+    canReplace
+      ? () =>
+          ops!.tryAgain({
+            userMessageId: userMessageId!,
+            ask: userTurn!.trim(),
+            skill: tryAgainSkillOf(blocks),
+            versionCount: replaceCount,
+          })
+      : undefined,
+  );
 
   // `partsOf` runs on this turn's assistant blocks only (a user turn's blocks live in its message).
   const parts = partsOf(blocks);
@@ -620,7 +689,6 @@ export function ThreadTurnNext({
   // An edit's card is the whole answer: the next step is in the editor, not in the chat (plan 2026-11-24-editor-screens-a).
   const chips =
     showFollowups && !runLive && waitFor === null && !simulating && followups.length > 0 && !parts.some((part) => part.kind === "edit");
-  const hasAssistantContent = shown.length > 0 || waitFor !== null || hasError;
 
   const landedMs = useLanding(waitFor !== null, cardsIn && shown.length > 0, landingKeyOf(blocks));
   const chipsLand = Math.max(0, ...shown.map(lastLandOf)) + 3;
@@ -630,6 +698,10 @@ export function ThreadTurnNext({
   const texts = shown.filter((p): p is Extract<AnswerPart, { kind: "text" }> => p.kind === "text" && !p.closing);
   const lastText = texts[texts.length - 1] ?? null;
   const copyText = !isStreaming && lastText ? texts.map((p) => p.text.trim()).filter(Boolean).join("\n\n") : null;
+  // The turn's quiet actions (§6.3): Copy, Try again, the versions. A row with nothing in it is not drawn.
+  const actions =
+    copyText || tryAgain || (nav && nav.count > 1) ? <TurnActions copyText={copyText} onTryAgain={tryAgain} nav={nav} /> : null;
+  const hasAssistantContent = shown.length > 0 || waitFor !== null || hasError || !!actions;
 
   // The chat's mark (owner 2026-12-04, spec 2026-12-04 §5): working under an answer still being
   // written (a plain answer's streaming words, or a run's closing line once its cards are in); resting
@@ -644,7 +716,7 @@ export function ThreadTurnNext({
         <NextAssistantTurn>
           {hasError && !cutOff && <RunError live={live} skill={skill} />}
           {waitFor !== null && <RunWait skill={waitFor} stages={stages} evidence={live?.evidence} step={step} />}
-          {(shown.length > 0 || chips || cutOff) && (
+          {(shown.length > 0 || chips || cutOff || actions) && (
             <LandingGroup sinceMs={landedMs}>
               {shown.map((part) => {
                 const index = originalIndexOf(part);
@@ -656,7 +728,6 @@ export function ThreadTurnNext({
                       origin={origin}
                       origins={blockOrigins}
                       live={runLive}
-                      copyText={part === lastText ? copyText : null}
                       ask={userTurn?.trim() ?? ""}
                       offerResume={offerResume}
                     />
@@ -666,6 +737,12 @@ export function ThreadTurnNext({
               {cutOff && (
                 <div role="alert">
                   <CutOffLine onRetry={offerResume ? retryCutOff : undefined} />
+                </div>
+              )}
+              {actions && (
+                // The turn's quiet actions (§6.3), one place before the chips in a landing.
+                <div className="land" style={landStyle(Math.max(0, chipsLand - 1))}>
+                  {actions}
                 </div>
               )}
               {chips && (
