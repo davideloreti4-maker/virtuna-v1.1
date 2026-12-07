@@ -147,8 +147,9 @@ export function Platform() {
 
   return (
     <section id="platform" className={styles.sec} aria-labelledby="attila-platform">
+      <p className={styles.label}>{WORDS.labels.platform}</p>
       <h2 id="attila-platform" className={cn(styles.h2, pf.title)}>
-        {WORDS.platform.title}
+        {WORDS.platform.title} <span className={styles.dim}>{WORDS.platform.titleEnd}</span>
       </h2>
       <div ref={storyRef} className={pf.platform} data-active={active}>
         <div ref={pinRef} className="pf-pin">

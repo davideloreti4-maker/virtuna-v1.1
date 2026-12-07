@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+vi.mock("@/components/audience-lens/CortexCanvas", () => ({ default: () => null })); // WebGL is a browser boundary
 import { setPaused } from "../pause";
 import { Platform } from "../platform/platform";
 import { WORDS } from "../words";
@@ -8,35 +9,29 @@ import { WORDS } from "../words";
 afterEach(cleanup);
 
 describe("Platform", () => {
-  it("lists the six chapters in order, each a button that selects it", () => {
+  it("opens with the test, then the next video: six chapters in order, each a button that selects it", () => {
     render(<Platform />);
+    expect(WORDS.platform.chapters.map((c) => c.id)).toEqual(["scroll", "audience", "brain", "strategist", "discover", "remix"]);
     const titles = WORDS.platform.chapters.map((c) => c.title);
-    const buttons = screen.getAllByRole("button", { name: new RegExp(titles.map((t) => t.replace(/[.?*+^$()|[\]\\]/g, "\\$&")).join("|")) });
-    expect(buttons.map((b) => b.textContent!.split(".")[0] + ".")).toEqual(titles.map((t) => t.split(".")[0] + "."));
+    const buttons = titles.map((t) => screen.getByRole("button", { name: t }));
     fireEvent.click(buttons[4]!);
     expect(buttons[4]).toHaveAttribute("aria-current", "step");
-  });
-  it("opens a group's sheet when a group is chosen", () => {
-    render(<Platform />);
-    fireEvent.click(screen.getAllByRole("button", { name: /Fast scrollers/ })[0]!);
-    expect(screen.getAllByText("“Show me the food in the first second or I’m gone.”").length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(`${WORDS.platform.title} ${WORDS.platform.titleEnd}`);
   });
 
-  /* beyond the brief: a chapter can never lose its panel, a tap really changes the sheet, nothing plays unseen */
-  it("gives every chapter its panel, in the words' order", () => {
+  it("gives every chapter its panel, in the words' order, each a screen of the app in its frame", () => {
     const { container } = render(<Platform />);
     const chapters = [...container.querySelectorAll<HTMLElement>(".pf-ch")];
     expect(chapters.map((c) => c.dataset.chapter)).toEqual(WORDS.platform.chapters.map((c) => c.id));
-    for (const c of chapters) expect(c.querySelector(".pf-pn")?.firstElementChild).not.toBeNull();
+    for (const c of chapters) expect(c.querySelector(".pf-pn > .ax-screen"), c.dataset.chapter).not.toBeNull();
   });
-  it("opens another group with its own words when it is tapped", () => {
-    render(<Platform />);
-    fireEvent.click(screen.getByRole("button", { name: /^Loyal followers/ }));
-    expect(screen.getByText("“I make whatever she posts on Sunday for the whole week.”")).toBeTruthy();
-    expect(screen.getByText("Stayed to the end")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Loyal followers/ })).toHaveClass("on");
-    expect(screen.getByRole("button", { name: /^Fast scrollers/ })).not.toHaveClass("on");
+
+  it("puts no control of the imitated app in the page: the story's own buttons are its six titles and its pause", () => {
+    const { container } = render(<Platform />);
+    expect(container.querySelectorAll(".pf-pn button, .pf-pn a, .pf-pn input, .pf-pn textarea")).toHaveLength(0);
+    expect(screen.getAllByRole("button")).toHaveLength(WORDS.platform.chapters.length + 1);
   });
+
   it("plays nothing before it is seen", () => {
     const { container } = render(<Platform />);
     expect(container.querySelectorAll("[data-playing]")).toHaveLength(0);

@@ -30,13 +30,13 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://attilalabs.com"),
-  title: "Attila | AI Content Intelligence for TikTok Creators",
+  title: "Attila: the audience simulator for creators",
   description:
-    "Know what will go viral before you post. AI-powered predictions, trend intelligence, and audience insights for TikTok creators.",
+    "Attila builds 1,000 simulated viewers from your account and plays your video to them. You see who leaves, when, and what to fix.",
   openGraph: {
-    title: "Attila | AI Content Intelligence for TikTok Creators",
+    title: "Attila: the audience simulator for creators",
     description:
-      "Know what will go viral before you post. AI-powered predictions and audience insights for TikTok creators.",
+      "Attila builds 1,000 simulated viewers from your account and plays your video to them. You see who leaves, when, and what to fix.",
     url: "https://attilalabs.com",
     siteName: "Attila",
     locale: "en_US",
@@ -44,9 +44,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Attila | AI Content Intelligence for TikTok Creators",
+    title: "Attila: the audience simulator for creators",
     description:
-      "Know what will go viral before you post. AI-powered predictions and audience insights for TikTok creators.",
+      "Attila builds 1,000 simulated viewers from your account and plays your video to them. You see who leaves, when, and what to fix.",
   },
   // Config-based, not src/app/icon.svg, so the flag can pick the tile: file-based icons override
   // `icons` and cannot be switched. Legacy = cream gull on charcoal; new look = coral mark on ink.

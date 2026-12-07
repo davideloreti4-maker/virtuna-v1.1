@@ -122,7 +122,7 @@ describe("the hero obeys pause", () => {
     const t1 = clock();
     expect(t1).toBeGreaterThanOrEqual(1.5);
 
-    const control = container.querySelector<HTMLElement>(".hs-tilt")!.parentElement!.querySelector("button")!;
+    const control = stage.parentElement!.querySelector("button")!;
     expect(control).toHaveAccessibleName("Pause animation");
     fireEvent.click(control);
     act(() => vi.advanceTimersByTime(3000));
