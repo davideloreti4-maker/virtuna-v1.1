@@ -13,8 +13,17 @@ const COLUMNS =
   "proof_captured_at, niche, hook_archetype, format, visual_hook, editing_style, spoken_hook, " +
   "hook_template, hook_source, idea, template, why_it_works";
 
+/** The statuses the match RPCs return (`t.status IN ('extracted','watched')`): a row they would never
+ *  retrieve (metadata-only, failed) is not a source here either. */
+const READABLE_STATUSES = ["extracted", "watched"];
+
 export async function fetchTeardownExample(id: string): Promise<RetrievedExample | null> {
-  const { data, error } = await getCorpusClient().from("outlier_teardowns").select(COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await getCorpusClient()
+    .from("outlier_teardowns")
+    .select(COLUMNS)
+    .eq("id", id)
+    .in("status", READABLE_STATUSES)
+    .maybeSingle();
   if (error) throw new Error(`outlier_teardowns read failed: ${error.message}`);
   if (!data) return null;
   const row: SharedMatchRow = {
