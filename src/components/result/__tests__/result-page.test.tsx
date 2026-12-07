@@ -17,6 +17,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/simulation/x" }));
 
+import { scoreOf } from "@/lib/result/score";
 import { videoStateOf } from "@/lib/result/video-model";
 import { forgetRunVideos, runVideoOf } from "@/lib/result/run-video";
 import type { ResultRow, ResultState } from "@/lib/result/types";
@@ -528,10 +529,13 @@ describe("result", () => {
     if (state.kind !== "result") return;
     expect(screen.getByText(sentence ?? state.model.verdict.sentence)).toBeInTheDocument();
     const text = document.body.textContent ?? "";
-    // The craft grader's score must not be on the page. The page's own number can happen to equal
-    // it (`opening`: both are 71), and a time such as "0:29" is not a score.
+    // The craft grader's score must not be on the page. The page's own numbers can happen to equal
+    // it (`opening`: the headline and it are both 71; `ending`: a row of the audience score is 77),
+    // and a time such as "0:29" is not a score.
     const craft = (fixture as { overall_score: number }).overall_score;
-    if (craft !== state.model.headline.value) {
+    const score = scoreOf(state.model);
+    const own = new Set([state.model.headline.value, score.value, ...score.rows.map((r) => r.value)]);
+    if (!own.has(craft)) {
       expect(text).not.toMatch(new RegExp(`(^|[^\\d:])${craft}(?![\\d:])`));
     }
     expect(text).not.toMatch(/Low confidence|Don.t post yet|craft/i);

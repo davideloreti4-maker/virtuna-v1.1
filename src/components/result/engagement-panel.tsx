@@ -41,14 +41,14 @@ const shareOf = (seconds: number, clipS: number) =>
  * A bar of the track's full length, filled in ink to `pct` (0 to 100), and, when given, a coral
  * marker at `marker` (0 to 100), 5 taller than the bar above and below. Decorative to readers.
  */
-function Bar({
+export function Bar({
   pct,
   kind,
   marker = null,
   className,
 }: {
   pct: number;
-  kind: "avg-watch" | "intent";
+  kind: "avg-watch" | "intent" | "score";
   marker?: number | null;
   className?: string;
 }) {
