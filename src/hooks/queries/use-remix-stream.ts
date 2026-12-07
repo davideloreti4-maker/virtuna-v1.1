@@ -14,7 +14,8 @@
  *   event: score    { band, fraction, model } — adapted-hook band chip (content-first)
  *   event: followup { text: string } — model-authored follow-up turn
  *   event: done     { count: N }
- *   event: error    { message: string }
+ *   event: error    { error: "resolve_failed"|"decode_failed"|"adapt_failed", warnings } (a runner
+ *                   failure) or { message: string } (the route threw)
  *
  * Content-first pattern (D-02):
  *   1. content event → render card face with placeholder band ("Mixed") until score event.
@@ -28,6 +29,7 @@ import { useCallback, useRef, useState } from 'react';
 import { reportCredit402, CreditWallRefusal, isCreditWallRefusal } from '@/lib/billing/credit-wall';
 import { reportSession401, SessionExpiredRefusal } from '@/lib/auth/session-expired';
 import { resolveRunError } from '@/lib/net/run-failure';
+import { REMIX_UNSUPPORTED_LINK } from '@/lib/tools/skill-capabilities';
 import type { RemixCardBlock, PopulationAggregateBlock, ReactionPersona, HookProof } from '@/lib/tools/blocks';
 import { parsePopulationProp, parseProofProp } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
@@ -284,7 +286,14 @@ export function useRemixStream(): UseRemixStreamReturn {
           // inline error under it (see CreditWallRefusal — the old throw put a futile retry there).
           throw new CreditWallRefusal(err.message);
         }
-        throw new Error((err as { error?: string }).error ?? 'Remix request failed');
+        const refusal = err as { error?: string; message?: string };
+        // The route's refusal of a link that is not TikTok, before anything ran: named, so the turn
+        // reads that sentence and not "the generation dropped out" (run-failure.ts, `unsupportedLink`).
+        if (refusal.error === REMIX_UNSUPPORTED_LINK.error) {
+          throw Object.assign(new Error(refusal.message ?? REMIX_UNSUPPORTED_LINK.message), { unsupportedLink: true });
+        }
+        // A refusal's `message` is its sentence for the creator; `error` is its code.
+        throw new Error(refusal.message ?? refusal.error ?? 'Remix request failed');
       }
       if (!res.body) throw new Error('No response body');
 
@@ -407,7 +416,13 @@ export function useRemixStream(): UseRemixStreamReturn {
             }
 
           } else if (eventType === 'error') {
-            const msg = typeof data.message === 'string' ? data.message : 'Remix error';
+            // Two shapes (remix/run/route.ts): a runner failure is `{ error: "resolve_failed" |
+            // "decode_failed" | "adapt_failed", warnings }`, a throw is `{ message }`. Reading only
+            // `message` turned every runner failure into "Remix error".
+            const msg =
+              typeof data.message === 'string' ? data.message
+              : typeof data.error === 'string' ? data.error
+              : 'Remix error';
             throw new Error(msg);
           }
         }

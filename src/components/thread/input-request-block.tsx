@@ -37,6 +37,8 @@ import { useAnalysisStream } from '@/hooks/queries/use-analysis-stream';
 import { VideoUpload } from '@/components/app/video-upload';
 import { createClient } from '@/lib/supabase/client';
 import { TIKTOK_URL_PATTERN } from '@/lib/tiktok-url';
+import { REMIX_UNSUPPORTED_LINK } from '@/lib/tools/skill-capabilities';
+import { runErrorCopy, runFailureCauseOf } from '@/lib/net/run-failure';
 import { FieldWait } from './field-wait';
 import { SKILL_RUN_META } from './run-capsule';
 import { ACCOUNT_READ_PLAN } from '@/lib/account-read/account-read-stages';
@@ -364,9 +366,21 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
   );
 }
 
-/** Map the remix SSE error codes to a plain sentence the creator can act on. */
+/**
+ * Map the remix SSE error codes to a plain sentence the creator can act on. A NAMED cause arrives
+ * from the stream hook as a sentinel string (lib/net/run-failure.ts): the non-TikTok refusal,
+ * offline, signed out. It reads as that cause's copy, as in the Explore field below.
+ */
 function remixErrorCopy(error: string): string {
+  if (runFailureCauseOf(error)) {
+    const copy = runErrorCopy(error, 'remix');
+    return `${copy.headline} ${copy.body}`;
+  }
   switch (error) {
+    // The route's refusal of a link that is not TikTok (nothing was spent). A public Instagram
+    // or YouTube link is not a link we "couldn't open" — it is one Remix does not read yet.
+    case REMIX_UNSUPPORTED_LINK.error:
+      return REMIX_UNSUPPORTED_LINK.message;
     case 'resolve_failed':
       return "Couldn't open that link — check it's a public video URL and try again.";
     case 'decode_failed':
@@ -399,7 +413,8 @@ function ExploreField({ block }: InputRequestBlockRendererProps) {
   const handleSubmit = useCallback(() => {
     if (isStreaming) return;
     completeHandledRef.current = false;
-    // Empty niche is allowed — the route runs an honest un-niched trending pull (CR-01).
+    // Empty niche is allowed — the route pulls the creator's own niche from their profile, or a
+    // broad trending term when the profile names none (CR-01).
     void exploreStart({ niche: niche.trim() || undefined });
   }, [isStreaming, exploreStart, niche]);
 
@@ -436,9 +451,21 @@ function ExploreField({ block }: InputRequestBlockRendererProps) {
           </CardPrimaryAction>
         </div>
       )}
-      {error && <ErrorLine text={error || 'Something went wrong — try again.'} />}
+      {error && <ErrorLine text={exploreErrorCopy(error)} />}
     </div>
   );
+}
+
+/**
+ * What an Explore failure says in this field. A failure nobody named shows the route's own
+ * sentence as written. A NAMED cause arrives from the stream hook as a sentinel string
+ * (lib/net/run-failure.ts) — an empty search, offline, signed out, the video source being down —
+ * and reads as that cause's copy; printed raw it put "maven:run-failure/…" in front of the creator.
+ */
+function exploreErrorCopy(error: string): string {
+  if (!runFailureCauseOf(error)) return error || 'Something went wrong — try again.';
+  const copy = runErrorCopy(error, 'explore');
+  return `${copy.headline} ${copy.body}`;
 }
 
 // ── Read (kind: text, concept required) ──────────────────────────────────────────

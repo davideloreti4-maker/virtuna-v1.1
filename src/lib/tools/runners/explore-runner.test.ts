@@ -417,6 +417,71 @@ describe("runExplorePipeline", () => {
     });
   });
 
+  // ── An outlier is ABOVE its author's norm ──────────────────────────────────────────
+  //
+  // Production, 2026-12: a grid of "outliers" held a 208-view video at 0.64× and a 9,374-view
+  // video at 0.06×. The pull ranks on the within-set figure and only THEN swaps in the
+  // per-author receipt, so nothing ever looked at the number the creator is shown.
+  describe("below-norm tiles are not outliers", () => {
+    const author = (handle: string, fans: number) => ({ handle, fans, heart: 1, videoCount: 1 });
+
+    it("drops known multipliers under 1 and lists unknown ones after the known", async () => {
+      mockScrapeVideos.mockResolvedValue([
+        // No author aggregates → no receipt (null). The biggest video of the pull, so the
+        // measured ranking puts it FIRST: only the new ordering can move it behind "five".
+        makeVideo({ platformVideoId: "unknown", views: 900_000 }),
+        makeVideo({ platformVideoId: "weak06", views: 9_374, author: author("big", 156_233) }),
+        makeVideo({ platformVideoId: "five", views: 50_000, author: author("mid", 10_000) }),
+        makeVideo({ platformVideoId: "weak64", views: 208, author: author("small", 325) }),
+      ]);
+
+      const { block, ranked } = await runExplorePipeline({
+        audience: makeGeneralAudience(),
+        mode: "niche",
+        normalizedInput: "app promo",
+        serendipity: 0,
+      });
+
+      expect(block.props.tiles.map((t) => t.platformVideoId)).toEqual(["five", "unknown"]);
+      expect(block.props.tiles[0]!.multiplier).toBeCloseTo(5, 4);
+      expect(block.props.tiles[1]!.multiplier).toBeNull();
+      // The measured set the route caches is untouched: the cut is on what is SHOWN.
+      expect(ranked).toHaveLength(4);
+    });
+
+    it("returns an EMPTY, still-valid grid when every tile is below its author's norm", async () => {
+      mockScrapeVideos.mockResolvedValue([
+        makeVideo({ platformVideoId: "weak06", views: 9_374, author: author("big", 156_233) }),
+        makeVideo({ platformVideoId: "weak64", views: 208, author: author("small", 325) }),
+      ]);
+
+      const { block } = await runExplorePipeline({
+        audience: makeGeneralAudience(),
+        mode: "niche",
+        normalizedInput: "app promo",
+        serendipity: 0,
+      });
+
+      expect(block.props.tiles).toEqual([]);
+      expect(OutlierGridBlockSchema.safeParse(block).success).toBe(true);
+    });
+
+    it("keeps a tile exactly AT its author's norm (1.0× is not below it)", async () => {
+      mockScrapeVideos.mockResolvedValue([
+        makeVideo({ platformVideoId: "even", views: 10_000, author: author("even", 10_000) }),
+      ]);
+
+      const { block } = await runExplorePipeline({
+        audience: makeGeneralAudience(),
+        mode: "niche",
+        normalizedInput: "app promo",
+        serendipity: 0,
+      });
+
+      expect(block.props.tiles.map((t) => t.platformVideoId)).toEqual(["even"]);
+    });
+  });
+
   it("does not import or call any engine SIM/Flash scoring (D-02/D-03 — pure grid)", async () => {
     // Statically assert the runner source carries no engine-scoring imports/calls.
     // (Belt-and-suspenders alongside the verification grep; keeps the honesty spine

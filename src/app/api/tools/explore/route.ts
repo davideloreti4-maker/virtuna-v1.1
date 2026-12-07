@@ -24,7 +24,9 @@
  *   event: stage   — { name: "Pulling outliers" | "Scoring for your audience", status }
  *   event: content — { blocks: [outlier-grid block] }  (content-first)
  *   event: done    — { count }
- *   event: error   — { message }
+ *   event: error   — { message }  (an EMPTY result also ends here: { cause: "no_results",
+ *                    message } — nothing is saved and nothing is billed; `cause` is the same
+ *                    machine field the account read's error frame carries)
  *
  * SECURITY (mirrors /api/tools/hooks + /api/discover):
  *   - Auth enforced BEFORE any scrape / cache work (user_id from session only — CR-01).
@@ -54,7 +56,7 @@ import { billUsage, creditGate } from "@/lib/billing/credit-gate";
 import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { classifyDiscoverInput, UNSUPPORTED_INPUT_REASON } from "@/lib/discover/classify-input";
-import { type RankedOutlier } from "@/lib/discover/outlier-compute";
+import { keepAboveNorm, type RankedOutlier } from "@/lib/discover/outlier-compute";
 import { rankWithAudienceFit } from "@/lib/discover/explore-rank";
 import { attachOutlierReceipt } from "@/lib/discover/outlier-receipt";
 import {
@@ -64,6 +66,8 @@ import {
   recordUserPull,
 } from "@/lib/discover/discover-cache";
 import { runExplorePipeline } from "@/lib/tools/runners/explore-runner";
+import { distillSearchQuery } from "@/lib/grounding/distill-query";
+import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import { listTrackedAccounts } from "@/lib/tracked-accounts/tracked-accounts-repo";
 import { OutlierGridBlockSchema, type OutlierGridBlock } from "@/lib/tools/blocks";
 import type { Audience } from "@/lib/audience/audience-types";
@@ -71,15 +75,18 @@ import type { Audience } from "@/lib/audience/audience-types";
 // ── Server-side caps (independent of client) ────────────────────────────────────
 const MAX_INPUT_LENGTH = 200; // a handle or short niche phrase (mirrors /api/discover)
 
-// CR-01 — the un-niched / general trending pull. When the user fires Explore with NO
-// niche/accounts/input (the default General-audience flagship quick-action, or a bare
-// field-send), the route does NOT 400 — it runs a real scrape with a broad trending
-// query (the composer documents this intent at composer.tsx:659 "empty → un-niched
-// pull"). This is an HONEST default seed: a real scrape with a general term, NOT
-// fabricated data. A General audience naturally yields fit=null (the honesty spine omits
-// the fit bar — unchanged). Niche mode → source tag = this label (always non-empty, so
+// CR-01 — the blank pull. When the user fires Explore with NO niche/accounts/input (the
+// default flagship quick-action, or a bare field-send), the route does NOT 400. The field
+// says "leave it blank to pull your niche", so the search term is the creator's OWN niche
+// when their profile names one (see `creatorNiche`). Only a creator with no niche on file
+// gets this broad term: an HONEST default seed (a real search with a general word, NOT
+// fabricated data). Niche mode → source tag = the term (always non-empty, so
 // OutlierGridBlockSchema's source.min(1) can never throw on this path — WR-03 guard).
 const TRENDING_FALLBACK_QUERY = "trending";
+
+// A search of up to this many words is taken as a search phrase and sent as typed; a longer one is a
+// sentence and is distilled into a phrase first (see the niche branch below).
+const EXPLORE_PHRASE_WORDS = 3;
 
 // CR-02 — the "What competitors shipped" pull resolves the SESSION user's tracked
 // accounts server-side (user_id is session-derived, NEVER from the body — CR-01 invariant)
@@ -105,6 +112,19 @@ function sourceTag(mode: "profile" | "niche", normalized: string): string {
 }
 
 /**
+ * What the creator is told when a search finds nothing to show: no video at or above its
+ * author's usual numbers. The run is not billed and no empty grid is saved to the thread.
+ */
+function emptyResultMessage(mode: "profile" | "niche", normalized: string, isMerged: boolean): string {
+  const searched = isMerged
+    ? "the creators you follow"
+    : mode === "profile"
+      ? `@${normalized}`
+      : `“${normalized}”`;
+  return `No standout videos found for ${searched}. Nothing was charged. Try a different search.`;
+}
+
+/**
  * Build a validated outlier-grid block from cached (measured) ranked tiles, re-running
  * the audience-fit re-rank for the active audience (fit depends on the audience, not the
  * pull — so a cache hit must re-fit). Mirrors runExplorePipeline's build+validate step.
@@ -122,6 +142,9 @@ function buildBlockFromRanked(
   // warm rebuild must print the same number as the cold pull that filled the cache, or the
   // multiplier changes under the creator on a second identical request.
   const receipted = attachOutlierReceipt(fitRanked, mode);
+  // Same cut as the cold pull (runExplorePipeline step 3c): a tile below its author's norm is
+  // not shown, and a tile with no receipt is listed after the ones that have one.
+  const shown = keepAboveNorm(receipted);
   // CR-02: merged competitors tiles are not individually trackable (no per-tile author);
   // mirrors runExplorePipeline so a cache-hit rebuild matches a cache-miss build.
   const trackable = mode === "profile" && !isMerged;
@@ -132,10 +155,13 @@ function buildBlockFromRanked(
     type: "outlier-grid" as const,
     props: {
       mode,
-      tiles: receipted.map((t) => ({
+      tiles: shown.map((t) => ({
         platformVideoId: t.platformVideoId,
         videoUrl: t.videoUrl,
         caption: t.caption,
+        // The cached tile is the whole RankedOutlier, cover included. The cold pull shows it;
+        // dropping it here blanked every thumbnail on a second identical search.
+        ...(t.coverUrl ? { coverUrl: t.coverUrl } : {}),
         views: t.views,
         likes: t.likes,
         comments: t.comments,
@@ -272,7 +298,7 @@ export async function POST(request: Request): Promise<Response> {
       // Card 2 is UI-gated on hasTrackedAccounts, so this is a defensive race guard:
       // a clean 400 (SkillRunError-compatible), NOT a thrown 500/SSE error.
       return Response.json(
-        { error: "no_tracked_accounts", message: "Track an account first to see what your competitors shipped." },
+        { error: "no_tracked_accounts", message: "Follow a creator first to see what your competitors shipped." },
         { status: 400 },
       );
     }
@@ -281,10 +307,20 @@ export async function POST(request: Request): Promise<Response> {
     normalized = handles[0]!; // primary source (tag + single-handle track attribution)
     mergeInputs = handles;
   } else {
-    // CR-01 — no input at all → honest un-niched trending pull (a real scrape with a broad
-    // query). source tag is the non-empty fallback label, so the block schema can't throw.
+    // CR-01 — no input at all → the creator's own niche (what the field promises), read from
+    // the two profile columns that hold it. No niche on file → the broad trending term. The
+    // source tag is non-empty either way, so the block schema can't throw.
+    const { data: rawProfileRow } = await supabase
+      .from("creator_profiles")
+      .select("niche_primary, niche")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const profileRow = rawProfileRow as unknown as ProfileRow | null;
     mode = "niche";
-    normalized = TRENDING_FALLBACK_QUERY;
+    // `creatorNiche`: `niche_primary`, else `niche` (the onboarding answer, in their words); null
+    // when the profile names neither. Normalized like a typed niche (trimmed, lowercased) so the
+    // day cache treats the two the same.
+    normalized = creatorNiche(profileRow)?.trim().toLowerCase() || TRENDING_FALLBACK_QUERY;
   }
 
   // A merged competitors pull mixes several handles into one ranked set; its tiles are NOT
@@ -292,11 +328,6 @@ export async function POST(request: Request): Promise<Response> {
   // collide with a single-handle profile pull of the same first handle. Both the runner
   // (trackability) and the cache key (below) need this flag.
   const isMerged = (mergeInputs?.length ?? 0) > 1;
-
-  // Cache key: the measured ranking is keyed per (key, mode, day). For a merged pull the
-  // composite includes every handle so a 3-account competitors pull never reuses a
-  // single-account pull's cache (Pitfall 6 — distinct inputs → distinct keys).
-  const cacheKey = isMerged ? `competitors:${mergeInputs!.join(",")}` : normalized;
 
   // ── (3) Open thread + active audience (CR-01 — id NEVER from body) ─────────
   const openThread = await createOpenThreadLazy(user.id);
@@ -343,6 +374,28 @@ export async function POST(request: Request): Promise<Response> {
       };
 
       try {
+        // A typed SENTENCE is not a search term: TikTok search matches it literally and returns
+        // whatever shares its words ("find viral videos that promote a app / saas that i can use
+        // to remix for my own app" came back with a music remix). Free text of more than
+        // EXPLORE_PHRASE_WORDS words goes through the grounding path's distiller: one small model
+        // call, 10 s cap, the typed text on any failure. The gate is words, not the distiller's
+        // own 80 characters: here a short input is often still a sentence ("find more viral
+        // organic ads" is 27 characters), while a search phrase ("app promo", "ai video tool") is
+        // a few words. Niche mode only — a handle or a link is never rewritten. Lowercased like
+        // every niche term, because the term is also the source label and the cache key below.
+        if (mode === "niche") {
+          normalized = (
+            await distillSearchQuery(normalized, {
+              shouldDistill: (raw) => raw.trim().split(/\s+/).length > EXPLORE_PHRASE_WORDS,
+            })
+          ).toLowerCase();
+        }
+
+        // Cache key: the measured ranking is keyed per (key, mode, day). For a merged pull the
+        // composite includes every handle so a 3-account competitors pull never reuses a
+        // single-account pull's cache (Pitfall 6 — distinct inputs → distinct keys).
+        const cacheKey = isMerged ? `competitors:${mergeInputs!.join(",")}` : normalized;
+
         // Cache check (per key, mode, day — Pitfall 5/6). Stores measured ranked tiles.
         // cacheKey == normalized for normal pulls; a composite for a merged competitors pull.
         const cachedRanked = getCachedDiscover<RankedOutlier>(cacheKey, mode);
@@ -396,6 +449,17 @@ export async function POST(request: Request): Promise<Response> {
           recordUserPull(user.id);
           setCachedDiscover<RankedOutlier>(cacheKey, mode, result.ranked);
           liveScrape = true;
+        }
+
+        // An EMPTY result is not a delivery: nothing to show means nothing to save and nothing
+        // to bill. (The pull itself was recorded and cached above, so asking again today does
+        // not spend a second search.) The creator gets the plain reason instead of an empty card.
+        if (block.props.tiles.length === 0) {
+          send("error", {
+            cause: "no_results",
+            message: emptyResultMessage(mode, normalized, isMerged),
+          });
+          return;
         }
 
         // Content event: the outlier-grid block (content-first — no fake %).
