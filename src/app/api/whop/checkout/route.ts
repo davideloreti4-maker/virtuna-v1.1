@@ -135,6 +135,11 @@ export async function POST(request: Request) {
             // out of the embed must land them back in their room, not on /settings. The two
             // paths are server-side literals (never client-supplied), so no open-redirect
             // surface is added.
+            // Keep it (restored 2026-12-07, revert of #662). Without a redirect_url a buyer
+            // whose email is new to Whop is sent to whop.com/checkout/return, then to Whop's
+            // own hub, and never comes back here (live walk). With it every buyer lands in
+            // Attila, but the action the paywall keeps in memory (lib/paywall/open.ts) is
+            // lost; the funnel redesign makes the app itself the return address.
             redirect_url: `${
               process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
             }${

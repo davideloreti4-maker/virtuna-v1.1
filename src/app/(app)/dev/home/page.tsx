@@ -7,7 +7,7 @@ import { DevHome, type DevHomeState } from "./dev-home";
 /**
  * /dev/home — the new Home (spec 2026-11-23, drawings `ax-p1.png`, `ax-p2.png`, `ax-d1.png`) in
  * each state, on local state, inside the real shell. For looking at it; nothing here sends
- * anything. Dev-only: the /dev layout 404s it in production, and with the flag off it does not
+ * anything. Dev-only: the /dev layout opens it in production too (signed in; owner 2026-12-07), and with the flag off it does not
  * exist.
  *
  *   /dev/home?state=empty|chats|plain|picked|simulate|noname|unlimited|audience|money[&recent=1][&remixes=ready|warming]

@@ -370,14 +370,16 @@ Result page (`src/components/result`, logic in `src/lib/result`; specs
 `docs/superpowers/specs/2026-11-25-result-video-focus-design.md`): `ResultPage` (loading, running,
 stalled, not found, no audience, result), `VideoResult` (phone column / desktop grid) drawn through
 the first block's layout parts (`FirstCard`, `WideFrame`, `LineFrame` in `first-block.tsx`), `Hero`,
-`Player`, `ViewerCount`, `Curve` with `SceneStrip`, `Moment`, `CompactPlayer`, `PanelSwitch`,
-`BrainPanel`, `EngagementPanel`, `AudiencePanel` with `AudienceRing`. One playhead for all of them:
+`Player`, `ViewerCount`, `Curve` with `SceneStrip`, `Moment`, `ScoreCard`, `CompactPlayer`, `PanelSwitch`
+(Audience · Engagement, Audience first: owner 2026-12-07), `AudiencePanel` with `AudienceRing`,
+`EngagementPanel` (the Brain page folded in). One playhead for all of them:
 `PlayheadProvider` / `usePlayhead()`. Rules of that page:
 
-- Coral (`--color-below`, text `--color-below-text`, band `--color-below-soft`) marks two things:
-  the scene the sentence names (its part of the line, its tile in the strip, its wedges and rows)
-  and, while the video is away from rest, the video's moment (the marker on Engagement's bar, the
-  line on each of the Brain's curves).
+- Coral (`--color-below`, text `--color-below-text`, band `--color-below-soft`) marks the scene the
+  sentence names (its part of the line, its tile in the strip, Engagement's break tag when the break
+  is that scene) and, on the Audience panel, who left (owner 2026-12-07: the app's one accent, not a
+  new orange): the ring's gone dots, the legend's "left", the rows' dots, meters and words; strongest
+  for the groups that left in the named scene.
 - Tokens only; `result-guard.test.ts` enforces it. Glass exists in one place, the play mark on
   the video (`PlayMark` in `player.tsx`, blur as an inline style).
 - The video is in focus: on a phone the first card holds the video, the count under it, then the
@@ -392,10 +394,15 @@ the first block's layout parts (`FirstCard`, `WideFrame`, `LineFrame` in `first-
   moment.
 - Engagement's four bars are drawn on tracks of one length (the row with the highest value carries
   "Most likely", the other rows keep its room), so the bars compare.
-- The brain's porcelain look is `look="porcelain-light" | "porcelain-dark"` on `CortexCanvas`
-  (`cortex-porcelain.ts`); the default `"scan"` is the legacy look, unchanged. Its signals are said
-  in words (`brain-read.ts`): what each stands for, and above, at or below rest. No sentence sums
-  them up (the model builds over its first seconds on every clip, so one would say the same of each).
+- The score card (`score-card.tsx`): the score over 100, the sentence, then six numbers as tiles
+  (Watching: Hook, Watch time, Finish; Actions: Shares, Saves, Comments), each with a thin meter that
+  grows in when the result lands from its run. Ink only.
+- Engagement: "What viewers are likely to do", then "Attention, scene by scene": the brain in porcelain
+  (`look="porcelain-light" | "porcelain-dark"` on `CortexCanvas`, `cortex-porcelain.ts`; the default
+  `"scan"` is the legacy look) as a band across the card's top, following the playhead, and one row per
+  scene (`scene-attention.ts`): its frame, a word (Locked in, Holding, Breaks, Drifting, Lost them), its
+  times, its words, the model's attention as a bar; the scene that loses the most is "Breaks" with the
+  share it loses. A row plays from its scene. The four curves it replaced rose the same way on every clip.
 - To look at it: `/dev/result?fixture=<name>` and `node scripts/result-shots.cjs --out <dir>`.
 - Each panel lays itself out for the width it gets, not the window's (container queries and
   `audienceLayoutFor`), so a tablet or a narrow window never cuts a part off. The line under the
@@ -405,8 +412,10 @@ the first block's layout parts (`FirstCard`, `WideFrame`, `LineFrame` in `first-
   `run-progress.ts`) is the result's first block building itself, drawn by the same layout parts:
   the tile (the creator's own clip when this tab started the run from a file, else the post's
   cover, else the first scene frame that arrived, else an empty tile), "Building your 1,000
-  viewers" with the time since the start, a dotted base where the line will be, and the strip's
-  tiles filling as the frames arrive. No count, no line, no percent, nothing coral. A result that
+  viewers" with the time since the start, a dotted base where the line will be with a band of light
+  travelling along its dots, and the strip's tiles filling as the frames arrive; beside it (under it on
+  a phone) who is watching, each group's dot breathing in turn, and the score card's shape with
+  nothing in it. No count, no line, no percent, nothing coral. A result that
   arrives while it is open lands (`landing.tsx`): the tile keeps the picture the running screen
   showed until the player's own is there (`run-video.ts`), the count rolls from 1,000, the line
   draws itself, the rest comes in; opacity and the line's stroke only, `motion-safe:` only

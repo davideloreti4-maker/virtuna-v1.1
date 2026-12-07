@@ -141,7 +141,7 @@ describe("Audience: what takes the focus by script draws no outline", () => {
 });
 
 describe("Audience by keyboard: the own page on a phone", () => {
-  it("Tab goes Read again, More, Try, Ideas, the four rows, then All 10", async () => {
+  it("Tab goes Read again, More, Try, Ideas, the four rows, All 10, then each text's More", async () => {
     await show("own");
     expect(await tabOrder()).toEqual([
       S.readAgain,
@@ -150,12 +150,14 @@ describe("Audience by keyboard: the own page on a phone", () => {
       S.ideas,
       ...OWN.groups.slice(0, 4).map((g) => `row ${g.group}`),
       `All ${OWN.groups.length}`,
+      S.more,
+      S.more,
     ]);
   });
 
   it("the ring is hidden from a screen reader and has nothing to Tab to; its groups are the rows, each named for its group", async () => {
     await show("own");
-    const ring = document.querySelector<HTMLElement>('[data-block="groups"] [data-ring-scaled]')!;
+    const ring = document.querySelector<HTMLElement>('[data-block="ring"]')!;
     for (const svg of ring.querySelectorAll("svg")) expect(svg).toHaveAttribute("aria-hidden", "true");
     expect(ring.querySelectorAll("button, a[href], input, [tabindex]")).toHaveLength(0);
     // What a screen reader hears of the ring: its total.

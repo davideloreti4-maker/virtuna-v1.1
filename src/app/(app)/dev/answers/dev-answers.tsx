@@ -447,8 +447,9 @@ function DevSheet({ title, children }: { title: string; children: React.ReactNod
   );
 }
 
-/** The sheet open over its pack (P6): presentational, so nothing is sent, copied or saved. */
-function sheetOf(state: DevAnswersState): React.ReactNode {
+/** The sheet open over its pack (P6): presentational, so nothing is sent, copied or saved. Opens as it
+ *  mounts; /dev/gallery mounts it on a press. Null for a state with no sheet. */
+export function sheetOf(state: DevAnswersState): React.ReactNode {
   const actions = (
     <>
       <CopyButton copied={false} onCopy={noop} />
@@ -487,6 +488,53 @@ const SCRIPT_FILMED_MADE = {
   props: { ...SCRIPT_FILMED.props, format: "Talking head with a screen recording", topic: "Testing a video before posting", proof: IDEA_SHEET_PROVEN.props.proof },
 };
 
+/** The states drawn as the hook's result page (P7) rather than as a turn. */
+export type DevTextResultState = "p7" | "p7l" | "p7n";
+const isTextResultState =(state: DevAnswersState): state is DevTextResultState =>
+  state === "p7" || state === "p7l" || state === "p7n";
+
+/** The hook's result page (P7): the result, loading, or not found. Also mounted by /dev/gallery. */
+export function DevTextResult({ state }: { state: DevTextResultState }) {
+  const view: TextResultState =
+    state === "p7"
+      ? { kind: "result", text: MEAL_PREP_HOOKS[0]!.props.hookLine, model: textResultOf(HOOK_1_POPULATION)! }
+      : state === "p7l"
+        ? { kind: "loading" }
+        : { kind: "not-found" };
+  return <TextResultView state={view} as="hook" onScript={noop} />;
+}
+
+/**
+ * One state's turn: the creator's ask, the answer, the pack's line and the chips (`wl` plays its
+ * landing). Also mounted by /dev/gallery, so both pages draw a state the same way. Nothing for the
+ * result-page states (`DevTextResult` draws those).
+ */
+export function DevAnswerTurn({
+  state,
+  frames = null,
+  startedAt: givenStart,
+}: {
+  state: DevAnswersState;
+  frames?: string | null;
+  /** The running card's start; 41 seconds before the first draw when not given, as drawn. */
+  startedAt?: number;
+}) {
+  const [ownStart] = useState(() => Date.now() - 41_000);
+  const s = turnOf(state, { frames, startedAt: givenStart ?? ownStart });
+  if (!s) return null;
+  if (state === "wl") return <DevLanding wait={s} />;
+  return (
+    <>
+      <NextUserTurn text={s.ask} video={s.video} />
+      <NextAssistantTurn>
+        {s.answer}
+        {s.sentence}
+        {s.chips && <FollowupChips followups={nextFollowups(s.chips)} onPick={noop} className="-mt-0.5" />}
+      </NextAssistantTurn>
+    </>
+  );
+}
+
 export function DevAnswers({ state, skin, frames }: { state: DevAnswersState; skin: DevAnswersSkin; frames: string | null }) {
   // The skin for this page only: painted, not stored; the stored choice comes back on leaving.
   useEffect(() => {
@@ -498,38 +546,20 @@ export function DevAnswers({ state, skin, frames }: { state: DevAnswersState; sk
   // The running card's clock, as drawn: 41 seconds in when the page opens.
   const [startedAt] = useState(() => Date.now() - 41_000);
 
-  if (state === "p7" || state === "p7l" || state === "p7n") {
-    const view: TextResultState =
-      state === "p7"
-        ? { kind: "result", text: MEAL_PREP_HOOKS[0]!.props.hookLine, model: textResultOf(HOOK_1_POPULATION)! }
-        : state === "p7l"
-          ? { kind: "loading" }
-          : { kind: "not-found" };
+  if (isTextResultState(state)) {
     return (
       <div className="min-h-full bg-background">
-        <TextResultView state={view} as="hook" onScript={noop} />
+        <DevTextResult state={state} />
       </div>
     );
   }
-  const s = turnOf(state, { frames, startedAt })!;
 
   return (
     <div className="min-h-full bg-background">
       {/* The drawing's thread starts 110 from the top on a phone (under the 46 band <main> keeps)
           and 90 on a desk; the column is the drawing's (16 gutters on a phone, 720 on a desk). */}
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-4 pb-16 pt-16 md:px-0 md:pt-[90px]">
-        {state === "wl" ? (
-          <DevLanding wait={s} />
-        ) : (
-          <>
-            <NextUserTurn text={s.ask} video={s.video} />
-            <NextAssistantTurn>
-              {s.answer}
-              {s.sentence}
-              {s.chips && <FollowupChips followups={nextFollowups(s.chips)} onPick={noop} className="-mt-0.5" />}
-            </NextAssistantTurn>
-          </>
-        )}
+        <DevAnswerTurn state={state} frames={frames} startedAt={startedAt} />
       </div>
       {sheetOf(state)}
     </div>

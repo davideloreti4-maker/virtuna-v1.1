@@ -44,7 +44,6 @@ import {
   mostly,
   onlyOf,
   groupsClose,
-  followersWord,
   factsLine,
   interestLine,
 } from "../audience-words";
@@ -325,9 +324,7 @@ describe("insight-first words (spec 2026-12-06 section 8)", () => {
     expect(groupsClose(1)).toBe("Their groups are within 1 point");
   });
 
-  it("followers and the identity line", () => {
-    expect(followersWord(86_500_000)).toBe("86.5M followers");
-    expect(followersWord(1)).toBe("1 follower");
+  it("the identity line", () => {
     expect(factsLine("own", "tiktok", "86.5M followers")).toBe("TikTok · 86.5M followers");
     expect(factsLine("other", "tiktok", null)).toBe("Another creator · TikTok");
     expect(factsLine("own", "custom", null)).toBe("");
@@ -387,7 +384,7 @@ describe("the words never said", () => {
       interestWord("ai_art")!, ideasPrompt("Hooks that start mid-action."),
       mostly("Silent viewers", "Commenters"), onlyOf("@leo.makes"), groupsClose(1), groupsClose(4),
       interestLine("Both", ["Magic", "AI art"]), interestLine(onlyOf("@leo.makes"), ["Travel"]),
-      followersWord(1200), factsLine("other", "tiktok", "1.2K followers"),
+      factsLine("other", "tiktok", "1.2K followers"),
     ];
     for (const out of outputs) expect(refused(out), out).toBe(false);
   });

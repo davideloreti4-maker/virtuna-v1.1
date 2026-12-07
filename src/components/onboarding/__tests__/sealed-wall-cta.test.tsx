@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 
 import { SealedWallCta } from "../sealed-wall-cta";
@@ -15,12 +16,15 @@ import { SealedWallCta } from "../sealed-wall-cta";
 
 // The checkout modal is real (its copy is under test); only the Whop embed is stubbed —
 // its "complete" button stands in for a finished payment.
-vi.mock("@whop/checkout/react", () => ({
-  WhopCheckoutEmbed: ({ onComplete }: { onComplete?: () => void }) => (
-    <button type="button" onClick={onComplete}>
+vi.mock("@whop/elements", () => ({ loadWhop: () => Promise.resolve({}) }));
+vi.mock("@whop/elements-react", () => ({
+  WhopElements: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Checkout: ({ onComplete }: { onComplete?: (c: { result: string; sessionId: string; paymentId: string }) => void }) => (
+    <button type="button" onClick={() => onComplete?.({ result: "payment", sessionId: "chs_1", paymentId: "pay_1" })}>
       finish-payment
     </button>
   ),
+  CheckoutElement: () => null,
 }));
 
 // The claim dialog's mechanics live in the lib (own test file); here only the door matters.

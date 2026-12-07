@@ -7,14 +7,12 @@ import type { VideoModel } from "@/lib/result/types";
 import { withFrames } from "@/lib/result/with-frames";
 import { cn } from "@/lib/utils";
 import { AudiencePanel } from "./audience-panel";
-import { BrainPanel } from "./brain-panel";
 import { CompactPlayer } from "./compact-player";
 import { Curve } from "./curve";
 import { EngagementPanel } from "./engagement-panel";
 import { PHONE_COLUMN, PHONE_TOP_PX, PLOT_PX, ResultFrame, WIDE_LINE_FALLBACK, WideFrame, type Viewport } from "./first-block";
 import { Hero } from "./hero";
 import { LAND, useLanding } from "./landing";
-import { Moment } from "./moment";
 import { PanelSwitch, panelId, tabId, type PanelId } from "./panel-switch";
 import { Player } from "./player";
 import { ScoreCard } from "./score-card";
@@ -23,10 +21,15 @@ import { useFileFrames } from "./use-file-frames";
 import { ViewerCount } from "./viewer-count";
 
 const PANEL_VIEWS: Record<PanelId, (props: { model: VideoModel }) => React.ReactNode> = {
-  brain: BrainPanel,
-  engagement: EngagementPanel,
   audience: AudiencePanel,
+  engagement: EngagementPanel,
 };
+
+/**
+ * Where a score link stops the tabs: on a phone 12 under the pinned compact player (measured
+ * 2026-12-07 at 390 wide: its bottom edge stands 181 below the top), on desktop 32 under the top.
+ */
+const TABS_SCROLL_MARGIN = "scroll-mt-[193px] md:scroll-mt-8";
 
 /** The line the first card has scrolled past when it is gone under the header. */
 const PIN_LINE_PX = MOBILE_NAV_BAND + PHONE_TOP_PX;
@@ -53,16 +56,19 @@ interface Parts {
   model: VideoModel;
   tabs: React.ReactNode;
   panel: React.ReactNode;
+  /** Open a tab below and bring it into view (the score's group links). */
+  onOpen: (panel: PanelId) => void;
   /** Directly under the first block ("After posting"), from the screen. */
   after?: React.ReactNode;
 }
 
 /**
- * Phone (the mock's `simP0`, RUN branch): one column, 16px sides. The first card (`Hero`); the moment
- * 18 below; the score's card 18 below (owner 2026-12-06); the switch 20 below; the panel 10 below. Once the first card has scrolled under the header
- * the compact player is pinned there.
+ * Phone (the mock's `simP0`, RUN branch): one column, 16px sides. The first card (`Hero`); the score's
+ * card 18 below, with the sentence inside it (owner 2026-12-07: "score leads, tabs explain"); the switch
+ * 20 below; the panel 10 below. Once the first card has scrolled under the header the compact player is
+ * pinned there.
  */
-function PhoneResult({ model, tabs, panel, after }: Parts) {
+function PhoneResult({ model, tabs, panel, after, onOpen }: Parts) {
   const heroRef = useRef<HTMLDivElement>(null);
   const scrolled = useScrolledPast(heroRef);
   // Landing: what lies under the first card comes in after it (opacity only, see landing.tsx).
@@ -75,10 +81,7 @@ function PhoneResult({ model, tabs, panel, after }: Parts) {
       {/* 12 under the first card; no room at all while it shows nothing (it renders nothing until read). */}
       {after !== undefined && <div className={cn("mt-3 empty:hidden", rest)}>{after}</div>}
       <div className={cn("mt-[18px]", rest)}>
-        <Moment model={model} />
-      </div>
-      <div className={cn("mt-[18px]", rest)}>
-        <ScoreCard model={model} />
+        <ScoreCard model={model} onOpen={onOpen} />
       </div>
       <div className={cn("mt-5", rest)}>{tabs}</div>
       <div className={cn("mt-2.5", rest)}>{panel}</div>
@@ -97,11 +100,12 @@ function PhoneResult({ model, tabs, panel, after }: Parts) {
 }
 
 /**
- * Wide window (`WideFrame`): the video large at the left with the count under it; at the
- * right the sentence's card alone, "After posting", the line's card (plot 104, as wide as the card's
- * inside), the score's card (owner 2026-12-06: the line, then its numbers), the switch and the panel.
+ * Wide window (`WideFrame`): the video large at the left with the count under it; at the right the
+ * first card holds the score, the sentence and the breakdown (owner 2026-12-07: "score leads, tabs
+ * explain"), then "After posting", the line's card (plot 104, as wide as the card's inside), the switch
+ * and the panel.
  */
-function DesktopResult({ model, tabs, panel, after }: Parts) {
+function DesktopResult({ model, tabs, panel, after, onOpen }: Parts) {
   const [lineCard, lineWidth] = useContentWidth<HTMLDivElement>(WIDE_LINE_FALLBACK);
   const landing = useLanding();
   // Landing: the line's card was there while waiting; its line draws, the rest of the column comes in.
@@ -110,7 +114,7 @@ function DesktopResult({ model, tabs, panel, after }: Parts) {
     <WideFrame
       tile={<Player model={model} size="desktop" />}
       under={<ViewerCount audience={model.audience} />}
-      first={<Moment model={model} />}
+      first={<ScoreCard model={model} onOpen={onOpen} bare />}
       firstClassName={rest}
       after={after}
       afterClassName={rest}
@@ -119,7 +123,6 @@ function DesktopResult({ model, tabs, panel, after }: Parts) {
       restClassName={rest}
       rest={
         <>
-          <ScoreCard model={model} />
           {tabs}
           {panel}
         </>
@@ -150,11 +153,35 @@ export function VideoResult({
   const { isMobile, hydrated } = viewport ?? measured;
   const [selected, setSelected] = useState<PanelId>("audience");
   const idBase = useId();
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // A score group's link: its tab, brought up under the header (and, on a phone, under the pinned
+  // player). The scroll waits for the new panel to be drawn: measured against the old one, a short
+  // panel (Engagement) ends the page early and the tabs stop short.
+  const scrollPending = useRef(false);
+  const scrollToTabs = () => {
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    tabsRef.current?.scrollIntoView?.({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  };
+  useEffect(() => {
+    if (!scrollPending.current) return;
+    scrollPending.current = false;
+    scrollToTabs();
+  }, [selected]);
 
   if (!hydrated) return <ResultFrame />;
 
+  const onOpen = (panel: PanelId) => {
+    if (panel === selected) return scrollToTabs();
+    scrollPending.current = true;
+    setSelected(panel);
+  };
+
   const View = PANEL_VIEWS[selected];
-  const tabs = <PanelSwitch value={selected} onChange={setSelected} idBase={idBase} />;
+  const tabs = (
+    <div ref={tabsRef} data-part="tabs-anchor" className={TABS_SCROLL_MARGIN}>
+      <PanelSwitch value={selected} onChange={setSelected} idBase={idBase} />
+    </div>
+  );
   const panel = (
     // A Tab stop of its own: a panel without controls can still be reached and read.
     // A container too: a panel lays itself out for the width it gets, not for the window's.
@@ -171,8 +198,8 @@ export function VideoResult({
   );
 
   return isMobile ? (
-    <PhoneResult model={model} tabs={tabs} panel={panel} after={after} />
+    <PhoneResult model={model} tabs={tabs} panel={panel} after={after} onOpen={onOpen} />
   ) : (
-    <DesktopResult model={model} tabs={tabs} panel={panel} after={after} />
+    <DesktopResult model={model} tabs={tabs} panel={panel} after={after} onOpen={onOpen} />
   );
 }

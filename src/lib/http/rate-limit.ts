@@ -45,6 +45,8 @@ const ROUTE_MAX: Record<string, number> = {
   react: 20,
   // Lighter — single-shot LLM turns.
   chat: 30,
+  // One Stop per chat send at most, so the chat's own budget.
+  "chat-stop": 30,
   explore: 20,
   hooks: 15,
   profile: 15,

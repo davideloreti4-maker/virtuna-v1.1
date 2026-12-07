@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore, type ComponentPropsWithoutRef } from "react";
 
+import { track } from "@/lib/analytics/funnel-events";
 import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
@@ -38,21 +39,26 @@ type StartLinkProps = {
 } & Omit<ComponentPropsWithoutRef<"a">, "href" | "children">;
 
 /**
- * The page's one action: a plain link to /start, so it works before any script has loaded. Once the page runs, a
- * visitor who is already signed in gets "Open Attila" to the app instead (the server always renders /start).
+ * The page's one action, in the price's words ("Start for $1"): a plain link to /start, so it works before any script
+ * has loaded. Once the page runs, a visitor who is already signed in gets "Open Attila" to the app instead (the server
+ * always renders /start). The hero and the close put a handle field beside it (handle-start.tsx).
  *
- * A plan card's button names its plan: `/start?plan=pro`, or `…&cycle=annual` for the year (the funnel can honour the
- * pick later; today /start ignores the query), in the card's words. Signed in, it too opens the app.
+ * A plan card's button names its plan: `/start?plan=pro`, or `…&cycle=annual` for the year. /start keeps the pick
+ * (lib/paywall/picked-plan.ts) and the paywall checks out that plan. Signed in, it too opens the app.
  *
  * The page's main buttons (ink: the hero, the paper plan cards; cream: the ink plan card, the close) carry
  * `data-start-main`; the floating button (float-start.tsx) hides while one is on screen (and over every plan card,
  * `data-price-card`). The header's button and the floating one itself do not count.
  */
-export function StartLink({ className, variant, plan, annual, label, ...rest }: StartLinkProps) {
+export function StartLink({ className, variant, plan, annual, label, onClick, ...rest }: StartLinkProps) {
   const signedIn = useSyncExternalStore(stay, () => hasSessionCookie(document.cookie), () => false);
-  const words = signedIn
-    ? WORDS.action.open
-    : (label ?? (variant === "header" ? priceWords().headerAction : WORDS.action.start));
+  /* `landing_start` for a visitor's click (not for "Open Attila"): which button, and the plan a card names */
+  const count: typeof onClick = (e) => {
+    onClick?.(e);
+    if (signedIn) return;
+    track("landing_start", { where: plan ? "plan" : variant === "ink" || variant === "cream" || variant === "line" ? "main" : variant, ...(plan ? { plan } : {}), ...(annual ? { cycle: "annual" } : {}) });
+  };
+  const words = signedIn ? WORDS.action.open : (label ?? priceWords().headerAction);
   const main = variant === "ink" || variant === "cream" || variant === "line";
   return (
     <a
@@ -60,6 +66,7 @@ export function StartLink({ className, variant, plan, annual, label, ...rest }: 
       href={signedIn ? "/home" : startHref(plan, annual)}
       className={cn(styles.btn, VARIANT[variant], className)}
       data-start-main={main ? "" : undefined}
+      onClick={count}
     >
       {words}
     </a>
