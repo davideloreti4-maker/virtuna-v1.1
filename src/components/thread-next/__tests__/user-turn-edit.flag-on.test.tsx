@@ -80,25 +80,31 @@ describe("the edit box", () => {
     expect(onEdit).not.toHaveBeenCalled();
   });
 
-  it("the pencil takes no room: it sits in an out-of-flow wrapper, and the turn's flow is the same with or without it", () => {
-    const inFlowAfterBubble = () => {
-      const after: Element[] = [];
-      for (let el = screen.getByText("best time to post?").nextElementSibling; el; el = el.nextElementSibling) {
-        if (!el.classList.contains("absolute")) after.push(el);
-      }
-      return after.map((el) => el.outerHTML);
-    };
+  it("the pencil sits beside the bubble, at its start side and its bottom, and takes no room", () => {
+    // The turn's in-flow parts, as markup with anything out of the flow taken out.
+    const flow = () =>
+      [...screen.getByRole("heading", { name: "You" }).parentElement!.children].map((el) => {
+        const copy = el.cloneNode(true) as Element;
+        copy.querySelectorAll(".absolute").forEach((n) => n.remove());
+        return copy.outerHTML;
+      });
     const { rerender } = render(<NextUserTurn text="best time to post?" />);
-    const without = inFlowAfterBubble();
+    const without = flow();
     rerender(<NextUserTurn text="best time to post?" onEdit={vi.fn()} />);
     const pencil = screen.getByRole("button", { name: "Edit" });
-    expect(pencil.parentElement).toHaveClass("absolute");
+    const wrapper = pencil.parentElement!;
+    const bubble = screen.getByText("best time to post?");
+    // Placed against the bubble (its containing block): out of the flow, on its start side (the bubble sits at
+    // the column's end edge, so the room is to its left), at its bottom.
+    expect(wrapper.parentElement).toBe(bubble);
+    expect(bubble).toHaveClass("relative");
+    expect(wrapper).toHaveClass("absolute", "right-full", "bottom-1");
     // At rest the wrapper lets a press through to what lies under it; the button takes its own.
-    expect(pencil.parentElement).toHaveClass("pointer-events-none");
+    expect(wrapper).toHaveClass("pointer-events-none");
     expect(pencil).toHaveClass("pointer-events-auto");
-    // Placed against the turn, which is its containing block.
-    expect(pencil.parentElement!.parentElement).toHaveClass("relative");
-    expect(inFlowAfterBubble()).toEqual(without);
+    // The turn's flow, and the bubble's words, are the same with or without it.
+    expect(flow()).toEqual(without);
+    expect(bubble.textContent).toBe("best time to post?");
   });
 
   it("a turn that loses its edit while the box is open shows its bubble when the edit comes back", () => {

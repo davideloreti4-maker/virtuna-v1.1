@@ -171,8 +171,7 @@ export function NextUserTurn({
     // sits 12 under the bubble, 14 from md, as the answer-system drawing has it (`.ax-msgs` and
     // `.desk .thread` gaps). `mt-3.5` (not on the first turn): a later question sits 16 further down
     // than that rhythm (`.ax-t2`), 28 under the answer above on a phone and 30 from md.
-    // `relative`: the Edit pencil hangs below the turn without taking room in it.
-    <div className="group/ask relative -mb-0.5 mt-3.5 flex flex-col items-end first:mt-0">
+    <div className="group/ask -mb-0.5 mt-3.5 flex flex-col items-end first:mt-0">
       <h2 className="sr-only">You</h2>
       {hasTile && <VideoTile posterUrl={video?.posterUrl} durationLabel={video?.durationLabel} alone={tileOnly} />}
       {editing ? (
@@ -216,35 +215,38 @@ export function NextUserTurn({
         </p>
       ) : (
         // `break-words`: a pasted link is one unbroken word; without it the text ran out of the bubble
-        // and was cut at the screen's edge (seen on a real Remix turn, 2026-11-25).
-        <p className="max-w-[80%] whitespace-pre-wrap break-words text-pretty rounded-3xl rounded-br-sm bg-surface-sunken px-[15px] pb-[11px] pt-2.5 text-ui text-foreground">
+        // and was cut at the screen's edge (seen on a real Remix turn, 2026-11-25). `relative`: the Edit
+        // pencil is placed against the bubble.
+        <p className="relative max-w-[80%] whitespace-pre-wrap break-words text-pretty rounded-3xl rounded-br-sm bg-surface-sunken px-[15px] pb-[11px] pt-2.5 text-ui text-foreground">
           {text}
+          {onEdit ? (
+            // Beside the bubble, on its start side, in the room its 80% always leaves (owner ruling 2026-12-07,
+            // spec §6.4): out of the flow, so the turn's spacing is the same with or without it (it comes and goes
+            // with every send). `bottom-1`: centred on the last line (a one-line bubble's middle). 6 from the
+            // bubble, so `tap-44`'s 44 on touch stays off it. A wrapper places it (`tap-44` sets the button's own
+            // `position` on touch) and lets every press through; the pencil is inside the turn's box, so the
+            // pointer stays on the question on its way from the bubble to it. No text in it: the bubble's words
+            // are unchanged.
+            <span className="pointer-events-none absolute bottom-1 right-full mr-1.5 flex">
+              {/* From a fine pointer it waits for the question (hover or focus), hidden and not pressable while
+                  hidden; on touch it is always there (the library row menu's rule, row-menu-layer.tsx). */}
+              <IconButton
+                ref={pencilRef}
+                surface="quiet"
+                aria-label="Edit"
+                title="Edit"
+                onClick={() => {
+                  setDraft(text);
+                  setEditing(true);
+                }}
+                className="pointer-events-auto h-[34px] w-[34px] rounded-lg text-foreground-muted pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/ask:pointer-events-auto pointer-fine:group-hover/ask:opacity-100 pointer-fine:group-focus-within/ask:pointer-events-auto pointer-fine:group-focus-within/ask:opacity-100"
+              >
+                <PencilIcon aria-hidden />
+              </IconButton>
+            </span>
+          ) : null}
         </p>
       )}
-      {onEdit && !editing ? (
-        // Below the bubble at its end edge, out of the flow: the turn's spacing is the same with or without it
-        // (it comes and goes with every send). A wrapper places it, as `tap-44` sets the button's own `position`
-        // on touch. The wrapper lets every press through to what lies under it, except while the question is
-        // hovered: then its `pt-1` (not a margin) covers the 4 under the bubble, so the pointer stays on the
-        // question on its way down to the pencil.
-        <span className="pointer-events-none absolute right-0 top-full flex pt-1 pointer-fine:group-hover/ask:pointer-events-auto">
-          {/* From a fine pointer it waits for the question (hover or focus), hidden and not pressable while
-              hidden; on touch it is always there (the library row menu's rule, row-menu-layer.tsx). */}
-          <IconButton
-            ref={pencilRef}
-            surface="quiet"
-            aria-label="Edit"
-            title="Edit"
-            onClick={() => {
-              setDraft(text);
-              setEditing(true);
-            }}
-            className="pointer-events-auto h-[34px] w-[34px] rounded-lg text-foreground-muted pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/ask:pointer-events-auto pointer-fine:group-hover/ask:opacity-100 pointer-fine:group-focus-within/ask:pointer-events-auto pointer-fine:group-focus-within/ask:opacity-100"
-          >
-            <PencilIcon aria-hidden />
-          </IconButton>
-        </span>
-      ) : null}
     </div>
   );
 }
