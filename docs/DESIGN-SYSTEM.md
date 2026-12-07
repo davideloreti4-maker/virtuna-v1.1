@@ -279,9 +279,6 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 | `--color-below` | 6+ below usual, graphic | `#ec4a35` | `#ff5f4c` |
 | `--color-below-text` | 6+ below usual, text | `#c5371f` | `#ff8778` |
 | `--color-below-soft` | its pill background | `#fde9e4` | `rgba(255, 98, 80, 0.16)` |
-| `--color-orange` | the Audience panel's accent: the viewers who left, as a graphic | `#e8691c` | `#ff8a3d` |
-| `--color-orange-text` | the same, as text | `#b04c0c` | `#ffa366` |
-| `--color-orange-soft` | its pill background | `#fdecdf` | `rgba(255, 138, 61, 0.16)` |
 | `--color-glass` | floating chrome fill | `rgba(255, 255, 255, 0.78)` | `rgba(48, 48, 48, 0.8)` |
 | `--color-scrim` | behind a sheet | `rgba(0, 0, 0, 0.42)` | `rgba(0, 0, 0, 0.6)` |
 
@@ -379,12 +376,10 @@ the first block's layout parts (`FirstCard`, `WideFrame`, `LineFrame` in `first-
 `PlayheadProvider` / `usePlayhead()`. Rules of that page:
 
 - Coral (`--color-below`, text `--color-below-text`, band `--color-below-soft`) marks the scene the
-  sentence names: its part of the line, its tile in the strip, and Engagement's break tag when the
-  break is that scene.
-- Orange (`--color-orange`, text `--color-orange-text`; owner 2026-12-07, "accents with orange") is the
-  Audience panel's accent and means one thing there: who left. The ring's gone dots, the legend's
-  "left", the rows' dots, meters and words; strongest for the groups that left in the named scene.
-  Nowhere else on the page.
+  sentence names (its part of the line, its tile in the strip, Engagement's break tag when the break
+  is that scene) and, on the Audience panel, who left (owner 2026-12-07: the app's one accent, not a
+  new orange): the ring's gone dots, the legend's "left", the rows' dots, meters and words; strongest
+  for the groups that left in the named scene.
 - Tokens only; `result-guard.test.ts` enforces it. Glass exists in one place, the play mark on
   the video (`PlayMark` in `player.tsx`, blur as an inline style).
 - The video is in focus: on a phone the first card holds the video, the count under it, then the

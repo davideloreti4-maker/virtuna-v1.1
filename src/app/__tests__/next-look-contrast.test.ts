@@ -75,15 +75,12 @@ const TEXT: Pair[] = [
   ['"above" on its pill', '--color-above', ['--color-above-soft', '--color-surface']],
   ['"below" text on a card', '--color-below-text', ['--color-surface']],
   ['"below" text on its pill', '--color-below-text', ['--color-below-soft', '--color-surface']],
-  ['orange text on a card (the Audience panel)', '--color-orange-text', ['--color-surface']],
-  ['orange text on its pill', '--color-orange-text', ['--color-orange-soft', '--color-surface']],
   ['text on the primary button', '--color-action-foreground', ['--color-action']],
 ];
 
 const GRAPHIC: Pair[] = [
   ['"below" as a graphic on a card', '--color-below', ['--color-surface']],
   ['"above" as a graphic on a card', '--color-above', ['--color-surface']],
-  ['orange as a graphic on a card', '--color-orange', ['--color-surface']],
   ['muted on a card', '--color-foreground-muted', ['--color-surface']],
   ['muted on the ground', '--color-foreground-muted', ['--color-background']],
   ['muted on the sidebar', '--color-foreground-muted', ['--color-sidebar']],
@@ -93,7 +90,7 @@ const GRAPHIC: Pair[] = [
 /** Names @theme must know, so Tailwind generates their utilities. */
 const NEW_NAMES = [
   '--color-track', '--color-gauge-track', '--color-above', '--color-above-soft', '--color-below', '--color-below-text',
-  '--color-below-soft', '--color-orange', '--color-orange-text', '--color-orange-soft', '--color-glass', '--color-scrim', '--color-float',
+  '--color-below-soft', '--color-glass', '--color-scrim', '--color-float',
   '--text-ui', '--text-meta', '--text-figure', '--text-figure-lg',
   '--radius-4xl', '--shadow-sheet',
 ] as const;
