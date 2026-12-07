@@ -1,0 +1,153 @@
+/**
+ * question-run.ts — a run's progress, kept on its question row (spec 2026-12-07 §3.3b, fix B), and an
+ * answer's steps on a row already written.
+ *
+ * A creator who reloads mid-run, or opens the chat on another device, has no stream to read: the
+ * thread's 3-second reopen poll (composer.tsx) reads the question row instead. The row's body gains
+ * `run: { skill, startedAt, steps, ended?, analysisId? }` in the object form; its blocks are never
+ * touched, so every reader of the blocks (`unwrapBody`) is unchanged.
+ *
+ * WHO WRITES A QUESTION ROW, and why whole-body rewrites are safe:
+ *  - `questionRunWriter` (the routes that store their own question: hooks, ideas, script, chat, the
+ *    account read) rewrites the whole body from the row as it was stored. Safe because nothing else
+ *    writes that row while its run is out: its blocks never change after insert, and its `run` is this
+ *    writer's alone (one recorder per request; a Retry gets a new writer from the re-returned row).
+ *  - `recentQuestionRunWriter` (remix, explore: the client stored the question) reads the row once,
+ *    when it finds it, then owns its `run` the same way; the row's own start and skill are kept.
+ *  - `stampRecentVideoRun` (Task 10) writes only `test` rows, which no recorder writes (a video's run
+ *    is not recorded here). The two kinds never meet, so they cannot clobber each other.
+ *
+ * Writes use the service client (the caller holds a row of the session's own chat). A failed write is
+ * logged and the run goes on: progress is a courtesy, the answer is the product.
+ */
+
+import { createServiceClient } from "@/lib/supabase/service";
+import { parseStoredRun, type RunStep, type StoredRun } from "@/lib/tools/run-steps";
+import type { Json } from "@/types/database.types";
+
+/** The window a client-stored question's run is looked for in: the reopened wait's (composer.tsx REOPENED_WAIT_MS). */
+export const RECENT_QUESTION_MS = 2 * 60_000;
+/** A server clock a little behind the client's must not hide a question just stored. */
+const CLOCK_SKEW_MS = 5_000;
+
+/** The body in the object form, or null when it holds no blocks. */
+function objectBody(body: unknown): Record<string, unknown> | null {
+  if (Array.isArray(body)) return { blocks: body };
+  if (body && typeof body === "object" && Array.isArray((body as { blocks?: unknown }).blocks)) return { ...(body as Record<string, unknown>) };
+  return null;
+}
+
+/** The body with its run set (either stored form in, the object form out), or null for a body with no blocks. */
+export function withRun(body: unknown, run: StoredRun): Record<string, unknown> | null {
+  const base = objectBody(body);
+  return base ? { ...base, run } : null;
+}
+
+async function writeBody(id: string, body: Record<string, unknown>, what: string): Promise<void> {
+  const { error } = await createServiceClient()
+    .from("messages")
+    .update({ body: body as unknown as Json })
+    .eq("id", id);
+  if (error) console.warn(`[run-steps] ${what} write failed for ${id}: ${error.message}`);
+}
+
+/**
+ * The writer for one question row the route just stored: each call stores the run as it stands then.
+ * Undefined when there is no row to write to (a chat resume, a chat with no thread) or the row came
+ * back without its body.
+ */
+export function questionRunWriter(
+  row: { id?: unknown; body?: unknown } | null | undefined,
+): ((run: StoredRun) => Promise<void>) | undefined {
+  if (!row || typeof row.id !== "string" || !objectBody(row.body)) return undefined;
+  const id = row.id;
+  const body = row.body;
+  return async (run) => {
+    const next = withRun(body, run);
+    if (!next) return;
+    try {
+      await writeBody(id, next, "question run");
+    } catch (err) {
+      console.warn(`[run-steps] question run write failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+}
+
+export interface RecentQuestion {
+  id: string;
+  body: unknown;
+  run: StoredRun;
+}
+
+/**
+ * The chat's latest question, when its run is `skill`'s and began inside `withinMs` — else null. The
+ * latest only: a newer question (with another run, or none) means this run's question is not the one
+ * on screen, and a stamp there would hit the wrong row.
+ */
+export async function findRecentQuestion(
+  threadId: string,
+  skill: string,
+  withinMs: number,
+  now: number = Date.now(),
+): Promise<RecentQuestion | null> {
+  const { data, error } = await createServiceClient()
+    .from("messages")
+    .select("*")
+    .eq("thread_id", threadId)
+    .eq("role", "user")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.warn(`[run-steps] reading the latest question failed for ${threadId}: ${error.message}`);
+    return null;
+  }
+  if (!data) return null;
+  const row = data as { id: string; body: unknown };
+  const run = parseStoredRun((row.body as { run?: unknown } | null)?.run);
+  if (!run || run.skill !== skill) return null;
+  const age = now - Date.parse(run.startedAt);
+  return age >= -CLOCK_SKEW_MS && age <= withinMs ? { id: row.id, body: row.body, run } : null;
+}
+
+/**
+ * The writer for a question the CLIENT stored (`/api/threads/user-turn` with `skill`: remix, explore).
+ * The client's store races the route's first step, so each call looks for the row until it finds it
+ * (a call before then writes nothing); once found, the row is kept and its run rewritten on each call,
+ * on the row's own skill and start. Never throws.
+ */
+export function recentQuestionRunWriter(
+  threadId: string,
+  skill: string,
+  withinMs: number = RECENT_QUESTION_MS,
+): (run: StoredRun) => Promise<void> {
+  let found: RecentQuestion | null = null;
+  return async (run) => {
+    try {
+      found ??= await findRecentQuestion(threadId, skill, withinMs);
+      if (!found) return;
+      const next = withRun(found.body, { ...run, skill: found.run.skill, startedAt: found.run.startedAt });
+      if (next) await writeBody(found.id, next, "client question run");
+    } catch (err) {
+      console.warn(`[run-steps] client question run write failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+}
+
+/**
+ * An answer's steps on a row already written (a chat turn whose rows were written before its last step:
+ * its run rows, when it wrote no text row). Never throws.
+ */
+export async function writeAnswerSteps(
+  row: { id?: unknown; body?: unknown } | null | undefined,
+  steps: readonly RunStep[],
+): Promise<void> {
+  if (!row || typeof row.id !== "string" || steps.length === 0) return;
+  const base = objectBody(row.body);
+  if (!base) return;
+  try {
+    await writeBody(row.id, { ...base, steps }, "answer steps");
+  } catch (err) {
+    console.warn(`[run-steps] answer steps write failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+  }
+}

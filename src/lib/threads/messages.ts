@@ -26,6 +26,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
 import { validateBlock } from "@/lib/tools/block-registry";
 import type { BlockType } from "@/lib/tools/block-registry";
+import { parseRunSteps, parseStoredRun, type RunStep, type StoredRun } from "@/lib/tools/run-steps";
 import type { Database, Json } from "@/types/database.types";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -45,6 +46,14 @@ export interface UnsupportedBlock {
 /** A single hydrated block — either valid or an unsupported placeholder. */
 export type HydratedBlock = ValidBlock | UnsupportedBlock;
 
+/** What a message may carry beside its blocks (spec 2026-12-07 §3.2, §3.3b), in the object body form. */
+export interface MessageExtras {
+  /** An answer's steps: the folded line a reloaded thread draws. Empty: nothing is stored. */
+  steps?: readonly RunStep[];
+  /** A question's run: its skill, its start, its steps so far. */
+  run?: StoredRun;
+}
+
 /** Raw message row — derived from the regenerated database.types.ts. */
 export type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
 
@@ -55,6 +64,10 @@ export interface HydratedMessage {
   role: "user" | "assistant" | "tool";
   blocks: HydratedBlock[];
   created_at: string;
+  /** A question's run, as stored while it ran. Absent on every other message. */
+  run?: StoredRun;
+  /** An answer's steps. Absent on a message stored without them. */
+  steps?: RunStep[];
 }
 
 // ─── insertMessage ────────────────────────────────────────────────────────────
@@ -75,6 +88,7 @@ export async function insertMessage(
   role: "user" | "assistant" | "tool",
   blocks: unknown[],
   kcGenVersion?: string,
+  extras?: MessageExtras,
 ): Promise<MessageRow> {
   // Validate all blocks at the write boundary (D-14).
   for (const raw of blocks) {
@@ -88,13 +102,10 @@ export async function insertMessage(
 
   const supabase = createServiceClient();
 
-  // Body is canonically the blocks array. When a KC provenance stamp is supplied
-  // (T-03-12), store the wrapper { kcGenVersion, blocks } instead — loadMessages
-  // unwraps both shapes. The blocks array is the validated payload either way; the
-  // stamp never participates in block validation (it is message-level metadata).
-  const body: Json = kcGenVersion
-    ? ({ kcGenVersion, blocks } as unknown as Json)
-    : (blocks as Json[]);
+  // Body is canonically the blocks array. With a KC provenance stamp (T-03-12) or extras (an answer's
+  // steps, a question's run) it is the object form instead; loadMessages unwraps both. The blocks are
+  // the validated payload either way; the rest is message-level metadata, never validated as a block.
+  const body = bodyOf(blocks, kcGenVersion, extras);
 
   const { data, error } = await supabase
     .from("messages")
@@ -137,6 +148,7 @@ export async function insertMessageOnce(
   role: "user" | "assistant" | "tool",
   blocks: unknown[],
   kcGenVersion?: string,
+  extras?: MessageExtras,
 ): Promise<{ inserted: boolean; row: MessageRow | null }> {
   for (const raw of blocks) {
     const result = validateBlock(raw);
@@ -145,7 +157,7 @@ export async function insertMessageOnce(
     }
   }
   const supabase = createServiceClient();
-  const body: Json = kcGenVersion ? ({ kcGenVersion, blocks } as unknown as Json) : (blocks as Json[]);
+  const body = bodyOf(blocks, kcGenVersion, extras);
   const { data, error } = await supabase.from("messages").insert({ id, thread_id: threadId, role, body }).select("*").single();
   if (error?.code === "23505") return { inserted: false, row: null };
   if (error || !data) {
@@ -267,6 +279,28 @@ function unwrapBody(body: unknown): unknown[] {
   return [];
 }
 
+/** The stored body: the bare blocks array, or the object form `{ kcGenVersion?, blocks, steps?, run? }`. */
+function bodyOf(blocks: unknown[], kcGenVersion?: string, extras?: MessageExtras): Json {
+  const steps = extras?.steps && extras.steps.length > 0 ? extras.steps : undefined;
+  const run = extras?.run;
+  if (!kcGenVersion && !steps && !run) return blocks as Json[];
+  return {
+    ...(kcGenVersion ? { kcGenVersion } : {}),
+    blocks,
+    ...(steps ? { steps } : {}),
+    ...(run ? { run } : {}),
+  } as unknown as Json;
+}
+
+/** A stored body's run and steps, by the wire's rules: only what is there, malformed parts dropped. */
+function extrasOf(body: unknown): { run?: StoredRun; steps?: RunStep[] } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return {};
+  const b = body as { run?: unknown; steps?: unknown };
+  const run = parseStoredRun(b.run);
+  const steps = parseRunSteps(b.steps);
+  return { ...(run ? { run } : {}), ...(steps.length > 0 ? { steps } : {}) };
+}
+
 // ─── loadMessages ────────────────────────────────────────────────────────────
 /**
  * Load all messages for a thread, ordered by created_at (oldest first).
@@ -312,5 +346,6 @@ export async function loadMessages(threadId: string): Promise<HydratedMessage[]>
       // Failed validation → unsupported placeholder (no data loss, no crash).
       return { type: "__unsupported__", props: { raw } };
     }),
+    ...extrasOf(row.body),
   }));
 }

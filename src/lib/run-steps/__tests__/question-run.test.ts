@@ -1,0 +1,181 @@
+/**
+ * A run's progress on its question row, and an answer's steps on its own row (spec 2026-12-07 §3.2,
+ * §3.3b). The database is the in-memory stand-in; the message helpers and validation run for real.
+ */
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { fakeMessagesDb, type FakeMessagesDb } from "@/lib/threads/__tests__/fake-messages-db";
+
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+
+import { createServiceClient } from "@/lib/supabase/service";
+import { createClient } from "@/lib/supabase/server";
+import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
+import { findRecentQuestion, questionRunWriter, recentQuestionRunWriter, withRun, writeAnswerSteps } from "../question-run";
+import type { RunStep, StoredRun } from "@/lib/tools/run-steps";
+
+const THREAD = "thread-1";
+const ask = (text: string) => ({ type: "markdown", props: { text } });
+const STEP: RunStep = { id: "find", words: "Found a proven video on this", status: "done" };
+const RUN: StoredRun = { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: [STEP] };
+const agoIso = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+let db: FakeMessagesDb;
+beforeEach(() => {
+  vi.clearAllMocks();
+  db = fakeMessagesDb();
+  (createServiceClient as Mock).mockReturnValue(db.client);
+  (createClient as Mock).mockResolvedValue(db.client);
+});
+
+describe("withRun", () => {
+  it("sets the run on either body form and never touches the blocks", () => {
+    expect(withRun({ kcGenVersion: "gen.1.0.0", blocks: [ask("x")] }, RUN)).toEqual({ kcGenVersion: "gen.1.0.0", blocks: [ask("x")], run: RUN });
+    expect(withRun([ask("x")], RUN)).toEqual({ blocks: [ask("x")], run: RUN });
+    expect(withRun({ kcGenVersion: "gen.1.0.0", blocks: [ask("x")], run: { skill: "old" } }, RUN)).toMatchObject({ run: RUN });
+  });
+
+  it("refuses a body with no blocks", () => {
+    expect(withRun(null, RUN)).toBeNull();
+    expect(withRun({ kcGenVersion: "gen.1.0.0" }, RUN)).toBeNull();
+  });
+});
+
+describe("questionRunWriter", () => {
+  it("keeps the run on the question row; the thread reads it back on that message, its blocks intact", async () => {
+    const question = await insertUserTurnUnlessRepeat(THREAD, ask("3 hooks for meal prep"), "gen.1.0.0");
+    await questionRunWriter(question)!(RUN);
+    const [message] = await loadMessages(THREAD);
+    expect(message!.blocks).toEqual([ask("3 hooks for meal prep")]);
+    expect(message!.run).toEqual(RUN);
+  });
+
+  it("a later write replaces the earlier run", async () => {
+    const question = await insertUserTurnUnlessRepeat(THREAD, ask("q"), "gen.1.0.0");
+    const write = questionRunWriter(question)!;
+    await write(RUN);
+    await write({ ...RUN, ended: "failed" });
+    expect((await loadMessages(THREAD))[0]!.run).toEqual({ ...RUN, ended: "failed" });
+  });
+
+  it("no row, or a row without its body, gives no writer", () => {
+    expect(questionRunWriter(null)).toBeUndefined();
+    expect(questionRunWriter(undefined)).toBeUndefined();
+    expect(questionRunWriter({ id: "m-1" })).toBeUndefined();
+  });
+
+  it("a failed write is logged, not thrown", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const question = await insertUserTurnUnlessRepeat(THREAD, ask("q"), "gen.1.0.0");
+    db.failOn("messages", "update");
+    await expect(questionRunWriter(question)!(RUN)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe("a question the client stored (remix, explore): found, then kept", () => {
+  const remixRun = (startedAt: string): StoredRun => ({ skill: "remix", startedAt, steps: [] });
+
+  it("findRecentQuestion: the chat's latest question, when its run is this skill's and started inside the window", async () => {
+    await insertMessage(THREAD, "user", [ask("https://www.tiktok.com/@x/video/1")], undefined, { run: remixRun(agoIso(5_000)) });
+    expect(await findRecentQuestion(THREAD, "remix", 120_000)).toMatchObject({ run: { skill: "remix" } });
+    expect(await findRecentQuestion(THREAD, "explore", 120_000)).toBeNull();
+    expect(await findRecentQuestion(THREAD, "remix", 1_000)).toBeNull();
+    expect(await findRecentQuestion("thread-other", "remix", 120_000)).toBeNull();
+  });
+
+  it("findRecentQuestion: a newer question without a run is not mistaken for the run's", async () => {
+    await insertMessage(THREAD, "user", [ask("remix this")], undefined, { run: remixRun(agoIso(5_000)) });
+    await insertMessage(THREAD, "user", [ask("and something else")]);
+    expect(await findRecentQuestion(THREAD, "remix", 120_000)).toBeNull();
+  });
+
+  it("recentQuestionRunWriter: a first write before the question lands does nothing; once it lands the run is kept, on the row's own start", async () => {
+    const write = recentQuestionRunWriter(THREAD, "remix");
+    await write({ skill: "remix", startedAt: agoIso(0), steps: [] });
+    expect(db.tables.messages).toHaveLength(0);
+    const startedAt = agoIso(2_000);
+    await insertMessage(THREAD, "user", [ask("remix this")], undefined, { run: remixRun(startedAt) });
+    const step: RunStep = { id: "get", words: "Got the video", status: "done" };
+    await write({ skill: "remix", startedAt: agoIso(0), steps: [step] });
+    const [message] = await loadMessages(THREAD);
+    expect(message!.blocks).toEqual([ask("remix this")]);
+    expect(message!.run).toEqual({ skill: "remix", startedAt, steps: [step] });
+  });
+});
+
+describe("insertMessage / insertMessageOnce / loadMessages carry steps and runs", () => {
+  it("an answer stored with its steps reads them back; one stored without has no steps key", async () => {
+    await insertMessage(THREAD, "assistant", [ask("Here are three.")], "gen.1.0.0", { steps: [STEP] });
+    await insertMessage(THREAD, "assistant", [ask("And one more.")], "gen.1.0.0");
+    const [withSteps, without] = await loadMessages(THREAD);
+    expect(db.tables.messages![0]!.body).toEqual({ kcGenVersion: "gen.1.0.0", blocks: [ask("Here are three.")], steps: [STEP] });
+    expect(withSteps!.steps).toEqual([STEP]);
+    expect(without).not.toHaveProperty("steps");
+    expect(without).not.toHaveProperty("run");
+    expect(db.tables.messages![1]!.body).toEqual({ kcGenVersion: "gen.1.0.0", blocks: [ask("And one more.")] });
+  });
+
+  it("a row written once at a chosen id (the chat's turn rows) carries steps the same way", async () => {
+    await insertMessageOnce("row-1", THREAD, "assistant", [ask("Five hooks are up.")], "gen.1.0.0", { steps: [STEP] });
+    expect((await loadMessages(THREAD))[0]!.steps).toEqual([STEP]);
+  });
+
+  it("a question stored with a run and no stamp keeps the object form", async () => {
+    const run: StoredRun = { skill: "remix", startedAt: RUN.startedAt, steps: [] };
+    await insertMessage(THREAD, "user", [ask("remix this")], undefined, { run });
+    expect(db.tables.messages![0]!.body).toEqual({ blocks: [ask("remix this")], run });
+    expect((await loadMessages(THREAD))[0]!.run).toEqual(run);
+  });
+
+  it("no extras, or empty steps: the body is exactly as before", async () => {
+    await insertMessage(THREAD, "user", [ask("hi")]);
+    await insertMessage(THREAD, "assistant", [ask("x")], "gen.1.0.0", { steps: [] });
+    expect(db.tables.messages![0]!.body).toEqual([ask("hi")]);
+    expect(db.tables.messages![1]!.body).toEqual({ kcGenVersion: "gen.1.0.0", blocks: [ask("x")] });
+  });
+
+  it("writeAnswerSteps: steps attached to a row already written (a chat turn with no text row)", async () => {
+    const { row } = await insertMessageOnce("run-row", THREAD, "assistant", [ask("cards")], "gen.1.0.0");
+    await writeAnswerSteps(row, [STEP]);
+    const [message] = await loadMessages(THREAD);
+    expect(message!.blocks).toEqual([ask("cards")]);
+    expect(message!.steps).toEqual([STEP]);
+  });
+});
+
+describe("rows stored before steps existed still load", () => {
+  const row = (id: string, role: string, body: unknown, second: number) => ({
+    id,
+    thread_id: THREAD,
+    role,
+    body,
+    created_at: new Date(Date.UTC(2025, 5, 1, 0, 0, second)).toISOString(),
+  });
+
+  it("a bare blocks array and a { kcGenVersion, blocks } wrapper load as before, with no run or steps key", async () => {
+    db.tables.messages!.push(
+      row("old-1", "user", [ask("an old question")], 1),
+      row("old-2", "assistant", { kcGenVersion: "gen.0.9.0", blocks: [ask("an old answer")] }, 2),
+    );
+    const messages = await loadMessages(THREAD);
+    expect(messages.map((m) => m.blocks)).toEqual([[ask("an old question")], [ask("an old answer")]]);
+    for (const m of messages) {
+      expect(m).not.toHaveProperty("run");
+      expect(m).not.toHaveProperty("steps");
+    }
+  });
+
+  it("a malformed run or steps is dropped; the blocks still load", async () => {
+    db.tables.messages!.push(
+      row("bad-1", "user", { blocks: [ask("q")], run: { skill: "hooks" } }, 1),
+      row("bad-2", "assistant", { blocks: [ask("a")], steps: [{ id: "x" }, "nope"] }, 2),
+    );
+    const [question, answer] = await loadMessages(THREAD);
+    expect(question!.blocks).toEqual([ask("q")]);
+    expect(question).not.toHaveProperty("run");
+    expect(answer!.blocks).toEqual([ask("a")]);
+    expect(answer).not.toHaveProperty("steps");
+  });
+});
