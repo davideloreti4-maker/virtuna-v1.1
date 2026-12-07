@@ -1,5 +1,6 @@
 "use client";
 
+import { isAuthApiError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ensureAnonymousSession } from "@/lib/auth/anonymous";
@@ -39,30 +40,38 @@ export function useFunnel(first: ServerFacts) {
   const [now, setNow] = useState(() => Date.now());
   // The facts every write and read-again starts from (state lags a render behind a callback).
   const latest = useRef(first);
+  // The answers as last rendered, for the session's guard (a buyer's session is never dropped).
+  const kept = useRef<FunnelAnswers | null>(null);
   const reading = useRef<Promise<void> | null>(null);
+
+  useEffect(() => {
+    kept.current = answers;
+  }, [answers]);
 
   const keep = useCallback((next: ServerFacts) => {
     latest.current = next;
     setFacts(next);
   }, []);
 
+  // Once per user (a new server payload for the same user never runs it again, so answers `renewSession` moved stay).
   useEffect(() => {
+    const userId = first.userId;
     const store = browserStorage("local");
     const read = store ? readAnswers(store) : {};
-    let kept = answersFor(read, first.userId);
-    if (store && kept !== read) clearAnswers(store);
+    let mine = answersFor(read, userId);
+    if (store && mine !== read) clearAnswers(store);
     const back = whopReturnOf(new URLSearchParams(window.location.search));
     if (back.status === "succeeded") {
-      const patch = { ...paidPatch(kept, first.audience, Date.now()), userId: first.userId };
-      kept = store ? writeAnswers(store, patch) : { ...kept, ...patch };
+      const patch = { ...paidPatch(mine, latest.current.audience, Date.now()), userId };
+      mine = store ? writeAnswers(store, patch) : { ...mine, ...patch };
     }
     // The kept answers live in this browser only: read once mounted (the server draws no card).
-    setAnswers(kept);
+    setAnswers(mine);
     if (back.status) {
       setReturned(back.status);
       window.history.replaceState(null, "", addressWithoutReturn(new URL(window.location.href)));
     }
-  }, [first]);
+  }, [first.userId]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), TICK_MS);
@@ -115,14 +124,30 @@ export function useFunnel(first: ServerFacts) {
   const markPayFirst = useCallback(() => setPayFirst(true), []);
 
   /**
-   * The build was refused for want of a session (a 401: the anonymous session's cookie is gone, or its user was
-   * reaped). The refused session is dropped here, a new anonymous one made, and the kept answers move to it. False
-   * when none could be made, and always for a signed-in account: it is never swapped for an anonymous one.
+   * The build was refused for want of a session (a 401). The calibrate route answers 401 on ANY `getUser()` failure,
+   * a passing auth hiccup included, so the session is never dropped on a guess. True when the build may be sent
+   * again (the session refreshed, or a new one made); false shows the build-failed card.
+   * - A buyer (a plan, or a payment kept here) keeps their session whatever happens: the $1 plan lives on that
+   *   anonymous user and nothing could move it to a new one. Not even refreshed (supabase-js drops a session whose
+   *   refresh is refused). A signed-in account is never touched either.
+   * - Otherwise the session is refreshed: a session from it is the same user, and the build goes again.
+   * - Only a session the sign-in service refuses (a 4xx other than 429), or none at all (the cookie is gone), as
+   *   `creator.ts` reads it, is dropped here and a new anonymous one made; the kept answers move to it.
+   * - The service unreachable, failing or busy (a network error, a 5xx, a 429): false, the session untouched.
    */
   const renewSession = useCallback(async (): Promise<boolean> => {
-    if (!latest.current.anonymous) return false;
+    if (!latest.current.anonymous || latest.current.hasPlan || kept.current?.paidAt !== undefined) return false;
+    const auth = createClient().auth;
+    const refreshed = await auth.refreshSession();
+    if (refreshed.data.session) return true;
+    const e = refreshed.error;
+    const refused = isAuthSessionMissingError(e) || (isAuthApiError(e) && e.status < 500 && e.status !== 429);
+    if (!refused) {
+      console.error("[funnel] session not refreshed; keeping it", e);
+      return false;
+    }
     // `ensureAnonymousSession` reuses any session it finds, the refused one included.
-    const { error } = await createClient().auth.signOut({ scope: "local" });
+    const { error } = await auth.signOut({ scope: "local" });
     if (error) console.warn("[funnel] refused session not dropped", error);
     const session = await ensureAnonymousSession();
     if (!session.ok) {

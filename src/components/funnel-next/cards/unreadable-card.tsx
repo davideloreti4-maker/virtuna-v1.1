@@ -29,7 +29,10 @@ export function UnreadableCard({ handle, platform, onCreator }: { handle: string
   };
   return (
     <form className="flex flex-col gap-4" onSubmit={go} noValidate>
-      <p className="text-[17px] font-[600] text-foreground">{w.lead(handle)}</p>
+      {/* An alert: the focused title (the next step) does not say why the build stopped; this line does. */}
+      <p role="alert" className="text-[17px] font-[600] text-foreground">
+        {w.lead(handle)}
+      </p>
       <CardTitle>{w.offer}</CardTitle>
       <label htmlFor={id} className="sr-only">
         {w.field.label}

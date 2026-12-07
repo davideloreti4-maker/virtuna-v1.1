@@ -19,8 +19,10 @@ vi.mock("@/components/app/checkout-modal", () => ({
       </div>
     ) : null,
 }));
-const auth = vi.hoisted(() => ({ getSession: vi.fn(), signInAnonymously: vi.fn(), signOut: vi.fn() }));
+const auth = vi.hoisted(() => ({ getSession: vi.fn(), signInAnonymously: vi.fn(), signOut: vi.fn(), refreshSession: vi.fn() }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth }) }));
+
+import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js";
 
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import { payFirstAction } from "@/lib/funnel-next/actions";
@@ -75,6 +77,8 @@ beforeEach(() => {
   auth.getSession.mockResolvedValue({ data: { session: null } });
   auth.signOut.mockResolvedValue({ error: null });
   auth.signInAnonymously.mockResolvedValue({ data: { user: { id: NEW_USER } }, error: null });
+  // No session to refresh (the cookie is gone): what supabase-js answers then.
+  auth.refreshSession.mockResolvedValue({ data: { session: null, user: null }, error: new AuthSessionMissingError() });
 });
 afterEach(() => {
   cleanup();
@@ -84,13 +88,24 @@ afterEach(() => {
   auth.getSession.mockReset();
   auth.signOut.mockReset();
   auth.signInAnonymously.mockReset();
+  auth.refreshSession.mockReset();
 });
 
 const kept = () => JSON.parse(localStorage.getItem(FUNNEL_ANSWERS_KEY)!);
 const keep = (answers: Record<string, unknown>) => localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify({ userId: USER, handle: "nia.tests", platform: "tiktok", ...answers }));
+/** The read again that ends every build (and its state) lands inside act: no update after the test's last line. */
+const settled = async (reads: number) => {
+  await waitFor(() => expect(stateReads).toBe(reads));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+};
+/** Cards 2 and 3. The goal's press starts the build: what its answer sets in the next ticks lands inside act. */
 const cards23 = async (goal: string = W.lens.views) => {
   fireEvent.click(await screen.findByRole("button", { name: W.isItYou.yes }));
-  fireEvent.click(await screen.findByRole("button", { name: goal }));
+  const lens = await screen.findByRole("button", { name: goal });
+  await act(async () => {
+    fireEvent.click(lens);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 };
 
 describe("the build page under the cards", () => {
@@ -162,6 +177,7 @@ describe("the build page under the cards", () => {
     calibrate = () => sse(DONE);
     fireEvent.click(screen.getByRole("button", { name: W.buildFailed.retry }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/audience/${AUD}?funnel=1`));
+    await settled(2);
   });
   it("pay-first: no build before paying; cards 2–3, then the pay-first card opens the white checkout back to the build page", async () => {
     render(<FunnelFlow facts={{ ...FACTS, freeBuild: "pay-first" }} place={{ kind: "build" }} />);
@@ -268,9 +284,35 @@ describe("the facts read again (GET /api/funnel/state)", () => {
 });
 
 describe("a build refused for want of a session (401)", () => {
-  it("the anonymous session is made again once, the answers move to it, and the build is sent again", async () => {
+  // The calibrate route answers 401 on any getUser() failure, a passing auth hiccup included: the session is never
+  // dropped on a guess, and a buyer's never at all.
+  const refusal = () => ({ data: { session: null, user: null }, error: new AuthApiError("Invalid Refresh Token: Refresh Token Not Found", 400, "refresh_token_not_found") });
+  const untouched = () => {
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(auth.signInAnonymously).not.toHaveBeenCalled();
+  };
+
+  it("unpaid, the session refreshes: the build is sent again as the same user", async () => {
     let answers = [() => new Response("{}", { status: 401 }), () => sse(DONE)];
     calibrate = () => answers.shift()!();
+    auth.refreshSession.mockResolvedValue({ data: { session: { user: { id: USER } }, user: { id: USER } }, error: null });
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await cards23();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/audience/${AUD}?funnel=1`));
+    expect(posted).toHaveLength(2);
+    expect(auth.refreshSession).toHaveBeenCalledTimes(1);
+    untouched();
+    expect(kept()).toMatchObject({ userId: USER, audienceId: AUD });
+    answers = [];
+    await settled(1);
+  });
+  it.each([
+    ["refuses the session (a 4xx)", refusal],
+    ["has no session to refresh (the cookie is gone)", () => ({ data: { session: null, user: null }, error: new AuthSessionMissingError() })],
+  ])("unpaid, the sign-in service %s: dropped, a new anonymous session made, the answers moved, the build sent again once", async (_case, refreshed) => {
+    let answers = [() => new Response("{}", { status: 401 }), () => sse(DONE)];
+    calibrate = () => answers.shift()!();
+    auth.refreshSession.mockResolvedValue(refreshed());
     render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
     await cards23();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/audience/${AUD}?funnel=1`));
@@ -279,14 +321,74 @@ describe("a build refused for want of a session (401)", () => {
     expect(auth.signInAnonymously).toHaveBeenCalledTimes(1);
     expect(kept()).toMatchObject({ userId: NEW_USER, handle: "nia.tests", isOwn: true, lens: "grow", audienceId: AUD });
     answers = [];
+    await settled(1);
+  });
+  it("a new server payload for the same page does not read the kept answers again: those moved to the new session stay", async () => {
+    let answers = [() => new Response("{}", { status: 401 }), () => sse(["evidence", { handle: "nia.tests", displayName: "Nia", videos: [] }])];
+    calibrate = () => answers.shift()!();
+    auth.refreshSession.mockResolvedValue(refusal());
+    const { rerender } = render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await cards23();
+    await waitFor(() => expect(kept().userId).toBe(NEW_USER));
+    await settled(1);
+    rerender(<FunnelFlow facts={{ ...FACTS }} place={{ kind: "build" }} />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(kept()).toMatchObject({ userId: NEW_USER, handle: "nia.tests", isOwn: true, lens: "grow" });
+    expect(router.replace).not.toHaveBeenCalledWith("/audience/new");
+    answers = [];
+  });
+  it.each([
+    ["unreachable (a network error)", () => new AuthRetryableFetchError("Failed to fetch", 0)],
+    ["failing (a 5xx)", () => new AuthApiError("Internal Server Error", 500, undefined)],
+    ["busy (a 429)", () => new AuthApiError("Request rate limit reached", 429, "over_request_rate_limit")],
+  ])("unpaid, the sign-in service %s: the build-failed card, the session untouched", async (_case, error) => {
+    calibrate = () => new Response("{}", { status: 401 });
+    auth.refreshSession.mockResolvedValue({ data: { session: null, user: null }, error: error() });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await cards23();
+    expect(await screen.findByText(W.buildFailed.lead)).toBeTruthy();
+    expect(posted).toHaveLength(1);
+    untouched();
+    expect(kept().userId).toBe(USER);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("[funnel] session not refreshed"), expect.anything());
+    await settled(1);
   });
   it("a second 401 shows the build-failed card", async () => {
     calibrate = () => new Response("{}", { status: 401 });
+    auth.refreshSession.mockResolvedValue(refusal());
     render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
     await cards23();
     expect(await screen.findByText(W.buildFailed.lead)).toBeTruthy();
     expect(posted).toHaveLength(2);
     expect(auth.signInAnonymously).toHaveBeenCalledTimes(1);
+    await settled(1);
+  });
+  it("a payment kept here: the buyer's session is never refreshed, dropped or replaced; the build-failed card", async () => {
+    // Paid more than the grace ago with no plan yet: the cards run as unpaid, but the session may hold the plan.
+    keep({ isOwn: true, lens: "grow", paidAt: Date.now() - 40 * 60_000 });
+    calibrate = () => new Response("{}", { status: 401 });
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: W.buildFailed.retry }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(await screen.findByText(W.buildFailed.lead)).toBeTruthy();
+    expect(auth.refreshSession).not.toHaveBeenCalled();
+    untouched();
+    expect(kept().userId).toBe(USER);
+    await settled(1);
+  });
+  it("the plan on the anonymous buyer (the build after paying): nothing refreshed, dropped or replaced", async () => {
+    const paid = { ...FACTS, hasPlan: true };
+    keep({ isOwn: true, lens: "grow", paidAt: Date.now() - 60_000 });
+    state = facts(paid);
+    calibrate = () => new Response("{}", { status: 401 });
+    render(<FunnelFlow facts={paid} place={{ kind: "build" }} />);
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await settled(1);
+    expect(posted).toHaveLength(1);
+    expect(auth.refreshSession).not.toHaveBeenCalled();
+    untouched();
+    expect(kept().userId).toBe(USER);
   });
   it("a signed-in account is never swapped for an anonymous one: the build-failed card", async () => {
     calibrate = () => new Response("{}", { status: 401 });
@@ -294,7 +396,48 @@ describe("a build refused for want of a session (401)", () => {
     await cards23();
     expect(await screen.findByText(W.buildFailed.lead)).toBeTruthy();
     expect(posted).toHaveLength(1);
-    expect(auth.signInAnonymously).not.toHaveBeenCalled();
+    expect(auth.refreshSession).not.toHaveBeenCalled();
+    untouched();
+    await settled(1);
+  });
+});
+
+describe("focus and announcements", () => {
+  it("each new card takes the focus on its title: card 3 after card 2, the unreadable card after the build", async () => {
+    calibrate = () => sse(["fallback", { reason: "thin", message: "m" }]);
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    const card2 = await screen.findByRole("heading", { name: W.isItYou.title("nia.tests") });
+    await waitFor(() => expect(document.activeElement).toBe(card2));
+    fireEvent.click(screen.getByRole("button", { name: W.isItYou.yes }));
+    const card3 = await screen.findByRole("heading", { name: W.lens.title });
+    await waitFor(() => expect(document.activeElement).toBe(card3));
+    fireEvent.click(screen.getByRole("button", { name: W.lens.views }));
+    const unreadable = await screen.findByRole("heading", { name: W.unreadable.offer });
+    await waitFor(() => expect(document.activeElement).toBe(unreadable));
+    // Why the build stopped is said, not only shown: the lead is an alert (the focused title is the next step).
+    expect(screen.getByText(W.unreadable.lead("nia.tests")).getAttribute("role")).toBe("alert");
+    await settled(1);
+  });
+  it("a card with no title takes the focus on its action: the build-failed card's Try again", async () => {
+    calibrate = () => new Response("{}", { status: 500 });
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await cards23();
+    const retry = await screen.findByRole("button", { name: W.buildFailed.retry });
+    await waitFor(() => expect(document.activeElement).toBe(retry));
+    await settled(1);
+  });
+  it("the payment-failed notice is a live region in the card before its words arrive", async () => {
+    keep({ isOwn: true, lens: "grow", buildStartedAt: Date.now() - 10 * 60_000 });
+    window.history.replaceState(null, "", "/audience/new?funnel=paid&status=failed");
+    render(<FunnelFlow facts={{ ...FACTS, freeBuild: "pay-first" }} place={{ kind: "build" }} />);
+    // The card is up as render returns (its answers are read in the mount effect, inside render's act): no wait here,
+    // so the region is read before the notice's delay can run out.
+    screen.getByRole("dialog");
+    const region = document.querySelector("[data-funnel-notice]")!;
+    expect(region.getAttribute("role")).toBe("status");
+    expect(region.textContent).toBe("");
+    await waitFor(() => expect(region.textContent).toBe(W.reveal.paymentFailed));
+    expect(document.querySelector("[data-funnel-notice]")).toBe(region);
   });
 });
 
