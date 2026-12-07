@@ -70,8 +70,8 @@ While a run works, the assistant's turn shows the run's steps and nothing else:
  ⁘  Writing hooks on its shape                          about 20 s
 ```
 
-- **Icon column (16 wide).** The active step carries the chat's own working mark (`AudienceMark`,
-  `state="working"`, 16 × 16; owner 2026-12-04 made it the mark of a working run). A done step: a check
+- **Icon column (14 wide).** The active step carries the chat's own working mark (`AudienceMark`,
+  `state="working"`, at 14 as `RunStatus` draws it; owner 2026-12-04 made it the mark of a working run). A done step: a check
   (14, muted ink). A step that did not finish: a quiet cross (14, muted ink). Several steps may be active
   at once (the account read's two phases race); each carries the mark.
 - **Words.** A checkpoint subheadline per step, 15 / 21 (`text-ui`). The active step's words in the
@@ -101,7 +101,7 @@ screen readers; the words carry the meaning.
 | One video (the picked source; remix's post) | A chip: cover 36 × 64 (radius 6) beside two lines: `@handle` (13 / 18, primary ink) and one measured stat ("2.1M views", muted). The chip links to the original (new tab, `rel="noopener noreferrer"`) when the payload carries a safe link. |
 | One account (the creator's own profile) | A chip: round avatar 28 beside `@handle` and one stat ("48K followers"). |
 | Pages (a web lookup's sources, a page read) | Chips 18 tall, `surface-sunken`, radius 6: the site's own icon (12, fetched from `https://<domain>/favicon.ico` with `referrerPolicy="no-referrer"`, never a third-party favicon service; a missing icon is a plain tile) and the domain. |
-| A frame of the creator's own video | Not drawn in the steps (the video test keeps its own running card). |
+| Frames (on a step: the account read's recent post covers, built with `buildFrameEvidence`) | Drawn as covers, 28 × 50, in their order. The video test's keyframes never reach a step (its running card keeps them). |
 
 On a 390 phone the rows wrap; nothing scrolls sideways (five covers take 156 px).
 
@@ -142,12 +142,14 @@ sends through the turn's own gate (`fromLoop`): after Stop or the deadline nothi
 ### 2.2 The compared videos (one engine addition)
 
 In single-source mode (#674), `gatherCorpusForRun` retrieves several rows and `pickSource` keeps one;
-today only the kept one reaches the wait. A new optional callback, `onCandidates(rows)`, reports the
-rows the pick chose from, once per run, before the pick:
+today only the kept one reaches the wait. A new optional callback, `onFind({ carried, items })`, reports the
+rows the pick chose from, before the pick:
 
 - from `finalize` when `input.single`: the rows passed to it; if the run falls back to
   `nearestProven`, its wide rows instead (they are what the pick compared);
-- not on the carried-source path (`pinnedSourceId`: nothing was compared);
+- on the carried-source path (`pinnedSourceId`) it reports `carried: true` with no covers, at once (nothing
+  is compared); if the carried video can't be read, the retrieval that follows reports its rows with
+  `carried: false`, and the later report wins;
 - built with `buildVideoEvidence` rules (a row needs a safe cover; at most 5 kept), degrade-safe (a
   throw is logged and ignored, as `emitEvidence`).
 
@@ -164,7 +166,7 @@ runners in the plan, never scripted from memory).
 | Run | Steps |
 |---|---|
 | hooks / ideas / script | **find**: "Looking through proven videos" → "Looked through proven videos" + the compared covers (grounding stage lights it; it turns done when `source` arrives). **source**: "Picked the video to build on" + the source chip. **write**: "Writing hooks on its shape" / "Finding ideas in its format" / "Writing your script on its beats" → past tense. |
-| — carried source (script or hooks reached from a card) | find: "Finding the video it was built on" → "Found the video it was built on" (no covers); then source and write as above. |
+| — carried source (script or hooks reached from a card) | find: "Finding the video it was built on" → "Found the video it was built on" (no covers); source: "Building on the same video" + the chip; write as above. If the carried video can't be read, the run picks its own and the words say so. |
 | — no source by the time writing starts (empty corpus, shed video) | find closes neutral: "No proven video to build on" (done, not failed; its covers dropped); write says plain "Writing hooks" / "Finding ideas" / "Writing your script". |
 | — grounding off | write alone, plain words. |
 | refine (one card) | "Rewriting the hook" / "Rewriting the idea". |
@@ -257,8 +259,9 @@ in-memory `fakeMessagesDb` wherever a write must be read back):
   words.
 - Deriver: every row of §2.3, including the neutral close, the carried source, the compared covers, and
   the no-numbers rule (no digit in any step word except the source's views).
-- `onCandidates`: fires once with the compared rows on the single path and the fallback path, never on
-  the carried path; a throw is swallowed; no `evidence` frame carries the candidates.
+- `onFind`: the compared rows' covers on the single path, the fallback's rows replacing them, `carried`
+  on the carried path (then the rows when the pin fails); a throw is swallowed; no `evidence` frame
+  carries them.
 - Routes: one behavioural test per family through the real runner (hooks, chat, explore, account read,
   react stream, analyze stamp); a guard that every streaming route wraps its `send`.
 - Stored progress: question row written at the start and on change, coalesced; answer row's steps; the
