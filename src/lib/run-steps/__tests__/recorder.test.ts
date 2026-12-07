@@ -215,16 +215,32 @@ describe("createRunRecorder", () => {
     expect(writes.at(-1)).toMatchObject({ skill: "script", ended: "failed", steps: [{ id: "write", status: "failed" }] });
   });
 
-  it("fail with every step done: no cross to send, the run is still stored as ended", async () => {
+  it("fail with every step done (the writing came back empty): the last step's cross goes out, the run is stored as ended", async () => {
     const writes: StoredRun[] = [];
-    const { recorder, frames } = harness("ideas", { persist: async (run) => void writes.push(run) });
+    const { recorder, frames, steps } = harness("ideas", { persist: async (run) => void writes.push(run) });
     recorder.send("stage", { name: "Generating", status: "active" });
     recorder.send("stage", { name: "Generating", status: "done" });
     const sent = frames.length;
     recorder.fail();
     await recorder.flush();
-    expect(frames).toHaveLength(sent);
-    expect(writes.at(-1)).toMatchObject({ skill: "ideas", ended: "failed", steps: [{ id: "write", status: "done" }] });
+    expect(frames.slice(sent).map(([event]) => event)).toEqual(["run-step"]);
+    expect(steps().at(-1)).toEqual({ id: "write", words: "Found ideas", status: "failed" });
+    expect(writes.at(-1)).toMatchObject({ skill: "ideas", ended: "failed", steps: [{ id: "write", status: "failed" }] });
+  });
+
+  it("an error frame after every step finished: the last step gets the cross too", async () => {
+    const writes: StoredRun[] = [];
+    const { recorder, steps } = harness("hooks", { persist: async (run) => void writes.push(run) });
+    recorder.send("stage", { name: "Generating", status: "active" });
+    recorder.send("stage", { name: "Generating", status: "done" });
+    recorder.send("error", { message: "the cards could not be saved" });
+    await recorder.flush();
+    expect(steps().map((s) => [s.id, s.status])).toEqual([
+      ["write", "active"],
+      ["write", "done"],
+      ["write", "failed"],
+    ]);
+    expect(writes.at(-1)).toMatchObject({ ended: "failed", steps: [{ id: "write", status: "failed", words: "Wrote hooks" }] });
   });
 
   it("fail behind a closed live gate does nothing", async () => {

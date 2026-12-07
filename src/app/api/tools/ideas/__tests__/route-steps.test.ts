@@ -2,8 +2,8 @@
 /**
  * /api/tools/ideas reports its run as steps (spec 2026-12-07 §3.3), through the REAL runner. The case
  * that matters here: the writer returns no idea, so the runner ends Generating and returns no card; the
- * route sends `done {count:0}` and no `error` frame — the run must still be stored as ended, never left
- * working on the question row. Qwen, retrieval, the query distiller and the database are the I/O edges;
+ * route sends `done {count:0}` and no `error` frame — the run must still end, its last step crossed (never
+ * "Found ideas" with a check over no idea), live and on the question row. Qwen, retrieval, the query distiller and the database are the I/O edges;
  * the route, the runner, the grounding seam, the recorder and the deriver are real.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
@@ -172,7 +172,7 @@ describe("POST /api/tools/ideas — its steps, through the real runner", () => {
     expect(stored.run.ended).toBeUndefined();
   });
 
-  it("the writer returns no idea (no card, no error frame): the question's run is stored as ended, never left working", async () => {
+  it("the writer returns no idea (no card, no error frame): its last step gets the cross, live and stored, and the run is ended", async () => {
     (getQwenClient as Mock).mockReturnValue({
       chat: { completions: { create: vi.fn().mockResolvedValue({ choices: [{ message: { content: JSON.stringify(ideasResponse(0)) } }] }) } },
     });
@@ -181,12 +181,26 @@ describe("POST /api/tools/ideas — its steps, through the real runner", () => {
     // The old look's frames are as before: done with no card, no error.
     expect(framesOf(raw, "error")).toHaveLength(0);
     expect(framesOf(raw, "done")).toEqual([{ count: 0 }]);
-    // Every step had ended when the writing returned empty: no cross to send, and none invented.
-    expect(framesOf(raw, "run-step").some((s) => s.status === "failed")).toBe(false);
+    // Every step had ended when the writing returned empty: the last one gets the cross, never a check over
+    // no result (spec §3.3a.4).
+    expect(framesOf(raw, "run-step").map((s) => [s.id, s.status, s.words])).toEqual([
+      ["find", "active", "Finding a proven video on this"],
+      ["find", "done", "Found a proven video on this"],
+      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["write", "active", "Finding ideas in its format"],
+      ["write", "done", "Found ideas in its format"],
+      ["write", "failed", "Found ideas in its format"],
+    ]);
+    // The cross goes out before the run's `done`.
+    expect(raw.indexOf('"status":"failed"')).toBeLessThan(raw.indexOf("event: done\n"));
 
     expect((insertMessage as Mock).mock.calls.some((c) => c[1] === "assistant")).toBe(false);
-    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ status: string }> } };
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string }> } };
     expect(stored.run.ended).toBe("failed");
-    expect(stored.run.steps.some((s) => s.status === "active")).toBe(false);
+    expect(stored.run.steps.map((s) => [s.id, s.status])).toEqual([
+      ["find", "done"],
+      ["source", "done"],
+      ["write", "failed"],
+    ]);
   });
 });

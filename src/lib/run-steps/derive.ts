@@ -62,11 +62,13 @@ export interface StepsState {
   lastLookup: { id: string; kind: "web" | "page" } | null;
   /** A composed card went out since the last card step started or ended: the next card step to end made it. */
   cardShown: boolean;
+  /** The current dispatched run reported its end (`skill-end`): its list is settled, a later failure is the turn's. */
+  runEnded: boolean;
   steps: RunStep[];
 }
 
 export function initialSteps(skill: string): StepsState {
-  return { skill, prefix: "", dispatches: 0, sourced: false, lastLookup: null, cardShown: false, steps: [] };
+  return { skill, prefix: "", dispatches: 0, sourced: false, lastLookup: null, cardShown: false, runEnded: false, steps: [] };
 }
 
 /**
@@ -254,7 +256,7 @@ function fromSource(state: StepsState, e: Extract<StepEvent, { type: "source" }>
 
 function fromDispatch(state: StepsState, skill: string): Derived {
   const dispatches = state.dispatches + 1;
-  const next: StepsState = { ...state, skill, dispatches, prefix: dispatches > 1 ? `${dispatches}:` : "", sourced: false };
+  const next: StepsState = { ...state, skill, dispatches, prefix: dispatches > 1 ? `${dispatches}:` : "", sourced: false, runEnded: false };
   const words = DISPATCH_STEP[skill];
   return words ? put(next, { id: `${next.prefix}run`, words: words[0], status: "active" }) : nothing(next);
 }
@@ -305,8 +307,9 @@ function ofCurrentRun(state: StepsState, id: string): boolean {
   return state.prefix ? id.startsWith(state.prefix) : !/^\d+:/.test(id);
 }
 
-function fromSkillEnd(state: StepsState, skill: string, ok: boolean): Derived {
-  if (skill !== state.skill) return nothing(state);
+function fromSkillEnd(given: StepsState, skill: string, ok: boolean): Derived {
+  if (skill !== given.skill) return nothing(given);
+  const state: StepsState = { ...given, runEnded: true };
   if (!ok) {
     // It threw and the turn goes on (the loop caught it), so no `fail` comes: every step of this run still
     // working gets the cross where it stopped (spec §3.3a.4). The chat's own steps and earlier runs' keep theirs.
@@ -319,6 +322,24 @@ function fromSkillEnd(state: StepsState, skill: string, ok: boolean): Derived {
   const id = `${state.prefix}run`;
   if (!words || !state.steps.some((s) => s.id === id)) return nothing(state);
   return put(state, { id, words: words[1], status: "done" });
+}
+
+/**
+ * The run failed (an `error` frame, a run that made nothing, an early end): every step still working gets
+ * the cross where it stopped. When nothing of the current run is still working — its steps all ended,
+ * then it made no result — its LAST step gets the cross, so a list of checks never sits over no result
+ * (spec §3.3a.4). Never one of the chat's own steps, never a previous dispatch's (the scope of the
+ * `skill-end` cross), and never a dispatched run that already returned: its list went with its result,
+ * and a later failure is the turn's. A run with no steps: nothing.
+ */
+function fromFail(state: StepsState): Derived {
+  let out = nothing(state);
+  for (const s of state.steps) if (s.status === "active") out = andPut(out, { ...s, status: "failed" });
+  if (state.runEnded) return out;
+  const current = state.steps.filter((s) => ofCurrentRun(state, s.id));
+  const last = current[current.length - 1];
+  if (!last || current.some((s) => s.status === "active") || last.status === "failed") return out;
+  return andPut(out, { ...last, status: "failed" });
 }
 
 /** One event applied: the new state, and the steps that changed (the `run-step` frames to send). */
@@ -340,11 +361,8 @@ export function deriveSteps(state: StepsState, event: StepEvent): Derived {
       return nothing({ ...state, cardShown: true });
     case "skill-end":
       return fromSkillEnd(state, event.skill, event.ok);
-    case "fail": {
-      let out = nothing(state);
-      for (const s of state.steps) if (s.status === "active") out = andPut(out, { ...s, status: "failed" });
-      return out;
-    }
+    case "fail":
+      return fromFail(state);
     default:
       // An event this build does not know (an older or newer producer): nothing, never a throw in a stream.
       return nothing(state);

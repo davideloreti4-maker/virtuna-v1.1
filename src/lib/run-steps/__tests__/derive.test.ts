@@ -330,6 +330,70 @@ describe("a run that fails", () => {
     expect(out.changed.map((s) => [s.id, s.status])).toEqual([["write", "failed"]]);
     expect(state.steps.map((s) => s.status)).toEqual(["done", "done", "failed"]);
   });
+
+  it("every step had finished, then the run made nothing: its last step gets the cross, never a check over no result", () => {
+    const done = run("hooks", [
+      stage(GROUNDING_STAGE, "active"),
+      stage(GROUNDING_STAGE, "done"),
+      source(),
+      stage("Generating", "active"),
+      stage("Generating", "done"),
+    ]).state;
+    const out = deriveSteps(done, { type: "fail" });
+    expect(out.changed.map((s) => [s.id, s.status, s.words])).toEqual([["write", "failed", "Wrote hooks on its shape"]]);
+    expect(out.state.steps.map((s) => [s.id, s.status])).toEqual([
+      ["find", "done"],
+      ["source", "done"],
+      ["write", "failed"],
+    ]);
+    // Said once: a second failure (an error frame, then the turn's close) sends nothing more.
+    expect(deriveSteps(out.state, { type: "fail" }).changed).toEqual([]);
+  });
+
+  it("a run with no steps: a failure changes nothing", () => {
+    expect(deriveSteps(initialSteps("hooks"), { type: "fail" }).changed).toEqual([]);
+  });
+
+  it("the chat's own steps are never the one crossed, and a previous dispatch's steps are never touched", () => {
+    const { state } = run("chat", [
+      { type: "chat-step", frame: { id: "1:0", kind: "library", status: "active", detail: "q" } },
+      { type: "chat-step", frame: { id: "1:0", kind: "library", status: "done" } },
+      { type: "dispatch", skill: "hooks" },
+      stage("Generating", "active"),
+      stage("Generating", "done"),
+      { type: "dispatch", skill: "ideas" },
+      stage("Generating", "active"),
+      stage("Generating", "done"),
+      { type: "chat-step", frame: { id: "2:0", kind: "web", status: "active", detail: "q" } },
+      { type: "chat-step", frame: { id: "2:0", kind: "web", status: "done" } },
+    ]);
+    const out = deriveSteps(state, { type: "fail" });
+    expect(out.changed.map((s) => [s.id, s.status, s.words])).toEqual([["2:write", "failed", "Found ideas"]]);
+    expect(out.state.steps.map((s) => [s.id, s.status])).toEqual([
+      ["tool:1:0", "done"],
+      ["write", "done"],
+      ["2:write", "failed"],
+      ["tool:2:0", "done"],
+    ]);
+  });
+
+  it("a chat turn of its own work only: nothing to cross", () => {
+    const { state } = run("chat", [
+      { type: "chat-step", frame: { id: "1:0", kind: "web", status: "active", detail: "q" } },
+      { type: "chat-step", frame: { id: "1:0", kind: "web", status: "done" } },
+    ]);
+    expect(deriveSteps(state, { type: "fail" }).changed).toEqual([]);
+  });
+
+  it("a dispatched run that already returned: its finished list is its delivered result, and a later failure of the turn leaves it", () => {
+    const { state } = run("chat", [
+      { type: "dispatch", skill: "hooks" },
+      stage("Generating", "active"),
+      stage("Generating", "done"),
+      { type: "skill-end", skill: "hooks", ok: true },
+    ]);
+    expect(deriveSteps(state, { type: "fail" }).changed).toEqual([]);
+  });
 });
 
 describe("honesty", () => {

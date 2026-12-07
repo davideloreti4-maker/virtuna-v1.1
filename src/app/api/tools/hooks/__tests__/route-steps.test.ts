@@ -224,17 +224,26 @@ describe("POST /api/tools/hooks — its steps, in the runner's real order", () =
     expect(stored.run.steps.at(-1)!.status).toBe("failed");
   });
 
-  it("the writer returns no hook (no card, no error frame): the question's run is stored as ended, never left working", async () => {
+  it("the writer returns no hook (no card, no error frame): its last step gets the cross, live and stored, and the run is ended", async () => {
     (getQwenClient as Mock).mockReturnValue({
       chat: { completions: { create: vi.fn().mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ hooks: [] }) } }] }) } },
     });
     const raw = await readAll(await POST(request()));
     expect(framesOf(raw, "error")).toHaveLength(0);
     expect(framesOf(raw, "done")).toEqual([{ count: 0 }]);
+    // Every step had ended: the last one gets the cross, never "Wrote hooks" with a check over no hook.
+    expect(framesOf(raw, "run-step").slice(-2).map((s) => [s.id, s.status, s.words])).toEqual([
+      ["write", "done", "Wrote hooks on its shape"],
+      ["write", "failed", "Wrote hooks on its shape"],
+    ]);
     expect((insertMessage as Mock).mock.calls.some((c) => c[1] === "assistant")).toBe(false);
-    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ status: string }> } };
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string }> } };
     expect(stored.run.ended).toBe("failed");
-    expect(stored.run.steps.some((s) => s.status === "active")).toBe(false);
+    expect(stored.run.steps.map((s) => [s.id, s.status])).toEqual([
+      ["find", "done"],
+      ["source", "done"],
+      ["write", "failed"],
+    ]);
   });
 
   it("the writing fails: its cross streams, and the question's run is stored as failed", async () => {
