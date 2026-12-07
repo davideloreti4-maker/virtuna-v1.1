@@ -294,14 +294,16 @@
   -webkit-user-select: none;
   user-select: none;
 }
-/* scaled to the stage's width: tan(atan2(a, b)) is a / b as a plain number */
+/* scaled to the stage's width: --fx-s is the stage's width over the window's design width, measured by hero-film.tsx
+   (a ResizeObserver). Until 2026-12-08 CSS did it with trigonometry (the tangent of atan2 over 100cqw); WebKit computed
+   that as -1.18 on an iPhone and 0.04 on a Mac, so Safari drew the window empty. The fallback is the wide window's at its full 1000 px. */
 .stage :global(.hf-win) {
   position: absolute;
   left: 0;
   top: 0;
   width: calc(var(--fx-w) * 1px);
   height: calc(var(--fx-h) * 1px);
-  transform: scale(tan(atan2(100cqw, calc(var(--fx-w) * 1px))));
+  transform: scale(var(--fx-s, 0.774));
   transform-origin: 0 0;
   /* the app's running text: 15 / 21 at weight 400 (dark), figures tabular only where the app sets them */
   font-family: inherit;
