@@ -62,6 +62,7 @@ import { resetCircuitBreaker } from "../deepseek";
 import { OmniAnalysisZodSchema } from "../qwen/schemas";
 import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import type { Audience } from "@/lib/audience/audience-types";
+import { IngestError } from "@/lib/scraping/types";
 
 const REEL = "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==";
 const REEL_CANONICAL = "https://www.instagram.com/reel/DgkqUK1xkF0/";
@@ -161,14 +162,21 @@ describe("a video_url run on an Instagram reel", () => {
 
   it("a refused CDN download is download_failed, logged with its status and the CDN host only", async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 403, arrayBuffer: async () => new ArrayBuffer(0) });
-    const result = await run();
+    await expect(run()).rejects.toMatchObject({ name: "LinkReadError", kind: "download_failed" });
     expect(mockLogWarn).toHaveBeenCalledWith("mp4_download_failed", {
       platform: "instagram",
       status: 403,
       host: "scontent-lhr8-1.cdninstagram.com",
     });
-    expect(result.warnings.some((w) => w.startsWith("video_url resolve/re-host unavailable [download_failed]: "))).toBe(true);
     expect(mockUpload).not.toHaveBeenCalled();
+  });
+
+  it("a receipt the resolver gave no link for names the canonical link, never the share link", async () => {
+    mockResolve.mockResolvedValue({ mp4Url: CDN_MP4, durationSeconds: 21, coverUrl: IG_COVER, platform: "instagram" });
+    await run();
+    await vi.waitFor(() => expect(mockRpc).toHaveBeenCalled());
+    const patch = mockRpc.mock.calls[0]![1] as { p_patch: { source: { video_url: string } } };
+    expect(patch.p_patch.source.video_url).toBe(REEL_CANONICAL);
   });
 });
 
@@ -295,16 +303,6 @@ const isOmniCall = (params: Sent): boolean => {
     && user.some((p: { type?: string; text?: string }) => p.type === "text" && (p.text ?? "").startsWith("Analyze this "));
 };
 const foldSystem = () => systemPrompts().find((s) => s.startsWith("You are simulating TEN ")) ?? "";
-const textUser = (): string => {
-  const call = mockCreate.mock.calls
-    .map((c) => c[0] as Sent)
-    .find((s) => {
-      const system = s.messages.find((m) => m.role === "system")?.content;
-      return typeof system === "string" && system.includes(" content analyst. Analyze the provided content");
-    });
-  const user = call?.messages.find((m) => m.role === "user")?.content;
-  return typeof user === "string" ? user : "";
-};
 
 describe("an Instagram run sends Instagram Reels prompts all the way through", () => {
   beforeEach(() => {
@@ -335,10 +333,112 @@ describe("an Instagram run sends Instagram Reels prompts all the way through", (
     expectOnlySwap(foldSystem(), "fold-system", "You are simulating TEN TikTok viewers", "You are simulating TEN Instagram Reels viewers");
   });
 
-  it("the text analysis, when the Instagram link cannot be read (the text fallback)", async () => {
+  // There is no Instagram text analysis to check here any more: a link whose video cannot be read
+  // ends the run (spec 2026-12-07 §4, below), and a text run is TikTok. platform-prompts.test.ts
+  // still pins the builder's Instagram phrase.
+});
+
+describe("a link whose video cannot be read ENDS the run (spec 2026-12-07 §4) — TikTok and Instagram alike", () => {
+  const resolvedReel = {
+    mp4Url: CDN_MP4,
+    durationSeconds: 21,
+    coverUrl: IG_COVER,
+    handle: "zachking",
+    views: 1_250_000,
+    videoUrl: REEL_CANONICAL,
+    platform: "instagram",
+  };
+  const reelRun = () =>
+    runPredictionPipeline(
+      { input_mode: "video_url", video_url: REEL, content_type: "video", mode: "score" },
+      { requestId: "req-1", userId: "user-1", analysisId: "an-1" },
+    );
+
+  it("a refused CDN download: download_failed, nothing uploaded, nothing read", async () => {
+    mockResolve.mockResolvedValue(resolvedReel);
     mockFetch.mockResolvedValue({ ok: false, status: 403, arrayBuffer: async () => new ArrayBuffer(0) });
-    await runPredictionPipeline(reel, { requestId: "req-1", userId: "user-1" });
-    expectOnlySwap(textSystem(), "text-analysis-system", "You are a TikTok content analyst.", "You are an Instagram Reels content analyst.");
-    expect(textUser().startsWith("Analyze this Instagram Reels content:")).toBe(true);
+    await expect(reelRun()).rejects.toMatchObject({ name: "LinkReadError", kind: "download_failed", platform: "instagram" });
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled(); // no omni read, no text-only fallback, no Apollo
+  });
+
+  it.each([["not_found"], ["no_media_url"], ["upstream_limit"], ["scrape_failed"]] as const)(
+    "a resolver refusal (%s) ends the run with that kind, before any download",
+    async (kind) => {
+      mockResolve.mockRejectedValue(new IngestError(kind, REEL));
+      await expect(reelRun()).rejects.toMatchObject({ name: "LinkReadError", kind, platform: "instagram" });
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockCreate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a TikTok link fails the same way — no text-only Reading of an empty caption", async () => {
+    mockResolve.mockRejectedValue(new IngestError("not_found", TIKTOK));
+    await expect(
+      runPredictionPipeline(
+        { input_mode: "tiktok_url", tiktok_url: TIKTOK, content_type: "video", mode: "score" },
+        { requestId: "req-1", userId: "user-1" },
+      ),
+    ).rejects.toMatchObject({ name: "LinkReadError", kind: "not_found", platform: "tiktok" });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("a re-host that uploaded but could not be signed ends the run (kind null) and drops the upload", async () => {
+    mockResolve.mockResolvedValue(resolvedReel);
+    mockSign.mockResolvedValue({ data: null, error: { message: "sign failed" } });
+    await expect(reelRun()).rejects.toMatchObject({ name: "LinkReadError", kind: null, platform: "instagram" });
+    expect(mockRemove).toHaveBeenCalledWith(["user-1/instagram-req-1.mp4"]);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  // The share link as pasted carries the sharer's `?igsh=` tracker. The error and the log line name
+  // the link by its canonical form, never the share link (the resolver's own IngestError names the
+  // link it was handed, so a raw one must not ride out in the cause).
+  /** Every string an error carries: its own fields, its stack and its whole cause chain. */
+  const everyStringOf = (value: unknown): string => {
+    const seen = new Set<unknown>();
+    const out: string[] = [];
+    const walk = (v: unknown): void => {
+      if (typeof v === "string") out.push(v);
+      if (v === null || typeof v !== "object" || seen.has(v)) return;
+      seen.add(v);
+      for (const key of Object.getOwnPropertyNames(v)) walk((v as Record<string, unknown>)[key]);
+    };
+    walk(value);
+    return out.join("\n");
+  };
+
+  it.each([
+    [
+      "the resolver refuses the share link",
+      () => mockResolve.mockRejectedValue(new IngestError("not_found", REEL)),
+      { name: "IngestError", kind: "not_found", url: REEL_CANONICAL },
+    ],
+    [
+      "the CDN refuses the download",
+      () => {
+        mockResolve.mockResolvedValue(resolvedReel);
+        mockFetch.mockResolvedValue({ ok: false, status: 403, arrayBuffer: async () => new ArrayBuffer(0) });
+      },
+      { name: "IngestError", kind: "download_failed", url: REEL_CANONICAL },
+    ],
+    [
+      "the re-host cannot be signed",
+      () => {
+        mockResolve.mockResolvedValue(resolvedReel);
+        mockSign.mockResolvedValue({ data: null, error: { message: "sign failed" } });
+      },
+      { message: "re-host signed URL failed: sign failed" },
+    ],
+  ])("%s: the error and the log name the canonical link, `igsh` nowhere", async (_, arrange, cause) => {
+    arrange();
+    const error = await reelRun().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ name: "LinkReadError" });
+    expect(everyStringOf(error)).not.toContain("igsh");
+    expect(JSON.stringify(mockLogWarn.mock.calls)).not.toContain("igsh");
+    expect(error).toMatchObject({ cause });
   });
 });

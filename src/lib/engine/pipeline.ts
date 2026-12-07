@@ -36,6 +36,7 @@ import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import { IngestError } from "@/lib/scraping/types";
 import { parseVideoLink, type VideoPlatform } from "@/lib/platform/video-link";
 import { resolveRunPlatform } from "./platform-frame";
+import { LinkReadError } from "./link-read-error";
 import { createEmptyRetrievalResult } from "./retrieval-empty";
 // Phase 4 Plan 05 — fold is the sole audience-sim path (10-pass deleted).
 // Wave3Pass2Outcome kept for PipelineResult back-compat (field always null after deletion).
@@ -523,7 +524,12 @@ export async function runPredictionPipeline(
   // for the legacy derive-and-drop path so dropRehostTemp still cleans it up.
   let persistedVideoPath: string | null = null;
   const ownerId = opts?.userId;
+  // Set when the link's video could not be read; thrown once the half-made re-host is dropped (below).
+  let linkFailure: LinkReadError | null = null;
   if (linkUrl) {
+    // The link as the run stores, shows and reports it: canonical. The link as pasted can carry the
+    // sharer's tracker (Instagram's `?igsh=`); it goes to the resolver as sent, and nowhere else.
+    const canonicalLink = parseVideoLink(linkUrl)?.canonicalUrl ?? linkUrl;
     try {
       // Step 1: Resolve the link. ApifyScrapingProvider.resolveVideoUrl dispatches on the link's
       // platform (TikTok → clockworks, Instagram → the reel actor); the mp4Url is SSRF-validated.
@@ -538,7 +544,7 @@ export async function runPredictionPipeline(
           cover_url: resolved.coverUrl ?? null,
           handle: resolved.handle ?? null,
           views: resolved.views ?? null,
-          video_url: resolved.videoUrl ?? linkUrl,
+          video_url: resolved.videoUrl ?? canonicalLink,
           platform,
         });
       }
@@ -555,7 +561,7 @@ export async function runPredictionPipeline(
           status: fetchResp.status,
           host: new URL(resolved.mp4Url).hostname,
         });
-        throw new IngestError("download_failed", linkUrl, new Error(`mp4 download failed: HTTP ${fetchResp.status}`));
+        throw new IngestError("download_failed", canonicalLink, new Error(`mp4 download failed: HTTP ${fetchResp.status}`));
       }
       const mp4Bytes = await fetchResp.arrayBuffer();
 
@@ -594,18 +600,17 @@ export async function runPredictionPipeline(
       // row so the retention scrubber replays it on reload.
       if (ownerId) persistedVideoPath = rehostPath;
     } catch (error) {
-      // On IngestError or any re-host failure: push a warning and leave signedVideoUrl null
-      // (graceful — the text branch fires, on the link's platform; the pipeline does NOT crash).
-      const kind =
-        error instanceof IngestError
-          ? `[${error.kind}]`
-          : "";
-      warnings.push(
-        `${validated.input_mode} resolve/re-host unavailable${kind ? " " + kind : ""}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      // If upload succeeded before the error, rehostPath is still set — cleaned in finally below.
+      // Spec 2026-12-07 §4 (owner, 2026-12-07): a link whose video cannot be read ENDS the run, for
+      // TikTok and Instagram alike. It used to go on as a text-only Reading of the (usually empty)
+      // caption, billed like a real one. Recorded here and thrown below, once a half-made re-host
+      // (rehostPath set, never kept) is dropped. The kind names what the creator is told (route).
+      // The resolver's IngestError names the link it was handed (as pasted): re-made on the
+      // canonical link, so the share link's tracker never rides out in the error or its log line.
+      const cause =
+        error instanceof IngestError && error.url !== canonicalLink
+          ? new IngestError(error.kind, canonicalLink, error.cause)
+          : error;
+      linkFailure = new LinkReadError(error instanceof IngestError ? error.kind : null, platform, cause);
     }
   }
   // DERIVE-AND-DROP: delete rehostPath unconditionally — but only AFTER the sighted calls
@@ -636,6 +641,19 @@ export async function runPredictionPipeline(
         });
       });
   };
+
+  // The link's video could not be read (above): drop any half-made re-host and end the run here.
+  // Nothing downstream runs — no omni read, no text analysis, no Apollo, no fold — and nothing is
+  // billed: the route writes the bill only for a delivered result.
+  if (linkFailure) {
+    dropRehostTemp();
+    log.warn("link read failed — run ended", {
+      platform,
+      kind: linkFailure.kind,
+      error: linkFailure.cause instanceof Error ? linkFailure.cause.message : String(linkFailure.cause),
+    });
+    throw linkFailure;
+  }
 
   // -------------------------------------------------------
   // Wave 0 + Wave 1 visual/audio: unified Omni-Plus call (replaces Wave 0 + Gemini segmented)
@@ -691,12 +709,13 @@ export async function runPredictionPipeline(
   });
 
   // Wave 1: remaining parallel stages
-  // geminiPromise is pre-resolved from Omni (video mode) or runs text analysis (text/url mode).
+  // geminiPromise is pre-resolved from Omni (video mode) or runs text analysis (text mode).
   const geminiPromise: Promise<PipelineResult["geminiResult"]> = (async (): Promise<PipelineResult["geminiResult"]> => {
     if (precomputedGeminiResult !== null) {
       return precomputedGeminiResult;
     }
-    // Text / tiktok_url mode: text analysis via Qwen
+    // Text mode: text analysis via Qwen. A link run never gets here without its video: a link
+    // that could not be read ended the run above (spec 2026-12-07 §4).
     try {
       return await timed("gemini_analysis", timings, async () => {
         const ai    = getQwenClient();

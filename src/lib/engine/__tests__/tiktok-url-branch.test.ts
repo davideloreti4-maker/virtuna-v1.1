@@ -397,35 +397,34 @@ describe("Plan 03 — tiktok_url Omni branch (RED gate)", () => {
     expect(result.geminiResult.analysis.video_signals).toBeDefined();
   });
 
-  it("RED-02: resolveVideoUrl IngestError degrades gracefully (warning added, pipeline does NOT crash)", async () => {
+  it("RED-02: a resolveVideoUrl IngestError ENDS the run (spec 2026-12-07 §4) — no text-only fallback", async () => {
     mockResolveState.shouldReject = true;
     mockResolveState.rejectError = new IngestError("not_found", tiktokInput.tiktok_url);
 
-    const result = await runPredictionPipeline(tiktokInput);
-
-    // Pipeline must complete (no throw)
-    expect(result).not.toBeNull();
-    expect(result.requestId).toBe("tiktok-test-req");
-
-    // A warning must be recorded describing the resolver failure
-    const hasResolverWarning = result.warnings.some(
-      (w) => w.toLowerCase().includes("ingest") || w.toLowerCase().includes("resolve") || w.toLowerCase().includes("tiktok"),
-    );
-    expect(hasResolverWarning).toBe(true);
+    await expect(runPredictionPipeline(tiktokInput)).rejects.toMatchObject({
+      name: "LinkReadError",
+      kind: "not_found",
+      platform: "tiktok",
+    });
+    // Nothing after the link ran: no omni read, no text analysis, no Apollo.
+    expect(mockDeepSeekCreate).not.toHaveBeenCalled();
   });
 
-  it("RED-04: an mp4 download that answers 403 is recorded as download_failed, and the run completes", async () => {
+  it("RED-04: an mp4 download that answers 403 ENDS the run as download_failed (spec 2026-12-07 §4), nothing uploaded", async () => {
     mockFetch.mockImplementation(async (url: unknown) =>
       String(url).includes("api.apify.com")
         ? { ok: false, status: 403, arrayBuffer: async () => new ArrayBuffer(0) }
         : mockFetchResponse,
     );
 
-    const result = await runPredictionPipeline(tiktokInput);
-
-    expect(result.requestId).toBe("tiktok-test-req");
-    expect(result.warnings.some((w) => w.includes("[download_failed]"))).toBe(true);
+    await expect(runPredictionPipeline(tiktokInput)).rejects.toMatchObject({
+      name: "LinkReadError",
+      kind: "download_failed",
+      platform: "tiktok",
+    });
     expect(mockStorageUpload).not.toHaveBeenCalled();
+    // Nothing after the link ran: no omni read, no text analysis, no Apollo.
+    expect(mockDeepSeekCreate).not.toHaveBeenCalled();
   });
 
   it("RED-03: re-host temp object is deleted in finally after successful Omni run", async () => {
