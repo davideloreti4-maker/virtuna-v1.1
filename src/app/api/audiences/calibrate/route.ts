@@ -42,6 +42,7 @@ import {
 } from "@/lib/connected-accounts/connected-accounts-repo";
 import type { ProfileBundle } from "@/lib/scraping/types";
 import { apifyFailureKind, type ApifyFailureKind } from "@/lib/scraping/apify-provider";
+import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 import { createLogger } from "@/lib/logger";
 import { freeBuildRefusal } from "@/lib/billing/free-build";
 import { fillProfileFromBuild } from "@/lib/guide/profile-from-build";
@@ -93,6 +94,8 @@ const STAGE_COPY_DESCRIBED: Record<CalibrationStage, string> = {
  * makes no audience, so the one free build is still theirs (lib/billing/free-build.ts).
  */
 function loadFailureMessage(kind: ApifyFailureKind | null, hasHandle: boolean): string {
+  // The usage cap (spec 2026-12-07 §4): nothing ran, and it is no one's handle.
+  if (kind === "quota") return UPSTREAM_LIMIT_MESSAGE;
   if (!hasHandle) {
     return "Attila couldn't load videos for this niche right now. That's on our side, and nothing was charged. Try again in a few minutes.";
   }

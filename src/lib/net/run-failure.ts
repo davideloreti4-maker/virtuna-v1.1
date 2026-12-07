@@ -27,7 +27,9 @@ export type RunFailureCause =
   | "sourceUnavailable"
   | "sourceNotFound"
   | "noResults"
-  | "unsupportedLink";
+  | "unsupportedLink"
+  | "upstreamLimit"
+  | "downloadFailed";
 
 /**
  * What a hook writes into its `error` state. Namespaced so it can never collide with a real
@@ -41,7 +43,18 @@ export const RUN_FAILURE_SENTINEL: Record<RunFailureCause, string> = {
   sourceNotFound: "maven:run-failure/source-not-found",
   noResults: "maven:run-failure/no-results",
   unsupportedLink: "maven:run-failure/unsupported-link",
+  upstreamLimit: "maven:run-failure/upstream-limit",
+  downloadFailed: "maven:run-failure/download-failed",
 };
+
+/**
+ * The two sentences of spec 2026-12-07 §4, for a server route that sends its own message (calibrate,
+ * account read). `CAUSE_COPY` below draws the same words, split at the full stop.
+ *   - the usage cap (`upstream_limit` / `[apify:quota]`): Apify refused to start, so nothing ran;
+ *   - a video file that would not download (`download_failed`) after the post was found.
+ */
+export const UPSTREAM_LIMIT_MESSAGE = "Attila can't read videos right now. Nothing was charged.";
+export const DOWNLOAD_FAILED_MESSAGE = "Couldn't read the video. Nothing was charged.";
 
 /**
  * The chat's one line for a turn that broke (spec 2026-12-07-chat-turn-durability §4.5): the route's
@@ -85,18 +98,38 @@ function isAccountScrapeFailure(err: unknown): boolean {
  *
  * Only ONE kind is about what the creator typed: the run finished and found nothing. A usage cap, a
  * failed run and a run that did not finish in time are ours, and the copy for them must never send
- * the creator back to re-check a handle that is fine. A hook can also name either cause with a
- * flag (`sourceUnavailable` / `sourceNotFound`), the way the session refusal is named.
+ * the creator back to re-check a handle that is fine. The usage cap has its own cause
+ * (`upstreamLimit`, spec 2026-12-07 §4), as does a video file that would not download
+ * (`downloadFailed`, read off an `IngestError`'s message). A hook can also name any of the four with
+ * a flag (`sourceUnavailable` / `sourceNotFound` / `upstreamLimit` / `downloadFailed`), the way the
+ * session refusal is named.
  */
 const SOURCE_KIND_TAG = /\[apify:(not_found_or_private|provider_unavailable|timed_out|quota)\]/;
+/** `IngestError[<kind>]: <url>` — an IngestError's own message, for the two kinds with their own copy. */
+const INGEST_KIND_TAG = /IngestError\[(upstream_limit|download_failed)\]/;
 
-function sourceFailureOf(err: unknown): "sourceUnavailable" | "sourceNotFound" | null {
+type SourceFailure = "sourceUnavailable" | "sourceNotFound" | "upstreamLimit" | "downloadFailed";
+
+function sourceFailureOf(err: unknown): SourceFailure | null {
   if (!err || typeof err !== "object") return null;
-  const e = err as { sourceUnavailable?: unknown; sourceNotFound?: unknown; message?: unknown };
+  const e = err as {
+    sourceUnavailable?: unknown;
+    sourceNotFound?: unknown;
+    upstreamLimit?: unknown;
+    downloadFailed?: unknown;
+    message?: unknown;
+  };
+  if (e.upstreamLimit === true) return "upstreamLimit";
+  if (e.downloadFailed === true) return "downloadFailed";
   if (e.sourceNotFound === true) return "sourceNotFound";
   if (e.sourceUnavailable === true) return "sourceUnavailable";
-  const kind = typeof e.message === "string" ? SOURCE_KIND_TAG.exec(e.message)?.[1] : undefined;
+  if (typeof e.message !== "string") return null;
+  const ingest = INGEST_KIND_TAG.exec(e.message)?.[1];
+  if (ingest) return ingest === "upstream_limit" ? "upstreamLimit" : "downloadFailed";
+  const kind = SOURCE_KIND_TAG.exec(e.message)?.[1];
   if (!kind) return null;
+  // The usage cap does not lift in a few minutes, so it is not "try again in a few minutes".
+  if (kind === "quota") return "upstreamLimit";
   return kind === "not_found_or_private" ? "sourceNotFound" : "sourceUnavailable";
 }
 
@@ -177,8 +210,9 @@ const CAUSE_COPY: Record<RunFailureCause, Copy> = {
     body: "TikTok didn’t let us load your posts this time. Try again in a few minutes. Nothing was charged.",
     retryLabel: "Retry the account read",
   },
-  // The usage cap, a failed run, or a run that did not finish in time. Ours, so it says so, and it
-  // asks for nothing but a retry: until 2026-12-06 every one of these read "Check the handle".
+  // A failed run, or a run that did not finish in time (the usage cap is `upstreamLimit`). Ours, so
+  // it says so, and it asks for nothing but a retry: until 2026-12-06 every one of these read
+  // "Check the handle".
   sourceUnavailable: {
     headline: "Couldn’t load the videos just now.",
     body: "That’s on our side, not your handle or link. Nothing was charged. Try again in a few minutes.",
@@ -203,6 +237,19 @@ const CAUSE_COPY: Record<RunFailureCause, Copy> = {
   unsupportedLink: {
     headline: "Remix works with TikTok links for now.",
     body: "Paste a TikTok video link. Nothing was charged.",
+    retryLabel: "Retry",
+  },
+  // The usage cap (spec 2026-12-07 §4): Apify refused to start the run, so nothing ran. Ours, and
+  // it does not lift in minutes, so the label does not promise a quick retry.
+  upstreamLimit: {
+    headline: "Attila can't read videos right now.",
+    body: "Nothing was charged.",
+    retryLabel: "Try again later",
+  },
+  // The post was found and its video file would not download (spec 2026-12-07 §4).
+  downloadFailed: {
+    headline: "Couldn't read the video.",
+    body: "Nothing was charged.",
     retryLabel: "Retry",
   },
 };

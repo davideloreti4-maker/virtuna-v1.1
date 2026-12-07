@@ -114,15 +114,12 @@ describe("a failure that is ours is not blamed on the handle", () => {
   it.each([
     ["the monthly usage cap (403)", HARD_LIMIT],
     ["the pre-run usage reservation (402)", NOT_ENOUGH_USAGE],
-  ])("%s", async (_name, refusal) => {
+  ])("%s says the usage-cap sentence (spec 2026-12-07 §4)", async (_name, refusal) => {
     fake.clientError = refusal();
     const frame = await errorFrame(PERSONAL);
 
     expect(fake.started).toBe(1); // the real provider really was asked
-    expect(frame.message).not.toMatch(/check the handle/i);
-    expect(frame.message).toMatch(/on our side/i);
-    expect(frame.message).toMatch(/nothing was charged/i);
-    expect(frame.message).toMatch(/try again/i);
+    expect(frame.message).toBe("Attila can't read videos right now. Nothing was charged.");
     expect(frame.retry).toBe(true);
   });
 
@@ -150,8 +147,7 @@ describe("a failure that is ours is not blamed on the handle", () => {
     const frame = await errorFrame(DESCRIBED);
 
     expect(frame.message).not.toMatch(/handle/i);
-    expect(frame.message).toMatch(/on our side/i);
-    expect(frame.message).toMatch(/nothing was charged/i);
+    expect(frame.message).toBe("Attila can't read videos right now. Nothing was charged.");
   });
 
   it("says it in plain words: no vendor name, no machine tag, no 'scrape'", async () => {

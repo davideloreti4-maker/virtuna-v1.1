@@ -9,12 +9,15 @@ import { describe, it, expect, afterEach } from "vitest";
 
 import {
   classifyRunFailure,
+  DOWNLOAD_FAILED_MESSAGE,
   isAbort,
   resolveRunError,
   runErrorCopy,
   RUN_FAILURE_SENTINEL,
+  UPSTREAM_LIMIT_MESSAGE,
 } from "@/lib/net/run-failure";
 import { ApifyRunError } from "@/lib/scraping/apify-provider";
+import { IngestError } from "@/lib/scraping/types";
 import { REMIX_UNSUPPORTED_LINK } from "@/lib/tools/skill-capabilities";
 
 const hadNavigator = "navigator" in globalThis;
@@ -224,7 +227,7 @@ describe("only a source that was NOT FOUND may tell the creator to check the han
     expect(copy.body).toMatch(/try again/i);
   });
 
-  it.each(["quota", "provider_unavailable", "timed_out"] as const)(
+  it.each(["provider_unavailable", "timed_out"] as const)(
     "a %s failure the route forwarded is ours: no 'check the handle', and it says so",
     (kind) => {
       // The Explore route forwards `err.message`, so the real error's own text is what arrives.
@@ -258,7 +261,7 @@ describe("only a source that was NOT FOUND may tell the creator to check the han
   });
 
   it("never shows the creator the machine tag, the vendor's name, or the word 'scrape'", () => {
-    for (const cause of ["sourceUnavailable", "sourceNotFound", "accountScrape"] as const) {
+    for (const cause of ["sourceUnavailable", "sourceNotFound", "accountScrape", "upstreamLimit", "downloadFailed"] as const) {
       const copy = runErrorCopy(RUN_FAILURE_SENTINEL[cause], "explore");
       expect(`${copy.headline} ${copy.body} ${copy.retryLabel}`).not.toMatch(/apify|\[|scrape|track/i);
     }
@@ -320,5 +323,39 @@ describe("a link Remix cannot read is its own cause", () => {
   it("an ordinary remix failure is not that refusal", () => {
     expect(classifyRunFailure(new Error("resolve_failed"))).toBeNull();
     expect(runErrorCopy("resolve_failed", "remix").body).toMatch(/dropped out/i);
+  });
+});
+
+/**
+ * Spec 2026-12-07 §4: the usage cap and a video file that would not download each have their own
+ * sentence. The cap is no one's handle or link, and it does not lift in a few minutes.
+ */
+describe("the usage cap and a failed download are their own causes", () => {
+  const REEL = "https://www.instagram.com/reel/DgkqUK1xkF0/";
+
+  it("a forwarded quota failure is the usage cap, not 'try again in a few minutes'", () => {
+    const forwarded = new Error(new ApifyRunError("quota", "Monthly usage hard limit exceeded").message);
+    expect(classifyRunFailure(forwarded)).toBe("upstreamLimit");
+    const copy = runErrorCopy(resolveRunError(forwarded, "Explore stream error"), "explore");
+    expect(`${copy.headline} ${copy.body}`).toBe(UPSTREAM_LIMIT_MESSAGE);
+    expect(UPSTREAM_LIMIT_MESSAGE).toBe("Attila can't read videos right now. Nothing was charged.");
+    expect(copy.body).not.toMatch(/check|handle|few minutes/i);
+  });
+
+  it("an IngestError's own message names either kind", () => {
+    expect(classifyRunFailure(new Error(new IngestError("upstream_limit", REEL).message))).toBe("upstreamLimit");
+    expect(classifyRunFailure(new Error(new IngestError("download_failed", REEL).message))).toBe("downloadFailed");
+    expect(classifyRunFailure(new Error(new IngestError("not_found", REEL).message))).toBeNull();
+  });
+
+  it("a hook can name either by flag", () => {
+    expect(classifyRunFailure({ upstreamLimit: true })).toBe("upstreamLimit");
+    expect(classifyRunFailure({ downloadFailed: true })).toBe("downloadFailed");
+  });
+
+  it("a failed download says the spec's sentence", () => {
+    const copy = runErrorCopy(RUN_FAILURE_SENTINEL.downloadFailed, "remix");
+    expect(`${copy.headline} ${copy.body}`).toBe(DOWNLOAD_FAILED_MESSAGE);
+    expect(DOWNLOAD_FAILED_MESSAGE).toBe("Couldn't read the video. Nothing was charged.");
   });
 });

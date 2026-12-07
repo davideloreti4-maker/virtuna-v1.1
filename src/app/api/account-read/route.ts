@@ -37,6 +37,7 @@ import { kcStamp } from "@/lib/kc/kc-stamp";
 import type { AccountReadBlock } from "@/lib/tools/blocks";
 import { ACCOUNT_READ_ASK } from "@/lib/threads/account-read-ask";
 import { apifyFailureKind } from "@/lib/scraping/apify-provider";
+import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 
 
 // Apify own-account scrape can take 1-3 minutes — allow max 300s (Pitfall 4 / P7 parity).
@@ -185,7 +186,12 @@ export async function POST(request: Request): Promise<Response> {
         // Nothing was charged on either path: the bill is the last line before `done`.
         if ("error" in result) {
           const kind = apifyFailureKind(result.message);
-          if (kind === "quota" || kind === "provider_unavailable" || kind === "timed_out") {
+          if (kind === "quota") {
+            // The usage cap (spec 2026-12-07 §4): nothing ran, nothing was charged.
+            send("error", { message: UPSTREAM_LIMIT_MESSAGE, cause: "source_unavailable", retry: true });
+            return;
+          }
+          if (kind === "provider_unavailable" || kind === "timed_out") {
             send("error", {
               message:
                 "We couldn't load your posts right now. That's on our side, and nothing was charged. Try again in a few minutes.",
