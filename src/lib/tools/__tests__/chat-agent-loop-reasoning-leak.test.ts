@@ -126,10 +126,10 @@ describe("reasoning must not become the creator's answer", () => {
     // 🔴 `:1671` returns `guard.flush()` when `unbound`, short-circuiting `answer` entirely, so the
     // cap the test above proves never applied to this exit. It is not a dead branch: `FREE_SKILL_TOOLS`
     // is EMPTY (every generator is billable), so every sealed `/go` visitor binds no generator and
-    // takes it — and `composedCards` is `process.env.COMPOSED_CARDS !== "false"`, a global default-ON
-    // read with no visitor check, so `enable_thinking` is on for them exactly as it is for a signed-in
-    // turn. `textCap` is `Infinity` there too, since only a skill run that produced blocks lowers it
-    // and an unbound session runs no skills.
+    // takes it — and when `CHAT_THINKING=true`, `enable_thinking` is on for them exactly as it is for
+    // a signed-in turn (until 2026-12-07 it followed `composedCards`, a global default-ON read with no
+    // visitor check, so it was on for every visitor). `textCap` is `Infinity` there too, since only a
+    // skill run that produced blocks lowers it and an unbound session runs no skills.
     //
     // The tagless shape is what makes this bite: `stripLeakedReasoning` returns a monologue with no
     // tag BYTE-IDENTICAL by design, so the strip alone is not a ceiling. Measured before the fix —
