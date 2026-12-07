@@ -790,6 +790,61 @@ describe("POST /api/tools/chat (SSE route)", () => {
     expect(JSON.parse(frame!.slice(frame!.indexOf("data: ") + 6))).toEqual(proof);
   });
 
+  it("Test 6e3: a run's source frame never reaches the client once the turn was stopped", async () => {
+    // A run still out at Stop can announce its source afterwards. Like every loop frame (#664), the
+    // source frame goes out only while the turn is live: the creator's screen already says "Stopped".
+    process.env.CHAT_AGENT_DISPATCH = "true";
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+    const { __resetStopFlagsForTests, setStopFlag } = await import("@/lib/threads/stop-flags");
+    __resetStopFlagsForTests();
+    try {
+      await primeDispatchHarness();
+      const TURN = "6e3a52f0-8f0e-4c4e-9a4b-2a0f6a1d9c11";
+      const proof = { handle: "study.with.nia", videoUrl: null, coverUrl: null, hookTemplate: null, archetype: null, multiplier: 14, views: null, baselineLabel: "vs followers", fitLabel: "adjacent", teardownId: "td-5" };
+      const stop = new AbortController();
+
+      const { runChatAgentStream } = await import("@/lib/tools/chat-agent-loop");
+      let stoppedWhenSourceFired = false;
+      (runChatAgentStream as ReturnType<typeof vi.fn>).mockImplementation(
+        (input: { context: { onSource?: (p: unknown) => void } }, deps: { signal: AbortSignal }) =>
+          new Promise((resolve) => {
+            // The source lands the instant the turn is stopped, while the stream is still open.
+            deps.signal.addEventListener(
+              "abort",
+              () => {
+                stoppedWhenSourceFired = deps.signal.reason === "stop";
+                input.context.onSource?.(proof);
+                resolve({ text: "", skillRuns: [], uiBlocks: [], toolCalls: [] });
+              },
+              { once: true },
+            );
+            // The creator presses Stop: the flag, then the disconnect.
+            void setStopFlag("user-dispatch", TURN).then(() => stop.abort());
+          }),
+      );
+
+      const { POST } = await import("@/app/api/tools/chat/route");
+      const raw = await readSSE(
+        await POST(
+          new Request("http://localhost/api/tools/chat", {
+            method: "POST",
+            body: JSON.stringify({ ask: "hooks for meal prep", platform: "tiktok", turnId: TURN }),
+            headers: { "Content-Type": "application/json" },
+            signal: stop.signal,
+          }),
+        ),
+      );
+
+      expect(stoppedWhenSourceFired, "the run announced its source after Stop").toBe(true);
+      expect(raw).toContain("event: meta\n");
+      expect(raw, "no source frame after Stop").not.toContain("event: source\n");
+    } finally {
+      vi.unstubAllEnvs();
+      __resetStopFlagsForTests();
+    }
+  });
+
   it("Test 6f: a tapped chip's declared skill reaches the loop; a typed ask carries none", async () => {
     // REGRESSION. A follow-up chip's sentence reads as subject-less on its own ("Give me a few more
     // hook options."), so the loop's directive classed it "too vague" and pushed back instead of
