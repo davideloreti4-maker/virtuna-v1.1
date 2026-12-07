@@ -7,7 +7,7 @@
  * - Flag off: exactly as before: with no audience found, the old shell's "Audience not found."; the new read
  *   is never called.
  * - Flag on: the read's answer for this id goes to the new screen as it is (keyed by the audience shown); a
- *   redirect is Next's; `?edit=1` is not read.
+ *   redirect is Next's; `?edit=1` changes nothing. (The funnel's `?funnel` is page.funnel.test.ts's.)
  * - Signed out: nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,16 +37,9 @@ async function load(flag: boolean) {
   };
 }
 
-/** The address's parameters, as a promise that tells whether the page awaited it. */
+/** The address's parameters. */
 function props(id: string, query: Record<string, string> = {}) {
-  const seen = { search: false };
-  const searchParams = {
-    then(resolve: (value: Record<string, string>) => unknown) {
-      seen.search = true;
-      return Promise.resolve(query).then(resolve);
-    },
-  } as unknown as Promise<{ edit?: string }>;
-  return { props: { params: Promise.resolve({ id }), searchParams }, seen };
+  return { props: { params: Promise.resolve({ id }), searchParams: Promise.resolve(query) } };
 }
 
 type Element = ReactElement<{ read?: unknown; children?: unknown; className?: string }>;
@@ -127,13 +120,13 @@ describe("/audience/[id], flag on: the new Audience, pushed", () => {
     expect(await thrown(() => Page(props("acc-9").props))).toMatch(/^NEXT_REDIRECT;[a-z]+;\/audience\/aud-7;/);
   });
 
-  it("?edit=1 is not read: the same screen, and the address's parameters are never awaited", async () => {
+  it("?edit=1 changes nothing: the same screen with the same read, no form", async () => {
     served = OWN;
     const { Page, AudienceNext } = await load(true);
-    const { props: p, seen } = props("aud-1", { edit: "1" });
-    const element = (await Page(p)) as Element;
+    const element = (await Page(props("aud-1", { edit: "1" }).props)) as Element;
     expect(element.type).toBe(AudienceNext);
-    expect(seen.search).toBe(false);
+    expect(element.props.read).toBe(OWN);
+    expect(element.key).toBe(DEV_PAGES.own.page.id);
   });
 
   it("keeps the title Audience", async () => {

@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BuildingView } from "@/components/audience-next/building-view";
+import type { AudienceLock } from "@/components/audience-next/locked-card";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { initialOf } from "@/lib/audience-next/audience-model";
 import { startBuild, type BuildState } from "@/lib/audience-next/build-state";
+import { lockedAction } from "@/lib/funnel-next/actions";
 import {
   funnelBuildRequest,
   runFunnelBuild,
@@ -24,14 +26,15 @@ import { BuildingCard } from "./cards/building-card";
 import { IsItYouCard } from "./cards/is-it-you-card";
 import { LensCard } from "./cards/lens-card";
 import { PayFirstCard } from "./cards/pay-first-card";
+import { UnlockingCard } from "./cards/unlocking-card";
 import { UnreadableCard } from "./cards/unreadable-card";
 import { FunnelCheckout } from "./funnel-checkout";
 import { FunnelOverlay } from "./funnel-overlay";
 import { useFunnel } from "./use-funnel";
 
-/** Where the flow is mounted: the build page (`/audience/new?funnel=1`), or an audience page that draws itself
- *  (Task 15 widens `render`'s lock). */
-export type FunnelPlace = { kind: "build" } | { kind: "audience"; audienceId: string; render(lock: null): ReactNode };
+/** Where the flow is mounted: the build page (`/audience/new?funnel=1`), or an audience page that draws itself,
+ *  locked on the reveal (`render`'s lock) and as it is otherwise. */
+export type FunnelPlace = { kind: "build" } | { kind: "audience"; audienceId: string; render(lock: AudienceLock | null): ReactNode };
 
 /** Read the facts again this often while a build runs on the server and this page is not reading its stream. */
 const POLL_MS = 5_000;
@@ -48,6 +51,10 @@ interface Build {
  * The handle-first funnel on a page (spec 2026-12-07, §1 screens 2–4 and §3): the stage's card over the blurred,
  * inert app, the build run from here (its stream read for card 4), and the page that fits the stage (an audience
  * made opens its page).
+ *
+ * The reveal has no card: the audience page locks itself, its one action opening Whop's checkout back to it. Paid
+ * before the plan is on the user (Whop's webhook): "Unlocking your trial…", which waits for the plan and then reads
+ * the facts again. A build after paying first starts only once the plan is there.
  *
  * A build ends one of five ways. Made: the audience id is kept the moment the `done` frame is read. Unreadable:
  * the creator card. Ours: the route's sentence with Try again, or the build-failed card when it has none (a
@@ -151,7 +158,8 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
     return () => clearTimeout(t);
   }, [stage, answers, reading, failed, audienceId, facts.hasPlan, start]);
 
-  if (!answers || !view || stage === null || stage === "none") return place.kind === "audience" ? <>{place.render(null)}</> : null;
+  // The audience page keeps one wrapper in every branch, so it never mounts again as the funnel's stage comes in.
+  if (!answers || !view || stage === null || stage === "none") return place.kind === "audience" ? <div className="contents">{place.render(null)}</div> : null;
 
   const handle = answers.handle ?? "";
   const platform = answers.platform ?? "tiktok";
@@ -201,12 +209,27 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
         }}
       />
     );
-  // Task 15 adds: reveal (no card: the page locks), unlocking. Task 16: account. Task 17: upload, testing, test-failed, done.
+  else if (stage === "unlocking") card = <UnlockingCard onLanded={refresh} />;
+  // The reveal has no card: the page locks itself (below). Task 16: account. Task 17: upload, testing, test-failed, done.
 
   // The backdrop is the build as it runs, never an outcome: the card says how it ended (a failed view's sentence and
   // buttons are not the funnel's, and its "Account not found" would blame the handle behind "on our side").
   const drawn = build ?? startBuild({ handle, type: isOwn ? "personal" : "target", platform: "tiktok", goalIntent: goal, name: `@${handle}` });
   const shown: BuildState = drawn.phase === "thin" || drawn.phase === "failed" ? { ...drawn, phase: "running", sentence: null } : drawn;
+  const notice = view.notice === "payment-failed" ? FUNNEL_WORDS.reveal.paymentFailed : null;
+  // The reveal (spec §1 screen 5): no card; the audience page locks itself, and its one action opens the checkout (a
+  // failed payment's sentence goes as it opens).
+  const lock: AudienceLock | null =
+    stage === "reveal"
+      ? {
+          action: lockedAction(isOwn),
+          notice,
+          onUnlock: () => {
+            dismissNotice();
+            setCheckout(true);
+          },
+        }
+      : null;
   const background =
     place.kind === "build" ? (
       // Never interactive: the cards answer for the build while the funnel runs.
@@ -215,7 +238,7 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
       </div>
     ) : (
       <div className="contents" inert={card !== null}>
-        {place.render(null)}
+        {place.render(lock)}
       </div>
     );
 
@@ -237,7 +260,6 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   }
 
   if (!card) return <>{background}</>;
-  const notice = view.notice === "payment-failed" ? FUNNEL_WORDS.reveal.paymentFailed : null;
   return (
     <>
       {background}

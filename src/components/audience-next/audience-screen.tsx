@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { Figures } from "./figures";
 import { GroupsCard } from "./groups-card";
+import { LockedCard, type AudienceLock } from "./locked-card";
 import { PaleRing, RingCard } from "./ring-card";
 import { IdentityCard } from "./source-card";
 import { TextsCard } from "./texts-card";
@@ -79,6 +80,10 @@ export interface AudienceScreenProps {
   opener?: ReactNode;
   /** Replaces the body while a read runs. */
   building?: ReactNode;
+  /** The funnel's reveal: the ring and its caption sharp, the figures, groups, texts and videos blurred and inert,
+   *  one locked card under the ring in place of the main buttons, no More and no Read again, and a wedge opens no
+   *  sheet. Null or absent: the page exactly as before. */
+  locked?: AudienceLock | null;
 }
 
 const S = AUDIENCE_STRINGS;
@@ -122,9 +127,18 @@ const COLUMN: Readonly<Record<string, string>> = {
   invite: LEFT,
 };
 
-function Block({ name, className, children }: { name: string; className?: string; children?: ReactNode }) {
+/** A locked block's blur. Inline, never a class: the build's CSS pipeline strips filter effects from classes. */
+const LOCK_BLUR: CSSProperties = { filter: "blur(8px)" };
+
+function Block({ name, className, locked, children }: { name: string; className?: string; locked?: boolean; children?: ReactNode }) {
   return (
-    <div data-block={name} className={cn(COLUMN[name], className)}>
+    <div
+      data-block={name}
+      className={cn(COLUMN[name], className)}
+      style={locked ? LOCK_BLUR : undefined}
+      inert={locked || undefined}
+      aria-hidden={locked || undefined}
+    >
       {children}
     </div>
   );
@@ -163,8 +177,9 @@ function Actions({ ideas, busy, onTry, onIdeas }: { ideas: boolean; busy: Audien
   );
 }
 
-/** The ring's card: the ring (pale with no groups), and under it the read's first sentence when there is one. */
-function RingHero({ page, focus, onPick }: { page: AudiencePage; focus: Archetype | null; onPick(group: Archetype): void }) {
+/** The ring's card: the ring (pale with no groups), and under it the read's first sentence when there is one, then
+ *  the locked card while the page is locked. */
+function RingHero({ page, focus, onPick, lock }: { page: AudiencePage; focus: Archetype | null; onPick(group: Archetype): void; lock: AudienceLock | null }) {
   const caption = splitFirst(page.summary)?.first ?? null;
   return (
     <>
@@ -174,42 +189,52 @@ function RingHero({ page, focus, onPick }: { page: AudiencePage; focus: Archetyp
           {caption}
         </p>
       )}
+      {lock && <LockedCard lock={lock} />}
     </>
   );
 }
 
 function AudienceBody({ page, props }: { page: AudiencePage; props: AudienceScreenProps }) {
   const { focus, onPickGroup } = props;
-  const pickFromRing = useCallback((group: Archetype) => onPickGroup(group, null), [onPickGroup]);
+  const lock = props.locked ?? null;
+  // Locked: a wedge opens no sheet (the groups are part of what the dollar unlocks).
+  const pickFromRing = useCallback(
+    (group: Archetype) => {
+      if (!lock) onPickGroup(group, null);
+    },
+    [onPickGroup, lock],
+  );
   const { works, flat } = page.texts;
   return (
     <>
       <Block name="ring" className={RING_STAGE}>
-        <RingHero page={page} focus={focus} onPick={pickFromRing} />
+        <RingHero page={page} focus={focus} onPick={pickFromRing} lock={lock} />
       </Block>
       <Block name="identity">
-        <IdentityCard page={page} menu={props.menu} onReadAgain={props.onReadAgain} />
+        <IdentityCard page={page} menu={lock ? undefined : props.menu} onReadAgain={lock ? undefined : props.onReadAgain} />
       </Block>
       {page.figures.length > 0 && (
-        <Block name="figures">
+        <Block name="figures" locked={!!lock}>
           <Figures figures={page.figures} />
         </Block>
       )}
-      <Block name="actions">
-        <Actions ideas={page.ideasPrompt !== null} busy={props.busy} onTry={props.onTry} onIdeas={props.onIdeas} />
-      </Block>
+      {!lock && (
+        <Block name="actions">
+          <Actions ideas={page.ideasPrompt !== null} busy={props.busy} onTry={props.onTry} onIdeas={props.onIdeas} />
+        </Block>
+      )}
       {page.groups.length > 0 && (
-        <Block name="groups">
+        <Block name="groups" locked={!!lock}>
           <GroupsCard groups={page.groups} whose={page.whose} focus={focus} onPick={onPickGroup} />
         </Block>
       )}
       {(works || flat || page.interests.length > 0) && (
-        <Block name="texts">
+        <Block name="texts" locked={!!lock}>
           <TextsCard texts={page.texts} interests={page.interests} />
         </Block>
       )}
       {page.videos && (
-        <Block name="videos">
+        <Block name="videos" locked={!!lock}>
           <VideosCard videos={page.videos} whose={page.whose} />
         </Block>
       )}
