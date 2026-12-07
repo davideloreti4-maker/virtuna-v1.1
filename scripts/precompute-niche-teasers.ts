@@ -4,7 +4,8 @@
  *
  *   /Users/davideloreti/virtuna-v1.1/scripts/run-with-env.sh npx tsx scripts/precompute-niche-teasers.ts --dry-run
  *   … --niche comedy
- *   … --all            (skips a niche already computed for the same teaser on this engine; --all --force redoes it)
+ *   … --all            (keeps the Test of a niche already computed for the same teaser on this engine and refreshes
+ *                       its tile fields; --all --force redoes the Test)
  *   typecheck: node node_modules/typescript/bin/tsc -p scripts/tsconfig.precompute.json
  */
 import { readFileSync } from "node:fs";
@@ -138,9 +139,21 @@ async function main() {
     for (const s of stored ?? []) if (s.engine_version === ENGINE_VERSION) done.add(`${s.niche}/${s.teaser_teardown_id}`);
   }
 
+  // What a row shows that the library alone decides (no Test): refreshed on every run, a skipped niche included.
+  const tileColumns = (tile: (typeof tiles)[number]) => ({
+    label: tile.label,
+    outlier_count: tile.count,
+    covers: tile.covers,
+    teaser_cover_url: tile.teaser.cover_url!,
+    teaser_video_url: tile.teaser.video_url!,
+    sort: tile.sort,
+  });
+
   for (const tile of chosen) {
     if (done.has(`${tile.niche}/${tile.teaser.id}`)) {
-      console.log(`skip ${tile.niche} (already computed)`);
+      const { error: refreshError } = await db.from("niche_teasers").update(tileColumns(tile)).eq("niche", tile.niche);
+      if (refreshError) throw new Error(`${tile.niche}: tile refresh failed: ${refreshError.message}`);
+      console.log(`skip ${tile.niche} (Test kept, tile refreshed)`);
       continue;
     }
     const started = Date.now();
@@ -169,15 +182,10 @@ async function main() {
 
     const { error: upsertError } = await db.from("niche_teasers").upsert({
       niche: tile.niche,
-      label: tile.label,
-      outlier_count: tile.count,
-      covers: tile.covers,
+      ...tileColumns(tile),
       teaser_teardown_id: tile.teaser.id,
-      teaser_cover_url: tile.teaser.cover_url!,
-      teaser_video_url: tile.teaser.video_url!,
       result: row,
       audience: nicheAudience,
-      sort: tile.sort,
       engine_version: String(result.engine_version ?? "unknown"),
       computed_at: new Date().toISOString(),
     });
