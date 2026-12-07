@@ -325,7 +325,7 @@ describe("POST /api/account-read — a failure that is ours says so", () => {
     expect(String(data.message)).toMatch(/nothing was charged/i);
     expect(String(data.message)).toMatch(/try again/i);
     expect(String(data.message)).not.toMatch(/handle|apify|\[|scrape|track/i);
-    // Not `scrape_failed`: the client reads that as "TikTok didn't let us load your posts".
+    // Not `scrape_failed`: the client reads that as "We couldn’t load your posts".
     expect(data.cause).toBe("source_unavailable");
     expect(data.retry).toBe(true);
     expect(mockBillUsage).not.toHaveBeenCalled();

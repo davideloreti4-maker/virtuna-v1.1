@@ -182,11 +182,12 @@ export async function POST(request: Request): Promise<Response> {
 
         // ── Scrape failure — generic copy, never echo the handle (T-10-13) ──────
         // The handle is the creator's own (from their audience), so it is not blamed: what failed is
-        // TikTok loading the posts (a blocked or empty scrape). `cause` lets the client say so.
+        // the platform (TikTok or Instagram) loading the posts (a blocked or empty scrape). `cause`
+        // lets the client say so.
         //
-        // `scrape_failed` means what the client says for it: TikTok answered with nothing. A usage
-        // cap, a failed run and a run that did not finish in time are OURS, not TikTok's and not
-        // the account's, so they are sent under their own cause with their own words.
+        // `scrape_failed` means what the client says for it: the platform answered with nothing. A
+        // usage cap, a failed run and a run that did not finish in time are OURS, not the platform's
+        // and not the account's, so they are sent under their own cause with their own words.
         // `generateAccountRead` keeps only the error's text; the kind is read back from it.
         // Nothing was charged on either path: the bill is the last line before `done`.
         if ("error" in result) {

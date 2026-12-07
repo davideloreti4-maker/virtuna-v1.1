@@ -193,7 +193,7 @@ describe("the account read's scrape failure — TikTok would not load the posts"
   it("says what happened, not that the handle is wrong (the handle is the creator's own, never typed here)", () => {
     const copy = runErrorCopy(RUN_FAILURE_SENTINEL.accountScrape, "account");
     expect(copy.headline).toBe("Couldn’t read your account just now.");
-    expect(copy.body).toBe("TikTok didn’t let us load your posts this time. Try again in a few minutes. Nothing was charged.");
+    expect(copy.body).toBe("We couldn’t load your posts this time. Try again in a few minutes. Nothing was charged.");
     expect(copy.body).not.toMatch(/handle/i);
     expect(copy.retryLabel).toBe("Retry the account read");
   });

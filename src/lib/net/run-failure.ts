@@ -80,8 +80,8 @@ function isSessionRefusal(err: unknown): boolean {
 }
 
 /**
- * The account read's route said TikTok would not load the posts (`cause: "scrape_failed"`): the
- * scrape was refused or came back empty. Flagged by the stream hook, the same way as the session.
+ * The account read's route said the platform would not load the posts (`cause: "scrape_failed"`):
+ * the scrape was refused or came back empty. Flagged by the stream hook, the same way as the session.
  */
 function isAccountScrapeFailure(err: unknown): boolean {
   return (
@@ -207,7 +207,8 @@ const CAUSE_COPY: Record<RunFailureCause, Copy> = {
   // cause for exactly that case; a failure that is OURS arrives as `sourceUnavailable` or unnamed.
   accountScrape: {
     headline: "Couldn’t read your account just now.",
-    body: "TikTok didn’t let us load your posts this time. Try again in a few minutes. Nothing was charged.",
+    // Platform-neutral since the account read also reads Instagram (spec 2026-12-07 §2-A).
+    body: "We couldn’t load your posts this time. Try again in a few minutes. Nothing was charged.",
     retryLabel: "Retry the account read",
   },
   // A failed run, or a run that did not finish in time (the usage cap is `upstreamLimit`). Ours, so
