@@ -13,7 +13,9 @@ import type {
   ScrapingProvider,
   ResolvedVideo,
   ProfileBundle,
+  ScrapePartial,
 } from "./types";
+import { parseVideoLink, type VideoPlatform } from "@/lib/platform/video-link";
 import { IngestError } from "./types";
 import {
   ApifyRunError,
@@ -23,7 +25,13 @@ import {
   emptyDatasetCause,
   nothingUsable,
 } from "./apify-errors";
-import { IG_PROFILE_ACTOR, remapInstagramProfile } from "./instagram";
+import {
+  IG_PROFILE_ACTOR,
+  remapInstagramProfile,
+  resolveInstagramVideo,
+  scrapeInstagramBundle,
+  scrapeInstagramPostMetrics,
+} from "./instagram";
 import { PRIVATE_IP_PATTERNS, isAllowedMp4Host } from "./media-hosts";
 
 // Moved to instagram.ts (2026-12-07); re-exported for multiplatform-remap.test.ts and any other importer.
@@ -463,9 +471,14 @@ export class ApifyScrapingProvider implements ScrapingProvider {
   async scrapeProfileBundle(
     handle: string,
     limit = 12,
-    onPartial?: (partial: { profile: ProfileData | null; videos: VideoData[] }) => void,
-    opts: { downloadVideos?: boolean } = {},
+    onPartial?: ScrapePartial,
+    opts: { downloadVideos?: boolean; platform?: VideoPlatform } = {},
   ): Promise<ProfileBundle> {
+    // Instagram runs its own two actors (instagram.ts). `downloadVideos` does not apply there: a
+    // reel's file is its own CDN link, on every item, at no extra cost.
+    if (opts.platform === "instagram") {
+      return scrapeInstagramBundle(handle, limit, onPartial, { client: this.client });
+    }
     const capped = Math.min(Math.max(limit, 10), 20); // §P.10b 10-20 cap
     const input = {
         profiles: [handle],
@@ -619,6 +632,12 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    * Throws IngestError on any failure class.
    */
   async resolveVideoUrl(url: string): Promise<ResolvedVideo> {
+    // An Instagram reel goes to the reel actor. Every other link keeps today's TikTok path exactly
+    // (callers gate the platform before this; the clockworks actor judges what it is handed).
+    if (parseVideoLink(url)?.platform === "instagram") {
+      return resolveInstagramVideo(url, { client: this.client });
+    }
+
     let run: { defaultDatasetId: string; status?: string };
 
     try {
@@ -705,6 +724,12 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    * empty dataset / a rejected input URL.
    */
   async scrapeSinglePostMetrics(url: string): Promise<VideoData | null> {
+    // An Instagram reel goes to the reel actor. parseVideoLink is its SSRF gate: an exact
+    // instagram.com host and a reel path, and only the canonical link we build reaches the actor.
+    if (parseVideoLink(url)?.platform === "instagram") {
+      return scrapeInstagramPostMetrics(url, { client: this.client });
+    }
+
     // SSRF guard on the untrusted paste-URL input (T-10-05) BEFORE the actor call.
     if (!isAllowedPostUrl(url)) {
       throw new IngestError("ssrf_rejected", url);

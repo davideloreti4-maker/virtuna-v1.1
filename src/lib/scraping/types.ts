@@ -194,13 +194,14 @@ export interface ScrapingProvider {
    * `onPartial` is called with the profile and posts as the run writes them (same run, no extra
    * spend). `opts.downloadVideos: false` is for a caller that never watches the posts: the same
    * profile, posts, covers and subtitle links come back, with no `mediaUrl` and no mp4 downloaded.
-   * Default true.
+   * Default true. `opts.platform` (default "tiktok"): "instagram" runs the Instagram profile + reel
+   * actors instead (instagram.ts `scrapeInstagramBundle`); `downloadVideos` does not apply there.
    */
   scrapeProfileBundle?(
     handle: string,
     limit?: number,
-    onPartial?: (partial: { profile: ProfileData | null; videos: VideoData[] }) => void,
-    opts?: { downloadVideos?: boolean },
+    onPartial?: ScrapePartial,
+    opts?: { downloadVideos?: boolean; platform?: VideoPlatform },
   ): Promise<ProfileBundle>;
 
   /**
@@ -223,13 +224,15 @@ export interface ScrapingProvider {
   ): Promise<VideoData[]>;
 
   /**
-   * Resolve ONE non-owned TikTok URL to a fetchable mp4 URL.
-   * Throws IngestError on any failure class.
+   * Resolve ONE non-owned TikTok or Instagram video URL to a fetchable mp4 URL. Dispatches on
+   * `parseVideoLink(url).platform`: Instagram → the reel actor (`platform: "instagram"` on the
+   * result); anything else → the TikTok path, unchanged. Throws IngestError on any failure class.
    */
   resolveVideoUrl(url: string): Promise<ResolvedVideo>;
 
   /**
-   * Scrape PUBLIC METRICS for ONE posted TikTok URL (outcome capture, FLYWHEEL-01).
+   * Scrape PUBLIC METRICS for ONE posted TikTok or Instagram URL (outcome capture, FLYWHEEL-01).
+   * Instagram (by `parseVideoLink`) reads the reel actor: `shares`/`saves` come back null.
    *
    * Single-URL path → clockworks VIDEO_ACTOR (apidojo forbids single-post URLs,
    * Pitfall 2). Returns the metrics-only VideoData (views/likes/comments/shares/saves);
