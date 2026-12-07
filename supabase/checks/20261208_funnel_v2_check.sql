@@ -47,6 +47,46 @@ begin
     = timestamptz '2026-11-01 00:00:00+00', 'the stamp is the account''s own, unchanged';
 end $$;
 
+-- A past_due account keeps its tier while Whop retries the charge: it has a plan, and its row is never touched.
+insert into auth.users (id, aud, role, email, is_anonymous, created_at, updated_at)
+values
+  ('00000000-0000-4000-8000-0000000000a3', 'authenticated', 'authenticated', null, true, now(), now()),
+  ('00000000-0000-4000-8000-0000000000e1', 'authenticated', 'authenticated', 'pastdue@example.com', false, now(), now());
+
+insert into public.user_subscriptions (user_id, virtuna_tier, status, is_trial, whop_email)
+values
+  ('00000000-0000-4000-8000-0000000000a3', 'starter', 'active', true, 'late@example.com'),
+  ('00000000-0000-4000-8000-0000000000e1', 'pro', 'past_due', false, 'pastdue@example.com');
+
+do $$
+declare
+  before jsonb := (select to_jsonb(s) from public.user_subscriptions s
+                    where s.user_id = '00000000-0000-4000-8000-0000000000e1');
+begin
+  assert public.move_paid_anonymous_plan('00000000-0000-4000-8000-0000000000e1', 'late@example.com') = 'target-has-plan',
+    'a past_due account has a plan';
+  assert (select to_jsonb(s) from public.user_subscriptions s
+           where s.user_id = '00000000-0000-4000-8000-0000000000e1') = before,
+    'the past_due row is unchanged';
+  assert (select user_id from public.user_subscriptions where whop_email = 'late@example.com')
+    = '00000000-0000-4000-8000-0000000000a3', 'the anonymous purchase stays where it was';
+end $$;
+
+-- Only the server may move a plan, and only from an anonymous user.
+do $$
+begin
+  assert not has_function_privilege('anon', 'public.move_paid_anonymous_plan(uuid,text)', 'execute'),
+    'anon cannot execute';
+  assert not has_function_privilege('authenticated', 'public.move_paid_anonymous_plan(uuid,text)', 'execute'),
+    'authenticated cannot execute';
+  assert has_function_privilege('service_role', 'public.move_paid_anonymous_plan(uuid,text)', 'execute'),
+    'service_role can execute';
+  assert public.move_paid_anonymous_plan('00000000-0000-4000-8000-0000000000b1', 'member@example.com') = 'none',
+    'a non-anonymous owner''s plan never moves';
+  assert (select user_id from public.user_subscriptions where whop_email = 'member@example.com')
+    = '00000000-0000-4000-8000-0000000000c1', 'member''s row stays on member';
+end $$;
+
 insert into public.niche_teasers (niche, label, outlier_count, covers, teaser_teardown_id, teaser_cover_url,
   teaser_video_url, result, audience, sort, engine_version)
 values ('comedy', 'Comedy', 80, '[]', gen_random_uuid(), 'https://x/c.jpg', 'https://www.tiktok.com/@a/video/1',

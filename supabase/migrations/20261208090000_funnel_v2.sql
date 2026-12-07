@@ -20,6 +20,7 @@ drop policy if exists "niche_teasers are readable by anyone" on public.niche_tea
 create policy "niche_teasers are readable by anyone"
   on public.niche_teasers for select to anon, authenticated using (true);
 -- No insert/update/delete policy: only the service role writes.
+revoke insert, update, delete, truncate on public.niche_teasers from anon, authenticated;
 
 -- 2. Whop's buyer email on the grant (the webhook writes it).
 alter table public.user_subscriptions add column if not exists whop_email text;
@@ -49,7 +50,7 @@ begin
      and lower(s.whop_email) = lower(trim(p_email))
      and s.status = 'active'
      and s.virtuna_tier <> 'free'
-   order by s.updated_at desc
+   order by s.updated_at desc nulls last
    limit 1
    for update of s;
   if not found then
@@ -58,7 +59,8 @@ begin
 
   select * into dst from public.user_subscriptions where user_id = p_to for update;
   if found then
-    if dst.status = 'active' and dst.virtuna_tier <> 'free' then
+    -- Any paid tier is a plan, whatever the status: past_due keeps its tier while Whop retries the charge.
+    if dst.virtuna_tier <> 'free' then
       return 'target-has-plan';
     end if;
     -- The account's own row goes; its one-trial stamp stays (hasUsedTrial reads trial_used_at || trial_started_at).

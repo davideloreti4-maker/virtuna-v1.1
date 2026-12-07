@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ResultRow } from "@/lib/result/types";
 import type { TileCover } from "./tiles";
 
-/** What the cards read. The niche audience stays on the server (niche-audience route). */
+/** The cards' payload; the niche audience is not part of it (the niche-audience route copies it server-side). */
 export interface NicheTeaser {
   niche: string;
   label: string;
