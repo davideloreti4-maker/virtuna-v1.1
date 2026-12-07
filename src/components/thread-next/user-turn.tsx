@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { useVideoMeta } from "@/hooks/use-video-meta";
 import { isLinkTurn, isVideoFileName } from "@/lib/thread-next/turn-text";
 import { cn } from "@/lib/utils";
 import { formatLength } from "@/lib/video-file";
 
-import { VideoIcon } from "./answer-icons";
+import { PencilIcon, VideoIcon } from "./answer-icons";
 
 export { isVideoFileName } from "@/lib/thread-next/turn-text";
 
@@ -103,31 +105,104 @@ function VideoTile({ posterUrl, durationLabel, alone = false }: UserTurnVideo & 
   );
 }
 
+/** The edit box's cap: the chat route's `MAX_MESSAGE_LENGTH`. */
+const EDIT_MAX = 2000;
+
 /**
  * The bubble and, when there is one, the video's tile above it. A tile needs a still or a length;
  * `fileTile` shows it before either is known (the live turn's staged file is a video already).
  * Never on a link turn. A turn whose text is only the video's file name is the tile alone.
+ *
+ * With `onEdit` (the thread's last turn, chat regenerate and edit §6.4): a quiet Edit under the bubble, shown
+ * on hover and focus with a fine pointer and always with a coarse one; pressed, the bubble becomes a text box
+ * of its shape, with Cancel and Send.
  */
 export function NextUserTurn({
   text,
   video,
   fileTile = false,
+  onEdit,
 }: {
   text: string;
   video?: UserTurnVideo | null;
   fileTile?: boolean;
+  onEdit?: (text: string) => void;
 }) {
   const hasTile = !isLinkTurn(text) && (fileTile || (!!video && (!!video.posterUrl || !!video.durationLabel)));
   const tileOnly = hasTile && isVideoFileName(text);
+  const [editing, setEditing] = useState(false);
+  // Open only while there is an edit to make: a turn that stops being the last (a question sent from the
+  // composer meanwhile) puts its bubble back rather than keep a box whose Send would do nothing.
+  const open = editing && !!onEdit;
+  const [draft, setDraft] = useState(text);
+  const pencilRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  // The box grows with its words, as the bubble did.
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft, open]);
+  // Opened: the caret at the end of the words.
+  useEffect(() => {
+    if (!open) return;
+    const el = boxRef.current;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, [open]);
+  const cancel = () => {
+    setEditing(false);
+    setDraft(text);
+    // The pencil is back on the next frame: the focus returns to it.
+    requestAnimationFrame(() => pencilRef.current?.focus());
+  };
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    setEditing(false);
+    onEdit?.(t);
+  };
   return (
     // `-mb-0.5`: the thread column spaces its parts 14 apart, 16 from md (ThreadShell); the label
     // sits 12 under the bubble, 14 from md, as the answer-system drawing has it (`.ax-msgs` and
     // `.desk .thread` gaps). `mt-3.5` (not on the first turn): a later question sits 16 further down
     // than that rhythm (`.ax-t2`), 28 under the answer above on a phone and 30 from md.
-    <div className="-mb-0.5 mt-3.5 flex flex-col items-end first:mt-0">
+    <div className="group/ask -mb-0.5 mt-3.5 flex flex-col items-end first:mt-0">
       <h2 className="sr-only">You</h2>
       {hasTile && <VideoTile posterUrl={video?.posterUrl} durationLabel={video?.durationLabel} alone={tileOnly} />}
-      {tileOnly ? (
+      {open ? (
+        <div className="flex w-full flex-col items-end gap-2">
+          <textarea
+            ref={boxRef}
+            aria-label="Edit your message"
+            value={draft}
+            maxLength={EDIT_MAX}
+            rows={1}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                cancel();
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            // The bubble's shape. 16 on the phone: iOS zooms the page into a field set smaller (as `fact-row.tsx`);
+            // the bubble's 15 from 768.
+            className="w-full resize-none rounded-3xl rounded-br-sm bg-surface-sunken px-[15px] pb-[11px] pt-2.5 text-title text-foreground outline-none md:text-ui"
+          />
+          <div className="flex gap-2">
+            <Button variant="quiet" size="sm" onClick={cancel}>
+              Cancel
+            </Button>
+            <Button variant="primary" size="sm" onClick={send} disabled={!draft.trim()}>
+              Send
+            </Button>
+          </div>
+        </div>
+      ) : tileOnly ? (
         // The file's name: in the turn for a screen reader, not painted.
         <p data-part="file-name" className="sr-only">
           {text}
@@ -139,6 +214,23 @@ export function NextUserTurn({
           {text}
         </p>
       )}
+      {onEdit && !open ? (
+        // From a fine pointer it waits for the question (hover or focus), hidden and not pressable while hidden;
+        // on touch it is always there (the library row menu's rule, row-menu-layer.tsx).
+        <IconButton
+          ref={pencilRef}
+          surface="quiet"
+          aria-label="Edit"
+          title="Edit"
+          onClick={() => {
+            setDraft(text);
+            setEditing(true);
+          }}
+          className="mt-1 h-[34px] w-[34px] rounded-lg text-foreground-muted pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/ask:pointer-events-auto pointer-fine:group-hover/ask:opacity-100 pointer-fine:group-focus-within/ask:pointer-events-auto pointer-fine:group-focus-within/ask:opacity-100"
+        >
+          <PencilIcon aria-hidden size={16} />
+        </IconButton>
+      ) : null}
     </div>
   );
 }

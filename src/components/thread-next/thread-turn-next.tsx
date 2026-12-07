@@ -664,6 +664,15 @@ function TurnBody({
           })
       : undefined,
   );
+  // Edit (§6.4): new words re-run the turn with no pin; the same words are a Try again.
+  const onEdit = canReplace
+    ? (text: string) => {
+        const t = text.trim();
+        if (!t) return;
+        if (t === userTurn!.trim()) tryAgain?.();
+        else ops!.edit({ userMessageId: userMessageId!, text: t, versionCount: nextVersionCount + 1 });
+      }
+    : undefined;
 
   // `partsOf` runs on this turn's assistant blocks only (a user turn's blocks live in its message).
   const parts = partsOf(blocks);
@@ -731,7 +740,7 @@ function TurnBody({
 
   return (
     <>
-      {userTurn?.trim() ? <ThreadUserTurn text={userTurn.trim()} video={videoOfTurn(blocks)} /> : null}
+      {userTurn?.trim() ? <ThreadUserTurn text={userTurn.trim()} video={videoOfTurn(blocks)} onEdit={onEdit} /> : null}
       {hasAssistantContent && (
         <NextAssistantTurn>
           {hasError && !cutOff && <RunError live={live} skill={skill} />}
