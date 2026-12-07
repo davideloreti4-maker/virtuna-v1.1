@@ -155,12 +155,15 @@ export interface StreamChunk {
 }
 
 /** A streaming completion: params in → an async-iterable of chunks out. Injectable for tests. */
-export type StreamingChatComplete = (params: Record<string, unknown>) => Promise<AsyncIterable<StreamChunk>>;
+export type StreamingChatComplete = (
+  params: Record<string, unknown>,
+  opts?: { signal?: AbortSignal },
+) => Promise<AsyncIterable<StreamChunk>>;
 
-const defaultStreamComplete: StreamingChatComplete = async (params) => {
+const defaultStreamComplete: StreamingChatComplete = async (params, opts) => {
   /* eslint-disable-next-line @typescript-eslint/no-require-imports */
   const { getQwenClient } = require("@/lib/engine/qwen/client");
-  return getQwenClient().chat.completions.create({ ...params, stream: true });
+  return getQwenClient().chat.completions.create({ ...params, stream: true }, opts?.signal ? { signal: opts.signal } : undefined);
 };
 
 // ─── Public types ────────────────────────────────────────────────────────────
@@ -459,6 +462,23 @@ export interface ChatAgentStreamDeps {
    */
   sealedVisitor?: boolean;
   /**
+   * "Some skills are missing from `skills` because they already ran in this answer" — a "Retry the
+   * rest" turn (turn durability spec §4.5), which binds none of the skills its cut-off turn delivered.
+   * Stated by the caller, like `sealedVisitor`, because a resume chain can withhold EVERY generator,
+   * and "nothing bound" must then not read as an unpaid visitor: for a creator who is not sealed, the
+   * directive says the skills already ran (not "needs an account with credits"), `unbound` alone does
+   * not arm the artefact guard, and a call to a withheld skill is told it already ran. A sealed
+   * visitor is unaffected.
+   */
+  generatorsWithheld?: boolean;
+  /**
+   * With `generatorsWithheld`: the skill keys whose cards already landed in this answer. A call to one of
+   * these is told it already ran; a call to any other withheld paid skill is told to finish in words
+   * (the creator can send a new message to run it). Owner ruling 2026-12-07: words only once cards
+   * have landed.
+   */
+  deliveredSkills?: readonly string[];
+  /**
    * Phase 5: the write seam for the FREE `revise_remix` tool — the service client + resolved
    * user id, plus the repo/generator functions (injectable for hermetic tests; default to the
    * real ones). `onRevised` is threaded in separately, from `input.onRevised`, at call time — it
@@ -469,6 +489,27 @@ export interface ChatAgentStreamDeps {
    * same fail-closed shape `billing`'s "no seam" case uses for skills.
    */
   remix?: Omit<ReviseRemixDeps, "onRevised">;
+  /**
+   * The turn's Stop (spec §4.4). Checked at every round boundary, before each tool call (so before a
+   * run is admitted, ahead of `billing.gate`, and before any free tool), before a sources card, and
+   * when a run returns (before it is written, billed or streamed); passed to
+   * `streamComplete`, so the model's stream is cut mid-token. A run that returns after Stop is
+   * discarded whole. Unset: the turn cannot be stopped, as before.
+   */
+  signal?: AbortSignal;
+  /**
+   * Called at the start of every round after the first, and when a skill run returns (spec §4.2,
+   * §4.4): the route reads the Stop flag here and aborts `signal` if it is set. Unset: no read.
+   */
+  checkpoint?: () => Promise<void>;
+  /**
+   * Writes one skill run's row (run header + cards) the moment the run returns, BEFORE it is billed
+   * or streamed (spec §4.3: write → bill → deliver, the dedicated skill routes' order). `index` is the
+   * run's position in the turn. A throw ends the turn before the bill and before any frame, so a run
+   * the thread does not hold is never charged. Called only for a run with cards. Unset: nothing is
+   * written here.
+   */
+  persistRun?: (run: { name: string; skillKey?: string; blocks: unknown[] }, index: number) => Promise<void>;
 }
 
 const DEFAULT_MAX_ROUNDS = 4;
@@ -537,6 +578,8 @@ function toolUseDirective(
   cardsSlot = false,
   composedCards = false,
   web = false,
+  /** No generator bound because each already ran in this answer (a paying creator's resume). */
+  withheldOnly = false,
 ): string {
   const { generators, analysis } = splitSkills(skills);
   // NAME ONLY WHAT IS BOUND. An anonymous /go visitor gets `skills: FREE_SKILL_TOOLS`, which is EMPTY
@@ -572,6 +615,13 @@ function toolUseDirective(
             "text; never paraphrase or invent the text, and when you do not have it, ask for it " +
             "with request_input instead. "
           : "")
+      : withheldOnly
+        ? // Nothing generative is bound because every content tool already ran in this answer (a resume
+          // of a cut-off turn). The creator has paid; "needs an account with credits" would be false.
+          "The content tools already ran earlier in this answer, and their cards are on the creator's " +
+          "screen. No content tool is available while you finish it. Do NOT make more content: no tool " +
+          "call for it, and no ideas, hooks or script written out in prose. Finish the answer in words " +
+          "from where it stopped; if the creator wants another run, they can send a new message. "
       : // Nothing generative is bound (an anonymous visitor). Say so honestly instead of silently
         // becoming the generator yourself — writing the pack in prose IS delivering the paid product.
         // The wording is deliberately concrete: "offer the thinking instead" ALONE was read as licence to
@@ -1043,13 +1093,17 @@ export async function runChatAgentStream(
   // line. This still drives the DIRECTIVE and the model choice, both of which are about what the
   // model can actually do this turn.
   const unbound = splitSkills(skills).generators.length === 0;
+  const sealed = deps.sealedVisitor ?? false;
+  // A paying creator's resume that withheld every generator (see `generatorsWithheld`): not a refusal.
+  const withheldOnly = unbound && !sealed && (deps.generatorsWithheld ?? false);
   /**
    * Whether to run the artefact guard. `sealedVisitor` is the FACT (the caller's own
    * `isSealedVisitor`); `unbound` is kept as a fallback so a caller that binds nothing is still
-   * covered. Inferring this from `unbound` ALONE was the latent defect — see `sealedVisitor` in
-   * ChatAgentStreamDeps for why a free tier would have switched the guard off silently.
+   * covered (unless it bound nothing because everything already ran: `withheldOnly`). Inferring this
+   * from `unbound` ALONE was the latent defect — see `sealedVisitor` in ChatAgentStreamDeps for why
+   * a free tier would have switched the guard off silently.
    */
-  const guardArtefacts = (deps.sealedVisitor ?? false) || unbound;
+  const guardArtefacts = sealed || (unbound && !withheldOnly);
 
   let model = deps.model;
   let seed = deps.seed;
@@ -1088,7 +1142,7 @@ export async function runChatAgentStream(
   // The chat voice rule goes LAST: everything this loop streams is read by the creator, and the
   // caller's craft corpus asks for named mechanisms the rule overrides (chat-voice.ts).
   const systemContent = withChatVoice(
-    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing, !!web)}`,
+    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing, !!web, withheldOnly)}`,
   );
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
   const messages: Array<Record<string, unknown>> = [
@@ -1208,6 +1262,17 @@ export async function runChatAgentStream(
   let alreadyProsePinned = false;
 
   for (let round = 1; round <= maxRounds; round++) {
+    // Turn durability (§4.2, §4.4): the route reads the Stop flag here, and a stopped turn starts no
+    // further round. Whatever streamed so far is the route's to save. Not before round 1: that read
+    // would hold every turn's first token on a round trip to the flag store, and a Stop that early is
+    // seen by the disconnect and by the route's own watch on the flag.
+    if (round > 1) await deps.checkpoint?.();
+    if (deps.signal?.aborted) break;
+
+    // Dev only (turn durability §5): makes the error exit reachable in a live check.
+    const faultAfter = process.env.NODE_ENV !== "production" ? Number(process.env.CHAT_FAULT_AFTER_ROUND) : NaN;
+    if (Number.isInteger(faultAfter) && round > faultAfter) throw new Error("injected fault");
+
     // CONSUMED, not merely read: a pin left standing would force the same tool every remaining
     // round, which is the exact failure `forceSkill`'s "round 1 ONLY" rule exists to prevent.
     const roundPin = pinNextRound;
@@ -1295,7 +1360,7 @@ export async function runChatAgentStream(
       enable_thinking: chatThinkingEnabled(composing),
       // On the big model, thinking is capped as the writing calls' is (creative.ts).
       ...(model === QWEN_CREATIVE_MODEL && chatThinkingEnabled(composing) ? { thinking_budget: CREATIVE_THINKING_BUDGET } : {}),
-    });
+    }, deps.signal ? { signal: deps.signal } : undefined);
 
     // Accumulate the round: text streams straight through; tool-call fragments accumulate by index.
     // Once cards have been delivered this turn, the round's text budget drops to the closing-line
@@ -1441,6 +1506,9 @@ export async function runChatAgentStream(
     );
     // Appended in the model's own call order (Promise.all preserves it) so results line up with ids.
     for (const r of corpusResults) {
+      // A Stop that landed while the searches were out: no source card is shown or saved for a turn
+      // the creator ended (the route stops recording too). The rest of the round ends below.
+      if (deps.signal?.aborted) break;
       if (r.refusal) {
         toolCalls.push({
           name: "search_corpus",
@@ -1494,6 +1562,11 @@ export async function runChatAgentStream(
 
     // Execute the remaining calls in order, pushing a role:"tool" result the next round reads.
     for (const call of calls) {
+      // A stopped turn runs nothing more (spec §4.4): no paid run is admitted (checked before the gate,
+      // so nothing is reserved, dispatched or run), and no free tool either: emit_card would show a
+      // card, revise_remix would rewrite the creator's sheet, a web lookup would spend, all for a turn
+      // the creator ended. Checked again for each call, since a free tool awaits.
+      if (deps.signal?.aborted) break;
       if (input.grounding && call.name === "search_corpus") continue; // already serviced above
 
       // In-thread input affordance: the model asks for what a skill needs → emit an `input-request`
@@ -1677,6 +1750,31 @@ export async function runChatAgentStream(
       }
 
       const skill = byName.get(call.name);
+      const withheld = !skill && deps.generatorsWithheld && !sealed ? SKILL_TOOLS.find((s) => s.name === call.name) : undefined;
+      if (withheld) {
+        // A words-only resume (see `generatorsWithheld`): no paid skill runs, and none is refused as
+        // unpaid. One whose cards landed already ran; any other waits for the creator's next message.
+        const ran = deps.deliveredSkills?.includes(withheld.skillKey) ?? false;
+        toolCalls.push({ name: call.name, ran: false, note: ran ? "already ran" : "withheld" });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify(
+            ran
+              ? {
+                  error: "this skill already ran in this answer; its cards are on screen",
+                  note: "do NOT run it again or write its content in prose; continue the answer in words",
+                }
+              : {
+                  error: "no content tool runs while this answer is being finished",
+                  note:
+                    "do NOT write its content in prose; finish the answer in words, and tell the creator " +
+                    "they can send a new message to run it",
+                },
+          ),
+        });
+        continue;
+      }
       if (!skill) {
         toolCalls.push({ name: call.name, ran: false, note: "unknown skill" });
         // Every other refusal below tells the model not to answer the request in prose; this one used to
@@ -1768,17 +1866,38 @@ export async function runChatAgentStream(
         }
       }
 
+      // True only while the run's row is being written, so the catch below can tell a failed WRITE
+      // from a failed RUN. A failed run is the model's to relay; a failed write ends the turn (the
+      // route saves what streamed and marks it cut off), unbilled and unstreamed (spec §4.3).
+      let writing = false;
       try {
         // Announce the dispatch BEFORE the run: the client's capsule labels itself + seeds the
         // skill's stage plan off this, ahead of the first onStage event (~seconds later).
         input.onDispatch?.(skill.skillKey);
         const { blocks, warnings } = await skill.run(args, skillContextFor());
+        // Stop arrived while the run worked (rule 2): it is cancelled, so nothing of it is written,
+        // billed or shown. Its own model calls already finished; that cost is ours (spec §4.4, v1).
+        // The flag is read here as well as watched: where the platform never reports the disconnect,
+        // a Stop pressed during the run's minute would otherwise be found only after its cards were
+        // written, billed and shown.
+        await deps.checkpoint?.();
+        if (deps.signal?.aborted) {
+          toolCalls.push({ name: skill.name, ran: false, note: "stopped" });
+          break;
+        }
+        // WRITE → BILL → DELIVER (spec §4.3), the order the skill routes use. A failed write throws
+        // here, before the bill, so a run the thread does not hold is never charged.
+        if (blocks.length > 0) {
+          writing = true;
+          await deps.persistRun?.({ name: skill.name, skillKey: skill.skillKey, blocks }, skillRuns.length);
+          writing = false;
+        }
         if (skill.billable) {
           paidRuns++;
           // BILL ON DELIVERY — the cards are about to stream to the creator and nothing after this
           // can un-deliver them. (The dedicated routes bill after their insertMessage; here the
-          // route persists once the loop returns, so this is the same "delivered" moment reached a
-          // beat earlier. Best-effort by contract, so a ledger hiccup never costs the answer.)
+          // run's row was written just above through `persistRun`, so it is the same "delivered"
+          // moment. Best-effort by contract, so a ledger hiccup never costs the answer.)
           await deps.billing!.bill(skill.billable, admission?.tier);
         }
         for (const block of blocks) input.onBlock(block);
@@ -1840,6 +1959,7 @@ export async function runChatAgentStream(
           }),
         });
       } catch (err) {
+        if (writing) throw err;
         toolCalls.push({ name: skill.name, ran: false, note: "error" });
         messages.push({
           role: "tool",
@@ -1848,6 +1968,9 @@ export async function runChatAgentStream(
         });
       }
     }
+    // The `break`s above leave only this round's call loop; a stopped turn ends here, with no
+    // further round and no further checkpoint read.
+    if (deps.signal?.aborted) break;
   }
 
   // The guarded text is what the creator SAW, so it is also what gets persisted — otherwise the
@@ -1910,8 +2033,9 @@ export async function runChatAgentStream(
   return {
     // Unbound: the artefact guard releases what it held into the dash guard, whose own record is
     // exactly what the creator saw. Bound: every round already released, so `dash.flush()` would
-    // emit nothing; it is not called there.
-    text: unbound ? capRunawayProse(stripLeakedReasoning(flushUnbound())) : answer,
+    // emit nothing; it is not called there. A resume that withheld every generator holds nothing
+    // either (its guard is off), so it takes the bound exit.
+    text: unbound && !withheldOnly ? capRunawayProse(stripLeakedReasoning(flushUnbound())) : answer,
     skillRuns,
     uiBlocks,
     toolCalls,

@@ -16,6 +16,7 @@ import { type z } from "zod";
 import {
   MarkdownBlockSchema,
   RunHeaderBlockSchema,
+  TurnStatusBlockSchema,
   BandBlockSchema,
   PersonasBlockSchema,
   IdeaCardBlockSchema,
@@ -44,6 +45,8 @@ import { ComposedCardBlockSchema } from "./composed-card-schema";
 export const BLOCK_REGISTRY = {
   markdown: { schema: MarkdownBlockSchema as z.ZodType },
   "run-header": { schema: RunHeaderBlockSchema as z.ZodType },
+  // How a turn ended when it did not simply finish: stopped, cut off, or resumed (turn durability).
+  "turn-status": { schema: TurnStatusBlockSchema as z.ZodType },
   band: { schema: BandBlockSchema as z.ZodType },
   personas: { schema: PersonasBlockSchema as z.ZodType },
   "idea-card": { schema: IdeaCardBlockSchema as z.ZodType },

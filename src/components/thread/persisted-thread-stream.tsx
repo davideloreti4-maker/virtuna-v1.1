@@ -133,6 +133,12 @@ export function PersistedThreadStream({
     liveHasAnswer || videoRuns ? -1 : persistedTurns.findLastIndex((t) => t.blocks.length > 0);
   const chipsOn = (i: number | 'live') =>
     !NEW_LOOK_ENABLED || (i === 'live' ? liveHasAnswer && !videoRuns : i === lastAnswer);
+  // "Retry the rest" (turn durability §4.5) only on the thread's last turn, and not while a run is in
+  // flight (owner 2026-12-07, "last turn only"): a resume is appended at the thread's end, so from an
+  // earlier turn (or under a run whose ask is already stored) it would land under a newer question.
+  // A live turn or the video turn after the history is that newer question or that run.
+  const resumeOn = (i: number | 'live') =>
+    !tail && (i === 'live' ? true : !liveTurn && i === persistedTurns.length - 1);
 
   // New look: the turn's element (see TURN). `place` is its place in the thread: the persisted
   // turns, then the live one, then the tail; the last of them takes the room once a turn was sent.
@@ -153,6 +159,7 @@ export function PersistedThreadStream({
       blocks={liveTurn.blocks}
       live={liveTurn.live}
       showFollowups={chipsOn('live')}
+      offerResume={resumeOn('live')}
       ambientBaseIndex={
         ambientBaseIndex === undefined ? undefined : ambientBaseIndex + liveBaseIndex
       }
@@ -168,6 +175,7 @@ export function PersistedThreadStream({
             blocks={turn.blocks}
             blockOrigins={turn.blockOrigins}
             showFollowups={chipsOn(i)}
+            offerResume={resumeOn(i)}
             ambientBaseIndex={
               ambientBaseIndex === undefined ? undefined : ambientBaseIndex + turnBaseIndex(i)
             }

@@ -3161,7 +3161,8 @@ describe("thread feel (Task 4): the field shows Stop only until the answer is in
 describe("thread depth (Task 2): a follow-up tapped while the last answer's stream is still open waits for it", () => {
   const ASK = "hooks about meal prep for busy students";
   const [, HOOK_2] = MEAL_PREP_HOOKS.map((b) => b.props.hookLine);
-  const chats = () => requests("/api/tools/chat");
+  /** The chat runs sent. Stop's call to the server (`/api/tools/chat/stop`) is not one. */
+  const chats = () => requests("/api/tools/chat").filter((c) => !c.url.includes("/api/tools/chat/stop"));
   /** The thread as the server holds it once the hooks turn is stored: the pack under its own question. */
   const storedHooksTurn = () => ({
     ...historyThread(),
