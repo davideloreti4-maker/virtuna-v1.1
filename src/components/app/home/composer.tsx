@@ -4474,6 +4474,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // that was never the problem. So a named cause overrules it; an unnamed failure keeps it.
   const testRunCause = runFailureCauseOf(stream.error);
   const testRunCauseCopy = runErrorCopy(stream.error, "test");
+  // A photo stays a photo: a retry would start another paid reel run and fail the same way. The copy says what to do
+  // instead (paste a reel or video link), so that turn offers no retry.
+  const testRunCannotSucceed = testRunCause === "reelIsPhoto" || testRunCause === "postIsPhoto";
   const testFailedTurn = testRunFailed
     ? // The sent video only, as on testSubmitTurn above (`testTurnVideo`).
       videoTurn(
@@ -4502,8 +4505,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // The retry SURVIVES a named cause — the run is still free to repeat, and removing the
           // button would strand a user whose session or connection comes back a second later. Only
           // its label changes, to name the precondition ("Retry after signing in") rather than
-          // inviting a tap that earns the same 401 forever.
-          onRetry={testRunStillAlive ? undefined : () => void handleSubmit("test")}
+          // inviting a tap that earns the same 401 forever. The one exception is a photo
+          // (`testRunCannotSucceed`): no retry can ever read it.
+          onRetry={testRunStillAlive || testRunCannotSucceed ? undefined : () => void handleSubmit("test")}
           retryLabel={testRunCause ? testRunCauseCopy.retryLabel : "Retry the video test"}
         />,
       )

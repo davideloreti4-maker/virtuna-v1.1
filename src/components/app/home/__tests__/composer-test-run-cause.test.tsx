@@ -211,6 +211,29 @@ describe('the Test run ended because the link’s video could not be read', () =
     expect(screen.queryByText(ACCUSES_THE_POST)).toBeNull();
   });
 
+  // A photo stays a photo: each retry would start another paid reel run and fail the same way. The copy already
+  // says what to do instead (paste a reel or video link), so the turn offers no retry. Every other cause keeps it.
+  it.each([
+    ['reelIsPhoto', 'Paste a reel link. Nothing was charged.'],
+    ['postIsPhoto', 'Paste a video link. Nothing was charged.'],
+  ] as const)('%s: says it is a photo, and offers NO retry', async (cause, body) => {
+    streamState = { phase: 'error', error: RUN_FAILURE_SENTINEL[cause], quotaError: null };
+    landFromFunnel();
+    renderWithClient(<Composer />);
+
+    await waitFor(() => expect(screen.getByText('That post is a photo.')).toBeTruthy());
+    expect(screen.getByText(body)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry the video test' })).toBeNull();
+  });
+
+  it('a private or deleted reel keeps its retry', async () => {
+    streamState = { phase: 'error', error: RUN_FAILURE_SENTINEL.reelUnavailable, quotaError: null };
+    landFromFunnel();
+    renderWithClient(<Composer />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry the video test' })).toBeTruthy());
+  });
+
   it('a reading cap says videos cannot be read right now, and that nothing was charged', async () => {
     streamState = { phase: 'error', error: RUN_FAILURE_SENTINEL.upstreamLimit, quotaError: null };
     landFromFunnel();
