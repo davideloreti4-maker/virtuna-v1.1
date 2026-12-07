@@ -16,23 +16,32 @@ register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.pa
 import { createClient } from "@supabase/supabase-js";
 import type { Audience } from "../src/lib/audience/audience-types";
 import type { AnalysisInput } from "../src/lib/engine/types";
+import type { TeardownRow } from "../src/lib/funnel-next/tiles";
 import type { ResultRow } from "../src/lib/result/types";
 
+/**
+ * The audience build searches TikTok with the description's first five whitespace-separated words
+ * (`nicheQuery` in calibration.ts), so each one opens with five plain search words. The separator after
+ * them stands alone (" — "): a colon would stick to the fifth word and ride into the query.
+ */
 const DESCRIPTIONS: Record<string, string> = {
-  "content-creation": "Creators who post about making content: filming, editing, growth tactics and the creator life.",
-  comedy: "Short comedy: sketches, skits, relatable bits and characters people send to friends.",
-  business: "Business and entrepreneurship: founders, side hustles, selling, marketing and money lessons.",
-  "self-improvement": "Self-improvement: discipline, mindset, habits, productivity and becoming a better version of yourself.",
-  "health-fitness": "Fitness and health: workouts, gym progress, nutrition and body transformation.",
-  tech: "Tech: gadgets, apps, AI tools, setups and how-to tips for everyday technology.",
-  "relationships-family": "Relationships and family: couples, parenting, dating and family life moments.",
-  "education-science": "Education and science: explainers, facts, history and learning something new in a minute.",
-  lifestyle: "Lifestyle: day-in-the-life, routines, home, aesthetics and everyday moments.",
-  "art-design": "Art and design: drawing, painting, crafts, design process and creative work.",
-  "beauty-fashion": "Beauty and fashion: makeup, skincare, outfits, hauls and style tips.",
-  food: "Food: recipes, cooking, eating out, food reviews and kitchen hacks.",
-  "something-else": "A broad short-form audience on TikTok and Instagram Reels across every popular niche.",
+  "content-creation": "content creator tips video editing — Creators who post about making content: filming, editing, growth tactics and the creator life.",
+  comedy: "funny comedy skits relatable sketches — Short comedy: sketches, skits, relatable bits and characters people send to friends.",
+  business: "business entrepreneur startup side hustle — Business and entrepreneurship: founders, side hustles, selling, marketing and money lessons.",
+  "self-improvement": "self improvement discipline mindset motivation — Self-improvement: discipline, mindset, habits, productivity and becoming a better version of yourself.",
+  "health-fitness": "gym workout fitness transformation nutrition — Fitness and health: workouts, gym progress, nutrition and body transformation.",
+  tech: "tech gadgets ai tools apps — Tech: gadgets, apps, AI tools, setups and how-to tips for everyday technology.",
+  "relationships-family": "couples relationship family parenting dating — Relationships and family: couples, parenting, dating and family life moments.",
+  "education-science": "science facts history education explained — Education and science: explainers, facts, history and learning something new in a minute.",
+  lifestyle: "day in my life routine — Lifestyle: day-in-the-life, routines, home, aesthetics and everyday moments.",
+  "art-design": "art drawing painting crafts design — Art and design: drawing, painting, crafts, design process and creative work.",
+  "beauty-fashion": "makeup skincare outfit fashion beauty — Beauty and fashion: makeup, skincare, outfits, hauls and style tips.",
+  food: "easy recipes cooking food review — Food: recipes, cooking, eating out, food reviews and kitchen hacks.",
+  "something-else": "viral trending fyp funny lifehacks — A broad short-form audience on TikTok and Instagram Reels across every popular niche.",
 };
+/** What the audience build will search for: the same split as `nicheQuery`. */
+const searchOf = (description: string) => description.trim().split(/\s+/).slice(0, 5).join(" ");
+const PAGE = 1000;
 
 type Mode = { kind: "dry" } | { kind: "one"; niche: string } | { kind: "all" };
 function modeOf(argv: string[]): Mode | null {
@@ -54,16 +63,25 @@ async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const db = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
-  const { data: rows, error } = await db
-    .from("outlier_teardowns")
-    .select("id, platform, video_url, cover_url, niche, views, outlier_multiplier, baseline_label")
-    .eq("status", "extracted")
-    .order("id")
-    .limit(5000);
-  if (error) throw error;
+  // PostgREST caps one read (1000 rows by default): page by id until a short page, and check the total.
   // Postgres numeric/bigint arrive as strings from PostgREST: make them numbers, or badges and order break.
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-  const typed = (rows ?? []).map((r) => ({ ...r, outlier_multiplier: num(r.outlier_multiplier), views: num(r.views) }));
+  const typed: TeardownRow[] = [];
+  let expected: number | null = null;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error, count } = await db
+      .from("outlier_teardowns")
+      .select("id, platform, video_url, cover_url, niche, views, outlier_multiplier, baseline_label", { count: "exact" })
+      .eq("status", "extracted")
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`outlier_teardowns rows ${from}-${from + PAGE - 1}: ${error.message}`);
+    expected = count;
+    const page = data ?? [];
+    typed.push(...page.map((r) => ({ ...r, outlier_multiplier: num(r.outlier_multiplier), views: num(r.views) })));
+    if (page.length < PAGE) break;
+  }
+  if (expected !== null && typed.length !== expected) throw new Error(`read ${typed.length} of ${expected} library rows`);
   const tiles = pickTiles(typed, new URL(url).host);
 
   console.table(
@@ -71,6 +89,11 @@ async function main() {
   );
   const missing = tiles.filter((t) => !DESCRIPTIONS[t.niche]).map((t) => t.niche);
   if (missing.length) throw new Error(`no description for: ${missing.join(", ")}`);
+  // The owner sees every search before anything is paid for; a query that is not five plain words stops the run.
+  const searches = tiles.map((t) => ({ niche: t.niche, search: searchOf(DESCRIPTIONS[t.niche]!) }));
+  console.table(searches);
+  const unclean = searches.filter((s) => !/^[a-z0-9]+( [a-z0-9]+){4}$/.test(s.search)).map((s) => `${s.niche} ("${s.search}")`);
+  if (unclean.length) throw new Error(`search is not five plain words: ${unclean.join(", ")}`);
 
   if (mode.kind === "dry") {
     const { data: recent } = await db
