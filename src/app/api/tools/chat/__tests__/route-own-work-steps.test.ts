@@ -20,8 +20,9 @@ const stepsOf = (sse: string) =>
     .split("\n\n")
     .filter((f) => f.startsWith("event: run-step\n"))
     .map((f) => JSON.parse(f.split("\n").find((l) => l.startsWith("data: "))!.slice(6)) as Step);
-const rowSteps = (id: string) =>
-  ((db().tables.messages!.find((r) => r.id === id)?.body as { steps?: Step[] } | undefined)?.steps ?? []).map((s) => [s.id, s.status, s.words]);
+/** A stored row's steps, whole. */
+const storedSteps = (id: string): Step[] => (db().tables.messages!.find((r) => r.id === id)?.body as { steps?: Step[] } | undefined)?.steps ?? [];
+const rowSteps = (id: string) => storedSteps(id).map((s) => [s.id, s.status, s.words]);
 const questionRun = () => (db().tables.messages!.find((r) => r.role === "user")!.body as { run: { skill: string; steps: Step[]; ended?: string } }).run;
 
 describe("the chat's own work, through the route", () => {
@@ -127,6 +128,11 @@ describe("a dispatched run's end, through the route", () => {
       ["source", "done", "Picked the video to build on"],
       ["write", "failed", "Writing hooks on its shape"],
     ]);
+    // The picked video's handle and views reach the live frame, the text row and the question row a reload reads.
+    const chip = expect.objectContaining({ handle: "nia.makes", metric: "2.1M views" });
+    expect(stepsOf(sse).find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
+    expect(storedSteps(deriveRowId(TURN, "text")).find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
+    expect(questionRun().steps.find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
     // The turn answered (in words): its run is not ended failed, only the dispatched run is crossed.
     expect(questionRun().ended).toBeUndefined();
   });

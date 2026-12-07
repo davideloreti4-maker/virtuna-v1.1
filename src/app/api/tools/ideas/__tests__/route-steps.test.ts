@@ -202,12 +202,18 @@ describe("POST /api/tools/ideas — its steps, through the real runner", () => {
     expect(raw.indexOf('"status":"failed"')).toBeLessThan(raw.indexOf("event: done\n"));
 
     expect((insertMessage as Mock).mock.calls.some((c) => c[1] === "assistant")).toBe(false);
-    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string; words: string }> } };
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as {
+      run: { ended?: string; steps: Array<{ id: string; status: string; words: string; evidence?: { source?: unknown } }> };
+    };
     expect(stored.run.ended).toBe("failed");
     expect(stored.run.steps.map((s) => [s.id, s.status, s.words])).toEqual([
       ["find", "done", "Looked through proven videos"],
       ["source", "done", "Picked the video to build on"],
       ["write", "failed", "Finding ideas in its format"],
     ]);
+    // The picked video's handle and views reach the live frame and the question row a reload reads.
+    const chip = expect.objectContaining({ handle: "nia.makes", metric: "2.1M views" });
+    expect((framesOf(raw, "run-step").find((s) => s.id === "source")!.evidence as { source: unknown }).source).toEqual(chip);
+    expect(stored.run.steps.find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
   });
 });

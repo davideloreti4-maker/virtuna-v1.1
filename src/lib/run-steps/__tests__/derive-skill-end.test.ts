@@ -74,6 +74,8 @@ describe("a dispatched run that ends without its result", () => {
       ["2:write", "failed", "Writing hooks on its shape"],
       ["tool:4:0", "done", "Searched the web"],
     ]);
+    // The picked video's handle and views ride its chip, untouched by the cross.
+    expect(state.steps.find((s) => s.id === "2:source")!.evidence!.source).toEqual({ handle: "nia.makes", metric: "2.1M views" });
   });
 
   it("a run that reported no step of its own: nothing to cross, not even an earlier one", () => {

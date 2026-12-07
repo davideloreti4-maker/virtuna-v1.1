@@ -222,8 +222,13 @@ function put(state: StepsState, step: RunStep): Derived {
   return { state: { ...state, steps }, changed: [next] };
 }
 
-/** Replace a step already in the list whole, evidence included (`put` keeps the evidence a step had; this drops it). */
-function replace(state: StepsState, step: RunStep): Derived {
+/**
+ * Replace a step already in the list whole, evidence included (`put` keeps the evidence a step had; this
+ * drops it). An id not in the list: nothing, so no frame ever reports a step the list does not hold.
+ * Exported for its test (both callers pass the working find step).
+ */
+export function replaceStep(state: StepsState, step: RunStep): Derived {
+  if (!state.steps.some((s) => s.id === step.id)) return nothing(state);
   return { state: { ...state, steps: state.steps.map((s) => (s.id === step.id ? step : s)) }, changed: [step] };
 }
 
@@ -262,7 +267,7 @@ function fromStage(state: StepsState, name: string, status: "active" | "done"): 
       // The writing starts with no video announced: the find step closes, neutrally (decision 5), and
       // drops its covers — no picture beside a "no video" claim (decision 25).
       if (status === "active" && !state.sourced && workingFind(state)) {
-        out = replace(state, { id: `${prefix}find`, words: FIND.none, status: "done" });
+        out = replaceStep(state, { id: `${prefix}find`, words: FIND.none, status: "done" });
       }
       return andPut(out, { id: `${prefix}write`, words: tense(state.sourced ? write.onSource : write.plain, status), status });
     }
@@ -324,7 +329,7 @@ function fromFind(state: StepsState, e: Extract<StepEvent, { type: "find" }>): D
         .filter((item) => item.kind === "video" && isSafeEvidenceUrl(item.image))
         .slice(0, MAX_FIND_COVERS)
         .map((item) => ({ kind: "video" as const, image: item.image!.trim() }));
-  return replace(next, {
+  return replaceStep(next, {
     id: step.id,
     words: e.carried ? FIND_CARRIED[0] : FIND.active,
     status: "active",

@@ -305,7 +305,7 @@ describe("a dispatched generator's end (the real hooks skill and runner)", () =>
 
   it("no card made (the writer returned none): its end is NOT ok, and its last step gets the cross in its working words", async () => {
     writerReturns([]);
-    const { steps, ended, sent } = await turn([REAL_HOOKS], [["generate_hooks", { topic: "meal prep" }]]);
+    const { steps, list, ended, sent } = await turn([REAL_HOOKS], [["generate_hooks", { topic: "meal prep" }]]);
     expect(ended).toEqual([["hooks", false]]);
     expect(sent.slice(-2)).toEqual([
       ["write", "done", "Wrote hooks on its shape"],
@@ -316,6 +316,7 @@ describe("a dispatched generator's end (the real hooks skill and runner)", () =>
       ["source", "done", "Picked the video to build on"],
       ["write", "failed", "Writing hooks on its shape"],
     ]);
+    expect(list[1]!.evidence!.source).toEqual(expect.objectContaining({ handle: "nia.makes", metric: "2.1M views" }));
   });
 
   it("it threw after every stage had ended: the loop goes on, and the last step gets the cross in its working words", async () => {
@@ -337,7 +338,7 @@ describe("a dispatched generator's end (the real hooks skill and runner)", () =>
     writerReturns([]);
     const web: WebRunner = async () => ({ ok: true as const, answer: "Mornings.", sources: [{ url: "https://www.later.com/blog/x", title: "Later" }] });
     const readOk: SkillTool = { ...REAL_READ, run: async () => ({ blocks: [], warnings: [] }) };
-    const { steps, ended } = await turn(
+    const { steps, list, ended } = await turn(
       [REAL_HOOKS, readOk],
       [
         ["web_search", { question: "best time to post on TikTok" }],
@@ -358,5 +359,6 @@ describe("a dispatched generator's end (the real hooks skill and runner)", () =>
       ["2:source", "done", "Picked the video to build on"],
       ["2:write", "failed", "Writing hooks on its shape"],
     ]);
+    expect(list.find((s) => s.id === "2:source")!.evidence!.source).toEqual(expect.objectContaining({ handle: "nia.makes", metric: "2.1M views" }));
   });
 });

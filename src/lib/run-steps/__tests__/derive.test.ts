@@ -9,6 +9,7 @@ import {
   deriveSteps,
   domainsOf,
   initialSteps,
+  replaceStep,
   type StepEvent,
   type StepsState,
 } from "../derive";
@@ -605,6 +606,14 @@ describe("honesty", () => {
   it("the grounding stage's name is the one gather-for-run reports", () => {
     const gather = readFileSync(join(__dirname, "../../grounding/gather-for-run.ts"), "utf8");
     expect(gather).toContain(`GROUNDING_STAGE_NAME = "${GROUNDING_STAGE}"`);
+  });
+});
+
+describe("replaceStep", () => {
+  it("swaps a known step whole (its evidence dropped); an id not in the list changes nothing and reports nothing", () => {
+    const state = { ...initialSteps("hooks"), steps: [{ id: "find", words: "Looking through proven videos", status: "active" as const, evidence: { items: [{ kind: "video" as const, image: "https://cdn.example/a.jpg" }] } }] };
+    expect(replaceStep(state, { id: "find", words: "No proven video to build on", status: "done" }).state.steps).toEqual([{ id: "find", words: "No proven video to build on", status: "done" }]);
+    expect(replaceStep(state, { id: "nope", words: "x", status: "done" })).toEqual({ state, changed: [] });
   });
 });
 

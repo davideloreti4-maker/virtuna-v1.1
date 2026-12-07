@@ -212,12 +212,20 @@ describe("POST /api/tools/hooks — its steps, in the runner's real order", () =
     expect(framesOf(raw, "run-step").some((s) => s.status === "failed")).toBe(false);
 
     const answer = (insertMessage as Mock).mock.calls.find((c) => c[1] === "assistant")!;
-    expect((answer[4] as { steps: Array<{ id: string }> }).steps.map((s) => s.id)).toEqual(["find", "source", "write"]);
+    const answerSteps = (answer[4] as { steps: Array<{ id: string; evidence?: { source?: unknown } }> }).steps;
+    expect(answerSteps.map((s) => s.id)).toEqual(["find", "source", "write"]);
 
-    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { blocks: unknown[]; run: { skill: string; steps: unknown[] } };
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as {
+      blocks: unknown[];
+      run: { skill: string; steps: Array<{ id: string; evidence?: { source?: unknown } }> };
+    };
     expect(stored.blocks).toEqual(QUESTION.body.blocks);
     expect(stored.run.skill).toBe("hooks");
     expect(stored.run.steps).toHaveLength(3);
+    // The picked video's handle and views reach both stored rows: the answer's list and the question's run.
+    const chip = expect.objectContaining({ handle: "nia.makes", metric: "2.1M views" });
+    expect(answerSteps.find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
+    expect(stored.run.steps.find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
   });
 
   it("the assembler sheds the video: no source is announced, and the find step closes neutrally, never with a cross", async () => {
@@ -262,13 +270,19 @@ describe("POST /api/tools/hooks — its steps, in the runner's real order", () =
       ["write", "failed", "Writing hooks on its shape"],
     ]);
     expect((insertMessage as Mock).mock.calls.some((c) => c[1] === "assistant")).toBe(false);
-    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string; words: string }> } };
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as {
+      run: { ended?: string; steps: Array<{ id: string; status: string; words: string; evidence?: { source?: unknown } }> };
+    };
     expect(stored.run.ended).toBe("failed");
     expect(stored.run.steps.map((s) => [s.id, s.status, s.words])).toEqual([
       ["find", "done", "Looked through proven videos"],
       ["source", "done", "Picked the video to build on"],
       ["write", "failed", "Writing hooks on its shape"],
     ]);
+    // The picked video's handle and views reach the live frame and the question row a reload reads.
+    const chip = expect.objectContaining({ handle: "nia.makes", metric: "2.1M views" });
+    expect((framesOf(raw, "run-step").find((s) => s.id === "source")!.evidence as { source: unknown }).source).toEqual(chip);
+    expect(stored.run.steps.find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
   });
 
   it("the writing fails: its cross streams, and the question's run is stored as failed", async () => {

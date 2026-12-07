@@ -199,7 +199,10 @@ describe("POST /api/tools/script — its steps, through the real runner", () => 
     expect(raw.indexOf('"status":"failed"')).toBeLessThan(raw.indexOf("event: done\n"));
 
     expect((insertMessage as Mock).mock.calls.some((c) => c[1] === "assistant")).toBe(false);
-    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { blocks: unknown[]; run: { ended?: string; steps: Array<{ id: string; status: string }> } };
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as {
+      blocks: unknown[];
+      run: { ended?: string; steps: Array<{ id: string; status: string; evidence?: { source?: unknown } }> };
+    };
     expect(stored.blocks).toEqual(QUESTION.body.blocks);
     expect(stored.run.ended).toBe("failed");
     expect(stored.run.steps.map((s) => [s.id, s.status])).toEqual([
@@ -207,6 +210,10 @@ describe("POST /api/tools/script — its steps, through the real runner", () => 
       ["source", "done"],
       ["write", "failed"],
     ]);
+    // The picked video's handle and views reach the live frame and the question row a reload reads.
+    const chip = expect.objectContaining({ handle: "nia.makes", metric: "2.1M views" });
+    expect((framesOf(raw, "run-step").find((s) => s.id === "source")!.evidence as { source: unknown }).source).toEqual(chip);
+    expect(stored.run.steps.find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
   });
 
   it("a script from a carried hook: the find step fetches the video the hook was built on (no covers), and builds on the same video", async () => {
@@ -235,5 +242,10 @@ describe("POST /api/tools/script — its steps, through the real runner", () => 
     // A carried run looked nothing through: no row of covers; the video and its views in the chip.
     expect(steps.slice(0, 3).every((s) => s.evidence === undefined)).toBe(true);
     expect((steps[3]!.evidence as { source: { handle: string; metric?: string } }).source).toMatchObject({ handle: "nia.makes", metric: "2.1M views" });
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { steps: Array<{ id: string; words: string; evidence?: { source?: unknown } }> } };
+    expect(stored.run.steps.find((s) => s.id === "source")).toMatchObject({
+      words: "Building on the same video",
+      evidence: { source: { handle: "nia.makes", metric: "2.1M views" } },
+    });
   });
 });
