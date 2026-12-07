@@ -28,6 +28,16 @@ beforeEach(() => {
   (createClient as Mock).mockResolvedValue(db.client);
 });
 
+type Row = Record<string, unknown>;
+/** The table as it is now, deep-copied. */
+const snapshot = (): Row[] => structuredClone(db.tables.messages!);
+/** Every row but `id` exactly as in `before`: a write reaches its own row and no other. */
+const expectOnlyChanged = (before: Row[], id: string) => {
+  const others = (rows: Row[]) => rows.filter((r) => r.id !== id);
+  expect(db.tables.messages).toHaveLength(before.length);
+  expect(others(db.tables.messages!)).toEqual(others(before));
+};
+
 describe("withRun", () => {
   it("sets the run on either body form and never touches the blocks", () => {
     expect(withRun({ kcGenVersion: "gen.1.0.0", blocks: [ask("x")] }, RUN)).toEqual({ kcGenVersion: "gen.1.0.0", blocks: [ask("x")], run: RUN });
@@ -56,6 +66,17 @@ describe("questionRunWriter", () => {
     await write(RUN);
     await write({ ...RUN, ended: "failed" });
     expect((await loadMessages(THREAD))[0]!.run).toEqual({ ...RUN, ended: "failed" });
+  });
+
+  it("a write reaches the question row only: the chat's earlier rows and another chat's stay as they were", async () => {
+    await insertMessage(THREAD, "user", [ask("an earlier question")], undefined, { run: { ...RUN, steps: [] } });
+    await insertMessage(THREAD, "assistant", [ask("an earlier answer")], "gen.1.0.0", { steps: [STEP] });
+    await insertMessage("thread-other", "user", [ask("another chat's question")], "gen.1.0.0");
+    const question = await insertUserTurnUnlessRepeat(THREAD, ask("q"), "gen.1.0.0");
+    const before = snapshot();
+    await questionRunWriter(question)!(RUN);
+    expectOnlyChanged(before, question.id);
+    expect(db.tables.messages!.find((r) => r.id === question.id)!.body).toMatchObject({ run: RUN });
   });
 
   it("no row, or a row without its body, gives no writer", () => {
@@ -103,6 +124,34 @@ describe("a question the client stored (remix, explore): found, then kept", () =
     expect(message!.blocks).toEqual([ask("remix this")]);
     expect(message!.run).toEqual({ skill: "remix", startedAt, steps: [step] });
   });
+
+  it("findRecentQuestion: a question whose run ended, or one already answered, is not a run's", async () => {
+    await insertMessage(THREAD, "user", [ask("remix this")], undefined, { run: { ...remixRun(agoIso(5_000)), ended: "failed" } });
+    expect(await findRecentQuestion(THREAD, "remix", 120_000)).toBeNull();
+    await insertMessage("thread-2", "user", [ask("remix that")], undefined, { run: remixRun(agoIso(5_000)) });
+    await insertMessage("thread-2", "assistant", [ask("Here is the remix.")], "gen.1.0.0");
+    expect(await findRecentQuestion("thread-2", "remix", 120_000)).toBeNull();
+  });
+
+  it("recentQuestionRunWriter: a second run's first write, before its question lands, leaves the previous run's question alone; its next write lands on its own", async () => {
+    // The previous remix, 30 s ago, inside the window and still the chat's last message.
+    const previous = await insertMessage(THREAD, "user", [ask("https://www.tiktok.com/@x/video/1")], undefined, { run: remixRun(agoIso(30_000)) });
+    await insertMessage("thread-other", "user", [ask("another chat's question")], undefined, { run: remixRun(agoIso(0)) });
+    const write = recentQuestionRunWriter(THREAD, "remix");
+    const beforeFirst = snapshot();
+    await write({ skill: "remix", startedAt: agoIso(0), steps: [] });
+    expect(db.tables.messages).toEqual(beforeFirst);
+
+    const startedAt = agoIso(500);
+    const current = await insertMessage(THREAD, "user", [ask("https://www.tiktok.com/@x/video/2")], undefined, { run: remixRun(startedAt) });
+    const beforeSecond = snapshot();
+    const step: RunStep = { id: "get", words: "Got the video", status: "done" };
+    await write({ skill: "remix", startedAt: agoIso(0), steps: [step] });
+    expectOnlyChanged(beforeSecond, current.id);
+    expect(db.tables.messages!.find((r) => r.id === previous.id)).toEqual(beforeFirst.find((r) => r.id === previous.id));
+    const messages = await loadMessages(THREAD);
+    expect(messages.find((m) => m.id === current.id)!.run).toEqual({ skill: "remix", startedAt, steps: [step] });
+  });
 });
 
 describe("insertMessage / insertMessageOnce / loadMessages carry steps and runs", () => {
@@ -142,6 +191,17 @@ describe("insertMessage / insertMessageOnce / loadMessages carry steps and runs"
     const [message] = await loadMessages(THREAD);
     expect(message!.blocks).toEqual([ask("cards")]);
     expect(message!.steps).toEqual([STEP]);
+  });
+
+  it("writeAnswerSteps reaches its own row only", async () => {
+    await insertMessage(THREAD, "user", [ask("q")], undefined, { run: { ...RUN, steps: [] } });
+    await insertMessage("thread-other", "assistant", [ask("another chat's answer")], "gen.1.0.0");
+    const { row } = await insertMessageOnce("run-row", THREAD, "assistant", [ask("cards")], "gen.1.0.0");
+    await insertMessage(THREAD, "assistant", [ask("a later row")], "gen.1.0.0");
+    const before = snapshot();
+    await writeAnswerSteps(row, [STEP]);
+    expectOnlyChanged(before, "run-row");
+    expect(db.tables.messages!.find((r) => r.id === "run-row")!.body).toMatchObject({ steps: [STEP] });
   });
 });
 

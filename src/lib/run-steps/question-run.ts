@@ -13,7 +13,10 @@
  *    writes that row while its run is out: its blocks never change after insert, and its `run` is this
  *    writer's alone (one recorder per request; a Retry gets a new writer from the re-returned row).
  *  - `recentQuestionRunWriter` (remix, explore: the client stored the question) reads the row once,
- *    when it finds it, then owns its `run` the same way; the row's own start and skill are kept.
+ *    when it finds it, then owns its `run` the same way; the row's own start and skill are kept. It
+ *    takes only a question that started around its own creation, is still the chat's last message, and
+ *    whose run has not ended: the route's first write usually comes before the client's store lands,
+ *    and the chat's last question then is the PREVIOUS run's, which must never be taken for this one.
  *  - `stampRecentVideoRun` (Task 10) writes only `test` rows, which no recorder writes (a video's run
  *    is not recorded here). The two kinds never meet, so they cannot clobber each other.
  *
@@ -27,8 +30,20 @@ import type { Json } from "@/types/database.types";
 
 /** The window a client-stored question's run is looked for in: the reopened wait's (composer.tsx REOPENED_WAIT_MS). */
 export const RECENT_QUESTION_MS = 2 * 60_000;
-/** A server clock a little behind the client's must not hide a question just stored. */
+/**
+ * `run.startedAt` is set by the server instance that stored the question (`/api/threads/user-turn`); the
+ * instance reading it may run a little behind, so a start this far in its future still counts as now.
+ */
 const CLOCK_SKEW_MS = 5_000;
+/**
+ * How long before a client-stored question's writer was created the question may have started and still
+ * be this run's. The composer sends the question's store and the run's request together, and the run's
+ * route does its own checks (auth, credits, the chat, a cold start) before it creates the writer, so the
+ * question can start first. A previous run's question is older than this, or followed by its answer, or
+ * ended. Narrower risks missing this run's question (its progress is then not kept); wider risks taking
+ * the previous one (its run would be overwritten), which the other two checks mostly rule out.
+ */
+const QUESTION_LEAD_MS = 10_000;
 
 /** The body in the object form, or null when it holds no blocks. */
 function objectBody(body: unknown): Record<string, unknown> | null {
@@ -80,9 +95,10 @@ export interface RecentQuestion {
 }
 
 /**
- * The chat's latest question, when its run is `skill`'s and began inside `withinMs` — else null. The
- * latest only: a newer question (with another run, or none) means this run's question is not the one
- * on screen, and a stamp there would hit the wrong row.
+ * The chat's last message, when it is a question whose run is `skill`'s, has not ended, and began inside
+ * `withinMs` — else null. The last message only: a newer question (with another run, or none) means
+ * this run's question is not the one on screen, and an answer after it means its run is over; either
+ * way a write there would hit the wrong row.
  */
 export async function findRecentQuestion(
   threadId: string,
@@ -94,7 +110,6 @@ export async function findRecentQuestion(
     .from("messages")
     .select("*")
     .eq("thread_id", threadId)
-    .eq("role", "user")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -103,9 +118,10 @@ export async function findRecentQuestion(
     return null;
   }
   if (!data) return null;
-  const row = data as { id: string; body: unknown };
+  const row = data as { id: string; role: unknown; body: unknown };
+  if (row.role !== "user") return null;
   const run = parseStoredRun((row.body as { run?: unknown } | null)?.run);
-  if (!run || run.skill !== skill) return null;
+  if (!run || run.skill !== skill || run.ended) return null;
   const age = now - Date.parse(run.startedAt);
   return age >= -CLOCK_SKEW_MS && age <= withinMs ? { id: row.id, body: row.body, run } : null;
 }
@@ -114,17 +130,24 @@ export async function findRecentQuestion(
  * The writer for a question the CLIENT stored (`/api/threads/user-turn` with `skill`: remix, explore).
  * The client's store races the route's first step, so each call looks for the row until it finds it
  * (a call before then writes nothing); once found, the row is kept and its run rewritten on each call,
- * on the row's own skill and start. Never throws.
+ * on the row's own skill and start. Only a question that started no earlier than `QUESTION_LEAD_MS`
+ * before this writer was created is this run's: until the new question lands, the chat's last question
+ * may be the previous run's (a second remix inside the window), and that one is left alone and never
+ * kept — the next call looks again. Never throws.
  */
 export function recentQuestionRunWriter(
   threadId: string,
   skill: string,
   withinMs: number = RECENT_QUESTION_MS,
 ): (run: StoredRun) => Promise<void> {
+  const notBefore = Date.now() - QUESTION_LEAD_MS;
   let found: RecentQuestion | null = null;
   return async (run) => {
     try {
-      found ??= await findRecentQuestion(threadId, skill, withinMs);
+      if (!found) {
+        const hit = await findRecentQuestion(threadId, skill, withinMs);
+        if (hit && Date.parse(hit.run.startedAt) >= notBefore) found = hit;
+      }
       if (!found) return;
       const next = withRun(found.body, { ...run, skill: found.run.skill, startedAt: found.run.startedAt });
       if (next) await writeBody(found.id, next, "client question run");
