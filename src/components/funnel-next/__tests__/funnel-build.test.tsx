@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 
 /**
  * The build page under the funnel's cards (spec 2026-12-07 handle-first, §1 screens 2–4, §3). The network
@@ -10,11 +10,26 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/app/checkout-modal", () => ({
-  CheckoutModal: ({ open, returnUrl, funnelAudienceId, onComplete }: { open: boolean; returnUrl?: string; funnelAudienceId?: string; onComplete?: () => void }) =>
+  CheckoutModal: ({
+    open,
+    returnUrl,
+    funnelAudienceId,
+    onComplete,
+    onClose,
+  }: {
+    open: boolean;
+    returnUrl?: string;
+    funnelAudienceId?: string;
+    onComplete?: () => void;
+    onClose: () => void;
+  }) =>
     open ? (
       <div role="dialog" aria-label="checkout" data-return={returnUrl} data-audience={funnelAudienceId ?? ""}>
         <button type="button" onClick={onComplete}>
           whop-paid
+        </button>
+        <button type="button" onClick={onClose}>
+          whop-close
         </button>
       </div>
     ) : null,
@@ -32,7 +47,7 @@ import { PAY_FIRST_REFUSAL } from "@/lib/funnel-next/ip-bucket";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { formatCount } from "@/lib/result/count";
 import { FunnelFlow } from "../funnel-flow";
-import { FACTS_RETRY_MS } from "../use-funnel";
+import { FACTS_RETRY_MS, useFunnel } from "../use-funnel";
 
 const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
 const NEW_USER = "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70";
@@ -390,6 +405,35 @@ describe("a build refused for want of a session (401)", () => {
     untouched();
     expect(kept().userId).toBe(USER);
   });
+  it("a payment another tab recorded counts too: the session is never refreshed, dropped or replaced", async () => {
+    // The 401 arrives after another tab (Whop's return there) kept a payment for this user: this page never rendered it.
+    calibrate = () => {
+      localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify({ ...kept(), paidAt: Date.now() }));
+      return new Response("{}", { status: 401 });
+    };
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await cards23();
+    await settled(1);
+    expect(posted).toHaveLength(1);
+    expect(auth.refreshSession).not.toHaveBeenCalled();
+    untouched();
+    expect(kept()).toMatchObject({ userId: USER, paidAt: expect.any(Number) });
+  });
+  it("a refresh that throws (not an auth error) ends as the build-failed card, and Try again works", async () => {
+    let answers = [() => new Response("{}", { status: 401 }), () => sse(DONE)];
+    calibrate = () => answers.shift()!();
+    auth.refreshSession.mockRejectedValue(new TypeError("Cannot read properties of undefined (reading 'refresh_token')"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await cards23();
+    fireEvent.click(await screen.findByRole("button", { name: W.buildFailed.retry }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/audience/${AUD}?funnel=1`));
+    expect(posted).toHaveLength(2);
+    untouched();
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("[funnel] the build did not run"), expect.any(TypeError));
+    answers = [];
+    await settled(2);
+  });
   it("a signed-in account is never swapped for an anonymous one: the build-failed card", async () => {
     calibrate = () => new Response("{}", { status: 401 });
     render(<FunnelFlow facts={{ ...FACTS, anonymous: false }} place={{ kind: "build" }} />);
@@ -426,6 +470,44 @@ describe("focus and announcements", () => {
     await waitFor(() => expect(document.activeElement).toBe(retry));
     await settled(1);
   });
+  it("Try again after the route's sentence keeps the focus in the card: the building title", async () => {
+    const said = "Attila couldn't load this account's videos right now. That's on our side, not your handle, and nothing was charged. Try again in a few minutes.";
+    calibrate = () => sse(["error", { message: said, retry: true, unreadable: false }]);
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await cards23();
+    await screen.findByText(said);
+    calibrate = () => sse(["evidence", { handle: "nia.tests", displayName: "Nia", videos: [] }]);
+    // A press focuses the button (the test DOM's click does not): then the button goes as the build starts again.
+    const retry = screen.getByRole("button", { name: W.buildFailed.retry });
+    retry.focus();
+    expect(document.activeElement).toBe(retry);
+    await act(async () => {
+      fireEvent.click(retry);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const title = await screen.findByRole("heading", { name: W.building.title("nia.tests", true) });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(screen.queryByText(said)).toBeNull();
+    await settled(2);
+  });
+  it("the pay-first card takes the focus on its one action", async () => {
+    render(<FunnelFlow facts={{ ...FACTS, freeBuild: "pay-first" }} place={{ kind: "build" }} />);
+    await cards23();
+    const pay = await screen.findByRole("button", { name: payFirstAction(true, "nia.tests") });
+    await waitFor(() => expect(document.activeElement).toBe(pay));
+  });
+  it("the payment-failed notice is said once: a closed second checkout does not bring it back", async () => {
+    keep({ isOwn: true, lens: "grow", buildStartedAt: Date.now() - 10 * 60_000 });
+    window.history.replaceState(null, "", "/audience/new?funnel=paid&status=failed");
+    render(<FunnelFlow facts={{ ...FACTS, freeBuild: "pay-first" }} place={{ kind: "build" }} />);
+    await waitFor(() => expect(document.querySelector("[data-funnel-notice]")!.textContent).toBe(W.reveal.paymentFailed));
+    fireEvent.click(screen.getByRole("button", { name: payFirstAction(true, "nia.tests") }));
+    fireEvent.click(await screen.findByRole("button", { name: "whop-close" }));
+    await screen.findByRole("button", { name: payFirstAction(true, "nia.tests") });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(document.querySelector("[data-funnel-notice]")!.textContent).toBe("");
+    expect(screen.queryByText(W.reveal.paymentFailed)).toBeNull();
+  });
   it("the payment-failed notice is a live region in the card before its words arrive", async () => {
     keep({ isOwn: true, lens: "grow", buildStartedAt: Date.now() - 10 * 60_000 });
     window.history.replaceState(null, "", "/audience/new?funnel=paid&status=failed");
@@ -438,6 +520,17 @@ describe("focus and announcements", () => {
     expect(region.textContent).toBe("");
     await waitFor(() => expect(region.textContent).toBe(W.reveal.paymentFailed));
     expect(document.querySelector("[data-funnel-notice]")).toBe(region);
+  });
+});
+
+describe("useFunnel: Whop's failed return", () => {
+  it("is shown on the stage it was read for; a later stage (the audience made: the reveal) never shows it again", async () => {
+    keep({ isOwn: true, lens: "grow", buildStartedAt: Date.now() - 10 * 60_000 });
+    window.history.replaceState(null, "", "/audience/new?funnel=paid&status=failed");
+    const { result } = renderHook(() => useFunnel({ ...FACTS, freeBuild: "pay-first" }));
+    await waitFor(() => expect(result.current.view).toMatchObject({ stage: "pay-first", notice: "payment-failed" }));
+    act(() => result.current.answer({ audienceId: AUD }));
+    expect(result.current.view).toMatchObject({ stage: "reveal", notice: null });
   });
 });
 

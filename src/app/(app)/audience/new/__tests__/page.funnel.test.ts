@@ -132,7 +132,9 @@ describe("/audience/new?funnel", () => {
   it("another read the page makes is not a funnel read (the stub sees it)", async () => {
     const { Page } = await load();
     await Page(search({}));
-    expect(reads).toEqual(["connected_accounts"]);
+    // The page's other reads may grow (Instagram parity PR1 reads connected_accounts again): the stub sees them, and
+    // none of them is a funnel read.
+    expect(reads).toContain("connected_accounts");
     expect(funnelReads()).toEqual([]);
   });
 

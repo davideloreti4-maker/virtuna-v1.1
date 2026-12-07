@@ -16,10 +16,11 @@ const NOTICE_AFTER_MS = 100;
  *  dismissed: the card's own buttons move the funnel on. */
 export function FunnelOverlay({ card, notice, children }: { card: string; notice?: string | null; children: ReactNode }) {
   const [said, setSaid] = useState<string | null>(null);
+  // A new card (a stage change) clears a notice still on its way, as a new notice does.
   useEffect(() => {
     const t = setTimeout(() => setSaid(notice ?? null), NOTICE_AFTER_MS);
     return () => clearTimeout(t);
-  }, [notice]);
+  }, [notice, card]);
   return (
     <DialogPrimitive.Root open modal>
       <DialogPrimitive.Portal>

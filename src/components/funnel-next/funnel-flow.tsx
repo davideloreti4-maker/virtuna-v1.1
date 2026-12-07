@@ -7,7 +7,13 @@ import { BuildingView } from "@/components/audience-next/building-view";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { initialOf } from "@/lib/audience-next/audience-model";
 import { startBuild, type BuildState } from "@/lib/audience-next/build-state";
-import { funnelBuildRequest, runFunnelBuild, type FunnelBuildListener, type FunnelEvidence } from "@/lib/funnel-next/build";
+import {
+  funnelBuildRequest,
+  runFunnelBuild,
+  type FunnelBuildListener,
+  type FunnelBuildOutcome,
+  type FunnelEvidence,
+} from "@/lib/funnel-next/build";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { isRunning, RESUME_BUILD_MS, startedAfterPaying, type FunnelAnswers, type FunnelPlatform } from "@/lib/funnel-next/step";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
@@ -52,7 +58,7 @@ interface Build {
  */
 export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place: FunnelPlace }) {
   const router = useRouter();
-  const { facts, answers, view, answer, markPaid, refresh, markPayFirst, renewSession } = useFunnel(first);
+  const { facts, answers, view, answer, markPaid, refresh, markPayFirst, renewSession, dismissNotice } = useFunnel(first);
   const [build, setBuild] = useState<BuildState | null>(null);
   const [evidence, setEvidence] = useState<FunnelEvidence | null>(null);
   // How this page's last build ended without an audience: the route's sentence, or null (the build-failed card).
@@ -70,16 +76,25 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
       setReading(true);
       setFailed(null);
       setEvidence(null);
-      answer({ ...withAnswers, buildStartedAt: Date.now(), unreadable: undefined, audienceId: undefined });
-      const request = funnelBuildRequest(b.handle, b.platform, b.isOwn, b.goal);
-      const listener: FunnelBuildListener = { state: setBuild, evidence: setEvidence, made: (audienceId) => answer({ audienceId }) };
-      let outcome = await runFunnelBuild(request, listener);
-      if (outcome.kind === "ours" && outcome.status === 401 && (await renewSession())) {
-        answer({ buildStartedAt: Date.now() });
+      let outcome: FunnelBuildOutcome = { kind: "ours", sentence: null };
+      try {
+        answer({ ...withAnswers, buildStartedAt: Date.now(), unreadable: undefined, audienceId: undefined });
+        const request = funnelBuildRequest(b.handle, b.platform, b.isOwn, b.goal);
+        const listener: FunnelBuildListener = { state: setBuild, evidence: setEvidence, made: (audienceId) => answer({ audienceId }) };
         outcome = await runFunnelBuild(request, listener);
+        if (outcome.kind === "ours" && outcome.status === 401 && (await renewSession())) {
+          answer({ buildStartedAt: Date.now() });
+          outcome = await runFunnelBuild(request, listener);
+        }
+      } catch (e) {
+        // Nothing above should throw (the run and the session's renewal answer their failures); if something does,
+        // the build failed here, and the card says so with a Try again that works.
+        console.error("[funnel] the build did not run", e);
+        outcome = { kind: "ours", sentence: null };
+      } finally {
+        running.current = false;
+        setReading(false);
       }
-      running.current = false;
-      setReading(false);
       if (outcome.kind === "unreadable") answer({ unreadable: true, buildStartedAt: undefined });
       else if (outcome.kind === "ours") {
         answer({ buildStartedAt: undefined });
@@ -157,9 +172,12 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
       />
     );
   else if (stage === "building" || stage === "build-failed") {
-    if (failed?.sentence) card = <BuildingCard handle={handle} isOwn={isOwn} state={build} evidence={evidence} ours={failed.sentence} onRetry={again} />;
+    // Keyed by the failure: Try again unmounts its own button, so the running card mounts anew and its title takes
+    // the focus (one instance would leave it on the dialog).
+    if (failed?.sentence)
+      card = <BuildingCard key="failed" handle={handle} isOwn={isOwn} state={build} evidence={evidence} ours={failed.sentence} onRetry={again} />;
     else if (failed || stage === "build-failed") card = <BuildFailedCard onRetry={again} />;
-    else card = <BuildingCard handle={handle} isOwn={isOwn} state={build} evidence={evidence} ours={null} onRetry={again} />;
+    else card = <BuildingCard key="running" handle={handle} isOwn={isOwn} state={build} evidence={evidence} ours={null} onRetry={again} />;
   } else if (stage === "unreadable")
     card = (
       <UnreadableCard
@@ -172,7 +190,17 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
         }}
       />
     );
-  else if (stage === "pay-first") card = <PayFirstCard isOwn={isOwn} handle={handle} onPay={() => setCheckout(true)} />;
+  else if (stage === "pay-first")
+    card = (
+      <PayFirstCard
+        isOwn={isOwn}
+        handle={handle}
+        onPay={() => {
+          dismissNotice();
+          setCheckout(true);
+        }}
+      />
+    );
   // Task 15 adds: reveal (no card: the page locks), unlocking. Task 16: account. Task 17: upload, testing, test-failed, done.
 
   // The backdrop is the build as it runs, never an outcome: the card says how it ended (a failed view's sentence and

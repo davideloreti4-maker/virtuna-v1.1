@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ensureAnonymousSession } from "@/lib/auth/anonymous";
 import { answersFor, clearAnswers, readAnswers, writeAnswers } from "@/lib/funnel-next/answers";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
-import { funnelAudienceOf, funnelStep, type FunnelAnswers, type FunnelView, type WhopStatus } from "@/lib/funnel-next/step";
+import { funnelAudienceOf, funnelStep, type FunnelAnswers, type FunnelStage, type FunnelView, type WhopStatus } from "@/lib/funnel-next/step";
 import { addressWithoutReturn, whopReturnOf } from "@/lib/funnel-next/whop-return";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { createClient } from "@/lib/supabase/client";
@@ -35,6 +35,8 @@ export function useFunnel(first: ServerFacts) {
   const [facts, setFacts] = useState(first);
   const [answers, setAnswers] = useState<FunnelAnswers | null>(null);
   const [returned, setReturned] = useState<WhopStatus | null>(null);
+  // The stage Whop's failed or canceled return was first shown on: its notice is said there once.
+  const [noticeOn, setNoticeOn] = useState<FunnelStage | null>(null);
   // The build route answered 402: whatever the facts say next (a peek that fails open), this visitor pays first.
   const [payFirst, setPayFirst] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -127,16 +129,22 @@ export function useFunnel(first: ServerFacts) {
    * The build was refused for want of a session (a 401). The calibrate route answers 401 on ANY `getUser()` failure,
    * a passing auth hiccup included, so the session is never dropped on a guess. True when the build may be sent
    * again (the session refreshed, or a new one made); false shows the build-failed card.
-   * - A buyer (a plan, or a payment kept here) keeps their session whatever happens: the $1 plan lives on that
-   *   anonymous user and nothing could move it to a new one. Not even refreshed (supabase-js drops a session whose
-   *   refresh is refused). A signed-in account is never touched either.
+   * - A buyer (a plan, or a payment kept here or by another tab) keeps their session whatever happens: the $1 plan
+   *   lives on that anonymous user and nothing could move it to a new one. Not even refreshed: auth-js's
+   *   `_callRefreshToken` itself removes the local session when a refresh fails with an error it does not retry. A
+   *   signed-in account is never touched either.
    * - Otherwise the session is refreshed: a session from it is the same user, and the build goes again.
    * - Only a session the sign-in service refuses (a 4xx other than 429), or none at all (the cookie is gone), as
    *   `creator.ts` reads it, is dropped here and a new anonymous one made; the kept answers move to it.
-   * - The service unreachable, failing or busy (a network error, a 5xx, a 429): false, the session untouched.
+   * - The service unreachable, failing or busy (a network error, a 5xx, a 429): false, and this code leaves the
+   *   session alone. auth-js may already have removed it (it keeps it only for a network error and a 502, 503 or
+   *   504; a 500 or a 429 drops it): the next Try again then finds none and makes a new one. No plan is at stake
+   *   here, since a buyer never reaches the refresh.
    */
   const renewSession = useCallback(async (): Promise<boolean> => {
-    if (!latest.current.anonymous || latest.current.hasPlan || kept.current?.paidAt !== undefined) return false;
+    const store = browserStorage("local");
+    const paid = kept.current?.paidAt !== undefined || (store !== null && readAnswers(store).paidAt !== undefined);
+    if (!latest.current.anonymous || latest.current.hasPlan || paid) return false;
     const auth = createClient().auth;
     const refreshed = await auth.refreshSession();
     if (refreshed.data.session) return true;
@@ -155,7 +163,6 @@ export function useFunnel(first: ServerFacts) {
       return false;
     }
     keep({ ...latest.current, userId: session.userId, anonymous: true });
-    const store = browserStorage("local");
     if (store) {
       const moved = { ...readAnswers(store), userId: session.userId };
       clearAnswers(store);
@@ -164,7 +171,14 @@ export function useFunnel(first: ServerFacts) {
     return true;
   }, [keep]);
 
+  /** A new checkout opens: the last one's failure is no longer news. */
+  const dismissNotice = useCallback(() => setReturned((r) => (r === "succeeded" ? r : null)), []);
+
   const shown: ServerFacts = payFirst ? { ...facts, freeBuild: "pay-first" } : facts;
   const view: FunnelView | null = answers ? funnelStep({ ...shown, answers, returned, now }) : null;
-  return { facts: shown, answers, view, answer, markPaid, refresh, markPayFirst, renewSession };
+  // Whop's failed or canceled return is said once, on the stage it was first shown on: a later stage drops it for
+  // good. State adjusted while rendering (React re-renders at once, before anything is committed).
+  if (view?.notice && noticeOn === null) setNoticeOn(view.stage);
+  if (view?.notice && noticeOn !== null && view.stage !== noticeOn) setReturned(null);
+  return { facts: shown, answers, view, answer, markPaid, refresh, markPayFirst, renewSession, dismissNotice };
 }
