@@ -99,6 +99,8 @@ async function errorFrame(body: unknown, advanceMs = 0): Promise<{ message: stri
 
 beforeEach(() => {
   vi.stubEnv("APIFY_TOKEN", "apify_api_SECRET_do_not_print");
+  // The funnel's per-IP gate is its own file's (funnel-gate.test.ts): off here, whatever the shell says.
+  vi.stubEnv("FUNNEL_V2", "off");
   fake.run = { defaultDatasetId: "ds-1", status: "SUCCEEDED" };
   fake.clientError = null;
   fake.items = [];

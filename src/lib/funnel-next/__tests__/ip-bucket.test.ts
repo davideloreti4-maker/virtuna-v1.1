@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FREE_BUILDS_PER_IP_PER_DAY, PEEK_TIMEOUT_MS, peekFreeBuild, spendFreeBuild, type IpLimiter } from "../ip-bucket";
+import { isCreditQuotaExceeded } from "@/lib/billing/quota-error";
+import { FREE_BUILDS_PER_IP_PER_DAY, PAY_FIRST_REFUSAL, PEEK_TIMEOUT_MS, peekFreeBuild, spendFreeBuild, type IpLimiter } from "../ip-bucket";
 
 /** Upstash's fixed window, in memory: `max` per id. */
 function store(max = FREE_BUILDS_PER_IP_PER_DAY): IpLimiter & { used: Map<string, number> } {
@@ -87,5 +88,15 @@ describe("the per-IP free-build bucket", () => {
     const badConfigLogs = error.mock.calls.filter((c) => String(c[0]).includes("UPSTASH_REDIS_REST_URL"));
     expect(badConfigLogs).toHaveLength(1);
     vi.resetModules();
+  });
+});
+
+describe("PAY_FIRST_REFUSAL: the credit wall's 402 body, so every screen that reads a 402 raises the wall", () => {
+  it("is the credit 402 (not a failure that blames the handle), for the IP's cap and not the per-user gate", () => {
+    expect(isCreditQuotaExceeded(PAY_FIRST_REFUSAL)).toBe(true);
+    expect(PAY_FIRST_REFUSAL).toMatchObject({ error: "credit_quota_exceeded", reason: "ip_daily_cap", tier: "free", inTrial: false });
+  });
+  it("its sentence types no number and no price (prices come from TRIAL only)", () => {
+    expect(PAY_FIRST_REFUSAL.message).not.toMatch(/\d|\$|€|£/);
   });
 });

@@ -176,6 +176,8 @@ async function readSse(res: Response): Promise<Array<{ event: string; data: Reco
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
+  // The funnel's per-IP gate is its own file's (funnel-gate.test.ts): off here, whatever the shell says.
+  vi.stubEnv("FUNNEL_V2", "off");
   mockCreateClient.mockResolvedValue(makeSupabase("user-1"));
   mockCreateAudience.mockResolvedValue({ id: "aud-1", name: "@zachking" });
   mockUpdateAudience.mockResolvedValue({ id: "aud-1", name: "@zachking" });
@@ -190,6 +192,8 @@ beforeEach(() => {
   mockCluster.mockResolvedValue({ status: "clustered", pillarCount: 5, assigned: 3 });
   mockListAudiences.mockResolvedValue([]);
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("POST /api/audiences/calibrate — gates", () => {
   it("401 when not authenticated", async () => {

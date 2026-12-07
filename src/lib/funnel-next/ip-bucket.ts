@@ -1,5 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 
+import { CREDIT_QUOTA_EXCEEDED, type CreditQuotaExceeded } from "@/lib/billing/quota-error";
 import { upstashRedis } from "@/lib/http/rate-limit";
 
 /** Free builds per IP per day before payment (spec 2026-12-07 handle-first; the owner may change it). */
@@ -14,12 +15,22 @@ export interface IpLimiter {
   getRemaining(id: string): Promise<{ remaining: number }>;
 }
 
-/** The 402 a build over the cap gets: the card shows the pay-first card (spec §3). Not the credit wall's body. */
+/**
+ * The 402 a build over the cap gets: the credit wall's body (the shape `freeBuildRefusal` sends), reason
+ * `ip_daily_cap`. The funnel shows its pay-first card on any 402; every other screen that reads the build's 402
+ * (`/audience/new`, Read again, the old flows) raises the wall through `reportCredit402`, never a sentence that
+ * blames the handle. Its sentence types no number and no price.
+ */
 export const PAY_FIRST_REFUSAL = {
-  error: "free_build_cap",
-  reason: "ip_daily_cap",
+  error: CREDIT_QUOTA_EXCEEDED,
   message: "Today's free builds from this connection are used. Your audience builds the moment you start.",
-} as const;
+  tier: "free",
+  used: 0,
+  limit: 0,
+  inTrial: false,
+  reason: "ip_daily_cap",
+  cost: 0,
+} as const satisfies CreditQuotaExceeded & { error: string };
 
 let shared: Ratelimit | null = null;
 

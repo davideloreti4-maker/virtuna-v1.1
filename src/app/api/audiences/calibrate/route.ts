@@ -275,7 +275,10 @@ export async function POST(request: Request): Promise<Response> {
               ? `We read @${handle ?? name} fine — building the audience from it is what failed. Nothing is wrong with the handle; try again.`
               : loadFailureMessage(kind, Boolean(handle)),
             retry: true,
-            ...(kind === "not_found_or_private" ? { unreadable: true } : {}),
+            // The account itself could not be read (missing or private), on either platform: the one failure a
+            // client may answer with something other than "try again". A synthesis failure read the account
+            // fine, so it never carries the flag, whatever its message holds.
+            ...(!synthesisFailed && kind === "not_found_or_private" ? { unreadable: true } : {}),
           });
           return;
         }

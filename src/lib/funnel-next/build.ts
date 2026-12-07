@@ -53,9 +53,20 @@ function shownRequest(r: FunnelBuildRequest): BuildRequest {
   return { handle: r.handle, type: r.type, platform: "tiktok", goalIntent: r.goalIntent, name: r.name };
 }
 
+/** The read's last state when no word came from the server (it may still be reading): failed, marked lost. */
+function lostState(s: BuildState): BuildState {
+  const last = endOfStream(s);
+  return s.phase === "running" ? { ...last, lost: true } : last;
+}
+
 export async function runFunnelBuild(request: FunnelBuildRequest, on: FunnelBuildListener, fetcher: typeof fetch = fetch): Promise<FunnelBuildOutcome> {
   let s = startBuild(shownRequest(request));
   on.state(s);
+  /** Every way out tells the listener the read's last state, so the card never shows a stale "running". */
+  const end = (outcome: FunnelBuildOutcome, last: BuildState = endOfStream(s)): FunnelBuildOutcome => {
+    on.state(last);
+    return outcome;
+  };
   let res: Response;
   try {
     res = await fetcher("/api/audiences/calibrate", {
@@ -64,19 +75,22 @@ export async function runFunnelBuild(request: FunnelBuildRequest, on: FunnelBuil
       body: JSON.stringify(request),
     });
   } catch {
-    return { kind: "lost" };
+    return end({ kind: "lost" }, lostState(s));
   }
-  if (res.status === 402) return { kind: "pay-first" };
-  if (!res.ok || !res.body) return { kind: "ours", sentence: null };
+  if (res.status === 402) return end({ kind: "pay-first" });
+  if (!res.ok || !res.body) return end({ kind: "ours", sentence: null });
 
   let made: string | null = null;
   let unreadable = false;
+  // An error frame is final (the route returns after every one), with or without a sentence: never lost.
+  let failed = false;
   let sentence: string | null = null;
   try {
     for await (const e of readBuildStream(res.body)) {
       if (e.type === "evidence") on.evidence({ handle: e.handle, name: e.name, followers: e.followers, picture: e.picture, covers: e.covers });
       if (e.type === "fallback") unreadable = true;
       if (e.type === "error") {
+        failed = true;
         unreadable = e.unreadable;
         sentence = e.message;
       }
@@ -88,11 +102,10 @@ export async function runFunnelBuild(request: FunnelBuildRequest, on: FunnelBuil
       }
     }
   } catch {
-    return made ? { kind: "made", audienceId: made } : { kind: "lost" };
+    return made ? end({ kind: "made", audienceId: made }) : end({ kind: "lost" }, lostState(s));
   }
-  on.state(endOfStream(s));
-  if (made) return { kind: "made", audienceId: made };
-  if (unreadable) return { kind: "unreadable" };
-  if (sentence !== null) return { kind: "ours", sentence };
-  return { kind: "lost" };
+  if (made) return end({ kind: "made", audienceId: made });
+  if (unreadable) return end({ kind: "unreadable" });
+  if (failed) return end({ kind: "ours", sentence });
+  return end({ kind: "lost" }, lostState(s));
 }

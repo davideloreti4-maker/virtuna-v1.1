@@ -1,15 +1,42 @@
 import { describe, expect, it, vi } from "vitest";
+import type { BuildState } from "@/lib/audience-next/build-state";
 import { funnelBuildRequest, runFunnelBuild, type FunnelEvidence } from "../build";
+import { PAY_FIRST_REFUSAL } from "../ip-bucket";
 
 const sse = (...frames: [string, unknown][]) =>
   new Response(frames.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join(""), { headers: { "Content-Type": "text/event-stream" } });
+
+/** The frames, then a broken connection (a network cut mid-read). */
+function breaking(...frames: [string, unknown][]): Response {
+  const text = frames.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join("");
+  let sent = false;
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent) c.error(new TypeError("network"));
+        else {
+          sent = true;
+          c.enqueue(new TextEncoder().encode(text));
+        }
+      },
+    }),
+  );
+}
 
 function listener() {
   const evidence: FunnelEvidence[] = [];
   const made: string[] = [];
   const phases: string[] = [];
-  return { evidence, made, phases, on: { state: (s: { phase: string }) => phases.push(s.phase), evidence: (e: FunnelEvidence) => evidence.push(e), made: (id: string) => made.push(id) } };
+  const states: BuildState[] = [];
+  const state = (s: BuildState) => {
+    states.push(s);
+    phases.push(s.phase);
+  };
+  return { evidence, made, phases, states, on: { state, evidence: (e: FunnelEvidence) => evidence.push(e), made: (id: string) => made.push(id) } };
 }
+
+const answer = (res: () => Response) => (async () => res()) as unknown as typeof fetch;
+const DONE: [string, unknown] = ["done", { audience: { id: "aud-1" }, reveal: null }];
 
 const REQUEST = funnelBuildRequest("nia.tests", "tiktok", true, "grow");
 
@@ -47,11 +74,45 @@ describe("runFunnelBuild", () => {
     expect(await runFunnelBuild(REQUEST, listener().on, (async () => sse(["error", { message: said, retry: true, unreadable: false }])) as unknown as typeof fetch)).toEqual({ kind: "ours", sentence: said });
   });
   it("a 402 (a second build, or the IP's free builds used) is pay-first", async () => {
-    const fetcher = (async () => new Response(JSON.stringify({ error: "free_build_cap" }), { status: 402 })) as unknown as typeof fetch;
+    const fetcher = (async () => new Response(JSON.stringify(PAY_FIRST_REFUSAL), { status: 402 })) as unknown as typeof fetch;
     expect(await runFunnelBuild(REQUEST, listener().on, fetcher)).toEqual({ kind: "pay-first" });
+  });
+  it("an error frame with no readable message is ours, never lost: the route sends nothing after an error", async () => {
+    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => sse(["error", { retry: true }])))).toEqual({ kind: "ours", sentence: null });
+  });
+  it.each([500, 401])("a %i is ours, with no sentence", async (status) => {
+    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => new Response("{}", { status })))).toEqual({ kind: "ours", sentence: null });
+  });
+  it("a stream that breaks before done is lost; after done the audience is made", async () => {
+    const stage: [string, unknown] = ["stage", { name: "Reading your followers", status: "active" }];
+    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => breaking(stage)))).toEqual({ kind: "lost" });
+    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => breaking(stage, DONE)))).toEqual({ kind: "made", audienceId: "aud-1" });
+  });
+  it("an error frame after done: made (the audience exists)", async () => {
+    expect(await runFunnelBuild(REQUEST, listener().on, answer(() => sse(DONE, ["error", { message: "late", retry: true }])))).toEqual({ kind: "made", audienceId: "aud-1" });
   });
   it("no word from the server is lost", async () => {
     expect(await runFunnelBuild(REQUEST, listener().on, (async () => { throw new TypeError("network"); }) as unknown as typeof fetch)).toEqual({ kind: "lost" });
     expect(await runFunnelBuild(REQUEST, listener().on, (async () => sse()) as unknown as typeof fetch)).toEqual({ kind: "lost" });
+  });
+});
+
+describe("runFunnelBuild: every way out tells the listener the read's last state (never a stale running)", () => {
+  const ways: [string, typeof fetch, string, boolean][] = [
+    ["the request throws", (async () => { throw new TypeError("network"); }) as unknown as typeof fetch, "failed", true],
+    ["a 402", answer(() => new Response(JSON.stringify(PAY_FIRST_REFUSAL), { status: 402 })), "failed", false],
+    ["a 500", answer(() => new Response("{}", { status: 500 })), "failed", false],
+    ["the stream breaks before done", answer(() => breaking(["stage", { name: "Reading your followers", status: "active" }])), "failed", true],
+    ["the stream breaks after done", answer(() => breaking(DONE)), "done", false],
+    ["the stream closes with no outcome", answer(() => sse()), "failed", true],
+    ["an error frame", answer(() => sse(["error", { retry: true }])), "failed", false],
+    ["made", answer(() => sse(DONE)), "done", false],
+  ];
+  it.each(ways)("%s", async (_name, fetcher, phase, lost) => {
+    const l = listener();
+    await runFunnelBuild(REQUEST, l.on, fetcher);
+    const last = l.states.at(-1)!;
+    expect(last.phase).toBe(phase);
+    expect(last.lost === true).toBe(lost);
   });
 });

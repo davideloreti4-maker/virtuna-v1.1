@@ -30,8 +30,9 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-// The paid read itself (Apify + the model): out of scope for the gate; it ends the stream at once.
-const calibrate = vi.hoisted(() => vi.fn(async (_input: unknown, _deps?: unknown) => ({ error: "scrape_failed", message: "x" })));
+// The paid read itself (Apify + the model): out of scope for the gate; it ends the stream at once, as a thin read
+// (a path the route does not log, so the gate's tests print nothing).
+const calibrate = vi.hoisted(() => vi.fn(async (_input: unknown, _deps?: unknown): Promise<unknown> => ({ fallback: "general", reason: "thin" })));
 vi.mock("@/lib/audience/calibration", () => ({ calibrateFromScrape: calibrate }));
 
 import { POST } from "../route";
@@ -47,6 +48,10 @@ const build = (cookie?: string) =>
   );
 
 beforeEach(() => {
+  // Pinned, so a shell's own values cannot change what a test means: the funnel is off unless a test turns it on,
+  // and the per-user free-build gate lets every build through, as in production before 2026-12-07.
+  vi.stubEnv("FUNNEL_V2", "off");
+  vi.stubEnv("BILLING_ENFORCE_QUOTA", "false");
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://upstash.example");
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
   upstash.success = true;
@@ -62,7 +67,10 @@ describe("the funnel's per-IP cap in the build route", () => {
     upstash.success = false;
     const res = await build();
     expect(res.status).toBe(402);
-    expect(await res.json()).toEqual(PAY_FIRST_REFUSAL);
+    const body = await res.json();
+    expect(body).toEqual(PAY_FIRST_REFUSAL);
+    // The credit wall's body, told apart from the per-user free-build gate's (`trial_required`).
+    expect(body).toMatchObject({ error: "credit_quota_exceeded", reason: "ip_daily_cap" });
     expect(calibrate).not.toHaveBeenCalled();
   });
   it("funnel on, under the cap: one of the IP's builds is spent and the read runs, asked for no niche stand-in", async () => {
@@ -107,5 +115,20 @@ describe("a thin read in the funnel is unreadable", () => {
     const today = await plain.text();
     expect(today).toContain("event: fallback");
     expect(today).not.toContain("unreadable");
+  });
+});
+
+describe("a synthesis failure read the account fine", () => {
+  it("its error frame never carries unreadable, even when the kind its message carries is not_found_or_private", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    calibrate.mockResolvedValueOnce({ error: "synthesis_failed", message: "[apify:not_found_or_private] watch read nothing" });
+    const text = await (await build()).text();
+    const frame = text.split("\n\n").find((f) => f.startsWith("event: error"))!;
+    const data = JSON.parse(frame.split("\n").find((l) => l.startsWith("data: "))!.slice(6));
+    expect(data.message).toMatch(/^We read @nia\.tests fine/);
+    expect(data).not.toHaveProperty("unreadable");
+    expect(warn).toHaveBeenCalledOnce();
+    expect(String(warn.mock.calls[0]?.[0])).toContain("synthesis_failed");
+    warn.mockRestore();
   });
 });
