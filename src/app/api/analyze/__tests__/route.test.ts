@@ -151,10 +151,13 @@ import { POST } from "../route";
 import { runPredictionPipeline } from "@/lib/engine/pipeline";
 import { aggregateScores } from "@/lib/engine/aggregator";
 import {
+  computeContentHash,
   lookupPredictionCache,
   populatePredictionCache,
 } from "@/lib/engine/cache/prediction-cache";
 import type { StageEventCallback } from "@/lib/engine/events";
+import { resolveRunPlatform } from "@/lib/engine/platform-frame";
+import { createHash } from "node:crypto";
 
 // =====================================================
 // Test helpers
@@ -1004,5 +1007,162 @@ describe("POST /api/analyze — a run refused by the pinned audience", () => {
 
     expect(res.status).toBe(400);
     expect(runPredictionPipeline).not.toHaveBeenCalled();
+  });
+});
+
+// =====================================================
+// Spec 2026-12-07 §2-C — Test by a TikTok or Instagram link
+// =====================================================
+
+describe("POST /api/analyze — a TikTok or Instagram video link", () => {
+  const REEL = "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==";
+
+  it.each([
+    ["video_url", "video_url", "https://www.youtube.com/shorts/dQw4w9WgXcQ"],
+    ["video_url", "video_url", "https://example.com/?next=https://www.tiktok.com/@a/video/1"],
+    ["tiktok_url", "tiktok_url", "https://tiktok.com.example.org/@creator/video/1"],
+  ])("%s holding a link that is not TikTok or Instagram: 400 with the copy, nothing analysed", async (mode, field, link) => {
+    const res = await POST(makeRequest({ input_mode: mode, [field]: link, content_type: "video" }, { Accept: "application/json" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Paste a TikTok or Instagram video link." });
+    expect(runPredictionPipeline).not.toHaveBeenCalled();
+  });
+
+  it("an Instagram reel runs, and its row is a video_url row like a tiktok_url one", async () => {
+    const res = await POST(makeRequest({ input_mode: "video_url", video_url: REEL, content_type: "video" }, { Accept: "text/event-stream" }));
+    await readSSEPayload(res);
+    expect(runPredictionPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ input_mode: "video_url", video_url: REEL }),
+      expect.anything(),
+    );
+    expect(mockInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ input_mode: "video_url", has_video: false, engine_version: "pending" }),
+    );
+  });
+
+  it("an older client's tiktok_url still runs", async () => {
+    const link = "https://www.tiktok.com/@creator/video/7460113355847362834";
+    const res = await POST(makeRequest({ input_mode: "tiktok_url", tiktok_url: link, content_type: "video" }, { Accept: "application/json" }));
+    expect(res.status).toBe(200);
+    expect(runPredictionPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ input_mode: "tiktok_url", tiktok_url: link }),
+      expect.anything(),
+    );
+  });
+
+  it("an upload sent with platform 'instagram' reaches the engine with it", async () => {
+    const res = await POST(
+      makeRequest(
+        { input_mode: "video_upload", video_storage_path: "user-1/clip.mp4", content_type: "video", platform: "instagram" },
+        { Accept: "application/json" },
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(runPredictionPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ input_mode: "video_upload", platform: "instagram" }),
+      expect.anything(),
+    );
+  });
+});
+
+describe("POST /api/analyze — the cache key carries an upload's Instagram platform (spec 2026-12-07 §2-D)", () => {
+  const upload = { input_mode: "video_upload", video_storage_path: "user-1/clip.mp4", content_type: "video" };
+
+  /**
+   * The caller's thread is pinned to a social audience read from an account on `platform`.
+   * `laterPlatform`: what every later read of the same pin finds (the pin moved mid-request).
+   */
+  const pinAudience = async (platform: string, laterPlatform: string = platform) => {
+    mockOpenThread.mockResolvedValue({ id: "thread-1", active_audience_id: "aud-own" });
+    const { createClient } = await import("@/lib/supabase/server");
+    let audienceReads = 0;
+    (createClient as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      auth: {
+        getUser: () => Promise.resolve({ data: { user: { id: "user-1" } }, error: null }),
+      },
+      from: vi.fn((table: string) => ({
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            single: vi.fn(() =>
+              table === "audiences"
+                ? Promise.resolve({
+                    data: {
+                      id: "aud-own",
+                      user_id: "user-1",
+                      name: "@me",
+                      mode: "socials",
+                      platform: audienceReads++ === 0 ? platform : laterPlatform,
+                    },
+                    error: null,
+                  })
+                : Promise.resolve({ data: { virtuna_tier: "pro" }, error: null })
+            ),
+            maybeSingle: vi.fn(() =>
+              Promise.resolve({ data: { storage_retention_opted_in: false }, error: null })
+            ),
+          })),
+        })),
+      })),
+    });
+  };
+
+  it("an upload on an Instagram audience is hashed as Instagram", async () => {
+    await pinAudience("instagram");
+    await POST(makeRequest(upload, { Accept: "application/json" }));
+    expect(computeContentHash).toHaveBeenCalledWith(expect.objectContaining({ input_mode: "video_upload" }), undefined, "instagram");
+  });
+
+  it("an upload sent as Instagram is hashed as Instagram, on no pinned audience", async () => {
+    await POST(makeRequest({ ...upload, platform: "instagram" }, { Accept: "application/json" }));
+    expect(computeContentHash).toHaveBeenCalledWith(expect.objectContaining({ input_mode: "video_upload" }), undefined, "instagram");
+  });
+
+  it("an upload on a TikTok audience, or on none, keeps the TikTok key", async () => {
+    await pinAudience("tiktok");
+    await POST(makeRequest(upload, { Accept: "application/json" }));
+    expect(computeContentHash).toHaveBeenLastCalledWith(expect.objectContaining({ input_mode: "video_upload" }), undefined, "tiktok");
+    mockOpenThread.mockRejectedValue(new Error("no open thread in this test"));
+    await POST(makeRequest(upload, { Accept: "application/json" }));
+    expect(computeContentHash).toHaveBeenLastCalledWith(expect.objectContaining({ input_mode: "video_upload" }), undefined, "tiktok");
+  });
+
+  it("an upload on an Instagram audience is stored under the Instagram key, and the engine is told Instagram", async () => {
+    // The real hash for this run, so the stored key is the one Task 45 defines, not a stub's.
+    const actual = await vi.importActual<typeof import("@/lib/engine/cache/prediction-cache")>(
+      "@/lib/engine/cache/prediction-cache",
+    );
+    (computeContentHash as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(actual.computeContentHash);
+    await pinAudience("instagram");
+
+    const res = await POST(makeRequest(upload, { Accept: "application/json" }));
+
+    expect(res.status).toBe(200);
+    const instagramKey = createHash("sha256").update("user-1/clip.mp4::platform=instagram").digest("hex");
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ content_hash: instagramKey }));
+    expect(runPredictionPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ input_mode: "video_upload", platform: "instagram" }),
+      expect.anything(),
+    );
+  });
+
+  it("the engine resolves the key's platform even when the pin moves before the audience is loaded for it", async () => {
+    // The guard's read finds the Instagram audience; the read that hands the engine its audience
+    // finds a TikTok one. The key and the engine's prompts must still agree.
+    await pinAudience("instagram", "tiktok");
+
+    await POST(makeRequest(upload, { Accept: "application/json" }));
+
+    expect(computeContentHash).toHaveBeenCalledWith(expect.objectContaining({ input_mode: "video_upload" }), undefined, "instagram");
+    const [input, opts] = (runPredictionPipeline as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(opts.audience.platform).toBe("tiktok");
+    // What the pipeline resolves from what it was handed (pipeline.ts, the run platform block).
+    expect(
+      resolveRunPlatform({
+        input_mode: input.input_mode,
+        linkPlatform: null,
+        requested: input.platform,
+        audiencePlatform: opts.audience.platform,
+      }),
+    ).toBe("instagram");
   });
 });

@@ -11,7 +11,8 @@ import { quotaRefusalBody } from "@/lib/billing/credit-gate";
 import { isSealedVisitor, sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
 import { recordUsage } from "@/lib/billing/record-usage";
 import { CREDITS_PER_READING } from "@/lib/pricing";
-import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
+import { parseVideoLink } from "@/lib/platform/video-link";
+import { resolveRunPlatform } from "@/lib/engine/platform-frame";
 import { resolvePack } from "@/lib/engine/packs";
 // R1′b — load the user's active calibrated audience (same per-thread pin the generative
 // skills use) so the Read fold simulates the REAL audience, not generic archetypes.
@@ -308,7 +309,7 @@ async function runDecodeStream(
 
   // Derive-and-drop: always call cleanup() in finally (T-03-02 / pitfall C4)
   const { signedUrl, cleanup } = await resolveAndRehost(
-    validated.tiktok_url!,
+    (validated.video_url ?? validated.tiktok_url)!,
     analysisId,
   );
 
@@ -365,7 +366,7 @@ const DAILY_LIMITS: Record<string, number> = {
  * instead of direct engine module calls.
  *
  * INFRA-01: Rate limiting by subscription tier
- * INFRA-04: Input validation (TikTok URL, content length, video path)
+ * INFRA-04: Input validation (video link, content length, video path)
  */
 export async function POST(request: Request) {
   const requestId = nanoid(12);
@@ -477,16 +478,17 @@ export async function POST(request: Request) {
       }
     }
 
-    // TikTok URL format validation — WR-01: shared trust-boundary regex
-    // (src/lib/tiktok-url.ts), byte-identical to the client composer check so
-    // the two cannot drift (the client previously carried a looser /i flag).
-    if (body.input_mode === "tiktok_url" && body.tiktok_url) {
-      if (!TIKTOK_URL_PATTERN.test(body.tiktok_url)) {
-        return Response.json(
-          { error: "Invalid TikTok URL. Must be a tiktok.com link." },
-          { status: 400 }
-        );
-      }
+    // Video link validation — both link modes (spec 2026-12-07 §2-C): `video_url` (TikTok or
+    // Instagram) and `tiktok_url` (older clients). WR-01: the shared parser
+    // (src/lib/platform/video-link.ts) is the one every client checks with, so the composer and
+    // this trust boundary cannot drift.
+    const videoLink =
+      body.input_mode === "video_url" ? body.video_url : body.input_mode === "tiktok_url" ? body.tiktok_url : undefined;
+    if (videoLink && (typeof videoLink !== "string" || parseVideoLink(videoLink) === null)) {
+      return Response.json(
+        { error: "Paste a TikTok or Instagram video link." },
+        { status: 400 }
+      );
     }
 
     // Video storage path validation
@@ -583,14 +585,18 @@ export async function POST(request: Request) {
     // a customer a paid Reading.
     // -------------------------------------------------------
     let audienceRefusal: Response | null = null;
+    // The audience the run is tested on, as pinned now. Its platform decides an upload's run platform,
+    // which the cache key carries and the engine is handed (spec 2026-12-07 §2-D; see the content hash
+    // below). The R1′b load further down reads the same pin again, for the fold only.
+    let pinnedAudience: Audience | null = null;
     try {
       const pinnedThread = await createOpenThreadLazy(user.id);
       const pinnedId =
         (pinnedThread as typeof pinnedThread & { active_audience_id?: string | null })
           .active_audience_id ?? null;
       if (pinnedId) {
-        const pinned = await getAudience(supabase, pinnedId);
-        audienceRefusal = requireSocialsAudience(pinned, "test");
+        pinnedAudience = await getAudience(supabase, pinnedId);
+        audienceRefusal = requireSocialsAudience(pinnedAudience, "test");
       }
     } catch {
       // Non-fatal — fall through and run against General (D-04).
@@ -710,9 +716,28 @@ export async function POST(request: Request) {
       (body as { bypass_cache?: boolean }).bypass_cache === true;
 
     // CONTEXT D-10 — content hash. Route does not hold the video buffer (Gemini
-    // downloads it inside the pipeline); for video_upload mode hash falls back to
-    // the trimmed content_text via computeContentHash's fallback branch.
-    const contentHash = computeContentHash(validated);
+    // downloads it inside the pipeline); for video_upload mode the storage path is hashed.
+    // An upload read as an Instagram Reel is keyed apart (`::platform=instagram`, spec
+    // 2026-12-07 §2-D); a link's platform is already in its URL; TikTok keys are unchanged.
+    // The run platform is resolved ONCE, here: the link the same way the pipeline picks it, an
+    // upload from the audience pinned at the MODE-01 guard above.
+    const runLink =
+      validated.input_mode === "video_url"
+        ? validated.video_url
+        : validated.input_mode === "tiktok_url"
+          ? validated.tiktok_url
+          : undefined;
+    const runPlatform = resolveRunPlatform({
+      input_mode: validated.input_mode,
+      linkPlatform: parseVideoLink(runLink)?.platform ?? null,
+      requested: validated.platform,
+      audiencePlatform: pinnedAudience?.platform,
+    });
+    // The engine is handed the same platform for an upload, so its prompts name the feed the key
+    // names: its resolveRunPlatform returns a sent platform as is, and never re-decides from the R1′b
+    // audience, a second read of the pin that may have moved since. A link decides for itself.
+    if (validated.input_mode === "video_upload") validated.platform = runPlatform;
+    const contentHash = computeContentHash(validated, undefined, runPlatform);
 
     // CONTEXT D-09 — two-tier cache lookup BEFORE pipeline call. <2s typical on hit.
     const cached = await lookupPredictionCache(contentHash, user.id, {
