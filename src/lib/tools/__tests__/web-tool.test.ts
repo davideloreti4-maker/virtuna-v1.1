@@ -4,7 +4,8 @@
  * real code. A live call is in the PR's check, not here.
  */
 import { describe, expect, it, vi } from "vitest";
-import { MAX_WEB_CALLS, RESPONSES_URL, WEB_TIMEOUT_MS, answerOf, runWebTool, webRequest } from "../web-tool";
+import { MAX_WEB_CALLS, RESPONSES_URL, WEB_TIMEOUT_MS, answerOf, citedSourcesOf, runWebTool, sourcesOf, webRequest } from "../web-tool";
+import { WEB_SEARCH_REPLY } from "./fixtures/web-search-reply";
 
 const reply = (body: unknown, status = 200) =>
   vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })) as unknown as typeof fetch;
@@ -53,7 +54,7 @@ describe("runWebTool", () => {
   it("posts the request to the Responses endpoint and returns the answer", async () => {
     const fetch = reply(answered);
     const res = await runWebTool("web_search", { question: "chicken thighs Lidl" }, { fetch, apiKey: "k" });
-    expect(res).toEqual({ ok: true, answer: expect.stringContaining("€4.49") });
+    expect(res).toEqual({ ok: true, answer: expect.stringContaining("€4.49"), sources: [] });
     const [url, init] = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]!;
     expect(url).toBe(RESPONSES_URL);
     expect(JSON.parse(String(init.body)).tools).toEqual([{ type: "web_search" }]);
@@ -85,5 +86,75 @@ describe("runWebTool", () => {
   it("gives a lookup well under the chat route's 300 s, even two in a row beside a skill run", () => {
     // Measured lookups take 9 to 20 s; two of them plus a qwen4-max skill run (up to ~80 s) must fit in 300 s.
     expect(WEB_TIMEOUT_MS * MAX_WEB_CALLS + 80_000).toBeLessThanOrEqual(180_000);
+  });
+});
+
+describe("citedSourcesOf", () => {
+  it("reads each link on the Sources lines, with the words before it as its title", () => {
+    expect(citedSourcesOf(answerOf(WEB_SEARCH_REPLY))).toEqual([
+      { url: "https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools", title: "Camera tools — TikTok Support" },
+    ]);
+  });
+  it("reads markdown links and numbered lines", () => {
+    const answer = "Yes.\n\n**Sources:**\n1. [Seller fees](https://seller.tiktok.com/fees).\n2. https://a.com/b";
+    expect(citedSourcesOf(answer)).toEqual([{ url: "https://seller.tiktok.com/fees", title: "Seller fees" }, { url: "https://a.com/b" }]);
+  });
+  it("with no Sources line, reads links anywhere in the answer", () => {
+    expect(citedSourcesOf("See https://a.com/x, it says so.")).toEqual([{ url: "https://a.com/x", title: "See" }]);
+  });
+});
+
+/** A copy of the measured reply with its answer text rewritten. */
+const withAnswer = (edit: (text: string) => string) => {
+  const reply = structuredClone(WEB_SEARCH_REPLY);
+  const part = (reply.output[2] as unknown as { content: { text: string }[] }).content[0]!;
+  part.text = edit(part.text);
+  return reply;
+};
+
+describe("sourcesOf", () => {
+  it("keeps a link the answer cites AND the search returned, as the search returned it", () => {
+    expect(sourcesOf(WEB_SEARCH_REPLY)).toEqual([
+      { url: "https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools", title: "Camera tools — TikTok Support" },
+    ]);
+  });
+  it("drops a cited link the search never returned: an invented link never shows", () => {
+    const reply = withAnswer((t) => `${t}\n- Made up, https://invented.example/page`);
+    expect(sourcesOf(reply).map((s) => s.url)).not.toContain("https://invented.example/page");
+  });
+  it("matches across a tracking parameter, a trailing slash and www.", () => {
+    const reply = withAnswer(() => "x\n\nSources:\n- Obsbot, https://obsbot.com/blog/tiktok/how-to-make-a-tiktok-longer/");
+    expect(sourcesOf(reply)).toEqual([
+      { url: "https://www.obsbot.com/blog/tiktok/how-to-make-a-tiktok-longer?srsltid=AY6E9621ROz", title: "Obsbot" },
+    ]);
+  });
+  it("counts the page the creator gave as returned (a page read)", () => {
+    const reply = { output: [{ type: "message", content: [{ text: "It says 60 minutes.\n\nSources:\n- Camera tools, https://support.tiktok.com/en/camera" }] }] };
+    expect(sourcesOf(reply, "https://support.tiktok.com/en/camera")).toEqual([{ url: "https://support.tiktok.com/en/camera", title: "Camera tools" }]);
+    expect(sourcesOf(reply)).toEqual([]);
+  });
+  it("keeps each page once and at most five", () => {
+    const urls = ["a", "b", "c", "d", "e", "f"].map((h) => `https://${h}.com/p`);
+    const reply = {
+      output: [
+        { type: "web_search_call", action: { sources: urls.map((url) => ({ type: "url", url })) } },
+        { type: "message", content: [{ text: `x\n\nSources:\n${[...urls, urls[0]].map((u) => `- ${u}`).join("\n")}` }] },
+      ],
+    };
+    expect(sourcesOf(reply).map((s) => s.url)).toEqual(urls.slice(0, 5));
+  });
+  it("is empty for a reply with no output", () => {
+    expect(sourcesOf(null)).toEqual([]);
+  });
+});
+
+describe("runWebTool sources", () => {
+  it("returns the reply's sources beside its answer", async () => {
+    const res = await runWebTool("web_search", { question: "TikTok max upload" }, { fetch: reply(WEB_SEARCH_REPLY), apiKey: "k" });
+    expect(res).toEqual({
+      ok: true,
+      answer: expect.stringContaining("60 minutes"),
+      sources: [{ url: "https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools", title: "Camera tools — TikTok Support" }],
+    });
   });
 });

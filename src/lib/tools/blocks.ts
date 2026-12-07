@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { HookProofSchema, type HookProof } from "./proof-schema";
 import { SKILL_INPUT_ACTIONS } from "./skill-capabilities";
+import { MAX_WEB_SOURCES, hostOf, type WebSource } from "./web-sources";
 import {
   ProfileReadBlockSchema,
   ReactionDistributionBlockSchema,
@@ -1101,6 +1102,35 @@ export function turnStatusBlock(
   return {
     type: "turn-status",
     props: { status, turnId, ...(deliveredSkills ? { deliveredSkills } : {}) },
+  };
+}
+
+/**
+ * The links a web answer came from (spec 2026-12-07-chat-step-progress §4.4): each cited by the answer AND
+ * returned by the search (`sourcesOf`, web-tool.ts). The new look draws them as one row under the answer;
+ * the legacy look draws nothing.
+ */
+export const WebSourcesBlockSchema = z.object({
+  type: z.literal("web-sources"),
+  props: z.object({
+    sources: z
+      .array(
+        z.object({
+          url: z.string().max(2048).refine((u) => hostOf(u) !== null, "an http(s) address"),
+          title: z.string().max(200).optional(),
+        }),
+      )
+      .min(1)
+      .max(MAX_WEB_SOURCES),
+  }),
+});
+
+export type WebSourcesBlock = z.infer<typeof WebSourcesBlockSchema>;
+
+export function webSourcesBlock(sources: readonly WebSource[]): WebSourcesBlock {
+  return {
+    type: "web-sources",
+    props: { sources: sources.slice(0, MAX_WEB_SOURCES).map((s) => ({ url: s.url, ...(s.title ? { title: s.title } : {}) })) },
   };
 }
 

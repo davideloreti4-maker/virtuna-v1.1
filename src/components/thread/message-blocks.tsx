@@ -19,6 +19,7 @@ import { toAmbientDescriptor } from '@/components/app/home/ambient-descriptors';
 import { MarkdownBlockRenderer } from '@/components/thread/markdown-block';
 import { RunHeaderBlockRenderer } from '@/components/thread/run-header-block';
 import { TurnStatusBlockRenderer } from '@/components/thread/turn-status-block';
+import { WebSourcesBlockRenderer } from '@/components/thread/web-sources-block';
 import { BandBlockRenderer } from '@/components/thread/band-block';
 import { PersonasBlockRenderer } from '@/components/thread/personas-block';
 import { IdeaCardRenderer } from '@/components/thread/idea-card-block';
@@ -49,6 +50,7 @@ const BLOCK_COMPONENTS: Record<BlockType, React.ComponentType<{ block: any }>> =
   // so the ambient ledger's positional card ids stay aligned. See run-header-block.tsx.
   'run-header': RunHeaderBlockRenderer,
   "turn-status": TurnStatusBlockRenderer,
+  "web-sources": WebSourcesBlockRenderer,
   band: BandBlockRenderer,
   personas: PersonasBlockRenderer,
   "idea-card": IdeaCardRenderer,
