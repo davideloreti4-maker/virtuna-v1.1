@@ -73,6 +73,7 @@ import { ideaLineOf } from "@/lib/thread-next/idea-line";
 import { landStyle, landedAgo, landingGrew, landingKeyOf, markLanded } from "@/lib/thread-next/landing";
 import { nextFollowups } from "@/lib/thread-next/next-followups";
 import { rowProofOf } from "@/lib/thread-next/row-proof";
+import { runSourceOf } from "@/lib/thread-next/run-source";
 import { USUAL_S, fieldWaitWords, outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
 import { stepWords } from "@/lib/thread-next/step-words";
 import { sealKey } from "@/lib/threads/sim-seals";
@@ -157,6 +158,9 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
   // twice sends one.
   const followup = useOncePerBurst(useFollowupHandler());
   const kind: TextKind = part.kind === "hooks" ? "hook" : "idea";
+  // One proven video per run (spec 2026-12-07 §1.3, §2.1): drawn once, on top, when every item carries
+  // the same one; an older pack (a source per row, or gaps) keeps a hook's own line on its row.
+  const source = runSourceOf(part.items.map(({ block }) => block.props.proof));
   // A hook's row carries the video it is built on, and the writer's rank and plain reason for the line
   // under the pack (Attila's pick); an idea's carries none of them. No row links anywhere: a tested row's
   // result is in its sheet, one tap away (spec 2026-12-07 §2.2).
@@ -221,6 +225,7 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
         kind={kind}
         rows={rows}
         queue={queue}
+        source={source}
         onSimulate={sim ? (key) => sim.fire(key, kind) : undefined}
         onSimulateAll={sim ? () => sim.fireAll(texts.map((text) => ({ text, kind }))) : undefined}
         onScript={scriptRow ? (i) => scriptRow(i, `${kind} ${i + 1}`) : undefined}

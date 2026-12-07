@@ -34,7 +34,10 @@ import {
   IDEAS_4,
   IDEA_SHEET,
   MEAL_PREP_HOOKS,
+  ONE_SOURCE_HOOKS,
+  ONE_SOURCE_IDEAS,
   REMIX_CAMERA,
+  RUN_SOURCE,
   SCRIPT_AI,
   SCRIPT_FILMED,
   SEALS_DONE,
@@ -394,6 +397,37 @@ describe("a hook's row shows the video it is built on", () => {
     });
     expect(proven()).toHaveLength(0);
     expect(screen.queryByText(/@creator_one/)).toBeNull();
+  });
+});
+
+describe("a pack built on one video (spec 2026-12-07 §2.1)", () => {
+  it("the strip once, on top; '3 hooks on its shape'; no row carries a line of its own", () => {
+    renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), ...ONE_SOURCE_HOOKS] });
+    const strips = screen.getAllByRole("button", { name: "Built on @mealprep.daily" });
+    expect(strips).toHaveLength(1);
+    expect(screen.getByText("3 hooks on its shape")).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(0);
+    expect(strips[0]!.compareDocumentPosition(screen.getAllByRole("listitem")[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("ideas on one video: '4 ideas in its format'", () => {
+    renderTurn({ userTurn: "4 ideas", blocks: [runHeader("ideas"), ...ONE_SOURCE_IDEAS] });
+    expect(screen.getByText("4 ideas in its format")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Built on @mealprep.daily" })).toHaveLength(1);
+  });
+
+  it("one item on another video breaks the run: no strip, the plain count", () => {
+    const mixed = ONE_SOURCE_HOOKS.map((b, i) => (i === 2 ? { ...b, props: { ...b.props, proof: { ...RUN_SOURCE, teardownId: "td-other" } } } : b));
+    renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), ...mixed] });
+    expect(screen.queryByRole("button", { name: /^Built on / })).toBeNull();
+    expect(screen.getByText("3 hooks")).toBeInTheDocument();
+  });
+
+  it("an old pack (hook 1's own video only): no strip, the count, hook 1's line as before", () => {
+    renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
+    expect(screen.queryByRole("button", { name: /^Built on / })).toBeNull();
+    expect(screen.getByText("3 hooks")).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(1);
   });
 });
 
