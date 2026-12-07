@@ -145,7 +145,7 @@ function renderTurn(props: ThreadTurnProps, opts: Opts = {}) {
 }
 
 const cards = (root: ParentNode = document) => root.querySelectorAll('[data-answer="card"]');
-const gauges = () => screen.queryAllByRole("button", { name: /^Simulate: / });
+const gauges = () => screen.queryAllByRole("button", { name: /^Test: / });
 /** Let any stray continuation run, so "no second request" is not a timing accident. */
 async function settle() {
   await act(async () => {
@@ -238,10 +238,10 @@ describe("the hook pack's numbers and actions", () => {
     expect(screen.queryByText(/leads by|is ahead by|a tie/)).toBeNull();
   });
 
-  it("a gauge tap runs one `react` with the hook's legacy body; a second tap waits its turn", async () => {
+  it("a row's Test runs one `react` with the hook's legacy body; a second tap waits its turn", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
-    fireEvent.click(screen.getByRole("button", { name: `Simulate: ${HOOK_1.slice(0, 59).trimEnd()}…` }));
-    fireEvent.click(gauges().find((g) => g.getAttribute("aria-label")!.startsWith(`Simulate: ${HOOK_2.slice(0, 20)}`))!);
+    fireEvent.click(screen.getByRole("button", { name: `Test: ${HOOK_1.slice(0, 59).trimEnd()}…` }));
+    fireEvent.click(gauges().find((g) => g.getAttribute("aria-label")!.startsWith(`Test: ${HOOK_2.slice(0, 20)}`))!);
     await settle();
     expect(reacts()).toHaveLength(1);
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: HOOK_1, kind: "hook" }));
@@ -251,35 +251,53 @@ describe("the hook pack's numbers and actions", () => {
     expect(reacts()[1]!.body).toEqual(reactRequestBody({ text: HOOK_2, kind: "hook" }));
   });
 
-  it("Simulate all queues the rows and shows the progress line in place of the primary", async () => {
+  it("Test all queues the rows and shows the progress line in place of the primary", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
-    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
     await settle();
     expect(reacts()).toHaveLength(1);
-    expect(screen.getByRole("progressbar", { name: "Simulating" })).toHaveAttribute("aria-valuetext", "1 of 3");
-    expect(screen.queryByRole("button", { name: /Simulate all/ })).toBeNull();
+    expect(screen.getByRole("progressbar", { name: "Testing" })).toHaveAttribute("aria-valuetext", "Testing 1 of 3");
+    expect(screen.queryByRole("button", { name: /Test all/ })).toBeNull();
   });
 
-  it("while 'Simulate all' runs a landed number is not a link yet (leaving would stop the rows still waiting); it is once the batch ends", async () => {
+  it("a landed number is a chip, never a link, while the batch runs and after it (the result is in the row's sheet)", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN }, { threadId: "00000000-0000-4000-8000-0000000000bb" });
-    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
     await settle();
     await act(async () => reacts()[0]!.resolve(reacted(30)));
     await waitFor(() => expect(reacts()).toHaveLength(2));
-    // The first number is in; its key has had time to resolve; the queue still runs.
     await settle();
     expect(document.querySelector('[data-gauge="done"][data-value="30"]')).not.toBeNull();
-    expect(screen.queryByRole("link", { name: /^Open the result: / })).toBeNull();
     await act(async () => reacts()[1]!.resolve(reacted(22)));
     await waitFor(() => expect(reacts()).toHaveLength(3));
     await act(async () => reacts()[2]!.resolve(reacted(45)));
-    await waitFor(() => expect(screen.getAllByRole("link", { name: /^Open the result: / })).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole("img", { name: /% would stop to watch$/ })).toHaveLength(3));
+    await settle();
+    expect(screen.queryAllByRole("link", { name: /^Open the result: / })).toHaveLength(0);
+    // Under any name: the pack's card holds no link at all.
+    expect(within(cards()[0] as HTMLElement).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("the card says each result as it lands, through the thread's real queue (one polite region; the queue moving on does not cut it)", async () => {
+    const { container } = renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
+    const news = () => cards(container)[0]!.querySelectorAll('[aria-live="polite"]');
+    expect(news()).toHaveLength(1);
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    await settle();
+    expect(news()[0]).toBeEmptyDOMElement();
+    await act(async () => reacts()[0]!.resolve(reacted(30)));
+    await waitFor(() => expect(reacts()).toHaveLength(2));
+    await settle();
+    expect(news()[0]).toHaveTextContent(/^Hook 1: 30% would stop to watch$/);
+    await act(async () => reacts()[1]!.resolve(reacted(22)));
+    await waitFor(() => expect(news()[0]).toHaveTextContent(/^Hook 2: 22% would stop to watch$/));
   });
 
   it("no chips while the answer's rows simulate (drawing P4); they come back once the batch ends", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
     expect(screen.getAllByRole("button", { name: /^Follow up: / })).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "Simulate all 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
     await settle();
     expect(screen.queryAllByRole("button", { name: /^Follow up: / })).toHaveLength(0);
     for (const [i, pct] of [30, 22, 45].entries()) {
@@ -308,7 +326,7 @@ describe("the hook pack's numbers and actions", () => {
   it("outside the provider and the handoff the controls render disabled", () => {
     render(<ThreadTurn userTurn={ASK} blocks={HOOKS_TURN} />);
     for (const g of gauges()) expect(g).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Simulate all 3" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).toBeDisabled();
   });
 });
 
@@ -387,7 +405,7 @@ describe("the idea pack", () => {
     expect(cards(container)).toHaveLength(1);
     expect(screen.getByText("Short sessions stick better.")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Follow up: / }).map((b) => b.textContent)).toEqual(["More ideas", "Sharper angles"]);
-    fireEvent.click(screen.getByRole("button", { name: "Simulate: The ‘Productivity Porn’ Trap" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test: The ‘Productivity Porn’ Trap" }));
     await settle();
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: "The ‘Productivity Porn’ Trap", kind: "idea" }));
   });
@@ -518,8 +536,8 @@ describe("step 2: a pack row opens its details", () => {
     expect(reacts()).toHaveLength(1);
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: HOOK_1, kind: "hook" }));
     expect(within(dialog).getByText("Simulating")).toBeInTheDocument();
-    // The row's own gauge runs too: one queue (`hidden`: the open dialog hides the thread behind it).
-    expect(within(row.closest("li")!).getByRole("img", { name: "Simulating", hidden: true })).toBeInTheDocument();
+    // The row's own slot runs too: one queue.
+    expect(within(row.closest("li")!).getByText("Testing")).toBeInTheDocument();
     await act(async () => reacts()[0]!.resolve(reacted(30)));
     const link = await within(dialog).findByRole("link", { name: /^Open the result: I spent \$40/ });
     expect(link).toHaveAttribute("href", `/simulation/hook/${THREAD}/${await sealHashOf(HOOK_1)}`);
@@ -634,35 +652,17 @@ describe("step 2: a pack row opens its details", () => {
     });
   });
 
-  // Fix round 1, design ruling: a simulated row's gauge links to its result page; the row opens the sheet.
-  it("once a row is simulated and its key known, its gauge links to the result; the row still opens the sheet", async () => {
+  it("a tested row's number is a chip, not a link, with or without the thread; the row still opens the sheet", async () => {
     renderTurn(hooksTurn(), { threadId: THREAD });
-    fireEvent.click(screen.getByRole("button", { name: /^Simulate: I spent \$40/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Test: I spent \$40/ }));
     expect(reacts()).toHaveLength(1);
-    expect(screen.queryByRole("link", { name: /^Open the result/ })).toBeNull();
     await act(async () => reacts()[0]!.resolve(reacted(30)));
-    const link = await screen.findByRole("link", { name: /^Open the result: I spent \$40/ });
-    expect(link).toHaveAttribute("href", `/simulation/hook/${THREAD}/${await sealHashOf(HOOK_1)}`);
-    expect(link).toHaveAccessibleDescription("30% would stop to watch");
-    fireEvent.click(rowButton(HOOK_1));
-    expect(screen.getByRole("dialog", { name: HOOK_1 })).toBeInTheDocument();
-  });
-
-  it("an idea row's gauge links with ?as=idea", async () => {
-    const title = IDEA_SHEET.props.title;
-    renderTurn({ userTurn: "ideas", blocks: [runHeader("ideas"), IDEA_SHEET, IDEAS_4[0]!] }, { threadId: THREAD, seals: { [title]: seal(44) } });
-    expect(await screen.findByRole("link", { name: /^Open the result: The Two-Hour Study Lie/ })).toHaveAttribute(
-      "href",
-      `/simulation/hook/${THREAD}/${await sealHashOf(title)}?as=idea`,
-    );
-    expect(screen.getAllByRole("link", { name: /^Open the result/ })).toHaveLength(1);
-  });
-
-  it("without a thread id a simulated row's gauge is its number, not a link", async () => {
-    renderTurn(hooksTurn(), { seals: SEALS_DONE });
+    expect(await screen.findByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
     await settle();
     expect(screen.queryAllByRole("link", { name: /^Open the result/ })).toHaveLength(0);
-    for (const n of [30, 22, 45]) expect(screen.getByRole("img", { name: `${n}% would stop to watch` })).toBeInTheDocument();
+    expect(within(cards()[0] as HTMLElement).queryAllByRole("link")).toHaveLength(0);
+    fireEvent.click(rowButton(HOOK_1));
+    expect(screen.getByRole("dialog", { name: HOOK_1 })).toBeInTheDocument();
   });
 
   it("Script this one writes the script from this hook, closes the sheet and gives focus back to the row", async () => {
@@ -864,7 +864,7 @@ describe("while a run is live", () => {
     expect(container.querySelectorAll("li")).toHaveLength(0);
     expect(gauges()).toHaveLength(0);
     expect(screen.queryByText(HOOK_1)).toBeNull();
-    expect(screen.queryByRole("button", { name: /Simulate all/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Test all/ })).toBeNull();
     expect(screen.queryByText("On it, generating a few angles.")).toBeNull();
     expect(screen.queryByTestId("followup-row")).toBeNull();
     expectNoNarration();
@@ -1134,7 +1134,7 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     expect(rows).toHaveLength(3);
     for (const row of rows) expect(row).toHaveClass("land");
     expect(rows.map(iOf)).toEqual(["0", "1", "2"]);
-    expect(iOf(screen.getByRole("button", { name: "Simulate all 3" }).closest(".land"))).toBe("3");
+    expect(iOf(screen.getByRole("button", { name: "Test all 3 on your audience" }).closest(".land"))).toBe("3");
     const chips = screen.getByTestId("followup-row").closest(".land")!;
     expect(group.contains(chips)).toBe(true);
     expect(iOf(chips)).toBe("6");

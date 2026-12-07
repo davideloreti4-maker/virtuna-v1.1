@@ -43,9 +43,10 @@
  * cards draw their controls disabled.
  *
  * Step 2: a pack row opens its details sheet (`PackSheet`), which saves with that row's OWN origin;
- * a simulated text links to its result page (`resultLinkOf`) once the thread id (`ThreadIdContext`)
- * and its key (`useSealKeys`) are known: a pack row's gauge as a hook or an idea, a script's opener as
- * an opening line, a remix hook as a hook.
+ * a pack row never links (its tested number is a chip; the result is in its sheet, spec 2026-12-07
+ * §2.1). A simulated text links to its result page (`resultLinkOf`) once the thread id
+ * (`ThreadIdContext`) and its key (`useSealKeys`) are known: a script's opener as an opening line, a
+ * remix hook as a hook.
  */
 
 import { useContext, useEffect, useState } from "react";
@@ -80,7 +81,6 @@ import type { AccountReadBlock, ScriptCardBlock } from "@/lib/tools/blocks";
 import type { ActiveStep } from "@/lib/tools/chat-steps";
 import type { RunEvidence } from "@/lib/tools/evidence";
 import type { BlockOrigin } from "@/components/app/home/rehydrate-thread";
-import type { TextResultAs } from "@/lib/result/text-result";
 
 import { AccountAnswer, accountLands } from "./account-answer";
 import { NextAssistantTurn } from "./assistant-label";
@@ -156,12 +156,11 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
   // (`useFollowupHandler`, as the account card's button). A hooks run costs credits: a tap that lands
   // twice sends one.
   const followup = useOncePerBurst(useFollowupHandler());
-  const threadId = useContext(ThreadIdContext);
   const kind: TextKind = part.kind === "hooks" ? "hook" : "idea";
-  const as: TextResultAs = part.kind === "hooks" ? "hook" : "idea";
-  // A hook's row carries the video it is built on (thread depth §3.3), and the writer's rank and plain
-  // reason for the line under the pack (Attila's pick); an idea's carries none of them.
-  const plain: PackRow[] =
+  // A hook's row carries the video it is built on, and the writer's rank and plain reason for the line
+  // under the pack (Attila's pick); an idea's carries none of them. No row links anywhere: a tested row's
+  // result is in its sheet, one tap away (spec 2026-12-07 §2.2).
+  const rows: PackRow[] =
     part.kind === "hooks"
       ? part.items.map(({ block }) => ({
           ...rowOf(sim, block.props.hookLine),
@@ -170,16 +169,8 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
           why: block.props.why,
         }))
       : part.items.map(({ block }) => ({ ...rowOf(sim, block.props.title), sub: ideaLineOf(block.props) }));
-  const texts = plain.map((r) => r.text);
-  const keys = useSealKeys(texts);
+  const texts = rows.map((r) => r.text);
   const queue = sim?.progress(texts) ?? null;
-  // A simulated row's gauge links to its result page, once the thread and its key are known. Not while
-  // the pack's queue runs: the page is another route, leaving unmounts the queue, and the rows still
-  // waiting would never run ("Simulate all" would stop without a word).
-  const rows: PackRow[] = plain.map((r) => ({
-    ...r,
-    href: queue ? null : resultLinkOf(r.state, threadId, keys.get(r.text.trim()), as),
-  }));
   // The row whose sheet is open (kept while it animates closed) and the button that opened it.
   const [sheet, setSheet] = useState<{ index: number; open: boolean; trigger: HTMLElement | null } | null>(null);
   // Every row opened so far keeps its own sheet for the life of the pack: its saved state (a live run's

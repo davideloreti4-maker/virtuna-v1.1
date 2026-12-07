@@ -29,30 +29,25 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
     // No cost anywhere (owner 2026-11-27): not in the header, not on the primary.
     expect(screen.queryByText(/credit/i)).toBeNull();
-    expect(screen.getByRole("button", { name: "Simulate all 3" })).not.toHaveTextContent(/credit/i);
+    expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).not.toHaveTextContent(/credit/i);
     expect(screen.getByRole("button", { name: "Follow up: More hooks" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
   });
 
   it("p4: the queue at 2 of 3", () => {
     render(<DevAnswers state="p4" skin="light" frames={null} />);
-    expect(screen.getByText("2 of 3")).toBeInTheDocument();
-    // Hook 1 landed: its gauge links to the result page, its number the link's description.
-    expect(screen.getByRole("link", { name: /^Open the result: I spent \$40/ })).toHaveAccessibleDescription("30% would stop to watch");
-    expect(screen.getByRole("img", { name: "Simulating" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Simulate all/ })).toBeNull();
+    expect(screen.getByText("Testing 2 of 3")).toBeInTheDocument();
+    // Hook 1 landed: its number as a chip, never a link (the result is in its sheet).
+    expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Open the result: / })).toBeNull();
+    expect(document.querySelector('[data-gauge="running"]')).toHaveTextContent("Testing");
+    expect(screen.queryByRole("button", { name: /Test all/ })).toBeNull();
   });
 
   it("p5: the seals' numbers, Best on hook 3, the sentence", () => {
     render(<DevAnswers state="p5" skin="light" frames={null} />);
-    // Each simulated row's gauge links to the result page (as the sheet's link does here), its number
-    // the link's description.
-    const links = screen.getAllByRole("link", { name: /^Open the result: / });
-    expect(links).toHaveLength(3);
-    for (const [i, n] of [30, 22, 45].entries()) {
-      expect(links[i]).toHaveAccessibleDescription(`${n}% would stop to watch`);
-      expect(links[i]).toHaveAttribute("href", "/dev/answers?state=p7");
-    }
+    for (const n of [30, 22, 45]) expect(screen.getByRole("img", { name: `${n}% would stop to watch` })).toBeInTheDocument();
+    expect(screen.queryAllByRole("link", { name: /^Open the result: / })).toHaveLength(0);
     expect(screen.getByText("Best")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Script the best" })).not.toHaveTextContent(/credit/i);
     expect(screen.getByText("Hook 3 leads by 15 points.")).toBeInTheDocument();
@@ -63,7 +58,7 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("4 ideas for next week")).toBeInTheDocument();
     expect(screen.getByText("4 ideas")).toBeInTheDocument();
     expect(screen.getByText("Short sessions stick better.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Simulate all 4" })).not.toHaveTextContent(/credit/i);
+    expect(screen.getByRole("button", { name: "Test all 4 on your audience" })).not.toHaveTextContent(/credit/i);
   });
 
   it("p8: the video run, uploading done, the clock and 'Watch it run'", () => {
@@ -410,11 +405,11 @@ describe("/dev/answers: the wait", () => {
       expect(screen.getByText("3 hooks")).toBeInTheDocument();
       const rows = [...group.querySelectorAll<HTMLElement>("li")];
       expect(rows.map((r) => r.style.getPropertyValue("--i"))).toEqual(["0", "1", "2"]);
-      expect(screen.getByRole("button", { name: /Simulate all 3/ }).closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
+      expect(screen.getByRole("button", { name: /^Test all 3/ }).closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
       expect(screen.getByTestId("followup-row").closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("6");
       // Attila's pick comes in after the button and before the chips.
       expect(document.querySelector<HTMLElement>('[data-part="pack-pick"]')!.style.getPropertyValue("--i")).toBe("4");
-      fireEvent.click(screen.getByRole("button", { name: /Simulate all 3/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Test all 3/ }));
       fireEvent.click(screen.getByRole("button", { name: "Follow up: More hooks" }));
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {

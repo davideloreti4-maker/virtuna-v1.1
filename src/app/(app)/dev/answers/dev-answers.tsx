@@ -124,11 +124,11 @@ const sealed = (key: string): GaugeState => {
   return value === null ? empty : { kind: "done", value };
 };
 
-/** The result page a simulated text opens here (the drawing's P7): a row's gauge and the sheet's link. */
+/** The result page a simulated text opens here (the drawing's P7): the sheet's link. */
 const RESULT_HREF = "/dev/answers?state=p7";
 
 /** The pack's rows as the thread builds them: a hook's proven video through the real `rowProofOf`, its
- *  rank and plain reason for the line under the pack (Attila's pick). */
+ *  rank and plain reason for the line under the pack (Attila's pick). No row links: its result is in its sheet. */
 const hookRows = (states: (key: string, i: number) => GaugeState, blocks: readonly HookCardBlock[] = MEAL_PREP_HOOKS): PackRow[] =>
   blocks.map((b, i) => {
     const state = states(b.props.hookLine, i);
@@ -136,7 +136,6 @@ const hookRows = (states: (key: string, i: number) => GaugeState, blocks: readon
       key: b.props.hookLine,
       text: b.props.hookLine,
       state,
-      href: state.kind === "done" ? RESULT_HREF : null,
       proof: rowProofOf(b.props.proof),
       rank: b.props.rank,
       why: b.props.why,
