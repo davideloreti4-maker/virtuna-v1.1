@@ -30,7 +30,7 @@ The new funnel (owner's decisions, 2026-12-07):
 | 5 | Teaser: the niche's top video and its stored, real Test, e.g. "a third of 1,000 viewers left by 0:03", → "See it for your audience — $1" | none |
 | 6 | The white Whop checkout (unchanged, `checkout-modal.tsx`) | $1 to the buyer |
 | 7 | "Save your account": email code; Google only outside in-app browsers (below) | none |
-| 8 | "Your handle" (TikTok). Build progress inside the card, ~2 min | one build |
+| 8 | "Your handle" on the platform from card 2 (Instagram once the parity build ships). Build progress inside the card, ~2 min | one build |
 | 9 | The cards close, the blur lifts, their latest post's result opens | one Test |
 
 - **Resume.** The card shown is derived from facts the server holds (signed in? anonymous? plan? audience? first
@@ -78,8 +78,11 @@ the card's words hold a typed number.
 - **Build:** `POST /api/audiences/calibrate` `{handle, type:"personal", platform:"tiktok"}` (one Apify run, ~$0.05)
   and the build ring (`src/components/audience-next/building-view.tsx`). The build stores the scraped posts in
   `account_posts`, newest first: the first row is the latest post.
-- **Test by link:** `POST /api/analyze` with `input_mode: "tiktok_url"`; the TikTok URL is rebuilt from the post's
-  `handle` and `post_id`. The Test runs in a new thread whose active audience is the buyer's new audience.
+- **Test by link:** `POST /api/analyze` with the latest post's URL (`input_mode: "tiktok_url"` today; Instagram's
+  input mode comes from the parity work). The latest post comes from a shared server helper,
+  `getLatestPost(userId, platform)` → `{ url, coverUrl, postedAt }`, built by the Instagram parity session for both
+  platforms; the funnel calls it through one small funnel route. The Test runs in a new thread whose active audience
+  is the buyer's new audience.
 - **Audience from a description:** the same calibrate route with `{description, type:"target", platform:"custom"}`.
   Used by the precompute script.
 - **Discover niche keys and labels:** `src/lib/discover-next/niches.ts`.
@@ -109,25 +112,31 @@ the card's words hold a typed number.
 - **`/start` retired** when `FUNNEL_V2` is on (or previewed): it redirects into the new flow. It asks for an email code
   before paying and its `signInWithOtp` signs an anonymous visitor into a different user.
 
-### Landing changes (the landing session's files: coordinated, not done here)
+### Landing changes: in the shared pieces only
 
-The landing is being rebuilt in another session (worktree `~/virtuna-hero-steal`, uncommitted hero work). With
-`FUNNEL_V2` on or previewed:
+The owner ruled on 2026-12-07 that the landing is rebuilt section by section by another session (worktree
+`~/virtuna-hero-steal`, uncommitted); `hero.tsx`, `close.tsx` and `landing.tsx` will be mostly rewritten. Agreed with
+that session: this funnel touches only the two shared pieces the rebuilt sections consume. With `FUNNEL_V2` on or
+previewed:
 
-- `StartLink`: tap → `ensureAnonymousSession()` → `/feed?funnel=1`. It must stop treating an anonymous session as
-  signed in (today any session cookie shows "Open Attila" → `/home`); an anonymous visitor sees "Try Attila for $1"
-  and resumes their cards.
-- The close's `HandleStart` goes (the hero's is already gone in the landing session's work).
-- The terms line under the hero button: "No card to start" is wrong once the $1 comes before the personal build.
-  New words come from `price-words.ts` (price, 3 days, then the plan, cancel any time).
+- **`start-link.tsx` (`StartLink`):** tap → `ensureAnonymousSession()` → `/feed?funnel=1`. An anonymous session no
+  longer counts as signed in (today any session cookie shows "Open Attila" → `/home`): an anonymous visitor sees
+  "Try Attila for $1" and resumes their cards. A real signed-in visitor keeps "Open Attila" (the `hasSessionCookie`
+  behaviour `handle-start.tsx` has today moves into `StartLink`).
+- **`price-words.ts` (`buildPriceWords`):** "No card to start" is wrong once the $1 comes before the personal build.
+  The terms words (price, 3 days, then the plan, cancel any time) come from `buildPriceWords` for both the hero's
+  line (`heroTerms`, added in the landing session's uncommitted tree) and `actionTerms`. Whichever change lands second
+  rebases on the first.
+- **`HandleStart`:** the rebuilt sections do not use it, so nothing to remove here.
 
 ### Instagram
 
-Instagram buyers need two entry points that do not exist: a personal build from an Instagram handle (storing posts
-newest first) and a Test from an instagram.com link. They belong to the Instagram parity sub-project (own session,
-own spec, owner 2026-12-07: "make sure instagram integration is here but also everywhere else on the platform
-available and working"). Until it ships, an Instagram buyer gets the Section 3 fallback. `FUNNEL_V2` goes `on` only
-when Instagram works too.
+Instagram buyers take the same path as TikTok buyers: handle → their own audience → their latest post tested.
+Paste-a-link is dropped. The two entry points (`POST /api/audiences/calibrate` with `platform: "instagram"`, and a
+Test from an instagram.com link) plus `getLatestPost` belong to the Instagram parity sub-project (own session, own
+spec; owner 2026-12-07: "make sure instagram integration is here but also everywhere else on the platform available
+and working"). Names are agreed between the two sessions before either spec is final. Until it ships, an Instagram
+buyer gets the Section 3 fallback. `FUNNEL_V2` goes `on` only when Instagram works too.
 
 ## Section 3: errors (approved)
 
@@ -181,6 +190,6 @@ production values cannot be read from here.
 ## Not in this spec
 
 - Instagram parity (its own session and spec).
-- The landing's look beyond the button, the terms line and the close's handle field (the landing session).
+- The landing's sections (the landing session); this funnel changes only `StartLink` and `buildPriceWords`.
 - The in-app paywall's lost action for existing users (non-funnel checkouts still land on `/settings`).
 - Per-card analytics; the trial reminder email; privacy and terms pages.
