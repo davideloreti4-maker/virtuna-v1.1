@@ -36,5 +36,16 @@ export const HookProofSchema = z.object({
    * renderer then omits the glyph rather than asserting a match nobody computed.
    */
   fitLabel: z.enum(["in-audience", "adjacent", "structural"]).nullable(),
+  /**
+   * The corpus row (`outlier_teardowns.id`) this receipt points at, so a later run on the same line
+   * (a script from this hook) builds on the same video. Optional: proofs stored before 2026-12-07
+   * have none.
+   */
+  teardownId: z.string().nullable().optional(),
+  /**
+   * The source video's own spoken opening — public words of a public video (Discover shows them
+   * too). Never the curated teardown prose (corpus decision C). Optional, as above.
+   */
+  spokenHook: z.string().nullable().optional(),
 });
 export type HookProof = z.infer<typeof HookProofSchema>;
