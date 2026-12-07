@@ -11,8 +11,8 @@ import { useSignedVideo } from "./use-signed-video";
 
 type Size = "hero" | "desktop" | "compact";
 
-/** The mock's own play and pause glyphs (`I.play`, `I.pause`), filled. */
-function PlayGlyph({ className }: { className?: string }) {
+/** The mock's own play and pause glyphs (`I.play`, `I.pause`), filled. The score's card uses play too. */
+export function PlayGlyph({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className}>
       <path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l11-6.8a.6.6 0 0 0 0-1L8.9 4.7a.6.6 0 0 0-.9.5z" />
