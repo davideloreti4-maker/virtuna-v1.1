@@ -204,7 +204,9 @@ export interface UseChatStreamReturn {
   reset: () => void;
   /**
    * Convert the in-flight assistant turn to a MarkdownBlock array for rendering
-   * via MessageBlocks. Returns [] when streamingText is empty.
+   * via MessageBlocks. Returns [] when streamingText is empty. Flag on, once a result
+   * card has landed, only the text streamed after it (F-1), so it can return [] while
+   * only pre-card words exist.
    */
   toBlocks: () => MarkdownBlock[];
 }
@@ -675,7 +677,9 @@ export function useChatStream(): UseChatStreamReturn {
 
   /**
    * Convert the in-flight assistant turn to a single MarkdownBlock array.
-   * Returns [] when streamingText is empty (idle or no tokens yet).
+   * Returns [] when streamingText is empty (idle or no tokens yet). Flag on, once a
+   * result card has landed, only the text streamed after it (F-1), so it can return []
+   * while only pre-card words exist.
    */
   const toBlocks = useCallback((): MarkdownBlock[] => {
     // Flag on: once a card landed, only the words after it (step progress §4.5; the save's F-1 rule).

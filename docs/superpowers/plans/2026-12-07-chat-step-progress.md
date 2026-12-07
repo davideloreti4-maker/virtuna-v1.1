@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - Owner rulings (spec §2): only web sources stay after the answer lands; the line quotes the model's query / question / page host; a new `step` frame (never `stage`); a composed card shows when it lands and the words written before it disappear then (F-1).
-- Copy, exactly (spec §4.3): `Looking through proven videos` / `Looking through proven videos: {query}`; `Searching the web` / `Searching the web for {question}`; `Reading a page` / `Reading {host}`; `Putting it in a card`. The row label is `Sources`. No counts, no durations.
+- Copy, exactly (spec §4.3): `Looking through proven videos` / `Looking through proven videos: {query}`; `Searching the web` / `Searching the web: {question}`; `Reading a page` / `Reading {host}`; `Putting it in a card`. The row label is `Sources`. No counts, no durations.
 - `step` frame: `{ id: string, kind: "library" | "web" | "page" | "card", detail?: string, status: "active" | "done" }`. `id` = `"<round>:<the call's stream index>"`. `detail` one line, at most 120 characters. Live only: never saved, never replayed.
 - `web-sources` block: `{ type: "web-sources", props: { sources: [{ url, title? }] } }`, 1 to 5 sources, http(s) only.
 - New look only. Flag off renders exactly as before: no step line, `toBlocks()` unsliced, `web-sources` draws nothing.

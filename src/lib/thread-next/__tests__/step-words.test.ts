@@ -10,7 +10,7 @@ describe("stepWords", () => {
   });
   it("quotes the model's own words once known", () => {
     expect(stepWords({ kind: "library", detail: "gym transformation hooks" })).toBe("Looking through proven videos: gym transformation hooks");
-    expect(stepWords({ kind: "web", detail: "TikTok Shop's seller fee" })).toBe("Searching the web for TikTok Shop's seller fee");
+    expect(stepWords({ kind: "web", detail: "TikTok Shop's seller fee" })).toBe("Searching the web: TikTok Shop's seller fee");
     expect(stepWords({ kind: "page", detail: "tiktok.com" })).toBe("Reading tiktok.com");
   });
   it("a card never takes words, and blank words are none", () => {

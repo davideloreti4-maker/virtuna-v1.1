@@ -98,7 +98,7 @@ data: { id: string, kind: "library" | "web" | "page" | "card", detail?: string, 
 | Kind | No detail | With detail |
 |---|---|---|
 | library | Looking through proven videos | Looking through proven videos: {query} |
-| web | Searching the web | Searching the web for {question} |
+| web | Searching the web | Searching the web: {question} (owner 2026-12-07: colon form) |
 | page | Reading a page | Reading {host} |
 | card | Putting it in a card | — |
 
@@ -144,8 +144,8 @@ registered renderer draws nothing.
 - **`ThreadTurnNext`:** a turn whose every result card is a composed card (`composedOnly`,
   `answer-parts.ts:111`) draws its cards and its streaming closing line while live, with the working
   mark under them, instead of falling into the "Thinking" wait. `answerIsIn` is unchanged, so the field
-  keeps Stop until the stream closes and the chips and Copy still wait for the end. Turns with skill
-  cards keep today's wait.
+  keeps Stop until the stream closes and the chips still wait for the end (the card's own Copy shows with
+  the card, which lands whole). Turns with skill cards keep today's wait.
 - **The words before the card go when it lands** (ruling 4). Flag on, once a `block` frame of a result
   type (`RESULT_TYPES`) has arrived, `toBlocks()` (`use-chat-stream.ts:619`) returns only the text that
   arrived after it: the loop's F-1 rule (`postCardText`, `chat-agent-loop.ts:1224`) on the client, so

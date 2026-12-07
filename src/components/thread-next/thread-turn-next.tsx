@@ -601,7 +601,9 @@ export function ThreadTurnNext({
       if (shown.length === 0) waitFor = UNNAMED;
     } else if (skill === "chat" && isComposedOnly(blocks)) {
       // A composed card shows the moment it lands (step progress §4.5): the card, then its closing line as it
-      // streams. `answerIsIn` is untouched, so Stop stays in the field and the chips and Copy wait for the end.
+      // streams. `answerIsIn` is untouched, so Stop stays in the field and the chips wait for the end; the
+      // card's own Copy shows with the card, which lands whole. A web Sources row waits for the end too (§4.4).
+      if (runLive) shown = parts.filter((p) => p.kind !== "web-sources");
     } else {
       // A named run shows its wait and nothing else: no preamble, no half-landed cards. A
       // chat-dispatched run finishes its stages, then bills, then writes its cards, so for a round

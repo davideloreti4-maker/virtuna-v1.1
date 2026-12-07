@@ -22,7 +22,7 @@ export function stepWords(step: ActiveStep): string {
     case "library":
       return `${BARE.library}: ${detail}`;
     case "web":
-      return `${BARE.web} for ${detail}`;
+      return `${BARE.web}: ${detail}`;
     case "page":
       return `Reading ${detail}`;
     case "card":

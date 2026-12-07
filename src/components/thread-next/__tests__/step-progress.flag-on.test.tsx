@@ -35,7 +35,7 @@ const cards = (c: HTMLElement) => c.querySelectorAll('[data-answer="card"]');
 describe("the step line", () => {
   it("before the first word, a step's words take Thinking's place", () => {
     renderTurn({ userTurn: "q", blocks: [], live: live({ step: { kind: "web", detail: "TikTok's max upload length" } }) });
-    expect(screen.getByRole("status")).toHaveTextContent("Searching the web for TikTok's max upload length");
+    expect(screen.getByRole("status")).toHaveTextContent("Searching the web: TikTok's max upload length");
     expect(screen.queryByText("Thinking")).toBeNull();
   });
 
@@ -88,5 +88,16 @@ describe("a composed card while the turn streams", () => {
     expect(cards(container)).toHaveLength(1);
     expect(screen.getByText("Open with the cost.")).toBeTruthy();
     expect(screen.getByTestId("followup-row")).toBeTruthy();
+  });
+
+  it("its web Sources row waits for the end, as a plain answer's does (spec §4.4)", () => {
+    const sources = { type: "web-sources", props: { sources: [{ url: "https://support.tiktok.com/en/camera" }] } };
+    const row = (c: HTMLElement) => c.querySelector('[data-part="web-sources"]');
+    const { container, rerender } = renderTurn({ userTurn: "compare my hooks", blocks: [sources, composed(), md("Open with")], live: live() });
+    expect(cards(container)).toHaveLength(1);
+    expect(row(container)).toBeNull();
+
+    rerender({ userTurn: "compare my hooks", blocks: [sources, composed(), md("Open with the cost.")], live: live({ isStreaming: false }) });
+    expect(row(container)).not.toBeNull();
   });
 });
