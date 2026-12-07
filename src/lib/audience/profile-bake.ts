@@ -469,6 +469,8 @@ async function defaultWatchPersonVideo(signedUrl: string, goal: string): Promise
         temperature: 0,
         seed: QWEN_SEED,
         max_tokens: OMNI_MAX_TOKENS,
+        // Sent explicitly (2026-12-07): qwen4-max and the 3.8 models think when the field is missing.
+        enable_thinking: false,
       } as never,
       { signal: controller.signal },
     );

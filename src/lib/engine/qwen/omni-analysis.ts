@@ -15,6 +15,7 @@ import type { GeminiVideoAnalysis, Wave0Result } from "../types";
 import type { StageEventCallback } from "../events";
 import { getQwenClient, QWEN_OMNI_MODEL, QWEN_SEED } from "./client";
 import { calculateCost } from "./cost";
+import type { QwenParams } from "./creative";
 import { OmniAnalysisZodSchema } from "./schemas";
 import type { SegmentGrid, OmniAnalysisResult } from "./schemas";
 import { normalizeSegmentsDetailed } from "./normalize-segments";
@@ -379,35 +380,36 @@ export async function analyzeVideoWithOmni(
 
       const extraInstruction = attempt > 0 ? retryHint : "";
 
-      const completion = await ai.chat.completions.create(
-        {
-          model,
-          messages: [
-            {
-              role: "system",
-              content: buildSystemPrompt(opts) + extraInstruction,
-            },
-            {
-              role: "user",
-              content: [
-                {
-                  type: "video_url" as never,
-                  video_url: { url: videoUrl },
-                } as never,
-                {
-                  type: "text",
-                  text: `Analyze this TikTok video and return the JSON object as specified.${buildUserHints(opts)}`,
-                },
-              ],
-            },
-          ],
-          response_format: { type: "json_object" },
-          temperature: 0, // reproducible factors/hook/segments — same video → same score
-          seed: QWEN_SEED,
-          ...(OMNI_MAX_TOKENS ? { max_tokens: OMNI_MAX_TOKENS } : {}),
-        },
-        { signal: controller.signal },
-      );
+      const params: QwenParams = {
+        model,
+        messages: [
+          {
+            role: "system",
+            content: buildSystemPrompt(opts) + extraInstruction,
+          },
+          {
+            role: "user",
+            content: [
+              {
+                type: "video_url" as never,
+                video_url: { url: videoUrl },
+              } as never,
+              {
+                type: "text",
+                text: `Analyze this TikTok video and return the JSON object as specified.${buildUserHints(opts)}`,
+              },
+            ],
+          },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0, // reproducible factors/hook/segments — same video → same score
+        seed: QWEN_SEED,
+        ...(OMNI_MAX_TOKENS ? { max_tokens: OMNI_MAX_TOKENS } : {}),
+        // Sent explicitly (2026-12-07): the 3.5–3.8 series and qwen4-max think when the field is missing
+        // (DashScope docs); what qwen3.5-omni-flash does without it is unmeasured here.
+        enable_thinking: false,
+      };
+      const completion = await ai.chat.completions.create(params, { signal: controller.signal });
 
       clearTimeout(timer);
 

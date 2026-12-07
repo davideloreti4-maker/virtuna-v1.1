@@ -61,7 +61,7 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
   getQwenClient: () => ({ chat: { completions: { create: model.create } } }),
 }));
 
-import { enrichSignature, type EnrichInput } from "../enrich-signature";
+import { enrichSignature, watchPrompt, type EnrichInput } from "../enrich-signature";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 import type { VideoData } from "@/lib/scraping/types";
 
@@ -311,5 +311,77 @@ describe("the SSRF allow-list still decides what is fetched", () => {
     expect(downloads).toHaveLength(0); // so no Authorization header ever reaches a non-Apify host
     expect(storage.uploads).toHaveLength(0);
     expect(watchedUrls()).toEqual([cdn]);
+  });
+});
+
+// Owner ruling 2026-12-06: three models only, omni for anything that should hear. The watch is the one
+// call of the audience build that moved to omni, and the one that sent no thinking switch: the 3.8
+// models think when the field is missing (a 600-token JSON call would spend its budget reasoning).
+// The prompt follows the model, so the env rollback (QWEN_WATCH_MODEL=qwen3.7-flash) never tells a deaf
+// model to listen.
+type WatchRequest = {
+  model: string;
+  enable_thinking?: boolean;
+  max_tokens: number;
+  messages: Array<{ role: string; content: unknown }>;
+};
+const firstRequest = () => model.create.mock.calls[0]![0] as WatchRequest;
+const systemOf = (request: WatchRequest) => request.messages[0]!.content as string;
+const userTextOf = (request: WatchRequest) =>
+  (request.messages[1]!.content as Array<{ type: string; text?: string }>).find((p) => p.type === "text")!.text!;
+
+describe("the watch request", () => {
+  it("goes to qwen3.8-omni-flash with thinking off, and asks it to listen", async () => {
+    await enrichSignature(makeInput([makeVideo(0)]), otherStages);
+
+    const request = firstRequest();
+    expect(request.model).toBe("qwen3.8-omni-flash");
+    expect(request.enable_thinking).toBe(false);
+    expect(request.max_tokens).toBe(600);
+    expect(systemOf(request)).toContain("LISTEN to the audio");
+    expect(systemOf(request)).not.toContain("CANNOT hear");
+    // No subtitles for this post (`otherStages`): a listener judges the speech by ear.
+    expect(userTextOf(request)).toContain("judge the speech by ear");
+  });
+
+  it("rolled back to a deaf model, it sends the deaf prompt and reads a missing transcript as unknown", async () => {
+    // A fresh load of the real client.ts reads the env; only the provider client is replaced, as above.
+    vi.stubEnv("QWEN_WATCH_MODEL", "qwen3.7-flash");
+    vi.resetModules();
+    vi.doMock("@/lib/engine/qwen/client", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/engine/qwen/client")>()),
+      getQwenClient: () => ({ chat: { completions: { create: model.create } } }),
+    }));
+    const deaf = await import("../enrich-signature");
+
+    await deaf.enrichSignature(makeInput([makeVideo(0)]), otherStages);
+
+    const request = firstRequest();
+    expect(request.model).toBe("qwen3.7-flash");
+    expect(request.enable_thinking).toBe(false);
+    expect(systemOf(request)).toContain("You CANNOT hear this video");
+    expect(systemOf(request)).not.toContain("LISTEN");
+    expect(userTextOf(request)).toContain('judge "audio" as unknown, not as silence');
+    expect(userTextOf(request)).not.toContain("by ear");
+  });
+});
+
+describe("watchPrompt", () => {
+  it("asks an omni model to listen, and to judge a post without subtitles by ear", () => {
+    for (const omni of ["qwen3.8-omni-flash", "qwen3.5-omni-flash"]) {
+      const prompt = watchPrompt(omni);
+      expect(prompt.system).toContain("LISTEN to the audio");
+      expect(prompt.system).not.toContain("CANNOT hear");
+      expect(prompt.noSubtitles).toContain("judge the speech by ear");
+    }
+  });
+
+  it("tells any other model it cannot hear, and to read a post without subtitles as unknown", () => {
+    for (const deaf of ["qwen3.7-flash", "qwen3.8-flash"]) {
+      const prompt = watchPrompt(deaf);
+      expect(prompt.system).toContain("You CANNOT hear this video");
+      expect(prompt.system).not.toContain("LISTEN");
+      expect(prompt.noSubtitles).toContain('judge "audio" as unknown');
+    }
   });
 });

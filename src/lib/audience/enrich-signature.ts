@@ -4,7 +4,8 @@
  * Turns ONE profile-bundle scrape into the frozen `AudienceSignature` via:
  *   (a) select the top ~3-5 videos by engagement (save+share weighted),
  *   (b) fetch their native subtitles (free, same scrape) — this happens BEFORE the watch,
- *       because the watcher is deaf and this is the only way speech reaches it,
+ *       so each watch gets the exact words (beside what it hears, when the watch model is omni;
+ *       as its only channel for speech when it is deaf — see `watchPrompt`),
  *   (c) `QWEN_WATCH_MODEL` WATCHES each video with its transcript attached → content / format /
  *       voice notes (universal — works for talkers AND silent visual creators, the Khaby class,
  *       P.13, which is precisely the class a transcript-only reading would have failed),
@@ -38,6 +39,7 @@ import {
   QWEN_SEED,
 } from "@/lib/engine/qwen/client";
 import { calculateCost } from "@/lib/engine/qwen/cost";
+import type { QwenParams } from "@/lib/engine/qwen/creative";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import {
   isRenormalisable,
@@ -100,19 +102,42 @@ export type WatchNote = z.infer<typeof WatchNoteSchema>;
 
 // Call A system prompt — BYTE-STABLE (cache prefix, D-17). Mirrors §P.14 Call A.
 //
-// The watcher is SIGHTED BUT DEAF (QWEN_WATCH_MODEL). It used to be told to "LISTEN to the
-// audio", which was true of omni and would now be an instruction to hallucinate: the model has
-// no audio channel, so anything it wrote under `audio` would be inferred from the picture. The
-// spoken words arrive in the user message as native subtitles instead, and `audio` is scoped to
-// what those can actually support. "no speech" was already a legal value; "unknown" is the new
-// one, and it is the honest answer when TikTok published no subtitles for the post.
-const WATCH_SYSTEM = `You analyze ONE TikTok to model the CREATOR's style and WHY their audience rewards it.
+// Two versions, because whether the watcher can hear depends on the model, and the prompt must never
+// tell a deaf model to listen (that is an instruction to invent the audio from the picture):
+//
+// - HEARING (an omni model; QWEN_WATCH_MODEL = qwen3.8-omni-flash since 2026-12-07): it hears the
+//   video's own track. The subtitles still arrive as text where the post has them: they are the exact
+//   words, and a listener can mishear. `audio` stays bounded to what is heard.
+// - DEAF (any other model; qwen3.7-flash from 2026-08-05): the spoken words arrive ONLY as native
+//   subtitles, and `audio` is scoped to what those can support. "unknown" is the honest answer when
+//   TikTok published no subtitles for the post. This is the 2026-08-05 prompt byte for byte, so
+//   `QWEN_WATCH_MODEL=qwen3.7-flash` rolls the watch back whole, not just its model.
+const HEARING_WATCH = {
+  system: `You analyze ONE TikTok to model the CREATOR's style and WHY their audience rewards it.
+WATCH the visuals and LISTEN to the audio. Where the post has subtitles, the exact words are also supplied as a transcript.
+Return ONLY JSON, concrete, no preamble:
+{"content","format","visual_style","audio","hook_type","why_it_works","creator_voice_1liner"}
+("audio" = how it sounds: how they speak, and any music or sound effects you actually hear.
+"no speech" if nobody speaks. Describe only what you hear; never infer sound from the picture.)`,
+  noSubtitles: `\nNo subtitles were published for this post; judge the speech by ear.`,
+};
+const DEAF_WATCH = {
+  system: `You analyze ONE TikTok to model the CREATOR's style and WHY their audience rewards it.
 WATCH the visuals. You CANNOT hear this video — any speech is supplied to you as a transcript.
 Return ONLY JSON, concrete, no preamble:
 {"content","format","visual_style","audio","hook_type","why_it_works","creator_voice_1liner"}
 ("audio" = how they speak, judged ONLY from the supplied transcript: "no speech" if the video
 carries none, "unknown" if no transcript was supplied. NEVER guess music, sound effects or tone
-of voice from the picture.)`;
+of voice from the picture.)`,
+  noSubtitles: `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`,
+};
+
+/** The watch prompt for `model`: the hearing one for an omni model, the deaf one for any other. */
+export function watchPrompt(model: string): { system: string; noSubtitles: string } {
+  return /omni/i.test(model) ? HEARING_WATCH : DEAF_WATCH;
+}
+
+const WATCH = watchPrompt(QWEN_WATCH_MODEL);
 
 // ─── Synthesis (Call B) output — LLM returns everything except provenance ────────
 
@@ -295,10 +320,10 @@ export interface EnrichDeps {
    * must never be made fetchable by putting the Apify token on the URL: the default re-hosts it
    * first (see `withWatchableUrl`).
    *
-   * `transcript` is the post's native subtitles when TikTok published any. The watcher is
-   * SIGHTED BUT DEAF, so this is the only route by which anything spoken reaches it — the same
-   * arrangement the fold runs (video item + the words as text). Absent ⇒ the watch is visual
-   * only, which is honest and is the normal case for a silent visual creator.
+   * `transcript` is the post's native subtitles when TikTok published any: the exact words. An omni
+   * watcher (the default since 2026-12-07) hears beside them, and judges speech by ear when they are
+   * absent; a deaf one gets speech ONLY this way, and reads absent as "unknown" (`watchPrompt`).
+   * Absent is also the normal case for a silent visual creator.
    */
   watchVideo?: (mp4Url: string, ctx: string, transcript?: string | null) => Promise<WatchNote | null>;
   /** Fetch a subtitle URL → plain text (default: real no-auth fetch + VTT strip). */
@@ -466,32 +491,34 @@ async function watchHostedVideo(
   const ai = getQwenClient();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), OMNI_TIMEOUT_MS);
-  // The watcher is deaf, so anything spoken has to arrive as text. Native subtitles come free
-  // with the same bundle scrape that produced this mp4 — no extra call, no transcription.
+  // Native subtitles come free with the same bundle scrape that produced this mp4: the exact words.
+  // What a post without them is told depends on whether the watcher hears (`watchPrompt`).
   const spoken = transcript?.trim()
     ? `\nWhat is said (native subtitles): ${transcript.trim()}`
-    : `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`;
+    : WATCH.noSubtitles;
   try {
-    const completion = await ai.chat.completions.create(
-      {
-        model: QWEN_WATCH_MODEL,
-        messages: [
-          { role: "system", content: WATCH_SYSTEM },
-          {
-            role: "user",
-            content: [
-              { type: "video_url" as never, video_url: { url: mp4Url } } as never,
-              { type: "text", text: `${ctx}${spoken}\nAnalyze.` },
-            ],
-          },
-        ],
-        response_format: { type: "json_object" },
-        temperature: 0,
-        seed: QWEN_SEED,
-        max_tokens: 600,
-      },
-      { signal: controller.signal },
-    );
+    const params: QwenParams = {
+      model: QWEN_WATCH_MODEL,
+      messages: [
+        { role: "system", content: WATCH.system },
+        {
+          role: "user",
+          content: [
+            { type: "video_url" as never, video_url: { url: mp4Url } } as never,
+            { type: "text", text: `${ctx}${spoken}\nAnalyze.` },
+          ],
+        },
+      ],
+      response_format: { type: "json_object" },
+      temperature: 0,
+      seed: QWEN_SEED,
+      max_tokens: 600,
+      // Sent explicitly, on either model: qwen3.5–3.8 think when the field is missing (DashScope docs;
+      // 2026-12-06 on the 3.8 models: a small JSON call 2–3× slower), and a 600-token cap would go on
+      // reasoning. Before 2026-12-07 the watch sent nothing.
+      enable_thinking: false,
+    };
+    const completion = await ai.chat.completions.create(params, { signal: controller.signal });
     const raw = completion.choices[0]?.message?.content ?? "";
     const parsed = WatchNoteSchema.safeParse(JSON.parse(stripModelOutput(raw)));
     if (!parsed.success) {
@@ -646,15 +673,13 @@ export async function enrichSignature(
 
   // ── Fetch native subtitles for the watched set (free, no-auth tiktokLink) ─────────
   //
-  // This runs BEFORE the watch, which is the whole reason the watch can be deaf. The watcher is
-  // sighted-but-deaf (QWEN_WATCH_MODEL), so the transcript is the only channel by which anything
-  // spoken reaches it — the same arrangement the fold runs and the Wave 0 split shipped. These
-  // subtitles came free with the bundle scrape that produced the mp4s; they were already being
-  // fetched, just afterwards, for the synthesis payload alone. Moving the fetch costs nothing
-  // and both consumers read the same map.
+  // This runs BEFORE the watch, so each watch gets the post's exact words: beside what it hears on an
+  // omni QWEN_WATCH_MODEL (the default since 2026-12-07), or as its only channel for speech on a deaf
+  // one (2026-08-05 to 2026-12-07, and the rollback). These subtitles came free with the bundle scrape
+  // that produced the mp4s, and the synthesis payload reads the same map.
   //
   // Subtitle coverage is partial by nature (a live @zachking run recorded 8/12), so a post with
-  // none is normal, not an error: it is watched visually and its `audio` reads "unknown".
+  // none is normal, not an error: it is still watched — judged by ear on omni, "unknown" when deaf.
   const transcriptTargets = top.filter((v) => v.subtitleUrl).slice(0, MAX_TRANSCRIPTS);
   const transcripts = new Map<string, string>();
   await Promise.all(

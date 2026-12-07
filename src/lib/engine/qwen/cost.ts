@@ -17,11 +17,13 @@ const PRICING: Record<string, { input: number; output: number }> = {
   // only output we ask for; text + audio output is $11.90/M). Was $0.10 / $0.40 until 2026-11-25.
   "qwen3.5-omni-flash": { input: 0.40 / 1_000_000, output: 2.20 / 1_000_000 },
   // list, 2026-11-25 (pricing page, Qwen Omni table): one input price for every modality, $0.15/M
-  // (cache hit $0.016/M, not modelled); output $0.47/M. Not used by default.
+  // (cache hit $0.016/M, not modelled); output $0.47/M. The audience bake's watch (QWEN_WATCH_MODEL)
+  // since 2026-12-07.
   "qwen3.8-omni-flash": { input: 0.15 / 1_000_000, output: 0.47 / 1_000_000 },
   // list, 2026-11-25 (pricing page, Qwen Flash table, and the model page
   // https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash): FLAT $0.15 / $0.47 per M for
-  // any input up to 1M, unlike qwen3.7-flash's bands below. Measured 2026-11-25 and NOT adopted.
+  // any input up to 1M, unlike qwen3.7-flash's bands below. Not adopted on 2026-11-25; the default
+  // of QWEN_UTILITY_MODEL (qwen/models.ts) since 2026-12-07.
   "qwen3.8-flash":      { input: 0.15 / 1_000_000, output: 0.47 / 1_000_000 },
   "qwen3.6-plus":       { input: 0.40 / 1_000_000, output: 2.40 / 1_000_000 },
   // qwen3.7-plus (Apollo, 2026-06-11): current promo rate (limited-time 20% off:
