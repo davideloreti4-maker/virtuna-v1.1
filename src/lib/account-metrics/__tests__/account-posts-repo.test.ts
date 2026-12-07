@@ -162,3 +162,49 @@ describe("listAllPosts — cover_url", () => {
     expect(out.map((p) => p.cover_url)).toEqual([PUBLIC("account/tiktok/a.jpg"), null]);
   });
 });
+
+describe("upsertAccountPosts — an Instagram reel (spec 2026-12-07 §2-A)", () => {
+  it("stores platform instagram, the shortcode, the real post time, the pinned flag, OUR cover, and null shares/saves", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(imageResponse());
+    const { db, upserts } = makeDb();
+    const { storage, uploads } = makeStorage();
+    const reel = video("Dgh9RgKBJN2", {
+      videoUrl: "https://www.instagram.com/reel/Dgh9RgKBJN2/",
+      caption: "Christmas Decoration hack 🎄",
+      views: 1_709_124,
+      likes: 51_371,
+      comments: 354,
+      shares: null,
+      saves: null,
+      postedAt: new Date("2026-12-04T14:50:41.000Z"),
+      isPinned: false,
+      coverUrl: "https://scontent-fco2-1.cdninstagram.com/v/t51/Dgh9RgKBJN2.jpg",
+    });
+
+    await upsertAccountPosts(db, "acc-ig", "u-1", "instagram", "@ZachKing", [reel], { storage });
+
+    expect(uploads).toEqual(["covers/account/instagram/Dgh9RgKBJN2.jpg"]);
+    const [row] = upserts.flat();
+    expect(row).toMatchObject({
+      account_id: "acc-ig",
+      user_id: "u-1",
+      platform: "instagram",
+      handle: "zachking",
+      post_id: "Dgh9RgKBJN2",
+      posted_at: "2026-12-04T14:50:41.000Z",
+      views: 1_709_124,
+      likes: 51_371,
+      comments: 354,
+      shares: null,
+      saves: null,
+      is_pinned: false,
+      cover_url: PUBLIC("account/instagram/Dgh9RgKBJN2.jpg"),
+    });
+  });
+
+  it("a TikTok post keeps its numbers, 0 included", async () => {
+    const { db, upserts } = makeDb();
+    await upsertAccountPosts(db, "acc-1", "u-1", "tiktok", "nia", [video("7391234567890", { shares: 0, saves: 12 })], { storage: null });
+    expect(upserts.flat()[0]).toMatchObject({ shares: 0, saves: 12 });
+  });
+});

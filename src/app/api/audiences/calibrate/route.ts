@@ -7,7 +7,9 @@
  * SSE event names (UI-SPEC §Calibration flow):
  *   event: status  — { message: string } — staged copy: "Reading your followers…" / "Building your audience profile…"
  *   event: fallback — { reason: 'thin', message: string } — honest notice (D-06 / warning-toned)
- *   event: error    — { message: string } — scrape/network failure + retry affordance signal
+ *   event: error    — { message: string, retry: boolean, unreadable?: true } — scrape/network failure + retry
+ *                     affordance signal; `unreadable` only when the account itself could not be read (missing or
+ *                     private: `not_found_or_private`), on either platform
  *   event: done     — { audience: Audience } — persisted audience on success
  *
  * Security (STRIDE T-07-01 – T-07-04):
@@ -22,7 +24,8 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { persistAccountAvatar, rehostCreatorAvatar } from "@/lib/connected-accounts/account-media";
+import { persistAccountAvatar } from "@/lib/connected-accounts/account-media";
+import { rehostAccountAvatar } from "@/lib/scraping/rehost-cover";
 import {
   calibrateFromScrape,
   type CalibrationStage,
@@ -93,14 +96,18 @@ const STAGE_COPY_DESCRIBED: Record<CalibrationStage, string> = {
  * "Nothing was charged" is true on every path here: a build costs no credits, and a failed read
  * makes no audience, so the one free build is still theirs (lib/billing/free-build.ts).
  */
-function loadFailureMessage(kind: ApifyFailureKind | null, hasHandle: boolean): string {
+function loadFailureMessage(kind: ApifyFailureKind | null, handle: string | undefined, platform: string): string {
   // The usage cap (spec 2026-12-07 §4): nothing ran, and it is no one's handle.
   if (kind === "quota") return UPSTREAM_LIMIT_MESSAGE;
-  if (!hasHandle) {
+  if (!handle) {
     return "Attila couldn't load videos for this niche right now. That's on our side, and nothing was charged. Try again in a few minutes.";
   }
   if (kind === "not_found_or_private") {
-    return "Calibration failed. Check the handle and try again.";
+    // Instagram's words name the account and the platform (spec 2026-12-07 §4): a private account is the
+    // common cause there, and a creator may have typed their TikTok handle under Instagram.
+    return platform === "instagram"
+      ? `We couldn't read @${handle} on Instagram. Check the account is public.`
+      : "Calibration failed. Check the handle and try again.";
   }
   return "Attila couldn't load this account's videos right now. That's on our side, not your handle, and nothing was charged. Try again in a few minutes.";
 }
@@ -136,10 +143,13 @@ function sseHeaders(): HeadersInit {
   };
 }
 
-/** Our storage copy of a scraped TikTok picture, or null. Never throws (a missing service key included). */
-async function rehostedPicture(rawUrl: string, tiktokHandle: string): Promise<string | null> {
+/**
+ * Our storage copy of a scraped account picture, under `account/<platform>/<handle>` (the object an own account
+ * with that handle would use), or null. Never throws (a missing service key included).
+ */
+async function rehostedPicture(rawUrl: string, platform: "tiktok" | "instagram", handle: string): Promise<string | null> {
   try {
-    return await rehostCreatorAvatar(createServiceClient(), rawUrl, tiktokHandle);
+    return await rehostAccountAvatar(createServiceClient(), rawUrl, platform, handle);
   } catch (e) {
     log.warn("audience avatar rehost failed", { err: e instanceof Error ? e.message : String(e) });
     return null;
@@ -239,9 +249,8 @@ export async function POST(request: Request): Promise<Response> {
           // loop that can never succeed. Carry the domain's own message and do NOT offer retry.
           if (calibrationResult.error === "platform_unsupported") {
             send("error", {
-              message:
-                calibrationResult.message ??
-                "Attila can only build an audience from a TikTok account right now.",
+              // Calibration always sends its own words; this is only a fallback, so it names no platform.
+              message: calibrationResult.message ?? "That platform can't be read into an audience yet.",
               retry: false,
             });
             return;
@@ -260,8 +269,12 @@ export async function POST(request: Request): Promise<Response> {
           send("error", {
             message: synthesisFailed
               ? `We read @${handle ?? name} fine — building the audience from it is what failed. Nothing is wrong with the handle; try again.`
-              : loadFailureMessage(kind, Boolean(handle)),
+              : loadFailureMessage(kind, handle, platform),
             retry: true,
+            // The account itself could not be read (missing or private), on either platform: the one failure a
+            // client may answer with something other than "try again". A synthesis failure read the account
+            // fine, so it never carries the flag, whatever its message holds.
+            ...(!synthesisFailed && kind === "not_found_or_private" ? { unreadable: true } : {}),
           });
           return;
         }
@@ -311,13 +324,15 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         // Another creator's handle has no connected account to keep its picture on, so the audience keeps it
-        // (spec 2026-12-06 §7): our copy under `account/tiktok/<handle>`, the object an own account with that
-        // handle would use. Rehosted while the row is written below, stored after it in a write of its own.
-        // A thin read's profile is made up and carries no picture, so it never gets one.
+        // (spec 2026-12-06 §7): our copy under `account/<platform>/<handle>`, the object an own account with that
+        // handle would use — TikTok or Instagram (spec 2026-12-07 §2-A). Rehosted while the row is written
+        // below, stored after it in a write of its own. A thin read's profile is made up and carries no
+        // picture, so it never gets one.
         const pictureHandle = reveal?.profile?.handle || handle;
+        const picturePlatform = platform === "tiktok" || platform === "instagram" ? platform : null;
         const otherPicture =
-          !connectedAccount && platform === "tiktok" && reveal?.profile?.avatarUrl && pictureHandle
-            ? rehostedPicture(reveal.profile.avatarUrl, pictureHandle)
+          !connectedAccount && picturePlatform && reveal?.profile?.avatarUrl && pictureHandle
+            ? rehostedPicture(reveal.profile.avatarUrl, picturePlatform, pictureHandle)
             : null;
 
         // user_id is injected from session inside the repo (CR-01).

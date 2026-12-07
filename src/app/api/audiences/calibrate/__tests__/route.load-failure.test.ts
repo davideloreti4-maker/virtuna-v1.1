@@ -81,7 +81,7 @@ const DESCRIBED = {
 };
 
 /** Run the route to the end of its stream and return the one error frame. */
-async function errorFrame(body: unknown, advanceMs = 0): Promise<{ message: string; retry: unknown }> {
+async function errorFrame(body: unknown, advanceMs = 0): Promise<{ message: string; retry: unknown; unreadable?: unknown }> {
   const res = await POST(
     new Request("http://localhost/api/audiences/calibrate", {
       method: "POST",
@@ -121,6 +121,7 @@ describe("a failure that is ours is not blamed on the handle", () => {
     expect(fake.started).toBe(1); // the real provider really was asked
     expect(frame.message).toBe("Attila can't read videos right now. Nothing was charged.");
     expect(frame.retry).toBe(true);
+    expect(frame).not.toHaveProperty("unreadable"); // the account was never asked about
   });
 
   it("a run that FAILED", async () => {
@@ -165,5 +166,30 @@ describe("an account that is not there is the one case that asks for the handle"
 
     expect(frame.message).toMatch(/check the handle/i);
     expect(frame.retry).toBe(true);
+    expect(frame.unreadable).toBe(true);
+  });
+});
+
+describe("Instagram, on the same real chain (spec 2026-12-07 §4)", () => {
+  const INSTAGRAM = { ...PERSONAL, platform: "instagram" };
+
+  it("a private or missing account: names the account and the platform, flagged unreadable", async () => {
+    // Both Instagram actors finish and return nothing: the profile read throws `not_found_or_private`.
+    fake.items = [];
+    const frame = await errorFrame(INSTAGRAM);
+
+    expect(fake.started).toBeGreaterThan(0);
+    expect(frame).toEqual({
+      message: "We couldn't read @zachking on Instagram. Check the account is public.",
+      retry: true,
+      unreadable: true,
+    });
+  });
+
+  it("the usage cap is ours, not the account's: the cap sentence, never unreadable", async () => {
+    fake.clientError = HARD_LIMIT();
+    const frame = await errorFrame(INSTAGRAM);
+
+    expect(frame).toEqual({ message: "Attila can't read videos right now. Nothing was charged.", retry: true });
   });
 });
