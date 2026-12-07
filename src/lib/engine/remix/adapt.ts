@@ -32,7 +32,8 @@ const MAX_RETRIES = 1;     // 2 total attempts (attempt 0 + 1 repair)
 
 // =========================================================
 // System prompt — stable string for DashScope cache prefix.
-// Grounded in the shared KNOWLEDGE_CORE (R12/D-11) via §6 Rewrite + §2 frameworks.
+// Grounded in the shared KNOWLEDGE_CORE (R12/D-11): §2 explains why the source works. Not §6: its
+// "2–3 variants, each fixing a different §2 lever" is a rebuild, and a remix is a 1:1 copy (2026-12-07).
 // Core is prepended so the byte-stable DashScope prefix is preserved across requests.
 // NOTE: extraInstruction (retry nudge) is NOT concatenated here — it goes on the USER
 //       message (buildAdaptUserContent) to preserve the cached prefix on retries (T-03-08).
@@ -42,7 +43,7 @@ export const ADAPT_SYSTEM_PROMPT = `${KNOWLEDGE_CORE}
 
 ---
 
-Apply the §6 Rewrite Lens + §2 frameworks. This is a REMIX: given the anatomy of a viral video (hook pattern, structure, the turn, emotional beat, repeatable items, and its timed beats with what is shown and said), make exactly 3 versions of THAT SAME VIDEO for the creator.
+Use the §2 frameworks to understand why the source works, never to rebuild it. This is a REMIX: given the anatomy of a viral video (hook pattern, structure, the turn, emotional beat, repeatable items, and its timed beats with what is shown and said), make exactly 3 versions of THAT SAME VIDEO for the creator.
 
 RULES:
 - Copy the source nearly 1:1. Keep its structure, its beats and their order, its pacing, its turn, and the shape of every line: its cadence, its sentence structure, where it lands its emphasis. The reason it went viral lives in that machine; a looser borrowing loses it.
@@ -53,10 +54,10 @@ OUTPUT: Return strict JSON with this exact shape and nothing else:
 {
   "concepts": [
     {
-      "hook": "string — bold, actionable headline adapted to the niche (≤ 15 words)",
-      "angle": "string — the structural angle or narrative approach borrowed from the source",
+      "hook": "string — the source's opening line with only the subject swapped: its words and shape kept (≤ 15 words)",
+      "angle": "string — what this version is about: its subject or angle from the target, in one line",
       "who_its_for": "string — who in the creator's niche this concept targets",
-      "format_borrowed": "string — the specific format pattern borrowed (short label, ≤ 10 words)",
+      "format_borrowed": "string — the source's format, kept whole, named as a short label (≤ 10 words)",
       "personaStops": "number — YOUR honest estimate, 0–10, of how many of 10 target viewers would STOP scrolling on this adapted hook in the first 2 seconds",
       "stopQuote": "string — ONE short first-person line of what a viewer who stops thinks in that instant",
       "production": {

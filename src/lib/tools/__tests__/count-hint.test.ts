@@ -80,6 +80,17 @@ describe("addCountHint — what it must leave alone", () => {
     );
   });
 
+  it("does not count scripts or outlines: one run makes one, so a count reruns the paid skill", () => {
+    // "5 scripts" against a skill that returns one script per run, with a loop that allows two runs,
+    // is the double-billing "5 ideas" caused before ideas got 4 (2026-12-07). No count at all.
+    expect(addCountHint("write scripts for my budgeting app")).toBe("write scripts for my budgeting app");
+    expect(addCountHint("write outlines for my budgeting app")).toBe("write outlines for my budgeting app");
+    // The destination decides, as for hooks: no count lands on the ideas being turned into scripts.
+    expect(addCountHint("turn the best ideas into scripts")).toBe("turn the best ideas into scripts");
+    // Ideas are unchanged by this: they still get the four one run returns.
+    expect(addCountHint("give me ideas for my budgeting app")).toBe("give me 4 ideas for my budgeting app");
+  });
+
   it("does not touch a question about existing work", () => {
     expect(addCountHint("how do my hooks compare to the outliers?")).toBe(
       "how do my hooks compare to the outliers?",

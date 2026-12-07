@@ -71,6 +71,14 @@ const IDEAS_HINT = 4;
 const IDEA_NOUNS = /^(ideas|angles|concepts)$/i;
 
 /**
+ * ONE script run returns ONE script, and the loop allows two skill runs: "5 scripts" made the model
+ * rerun the paid skill, the same double-billing "5 ideas" caused. No count matches one run here, so
+ * the ask goes through untouched. The nouns stay in PLURAL_ARTEFACT so they still win the
+ * last-artefact scan: "turn the best ideas into scripts" must not become "the best 4 ideas".
+ */
+const UNCOUNTED_NOUNS = /^(scripts|outlines)$/i;
+
+/**
  * Any quantity already in the ask. Broad on purpose: the hint exists to supply evidence of intent
  * that is MISSING, and adding a second number to an ask that has one can only confuse it.
  */
@@ -105,6 +113,7 @@ export function addCountHint(rawAsk: string): string {
   const scan = new RegExp(PLURAL_ARTEFACT.source, "gi");
   for (let m = scan.exec(rawAsk); m !== null; m = scan.exec(rawAsk)) match = m;
   if (!match) return rawAsk;
+  if (UNCOUNTED_NOUNS.test(match[0])) return rawAsk;
 
   const count = IDEA_NOUNS.test(match[0]) ? IDEAS_HINT : HINT;
   return `${rawAsk.slice(0, match.index)}${count} ${rawAsk.slice(match.index)}`;
