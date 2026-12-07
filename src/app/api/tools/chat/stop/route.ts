@@ -5,6 +5,7 @@
  */
 import { createClient } from "@/lib/supabase/server";
 import { csrfGuard } from "@/lib/http/csrf-guard";
+import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { parseTurnId } from "@/lib/threads/turn-ids";
 import { setStopFlag } from "@/lib/threads/stop-flags";
 
@@ -16,6 +17,9 @@ export async function POST(request: Request): Promise<Response> {
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
   const guard = csrfGuard(request);
   if (guard) return guard;
+  // Each call is an Upstash write; the same per-user budget as the chat sends it stops.
+  const limited = await rateLimitGuard(user.id, "chat-stop");
+  if (limited) return limited;
 
   const body = (await request.json().catch(() => null)) as { turnId?: unknown } | null;
   const turnId = parseTurnId(body?.turnId);

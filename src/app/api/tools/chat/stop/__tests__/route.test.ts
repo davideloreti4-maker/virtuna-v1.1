@@ -2,6 +2,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+// The shared limiter's store (Upstash) is the boundary: its SDK is stood in, `rateLimitGuard` runs for
+// real. Upstash env stays unset except in the rate-limit test, so the stop flags use the dev map.
+const limiter = vi.hoisted(() => ({
+  answer: { success: true, limit: 30, remaining: 29, reset: 0 },
+  prefixes: [] as string[],
+  calls: [] as string[],
+  redisWrites: 0,
+}));
+vi.mock("@upstash/redis", () => ({
+  Redis: class {
+    async set() {
+      limiter.redisWrites++;
+    }
+  },
+}));
+vi.mock("@upstash/ratelimit", () => ({
+  Ratelimit: class {
+    static slidingWindow() {
+      return {};
+    }
+    constructor(opts: { prefix: string }) {
+      limiter.prefixes.push(opts.prefix);
+    }
+    async limit(id: string) {
+      limiter.calls.push(id);
+      return limiter.answer;
+    }
+  },
+}));
 import { createClient } from "@/lib/supabase/server";
 import { __resetStopFlagsForTests, readStopFlag } from "@/lib/threads/stop-flags";
 import { POST } from "../route";
@@ -42,5 +71,18 @@ describe("POST /api/tools/chat/stop", () => {
   it("refuses a null body as a bad request, not a crash", async () => {
     signedIn("u1");
     expect((await POST(req(null))).status).toBe(400);
+  });
+
+  it("is rate limited per user: a refused request gets 429 and stores no flag", async () => {
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://example.upstash.io");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
+    __resetStopFlagsForTests();
+    limiter.answer = { success: false, limit: 30, remaining: 0, reset: Date.now() + 30_000 };
+    signedIn("u1");
+    const res = await POST(req({ turnId: TURN }));
+    expect(res.status).toBe(429);
+    expect(limiter.calls).toEqual(["u1"]);
+    expect(limiter.prefixes).toEqual(["rl:tools:chat-stop"]);
+    expect(limiter.redisWrites).toBe(0);
   });
 });
