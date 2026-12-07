@@ -267,6 +267,12 @@ export async function POST(request: Request): Promise<Response> {
           pin: { supabase, analysisId: null },
         });
 
+        // A run that made nothing ended without its result, though no `error` frame says so (the runner
+        // caught its writer's failure, or the writing came back empty): its working step gets the cross,
+        // live and on the question row, and the stored run is ended (spec 2026-12-07 §3.3a.4). The frames
+        // the old look reads (`warning`, `done {count:0}`) are unchanged.
+        if (blocks.length === 0) recorder.fail();
+
         if (warnings.length > 0) {
           send("warning", { warnings });
         }

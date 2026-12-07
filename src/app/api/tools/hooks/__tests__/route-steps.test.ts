@@ -224,6 +224,19 @@ describe("POST /api/tools/hooks — its steps, in the runner's real order", () =
     expect(stored.run.steps.at(-1)!.status).toBe("failed");
   });
 
+  it("the writer returns no hook (no card, no error frame): the question's run is stored as ended, never left working", async () => {
+    (getQwenClient as Mock).mockReturnValue({
+      chat: { completions: { create: vi.fn().mockResolvedValue({ choices: [{ message: { content: JSON.stringify({ hooks: [] }) } }] }) } },
+    });
+    const raw = await readAll(await POST(request()));
+    expect(framesOf(raw, "error")).toHaveLength(0);
+    expect(framesOf(raw, "done")).toEqual([{ count: 0 }]);
+    expect((insertMessage as Mock).mock.calls.some((c) => c[1] === "assistant")).toBe(false);
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ status: string }> } };
+    expect(stored.run.ended).toBe("failed");
+    expect(stored.run.steps.some((s) => s.status === "active")).toBe(false);
+  });
+
   it("the writing fails: its cross streams, and the question's run is stored as failed", async () => {
     (getQwenClient as Mock).mockReturnValue({ chat: { completions: { create: vi.fn().mockRejectedValue(new Error("qwen down")) } } });
     const raw = await readAll(await POST(request()));

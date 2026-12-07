@@ -204,6 +204,45 @@ describe("createRunRecorder", () => {
     expect(recorder.steps().map((s) => s.id)).toEqual(["find"]);
   });
 
+  it("fail (a run that made nothing, with no error frame): the working step's cross goes out as its step, the run is stored as ended, and no frame of the route's own is sent", async () => {
+    const writes: StoredRun[] = [];
+    const { recorder, frames, steps } = harness("script", { persist: async (run) => void writes.push(run) });
+    recorder.send("stage", { name: "Generating", status: "active" });
+    recorder.fail();
+    await recorder.flush();
+    expect(frames.map(([event]) => event)).toEqual(["stage", "run-step", "run-step"]);
+    expect(steps().at(-1)).toEqual({ id: "write", words: "Writing your script", status: "failed" });
+    expect(writes.at(-1)).toMatchObject({ skill: "script", ended: "failed", steps: [{ id: "write", status: "failed" }] });
+  });
+
+  it("fail with every step done: no cross to send, the run is still stored as ended", async () => {
+    const writes: StoredRun[] = [];
+    const { recorder, frames } = harness("ideas", { persist: async (run) => void writes.push(run) });
+    recorder.send("stage", { name: "Generating", status: "active" });
+    recorder.send("stage", { name: "Generating", status: "done" });
+    const sent = frames.length;
+    recorder.fail();
+    await recorder.flush();
+    expect(frames).toHaveLength(sent);
+    expect(writes.at(-1)).toMatchObject({ skill: "ideas", ended: "failed", steps: [{ id: "write", status: "done" }] });
+  });
+
+  it("fail behind a closed live gate does nothing", async () => {
+    const writes: StoredRun[] = [];
+    let live = true;
+    const { recorder, frames } = harness("hooks", { live: () => live, persist: async (run) => void writes.push(run) });
+    recorder.send("stage", { name: "Generating", status: "active" });
+    await recorder.flush();
+    const sent = frames.length;
+    const written = writes.length;
+    live = false;
+    recorder.fail();
+    await recorder.flush();
+    expect(frames).toHaveLength(sent);
+    expect(writes).toHaveLength(written);
+    expect(recorder.steps().at(-1)!.status).toBe("active");
+  });
+
   it("close (an early end): the working steps get the cross without a frame, the run is stored as ended, the list goes to the saved row once", async () => {
     const writes: StoredRun[] = [];
     let live = true;

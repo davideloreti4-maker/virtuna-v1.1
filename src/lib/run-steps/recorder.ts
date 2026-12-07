@@ -7,7 +7,7 @@
  * are also turned into the run's steps (derive.ts) and sent as `run-step` frames right after them. A
  * `composed-card` block is no step itself: it vouches for the `emit_card` step that ends next, in frame
  * order, so it goes through this same `send` and gate as that step's frames. A dispatched skill's
- * end comes in through `skillEnd`. As the steps change the run is kept on its question row (`persist`,
+ * end comes in through `skillEnd`; a run that ends with no result and no `error` frame, through `fail`. As the steps change the run is kept on its question row (`persist`,
  * question-run.ts) so a reload or another device reads it; the answer's stored row takes the finished
  * list (`forAnswer`), or, when the turn ends early, the list closed with its crosses (`close`).
  *
@@ -33,6 +33,13 @@ export interface RunRecorder {
   send: Send;
   /** A dispatched skill's run returned (`ok`) or threw (the chat loop's `onSkillEnd`). Behind the live gate. */
   skillEnd: (skill: string, ok: boolean) => void;
+  /**
+   * The run ended without its result and without an `error` frame (a runner that caught its own failure,
+   * or made nothing, and returned no card): what an `error` frame does to the steps, with no frame of the
+   * route's own — every working step gets the cross, sent as its `run-step`, and the stored run is marked
+   * ended (spec 2026-12-07 §3.3a.4). Behind the live gate.
+   */
+  fail: () => void;
   /** The steps so far. */
   steps: () => RunStep[];
   /** The steps for the answer's stored row (`insertMessage` extras), once; undefined after, or with none. */
@@ -116,6 +123,12 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
     if (changed.length > 0 || event.type === "dispatch" || event.type === "fail") persist();
   };
 
+  /** The run ended failed: its working steps get the cross (sent), and the stored run is marked ended. */
+  const endFailed = () => {
+    ended = "failed";
+    apply({ type: "fail" });
+  };
+
   const send: Send = (event, data) => {
     if (!isLive()) return;
     input.send(event, data);
@@ -138,8 +151,7 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
       const urls = webSourceUrls(d.block);
       if (urls) apply({ type: "web-sources", urls });
     } else if (event === "error") {
-      ended = "failed";
-      apply({ type: "fail" });
+      endFailed();
     }
   };
 
@@ -156,6 +168,9 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
     send,
     skillEnd: (skill, ok) => {
       if (isLive()) apply({ type: "skill-end", skill, ok });
+    },
+    fail: () => {
+      if (isLive()) endFailed();
     },
     steps: () => state.steps,
     forAnswer: takeForRow,
