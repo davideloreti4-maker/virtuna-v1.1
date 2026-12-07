@@ -293,6 +293,15 @@ export async function calibrateFromScrape(
   }
   const scrapePlatform: VideoPlatform = platform === "instagram" ? "instagram" : "tiktok";
 
+  // With no handle the only path left is the niche search, TikTok's discover actor: it would build an
+  // "Instagram" audience from strangers' TikToks. Refused before any spend, as the TikTok-only guard did.
+  if (scrapePlatform === "instagram" && !handle) {
+    return {
+      error: "platform_unsupported",
+      message: "An Instagram audience is read from an Instagram handle. Add the handle, or describe the audience instead.",
+    };
+  }
+
   // ── The Instagram account name, before any spend ──────────────────────────────────────
   // The reel actor takes any string, and a pasted link would reach its single-reel mode. So `@name`,
   // `name` and `instagram.com/name` all become `name`; anything else (a reel link, a TikTok profile, text

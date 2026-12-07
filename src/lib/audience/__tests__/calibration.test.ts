@@ -455,6 +455,28 @@ describe("calibrateFromScrape — Instagram handle normalisation", () => {
     });
   }
 
+  // With no handle the only path left is the niche search — TikTok's discover actor — which would
+  // build an "Instagram" audience from strangers' TikToks. Refused before any spend, as base did.
+  it("refuses an Instagram build with NO handle as platform_unsupported WITHOUT any spend", async () => {
+    const onStage = vi.fn();
+    const deps = makeDeps({ onStage });
+
+    const result = await calibrateFromScrape(
+      { ...IG_INPUT, handle: undefined, type: "target", description: "small business productivity tools" },
+      deps,
+    );
+
+    expect(result).toEqual({
+      error: "platform_unsupported",
+      message:
+        "An Instagram audience is read from an Instagram handle. Add the handle, or describe the audience instead.",
+    });
+    expect(deps.scrapeNiche).not.toHaveBeenCalled();
+    expect(deps.scrapeBundle).not.toHaveBeenCalled();
+    expect(deps.enrich).not.toHaveBeenCalled();
+    expect(onStage).not.toHaveBeenCalled();
+  });
+
   it("leaves a TikTok handle exactly as given — today's handling", async () => {
     const deps = makeDeps();
     await calibrateFromScrape({ ...BASE_INPUT, handle: "@TestCreator" }, deps);
