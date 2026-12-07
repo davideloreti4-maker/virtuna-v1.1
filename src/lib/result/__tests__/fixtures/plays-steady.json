@@ -1,0 +1,312 @@
+{
+  "id": "plays-steady",
+  "engine_version": "3.27.0",
+  "input_mode": "video_upload",
+  "video_storage_path": null,
+  "processing": false,
+  "heatmap": {
+    "segments": [
+      {
+        "idx": 0,
+        "t_start": 0,
+        "t_end": 2,
+        "label": "Man in suit holding phone smiles, then cuts to him riding a motorcycle on a muddy road.",
+        "is_hook_zone": true,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 1,
+        "t_start": 2,
+        "t_end": 3,
+        "label": "Motorcycle hits deep mud puddle, rider and passenger fall into the water.",
+        "is_hook_zone": true,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 2,
+        "t_start": 3,
+        "t_end": 7,
+        "label": "Motorcycle hits deep mud puddle, rider and passenger fall into the water.",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 3,
+        "t_start": 7,
+        "t_end": 14,
+        "label": "Man struggles in mud, driver abandons bike, man crawls out looking defeated.",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 4,
+        "t_start": 14,
+        "t_end": 21,
+        "label": "Flashback montage: Man combing hair, adjusting tie and cufflinks in front of mirror.",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 5,
+        "t_start": 21,
+        "t_end": 24,
+        "label": "Man stands up from mud, wiping face, looking shocked at his ruined suit.",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      },
+      {
+        "idx": 6,
+        "t_start": 24,
+        "t_end": 29,
+        "label": "Boy hosing down the man's muddy suit while he holds onto a pole.",
+        "is_hook_zone": false,
+        "keyframe_uri": null
+      }
+    ],
+    "personas": [
+      {
+        "id": "fyp-1-tough_crowd-comedy",
+        "slot_type": "fyp",
+        "archetype": "tough_crowd",
+        "attentions": [
+          0.8,
+          0.1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 2,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-2-lurker-comedy",
+        "slot_type": "fyp",
+        "archetype": "lurker",
+        "attentions": [
+          0.6,
+          0.9,
+          0.95,
+          0.85,
+          0.7,
+          0.8,
+          0.85
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-3-high_engager-comedy",
+        "slot_type": "fyp",
+        "archetype": "high_engager",
+        "attentions": [
+          0.7,
+          0.95,
+          1,
+          0.9,
+          0.8,
+          0.9,
+          0.95
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-4-saver-comedy",
+        "slot_type": "fyp",
+        "archetype": "saver",
+        "attentions": [
+          0.5,
+          0.8,
+          0.9,
+          0.7,
+          0.6,
+          0.7,
+          0.8
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-5-sharer-comedy",
+        "slot_type": "fyp",
+        "archetype": "sharer",
+        "attentions": [
+          0.6,
+          0.9,
+          1,
+          0.9,
+          0.8,
+          0.9,
+          0.95
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "fyp-6-purposeful_viewer-comedy",
+        "slot_type": "fyp",
+        "archetype": "purposeful_viewer",
+        "attentions": [
+          0.4,
+          0.3,
+          0.2,
+          0.1,
+          0,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 14,
+        "segment_reasons": {}
+      },
+      {
+        "id": "niche_deep-1-niche_deep_buyer-comedy",
+        "slot_type": "niche",
+        "archetype": "niche_deep_buyer",
+        "attentions": [
+          0.6,
+          0.8,
+          0.9,
+          0.8,
+          0.7,
+          0.8,
+          0.9
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "niche_deep-2-niche_deep_scout-comedy",
+        "slot_type": "niche",
+        "archetype": "niche_deep_scout",
+        "attentions": [
+          0.5,
+          0.7,
+          0.8,
+          0.6,
+          0.5,
+          0.6,
+          0.7
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "loyalist-1-loyalist-comedy",
+        "slot_type": "loyalist",
+        "archetype": "loyalist",
+        "attentions": [
+          0.9,
+          0.95,
+          1,
+          0.95,
+          0.9,
+          0.95,
+          1
+        ],
+        "swipe_predicted_at": null,
+        "segment_reasons": {}
+      },
+      {
+        "id": "cross_niche-1-cross_niche_curiosity-lifestyle",
+        "slot_type": "cross_niche",
+        "archetype": "cross_niche_curiosity",
+        "attentions": [
+          0.4,
+          0.6,
+          0.7,
+          0.5,
+          0.4,
+          0,
+          0
+        ],
+        "swipe_predicted_at": 14,
+        "segment_reasons": {}
+      }
+    ],
+    "weighted_curve": [
+      0.6000000000000001,
+      0.6724719101123597,
+      0.6983146067415732,
+      0.5938202247191013,
+      0.502247191011236,
+      0.5662921348314609,
+      0.612921348314607
+    ],
+    "weights": {
+      "fyp": 0.65,
+      "niche": 0.2,
+      "loyalist": 0.1,
+      "cross_niche": 0.05
+    },
+    "weights_source": "default",
+    "niche_completion_pct": 0.7071428571428572,
+    "vs_niche_diff_pct": -0.10056179775280871,
+    "weighted_completion_pct": 0.6065810593900485,
+    "weighted_hook_score": 0.6362359550561799,
+    "plays": [
+      {
+        "seed": 7,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-comedy": 2,
+          "fyp-2-lurker-comedy": null,
+          "fyp-3-high_engager-comedy": null,
+          "fyp-4-saver-comedy": null,
+          "fyp-5-sharer-comedy": null,
+          "fyp-6-purposeful_viewer-comedy": 14,
+          "niche_deep-1-niche_deep_buyer-comedy": null,
+          "niche_deep-2-niche_deep_scout-comedy": null,
+          "loyalist-1-loyalist-comedy": null,
+          "cross_niche-1-cross_niche_curiosity-lifestyle": 7
+        }
+      },
+      {
+        "seed": 8,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-comedy": 2,
+          "fyp-2-lurker-comedy": null,
+          "fyp-3-high_engager-comedy": null,
+          "fyp-4-saver-comedy": null,
+          "fyp-5-sharer-comedy": null,
+          "fyp-6-purposeful_viewer-comedy": 3,
+          "niche_deep-1-niche_deep_buyer-comedy": null,
+          "niche_deep-2-niche_deep_scout-comedy": null,
+          "loyalist-1-loyalist-comedy": null,
+          "cross_niche-1-cross_niche_curiosity-lifestyle": null
+        }
+      },
+      {
+        "seed": 9,
+        "temperature": 0,
+        "left": {
+          "fyp-1-tough_crowd-comedy": 2,
+          "fyp-2-lurker-comedy": null,
+          "fyp-3-high_engager-comedy": null,
+          "fyp-4-saver-comedy": null,
+          "fyp-5-sharer-comedy": null,
+          "fyp-6-purposeful_viewer-comedy": 14,
+          "niche_deep-1-niche_deep_buyer-comedy": null,
+          "niche_deep-2-niche_deep_scout-comedy": null,
+          "loyalist-1-loyalist-comedy": null,
+          "cross_niche-1-cross_niche_curiosity-lifestyle": 14
+        }
+      }
+    ]
+  },
+  "persona_behavioral_aggregate": {
+    "completion_pct": 72.8,
+    "completion_percentile": "moderate intent",
+    "share_pct": 54.285714285714285,
+    "share_percentile": "moderate intent",
+    "comment_pct": 44.628571428571426,
+    "comment_percentile": "low intent",
+    "save_pct": 34.57142857142857,
+    "save_percentile": "low intent",
+    "loop_pct": 38.85714285714286,
+    "loop_percentile": "low intent"
+  },
+  "variants": null
+}
