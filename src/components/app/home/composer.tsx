@@ -388,6 +388,10 @@ const REOPENED_WAIT_MS = 2 * 60_000;
 // simulation runs 1 to 4 min, and its route's limit is 300 s. This is that limit plus a margin.
 const REOPENED_SIM_WAIT_MS = 5 * 60_000;
 const REOPENED_POLL_MS = 3_000;
+// A chat run that ended stopped or cut off is read into history (final review 2026-12-08): at most this many
+// reads, this far apart, until one names its turn. A Stop's rows land a moment after the abort.
+const ENDED_EARLY_READS = 3;
+const ENDED_EARLY_READ_GAP_MS = 1_500;
 // The new look's short placeholders: `@/components/thread-next/field-copy` (shared with /dev/field).
 
 // ── Evidence-drop affordance (D-07 / 05-UI-SPEC Surface 3) ───────────────────
@@ -2412,6 +2416,36 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   useLayoutEffect(() => {
     if (cutOffTail && historyNamesTurn(persistedChatTurns, cutOffTail)) chatReset();
   }, [cutOffTail, persistedChatTurns, chatReset]);
+
+  // New look (final review 2026-12-08): a chat run that ended stopped or cut off is read into history. No
+  // fold reads the thread for it, so its turn stayed live (no Try again, no Edit) until some later read. A
+  // read goes on screen only once it names the turn (`historyNamesTurn`), and the two tails above then hand
+  // the turn over. A Stop's rows are saved a moment after the abort, so a read that does not name it yet is
+  // made again: `ENDED_EARLY_READS` in all, `ENDED_EARLY_READ_GAP_MS` apart. A thread switch or a new send
+  // ends the reads (the run's state goes with it). Flag off: nothing.
+  const endedEarlyTurn =
+    NEW_LOOK_ENABLED && activeRun?.stream === "chat" && !activeRun.isStreaming && (chat.isStopped || chat.cutOffTurnId !== null)
+      ? (chat.cutOffTurnId ?? chat.turnId)
+      : null;
+  useEffect(() => {
+    if (!endedEarlyTurn) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const read = async (n: number) => {
+      const messages = await readChatThread();
+      if (cancelled) return;
+      if (messages && historyNamesTurn(orderedTurns(messages), endedEarlyTurn)) {
+        applyChatThread(messages);
+        return;
+      }
+      if (n < ENDED_EARLY_READS) timer = setTimeout(() => void read(n + 1), ENDED_EARLY_READ_GAP_MS);
+    };
+    void read(1);
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [endedEarlyTurn, readChatThread, applyChatThread]);
 
   // NOTE (2026-07-29): the "late follow-up → one more reload" effect that lived here is GONE, and
   // deliberately so. It existed because the fold above fired on `done` and therefore always reloaded

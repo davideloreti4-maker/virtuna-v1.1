@@ -392,3 +392,85 @@ describe("the arrows on the last turn (§6.5)", () => {
     fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
   });
 });
+
+// final review 2026-12-08 (M3): no fold reads the thread for a stopped or cut-off run, so the composer reads it
+// itself; once a read names the turn, the turn is in history and offers Try again (§7).
+describe("a stopped or cut-off answer is read into history and offers Try again", () => {
+  const NEXT_ASK = "and on weekends?";
+  const turnStatusRow = (id: string, status: string, turnId: string) => ({
+    id, thread_id: "t1", role: "assistant", blocks: [{ type: "turn-status", props: { status, turnId } }], created_at: at,
+  });
+  /** The thread as the route saved the run that ended early: its question, its words, its status row. */
+  const withEndedTurn = (status: "stopped" | "cut-off", turnId: string, words: string) => ({
+    threadId: "t1",
+    messages: [...oneVersion().messages, q("q2", NEXT_ASK), a("a2", words), turnStatusRow("s2", status, turnId)],
+    simSeals: {},
+  });
+  const chatTurnId = () => bodyOf(requests("/api/tools/chat")[0]!).turnId as string;
+
+  it("a stopped chat turn: the read that brings its Stop's row hands it to history, drawn once, with Try again", async () => {
+    threadFixture = oneVersion();
+    streams["/api/tools/chat"] = (signal) => sse(signal, [["token", { delta: "Saturday mornings" }]], true);
+    await renderComposer();
+    await screen.findByText("Evenings.");
+    fireEvent.change(text(), { target: { value: NEXT_ASK } });
+    fireEvent.click(send());
+    await waitFor(() => expect(threadText()).toContain("Saturday mornings"));
+    // The route saves the turn as stopped once it hears the Stop.
+    threadFixture = withEndedTurn("stopped", chatTurnId(), "Saturday mornings");
+    const reads = requests("/api/threads/open").length;
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+    await waitFor(() => expect(requests("/api/threads/open").length).toBeGreaterThan(reads));
+
+    expect(await screen.findByText("Stopped")).toBeInTheDocument();
+    await settle();
+    expect(answerCount("Saturday mornings")).toBe(1);
+    expect(screen.getAllByText(NEXT_ASK, { selector: "p" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+  });
+
+  it("a Stop whose rows land after the first read: read again until they are in", async () => {
+    threadFixture = oneVersion();
+    streams["/api/tools/chat"] = (signal) => sse(signal, [["token", { delta: "Saturday mornings" }]], true);
+    await renderComposer();
+    await screen.findByText("Evenings.");
+    fireEvent.change(text(), { target: { value: NEXT_ASK } });
+    fireEvent.click(send());
+    await waitFor(() => expect(threadText()).toContain("Saturday mornings"));
+    const reads = requests("/api/threads/open").length;
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+    await waitFor(() => expect(requests("/api/threads/open").length).toBe(reads + 1));
+    await settle();
+    // The first read held only the earlier turn: nothing handed over, the stopped words stay live.
+    expect(screen.queryByText("Stopped")).toBeNull();
+    expect(answerCount("Saturday mornings")).toBe(1);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+
+    threadFixture = withEndedTurn("stopped", chatTurnId(), "Saturday mornings");
+    expect(await screen.findByText("Stopped", undefined, { timeout: 2500 })).toBeInTheDocument();
+    await settle();
+    expect(requests("/api/threads/open").length).toBe(reads + 2);
+    expect(answerCount("Saturday mornings")).toBe(1);
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+  });
+
+  it("a cut-off chat turn: the read hands it to history, drawn once, with Retry the rest and Try again", async () => {
+    threadFixture = oneVersion();
+    streams["/api/tools/chat"] = (signal) => {
+      // The route saves the turn as cut off before it sends the line.
+      threadFixture = withEndedTurn("cut-off", bodyOf(calls.at(-1)!).turnId as string, "Saturday mornings, and");
+      return sse(signal, [["token", { delta: "Saturday mornings, and" }], ["error", { message: "The answer was cut off.", resumable: true }]], false);
+    };
+    await renderComposer();
+    await screen.findByText("Evenings.");
+    fireEvent.change(text(), { target: { value: NEXT_ASK } });
+    fireEvent.click(send());
+    // The live line gives way to history's once the read lands: wait for history's, not a node that goes.
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1));
+    await settle();
+    expect(answerCount("Saturday mornings, and")).toBe(1);
+    expect(screen.getAllByText("The answer was cut off.")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Retry the rest" })).toHaveLength(1);
+    expect(screen.getAllByText(NEXT_ASK, { selector: "p" })).toHaveLength(1);
+  });
+});
