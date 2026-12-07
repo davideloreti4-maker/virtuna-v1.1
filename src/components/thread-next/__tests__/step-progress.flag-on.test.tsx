@@ -1,0 +1,92 @@
+/** @vitest-environment happy-dom */
+
+/**
+ * The chat's live line (spec 2026-12-07-chat-step-progress §4.5, §4.6): a step's words take "Thinking"'s place
+ * before the first word, and the working mark's place under words already written; a named run keeps its own
+ * words. A composed card shows the moment it lands, its closing line streaming under it. Reached through the
+ * real `ThreadTurn` (flag on).
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+
+import { ThreadTurn, type LiveRun, type ThreadTurnProps } from "@/components/thread/thread-turn";
+import { composed, md, runHeader } from "./fixtures/answers";
+
+afterEach(() => cleanup());
+
+function renderTurn(props: ThreadTurnProps) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const ui = (p: ThreadTurnProps) => (
+    <QueryClientProvider client={qc}>
+      <ThreadTurn {...p} />
+    </QueryClientProvider>
+  );
+  const r = render(ui(props));
+  return { ...r, rerender: (p: ThreadTurnProps) => r.rerender(ui(p)) };
+}
+
+const live = (over: Partial<LiveRun> = {}): LiveRun => ({ skill: "chat", isStreaming: true, stages: [], ...over });
+const marks = (c: HTMLElement) => [...c.querySelectorAll('[data-part="audience-mark"]')];
+const cards = (c: HTMLElement) => c.querySelectorAll('[data-answer="card"]');
+
+describe("the step line", () => {
+  it("before the first word, a step's words take Thinking's place", () => {
+    renderTurn({ userTurn: "q", blocks: [], live: live({ step: { kind: "web", detail: "TikTok's max upload length" } }) });
+    expect(screen.getByRole("status")).toHaveTextContent("Searching the web for TikTok's max upload length");
+    expect(screen.queryByText("Thinking")).toBeNull();
+  });
+
+  it("says the step alone until its words come", () => {
+    renderTurn({ userTurn: "q", blocks: [], live: live({ step: { kind: "library" } }) });
+    expect(screen.getByRole("status")).toHaveTextContent("Looking through proven videos");
+  });
+
+  it("with no step, the wait still says Thinking", () => {
+    renderTurn({ userTurn: "q", blocks: [], live: live() });
+    expect(screen.getByRole("status")).toHaveTextContent("Thinking");
+  });
+
+  it("under words already written, the step's line takes the working mark's place", () => {
+    const { container } = renderTurn({ userTurn: "q", blocks: [md("Checking this week's prices.")], live: live({ step: { kind: "page", detail: "lidl.de" } }) });
+    expect(container.textContent).toContain("Checking this week's prices.");
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Reading lidl.de");
+    // One mark: the line's own, not a second one under the words.
+    expect(marks(container)).toHaveLength(1);
+    expect(status).toContainElement(marks(container)[0] as HTMLElement);
+  });
+
+  it("once the step ends, the words keep the working mark and no line", () => {
+    const { container } = renderTurn({ userTurn: "q", blocks: [md("Checking this week's prices.")], live: live({ step: null }) });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(marks(container)).toHaveLength(1);
+    expect(marks(container)[0]).toHaveAttribute("data-state", "working");
+  });
+
+  it("a named run keeps its own words: a step never speaks over it", () => {
+    renderTurn({ userTurn: "hooks for meal prep", blocks: [runHeader("hooks")], live: live({ skill: "hooks", step: { kind: "web" } }) });
+    expect(screen.getByRole("status")).toHaveTextContent("Writing hooks");
+  });
+});
+
+describe("a composed card while the turn streams", () => {
+  it("shows the moment it lands, with its closing line under it as it streams; the chips wait for the end", () => {
+    const { container, rerender } = renderTurn({ userTurn: "compare my hooks", blocks: [], live: live({ step: { kind: "card" } }) });
+    expect(screen.getByRole("status")).toHaveTextContent("Putting it in a card");
+    expect(cards(container)).toHaveLength(0);
+
+    rerender({ userTurn: "compare my hooks", blocks: [composed(), md("Open with")], live: live() });
+    expect(cards(container)).toHaveLength(1);
+    expect(container.textContent).toContain("Open with");
+    expect(screen.queryByText("Thinking")).toBeNull();
+    expect(screen.queryByTestId("followup-row")).toBeNull();
+
+    rerender({ userTurn: "compare my hooks", blocks: [composed(), md("Open with the cost.")], live: live({ isStreaming: false }) });
+    expect(cards(container)).toHaveLength(1);
+    expect(screen.getByText("Open with the cost.")).toBeTruthy();
+    expect(screen.getByTestId("followup-row")).toBeTruthy();
+  });
+});
