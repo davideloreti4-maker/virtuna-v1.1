@@ -21,7 +21,7 @@
 
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
+import { ApifyScrapingProvider, apifyFailureKind } from "@/lib/scraping/apify-provider";
 import { upsertAccountSnapshot } from "@/lib/account-metrics/account-metrics-repo";
 import { getOrCreateConnectedAccount } from "@/lib/connected-accounts/connected-accounts-repo";
 import { persistAccountAvatar } from "@/lib/connected-accounts/account-media";
@@ -34,6 +34,16 @@ function sanitizeText(s: string): string {
   // eslint-disable-next-line no-control-regex
   return s.replace(/[\x00-\x1F\x7F]/g, "").trim();
 }
+
+/** The account is not there (or is private): the one failure that is about the handle. */
+const CHECK_THE_HANDLE = "We couldn't read that account. Check the handle and try again.";
+/**
+ * Everything else — the usage cap, a failed run, a run that did not finish in time, or a failure
+ * nobody classified. Ours, so it says so and asks for nothing but a retry. "Nothing was charged"
+ * is true: connecting an account costs no credits on any path.
+ */
+const OUR_SIDE =
+  "We couldn't load that account right now. That's on our side, not your handle, and nothing was charged. Try again in a few minutes.";
 
 const ConnectSchema = z.object({
   // All three platforms capture via Apify now (IG/YT are profile-only → analytics; audience
@@ -79,18 +89,16 @@ export async function POST(request: Request): Promise<Response> {
         : platform === "youtube"
           ? await provider.scrapeYouTubeChannel(handle)
           : await provider.scrapeProfile(handle);
-  } catch {
+  } catch (err) {
+    // Only a pull that FINISHED and found nothing may send the creator back to the handle.
     return Response.json(
-      { error: "We couldn't read that account. Check the handle and try again." },
+      { error: apifyFailureKind(err) === "not_found_or_private" ? CHECK_THE_HANDLE : OUR_SIDE },
       { status: 502 },
     );
   }
 
   if (!profile || !profile.handle) {
-    return Response.json(
-      { error: "We couldn't read that account. Check the handle and try again." },
-      { status: 502 },
-    );
+    return Response.json({ error: CHECK_THE_HANDLE }, { status: 502 });
   }
 
   // ── (4) Resolve-or-create the connected account ──────────────────────────────

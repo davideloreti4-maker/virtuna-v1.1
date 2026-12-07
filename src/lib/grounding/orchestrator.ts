@@ -4,9 +4,10 @@
  * Productizes the spike loop into a real subsystem call, adding the durable per-account
  * receipt (finding #2) and the §13 cache write:
  *
- *   scrape 30 (search) → cheap select (result-set-median) → profile-scrape survivors
- *   for follower_count → durable receipt (views÷followers) + §12 ≥3× gate → extract
- *   teardowns (Qwen) → cache-write (outlier_teardowns, embedding NULL) → RetrievedExample[]
+ *   scrape 30 (search) → cheap select (result-set-median) → follower_count per survivor
+ *   (inline on the search result; a profile run only where it is missing) → durable receipt
+ *   (views÷followers) + §12 ≥3× gate → extract teardowns (Qwen) → cache-write the rows that
+ *   meet the library bar (outlier_teardowns) → RetrievedExample[]
  *
  * The RetrievedExample[] output is what feeds generation via the one additive
  * assembler.corpus field (§11f step 2). Honesty spine: an example is emitted ONLY for
@@ -24,6 +25,7 @@
  * tables). tsc-clean today; live-verified the spike way post-apply.
  */
 
+import { randomUUID } from "node:crypto";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
 import type { ScrapingProvider, VideoData } from "@/lib/scraping/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -31,7 +33,7 @@ import type { RankedOutlier } from "@/lib/discover/outlier-compute";
 import { QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
 import { getCorpusClient, upsertOutlierTeardown } from "./corpus";
 import { buildTeardownEmbeddingText, embedTexts } from "./embedder";
-import { selectCandidates, accountMultiplier, passesOutlierGate } from "./outlier-gate";
+import { selectCandidates, accountMultiplier, passesOutlierGate, meetsLibraryBar } from "./outlier-gate";
 import { buildVideoEvidence, evidenceMetric, type RunEvidence } from "@/lib/tools/evidence";
 import { formatCount } from "@/lib/account-metrics/account-metrics";
 import { extractTeardowns, isUsableTeardown, type ExtractionInput } from "./extract";
@@ -74,7 +76,7 @@ const TRUST_SCRAPED = 0.6;
 const DEFAULT_FIT: FitLabel = "adjacent";
 
 // ─── Small pure helpers ──────────────────────────────────────────────────────
-/** Bare, lowercased @handle parsed from a TikTok video URL (VideoData carries no author). */
+/** Bare, lowercased @handle parsed from a TikTok video URL (always present; `VideoData.author` is not). */
 export function handleFromUrl(url: string | null | undefined): string | null {
   const m = /@([A-Za-z0-9._]+)/.exec(url ?? "");
   return m?.[1] ? m[1].toLowerCase() : null;
@@ -241,7 +243,13 @@ export async function gatherAndExtract(
     }
   }
 
-  // 3. profile-scrape survivors for follower_count (best-effort, parallel — §14 survivors-only).
+  // 3. follower_count per survivor (best-effort, parallel — §14 survivors-only).
+  //
+  // INLINE FIRST. A search result already carries its author's follower count
+  // (`VideoData.author.fans`, from clockworks `authorMeta.fans`), so the profile run below is a
+  // fallback for the rows that came without one — it used to run for EVERY survivor, a paid
+  // Apify run each, to fetch a number already in hand. 0 is the provider's "unknown" (it
+  // zero-fills a missing count), never a real one.
   //
   // ⏱️ BOUNDED, because "best-effort" was only ever true about the RESULT, never about the wait.
   // Measured 2026-08-14: clockworks profile mode returns 0 items for every handle — including
@@ -253,13 +261,16 @@ export async function gatherAndExtract(
   //
   // The gate at step 4 keeps rows whose follower count is unknown (`!g.durable`), so a timeout
   // costs exactly what the catch already cost: the durable multiplier degrades to the cheap
-  // metric. That is the same honest fallback, reached sooner.
+  // metric. That is the same honest fallback, reached sooner. (Such a row is used for this run
+  // and not written to the shared library — step 6.)
   //
   // A timeout rather than a feature flag or a removal: the upstream break is transient by nature
   // (TikTok changed something and clockworks will chase it), so the call must resume paying off by
   // itself the moment it works again. Deleting it would need a second change to undo.
   const followers = await Promise.all(
     survivors.map(async (v) => {
+      const inline = v.author?.fans;
+      if (typeof inline === "number" && Number.isFinite(inline) && inline > 0) return inline;
       const handle = handleFromUrl(v.videoUrl);
       if (!handle) return null;
       try {
@@ -314,7 +325,13 @@ export async function gatherAndExtract(
     // embedding is an enhancement, not a gate — rows stay retrievable by facet/recency
   }
 
-  // 6. cache-write each usable teardown + build the example.
+  // 6. cache-write each usable teardown that meets the library bar + build the example.
+  //
+  // The gate at step 4 decides what THIS RUN may use, and it is lenient on purpose: a row whose
+  // followers are unknown stays in. The shared library is a different promise — it is read by
+  // every later run as proven material — so it takes only a row with a durable "vs followers"
+  // receipt at ≥3× and enough views to mean something (`meetsLibraryBar`). Until 2026-12-06 every
+  // row that reached this loop was written, including ones admitted on the within-set figure alone.
   const capturedAt = new Date().toISOString();
   const examples: RetrievedExample[] = [];
   for (let i = 0; i < gated.length; i++) {
@@ -324,7 +341,11 @@ export async function gatherAndExtract(
     const multiplier = durable?.multiplier ?? v.multiplier;
     const baselineLabel = durable?.baselineLabel ?? v.baselineLabel;
 
-    const teardownId = await upsertOutlierTeardown(supabase, {
+    // A row kept out of the library still needs an id for this run. A uuid, because readers
+    // filter `id in (…)` on a uuid column (gather-for-run's beat-transcript read): it names no
+    // row, so it matches nothing, where any other string would fail that whole read.
+    const inLibrary = meetsLibraryBar(v.views, durable);
+    const teardownId = !inLibrary ? randomUUID() : await upsertOutlierTeardown(supabase, {
       platform,
       platformVideoId: v.platformVideoId,
       videoUrl: v.videoUrl,

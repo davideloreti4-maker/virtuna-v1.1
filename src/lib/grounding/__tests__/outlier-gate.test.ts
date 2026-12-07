@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   accountMultiplier,
+  meetsLibraryBar,
   passesOutlierGate,
   selectCandidates,
+  MIN_LIBRARY_VIEWS,
   MIN_OUTLIER_MULTIPLIER,
 } from "../outlier-gate";
 import type { VideoData } from "@/lib/scraping/types";
@@ -65,5 +67,33 @@ describe("selectCandidates (cheap selection ranking)", () => {
   });
   it("returns [] for topN<=0", () => {
     expect(selectCandidates([vid()], 0, NOW)).toHaveLength(0);
+  });
+});
+
+describe("meetsLibraryBar (what a live search may write to the shared library)", () => {
+  const receipt = (views: number, followers: number | null) => accountMultiplier(views, followers);
+
+  it("takes a row with a durable receipt at ≥3× and enough views", () => {
+    expect(meetsLibraryBar(900_000, receipt(900_000, 20_000))).toBe(true);
+    expect(meetsLibraryBar(MIN_LIBRARY_VIEWS, receipt(MIN_LIBRARY_VIEWS, 100))).toBe(true);
+  });
+
+  it("refuses a row whose followers are unknown — the within-set figure is not a library receipt", () => {
+    expect(meetsLibraryBar(14_000_000, null)).toBe(false);
+    expect(meetsLibraryBar(14_000_000, receipt(14_000_000, 0))).toBe(false);
+  });
+
+  it("refuses a row under the 3× bar", () => {
+    expect(meetsLibraryBar(400_000, receipt(400_000, 1_000_000))).toBe(false);
+    expect(meetsLibraryBar(29_000, receipt(29_000, 10_000))).toBe(false);
+  });
+
+  it("refuses a row under the view floor, however large its ratio", () => {
+    expect(meetsLibraryBar(MIN_LIBRARY_VIEWS - 1, receipt(MIN_LIBRARY_VIEWS - 1, 10))).toBe(false);
+    expect(meetsLibraryBar(NaN, { multiplier: 9, baselineLabel: "vs followers" })).toBe(false);
+  });
+
+  it("the floor is the engine's existing 1,000-view noise floor", () => {
+    expect(MIN_LIBRARY_VIEWS).toBe(1_000);
   });
 });

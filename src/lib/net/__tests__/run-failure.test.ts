@@ -14,6 +14,8 @@ import {
   runErrorCopy,
   RUN_FAILURE_SENTINEL,
 } from "@/lib/net/run-failure";
+import { ApifyRunError } from "@/lib/scraping/apify-provider";
+import { REMIX_UNSUPPORTED_LINK } from "@/lib/tools/skill-capabilities";
 
 const hadNavigator = "navigator" in globalThis;
 const originalNavigator = hadNavigator ? globalThis.navigator : undefined;
@@ -148,6 +150,7 @@ describe("runErrorCopy — cause beats skill", () => {
 
   it("an ONLINE explore failure keeps the skill's own copy", () => {
     const copy = runErrorCopy("some engine error", "explore");
+    expect(copy.headline).toBe("Couldn’t reach that source.");
     expect(copy.body).toMatch(/handle or niche/i);
   });
 
@@ -194,5 +197,128 @@ describe("the account read's scrape failure — TikTok would not load the posts"
 
   it("leaves the account read's other failures on its default copy", () => {
     expect(runErrorCopy("Account Read stream error", "account").headline).toBe("Couldn’t read that account.");
+  });
+});
+
+/**
+ * 2026-12-06 — every failed pull read "Check the handle and try again".
+ *
+ * The video source now says WHY a pull produced nothing (lib/scraping/apify-provider.ts), and only
+ * one of its four reasons is about what the creator typed. The other three are ours: a usage cap,
+ * a failed run, a run that did not finish in time. So does every failure nobody named.
+ */
+describe("only a source that was NOT FOUND may tell the creator to check the handle", () => {
+  it("an explore failure with no named cause does not tell them to check anything", () => {
+    const copy = runErrorCopy("Explore request failed", "explore");
+    expect(copy.body).not.toMatch(/check/i);
+    expect(copy.body).toMatch(/on our side/i);
+    expect(copy.body).toMatch(/nothing was charged/i);
+    expect(copy.body).toMatch(/try again/i);
+  });
+
+  it("an account-read failure with no named cause does not tell them to check anything", () => {
+    const copy = runErrorCopy("Account Read stream error", "account");
+    expect(copy.body).not.toMatch(/check/i);
+    expect(copy.body).toMatch(/on our side/i);
+    expect(copy.body).toMatch(/nothing was charged/i);
+    expect(copy.body).toMatch(/try again/i);
+  });
+
+  it.each(["quota", "provider_unavailable", "timed_out"] as const)(
+    "a %s failure the route forwarded is ours: no 'check the handle', and it says so",
+    (kind) => {
+      // The Explore route forwards `err.message`, so the real error's own text is what arrives.
+      const forwarded = new Error(new ApifyRunError(kind, "Monthly usage hard limit exceeded").message);
+      expect(classifyRunFailure(forwarded)).toBe("sourceUnavailable");
+      const state = resolveRunError(forwarded, "Explore stream error");
+      expect(state).toBe(RUN_FAILURE_SENTINEL.sourceUnavailable);
+      for (const skill of ["explore", "account"]) {
+        const copy = runErrorCopy(state, skill);
+        expect(copy.body).not.toMatch(/check/i);
+        expect(copy.body).toMatch(/on our side/i);
+        expect(copy.body).toMatch(/nothing was charged/i);
+        expect(copy.body).toMatch(/try again/i);
+      }
+    },
+  );
+
+  it("a source that was not found is the one cause that asks for the handle", () => {
+    const forwarded = new Error(
+      new ApifyRunError("not_found_or_private", "No profile data returned for handle: ghost").message,
+    );
+    expect(classifyRunFailure(forwarded)).toBe("sourceNotFound");
+    const copy = runErrorCopy(resolveRunError(forwarded, "x"), "explore");
+    expect(copy.body).toMatch(/check the handle/i);
+    expect(copy.body).toMatch(/nothing was charged/i);
+  });
+
+  it("a hook can name either cause by flag, as the session refusal is named", () => {
+    expect(classifyRunFailure({ sourceUnavailable: true })).toBe("sourceUnavailable");
+    expect(classifyRunFailure({ sourceNotFound: true })).toBe("sourceNotFound");
+  });
+
+  it("never shows the creator the machine tag, the vendor's name, or the word 'scrape'", () => {
+    for (const cause of ["sourceUnavailable", "sourceNotFound", "accountScrape"] as const) {
+      const copy = runErrorCopy(RUN_FAILURE_SENTINEL[cause], "explore");
+      expect(`${copy.headline} ${copy.body} ${copy.retryLabel}`).not.toMatch(/apify|\[|scrape|track/i);
+    }
+    for (const skill of ["explore", "account"]) {
+      const copy = runErrorCopy("x", skill);
+      expect(`${copy.headline} ${copy.body} ${copy.retryLabel}`).not.toMatch(/apify|\[|scrape|track/i);
+    }
+  });
+
+  it("an ordinary engine message is still not a source failure", () => {
+    expect(classifyRunFailure(new Error("Ideas request failed"))).toBeNull();
+  });
+});
+
+/**
+ * An Explore search that finds nothing to show ends in an `error` frame (`cause: "no_results"`):
+ * nothing is saved and nothing is billed. It is not a failure of the source and it is not ours, so
+ * it must not fall through to Explore's "That's on our side" copy.
+ */
+describe("an empty search result is its own cause", () => {
+  const empty = () => Object.assign(new Error("No standout videos found for “app promo”."), { noResults: true });
+
+  it("is named by its flag", () => {
+    expect(classifyRunFailure(empty())).toBe("noResults");
+    expect(resolveRunError(empty(), "Explore stream error")).toBe(RUN_FAILURE_SENTINEL.noResults);
+  });
+
+  it("says nothing stood out — not that anything broke, and not to check a handle", () => {
+    const copy = runErrorCopy(RUN_FAILURE_SENTINEL.noResults, "explore");
+    expect(copy.headline).toBe("No standout videos found.");
+    expect(copy.body).toBe(
+      "Nothing in that search beat its creator’s usual numbers. Nothing was charged. Try a different search.",
+    );
+    expect(copy.retryLabel).toBe("Search again");
+    expect(copy.body).not.toMatch(/on our side|check|handle/i);
+  });
+});
+
+/**
+ * Remix reads TikTok links only, and its route refuses any other link before anything runs (a 400
+ * carrying `REMIX_UNSUPPORTED_LINK`). The turn draws copy by cause and never a raw message, so
+ * without a cause of its own that refusal read "The generation or SIM-1 pass dropped out".
+ */
+describe("a link Remix cannot read is its own cause", () => {
+  const refused = () => Object.assign(new Error(REMIX_UNSUPPORTED_LINK.message), { unsupportedLink: true });
+
+  it("is named by its flag", () => {
+    expect(classifyRunFailure(refused())).toBe("unsupportedLink");
+    expect(resolveRunError(refused(), "Remix stream error")).toBe(RUN_FAILURE_SENTINEL.unsupportedLink);
+  });
+
+  it("says the route's own sentence, and that nothing was charged", () => {
+    const copy = runErrorCopy(RUN_FAILURE_SENTINEL.unsupportedLink, "remix");
+    // One sentence in two places: the route's constant and this copy must not drift apart.
+    expect(`${copy.headline} ${copy.body}`).toBe(`${REMIX_UNSUPPORTED_LINK.message} Nothing was charged.`);
+    expect(`${copy.headline} ${copy.body}`).not.toMatch(/dropped out|on our side|scrape|track/i);
+  });
+
+  it("an ordinary remix failure is not that refusal", () => {
+    expect(classifyRunFailure(new Error("resolve_failed"))).toBeNull();
+    expect(runErrorCopy("resolve_failed", "remix").body).toMatch(/dropped out/i);
   });
 });
