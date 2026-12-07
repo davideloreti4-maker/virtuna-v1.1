@@ -24,6 +24,10 @@
  * for and show no number. 402 → the credit wall, this text failed, the rest of the queue dropped (do
  * not keep spending into a wall). Any other status or a network error → failed, the queue goes on.
  * A 401 also announces the ended session, as the legacy fire does.
+ *
+ * The request asks for the route's stream (spec 2026-12-07 §5): the run's phases land as steps
+ * (`stepsOf`, the running text only), and its `done` frame carries the same 200 body the JSON does. An
+ * `error` frame, or a stream that ends before `done`, is a failure. A JSON answer still reads as before.
  */
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -34,6 +38,7 @@ import { reportSession401 } from "@/lib/auth/session-expired";
 import { sealKey, type SimSeal } from "@/lib/threads/sim-seals";
 import type { WireSimSealMap } from "@/lib/onboarding/verdict-seal";
 import { stopNumberOf } from "@/lib/thread-next/stop-number";
+import { applyStepFrame, type RunStep } from "@/lib/tools/run-steps";
 import type { GaugeState } from "./answer-gauge";
 
 /** The legacy descriptor kinds (`ambient-descriptors.ts` `KIND_BY_BLOCK_TYPE`). */
@@ -56,6 +61,11 @@ export interface TextSimApi {
    * two single taps read "1 of 2", then "2 of 2".
    */
   progress(texts: readonly string[]): { done: number; total: number } | null;
+  /**
+   * The steps of the run in flight for `text` (spec 2026-12-07 §5): `[]` until its first step lands,
+   * null for a text that is not running. For the detail sheet's gauge (its status words).
+   */
+  stepsOf(text: string): readonly RunStep[] | null;
 }
 
 // ─── The queue (pure) ────────────────────────────────────────────────────────
@@ -191,11 +201,62 @@ function sealOf(data: unknown): SimSeal | null {
   return stopNumberOf(seal) === null ? null : seal;
 }
 
-async function runOne(item: Item, signal: AbortSignal): Promise<{ outcome: Outcome; seal: SimSeal | null }> {
+/** A stream that ended without a `done` frame (an `error` frame, or a cut connection). */
+const STREAM_FAILED = Symbol("stream failed");
+
+/** Read the react route's stream: its steps as they land (`onSteps`), then the body its `done` frame carries. */
+async function readReaction(body: ReadableStream<Uint8Array>, onSteps: (steps: RunStep[]) => void): Promise<unknown> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let steps: RunStep[] = [];
+  let result: unknown = STREAM_FAILED;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    for (const frame of frames) {
+      let event = "message";
+      let data = "";
+      for (const line of frame.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7).trim();
+        else if (line.startsWith("data: ")) data = line.slice(6);
+      }
+      if (!data) continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      if (event === "run-step") {
+        const next = applyStepFrame(steps, parsed);
+        if (next !== steps) {
+          steps = next;
+          onSteps(steps);
+        }
+      } else if (event === "done") {
+        result = parsed;
+      } else if (event === "error") {
+        result = STREAM_FAILED;
+      }
+    }
+  }
+  return result;
+}
+
+async function runOne(
+  item: Item,
+  signal: AbortSignal,
+  onSteps: (steps: RunStep[]) => void,
+): Promise<{ outcome: Outcome; seal: SimSeal | null }> {
   try {
     const res = await fetch("/api/tools/react", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // The stream (spec 2026-12-07 §5): the run's phases as steps, then the same body the JSON carries.
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(reactRequestBody({ text: item.key, kind: item.kind })),
       signal,
     });
@@ -207,8 +268,11 @@ async function runOne(item: Item, signal: AbortSignal): Promise<{ outcome: Outco
       reportSession401(res.status);
       return { outcome: "failed", seal: null };
     }
+    const stream = (res.headers?.get("content-type") ?? "").includes("text/event-stream") ? res.body : null;
+    const data = stream ? await readReaction(stream, onSteps) : await res.json().catch(() => null);
+    if (data === STREAM_FAILED) return { outcome: "failed", seal: null };
     // A billed 200 with no number: the next ones would be billed the same way, so stop.
-    const seal = sealOf(await res.json().catch(() => null));
+    const seal = sealOf(data);
     return { outcome: seal ? "sealed" : "stop", seal };
   } catch {
     return { outcome: "failed", seal: null };
@@ -236,6 +300,8 @@ export function TextSimProvider({
   const onSealedRef = useRef(onSealed);
   const aliveRef = useRef(false);
   const inflightRef = useRef<AbortController | null>(null);
+  // The steps of the run in flight, by its key (spec 2026-12-07 §5); null when none runs.
+  const [runSteps, setRunSteps] = useState<{ key: string; steps: RunStep[] } | null>(null);
 
   useLayoutEffect(() => {
     sealsRef.current = seals;
@@ -264,11 +330,15 @@ export function TextSimProvider({
       const [item, ...rest] = s.queue;
       if (!aliveRef.current || s.running || !item) return;
       commit({ ...s, running: item, queue: rest });
+      setRunSteps({ key: item.key, steps: [] });
       const controller = new AbortController();
       inflightRef.current = controller;
-      const { outcome, seal } = await runOne(item, controller.signal);
+      const { outcome, seal } = await runOne(item, controller.signal, (steps) => {
+        if (aliveRef.current && !controller.signal.aborted) setRunSteps({ key: item.key, steps });
+      });
       if (controller.signal.aborted || !aliveRef.current) return;
       inflightRef.current = null;
+      setRunSteps(null);
       // One commit: the composer's map gets the seal as the row leaves "running".
       if (seal) onSealedRef.current(item.key, seal);
       commit(finished(simRef.current, item, outcome));
@@ -306,8 +376,12 @@ export function TextSimProvider({
       fire,
       fireAll,
       progress: (texts) => progressOf(sim, texts),
+      stepsOf(text) {
+        const key = sealKey(text);
+        return runSteps && runSteps.key === key ? runSteps.steps : null;
+      },
     };
-  }, [seals, sim, fire, fireAll]);
+  }, [seals, sim, fire, fireAll, runSteps]);
 
   return <TextSimContext.Provider value={api}>{children}</TextSimContext.Provider>;
 }

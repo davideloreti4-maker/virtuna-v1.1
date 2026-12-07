@@ -27,6 +27,7 @@ interface Call {
   url: string;
   method: string | undefined;
   body: Record<string, unknown>;
+  headers: Headers;
   signal: AbortSignal | null | undefined;
   resolve: (r: Response) => void;
   reject: (e: unknown) => void;
@@ -45,6 +46,7 @@ beforeEach(() => {
             url,
             method: init?.method,
             body: JSON.parse(String(init?.body ?? "null")) as Record<string, unknown>,
+            headers: new Headers(init?.headers),
             signal: init?.signal,
             resolve,
             reject,
@@ -472,5 +474,98 @@ describe("the state lives in the provider", () => {
     await settle();
     expect(calls).toHaveLength(1);
     expect(onSealed).not.toHaveBeenCalled();
+  });
+});
+
+// ─── A run that streams (spec 2026-12-07 §5) ──────────────────────────────
+
+describe("a run that streams its phases", () => {
+  function StepRows({ text }: { text: string }) {
+    const sim = useTextSim()!;
+    const steps = sim.stepsOf(text);
+    return (
+      <div>
+        <p data-testid="state">{sim.stateOf(text).kind}</p>
+        <p data-testid="failed">{String(sim.failed(text))}</p>
+        <p data-testid="steps">{steps ? steps.map((s) => `${s.status}:${s.words}`).join("|") : "none"}</p>
+        <button type="button" onClick={() => sim.fire(text, "hook")}>
+          fire
+        </button>
+      </div>
+    );
+  }
+  function StreamHarness({ text }: { text: string }) {
+    const [seals, setSeals] = useState<WireSimSealMap>({});
+    return (
+      <TextSimProvider seals={seals} onSealed={(key, seal) => setSeals((m) => ({ ...m, [key]: seal }))}>
+        <StepRows text={text} />
+      </TextSimProvider>
+    );
+  }
+  function sse() {
+    const encoder = new TextEncoder();
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+    });
+    return {
+      response: new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
+      push: (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
+      end: () => controller.close(),
+    };
+  }
+  const steps = () => screen.getByTestId("steps").textContent;
+  const state = () => screen.getByTestId("state").textContent;
+
+  it("asks for the stream; the running text shows its steps as they land; the done frame seals it", async () => {
+    render(<StreamHarness text={A} />);
+    tap("fire");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.headers.get("Accept")).toBe("text/event-stream");
+    const s = sse();
+    await answer(0, s.response);
+    expect(steps()).toBe("");
+    await act(async () => {
+      s.push("run-step", { id: "build", words: "Building your audience", status: "active" });
+    });
+    await waitFor(() => expect(steps()).toBe("active:Building your audience"));
+    await act(async () => {
+      s.push("run-step", { id: "build", words: "Built your audience", status: "done" });
+      s.push("run-step", { id: "watch", words: "Your viewers are watching", status: "active" });
+    });
+    await waitFor(() => expect(steps()).toBe("done:Built your audience|active:Your viewers are watching"));
+    expect(state()).toBe("running");
+    await act(async () => {
+      s.push("done", ok(45));
+      s.end();
+    });
+    await waitFor(() => expect(state()).toBe("done"));
+    expect(steps()).toBe("none");
+  });
+
+  it("an error frame: the text failed, nothing sealed, no steps left", async () => {
+    render(<StreamHarness text={A} />);
+    tap("fire");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const s = sse();
+    await answer(0, s.response);
+    await act(async () => {
+      s.push("run-step", { id: "watch", words: "Your viewers are watching", status: "failed" });
+      s.push("error", { error: "reaction_failed", status: 502 });
+      s.end();
+    });
+    await waitFor(() => expect(screen.getByTestId("failed").textContent).toBe("true"));
+    expect(state()).toBe("empty");
+    expect(steps()).toBe("none");
+  });
+
+  it("a JSON answer still seals as before", async () => {
+    render(<StreamHarness text={A} />);
+    tap("fire");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await answer(0, json(200, ok(45)));
+    await waitFor(() => expect(state()).toBe("done"));
   });
 });
