@@ -306,7 +306,7 @@ describe("the composer renders the new field under the flag", () => {
     await pickSkill("Simulate");
     expect(picked()).toBe("Simulate");
     expect(text().placeholder).toBe("Add a video or paste a link");
-    expect(text()).toHaveAttribute("aria-label", "Paste a TikTok link");
+    expect(text()).toHaveAttribute("aria-label", "Paste a TikTok or Instagram link");
     // Fix round 1, ruling A: under the flag the send button says what it does with Simulate.
     expect(send()).toHaveAttribute("aria-label", "Send to simulate");
     // Owner 2026-11-26: the field never shows a credit cost.
@@ -320,7 +320,7 @@ describe("the composer renders the new field under the flag", () => {
     fireEvent.click(send());
 
     await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
-    expect(bodyOf(requests("/api/analyze")[0]!)).toMatchObject({ input_mode: "tiktok_url", tiktok_url: link });
+    expect(bodyOf(requests("/api/analyze")[0]!)).toMatchObject({ input_mode: "video_url", video_url: link });
     // Never the General `simulate` verb.
     expect(requests("/api/tools/simulate")).toHaveLength(0);
   });
@@ -806,15 +806,15 @@ describe("fix round 1: copy under the flag", () => {
     expect(text().placeholder).toBe("Reply…");
   });
 
-  it("no TikTok-link error while a video is staged", async () => {
+  it("no link error while a video is staged", async () => {
     await renderComposer();
     fireEvent.change(inField().getByLabelText("Choose a video file"), { target: { files: [clip()] } });
     fireEvent.change(text(), { target: { value: "my caption idea" } });
-    expect(field().textContent).not.toContain("Attila reads TikTok videos");
+    expect(field().textContent).not.toContain("Paste a TikTok or Instagram video link");
     expect(text()).not.toHaveAttribute("aria-invalid");
     // Without the video the same text is still refused, as today.
     fireEvent.click(inField().getByRole("button", { name: "Remove video" }));
-    expect(field().textContent).toContain("Attila reads TikTok videos");
+    expect(field().textContent).toContain("Paste a TikTok or Instagram video link, or upload the file.");
     expect(text()).toHaveAttribute("aria-invalid", "true");
   });
 });
@@ -1269,7 +1269,7 @@ describe("final review: a finished video does not come back (1)", () => {
     fireEvent.change(text(), { target: { value: link } });
     fireEvent.click(send());
     await waitFor(() => expect(requests("/api/analyze")).toHaveLength(2));
-    expect(bodyOf(requests("/api/analyze")[1]!)).toMatchObject({ input_mode: "tiktok_url", tiktok_url: link });
+    expect(bodyOf(requests("/api/analyze")[1]!)).toMatchObject({ input_mode: "video_url", video_url: link });
     expect(upload).toHaveBeenCalledTimes(1); // the first run's only: nothing uploaded again
   });
 
@@ -1525,7 +1525,7 @@ describe("residual fix: a run's inputs are recorded where it is armed", () => {
     fireEvent.change(text(), { target: { value: link } });
     fireEvent.click(send());
     await waitFor(() => expect(requests("/api/analyze")).toHaveLength(3));
-    expect(bodyOf(requests("/api/analyze")[2]!)).toMatchObject({ input_mode: "tiktok_url", tiktok_url: link });
+    expect(bodyOf(requests("/api/analyze")[2]!)).toMatchObject({ input_mode: "video_url", video_url: link });
     expect(upload).toHaveBeenCalledTimes(2); // one per clip: the second clip was not uploaded again
   });
 
@@ -4167,5 +4167,54 @@ describe("a simulation left mid-run: the next chat's field is free", () => {
     });
     expect(requests("/api/tools/test/card")).toHaveLength(0);
     expect(analyzeInit?.signal?.aborted).toBe(false);
+  });
+});
+
+describe("Instagram (spec 2026-12-07 §2-C)", () => {
+  const REEL = "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==";
+  const LENS = "maven:v8:platform-lens";
+
+  it("an Instagram reel link runs the video read as a video link", async () => {
+    await renderComposer();
+    await pickSkill("Simulate");
+    fireEvent.change(text(), { target: { value: REEL } });
+    expect(send()).not.toBeDisabled();
+    expect(text()).not.toHaveAttribute("aria-invalid");
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
+    const body = bodyOf(requests("/api/analyze")[0]!);
+    expect(body).toMatchObject({ input_mode: "video_url", content_type: "video", video_url: REEL });
+    expect(body).not.toHaveProperty("tiktok_url");
+  });
+
+  it("a YouTube link is refused with the TikTok-or-Instagram copy", async () => {
+    await renderComposer();
+    await pickSkill("Simulate");
+    fireEvent.change(text(), { target: { value: "https://www.youtube.com/shorts/dQw4w9WgXcQ" } });
+    expect(field().textContent).toContain("Paste a TikTok or Instagram video link, or upload the file.");
+    expect(send()).toBeDisabled();
+  });
+
+  it("an upload on the Instagram lens tells the server it is an Instagram video", async () => {
+    window.localStorage.setItem(LENS, "instagram");
+    try {
+      await renderComposer();
+      fireEvent.change(inField().getByLabelText("Choose a video file"), { target: { files: [clip()] } });
+      await waitFor(() => expect(send()).not.toBeDisabled());
+      fireEvent.click(send());
+      await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
+      expect(bodyOf(requests("/api/analyze")[0]!)).toMatchObject({ input_mode: "video_upload", platform: "instagram" });
+    } finally {
+      window.localStorage.removeItem(LENS);
+    }
+  });
+
+  it("an upload on the TikTok lens sends no platform (the server keeps the audience's)", async () => {
+    await renderComposer();
+    fireEvent.change(inField().getByLabelText("Choose a video file"), { target: { files: [clip()] } });
+    await waitFor(() => expect(send()).not.toBeDisabled());
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
+    expect(bodyOf(requests("/api/analyze")[0]!)).not.toHaveProperty("platform");
   });
 });
