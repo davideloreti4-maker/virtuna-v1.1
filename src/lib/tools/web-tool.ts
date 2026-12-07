@@ -80,12 +80,19 @@ export type WebRunner = (name: WebToolName, args: Record<string, unknown>) => Pr
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
+/**
+ * Thinking off, sent explicitly: qwen4-max thinks when the field is missing. Measured 2026-12-07, one
+ * lookup each, same question: 10.2 s with 154 reasoning tokens as shipped, 7.7 s with none off, the
+ * same answer and a cited source either way. A top-level field on the Responses API (DashScope docs).
+ */
+const NO_THINKING = { enable_thinking: false } as const;
+
 /** The Responses call for one web tool call, or why it cannot be made. Pure. */
 export function webRequest(name: WebToolName, args: Record<string, unknown>): { body: Record<string, unknown> } | { error: string } {
   const question = text(args.question);
   if (name === "web_search") {
     if (!question) return { error: "no question to look up" };
-    return { body: { model: QWEN_CREATIVE_MODEL, input: `${INSTRUCTION}\n\nQuestion: ${question}`, tools: [{ type: "web_search" }] } };
+    return { body: { model: QWEN_CREATIVE_MODEL, input: `${INSTRUCTION}\n\nQuestion: ${question}`, tools: [{ type: "web_search" }], ...NO_THINKING } };
   }
   const url = text(args.url);
   let parsed: URL;
@@ -100,6 +107,7 @@ export function webRequest(name: WebToolName, args: Record<string, unknown>): { 
       model: QWEN_CREATIVE_MODEL,
       input: `${INSTRUCTION}\n\nRead this page: ${parsed.href}\nQuestion: ${question || "What does it say? The main points."}`,
       tools: [{ type: "web_search" }, { type: "web_extractor" }],
+      ...NO_THINKING,
     },
   };
 }

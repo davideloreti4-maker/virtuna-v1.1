@@ -25,7 +25,7 @@
  *   - runHooksPipeline / runIdeasPipeline ALWAYS re-run Flash SIM (moat honesty D-04)
  *   - insertMessage re-validates all blocks at write boundary (T-04-07)
  *   - KC_GEN_VERSION stamp on every persisted message (D-10)
- *   - Qwen-only: getQwenClient / QWEN_REASONING_MODEL (T-04-08)
+ *   - Qwen-only: getQwenClient / QWEN_UTILITY_MODEL (closing line) (T-04-08)
  *
  * STREAMING PATTERN:
  *   event: stage    — { name, status: "active"|"done" } — "Generating" only: the one phase
@@ -50,7 +50,8 @@ import { runIdeasPipeline } from "@/lib/tools/runners/ideas-runner";
 import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
 import { refineCardLine } from "@/lib/tools/refine";
 import { kcStamp } from "@/lib/kc/kc-stamp";
-import { getQwenClient, QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { getQwenClient } from "@/lib/engine/qwen/client";
+import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
 import { KC_CHAT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
 import { withChatVoice } from "@/lib/tools/chat-voice";
 import { plainDashes } from "@/lib/tools/plain-dashes";
@@ -371,7 +372,7 @@ export async function POST(request: Request): Promise<Response> {
             const ai = getQwenClient();
             let noteText = "";
             const noteParams = {
-              model: QWEN_REASONING_MODEL,
+              model: QWEN_UTILITY_MODEL,
               messages: [
                 { role: "system" as const, content: withChatVoice(KC_CHAT_SYSTEM_PROMPT) },
                 { role: "user" as const, content: notePrompt },
