@@ -48,7 +48,7 @@ import { requireSocialsAudience } from "@/lib/audience/require-socials-audience"
 import { goalIntentToLens } from "@/lib/audience/intent-lens";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
-import { isTikTokHost } from "@/lib/tiktok-url";
+import { isTikTokHost } from "@/lib/platform/video-link";
 import { REMIX_UNSUPPORTED_LINK } from "@/lib/tools/skill-capabilities";
 import { z } from "zod";
 import type { Audience } from "@/lib/audience/audience-types";

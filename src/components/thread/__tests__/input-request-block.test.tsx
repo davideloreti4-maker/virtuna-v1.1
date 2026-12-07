@@ -332,24 +332,38 @@ describe("Account field (kind: none — a confirm button)", () => {
   });
 });
 
-describe("Test field (kind: upload — a video file OR a TikTok URL)", () => {
+describe("Test field (kind: upload — a video file OR a TikTok or Instagram link)", () => {
   it("renders the video drop, a URL field, and the Test CTA", () => {
     renderField(TEST);
     expect(screen.getByText("Test it →")).toBeTruthy();
     expect(screen.getByPlaceholderText("https://tiktok.com/…")).toBeTruthy();
   });
 
-  it("a TikTok URL submit runs the full analyze pipeline with tiktok_url mode", () => {
+  it("a TikTok link submit runs the full analyze pipeline as a video link", () => {
     renderField(TEST);
     fireEvent.change(screen.getByPlaceholderText("https://tiktok.com/…"), {
       target: { value: "https://tiktok.com/@x/video/1" },
     });
     fireEvent.click(screen.getByText("Test it →"));
     expect(analysisState.start).toHaveBeenCalledWith({
-      input_mode: "tiktok_url",
+      input_mode: "video_url",
       content_type: "video",
-      tiktok_url: "https://tiktok.com/@x/video/1",
+      video_url: "https://tiktok.com/@x/video/1",
       run_nonce: expect.any(String), // the run's own nonce: one card per run
+    });
+  });
+
+  it("an Instagram reel link submit runs the full analyze pipeline as a video link", () => {
+    renderField(TEST);
+    fireEvent.change(screen.getByPlaceholderText("https://tiktok.com/…"), {
+      target: { value: "https://www.instagram.com/reel/DgkqUK1xkF0/" },
+    });
+    fireEvent.click(screen.getByText("Test it →"));
+    expect(analysisState.start).toHaveBeenCalledWith({
+      input_mode: "video_url",
+      content_type: "video",
+      video_url: "https://www.instagram.com/reel/DgkqUK1xkF0/",
+      run_nonce: expect.any(String),
     });
   });
 
@@ -362,11 +376,24 @@ describe("Test field (kind: upload — a video file OR a TikTok URL)", () => {
     expect(analysisState.start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Test it →"));
     expect(analysisState.start).toHaveBeenCalledWith({
-      input_mode: "tiktok_url",
+      input_mode: "video_url",
       content_type: "video",
-      tiktok_url: "https://tiktok.com/@x/video/7",
+      video_url: "https://tiktok.com/@x/video/7",
       run_nonce: expect.any(String), // the run's own nonce: one card per run
     });
+  });
+
+  it("an Instagram reel prefill arrives valid: no error, and the Test CTA is enabled on first render", () => {
+    // The chat loop seeds Instagram links too (resolvePrefill → parseVideoLink); the field must
+    // accept on first render what the loop accepted, or the seeded link greets the creator with
+    // an error and a dead button.
+    renderField({ ...TEST, props: { ...TEST.props, prefill: "https://www.instagram.com/reel/DgkqUK1xkF0/" } });
+    expect((screen.getByPlaceholderText("https://tiktok.com/…") as HTMLInputElement).value).toBe(
+      "https://www.instagram.com/reel/DgkqUK1xkF0/",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByText("Test it →").closest("button") as HTMLButtonElement).disabled).toBe(false);
+    expect(analysisState.start).not.toHaveBeenCalled();
   });
 
   it("an invalid URL and no file runs nothing (the CTA stays disabled)", () => {
@@ -376,7 +403,7 @@ describe("Test field (kind: upload — a video file OR a TikTok URL)", () => {
     });
     fireEvent.click(screen.getByText("Test it →"));
     expect(analysisState.start).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toMatch(/tiktok video url/i);
+    expect(screen.getByRole("alert").textContent).toBe("Paste a TikTok or Instagram video link.");
   });
 
   it("on analysis complete it builds the in-thread card and reloads once", async () => {

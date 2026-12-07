@@ -36,7 +36,7 @@ import { useAccountReadStream } from '@/hooks/queries/use-account-read-stream';
 import { useAnalysisStream } from '@/hooks/queries/use-analysis-stream';
 import { VideoUpload } from '@/components/app/video-upload';
 import { createClient } from '@/lib/supabase/client';
-import { TIKTOK_URL_PATTERN } from '@/lib/tiktok-url';
+import { parseVideoLink } from '@/lib/platform/video-link';
 import { REMIX_UNSUPPORTED_LINK } from '@/lib/tools/skill-capabilities';
 import { runErrorCopy, runFailureCauseOf } from '@/lib/net/run-failure';
 import { FieldWait } from './field-wait';
@@ -631,7 +631,7 @@ function accountErrorCopy(error: string): string {
   return `${copy.headline} ${copy.body}`;
 }
 
-// ── Test (kind: upload — a real video file OR a TikTok URL) ──────────────────────
+// ── Test (kind: upload — a real video file OR a TikTok or Instagram link) ────────
 // The heaviest input. It runs the FULL /api/analyze Max video pipeline (its own 300s route,
 // untouched) via useAnalysisStream; on completion it POSTs the analysisId to
 // /api/tools/test/card, the thin adapter that turns the persisted row into the honest
@@ -647,8 +647,8 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
   const { start, phase, analysisId, error: streamError, quotaError } = useAnalysisStream();
 
   const [file, setFile] = useState<File | null>(null);
-  // A pasted TikTok link is the only seedable half of this field (a file drop cannot be), and the
-  // loop already checked it against the same TIKTOK_URL_PATTERN validated below — so a prefill
+  // A pasted TikTok or Instagram link is the only seedable half of this field (a file drop cannot be),
+  // and the loop already checked it with the same parseVideoLink validated below — so a prefill
   // arrives valid and `canSubmit` is true on first render. The tap is still the creator's.
   const [url, setUrl] = useState(prefill ?? '');
   const [staging, setStaging] = useState(false);
@@ -664,8 +664,8 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
   const runNonceRef = useRef<string | null>(null);
 
   const trimmedUrl = url.trim();
-  const isValidTikTok = trimmedUrl.length > 0 && TIKTOK_URL_PATTERN.test(trimmedUrl);
-  const urlError = trimmedUrl.length > 0 && !isValidTikTok;
+  const isValidVideoLink = trimmedUrl.length > 0 && parseVideoLink(trimmedUrl) !== null;
+  const urlError = trimmedUrl.length > 0 && !isValidVideoLink;
   const analyzing = phase === 'analyzing' || phase === 'reconnecting' || phase === 'polling';
   const busy = staging || analyzing || carding;
   // The run-capsule spine for the busy stretch (unconditional hook call — React rules).
@@ -674,7 +674,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
   // scrape resolved, then the creator's own keyframes as the extractor cuts them. `busy` closes the
   // subscription the moment the run settles.
   const testEvidence = useTestRunEvidence(analysisId, busy);
-  const canSubmit = (!!file || isValidTikTok) && !busy;
+  const canSubmit = (!!file || isValidVideoLink) && !busy;
 
   // When the analysis completes, turn the persisted row into an in-thread card. Fires once
   // (cardHandledRef) — a fresh submit resets it. Only reachable via our own start() at /home
@@ -777,9 +777,9 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
     }
 
     await start({
-      input_mode: 'tiktok_url',
+      input_mode: 'video_url',
       content_type: 'video',
-      tiktok_url: trimmedUrl,
+      video_url: trimmedUrl,
       ...chat,
     }).catch(() => {
       /* phase → error owns the UI */
@@ -840,7 +840,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
                       void handleSubmit();
                     }
                   }}
-                  placeholder={placeholder ?? 'https://tiktok.com/…'}
+                  placeholder={placeholder ?? 'https://…'}
                   className={INPUT_CLASS}
                 />
               </div>
@@ -851,7 +851,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
           </CardPrimaryAction>
         </div>
       )}
-      {urlError && !file && <ErrorLine text="That doesn't look like a TikTok video URL." />}
+      {urlError && !file && <ErrorLine text="Paste a TikTok or Instagram video link." />}
       {stageError && <ErrorLine text={stageError} />}
       {quotaError && <ErrorLine text={quotaError.message} />}
       {streamError && !quotaError && <ErrorLine text={testErrorCopy(streamError)} />}
