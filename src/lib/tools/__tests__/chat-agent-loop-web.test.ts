@@ -134,16 +134,23 @@ describe("runChatAgentStream [production defaults]", () => {
     return stream.mock.calls[0]![0];
   };
 
-  it("a turn that can make things gets the web tools, and capped thinking on qwen4-max", async () => {
+  it("a turn that can make things gets the web tools, with thinking sent off", async () => {
     const params = await firstParams({ skills: [hooks], composedCards: true });
-    expect(params.enable_thinking).toBe(true);
-    expect(params.thinking_budget).toBe(1500);
+    expect(params.enable_thinking).toBe(false);
+    expect(params).not.toHaveProperty("thinking_budget");
     expect(toolNames(params)).toEqual(expect.arrayContaining(["web_search", "read_page"]));
   });
 
-  it("caps nothing when the turn does not think, or runs on another model", async () => {
-    expect(await firstParams({ skills: [hooks], composedCards: false })).not.toHaveProperty("thinking_budget");
-    expect(await firstParams({ skills: [hooks], composedCards: true, model: "qwen3.7-flash" })).not.toHaveProperty("thinking_budget");
+  it("caps thinking at 1500 on qwen4-max when CHAT_THINKING=true turns it back on, and only there", async () => {
+    vi.stubEnv("CHAT_THINKING", "true");
+    try {
+      const on = await firstParams({ skills: [hooks], composedCards: true });
+      expect(on.enable_thinking).toBe(true);
+      expect(on.thinking_budget).toBe(1500);
+      expect(await firstParams({ skills: [hooks], composedCards: true, model: "qwen3.7-flash" })).not.toHaveProperty("thinking_budget");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("a turn that can only refuse never gets the web", async () => {
