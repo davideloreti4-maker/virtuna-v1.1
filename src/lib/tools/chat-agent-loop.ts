@@ -532,8 +532,11 @@ const COMPOSING_MAX_TOKENS = 4000;
  * `scripts/probe-composed-card-rate.ts`, twice each, fresh threads, local dev on qwen4-max carded
  * 6/6 thinking OFF, against 5/6 thinking ON on production the day before (same asks, same design).
  * n=6 per arm cannot tell those rates apart; it does rule out the collapse that would block this.
- * Comparison asks only. The non-comparison asks (format breakdown, endings, story-time structure),
- * one live call each, thinking OFF: CARD-RATE-PENDING.
+ * The non-comparison asks (asks 2-4 of the same script) were re-measured 2026-12-07 on qwen4-max with
+ * thinking OFF, local dev, one fresh thread each: 2/3 carded. Endings (first text 13.9 s) and
+ * story-time structure (15.1 s) composed a card; the format breakdown ran 3 library searches and
+ * answered in prose (~87 s, machine heavily loaded). With the comparison check (6/6), 8/9. One
+ * sample per ask, so a rate, not a verdict; rollback is `CHAT_THINKING=true` + redeploy.
  *
  * "true" turns it back on for every turn (the rollback), with the 1500 cap on the big model.
  * `max_tokens` stays keyed to `composing`, so a composing turn keeps its room either way.
