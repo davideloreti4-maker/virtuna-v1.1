@@ -23,6 +23,10 @@ when the previous PR merges (outline at the end of this file so nothing is lost)
 
 ## Global Constraints
 
+- Every file:line in this plan is from `origin/main` = `3890f562c` (2026-12-07). Main has moved since (#668–#670
+  touched `composer.tsx`, `src/lib/result/*`). Find each "current" quote by its CONTENT; if a quote no longer
+  matches, stop and re-read the file before editing, never force the old text in.
+
 - New worktree: run `npm install` and copy `.env.local` from trunk before anything (`CLAUDE.md` → Worktrees). One dev
   server per port; check `lsof -ti:3007 -sTCP:LISTEN` first; stop the server the moment you are done looking.
 - Platforms in this PR: `"tiktok" | "instagram"` (`VideoPlatform`). YouTube stays refused everywhere, with today's copy.
