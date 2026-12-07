@@ -1,0 +1,121 @@
+/** @vitest-environment happy-dom */
+/**
+ * SourceStrip — the one proven video a run was built on (spec 2026-12-07 §2.1, §2.4), and the in-app
+ * preview it opens (the Home carousel's own, without Remix). Real parts throughout; the one stand-in is
+ * the sheet's settle clock (a click right after a sheet opens is dropped by design; not this test's subject).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { axe } from "vitest-axe";
+
+vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+
+import { settleClock } from "../answer-sheet";
+import { SourceStrip, sourceStatsOf, theirOpening } from "../source-strip";
+import { RUN_SOURCE, proof } from "./fixtures/answers";
+
+const realNow = settleClock.now;
+beforeEach(() => {
+  let t = 0;
+  settleClock.now = () => (t += 1000);
+});
+afterEach(() => {
+  settleClock.now = realNow;
+  cleanup();
+});
+
+const OPENING = "“Stop meal prepping on Sundays. Do this instead.”";
+
+/** The run's video on TikTok. The shared fixture holds a path on this site (no absolute links there). */
+const TIKTOK_RUN_SOURCE = { ...RUN_SOURCE, videoUrl: "https://www.tiktok.com/@mealprep.daily/video/7400000000000000001" };
+
+describe("SourceStrip", () => {
+  it("the cover (40 by 56), @handle, the proof line and their opening in quotes; ONE button named 'Built on @handle'", () => {
+    render(<SourceStrip proof={RUN_SOURCE} />);
+    const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+    expect(strip).toHaveAttribute("aria-haspopup", "dialog");
+    expect(strip).toHaveAccessibleDescription(`14× their followers · 2.1M views ${OPENING}`);
+    expect(strip.querySelector('[data-part="cover"]')).toHaveClass("h-14", "w-10");
+    expect(within(strip).getByText("@mealprep.daily")).toBeInTheDocument();
+    expect(within(strip).getByText(OPENING)).toBeInTheDocument();
+    expect(strip.querySelector("a, button")).toBeNull();
+  });
+
+  it("a tap opens the in-app preview: the opening in quotes, the original in a new tab, no Remix; focus comes back to the strip", async () => {
+    render(<SourceStrip proof={TIKTOK_RUN_SOURCE} />);
+    const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+    fireEvent.click(strip);
+    const dialog = screen.getByRole("dialog", { name: OPENING });
+    const original = within(dialog).getByRole("link", { name: /Open on TikTok/ });
+    expect(original).toHaveAttribute("href", TIKTOK_RUN_SOURCE.videoUrl);
+    expect(original).toHaveAttribute("target", "_blank");
+    expect(within(dialog).getByText("14×")).toBeInTheDocument();
+    expect(within(dialog).getByText("their followers")).toBeInTheDocument();
+    // The run is already its remix: no Remix, and no line about one.
+    expect(within(dialog).queryByRole("button", { name: /Remix/ })).toBeNull();
+    expect(within(dialog).queryByText(/Nothing runs until you send/)).toBeNull();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(strip);
+  });
+
+  it("a path on this site (the shared fixture's address) names no platform: 'Open the original'", () => {
+    render(<SourceStrip proof={RUN_SOURCE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Built on @mealprep.daily" }));
+    const original = within(screen.getByRole("dialog")).getByRole("link", { name: /Open the original/ });
+    expect(original).toHaveAttribute("href", RUN_SOURCE.videoUrl);
+    expect(within(screen.getByRole("dialog")).queryByRole("link", { name: /Open on/ })).toBeNull();
+  });
+
+  it("an Instagram source says so; an unknown site says 'Open the original'", () => {
+    const { unmount } = render(<SourceStrip proof={{ ...RUN_SOURCE, videoUrl: "https://www.instagram.com/reel/abc/" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Built on @mealprep.daily" }));
+    expect(within(screen.getByRole("dialog")).getByRole("link", { name: /Open on Instagram/ })).toBeInTheDocument();
+    unmount();
+    render(<SourceStrip proof={{ ...RUN_SOURCE, videoUrl: "https://example.com/v/1" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Built on @mealprep.daily" }));
+    expect(within(screen.getByRole("dialog")).getByRole("link", { name: /Open the original/ })).toBeInTheDocument();
+  });
+
+  it("compact (the script card): the 32 by 44 cover, '@handle · stats' on one line, the opening under it", () => {
+    render(<SourceStrip proof={RUN_SOURCE} compact />);
+    const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+    expect(strip.querySelector('[data-part="cover"]')).toHaveClass("h-11", "w-8");
+    expect(strip).toHaveTextContent(`@mealprep.daily · 14× their followers · 2.1M views${OPENING}`);
+    expect(strip).toHaveAccessibleDescription(`14× their followers · 2.1M views ${OPENING}`);
+  });
+
+  it("no stats and no opening: the handle alone, nothing described", () => {
+    render(<SourceStrip proof={proof({ handle: "@bare.one" })} />);
+    const strip = screen.getByRole("button", { name: "Built on @bare.one" });
+    expect(strip).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("has no axe violations, full and compact", async () => {
+    const { container } = render(
+      <div>
+        <SourceStrip proof={RUN_SOURCE} />
+        <SourceStrip proof={RUN_SOURCE} compact />
+      </div>,
+    );
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("sourceStatsOf", () => {
+  it("the multiplier only past the 3x bar, never against the niche", () => {
+    expect(sourceStatsOf(RUN_SOURCE)).toBe("14× their followers · 2.1M views");
+    expect(sourceStatsOf({ ...RUN_SOURCE, multiplier: 2.4 })).toBe("2.1M views");
+    expect(sourceStatsOf({ ...RUN_SOURCE, baselineLabel: "vs the niche" })).toBe("2.1M views");
+    expect(sourceStatsOf(proof({ handle: "x" }))).toBeNull();
+  });
+});
+
+describe("theirOpening", () => {
+  it("their own words in quotes; none for none", () => {
+    expect(theirOpening(RUN_SOURCE)).toBe(OPENING);
+    expect(theirOpening({ ...RUN_SOURCE, spokenHook: null })).toBeNull();
+    expect(theirOpening({ ...RUN_SOURCE, spokenHook: "   " })).toBeNull();
+  });
+});

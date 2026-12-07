@@ -69,11 +69,11 @@ export function proofStats(proof: HookProof): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-/** The proven video's cover, 40 by 56: its small copy first, then the original (`useCoverSource`), then the empty box. */
-export function ProofCover({ src }: { src: string | null }) {
+/** The proven video's cover, 40 by 56 (32 by 44 `compact`, the script card's strip): its small copy first, then the original (`useCoverSource`), then the empty box. */
+export function ProofCover({ src, compact = false }: { src: string | null; compact?: boolean }) {
   const cover = useCoverSource(src, { thumb: true });
   return (
-    <span data-part="cover" className="relative block h-14 w-10 shrink-0 overflow-hidden rounded-md bg-surface-sunken">
+    <span data-part="cover" className={cn("relative block shrink-0 overflow-hidden rounded-md bg-surface-sunken", compact ? "h-11 w-8" : "h-14 w-10")}>
       {cover.src && (
         // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
         <img src={cover.src} alt="" onError={cover.onError} className="block size-full object-cover" />
