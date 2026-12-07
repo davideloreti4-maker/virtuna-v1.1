@@ -57,6 +57,13 @@ function replacesOf(row: VersionRow): string | null {
   return typeof r === "string" && r ? r : null;
 }
 
+/** The question a `turn-choice` block chose, or null (for any other block too). */
+function chosenOf(block: { type?: string; props?: unknown } | undefined): string | null {
+  if (block?.type !== CHOICE) return null;
+  const c = (block.props as { chosen?: unknown } | undefined)?.chosen;
+  return typeof c === "string" ? c : null;
+}
+
 /** A row made only of choices is never part of a turn. */
 function isChoiceRow(row: VersionRow): boolean {
   const blocks = row.blocks ?? [];
@@ -77,8 +84,8 @@ export function resolveVersions<R extends VersionRow>(input: readonly R[]): Reso
     let row = raw;
     if (row.role !== "user" && row.blocks?.some((b) => b?.type === CHOICE)) {
       for (const b of row.blocks) {
-        const chosen = b?.type === CHOICE ? (b.props as { chosen?: unknown } | undefined)?.chosen : undefined;
-        if (typeof chosen === "string") choices.push({ chosen, at });
+        const chosen = chosenOf(b);
+        if (chosen !== null) choices.push({ chosen, at });
       }
       const rest = row.blocks.filter((b) => b?.type !== CHOICE);
       if (rest.length === 0) return;
@@ -172,23 +179,44 @@ export type ReplacePlan =
  * is a version of the newest question; a version with no answer that is the thread's last row, asked in
  * its own words, is answered in place; a last question row with the same words and the same `replaces`
  * (a retried replacement whose run failed: Retry mints a new turn id) is reused; else a new version.
+ * Choice rows after that question are passed over only when every one names it, because a choice naming
+ * another version, stored after the question, would date later than it and keep the new answer hidden.
  */
 export function planReplacement<R extends VersionRow>(input: readonly R[], replaces: string, ask: string): ReplacePlan {
   const { last } = resolveVersions(input);
   const target = last?.members.find((m) => m.userRowId === replaces);
   if (!target) return { kind: "refuse" };
+  // The thread's last row past its trailing choice-only rows, and every question those rows chose.
   let lastRow: R | undefined;
+  const trailing: string[] = [];
   for (let i = input.length - 1; i >= 0; i--) {
-    if (!isChoiceRow(input[i]!)) {
-      lastRow = input[i];
+    const row = input[i]!;
+    if (!isChoiceRow(row)) {
+      lastRow = row;
       break;
     }
+    for (const b of row.blocks ?? []) {
+      const chosen = chosenOf(b);
+      if (chosen !== null) trailing.push(chosen);
+    }
   }
+  const onlyChoose = (id: string) => trailing.every((c) => c === id);
   const want = ask.trim();
-  if (target.rows.length === 1 && lastRow?.id === target.userRowId && textOf(lastRow).trim() === want) {
+  if (
+    target.rows.length === 1 &&
+    lastRow?.id === target.userRowId &&
+    textOf(lastRow).trim() === want &&
+    onlyChoose(target.userRowId)
+  ) {
     return { kind: "answer-in-place", userRowId: target.userRowId };
   }
-  if (lastRow?.role === "user" && lastRow.id && textOf(lastRow).trim() === want && replacesOf(lastRow) === replaces) {
+  if (
+    lastRow?.role === "user" &&
+    lastRow.id &&
+    textOf(lastRow).trim() === want &&
+    replacesOf(lastRow) === replaces &&
+    onlyChoose(lastRow.id)
+  ) {
     return { kind: "reuse", userRowId: lastRow.id };
   }
   return { kind: "new" };

@@ -127,4 +127,32 @@ describe("planReplacement", () => {
     expect(planReplacement(thread, "q1", "a?")).toEqual({ kind: "reuse", userRowId: "q2" });
     expect(planReplacement(thread, "q1", "different")).toEqual({ kind: "new" });
   });
+
+  it("a choice after the question naming another version makes a new version, and the new answer is current", () => {
+    const thread = [...base, Q("q2", "a?", "q1"), C("c1", "q1")];
+    expect(planReplacement(thread, "q1", "a?")).toEqual({ kind: "new" });
+    const after = resolveVersions([...thread, Q("q3", "a?", "q1"), A("a3", "three")]);
+    expect(after.last?.members[after.last.current]?.userRowId).toBe("q3");
+    expect(ids(after.rows)).toEqual(["q0", "a0", "q3", "a3"]);
+  });
+
+  it("a version with no answer is not answered in place when a later choice names another version", () => {
+    const thread = [...base, Q("q2", "a?", "q1"), C("c1", "q1")];
+    expect(planReplacement(thread, "q2", "a?")).toEqual({ kind: "new" });
+  });
+
+  it("a later choice naming the version itself still answers it in place, and its answer is current", () => {
+    const thread = [...base, Q("q2", "a?", "q1"), C("c1", "q2")];
+    expect(planReplacement(thread, "q2", "a?")).toEqual({ kind: "answer-in-place", userRowId: "q2" });
+    const after = resolveVersions([...thread, A("a2", "two")]);
+    expect(after.last?.members[after.last.current]?.userRowId).toBe("q2");
+    expect(ids(after.rows)).toEqual(["q0", "a0", "q2", "a2"]);
+  });
+
+  it("a later choice naming the reused question still reuses it, and its answer is current", () => {
+    const thread = [...base, Q("q2", "a?", "q1"), C("c1", "q2")];
+    expect(planReplacement(thread, "q1", "a?")).toEqual({ kind: "reuse", userRowId: "q2" });
+    const after = resolveVersions([...thread, A("a2", "two")]);
+    expect(after.last?.members[after.last.current]?.userRowId).toBe("q2");
+  });
 });
