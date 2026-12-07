@@ -63,8 +63,6 @@ import { formatCount } from "@/lib/account-metrics/account-metrics";
 import { MIN_OUTLIER_MULTIPLIER } from "@/lib/grounding/outlier-gate";
 import { pickSource } from "@/lib/grounding/pick-source";
 import { fetchTeardownExample } from "@/lib/grounding/fetch-source";
-import { sourceProof } from "@/lib/tools/runners/build-proof";
-import type { HookProof } from "@/lib/tools/blocks";
 
 /** The stage name shown on the thread loading spine while gathering (shared by all skills). */
 export const GROUNDING_STAGE_NAME = "Finding proven outliers";
@@ -127,8 +125,6 @@ export interface GatherCorpusInput {
   single?: boolean;
   /** A source chosen upstream (a script from a hook keeps the hook's video). Single mode only. */
   pinnedSourceId?: string | null;
-  /** Fired once with the run's source as a receipt, the moment it is chosen (the `source` frame). */
-  onSource?: (proof: HookProof) => void;
 }
 
 /** Platforms whose teardowns live in the corpus and can be retrieved. */
@@ -384,14 +380,8 @@ export async function gatherCorpusForRun(
     const { corpus, used } = buildCorpusBlock([picked], input.skill, { single: true });
     const { warrant, grounded } = assessWarrant(axis === "provenance" ? "provenance" : "structural", used);
     if (grounded) emitEvidence(input.onEvidence, warrant, used);
-    const proof = sourceProof(picked);
-    if (proof && input.onSource) {
-      try {
-        input.onSource(proof);
-      } catch (err) {
-        console.warn(`[grounding] source emit failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
+    // The source is only RETURNED here. The runners announce it (the `source` frame) after assembly,
+    // from the receipt the cards carry: at pick time the assembler may still shed the corpus.
     console.info(`[grounding] one source for "${query}": td=${picked.teardownId} @${picked.handle}`);
     return { corpus, examples: used, scrapeAvailable, warrant, grounded, adapted: false, source: picked };
   };

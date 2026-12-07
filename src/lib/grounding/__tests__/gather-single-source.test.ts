@@ -1,6 +1,7 @@
 // src/lib/grounding/__tests__/gather-single-source.test.ts
 import { describe, it, expect, vi } from "vitest";
 import { gatherCorpusForRun } from "../gather-for-run";
+import { sourceProof } from "@/lib/tools/runners/build-proof";
 import type { RetrievedExample } from "../types";
 import type { retrieveCachedExamples } from "../retrieve";
 
@@ -48,20 +49,27 @@ const base = {
 const noDistill = { distill: async (q: string) => q };
 
 describe("gatherCorpusForRun — one proven video per run", () => {
-  it("picks one row, builds a one-row corpus, and reports the source", async () => {
-    const onSource = vi.fn();
+  it("picks one row, builds a one-row corpus, and returns the source", async () => {
+    // The seam only RETURNS the source; the runners announce it after assembly, from the receipt the
+    // cards carry (a pick-time announcement could name a video the assembler then shed).
     const retrieve: Retrieve = async () => ({
       examples: [example("weak", { multiplier: 1.2, similarity: 0.9 }), example("proven", { multiplier: 9 })],
       enough: true,
       stats,
     });
-    const r = await gatherCorpusForRun({ ...base, warnings: [], onSource }, { retrieve, ...noDistill });
+    const r = await gatherCorpusForRun({ ...base, warnings: [] }, { retrieve, ...noDistill });
     expect(r.source?.teardownId).toBe("proven");
     expect(r.examples.map((e) => e.teardownId)).toEqual(["proven"]);
     expect(r.grounded).toBe(true);
     expect(r.corpus).toContain("ONE real short-form video");
-    expect(onSource).toHaveBeenCalledOnce();
-    expect(onSource.mock.calls[0]![0]).toMatchObject({ teardownId: "proven", spokenHook: "Stop buying protein bars." });
+    expect(sourceProof(r.source!)).toMatchObject({
+      teardownId: "proven",
+      handle: "maker",
+      videoUrl: "https://tiktok.com/@maker/video/proven",
+      multiplier: 9,
+      spokenHook: "Stop buying protein bars.",
+      hookTemplate: "Stop buying [product category].",
+    });
   });
 
   it("no row can be opened → the nearest proven row with no similarity floor", async () => {
