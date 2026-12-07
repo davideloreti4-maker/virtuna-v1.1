@@ -3,51 +3,51 @@
 Scope the owner set: TikTok/Instagram traffic → landing `/` → `/start` → the $1 trial payment → onboarding.
 Everything inside the app after that belongs to other sessions.
 
-## State right now (2026-12-07, morning)
+## State right now (2026-12-07): merged and live
 
-- Worktree `~/virtuna-v1.1/.claude/worktrees/hello-3dcf32`, branch `claude/hello-3dcf32`. **Committed and pushed**:
-  `f41d3db88` (the rework), a merge of `origin/main` (`eb2dd4dee`, 21 commits), then the Audience panel redraw.
-  Pull request: https://github.com/davideloreti4-maker/virtuna-v1.1/pull/649, open, checks green, NOT merged.
-  Merging deploys to production (about 4 minutes); the owner decides. A second merge of `main` (7 commits, audience
-  pictures) went in after the full check: `tsc` and the landing, start, paywall and audience tests were re-run on
-  it (2,428 passed), the full suite, the build and Playwright were not.
-- Last full check, on top of main: vitest 20,272 passed, 0 failed (1,194 files); `tsc` 0 errors; eslint clean on the
-  103 changed source files; `next build` passes; Playwright landing spec 78 of 78 on that production build.
-- **The Audience panel was redrawn after the merge.** Main (#645) rebuilt the app's Audience page: "Simulate a video
-  for them", "Groups" and the big ring are gone from the app. The panel now draws that page at "Who they are": the
-  small ring (0.63 of its box, the app's `RING_SCALE`) over or beside the ten rows, the open group's row tinted, the
-  sheet over it. No new copy was written for it. `__tests__/app-words.test.ts` holds the words and the scale to the
-  app's.
-- Before the commit a read-only review removed styles nothing used any more (`.scale`, `.trust`, a doubled `.tm` in
-  `landing.module.css`).
-- `main` keeps moving. Before merging: `git fetch`, `git rev-list --count HEAD..origin/main`, and if it touches
-  `src/components/audience-next/**`, `result/**`, `thread-next/**` or `discover-next/**` (the screens the panels are
-  drawn from), run `src/components/marketing/attila` tests again.
-- Review pictures of the film and the panels: `.scratch/landing-review/` (gitignored, this machine only).
+- **Merged and deployed.** PR #649, squash commit `cfc983eb2` on `main`, 2026-12-07 08:55 UTC, on the owner's word.
+  The worktree `~/virtuna-v1.1/.claude/worktrees/hello-3dcf32` and its branch `claude/hello-3dcf32` are done with;
+  start new work from `main` in a fresh worktree.
+- Gate on the merged commit: `next build` passes; `tsc` 0 errors; Playwright landing spec 78 of 78 on a production
+  build; vitest 20,288 passed with 2 load flakes outside this change (`feed/read-degradation`, one Library focus
+  test), each passing alone three times out of three.
+- Checked on https://attilalabs.com at 1440 and 390 right after the deploy: the new hero and "Start for $1"; the
+  film with no empty tile in 965 and 593 composited frames; the six panels as built; the three plan cards with
+  Studio; the logo wall as ruled; no placeholder text; no console errors; no failed requests; no sideways scroll;
+  a typed handle lands on `/start?step=niche` with TikTok picked (text that cannot be a TikTok handle opens the
+  first step, as designed).
+- **The Audience panel was redrawn before the merge.** Main (#645) rebuilt the app's Audience page; the panel now
+  draws it at "Who they are": the small ring (the app's `RING_SCALE`, 0.63) over or beside the ten rows, the open
+  group's row tinted, the sheet over it. `__tests__/app-words.test.ts` holds its words and its scale to the app's.
+- The panels are drawings of app screens. When `main` changes `src/components/audience-next`, `result`,
+  `thread-next` or `discover-next`, run the tests in `src/components/marketing/attila` and compare the panels with
+  the app: the words test catches a renamed string, not a moved layout.
 - Not checked anywhere: Safari and a real phone (every recording is Chromium); a real $1 checkout.
+- Review pictures, before and live: `.scratch/landing-review/` in the old worktree (gitignored, this machine only).
 
 ## To start the next session (copy and paste)
 
 ```
-Continue the landing + /start + paywall rework. It is PR #649 (branch claude/hello-3dcf32, worktree
-~/virtuna-v1.1/.claude/worktrees/hello-3dcf32). Read docs/HANDOFF-2026-12-06-landing-funnel-rework.md first and
-treat its "Owner rulings" and "Rules this work rests on" as settled.
+The landing + /start + paywall rework is MERGED and LIVE (PR #649, commit cfc983eb2 on main, 2026-12-07).
+Read docs/HANDOFF-2026-12-06-landing-funnel-rework.md first and treat its "Owner rulings" and "Rules this work
+rests on" as settled. Scope is TikTok/Instagram traffic → landing → /start → the $1 trial payment → onboarding.
 
-First check the PR's state with gh: merged or not.
-- If it is NOT merged: fetch, merge origin/main into the branch if it moved, run tsc, the full vitest suite,
-  next build and the Playwright landing spec (recipe in the handoff), push, and tell me. Do not merge unless I
-  say so: merging deploys to production.
-- If it IS merged: open https://attilalabs.com at 1440 and at 390 and check the live page: the hero film plays
-  and its video tile is never empty, the six panels look as in .scratch/landing-review/, "Start for $1" with a
-  handle lands on /start step 2, no console errors, no placeholder text reaches a visitor. Report plainly.
+Start in a fresh worktree from main. Do these in order, asking me before each:
+1. Walk a real $1 checkout on https://attilalabs.com: Creator first, then Studio. Check the "Unlocking your
+   trial…" state and that the action I clicked runs afterwards. I do the payment steps myself.
+2. Check the landing in Safari and on a real iPhone: the hero film (the video tile must never be empty), the six
+   panels, the handle field into /start.
+3. PR #589 (7-day trial): make sure it keeps Studio offered and its public-plans guard allows Studio and $499.
+4. Ask me for the "How do I cancel?" answer and the proof material (creators, screenshots, numbers, a rating).
 
-Then take the open items in the handoff in this order, asking me before each: a real $1 checkout walk (Creator,
-then Studio), Safari and a real iPhone, the "How do I cancel?" answer, the proof material I owe.
+The landing's panels copy app screens. If main changed src/components/audience-next, result, thread-next or
+discover-next, run the tests in src/components/marketing/attila and compare the panels with the app.
 
-Use only Opus sub-agents. After any /clear, call ListAgents before editing files.
+Tools for looking at the page are in the handoff ("How to look at it"). Use only Opus sub-agents. After any
+/clear, call ListAgents before editing files. Merging deploys to production: never merge without my word.
 ```
 
-## The three unfinished items: done late on 2026-12-06 (second session)
+## The three items the first session left: done 2026-12-06 and 07 (second session)
 
 1. **Hero film.** The tile can no longer be empty: its picture stays painted under the clip, and the clip is shown
    (opacity only) once it is running. The tile's picture is now the clip's true first frame
