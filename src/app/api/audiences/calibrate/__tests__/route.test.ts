@@ -30,6 +30,7 @@ vi.mock("@/lib/audience/audience-repo", () => ({
   createAudience: vi.fn(),
   updateAudience: vi.fn(),
   listAudiences: vi.fn(),
+  setAudienceAvatar: vi.fn(),
 }));
 
 vi.mock("@/lib/account-metrics/account-metrics-repo", () => ({
