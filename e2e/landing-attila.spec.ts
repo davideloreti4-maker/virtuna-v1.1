@@ -610,7 +610,7 @@ test.describe("headline figure", () => {
     await ready(page);
     const fig = page.locator("#attila-hero b > span[aria-hidden]");
     const read = async () => Number((await fig.textContent())!.replace(/,/g, ""));
-    await expect.poll(async () => Math.abs((await read()) - datasetAt(Date.now())), { timeout: 10_000 }).toBeLessThanOrEqual(1);
+    await expect.poll(async () => Math.abs((await read()) - datasetAt(Date.now())), { timeout: 10_000 }).toBe(0);
     const a = await read();
     await expect.poll(read, { timeout: DATASET_TICK_MS + 3_000 }).toBeGreaterThan(a);
     /* one video at a time: the poll resolves at the first step, and the next is DATASET_TICK_MS away */

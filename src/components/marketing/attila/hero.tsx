@@ -226,8 +226,10 @@ export function Hero() {
       <div className={h.covers} data-covers="">
         <span aria-hidden="true">
           {COVERS.map((c) => (
+            // fetchPriority "low": no auto-preload (React preloads the first server-rendered images); the thumbnails
+            // must not compete with the render-blocking CSS. Not lazy: they are in the first screen.
             // eslint-disable-next-line @next/next/no-img-element -- 3 KB squares, served as they are
-            <img key={c.url} src={c.img} alt="" width={32} height={32} decoding="async" />
+            <img key={c.url} src={c.img} alt="" width={32} height={32} decoding="async" fetchPriority="low" />
           ))}
         </span>
         <p>{w.covers.line}</p>

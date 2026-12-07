@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 import { StartLink } from "./start-link";
 
 /** What the floating button never sits on: a main button, the hero's window (the app) and the price cards (a number). */
-const COVERS = "[data-start-main], [data-film-window], [data-price-card]";
+const BLOCKERS = "[data-start-main], [data-film-window], [data-price-card]";
 /**
  * The action bar on phones (the page's action across its width, landing.module.css .float): shown whenever none of
- * COVERS is on screen, from the first screen on (owner 2026-12-07: the traffic is TikTok's and Instagram's, and on a
+ * BLOCKERS is on screen, from the first screen on (owner 2026-12-07: the traffic is TikTok's and Instagram's, and on a
  * phone the hero's headline fills the first screen, so the bar is the button there, as VolumeReel's is);
  * `display: none` from 960 px. The server renders it hidden and `inert` (out of the tab order and the accessibility
  * tree), so nothing flashes before the page runs; its look keys on the attribute.
@@ -18,7 +18,7 @@ export function FloatStart() {
 
   useEffect(() => {
     const inView = new Set<Element>();
-    // the observer reports every cover once on start, so the bar is decided from its first report on
+    // the observer reports every blocker once on start, so the bar is decided from its first report on
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) {
         if (e.isIntersecting) inView.add(e.target);
@@ -26,7 +26,7 @@ export function FloatStart() {
       }
       setOn(inView.size === 0);
     });
-    document.querySelectorAll(COVERS).forEach((n) => io.observe(n));
+    document.querySelectorAll(BLOCKERS).forEach((n) => io.observe(n));
     return () => io.disconnect();
   }, []);
 

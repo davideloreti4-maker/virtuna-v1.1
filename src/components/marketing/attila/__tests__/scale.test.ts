@@ -21,6 +21,12 @@ describe("the dataset's live size", () => {
     expect(datasetAt(since - DAY)).toBe(10_283_914);
   });
 
+  it("grows for at most 90 days, then holds until someone recounts (owner 2026-12-07)", () => {
+    expect(SCALE.datasetMaxDays).toBe(90);
+    expect(datasetAt(since + 90 * DAY)).toBe(11_183_914);
+    expect(datasetAt(since + 200 * DAY)).toBe(11_183_914);
+  });
+
   it("adds one video every 8.64 s", () => {
     expect(DATASET_TICK_MS).toBe(8_640);
   });

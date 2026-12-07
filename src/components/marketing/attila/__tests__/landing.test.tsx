@@ -43,6 +43,12 @@ describe("AttilaLanding", () => {
     // the covers row: the six real posts in order, then its words; no handle anywhere in it
     const row = hero.querySelector<HTMLElement>("[data-covers]")!;
     expect([...row.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual(COVERS.map((c) => c.img));
+    // not preloaded (React auto-preloads the first server-rendered images unless low priority or lazy): the thumbnails
+    // must not compete with the render-blocking CSS; not lazy either, they are in the first screen
+    for (const img of row.querySelectorAll("img")) {
+      expect(img).toHaveAttribute("fetchpriority", "low");
+      expect(img).not.toHaveAttribute("loading", "lazy");
+    }
     expect(row.textContent).toBe(WORDS.hero.covers.line);
     expect(row.textContent).not.toMatch(/@\w/);
     // gone (owner 2026-12-07): the views chips, the terms line under the button, the three figures
