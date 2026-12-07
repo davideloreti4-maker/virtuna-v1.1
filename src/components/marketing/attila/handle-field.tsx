@@ -11,6 +11,7 @@ import { goTo } from "@/lib/funnel-next/navigate";
 import { INSTAGRAM_IN_FUNNEL } from "@/lib/funnel-next/platforms";
 import { PLAN_MOVE_READY, RESTORE_SIGN_IN } from "@/lib/funnel-next/restore";
 import type { FunnelPlatform } from "@/lib/funnel-next/step";
+import { FACTS_READ_TIMEOUT_MS, timeoutSignal } from "@/lib/funnel-next/timeout-signal";
 import { useFunnelOn } from "@/lib/funnel-next/use-funnel-on";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
@@ -32,30 +33,20 @@ const stay = () => () => {};
 type Known = "asking" | ServerFacts | "signed-out" | "unavailable";
 type Answer = Exclude<Known, "asking">;
 
-/** How long the facts read may take before it counts as no answer (the button waits for it). */
-const STATE_TIMEOUT_MS = 5_000;
 /** A navigation this page started that has not taken it away after this long was stopped (Stop, Esc, a load that
  *  failed): a page-load resume may go again, and a submit's button is freed. Long enough for a slow phone to start
  *  the next page. */
 const LEAVE_STALE_MS = 5_000;
 
-/** `AbortSignal.timeout` is missing before Safari 16 (iOS 15 and older): there, the same timeout by hand. */
-function timeoutSignal(ms: number): AbortSignal {
-  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
-  const controller = new AbortController();
-  setTimeout(() => controller.abort(), ms);
-  return controller.signal;
-}
-
 /**
  * GET /api/funnel/state. Its 503 (a read the facts need failed, or the sign-in service did), any other refusal, no
- * answer at all and no answer within `STATE_TIMEOUT_MS` are "unavailable", never "nothing": the visitor may be a
- * member with a plan, or one who started and should go back.
+ * answer at all and no answer within `FACTS_READ_TIMEOUT_MS` (the button waits for it) are "unavailable", never
+ * "nothing": the visitor may be a member with a plan, or one who started and should go back.
  */
 async function askServer(): Promise<Answer> {
   let res: Response;
   try {
-    res = await fetch("/api/funnel/state", { cache: "no-store", signal: timeoutSignal(STATE_TIMEOUT_MS) });
+    res = await fetch("/api/funnel/state", { cache: "no-store", signal: timeoutSignal(FACTS_READ_TIMEOUT_MS) });
   } catch (e) {
     console.warn("[funnel] state unreachable", e);
     return "unavailable";

@@ -7,6 +7,7 @@ import { ensureAnonymousSession } from "@/lib/auth/anonymous";
 import { answersFor, clearAnswers, readAnswers, writeAnswers } from "@/lib/funnel-next/answers";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { funnelAudienceOf, funnelStep, type FunnelAnswers, type FunnelStage, type FunnelView, type WhopStatus } from "@/lib/funnel-next/step";
+import { FACTS_READ_TIMEOUT_MS, timeoutSignal } from "@/lib/funnel-next/timeout-signal";
 import { addressWithoutReturn, whopReturnOf } from "@/lib/funnel-next/whop-return";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { createClient } from "@/lib/supabase/client";
@@ -95,13 +96,14 @@ export function useFunnel(first: ServerFacts) {
     answer(paidPatch(store ? readAnswers(store) : {}, latest.current.audience, Date.now()));
   }, [answer]);
 
-  /** Reads the facts again, and answers the facts as they stand after it. A 503 or no answer is asked again after a
-   *  short wait; then the facts stay as they were (never "nothing"). A 401 (signed out) keeps them too: the build's
-   *  own 401 makes the session again. One read at a time: a call while one runs waits for it. */
+  /** Reads the facts again, and answers the facts as they stand after it. A 503 or no answer (none within
+   *  `FACTS_READ_TIMEOUT_MS` included) is asked again after a short wait; then the facts stay as they were (never
+   *  "nothing"). A 401 (signed out) keeps them too: the build's own 401 makes the session again. One read at a time: a
+   *  call while one runs waits for it. */
   const refresh = useCallback((): Promise<ServerFacts> => {
     reading.current ??= (async () => {
       for (let attempt = 0; ; attempt += 1) {
-        const res = await fetch("/api/funnel/state", { cache: "no-store" }).catch(() => null);
+        const res = await fetch("/api/funnel/state", { cache: "no-store", signal: timeoutSignal(FACTS_READ_TIMEOUT_MS) }).catch(() => null);
         if (res?.ok) {
           const next = (await res.json().catch(() => null)) as ServerFacts | null;
           if (next) keep(next);

@@ -26,16 +26,6 @@ export async function GET(request: NextRequest) {
   // backslash values fall back to /home. Do NOT trust `new URL(next, origin)`
   // alone — it does not enforce same-origin.
   const next = safeNext(searchParams.get("next"), origin);
-  // The funnel's Google link (card 7) failed or was cancelled: back to the funnel's own page, never /login, which
-  // sends a signed-in visitor (the anonymous buyer too) on to /home, unsaved. Null outside the funnel's pages.
-  const funnelPage = funnelLinkFailedPath(next, origin);
-
-  if (!code) {
-    if (funnelPage) return NextResponse.redirect(new URL(funnelPage, origin));
-    return NextResponse.redirect(
-      new URL(`/login?error=${encodeURIComponent("Sign-in was cancelled or failed. Please try again.")}`, origin)
-    );
-  }
 
   // Create Supabase client with cookie handling for Route Handler
   // We collect cookies to set on the final response (created after profile check)
@@ -58,14 +48,29 @@ export async function GET(request: NextRequest) {
     }
   );
 
+  /**
+   * A sign-in or link that failed or was cancelled. Card 7's Google link (the funnel's anonymous buyer linking Google)
+   * goes back to the funnel's own page, never /login, which sends a signed-in visitor on to /home, unsaved: only for a
+   * signed-in ANONYMOUS session and a funnel page as `next`. A signed-out visitor signing in on /login with a funnel
+   * page as `next` (the middleware's deep link), a signed-in account and a session read that fails keep /login's
+   * sentence. The session read may refresh the session: its cookies go with the redirect, wherever it goes.
+   */
+  const failed = async (sentence: string): Promise<NextResponse> => {
+    const toLogin = new URL(`/login?error=${encodeURIComponent(sentence)}`, origin);
+    const funnelPage = funnelLinkFailedPath(next, origin);
+    if (!funnelPage) return NextResponse.redirect(toLogin);
+    const { data: session, error: sessionError } = await supabase.auth.getUser();
+    const buyer = !sessionError && session.user?.is_anonymous === true;
+    const res = NextResponse.redirect(buyer ? new URL(funnelPage, origin) : toLogin);
+    for (const { name, value, options } of pendingCookies) res.cookies.set(name, value, options);
+    return res;
+  };
+
+  if (!code) return failed("Sign-in was cancelled or failed. Please try again.");
+
   const { error, data } = await supabase.auth.exchangeCodeForSession(code);
 
-  if (error) {
-    if (funnelPage) return NextResponse.redirect(new URL(funnelPage, origin));
-    return NextResponse.redirect(
-      new URL(`/login?error=${encodeURIComponent("Unable to complete sign-in. Please try again.")}`, origin)
-    );
-  }
+  if (error) return failed("Unable to complete sign-in. Please try again.");
 
   // Detect first-time users and redirect to onboarding.
   // `next` is already safeNext()-validated (same-origin path); `/welcome` is a

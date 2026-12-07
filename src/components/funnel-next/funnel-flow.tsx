@@ -101,6 +101,14 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   const running = useRef(false);
   // The account card's wrapper: Try again under the save goes with the failure, so the focus goes back to the card.
   const accountCard = useRef<HTMLDivElement>(null);
+  // This page is still up: the save's reads again stop once it is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   /** Runs a build. `withAnswers`: the answers that start it, written in the same patch as its time (a render
    *  between them would read as a build that failed). */
@@ -144,12 +152,14 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   );
 
   /** The save is done: the facts are read again until they show the account; a read that still says anonymous is
-   *  asked again after the same waits as a 503. False when they never do (the card then says so, with a reload). */
+   *  asked again after the same waits as a 503. False when they never do (the card then says so, with a reload), and
+   *  once the page is gone (no read after it). */
   const saveShows = useCallback(async (): Promise<boolean> => {
     for (let attempt = 0; ; attempt += 1) {
       if (!(await refresh()).anonymous) return true;
       if (attempt >= FACTS_RETRY_MS.length) return false;
       await new Promise((resolve) => setTimeout(resolve, FACTS_RETRY_MS[attempt]));
+      if (!mounted.current) return false;
     }
   }, [refresh]);
 

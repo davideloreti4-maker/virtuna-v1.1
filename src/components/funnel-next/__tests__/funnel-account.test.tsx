@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 
 /**
  * Card 7 in the flow (spec 2026-12-07 handle-first, §1 screen 7 and "Pay-first", §3): an anonymous buyer saves the
@@ -34,7 +34,7 @@ import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { reload } from "@/lib/funnel-next/navigate";
 import { FunnelFlow, type FunnelPlace } from "../funnel-flow";
-import { FACTS_RETRY_MS } from "../use-funnel";
+import { FACTS_RETRY_MS, useFunnel } from "../use-funnel";
 
 const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
 const AUD = "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa";
@@ -52,7 +52,14 @@ const page = (lock: PageLock | null) =>
 const onAudience: FunnelPlace = { kind: "audience", audienceId: AUD, isOwn: true, render: page };
 
 let calibrate: () => Response;
-let state: () => Response;
+/** The facts' route: an answer, or (`hang`) none at all, only its signal ending the request. */
+let state: (init?: RequestInit) => Response | Promise<Response>;
+const hang = (init?: RequestInit) =>
+  new Promise<Response>((_ok, fail) => {
+    const signal = init?.signal;
+    if (signal?.aborted) return fail(signal.reason);
+    signal?.addEventListener("abort", () => fail(signal.reason));
+  });
 const facts = (f: ServerFacts) => () => new Response(JSON.stringify(f));
 const posted: unknown[] = [];
 let stateReads = 0;
@@ -80,7 +87,7 @@ beforeEach(() => {
     }
     if (url === "/api/funnel/state") {
       stateReads += 1;
-      return state();
+      return state(init);
     }
     return new Response("{}", { status: 404 });
   });
@@ -310,6 +317,17 @@ describe("saved, and the facts do not show it", () => {
     expect(await screen.findByRole("button", { name: a.continue })).toBeTruthy();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("[funnel] facts not read again"), 503);
   });
+  it("leaving the page stops the reads (no read after the page is gone)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    state = facts(made);
+    await save();
+    await waitFor(() => expect(stateReads).toBe(1));
+    cleanup();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(allWaits);
+    });
+    expect(stateReads).toBe(1);
+  });
   it("a later read shows the account: the card leaves, nothing said", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let reads = [facts(made), facts({ ...made, anonymous: false })];
@@ -334,5 +352,93 @@ describe("back from a Google link that failed or was cancelled (the callback's l
     await waitFor(() => expect(document.activeElement).toBe(email));
     expect(screen.getByText(a.googleFailed)).toBeTruthy();
     expect(window.location.search).toBe("?funnel=1");
+  });
+});
+
+describe("a facts read that hangs", () => {
+  /** `AbortSignal.timeout` on the test's clock (the browser's own runs outside it). */
+  const timeoutOnTheClock = () =>
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      const clock = new AbortController();
+      setTimeout(() => clock.abort(new DOMException("signal timed out", "TimeoutError")), ms);
+      return clock.signal;
+    });
+  /** A browser without `AbortSignal.timeout` (Safari before 16); gives back the one it hid (own or inherited). */
+  const withoutTimeout = () => {
+    const own = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
+    Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true, writable: true });
+    return () => {
+      if (own) Object.defineProperty(AbortSignal, "timeout", own);
+      else delete (AbortSignal as { timeout?: unknown }).timeout;
+    };
+  };
+
+  it("is given up after five seconds, counted as no answer, and asked again after the wait", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const timeout = timeoutOnTheClock();
+    let reads = [hang, facts({ ...BUYER, anonymous: false })];
+    state = (init) => reads.shift()!(init);
+    const { result } = renderHook(() => useFunnel(BUYER));
+    let read: Promise<{ anonymous: boolean }> | null = null;
+    act(() => {
+      read = result.current.refresh();
+    });
+    expect(timeout).toHaveBeenCalledWith(5_000);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000 + FACTS_RETRY_MS[0]);
+    });
+    expect(stateReads).toBe(2);
+    expect((await read!).anonymous).toBe(false);
+    reads = [];
+  });
+  it("a browser without AbortSignal.timeout (iOS 15 and older) gives up after the same five seconds", async () => {
+    const giveBack = withoutTimeout();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      let reads = [hang, facts({ ...BUYER, anonymous: false })];
+      state = (init) => reads.shift()!(init);
+      const { result } = renderHook(() => useFunnel(BUYER));
+      let read: Promise<{ anonymous: boolean }> | null = null;
+      act(() => {
+        read = result.current.refresh();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4_999);
+      });
+      expect(stateReads).toBe(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1 + FACTS_RETRY_MS[0]);
+      });
+      expect(stateReads).toBe(2);
+      expect((await read!).anonymous).toBe(false);
+      reads = [];
+    } finally {
+      giveBack();
+    }
+    expect(typeof AbortSignal.timeout).toBe("function");
+  });
+  it("saved, and every read hangs: the card ends on its sentence and Continue, not busy for good", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    timeoutOnTheClock();
+    auth.updateUser.mockResolvedValue(PENDING);
+    auth.verifyOtp.mockResolvedValue({ error: null });
+    keep({ audienceId: AUD, buildStartedAt: Date.now() - 300_000, paidAt: Date.now() - 120_000 });
+    state = hang;
+    render(<FunnelFlow facts={{ ...BUYER, audience: { id: AUD, createdAt: Date.now() - 200_000 } }} place={onAudience} />);
+    fireEvent.change(await screen.findByLabelText(a.email), { target: { value: "buyer@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: a.send }));
+    fireEvent.change(await screen.findByLabelText(a.code), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: a.save }));
+    // Each read again: three tries of five seconds with the waits between; three reads again with the same waits.
+    const waits = FACTS_RETRY_MS.reduce((x, y) => x + y, 0);
+    const oneRead = (FACTS_RETRY_MS.length + 1) * 5_000 + waits;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync((FACTS_RETRY_MS.length + 1) * oneRead + waits);
+    });
+    expect(await screen.findByRole("button", { name: a.continue })).toBeTruthy();
+    expect(stateReads).toBe((FACTS_RETRY_MS.length + 1) ** 2);
   });
 });
