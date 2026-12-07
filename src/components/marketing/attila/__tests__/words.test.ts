@@ -46,7 +46,7 @@ describe("WORDS", () => {
     // names a goal: the headline's grey half, as VolumeReel names its own ("to scale your app to $10K a month+"), owner
     // 2026-12-07. It is a goal ("to get…"), never a promise ("you will get…").
     const { titleEnd, ...hero } = WORDS.hero;
-    expect(titleEnd).toBe("to get your next post to 1\u00a0million views.");
+    expect(titleEnd).toBe("to get your next post to 1M\u00a0views.");
     expect(JSON.stringify({ ...WORDS, hero })).not.toMatch(/trained on|guarantee|go viral|\bmillion\b|\bbillion\b|you will get/i);
     // the one "trained on": the owner's model, trained on the owner's dataset (verified outside this repository,
     // owner 2026-12-07), in the window's caption, its count from scale.ts
