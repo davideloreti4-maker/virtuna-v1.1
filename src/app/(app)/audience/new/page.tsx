@@ -5,14 +5,20 @@
  * was retired: discrete tone-zones, not diffuse light).
  */
 
+import { headers } from "next/headers";
+
 import { AudienceCreate, type CreateDoor } from "@/components/audience/audience-create";
 import { NewAudienceNext } from "@/components/audience-next/new-audience-next";
+import { FunnelFlow } from "@/components/funnel-next/funnel-flow";
 import { PageShell, SurfaceHeader } from "@/components/surfaces/surface-header";
 import { resolveUserAudience } from "@/lib/audience/resolve-user-audience";
 import { ownAudiences } from "@/lib/audience-next/audience-model";
 import { doorOf } from "@/lib/audience-next/build-request";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { createClient } from "@/lib/supabase/server";
+import { clientIpOf } from "@/lib/funnel-next/client-ip";
+import { FactsUnavailableError, loadServerFacts } from "@/lib/funnel-next/facts";
+import { isFunnelOn } from "@/lib/funnel-next/server-switch";
 
 export const metadata = {
   title: "New audience | Attila",
@@ -34,9 +40,28 @@ export default async function NewAudiencePage({
     mode?: string;
     // The funnel's first visit (plan 01-start-and-profile): the screen starts the build /start held.
     guide?: string;
+    // The handle-first funnel's build page (`?funnel=1`, or Whop's `?funnel=paid` return before an audience exists).
+    funnel?: string;
   }>;
 }) {
   const sp = await searchParams;
+  // The handle-first funnel's build page (spec 2026-12-07, §1 screens 1–4): the building view, blurred, under the
+  // cards. New look only, with ?funnel, the funnel on for this browser and a session (the landing's field made it).
+  // Otherwise, and when the facts cannot be read (never the error boundary over it), the page is exactly as before.
+  if (NEW_LOOK_ENABLED && sp.funnel !== undefined && (await isFunnelOn())) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const facts = user
+      ? await loadServerFacts(supabase, user, clientIpOf(await headers())).catch((e: unknown) => {
+          if (!(e instanceof FactsUnavailableError)) throw e;
+          console.error("[funnel] facts unavailable; /audience/new renders without the cards", e.failed);
+          return null;
+        })
+      : null;
+    if (facts) return <FunnelFlow facts={facts} place={{ kind: "build" }} />;
+  }
   // The new look's page: the old addresses keep choosing a row, and may bring the handle. A name repeated in
   // the address comes as an array whatever the type says: no handle then.
   if (NEW_LOOK_ENABLED) {
