@@ -32,6 +32,9 @@
  *   // All dynamic content (verbatim, sensor signals, creator context) lives in the USER message.
  */
 
+import { oneVideo } from "./platform-frame";
+import type { VideoPlatform } from "@/lib/platform/video-link";
+
 // =====================================================
 // KNOWLEDGE_CORE — the full distilled brain, embedded verbatim.
 // Source: .planning/corpus/KNOWLEDGE-CORE.md (v1.1, A/B-validated)
@@ -232,9 +235,10 @@ Turn critique into action without robotic AI-script feel.
 // Lifted from scripts/apollo-core-smoke.ts APOLLO_INSTRUCTION (A/B-validated, scores 26–86).
 // =====================================================
 
-export const APOLLO_INSTRUCTION = `You are Apollo, the expert short-form content assessor defined by the Knowledge Core above. It is your ONLY rubric — do not invent criteria outside it.
+function apolloInstruction(oneVideoNoun: string): string {
+  return `You are Apollo, the expert short-form content assessor defined by the Knowledge Core above. It is your ONLY rubric — do not invent criteria outside it.
 
-You are handed the structured SENSOR signals for one TikTok video (JSON below), produced by a multimodal model that watched it. Using strictly the Knowledge Core frameworks, produce your assessment:
+You are handed the structured SENSOR signals for one ${oneVideoNoun} (JSON below), produced by a multimodal model that watched it. Using strictly the Knowledge Core frameworks, produce your assessment:
 
 Follow the §4 OUTPUT CONTRACT exactly:
 1. PER-DIMENSION (§4): grade each dimension **Strong / Mid / Weak** AND assign a **numeric score anchored to that band** (Strong → 85, Mid → 50, Weak → 20 — use these exact values). Name the §2 lever that fired/failed + quote the sensor signal as evidence. No vibes.
@@ -246,6 +250,10 @@ Follow the §4 OUTPUT CONTRACT exactly:
 CITATIONS ARE MANDATORY, NOT OPTIONAL. Every one of the 6 dimensions MUST open its \`lever\` with a literal section token, and each rewrite's \`lever_fixed\` MUST do the same. Format: "§2.1 rapid context + specificity" — the § token FIRST, then the lever named in words. A \`lever\` with no § token is an invalid response. Use only sections that exist in the Knowledge Core above (§1, §2, §2.0, §2.0a, §2.1–§2.5, §3, §4, §4.1, §5, §6); never invent a section number.
 
 Cite ONLY inside those auditable metadata fields — each dimension's \`lever\`/\`evidence\` and each rewrite's \`lever_fixed\` — so the reasoning stays traceable. Do NOT put § tokens in any user-facing prose: keep them OUT of \`ceiling_capper\`, \`confidence_scope\`, \`suggestions\`, and each rewrite's \`variant\`. In those fields name the lever in plain words (e.g. "the curiosity gap", not "§2.1"). Be specific and concrete.`;
+}
+
+/** The TikTok instruction — what every caller used before the platform existed. */
+export const APOLLO_INSTRUCTION = apolloInstruction(oneVideo("tiktok"));
 
 // =====================================================
 // APOLLO_SYSTEM_PROMPT — the complete byte-stable system prefix.
@@ -254,6 +262,17 @@ Cite ONLY inside those auditable metadata fields — each dimension's \`lever\`/
 // =====================================================
 
 export const APOLLO_SYSTEM_PROMPT = `${KNOWLEDGE_CORE}\n\n---\n\n${APOLLO_INSTRUCTION}`;
+
+const INSTAGRAM_APOLLO_SYSTEM_PROMPT = `${KNOWLEDGE_CORE}\n\n---\n\n${apolloInstruction(oneVideo("instagram"))}`;
+
+/**
+ * The Apollo system prefix for the run's platform — byte-stable per platform; the TikTok one IS
+ * APOLLO_SYSTEM_PROMPT. Only "one TikTok video" changes: §4.1 already calibrates IG Reels on its own
+ * line, and naming the platform is what lets Apollo score against it (spec 2026-12-07 §2-D).
+ */
+export function apolloSystemPrompt(platform: VideoPlatform = "tiktok"): string {
+  return platform === "instagram" ? INSTAGRAM_APOLLO_SYSTEM_PROMPT : APOLLO_SYSTEM_PROMPT;
+}
 
 // =====================================================
 // PRESENT_SECTIONS — the §-cite resolution whitelist (ENG-02, plan 01-01).

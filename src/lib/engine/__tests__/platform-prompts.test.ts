@@ -65,7 +65,12 @@ import { analyzeVideoWithOmni } from "@/lib/engine/qwen/omni-analysis";
 import { runModalitySplit } from "@/lib/engine/qwen/split/run";
 import { AudioLegZodSchema, VideoLegZodSchema } from "@/lib/engine/qwen/split/schemas";
 import { runPredictionPipeline } from "@/lib/engine/pipeline";
-import { resetCircuitBreaker } from "@/lib/engine/deepseek";
+import { reasonWithDeepSeek, resetCircuitBreaker } from "@/lib/engine/deepseek";
+import { apolloSystemPrompt } from "@/lib/engine/apollo-core";
+import { foldSystemPrompt } from "@/lib/engine/wave3/fold-prompts";
+import { textAnalysisMessages } from "@/lib/engine/text-analysis-prompt";
+import type { AnalysisInput } from "@/lib/engine/types";
+import { makeGeminiAnalysis, makeRuleScoreResult, makeTrendEnrichment } from "./factories";
 import { runFold } from "@/lib/engine/wave3/fold";
 import { selectPersonaSlots } from "@/lib/engine/wave3/persona-registry";
 import type { VideoPlatform } from "@/lib/platform/video-link";
@@ -327,6 +332,43 @@ describe("perception prompts name the run's platform", () => {
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();
+    }
+  });
+});
+
+/** The reasoning prompts (Apollo, the fold, the text analysis) of a run on `platform`, as sent. */
+async function renderReasoning(platform: VideoPlatform): Promise<Record<string, string>> {
+  answerEverything();
+  await reasonWithDeepSeek({
+    input: { ...TEXT_INPUT } as AnalysisInput,
+    gemini_analysis: makeGeminiAnalysis(),
+    rule_result: makeRuleScoreResult(),
+    trend_enrichment: makeTrendEnrichment(),
+    platform,
+  });
+  await runFold(FOLD_SLOTS, FOLD_SEGMENTS as never, "hook", [], null, undefined, undefined, ONE_PLAY, platform).catch(() => undefined);
+  const [system, user] = textAnalysisMessages(TEXT_INPUT.content_text, platform);
+  return {
+    "apollo-system": systemOf(firstCall(isApollo, "Apollo")),
+    "fold-system": systemOf(firstCall(isFold, "the fold")),
+    "text-analysis-system": system.content,
+    "text-analysis-user": user.content,
+  };
+}
+
+describe("reasoning prompts name the run's platform", () => {
+  it("platform 'tiktok' sends exactly the TikTok fixtures, and so does no platform", async () => {
+    for (const [name, text] of Object.entries(await renderReasoning("tiktok"))) expect(text, name).toBe(fixture(name));
+    expect(apolloSystemPrompt()).toBe(fixture("apollo-system"));
+    expect(foldSystemPrompt()).toBe(fixture("fold-system"));
+    const [system, user] = textAnalysisMessages(TEXT_INPUT.content_text);
+    expect(system.content).toBe(fixture("text-analysis-system"));
+    expect(user.content).toBe(fixture("text-analysis-user"));
+  });
+
+  it("platform 'instagram' swaps the platform phrase and nothing else", async () => {
+    for (const [name, text] of Object.entries(await renderReasoning("instagram"))) {
+      expectOnlySwap(text, name, TIKTOK_PHRASE[name]!, INSTAGRAM_PHRASE[name]!);
     }
   });
 });

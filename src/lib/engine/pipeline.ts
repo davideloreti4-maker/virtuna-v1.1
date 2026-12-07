@@ -18,6 +18,7 @@ import {
   type EmotionArcPoint,
 } from "./types";
 import { normalizeInput } from "./normalize";
+import { textAnalysisMessages } from "./text-analysis-prompt";
 import { analyzeVideoWithOmni } from "./qwen/omni-analysis";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "./qwen/client";
 import { calculateCost } from "./qwen/cost";
@@ -693,10 +694,7 @@ export async function runPredictionPipeline(
         // measure ~600-900 output → 2000 is ~2× headroom (rail, not lever).
         const geminiParams = {
           model,
-          messages: [
-            { role: "system", content: "You are a TikTok content analyst. Analyze the provided content and return a JSON object with fields: factors (array of 5 with name, score 0-10, rationale, improvement_tip), overall_impression (string), content_summary (string). Factor names must be exactly: Scroll-Stop Power, Completion Pull, Rewatch Potential, Share Trigger, Emotional Charge." },
-            { role: "user",   content: `Analyze this TikTok content:\n\n${validated.content_text ?? "(no text provided)"}` },
-          ],
+          messages: textAnalysisMessages(validated.content_text),
           response_format: { type: "json_object" as const },
           temperature: 0,
           max_tokens: 2000,

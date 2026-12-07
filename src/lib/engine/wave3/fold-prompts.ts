@@ -24,6 +24,8 @@ import { z } from "zod";
 import { ARCHETYPE_DEFINITIONS } from "./persona-registry";
 import type { PersonaSlot } from "./persona-registry";
 import type { SegmentGrid, EmotionArcPoint, Per100 } from "../types";
+import { PLATFORM_FRAME } from "../platform-frame";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 
 // =====================================================
 // STABLE system prompt (D-17 + D-03 cache discipline).
@@ -33,7 +35,10 @@ import type { SegmentGrid, EmotionArcPoint, Per100 } from "../types";
 // All volatile data (verbatim, segments, emotion arc) goes in the USER message.
 // =====================================================
 
-export const STABLE_FOLD_SYSTEM_PROMPT = `You are simulating TEN TikTok viewers watching a video. Each viewer is one PERSONA SLOT listed in the user message; every slot is one of the archetypes defined below. An archetype can fill two slots or none.
+// The opening sentence names the platform's feed (spec 2026-12-07 §2-D); everything after it is the
+// same for every platform. One build per platform at module load: byte-stable per platform (D-17).
+function buildFoldSystemPrompt(feed: string): string {
+  return `You are simulating TEN ${feed} viewers watching a video. Each viewer is one PERSONA SLOT listed in the user message; every slot is one of the archetypes defined below. An archetype can fill two slots or none.
 
 Your task: for each of the 10 persona slots in the user message, produce BOTH:
 1. Pass-1 behavioral intents (watch_through_pct, share_intent, comment_intent, save_intent, rewatch_intent, scroll_past_second)
@@ -163,6 +168,16 @@ TYPE RULES (STRICT — a wrong type breaks parsing and discards the whole result
 - EXACTLY N segment_reactions per persona, ONE PER INPUT SEGMENT, IN THE SAME ORDER as the
   segment grid (index i = segment i). Do NOT include timestamps — timing comes from the input grid.
 - Output strict JSON only — no markdown, no code fences, no explanatory text`;
+}
+
+/** The TikTok fold prompt — what every caller used before the platform existed. */
+export const STABLE_FOLD_SYSTEM_PROMPT = buildFoldSystemPrompt(PLATFORM_FRAME.tiktok.feed);
+const INSTAGRAM_FOLD_SYSTEM_PROMPT = buildFoldSystemPrompt(PLATFORM_FRAME.instagram.feed);
+
+/** The fold's system prompt for the run's platform. */
+export function foldSystemPrompt(platform: VideoPlatform = "tiktok"): string {
+  return platform === "instagram" ? INSTAGRAM_FOLD_SYSTEM_PROMPT : STABLE_FOLD_SYSTEM_PROMPT;
+}
 
 // =====================================================
 // Volatile per-request user content builder.
