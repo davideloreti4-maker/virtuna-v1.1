@@ -34,6 +34,12 @@ vi.mock("@/lib/threads/messages", () => {
     loadMessages: vi.fn(),
     insertUserTurnUnlessRepeat: (threadId: string, block: unknown, kcGenVersion?: string) =>
       insertMessage(threadId, "user", [block], kcGenVersion),
+    // The agent turn's rows go through the insert-once helper under derived ids (turn durability);
+    // they reach the same `insertMessage` spy so the assertions below read every write in one place.
+    insertMessageOnce: async (_id: string, threadId: string, role: string, blocks: unknown[], kcGenVersion?: string) => ({
+      inserted: true,
+      row: await insertMessage(threadId, role, blocks, kcGenVersion),
+    }),
   };
 });
 
@@ -518,14 +524,17 @@ describe("POST /api/tools/chat (SSE route)", () => {
     const { insertMessage } = await import("@/lib/threads/messages");
     const { runChatPipeline } = await import("@/lib/tools/runners/chat-runner");
 
-    // The loop streams two cards (onBlock) then a closing line (onToken), and returns them for persistence.
-    (runChatAgentStream as ReturnType<typeof vi.fn>).mockImplementation(async (input: { onBlock: (b: unknown) => void; onToken: (d: string) => void }) => {
-      input.onBlock(IDEA_BLOCK("A"));
-      input.onBlock(IDEA_BLOCK("B"));
+    // The loop writes the run's row through the route's `persistRun` (before its bill, as the real
+    // loop does), streams the two cards (onBlock), then a closing line (onToken).
+    type Deps = { persistRun?: (run: { name: string; blocks: unknown[] }, n: number) => Promise<void> };
+    (runChatAgentStream as ReturnType<typeof vi.fn>).mockImplementation(async (input: { onBlock: (b: unknown) => void; onToken: (d: string) => void }, deps: Deps) => {
+      const blocks = [IDEA_BLOCK("A"), IDEA_BLOCK("B")];
+      await deps.persistRun?.({ name: "generate_ideas", blocks }, 0);
+      for (const block of blocks) input.onBlock(block);
       input.onToken("I made 2 angles — want hooks for one?");
       return {
         text: "I made 2 angles — want hooks for one?",
-        skillRuns: [{ name: "generate_ideas", blocks: [IDEA_BLOCK("A"), IDEA_BLOCK("B")], warnings: [] }],
+        skillRuns: [{ name: "generate_ideas", blocks, warnings: [] }],
         uiBlocks: [], // the route persists uiBlocks (request_input fields) → mock must return the real shape
         toolCalls: [{ name: "generate_ideas", ran: true }],
       };

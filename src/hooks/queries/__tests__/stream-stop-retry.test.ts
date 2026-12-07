@@ -51,13 +51,20 @@ beforeEach(() => {
   calls = [];
   reply = 'hold';
   global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    // The chat's Stop tells the server first (`/api/tools/chat/stop`): not a run, so not counted.
+    if (String(input).endsWith('/api/tools/chat/stop')) return { ok: true, status: 204, json: async () => ({}) } as unknown as Response;
     calls.push({ url: String(input), init });
     if (reply === 'fail') return { ok: false, status: 500, json: async () => ({ error: 'boom' }) } as unknown as Response;
     return sse(init?.signal, reply === 'hold');
   }) as typeof fetch;
 });
 
-const bodies = () => calls.map((c) => ({ url: c.url, body: JSON.parse(String(c.init?.body ?? '{}')) }));
+/** Each request's path and body. The chat's turn id is left out: every send is a new turn with its own. */
+const bodies = () =>
+  calls.map((c) => {
+    const { turnId: _turnId, ...body } = JSON.parse(String(c.init?.body ?? '{}')) as Record<string, unknown>;
+    return { url: c.url, body };
+  });
 
 /** The surface every stream shares for these two behaviours. */
 interface StopRetry {
@@ -115,7 +122,7 @@ const STOP_STREAMS: Array<{ name: string; use: () => Omit<StopRetry, 'retry'>; c
   },
 ];
 
-describe.each(STOP_STREAMS)('$name stream: Stop', ({ use, call }) => {
+describe.each(STOP_STREAMS)('$name stream: Stop', ({ name, use, call }) => {
   it('Stop while the request is out: not streaming, and stopped', async () => {
     const { result } = renderHook(() => use());
     act(() => {
@@ -128,7 +135,9 @@ describe.each(STOP_STREAMS)('$name stream: Stop', ({ use, call }) => {
     act(() => result.current.stop());
     await waitFor(() => expect(result.current.isStreaming).toBe(false));
     expect(result.current.isStopped).toBe(true);
-    expect(calls[0]!.init?.signal?.aborted).toBe(true);
+    // The chat aborts once the server has heard of the Stop (a moment later); the others at once.
+    if (name === 'chat') await waitFor(() => expect(calls[0]!.init?.signal?.aborted).toBe(true));
+    else expect(calls[0]!.init?.signal?.aborted).toBe(true);
   });
 
   it('reset() clears it (a thread switch never carries a stopped run over)', async () => {

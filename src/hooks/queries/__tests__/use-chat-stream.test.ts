@@ -391,14 +391,14 @@ describe("useChatStream — the request body (Stage B riders)", () => {
     global.fetch = vi.fn().mockResolvedValue(mockSSEResponse([encodeSSE("done", {})]));
   });
 
-  it("a typed send carries ask + platform ONLY — byte-identical to before Stage B", async () => {
+  it("a typed send carries ask + platform and its turn id ONLY — no Stage B rider", async () => {
     // THE CONTROL. Every rider is omitted rather than sent as null/undefined, so a dark build's
-    // request is indistinguishable from the one that shipped.
+    // request is the one that shipped, plus the turn id every send now carries (turn durability §4.1).
     const { result } = renderHook(() => useChatStream());
     await act(async () => {
       await result.current.start("how often should I post?", "tiktok");
     });
-    expect(sentBody()).toEqual({ ask: "how often should I post?", platform: "tiktok" });
+    expect(sentBody()).toEqual({ ask: "how often should I post?", platform: "tiktok", turnId: expect.any(String) });
   });
 
   it("carries the anchor a card CTA was pressed on (B1)", async () => {
@@ -411,6 +411,7 @@ describe("useChatStream — the request body (Stage B riders)", () => {
     expect(sentBody()).toEqual({
       ask: "Write the script from this hook.",
       platform: "tiktok",
+      turnId: expect.any(String),
       skill: "script",
       anchor: "Everyone lied about 5am",
     });
