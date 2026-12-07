@@ -48,9 +48,9 @@ export function breakdownOf(audience: Audience, plays: readonly Audience[]): Bre
 
   return {
     plays: plays.length,
-    hook: clipS >= OPENING_S ? stop((a) => watchingAt(a.points, OPENING_S)) : null,
+    hook: clipS >= OPENING_S ? stop((a) => watchingAt(a.line, OPENING_S)) : null,
     hookS: OPENING_S,
-    middle: stop((a) => watchingAt(a.points, middleS)),
+    middle: stop((a) => watchingAt(a.line, middleS)),
     middleS,
     end: stop((a) => a.points[a.points.length - 1]![1]),
     avgWatchS: { value: avg, margin: marginOf(avg, plays.map(avgWatchSeconds)) },

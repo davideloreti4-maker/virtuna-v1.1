@@ -2,6 +2,7 @@
 
 import { memo, useId, useMemo, useRef } from "react";
 import { sceneEndShareAt, sceneIndexAt } from "@/lib/result/curve";
+import { monotonePath } from "@/lib/result/monotone-path";
 import { timecode } from "@/lib/result/format";
 import type { VideoModel } from "@/lib/result/types";
 import { LineFrame, stripHeight } from "./first-block";
@@ -42,11 +43,21 @@ function roundedPolyline(P: ReadonlyArray<readonly [number, number]>, r = 4): st
   return `${d}L${f(xe)} ${f(ye)}`;
 }
 
-/** Everything about the line that does not move with the playhead. */
+/**
+ * Everything about the line that does not move with the playhead. An audience of cohorts (1,000
+ * people) is drawn as a smooth curve through its points that never overshoots them; ten single
+ * viewers keep the polyline with rounded corners, the drawing their steps always had.
+ */
 function geometryOf(model: VideoModel, width: number, height: number) {
-  const { clipS, scenes, points } = model.audience;
+  const { clipS, scenes, line: points, grouped } = model.audience;
   const x = (t: number) => (t / clipS) * width;
-  const line = roundedPolyline(points.map(([t, pct]) => [x(t), lineY(pct, height)] as const));
+  const line = grouped
+    ? monotonePath(
+        points.map(([t]) => x(t)),
+        points.map(([, pct]) => lineY(pct, height)),
+        1,
+      )
+    : roundedPolyline(points.map(([t, pct]) => [x(t), lineY(pct, height)] as const));
   const end = x(points[points.length - 1]![0]);
   const base = height - 4;
   const named = model.verdict.scene == null ? null : (scenes[model.verdict.scene] ?? null);

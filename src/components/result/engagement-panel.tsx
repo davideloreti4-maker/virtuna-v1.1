@@ -17,6 +17,7 @@ import { INTENT_GLYPHS } from "./engagement-icons";
 import { STRIP_CROP } from "./first-block";
 import { usePlayhead } from "./playhead";
 import { usePaintedTheme } from "./use-painted-theme";
+import { ActionCountsCard } from "./watch-numbers";
 
 // WebGL (three.js): browser only, never rendered on the server.
 const CortexCanvas = dynamic(() => import("@/components/audience-lens/CortexCanvas"), { ssr: false });
@@ -38,6 +39,7 @@ const CortexCanvas = dynamic(() => import("@/components/audience-lens/CortexCanv
 export function EngagementPanel({ model }: { model: VideoModel }) {
   return (
     <div data-result="engagement" className="flex flex-col gap-2.5 md:gap-4">
+      <ActionCountsCard model={model} />
       {model.intents ? (
         <LikelyActions intents={model.intents} />
       ) : (
