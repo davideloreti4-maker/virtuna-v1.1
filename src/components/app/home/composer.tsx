@@ -2555,6 +2555,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // every chat send meanwhile (`chat.chosenRef`, kept below).
   const { save: saveTurnChoice, cancel: cancelTurnChoice } = useTurnChoice(openThreadId);
   const [replaceVersionCount, setReplaceVersionCount] = useState<number | null>(null);
+  const { start: chatStart } = chat;
   const replaceLastTurn = useCallback(
     (replaces: string, ask: string, versionCount: number, skill?: string) => {
       const t = ask.trim();
@@ -2566,11 +2567,11 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         showSentTurn();
         setLastUserTurn(t);
         setReplaceVersionCount(versionCount);
-        chat.reset();
-        void chat.start(t, platform, skill, { replaces });
+        chatReset();
+        void chatStart(t, platform, skill, { replaces });
       });
     },
-    [chat, platform, showSentTurn, sendOrHold, setLastUserTurn, cancelTurnChoice],
+    [chatStart, chatReset, platform, showSentTurn, sendOrHold, setLastUserTurn, cancelTurnChoice],
   );
   const chooseLastVersion = useCallback(
     (userMessageId: string) => {
@@ -2579,12 +2580,24 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     },
     [saveTurnChoice],
   );
+  // A live Try again or Edit (§6.6) draws in place of the turn it replaces: that turn is not drawn while the
+  // replacement owns the live slot (`persistedStreamTurns`, below). The fold (or a stopped replacement's
+  // reset) brings it back, on its new version.
+  const replacingId = activeRun?.stream === "chat" ? chat.replaces : null;
+  const lastPersisted = persistedChatTurns[persistedChatTurns.length - 1];
+  const replacingLast =
+    !!replacingId && !!lastPersisted && (lastPersisted.versions ?? [lastPersisted]).some((v) => v.userMessageId === replacingId);
+  // A stopped or cut-off replacement in the live slot: the route has stored its version, the newest and so
+  // the current one, but no read has brought it yet, so the turns still show the version it replaced.
+  const replacementStored = replacingLast && (!!activeRun?.isStopped || chat.cutOffTurnId !== null);
   // The version of the last turn on screen, for every chat send (`chosen`). Before paint, so no send reads
-  // a stale one.
+  // a stale one. None while a stored replacement holds the live slot: naming the version it replaced would
+  // make that one current again under the next question. A replacement that never reached the route (a
+  // failed request) leaves the shown version named, a flip it cancelled included.
   const chosenRef = chat.chosenRef;
   useLayoutEffect(() => {
-    chosenRef.current = shownChoiceOf(persistedChatTurns);
-  }, [persistedChatTurns, chosenRef]);
+    chosenRef.current = replacementStored ? null : shownChoiceOf(persistedChatTurns);
+  }, [persistedChatTurns, chosenRef, replacementStored]);
 
   // Stage a dropped/selected evidence file. Unsupported types (.docx/.pdf — D-09)
   // set the inline muted reject; never a blocking modal. Server re-validates (T-05-18).
@@ -3707,14 +3720,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // inert tiles. Those handlers now come from OutlierGridActionsContext (provided at the thread
   // root), so Explore renders in the one stream like every other skill and NOTHING is filtered:
   // the flat indices the stream anchors and the ledger scores are the same array, by construction.
-  //
-  // A live Try again or Edit (§6.6) draws in place of the turn it replaces: that turn is not drawn while the
-  // replacement owns the live slot. The fold (or a stopped replacement's reset) brings it back, on its new
-  // version.
-  const replacingId = activeRun?.stream === "chat" ? chat.replaces : null;
-  const lastPersisted = persistedChatTurns[persistedChatTurns.length - 1];
-  const replacingLast =
-    !!replacingId && !!lastPersisted && (lastPersisted.versions ?? [lastPersisted]).some((v) => v.userMessageId === replacingId);
+  // A live Try again or Edit leaves out the turn it replaces (`replacingLast`, §6.6).
   const persistedStreamTurns = replacingLast ? persistedChatTurns.slice(0, -1) : persistedChatTurns;
   const persistedFlatBlocks = persistedStreamTurns.flatMap((t) => t.blocks);
   // The live tail's cards — whichever run owns the thread's last turn. Keyed on the RUN, never on a
@@ -4335,7 +4341,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   const testSubmitPending =
     (runningTool === "test" || testUploading) && (submitting || testAnalyzing || carding || testCardDue);
   // The thread's Try again, Edit and version choice (§6.3–§6.5), for the turn renderer. Busy (every arrow
-  // disabled) while any run is live, the video's included. Flag off: none.
+  // disabled) while any run is live: the video's, and the field's own sends (an evidence read) included.
+  // Flag off: none.
   const turnOps = useMemo<TurnOps | null>(
     () =>
       NEW_LOOK_ENABLED
@@ -4343,10 +4350,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             tryAgain: ({ userMessageId, ask, skill, versionCount }) => replaceLastTurn(userMessageId, ask, versionCount, skill),
             edit: ({ userMessageId, text, versionCount }) => replaceLastTurn(userMessageId, text, versionCount),
             choose: chooseLastVersion,
-            busy: isAnyStreaming || testSubmitPending,
+            busy: isAnyStreaming || testSubmitPending || submitting || profiling,
           }
         : null,
-    [replaceLastTurn, chooseLastVersion, isAnyStreaming, testSubmitPending],
+    [replaceLastTurn, chooseLastVersion, isAnyStreaming, testSubmitPending, submitting, profiling],
   );
   // New look: the video this turn sent, as a tile above the bubble (plan 2026-11-20, Task 4). Only
   // while `file` is still that video: the upload path echoes `file.name` as the turn

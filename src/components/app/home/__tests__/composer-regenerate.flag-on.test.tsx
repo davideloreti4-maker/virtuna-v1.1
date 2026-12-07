@@ -173,6 +173,9 @@ describe("Try again on the last answer (chat regenerate and edit §6.3, §6.6)",
     expect(answerCount("Evenings.")).toBe(0);
     expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
     expect(screen.getByText("2 / 2")).toBeInTheDocument();
+    // The live turn's arrows: n / n, both disabled (§6.6).
+    expect(screen.getByRole("button", { name: "Previous version" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next version" })).toBeDisabled();
 
     threadFixture = twoVersions();
     await act(async () => {
@@ -232,6 +235,57 @@ describe("Try again on the last answer (chat regenerate and edit §6.3, §6.6)",
     expect(answerCount("Evenings.")).toBe(0);
     expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
   });
+
+  it("a question typed under a stopped replacement names no version: the stopped one, stored newest, stays current", async () => {
+    // Showing version 2 of 2. Its Try again stores version 3; the Stop leaves it live, unread, so the turns
+    // still show version 2. Naming it (`chosen`) would make version 2 current under the new question.
+    threadFixture = twoVersions(1);
+    streams["/api/tools/chat"] = (signal, n) =>
+      n === 1 ? sse(signal, [["token", { delta: "Noon" }]], true) : sse(signal, [["token", { delta: "Weekends too." }], ["done", {}]], false);
+    await renderComposer();
+    await screen.findByText("Mornings.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(threadText()).toContain("Noon"));
+    expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({ replaces: "q2" });
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+    await waitFor(() => expect(inField().queryByRole("button", { name: "Stop the run" })).toBeNull());
+    await settle();
+
+    fireEvent.change(text(), { target: { value: "and on weekends?" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(2));
+    const body = bodyOf(requests("/api/tools/chat")[1]!);
+    expect(body).toMatchObject({ ask: "and on weekends?" });
+    expect(body).not.toHaveProperty("chosen");
+    expect(body).not.toHaveProperty("replaces");
+  });
+
+  it("a replacement that never reached the route leaves the flip it cancelled to the next send", async () => {
+    threadFixture = twoVersions(1);
+    // Refused after a beat, as over a network: the run is seen running, then fails with its tail in the live
+    // slot (an instant refusal is never drawn as a run).
+    const refusedLate = () =>
+      new Promise((r) => setTimeout(() => r({ ok: false, status: 500, json: async () => ({ error: "boom" }) }), 30)) as unknown as Response;
+    streams["/api/tools/chat"] = (signal, n) =>
+      n === 1 ? refusedLate() : sse(signal, [["token", { delta: "Weekends too." }], ["done", {}]], false);
+    await renderComposer();
+    await screen.findByText("Mornings.");
+    fireEvent.click(screen.getByRole("button", { name: "Previous version" }));
+    expect(await screen.findByText("Evenings.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    // The failed replacement holds the live slot: the version it replaced is not drawn.
+    await waitFor(() => expect(answerCount("Evenings.")).toBe(0));
+    await waitFor(() => expect(inField().queryByRole("button", { name: "Stop the run" })).toBeNull());
+    await settle();
+    expect(answerCount("Evenings.")).toBe(0);
+
+    fireEvent.change(text(), { target: { value: "and on weekends?" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(2));
+    expect(bodyOf(requests("/api/tools/chat")[1]!)).toMatchObject({ ask: "and on weekends?", chosen: "q1" });
+    expect(requests("/api/threads/t1/turn-choice")).toHaveLength(0);
+  });
 });
 
 describe("Edit the last question (§6.4)", () => {
@@ -264,6 +318,22 @@ describe("the arrows on the last turn (§6.5)", () => {
     fireEvent.click(send());
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
     expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({ ask: "and on weekends?", chosen: "q1" });
+  });
+
+  it("the arrows are disabled while the field's own run is out (an evidence read)", async () => {
+    threadFixture = twoVersions(1);
+    let answer!: () => void;
+    streams["/api/tools/profile"] = () =>
+      new Promise((r) => void (answer = () => r(json({})))) as unknown as Response;
+    await renderComposer();
+    await screen.findByText("Mornings.");
+    expect(screen.getByRole("button", { name: "Previous version" })).toBeEnabled();
+    fireEvent.change(evidenceInput(), { target: { files: [new File(["me: hi"], "chat.txt", { type: "text/plain" })] } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/profile")).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Previous version" })).toBeDisabled();
+    await act(async () => answer());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Previous version" })).toBeEnabled());
   });
 
   it("a Try again sent while a flip still settles drops the flip: its own version becomes current, nothing saves the older one after it", async () => {
