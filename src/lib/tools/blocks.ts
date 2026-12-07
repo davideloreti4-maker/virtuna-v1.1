@@ -42,6 +42,10 @@ export type {
 
 // ─── Markdown block ───────────────────────────────────────────────────────────
 
+/** Stage B (B2): caps on a rewrite pack (a chip's `cards`) — mirrors the assembler's max of 6 fenced lines. */
+export const MAX_CARDS = 6;
+export const CARD_LINE_CAP = 500;
+
 export const MarkdownBlockSchema = z.object({
   type: z.literal("markdown"),
   props: z.object({
@@ -55,6 +59,16 @@ export const MarkdownBlockSchema = z.object({
     // `messages.id` of the question this one replaces (a Try again or an Edit). Declared, or the
     // rehydration re-parse would strip it.
     replaces: z.string().uuid().optional(),
+    // On a user row only (final review 2026-12-08): the chip this question was sent with, its skill and
+    // Stage B riders as the chat route took them, so a Try again of it (same words) re-runs the chip
+    // as it was asked. Absent on a typed question and on every older row.
+    chip: z
+      .object({
+        skill: z.string().max(32),
+        anchor: z.string().max(5000).optional(),
+        cards: z.array(z.string().max(CARD_LINE_CAP)).max(MAX_CARDS).optional(),
+      })
+      .optional(),
   }),
 });
 

@@ -21,6 +21,8 @@ const shared = vi.hoisted(() => ({
   order: [] as string[],
   /** Called while the hooks skill runs (see `failRunWrite`, `holdRunWrite`). */
   onRun: null as (() => void) | null,
+  /** The args each hooks run was handed, in order (what the loop passes the engine: topic, anchor, cards). */
+  hookRuns: [] as unknown[],
   /** The next hooks run waits here before it returns (see `holdRun`). */
   runHold: null as { reached: () => void; gate: Promise<void> } | null,
   /** The next `threads` touch (the second half of a message write) waits here (see `holdRunWrite`). */
@@ -62,6 +64,7 @@ const shared = vi.hoisted(() => ({
   },
 }));
 export const ledger = shared.ledger;
+export const hookRuns = shared.hookRuns;
 export const kept = shared.kept;
 export const order = shared.order;
 /** "resolved" once `p` has settled, "pending" while it still holds the function open. */
@@ -127,7 +130,8 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
   // The runner's engine is the I/O here: the skill keeps its real name, schema and price.
   const fakeHooks = {
     ...hooks,
-    run: async () => {
+    run: async (args: unknown) => {
+      shared.hookRuns.push(args);
       shared.onRun?.();
       const held = shared.runHold;
       if (held) {
@@ -180,6 +184,7 @@ beforeEach(() => {
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
   ledger.length = 0;
+  hookRuns.length = 0;
   kept.length = 0;
   order.length = 0;
   qwen.rounds = [];
@@ -347,10 +352,14 @@ let seededTurns = 0;
 
 /**
  * A finished turn already in the thread (chat regenerate and edit): its question row at `userId` (a uuid:
- * a `replaces` naming it must validate), optionally naming the question it replaces, then each of `blocks`
+ * a `replaces` naming it must validate), optionally naming the question it replaces and carrying the chip it
+ * was sent with, then each of `blocks`
  * in a row of its own, then `answer` as its text row (none: a question with no answer).
  */
-export function seedTurn(userId: string, t: { ask: string; answer?: string; replaces?: string; blocks?: unknown[] }): void {
+export function seedTurn(
+  userId: string,
+  t: { ask: string; answer?: string; replaces?: string; blocks?: unknown[]; chip?: { skill: string; anchor?: string; cards?: string[] } },
+): void {
   seededTurns += 1;
   const at = (i: number) => new Date(Date.UTC(2025, 11, 30, 0, seededTurns, i)).toISOString();
   const rows = store.tables.messages!;
@@ -360,7 +369,7 @@ export function seedTurn(userId: string, t: { ask: string; answer?: string; repl
     thread_id: THREAD,
     role: "user",
     created_at: at(0),
-    body: body([{ type: "markdown", props: t.replaces ? { text: t.ask, replaces: t.replaces } : { text: t.ask } }]),
+    body: body([{ type: "markdown", props: { text: t.ask, ...(t.replaces ? { replaces: t.replaces } : {}), ...(t.chip ? { chip: t.chip } : {}) } }]),
   });
   (t.blocks ?? []).forEach((b, i) =>
     rows.push({ id: `${userId}-b${i}`, thread_id: THREAD, role: "assistant", created_at: at(1 + i), body: body([b]) }),

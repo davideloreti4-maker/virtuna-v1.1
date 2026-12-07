@@ -67,7 +67,7 @@ import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
 import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
 import { FREE_SKILL_TOOLS } from "@/lib/tools/skill-dispatch";
-import { turnChoiceBlock, turnStatusBlock, type TurnStatusBlock } from "@/lib/tools/blocks";
+import { turnChoiceBlock, turnStatusBlock, type MarkdownBlock, type TurnStatusBlock } from "@/lib/tools/blocks";
 import { guessSkill } from "@/lib/tools/pre-router";
 import { detectRepeatAsk, isRepeatAskPinEnabled } from "@/lib/tools/repeat-ask";
 import { detectGuessPin, isGuessPinEnabled } from "@/lib/tools/guess-pin";
@@ -108,6 +108,24 @@ const CUT_OFF_MESSAGE = "The answer was cut off.";
 function freshSeed(): number {
   const n = crypto.getRandomValues(new Uint32Array(1))[0]! % 2_147_483_647;
   return n === CHAT_SEED ? n + 1 : n;
+}
+
+/** The skills a Try again may pin (spec §5.1 step 5): the generators a chip pins. */
+const TRY_AGAIN_PINS = ["hooks", "ideas", "script"];
+
+type Chip = NonNullable<MarkdownBlock["props"]["chip"]>;
+
+/** The chip a stored question row was sent with (final review 2026-12-08), or undefined. */
+function chipOf(row: HydratedMessage | undefined): Chip | undefined {
+  if (row?.role !== "user") return undefined;
+  const block = row.blocks.find((b): b is MarkdownBlock => b.type === "markdown");
+  return block?.props.chip;
+}
+
+/** What a question row stores of the chip it was sent with: its skill, and each rider only when present. */
+function chipRider(skill: string | undefined, anchor: string | undefined, cards: string[] | undefined): { chip?: Chip } {
+  if (!skill) return {};
+  return { chip: { skill, ...(anchor ? { anchor } : {}), ...(cards ? { cards } : {}) } };
 }
 
 /** What the turn's race resolves with when it ended early while the loop was still working (I1). */
@@ -539,6 +557,15 @@ async function handlePost(request: Request): Promise<Response> {
   if (replaces && (!replacePlan || replacePlan.kind === "refuse")) {
     return Response.json({ error: "nothing to replace" }, { status: 409 });
   }
+  // A Try again of a chip's question (its own words) is re-run as the chip asked (final review 2026-12-08):
+  // its skill when the body names none, its riders when the body carries none (Stage B, flag on). The
+  // body's own values win. An Edit (new words) takes nothing back.
+  const replacedRow = replacePlan ? loadedMessages.find((m) => m.id === replaces) : undefined;
+  const replacedAsk = (replacedRow?.blocks.find((b): b is MarkdownBlock => b.type === "markdown")?.props.text ?? "").trim();
+  const storedChip = replacedRow && replacedAsk === rawAsk ? chipOf(replacedRow) : undefined;
+  const askedSkill = chipSkill ?? (storedChip && TRY_AGAIN_PINS.includes(storedChip.skill) ? storedChip.skill : undefined);
+  const askedAnchor = chipAnchor ?? (ONE_BRAIN && askedSkill ? storedChip?.anchor : undefined);
+  const askedCards = chipCards ?? (ONE_BRAIN && askedSkill ? storedChip?.cards : undefined);
   // The version on screen when this send was made: a choice the thread does not hold yet is written first,
   // so the model and the next reload continue from what the creator saw. A stale one is ignored.
   let hydratedMessages: HydratedMessage[] = loadedMessages;
@@ -634,9 +661,9 @@ async function handlePost(request: Request): Promise<Response> {
   // its own, so without the pin the model may push back instead of running. Once cards landed the
   // resume finishes in words only (§4.5), so the pin and its riders go.
   const keepChip = !resumeOf || deliveredSkills.length === 0;
-  const rawSkill = keepChip ? chipSkill : undefined;
-  const rawAnchor = keepChip ? chipAnchor : undefined;
-  const rawCards = keepChip ? chipCards : undefined;
+  const rawSkill = keepChip ? askedSkill : undefined;
+  const rawAnchor = keepChip ? askedAnchor : undefined;
+  const rawCards = keepChip ? askedCards : undefined;
 
   // ── (7) Persist the USER turn first (mirrors grounded-chat route ordering) ──
   // Persona-grounded → persist as a `persona-chat-turn` block (the sub-thread, D-03);
@@ -653,15 +680,16 @@ async function handlePost(request: Request): Promise<Response> {
           deriveRowId(turnId, "user"),
           openThread.id,
           "user",
-          [{ type: "markdown", props: { text: rawAsk, replaces } }],
+          [{ type: "markdown", props: { text: rawAsk, replaces, ...chipRider(rawSkill, rawAnchor, rawCards) } }],
           kcStamp().kcGenVersion,
         );
       }
     } else {
       const userBlock = personaGrounding
         ? { type: "persona-chat-turn", props: { archetype: personaGrounding.archetype, role: "user", text: rawAsk } }
-        : { type: "markdown", props: { text: rawAsk } };
-      // Not stored again when it is already the thread's last message (a Retry of a failed run).
+        : { type: "markdown", props: { text: rawAsk, ...chipRider(rawSkill, rawAnchor, rawCards) } };
+      // Not stored again when it is already the thread's last message (a Retry of a failed run). A chip's
+      // question carries the chip (final review 2026-12-08), so a Try again of it can re-run it as asked.
       await insertUserTurnUnlessRepeat(openThread.id, userBlock, kcStamp().kcGenVersion);
       // First typed question titles the thread (write-once; best-effort).
       await setThreadTitleIfEmpty(user.id, openThread.id, rawAsk);

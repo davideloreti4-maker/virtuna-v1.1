@@ -5,7 +5,7 @@
  * faked (turn-harness.ts).
  */
 import { describe, expect, it } from "vitest";
-import { HOOK_CARD, callRound, db, ledger, lastRequest, post, readAll, requestAt, script, seedChoice, seedTurn, textRound } from "./turn-harness";
+import { HOOK_CARD, callRound, db, hookRuns, ledger, lastRequest, post, readAll, requestAt, script, seedChoice, seedTurn, textRound } from "./turn-harness";
 import { deriveRowId } from "@/lib/threads/turn-ids";
 import { setThreadTitleIfEmpty } from "@/lib/threads/threads";
 import { QWEN_SEED } from "@/lib/engine/qwen/client";
@@ -201,5 +201,62 @@ describe("Retry the rest on a version that is not current (final review 2026-12-
     await readAll(await post({ ask: "best time to post?", turnId: T1, resumeOf: CUT_V2 }));
     expect(rowById(deriveRowId(T1, "choice"))).toBeUndefined();
     expect(rowById(deriveRowId(CUT_V2, "resumed"))).toBeDefined();
+  });
+});
+
+describe("a chip's riders ride on its question row (final review 2026-12-08)", () => {
+  const PUNCH = "Rewrite these hooks tighter and more specific.";
+  const PACK = ["The cafeteria locks at 2am.", "My shift ends at 7."];
+  const lastUserProps = () => blocksOf(db().userRows("thread-1").at(-1))[0]!.props;
+
+  it("a chip send stores its skill and riders on its question; a typed send stores none", async () => {
+    script([callRound("generate_hooks", { topic: "night shift" }), textRound("Tighter."), textRound("Hi.")]);
+    await readAll(await post({ ask: PUNCH, turnId: T1, skill: "hooks", cards: PACK }));
+    expect(lastUserProps()).toEqual({ text: PUNCH, chip: { skill: "hooks", cards: PACK } });
+
+    await readAll(await post({ ask: "and on weekends?", turnId: "60000000-0000-4000-8000-000000000000" }));
+    expect(lastUserProps()).toEqual({ text: "and on weekends?" });
+  });
+
+  it("a chip with an anchor stores the anchor", async () => {
+    script([textRound("Here.")]);
+    await readAll(await post({ ask: "Write hooks", turnId: T1, skill: "hooks", anchor: "The 2am cafeteria" }));
+    expect(lastUserProps()).toEqual({ text: "Write hooks", chip: { skill: "hooks", anchor: "The 2am cafeteria" } });
+  });
+
+  it("a Try again with nothing in the body takes the chip back: the skill pinned, the pack handed to the run", async () => {
+    seedTurn(Q1, { ask: PUNCH, chip: { skill: "hooks", cards: PACK }, blocks: [{ type: "run-header", props: { skill: "hooks" } }, HOOK_CARD], answer: "Tighter." });
+    script([callRound("generate_hooks", { topic: "night shift", cards: ["something it half-remembered"] }), textRound("Tighter again.")]);
+    await readAll(await post({ ask: PUNCH, turnId: T1, replaces: Q1 }));
+    expect(JSON.stringify(requestAt(0).tool_choice)).toContain("generate_hooks");
+    expect(hookRuns).toHaveLength(1);
+    expect((hookRuns[0] as { cards?: string[] }).cards).toEqual(PACK);
+    expect(ledger).toEqual([{ action: "hooks" }]);
+    // The new version's question carries the chip too, so it can be tried again in turn.
+    expect(blocksOf(rowById(deriveRowId(T1, "user")))[0]!.props).toEqual({ text: PUNCH, replaces: Q1, chip: { skill: "hooks", cards: PACK } });
+  });
+
+  it("a Try again naming the run header's skill (as the client sends it) still takes the pack back", async () => {
+    seedTurn(Q1, { ask: PUNCH, chip: { skill: "hooks", cards: PACK }, blocks: [{ type: "run-header", props: { skill: "hooks" } }, HOOK_CARD], answer: "Tighter." });
+    script([callRound("generate_hooks", { topic: "night shift" }), textRound("Tighter again.")]);
+    await readAll(await post({ ask: PUNCH, turnId: T1, replaces: Q1, skill: "hooks" }));
+    expect((hookRuns[0] as { cards?: string[] }).cards).toEqual(PACK);
+  });
+
+  it("the body's own riders win over the stored ones", async () => {
+    seedTurn(Q1, { ask: PUNCH, chip: { skill: "hooks", cards: PACK }, answer: "Tighter." });
+    script([callRound("generate_hooks", { topic: "night shift" }), textRound("Tighter again.")]);
+    await readAll(await post({ ask: PUNCH, turnId: T1, replaces: Q1, skill: "hooks", cards: ["Only this one."] }));
+    expect((hookRuns[0] as { cards?: string[] }).cards).toEqual(["Only this one."]);
+  });
+
+  it("an Edit (new words) of a chip question takes nothing back: no pin, no run, no chip stored", async () => {
+    seedTurn(Q1, { ask: PUNCH, chip: { skill: "hooks", cards: PACK }, blocks: [{ type: "run-header", props: { skill: "hooks" } }, HOOK_CARD], answer: "Tighter." });
+    script([textRound("Here is the strongest one.")]);
+    await readAll(await post({ ask: "which one is strongest?", turnId: T1, replaces: Q1 }));
+    expect(requestAt(0).tool_choice).toBe("auto");
+    expect(hookRuns).toEqual([]);
+    expect(ledger).toEqual([]);
+    expect(blocksOf(rowById(deriveRowId(T1, "user")))[0]!.props).toEqual({ text: "which one is strongest?", replaces: Q1 });
   });
 });
