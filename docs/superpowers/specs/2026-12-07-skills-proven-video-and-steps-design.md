@@ -57,17 +57,18 @@ After `gatherCorpusForRun` returns its rows, a new pure step `pickSource(example
 2. Prefer rows whose `multiplier >= MIN_OUTLIER_MULTIPLIER` (callable proven, with a number).
 3. Among those, the highest `similarity`; a null similarity (provenance rows) ranks after a
    measured one and then by multiplier.
-4. No candidate among the topical rows → **structural fallback**: the best proven row of the corpus
-   for the skill's slice (hooks: the hook archetype round-robin `rank.ts` already does; ideas and
-   script: highest multiplier with a template). The corpus is structural by design — niche shapes the
-   adaptation, never the pick — so a run is never left without a source while the corpus has rows.
+4. No candidate among the run's own rows → **nearest-proven fallback**: retrieve again with no
+   similarity floor (hooks' retrieval is already structural, floor 0) and apply the same rule; the
+   row is warranted structurally. The corpus is structural by design — niche shapes the adaptation,
+   never the pick — so a run is never left without a source while the corpus has rows.
 
 No LLM call: the pick adds no wait. The step emits the run's **source** event (see §3) the moment it
 has chosen.
 
-Script reached from a hook or an idea ("Script this one", "Script the best") passes that item's
-source along (`proof.teardownId`, new, see §1.3) and the pick takes it as given: the chain stays on
-one original.
+Script reached from a hook or an idea ("Script this one", "Script the best"), and hooks reached from
+an idea ("Write hooks"), keep that item's source: the route finds the carried line among the thread's
+own cards and reads its `proof.teardownId` (new, see §1.3) — the client sends only the line, never an
+id — and the pick takes it as given. The chain stays on one original.
 
 ### 1.2 The writer
 
