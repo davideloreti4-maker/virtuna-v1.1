@@ -103,6 +103,11 @@ describe("pastOpening", () => {
         [0, 100],
         [2, 40],
       ],
+      line: [
+        [0, 100],
+        [2, 40],
+      ],
+      grouped: false,
     };
     expect(pastOpening(short)).toBe(400);
   });

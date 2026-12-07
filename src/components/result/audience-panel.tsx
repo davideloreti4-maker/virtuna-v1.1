@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { AudienceRing } from "./audience-ring";
 import { usePlayhead } from "./playhead";
 import { STAGE } from "./stage";
+import { WatchTimeCard } from "./watch-numbers";
 
 /**
  * The Audience panel (spec §5 "Audience"; the mock's `lens`, RUN branches, with `rrows`), the result's
@@ -257,11 +258,16 @@ function RingLegend({ stayed, playing, absent }: { stayed: number; playing: bool
   );
 }
 
-/** Most runs have one viewer per group; some have a group twice or three times and another missing. */
-const captionOf = (viewers: VideoModel["audience"]["viewers"]) =>
-  new Set(viewers.map((v) => v.group)).size === viewers.length
-    ? "One simulated viewer per group."
-    : "One to three simulated viewers per group.";
+/**
+ * Most runs have one viewer per group; some have a group twice or three times and another missing.
+ * From engine 3.29.0 each viewer stands for a cohort of 100 people like them.
+ */
+const captionOf = ({ viewers, grouped }: VideoModel["audience"]) =>
+  grouped
+    ? "Each simulated viewer stands for 100 people like them."
+    : new Set(viewers.map((v) => v.group)).size === viewers.length
+      ? "One simulated viewer per group."
+      : "One to three simulated viewers per group.";
 
 export function AudiencePanel({ model }: { model: VideoModel }) {
   const { audience, verdict, clipS, headline } = model;
@@ -315,8 +321,16 @@ export function AudiencePanel({ model }: { model: VideoModel }) {
 
   const legend = <RingLegend stayed={legendShare} playing={!atEnd} absent={absent.length > 0} />;
 
+  // Watch time first (TikTok Studio's numbers, owner 2026-12-07), then who left.
+  const withWatchTime = (body: React.ReactNode) => (
+    <div className="flex flex-col gap-2.5 md:gap-4">
+      <WatchTimeCard model={model} />
+      {body}
+    </div>
+  );
+
   if (phone) {
-    return (
+    return withWatchTime(
       <div ref={panelRef} data-result="audience" className="flex flex-col gap-2.5">
         <Card
           data-result="audience-ring"
@@ -329,13 +343,13 @@ export function AudiencePanel({ model }: { model: VideoModel }) {
           <GroupList sections={sections} sig={sig} phone />
         </Card>
         <p data-result="audience-caption" className="px-1 text-label font-[430] text-foreground-secondary">
-          {captionOf(audience.viewers)}
+          {captionOf(audience)}
         </p>
-      </div>
+      </div>,
     );
   }
 
-  return (
+  return withWatchTime(
     <div ref={panelRef} data-result="audience" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-4">
       <Card
         data-result="audience-ring"
@@ -347,9 +361,9 @@ export function AudiencePanel({ model }: { model: VideoModel }) {
       <Card data-result="audience-rows" className="flex flex-col px-6 pb-[18px] pt-5">
         <GroupList sections={sections} sig={sig} phone={false} />
         <p data-result="audience-caption" className="mt-auto pt-3 text-label font-[430] text-foreground-secondary">
-          {captionOf(audience.viewers)}
+          {captionOf(audience)}
         </p>
       </Card>
-    </div>
+    </div>,
   );
 }

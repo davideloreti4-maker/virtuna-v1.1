@@ -1,5 +1,6 @@
 import type { HeatmapPayload } from "@/lib/engine/types";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
+import type { ActionCounts, WatchTime } from "./watch-time";
 
 /**
  * The result page of the new look reads a stored simulation through these types
@@ -61,6 +62,20 @@ export interface Viewer {
   heavy: boolean;
   /** The scene they leave in, or null when they watch to the end. */
   leftScene: number | null;
+  /**
+   * From engine 3.29.0 the viewer also answers for a cohort of 100 people like them: how many still
+   * watch at 1 s and 2 s (`early`) and at the end of each scene (`ends`), as answered. Null on older
+   * rows and when the answer was incomplete.
+   */
+  cohort: { early: readonly [number, number]; ends: readonly number[] } | null;
+  /**
+   * The viewer's own still-watching line, 0 to 100: their cohort's counts in time order and never
+   * going up, or, without a group, 100 until the end of the scene before the one they leave in and 0
+   * at its end.
+   */
+  line: CurvePoint[];
+  /** What the viewer's cohort of 100 does, as counts of people (engine 3.29.0). Null without one. */
+  actions: { likes: number; comments: number; shares: number; saves: number; follows: number } | null;
 }
 
 /** `[seconds, percent still watching]`. */
@@ -73,6 +88,14 @@ export interface Audience {
   viewers: Viewer[];
   /** 100% at 0:00, then one point at the end of each scene. `points[k + 1]` ends scene k. */
   points: CurvePoint[];
+  /**
+   * The still-watching line as drawn and read between scenes: every time any viewer's line has a
+   * value, the viewers added up by weight. The same as `points` on a run without groups; with groups
+   * it also has 0:01 and 0:02.
+   */
+  line: CurvePoint[];
+  /** Every viewer answered for a group of 100 (engine 3.29.0): the line is 1,000 people, not ten. */
+  grouped: boolean;
 }
 
 export interface Headline {
@@ -107,6 +130,11 @@ export interface GroupRow {
   leftBy: number | null;
   /** Every viewer of the group leaves in the scene the sentence names. */
   named: boolean;
+  /**
+   * The group is people, not one viewer (a grouped run): it "left" once most of them are gone, and
+   * `leftBy` is when its share first falls under half.
+   */
+  most: boolean;
 }
 
 export interface Intent {
@@ -165,6 +193,10 @@ export interface VideoModel {
   moment: Scene | null;
   avgWatchS: number;
   breakdown: Breakdown;
+  /** TikTok Studio's watch-time numbers, read off the line (`watchTimeOf`). */
+  watchTime: WatchTime;
+  /** What 1,000 views do, from the cohorts' counts (engine 3.29.0). Null on older runs. */
+  actions: ActionCounts | null;
   /** Longest first. Null when the run stored none. */
   intents: Intent[] | null;
   /** The storage path of the video, for `/api/videos/sign`. Null when there is no file to play. */

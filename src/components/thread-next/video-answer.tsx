@@ -192,7 +192,14 @@ function CurveBox({ model, className, boxClassName }: { model: VideoModel; class
   return (
     <div data-part="curve-wrap" className={className}>
       <div ref={ref} data-part="curve-box" className={boxClassName}>
-        <MiniCurve points={model.audience.points} clipS={model.clipS} band={band} width={size.width} height={size.height} />
+        <MiniCurve
+          points={model.audience.line}
+          ticks={model.audience.scenes.slice(1).map((s) => s.t0)}
+          clipS={model.clipS}
+          band={band}
+          width={size.width}
+          height={size.height}
+        />
       </div>
       <div aria-hidden data-part="curve-ends" className="mt-1 flex justify-between text-caption leading-[14px] tracking-normal text-foreground-muted tabular-nums">
         <span>0:00</span>
