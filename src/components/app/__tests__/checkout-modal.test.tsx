@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 describe("CheckoutModal on Whop Elements", () => {
-  it("mounts Whop's checkout with the session the server made, on the dark theme", async () => {
+  it("mounts Whop's checkout with the session the server made", async () => {
     render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial />);
 
     await screen.findByRole("button", { name: "whop-pay" });
