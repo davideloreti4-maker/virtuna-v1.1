@@ -4,7 +4,7 @@ import { BEAT, CURVE, FILM, NAMED_END, shareWord, tcode } from "../src/component
 import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
 import { LEDGER } from "../src/components/marketing/attila/ledger-data";
-import { count, SCALE, spoken } from "../src/components/marketing/attila/scale";
+import { count, DATASET_TICK_MS, datasetAt, SCALE, spoken } from "../src/components/marketing/attila/scale";
 
 /*
  * The Attila landing at / (new look), in a real browser. Run it against a production build:
@@ -444,10 +444,10 @@ test.describe("first screen", () => {
         await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
         /* the hero's action on the first screen (a phone's in-app browser too; else the floating bar stands in) */
         await expect(page.locator('section[aria-labelledby="attila-hero"] a[data-start-main]')).toBeInViewport();
-        /* desktop: the first screen is the hero's words, its action and its three figures (VolumeReel's first screen
-           has no window either); the window starts just under it, within a quarter screen (owner 2026-12-07) */
+        /* desktop: the first screen is the hero's words, its covers row and its action (VolumeReel's first screen has
+           no window either); the window starts just under it, within a quarter screen (owner 2026-12-07) */
         if (s.name === "desktop") {
-          await expect(page.locator("[data-hero-figures]")).toBeInViewport();
+          await expect(page.locator("[data-covers]")).toBeInViewport();
           const top = await page.locator("[data-film-window]").evaluate((el) => el.getBoundingClientRect().top / innerHeight);
           expect(top).toBeLessThan(1.25);
         }
@@ -487,7 +487,7 @@ test.describe("first screen", () => {
 
         /* the headline as a reader hears it: the dataset's count, what it is, the goal */
         await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-        await expect(page.getByText(WORDS.hero.badge, { exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text}` })).toHaveAttribute("href", "#clone");
         await expect(page.getByText(WORDS.hero.sub(count(LEDGER[0]!.followers), spoken(LEDGER[0]!.views)), { exact: true })).toBeVisible();
         /* the hero's action: one plain link to /start (no field in a phone's first screen), the tour beside it */
         const heroSection = page.locator('section[aria-labelledby="attila-hero"]');
@@ -495,8 +495,8 @@ test.describe("first screen", () => {
         await expect(heroSection.getByRole("link", { name: priceWords().headerAction, exact: true })).toHaveAttribute("href", "/start");
         // (the tour stands beside the action from 960 px; a phone's hero has the action alone)
         await expect(heroSection.getByRole("link", { name: WORDS.hero.demo, exact: true, includeHidden: true })).toHaveAttribute("href", "#platform");
-        /* under it, the short terms */
-        await expect(heroSection.getByText(priceWords().heroTerms, { exact: true })).toBeVisible();
+        /* no terms line under it (owner 2026-12-07): the checkout states the price before anyone pays */
+        await expect(heroSection.getByText(priceWords().heroTerms, { exact: true })).toHaveCount(0);
         const centred = await page.evaluate(() => {
           const mid = (s: string, row = false) => {
             const el = document.querySelector(s)!;
@@ -586,6 +586,29 @@ test.describe("first screen", () => {
       });
     });
   }
+});
+
+/* ══ the headline's live figure ══ */
+
+test.describe("headline figure", () => {
+  atSize(SIZES[0]);
+  test("counts up to the dataset now, grows one video at a time, in the headline's own type", async ({ page }) => {
+    await open(page);
+    const fig = page.locator("#attila-hero b > span[aria-hidden]");
+    const read = async () => Number((await fig.textContent())!.replace(/,/g, ""));
+    await page.waitForTimeout(3000);
+    const a = await read();
+    expect(Math.abs(a - datasetAt(Date.now()))).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(DATASET_TICK_MS + 1500);
+    expect(await read()).toBeGreaterThan(a);
+    const type = await page.evaluate(() => {
+      const h = document.querySelector("#attila-hero")!;
+      const b = h.querySelector("b")!;
+      return [getComputedStyle(h).fontWeight, getComputedStyle(b).fontWeight, getComputedStyle(h).letterSpacing, getComputedStyle(b).letterSpacing];
+    });
+    expect(type[1]).toBe(type[0]);
+    expect(type[3]).toBe(type[2]);
+  });
 });
 
 /* ══ the hero film ══ */
@@ -1172,7 +1195,7 @@ test.describe("price", () => {
       await page.locator("#price details > summary").first().click();
       await expect(page.locator("#price details").first()).toHaveAttribute("open", "");
       await page.locator("#price").scrollIntoViewIfNeeded();
-      /* the trial's terms are the hero's line, each card's line and the questions': no paragraph of them here */
+      /* the trial's terms are each card's line and the questions' (the hero's line is gone, owner 2026-12-07): no paragraph of them here */
       await expect(page.getByText(W.trialLine, { exact: true })).toHaveCount(0);
       const cards = page.locator("[data-price-card]");
       await expect(cards.locator("h3")).toHaveText(W.plans.map((c) => c.name));
