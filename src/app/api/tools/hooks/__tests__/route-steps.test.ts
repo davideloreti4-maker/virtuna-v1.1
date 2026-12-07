@@ -231,18 +231,19 @@ describe("POST /api/tools/hooks — its steps, in the runner's real order", () =
     const raw = await readAll(await POST(request()));
     expect(framesOf(raw, "error")).toHaveLength(0);
     expect(framesOf(raw, "done")).toEqual([{ count: 0 }]);
-    // Every step had ended: the last one gets the cross, never "Wrote hooks" with a check over no hook.
+    // Every step had ended: the last one gets the cross, in the words it showed while it worked — never
+    // "Wrote hooks" over no hook.
     expect(framesOf(raw, "run-step").slice(-2).map((s) => [s.id, s.status, s.words])).toEqual([
       ["write", "done", "Wrote hooks on its shape"],
-      ["write", "failed", "Wrote hooks on its shape"],
+      ["write", "failed", "Writing hooks on its shape"],
     ]);
     expect((insertMessage as Mock).mock.calls.some((c) => c[1] === "assistant")).toBe(false);
-    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string }> } };
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string; words: string }> } };
     expect(stored.run.ended).toBe("failed");
-    expect(stored.run.steps.map((s) => [s.id, s.status])).toEqual([
-      ["find", "done"],
-      ["source", "done"],
-      ["write", "failed"],
+    expect(stored.run.steps.map((s) => [s.id, s.status, s.words])).toEqual([
+      ["find", "done", "Found a proven video on this"],
+      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["write", "failed", "Writing hooks on its shape"],
     ]);
   });
 

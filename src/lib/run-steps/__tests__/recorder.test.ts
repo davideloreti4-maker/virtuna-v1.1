@@ -224,8 +224,8 @@ describe("createRunRecorder", () => {
     recorder.fail();
     await recorder.flush();
     expect(frames.slice(sent).map(([event]) => event)).toEqual(["run-step"]);
-    expect(steps().at(-1)).toEqual({ id: "write", words: "Found ideas", status: "failed" });
-    expect(writes.at(-1)).toMatchObject({ skill: "ideas", ended: "failed", steps: [{ id: "write", status: "failed" }] });
+    expect(steps().at(-1)).toEqual({ id: "write", words: "Finding ideas", status: "failed" });
+    expect(writes.at(-1)).toMatchObject({ skill: "ideas", ended: "failed", steps: [{ id: "write", status: "failed", words: "Finding ideas" }] });
   });
 
   it("an error frame after every step finished: the last step gets the cross too", async () => {
@@ -240,7 +240,7 @@ describe("createRunRecorder", () => {
       ["write", "done"],
       ["write", "failed"],
     ]);
-    expect(writes.at(-1)).toMatchObject({ ended: "failed", steps: [{ id: "write", status: "failed", words: "Wrote hooks" }] });
+    expect(writes.at(-1)).toMatchObject({ ended: "failed", steps: [{ id: "write", status: "failed", words: "Writing hooks" }] });
   });
 
   it("fail behind a closed live gate does nothing", async () => {

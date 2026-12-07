@@ -327,11 +327,11 @@ describe("a run that fails", () => {
     let state = run("hooks", [stage(GROUNDING_STAGE, "active"), stage(GROUNDING_STAGE, "done"), source(), stage("Generating", "active")]).state;
     const out = deriveSteps(state, { type: "fail" });
     state = out.state;
-    expect(out.changed.map((s) => [s.id, s.status])).toEqual([["write", "failed"]]);
+    expect(out.changed.map((s) => [s.id, s.status, s.words])).toEqual([["write", "failed", "Writing hooks on its shape"]]);
     expect(state.steps.map((s) => s.status)).toEqual(["done", "done", "failed"]);
   });
 
-  it("every step had finished, then the run made nothing: its last step gets the cross, never a check over no result", () => {
+  it("every step had finished, then the run made nothing: its last step gets the cross, in the words it showed while it worked — never a claim of a result that does not exist", () => {
     const done = run("hooks", [
       stage(GROUNDING_STAGE, "active"),
       stage(GROUNDING_STAGE, "done"),
@@ -340,7 +340,7 @@ describe("a run that fails", () => {
       stage("Generating", "done"),
     ]).state;
     const out = deriveSteps(done, { type: "fail" });
-    expect(out.changed.map((s) => [s.id, s.status, s.words])).toEqual([["write", "failed", "Wrote hooks on its shape"]]);
+    expect(out.changed.map((s) => [s.id, s.status, s.words])).toEqual([["write", "failed", "Writing hooks on its shape"]]);
     expect(out.state.steps.map((s) => [s.id, s.status])).toEqual([
       ["find", "done"],
       ["source", "done"],
@@ -348,6 +348,35 @@ describe("a run that fails", () => {
     ]);
     // Said once: a second failure (an error frame, then the turn's close) sends nothing more.
     expect(deriveSteps(out.state, { type: "fail" }).changed).toEqual([]);
+  });
+
+  it.each([
+    ["hooks", true, "Writing hooks on its shape"],
+    ["hooks", false, "Writing hooks"],
+    ["ideas", true, "Finding ideas in its format"],
+    ["ideas", false, "Finding ideas"],
+    ["script", true, "Writing your script on its beats"],
+    ["script", false, "Writing your script"],
+  ] as const)("%s (on a source: %s): a finished write step crossed reads %s", (skill, sourced, words) => {
+    const { state } = run(skill, [
+      stage(GROUNDING_STAGE, "active"),
+      stage(GROUNDING_STAGE, "done"),
+      ...(sourced ? [source()] : []),
+      stage("Generating", "active"),
+      stage("Generating", "done"),
+    ]);
+    expect(deriveSteps(state, { type: "fail" }).changed.map((s) => [s.id, s.status, s.words])).toEqual([["write", "failed", words]]);
+  });
+
+  it("a run whose stages speak: its finished last step crossed reads as it did while it worked", () => {
+    const { state } = run("remix", [stage("Resolving", "active"), stage("Resolving", "done"), stage("Adapting", "active"), stage("Adapting", "done")]);
+    expect(deriveSteps(state, { type: "fail" }).changed.map((s) => [s.id, s.status, s.words])).toEqual([["adapt", "failed", "Reworking it for your audience"]]);
+  });
+
+  it("the picked video as the last step: crossed, its words and its picture kept (the pick happened; it has no working form)", () => {
+    const { state } = run("hooks", [stage(GROUNDING_STAGE, "active"), stage(GROUNDING_STAGE, "done"), source()]);
+    const [crossed] = deriveSteps(state, { type: "fail" }).changed;
+    expect(crossed).toMatchObject({ id: "source", status: "failed", words: "Picked @nia.makes · 2.1M views", evidence: { source: { handle: "nia.makes" } } });
   });
 
   it("a run with no steps: a failure changes nothing", () => {
@@ -368,7 +397,7 @@ describe("a run that fails", () => {
       { type: "chat-step", frame: { id: "2:0", kind: "web", status: "done" } },
     ]);
     const out = deriveSteps(state, { type: "fail" });
-    expect(out.changed.map((s) => [s.id, s.status, s.words])).toEqual([["2:write", "failed", "Found ideas"]]);
+    expect(out.changed.map((s) => [s.id, s.status, s.words])).toEqual([["2:write", "failed", "Finding ideas"]]);
     expect(out.state.steps.map((s) => [s.id, s.status])).toEqual([
       ["tool:1:0", "done"],
       ["write", "done"],

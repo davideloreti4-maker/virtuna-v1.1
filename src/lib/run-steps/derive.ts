@@ -160,6 +160,21 @@ export const STEP_WORDS: readonly string[] = [
   READ_PAGES,
 ];
 
+/**
+ * A run's finished step → the words it showed while it worked (spec §3.3a.4, owner's honesty rule): a step
+ * crossed after it had finished ("Wrote hooks") would still claim a result that does not exist, so it is
+ * crossed in its working form ("Writing hooks"). From the run tables only — the chat's own steps are never
+ * crossed after they finished. A step with no working form (the picked video: the pick did happen) keeps its words.
+ */
+const ATTEMPT_OF: ReadonlyMap<string, string> = new Map(
+  [
+    [FIND.active, FIND.done] as Words,
+    ...Object.values(WRITE).flatMap((w) => [w.plain, w.onSource]),
+    ...Object.values(STAGES).flatMap((table) => Object.values(table).map((e) => e.words)),
+    ...Object.values(DISPATCH_STEP),
+  ].map(([active, done]) => [done, active] as const),
+);
+
 /** A step frame's id as part of a step id: the client refuses ids past 64 characters. */
 const MAX_FRAME_ID = 40;
 
@@ -327,8 +342,8 @@ function fromSkillEnd(given: StepsState, skill: string, ok: boolean): Derived {
 /**
  * The run failed (an `error` frame, a run that made nothing, an early end): every step still working gets
  * the cross where it stopped. When nothing of the current run is still working — its steps all ended,
- * then it made no result — its LAST step gets the cross, so a list of checks never sits over no result
- * (spec §3.3a.4). Never one of the chat's own steps, never a previous dispatch's (the scope of the
+ * then it made no result — its LAST step gets the cross, in the words it showed while it worked
+ * (`ATTEMPT_OF`), so a list never claims a result that does not exist (spec §3.3a.4). Never one of the chat's own steps, never a previous dispatch's (the scope of the
  * `skill-end` cross), and never a dispatched run that already returned: its list went with its result,
  * and a later failure is the turn's. A run with no steps: nothing.
  */
@@ -339,7 +354,7 @@ function fromFail(state: StepsState): Derived {
   const current = state.steps.filter((s) => ofCurrentRun(state, s.id));
   const last = current[current.length - 1];
   if (!last || current.some((s) => s.status === "active") || last.status === "failed") return out;
-  return andPut(out, { ...last, status: "failed" });
+  return andPut(out, { ...last, status: "failed", words: ATTEMPT_OF.get(last.words) ?? last.words });
 }
 
 /** One event applied: the new state, and the steps that changed (the `run-step` frames to send). */

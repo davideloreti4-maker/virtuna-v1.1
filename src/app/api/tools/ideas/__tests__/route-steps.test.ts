@@ -181,26 +181,26 @@ describe("POST /api/tools/ideas — its steps, through the real runner", () => {
     // The old look's frames are as before: done with no card, no error.
     expect(framesOf(raw, "error")).toHaveLength(0);
     expect(framesOf(raw, "done")).toEqual([{ count: 0 }]);
-    // Every step had ended when the writing returned empty: the last one gets the cross, never a check over
-    // no result (spec §3.3a.4).
+    // Every step had ended when the writing returned empty: the last one gets the cross, in the words it
+    // showed while it worked — never "Found ideas" over no idea (spec §3.3a.4).
     expect(framesOf(raw, "run-step").map((s) => [s.id, s.status, s.words])).toEqual([
       ["find", "active", "Finding a proven video on this"],
       ["find", "done", "Found a proven video on this"],
       ["source", "done", "Picked @nia.makes · 2.1M views"],
       ["write", "active", "Finding ideas in its format"],
       ["write", "done", "Found ideas in its format"],
-      ["write", "failed", "Found ideas in its format"],
+      ["write", "failed", "Finding ideas in its format"],
     ]);
     // The cross goes out before the run's `done`.
     expect(raw.indexOf('"status":"failed"')).toBeLessThan(raw.indexOf("event: done\n"));
 
     expect((insertMessage as Mock).mock.calls.some((c) => c[1] === "assistant")).toBe(false);
-    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string }> } };
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string; words: string }> } };
     expect(stored.run.ended).toBe("failed");
-    expect(stored.run.steps.map((s) => [s.id, s.status])).toEqual([
-      ["find", "done"],
-      ["source", "done"],
-      ["write", "failed"],
+    expect(stored.run.steps.map((s) => [s.id, s.status, s.words])).toEqual([
+      ["find", "done", "Found a proven video on this"],
+      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["write", "failed", "Finding ideas in its format"],
     ]);
   });
 });
