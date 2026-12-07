@@ -379,7 +379,14 @@ export async function gatherCorpusForRun(
   const settleSingle = (picked: RetrievedExample, scrapeAvailable: boolean, axis: WarrantAxis): GatherCorpusResult => {
     const { corpus, used } = buildCorpusBlock([picked], input.skill, { single: true });
     const { warrant, grounded } = assessWarrant(axis === "provenance" ? "provenance" : "structural", used);
-    if (grounded) emitEvidence(input.onEvidence, warrant, used);
+    // The rail says "proven" of ONE video only when that video cleared the outlier bar. A lone pick
+    // under it (a modest row, a curated exemplar with no number) still grounds the run, but the
+    // headline names it as what it is: a real video matched to the subject (the topical wording).
+    const proven =
+      typeof picked.multiplier === "number" &&
+      Number.isFinite(picked.multiplier) &&
+      picked.multiplier >= MIN_OUTLIER_MULTIPLIER;
+    if (grounded) emitEvidence(input.onEvidence, proven ? warrant : "topical", used);
     // The source is only RETURNED here. The runners announce it (the `source` frame) after assembly,
     // from the receipt the cards carry: at pick time the assembler may still shed the corpus.
     console.info(`[grounding] one source for "${query}": td=${picked.teardownId} @${picked.handle}`);

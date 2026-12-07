@@ -153,6 +153,36 @@ describe("gatherCorpusForRun — one proven video per run", () => {
     expect(r.source?.teardownId).toBe("retrieved");
   });
 
+  it("the loading rail calls the run's video proven only when it cleared the bar", async () => {
+    // pickSource prefers a proven row; this run has only a sub-3× one, which still grounds it.
+    const onEvidence = vi.fn();
+    const retrieve: Retrieve = async () => ({ examples: [example("modest", { multiplier: 2.1 })], enough: true, stats });
+    const r = await gatherCorpusForRun({ ...base, warnings: [], onEvidence }, { retrieve, ...noDistill });
+    expect(r.source?.teardownId).toBe("modest");
+    expect(onEvidence).toHaveBeenCalledOnce();
+    const headline: string = onEvidence.mock.calls[0]![0].headline;
+    expect(headline).toBe("Reading 1 real video matched to this subject");
+    expect(headline).not.toMatch(/proven/i);
+  });
+
+  it("a curated exemplar (no number) is never called proven on the rail either", async () => {
+    const onEvidence = vi.fn();
+    const retrieve: Retrieve = async () => ({
+      examples: [example("curated", { multiplier: null, sourcePool: "curated", baselineLabel: null })],
+      enough: true,
+      stats,
+    });
+    await gatherCorpusForRun({ ...base, warnings: [], onEvidence }, { retrieve, ...noDistill });
+    expect(onEvidence.mock.calls[0]![0].headline).not.toMatch(/proven/i);
+  });
+
+  it("a video that cleared the bar keeps the proven headline", async () => {
+    const onEvidence = vi.fn();
+    const retrieve: Retrieve = async () => ({ examples: [example("proven", { multiplier: 9 })], enough: true, stats });
+    await gatherCorpusForRun({ ...base, warnings: [], onEvidence }, { retrieve, ...noDistill });
+    expect(onEvidence.mock.calls[0]![0].headline).toBe("Reading shape from 1 proven video");
+  });
+
   it("without single the seam behaves as before", async () => {
     const retrieve: Retrieve = async () => ({ examples: [example("a"), example("b")], enough: true, stats });
     const r = await gatherCorpusForRun({ ...base, single: false, warnings: [] }, { retrieve, ...noDistill });
