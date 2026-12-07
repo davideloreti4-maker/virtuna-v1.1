@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 
 import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { afterRows, landStyle, rowLand } from "@/lib/thread-next/landing";
@@ -28,10 +28,12 @@ import { TestStatus } from "./test-status";
  *   line, `rowProofOf`, never under a strip), and the status slot (`TestStatus`): the Test pill, Waiting,
  *   Testing over its bar, the number as a chip with "Best" / "Ahead" beside the leader (`leadOf`), and
  *   after a failure the pill again with "Couldn't test" under the text. With `onOpen` the text is ONE
- *   button ("Open: <text>", a dialog's opener) whose `::after` covers the row, described by the lines its
- *   name leaves out and by its status once it has one (the chip is not focusable: a keyboard reaches the
- *   number through the row); the slot is its sibling above that layer, never inside it, and passes every
- *   tap but the pill's through to the row. A row is never a link: the result is in its sheet, one tap away.
+ *   button ("Open: <text>", a dialog's opener) whose `::after` covers the row, described by its place
+ *   first ("Hook 2", the words the live region and the footer use; the drawn number is hidden), then by the
+ *   lines its name leaves out and by its status once it has one ("Hook 2, 41% would stop to watch": the
+ *   chip is not focusable, so a keyboard reaches the number through the row); the slot is its sibling
+ *   above that layer, never inside it, and passes every tap but the pill's through to the row. A row is
+ *   never a link: the result is in its sheet, one tap away.
  * - The slot is one fixed box (as tall as the pill, at least as wide as it), so a row does not jump as
  *   its state moves from the pill to Waiting, Testing and the number. The row's number sits with its text
  *   (aligned with the first line), and the two are centred against the slot.
@@ -84,6 +86,14 @@ export function packHeader(kind: "hook" | "idea", count: number, shared: boolean
 }
 
 /**
+ * A row's place in words: "Hook 2", "Idea 2". The live region says it and the footer's "Script hook 3"
+ * counts by it; the drawn number is hidden, so a row's button is described by these words first.
+ */
+function rowWordsOf(kind: "hook" | "idea", index: number): string {
+  return `${kind === "hook" ? "Hook" : "Idea"} ${index + 1}`;
+}
+
+/**
  * A row's status in words, for its button's description once the slot says something: "Waiting",
  * "Testing", "45% would stop to watch" ("Best: 45% would stop to watch" beside the leader's tag).
  * Null for the pill: it is a control with a name of its own.
@@ -109,15 +119,14 @@ function statusOf(row: PackRow): string {
  * queue moving on (waiting → running) is neither.
  */
 function newsOf(kind: "hook" | "idea", before: readonly string[], now: readonly string[]): string | null {
-  const noun = kind === "hook" ? "Hook" : "Idea";
   const said: string[] = [];
   let asked = false;
   now.forEach((is, i) => {
     const was = before[i];
     // A row not there before (a pack still arriving) is not news.
     if (was === undefined || was === is) return;
-    if (is.startsWith("done:")) said.push(`${noun} ${i + 1}: ${stopWords(Number(is.slice("done:".length)))}`);
-    else if (is === "failed") said.push(`${noun} ${i + 1}: couldn't test`);
+    if (is.startsWith("done:")) said.push(`${rowWordsOf(kind, i)}: ${stopWords(Number(is.slice("done:".length)))}`);
+    else if (is === "failed") said.push(`${rowWordsOf(kind, i)}: couldn't test`);
     else if ((is === "waiting" || is === "running") && was !== "waiting" && was !== "running") asked = true;
   });
   if (said.length > 0) return said.join(". ");
@@ -270,6 +279,20 @@ export function PackAnswer({
   const tagWord = lead.best !== null ? "Best" : "Ahead";
   // Each row's status in words (null for the pill), drawn once, hidden, for its button's description.
   const statusWords = rows.map((row, i) => statusWordsOf(row.state, tagRow === i ? tagWord : null));
+  const idOf = (i: number, part: "number" | "sub" | "proof" | "failed" | "status") => `${ids}-${i}-${part}`;
+  // A hook's own video, only on a pack with no run source (an old pack): the strip says it once.
+  const proofs = rows.map((row) => (kind === "hook" && !source ? (row.proof ?? null) : null));
+  // What describes a row's button after its number ("Hook 2", read first): the lines its name leaves out,
+  // then the slot's words once it says something (Waiting, Testing, the number): the chip takes no focus,
+  // so this is how a keyboard hears it. Never the pill: a control of its own.
+  const linesOf = rows.map((row, i) =>
+    [
+      kind === "idea" && row.sub ? idOf(i, "sub") : null,
+      proofs[i] ? idOf(i, "proof") : null,
+      row.failed ? idOf(i, "failed") : null,
+      statusWords[i] ? idOf(i, "status") : null,
+    ].filter((id) => id !== null),
+  );
 
   let footer: React.ReactNode = null;
   if (queue) {
@@ -305,21 +328,7 @@ export function PackAnswer({
       <ol className="m-0 list-none p-0">
         {rows.map((row, i) => {
           const waiting = row.state.kind === "waiting";
-          // A hook's own video, only on a pack with no run source (an old pack): the strip says it once.
-          const proof = kind === "hook" && !source ? (row.proof ?? null) : null;
-          const subId = `${ids}-${i}-sub`;
-          const proofId = `${ids}-${i}-proof`;
-          const failedId = `${ids}-${i}-failed`;
-          // The slot's words describe the row once it says something (Waiting, Testing, the number): the
-          // chip takes no focus, so this is how a keyboard hears it. Never the pill: a control of its own.
-          const described = [
-            kind === "idea" && row.sub ? subId : null,
-            proof ? proofId : null,
-            row.failed ? failedId : null,
-            statusWords[i] ? `${ids}-${i}-status` : null,
-          ]
-            .filter(Boolean)
-            .join(" ");
+          const proof = proofs[i] ?? null;
           return (
             // Two rows can carry the same text (they share one seal), so the place is in the key.
             <li
@@ -339,12 +348,20 @@ export function PackAnswer({
                     type="button"
                     aria-label={`Open: ${clipName(row.text)}`}
                     aria-haspopup="dialog"
-                    aria-describedby={described || undefined}
+                    aria-describedby={[idOf(i, "number"), ...linesOf[i]!].join(" ")}
                     onClick={(e) => onOpen(i, e.currentTarget)}
                     // Its ::after covers the whole row, so a tap anywhere but the pill opens the sheet.
                     className={cn("block min-w-0 flex-1 cursor-pointer rounded-xl text-left after:absolute after:inset-0", PROSE)}
                   >
-                    <RowText kind={kind} row={row} proof={proof} waiting={waiting} subId={subId} proofId={proofId} failedId={failedId} />
+                    <RowText
+                      kind={kind}
+                      row={row}
+                      proof={proof}
+                      waiting={waiting}
+                      subId={idOf(i, "sub")}
+                      proofId={idOf(i, "proof")}
+                      failedId={idOf(i, "failed")}
+                    />
                   </button>
                 ) : (
                   <div className={cn("min-w-0 flex-1", PROSE)}>
@@ -374,17 +391,23 @@ export function PackAnswer({
       <div className="land" style={landStyle(packLastLand(rows.length))}>
         {footer}
       </div>
-      {/* The slots' words, read only as the rows' descriptions (a referenced node is read though hidden);
-          here and not in the rows, so a row's text holds each word once. */}
-      {onOpen && statusWords.some(Boolean) && (
+      {/* Each row's number ("Hook 2," when more follows) and its slot's words, read only as the rows'
+          descriptions (a referenced node is read though hidden); here and not in the rows, so a row's text
+          holds each word once. */}
+      {onOpen && (
         <div hidden>
-          {statusWords.map((words, i) =>
-          words ? (
-            <span key={i} id={`${ids}-${i}-status`} data-part="row-status-words">
-              {words}
-            </span>
-          ) : null,
-          )}
+          {rows.map((_, i) => (
+            <Fragment key={i}>
+              <span id={idOf(i, "number")} data-part="row-number-words">
+                {linesOf[i]!.length > 0 ? `${rowWordsOf(kind, i)},` : rowWordsOf(kind, i)}
+              </span>
+              {statusWords[i] && (
+                <span id={idOf(i, "status")} data-part="row-status-words">
+                  {statusWords[i]}
+                </span>
+              )}
+            </Fragment>
+          ))}
         </div>
       )}
       <p aria-live="polite" aria-atomic="true" data-part="pack-news" className="sr-only">

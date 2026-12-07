@@ -383,7 +383,7 @@ describe("a hook's row shows the video it is built on", () => {
     expect(proven()).toHaveLength(1);
     const line = within(rows[0]!).getByText("@dij.arc · 21K views");
     expect(line.closest('[data-part="row-proof"]')!.querySelector("img")).toHaveAttribute("src", "/covers/c8.jpg");
-    expect(within(rows[0]!).getByRole("button", { name: /^Open: I spent \$40/ })).toHaveAccessibleDescription("@dij.arc · 21K views");
+    expect(within(rows[0]!).getByRole("button", { name: /^Open: I spent \$40/ })).toHaveAccessibleDescription("Hook 1, @dij.arc · 21K views");
     for (const row of rows.slice(1)) expect(row.querySelector('[data-part="row-proof"]')).toBeNull();
   });
 

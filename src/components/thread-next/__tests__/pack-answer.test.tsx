@@ -319,39 +319,57 @@ describe("PackAnswer — a row opens its details", () => {
     expect(name.length).toBeLessThanOrEqual("Open: ".length + 60);
   });
 
-  it("the row's button is described by the lines its name leaves out: an idea's grey line, 'Couldn't test'", () => {
+  it("the row's button is described by its number, then the lines its name leaves out: an idea's grey line, 'Couldn't test'", () => {
     const ideas: PackRow[] = IDEAS_4.slice(0, 2).map((b, i) => ({ key: b.props.title, text: b.props.title, sub: b.props.angle, state: empty, failed: i === 1 }));
     render(<PackAnswer kind="idea" rows={ideas} queue={null} onOpen={() => {}} />);
     const [first, second] = screen.getAllByRole("button", { name: /^Open: / });
-    expect(first).toHaveAccessibleDescription("Aesthetic routines are performative, not functional.");
-    expect(second).toHaveAccessibleDescription("Short sessions stick better. Couldn't test");
+    expect(first).toHaveAccessibleDescription("Idea 1, Aesthetic routines are performative, not functional.");
+    expect(second).toHaveAccessibleDescription("Idea 2, Short sessions stick better. Couldn't test");
     cleanup();
     render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty], [1])} queue={null} onOpen={() => {}} />);
     const hooks = screen.getAllByRole("button", { name: /^Open: / });
-    expect(hooks[1]).toHaveAccessibleDescription("Couldn't test");
-    expect(hooks[0]).not.toHaveAttribute("aria-describedby");
+    expect(hooks[1]).toHaveAccessibleDescription("Hook 2, Couldn't test");
+    expect(hooks[0]).toHaveAccessibleDescription("Hook 1");
   });
 
-  it("the row's button is described by its status too, so its number is read with it (the chip is not focusable); never by the pill", () => {
+  it("a row with its Test pill (nothing asked yet) is described by its number alone, the live region's noun: never by the pill", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulate={() => {}} onOpen={() => {}} />);
+    const opens = screen.getAllByRole("button", { name: /^Open: / });
+    expect(opens.map((open) => open.getAttribute("aria-describedby")!.split(" ").length)).toEqual([1, 1, 1]);
+    opens.forEach((open, i) => expect(open).toHaveAccessibleDescription(`Hook ${i + 1}`));
+    // The name is unchanged, and the drawn number stays out of the tree: the description is how it is heard.
+    expect(opens[1]).toHaveAccessibleName(/^Open: Stop eating sad desk lunch/);
+    for (const n of document.querySelectorAll('[data-part="row-number"]')) expect(n).toHaveAttribute("aria-hidden", "true");
+    // The words are held once, hidden, outside the rows.
+    const ordinal = document.getElementById(opens[1]!.getAttribute("aria-describedby")!)!;
+    expect(ordinal.closest("[hidden]")).not.toBeNull();
+    expect(ordinal.closest("li")).toBeNull();
+    cleanup();
+    render(<PackAnswer kind="idea" rows={IDEAS_4.slice(0, 2).map((b) => ({ key: b.props.title, text: b.props.title, state: empty }))} queue={null} onSimulate={() => {}} onOpen={() => {}} />);
+    expect(screen.getAllByRole("button", { name: /^Open: / })[1]).toHaveAccessibleDescription("Idea 2");
+  });
+
+  it("the row's button is described by its number and its status, so its result is read with it (the chip is not focusable); never by the pill", () => {
     render(
       <PackAnswer kind="hook" rows={hookRows([done(30), { kind: "running" }, { kind: "waiting" }])} queue={null} onSimulate={() => {}} onOpen={() => {}} />,
     );
     const [first, second, third] = screen.getAllByRole("button", { name: /^Open: / });
-    expect(first).toHaveAccessibleDescription("30% would stop to watch");
-    expect(second).toHaveAccessibleDescription("Testing");
-    expect(third).toHaveAccessibleDescription("Waiting");
+    expect(first).toHaveAccessibleDescription("Hook 1, 30% would stop to watch");
+    expect(second).toHaveAccessibleDescription("Hook 2, Testing");
+    expect(third).toHaveAccessibleDescription("Hook 3, Waiting");
     // Its words are held once, hidden, outside the rows: no row's text says "Testing" twice.
-    const words = document.getElementById(second!.getAttribute("aria-describedby")!)!;
+    const words = document.getElementById(second!.getAttribute("aria-describedby")!.split(" ").at(-1)!)!;
+    expect(words).toHaveTextContent(/^Testing$/);
     expect(words.closest("[hidden]")).not.toBeNull();
     expect(words.closest("li")).toBeNull();
     expect(within(rows()[1]!).getAllByText("Testing")).toHaveLength(1);
     cleanup();
     render(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onOpen={() => {}} />);
-    expect(screen.getAllByRole("button", { name: /^Open: / })[2]).toHaveAccessibleDescription("Best: 45% would stop to watch");
+    expect(screen.getAllByRole("button", { name: /^Open: / })[2]).toHaveAccessibleDescription("Hook 3, Best: 45% would stop to watch");
     cleanup();
     render(<PackAnswer kind="idea" rows={IDEAS_4.slice(0, 1).map((b) => ({ key: b.props.title, text: b.props.title, sub: b.props.angle, state: done(40) }))} queue={null} onOpen={() => {}} />);
     expect(screen.getByRole("button", { name: /^Open: / })).toHaveAccessibleDescription(
-      "Aesthetic routines are performative, not functional. 40% would stop to watch",
+      "Idea 1, Aesthetic routines are performative, not functional. 40% would stop to watch",
     );
   });
 
@@ -434,7 +452,8 @@ describe("PackAnswer — built on one video (spec 2026-12-07 §2.1)", () => {
     const withLines = hookRows([empty, empty, empty]).map((r) => ({ ...r, proof: { cover: null, line: "@mealprep.daily · 2.1M views" } }));
     render(<PackAnswer kind="hook" rows={withLines} queue={null} source={RUN_SOURCE} onOpen={() => {}} />);
     expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(0);
-    for (const open of screen.getAllByRole("button", { name: /^Open: / })) expect(open).not.toHaveAttribute("aria-describedby");
+    // Described by its number alone: no line of its own there either.
+    screen.getAllByRole("button", { name: /^Open: / }).forEach((open, i) => expect(open).toHaveAccessibleDescription(`Hook ${i + 1}`));
   });
 
   it("the header's words: on its shape, in its format, singular; the plain count without a source", () => {
@@ -540,13 +559,13 @@ describe("PackAnswer — a hook shows the video it is built on", () => {
     expect(markup(container)).toBe(before);
   });
 
-  it("the row's button is described by the line (and then 'Couldn't test'); its name is still the hook", () => {
+  it("the row's button is described by its number, then the line (and then 'Couldn't test'); its name is still the hook", () => {
     render(<PackAnswer kind="hook" rows={withProof([PROOF, PROOF]).map((r, i) => ({ ...r, failed: i === 1 }))} queue={null} onOpen={() => {}} />);
     const [first, second, third] = screen.getAllByRole("button", { name: /^Open: / });
     expect(first).toHaveAccessibleName(/^Open: I spent \$40/);
-    expect(first).toHaveAccessibleDescription("@dij.arc · 21K views");
-    expect(second).toHaveAccessibleDescription("@dij.arc · 21K views Couldn't test");
-    expect(third).not.toHaveAttribute("aria-describedby");
+    expect(first).toHaveAccessibleDescription("Hook 1, @dij.arc · 21K views");
+    expect(second).toHaveAccessibleDescription("Hook 2, @dij.arc · 21K views Couldn't test");
+    expect(third).toHaveAccessibleDescription("Hook 3");
     // The line is part of the row's one button, not a link or a control of its own.
     expect(first!.contains(proofOf(rows()[0]!))).toBe(true);
     expect(proofOf(rows()[0]!)!.querySelector("a, button")).toBeNull();
