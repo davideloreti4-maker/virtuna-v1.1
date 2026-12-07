@@ -170,7 +170,7 @@ export function TurnStatusBlockRenderer({ block }: { block: TurnStatusBlock }) {
   const { status } = block.props;
   if (status === 'resumed') return null;
   return (
-    <p className="text-[13px] text-foreground-muted">
+    <p className="text-body text-foreground-muted">
       {status === 'stopped' ? 'Stopped' : 'The answer was cut off.'}
     </p>
   );
@@ -1760,9 +1760,9 @@ export function TurnStatusLine({
   ask: string;
 }) {
   const send = useOncePerBurst(useFollowupHandler());
-  if (status === 'stopped') return <p className="text-[13px] text-foreground-muted">Stopped</p>;
+  if (status === 'stopped') return <p className="text-body text-foreground-muted">Stopped</p>;
   return (
-    <div className="flex items-center gap-3 text-[13px] text-foreground-muted">
+    <div className="flex items-center gap-3 text-body text-foreground-muted">
       <span>The answer was cut off.</span>
       {resumable && send ? (
         <button
