@@ -1252,3 +1252,72 @@ describe("a chat reopened while its run still goes on, on the server", () => {
   });
 });
 
+// Measured live (2026-12-07, a cold `next dev`, the e2e user): an ask sent 2 s after the field showed,
+// while the chat's history was still loading. When the load landed, its restore put the chat's LAST
+// SAVED question on the live turn, so the run's bubble read the previous question (drawn twice) and
+// the new one was gone, until the run folded. A warm server answered before the send and hid it. Any
+// slow load does it: a cold start, a long chat, a phone on a slow network.
+describe("a send made while the chat's history is still loading", () => {
+  const ASK = "what should I post this week?";
+  /** Holds the first read of the open chat until the returned release is called; later reads answer at once. */
+  function holdFirstRead(): () => void {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const answer = global.fetch;
+    let first = true;
+    global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await answer(input, init);
+      if (first && String(input).includes("/api/threads/open")) {
+        first = false;
+        await gate;
+      }
+      return res;
+    }) as typeof fetch;
+    return () => release();
+  }
+  async function sendBeforeHistory() {
+    streams["/api/tools/chat"] = (signal) => sse(signal, [], true);
+    const release = holdFirstRead();
+    // The field is there while the chat still reads "Opening thread…".
+    renderWithClient(<Composer />);
+    await waitFor(() => expect(requests("/api/threads/open").length).toBeGreaterThan(0));
+    await screen.findByTestId("next-field-dock");
+    expect(screen.getByText("Opening thread…")).toBeInTheDocument();
+    fireEvent.change(text(), { target: { value: ASK } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    expect(bubble(ASK)).toBeInTheDocument();
+    await act(async () => release());
+    await waitFor(() => expect(screen.getByText("First answer.")).toBeInTheDocument());
+    await settle();
+  }
+
+  it("the run's bubble keeps the new ask: the history's last question is not put on it", async () => {
+    await sendBeforeHistory();
+
+    expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+    expect(screen.getAllByText("first ask", { selector: "p" })).toHaveLength(1);
+    // Still the run's turn, under the history.
+    const stop = inField().getByRole("button", { name: "Stop the run" });
+    const bubbles = [...screen.getByTestId("composer-thread-region").querySelectorAll("p")].map((p) => p.textContent);
+    expect(bubbles.indexOf(ASK)).toBeGreaterThan(bubbles.indexOf("First answer."));
+    fireEvent.click(stop);
+  });
+
+  it("a read that already holds the new ask (its route stored it first): drawn once, and no wait of a reopened chat after Stop", async () => {
+    threadFixture = {
+      ...historyThread(),
+      messages: [...historyThread().messages, { ...msg("u2", "user", ASK), created_at: new Date(Date.now() - 1_000).toISOString() }],
+    };
+    await sendBeforeHistory();
+
+    expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+    fireEvent.click(inField().getByRole("button", { name: "Stop the run" }));
+    await waitFor(() => expect(inField().queryByRole("button", { name: "Stop the run" })).toBeNull());
+    await settle();
+    expect(threadText()).not.toContain("Thinking");
+    expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+    expect(screen.getAllByText("first ask", { selector: "p" })).toHaveLength(1);
+  });
+});
+

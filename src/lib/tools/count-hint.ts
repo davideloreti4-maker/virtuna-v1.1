@@ -61,6 +61,24 @@ export function isCountHintEnabled(): boolean {
 const HINT = 5;
 
 /**
+ * What ONE ideas run returns (`IDEA_COUNT`, ideas-runner.ts). The hint used to write "5 ideas" too,
+ * and the model then called the ideas skill a SECOND time to make up the fifth: measured live
+ * 2026-12-07, "give me video ideas about surviving night shifts" → two billed runs, 8 cards, 186 s to
+ * the first word, and a closing line that said "Five ideas are up". The number is still there, so
+ * the evidence of intent the hint exists for is unchanged; it now matches what one run delivers.
+ */
+const IDEAS_HINT = 4;
+const IDEA_NOUNS = /^(ideas|angles|concepts)$/i;
+
+/**
+ * ONE script run returns ONE script, and the loop allows two skill runs: "5 scripts" made the model
+ * rerun the paid skill, the same double-billing "5 ideas" caused. No count matches one run here, so
+ * the ask goes through untouched. The nouns stay in PLURAL_ARTEFACT so they still win the
+ * last-artefact scan: "turn the best ideas into scripts" must not become "the best 4 ideas".
+ */
+const UNCOUNTED_NOUNS = /^(scripts|outlines)$/i;
+
+/**
  * Any quantity already in the ask. Broad on purpose: the hint exists to supply evidence of intent
  * that is MISSING, and adding a second number to an ask that has one can only confuse it.
  */
@@ -95,6 +113,8 @@ export function addCountHint(rawAsk: string): string {
   const scan = new RegExp(PLURAL_ARTEFACT.source, "gi");
   for (let m = scan.exec(rawAsk); m !== null; m = scan.exec(rawAsk)) match = m;
   if (!match) return rawAsk;
+  if (UNCOUNTED_NOUNS.test(match[0])) return rawAsk;
 
-  return `${rawAsk.slice(0, match.index)}${HINT} ${rawAsk.slice(match.index)}`;
+  const count = IDEA_NOUNS.test(match[0]) ? IDEAS_HINT : HINT;
+  return `${rawAsk.slice(0, match.index)}${count} ${rawAsk.slice(match.index)}`;
 }

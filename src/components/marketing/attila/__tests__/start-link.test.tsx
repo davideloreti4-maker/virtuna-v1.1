@@ -7,7 +7,7 @@ import { StartLink } from "../start-link";
 import { WORDS } from "../words";
 
 /** The page's one action says the price, on every button. */
-const START = `Start for ${TRIAL.price}`;
+const START = `Try Attila for ${TRIAL.price}`;
 
 const EXPIRED = "expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
 
@@ -46,8 +46,8 @@ describe("StartLink", () => {
   });
 
   it("starts a plan card's plan, in the card's words", () => {
-    render(<StartLink variant="cream" plan="pro" label="Start for $1" />);
-    expect(screen.getByRole("link", { name: "Start for $1" })).toHaveAttribute("href", "/start?plan=pro");
+    render(<StartLink variant="cream" plan="pro" label="Try Attila for $1" />);
+    expect(screen.getByRole("link", { name: "Try Attila for $1" })).toHaveAttribute("href", "/start?plan=pro");
   });
 
   it("asks for the year when the card is the annual one", () => {
@@ -57,9 +57,9 @@ describe("StartLink", () => {
 
   it("opens the app on a plan card too, for a signed-in visitor", () => {
     document.cookie = "sb-x-auth-token=1; path=/";
-    render(<StartLink variant="cream" plan="pro" label="Start for $1" />);
+    render(<StartLink variant="cream" plan="pro" label="Try Attila for $1" />);
     expect(screen.getByRole("link", { name: WORDS.action.open })).toHaveAttribute("href", "/home");
-    expect(screen.queryByRole("link", { name: "Start for $1" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Try Attila for $1" })).toBeNull();
   });
 
   it("counts a visitor's click as landing_start, saying which button and the plan a card names", () => {

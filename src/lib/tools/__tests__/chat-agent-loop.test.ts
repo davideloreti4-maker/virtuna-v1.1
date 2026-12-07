@@ -2296,23 +2296,27 @@ describe("runChatAgentStream [search budget]", () => {
 
 // ── Model config for composed cards ────────────────────────────────────────────────────────────
 //
-// Measured 2026-08-12. flash composing against the shipped contract, 6 asks:
+// History — measured 2026-08-12, flash composing against the shipped contract, 6 asks:
 //   baseline (no governor, no thinking, 6 rounds)  2/6, 3/6, 4/6
 //   governor + thinking, 6 rounds                  6/6, 5/6   ← plus's own range (5/6, 6/6, 5/6)
-//   governor + thinking, 4 rounds (today's cap)    4/6
-// Reasoning is what closes the gap, and on flash it is cheap: $0.13/M output against plus's $1.60.
-// The round cap has to move with it — searching costs rounds, so 4 leaves nothing to compose in.
+//   governor + thinking, 4 rounds (the cap then)   4/6
+// On flash, reasoning was read as what closed the gap, so it was on for every composing turn until
+// 2026-12-07. Since then it is OFF and comes back only when `CHAT_THINKING=true` (qwen4-max held
+// the comparison-ask card rate without it). The round cap still moves with `composing`: searching
+// costs rounds, so 4 leaves nothing to compose in.
 describe("runChatAgentStream [composed-card model config]", () => {
   const params = (stream: StreamingChatComplete, round = 0) =>
     (stream as unknown as ReturnType<typeof vi.fn>).mock.calls[round]![0] as Record<string, unknown>;
 
-  it("turns reasoning ON and widens the token budget for a composed-card turn", async () => {
+  it("widens the token budget for a composed-card turn, and sends thinking OFF explicitly", async () => {
     const stream = mockStream([[textChunk("ok")]]);
     await runChatAgentStream(baseInput({ composedCards: true }), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
 
-    expect(params(stream).enable_thinking).toBe(true);
-    // Reasoning tokens are drawn from the SAME output budget, so leaving max_tokens where it was
-    // buys the thinking by truncating the answer.
+    // 2026-12-07: off on every turn. Sent as `false`, never omitted: qwen4-max and the 3.8 models
+    // think by default when the field is missing (measured 2026-12-06).
+    expect(params(stream).enable_thinking).toBe(false);
+    expect(params(stream)).not.toHaveProperty("thinking_budget");
+    // The budget is keyed to `composing`, not to thinking, so the composing turn keeps its room.
     expect(params(stream).max_tokens as number).toBeGreaterThan(2000);
   });
 
@@ -2325,38 +2329,27 @@ describe("runChatAgentStream [composed-card model config]", () => {
   });
 
   // ── CHAT_THINKING ───────────────────────────────────────────────────────────────────────────
-  // The kill switch. Reasoning costs ~+3.4s of blank screen before the creator sees a character
-  // (n=18, 7/7 on the no-tool pairs), and until this seam existed there was no way to turn it off
-  // without editing this file. The two tests above pin the UNSET default; these pin the overrides.
+  // The rollback. Reasoning costs ~4 s of blank screen before the first character on qwen4-max
+  // (6.3 s vs 1.9 s, 2026-12-06), so it is off unless this says exactly "true".
   afterEach(() => vi.unstubAllEnvs());
 
-  it("CHAT_THINKING=false turns reasoning off on a turn that would otherwise think", async () => {
-    vi.stubEnv("CHAT_THINKING", "false");
-    const stream = mockStream([[textChunk("ok")]]);
-    await runChatAgentStream(baseInput({ composedCards: true }), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
-
-    expect(params(stream).enable_thinking).toBe(false);
-    // The budget is keyed to `composing`, NOT to thinking — so the switch moves one variable and
-    // the composing turn keeps the room it needs to search and compose.
-    expect(params(stream).max_tokens as number).toBeGreaterThan(2000);
-  });
-
-  it("CHAT_THINKING=true turns reasoning on for an ordinary chat turn", async () => {
+  it("CHAT_THINKING=true turns reasoning back on, for composing and ordinary turns alike", async () => {
     vi.stubEnv("CHAT_THINKING", "true");
-    const stream = mockStream([[textChunk("ok")]]);
-    await runChatAgentStream(baseInput(), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
-
-    expect(params(stream).enable_thinking).toBe(true);
+    for (const composedCards of [true, false]) {
+      const stream = mockStream([[textChunk("ok")]]);
+      await runChatAgentStream(baseInput({ composedCards }), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
+      expect(params(stream).enable_thinking, `composedCards=${composedCards}`).toBe(true);
+    }
   });
 
-  it("falls through to the shipped default on any value that is not exactly true/false", async () => {
-    // A half-set environment must not silently change what every chat turn sends. Only the two
-    // exact strings steer; "1", "TRUE" and "" all mean "nobody has decided", i.e. today's request.
-    for (const junk of ["1", "TRUE", "yes", ""]) {
+  it("keeps reasoning off on any value that is not exactly true", async () => {
+    // A half-set environment must not silently add ~4 s to every chat turn. Only the exact string
+    // steers; "1", "TRUE", "false" and "" all mean off.
+    for (const junk of ["1", "TRUE", "yes", "false", ""]) {
       vi.stubEnv("CHAT_THINKING", junk);
       const stream = mockStream([[textChunk("ok")]]);
       await runChatAgentStream(baseInput({ composedCards: true }), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
-      expect(params(stream).enable_thinking, `CHAT_THINKING=${JSON.stringify(junk)}`).toBe(true);
+      expect(params(stream).enable_thinking, `CHAT_THINKING=${JSON.stringify(junk)}`).toBe(false);
     }
   });
 

@@ -26,12 +26,26 @@ const LINE = 21;
  * under it, the label. 148 in the phone hero (stroke 13), 180 on desktop (stroke 14). The box is
  * 0.88 of the size tall: the arc's open bottom needs no room. No "usual" line and no tick (slice B).
  *
- * `lines` draws the label in those lines, one under the other at 1.24 of its size (the thread's
- * video card at 140, where "watch to the end" on one line runs into the arc; the answers drawing's
- * `axBig`). The gauge's name is the headline's label either way.
+ * `lines` draws the label in those lines, one under the other at 1.24 of its size. The gauge's name is
+ * the headline's label either way.
+ *
+ * `compact` (the thread's video card, owner 2026-12-07: "the number and the gauge seem too big"): a
+ * thinner stroke (8), the number alone centred in the arc and smaller (27% of the size), and the label
+ * as one line of caption under the arc instead of inside it.
  */
-export function Gauge({ headline, size, lines }: { headline: Headline; size: number; lines?: readonly string[] }) {
+export function Gauge({
+  headline,
+  size,
+  lines,
+  compact = false,
+}: {
+  headline: Headline;
+  size: number;
+  lines?: readonly string[];
+  compact?: boolean;
+}) {
   const { value, label } = headline;
+  if (compact) return <CompactGauge value={value} label={label} size={size} />;
   const stroke = size >= 160 ? 14 : 13;
   const m = size / 2;
   const r = m - stroke / 2 - 10;
@@ -94,6 +108,56 @@ export function Gauge({ headline, size, lines }: { headline: Headline; size: num
           </text>
         ))}
       </svg>
+    </div>
+  );
+}
+
+/** The compact gauge's stroke. */
+export const COMPACT_STROKE = 8;
+
+/** The compact gauge's arc at a size: its centre, radius, path and box height (0.88 of the size). */
+export function compactArc(size: number) {
+  const m = size / 2;
+  const r = m - COMPACT_STROKE / 2 - 10;
+  return { stroke: COMPACT_STROKE, m, r, d: arcPath(m, r, 135, 405), height: Math.round(size * 0.88) };
+}
+
+/** See `Gauge`'s `compact`. */
+function CompactGauge({ value, label, size }: { value: number; label: string; size: number }) {
+  const { stroke, m, d, height } = compactArc(size);
+  const numberSize = Math.round(size * (value >= 100 ? 0.23 : 0.27));
+  const percentSize = Math.round(size * 0.12);
+  // The number's figures centred on the arc's centre: cap height is about 0.73 of the size in Inter.
+  const numberBase = m + numberSize * 0.36;
+  const fill = Math.max(0, Math.min(100, value));
+  return (
+    <div data-result="gauge" data-value={value} data-look="compact" role="img" aria-label={`${value}% ${label}`} className="shrink-0" style={{ width: size }}>
+      <svg width={size} height={height} viewBox={`0 0 ${size} ${height}`} className="block overflow-visible" aria-hidden>
+        <path data-part="track" d={d} fill="none" stroke="var(--color-track)" strokeWidth={stroke} strokeLinecap="round" />
+        {fill > 0 && (
+          <path
+            data-part="value"
+            d={d}
+            pathLength={100}
+            fill="none"
+            stroke="var(--color-foreground)"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${fill} 100`}
+          />
+        )}
+        <text x={m} y={numberBase.toFixed(2)} textAnchor="middle" className="tabular-nums">
+          <tspan fontSize={numberSize} fontWeight={700} letterSpacing="-0.045em" fill="var(--color-foreground)">
+            {value}
+          </tspan>
+          <tspan dx={1} fontSize={percentSize} fontWeight={560} fill="var(--color-foreground-muted)">
+            %
+          </tspan>
+        </text>
+      </svg>
+      <span data-part="gauge-label" aria-hidden className="-mt-1 block whitespace-nowrap text-center text-caption leading-[14px] text-foreground-secondary">
+        {label}
+      </span>
     </div>
   );
 }

@@ -248,10 +248,14 @@ describe("running", () => {
     }
     // The tile is the result's own player at rest; it does not move.
     expect(hero.querySelector('[data-result="video"]')!.closest("[class*='animate-[']")).toBeNull();
-    // Only the landing's two keyframes, and none on an ancestor of the pinned player.
+    // Only the landing's keyframes: the fades, the line's draw and the score meters' grow (leaves).
     expect(new Set(animations(container).map((name) => name.match(/result-[a-z]+/)![0]))).toEqual(
-      new Set(["result-draw", "result-fade"]),
+      new Set(["result-draw", "result-fade", "result-grow"]),
     );
+    for (const fill of container.querySelectorAll('[data-result="score-card"] [data-fill]')) {
+      expect(fill.getAttribute("class")).toContain(LAND.grow);
+      expect(fill.childElementCount).toBe(0);
+    }
     expect(container.querySelector('[data-result="compact"]')!.closest("[class*='animate-[']")).toBeNull();
 
     act(() => vi.advanceTimersByTime(1600));
@@ -581,9 +585,9 @@ describe("the panel switch", () => {
     expect(panel()).toHaveAttribute("tabindex", "0");
   });
 
-  it("three tabs in this order, Audience first selected, its panel shown", () => {
+  it("two tabs, Audience first and selected, its panel shown (owner 2026-12-07: the Brain page folded into Engagement)", () => {
     renderPage(stateOf(early));
-    expect(tabs().map((tab) => tab.textContent)).toEqual(["Brain", "Engagement", "Audience"]);
+    expect(tabs().map((tab) => tab.textContent)).toEqual(["Audience", "Engagement"]);
     expect(selected()).toHaveTextContent("Audience");
     expect(panel()).toHaveAttribute("aria-labelledby", selected().id);
     expect(panel().querySelector('[data-result="audience"]')).not.toBeNull();
@@ -591,7 +595,7 @@ describe("the panel switch", () => {
 
   it("only the selected tab is in the Tab order", () => {
     renderPage(stateOf(early));
-    expect(tabs().map((tab) => tab.tabIndex)).toEqual([-1, -1, 0]);
+    expect(tabs().map((tab) => tab.tabIndex)).toEqual([0, -1]);
   });
 
   it("left and right arrows move the selection and the focus, and wrap", () => {
@@ -604,12 +608,15 @@ describe("the panel switch", () => {
     expect(panel().querySelector('[data-result="engagement"]')).not.toBeNull();
 
     fireEvent.keyDown(selected(), { key: "ArrowRight" });
-    fireEvent.keyDown(selected(), { key: "ArrowRight" });
-    expect(selected()).toHaveTextContent("Brain");
-    expect(panel().querySelector('[data-result="brain"]')).not.toBeNull();
-
-    fireEvent.keyDown(selected(), { key: "ArrowLeft" });
     expect(selected()).toHaveTextContent("Audience");
+    expect(panel().querySelector('[data-result="audience"]')).not.toBeNull();
+
+    fireEvent.keyDown(selected(), { key: "ArrowRight" });
+    expect(selected()).toHaveTextContent("Engagement");
+    fireEvent.keyDown(selected(), { key: "Home" });
+    expect(selected()).toHaveTextContent("Audience");
+    fireEvent.keyDown(selected(), { key: "End" });
+    expect(selected()).toHaveTextContent("Engagement");
   });
 
   it("a click selects", () => {

@@ -530,21 +530,29 @@ const DEFAULT_MAX_ROUNDS = 4;
  * as soon as the model stops calling tools.
  */
 const COMPOSING_MAX_ROUNDS = 6;
-/** Reasoning is drawn from the same output budget, so the answer needs headroom beside it. */
+/** Room for a card beside the prose (and for reasoning, which draws on the same budget when on). */
 const COMPOSING_MAX_TOKENS = 4000;
 /**
- * CHAT_THINKING - the seam that lets thinking be forced ON or OFF independently of `composing`.
+ * CHAT_THINKING - reasoning on the chat's own turns. OFF unless the env says exactly "true".
  *
- * UNSET (the default) reproduces today's request byte-for-byte: thinking follows `composing`, so
- * a composed-card turn reasons and a plain turn does not. "true"/"false" force it either way,
- * which is what makes the A/B a one-variable experiment - `max_tokens` is already keyed to
- * `composing` alone, so both arms of a composing A/B share the same 4000-token budget.
+ * Until 2026-12-07 thinking followed `composing`, and `composing` (`COMPOSED_CARDS`) is default-ON,
+ * so every signed-in turn reasoned before its first character. Measured on qwen4-max, 27K-char
+ * system prompt, no tools: first text 6.3 s / 5.0 s thinking (budget 1500) against 1.9 s / 1.8 s
+ * without, both answers right. The card rate held without it: the three comparison asks of
+ * `scripts/probe-composed-card-rate.ts`, twice each, fresh threads, local dev on qwen4-max carded
+ * 6/6 thinking OFF, against 5/6 thinking ON on production the day before (same asks, same design).
+ * n=6 per arm cannot tell those rates apart; it does rule out the collapse that would block this.
+ * The non-comparison asks (asks 2-4 of the same script) were re-measured 2026-12-07 on qwen4-max with
+ * thinking OFF, local dev, one fresh thread each: 2/3 carded. Endings (first text 13.9 s) and
+ * story-time structure (15.1 s) composed a card; the format breakdown ran 3 library searches and
+ * answered in prose (~87 s, machine heavily loaded). With the comparison check (6/6), 8/9. One
+ * sample per ask, so a rate, not a verdict; rollback is `CHAT_THINKING=true` + redeploy.
+ *
+ * "true" turns it back on for every turn (the rollback), with the 1500 cap on the big model.
+ * `max_tokens` stays keyed to `composing`, so a composing turn keeps its room either way.
  */
-function chatThinkingEnabled(composing: boolean): boolean {
-  const forced = process.env.CHAT_THINKING;
-  if (forced === "true") return true;
-  if (forced === "false") return false;
-  return composing;
+function chatThinkingEnabled(): boolean {
+  return process.env.CHAT_THINKING === "true";
 }
 const DEFAULT_MAX_SKILL_RUNS = 2;
 /**
@@ -1094,9 +1102,11 @@ export async function runChatAgentStream(
   const streamComplete = deps.streamComplete ?? defaultStreamComplete;
   const executeCorpus = deps.executeCorpus ?? executeCorpusSearch;
   const retrieve = deps.retrieve ?? retrieveCachedExamples;
-  // Composing is a different job from chatting: it needs reasoning, room to search AND compose,
-  // and a wider token budget. One flag drives all three so they cannot drift apart.
+  // Composing is a different job from chatting: it needs room to search AND compose, so it gets
+  // more rounds and a wider token budget from one flag. Reasoning is no longer keyed to it
+  // (`chatThinkingEnabled`).
   const composing = !!input.composedCards;
+  const thinking = chatThinkingEnabled();
   const maxRounds = deps.maxRounds ?? (composing ? COMPOSING_MAX_ROUNDS : DEFAULT_MAX_ROUNDS);
   const maxSkillRuns = deps.maxSkillRuns ?? DEFAULT_MAX_SKILL_RUNS;
   // No generators bound ⇒ nothing can be produced, so this turn's job is to REFUSE and hold the
@@ -1338,51 +1348,22 @@ export async function runChatAgentStream(
       seed,
       max_tokens: composing ? COMPOSING_MAX_TOKENS : 2000,
       /**
-       * Reasoning, for composed-card turns only.
+       * Reasoning: off, sent explicitly (`CHAT_THINKING`, above). Leaving the field out is NOT off:
+       * qwen4-max and the 3.8 models think by default when a request names no switch.
        *
-       * FIRST MEASURED 2026-08-12, n=5 per arm: flash scored 2/6, 3/6, 4/6 composing against the
-       * shipped contract with this false, and 6/6, 5/6 with it true. That is the sample this
-       * default shipped on, and it is too small to carry it.
+       * History, on qwen3.7-flash (2026-08-21, n=18 per arm, `enable_thinking` the only variable):
+       * card rate OFF 5/18 vs ON 8/18 (Fisher p = 0.49, not established); first character ON slower
+       * 7/7 on the no-tool pairs, median +3.4 s. On qwen4-max the price is ~4 s on every turn and the
+       * card rate held without it (see `chatThinkingEnabled`).
        *
-       * RE-MEASURED 2026-08-21 at n=18 per arm — shipped prompt, isolated turns, arms interleaved,
-       * `enable_thinking` the only variable (`CHAT_THINKING`, above):
-       *
-       *     card rate    OFF 5/18 (27.8%)  ON 8/18 (44.4%)  Fisher two-tailed p = 0.49
-       *     TTFT         OFF med 5.9s      ON med 13.7s     ON slower 14/18 paired, p = 0.031
-       *     prompt tok   ON fewer 15/18 (p = 0.008) — it DOES search less when it can plan (19 -> 6)
-       *     output tok   ON more 17/18 (p = 0.0001), ~2.5x
-       *     cost/turn    OFF med 0.0751c   ON med 0.0849c   p = 0.24 — a wash, ~0.08c either way
-       *
-       * The direction held; the confidence did not. ~130 turns per arm are needed to call that
-       * card-rate delta real, so do not quote 6/6-vs-2/6 as if the question were settled.
-       *
-       * What IS established is the PRICE. On the 7 pairs where neither arm called a tool — the
-       * clean read, no search rounds in the way — ON was slower 7/7, median +3.4s of blank screen
-       * before the creator sees a character. That is what this line costs, on every chat turn.
-       *
-       * 🔴 It does NOT rescue the asks that never card: `ending` / `opening` / `greenscreen` scored
-       * 0/9 in BOTH arms. Whatever that selection defect is, no thinking budget buys it — the
-       * hypothesis is spent, do not re-run it.
-       *
-       * Scoped to `composedCards` deliberately. Nothing here measured decode, adapt, fold or
-       * vision, and an ordinary chat turn keeps the exact request it ships with today. The skill
-       * runners WERE measured (2026-08-21, hooks, n=6 per arm) and came back negative: 5 cards
-       * delivered in every arm — no truncation, even at the 1500 rail — but 35.4s against 13.2s
-       * thinking-off. Generation stays thinking-off.
-       *
-       * Reasoning USUALLY arrives as `delta.reasoning_content`, which this loop never reads — only
-       * `delta.content` reaches `onToken`. Measured 22 more times on 2026-08-16 across four request
-       * shapes (scripts/probe-thinking-content-channel.ts) and separated every time.
-       *
-       * 🔴 But NOT always, and the original form of this comment asserted "always". Three rows in
-       * thread b13d63f4 (2026-08-12) persisted 18,484–33,165 chars of the model's planning voice as
-       * the creator's answer, one still carrying a literal `</think>` — reasoning delivered through
-       * the CONTENT channel. `reasoning-leak.ts` is the boundary guard that drops it at assembly.
-       * It still STREAMS: withholding tokens would mean buffering, which is not what was ruled.
+       * If it is turned back on: reasoning USUALLY arrives as `delta.reasoning_content`, which this
+       * loop never reads, but three rows in thread b13d63f4 (2026-08-12) persisted 18,484–33,165
+       * chars of planning voice through the CONTENT channel, one with a literal `</think>`.
+       * `reasoning-leak.ts` drops that at assembly; it still streams.
        */
-      enable_thinking: chatThinkingEnabled(composing),
+      enable_thinking: thinking,
       // On the big model, thinking is capped as the writing calls' is (creative.ts).
-      ...(model === QWEN_CREATIVE_MODEL && chatThinkingEnabled(composing) ? { thinking_budget: CREATIVE_THINKING_BUDGET } : {}),
+      ...(model === QWEN_CREATIVE_MODEL && thinking ? { thinking_budget: CREATIVE_THINKING_BUDGET } : {}),
     }, deps.signal ? { signal: deps.signal } : undefined);
 
     // Accumulate the round: text streams straight through; tool-call fragments accumulate by index.
@@ -2052,11 +2033,12 @@ export async function runChatAgentStream(
   // The budget is per TURN, not per round: N post-card rounds of capped text still stack into N×600
   // of duplicate, which is the same defect wearing a different shape.
   //
-  // …and the third exception, for text that was never an answer at all. `enable_thinking` is on for
-  // composing turns, and the provider does not ALWAYS keep reasoning in `delta.reasoning_content`
-  // the way `:1143` claims — three production rows persisted 18,484–33,165 chars of the model's own
-  // planning voice, one of them still carrying a literal `</think>`. Stripped BEFORE any budget is
-  // applied, because the longest of those rows wraps a perfectly good 47-char closing line.
+  // …and the third exception, for text that was never an answer at all. When `enable_thinking` is on
+  // (`CHAT_THINKING=true`; it was on for every composing turn until 2026-12-07), the provider does
+  // not ALWAYS keep reasoning in `delta.reasoning_content` — three production rows persisted
+  // 18,484–33,165 chars of the model's own planning voice, one of them still carrying a literal
+  // `</think>`. Stripped BEFORE any budget is applied, because the longest of those rows wraps a
+  // perfectly good 47-char closing line.
   //
   // ⚠️ The no-card branch had NO ceiling whatsoever: `cardsDelivered` is false for a turn that
   // answered in prose, so two of those three rows are untouched by F-1 above and persisted whole.
@@ -2071,10 +2053,10 @@ export async function runChatAgentStream(
   // ⚠️ The unbound exit gets the SAME treatment, not just the strip. It short-circuits `answer`
   // entirely, so applying the cap only there left the guard covering every door but the anonymous
   // one: `FREE_SKILL_TOOLS` is empty, so a sealed `/go` visitor binds no generator and lands here,
-  // `composedCards` is a global default-ON read with no visitor check (so `enable_thinking` is on
-  // for them too), and `textCap` is `Infinity` because no skill ran. A TAGLESS monologue — the
-  // shape of the largest of the three rows, 33,165 chars — is returned byte-identical by the strip
-  // by design, so the strip alone is not a ceiling. Measured at 36,236 in / 36,236 out before this.
+  // reasoning could reach them whenever thinking is on (`CHAT_THINKING=true`), and `textCap` is
+  // `Infinity` because no skill ran. A TAGLESS monologue — the shape of the largest of the three
+  // rows, 33,165 chars — is returned byte-identical by the strip by design, so the strip alone is
+  // not a ceiling. Measured at 36,236 in / 36,236 out before this.
   // Same threshold because it is the same population: a visitor turn is all prose and has no card
   // pack, exactly like the no-card branch above.
   //
