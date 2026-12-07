@@ -17,12 +17,14 @@ export async function POST(request: Request): Promise<Response> {
   const guard = csrfGuard(request);
   if (guard) return guard;
 
-  const body = (await request.json().catch(() => ({}))) as { turnId?: unknown };
-  const turnId = parseTurnId(body.turnId);
+  const body = (await request.json().catch(() => null)) as { turnId?: unknown } | null;
+  const turnId = parseTurnId(body?.turnId);
   if (!turnId) return Response.json({ error: "turnId is required" }, { status: 400 });
 
-  // Stored or not, the answer is the same: the client aborts next, and a flag the server cannot read
-  // ends the turn as cut off (never as a full answer the creator did not watch).
+  // 204 whether or not the flag was stored: the client aborts next either way. A failed write is
+  // logged by setStopFlag, and what happens next depends on the stream route's read. If that read
+  // fails too, the turn ends as cut off. If it succeeds, it finds no flag ("unset") and the turn
+  // runs on as if the creator had left, not stopped. That residual gap is accepted.
   await setStopFlag(user.id, turnId);
   return new Response(null, { status: 204 });
 }

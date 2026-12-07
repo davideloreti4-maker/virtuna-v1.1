@@ -38,4 +38,9 @@ describe("POST /api/tools/chat/stop", () => {
     signedIn("u1");
     expect((await POST(req({ turnId: "t1" }))).status).toBe(400);
   });
+
+  it("refuses a null body as a bad request, not a crash", async () => {
+    signedIn("u1");
+    expect((await POST(req(null))).status).toBe(400);
+  });
 });
