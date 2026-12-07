@@ -17,8 +17,12 @@ import type { StreamChunk } from "@/lib/tools/chat-agent-loop";
 const shared = vi.hoisted(() => ({
   ledger: [] as Array<{ action: string }>,
   kept: [] as Promise<unknown>[],
-  /** Called while the hooks skill runs (see `failRunWrite`). */
+  /** Called while the hooks skill runs (see `failRunWrite`, `holdRunWrite`). */
   onRun: null as (() => void) | null,
+  /** The next hooks run waits here before it returns (see `holdRun`). */
+  runHold: null as { reached: () => void; gate: Promise<void> } | null,
+  /** The next `threads` touch (the second half of a message write) waits here (see `holdRunWrite`). */
+  writeHold: null as { reached: () => void; gate: Promise<void> } | null,
   /** A hook card as the hooks runner returns one (registry-valid, so the real write boundary takes it). */
   HOOK_CARD: {
     type: "hook-card",
@@ -112,6 +116,12 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
     ...hooks,
     run: async () => {
       shared.onRun?.();
+      const held = shared.runHold;
+      if (held) {
+        shared.runHold = null;
+        held.reached();
+        await held.gate;
+      }
       return { blocks: [shared.HOOK_CARD], warnings: [] };
     },
   };
@@ -155,6 +165,8 @@ beforeEach(() => {
   qwen.calls = [];
   holding = null;
   shared.onRun = null;
+  shared.runHold = null;
+  shared.writeHold = null;
   __resetStopFlagsForTests();
   store = fakeMessagesDb();
   store.tables.threads!.push({ id: THREAD, user_id: "u1", title: null, active_audience_id: null });
@@ -162,12 +174,33 @@ beforeEach(() => {
     ...store.client,
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "u1", is_anonymous: false } } }) },
   });
-  (createServiceClient as Mock).mockReturnValue(store.client);
+  // The service client is the store's, except that a held write's `threads` touch waits for its gate.
+  (createServiceClient as Mock).mockReturnValue({
+    from: (table: string) => {
+      const held = shared.writeHold;
+      if (table !== "threads" || !held) return store.client.from(table);
+      shared.writeHold = null;
+      held.reached();
+      return {
+        update: (patch: Record<string, unknown>) => ({
+          eq: (col: string, value: unknown) => ({
+            then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+              held.gate
+                .then(() => (store.client.from(table) as { update: (p: unknown) => { eq: (c: string, v: unknown) => PromiseLike<unknown> } }).update(patch).eq(col, value))
+                .then(resolve, reject),
+          }),
+        }),
+      };
+    },
+  });
   const thread = { id: THREAD, user_id: "u1", active_audience_id: null };
   (createOpenThreadLazy as Mock).mockResolvedValue(thread);
   (getOpenThread as Mock).mockResolvedValue(thread);
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 const chunks = (list: StreamChunk[]) => () => (async function* () { for (const c of list) yield c; })();
 export const textRound = (text: string) => chunks([{ choices: [{ delta: { content: text } }] }]);
@@ -188,6 +221,34 @@ export function failRound(n: number, error: Error): void {
 /** The next hooks run's row fails to write (armed while it runs, after the user turn is stored). */
 export function failRunWrite(): void {
   shared.onRun = () => store.failOn("messages", "insert");
+}
+
+type Held = { reached: Promise<void>; release: () => void };
+function gated(): Held & { slot: { reached: () => void; gate: Promise<void> } } {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let reached!: () => void;
+  const reachedP = new Promise<void>((r) => (reached = r));
+  return { reached: reachedP, release, slot: { reached, gate } };
+}
+/** The next hooks run waits, mid-run, until `release()`; `reached` resolves once it is waiting. */
+export function holdRun(): Held {
+  const h = gated();
+  shared.runHold = h.slot;
+  return { reached: h.reached, release: h.release };
+}
+/**
+ * The next hooks run's row write is held after its insert lands (armed while the run works, so the
+ * user turn's write is not the one held): `reached` resolves once the write is out.
+ */
+export function holdRunWrite(): Held {
+  const h = gated();
+  shared.onRun = () => void (shared.writeHold = h.slot);
+  return { reached: h.reached, release: h.release };
+}
+/** Lets every pending callback run: the route no longer waits for a loop it ended early. */
+export async function settle(): Promise<void> {
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
 }
 /**
  * Round `n` streams `first`, then waits for `release()` before streaming `rest`. `post()` resolves only
@@ -211,6 +272,8 @@ export function hold(n: number, first: Array<{ text: string }>, ...rest: Array<A
 }
 /** The params of the most recent model call. */
 export const lastRequest = () => qwen.calls.at(-1)!;
+/** The params of the model call at index `i` (0 = round 1). */
+export const requestAt = (i: number) => qwen.calls[i]!;
 
 export async function post(body: Record<string, unknown>, opts: { signal?: AbortSignal } = {}): Promise<Response> {
   const res = await POST(

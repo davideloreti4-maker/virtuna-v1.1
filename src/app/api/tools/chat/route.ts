@@ -26,8 +26,10 @@
  *                                         emitted FIRST
  *   event: token { delta: string }       — per-token text chunk
  *   event: done  { }                     — stream complete
- *   event: error { message: string }     — the turn broke: always "The answer was cut off." (the
- *                                         provider's message is logged, never sent)
+ *   event: error { message: string, resumable?: true } — the turn broke: always "The answer was cut
+ *                                         off." (the provider's message is logged, never sent);
+ *                                         `resumable` only when its cut-off row was saved, so "Retry the
+ *                                         rest" has a turn to continue
  *
  * TURN DURABILITY (spec 2026-12-07-chat-turn-durability-design.md): every agent turn is saved as it
  * ended. Done → today's rows; Stop → what streamed + a `stopped` status row; an error or the 270 s
@@ -89,6 +91,9 @@ const log = createLogger({ module: "tools.chat" });
  * the screen; it is logged with the turnId instead.
  */
 const CUT_OFF_MESSAGE = "The answer was cut off.";
+
+/** What the turn's race resolves with when it ended early while the loop was still working (I1). */
+const ENDED_EARLY: unique symbol = Symbol("ended early");
 
 /**
  * What a "Retry the rest" turn tells the model (spec §4.5). Appended to the assembled bundle, never to
@@ -178,9 +183,13 @@ function skillBilling(supabase: Awaited<ReturnType<typeof createClient>>, user: 
       return { allowed: true, tier: verdict.tier };
     },
     // Best-effort by contract (billUsage swallows + logs its own failures) — a delivered pack of
-    // cards outranks our accounting, exactly as on every other route.
+    // cards outranks our accounting, exactly as on every other route. Kept alive on its own: a run
+    // whose row was being written when the turn ended early is billed after the route has stopped
+    // waiting for the loop, and the platform must not drop that bill with the response.
     bill: async (action: BillableAction, tier?: NumenTier | null) => {
-      await billUsage({ userId: user.id, action, tier });
+      const billed = billUsage({ userId: user.id, action, tier });
+      keepAlive(billed);
+      await billed;
     },
   };
 }
@@ -386,8 +395,8 @@ export async function POST(request: Request): Promise<Response> {
   const personaGrounding = parsePersonaGrounding(body.personaGrounding);
 
   // "Retry the rest" (spec §4.5) names the cut-off turn it continues. Open chat only: persona and meet
-  // requests ignore it (they never write a cut-off turn). A resume carries no chip and no Stage B
-  // riders (2c, 2d): it continues an answer, it does not ask for a run.
+  // requests ignore it (they never write a cut-off turn). A resume keeps its chip and Stage B riders
+  // (2c, 2d) only while nothing was delivered; see (6c).
   const resumeOf = personaGrounding == null ? parseTurnId(body.resumeOf) : null;
 
   // ── (2c) The generator a tapped follow-up chip declared (chat-followups.ts `skill`) ──
@@ -400,7 +409,7 @@ export async function POST(request: Request): Promise<Response> {
   // skill buys an anonymous visitor nothing (they bind none), and a signed-in caller gets the same
   // gate, price and ledger row that typing the ask would have. A typed message never sets it, which
   // is what keeps ordinary conversational asks byte-identical.
-  const rawSkill = !resumeOf && typeof body.skill === "string" ? body.skill.slice(0, 32) : undefined;
+  const chipSkill = typeof body.skill === "string" ? body.skill.slice(0, 32) : undefined;
 
   // ── (2d) Stage B data riders — honored ONLY beside a declared skill, flag on ──
   // `anchor` is the exact line a card CTA was pressed on (B1); `cards` is the pack a tapped
@@ -409,11 +418,11 @@ export async function POST(request: Request): Promise<Response> {
   // and injected by the loop into the round-1 pinned call only. Without `skill` there is no
   // pinned call to inject into, so they are dropped — a hand-crafted body gains nothing.
   const ONE_BRAIN = isOneBrainEnabled();
-  const rawAnchor =
-    ONE_BRAIN && rawSkill && typeof body.anchor === "string"
+  const chipAnchor =
+    ONE_BRAIN && chipSkill && typeof body.anchor === "string"
       ? body.anchor.slice(0, 5000)
       : undefined;
-  const rawCards = ONE_BRAIN && rawSkill ? sanitizeCards(body.cards) : undefined;
+  const chipCards = ONE_BRAIN && chipSkill ? sanitizeCards(body.cards) : undefined;
 
   if (rawAsk.length === 0) {
     return Response.json({ error: "message is required" }, { status: 400 });
@@ -528,6 +537,15 @@ export async function POST(request: Request): Promise<Response> {
     deliveredSkills = latestCut.props.deliveredSkills ?? [];
   }
 
+  // ── (6c) The chip on a resume ──
+  // A chip turn cut off before any card is retried as the chip asked: its sentence is subject-less on
+  // its own, so without the pin the model may push back instead of running. Once cards landed the
+  // resume finishes in words only (§4.5), so the pin and its riders go.
+  const keepChip = !resumeOf || deliveredSkills.length === 0;
+  const rawSkill = keepChip ? chipSkill : undefined;
+  const rawAnchor = keepChip ? chipAnchor : undefined;
+  const rawCards = keepChip ? chipCards : undefined;
+
   // ── (7) Persist the USER turn first (mirrors grounded-chat route ordering) ──
   // Persona-grounded → persist as a `persona-chat-turn` block (the sub-thread, D-03);
   // open chat → the existing `markdown` block. Both round-trip loadMessages validation.
@@ -583,6 +601,19 @@ export async function POST(request: Request): Promise<Response> {
         if (disconnect) await disconnect;
         return control.reason();
       };
+      /** Resolves the moment the turn ends early (Stop, the deadline, an unreadable flag). Never rejects. */
+      const endedEarly = new Promise<typeof ENDED_EARLY>((resolve) => {
+        if (control.signal.aborted) resolve(ENDED_EARLY);
+        else control.signal.addEventListener("abort", () => resolve(ENDED_EARLY), { once: true });
+      });
+      /**
+       * A frame from the loop goes out only while the turn is live. Once it ended early the record stops
+       * too, so what the creator saw and what is saved end at the same moment, and a loop still working
+       * after the end (a run that was out) reaches no one.
+       */
+      const fromLoop = (event: string, data: unknown) => {
+        if (control.reason() === null) send(event, data);
+      };
 
       /**
        * Every exit but done: saves what streamed, at the turn's derived ids. Stop → `stopped`, no
@@ -595,16 +626,19 @@ export async function POST(request: Request): Promise<Response> {
         if (exit === "cut-off") {
           log.error("chat turn cut off", { turnId, reason: why ?? "error", ...(err !== undefined ? { error: String(err) } : {}) });
         }
+        // True once every row, the status row last, is held: only then is there a turn to resume.
+        let saved = false;
         if (openThread) {
           try {
             for (const row of record.rowsFor(exit, turnId)) {
               await insertMessageOnce(row.id, openThread.id, "assistant", row.blocks, kcStamp().kcGenVersion);
             }
+            saved = true;
           } catch (saveErr) {
             log.error("chat turn: saving the turn's end failed", { turnId, exit, error: String(saveErr) });
           }
         }
-        if (exit === "cut-off") send("error", { message: CUT_OFF_MESSAGE });
+        if (exit === "cut-off") send("error", { message: CUT_OFF_MESSAGE, ...(saved ? { resumable: true } : {}) });
       };
 
       // The whole turn runs under keepAlive: a creator who leaves without Stop still gets it finished
@@ -745,7 +779,11 @@ export async function POST(request: Request): Promise<Response> {
               },
               profileRow,
             );
-            const agentResult = await runChatAgentStream(
+            // The latest run write (`persistRun`; the loop runs one run at a time): a turn that ends early
+            // waits for it, so a run being saved at that moment is listed as delivered and not offered
+            // again by Retry the rest.
+            let runWrite: Promise<void> = Promise.resolve();
+            const loop = runChatAgentStream(
               {
                 // A resume adds the app's note after the bundle (see RESUME_NOTE).
                 ask: resumeOf ? `${userMessage}${RESUME_NOTE}` : userMessage,
@@ -790,32 +828,35 @@ export async function POST(request: Request): Promise<Response> {
                   profileRow,
                   audience: activeAudience,
                   // Real skill phase boundaries → the client's progress spine (mirrors skill routes).
-                  onStage: (name, status) => send("stage", { name, status }),
+                  onStage: (name, status) => fromLoop("stage", { name, status }),
                   // …and the artifacts those phases touched. An agent-dispatched hooks run IS the
                   // hooks pipeline, so its wait shows the same proven outliers the skill route's does.
-                  onEvidence: (evidence) => send("evidence", evidence),
+                  onEvidence: (evidence) => fromLoop("evidence", evidence),
                 },
-                // The record sees every frame, so an early exit saves what the creator saw. Prose stops
-                // being recorded once Stop is known: an unbound turn can still flush held text after
-                // a Stop the creator never saw.
+                // The record sees every frame, so an early exit saves what the creator saw. Nothing is
+                // recorded or sent once the turn has ended early (`fromLoop`): an unbound turn can still
+                // flush held text after a Stop the creator never saw, and a search or run that was out
+                // at Stop still returns its cards.
                 onToken: (delta) => {
-                  if (control.reason() === null) record.text(delta);
+                  if (control.reason() !== null) return;
+                  record.text(delta);
                   send("token", { delta });
                 },
                 onBlock: (block) => {
+                  if (control.reason() !== null) return;
                   record.block(block);
                   send("block", { block });
                 },
                 // The run-capsule seam: the moment the agent commits to a skill, tell the client WHICH
                 // (display key), so the spine labels itself + seeds that skill's stage plan before the
                 // first stage event. One frame, additive — old clients simply ignore the event.
-                onDispatch: (skill) => send("dispatch", { skill }),
+                onDispatch: (skill) => fromLoop("dispatch", { skill }),
                 // A streaming turn cannot answer 402, so the refusal body rides its own frame and the
                 // client raises the same paywall dialog every other refused skill raises.
-                onCreditWall: (quota) => send("credit-wall", { quota }),
+                onCreditWall: (quota) => fromLoop("credit-wall", { quota }),
                 // Phase 5: revise_remix's free-tool side channel. Fires only after a successful
                 // write, so the client's refetch signal never fires on a no-op or a failed revise.
-                onRevised: (r) => send("revised", r),
+                onRevised: (r) => fromLoop("revised", r),
               },
               {
                 // THE TRIAL WALL, on chat's back door. This route is free BY DECISION (the glue of the
@@ -860,8 +901,8 @@ export async function POST(request: Request): Promise<Response> {
                 // RLS, same client `getBlueprint`/`updateVariantScript` already expect) + the resolved
                 // user id, mirroring how `getBlueprint` is called on the dedicated blueprint route.
                 remix: { service: createServiceClient(), userId: user.id },
-                // Turn durability (spec §4.2, §4.4): the turn's Stop, read at every round boundary
-                // and cutting the model's stream mid-token.
+                // Turn durability (spec §4.2, §4.4): the turn's Stop, read at every round boundary after
+                // the first and when a run returns (and watched below), cutting the model's stream mid-token.
                 signal: control.signal,
                 checkpoint: () => control.checkpoint(),
                 // Spec §4.3: a skill run's row is written the moment the run returns, before its bill
@@ -869,22 +910,45 @@ export async function POST(request: Request): Promise<Response> {
                 // the loop, unbilled, and the turn ends cut off.
                 persistRun: async (run, n) => {
                   if (!openThread) return;
-                  // Stage A (F-3): stamp the run like every dedicated skill route does. The
-                  // chat door was the one unstamped path — a reloaded turn lost its skill +
-                  // audience and the intro fell back to the renderer's literal 'General'.
-                  const stamped = run.skillKey
-                    ? [runHeaderBlock({ skill: run.skillKey, audienceLabel: activeAudience?.name, platform }), ...run.blocks]
-                    : run.blocks;
-                  await insertMessageOnce(deriveRowId(turnId, `run:${n}`), openThread.id, "assistant", stamped, kcStamp().kcGenVersion);
-                  // Only once the row is held, and the loop's own array: the record matches these
-                  // blocks by identity when they stream, so they are not saved a second time.
-                  record.runPersisted(run.blocks, run.skillKey);
+                  // The turn already ended early and its rows are saved: a run returning now is not
+                  // written, and the throw keeps it unbilled and unshown.
+                  if (control.reason() !== null) throw new Error("chat turn already ended: run not written");
+                  runWrite = (async () => {
+                    // Stage A (F-3): stamp the run like every dedicated skill route does. The
+                    // chat door was the one unstamped path — a reloaded turn lost its skill +
+                    // audience and the intro fell back to the renderer's literal 'General'.
+                    const stamped = run.skillKey
+                      ? [runHeaderBlock({ skill: run.skillKey, audienceLabel: activeAudience?.name, platform }), ...run.blocks]
+                      : run.blocks;
+                    await insertMessageOnce(deriveRowId(turnId, `run:${n}`), openThread.id, "assistant", stamped, kcStamp().kcGenVersion);
+                    // Only once the row is held, and the loop's own array: the record matches these
+                    // blocks by identity when they stream, so they are not saved a second time.
+                    record.runPersisted(run.blocks, run.skillKey);
+                  })();
+                  await runWrite;
                 },
               }
             );
-            // The loop has returned, so there is nothing left for the deadline to cut. Stopping the
-            // timer here keeps it from marking a finished turn cut off while the exit is decided.
+            // An early end leaves the loop running (a run still out): what it does afterwards is
+            // discarded, and its late failure is nobody's.
+            loop.catch(() => {});
+            // The flag is watched while the loop works, so a Stop is seen even when the loop is blocked
+            // in a run and the platform never reports the disconnect.
+            control.watch();
+            const agentResult = await Promise.race([loop, endedEarly]);
+            // The loop has returned, or the turn ended: nothing is left for the deadline to cut or for
+            // the watch to read. Stopping both here keeps a finished turn from being marked cut off
+            // while the exit is decided.
             control.dispose();
+
+            // Ended early while the loop was still working (a run, a held round): the turn is saved now,
+            // as what streamed, not when the loop gets round to returning (spec §4.2; a minute later,
+            // under any newer question, or never if the run outlives the function).
+            if (agentResult === ENDED_EARLY) {
+              await runWrite.catch(() => {});
+              await endEarly(await reasonSettled());
+              return;
+            }
 
             // The runners' REAL warnings (Stage A) — the loop used to hardcode `[]`, so a
             // degraded chat-dispatched run (grounding failed, a card dropped, an anchor not

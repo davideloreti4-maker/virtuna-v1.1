@@ -5,7 +5,7 @@
  * The real route and loop, with only the I/O faked (turn-harness.ts).
  */
 import { describe, expect, it, vi } from "vitest";
-import { db, failRound, ledger, post, readAll, script, seedCutOffTurn, textRound, callRound, lastRequest } from "./turn-harness";
+import { db, failRound, ledger, post, readAll, script, seedCutOffTurn, textRound, callRound, lastRequest, requestAt } from "./turn-harness";
 import { deriveRowId } from "@/lib/threads/turn-ids";
 import { setThreadTitleIfEmpty } from "@/lib/threads/threads";
 
@@ -171,13 +171,23 @@ describe("Retry the rest", () => {
     expect(db().tables.messages!).toHaveLength(before);
   });
 
-  it("a resume carries no chip: no pinned run, no certain predispatch", async () => {
-    seedCutOffTurn(CUT, { ask: "hooks", delivered: [], prose: "Part" });
+  it("a resume after cards landed carries no chip: no pinned run, no certain predispatch", async () => {
+    seedCutOffTurn(CUT, { ask: "hooks", delivered: ["hooks"], prose: "Part" });
     script([textRound("rest")]);
     // `anchor` and `cards` ride only beside a skill (2d), so dropping the skill drops them too.
     const sse = await readAll(await post({ ask: "hooks", turnId: NEXT, resumeOf: CUT, skill: "hooks" }));
     expect(lastRequest().tool_choice).toBe("auto");
     expect(sse).not.toContain("event: predispatch");
+  });
+
+  it("a chip turn cut off before any card keeps its pin on the resume: the chip's run, as the chip asked (Minor 3)", async () => {
+    seedCutOffTurn(CUT, { ask: "Make these punchier", delivered: [], prose: "Let me" });
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const sse = await readAll(await post({ ask: "Make these punchier", turnId: NEXT, resumeOf: CUT, skill: "hooks", anchor: "The cafeteria locks at 2am." }));
+    // Round 1 is pinned to the chip's generator, as on the original send.
+    expect(requestAt(0).tool_choice).toEqual({ type: "function", function: { name: "generate_hooks" } });
+    expect(sse).toContain('event: predispatch\ndata: {"skill":"hooks","certain":true}');
+    expect(ledger).toEqual([{ action: "hooks" }]);
   });
 
   it("with dispatch off a resume is refused before the marker, the user row or a run", async () => {

@@ -4,9 +4,26 @@
  * the I/O faked (turn-harness.ts).
  */
 import { describe, expect, it, vi } from "vitest";
-import { db, failRound, failRunWrite, hold, kept, ledger, post, readAll, script, HOOK_CARD, callRound, textRound } from "./turn-harness";
+import {
+  db,
+  failRound,
+  failRunWrite,
+  hold,
+  holdRun,
+  holdRunWrite,
+  kept,
+  ledger,
+  post,
+  readAll,
+  script,
+  settle,
+  HOOK_CARD,
+  callRound,
+  textRound,
+} from "./turn-harness";
 import { deriveRowId } from "@/lib/threads/turn-ids";
 import { setStopFlag } from "@/lib/threads/stop-flags";
+import { SOFT_DEADLINE_MS, STOP_WATCH_MS } from "@/lib/tools/turn-control";
 
 const TURN = "0f6b1a52-8f0e-4c4e-9a4b-2a0f6a1d9c11";
 const rowsOf = () => db().tables.messages!.filter((r) => r.role === "assistant");
@@ -30,6 +47,8 @@ describe("chat turn durability", () => {
     failRound(2, new Error("DashScope 500: InternalError.Algo"));
     const sse = await readAll(await post({ ask: "hooks", turnId: TURN }));
     expect(sse).toContain("The answer was cut off.");
+    // Its cut-off row is saved, so the client may offer Retry the rest (Minor 2).
+    expect(sse).toContain('"resumable":true');
     expect(sse).not.toContain("InternalError");
     const ids = rowsOf().map((r) => r.id);
     expect(ids).toContain(deriveRowId(TURN, "run:0"));
@@ -120,5 +139,129 @@ describe("chat turn durability", () => {
     const sse = await readAll(await post({ ask: "help" }));
     expect(sse).toMatch(/"turnId":"[0-9a-f-]{36}"/);
     expect(rowsOf()).toHaveLength(1);
+  });
+
+  // ── Final fix wave (C1, I1, Minor 2) ──
+
+  const statusOf = () =>
+    (blocksOf(rowsOf().find((r) => r.id === deriveRowId(TURN, "status"))!)[0] as { props: { status: string; deliveredSkills?: string[] } }).props;
+
+  it("C1: a Stop flag with no disconnect at all: the paid run that returns afterwards is discarded and the turn ends stopped", async () => {
+    // Vercel without cancellation never fires request.signal; the watch is held still here, so only
+    // the loop's read after the run can see the flag.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const run = holdRun();
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const reading = readAll(await post({ ask: "hooks for meal prep", turnId: TURN }));
+    await run.reached;
+    await setStopFlag("u1", TURN);
+    run.release();
+    const sse = await reading;
+    await Promise.all(kept);
+    await settle();
+    expect(sse).not.toContain('"hook-card"');
+    expect(sse).not.toContain("event: error");
+    expect(ledger).toEqual([]);
+    expect(rowsOf().map((r) => r.id)).toEqual([deriveRowId(TURN, "status")]);
+    expect(statusOf().status).toBe("stopped");
+  });
+
+  it("C1/I1: a Stop during the final round's words with no disconnect is seen by the route's watch, and saved as stopped", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const release = hold(1, [{ text: "Post three times a week " }], [{ text: "and keep one day for a long one." }]);
+    const reading = readAll(await post({ ask: "how often should I post?", turnId: TURN }));
+    await setStopFlag("u1", TURN);
+    await vi.advanceTimersByTimeAsync(STOP_WATCH_MS);
+    // The round is still held: the route ended the turn without waiting for it.
+    const sse = await reading;
+    expect(sse).not.toContain("event: error");
+    expect(rowsOf().map((r) => r.id)).toEqual([deriveRowId(TURN, "text"), deriveRowId(TURN, "status")]);
+    expect((blocksOf(rowsOf()[0]!)[0] as { props: { text: string } }).props.text).toBe("Post three times a week");
+    expect(statusOf().status).toBe("stopped");
+    release();
+    await settle();
+    expect(rowsOf()).toHaveLength(2);
+  });
+
+  it("I1: Stop during a paid run writes the stopped rows at once, before the run returns; the run then returns to nothing", async () => {
+    const run = holdRun();
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const stop = new AbortController();
+    const reading = readAll(await post({ ask: "hooks for meal prep", turnId: TURN }, { signal: stop.signal })).catch(() => "");
+    await run.reached;
+    await setStopFlag("u1", TURN);
+    stop.abort();
+    await reading;
+    await Promise.all(kept);
+    // The run is still out.
+    expect(rowsOf().map((r) => r.id)).toEqual([deriveRowId(TURN, "status")]);
+    expect(statusOf().status).toBe("stopped");
+    run.release();
+    await settle();
+    expect(rowsOf().map((r) => r.id)).toEqual([deriveRowId(TURN, "status")]);
+    expect(ledger).toEqual([]);
+  });
+
+  it("I1: the soft deadline during a paid run writes the cut-off rows at the deadline, not when the run returns", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    const run = holdRun();
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const reading = readAll(await post({ ask: "hooks for meal prep", turnId: TURN }));
+    await run.reached;
+    await vi.advanceTimersByTimeAsync(SOFT_DEADLINE_MS);
+    const sse = await reading;
+    expect(sse).toContain("The answer was cut off.");
+    expect(sse).toContain('"resumable":true');
+    expect(rowsOf().map((r) => r.id)).toEqual([deriveRowId(TURN, "status")]);
+    expect(statusOf()).toMatchObject({ status: "cut-off", deliveredSkills: [] });
+    run.release();
+    await settle();
+    expect(rowsOf().map((r) => r.id)).toEqual([deriveRowId(TURN, "status")]);
+    expect(ledger).toEqual([]);
+  });
+
+  it("I1: a run whose row is being written when the turn ends early is waited for, and listed as delivered", async () => {
+    vi.stubEnv("NODE_ENV", "production"); // no Upstash: the disconnect's flag read is "unknown" → cut off
+    const write = holdRunWrite();
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const leave = new AbortController();
+    const reading = readAll(await post({ ask: "hooks for meal prep", turnId: TURN }, { signal: leave.signal })).catch(() => "");
+    await write.reached;
+    leave.abort();
+    await settle();
+    // The route waits for the write that is out before it saves the turn's end.
+    expect(rowsOf().some((r) => r.id === deriveRowId(TURN, "status"))).toBe(false);
+    write.release();
+    const sse = await reading;
+    await Promise.all(kept);
+    await settle();
+    // Its cards are in the thread for the next read, but no frame goes out after the turn ended.
+    expect(sse).not.toContain('"hook-card"');
+    expect(rowsOf().map((r) => r.id)).toEqual([deriveRowId(TURN, "run:0"), deriveRowId(TURN, "status")]);
+    expect(statusOf()).toMatchObject({ status: "cut-off", deliveredSkills: ["hooks"] });
+    // The row is in the thread, so the run is charged, once.
+    expect(ledger).toEqual([{ action: "hooks" }]);
+  });
+
+  it("Minor 2: an error frame is resumable only when the cut-off row was saved", async () => {
+    // The turn breaks before any word, and the database is down for its save.
+    script([
+      (): AsyncIterable<unknown> => {
+        db().failOn("messages", "insert");
+        throw new Error("DashScope 500");
+      },
+    ]);
+    const sse = await readAll(await post({ ask: "how often should I post?", turnId: TURN }));
+    expect(sse).toContain("The answer was cut off.");
+    expect(sse).not.toContain("resumable");
+    expect(rowsOf()).toEqual([]);
+  });
+
+  it("Minor 2: with dispatch off an error is never resumable (that path writes no cut-off row)", async () => {
+    vi.stubEnv("CHAT_AGENT_DISPATCH", "false");
+    failRound(1, new Error("DashScope 500"));
+    const sse = await readAll(await post({ ask: "how often should I post?", turnId: TURN }));
+    expect(sse).toContain("The answer was cut off.");
+    expect(sse).not.toContain("resumable");
   });
 });

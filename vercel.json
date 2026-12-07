@@ -6,6 +6,9 @@
     "src/app/api/analyze/route.ts": {
       "maxDuration": 300,
       "memory": 2048
+    },
+    "src/app/api/tools/chat/route.ts": {
+      "supportsCancellation": true
     }
   },
   "crons": [
