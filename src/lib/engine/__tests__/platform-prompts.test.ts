@@ -68,6 +68,7 @@ import { runPredictionPipeline } from "@/lib/engine/pipeline";
 import { resetCircuitBreaker } from "@/lib/engine/deepseek";
 import { runFold } from "@/lib/engine/wave3/fold";
 import { selectPersonaSlots } from "@/lib/engine/wave3/persona-registry";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 
 // ── inputs (fixed: the fixtures were rendered from exactly these) ─────────────────────────────
 const FIXTURES = join(__dirname, "fixtures", "tiktok-prompts");
@@ -101,6 +102,21 @@ const TIKTOK_PHRASE: Record<string, string> = {
   "fold-system": "You are simulating TEN TikTok viewers",
   "text-analysis-system": "You are a TikTok content analyst.",
   "text-analysis-user": "Analyze this TikTok content:",
+};
+
+/** The Instagram phrase for each guarded prompt: "Instagram Reels" for the feed, "Instagram Reel" for one video. */
+const INSTAGRAM_PHRASE: Record<string, string> = {
+  "omni-unified-system": "You are an expert Instagram Reels content analyst",
+  "omni-unified-user": "Analyze this Instagram Reel and return",
+  "split-video-system": "You are an expert Instagram Reels content analyst",
+  "split-video-user": "Watch this Instagram Reel and return",
+  "split-audio-system": "You are an expert Instagram Reels content analyst",
+  "split-audio-user": "Listen to this Instagram Reel audio track",
+  "split-coherence-system": "You are an expert Instagram Reels content analyst",
+  "apollo-system": "for one Instagram Reel (JSON below)",
+  "fold-system": "You are simulating TEN Instagram Reels viewers",
+  "text-analysis-system": "You are an Instagram Reels content analyst.",
+  "text-analysis-user": "Analyze this Instagram Reels content:",
 };
 
 // ── reading what was sent ─────────────────────────────────────────────────────────────────────
@@ -255,5 +271,62 @@ describe("TikTok prompts are byte-identical to the text captured before the Inst
   it.each(Object.entries(TIKTOK_PHRASE))("%s names TikTok once, at the phrase an Instagram run swaps", (name, phrase) => {
     if (CAPTURE) return;
     expect(fixture(name).split(phrase)).toHaveLength(2);
+  });
+});
+
+/** The split's three prompts, as sent: its two legs and its coherence call (read off the call, so a
+ *  run that forgets to hand the platform to coherence fails). */
+function sentSplitPrompts(): Record<string, string> {
+  const videoLeg = firstCall(isVideoLeg, "the split's video leg");
+  const audioLeg = firstCall(isAudioLeg, "the split's audio leg");
+  return {
+    "split-video-system": systemOf(videoLeg),
+    "split-video-user": userOf(videoLeg),
+    "split-audio-system": systemOf(audioLeg),
+    "split-audio-user": userOf(audioLeg),
+    "split-coherence-system": systemOf(firstCall(isCoherence, "the split's coherence call")),
+  };
+}
+
+/** The perception prompts (omni's unified read and the split's three) of a run on `platform`, as sent. */
+async function renderPerception(platform: VideoPlatform): Promise<Record<string, string>> {
+  answerEverything();
+  await analyzeVideoWithOmni(VIDEO_URL, { ...HINTS, platform });
+  await runModalitySplit(VIDEO_URL, { ...HINTS, platform });
+  const unified = firstCall(isUnifiedOmni, "the unified omni read");
+  return {
+    "omni-unified-system": systemOf(unified),
+    "omni-unified-user": userOf(unified),
+    ...sentSplitPrompts(),
+  };
+}
+
+describe("perception prompts name the run's platform", () => {
+  it("platform 'tiktok' sends exactly the TikTok fixtures", async () => {
+    for (const [name, text] of Object.entries(await renderPerception("tiktok"))) expect(text, name).toBe(fixture(name));
+  });
+
+  it("platform 'instagram' swaps the platform phrase and nothing else", async () => {
+    for (const [name, text] of Object.entries(await renderPerception("instagram"))) {
+      expectOnlySwap(text, name, TIKTOK_PHRASE[name]!, INSTAGRAM_PHRASE[name]!);
+    }
+  });
+
+  // The split is on by default, so a video read reaches the split THROUGH analyzeVideoWithOmni. The
+  // flag is read at module load: re-import omni with it on.
+  it("an Instagram read through the split (the default path) hands the platform to every split call", async () => {
+    vi.stubEnv("ENGINE_AUDIO_SPLIT", "true");
+    vi.resetModules();
+    try {
+      const { analyzeVideoWithOmni: readWithSplit } = await import("@/lib/engine/qwen/omni-analysis");
+      answerEverything();
+      await readWithSplit(VIDEO_URL, { ...HINTS, platform: "instagram" });
+      for (const [name, text] of Object.entries(sentSplitPrompts())) {
+        expectOnlySwap(text, name, TIKTOK_PHRASE[name]!, INSTAGRAM_PHRASE[name]!);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });
