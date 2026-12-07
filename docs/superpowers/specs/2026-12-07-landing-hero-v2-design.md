@@ -38,19 +38,20 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
 - **Form:**
   - One line at 360, 375 and 390 px. 13 px text, 28 high, fully round. The height is its padding round the New tag
     (4 px top and bottom; 5 px and 30 high from 960 px), not a fixed height, so a wrapped line would show as a taller
-    pill. The e2e checks it at the phone size and at 360/375/390: box height ≤ line-height + vertical padding + 2.
+    pill instead of spilling out of it. The e2e counts the line boxes of the words after the tag (one distinct top)
+    at 393 and at 360/375/390.
   - Fill `rgba(255,255,255,.04)` with a 10% hairline. The hairline goes to 16% on hover.
   - The New tag is a cream fill with ink text, 11 px, weight 600.
-- **The light (owner follow-up, 2026-12-07):** a thin highlight travels round the hairline, one lap in 4 s, linear,
-  forever.
-  - White at low alpha (peak 0.5), never the accent: the counter holds it. No glow, no blur, no shadow spread.
+- **The light (owner follow-up, 2026-12-07):** a short highlight laps the hairline once every 4 s, linear, forever,
+  at an even speed: the same length and the same speed on the straights and round the ends.
+  - White at 55%, never the accent: the counter holds it. No glow, no blur, no shadow spread.
   - The static 10% hairline stays underneath, so the border is always visible.
-  - Built as a `::before` with its own rule (the build folds selector lists into `:is()`, where a pseudo-element
-    never renders): a `conic-gradient` turned by an `@property` angle (`--pill-a`), masked to a 1 px ring with the
-    `content-box` / `xor` (`exclude`) technique.
-  - Reduced motion: no light, only the hairline. The page's pause control (`data-paused`) holds it.
-  - On a pill this wide a conic light crawls through the middle of the long edges and wraps each end as a broader
-    arc; that is the technique's look.
+  - Built as an `aria-hidden` inline `<svg>` over the pill (no `<title>`) holding one `<rect>` that traces the border
+    0.5 px in: geometry in CSS (`x`/`y` 0.5px, `calc(100% - 1px)`, `rx` half the rect's height: 13.5 px, 14.5 px from
+    960 px), `pathLength="100"`, a 1 px round-capped stroke dashed `9 91`, its `stroke-dashoffset` animated 0 → −100.
+  - Owner ruling, fix round 1: the first build, a conic gradient turned round the pill's centre, crawled along the
+    long edges and whipped round the ends on a 311 × 28 pill. The SVG stroke replaced it.
+  - Reduced motion: the svg is not shown; only the hairline. The page's pause control (`data-paused`) holds it.
 - **Colour:** no accent anywhere in it.
 
 ### 2. Headline and live counter
@@ -90,7 +91,9 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
   - Once the page runs, the moving copy is written one `<span>` per character, each painting its own gradient, so a
     character that moves keeps its paint.
   - On each live tick (after the 2.4 s run), only the digits that changed roll in: up from 0.35em under the line while
-    they fade in, 380 ms, ease-out. The digits that did not change and the commas do not move.
+    they fade in, 380 ms, ease-out. The digits that did not change and the commas do not move. On a carry (…19 → …20)
+    both changed digits roll.
+  - The page's pause control holds the ticking (fix round 1); the figure catches up on play, as after a hidden tab.
   - The opening run writes plainly every frame and never rolls. Tabular figures keep the line's width still.
 - **Reduced motion:** no run, no ticking and no roll. The figure is set once to `value(now)` on mount.
 - **Screen readers:**

@@ -26,6 +26,14 @@ type Size = (typeof SIZES)[number];
 const atSize = (s: Size) => test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr });
 /** The pill over the headline (hero.tsx). */
 const PILL = 'section[aria-labelledby="attila-hero"] a[href="#clone"]';
+/** How many lines the pill's words stand on: the line boxes of everything after the New tag, by their distinct tops. */
+const pillLines = (page: Page) =>
+  page.locator(PILL).evaluate((el) => {
+    const words = document.createRange();
+    words.setStartAfter(el.querySelector(":scope > span")!);
+    words.setEndBefore(el.querySelector(":scope > svg")!);
+    return new Set([...words.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+  });
 
 /*
  * The brain's real weight: three.js, react-three-fiber, three-stdlib's GLTF loader, and the mesh. Production chunks are
@@ -464,15 +472,8 @@ test.describe("first screen", () => {
           return { height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) };
         }, s.name === "desktop" ? "#attila-hero" : "[data-covers] p");
         expect(lines.height).toBeLessThanOrEqual(2 * lines.line + 1);
-        /* the pill on one line on a phone (owner 2026-12-07): its height is its padding round its line, so a wrapped
-           line would make it taller */
-        if (s.name === "phone") {
-          const pill = await page.locator(PILL).evaluate((el) => {
-            const cs = getComputedStyle(el);
-            return { height: el.getBoundingClientRect().height, max: parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2 };
-          });
-          expect(pill.height).toBeLessThanOrEqual(pill.max);
-        }
+        /* the pill's words on one line on a phone (owner 2026-12-07) */
+        if (s.name === "phone") expect(await pillLines(page)).toBe(1);
       });
 
       test("every main button opens /start: the hero's plainly, the close's with the handle typed beside it, each plan card's with its plan", async ({ page }) => {
@@ -627,14 +628,10 @@ test.describe("pill", () => {
         await page.evaluate(async () => {
           await document.fonts.ready;
         });
-        const pill = await page.locator(PILL).evaluate((el) => {
-          const cs = getComputedStyle(el);
-          const r = el.getBoundingClientRect();
-          return { height: r.height, max: parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2, left: r.left, right: r.right };
-        });
-        expect(pill.height).toBeLessThanOrEqual(pill.max);
-        expect(pill.left).toBeGreaterThanOrEqual(0);
-        expect(pill.right).toBeLessThanOrEqual(width);
+        expect(await pillLines(page)).toBe(1);
+        const box = (await page.locator(PILL).boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
       });
     });
   }

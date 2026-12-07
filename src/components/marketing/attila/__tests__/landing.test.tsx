@@ -36,6 +36,11 @@ describe("AttilaLanding", () => {
     const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text(count(SCALE.viewersPerTest))}` });
     expect(pill).toHaveAccessibleName("New Test on 1,000 clones of your audience");
     expect(pill).toHaveAttribute("href", "#clone");
+    // the light round its hairline: a rect tracing the border, its length normalised to 100 so one dash laps it at an
+    // even speed (owner 2026-12-07); hidden from readers, no title
+    const lap = pill.querySelector('svg[aria-hidden="true"] > rect[pathLength="100"]');
+    expect(lap).not.toBeNull();
+    expect(lap!.closest("svg")!.querySelector("title")).toBeNull();
     expect(pill.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(hero.querySelector("#clone")).toHaveTextContent(WORDS.hero.clone.title);
     // the line: TikTok's icon, then the ledger's first row as counted, its creator's @ in the full tone (owner

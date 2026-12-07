@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import styles from "./landing.module.css";
+import { isPaused } from "./pause";
 import { count, datasetAt, SCALE } from "./scale";
 
 /** The run when the page opens: up to the figure now, easing out. */
@@ -56,8 +57,9 @@ function paint(el: HTMLElement, text: string, roll: boolean) {
  * The server writes the counted figure (10,283,914), so the number is true before any script and never more than the
  * real one; a reader hears that figure once (the moving copy is hidden from them). Once the page runs it counts up to
  * the figure now over 2.4 s, then grows by one whenever the dataset does, up to `SCALE.datasetMaxDays` (90 days) after
- * the count, where it holds until someone recounts. A hidden tab stops it and it catches up on return. With reduced
- * motion it is set once to the figure now and stays.
+ * the count, where it holds until someone recounts. A hidden tab or the page's pause control (pause.ts, the store the
+ * hero film and the band read too) stops it, and it catches up on return. With reduced motion it is set once to the
+ * figure now and stays.
  *
  * It is the hero's one accent (owner 2026-12-07): a coral gradient lit from above, clipped to the glyphs
  * (landing.module.css `.figure`). The script writes the moving copy one span per character, each painting itself; on a
@@ -99,7 +101,7 @@ export function DatasetCount() {
         return;
       }
       check = setInterval(() => {
-        if (!document.hidden) write(datasetAt(Date.now()), true);
+        if (!document.hidden && !isPaused()) write(datasetAt(Date.now()), true);
       }, CHECK_MS);
     };
     raf = requestAnimationFrame(run);

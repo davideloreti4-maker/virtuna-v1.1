@@ -5,6 +5,7 @@ import { act, cleanup, render } from "@testing-library/react";
 
 import { DatasetCount, runFrom } from "../count-up";
 import styles from "../landing.module.css";
+import { setPaused } from "../pause";
 import { count, DATASET_TICK_MS, datasetAt, SCALE } from "../scale";
 
 const DAY = 86_400_000;
@@ -44,6 +45,7 @@ beforeEach(() => {
   hidden(false);
 });
 afterEach(() => {
+  setPaused(false);
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -81,6 +83,21 @@ describe("DatasetCount", () => {
     expect(parts(container).moving).toBe(count(datasetAt(Date.now())));
   });
 
+  it("holds while the page is paused and catches up on play", () => {
+    motion(false);
+    const { container } = render(<DatasetCount />);
+    act(() => vi.advanceTimersByTime(2600));
+    const before = parts(container).moving;
+    act(() => setPaused(true));
+    act(() => vi.advanceTimersByTime(DATASET_TICK_MS * 3));
+    expect(parts(container).moving).toBe(before);
+    expect(rolling(container)).toEqual([]);
+    act(() => setPaused(false));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(parts(container).moving).toBe(count(datasetAt(Date.now())));
+    expect(parts(container).moving).not.toBe(before);
+  });
+
   it("with reduced motion is set once to the figure now and does not move", () => {
     motion(true);
     const { container } = render(<DatasetCount />);
@@ -109,6 +126,25 @@ describe("DatasetCount", () => {
       after.at(-1)!.dispatchEvent(new Event("animationend", { bubbles: true }));
     });
     expect(rolling(container)).toEqual([]);
+  });
+
+  it("on a carry rolls every digit that changed (…19 → …20); the rest keep their nodes and stay still", () => {
+    // half way between two videos, on a figure ending in 9
+    vi.setSystemTime(NOW + 5.5 * DATASET_TICK_MS);
+    motion(false);
+    const { container } = render(<DatasetCount />);
+    act(() => vi.advanceTimersByTime(2600));
+    const before = cells(container);
+    const was = before.map((c) => c.textContent);
+    expect(was.join("")).toBe(count(datasetAt(Date.now())));
+    expect(was.join("")).toMatch(/19$/);
+    act(() => vi.advanceTimersByTime(DATASET_TICK_MS));
+    const after = cells(container);
+    expect(after.map((c) => c.textContent).join("")).toMatch(/20$/);
+    expect(after.map((c) => c.textContent).join("")).toBe(count(datasetAt(Date.now())));
+    after.forEach((c, i) => expect(c).toBe(before[i]));
+    expect(after.flatMap((c, i) => (c.textContent === was[i] ? [] : [i]))).toEqual([after.length - 2, after.length - 1]);
+    expect(rolling(container)).toEqual([after.at(-2), after.at(-1)]);
   });
 
   it("never rolls during the opening run: every frame is a plain write", () => {
