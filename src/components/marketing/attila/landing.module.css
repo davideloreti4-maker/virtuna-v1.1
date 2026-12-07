@@ -251,6 +251,8 @@
 .handle button { border: 0; cursor: pointer; font-family: inherit; }
 @media (min-width: 960px) {
   .handle { grid-template-columns: 264px auto; }
+  /* one row with the round 48 px button (.btn from 960 px): the field takes its height and its round ends */
+  .handleField { height: 48px; padding: 0 20px; border-radius: 999px; }
   .handle button { padding: 0 30px; }
 }
 
