@@ -10,6 +10,12 @@
  * Pure, no server imports: the chat route passes `HydratedMessage`s, the open-thread route and the
  * client pass their own rows. Rows are in stored order (`created_at`). Groups are joined by ids, never
  * by place, so a row that lands late (a left turn's) is no worse than before.
+ *
+ * A row with no question of its own (an answer, a refine, a field's Read, a react card) belongs to the
+ * turn it follows, and within that turn to the version that was CURRENT when it was stored: the newest
+ * version's question or a later choice naming a version of that turn, whichever came last so far. So a row
+ * stored after a flip back to version 1 lands in version 1, the version on screen (spec §4.3 step 1, final
+ * review 2026-12-08).
  */
 
 const CHOICE = "turn-choice";
@@ -70,78 +76,66 @@ function isChoiceRow(row: VersionRow): boolean {
   return row.role !== "user" && blocks.length > 0 && blocks.every((b) => b?.type === CHOICE);
 }
 
-interface Segment<R> {
-  userRowId: string | null;
+/** A run of rows outside every turn: those before the first question, or a question with no id and its answers. */
+interface Loose<R> {
   rows: R[];
-  at: number;
 }
 
 export function resolveVersions<R extends VersionRow>(input: readonly R[]): ResolvedThread<R> {
-  // 1. Segments: a question and the rows after it up to the next question. Choices are taken out.
-  const segments: Segment<R>[] = [];
-  const choices: Array<{ chosen: string; at: number }> = [];
-  input.forEach((raw, at) => {
+  const groups: VersionGroup<R>[] = [];
+  const groupOfRow = new Map<string, VersionGroup<R>>();
+  // Each turn's or loose run's place in the thread, at its first row.
+  const places: Array<VersionGroup<R> | Loose<R>> = [];
+  let open: VersionGroup<R> | Loose<R> | null = null;
+  let last: VersionGroup<R> | null = null;
+
+  // One walk in stored order. A question joins the turn it replaces (or starts one) and is current there
+  // when stored; a choice naming a stored version of a turn makes that version current; any other row joins
+  // whichever version of the turn it follows is current at that point. Choices are taken out.
+  for (const raw of input) {
     let row = raw;
     if (row.role !== "user" && row.blocks?.some((b) => b?.type === CHOICE)) {
       for (const b of row.blocks) {
         const chosen = chosenOf(b);
-        if (chosen !== null) choices.push({ chosen, at });
+        const group = chosen === null ? undefined : groupOfRow.get(chosen);
+        if (group) group.current = group.members.findIndex((m) => m.userRowId === chosen);
       }
       const rest = row.blocks.filter((b) => b?.type !== CHOICE);
-      if (rest.length === 0) return;
+      if (rest.length === 0) continue;
       row = { ...row, blocks: rest };
     }
     if (row.role === "user") {
-      segments.push({ userRowId: typeof row.id === "string" && row.id ? row.id : null, rows: [row], at });
-    } else if (segments.length === 0) {
-      segments.push({ userRowId: null, rows: [row], at });
+      const id = typeof row.id === "string" && row.id ? row.id : null;
+      if (id === null) {
+        open = { rows: [row] };
+        places.push(open);
+        continue;
+      }
+      // A question that replaces an earlier question joins that question's group.
+      const target = replacesOf(row);
+      const joined = target ? groupOfRow.get(target) : undefined;
+      const group: VersionGroup<R> = joined ?? { members: [], current: 0 };
+      if (!joined) {
+        groups.push(group);
+        places.push(group);
+      }
+      group.members.push({ userRowId: id, rows: [row] });
+      group.current = group.members.length - 1;
+      groupOfRow.set(id, group);
+      open = last = group;
+    } else if (open === null) {
+      open = { rows: [row] };
+      places.push(open);
+    } else if ("members" in open) {
+      open.members[open.current]!.rows.push(row);
     } else {
-      segments[segments.length - 1]!.rows.push(row);
+      open.rows.push(row);
     }
-  });
-
-  // 2. Groups: a question that replaces an earlier question joins that question's group.
-  const groups: VersionGroup<R>[] = [];
-  const groupOfRow = new Map<string, VersionGroup<R>>();
-  const groupOfSegment = new Map<Segment<R>, VersionGroup<R>>();
-  const firstSegment = new Map<VersionGroup<R>, Segment<R>>();
-  const atOf = new Map<string, number>();
-  for (const seg of segments) {
-    if (seg.userRowId === null) continue;
-    const target = replacesOf(seg.rows[0]!);
-    const joined = target ? groupOfRow.get(target) : undefined;
-    const group = joined ?? { members: [], current: 0 };
-    if (!joined) {
-      groups.push(group);
-      firstSegment.set(group, seg);
-    }
-    group.members.push({ userRowId: seg.userRowId, rows: seg.rows });
-    groupOfRow.set(seg.userRowId, group);
-    groupOfSegment.set(seg, group);
-    atOf.set(seg.userRowId, seg.at);
   }
 
-  // 3. Current: whichever came last, the newest version's question or a choice naming a member.
-  for (const group of groups) {
-    let current = group.members.length - 1;
-    let currentAt = atOf.get(group.members[current]!.userRowId)!;
-    for (const c of choices) {
-      if (c.at <= currentAt || groupOfRow.get(c.chosen) !== group) continue;
-      current = group.members.findIndex((m) => m.userRowId === c.chosen);
-      currentAt = c.at;
-    }
-    group.current = current;
-  }
-
-  // 4. The current path.
+  // The current path: each turn's current version at its first version's place.
   const rows: R[] = [];
-  for (const seg of segments) {
-    const group = groupOfSegment.get(seg);
-    if (!group) rows.push(...seg.rows);
-    else if (firstSegment.get(group) === seg) rows.push(...group.members[group.current]!.rows);
-  }
-  let last: VersionGroup<R> | null = null;
-  for (let i = segments.length - 1; i >= 0 && !last; i--) last = groupOfSegment.get(segments[i]!) ?? null;
+  for (const p of places) rows.push(...("members" in p ? p.members[p.current]!.rows : p.rows));
   return { rows, groups, last };
 }
 

@@ -78,6 +78,32 @@ describe("resolveVersions", () => {
     expect(ids(r.rows)).toEqual(["x", "q1", "a1"]);
     expect(r.groups).toHaveLength(1);
   });
+
+  // final review 2026-12-08 (I1): a row with no question of its own (a refine, a field's Read, a react card)
+  // belongs to the version that was current when it was stored, not to the newest by place.
+  it("a row stored after a flip back joins the version on screen, not the newest", () => {
+    const r = resolveVersions([Q("q1", "a?"), A("a1", "one"), Q("q2", "a?", "q1"), A("a2", "two"), C("c1", "q1"), A("o", "orphan")]);
+    expect(r.last?.current).toBe(0);
+    expect(ids(r.rows)).toEqual(["q1", "a1", "o"]);
+    expect(ids(r.last!.members[1]!.rows)).toEqual(["q2", "a2"]);
+  });
+
+  it("a row stored after a choice of the newest version stays in it", () => {
+    const r = resolveVersions([Q("q1", "a?"), A("a1", "one"), Q("q2", "a?", "q1"), A("a2", "two"), C("c1", "q1"), C("c2", "q2"), A("o", "orphan")]);
+    expect(r.last?.current).toBe(1);
+    expect(ids(r.rows)).toEqual(["q2", "a2", "o"]);
+    expect(ids(r.last!.members[0]!.rows)).toEqual(["q1", "a1"]);
+  });
+
+  it("a choice naming another turn's question never moves a row", () => {
+    const r = resolveVersions([
+      Q("q1", "a?"), A("a1", "one"), Q("q2", "a?", "q1"), A("a2", "two"),
+      Q("q9", "next?"), C("c1", "q1"), A("a9", "next."),
+    ]);
+    expect(ids(r.last!.members[0]!.rows)).toEqual(["q9", "a9"]);
+    expect(ids(r.groups[0]!.members[0]!.rows)).toEqual(["q1", "a1"]);
+    expect(ids(r.groups[0]!.members[1]!.rows)).toEqual(["q2", "a2"]);
+  });
 });
 
 describe("withoutGroup", () => {
@@ -99,6 +125,15 @@ describe("withInlineVersions", () => {
         [Q("q2", "a?", "q1"), A("a2", "two")],
       ],
     });
+  });
+
+  it("a row stored after a flip back rides in the chosen version's member", () => {
+    const out = withInlineVersions([Q("q1", "a?"), A("a1", "one"), Q("q2", "a?", "q1"), A("a2", "two"), C("c1", "q1"), A("o", "orphan")]);
+    expect(ids(out)).toEqual(["q1", "a1", "o"]);
+    expect(out[0]!.versions?.members.map(ids)).toEqual([
+      ["q1", "a1", "o"],
+      ["q2", "a2"],
+    ]);
   });
 });
 

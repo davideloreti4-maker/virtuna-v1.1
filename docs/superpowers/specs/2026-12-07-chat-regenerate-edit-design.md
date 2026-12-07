@@ -86,6 +86,9 @@ server's `HydratedMessage[]` and the client's `RehydrateMessage[]` both fit).
 1. **Segments.** A segment is a user row and the assistant rows after it up to the next user row (the
    grouping `orderedTurns` already uses). Rows before the first user row form a leading segment with no
    question. `turn-choice` blocks are removed from every segment (rows left empty are dropped).
+   *Final review 2026-12-08:* a non-user row belongs to the version of its turn that was current when it
+   was stored (the newest member's user row or a later marker naming a member of that turn, whichever came
+   last so far), not to the newest by place; so a row stored after a flip back lands in the version shown.
 2. **Groups.** A segment whose user row's markdown carries `replaces: X` joins the group of the segment whose
    user row id is X. A link to a row not in the thread, or to a non-user row, is ignored: the segment stands
    alone. A group's versions are its members in stored order (version 1 is the oldest).
