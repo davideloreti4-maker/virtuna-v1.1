@@ -113,9 +113,9 @@ const EDIT_MAX = 2000;
  * `fileTile` shows it before either is known (the live turn's staged file is a video already).
  * Never on a link turn. A turn whose text is only the video's file name is the tile alone.
  *
- * With `onEdit` (the thread's last turn, chat regenerate and edit §6.4): a quiet Edit under the bubble, shown
- * on hover and focus with a fine pointer and always with a coarse one; pressed, the bubble becomes a text box
- * of its shape, with Cancel and Send.
+ * With `onEdit` (the thread's last turn, chat regenerate and edit §6.4): a quiet Edit beside the bubble, on
+ * its start side (owner ruling 2026-12-07), shown on hover and focus with a fine pointer and always with a
+ * coarse one; pressed, the bubble becomes a text box of its shape, with Cancel and Send.
  */
 export function NextUserTurn({
   text,
