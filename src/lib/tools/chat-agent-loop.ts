@@ -1258,6 +1258,10 @@ export async function runChatAgentStream(
     await deps.checkpoint?.();
     if (deps.signal?.aborted) break;
 
+    // Dev only (turn durability §5): makes the error exit reachable in a live check.
+    const faultAfter = process.env.NODE_ENV !== "production" ? Number(process.env.CHAT_FAULT_AFTER_ROUND) : NaN;
+    if (Number.isInteger(faultAfter) && round > faultAfter) throw new Error("injected fault");
+
     // CONSUMED, not merely read: a pin left standing would force the same tool every remaining
     // round, which is the exact failure `forceSkill`'s "round 1 ONLY" rule exists to prevent.
     const roundPin = pinNextRound;

@@ -152,4 +152,32 @@ describe("runChatAgentStream — Stop and the order of a run", () => {
     expect(stream).toHaveBeenCalledTimes(1);
     expect(checkpoint).toHaveBeenCalledTimes(1);
   });
+
+  it("the dev fault switch throws after round n, and never in production", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("CHAT_FAULT_AFTER_ROUND", "1");
+    const stream = scripted([callChunks("generate_hooks", { topic: "x" }), [textChunk("later")]]);
+    await expect(
+      runChatAgentStream(input(), {
+        streamComplete: stream,
+        model: "m",
+        seed: 1,
+        skills: [hooksSkill(async () => ({ blocks: [HOOK_CARD], warnings: [] }))],
+        billing: { gate: async () => ({ allowed: true }), bill: async () => {} },
+      }),
+    ).rejects.toThrow("injected fault");
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(runChatAgentStream(input(), { streamComplete: scripted([[textChunk("ok")]]), model: "m", seed: 1, skills: [] })).resolves.toBeTruthy();
+    // The same two-round turn as above reaches round 2, so this is the line that proves production ignores the switch.
+    await expect(
+      runChatAgentStream(input(), {
+        streamComplete: scripted([callChunks("generate_hooks", { topic: "x" }), [textChunk("later")]]),
+        model: "m",
+        seed: 1,
+        skills: [hooksSkill(async () => ({ blocks: [HOOK_CARD], warnings: [] }))],
+        billing: { gate: async () => ({ allowed: true }), bill: async () => {} },
+      }),
+    ).resolves.toMatchObject({ text: "later" });
+    vi.unstubAllEnvs();
+  });
 });
