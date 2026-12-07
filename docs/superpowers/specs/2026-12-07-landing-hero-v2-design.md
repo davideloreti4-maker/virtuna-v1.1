@@ -45,8 +45,13 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
     fully round. The height is its padding round the New tag (4 px top and bottom; 5 px and 30 high from 960 px), not
     a fixed height, so a wrapped line would show as a taller pill instead of spilling out of it. The e2e counts the
     line boxes of the words after the tag (one distinct top) at 393 and at 360/375/390.
-  - **Measured (round 2, "audience clones"):** one line, 28 high, at 360 (322.9 wide at 12.5 px, room 328), 375
-    (322.9), 390 and 393 (332.7 at 13 px); one line from 960 px (352.3 × 30).
+  - **Room to spare under 380 px (review, round 2):** with 12.5 px text the pill also draws in its sides (4 / 6),
+    its gaps (4) and the tag's sides (5), 12 px in all, so a fallback-font flash or a phone's text scaling does not
+    wrap it. The height stays 28, so the light's 13.5 px radius stays concentric. The e2e asserts at least 12 px of
+    room left inside the gutters at 360/375/390.
+  - **Measured (round 2, "audience clones"):** one line, 28 high: at 360 310.9 wide (room 328, 17.1 to spare), at
+    375 310.9 (32.1 to spare), at 390 and 393 332.7 at 13 px (25.3 and 28.3 to spare); one line from 960 px
+    (352.3 × 30).
   - Fill `rgba(255,255,255,.04)` with a 10% hairline. The hairline goes to 16% on hover.
   - **The words carry it (round 2):** `var(--text)`, weight 500, `letter-spacing: -0.006em`.
   - **The New tag is quiet (round 2; the solid cream fill outweighed the words):** its word in `var(--text)` on a faint
@@ -212,7 +217,9 @@ The floating phone bar still stands in for the button whenever no main button, t
 screen.
 
 **Spacing (owner round 2, "give the hero a bit more space"):** each gap up about a quarter to a third, on the
-landing's spacing steps.
+landing's own spacing steps. Those include 36, which the round-2 brief's list (4 … 32 / 40 / 48 …) left out but the
+page already uses for vertical rhythm (the ledger's and the receipts' lists, the close's action, the price's reminder);
+the two 36s here stand by the controller's ruling.
 
 | | Phone | ≥960 px |
 |---|---|---|

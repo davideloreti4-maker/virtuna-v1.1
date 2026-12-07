@@ -637,6 +637,13 @@ test.describe("pill", () => {
         const box = (await page.locator(PILL).boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(width);
+        /* with room to spare inside the hero's gutters (review 2026-12-07): a fallback-font flash before Inter loads, or
+           a phone's text scaling, must not wrap it */
+        const room = await page.locator('section[aria-labelledby="attila-hero"]').evaluate((s) => {
+          const cs = getComputedStyle(s);
+          return s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        });
+        expect(room - box.width).toBeGreaterThanOrEqual(12);
       });
     });
   }

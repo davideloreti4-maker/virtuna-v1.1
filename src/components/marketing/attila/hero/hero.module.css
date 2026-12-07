@@ -43,7 +43,6 @@
   transition: box-shadow 0.16s;
 }
 .pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-.pill svg { width: 14px; height: 14px; color: var(--mute); }
 /* the New tag, quiet (owner round 2: the solid cream blob outweighed the words): its words in the full tone on a faint
    fill inside a 10% ring, no accent */
 .tag {
@@ -57,14 +56,17 @@
   font-weight: 600;
   letter-spacing: 0.01em;
 }
-.chev { flex: none; transition: transform 0.16s; }
+.chev { flex: none; width: 14px; height: 14px; color: var(--mute); transition: transform 0.16s; }
 @media (hover: hover) {
   .pill:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
   .pill:hover .chev { transform: translateX(2px); }
 }
-/* the words are longer (round 2): under 380 px the pill steps down to 12.5 px, never less */
+/* the words are longer (round 2): under 380 px the pill steps down to 12.5 px, never less, and draws in its sides,
+   its gaps and the tag's sides (12 px in all), so it keeps room to spare at 360 for a fallback font or text scaling.
+   Its height, so the light's 13.5 px radius, is unchanged. */
 @media (max-width: 379.98px) {
-  .pill { font-size: 12.5px; }
+  .pill { gap: 4px; padding-inline: 4px 6px; font-size: 12.5px; }
+  .tag { padding-inline: 5px; }
 }
 /* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once
    every 4 s at an even speed, on the straights and round the ends alike. An SVG rect traces the border 0.5 px in (its
