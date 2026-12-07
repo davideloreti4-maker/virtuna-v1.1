@@ -83,12 +83,16 @@ export function textResultOf(population: unknown): TextResultModel | null {
  * The detail sheet's short read of a result (spec 2026-12-07 §2.2): the two groups that stop most and the
  * one that stops least, from the same sorted groups the result page lists. A group is never named twice:
  * three or more give two and one; two give one and one; one gives one and no least; none gives nothing.
+ * Nor is a number printed twice (controller ruling, Task 1 review): when the least prints the same whole
+ * percent (`percent`) as one that stops most, there is no least.
  */
 export function stopExtremes(model: TextResultModel): { most: TextGroup[]; least: TextGroup | null } {
   const groups = model.groups;
   if (groups.length === 0) return { most: [], least: null };
   if (groups.length === 1) return { most: [groups[0]!], least: null };
-  return { most: groups.slice(0, groups.length >= 3 ? 2 : 1), least: groups[groups.length - 1]! };
+  const most = groups.slice(0, groups.length >= 3 ? 2 : 1);
+  const least = groups[groups.length - 1]!;
+  return { most, least: most.some((g) => g.percent === least.percent) ? null : least };
 }
 
 /** Each wedge lit to its group's percent, ink only; a group with no segment is outlines. */

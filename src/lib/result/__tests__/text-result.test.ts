@@ -170,4 +170,19 @@ describe("stopExtremes", () => {
     expect(stopExtremes(one)).toEqual({ most: [one.groups[0]], least: null });
     expect(stopExtremes(textResultOf(population(30))!)).toEqual({ most: [], least: null });
   });
+
+  it("the one that stops least prints the same percent as one that stops most: no least, so no number shows twice", () => {
+    // 20.4 and 19.6 both print 20: the rounded `percent` the sheet shows is what counts, not the stored rate.
+    const three = textResultOf(segmentsPopulation([["saver", 0.4, 50], ["lurker", 0.3, 20.4], ["sharer", 0.3, 19.6]]))!;
+    expect(stopExtremes(three).most.map((g) => [g.group, g.percent])).toEqual([
+      ["saver", 50],
+      ["lurker", 20],
+    ]);
+    expect(stopExtremes(three).least).toBeNull();
+    const two = textResultOf(segmentsPopulation([["saver", 0.5, 40], ["lurker", 0.5, 40]]))!;
+    expect(stopExtremes(two)).toEqual({ most: [two.groups[0]], least: null });
+    // One point apart still names the least.
+    const apart = textResultOf(segmentsPopulation([["saver", 0.4, 50], ["lurker", 0.3, 21], ["sharer", 0.3, 20]]))!;
+    expect(stopExtremes(apart).least?.group).toBe("sharer");
+  });
 });
