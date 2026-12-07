@@ -87,6 +87,46 @@ describe("gatherCorpusForRun — one proven video per run", () => {
     expect(r.source?.teardownId).toBe("near");
   });
 
+  it("a failed paid scrape with an empty cache still grounds on the nearest proven row, and says the scrape failed", async () => {
+    // Spec §1.1: never left without a source while the corpus has rows. Paying for "Find new
+    // outliers" must not leave the run with less than the free path on the same topic.
+    const retrieve = vi.fn(async (_input, deps) =>
+      deps?.config ? { examples: [example("near")], enough: true, stats } : { examples: [], enough: false, stats },
+    ) as unknown as Retrieve;
+    const gather = vi.fn(async () => {
+      throw new Error("Apify monthly usage cap reached");
+    });
+    const warnings: string[] = [];
+    const r = await gatherCorpusForRun(
+      { ...base, allowScrape: true, warnings },
+      { retrieve, gather: gather as never, ...noDistill },
+    );
+    expect(gather).toHaveBeenCalledOnce();
+    expect(r.source?.teardownId).toBe("near");
+    expect(r.warrant).toBe("structural");
+    expect(r.grounded).toBe(true);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Apify monthly usage cap reached");
+  });
+
+  it("a failed paid scrape with nothing anywhere still degrades to none, warning once", async () => {
+    const retrieve = vi.fn(async () => ({ examples: [], enough: false, stats })) as unknown as Retrieve;
+    const warnings: string[] = [];
+    const r = await gatherCorpusForRun(
+      { ...base, allowScrape: true, warnings },
+      {
+        retrieve,
+        gather: (async () => {
+          throw new Error("Apify monthly usage cap reached");
+        }) as never,
+        ...noDistill,
+      },
+    );
+    expect(r.source ?? null).toBeNull();
+    expect(r.warrant).toBe("none");
+    expect(warnings).toEqual(["grounding failed (degraded to ungrounded): Apify monthly usage cap reached"]);
+  });
+
   it("a pinned source is used as given and retrieval never runs", async () => {
     const retrieve = vi.fn() as unknown as Retrieve;
     const fetchById = vi.fn(async (id: string) => example(id));

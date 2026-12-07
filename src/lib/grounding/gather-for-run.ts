@@ -612,7 +612,16 @@ export async function gatherCorpusForRun(
     }
     // Nothing anywhere. A FAILED scrape is a fact the user should hear (it is why the run is
     // ungrounded); an EMPTY one is the same outcome the free path would have produced, silently.
-    if (liveFailure) throw liveFailure;
+    if (liveFailure) {
+      // One proven video per run (spec §1.1): never left without a source while the corpus has rows.
+      // A failed paid scrape (Apify capped) must not leave the run with less than the free path on
+      // the same topic, which grounds on the nearest proven row below. The creator still hears that
+      // the scrape failed, in words true of a run that IS grounded.
+      const near = input.single ? await nearestProven() : null;
+      if (!near) throw liveFailure;
+      input.warnings.push(`live scrape failed (grounded on one library video instead): ${liveFailure.message}`);
+      return settleSingle(near, false, "structural");
+    }
     console.info(`[grounding] live scrape and cache both empty for "${query}" — degrading to ungrounded`);
     if (input.single) {
       const near = await nearestProven();
