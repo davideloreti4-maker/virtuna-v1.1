@@ -124,17 +124,24 @@ order, and the prose it sent through `onToken`). Every exit takes this path:
 - The creator never sees a provider's raw message. The `error` frame carries one plain line, "The answer
   was cut off."; the raw message is logged with the turnId (`createLogger`, module `tools.chat`).
 - A cut-off turn shows what was delivered, the note, and **Retry the rest**.
+- **Last turn only (owner ruling 2026-12-07).** Retry the rest is offered only while the cut-off turn is
+  the thread's last turn and no run is in flight. The marker and the continuation are appended at the
+  thread's end, so after a newer question they would be read back under that question.
 - Retry the rest posts the original ask with `resumeOf: <turnId>`. The route:
-  - checks the turn belongs to this user's open thread and is the thread's LATEST `cut-off` turn
-    (anything else → 409, and the client hides the button);
+  - checks the turn belongs to this user's open thread, is the thread's LATEST `cut-off` turn that no
+    `resumed` marker names, and that no user row follows it (anything else → 409, and the client hides
+    the button);
   - writes no user row;
   - replays the thread as saved, so the model sees the cut-off turn's cards on screen and its prose so
     far (`openChatPriorTurns`, unchanged), plus one app note: "Your previous answer was cut off. Continue
     it from where it stopped. The cards on screen are already delivered; do not make them again.";
   - **does not bind** any skill in that turn's `deliveredSkills`, so they cannot run or charge again;
-  - appends the new rows (a new turnId) and rewrites the cut-off turn's status row to `resumed`, which
-    hides Retry.
-- A resume that itself breaks is cut off again and offers its own Retry the rest.
+  - appends a `resumed` marker row (id derived from the cut-off turnId, written insert-once, so a second
+    resume of the same turn is a 409), then the new rows under a new turnId. The renderer hides Retry
+    when a later marker names the turn.
+- A resume that itself breaks is cut off again and offers its own Retry the rest. A resume chain
+  inherits the delivered skills: a resume's own cut-off row lists the union of the skills it inherited
+  and the ones it delivered, so no skill delivered anywhere in the chain runs again.
 
 ### 4.6 Client
 
@@ -156,8 +163,9 @@ the loop, the block registry and the turn control run for real.
 - A run that returns after Stop: no row, no bill, no frame.
 - A disconnect without a flag: the turn completes and saves (keepAlive registered).
 - An unreadable flag: the turn ends cut off.
-- A resume: writes no user row, binds no delivered skill, appends after the cut-off turn and flips its
-  status to resumed; a resume of an older or another user's turn → 409.
+- A resume: writes no user row, binds no delivered skill, appends a `resumed` marker and then its rows
+  after the cut-off turn; a second resume of the same turn, a resume of an older or another user's turn,
+  or one after a newer question → 409.
 - Derived ids: writing any part twice leaves one row.
 
 **Live, local dev, e2e user, no Apify** (`LIVE_SCRAPE_DEFAULT=false ENGINE_GUESS_PIN=false`):
