@@ -205,6 +205,11 @@ const ATTEMPT_OF: ReadonlyMap<string, string> = new Map(
   ].map(([active, done]) => [done, active] as const),
 );
 
+/** A finished step's words → the words it showed while it worked (`ATTEMPT_OF`); its own words when it has none. */
+export function workingWordsOf(words: string): string {
+  return ATTEMPT_OF.get(words) ?? words;
+}
+
 /** A step frame's id as part of a step id: the client refuses ids past 64 characters. */
 const MAX_FRAME_ID = 40;
 
@@ -401,7 +406,7 @@ function lastStepCrossed(state: StepsState): RunStep | null {
   const current = state.steps.filter((s) => ofCurrentRun(state, s.id));
   const last = current[current.length - 1];
   if (!last || current.some((s) => s.status === "active") || last.status === "failed") return null;
-  return { ...last, status: "failed", words: ATTEMPT_OF.get(last.words) ?? last.words };
+  return { ...last, status: "failed", words: workingWordsOf(last.words) };
 }
 
 function fromSkillEnd(given: StepsState, skill: string, ok: boolean): Derived {

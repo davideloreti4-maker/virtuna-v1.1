@@ -52,7 +52,10 @@ describe("the step line", () => {
   it("under words already written, the step's line takes the working mark's place", () => {
     const { container } = renderTurn({ userTurn: "q", blocks: [md("Checking this week's prices.")], live: live({ step: { kind: "page", detail: "lidl.de" } }) });
     expect(container.textContent).toContain("Checking this week's prices.");
-    const status = screen.getByRole("status");
+    // The line under the words, its own status (the run's region above the words stays on the page, empty:
+    // it holds a run's steps, and there are none).
+    const status = container.querySelector<HTMLElement>('[data-part="run-status"]')!;
+    expect(status).toHaveAttribute("role", "status");
     expect(status).toHaveTextContent("Reading lidl.de");
     // One mark: the line's own, not a second one under the words.
     expect(marks(container)).toHaveLength(1);
@@ -61,7 +64,8 @@ describe("the step line", () => {
 
   it("once the step ends, the words keep the working mark and no line", () => {
     const { container } = renderTurn({ userTurn: "q", blocks: [md("Checking this week's prices.")], live: live({ step: null }) });
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(container.querySelector('[data-part="run-status"]')).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(marks(container)).toHaveLength(1);
     expect(marks(container)[0]).toHaveAttribute("data-state", "working");
   });

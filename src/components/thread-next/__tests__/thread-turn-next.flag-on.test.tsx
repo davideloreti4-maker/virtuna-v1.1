@@ -874,7 +874,8 @@ describe("while a run is live", () => {
       blocks: [runHeader("hooks"), preamble, ...MEAL_PREP_HOOKS],
       live: { ...live, stages: [{ name: "Generating", status: "done" }] },
     });
-    expect(screen.queryByRole("status")).toBeNull();
+    // The line is gone; the run's one region stays, empty, while the stream is open.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(outline()).toBeNull();
     expect(cards(container)).toHaveLength(1);
     expect(gauges()).toHaveLength(3);
@@ -994,7 +995,8 @@ describe("while a run is live", () => {
     expect(outline()).toBeNull();
     expect(cards(container)).toHaveLength(0);
     rerender({ userTurn: "hi", blocks: [md("Post three times")], live });
-    expect(screen.queryByRole("status")).toBeNull();
+    // The line is gone; the run's one region stays, empty, while the stream is open.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     // Streamed word by word (each word its own fading span), so read as the answer's text.
     expect(container.querySelector(".md")).toHaveTextContent("Post three times");
     expect(screen.queryByTestId("followup-row")).toBeNull();
@@ -1011,7 +1013,7 @@ describe("while a run is live", () => {
     expect(screen.queryByText(/Looks like/)).toBeNull();
     rerender({ userTurn: "hooks for my app", blocks: [md("Which angle do you want: the price or the speed?")], live });
     expect(screen.queryByText("Thinking")).toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(outline()).toBeNull();
     expect(container.querySelector(".md")).toHaveTextContent("Which angle do you want: the price or the speed?");
     expect(screen.queryByTestId("followup-row")).toBeNull();
@@ -1501,9 +1503,41 @@ describe("the run's steps (spec 2026-12-07 §3)", () => {
     expect(screen.getByRole("button", { name: "Searched the web · 2 steps" })).toBeInTheDocument();
   });
 
+  // Fix round 1 (Important 1): a region mounted with its content already in it is often not read, so the
+  // run's one region stays on the page while the stream is open, words or not, and a step is ADDED to it.
+  // (The streamed words are the answer's own polite text, not a status.)
+  it("words written, then a search begins: its step is added to the run's one region, already on the page", () => {
+    const searching: RunStep = { id: "tool:1:0", words: "Searching the web", status: "active", evidence: { query: "best time to post" } };
+    const live = (steps: RunStep[], step: { kind: "web"; detail: string } | null) => ({ skill: "chat" as const, isStreaming: true, stages: [], steps, step });
+    const statuses = () => screen.getAllByRole("status");
+    const { rerender } = renderTurn({ userTurn: "when should I post?", blocks: [md("Let me check.")], live: live([], null) });
+    expect(statuses()).toHaveLength(1);
+    const region = statuses()[0]!;
+    expect(region).toBeEmptyDOMElement();
+    rerender({ userTurn: "when should I post?", blocks: [md("Let me check.")], live: live([searching], { kind: "web", detail: "best time to post" }) });
+    expect(statuses()).toEqual([region]);
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region.querySelectorAll('[data-part="run-step"]')).toHaveLength(1);
+    expect(region).toHaveTextContent("Searching the web: best time to post");
+    expect(region.querySelectorAll('[role="status"], [aria-live]')).toHaveLength(0);
+  });
+
+  it("a search begun in the wait goes on under the first words: the same list in the same region, not drawn again", () => {
+    const searching: RunStep = { id: "tool:1:0", words: "Searching the web", status: "active", evidence: { query: "best time to post" } };
+    const live = { skill: "chat" as const, isStreaming: true, stages: [], steps: [searching], step: { kind: "web" as const, detail: "best time to post" } };
+    const { rerender } = renderTurn({ userTurn: "when should I post?", blocks: [], live });
+    const region = screen.getByRole("status");
+    const row = rows()[0]!;
+    rerender({ userTurn: "when should I post?", blocks: [md("Let me check.")], live });
+    expect(screen.getAllByRole("status")).toEqual([region]);
+    expect(rows()[0]).toBe(row);
+  });
+
   it("with no list (a run from before this change), the chat's live line under the words is as it was", () => {
     renderTurn({ userTurn: "when should I post?", blocks: [md("Let me check.")], live: { skill: "chat", isStreaming: true, stages: [], step: { kind: "web", detail: "best time to post" } } });
-    expect(screen.getByRole("status")).toHaveTextContent("Searching the web: best time to post");
+    const line = document.querySelector('[data-part="run-status"]')!;
+    expect(line).toHaveAttribute("role", "status");
+    expect(line).toHaveTextContent("Searching the web: best time to post");
   });
 
   // A card's step is no checkpoint until the card is out (derive.ts), so while the chat puts one together
@@ -1511,7 +1545,7 @@ describe("the run's steps (spec 2026-12-07 §3)", () => {
   it("a card being put together after a search: the list folded above the words, the live line says it under them", () => {
     renderTurn({ userTurn: "compare them", blocks: [md("Here is how they compare.")], live: { skill: "chat", isStreaming: true, stages: [], steps: [SEARCHED, READ_PAGES], step: { kind: "card" } } });
     expect(screen.getByRole("button", { name: "Searched the web · 2 steps" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("status")).toHaveTextContent(/^Putting it in a card$/);
+    expect(document.querySelector('[data-part="run-status"]')).toHaveTextContent(/^Putting it in a card$/);
   });
 
   it("the same before any word: the list, and under it in the same region the line that says the card", () => {
@@ -1543,10 +1577,38 @@ describe("the run's steps (spec 2026-12-07 §3)", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("a run that stopped with a step still marked working: nothing works any more, so no live list; the line folded", () => {
+  // FOLD-IN A (fix round 1): the server's `fail` crosses the run's last step when every step had finished
+  // (derive.ts `lastStepCrossed`), in the words it showed while it worked; the live copy says the same.
+  it("a run that failed live with every step finished and no result: its last step takes the cross, in its working words", () => {
+    renderTurn({ userTurn: ASK, blocks: [], live: { skill: "hooks", isStreaming: false, stages: [], error: "boom", onRetry: vi.fn(), steps: [FOUND, PICKED, WROTE] } });
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "done", "failed"]);
+    expect(rows()[2]!.querySelector('[data-part="step-words"]')).toHaveTextContent(/^Writing hooks on its shape$/);
+  });
+
+  it("but never a step of the chat's own, nor a run whose result is in the turn", () => {
+    const { unmount } = renderTurn({ userTurn: "when should I post?", blocks: [], live: { skill: "chat", isStreaming: false, stages: [], error: "boom", onRetry: vi.fn(), steps: [SEARCHED, READ_PAGES] } });
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "done"]);
+    unmount();
+    renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), ...MEAL_PREP_HOOKS], live: { skill: "hooks", isStreaming: false, stages: [], error: "boom", onRetry: vi.fn(), steps: [FOUND, PICKED, WROTE] } });
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "done", "done"]);
+    expect(rows()[2]!.querySelector('[data-part="step-words"]')).toHaveTextContent(/^Wrote hooks on its shape$/);
+  });
+
+  // Fix round 1 (Important 2): once the stream has ended no frame reaches the turn, so a step left working
+  // takes the cross the server stores for it (recorder `close`): the live copy and the stored copy agree.
+  it("a run stopped with a step still working: that step takes the cross, as the stored run keeps it, and the list stays open", () => {
     renderTurn({ userTurn: ASK, blocks: [], live: { skill: "hooks", isStreaming: false, stages: [], steps: [FOUND, WRITING] } });
     expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByRole("button", { name: "Looked through proven videos · 2 steps" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Looked through proven videos · 2 steps" })).toHaveAttribute("aria-expanded", "true");
+    expect(rows().map((r) => r.dataset.status)).toEqual(["done", "failed"]);
+    expect(rows()[1]!.querySelector('[data-part="step-words"]')).toHaveTextContent(/^Writing hooks on its shape$/);
+    expect(workingMarks()).toHaveLength(0);
+  });
+
+  it("a live run that ended with every step finished: nothing crossed, the line folded", () => {
+    renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), ...MEAL_PREP_HOOKS], live: { skill: "hooks", isStreaming: false, stages: [], steps: [FOUND, PICKED, WROTE] } });
+    expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toHaveAttribute("aria-expanded", "false");
+    expect(rows()).toHaveLength(0);
   });
 
   it("a wait drawn after the send (a reopened chat) counts its usual length from the run's own start", () => {
