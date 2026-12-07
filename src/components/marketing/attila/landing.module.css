@@ -343,7 +343,7 @@
 .band { padding: 0 var(--g) 96px; scroll-margin-top: 72px; }
 .bandIn { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; }
 .note {
-  max-width: 1180px;
+  max-width: 1000px;
   margin: 0 auto;
   padding-top: 12px;
   text-align: right;
@@ -387,8 +387,6 @@
   white-space: nowrap;
 }
 .wall .tm { flex: none; width: 16px; height: 16px; margin-top: 0; align-self: center; }
-/* a model that is coming, not in use: its name a tone quieter than the ones Attila is built on */
-.wall li[data-kind="next"] span, .wall li[data-kind="soon"] span { color: rgba(255, 255, 255, 0.62); }
 .wall li.slot { outline-offset: -6px; }
 .wall .slotTag { margin: 0; font-style: normal; }
 @media (min-width: 960px) {
