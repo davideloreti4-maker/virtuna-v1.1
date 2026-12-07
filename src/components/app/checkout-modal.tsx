@@ -42,7 +42,19 @@ interface CheckoutModalProps {
 /** What the modal says when no checkout can be shown: the server could not make one, or Whop could not load it. */
 const CHECKOUT_FAILED = "Checkout didn’t open. Try again in a minute.";
 
-const WHOP_APPEARANCE: Appearance = { theme: { appearance: "dark", accentColor: "gray" } };
+/**
+ * One surface. Left to itself Whop paints its order summary on the dialog's grey, its form column in a
+ * near-black panel inset from the dialog's edges, and its payment-method list (the card block) in a third
+ * dark fill: boxes inside boxes (the owner rejected it, 2026-12-07). The containers Whop fills go
+ * transparent (measured in its frame: the collection column and `whop-PaymentMethods`, rgb 25 25 25), so the
+ * checkout sits on the dialog and each field is drawn by its border, as the email field already is.
+ * Class names: docs.whop.com/elements/latest/checkout/checkout ("Styling").
+ */
+const WHOP_CLEAR = ["whop-Checkout", "whop-CheckoutDetails", "whop-CheckoutCollection", "whop-PaymentMethods"];
+const WHOP_APPEARANCE: Appearance = {
+  theme: { appearance: "dark", accentColor: "gray" },
+  classes: Object.fromEntries(WHOP_CLEAR.map((name) => [name, { backgroundColor: "transparent" }])),
+};
 
 /**
  * Whop's checkout for the session `/api/whop/checkout` made, on Whop Elements (2026-12-07). The iframe this
