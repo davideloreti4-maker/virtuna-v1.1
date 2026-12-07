@@ -337,7 +337,7 @@ const story = (page: Page) =>
       p: Number(getComputedStyle(pin).getPropertyValue("--p") || 0),
     };
   });
-/** The Audience page (panel "Your audience"): its four groups, its ring, and whether a group's sheet is open over it. */
+/** The Audience page at "Who they are" (panel "Your audience"): its ten groups, its ring, and whether a group's sheet is open over it. */
 const audienceOf = (page: Page) =>
   page.evaluate(() => {
     const root = document.querySelector<HTMLElement>(".pn-aud .ax-screen")!;
@@ -347,6 +347,8 @@ const audienceOf = (page: Page) =>
     return {
       open: root.dataset.sheet === "open",
       rows: [...root.querySelectorAll(".ax-groups li b")].map((b) => b.textContent),
+      tinted: [...root.querySelectorAll(".ax-gr.on b")].map((b) => b.textContent),
+      heading: root.querySelector(".ax-gh b")!.textContent,
       wedges: root.querySelectorAll("[data-wedge]").length,
       dimmed: root.querySelectorAll("[data-wedge].dim").length,
       sheet: [...sheet.querySelectorAll("p")].map((n) => n.textContent),
@@ -1352,10 +1354,12 @@ test.describe("platform", () => {
         await toPanel(page, s, 1, ".pn-aud");
         await page.waitForTimeout(300);
         const a1 = await audienceOf(page);
-        expect(a1).toMatchObject({ open: false, wedges: 10, dimmed: 0, rows: ["Loyal followers", "Silent viewers", "Commenters", "Sharers"] });
+        expect(a1).toMatchObject({ open: false, wedges: 10, dimmed: 0, tinted: [], heading: "Who they are" });
+        expect(a1.rows.slice(0, 5)).toEqual(["Loyal followers", "Silent viewers", "Commenters", "Sharers", "Fast scrollers"]);
+        expect(a1.rows).toHaveLength(10);
         await page.waitForTimeout(2200);
         const a2 = await audienceOf(page);
-        expect(a2).toMatchObject({ open: true, dimmed: 9, inFrame: true });
+        expect(a2).toMatchObject({ open: true, dimmed: 9, inFrame: true, tinted: ["Fast scrollers"] });
         expect(a2.sheet.slice(0, 2)).toEqual(["Fast scrollers", "120 of 1,000 viewers"]);
         expect(a2.sheet[2]).toMatch(/first second/);
         expect([a2.sheet[3], a2.sheet[5]]).toEqual(["How they judge a video", "Seen in your numbers"]);
@@ -1366,7 +1370,7 @@ test.describe("platform", () => {
         /* nothing walks from group to group by itself */
         await page.waitForTimeout(5000);
         expect((await audienceOf(page)).sheet).toEqual(a2.sheet);
-        expect(await page.locator(".pn-aud").textContent()).not.toMatch(/Stays for|Scrolls when/);
+        expect(await page.locator(".pn-aud").textContent()).not.toMatch(/Stays for|Scrolls when|Simulate a video for them|All 10/);
       });
 
       test("the result plays: four groups gone by 0:03, in coral, then at rest 460 watched to the end", async ({ page }) => {

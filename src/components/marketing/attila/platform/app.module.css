@@ -440,43 +440,40 @@
   .app :global(.ax-sgs) { padding: 16px 22px 10px; }
 }
 
-/* ── the Audience page (audience-next/audience-screen.tsx, ring-card.tsx, source-card.tsx, groups-card.tsx) ── */
+/* ── the Audience page, at "Who they are" (audience-next/audience-screen.tsx, groups-card.tsx, ring-card.tsx): the
+   card of the ten groups, the page's small ring over its rows, and beside them where the page's body is 600 wide ── */
 .app:global(.ax-aud) { height: 100%; }
 .app :global(.ax-pg) { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 0; }
-.app :global(.ax-rstage) { display: flex; flex: none; justify-content: center; overflow: hidden; padding: 24px 0; border-radius: 16px; background: radial-gradient(80% 70% at 50% 42%, #282828 0%, #1f1f1f 100%); box-shadow: 0 0 0 1px var(--a-line); }
-.app :global(.ax-rstage .ax-rc b) { font-size: 30px; line-height: 34px; letter-spacing: -0.045em; }
-.app :global(.ax-rstage .ax-swap > * > span) { margin-top: 0; }
-.app :global(.ax-rstage .ax-swap > * > span.nm) { font-size: 12px; }
+.app :global(.ax-groups) { flex: none; padding: 4px 16px 8px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
+.app :global(.ax-gh) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0 4px; }
+.app :global(.ax-gh b) { font-size: 16px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.app :global(.ax-gh span) { font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-lead) { display: flex; justify-content: center; padding: 8px 0; }
+/* the ring at RING_SCALE of its box, scaled from its top left corner; its centre lies over it, outside the scaling */
+.app :global(.ax-rsm) { position: relative; flex: none; }
+.app :global(.ax-rsm > .ax-ring) { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.app :global(.ax-rsm .ax-rc b) { font-size: 20px; line-height: 22px; font-weight: 700; letter-spacing: -0.045em; }
+.app :global(.ax-rsm .ax-swap > * > span) { margin-top: 0; font-size: 12px; line-height: 14px; }
+.app :global(.ax-rsm .ax-swap > * > span.nm) { font-size: 11px; }
 .app :global(.ax-swap) { display: grid; place-items: center; }
 .app :global(.ax-swap > *) { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; transition: opacity 0.2s ease; }
 .app :global(.ax-swap > .b), .app:global([data-sheet="open"] .ax-swap > .a) { opacity: 0; }
 .app:global([data-sheet="open"] .ax-swap > .b) { opacity: 1; }
-.app :global(.ax-srcc) { display: flex; flex: none; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
-.app :global(.ax-face) { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--a-sunk); font-size: 16px; font-weight: 560; }
-.app :global(.ax-face i) { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--a-fg); color: var(--a-on); box-shadow: 0 0 0 2px var(--a-surface); }
-.app :global(.ax-face i svg) { width: 10px; height: 10px; }
-.app :global(.ax-srcc > div) { flex: 1; min-width: 0; }
-.app :global(.ax-srcc b) { display: block; font-size: 16px; line-height: 22px; font-weight: 580; letter-spacing: -0.01em; }
-.app :global(.ax-srcc span) { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
-.app :global(.ax-srcc span svg) { flex: none; width: 12px; height: 12px; }
-.app :global(.ax-rb) { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 8px; background: var(--a-sunk); }
-.app :global(.ax-rb svg) { width: 18px; height: 18px; }
-.app :global(.ax-pg > .ax-pri) { flex: none; justify-content: center; gap: 8px; }
-.app :global(.ax-pg > .ax-pri svg) { opacity: 1; }
-.app :global(.ax-groups) { flex: none; padding: 4px 16px 8px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
-.app :global(.ax-gh) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0 4px; }
-.app :global(.ax-gh b) { font-size: 16px; line-height: 22px; font-weight: 580; letter-spacing: -0.01em; }
-.app :global(.ax-gh span) { font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
 .app :global(.ax-groups ul) { margin: 0; padding: 0; list-style: none; }
-.app :global(.ax-groups li) { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
 .app :global(.ax-groups li + li) { border-top: 1px solid var(--a-line); }
-.app :global(.ax-groups li > i) { flex: none; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: var(--a-fg); }
-.app :global(.ax-groups li > div) { flex: 1; min-width: 0; }
-.app :global(.ax-groups li b) { display: block; font-size: 15px; line-height: 20px; font-weight: 560; }
-.app :global(.ax-groups li span) { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
-.app :global(.ax-groups li em) { flex: none; font-style: normal; font-size: 15px; line-height: 20px; font-weight: 620; font-variant-numeric: tabular-nums; }
-.app :global(.ax-all) { display: flex; height: 44px; align-items: center; justify-content: space-between; margin: 4px 0; padding: 0 12px; border-radius: 10px; background: var(--a-sunk); font-size: 15px; font-weight: 540; }
-.app :global(.ax-all svg) { color: var(--a-fg2); }
+/* a row: 8 of room either side for its tint (the group whose sheet is open); the words stay where they are drawn */
+.app :global(.ax-gr) { display: flex; align-items: flex-start; gap: 12px; margin: 0 -8px; padding: 12px 8px; border-radius: 12px; transition: background-color 0.15s ease; }
+.app :global(.ax-gr.on) { background: var(--a-hover); }
+.app :global(.ax-gr > i) { flex: none; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: var(--a-fg); }
+.app :global(.ax-gr > span) { flex: 1; min-width: 0; }
+.app :global(.ax-gr b) { display: block; font-size: 15px; line-height: 20px; font-weight: 630; }
+.app :global(.ax-gr span span) { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
+.app :global(.ax-gr em) { flex: none; font-style: normal; font-size: 15px; line-height: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@container (min-width: 632px) {
+  .app :global(.ax-gb) { display: flex; align-items: flex-start; gap: 24px; }
+  .app :global(.ax-gb > ul) { flex: 1; min-width: 0; }
+  .app :global(.ax-lead) { padding: 12px 0; }
+}
 /* one group's sheet (audience-next/group-sheet.tsx on thread-next/answer-sheet.tsx): a bottom sheet on a phone, the
    centred 560 dialog from 768; over the page's scrim */
 .app :global(.ax-scrim) { position: absolute; inset: 0; background: var(--a-scrim); opacity: 0; transition: opacity 0.2s ease; }
@@ -517,6 +514,6 @@
 .app :global(.ax-moc) { display: flex; min-height: 158px; align-items: center; padding: 22px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
 
 @media (prefers-reduced-motion: reduce) {
-  .app :global(.ax-part .ax-land), .app :global(.ax-col), .app :global(.ax-sheet), .app :global(.ax-scrim), .app :global(.ax-wi), .app :global(.ax-ring g), .app :global(.ax-swap > *), .app :global(.ax-bar i), .app :global(.ax-g-v), .app :global(.ax-g-n), .app :global(.ax-g-p), .app :global(.ax-g-ring) { transition: none; }
+  .app :global(.ax-part .ax-land), .app :global(.ax-col), .app :global(.ax-sheet), .app :global(.ax-scrim), .app :global(.ax-wi), .app :global(.ax-ring g), .app :global(.ax-swap > *), .app :global(.ax-gr), .app :global(.ax-bar i), .app :global(.ax-g-v), .app :global(.ax-g-n), .app :global(.ax-g-p), .app :global(.ax-g-ring) { transition: none; }
   .app :global([data-g="running"] .ax-g-ring) { animation: none; }
 }

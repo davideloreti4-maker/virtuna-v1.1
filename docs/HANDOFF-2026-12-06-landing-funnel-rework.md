@@ -3,20 +3,25 @@
 Scope the owner set: TikTok/Instagram traffic → landing `/` → `/start` → the $1 trial payment → onboarding.
 Everything inside the app after that belongs to other sessions.
 
-## State right now
+## State right now (2026-12-07, morning)
 
-- Worktree `~/virtuna-v1.1/.claude/worktrees/hello-3dcf32`, branch `claude/hello-3dcf32`, on top of `9a37d9685`.
-- **Nothing is committed or pushed.** 91 tracked files changed, 3 deleted, 20 new. The work exists only in this
-  folder.
-- Last full check, 2026-12-07 00:05, on the finished tree: vitest 19,891 passed, 0 failed (1,169 files); `tsc` 0
-  errors; eslint clean on the 103 changed and new source files; `next build` passes; Playwright landing spec 78 of 78
-  on that production build; the page 16.4 screens at 1440 and 18.7 at 390, no sideways overflow.
-- `origin/main` is 20 commits ahead (`648067e60`) and touches none of these files, so it merges without a file
-  conflict. It did rework `src/components/audience-next/**`, the app page the Audience panel is drawn from: after
-  bringing main in, run the landing unit tests again (`__tests__/app-words.test.ts` runs the app's own functions) and
-  compare the panel with the app's page.
-- Merging a PR deploys to production. Do not merge without the owner.
-- Review pictures of the film and the panels: `.scratch/landing-review/` (gitignored).
+- Worktree `~/virtuna-v1.1/.claude/worktrees/hello-3dcf32`, branch `claude/hello-3dcf32`. **Committed and pushed**:
+  `f41d3db88` (the rework), a merge of `origin/main` (`eb2dd4dee`, 21 commits), then the Audience panel redraw.
+  The pull request is open and NOT merged. Merging deploys to production (about 4 minutes); the owner decides.
+- Last full check, on top of main: vitest 20,272 passed, 0 failed (1,194 files); `tsc` 0 errors; eslint clean on the
+  103 changed source files; `next build` passes; Playwright landing spec 78 of 78 on that production build.
+- **The Audience panel was redrawn after the merge.** Main (#645) rebuilt the app's Audience page: "Simulate a video
+  for them", "Groups" and the big ring are gone from the app. The panel now draws that page at "Who they are": the
+  small ring (0.63 of its box, the app's `RING_SCALE`) over or beside the ten rows, the open group's row tinted, the
+  sheet over it. No new copy was written for it. `__tests__/app-words.test.ts` holds the words and the scale to the
+  app's.
+- Before the commit a read-only review removed styles nothing used any more (`.scale`, `.trust`, a doubled `.tm` in
+  `landing.module.css`).
+- `main` keeps moving. Before merging: `git fetch`, `git rev-list --count HEAD..origin/main`, and if it touches
+  `src/components/audience-next/**`, `result/**`, `thread-next/**` or `discover-next/**` (the screens the panels are
+  drawn from), run `src/components/marketing/attila` tests again.
+- Review pictures of the film and the panels: `.scratch/landing-review/` (gitignored, this machine only).
+- Not checked anywhere: Safari and a real phone (every recording is Chromium); a real $1 checkout.
 
 ## The three unfinished items: done late on 2026-12-06 (second session)
 

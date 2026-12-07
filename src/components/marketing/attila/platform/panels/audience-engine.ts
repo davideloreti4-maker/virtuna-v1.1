@@ -1,9 +1,10 @@
 /**
- * Your audience: the app's Audience page for Nia's account (audience-next/audience-screen.tsx), then one group's sheet
- * (group-sheet.tsx). The page stands at rest, the ring of her 1,000 viewers whole; then Fast scrollers, the group
- * behind "a third leave by 0:03", is opened as a tap on its wedge opens it in the app: the other nine wedges step
- * back, the ring's centre says the group's count over its name, and its sheet comes up (a bottom sheet on a phone, the
- * centred dialog on a wide window). It stays open: nothing here walks from group to group by itself.
+ * Your audience: who her 1,000 viewers are, as the app's Audience page shows it under "Who they are"
+ * (audience-next/audience-screen.tsx, groups-card.tsx, ring-card.tsx), then one group's sheet (group-sheet.tsx). The
+ * card stands at rest, the small ring whole beside its ten rows; then Fast scrollers, the group behind "a third leave
+ * by 0:03", is opened as a tap on its wedge or its row opens it in the app: the other nine wedges step back, the
+ * ring's centre says the group's count over its name, its row is tinted, and its sheet comes up (a bottom sheet on a
+ * phone, a dialog on a wide window). It stays open: nothing here walks from group to group by itself.
  *
  * The motion is the app's own (the sheet's slide or fade, the wedges' fade), written in app.module.css; the player only
  * says when: a short wait, then `data-sheet="open"` on the screen.
@@ -16,17 +17,15 @@ export const OPEN = BY_SHARE.findIndex((g) => g.goneBy === FIRST_GONE);
 /** How long the page stands at rest before the group is opened (ms). */
 export const WAIT = 1400;
 
-/** The Audience page's own words (lib/audience-next/audience-words.ts), and how many groups it lists before "All 10". */
+/** The page's ring is drawn at this share of its 286 box, about 180 px (audience-next/ring-card.tsx `RING_SCALE`). */
+export const RING_SCALE = 0.63;
+
+/** The Audience page's own words (lib/audience-next/audience-words.ts). */
 export const WORDS_APP = {
   ringTotal: "1,000",
   ringUnit: "viewers",
-  yourAccount: "Your account",
-  source: "TikTok · read 2 Dec · 12 videos",
-  simulate: "Simulate a video for them",
-  groups: "Groups",
+  whoTheyAre: "Who they are",
   shareOf: "share of your viewers",
-  first: 4,
-  all: (n: number) => `All ${n}`,
   judge: "How they judge a video",
   seen: "Seen in your numbers",
 } as const;
@@ -42,8 +41,9 @@ export function createAudience(root: HTMLElement): PanelEngine {
   const sheet = root.querySelector<HTMLElement>(".ax-sheet");
   const scrim = root.querySelector<HTMLElement>(".ax-scrim");
   const centre = [...root.querySelectorAll<HTMLElement>(".ax-swap > *")];
-  if (wedges.length !== BY_SHARE.length || !sheet || !scrim || centre.length !== 2) return NOOP_ENGINE;
-  const moving = [sheet, scrim, ...wedges, ...centre];
+  const row = root.querySelectorAll<HTMLElement>(".ax-gr")[OPEN];
+  if (wedges.length !== BY_SHARE.length || !sheet || !scrim || centre.length !== 2 || !row) return NOOP_ENGINE;
+  const moving = [sheet, scrim, row, ...wedges, ...centre];
   const restore = keep([root, ...moving], ["class", "style", "data-sheet"]);
   let destroyed = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -55,11 +55,13 @@ export function createAudience(root: HTMLElement): PanelEngine {
   const show = (open: boolean) => {
     root.setAttribute("data-sheet", open ? "open" : "closed");
     wedges.forEach((wedge, i) => wedge.classList.toggle("dim", open && i !== OPEN));
+    /* the group whose sheet is open is tinted in the list */
+    row.classList.toggle("on", open);
   };
   /** Lands at once, without the sheet's own motion. */
   const jump = (open: boolean) => atOnce(root, moving, () => show(open));
 
-  /* made, it waits at rest: the whole ring, no sheet */
+  /* made, it waits at rest: the whole ring, no row tinted, no sheet */
   jump(false);
 
   return {

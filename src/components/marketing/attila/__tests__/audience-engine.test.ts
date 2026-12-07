@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BY_SHARE } from "../platform/panel-kit";
 import { AudiencePanel } from "../platform/panels/audience";
-import { createAudience, OPEN, WAIT } from "../platform/panels/audience-engine";
+import { createAudience, OPEN, RING_SCALE, WAIT } from "../platform/panels/audience-engine";
 
 /* The engine runs on the panel's own server markup. Only the clock is faked (its one timer); everything it writes and
    reads is the real DOM. */
@@ -57,19 +57,37 @@ describe("your audience: the app's Audience page, and one group's sheet", () => 
     expect(sheet().parentElement).toBe(root);
   });
 
-  it("draws the page under it as the app does: the ring of 1,000, where it was read from, four groups and All 10", () => {
+  it("draws the page under it as the app does: Who they are, the small ring of 1,000 and its ten rows, largest first", () => {
     expect(root.querySelectorAll("[data-wedge]")).toHaveLength(10);
     const dots = [...root.querySelectorAll("[data-wedge] path")].reduce((n, p) => n + (p.getAttribute("d")!.match(/M/g) ?? []).length, 0);
     expect(dots).toBe(1000);
     expect(root.querySelector(".ax-swap .a")!.textContent).toBe("1,000viewers");
-    expect(root.querySelector(".ax-srcc")!.textContent).toContain("Your account");
-    expect(root.querySelector(".ax-pg > .ax-pri")!.textContent).toBe("Simulate a video for them");
+    /* the ring at 0.63 of its 286 box, its centre's words outside the scaling */
+    const small = root.querySelector<HTMLElement>(".ax-rsm")!;
+    expect([small.style.width, small.style.height]).toEqual(["180px", "180px"]);
+    expect(small.querySelector<HTMLElement>(".ax-ring")!.style.transform).toBe(`scale(${RING_SCALE})`);
+    expect(root.querySelector(".ax-ring .ax-rc")).toBeNull();
+    expect(root.querySelector(".ax-rsm > .ax-rc")).not.toBeNull();
     const rows = [...root.querySelectorAll(".ax-groups li")];
-    expect(rows.map((li) => li.querySelector("b")!.textContent)).toEqual(["Loyal followers", "Silent viewers", "Commenters", "Sharers"]);
-    expect(rows.map((li) => li.querySelector("em")!.textContent)).toEqual(["16%", "14%", "12%", "12%"]);
-    for (const li of rows) expect(li.querySelector("span")!.textContent).toMatch(/^“.+”$/);
-    expect(root.querySelector(".ax-gh")!.textContent).toBe("Groupsshare of your viewers");
-    expect(root.querySelector(".ax-all")!.textContent).toBe("All 10");
+    expect(rows.map((li) => li.querySelector("b")!.textContent)).toEqual(BY_SHARE.map((g) => g.name));
+    expect(rows.map((li) => li.querySelector("em")!.textContent)).toEqual(BY_SHARE.map((g) => `${g.share}%`));
+    for (const li of rows) expect(li.querySelector(".ax-gr > span > span")!.textContent).toMatch(/^“.+”$/);
+    expect(root.querySelector(".ax-gh")!.textContent).toBe("Who they areshare of your viewers");
+    /* what the app's page no longer has, and what stands further up it, is not drawn */
+    expect(root.textContent).not.toMatch(/Simulate a video for them|Your account|All 10|Try a video/);
+    expect(root.querySelector(".ax-srcc, .ax-rstage, .ax-all, .ax-pri")).toBeNull();
+  });
+
+  it("tints the open group's row while its sheet is open, and no row at rest", () => {
+    const tinted = () => [...root.querySelectorAll(".ax-gr.on")].map((r) => r.getAttribute("data-row"));
+    expect(tinted()).toEqual(["Fast scrollers"]);
+    const a = createAudience(root);
+    expect(tinted()).toEqual([]);
+    a.play();
+    vi.advanceTimersByTime(WAIT + 10);
+    expect(tinted()).toEqual(["Fast scrollers"]);
+    a.destroy();
+    expect(tinted(), "destroyed, the server's markup is back").toEqual(["Fast scrollers"]);
   });
 
   it("waits at rest once made: the whole ring lit, no sheet", () => {
