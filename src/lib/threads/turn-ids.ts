@@ -10,13 +10,19 @@
  * Built here so no dependency is added.
  */
 import { createHash } from "node:crypto";
+import { TurnStatusBlockSchema } from "@/lib/tools/blocks";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/**
+ * The turn-status block's own uuid check: a turnId this accepts can always be written in that block. A
+ * looser shape test let through ids the block refuses (no RFC version or variant), and such a turn's
+ * status row then failed validation and was never saved.
+ */
+const turnIdSchema = TurnStatusBlockSchema.shape.props.shape.turnId;
 
 export function parseTurnId(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const id = raw.trim().toLowerCase();
-  return UUID.test(id) ? id : null;
+  return turnIdSchema.safeParse(id).success ? id : null;
 }
 
 export function deriveRowId(turnId: string, part: string): string {
