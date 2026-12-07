@@ -6,7 +6,7 @@
  * (Back). The shell store is the real one (the pushed title).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { axe } from "vitest-axe";
@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => 
 
 import { AUDIENCE_STRINGS as S } from "@/lib/audience-next/audience-words";
 import { buildRequestOf, type BuildRequest, type NewDoor } from "@/lib/audience-next/build-request";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { useShellStore } from "@/stores/shell-store";
 
 import { NewAudienceLoading, NewAudienceScreen } from "../new-audience-screen";
@@ -27,14 +28,35 @@ afterEach(() => {
   useShellStore.setState({ pushedTitle: "" });
 });
 
-/** The screen with its door and field held as a container would hold them. */
-function Form({ initialDoor = "own", initialField = "", onSubmit }: { initialDoor?: NewDoor; initialField?: string; onSubmit(r: BuildRequest): void }) {
+/** The screen with its door, field and platform held as a container would hold them. */
+function Form({
+  initialDoor = "own",
+  initialField = "",
+  initialPlatform = "tiktok",
+  onSubmit,
+}: {
+  initialDoor?: NewDoor;
+  initialField?: string;
+  initialPlatform?: VideoPlatform;
+  onSubmit(r: BuildRequest): void;
+}) {
   const [door, setDoor] = useState<NewDoor>(initialDoor);
   const [field, setField] = useState(initialField);
-  return <NewAudienceScreen door={door} field={field} onDoor={setDoor} onField={setField} onSubmit={onSubmit} />;
+  const [platform, setPlatform] = useState<VideoPlatform>(initialPlatform);
+  return (
+    <NewAudienceScreen
+      door={door}
+      field={field}
+      platform={platform}
+      onDoor={setDoor}
+      onField={setField}
+      onPlatform={setPlatform}
+      onSubmit={onSubmit}
+    />
+  );
 }
 
-function show(props: { initialDoor?: NewDoor; initialField?: string } = {}) {
+function show(props: { initialDoor?: NewDoor; initialField?: string; initialPlatform?: VideoPlatform } = {}) {
   const onSubmit = vi.fn();
   const view = render(<Form {...props} onSubmit={onSubmit} />);
   return { ...view, onSubmit };
@@ -94,7 +116,7 @@ describe("NewAudienceScreen: the doors and the field", () => {
   it("About two minutes. Free.; TikTok only, and Connect them on You", () => {
     show();
     expect(screen.getByText(S.buildLine)).toBeInTheDocument();
-    expect(screen.getByText(S.onlyTikTok, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(S.noYouTube, { exact: false })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: S.connectOnProfile })).toHaveAttribute("href", "/profile");
   });
 
@@ -141,7 +163,18 @@ describe("NewAudienceScreen: Build audience", () => {
 
 describe("NewAudienceScreen: building replaces the form in place", () => {
   it("under the same title, with no form left", () => {
-    render(<NewAudienceScreen door="own" field="nia.tests" onDoor={vi.fn()} onField={vi.fn()} onSubmit={vi.fn()} building={<p>the building view</p>} />);
+    render(
+      <NewAudienceScreen
+        door="own"
+        field="nia.tests"
+        platform="tiktok"
+        onDoor={vi.fn()}
+        onField={vi.fn()}
+        onPlatform={vi.fn()}
+        onSubmit={vi.fn()}
+        building={<p>the building view</p>}
+      />,
+    );
     expect(screen.getByText("the building view")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: S.newAudience })).toBeInTheDocument();
     expect(screen.queryByRole("radio")).toBeNull();
@@ -169,6 +202,73 @@ describe("NewAudienceScreen: axe", () => {
 
   it("the loading outline is clean", async () => {
     const { container } = render(<NewAudienceLoading />);
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("NewAudienceScreen: your own account's platform (spec 2026-12-07 §2-A)", () => {
+  const chips = () => within(screen.getByRole("group", { name: S.ownPlatform })).getAllByRole("button");
+
+  it("two chips under your own account, TikTok first, the chosen one pressed", () => {
+    show();
+    expect(chips().map((c) => c.textContent)).toEqual(["TikTok", "Instagram"]);
+    expect(screen.getByRole("button", { name: "TikTok" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Instagram" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("starts on the platform it is given", () => {
+    show({ initialPlatform: "instagram" });
+    expect(screen.getByRole("button", { name: "Instagram" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("textbox", { name: S.ownFieldInstagram })).toBeInTheDocument();
+  });
+
+  it("Instagram: the field asks for the Instagram handle, and Build hands out an Instagram request", () => {
+    const { onSubmit } = show();
+    fireEvent.click(screen.getByRole("button", { name: "Instagram" }));
+    fireEvent.change(screen.getByRole("textbox", { name: S.ownFieldInstagram }), { target: { value: "@Nia.Tests" } });
+    fireEvent.click(build());
+    expect(onSubmit).toHaveBeenCalledWith({
+      handle: "nia.tests",
+      type: "personal",
+      platform: "instagram",
+      goalIntent: "grow",
+      name: "@nia.tests",
+    });
+  });
+
+  it("an Instagram handle over 30 characters makes no request", () => {
+    const { onSubmit } = show({ initialPlatform: "instagram" });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(31) } });
+    expect(build()).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(build());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("a pasted instagram.com link reads on Instagram whatever is chosen, and its chip shows it", () => {
+    const { onSubmit } = show();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://www.instagram.com/nia.tests/" } });
+    expect(screen.getByRole("button", { name: "Instagram" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(build());
+    expect(onSubmit).toHaveBeenCalledWith(buildRequestOf("own", "nia.tests", "instagram"));
+  });
+
+  it("no chips for another creator (TikTok in this release) or a description", () => {
+    show({ initialDoor: "other" });
+    expect(screen.queryByRole("group", { name: S.ownPlatform })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: S.doorDescribe }));
+    expect(screen.queryByRole("group", { name: S.ownPlatform })).toBeNull();
+  });
+
+  it("the chosen chip is the neutral ink fill, never the accent", () => {
+    show();
+    const pressed = screen.getByRole("button", { name: "TikTok" });
+    expect(pressed.className).toContain("bg-action");
+    expect(pressed.className).not.toMatch(/accent|coral/);
+  });
+
+  it("the form with the chips is clean (axe)", async () => {
+    const { container } = show({ initialPlatform: "instagram" });
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(container)).toHaveNoViolations();
   });
