@@ -40,3 +40,17 @@ describe.each(ROUTES)("%s", (file, recorder, persist) => {
     expect(source.includes("recentQuestionRunWriter(")).toBe(persist === "finds");
   });
 });
+
+describe("the chat route feeds its own work to the recorder", () => {
+  const source = readFileSync(join(ROOT, "src/app/api/tools/chat/route.ts"), "utf8");
+  it("its blocks go through the turn's gate (so a web-sources block becomes 'Read these pages'), and a dispatched skill's end is told", () => {
+    expect(source).toContain('fromLoop("block", { block })');
+    expect(source).toContain("onSkillEnd: (skill, ok) => recorder.skillEnd(skill, ok)");
+    expect(source).toContain("const fromLoop = recorder.send;");
+  });
+
+  it("no `error` frame goes through the recorder: an error there would cross a delivered run's last step", () => {
+    expect(source).not.toMatch(/fromLoop\(\s*["']error["']/);
+    expect(source).not.toMatch(/recorder\.send\(\s*["']error["']/);
+  });
+});

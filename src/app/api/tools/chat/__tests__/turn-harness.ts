@@ -31,6 +31,8 @@ const shared = vi.hoisted(() => ({
   runHold: null as { reached: () => void; gate: Promise<void> } | null,
   /** What the next hooks runs report through their context, before and after their hold (`reportRun`). */
   runReport: { before: null as ((ctx: RunContext) => void) | null, after: null as ((ctx: RunContext) => void) | null },
+  /** The next hooks runs return no card (see `runMakesNoCard`). */
+  noCard: false,
   /** The next `threads` touch (the second half of a message write) waits here (see `holdRunWrite`). */
   writeHold: null as { reached: () => void; gate: Promise<void> } | null,
   /** A hook card as the hooks runner returns one (registry-valid, so the real write boundary takes it). */
@@ -145,7 +147,7 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
         await held.gate;
       }
       shared.runReport.after?.(ctx);
-      return { blocks: [shared.HOOK_CARD], warnings: [] };
+      return { blocks: shared.noCard ? [] : [shared.HOOK_CARD], warnings: [] };
     },
   };
   // A second generator. It runs and bills like the hooks one, so a test can prove a run did NOT happen
@@ -200,6 +202,7 @@ beforeEach(() => {
   shared.runHold = null;
   shared.runReport.before = null;
   shared.runReport.after = null;
+  shared.noCard = false;
   shared.writeHold = null;
   __resetStopFlagsForTests();
   store = fakeMessagesDb();
@@ -290,6 +293,10 @@ export function holdRun(): Held {
 export function reportRun(before: (ctx: RunContext) => void, after?: (ctx: RunContext) => void): void {
   shared.runReport.before = before;
   shared.runReport.after = after ?? null;
+}
+/** The hooks runs return no card, as a writer that kept none does (the runner returns, it does not throw). */
+export function runMakesNoCard(): void {
+  shared.noCard = true;
 }
 /**
  * The next hooks run's row write is held after its insert lands (armed while the run works, so the

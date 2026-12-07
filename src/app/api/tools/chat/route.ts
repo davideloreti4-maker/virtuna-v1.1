@@ -24,6 +24,9 @@
  *   event: dispatch { skill: string }   — the agent committed to a skill run (display key)
  *   event: step  { id, kind, detail?, status } — what the chat is doing: a library search, a web lookup, a
  *                                         page read, a card being composed (chat-steps.ts); live only
+ *   event: run-step { id, words, status, evidence? } — the turn's checkpoints (run-steps.ts), derived by its
+ *                                         recorder from the frames, blocks and skill ends it sends; kept on
+ *                                         the question row and the answer's last row
  *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id;
  *                                         emitted FIRST
  *   event: token { delta: string }       — per-token text chunk
@@ -639,9 +642,12 @@ async function handlePost(request: Request): Promise<Response> {
        * after the end (a run that was out) reaches no one.
        *
        * Through the turn's recorder (spec 2026-12-07 §3.3): stage, evidence, source and dispatch frames,
-       * and the chat's own step frames, also become the turn's steps (`run-step` frames), kept on the
-       * question row. The same gate holds for them: after Stop or the deadline no step is sent, derived
-       * or kept. The route's own frames after the end (the cut-off `error`) go out with plain `send`.
+       * the chat's own step frames, the blocks (a lookup's `web-sources` names its pages; a composed card
+       * vouches for its card step) and a dispatched skill's end (`onSkillEnd`) also become the turn's
+       * steps (`run-step` frames), kept on the question row. The same gate holds for them: after Stop or
+       * the deadline no step is sent, derived or kept. The route's own frames after the end (the cut-off
+       * `error`) go out with plain `send`, never through the recorder: an `error` there would cross the
+       * last step of a run whose answer is already stored.
        */
       const recorder = createRunRecorder({
         skill: "chat",
@@ -891,14 +897,20 @@ async function handlePost(request: Request): Promise<Response> {
                 onBlock: (block) => {
                   if (control.reason() !== null) return;
                   record.block(block);
-                  send("block", { block });
+                  // Through the recorder: a `web-sources` block becomes the lookup's "Read these pages", a
+                  // composed card vouches for the card step that ends next.
+                  fromLoop("block", { block });
                 },
                 // The run-capsule seam: the moment the agent commits to a skill, tell the client WHICH
                 // (display key), so the spine labels itself + seeds that skill's stage plan before the
                 // first stage event. One frame, additive — old clients simply ignore the event.
                 onDispatch: (skill) => fromLoop("dispatch", { skill }),
-                // What the chat is doing while it works (step progress §4.1): live only, so never recorded.
+                // What the chat is doing while it works (step progress §4.1): live, and through the recorder
+                // (`fromLoop`) also the turn's checkpoints (spec 2026-12-07 §3.3).
                 onStep: (frame) => fromLoop("step", frame),
+                // A dispatched skill's end: the read's one checkpoint closes; a run that made nothing gets the
+                // cross where it stopped (spec 2026-12-07 §3.3a.3, §3.3a.4).
+                onSkillEnd: (skill, ok) => recorder.skillEnd(skill, ok),
                 // A streaming turn cannot answer 402, so the refusal body rides its own frame and the
                 // client raises the same paywall dialog every other refused skill raises.
                 onCreditWall: (quota) => fromLoop("credit-wall", { quota }),

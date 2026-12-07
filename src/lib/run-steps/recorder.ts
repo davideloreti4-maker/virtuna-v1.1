@@ -31,7 +31,10 @@ export type Send = (event: string, data: unknown) => void;
 export interface RunRecorder {
   /** The route's `send`, wrapped. Every frame goes through it. */
   send: Send;
-  /** A dispatched skill's run returned (`ok`) or threw (the chat loop's `onSkillEnd`). Behind the live gate. */
+  /**
+   * A dispatched skill's run ended with its result (`ok`) or without it: it threw, or a generator made no
+   * card (the chat loop's `onSkillEnd`). Behind the live gate.
+   */
   skillEnd: (skill: string, ok: boolean) => void;
   /**
    * The run ended without its result and without an `error` frame (a runner that caught its own failure,

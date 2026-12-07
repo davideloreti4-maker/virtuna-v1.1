@@ -46,7 +46,10 @@ export type StepEvent =
    * ends (chat-agent-loop.ts: `input.onBlock(block)` … then `steps.done(call.step)`).
    */
   | { type: "card-shown" }
-  /** A dispatched skill's run returned (ok) or threw (not ok). Not fired for a run cancelled by Stop. */
+  /**
+   * A dispatched skill's run ended: with its result (ok), or without (not ok: it threw, or a generator made
+   * no card). Not fired for a run cancelled by Stop.
+   */
   | { type: "skill-end"; skill: string; ok: boolean }
   | { type: "fail" };
 
@@ -322,15 +325,31 @@ function ofCurrentRun(state: StepsState, id: string): boolean {
   return state.prefix ? id.startsWith(state.prefix) : !/^\d+:/.test(id);
 }
 
+/**
+ * The current run's LAST step, crossed in the words it showed while it worked (`ATTEMPT_OF`), when none
+ * of its steps still works — its steps all ended, then it made no result — so a list never claims a
+ * result that does not exist (spec §3.3a.4). Null when one still works (that one takes the cross), when
+ * it has no step, or when its last is already crossed. Never one of the chat's own steps, never a
+ * previous dispatch's (`ofCurrentRun`).
+ */
+function lastStepCrossed(state: StepsState): RunStep | null {
+  const current = state.steps.filter((s) => ofCurrentRun(state, s.id));
+  const last = current[current.length - 1];
+  if (!last || current.some((s) => s.status === "active") || last.status === "failed") return null;
+  return { ...last, status: "failed", words: ATTEMPT_OF.get(last.words) ?? last.words };
+}
+
 function fromSkillEnd(given: StepsState, skill: string, ok: boolean): Derived {
   if (skill !== given.skill) return nothing(given);
   const state: StepsState = { ...given, runEnded: true };
   if (!ok) {
-    // It threw and the turn goes on (the loop caught it), so no `fail` comes: every step of this run still
-    // working gets the cross where it stopped (spec §3.3a.4). The chat's own steps and earlier runs' keep theirs.
+    // It threw, or a generator made no card, and the turn goes on (the loop caught it), so no `fail` comes:
+    // the run gets the cross where it stopped, as a failed run does (`fromFail`) — every step of it still
+    // working, or its last when all had ended. The chat's own steps and earlier runs' keep theirs.
     let out = nothing(state);
     for (const s of state.steps) if (s.status === "active" && ofCurrentRun(state, s.id)) out = andPut(out, { ...s, status: "failed" });
-    return out;
+    const last = lastStepCrossed(state);
+    return last ? andPut(out, last) : out;
   }
   // Returned: only a run with no stages of its own has a step to close here.
   const words = DISPATCH_STEP[skill];
@@ -341,20 +360,17 @@ function fromSkillEnd(given: StepsState, skill: string, ok: boolean): Derived {
 
 /**
  * The run failed (an `error` frame, a run that made nothing, an early end): every step still working gets
- * the cross where it stopped. When nothing of the current run is still working — its steps all ended,
- * then it made no result — its LAST step gets the cross, in the words it showed while it worked
- * (`ATTEMPT_OF`), so a list never claims a result that does not exist (spec §3.3a.4). Never one of the chat's own steps, never a previous dispatch's (the scope of the
- * `skill-end` cross), and never a dispatched run that already returned: its list went with its result,
- * and a later failure is the turn's. A run with no steps: nothing.
+ * the cross where it stopped. When nothing of the current run is still working, its LAST step gets the
+ * cross in its working words (`lastStepCrossed`, the same cross a dispatched run's failed `skill-end`
+ * makes). Never a dispatched run that already ended (`skill-end`): a returned run's list went with its
+ * result, a failed one's is already crossed, and a later failure is the turn's. A run with no steps: nothing.
  */
 function fromFail(state: StepsState): Derived {
   let out = nothing(state);
   for (const s of state.steps) if (s.status === "active") out = andPut(out, { ...s, status: "failed" });
   if (state.runEnded) return out;
-  const current = state.steps.filter((s) => ofCurrentRun(state, s.id));
-  const last = current[current.length - 1];
-  if (!last || current.some((s) => s.status === "active") || last.status === "failed") return out;
-  return andPut(out, { ...last, status: "failed", words: ATTEMPT_OF.get(last.words) ?? last.words });
+  const last = lastStepCrossed(state);
+  return last ? andPut(out, last) : out;
 }
 
 /** One event applied: the new state, and the steps that changed (the `run-step` frames to send). */
