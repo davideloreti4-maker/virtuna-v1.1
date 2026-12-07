@@ -209,10 +209,11 @@ export async function readAll(res: Response): Promise<string> {
   return res.text();
 }
 
-/** A cut-off turn already in the thread, as Task 6 writes one. */
+/** A cut-off turn already in the thread, as Task 6 writes one. Each seeded turn sorts after the last. */
 export function seedCutOffTurn(turnId: string, t: { ask: string; delivered: string[]; prose: string }): void {
   const rows = store.tables.messages!;
-  const at = (i: number) => new Date(Date.UTC(2025, 11, 31, 0, 0, i)).toISOString();
+  const minute = rows.filter((r) => String(r.id).startsWith("seed-user-")).length;
+  const at = (i: number) => new Date(Date.UTC(2025, 11, 31, 0, minute, i)).toISOString();
   rows.push({ id: `seed-user-${turnId}`, thread_id: THREAD, role: "user", created_at: at(1), body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "markdown", props: { text: t.ask } }] } });
   t.delivered.forEach((skill, n) =>
     rows.push({ id: deriveRowId(turnId, `run:${n}`), thread_id: THREAD, role: "assistant", created_at: at(2 + n), body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "run-header", props: { skill } }, HOOK_CARD] } }),

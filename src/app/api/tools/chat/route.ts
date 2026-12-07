@@ -34,7 +34,9 @@
  * soft deadline → what streamed + a `cut-off` status row. Paid cards are written by the loop at
  * delivery (`persistRun`), before their bill. Every assistant row's id is derived from the turnId,
  * so a row written twice is kept once. A creator who leaves without Stop gets the turn finished and
- * saved in the background (`keepAlive`).
+ * saved in the background (`keepAlive`). "Retry the rest" posts `resumeOf: <cut-off turnId>`: no user
+ * row, none of that turn's delivered skills bound, a note to the model, and a `resumed` marker row
+ * whose derived id refuses a second resume (409, as does any turn but the latest unresumed cut-off).
  */
 
 import { createClient } from "@/lib/supabase/server";
@@ -52,7 +54,8 @@ import { openChatPriorTurns, MAX_PRIOR_TURNS } from "@/lib/threads/chat-prior-tu
 import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
 import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
-import { FREE_SKILL_TOOLS } from "@/lib/tools/skill-dispatch";
+import { FREE_SKILL_TOOLS, SKILL_TOOLS } from "@/lib/tools/skill-dispatch";
+import { turnStatusBlock, type TurnStatusBlock } from "@/lib/tools/blocks";
 import { guessSkill } from "@/lib/tools/pre-router";
 import { detectRepeatAsk, isRepeatAskPinEnabled } from "@/lib/tools/repeat-ask";
 import { detectGuessPin, isGuessPinEnabled } from "@/lib/tools/guess-pin";
@@ -85,6 +88,13 @@ const log = createLogger({ module: "tools.chat" });
  * the screen; it is logged with the turnId instead.
  */
 const CUT_OFF_MESSAGE = "The answer was cut off.";
+
+/**
+ * What a "Retry the rest" turn tells the model (spec §4.5). Appended to the assembled bundle, never to
+ * `currentAsk`: the creator did not type it, and the app must not quote it back as their words.
+ */
+const RESUME_NOTE =
+  "\n\n[App note] Your previous answer was cut off. Continue it from where it stopped. The cards on screen are already delivered; do not make them again.";
 
 /** Server-side persona-grounding shape — mirrors ChatPipelineInput.personaGrounding. */
 type PersonaGrounding = {
@@ -417,6 +427,9 @@ export async function POST(request: Request): Promise<Response> {
 
   // Turn durability (spec §4.1): the client mints the turnId; an old client gets one minted here.
   const turnId = parseTurnId(body.turnId) ?? crypto.randomUUID();
+  // "Retry the rest" (spec §4.5) names the cut-off turn it continues. Open chat only: persona and meet
+  // requests ignore it (they never write a cut-off turn).
+  const resumeOf = personaGrounding == null ? parseTurnId(body.resumeOf) : null;
 
   // ── (3) Load creator profile (cold-start safe — D-08) ────────────────────
   const { data: rawProfileRow } = await supabase
@@ -474,11 +487,37 @@ export async function POST(request: Request): Promise<Response> {
       // openChatPriorTurns for why the runs travel with it).
       openChatPriorTurns(hydratedMessages);
 
+  // ── (6b) Retry the rest (spec §4.5) ──
+  // Only the thread's LATEST cut-off turn that no `resumed` marker names yet; anything else is 409 (an
+  // older turn, a turn that was not cut off, another thread's, or one already resumed).
+  let deliveredSkills: string[] = [];
+  if (resumeOf) {
+    const statuses = hydratedMessages.flatMap((m) =>
+      m.blocks.filter((b): b is TurnStatusBlock => b.type === "turn-status"),
+    );
+    const resumedIds = new Set(statuses.filter((s) => s.props.status === "resumed").map((s) => s.props.turnId));
+    const latestCut = [...statuses].reverse().find((s) => s.props.status === "cut-off" && !resumedIds.has(s.props.turnId));
+    if (!openThread || latestCut?.props.turnId !== resumeOf) {
+      return Response.json({ error: "nothing to resume" }, { status: 409 });
+    }
+    // The marker is the guard: a second resume of this turn, even one racing this one, hits the same id.
+    const { inserted } = await insertMessageOnce(
+      deriveRowId(resumeOf, "resumed"),
+      openThread.id,
+      "assistant",
+      [turnStatusBlock("resumed", resumeOf)],
+      kcStamp().kcGenVersion,
+    );
+    if (!inserted) return Response.json({ error: "nothing to resume" }, { status: 409 });
+    deliveredSkills = latestCut.props.deliveredSkills ?? [];
+  }
+
   // ── (7) Persist the USER turn first (mirrors grounded-chat route ordering) ──
   // Persona-grounded → persist as a `persona-chat-turn` block (the sub-thread, D-03);
   // open chat → the existing `markdown` block. Both round-trip loadMessages validation.
-  // Meet-ephemeral (no thread) → nothing to persist.
-  if (openThread) {
+  // Meet-ephemeral (no thread) → nothing to persist. A resume writes none: its ask is already the
+  // cut-off turn's, in the thread, and the thread already has its title.
+  if (openThread && !resumeOf) {
     const userBlock = personaGrounding
       ? { type: "persona-chat-turn", props: { archetype: personaGrounding.archetype, role: "user", text: rawAsk } }
       : { type: "markdown", props: { text: rawAsk } };
@@ -578,7 +617,7 @@ export async function POST(request: Request): Promise<Response> {
             if (ONE_BRAIN && !isSealedVisitor(user)) {
               if (rawSkill && ["ideas", "hooks", "script"].includes(rawSkill)) {
                 send("predispatch", { skill: rawSkill, certain: true });
-              } else if (!rawSkill) {
+              } else if (!rawSkill && !resumeOf) {
                 // `detectGuessPin`, NOT the raw `guessSkill` this read until 2026-08-16. The narrowing
                 // it adds is measured, and it exists for exactly one sentence — "Yes, run the simulate
                 // tool on that hook" — which names another tool as the ACTION while still containing
@@ -596,8 +635,10 @@ export async function POST(request: Request): Promise<Response> {
             // the pre-router's single measured harmful guess ("Yes, run the simulate tool on that
             // hook") lives in a thread that necessarily HAS a prior hooks run, so "guessed + ran it
             // before" would have turned the one known false alarm into a forced billed wrong run.
+            // None of the three pins applies to a resume: its ask is the cut-off turn's, and a pin would
+            // force the very run the resume exists to skip.
             const repeatAskSkill =
-              isRepeatAskPinEnabled() && !rawSkill && !isSealedVisitor(user)
+              isRepeatAskPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user)
                 ? detectRepeatAsk(rawAsk, priorTurns)
                 : null;
 
@@ -609,7 +650,7 @@ export async function POST(request: Request): Promise<Response> {
             // guess fire — so the two compose by subsumption rather than by precedence. See
             // guess-pin.ts for why the trigger is the guess and not the observed non-dispatch.
             const guessPinSkill =
-              isGuessPinEnabled() && !rawSkill && !isSealedVisitor(user) ? detectGuessPin(rawAsk) : null;
+              isGuessPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user) ? detectGuessPin(rawAsk) : null;
 
             // Grounding (niche/audience/platform) rides the fenced user message, exactly as
             // runChatPipeline builds it (assembleBundle → <<<USER_CONTENT>>>). Prior turns go to the loop
@@ -659,7 +700,7 @@ export async function POST(request: Request): Promise<Response> {
             // runs). 🔴 The guess, NOT the name the model wrote: 3 of the 8 fires named the wrong
             // tool. See prose-call.ts.
             const proseCallPinSkill =
-              isProseCallPinEnabled() && !rawSkill && !isSealedVisitor(user) ? guessSkill(rawAsk) : null;
+              isProseCallPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user) ? guessSkill(rawAsk) : null;
 
             // ── (8a-0f) THE SELECTED AUDIENCE, in the chat's own bundle ───────────────────────
             // `activeAudience` (5a) reached the generators through `context` below, but the bundle
@@ -688,7 +729,8 @@ export async function POST(request: Request): Promise<Response> {
             );
             const agentResult = await runChatAgentStream(
               {
-                ask: userMessage,
+                // A resume adds the app's note after the bundle (see RESUME_NOTE).
+                ask: resumeOf ? `${userMessage}${RESUME_NOTE}` : userMessage,
                 systemPrompt: KC_CHAT_SYSTEM_PROMPT,
                 priorTurns,
                 // The creator's own words this turn, for the conversation digest ONLY. `priorTurns`
@@ -765,7 +807,16 @@ export async function POST(request: Request): Promise<Response> {
                 // them: the agent answers in words instead of running an engine. Filtering the registry is
                 // the whole fix because `deps.skills` drives both what the model is offered and what the
                 // loop will execute.
-                ...(isSealedVisitor(user) ? { skills: FREE_SKILL_TOOLS } : {}),
+                //
+                // A resume binds none of the skills its cut-off turn delivered (spec §4.5): their cards
+                // are on screen and paid for, so they can neither run nor charge again.
+                ...(isSealedVisitor(user) || deliveredSkills.length > 0
+                  ? {
+                      skills: (isSealedVisitor(user) ? FREE_SKILL_TOOLS : SKILL_TOOLS).filter(
+                        (s) => !deliveredSkills.includes(s.skillKey),
+                      ),
+                    }
+                  : {}),
                 // The model, seed and stream the loop would resolve itself, passed as ESM imports
                 // (chat-model.ts) so a route test can fake the Qwen client at the boundary. A sealed
                 // visitor binds no generator, which is exactly the loop's `unbound`.
