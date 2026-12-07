@@ -38,6 +38,7 @@ import type { AccountReadBlock } from "@/lib/tools/blocks";
 import { ACCOUNT_READ_ASK } from "@/lib/threads/account-read-ask";
 import { apifyFailureKind } from "@/lib/scraping/apify-provider";
 import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 
 
 // Apify own-account scrape can take 1-3 minutes — allow max 300s (Pitfall 4 / P7 parity).
@@ -111,6 +112,7 @@ export async function POST(request: Request): Promise<Response> {
   // personal audience (P7), NEVER from arbitrary request input. No personal audience
   // / no handle → there is nothing to read yet → honest thin fallback (SELF-02).
   let ownHandle: string | null = null;
+  let ownPlatform: VideoPlatform = "tiktok";
   let personalAudienceId: string | null = null;
   try {
     const audiences = await listAudiences(supabase);
@@ -119,6 +121,8 @@ export async function POST(request: Request): Promise<Response> {
     );
     if (personal) {
       ownHandle = personal.calibration?.handle ?? null;
+      // Read on the platform the audience was built from: an Instagram build reads Instagram (spec 2026-12-07 §2-A).
+      ownPlatform = personal.platform === "instagram" ? "instagram" : "tiktok";
       personalAudienceId = personal.id;
     }
   } catch {
@@ -168,6 +172,7 @@ export async function POST(request: Request): Promise<Response> {
 
         const result = await generateAccountRead(ownHandle, user.id, {
           reconciliations,
+          platform: ownPlatform,
           // 4a — the ~30s of Promise.all held the avatar, the follower count and 30 covers behind
           // one static line. Both halves now report as they land, in the same idiom as the five
           // skill routes.

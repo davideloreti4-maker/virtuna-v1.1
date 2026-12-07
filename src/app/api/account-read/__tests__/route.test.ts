@@ -365,3 +365,17 @@ describe("POST /api/account-read — never a message with no read under it", () 
     expect(mockInsert).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/account-read — the account is read on its own platform (spec 2026-12-07 §2-A)", () => {
+  it("a personal audience with no platform on file is read on TikTok", async () => {
+    await drain(await POST(req()));
+    expect(mockGenerate.mock.calls[0]![2]).toMatchObject({ platform: "tiktok" });
+  });
+
+  it("an Instagram personal audience is read on Instagram", async () => {
+    mockListAudiences.mockResolvedValue([{ ...PERSONAL_AUDIENCE, platform: "instagram" }]);
+    await drain(await POST(req()));
+    expect(mockGenerate.mock.calls[0]![0]).toBe("zachking");
+    expect(mockGenerate.mock.calls[0]![2]).toMatchObject({ platform: "instagram" });
+  });
+});
