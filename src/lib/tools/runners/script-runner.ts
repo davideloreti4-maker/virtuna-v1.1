@@ -642,11 +642,6 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
     onSource: input.onSource,
   });
 
-  // One proven video per run (owner 2026-12-07): the server attaches the run's source to the
-  // script, so the writer is not asked to cite (the plain contract has no sourceIndex).
-  const runProof = source ? sourceProof(source) : null;
-  const citeSources = Boolean(corpus) && !runProof;
-
   // ── GENERATE: assemble bundle → Qwen json_object generation ──────────────────
   const userMessage = assembleBundle(
     {
@@ -663,6 +658,14 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
     },
     profileRow,
   );
+
+  // One proven video per run (owner 2026-12-07): the server attaches the run's source to the
+  // script, so the writer is never asked to cite on a single-source run (the plain contract has no
+  // sourceIndex). The receipt is attached only if the source SURVIVED assembly: an over-cap bundle
+  // sheds the corpus first, and a card must never claim a video its writer did not see.
+  const runProof =
+    source && corpus && trimExamplesToBundle(userMessage, corpus, [source]).length > 0 ? sourceProof(source) : null;
+  const citeSources = Boolean(corpus) && !source;
 
   let script: StructuredScript | null;
   // ── STAGE: Generating (real boundary — the big LLM call) ──

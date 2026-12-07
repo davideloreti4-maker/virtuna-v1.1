@@ -123,24 +123,38 @@ describe("hooks — one source on every card", () => {
   });
 });
 
+const ideasResponse = (sourceIndex: number) => ({
+  ideas: Array.from({ length: 4 }, (_, i) => ({
+    title: `Idea ${i + 1}`,
+    angle: `Angle ${i + 1}`,
+    mechanism: "Belief, then the reality.",
+    seedHook: `Seed ${i + 1}`,
+    needsTake: false,
+    topic: `Topic ${i + 1}`,
+    take: `Take ${i + 1}`,
+    format: null,
+    personaStops: 8,
+    stopQuote: "Okay that's true.",
+    sourceIndex,
+  })),
+});
+
+const scriptResponse = (sourceIndex: number) => ({
+  beats: [
+    { label: "Hook", content: "Cortisol wrecks your mornings", timing: "0–3s", retentionMarker: "Stakes.", filming: "Close-up." },
+    { label: "Setup", content: "Here is what changed.", timing: "3–15s", retentionMarker: "Loop." },
+    { label: "Payoff", content: "It worked.", timing: "15–30s", retentionMarker: "Delivers." },
+  ],
+  openingBeatSeed: "Cortisol wrecks your mornings",
+  personaStops: 8,
+  stopQuote: "Go on.",
+  sourceIndex,
+});
+
 describe("ideas — one source on every card", () => {
   it("every idea carries the run's source (no diversity cap on a shared source)", async () => {
     await setGather(gathered());
-    const create = await setQwen({
-      ideas: Array.from({ length: 4 }, (_, i) => ({
-        title: `Idea ${i + 1}`,
-        angle: `Angle ${i + 1}`,
-        mechanism: "Belief, then the reality.",
-        seedHook: `Seed ${i + 1}`,
-        needsTake: false,
-        topic: `Topic ${i + 1}`,
-        take: `Take ${i + 1}`,
-        format: null,
-        personaStops: 8,
-        stopQuote: "Okay that's true.",
-        sourceIndex: 0,
-      })),
-    });
+    const create = await setQwen(ideasResponse(0));
     const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
     const { blocks } = await runIdeasPipeline({ ask: "ideas", platform: "tiktok", profileRow: null });
     expect(blocks).toHaveLength(4);
@@ -152,21 +166,62 @@ describe("ideas — one source on every card", () => {
 describe("script — the run's source, whatever the opening says", () => {
   it("attaches the source even when the opening shares no words with its madlib", async () => {
     const gather = await setGather(gathered());
-    const create = await setQwen({
-      beats: [
-        { label: "Hook", content: "Cortisol wrecks your mornings", timing: "0–3s", retentionMarker: "Stakes.", filming: "Close-up." },
-        { label: "Setup", content: "Here is what changed.", timing: "3–15s", retentionMarker: "Loop." },
-        { label: "Payoff", content: "It worked.", timing: "15–30s", retentionMarker: "Delivers." },
-      ],
-      openingBeatSeed: "Cortisol wrecks your mornings",
-      personaStops: 8,
-      stopQuote: "Go on.",
-      sourceIndex: 0,
-    });
+    const create = await setQwen(scriptResponse(0));
     const { runScriptPipeline } = await import("@/lib/tools/runners/script-runner");
     const { blocks } = await runScriptPipeline({ ask: "script", platform: "tiktok", profileRow: null, sourceId: "td-1" });
     expect(blocks[0]!.props.proof?.teardownId).toBe("td-1");
     expect(gather).toHaveBeenCalledWith(expect.objectContaining({ single: true, pinnedSourceId: "td-1" }));
     expect(systemPrompt(create)).not.toContain('"sourceIndex": number');
+  });
+});
+
+/**
+ * Degrade is honest; never fabricate a source. A bundle over its cap sheds the corpus first
+ * (kc/assembler.ts step 4a), and the bundle then has no "Grounded examples" section at all: the
+ * writer never saw the run's source, so no card may claim it. The model still is not asked to cite
+ * (a single-source run never is), and a citation it volunteers anyway (sourceIndex 1) is dropped.
+ */
+describe("a source the assembler shed is never claimed", () => {
+  async function shedCorpus() {
+    const { assembleBundle } = await import("@/lib/kc/assembler");
+    (assembleBundle as ReturnType<typeof vi.fn>).mockImplementationOnce(() => "PROFILE\n\nASK");
+  }
+
+  it("hooks: no card carries the source", async () => {
+    await setGather(gathered());
+    await shedCorpus();
+    const create = await setQwen({ hooks: [hook(1, 1), hook(2, 1)] });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    const { blocks } = await runHooksPipeline({ ask: "2 hooks", platform: "tiktok", profileRow: null, count: 2, sourceId: "td-1" });
+    info.mockRestore();
+
+    expect(blocks).toHaveLength(2);
+    for (const b of blocks) expect(b.props.proof).toBeUndefined();
+    expect(systemPrompt(create)).not.toContain("sourceIndex");
+  });
+
+  it("ideas: no card carries the source", async () => {
+    await setGather(gathered());
+    await shedCorpus();
+    const create = await setQwen(ideasResponse(1));
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    const { blocks } = await runIdeasPipeline({ ask: "ideas", platform: "tiktok", profileRow: null });
+
+    expect(blocks).toHaveLength(4);
+    for (const b of blocks) expect(b.props.proof).toBeUndefined();
+    expect(systemPrompt(create)).not.toContain("sourceIndex");
+  });
+
+  it("script: the card does not carry the source", async () => {
+    await setGather(gathered());
+    await shedCorpus();
+    const create = await setQwen(scriptResponse(1));
+    const { runScriptPipeline } = await import("@/lib/tools/runners/script-runner");
+    const { blocks } = await runScriptPipeline({ ask: "script", platform: "tiktok", profileRow: null, sourceId: "td-1" });
+
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.props.proof).toBeUndefined();
+    expect(systemPrompt(create)).not.toContain("sourceIndex");
   });
 });
