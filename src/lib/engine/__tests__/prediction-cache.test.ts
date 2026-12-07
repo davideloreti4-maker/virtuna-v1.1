@@ -202,12 +202,12 @@ describe("cache invalidation on engine version bump (CACHE-05, CACHE-06)", () =>
 // Phase 02-01 — mode field tests (RED: fail before GREEN implementation)
 // ---------------------------------------------------------------------------
 
+// Fixture computed from the code before the mode field existed — any future mode-leak into the score path will cause
+// this to diverge and fail. URL: https://www.tiktok.com/@creator/video/1234567890
+const EXPECTED_SCORE_HASH = "8a17705c413788d05d4a1f40db5c879d67b2175ad582b84010132b1fda88070a";
+
 describe("score-path-stability (D-14) — mode fold does NOT alter score hashes", () => {
   it("score-mode tiktok_url hash matches pre-change hardcoded fixture", () => {
-    // Fixture computed from CURRENT code (no mode field) — any future mode-leak
-    // into the score path will cause this to diverge and fail the test.
-    // URL: https://www.tiktok.com/@creator/video/1234567890
-    const EXPECTED_SCORE_HASH = "8a17705c413788d05d4a1f40db5c879d67b2175ad582b84010132b1fda88070a";
     const input = {
       input_mode: "tiktok_url",
       tiktok_url: "https://www.tiktok.com/@creator/video/1234567890",
@@ -292,6 +292,16 @@ describe("computeContentHash — video_url hashes the canonical link (spec 2026-
     const remix = computeContentHash({ ...base, mode: "remix" } as AnalysisInput);
     expect(remix).not.toBe(score);
     expect(remix).toBe(sha("https://www.instagram.com/reel/DgkqUK1xkF0/::mode=remix"));
+  });
+
+  it("a TikTok link sent as video_url hashes as its canonical link: the same key a plain tiktok_url run of it had", () => {
+    const input = {
+      input_mode: "video_url",
+      video_url: "https://www.tiktok.com/@creator/video/1234567890?lang=en",
+      content_type: "video",
+      mode: "score",
+    } as AnalysisInput;
+    expect(computeContentHash(input)).toBe(EXPECTED_SCORE_HASH);
   });
 
   it("tiktok_url hashing is unchanged: the trimmed link as sent, never canonicalised", () => {
