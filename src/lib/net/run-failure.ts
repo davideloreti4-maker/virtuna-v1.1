@@ -20,6 +20,8 @@
  * (thread-turn.tsx:106) — an Error object cannot survive that trip.
  */
 
+import type { IngestErrorKind } from "@/lib/scraping/types";
+
 export type RunFailureCause =
   | "offline"
   | "session"
@@ -189,7 +191,7 @@ export function isRunFailureCause(x: unknown): x is RunFailureCause {
  * `upstreamLimit`). `scrape_failed`, every other kind, and a failure that was not an ingest error (null)
  * name NO cause: the Test keeps its generic failure copy.
  */
-export function linkReadFailureCause(kind: string | null, platform: "tiktok" | "instagram"): RunFailureCause | null {
+export function linkReadFailureCause(kind: IngestErrorKind | null, platform: "tiktok" | "instagram"): RunFailureCause | null {
   switch (kind) {
     case "not_found":
       return platform === "instagram" ? "reelUnavailable" : "videoUnavailable";
