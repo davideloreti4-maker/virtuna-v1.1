@@ -15,6 +15,13 @@ export const SCALE = {
    * that backs it. It is the hero's first line. Everything below is counted in this app's own database.
    */
   dataset: 10_283_914,
+  /** The day the owner gave `dataset` (2026-12-06): the live figure grows from here. */
+  datasetSince: "2026-12-06T00:00:00Z",
+  /**
+   * How many videos the dataset adds a day: the owner's "10–20k" (2026-12-07), at its low end, so the live figure on
+   * the page never runs ahead of the real one.
+   */
+  datasetPerDay: 10_000,
   /** the library inside the app (Discover) */
   videos: 7463,
   creators: 6067,
@@ -23,6 +30,20 @@ export const SCALE = {
   /** not a count of the library: how many simulated viewers a test plays to (lib/audience/population.ts) */
   viewersPerTest: 1000,
 } as const;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The dataset's size at `ms` (epoch ms): the counted figure plus the days since it was counted at the low-end rate,
+ * rounded down. Never under the counted figure, so a clock set back cannot shrink it.
+ */
+export function datasetAt(ms: number): number {
+  const days = Math.max(0, (ms - Date.parse(SCALE.datasetSince)) / DAY_MS);
+  return Math.floor(SCALE.dataset + SCALE.datasetPerDay * days);
+}
+
+/** Milliseconds between two of the dataset's videos at that rate (8,640 at 10,000 a day). */
+export const DATASET_TICK_MS = DAY_MS / SCALE.datasetPerDay;
 
 /** 7463 → "7,463" */
 export const count = (n: number) => n.toLocaleString("en-US");
