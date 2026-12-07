@@ -62,10 +62,20 @@ async function askServer(): Promise<Answer> {
 /** Signed in with a plan: "Open Attila", never the field (owner ruling). */
 const isMember = (facts: ServerFacts) => !facts.anonymous && facts.hasPlan;
 
-/** A visitor without a plan (anonymous or signed in) who already started, a handle kept for them, goes back to
- *  their card (spec §1 "Resume"). */
+/** Back or Forward brought the visitor here (the Navigation Timing entry); no entry counts as a fresh visit. */
+function cameBack(): boolean {
+  const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return entry?.type === "back_forward";
+}
+
+/**
+ * A visitor without a plan (anonymous or signed in) who already started, a handle kept for them, goes back to their
+ * card (spec §1 "Resume"), on a fresh visit or a reload. Not when Back or Forward brought them here: they left the
+ * funnel on purpose, and sending them on again would make Back a loop. Their answers stay; a submit then starts from
+ * what they typed.
+ */
 function resumes(facts: ServerFacts): boolean {
-  if (isMember(facts)) return false;
+  if (isMember(facts) || cameBack()) return false;
   const store = browserStorage("local");
   return store !== null && answersFor(readAnswers(store), facts.userId).handle !== undefined;
 }
@@ -143,6 +153,18 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
       live = false;
     };
   }, [signedIn]);
+
+  // Shown again from the back/forward cache, the page comes back as it was left, mid-navigation: free the button
+  // and let it navigate again. Nothing navigates by itself (the mount read does not run again).
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      leaving = false;
+      setBusy(false);
+    };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
 
   const fill = variant === "ink" ? styles.inkBtn : styles.creamBtn;
   if (typeof known === "object" && isMember(known)) {

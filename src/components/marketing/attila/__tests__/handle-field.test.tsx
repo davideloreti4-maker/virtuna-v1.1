@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/auth/anonymous", () => ({ ensureAnonymousSession: vi.fn() }));
 vi.mock("@/lib/funnel-next/navigate", () => ({ goTo: vi.fn() }));
@@ -206,6 +206,89 @@ describe("HandleField resumes a visitor who already started (spec §1 Resume)", 
     await new Promise((r) => setTimeout(r, 0));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(goTo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("HandleField and the Back button", () => {
+  const started = { userId: USER, handle: "nia.tests", platform: "tiktok", isOwn: true, lens: "grow" };
+  /** How the browser says this page was reached (the Navigation Timing entry), or no entry at all. */
+  const arrived = (type?: string) =>
+    vi.spyOn(performance, "getEntriesByType").mockImplementation((t) => (t === "navigation" && type ? [{ type } as unknown as PerformanceEntry] : []));
+  /** The page shown again from the back/forward cache (happy-dom's PageTransitionEvent is a plain Event). */
+  const restored = () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+
+  it.each([["navigate"], ["reload"], [undefined]])("a visit by %s (no entry: a fresh visit) resumes", async (type) => {
+    arrived(type);
+    signIn();
+    keep(started);
+    facts({ anonymous: true });
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+  });
+  it("reached by Back or Forward: the field, ready, nothing sends them on, the answers stay", async () => {
+    arrived("back_forward");
+    signIn();
+    keep(started);
+    facts({ anonymous: true });
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(button().disabled).toBe(false));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(goTo).not.toHaveBeenCalled();
+    expect(kept()).toEqual(started);
+  });
+  it("reached by Back, a submit goes forward with what they typed (a new start for this user, no session)", async () => {
+    arrived("back_forward");
+    signIn();
+    keep(started);
+    facts({ anonymous: true });
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(button().disabled).toBe(false));
+    type("nia.real");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(ensureAnonymousSession).not.toHaveBeenCalled();
+    expect(kept()).toEqual({ userId: USER, handle: "nia.real", platform: "tiktok" });
+  });
+  it("reached by Back, and the facts come back only on submit: still what they typed, not the old card", async () => {
+    arrived("back_forward");
+    signIn();
+    keep(started);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(unavailable())
+      .mockResolvedValueOnce(new Response(factsBody({ anonymous: true })));
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(button().disabled).toBe(false));
+    type("nia.real");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(kept()).toEqual({ userId: USER, handle: "nia.real", platform: "tiktok" });
+  });
+  it("a page restored from the back/forward cache is usable again: the button frees, nothing navigates by itself", async () => {
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+    render(<HandleField variant="ink" where="hero" />);
+    type("nia.tests");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledTimes(1));
+    expect(button().disabled).toBe(true);
+    act(() => restored());
+    expect(button().disabled).toBe(false);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(goTo).toHaveBeenCalledTimes(1);
+    // and it can send them again
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledTimes(2));
+  });
+  it("a pageshow that is not a restore changes nothing", async () => {
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+    render(<HandleField variant="ink" where="hero" />);
+    type("nia.tests");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledTimes(1));
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+    });
+    expect(button().disabled).toBe(true);
   });
 });
 
