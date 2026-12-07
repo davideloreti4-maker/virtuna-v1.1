@@ -2,7 +2,7 @@
  * §P BUILD step 4 — Calibration pipeline (real AudienceSignature).
  *
  * Turns a handle (Personal) or description/reference (Target) into a persisted, REAL
- * audience: ONE `tiktok-profile-scraper` bundle → omni-flash enrichment → frozen
+ * audience: ONE profile bundle (TikTok's profile scraper, or Instagram's profile + reel actors) → enrichment → frozen
  * `AudienceSignature` on the row (§P.1 bake-once). Replaces the old constant
  * `deriveAudienceProfile` + static `repaintPersonas` weight bias (F1 / P-5: reality first).
  *
@@ -26,7 +26,8 @@
 
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
 import { normalizeHandle } from "@/lib/schemas/competitor";
-import type { ProfileData, VideoData, ProfileBundle } from "@/lib/scraping/types";
+import type { ProfileData, VideoData, ProfileBundle, ScrapePartial } from "@/lib/scraping/types";
+import { parseHandle, type VideoPlatform } from "@/lib/platform/video-link";
 import { getFollowerTier } from "@/lib/engine/corpus/follower-tier";
 import {
   enrichSignature,
@@ -117,10 +118,12 @@ export type CalibrationStage = "scraping" | EnrichStage;
 
 /** Injection points for tests — defaults wire to the real Apify + enrichment stack. */
 export interface CalibrationDeps {
+  /** One profile bundle, read on `opts.platform` (TikTok's profile scraper, or Instagram's profile + reel actors). */
   scrapeBundle?: (
     handle: string,
     limit?: number,
     onPartial?: ScrapePartial,
+    opts?: { platform: VideoPlatform },
   ) => Promise<ProfileBundle>;
   scrapeNiche?: (query: string, limit?: number) => Promise<VideoData[]>;
   enrich?: (input: EnrichInput, deps?: EnrichDeps) => Promise<AudienceSignature>;
@@ -146,14 +149,8 @@ export interface CalibrationDeps {
 }
 
 /** What the scrape actually pulled — shown during the wait, not just used and hidden. */
-/**
- * Called with the account and posts as the scraper WRITES them, before the run finishes — the
- * hook that lets the ~2 minute wait show real material instead of an empty card.
- */
-export type ScrapePartial = (partial: {
-  profile: ProfileData | null;
-  videos: VideoData[];
-}) => void;
+// `ScrapePartial` (the bundle's onPartial) has one definition since 2026-12-07: @/lib/scraping/types.
+export type { ScrapePartial } from "@/lib/scraping/types";
 
 export interface CalibrationEvidence {
   handle: string;
@@ -266,8 +263,8 @@ export async function calibrateFromScrape(
 
   const scrapeBundle =
     deps.scrapeBundle ??
-    ((h: string, limit?: number, onPartial?: ScrapePartial) =>
-      new ApifyScrapingProvider().scrapeProfileBundle(h, limit, onPartial));
+    ((h: string, limit?: number, onPartial?: ScrapePartial, opts?: { platform: VideoPlatform }) =>
+      new ApifyScrapingProvider().scrapeProfileBundle(h, limit, onPartial, opts));
   const scrapeNiche =
     deps.scrapeNiche ?? ((q: string, limit?: number) => new ApifyScrapingProvider().scrapeVideos(q, limit ?? 20, "search"));
   const enrich = deps.enrich ?? enrichSignature;
@@ -275,36 +272,37 @@ export async function calibrateFromScrape(
   const onEvidence = deps.onEvidence;
   const onBundle = deps.onBundle;
 
-  // ── PLATFORM guard — the whole scrape stack below is TikTok-ONLY ──────────────────────
+  // ── PLATFORM guard — YouTube has no post scraper ───────────────────────────────────────
   //
-  // `scrapeBundle` is `clockworks/tiktok-profile-scraper` and `scrapeNiche` is the TikTok
-  // discover actor. NEITHER takes a platform: look at the signature — `(handle, limit)`. So
-  // `platform` was destructured, written onto the audience row (and onto the connected account,
-  // and onto its snapshot), and NEVER passed to the thing that does the scraping.
+  // Live, before the first guard (2026-07-14): calibrating @zachking with platform:"instagram" ran the
+  // TikTok scraper and returned a full audience labelled Instagram, built from TikTok's numbers. A handle
+  // is NOT one identity across platforms (@foo on Instagram and @foo on TikTok are usually different
+  // people), so that built a stranger's audience and called it the user's own.
   //
-  // Live, before this guard (2026-07-14): calibrating @zachking with platform:"instagram"
-  // returned HTTP 200 in 75s with 10 personas, a connected_accounts row marked `instagram`, and
-  // an account_snapshot of 86.1M followers / 610 posts / 1.3B hearts — TikTok's numbers exactly
-  // (his real IG is nothing like that, and Instagram has no "hearts" at all). The audience was
-  // built from TikTok and labelled Instagram.
-  //
-  // And a handle is NOT one identity across platforms: @foo on Instagram and @foo on TikTok are
-  // usually different people. So the failure isn't "slightly stale numbers" — it is building a
-  // STRANGER'S audience and presenting it as the user's own, with provenance that says otherwise.
-  //
-  // Instagram/YouTube ARE genuinely supported for CONNECT → analytics (`/api/connected-accounts/
-  // connect` and the refresh cron both branch correctly onto scrapeInstagramProfile /
-  // scrapeYouTubeChannel). Those actors return a PROFILE ONLY — no videos — and enrichment needs
-  // videos, so real IG/YT calibration is a feature, not a guard. Until it exists, refuse:
-  // an honest "we can't do that yet" beats a confident fabrication.
-  //
-  // `custom` stays allowed: it is the DESCRIBED path, which claims no platform provenance.
-  if (platform !== "tiktok" && platform !== "custom") {
+  // Instagram now has its own reel scraper (`scrapeInstagramBundle`, spec 2026-12-07 §1.2) and the
+  // platform is passed to the scrape below, so the account read is the account named. YouTube still has
+  // a profile actor only (no videos), and enrichment needs videos: refuse it — an honest "not yet" beats
+  // a confident fabrication. Its words are the spec's (§2-A): the old "only … from a TikTok account" stops being
+  // true. `custom` stays allowed: it is the DESCRIBED path, which claims no platform provenance; a handle given
+  // with it is read on TikTok.
+  if (platform === "youtube") {
     return {
       error: "platform_unsupported",
-      message: `Attila can only build an audience from a TikTok account right now. ${platform === "instagram" ? "Instagram" : "YouTube"} is supported for connecting your account's analytics, but not yet for calibration.`,
+      message: "YouTube can't be read into an audience yet.",
     };
   }
+  const scrapePlatform: VideoPlatform = platform === "instagram" ? "instagram" : "tiktok";
+
+  // ── The Instagram account name, before any spend ──────────────────────────────────────
+  // The reel actor takes any string, and a pasted link would reach its single-reel mode. So `@name`,
+  // `name` and `instagram.com/name` all become `name`; anything else (a reel link, a TikTok profile, text
+  // that is no handle) is refused here, unscraped. The tag lets the route say "check the handle": the
+  // fault is in what was typed, not ours. A TikTok handle is passed on exactly as given, as before.
+  const igRef = scrapePlatform === "instagram" && handle ? parseHandle(handle, "instagram") : undefined;
+  if (igRef === null || (igRef && igRef.platform !== "instagram")) {
+    return { error: "scrape_failed", message: "[apify:not_found_or_private] not an Instagram handle" };
+  }
+  const accountHandle = igRef ? igRef.handle : handle;
 
   // Every path below starts by hitting Apify — including the niche fallback's second call.
   onStage?.("scraping");
@@ -318,7 +316,7 @@ export async function calibrateFromScrape(
 
   try {
     // ── Profile-first: Personal always, Target when a reference handle is given ──
-    if (handle) {
+    if (accountHandle) {
       // ── Show the account WHILE it is being read ──────────────────────────────────────────
       // The scrape is a single Apify run producing the profile and the posts together, and it
       // takes ~78s. Waiting for it meant the longest screen in onboarding sat empty for its
@@ -332,7 +330,7 @@ export async function calibrateFromScrape(
         ? ({ profile: p, videos: vs }) => {
             if (!p) return;
             onEvidence({
-              handle: p.handle || handle,
+              handle: p.handle || accountHandle,
               displayName: p.displayName,
               avatarUrl: p.avatarUrl,
               followerCount: p.followerCount,
@@ -344,26 +342,30 @@ export async function calibrateFromScrape(
           }
         : undefined;
 
-      const bundle = await scrapeBundle(handle, undefined, emitPartial);
+      const bundle = await scrapeBundle(accountHandle, undefined, emitPartial, { platform: scrapePlatform });
 
       if (isThin(bundle.profile, bundle.videos)) {
+        // The niche search is TikTok's discover actor: for an Instagram account it would build from
+        // strangers' TikToks under an Instagram label. A thin Instagram account is told so, as a TikTok
+        // account is when its niche is thin too (spec 2026-12-07 §2-A).
+        if (scrapePlatform === "instagram") return { fallback: "general", reason: "thin" };
         // Thin account → niche fallback (§P.4 — never dead-end to General yet).
         const query = nicheQuery(bundle.profile, bundle.videos, name, description);
         const nicheVideos = query ? await scrapeNiche(query) : [];
         if (nicheVideos.length < THIN_MIN_VIDEOS) {
           return { fallback: "general", reason: "thin" }; // both too thin → honest General
         }
-        profile = syntheticProfile(name, handle, description, nicheVideos);
+        profile = syntheticProfile(name, accountHandle, description, nicheVideos);
         videos = nicheVideos;
         subCoverage = "0/0";
         source = "niche";
-        scrapedHandle = handle;
+        scrapedHandle = accountHandle;
       } else {
         profile = bundle.profile;
         videos = bundle.videos;
         subCoverage = bundle.subCoverage;
         source = "scrape";
-        scrapedHandle = bundle.profile.handle || handle;
+        scrapedHandle = bundle.profile.handle || accountHandle;
 
         // The account is real and in hand — show it, ~2 minutes before the audience it produces.
         // Only on the real-scrape branch: the niche fallback builds a SYNTHETIC profile (no real
