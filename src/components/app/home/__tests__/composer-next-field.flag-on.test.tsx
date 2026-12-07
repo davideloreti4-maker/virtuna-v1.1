@@ -44,6 +44,31 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
+// The simulate door's own UI (the intake that collects a file or a link and hands it over as `onVideo`) is proven in
+// sim-door.test.tsx. Here it is a stand-in that hands the composer a brought video at once, so the composer's half
+// of that seam (`runBroughtVideo`: the upload, then the /api/analyze body) runs for real. No other test here opens
+// the door.
+vi.mock("@/components/audience-lens/v2/SimulateDoorHost", () => ({
+  SimulateDoorHost: ({ onVideo }: { onVideo: (b: { kind: "video"; text: string; file?: File; url?: string }) => void }) => (
+    <div data-testid="sim-door-stand-in">
+      <button
+        type="button"
+        onClick={() => onVideo({ kind: "video", text: "take.mp4", file: new File(["video-bytes"], "take.mp4", { type: "video/mp4" }) })}
+      >
+        Bring a file
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onVideo({ kind: "video", text: "reel", url: "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==" })
+        }
+      >
+        Bring a link
+      </button>
+    </div>
+  ),
+}));
+
 import { Composer } from "../composer";
 import { dropCardToRemixBlocks } from "@/lib/surfaces/drop-seed";
 import { useBoardStore } from "@/stores/board-store";
@@ -4207,6 +4232,37 @@ describe("Instagram (spec 2026-12-07 §2-C)", () => {
     } finally {
       window.localStorage.removeItem(LENS);
     }
+  });
+
+  it("a video brought through the door on the Instagram lens: uploaded, then run as an Instagram video", async () => {
+    window.localStorage.setItem(LENS, "instagram");
+    try {
+      await renderComposer();
+      fireEvent.click(screen.getByRole("button", { name: "Bring a file" }));
+      await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
+      expect(upload).toHaveBeenCalledTimes(1);
+      const [bucket, path] = upload.mock.calls[0]!;
+      expect(bucket).toBe("videos");
+      expect(path).toMatch(/^u1\/.+\.mp4$/);
+      expect(bodyOf(requests("/api/analyze")[0]!)).toMatchObject({
+        input_mode: "video_upload",
+        content_type: "video",
+        video_storage_path: path,
+        platform: "instagram",
+      });
+    } finally {
+      window.localStorage.removeItem(LENS);
+    }
+  });
+
+  it("a link brought through the door runs as a video link (video_url), never tiktok_url", async () => {
+    await renderComposer();
+    fireEvent.click(screen.getByRole("button", { name: "Bring a link" }));
+    await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
+    const body = bodyOf(requests("/api/analyze")[0]!);
+    expect(body).toMatchObject({ input_mode: "video_url", content_type: "video", video_url: REEL });
+    expect(body).not.toHaveProperty("tiktok_url");
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it("an upload on the TikTok lens sends no platform (the server keeps the audience's)", async () => {
