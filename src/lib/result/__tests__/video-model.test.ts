@@ -28,6 +28,7 @@ import middle from "./fixtures/middle.json";
 import noAudience from "./fixtures/no-audience.json";
 import noGroups from "./fixtures/no-groups.json";
 import opening from "./fixtures/opening.json";
+import talking from "./fixtures/plays-talking.json";
 
 const row = (r: unknown) => r as ResultRow;
 const RUNS = { early, middle, opening, leak, holds, ending } as const;
@@ -384,6 +385,14 @@ describe("videoStateOf: the one object the page renders from", () => {
     const state = videoStateOf(broken);
     if (state.kind !== "result") throw new Error("expected a result");
     expect(state.model.moment?.description).toBeNull();
+  });
+
+  it("drops the engine's placeholder labels: a real production run had only 'hook zone' and 'segment Ns'", () => {
+    const state = videoStateOf(talking as unknown as ResultRow);
+    if (state.kind !== "result") throw new Error("expected a result");
+    const labels = (talking as unknown as ResultRow).heatmap!.segments!.map((s) => s.label);
+    expect(labels).toEqual(["hook zone", "segment 3s", "segment 5s", "segment 7s", "segment 9s", "segment 11s"]);
+    expect(state.model.audience.scenes.map((s) => s.description)).toEqual(labels.map(() => null));
   });
 });
 

@@ -25,6 +25,8 @@ describe("webRequest", () => {
     expect(req.body.tools).toEqual([{ type: "web_search" }]);
     expect(req.body.input).toContain("Question: price of chicken thighs at Lidl");
     expect(req.body.input).toContain("at most two searches");
+    // Sent, not omitted: qwen4-max thinks when the field is missing (+2.5 s on a lookup, 2026-12-07).
+    expect(req.body.enable_thinking).toBe(false);
   });
 
   it("reads a page with the extractor beside search", () => {
@@ -32,6 +34,7 @@ describe("webRequest", () => {
     if ("error" in req) throw new Error(req.error);
     expect(req.body.tools).toEqual([{ type: "web_search" }, { type: "web_extractor" }]);
     expect(req.body.input).toContain("Read this page: https://example.com/post");
+    expect(req.body.enable_thinking).toBe(false);
   });
 
   it("refuses what it cannot look up", () => {

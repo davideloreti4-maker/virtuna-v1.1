@@ -15,7 +15,7 @@
  *   - assembleBundle injection fence wraps ask + anchor (T-06-07, inside runner call)
  *   - insertMessage re-validates all blocks at write boundary (D-14)
  *   - KC_GEN_VERSION stamp on every persisted message (D-10)
- *   - Qwen-only: getQwenClient / QWEN_REASONING_MODEL (T-04-08 posture)
+ *   - Qwen-only: getQwenClient / QWEN_UTILITY_MODEL (closing line) (T-04-08 posture)
  *   - Rate-limit deferred to v2 (same posture as Hooks — auth + ask-cap are v1 boundary)
  *
  * STREAMING PATTERN (mirrors hooks/route.ts posture):
@@ -43,7 +43,8 @@ import { insertMessage, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/t
 import { runHeaderBlock } from "@/lib/tools/run-header";
 import { runScriptPipeline } from "@/lib/tools/runners/script-runner";
 import { kcStamp } from "@/lib/kc/kc-stamp";
-import { getQwenClient, QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { getQwenClient } from "@/lib/engine/qwen/client";
+import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
 import { KC_CHAT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
 import { withChatVoice, scriptClosingPrompt } from "@/lib/tools/chat-voice";
 import { plainDashes } from "@/lib/tools/plain-dashes";
@@ -362,7 +363,7 @@ export async function POST(request: Request): Promise<Response> {
             const ai = getQwenClient();
             let followupText = "";
             const followupParams = {
-              model: QWEN_REASONING_MODEL,
+              model: QWEN_UTILITY_MODEL,
               messages: [
                 { role: "system" as const, content: withChatVoice(KC_CHAT_SYSTEM_PROMPT) },
                 { role: "user" as const, content: followupPrompt },

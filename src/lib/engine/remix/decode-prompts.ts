@@ -111,8 +111,8 @@ Return ONLY raw JSON. No markdown fences, no explanation.`;
  * Build the decode context user message from Omni structural output.
  *
  * Serializes: hook_decomposition, factors (name+score+rationale ONLY — NO improvement_tip),
- * segments (compact), video_signals, emotion_arc, content_summary, overall_impression,
- * content_type, niche.
+ * segments (compact, with what is said and shown in each when the read has it), video_signals,
+ * emotion_arc, content_summary, overall_impression, content_type, niche.
  *
  * D-06 compliance: improvement_tip is never included.
  */
@@ -149,6 +149,10 @@ export function buildDecodeContext(omni: OmniStructuralInput): string {
           if (s.is_hook_zone) {
             parts.push("hook_zone: true");
           }
+          // The source's own words (2026-12-07). Without them the decode judged a talking video's
+          // hook and turn from scene notes; with them it reads what was actually said and shown.
+          if (s.spoken_text?.trim()) parts.push(`said: "${s.spoken_text.trim()}"`);
+          if (s.on_screen_text?.trim()) parts.push(`on screen: "${s.on_screen_text.trim()}"`);
           return parts.join(" | ");
         })
         .join("\n")

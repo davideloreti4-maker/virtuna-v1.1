@@ -33,7 +33,8 @@ CTA) are the structural skeleton; the content inside each beat is the deliverabl
 blueprint and kept the building. The creator receives the sentences, the phrasing, the timing — ready
 to film.
 
-TikTok-first framing: the algorithm's first distribution decision fires at ~1.5 seconds. The Hook beat
+Platform framing (TikTok, Reels and Shorts alike; the creator's own platform is in the context): the
+feed's first distribution decision fires at ~1.5 seconds. The Hook beat
 must capture inside that window. Every subsequent beat must carry a specific reason the viewer stays —
 a named mechanism, not filler. On Reels/Shorts, caption text in the Hook beat is weighted more heavily
 in the first-impression pass; where the opener caption changes the ceiling, note it inline.
@@ -116,7 +117,7 @@ video ends without the satisfaction spike that drives shares and saves.
 **Craft rule:** The Payoff should give the viewer the ONE THING they leave with — a principle, a
 step, a reframe, or a specific action. Not a list of five takeaways; one clear conclusion. If the
 video has multiple takeaways, they belong in Setup or Turn as stakes escalations — the Payoff is the
-single exit ramp. On TikTok, shares and saves correlate most strongly with Payoffs that give the
+single exit ramp. On every short-video feed, shares and saves correlate most strongly with Payoffs that give the
 viewer something to forward to someone else or apply before the video ends.
 
 ### CTA (55–60s)
@@ -131,7 +132,7 @@ output changed") creates a completion loop the viewer can close.
 
 **Craft rule:** The CTA must be specific and executable today. It names one action, one timeframe,
 and ideally creates a reason for the viewer to return (a report-back, a result, a follow-up promise).
-On TikTok, the highest-lift CTAs prompt comments — because comments extend distribution — not just
+On every short-video feed, the highest-lift CTAs prompt comments — because comments extend distribution — not just
 follows. Where a comment prompt is appropriate ("drop your niche below and I'll tell you which
 archetype fits"), use it over a passive "follow for more."
 

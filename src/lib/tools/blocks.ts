@@ -1076,6 +1076,34 @@ export const RunHeaderBlockSchema = z.object({
 
 export type RunHeaderBlock = z.infer<typeof RunHeaderBlockSchema>;
 
+/**
+ * How a chat turn ended, when it did not simply finish (spec 2026-12-07-chat-turn-durability §4.3).
+ * `stopped`: the creator pressed Stop; `cut-off`: an error or the soft deadline ended it, and
+ * `deliveredSkills` lists the skills whose cards were saved, so "Retry the rest" binds none of them;
+ * `resumed`: a marker appended when "Retry the rest" starts, naming the cut-off turn it continues.
+ */
+export const TurnStatusBlockSchema = z.object({
+  type: z.literal("turn-status"),
+  props: z.object({
+    status: z.enum(["stopped", "cut-off", "resumed"]),
+    turnId: z.string().uuid(),
+    deliveredSkills: z.array(z.string().max(32)).max(8).optional(),
+  }),
+});
+
+export type TurnStatusBlock = z.infer<typeof TurnStatusBlockSchema>;
+
+export function turnStatusBlock(
+  status: TurnStatusBlock["props"]["status"],
+  turnId: string,
+  deliveredSkills?: string[],
+): TurnStatusBlock {
+  return {
+    type: "turn-status",
+    props: { status, turnId, ...(deliveredSkills ? { deliveredSkills } : {}) },
+  };
+}
+
 // ─── Union ────────────────────────────────────────────────────────────────────
 
 export const BlockUnionSchema = z.discriminatedUnion("type", [

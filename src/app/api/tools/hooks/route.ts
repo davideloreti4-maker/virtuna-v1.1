@@ -17,7 +17,7 @@
  *   - runHooksPipeline gated by band !== "Weak" (HOOKS-02 / T-04-06)
  *   - insertMessage re-validates all blocks at write boundary (T-04-07)
  *   - KC_GEN_VERSION stamp on every persisted message (D-10)
- *   - Qwen-only: getQwenClient / QWEN_REASONING_MODEL (T-04-08)
+ *   - Qwen-only: getQwenClient / QWEN_UTILITY_MODEL (closing line) (T-04-08)
  *   - Rate-limit deferred to v2 (same posture as Ideas — auth + ask-cap are v1 boundary)
  *
  * STREAMING PATTERN (Plan 05-04 additions in CAPS):
@@ -52,7 +52,8 @@ import { insertMessage, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/t
 import { runHeaderBlock } from "@/lib/tools/run-header";
 import { runHooksPipeline } from "@/lib/tools/runners/hooks-runner";
 import { kcStamp } from "@/lib/kc/kc-stamp";
-import { getQwenClient, QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { getQwenClient } from "@/lib/engine/qwen/client";
+import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
 import { KC_CHAT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
 import { withChatVoice, hooksClosingPrompt } from "@/lib/tools/chat-voice";
 import { plainDashes } from "@/lib/tools/plain-dashes";
@@ -398,7 +399,7 @@ export async function POST(request: Request): Promise<Response> {
             const ai = getQwenClient();
             let followupText = "";
             const followupParams = {
-              model: QWEN_REASONING_MODEL,
+              model: QWEN_UTILITY_MODEL,
               messages: [
                 { role: "system" as const, content: withChatVoice(KC_CHAT_SYSTEM_PROMPT) },
                 { role: "user" as const, content: followupPrompt },

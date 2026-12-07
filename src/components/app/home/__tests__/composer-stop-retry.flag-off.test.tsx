@@ -148,7 +148,9 @@ describe("flag off: Retry on a failed chat", () => {
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(2));
     const [first, again] = requests("/api/tools/chat").map(bodyOf);
     expect(first!.ask).toBe("what should I post this week?");
-    expect(again).toEqual(first);
+    // The same request, as a new turn: every send carries its own turn id.
+    expect({ ...again, turnId: null }).toEqual({ ...first, turnId: null });
+    expect(again!.turnId).not.toBe(first!.turnId);
     fireEvent.click(await screen.findByRole("button", { name: "Stop the run" }));
   });
 });
