@@ -16,7 +16,7 @@
  */
 import { QWEN_CREATIVE_MODEL } from "@/lib/engine/qwen/creative";
 import { createLogger } from "@/lib/logger";
-import { MAX_WEB_SOURCES, webSourceKey, type WebSource } from "@/lib/tools/web-sources";
+import { MAX_WEB_SOURCES, webPathKey, webSourceKey, type WebSource } from "@/lib/tools/web-sources";
 
 const log = createLogger({ module: "tools.web" });
 
@@ -164,13 +164,21 @@ export function citedSourcesOf(answer: string): WebSource[] {
  * its search calls list every address they returned, most of them unused): a link the answer cites AND a search
  * call returned (or, for a page read, the page the creator gave), as the search returned it. An invented link
  * never shows; a returned page the answer did not use is not a source. Each page once, at most five.
+ *
+ * Matched with the query (owner ruling 2026-12-07): a cited link matches the returned address with the same
+ * site, path and query; only a cited link with NO query falls back to the first returned address with its site
+ * and path (a tracking tag the model dropped). Cited video BBB is never shown as returned video AAA.
  */
 export function sourcesOf(reply: unknown, givenPage?: string): WebSource[] {
-  const returned = new Map<string, string>();
+  const byKey = new Map<string, string>();
+  const byPath = new Map<string, string>();
   const add = (url: unknown) => {
     if (typeof url !== "string") return;
     const key = webSourceKey(url);
-    if (key && !returned.has(key)) returned.set(key, url.trim());
+    const path = webPathKey(url);
+    if (!key || !path) return;
+    if (!byKey.has(key)) byKey.set(key, url.trim());
+    if (!byPath.has(path)) byPath.set(path, url.trim());
   };
   const output = (reply as { output?: unknown } | null)?.output;
   if (Array.isArray(output)) {
@@ -184,9 +192,14 @@ export function sourcesOf(reply: unknown, givenPage?: string): WebSource[] {
   const seen = new Set<string>();
   for (const cited of citedSourcesOf(answerOf(reply))) {
     const key = webSourceKey(cited.url);
-    const url = key ? returned.get(key) : undefined;
-    if (!key || !url || seen.has(key)) continue;
-    seen.add(key);
+    const path = webPathKey(cited.url);
+    if (!key || !path) continue;
+    const hasQuery = key !== path; // the key is the path plus the query
+    const url = byKey.get(key) ?? (hasQuery ? undefined : byPath.get(path));
+    if (!url) continue;
+    const chosen = webSourceKey(url)!;
+    if (seen.has(chosen)) continue;
+    seen.add(chosen);
     out.push({ url, ...(cited.title ? { title: cited.title } : {}) });
     if (out.length === MAX_WEB_SOURCES) break;
   }

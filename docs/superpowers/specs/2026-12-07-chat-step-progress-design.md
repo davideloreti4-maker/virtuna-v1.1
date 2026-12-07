@@ -117,8 +117,10 @@ not what the answer used.
 **The rule:** a link is shown only if the answer's "Sources:" lines cite it **and** a `web_search_call`
 (or, for `read_page`, an extractor call or the page the creator gave) returned it. Cited-but-not-returned
 links are dropped (an invented link never shows); returned-but-not-cited are not sources. Compared after
-normalising (lowercase host, no trailing slash, no fragment). `read_page`'s reply shape is not measured:
-the first live `read_page` in §6.2 checks it; until then the page the creator gave counts as returned.
+normalising (lowercase host, no `www.`, no trailing slash, no fragment), query kept; a cited link with no
+query also matches a returned address that differs only by its query (a tracking tag the model dropped).
+Owner ruling 2026-12-07. `read_page`'s reply shape is not measured: the first live `read_page` in §6.2
+checks it; until then the page the creator gave counts as returned.
 
 **Wire and storage:**
 - `WebResult` gains `sources: { url: string; title?: string }[]` (`web-tool.ts:72`), extracted by a pure

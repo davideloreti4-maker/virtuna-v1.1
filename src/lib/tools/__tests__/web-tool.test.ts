@@ -158,3 +158,26 @@ describe("runWebTool sources", () => {
     });
   });
 });
+
+describe("sourcesOf keeps the query (owner ruling 2026-12-07)", () => {
+  const video = (v: string) => `https://www.youtube.com/watch?v=${v}`;
+  /** A search that returned videos AAA and BBB, and an answer citing `cited`. */
+  const videos = (cited: string[]) => ({
+    output: [
+      { type: "web_search_call", action: { sources: ["AAA", "BBB"].map((v) => ({ type: "url", url: video(v) })) } },
+      { type: "message", content: [{ text: `x\n\nSources:\n${cited.map((v) => `- Video ${v}, ${video(v)}`).join("\n")}` }] },
+    ],
+  });
+  it("shows the video the answer cites, never another returned one on the same page", () => {
+    expect(sourcesOf(videos(["BBB"]))).toEqual([{ url: video("BBB"), title: "Video BBB" }]);
+  });
+  it("drops a cited video the search never returned, even beside a returned one on the same page", () => {
+    expect(sourcesOf(videos(["CCC"]))).toEqual([]);
+  });
+  it("keeps two cited videos on the same page as two sources", () => {
+    expect(sourcesOf(videos(["AAA", "BBB"]))).toEqual([
+      { url: video("AAA"), title: "Video AAA" },
+      { url: video("BBB"), title: "Video BBB" },
+    ]);
+  });
+});

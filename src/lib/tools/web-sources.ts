@@ -3,6 +3,9 @@
  * addresses are compared, the site name a link shows, and one list from several lookups.
  *
  * Pure: loaded by the server (web-tool.ts, blocks.ts) and the client (answer-parts.ts, chat-steps.ts).
+ *
+ * Owner ruling 2026-12-07: an address keeps its query when compared, so `watch?v=AAA` and `watch?v=BBB` are two
+ * pages; only a cited link with no query may fall back to its site and path (`webPathKey`).
  */
 
 /** At most this many links in a row: more stops being a citation. */
@@ -26,10 +29,19 @@ export function hostOf(url: string): string | null {
 }
 
 /**
- * Two addresses name the same page when their site (`hostOf`) and path (no trailing slash) match. The query
- * and the fragment are ignored: search results carry tracking parameters the answer's citation drops.
+ * Two addresses name the same page when their site (`hostOf`), path (no trailing slash) and query match. The
+ * fragment is ignored. The query is kept: on many sites it names the page (`watch?v=AAA` vs `watch?v=BBB`).
  */
 export function webSourceKey(url: string): string | null {
+  const path = webPathKey(url);
+  return path === null ? null : `${path}${new URL(url.trim()).search}`;
+}
+
+/**
+ * An address's site and path (no trailing slash), without its query or fragment: the fallback match for a cited
+ * link with no query, since search results carry tracking parameters the answer's citation drops.
+ */
+export function webPathKey(url: string): string | null {
   const host = hostOf(url);
   if (!host) return null;
   return `${host}${new URL(url.trim()).pathname.replace(/\/+$/, "")}`;
