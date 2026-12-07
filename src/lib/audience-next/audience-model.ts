@@ -16,6 +16,7 @@ import { accountForAudience, groupAudiences } from "@/components/audience/audien
 import type { AccountSnapshot } from "@/lib/account-metrics/account-metrics";
 import type { Audience, CalibratedPersona, GoalIntent, SignaturePersona } from "@/lib/audience/audience-types";
 import { ARCHETYPES, type Archetype } from "@/lib/engine/wave3/persona-registry";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { HANDLE_PATTERN, toneOf } from "@/lib/posted/posted";
 import { viewsWord } from "@/lib/posted/posted-words";
 import { groupName } from "@/lib/result/format";
@@ -101,7 +102,7 @@ export interface AudiencePage {
   videos: { heading: string; rows: ReadVideo[]; topics: string[] } | null; // no count: the archive can hold more than one read's posts
   isDefault: boolean; // the audience new chats use
   removal: { kind: "disconnect"; accountId: string; handle: string } | { kind: "delete" };
-  readAgain: { audienceId: string; handle: string; type: "personal" | "target"; goalIntent: GoalIntent; name: string } | null;
+  readAgain: { audienceId: string; handle: string; platform: VideoPlatform; type: "personal" | "target"; goalIntent: GoalIntent; name: string } | null;
 }
 export interface SwitcherChoice {
   id: string;
@@ -523,6 +524,8 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
   const goal: GoalIntent = typeof a.goal_intent === "string" && GOALS.has(a.goal_intent) ? a.goal_intent : "grow";
   const days = readDaysOf(a, now);
   const written = writtenReadOf(a);
+  // Read again reads the account on its own platform: TikTok or Instagram (spec 2026-12-07 §2-A). YouTube has no read.
+  const readPlatform: VideoPlatform | null = platform === "tiktok" || platform === "instagram" ? platform : null;
 
   return {
     id: a.id,
@@ -553,8 +556,8 @@ export function audiencePageOf(input: PageInput, now: Date): AudiencePage {
     // Not for the creator's own audience with no account behind it: they disconnected it, and a read of a
     // personal audience connects its account again.
     readAgain:
-      kind !== "described" && handle !== null && platform === "tiktok" && (kind === "other" || account !== undefined)
-        ? { audienceId: a.id, handle, type: a.type === "personal" ? "personal" : "target", goalIntent: goal, name }
+      kind !== "described" && handle !== null && readPlatform !== null && (kind === "other" || account !== undefined)
+        ? { audienceId: a.id, handle, platform: readPlatform, type: a.type === "personal" ? "personal" : "target", goalIntent: goal, name }
         : null,
   };
 }
