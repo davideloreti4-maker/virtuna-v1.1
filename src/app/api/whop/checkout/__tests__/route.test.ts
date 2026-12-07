@@ -162,21 +162,26 @@ describe("POST /api/whop/checkout — one trial per account", () => {
   });
 });
 
-describe("POST /api/whop/checkout — the buyer stays on the page after paying", () => {
-  // Whop Elements sends the tab to a checkout configuration's redirect_url once the payment is
-  // done. It did on attilalabs.com (2026-12-07): the paid $1 trial landed on /settings and the
-  // action the paywall keeps in memory (lib/paywall/open.ts) never ran. No redirect_url, then:
-  // the buyer stays where they paid and the modal's onComplete unlocks the wall.
-  it.each([
-    ["a funnel checkout", { planId: "starter", trial: true, funnel: true }],
-    ["a normal checkout", { planId: "starter", trial: true }],
-    ["a full-price checkout", { planId: "starter", trial: false }],
-  ])("%s carries no redirect_url", async (_name, body) => {
+describe("POST /api/whop/checkout — where the buyer lands after paying", () => {
+  it("sends the FUNNEL buyer back to /home — an anonymous visitor has no business on /settings", async () => {
     const calls = mockWhopFetch();
     subRow = null;
 
-    await post(body);
+    await post({ planId: "starter", trial: true, funnel: true });
 
-    expect(calls[0]!.body).not.toHaveProperty("redirect_url");
+    const redirect = String(calls[0]!.body.redirect_url);
+    expect(redirect).toContain("/home?checkout=success");
+    expect(redirect).not.toContain("/settings");
+  });
+
+  it("keeps the settings redirect for a normal (non-funnel) checkout", async () => {
+    const calls = mockWhopFetch();
+    subRow = null;
+
+    await post({ planId: "starter", trial: true });
+
+    expect(String(calls[0]!.body.redirect_url)).toContain(
+      "/settings?tab=billing&checkout=success"
+    );
   });
 });

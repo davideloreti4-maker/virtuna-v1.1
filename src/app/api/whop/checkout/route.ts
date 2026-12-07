@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
     // 2. Parse and validate request body
     const body = await request.json();
-    const { planId, trial } = body;
+    const { planId, trial, funnel } = body;
 
     if (!isPaidPlanId(planId)) {
       return NextResponse.json(
@@ -131,10 +131,22 @@ export async function POST(request: Request) {
               supabase_user_id: user.id,
               supabase_email: user.email,
             },
-            // No redirect_url (2026-12-07). Whop Elements sends the tab to it once the payment
-            // is done, and it did: the paid $1 trial landed on /settings, so the action the
-            // paywall keeps in memory (lib/paywall/open.ts) never ran. Without one the buyer
-            // stays where they paid and the modal's onComplete unlocks the wall.
+            // The funnel's buyer is an anonymous visitor mid-drill: any full-page redirect
+            // out of the embed must land them back in their room, not on /settings. The two
+            // paths are server-side literals (never client-supplied), so no open-redirect
+            // surface is added.
+            // Keep it (restored 2026-12-07, revert of #662). Without a redirect_url a buyer
+            // whose email is new to Whop is sent to whop.com/checkout/return, then to Whop's
+            // own hub, and never comes back here (live walk). With it every buyer lands in
+            // Attila, but the action the paywall keeps in memory (lib/paywall/open.ts) is
+            // lost; the funnel redesign makes the app itself the return address.
+            redirect_url: `${
+              process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+            }${
+              funnel === true
+                ? "/home?checkout=success"
+                : "/settings?tab=billing&checkout=success"
+            }`,
             ...(affiliateCode ? { affiliate_code: affiliateCode } : {}),
           }),
         }
