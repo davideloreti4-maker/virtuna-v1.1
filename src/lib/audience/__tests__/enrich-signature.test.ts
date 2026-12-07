@@ -16,6 +16,7 @@ import {
   vttToText,
   prepareWatchUrl,
   watchSystemFor,
+  synthSystemFor,
   type WatchNote,
   type EnrichInput,
   type EnrichDeps,
@@ -458,6 +459,39 @@ of voice from the picture.)`);
     expect(instagram).toBe(watchSystemFor("tiktok").replace("ONE TikTok", "ONE Instagram Reel"));
     expect(instagram).toContain("You analyze ONE Instagram Reel to model");
     expect(instagram).not.toContain("TikTok");
+  });
+});
+
+describe("synthSystemFor — the synthesis is told which numbers the platform publishes", () => {
+  it("TikTok's is byte for byte the prompt it was (cache prefix, D-17)", () => {
+    expect(synthSystemFor("tiktok")).toBe(`You build a creator's AUDIENCE SIGNATURE from REAL scraped data. Reality first; goal_intent is only a tie-break lens, never the source. Map the audience onto the FIXED 10 archetypes (below) — fill ALL 10, shares sum to 1.0. Derive temperature_mix + dispositions + weights from the engagement RATIOS; never invent counts or demographics. creator_persona.voice comes from the transcript/caption + watchNotes.
+Each persona keeps its fixed archetype slug, but MAKE IT SPECIFIC TO THIS CREATOR — not a generic template: give it a display_name (a concrete human label for how THIS creator's audience actually shows up, e.g. "Frame-by-frame editors" — a PLURAL group of real people; never the raw archetype word, and never a "The <Adjective> <Noun>" singular marketing-persona title like "The Tech Trend Hunter"), a one-line blurb in that viewer's voice, a reaction_frame (ONE plain sentence in everyday words on what makes these people stop, stay, or scroll — e.g. "Scrolls past unless the first two seconds land; distrusts big claims." The creator reads it verbatim on the audience board, so never analyst jargon like "Passive consumption driven by visual novelty"), and scored reaction+behavior axes (every value 0..1) that FOLLOW from the real engagement data. Also emit topic_vocab: 8-14 lowercase_snake tags mixing this niche's subjects WITH cross-cutting appeal registers (spectacle, humor, relatable, transformation, satisfying, educational). Each persona's reaction.interests references ONLY topic_vocab tags — only the ones that segment truly cares about. Spread the 10 across the axes (a lurker and a niche_deep_buyer are opposites, not neighbours), but keep them TRUE to this creator. Return ONLY JSON matching this schema, no preamble:
+{
+  "creator_persona": { "content_description": "<niche, 1 line>", "context": "<audience · voice · formats · expertise · AVOID>", "writing_style_sample": "<verbatim transcript/caption of the top video>", "format_signature": "<video format/style from watchNotes>" },
+  "audience": {
+    "follower_tier": "new|small|mid|large|mega|null",
+    "maturity": "new|growing|established",
+    "temperature_mix": { "cold": 0.0, "warm": 0.0, "hot": 0.0 },
+    "interest_tags": ["..."],
+    "topic_vocab": ["<niche subject or appeal register, lowercase_snake>"],
+    "what_resonates": "<from winners + watchNotes>",
+    "what_falls_flat": "<from low-engagement videos>",
+    "persona_weights": { "fyp":0.0,"niche":0.0,"loyalist":0.0,"cross_niche":0.0 },
+    "personas": [ { "archetype":"<slug>","share":0.0,"display_name":"<creator-specific label>","blurb":"<one line in this viewer's voice>","reaction_frame":"<what makes THIS segment stop, stay, or scroll — plain everyday words>","evidence":"<engagement-ratio proof>","reaction":{"interests":{"<topic_vocab tag>":0.0},"hookSensitivity":0.0,"noveltyBias":0.0,"skepticism":0.0,"attentionSpan":0.0},"behavior":{"watchThrough":0.0,"sharePropensity":0.0,"commentPropensity":0.0,"savePropensity":0.0} } ]
+  },
+  "summary": "<reveal-screen copy, 1-2 sentences>"
+}
+temperature_mix sums to 1.0. persona_weights sums to 1.0. EXACTLY 10 personas, shares sum to 1.0, one per slug. Every reaction/behavior axis in [0,1]; interests keys come only from topic_vocab.
+FIXED ARCHETYPES (archetype | temperature | disposition | weight-slot):
+ tough_crowd|cold|skeptic|fyp · lurker|cold|lurker|fyp · high_engager|warm|connector|fyp · saver|warm|collector|fyp · sharer|warm|connector|fyp · purposeful_viewer|warm|scanner|niche · niche_deep_buyer|hot|converter|niche · niche_deep_scout|hot|skeptic|niche · loyalist|hot|connector|loyalist · cross_niche_curiosity|cold|scanner|cross_niche`);
+  });
+
+  it("Instagram's is TikTok's plus one line: saves and shares are null, read likes and comments per view", () => {
+    const instagram = synthSystemFor("instagram");
+    expect(instagram).toBe(
+      synthSystemFor("tiktok") +
+        "\nOn Instagram, saves and shares are not published (they are null in the data): read engagement from likes and comments per view instead, and never treat a null rate as zero.",
+    );
   });
 });
 

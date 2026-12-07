@@ -19,7 +19,8 @@
  *
  * Replaces the constant `deriveAudienceProfile` (F1) + static `repaintPersonas`.
  *
- * Cost (P.8): ~$0.05-0.15 per audience, ONE-TIME. Native subs free; AI-transcribe NEVER.
+ * Cost (P.8): ~$0.05-0.15 per audience, ONE-TIME. Native subs free. AI-transcribe ONLY for an Instagram reel,
+ * which has no subtitles (qwen3-asr-flash, ~$0.01 per build, owner 2026-12-07); never for a TikTok post.
  *
  * Testability: all I/O (mp4 resolve, watch, VTT fetch, text synthesis) is injectable
  * via `deps` so unit tests run with zero network/LLM. Defaults wire to the real stack.
@@ -38,6 +39,7 @@ import {
   QWEN_SEED,
 } from "@/lib/engine/qwen/client";
 import { calculateCost } from "@/lib/engine/qwen/cost";
+import { transcribeAudio, MAX_ASR_SECONDS } from "@/lib/engine/qwen/transcribe";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import {
   isRenormalisable,
@@ -253,6 +255,20 @@ temperature_mix sums to 1.0. persona_weights sums to 1.0. EXACTLY 10 personas, s
 FIXED ARCHETYPES (archetype | temperature | disposition | weight-slot):
  tough_crowd|cold|skeptic|fyp · lurker|cold|lurker|fyp · high_engager|warm|connector|fyp · saver|warm|collector|fyp · sharer|warm|connector|fyp · purposeful_viewer|warm|scanner|niche · niche_deep_buyer|hot|converter|niche · niche_deep_scout|hot|skeptic|niche · loyalist|hot|connector|loyalist · cross_niche_curiosity|cold|scanner|cross_niche`;
 
+/** Appended to Instagram's synthesis prompt: its payload carries null save/share rates (see `SynthPayload`). */
+const SYNTH_INSTAGRAM_LINE =
+  "On Instagram, saves and shares are not published (they are null in the data): read engagement from likes and " +
+  "comments per view instead, and never treat a null rate as zero.";
+
+/**
+ * Call B's system prompt for the platform the posts came from. TikTok's is SYNTH_SYSTEM byte for byte (the cache
+ * prefix, D-17; a test pins it). Instagram's appends one line, because SYNTH_SYSTEM says to derive the audience
+ * "from the engagement RATIOS" and an Instagram reel publishes no save or share rate.
+ */
+export function synthSystemFor(platform: VideoPlatform): string {
+  return platform === "instagram" ? `${SYNTH_SYSTEM}\n${SYNTH_INSTAGRAM_LINE}` : SYNTH_SYSTEM;
+}
+
 // ─── Engagement scoring + selection ──────────────────────────────────────────────
 
 /**
@@ -321,10 +337,11 @@ export interface EnrichDeps {
    * must never be made fetchable by putting the Apify token on the URL: the default re-hosts it
    * first (see `withWatchableUrl`).
    *
-   * `transcript` is the post's native subtitles when TikTok published any. The watcher is
-   * SIGHTED BUT DEAF, so this is the only route by which anything spoken reaches it — the same
-   * arrangement the fold runs (video item + the words as text). Absent ⇒ the watch is visual
-   * only, which is honest and is the normal case for a silent visual creator.
+   * `transcript` is the post's native subtitles when TikTok published any, or, for an Instagram
+   * reel, its audio track transcribed (`transcribe`). The watcher is SIGHTED BUT DEAF, so this is
+   * the only route by which anything spoken reaches it — the same arrangement the fold runs (video
+   * item + the words as text). Absent ⇒ the watch is visual only, which is honest and is the
+   * normal case for a silent visual creator.
    */
   watchVideo?: (
     mp4Url: string,
@@ -335,8 +352,16 @@ export interface EnrichDeps {
   ) => Promise<WatchNote | null>;
   /** Fetch a subtitle URL → plain text (default: real no-auth fetch + VTT strip). */
   fetchSubtitle?: (url: string) => Promise<string | null>;
-  /** Synthesize the signature from the payload → validated SynthSchema shape. */
-  synthesize?: (payload: SynthPayload) => Promise<z.infer<typeof SynthSchema>>;
+  /**
+   * Speech-to-text on a post's audio track → plain text (default: `transcribeAudio`, qwen3-asr-flash). Used only
+   * for an Instagram reel, which has no subtitles (owner 2026-12-07); a TikTok post never reaches it.
+   */
+  transcribe?: (audioUrl: string) => Promise<string | null>;
+  /**
+   * Synthesize the signature from the payload → validated SynthSchema shape. `platform` picks the system
+   * prompt (`synthSystemFor`). Absent: TikTok.
+   */
+  synthesize?: (payload: SynthPayload, platform?: VideoPlatform) => Promise<z.infer<typeof SynthSchema>>;
   /** Fired as each phase STARTS, so a 2-minute run can report what it is actually doing. */
   onStage?: (stage: EnrichStage) => void;
 }
@@ -373,6 +398,7 @@ export interface SynthPayload {
     shareRate: number | null;
     dur: number;
     caption: string;
+    /** The post's spoken words: TikTok's native subtitles, or an Instagram reel's transcribed audio. */
     subtitleText?: string;
   }>;
   watchNotes: WatchNote[];
@@ -517,11 +543,17 @@ async function watchHostedVideo(
   const ai = getQwenClient();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), OMNI_TIMEOUT_MS);
-  // The watcher is deaf, so anything spoken has to arrive as text. Native subtitles come free
-  // with the same bundle scrape that produced this mp4 — no extra call, no transcription.
+  // The watcher is deaf, so anything spoken has to arrive as text. On TikTok, native subtitles come
+  // free with the same bundle scrape that produced this mp4 — no extra call, no transcription. On
+  // Instagram, which publishes none, the text was transcribed from the reel's audio track. TikTok's
+  // lines are byte-identical to what they were.
   const spoken = transcript?.trim()
-    ? `\nWhat is said (native subtitles): ${transcript.trim()}`
-    : `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`;
+    ? platform === "instagram"
+      ? `\nWhat is said (transcribed from the audio): ${transcript.trim()}`
+      : `\nWhat is said (native subtitles): ${transcript.trim()}`
+    : platform === "instagram"
+      ? `\nNo speech could be transcribed for this reel — judge "audio" as unknown, not as silence.`
+      : `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`;
   try {
     const completion = await ai.chat.completions.create(
       {
@@ -616,7 +648,10 @@ const SYNTH_RETRY_NUDGE =
   "EXACTLY 1.0, and `audience.persona_weights` + `audience.temperature_mix` must each sum to " +
   "EXACTLY 1.0. `personas` and `persona_weights` go INSIDE the `audience` object, never at the top level.";
 
-async function defaultSynthesize(payload: SynthPayload): Promise<z.infer<typeof SynthSchema>> {
+async function defaultSynthesize(
+  payload: SynthPayload,
+  platform: VideoPlatform = "tiktok",
+): Promise<z.infer<typeof SynthSchema>> {
   const ai = getQwenClient();
   // One retry (2 attempts). Before this the call was single-shot: any malformed response — an
   // arithmetic slip, a truncation, a flattened key — threw straight through to calibration.ts,
@@ -631,7 +666,7 @@ async function defaultSynthesize(payload: SynthPayload): Promise<z.infer<typeof 
         {
           model: QWEN_CALIBRATE_MODEL, // CALIBRATE: bake-once — D-01: greedy temp:0, thinking-mode OFF
           messages: [
-            { role: "system", content: SYNTH_SYSTEM }, // byte-stable prefix (D-17 cache)
+            { role: "system", content: synthSystemFor(platform) }, // byte-stable prefix per platform (D-17 cache)
             {
               role: "user",
               content: attempt === 0 ? JSON.stringify(payload) : JSON.stringify(payload) + SYNTH_RETRY_NUDGE,
@@ -687,6 +722,7 @@ export async function enrichSignature(
   const { handle, profile, videos, subCoverage, goalIntent, platform = "tiktok" } = input;
   const watchVideo = deps.watchVideo ?? defaultWatchVideo;
   const fetchSubtitle = deps.fetchSubtitle ?? defaultFetchSubtitle;
+  const transcribe = deps.transcribe ?? (async (u: string) => (await transcribeAudio(u))?.text ?? null);
   const synthesize = deps.synthesize ?? defaultSynthesize;
   const onStage = deps.onStage;
 
@@ -714,6 +750,22 @@ export async function enrichSignature(
       if (text) transcripts.set(v.platformVideoId, text);
     }),
   );
+
+  // ── Instagram: no subtitles exist, so the audio track is transcribed (owner 2026-12-07) ──
+  // Same map, same consumers (the watch and the synthesis payload): the text takes the slot TikTok's native
+  // subtitles fill. Only for an Instagram run, only for a reel with an audio track and no transcript yet, and only
+  // up to MAX_ASR_SECONDS. A failure is null → the reel is watched visually, as a TikTok post with no subtitles is.
+  if (platform === "instagram") {
+    const asrTargets = top
+      .filter((v) => v.audioUrl && !transcripts.has(v.platformVideoId) && v.durationSeconds <= MAX_ASR_SECONDS)
+      .slice(0, MAX_TRANSCRIPTS);
+    await Promise.all(
+      asrTargets.map(async (v) => {
+        const text = v.audioUrl ? await transcribe(v.audioUrl) : null;
+        if (text) transcripts.set(v.platformVideoId, text);
+      }),
+    );
+  }
 
   // ── Watch the top videos from the bundle mp4, parallel, fail→null ──
   // `mediaUrl` is the downloaded Apify KV record from the single bundle scrape; prepareWatchUrl
@@ -768,7 +820,7 @@ export async function enrichSignature(
   };
 
   onStage?.("synthesizing");
-  const synth = await synthesize(payload);
+  const synth = await synthesize(payload, platform);
 
   // ── Engine-fill temperature/disposition from the canonical map (engine truth) ─────
   const personas: SignaturePersona[] = synth.audience.personas.map((p) => {

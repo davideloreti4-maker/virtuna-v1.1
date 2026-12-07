@@ -57,6 +57,11 @@ export interface VideoData {
    */
   mediaUrl?: string;
   /**
+   * The post's audio track (Instagram reels only, the actor's `audioUrl`). The input to speech-to-text when the
+   * platform publishes no subtitles (spec 2026-12-07, Task 31). Signed CDN URL, short-lived.
+   */
+  audioUrl?: string;
+  /**
    * Static cover-image URL for the post (clockworks `videoMeta.coverUrl`). A TikTok-CDN
    * signed image — ephemeral (expires), so it is DISPLAY-ONLY (Account Read cover strip,
    * Discover/Remix thumbnails) and never persisted as a stable reference. Optional —

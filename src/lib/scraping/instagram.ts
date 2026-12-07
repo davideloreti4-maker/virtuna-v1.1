@@ -60,6 +60,7 @@ const igReelSchema = z.object({
   ownerUsername: z.string().nullish(),
   videoUrl: z.string().nullish(),
   displayUrl: z.string().nullish(),
+  audioUrl: z.string().nullish(),
 });
 
 export type InstagramReelItem = z.infer<typeof igReelSchema>;
@@ -115,6 +116,7 @@ export function remapInstagramReel(item: unknown): VideoData | null {
     isPinned: r.isPinned === true,
     ...(r.displayUrl ? { coverUrl: r.displayUrl } : {}),
     ...(r.videoUrl ? { mediaUrl: r.videoUrl } : {}),
+    ...(r.audioUrl?.startsWith("https://") ? { audioUrl: r.audioUrl } : {}),
     ...(r.ownerUsername
       ? { author: { handle: r.ownerUsername.toLowerCase(), fans: 0, heart: 0, videoCount: 0 } }
       : {}),

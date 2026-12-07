@@ -61,7 +61,13 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
   getQwenClient: () => ({ chat: { completions: { create: model.create } } }),
 }));
 
-import { enrichSignature, watchSystemFor, type EnrichInput } from "../enrich-signature";
+import {
+  enrichSignature,
+  synthSystemFor,
+  watchSystemFor,
+  type EnrichInput,
+  type SynthPayload,
+} from "../enrich-signature";
 import type { VideoPlatform } from "@/lib/platform/video-link";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 import type { VideoData } from "@/lib/scraping/types";
@@ -372,5 +378,77 @@ describe("Instagram's CDN is on the list as a labelled subdomain only", () => {
     );
     expect(downloads).toHaveLength(0);
     expect(model.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("an Instagram reel's speech reaches the watch as a transcript (Task 31)", () => {
+  const IG = "https://scontent-fco2-1.cdninstagram.com/v/t16/Dgh9RgKBJN2.mp4?oe=6B18B1F4";
+  const AUDIO = "https://scontent-fco2-1.cdninstagram.com/o1/v/t2/Dgh9RgKBJN2.m4a?oe=6B18B1F4";
+
+  it("transcribes an Instagram reel with no subtitles and hands the text to the watch and the synthesis", async () => {
+    const transcribed: string[] = [];
+    const seen: Array<string | null | undefined> = [];
+    const payloads: SynthPayload[] = [];
+    const video = { ...makeVideo(0, IG), audioUrl: AUDIO, durationSeconds: 19 };
+    await enrichSignature(makeInput([video], "instagram"), {
+      ...otherStages,
+      transcribe: async (url: string) => { transcribed.push(url); return "Hey, hey, stop!"; },
+      watchVideo: async (_mp4: string, _ctx: string, transcript?: string | null) => { seen.push(transcript); return null; },
+      synthesize: async (payload: SynthPayload) => { payloads.push(payload); return makeSynth(); },
+    });
+    expect(transcribed).toEqual([AUDIO]);
+    expect(seen).toEqual(["Hey, hey, stop!"]);
+    expect(payloads[0]!.videos[0]!.subtitleText).toBe("Hey, hey, stop!");
+  });
+
+  it("never transcribes a TikTok video (subtitles stay the only route) nor a reel longer than three minutes", async () => {
+    const transcribed: string[] = [];
+    const transcribe = async (url: string) => { transcribed.push(url); return "x"; };
+    const tiktok = { ...makeVideo(0, "https://api.apify.com/v2/key-value-stores/s/records/a.mp4"), audioUrl: AUDIO };
+    await enrichSignature(makeInput([tiktok], "tiktok"), { ...otherStages, transcribe });
+    const long = { ...makeVideo(1, IG), audioUrl: AUDIO, durationSeconds: 181 };
+    await enrichSignature(makeInput([long], "instagram"), { ...otherStages, transcribe });
+    expect(transcribed).toEqual([]);
+  });
+
+  it("tells the watcher where the words came from: transcribed audio on Instagram, native subtitles on TikTok (unchanged)", async () => {
+    await enrichSignature(makeInput([{ ...makeVideo(0, IG), audioUrl: AUDIO }], "instagram"), {
+      ...otherStages,
+      transcribe: async () => "Hey, hey, stop!",
+    });
+    await enrichSignature(makeInput([makeVideo(1, IG)], "instagram"), otherStages);
+    await enrichSignature(makeInput([{ ...makeVideo(2), subtitleUrl: "https://www.tiktok.com/subs/2.vtt" }]), {
+      ...otherStages,
+      fetchSubtitle: async () => "native words",
+    });
+    await enrichSignature(makeInput([makeVideo(3)]), otherStages);
+
+    const texts = model.create.mock.calls.map((call) => {
+      const parts = (call[0] as { messages: Array<{ content: unknown }> }).messages[1]!.content as Array<{ type: string; text?: string }>;
+      return parts.find((p) => p.type === "text")!.text!;
+    });
+    expect(texts).toHaveLength(4);
+    expect(texts[0]).toContain("\nWhat is said (transcribed from the audio): Hey, hey, stop!\nAnalyze.");
+    expect(texts[1]).toContain("\nNo speech could be transcribed for this reel — judge \"audio\" as unknown, not as silence.\nAnalyze.");
+    expect(texts[2]).toContain("\nWhat is said (native subtitles): native words\nAnalyze.");
+    expect(texts[3]).toContain("\nNo subtitles were published for this post — judge \"audio\" as unknown, not as silence.\nAnalyze.");
+  });
+});
+
+describe("the synthesis is told which numbers the platform publishes (Task 31)", () => {
+  it("sends synthSystemFor(platform) as the system message: Instagram's names the null rates, TikTok's is unchanged", async () => {
+    model.create.mockImplementation(async () => ({
+      choices: [{ message: { content: JSON.stringify(makeSynth()) } }],
+      usage: { prompt_tokens: 10, completion_tokens: 10 },
+    }));
+    // The watch is not under test here: with it stubbed, the only model call is the real default synthesis.
+    const deps = { fetchSubtitle: async () => null, watchVideo: async () => null };
+    await enrichSignature(makeInput([makeVideo(0)], "instagram"), deps);
+    await enrichSignature(makeInput([makeVideo(1)]), deps);
+
+    const systems = model.create.mock.calls.map(
+      (call) => (call[0] as { messages: Array<{ content: unknown }> }).messages[0]!.content,
+    );
+    expect(systems).toEqual([synthSystemFor("instagram"), synthSystemFor("tiktok")]);
   });
 });

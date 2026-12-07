@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 
-const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
+export const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 
 let client: OpenAI | null = null;
 
@@ -151,6 +151,10 @@ export const QWEN_CALIBRATE_MODEL = process.env.QWEN_CALIBRATE_MODEL ?? "qwen3.7
 // rollable without moving chat/decode/adapt/fold with it.
 // Rollback: QWEN_WATCH_MODEL=qwen3.5-omni-flash (restores the hearing watch verbatim).
 export const QWEN_WATCH_MODEL     = process.env.QWEN_WATCH_MODEL     ?? "qwen3.7-flash";
+// SPEECH-TO-TEXT for the bake (owner 2026-12-07): Instagram publishes no subtitles, so a reel's speech is
+// transcribed from its audio track and handed to the deaf watch as TEXT, the same channel TikTok's free native
+// subtitles use. $0.000035 per second (~$0.01 per Instagram build). Rollback: QWEN_ASR_MODEL=<another asr id>.
+export const QWEN_ASR_MODEL       = process.env.QWEN_ASR_MODEL       ?? "qwen3-asr-flash";
 // UNBOUND-CHAT model (an anonymous /go visitor's chat turn) — the THIRD holdout, and the third
 // time the same lesson has been paid for: a cheaper model can pass every harness the swap thought
 // to run and fail the one it did not.

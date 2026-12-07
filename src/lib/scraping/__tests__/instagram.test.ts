@@ -412,3 +412,16 @@ describe("scrapeInstagramPostMetrics", () => {
     expect(apifyFailureKind(err)).toBe("provider_unavailable");
   });
 });
+
+describe("remapInstagramReel keeps the reel's audio track for transcription (Task 31)", () => {
+  it("copies audioUrl when the item has one, and omits it when it does not", () => {
+    const base = {
+      type: "Video", shortCode: "DgkqUK1xkF0", timestamp: "2026-12-05T16:02:17.000Z", videoPlayCount: 10628594,
+    };
+    const withAudio = remapInstagramReel({ ...base, audioUrl: "https://scontent-fra3-1.cdninstagram.com/a.m4a" });
+    expect(withAudio?.audioUrl).toBe("https://scontent-fra3-1.cdninstagram.com/a.m4a");
+    expect(remapInstagramReel(base)).not.toHaveProperty("audioUrl");
+    // Only an https URL is kept: it is handed to a third party (DashScope) to fetch.
+    expect(remapInstagramReel({ ...base, audioUrl: "http://scontent-fra3-1.cdninstagram.com/a.m4a" })).not.toHaveProperty("audioUrl");
+  });
+});
