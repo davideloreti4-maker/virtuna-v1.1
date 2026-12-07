@@ -124,7 +124,7 @@ describe("a remix left by Discover, on a blank new chat", () => {
     expect(body).toMatchObject({ url: LINK, platform: "tiktok", brief: "for my bakery" });
     // A new chat is made for it, and the link is persisted as the creator's turn.
     expect(calls.filter((c) => c.url.includes("/api/threads/new"))).toHaveLength(1);
-    expect(calls.filter((c) => c.url.includes("/api/threads/user-turn")).map((c) => c.body)).toEqual([{ text: LINK }]);
+    expect(calls.filter((c) => c.url.includes("/api/threads/user-turn")).map((c) => c.body)).toEqual([{ text: LINK, skill: "remix" }]);
     // Taken: nothing is left for another chat.
     expect(takeRemixFrom()).toBeNull();
   });

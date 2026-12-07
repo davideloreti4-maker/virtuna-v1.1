@@ -349,17 +349,21 @@ const NEXT_FIELD_REST_HEIGHT = 96;
 // Thread feel §4.6: how long the field shows its send arrow (off) while a stream that has its answer
 // in still bills and closes (normally 3 to 4 s) before Stop comes back.
 const FINISHING_STOP_MS = 8_000;
-// Store a question as the open chat's message, for the skills whose route does not (USER_TURN_TOOLS).
-// Fire-and-forget: the live turn draws it from `lastUserTurn` meanwhile.
-function storeUserTurn(text: string): void {
+// Store a question as the open chat's message, for the skills whose route does not (USER_TURN_TOOLS),
+// naming the run it starts when the thread can wait on it after a reload (new look; spec 2026-12-07
+// §3.3b). `retry`: a remix or explore Retry, which stores no new question but starts the stored one's run
+// again (plan decision 8). Fire-and-forget: the live turn draws it from `lastUserTurn` meanwhile.
+function storeUserTurn(text: string, skill?: "remix" | "explore" | "test", retry?: boolean): void {
   void fetch("/api/threads/user-turn", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(skill ? { text, skill, ...(retry ? { retry: true } : {}) } : { text }),
   }).catch(() => {
     /* best-effort — a missed persist only loses the restored question bubble */
   });
 }
+// The run a client-stored question starts, named on its row (spec 2026-12-07 §3.3b).
+const RUN_OF_TOOL: Partial<Record<ToolId, "remix" | "explore" | "test">> = { remix: "remix", explore: "explore", test: "test" };
 // Thread depth (Task 2): the longest a follow-up tapped in those seconds waits for that stream to
 // close and fold before it is sent anyway (a stream that hangs); set again while one of the look's
 // sheets is open (Task 3, `onHeldFollowupDue`).
@@ -1004,6 +1008,24 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // ("idea" singular). The two differ in exactly this one id and a cast cannot fail (F-017).
   const accountStart = account.start;
   const retryAccountRead = useCallback(() => void accountStart({ persist: true }), [accountStart]);
+  // New look: the question the last remix or explore send stored, naming its run (`captureUserTurn`);
+  // null after any other send, and after an Explore run from its own Search (which stores none). Its
+  // Retry stores no new question: it starts that question's run again on its row, before the request
+  // goes out again, so the Retry's steps are kept there and a reload waits on the Retry (spec 2026-12-07
+  // §3.3b, plan decision 8). Flag off: never set, and Retry is the stream's own, as before.
+  const runQuestionRef = useRef<{ skill: "remix" | "explore"; text: string } | null>(null);
+  const remixRetry = remix.retry;
+  const exploreRetry = explore.retry;
+  const retryRemix = useCallback(async () => {
+    const q = runQuestionRef.current;
+    if (q?.skill === "remix") storeUserTurn(q.text, "remix", true);
+    await remixRetry();
+  }, [remixRetry]);
+  const retryExplore = useCallback(async () => {
+    const q = runQuestionRef.current;
+    if (q?.skill === "explore") storeUserTurn(q.text, "explore", true);
+    await exploreRetry();
+  }, [exploreRetry]);
   // The reopened chat's wait (see `REOPENED_WAIT_MS`): the chat it is for, the question's turn (taken
   // out of history while it waits, so the live turn draws it once with the wait under it), and until
   // when. A ref holds the same, for the handlers that end it (`endReopenedWait`, the poll).
@@ -1037,10 +1059,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       stop: script.stop, reset: script.reset, retry: script.retry },
     { skill: "remix", isStreaming: remix.isStreaming, isDone: remix.isDone, isClosed: remix.isClosed, blocks: remixBlocks,
       stages: remix.stages, evidence: remix.evidence, followupText: remix.followupText, error: remix.error,
-      isStopped: remix.isStopped, runs: remix.runs, stop: remix.stop, reset: remix.reset, retry: remix.retry },
+      isStopped: remix.isStopped, runs: remix.runs, stop: remix.stop, reset: remix.reset, retry: retryRemix },
     { skill: "explore", isStreaming: explore.isStreaming, isDone: explore.isDone, blocks: exploreBlocks,
       stages: explore.stages, error: explore.error, isStopped: explore.isStopped, runs: explore.runs,
-      stop: explore.stop, reset: explore.reset, retry: explore.retry },
+      stop: explore.stop, reset: explore.reset, retry: retryExplore },
     // The chat agent announces which skill it dispatched (the `dispatch` SSE frame) BEFORE the
     // first stage event. Naming it here is what gives an agent-routed run the SAME capsule label,
     // seeded plan, intro and outro as running that skill directly — the 1:1 the whole unification
@@ -2914,7 +2936,11 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       // lastUserTurn independent of persisted order, so it never needs awaiting.
       // Must run AFTER the thread exists (ensureThreadForSend) so it targets the
       // right thread — guaranteed by call ordering in every branch below.
-      if (t && USER_TURN_TOOLS.includes(tool)) storeUserTurn(t);
+      // New look: the question names the run it starts (spec 2026-12-07 §3.3b). Flag off: `{ text }`, as before.
+      const run = NEW_LOOK_ENABLED ? RUN_OF_TOOL[tool] : undefined;
+      if (t && USER_TURN_TOOLS.includes(tool)) storeUserTurn(t, run);
+      // The question a remix or explore Retry starts again (`runQuestionRef`); any other send clears it.
+      runQuestionRef.current = t && (run === "remix" || run === "explore") ? { skill: run, text: t } : null;
     };
 
     // Skills that persist into the open chat thread create it lazily on first send.
@@ -3461,12 +3487,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // settings restarts it, as it always did (`explore.start` aborts the one in flight).
     // The latch is held for that stream, so without this the press did nothing.
     if (explore.isStreaming) {
+      runQuestionRef.current = null; // a run of its own: it stored no question (its Retry restarts none)
       void explore.start(params);
       return;
     }
     // Every other send still starting, a second Run before the first request has gone out
     // included: dropped, so two quick presses never pay twice.
     if (nextSendRef.current !== null) return;
+    runQuestionRef.current = null; // a run of its own: it stored no question (its Retry restarts none)
     holdNextSend(async () => {
       await ensureThreadForSend();
       // A send like the field's: its turn goes to the top (spec 2026-11-25 §4.1), armed where the

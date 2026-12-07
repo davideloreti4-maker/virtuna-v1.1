@@ -18,6 +18,12 @@
  *    takes only a question that started around its own creation, is still the chat's last message, and
  *    whose run has not ended: the route's first write usually comes before the client's store lands,
  *    and the chat's last question then is the PREVIOUS run's, which must never be taken for this one.
+ *  - `restartQuestionRun` (`/api/threads/user-turn` with `retry`: a remix or explore Retry) writes the
+ *    row once, before the Retry's run goes out: a new start, no steps, not ended. The failed run before
+ *    it is over (its `error` or `fail` stored `ended` before its stream closed), so its writer writes no
+ *    more, and the Retry's writer takes the row. A run the client lost but the server still runs (a
+ *    dropped connection) can still write its own start back over it: the Retry's progress is then not
+ *    kept, nothing else is lost.
  *  - `stampRecentVideoRun` (Task 10) writes only `test` rows, which no recorder writes (a video's run
  *    is not recorded here). The two kinds never meet, so they cannot clobber each other.
  *
@@ -185,6 +191,27 @@ export function recentQuestionRunWriter(
       console.warn(`[run-steps] client question run write failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
     }
   };
+}
+
+/**
+ * A Retry of a run whose question the client stored (`/api/threads/user-turn` with `retry`): the row's
+ * run starts again, as `run` gives it (the Retry's skill, the server's now, no steps, not ended), so
+ * the Retry's route (`recentQuestionRunWriter`) takes the row and keeps the Retry's steps on it, and a
+ * reload waits on the Retry, not on the failure before it (plan decision 8). The row's blocks are kept.
+ * Never throws.
+ */
+export async function restartQuestionRun(
+  row: { id?: unknown; body?: unknown } | null | undefined,
+  run: StoredRun,
+): Promise<void> {
+  if (!row || typeof row.id !== "string") return;
+  const next = withRun(row.body, run);
+  if (!next) return;
+  try {
+    await writeBody(row.id, next, "restarted question run");
+  } catch (err) {
+    console.warn(`[run-steps] restarting the question's run failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 /**

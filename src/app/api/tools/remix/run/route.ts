@@ -40,6 +40,8 @@ import { CLIPS_BUCKET } from "@/lib/remix/clip-storage";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { insertMessage } from "@/lib/threads/messages";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { recentQuestionRunWriter } from "@/lib/run-steps/question-run";
 import { runRemixPipeline } from "@/lib/tools/runners/remix-runner";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { createLogger } from "@/lib/logger";
@@ -198,7 +200,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) => {
+      const sendFrame = (event: string, data: unknown) => {
         try {
           controller.enqueue(
             encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -207,6 +209,10 @@ export async function POST(request: Request): Promise<Response> {
           /* stream cancelled — drop frame */
         }
       };
+      // Every frame goes out as before; its stages and its post also become the run's steps, kept on the
+      // question the composer stored (spec 2026-12-07 §3.3, owner §3.3a.2).
+      const recorder = createRunRecorder({ skill: "remix", send: sendFrame, persist: recentQuestionRunWriter(openThread.id, "remix") });
+      const send = recorder.send;
 
       try {
         // Stage events now stream from the REAL pipeline boundaries (Resolving → Decoding →
@@ -238,6 +244,11 @@ export async function POST(request: Request): Promise<Response> {
           send("done", { count: 0 });
           return;
         }
+
+        // A run that kept no card ended without its result, though no `error` frame says so (every
+        // adapted card failed validation): its last step gets the cross, live and on the question row,
+        // and the stored run is ended (spec 2026-12-07 §3.3a.4). The frames the old look reads are unchanged.
+        if (result.blocks.length === 0) recorder.fail();
 
         if (result.warnings.length > 0) {
           send("warning", { warnings: result.warnings });
@@ -355,6 +366,7 @@ export async function POST(request: Request): Promise<Response> {
               "assistant",
               result.blocks,
               kcStamp().kcGenVersion,
+              recorder.forAnswer(),
             );
           } catch (persistErr) {
             // Non-fatal: log the failure but don't block delivery
@@ -382,6 +394,7 @@ export async function POST(request: Request): Promise<Response> {
           message: err instanceof Error ? err.message : "Remix run failed",
         });
       } finally {
+        await recorder.flush();
         try {
           controller.close();
         } catch {
