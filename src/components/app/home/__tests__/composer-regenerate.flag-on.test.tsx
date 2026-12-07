@@ -320,6 +320,45 @@ describe("the arrows on the last turn (§6.5)", () => {
     expect(bodyOf(requests("/api/tools/chat")[0]!)).toMatchObject({ ask: "and on weekends?", chosen: "q1" });
   });
 
+  // final review 2026-12-08 (I1): the flip is saved before anything the send stores, so a row the send writes
+  // with no question of its own lands in the version on screen.
+  it("a flip followed within 600 ms by a field send is saved before the send's request", async () => {
+    threadFixture = twoVersions(1);
+    streams["/api/tools/chat"] = (signal) => sse(signal, [["token", { delta: "Weekends too." }], ["done", {}]], false);
+    await renderComposer();
+    await screen.findByText("Mornings.");
+    fireEvent.click(screen.getByRole("button", { name: "Previous version" }));
+    expect(await screen.findByText("Evenings.")).toBeInTheDocument();
+    expect(requests("/api/threads/t1/turn-choice")).toHaveLength(0);
+
+    fireEvent.change(text(), { target: { value: "and on weekends?" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    expect(requests("/api/threads/t1/turn-choice")).toHaveLength(1);
+    expect(bodyOf(requests("/api/threads/t1/turn-choice")[0]!)).toEqual({ chosen: "q1" });
+    const at = (path: string) => calls.findIndex((c) => c.url.includes(path));
+    expect(at("/api/threads/t1/turn-choice")).toBeLessThan(at("/api/tools/chat"));
+    // Saved once: the settle timer does not send it again.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 800));
+    });
+    expect(requests("/api/threads/t1/turn-choice")).toHaveLength(1);
+  });
+
+  it("a flip followed within 600 ms by an evidence read is saved before the read's request", async () => {
+    threadFixture = twoVersions(1);
+    await renderComposer();
+    await screen.findByText("Mornings.");
+    fireEvent.click(screen.getByRole("button", { name: "Previous version" }));
+    expect(await screen.findByText("Evenings.")).toBeInTheDocument();
+    fireEvent.change(evidenceInput(), { target: { files: [new File(["me: hi"], "chat.txt", { type: "text/plain" })] } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/profile")).toHaveLength(1));
+    const at = (path: string) => calls.findIndex((c) => c.url.includes(path));
+    expect(at("/api/threads/t1/turn-choice")).toBeGreaterThanOrEqual(0);
+    expect(at("/api/threads/t1/turn-choice")).toBeLessThan(at("/api/tools/profile"));
+  });
+
   it("the arrows are disabled while the field's own run is out (an evidence read)", async () => {
     threadFixture = twoVersions(1);
     let answer!: () => void;

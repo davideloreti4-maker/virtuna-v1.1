@@ -3,7 +3,8 @@
 /**
  * useTurnChoice — saves the version of a chat's last turn the creator flipped to (spec
  * 2026-12-07-chat-regenerate-edit §6.5): once flips have stopped for `TURN_CHOICE_SETTLE_MS`, and at once
- * when the chat is left (a new thread id) or the composer unmounts, to the chat it was made in. A failed save
+ * when the chat is left (a new thread id), the composer unmounts or the page goes away (`pagehide`, hidden), to
+ * the chat it was made in; `flush` sends it at once (the composer calls it before every send). A failed save
  * is quiet: the next send carries the choice anyway (`chosen`). `cancel` drops a flip still settling, unsent:
  * a Try again or Edit makes its own version current, and a flip saved after its new question would make the
  * older version current on reload.
@@ -51,6 +52,19 @@ export function useTurnChoice(threadId: string | null): {
 
   // Leaving the chat (a new id) or unmounting sends what is pending, to the chat it was made in.
   useEffect(() => flush, [threadId, flush]);
+
+  // So does the page going away (a tab closed, the app put in the background): the 600 ms may never pass.
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
+  }, [flush]);
 
   return { save, flush, cancel };
 }

@@ -2552,8 +2552,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // held like a chip while the last stream closes. `versionCount` is the arrows' n while it runs (one more
   // than the turn has, or as many when it answers a failed version in place).
   // A flip of the last turn's arrows: drawn at once, saved once flips settle (`useTurnChoice`), and named by
-  // every chat send meanwhile (`chat.chosenRef`, kept below).
-  const { save: saveTurnChoice, cancel: cancelTurnChoice } = useTurnChoice(openThreadId);
+  // every chat send meanwhile (`chat.chosenRef`, kept below). Every send from the field saves a flip still
+  // settling first (`flushTurnChoice`), so a row it stores with no question of its own (a Read, a refine)
+  // lands in the version on screen.
+  const { save: saveTurnChoice, cancel: cancelTurnChoice, flush: flushTurnChoice } = useTurnChoice(openThreadId);
   const [replaceVersionCount, setReplaceVersionCount] = useState<number | null>(null);
   const { start: chatStart } = chat;
   const replaceLastTurn = useCallback(
@@ -2617,6 +2619,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // block is persisted to the open thread — reloadProfileThread surfaces it.
   const handleProfileSubmit = useCallback(async () => {
     if (!evidenceFile || profiling) return;
+    flushTurnChoice();
     const kind = classifyEvidence(evidenceFile);
     if (kind === null) {
       setEvidenceError(EVIDENCE_UNSUPPORTED);
@@ -2701,7 +2704,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     } finally {
       setProfiling(false);
     }
-  }, [evidenceFile, profiling, reloadProfileThread]);
+  }, [evidenceFile, profiling, reloadProfileThread, flushTurnChoice]);
 
   // The profile-read card owns its own "Simulate a message →" CTA, which POSTs to
   // /api/tools/simulate and persists the reaction-distribution to the SAME open thread
@@ -2888,6 +2891,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // Null for every other send, which then goes exactly as before.
   const remixBriefRef = useRef<{ url: string; brief: string } | null>(null);
   const handleSubmit = useCallback(async (toolOverride?: ToolId) => {
+    flushTurnChoice();
     const tool = toolOverride ?? activeTool;
 
     // The editor (plan 2026-11-24-editor-screens-a, Task 16): a staged video sent with Edit goes to its own page. No run and no
@@ -3359,7 +3363,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       setSubmitting(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTool, file, editOpen, testBrief, isValidTikTok, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread]);
+  }, [activeTool, file, editOpen, testBrief, isValidTikTok, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread, flushTurnChoice]);
 
   // ── Seam 4 — the launch-seed inlet (THE-CONTRACT.md §3) ────────────────────────
   // A surface (the start page's embedded composer) hands a composed intent off as a

@@ -52,4 +52,41 @@ describe("useTurnChoice (chat regenerate and edit §6.5)", () => {
     unmount();
     expect(posts()).toEqual([]);
   });
+
+  // final review 2026-12-08 (I1): a tab closed or put away within 600 ms of a flip still saves it.
+  it("the page going away sends what is pending at once", () => {
+    const { result, unmount } = renderHook(() => useTurnChoice("t1"));
+    act(() => result.current.save("q1"));
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(posts()).toEqual([["/api/threads/t1/turn-choice", { chosen: "q1" }]]);
+    act(() => vi.advanceTimersByTime(TURN_CHOICE_SETTLE_MS));
+    expect(posts()).toHaveLength(1);
+    unmount();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("the page being hidden sends what is pending at once; shown again, nothing", () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    try {
+      const { result } = renderHook(() => useTurnChoice("t1"));
+      act(() => result.current.save("q1"));
+      visibility.mockReturnValue("visible");
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(posts()).toEqual([]);
+      visibility.mockReturnValue("hidden");
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(posts()).toEqual([["/api/threads/t1/turn-choice", { chosen: "q1" }]]);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it("once unmounted, the page going away sends nothing more", () => {
+    const { result, unmount } = renderHook(() => useTurnChoice("t1"));
+    act(() => result.current.save("q1"));
+    unmount();
+    expect(posts()).toHaveLength(1);
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(posts()).toHaveLength(1);
+  });
 });
