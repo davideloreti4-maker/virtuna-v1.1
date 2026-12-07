@@ -56,7 +56,9 @@ async function callQwen<T>(
       model: MODEL,
       messages: [{ role: "user", content: finalPrompt }],
       response_format: { type: "json_object" },
-    });
+      // Sent explicitly (2026-12-07): qwen4-max and the 3.8 models think when the field is missing.
+      enable_thinking: false,
+    } as never);
 
     const raw     = completion.choices[0]?.message?.content ?? "";
     const cleaned = stripModelOutput(raw);

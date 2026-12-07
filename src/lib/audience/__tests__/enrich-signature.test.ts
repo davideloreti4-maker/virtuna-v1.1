@@ -223,12 +223,12 @@ describe("enrichSignature", () => {
     expect(sig.provenance.videos_analyzed).toBe(12);
   });
 
-  // ── The watcher is SIGHTED BUT DEAF (QWEN_WATCH_MODEL, 2026-08-05) ──────────────
+  // ── Each watch gets the post's own transcript (QWEN_WATCH_MODEL) ─────────────────
   //
   // These pin the ORDERING, which is the part that is easy to break and impossible to see: the
-  // subtitle fetch has to complete BEFORE the watch, or the watch gets no speech at all and the
-  // `audio` field silently becomes guesswork from the picture. Nothing else in the build would
-  // notice — the signature would still be produced, just deafer.
+  // subtitle fetch has to complete BEFORE the watch, or the watch loses the exact words. It hears
+  // since 2026-12-07 (omni), but a listener can mishear; from 2026-08-05 it was deaf and the
+  // transcript was its only channel for speech.
   it("hands each watch the post's own transcript", async () => {
     const watch = vi.fn(async () => WATCH_NOTE);
     const videos = Array.from({ length: 3 }, (_, i) => makeVideo(i, 10_000, i * 80, i * 8));

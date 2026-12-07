@@ -28,7 +28,7 @@
  * logged with its rounds, tokens, cost and time, never with the edit's words or its files' addresses.
  */
 import { z } from "zod";
-import { QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
 import { calculateCost } from "@/lib/engine/qwen/cost";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { createLogger } from "@/lib/logger";
@@ -623,7 +623,7 @@ export async function askRound(
     const answer = await ask(messages, { maxTokens: AGENT_LIMITS.maxTokens, thinking: AGENT_LIMITS.thinking, signal });
     round.tokens = answer.usage;
     round.askMs = answer.ms;
-    return { answer, cost: calculateCost(QWEN_REASONING_MODEL, { prompt_tokens: answer.usage.input, completion_tokens: answer.usage.output }) };
+    return { answer, cost: calculateCost(QWEN_UTILITY_MODEL, { prompt_tokens: answer.usage.input, completion_tokens: answer.usage.output }) };
   } catch (error) {
     // Stopped by the deadline: told as the deadline, and not asked again.
     if (signal.aborted || now() >= deadlineMs) {

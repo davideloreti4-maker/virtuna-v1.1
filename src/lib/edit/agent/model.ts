@@ -1,6 +1,6 @@
 /**
  * model.ts — the agent's one network boundary: a call to Qwen (part 3, P1: "lets use just qwen"). The platform's reasoning
- * model (`QWEN_REASONING_MODEL`, today qwen3.7-flash) through DashScope's OpenAI-compatible API, as every engine call is made
+ * model (`QWEN_UTILITY_MODEL`, qwen3.8-flash since 2026-12-07) through DashScope's OpenAI-compatible API, as every engine call is made
  * (`docs/MODEL-POLICY.md`): a JSON object back, temperature 0 and the platform's seed, thinking on or off and the token budget as
  * the loop asks (X88: set from Task 14's measures). Thinking tokens count toward `max_tokens`.
  *
@@ -8,7 +8,8 @@
  * text. A call that fails throws: the loop owns the retries (the client's own are off, `client.ts`).
  */
 import type OpenAI from "openai";
-import { QWEN_REASONING_MODEL, QWEN_SEED, getQwenClient } from "@/lib/engine/qwen/client";
+import { QWEN_SEED, getQwenClient } from "@/lib/engine/qwen/client";
+import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
 import { createLogger } from "@/lib/logger";
 
 const log = createLogger({ module: "edit.agent" });
@@ -43,7 +44,7 @@ type Params = OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & { enable_thin
 export const askQwen: Ask = async (messages, { maxTokens, thinking, signal }) => {
   const started = performance.now();
   const params: Params = {
-    model: QWEN_REASONING_MODEL,
+    model: QWEN_UTILITY_MODEL,
     // Our messages are a narrower shape of the API's: a system or assistant message never carries a picture.
     messages: messages as OpenAI.Chat.ChatCompletionMessageParam[],
     response_format: { type: "json_object" },
@@ -54,7 +55,7 @@ export const askQwen: Ask = async (messages, { maxTokens, thinking, signal }) =>
   };
   const completion = await getQwenClient().chat.completions.create(params, { signal });
   const choice = completion.choices[0];
-  if (!completion.usage) log.warn("the model's answer came without its usage; counted as none", { model: QWEN_REASONING_MODEL });
+  if (!completion.usage) log.warn("the model's answer came without its usage; counted as none", { model: QWEN_UTILITY_MODEL });
   return {
     text: choice?.message?.content ?? "",
     usage: { input: completion.usage?.prompt_tokens ?? 0, output: completion.usage?.completion_tokens ?? 0 },

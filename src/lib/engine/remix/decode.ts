@@ -11,7 +11,7 @@
  *   D-07: third-person, no advice verbs (prompt contract)
  *   D-10: DecodeResult is variants.remix.decode payload shape; overall_score null on rows
  *
- * Model: QWEN_DECODE_MODEL (env-overridable, defaults to QWEN_REASONING_MODEL)
+ * Model: QWEN_DECODE_MODEL (env-overridable, defaults to QWEN_UTILITY_MODEL, qwen3.8-flash)
  * Retry: single retry on Zod/parse failure (stage11 pattern)
  * Sentry: S7 pattern on final failure
  * Cost: calculateCost telemetry (Qwen pricing)
@@ -19,7 +19,8 @@
 import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
 import { calculateCost } from "@/lib/engine/qwen/cost";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { DecodeResultZodSchema, BEAT_IDS } from "./decode-types";
 import { DECODE_SYSTEM_PROMPT, buildDecodeContext } from "./decode-prompts";
@@ -30,7 +31,7 @@ import type { OmniAnalysisOutput } from "@/lib/engine/qwen/omni-analysis";
 const log = createLogger({ module: "engine.remix.decode" });
 
 // Env-overridable model — defaults to qwen3.6-plus (same as stage11)
-const QWEN_DECODE_MODEL = process.env.QWEN_DECODE_MODEL ?? QWEN_REASONING_MODEL;
+const QWEN_DECODE_MODEL = process.env.QWEN_DECODE_MODEL ?? QWEN_UTILITY_MODEL;
 
 // 90s fail-fast. The original 45s assumed "smaller context than stage11 ⇒ faster",
 // but that assumption was never exercised live (the omni→structural cast bug crashed

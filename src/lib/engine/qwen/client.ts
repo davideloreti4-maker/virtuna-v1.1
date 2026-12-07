@@ -127,7 +127,13 @@ export const QWEN_APOLLO_MODEL    = process.env.QWEN_APOLLO_MODEL    ?? "qwen3.7
 // creator-specific names, 0 archetype echoes, 0/8 flat axes).
 // Note this was never the Apollo failure mode: CALIBRATE runs thinking OFF
 // (enrich-signature.ts:391, D-01). Rollback: QWEN_CALIBRATE_MODEL=qwen3.7-plus.
-export const QWEN_CALIBRATE_MODEL = process.env.QWEN_CALIBRATE_MODEL ?? "qwen3.7-flash";
+//
+// ✅ MOVED TO qwen4-max 2026-12-07 (owner ruling: three models only). Measured 2026-12-06 on the
+// stored 32-post payload, thinking off: qwen4-max and 3.8-flash both pass the schema in 42 s / 43 s,
+// but qwen4-max's personas are creator-specific ("Frame-stepping VFX detectives") where 3.8-flash's
+// are generic ("Passive Watchers") and echo the prompt's example sentence.
+// Rollback: QWEN_CALIBRATE_MODEL=qwen3.7-flash.
+export const QWEN_CALIBRATE_MODEL = process.env.QWEN_CALIBRATE_MODEL ?? "qwen4-max";
 // BAKE-WATCH model — the per-video call in the audience bake (enrich-signature's Call A).
 //
 // This was the LAST call in the platform still routing video to omni, and it was an exception to
@@ -149,8 +155,12 @@ export const QWEN_CALIBRATE_MODEL = process.env.QWEN_CALIBRATE_MODEL ?? "qwen3.7
 // SCOPED rather than folded into QWEN_REASONING_MODEL for the reason every constant here is
 // scoped: the bake is a one-time, per-audience, user-visible-quality path, so it should be
 // rollable without moving chat/decode/adapt/fold with it.
-// Rollback: QWEN_WATCH_MODEL=qwen3.5-omni-flash (restores the hearing watch verbatim).
-export const QWEN_WATCH_MODEL     = process.env.QWEN_WATCH_MODEL     ?? "qwen3.7-flash";
+//
+// ✅ MOVED TO qwen3.8-omni-flash 2026-12-07 (owner ruling: three models only, omni for anything that
+// should hear). It hears the video's own track again, so WATCH_SYSTEM (enrich-signature.ts) asks it
+// to LISTEN; the subtitles still arrive as text for the exact words.
+// Rollback: QWEN_WATCH_MODEL=qwen3.7-flash (the deaf watch; WATCH_SYSTEM then over-asks).
+export const QWEN_WATCH_MODEL     = process.env.QWEN_WATCH_MODEL     ?? "qwen3.8-omni-flash";
 // UNBOUND-CHAT model (an anonymous /go visitor's chat turn) — the THIRD holdout, and the third
 // time the same lesson has been paid for: a cheaper model can pass every harness the swap thought
 // to run and fail the one it did not.

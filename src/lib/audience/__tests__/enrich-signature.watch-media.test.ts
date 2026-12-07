@@ -313,3 +313,25 @@ describe("the SSRF allow-list still decides what is fetched", () => {
     expect(watchedUrls()).toEqual([cdn]);
   });
 });
+
+// Owner ruling 2026-12-06: three models only, omni for anything that should hear. The watch is the one
+// call of the audience build that moved to omni, and the one that sent no thinking switch: the 3.8
+// models think when the field is missing (a 600-token JSON call would spend its budget reasoning).
+describe("the watch request", () => {
+  it("goes to qwen3.8-omni-flash with thinking off, and asks it to listen", async () => {
+    await enrichSignature(makeInput([makeVideo(0)]), otherStages);
+
+    const request = model.create.mock.calls[0]![0] as {
+      model: string;
+      enable_thinking?: boolean;
+      max_tokens: number;
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    expect(request.model).toBe("qwen3.8-omni-flash");
+    expect(request.enable_thinking).toBe(false);
+    expect(request.max_tokens).toBe(600);
+    const system = request.messages[0]!.content as string;
+    expect(system).toContain("LISTEN to the audio");
+    expect(system).not.toContain("CANNOT hear");
+  });
+});

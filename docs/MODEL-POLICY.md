@@ -6,7 +6,34 @@
 > Tune `max_tokens` from logged `usage` after real traffic — values below are measured where noted,
 > else generous headroom rails.
 
-## Two models, platform-wide
+## 🔴 Current state, 2026-12-07 — three models (owner ruling 2026-12-06)
+
+The engine runs on **`qwen4-max`, `qwen3.8-flash`, `qwen3.8-omni-flash`** and nothing else;
+`qwen3.7-flash` and `qwen3.5-omni-flash` retire (embeddings stay on `text-embedding-v3`). The move is
+happening call by call, because one constant (`QWEN_REASONING_MODEL`) still backs both writing-support
+calls and scoring calls (`docs/HANDOFF-2026-12-06-engine-review.md` §3).
+
+| Moved | Model | Seam |
+|---|---|---|
+| Chat replies + chat's web lookups | `qwen4-max`, thinking OFF | `QWEN_CREATIVE_MODEL`, `CHAT_THINKING` |
+| Hooks, ideas, script, remix adapt/revise | `qwen4-max`, thinking ON (1500) | `creative.ts` |
+| Audience synthesis | `qwen4-max`, thinking OFF | `QWEN_CALIBRATE_MODEL` |
+| Audience watch (now hears) | `qwen3.8-omni-flash`, thinking OFF | `QWEN_WATCH_MODEL` |
+| Search distill, content pillars, closing lines, edit agent, remix decode | `qwen3.8-flash`, thinking OFF | `QWEN_UTILITY_MODEL` (`qwen/models.ts`) |
+
+**Not moved yet — each shifts numbers creators see, so each needs the owner's OK and an
+`ENGINE_VERSION` bump:** the ten viewers (fold), the Apollo judge, the video leg + coherence, the
+audio leg (its scores show as "Audio hook" / "First words" and feed Apollo), the text panel and
+predict panel (Simulate / Read / Predict bands), characterize (the sealed stop %), the text read,
+simulate's person path. These still run on `qwen3.7-flash` / `qwen3.5-omni-flash`.
+
+**Every call sends `enable_thinking` explicitly.** The qwen3.5–3.8 series and qwen4-max think when the
+field is missing (DashScope docs; measured 2026-12-06 on the three new models: a small JSON call 2–3×
+slower, `max_tokens` ignored). Omni-flash defaults to off.
+
+The sections below are history up to 2026-08-21 unless they say otherwise.
+
+## Two models, platform-wide (history, superseded 2026-12-06)
 
 The Qwen engine runs on **exactly two models**, split by ONE capability line — **audio**:
 
@@ -188,14 +215,15 @@ Unused headroom is free (you pay actual output, not the cap).
 | **GENERATE** ideas | `ideas-runner` | `qwen3.7-flash` | OFF | 2000 | — | est. (richer × 4) |
 | **GENERATE** script | `script-runner` | `qwen3.7-flash` | OFF | 2000 | — | est. (beats) |
 | **ADAPT** | `remix/adapt` | `qwen3.7-flash` | OFF | 1200 | — | rail |
-| **DECODE** | `remix/decode` | `qwen3.7-flash` | OFF | 1200 | — | rail |
+| **DECODE** | `remix/decode` | `qwen3.8-flash` (`QWEN_UTILITY_MODEL`, 2026-12-07) | OFF | 1400 | — | rail. Live 2026-12-07 on the comedy fixture: 4 beats, 6.6 s |
+| **CLOSING LINE** | the 4 tool-route follow-ups (hooks, ideas, script, refine); moved off the CONVERSE row below | `qwen3.8-flash` (`QWEN_UTILITY_MODEL`, 2026-12-07) | OFF | 2000 | — | one line under the cards; streamed |
 | **CONVERSE** chat | `chat-runner`, `analyze/[id]/chat`, 4 tool-route follow-ups | `qwen3.7-flash` | OFF | 2000 | — | bound runaway; streamed |
 | **CONVERSE** composed-card chat | `chat-agent-loop` (the live `/api/tools/chat` path) | `qwen3.7-flash` | **ON** | 4000 | — (no explicit budget) | ⚠️ **the highest-volume model call in the product, and the only thinking-ON call on the snappy per-request path.** `composing` (= `COMPOSED_CARDS`, default ON) drives thinking + rounds + budget together. Re-measured 2026-08-21 at n=18/arm: card rate 5/18 OFF vs 8/18 ON (**p = 0.49 — the gain is NOT established**; ~130/arm needed), but the price is: **+3.4s median to first character**, ON slower 7/7 on no-tool pairs. It searches less (19→6 corpus calls, p = 0.008) so cost is a wash (~0.08¢/turn). Seam: `CHAT_THINKING` |
 | **TEXT-ANALYZE** (no-video path) | `pipeline.ts` gemini_analysis | `qwen3.7-flash` | OFF | 2000 | — | fixed 2026-06-25 (was unbounded + thinking-unset) |
 | **FOLD** (Read audience sim) | `wave3/fold` | `qwen3.7-flash` (video, deaf) | OFF | 8000 | — | 10 personas × N segments; independence directive is the diversity lever. ✅ **validated live 2026-06-26** (5-seg video: 40.9s/90s, diversity 0.31 first-attempt no-retry, 0.56¢; `scripts/fold-validate-r1.ts`) |
-| **CALIBRATE** synth | `audience/enrich-signature` (synth call) | `qwen3.7-flash` | OFF | 8000 | — | v2 persona output (~3.5k) + headroom. ✅ **on flash** — raw flash was 0/7 (Σshares 0.75–0.85); normalize-shares + `liftFlattenedAudience()` + 1 retry → 3/3, ~12× cheaper, ~2× faster. Seam: `QWEN_CALIBRATE_MODEL` |
+| **CALIBRATE** synth | `audience/enrich-signature` (synth call) | `qwen4-max` (2026-12-07; was `qwen3.7-flash`) | OFF | 8000 | — | 2026-12-06: qwen4-max and 3.8-flash both pass (42 / 43 s); qwen4-max's personas are creator-specific, 3.8-flash's generic and echo the prompt's example. History: | v2 persona output (~3.5k) + headroom. ✅ **on flash** — raw flash was 0/7 (Σshares 0.75–0.85); normalize-shares + `liftFlattenedAudience()` + 1 retry → 3/3, ~12× cheaper, ~2× faster. Seam: `QWEN_CALIBRATE_MODEL` |
 | **SENSOR** read | `qwen/omni-analysis` (Wave 0) | `qwen3.5-omni-flash` | OFF | 8000 | — | audio in; sensor dump |
-| **BAKE-WATCH** | `enrich-signature` (watch call) | `qwen3.7-flash` (video, deaf) | OFF | 600 | — | per-video watch notes. ✅ **moved off omni 2026-08-05** — it was the last video call routed to the audio model, an exception to the rule above rather than an instance of it. Speech now arrives as the post's own native subtitles (free, same bundle scrape, fetched BEFORE the watch), exactly as the fold and the Wave 0 split do it. Non-speech audio character (music/sfx/tone) is genuinely lost and the prompt forbids inventing it. Seam: `QWEN_WATCH_MODEL` |
+| **BAKE-WATCH** | `enrich-signature` (watch call) | `qwen3.8-omni-flash` (2026-12-07; hears again — the prompt asks it to LISTEN, subtitles still supplied) | OFF (sent explicitly since 2026-12-07; before that it sent nothing) | 600 | — | Live 2026-12-07: 8.1 s, 86 audio tokens heard, JSON keys intact. History: | per-video watch notes. ✅ **moved off omni 2026-08-05** — it was the last video call routed to the audio model, an exception to the rule above rather than an instance of it. Speech now arrives as the post's own native subtitles (free, same bundle scrape, fetched BEFORE the watch), exactly as the fold and the Wave 0 split do it. Non-speech audio character (music/sfx/tone) is genuinely lost and the prompt forbids inventing it. Seam: `QWEN_WATCH_MODEL` |
 | **APOLLO** video insight | `engine/deepseek` | `qwen3.7-flash` (video, deaf) | **ON** | 3000 | 1500 | the reasoning moat (A/B-tuned). ✅ **on flash** — cited nothing until the contract REQUIRED the § token; now 6/6 dims cited, identical cite set, deterministic. ⚠️ grades ~30 composite points harsher. Seam: `QWEN_APOLLO_MODEL` |
 
 ### Notes
