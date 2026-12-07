@@ -74,8 +74,13 @@ The live hero follows VolumeReel's skeleton but does not convert like it:
 
 ### 2. Headline and live counter
 
-- **Words (unchanged):** "**10,283,914** viral videos you can steal" / grey: "to get your next post to 1 million views."
+- **Words:** "**10,283,914** viral videos you can steal" / grey: "to get your next post to 1M views." ("1M" replaced
+  "1 million", owner 2026-12-07 after hero v2 shipped; a no-break space keeps "1M views" together.)
 - **Size: the calm pass, measured earlier the same day.** 36 px on phones, 60 px from 960 px, weight 560.
+  - **34 px under 360 px (owner 2026-12-07, after hero v2 shipped):** at 36 px with "1 million" the headline broke to
+    five lines below 358 px, on the owner's 357-wide phone too ("to get your / next post to / 1 million views."), six
+    at 344. Measured on the live page: 34 px under 360 keeps four lines at 357 and at 344; nothing from 360 up
+    changes. The e2e holds four lines at most at 344 and 357.
   - Measured with this headline: 6 → 4 lines on phones, 4 → 2 on desktop.
   - The owner asked for this pass to be folded into the rebuild.
 - **The counter's type matches the headline exactly:** `font-weight: inherit` and `letter-spacing: inherit` (no

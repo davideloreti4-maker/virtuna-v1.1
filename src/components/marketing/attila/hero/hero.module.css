@@ -116,6 +116,11 @@
 }
 /* the headline's second tone: the goal, on its own line in the quiet grey (the count's own spans are not this) */
 .h1 > span { display: block; color: rgba(255, 255, 255, 0.42); }
+/* under 360 px the headline steps down to 34 (owner 2026-12-07): at 36 the owner's 357-wide phone broke it to five
+   lines; 34 keeps it to four down to 344. Nothing from 360 up changes. */
+@media (max-width: 359.98px) {
+  .h1 { font-size: 34px; }
+}
 /* VolumeReel's line runs 16 on 28; 27 keeps the air and the button on a 640-tall first screen */
 .sub {
   max-width: 34em;
