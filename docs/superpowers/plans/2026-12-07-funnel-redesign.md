@@ -2272,7 +2272,7 @@ Blocked on the Instagram parity PR1 being on `main` (see "Depends on" above).
 
 **Interfaces:**
 - Consumes: from the Instagram parity PR1: `parseHandle` (`src/lib/platform/video-link.ts`), `GET /api/account-posts/latest?platform=`, `input_mode: "video_url"`, the build's `platform: "instagram"`; `useAudienceBuild` (`src/hooks/queries/use-audience-next.ts:172`); `BuildingView` (`src/components/audience-next/building-view.tsx`); `BuildRequest` (`src/lib/audience-next/build-request.ts`); `createAudience` (`src/lib/audience/audience-repo.ts:461`); `resultHref` (`src/lib/result/href.ts`); `clearAnswers` (Task 2).
-- Produces: `RESUME_BUILD_MS = 6 * 60_000`; `export async function waitForPlan(wanted: () => boolean): Promise<boolean>` (open.ts, the former private `planLanded`); `POST /api/funnel/niche-audience { niche }` → `{ audienceId: string }`; `runFirstTest(audienceId: string, url: string, fetcher?: typeof fetch): Promise<string>` (resolves the new result id); `<HandleCard platform niche buildStartedAt onBuildStart onPoll onBuilt onFallback />`; `<ResultCard audienceId platform videoUrl? />`.
+- Produces: `RESUME_BUILD_MS = 6 * 60_000`; `export async function waitForPlan(wanted: () => boolean): Promise<boolean>` (open.ts, the former private `planLanded`); `POST /api/funnel/niche-audience { niche, platform? }` → `{ audienceId: string }` (platform "instagram" makes the copy an Instagram audience); `runFirstTest(audienceId: string, url: string, fetcher?: typeof fetch): Promise<string>` (resolves the new result id); `<HandleCard platform niche buildStartedAt onBuildStart onPoll onBuilt onFallback />`; `<ResultCard audienceId platform videoUrl? />`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -2356,6 +2356,10 @@ describe("POST /api/funnel/niche-audience", () => {
     expect(await res.json()).toEqual({ audienceId: "aud-new" });
     expect(createAudience.mock.calls[0]![1]).toMatchObject({ type: "target", platform: "custom", name: "Comedy audience" });
   });
+  it("an Instagram buyer's copy is an Instagram audience (uploads then run as Reels)", async () => {
+    await POST(req({ niche: "comedy", platform: "instagram" }));
+    expect(createAudience.mock.calls[0]![1]).toMatchObject({ platform: "instagram", name: "Comedy audience" });
+  });
   it("404 for an unknown niche, 400 for a bad key, 401 signed out", async () => {
     stored = null;
     expect((await POST(req({ niche: "comedy" }))).status).toBe(404);
@@ -2368,7 +2372,7 @@ describe("POST /api/funnel/niche-audience", () => {
 
 - [ ] **Step 2: Run them to see them fail** — `NODE_OPTIONS=--no-experimental-webstorage node node_modules/vitest/vitest.mjs run src/lib/funnel-next/__tests__/first-test.test.ts src/app/api/funnel/niche-audience` → FAIL.
 
-If `parseHandle`'s return type is not `string | null`, or `BuildRequest`'s `platform` on `main` does not include `"instagram"`, stop and ask the Instagram parity session; do not widen their types here.
+Confirmed by the Instagram parity session (2026-12-07): `parseHandle(raw, platform?)` returns `HandleRef | null` with `HandleRef = { platform: "tiktok" | "instagram" | null; handle: string }` (`handle` bare, lowercased, no `@`; null = invalid for that platform); PR1 widens `BuildRequest`'s handle variant to `platform: "tiktok" | "instagram"`. If `main` differs from that, stop and ask that session; do not widen their types here.
 
 - [ ] **Step 3: Implement the libs and routes**
 
@@ -2430,7 +2434,7 @@ export async function POST(request: Request): Promise<Response> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { niche } = (await request.json().catch(() => ({}))) as { niche?: unknown };
+  const { niche, platform } = (await request.json().catch(() => ({}))) as { niche?: unknown; platform?: unknown };
   if (typeof niche !== "string" || !/^[a-z0-9-]{1,40}$/.test(niche)) {
     return NextResponse.json({ error: "bad_niche" }, { status: 400 });
   }
@@ -2442,7 +2446,13 @@ export async function POST(request: Request): Promise<Response> {
   if (error) return NextResponse.json({ error: "read_failed" }, { status: 500 });
   if (!data) return NextResponse.json({ error: "unknown_niche" }, { status: 404 });
   const row = data as { label: string; audience: Record<string, unknown> };
-  const made = await createAudience(supabase, { ...row.audience, name: `${row.label} audience` });
+  // An Instagram buyer's copy is an Instagram audience, so an upload tested on it runs as Reels (analyze reads
+  // the audience's platform for `video_upload` when it is "instagram"; Instagram parity PR1).
+  const made = await createAudience(supabase, {
+    ...row.audience,
+    ...(platform === "instagram" ? { platform: "instagram" } : {}),
+    name: `${row.label} audience`,
+  });
   return NextResponse.json({ audienceId: made.id });
 }
 ```
@@ -2528,12 +2538,13 @@ export function HandleCard({
       paid = await waitForPlan(() => alive.current);
     }
     if (!alive.current) return;
-    const clean = parseHandle(handle);
-    if (!clean) {
+    const ref = parseHandle(handle, platform);
+    if (!ref) {
       setPhase("ask");
       setInvalid(true);
       return;
     }
+    const clean = ref.handle;
     if (build.start({ handle: clean, type: "personal", platform, goalIntent: "grow", name: `@${clean}` })) onBuildStart();
     setPhase("building");
   };
@@ -2542,7 +2553,7 @@ export function HandleCard({
     const res = await fetch("/api/funnel/niche-audience", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ niche }),
+      body: JSON.stringify({ niche, platform }),
     });
     if (res.ok) onFallback(((await res.json()) as { audienceId: string }).audienceId, choice);
   };
@@ -2554,7 +2565,7 @@ export function HandleCard({
         slow={build.slow}
         mode="new"
         whose={null}
-        initial={(parseHandle(handle) ?? "").charAt(0).toUpperCase()}
+        initial={(parseHandle(handle, platform)?.handle ?? "").charAt(0).toUpperCase()}
         onTryAgain={() => setPhase("ask")}
       />
     );
