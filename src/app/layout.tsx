@@ -1,27 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Newsreader } from "next/font/google";
 import { FunnelProvider } from "@/components/analytics/funnel-provider";
 import { DevLocator } from "@/components/dev/locator";
+// Inter + Newsreader faces and the --font-inter / --font-newsreader variables, self-hosted so
+// the build never fetches from Google Fonts: see the header of src/fonts/app.ts.
+import "@/fonts/app";
 import "./globals.css";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { DEFAULT_THEME, THEME_INIT_SCRIPT } from "@/lib/theme/theme";
-
-const inter = Inter({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-inter",
-});
-
-// [UAT] serif typeface — Newsreader (Frame A); may swap to Source Serif 4 at THEME-06.
-// Voice moments ONLY (hero headline); 400 + italic. No element consumes it yet (lands Phase 2);
-// --font-serif resolves to it via the ported globals.css (D-05).
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-newsreader",
-  style: ["normal", "italic"],
-  weight: ["400"],
-});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -72,7 +57,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${newsreader.variable}`} {...NEXT_LOOK_ATTRS}>
+    <html lang="en" {...NEXT_LOOK_ATTRS}>
       {NEW_LOOK_ENABLED && (
         <head>
           <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
