@@ -12,13 +12,13 @@ import {
 } from "../run-steps";
 import { parseEvidenceItems } from "../evidence";
 
-const FIND: RunStep = { id: "find", words: "Finding a proven video on this", status: "active" };
-const FOUND: RunStep = { id: "find", words: "Found a proven video on this", status: "done" };
+const FIND: RunStep = { id: "find", words: "Looking through proven videos", status: "active" };
+const FOUND: RunStep = { id: "find", words: "Looked through proven videos", status: "done" };
 const PICKED: RunStep = {
   id: "source",
-  words: "Picked @nia.makes · 2.1M views",
+  words: "Picked the video to build on",
   status: "done",
-  evidence: { source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", href: "https://www.tiktok.com/@nia.makes/video/1" } },
+  evidence: { source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", href: "https://www.tiktok.com/@nia.makes/video/1", metric: "2.1M views" } },
 };
 
 describe("parseRunStep", () => {
@@ -40,16 +40,26 @@ describe("parseRunStep", () => {
       words: "Searching the web",
       status: "active",
       evidence: {
-        source: { handle: "@nia.makes", image: "javascript:alert(1)", href: "//evil.example/x" },
+        source: { handle: "@nia.makes", image: "javascript:alert(1)", href: "//evil.example/x", metric: `  ${"9".repeat(60)}  ` },
         query: `  ${"q".repeat(400)}  `,
         pages: ["Lidl.de", "bad domain", "aldi.de/path", "lidl.de", "a.b", "c.d", "e.f", "g.h"],
         items: [{ kind: "video", image: "https://cdn.example/v.jpg" }, { kind: "nope" }],
       },
     });
+    // A stat past 40 characters is not a stat: dropped, never clipped into a different number.
     expect(step!.evidence!.source).toEqual({ handle: "nia.makes" });
     expect(step!.evidence!.query).toHaveLength(160);
     expect(step!.evidence!.pages).toEqual(["lidl.de", "a.b", "c.d", "e.f", "g.h"]);
     expect(step!.evidence!.items).toEqual([{ kind: "video", image: "https://cdn.example/v.jpg" }]);
+  });
+
+  it("the picked video's stat rides its chip, trimmed; a blank or non-text one is no stat", () => {
+    const withMetric = (metric: unknown) => parseRunStep({ ...PICKED, evidence: { source: { handle: "nia.makes", metric } } })!.evidence!.source;
+    expect(withMetric("  2.1M views ")).toEqual({ handle: "nia.makes", metric: "2.1M views" });
+    expect(withMetric("x".repeat(40))).toEqual({ handle: "nia.makes", metric: "x".repeat(40) });
+    expect(withMetric("x".repeat(41))).toEqual({ handle: "nia.makes" });
+    expect(withMetric("   ")).toEqual({ handle: "nia.makes" });
+    expect(withMetric(2_100_000)).toEqual({ handle: "nia.makes" });
   });
 
   it("an evidence with nothing drawable is no evidence", () => {

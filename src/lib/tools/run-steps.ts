@@ -21,11 +21,13 @@ import { isSafeEvidenceUrl, parseEvidenceItems, type EvidenceItem } from "./evid
 
 export type StepStatus = "active" | "done" | "failed";
 
-/** The one proven video a run is built on (the `source` frame): its cover and its link. */
+/** The one video a run is built on (the `source` frame): its cover, its link, and its own views. */
 export interface StepSource {
   handle: string;
   image?: string;
   href?: string;
+  /** ONE measured stat, pre-formatted ("2.1M views"): the only number a step carries (owner 2026-12-07). */
+  metric?: string;
 }
 
 /** What a step touched, drawn on its row. */
@@ -65,6 +67,8 @@ const MAX_ID = 64;
 const MAX_WORDS = 140;
 const MAX_QUERY = 160;
 const MAX_HANDLE = 64;
+/** A stat longer than this is not a stat: dropped, never clipped into a different number. */
+const MAX_METRIC = 40;
 const MAX_PAGES = 5;
 /** A run reports a handful of steps; a list past this is a runaway producer, not a run. */
 export const MAX_STEPS = 24;
@@ -82,10 +86,12 @@ function parseSource(raw: unknown): StepSource | null {
   const r = raw as Record<string, unknown>;
   const handle = typeof r.handle === "string" ? r.handle.trim().replace(/^@+/, "") : "";
   if (!handle || handle.length > MAX_HANDLE) return null;
+  const metric = cleanText(r.metric, MAX_METRIC);
   return {
     handle,
     ...(isSafeEvidenceUrl(r.image) ? { image: r.image.trim() } : {}),
     ...(isSafeEvidenceUrl(r.href) ? { href: r.href.trim() } : {}),
+    ...(metric ? { metric } : {}),
   };
 }
 

@@ -37,6 +37,8 @@ const evidence = (step?: string): StepEvent => ({
   type: "evidence",
   evidence: { headline: "x", items: [{ kind: "video", image: "https://cdn.example/v.jpg", label: "creator_one", metric: "154K views" }], ...(step ? { step } : {}) },
 });
+/** The grounding seam's find report (`onFind`): the videos the one-source pick compared, or a carried run. */
+const found = (carried: boolean, items: Extract<StepEvent, { type: "find" }>["items"]): StepEvent => ({ type: "find", carried, items });
 
 describe("grounded skills (hooks, ideas, script), in the runners' real order", () => {
   it("grounding ends before the source is announced: the find step waits for the source, then the writing on its shape; Ranking says nothing", () => {
@@ -51,27 +53,130 @@ describe("grounded skills (hooks, ideas, script), in the runners' real order", (
       stage("Ranking", "done"),
     ]);
     expect(sent).toEqual([
-      ["find", "active", "Finding a proven video on this"],
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "active", "Writing hooks on its shape"],
       ["write", "done", "Wrote hooks on its shape"],
     ]);
     expect(state.steps.map((s) => s.id)).toEqual(["find", "source", "write"]);
+    // The handle and the picked video's own views live in the chip, never in the words (decision 3).
     expect(state.steps[1]!.evidence).toEqual({
-      source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", href: "https://www.tiktok.com/@nia.makes/video/1" },
+      source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", href: "https://www.tiktok.com/@nia.makes/video/1", metric: "2.1M views" },
     });
-    // The evidence frame drew nothing: the source step is the run's one picture.
+    // The evidence frame drew nothing: the source step's chip is the picked video.
     expect(state.steps[0]!.evidence).toBeUndefined();
   });
 
-  it("no source by the time the writing starts (an empty corpus, a shed video): a neutral close, never a failure, and plain writing words", () => {
-    const { sent } = run("hooks", [stage(GROUNDING_STAGE, "active"), stage(GROUNDING_STAGE, "done"), stage("Generating", "active")]);
+  it("the compared videos (decision 24): their covers on the find step, pictures only; the pick after them", () => {
+    const { state, sent } = run("hooks", [
+      stage(GROUNDING_STAGE, "active"),
+      found(false, [
+        { kind: "video", image: "https://cdn.example/a.jpg", label: "creator_a", metric: "1.2M views", href: "https://www.tiktok.com/@creator_a/video/1" },
+        { kind: "video", image: "https://cdn.example/b.jpg", label: "creator_b" },
+      ]),
+      stage(GROUNDING_STAGE, "done"),
+      source(),
+      stage("Generating", "active"),
+    ]);
+    expect(sent.slice(0, 2)).toEqual([
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+    ]);
+    // Label, stat and link stripped: a row of covers says "these were looked through", nothing more.
+    expect(state.steps[0]).toEqual({
+      id: "find",
+      words: "Looked through proven videos",
+      status: "done",
+      evidence: { items: [{ kind: "video", image: "https://cdn.example/a.jpg" }, { kind: "video", image: "https://cdn.example/b.jpg" }] },
+    });
+  });
+
+  it("the compared covers: safe video covers only, trimmed, at most five, in the order they came", () => {
+    const covers = ["a", "b", "c", "d", "e", "f"].map((n) => ({ kind: "video" as const, image: ` https://cdn.example/${n}.jpg ` }));
+    const { state } = run("hooks", [
+      stage(GROUNDING_STAGE, "active"),
+      found(false, [
+        { kind: "video", image: "javascript:alert(1)" },
+        { kind: "video", image: null },
+        { kind: "profile", image: "https://cdn.example/avatar.jpg" },
+        ...covers,
+      ]),
+    ]);
+    expect(state.steps[0]!.evidence!.items).toEqual(["a", "b", "c", "d", "e"].map((n) => ({ kind: "video", image: `https://cdn.example/${n}.jpg` })));
+  });
+
+  it("a find report with no usable cover is the find step with no pictures", () => {
+    const { state, sent } = run("hooks", [stage(GROUNDING_STAGE, "active"), found(false, [{ kind: "video", image: "javascript:x" }])]);
     expect(sent).toEqual([
-      ["find", "active", "Finding a proven video on this"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+    ]);
+    expect(state.steps[0]).toEqual({ id: "find", words: "Looking through proven videos", status: "active" });
+  });
+
+  it("a carried source (script from a hook): the find step says so, no covers, and the source builds on the same video", () => {
+    const { state, sent } = run("script", [
+      stage(GROUNDING_STAGE, "active"),
+      found(true, [{ kind: "video", image: "https://cdn.example/a.jpg" }]),
+      stage(GROUNDING_STAGE, "done"),
+      source(),
+      stage("Generating", "active"),
+    ]);
+    expect(sent).toEqual([
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Finding the video it was built on"],
+      ["find", "done", "Found the video it was built on"],
+      ["source", "done", "Building on the same video"],
+      ["write", "active", "Writing your script on its beats"],
+    ]);
+    // A carried run looked nothing through: no row of covers beside it.
+    expect(state.steps[0]!.evidence).toBeUndefined();
+    expect(state.steps[1]!.evidence!.source).toMatchObject({ handle: "nia.makes", metric: "2.1M views" });
+  });
+
+  it("a carried pin that fails falls back to a pick: the later report wins, and the words say what happened", () => {
+    const { state } = run("script", [
+      stage(GROUNDING_STAGE, "active"),
+      found(true, []),
+      found(false, [{ kind: "video", image: "https://cdn.example/a.jpg" }]),
+      source(),
+    ]);
+    expect(state.steps.map((s) => s.words)).toEqual(["Looked through proven videos", "Picked the video to build on"]);
+    expect(state.steps[0]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/a.jpg" }] });
+  });
+
+  it("a later report replaces an earlier one whole: the fallback's covers, not both", () => {
+    const { state } = run("hooks", [
+      stage(GROUNDING_STAGE, "active"),
+      found(false, [{ kind: "video", image: "https://cdn.example/first.jpg" }]),
+      found(false, [{ kind: "video", image: "https://cdn.example/wide.jpg" }]),
+    ]);
+    expect(state.steps[0]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/wide.jpg" }] });
+  });
+
+  it("a find report with no find step working (grounding never lit, or the find step already closed) makes no step", () => {
+    expect(run("hooks", [found(false, [{ kind: "video", image: "https://cdn.example/a.jpg" }])]).state.steps).toEqual([]);
+    const closed = run("hooks", [stage(GROUNDING_STAGE, "active"), source(), found(true, [])]);
+    expect(closed.sent.slice(-1)).toEqual([["source", "done", "Picked the video to build on"]]);
+    expect(closed.state.steps.map((s) => s.words)).toEqual(["Looked through proven videos", "Picked the video to build on"]);
+  });
+
+  it("no source by the time the writing starts (an empty corpus, a shed video): a neutral close, never a failure, its covers dropped, and plain writing words", () => {
+    const { state, sent } = run("hooks", [
+      stage(GROUNDING_STAGE, "active"),
+      found(false, [{ kind: "video", image: "https://cdn.example/a.jpg" }]),
+      stage(GROUNDING_STAGE, "done"),
+      stage("Generating", "active"),
+    ]);
+    expect(sent).toEqual([
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
       ["find", "done", "No proven video to build on"],
       ["write", "active", "Writing hooks"],
     ]);
+    // No picture beside a "no video" claim.
+    expect(state.steps[0]).toEqual({ id: "find", words: "No proven video to build on", status: "done" });
   });
 
   it("grounding off (no grounding stage): the writing alone", () => {
@@ -89,9 +194,32 @@ describe("grounded skills (hooks, ideas, script), in the runners' real order", (
     ]);
   });
 
-  it("a source with no views names the handle alone, and an unsafe cover is not kept", () => {
+  it("a source with no views has no stat in its chip, and an unsafe cover is not kept", () => {
     const { state } = run("hooks", [source({ views: null, image: "javascript:x", href: null })]);
-    expect(state.steps[0]).toEqual({ id: "source", words: "Picked @nia.makes", status: "done", evidence: { source: { handle: "nia.makes" } } });
+    expect(state.steps[0]).toEqual({ id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes" } } });
+    // Zero, negative or non-finite views are no measured stat either.
+    for (const views of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(run("hooks", [source({ views })]).state.steps[0]!.evidence!.source).not.toHaveProperty("metric");
+    }
+  });
+
+  it("a dispatch starts a new run: a carried run before it never makes the next one 'the same video'", () => {
+    const { state } = run("chat", [
+      { type: "dispatch", skill: "script" },
+      stage(GROUNDING_STAGE, "active"),
+      found(true, []),
+      source(),
+      { type: "dispatch", skill: "hooks" },
+      stage(GROUNDING_STAGE, "active"),
+      source(),
+    ]);
+    expect(state.carried).toBe(false);
+    expect(state.steps.map((s) => [s.id, s.words])).toEqual([
+      ["find", "Found the video it was built on"],
+      ["source", "Building on the same video"],
+      ["2:find", "Looked through proven videos"],
+      ["2:source", "Picked the video to build on"],
+    ]);
   });
 
   it("a source with no handle is no step, and no find step is ever invented", () => {
@@ -376,7 +504,30 @@ describe("a run that fails", () => {
   it("the picked video as the last step: crossed, its words and its picture kept (the pick happened; it has no working form)", () => {
     const { state } = run("hooks", [stage(GROUNDING_STAGE, "active"), stage(GROUNDING_STAGE, "done"), source()]);
     const [crossed] = deriveSteps(state, { type: "fail" }).changed;
-    expect(crossed).toMatchObject({ id: "source", status: "failed", words: "Picked @nia.makes · 2.1M views", evidence: { source: { handle: "nia.makes" } } });
+    expect(crossed).toMatchObject({
+      id: "source",
+      status: "failed",
+      words: "Picked the video to build on",
+      evidence: { source: { handle: "nia.makes", metric: "2.1M views" } },
+    });
+    const carried = run("script", [stage(GROUNDING_STAGE, "active"), found(true, []), source()]).state;
+    expect(deriveSteps(carried, { type: "fail" }).changed).toEqual([
+      expect.objectContaining({ id: "source", status: "failed", words: "Building on the same video" }),
+    ]);
+  });
+
+  it("a find step crossed after it finished reads as it did while it worked, carried or not (the table, on a hand-built list)", () => {
+    // Not reachable through the runners today (a finished find step is always followed by its source or
+    // the writing); the table still holds both pairs, so a crossed find never claims a video was found.
+    const crossedFind = (words: string) =>
+      deriveSteps({ ...initialSteps("script"), steps: [{ id: "find", words, status: "done" }] }, { type: "fail" }).changed.map((s) => s.words);
+    expect(crossedFind("Found the video it was built on")).toEqual(["Finding the video it was built on"]);
+    expect(crossedFind("Looked through proven videos")).toEqual(["Looking through proven videos"]);
+  });
+
+  it("a carried find step still working when the run fails: crossed where it stopped, in its own words", () => {
+    const { state } = run("script", [stage(GROUNDING_STAGE, "active"), found(true, [])]);
+    expect(deriveSteps(state, { type: "fail" }).changed).toEqual([{ id: "find", words: "Finding the video it was built on", status: "failed" }]);
   });
 
   it("a run with no steps: a failure changes nothing", () => {
@@ -432,6 +583,23 @@ describe("honesty", () => {
       expect(words).not.toMatch(/\d/);
       expect(words).not.toMatch(/Ranking|Simulating/);
     }
+  });
+
+  it("the find and source words are in the table the rules hold (decision 25), and none claims a proven pick or names a handle", () => {
+    expect(STEP_WORDS).toEqual(
+      expect.arrayContaining([
+        "Looking through proven videos",
+        "Looked through proven videos",
+        "Finding the video it was built on",
+        "Found the video it was built on",
+        "No proven video to build on",
+        "Picked the video to build on",
+        "Building on the same video",
+      ]),
+    );
+    for (const words of STEP_WORDS) expect(words).not.toMatch(/@|views|on this/);
+    // The pick can fall back under the 3× bar: its step never says "proven".
+    expect(STEP_WORDS.filter((w) => /Picked|Building on/.test(w)).some((w) => /proven/.test(w))).toBe(false);
   });
 
   it("the grounding stage's name is the one gather-for-run reports", () => {

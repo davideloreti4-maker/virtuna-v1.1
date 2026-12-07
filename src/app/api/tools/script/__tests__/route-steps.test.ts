@@ -46,6 +46,8 @@ vi.mock("@/lib/grounding/retrieve", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/grounding/retrieve")>()),
   retrieveCachedExamples: vi.fn(),
 }));
+// The carried line's own video, read by its row id (a database read): only a carried run reaches it.
+vi.mock("@/lib/grounding/fetch-source", () => ({ fetchTeardownExample: vi.fn() }));
 vi.mock("@/lib/kc/kc-stamp", () => ({
   kcStamp: vi.fn(() => ({ kcGenVersion: "gen.1.0.0" })),
   withKcStamp: vi.fn((o: Record<string, unknown>) => ({ ...o, kcGenVersion: "gen.1.0.0" })),
@@ -54,10 +56,11 @@ vi.mock("@/lib/kc/kc-stamp", () => ({
 
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { insertMessage, insertUserTurnUnlessRepeat } from "@/lib/threads/messages";
+import { insertMessage, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
 import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { getQwenClient } from "@/lib/engine/qwen/client";
 import { retrieveCachedExamples } from "@/lib/grounding/retrieve";
+import { fetchTeardownExample } from "@/lib/grounding/fetch-source";
 import { POST } from "@/app/api/tools/script/route";
 
 const SOURCE: RetrievedExample = {
@@ -156,12 +159,18 @@ describe("POST /api/tools/script — its steps, through the real runner", () => 
   it("found, picked, written on its beats; the card's row carries the list; the question row keeps the run", async () => {
     const raw = await readAll(await POST(request()));
     expect(framesOf(raw, "run-step").map((s) => [s.id, s.status, s.words])).toEqual([
-      ["find", "active", "Finding a proven video on this"],
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "active", "Writing your script on its beats"],
       ["write", "done", "Wrote your script on its beats"],
     ]);
+    // The compared video's cover on the find step (the route hands the seam's report to its recorder);
+    // the picked video's views in its chip; the old look's one evidence frame unchanged.
+    expect(framesOf(raw, "run-step")[1]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/cover.jpg" }] });
+    expect((framesOf(raw, "run-step")[3]!.evidence as { source: { metric?: string } }).source.metric).toBe("2.1M views");
+    expect(framesOf(raw, "evidence").map((e) => (e.items as unknown[]).length)).toEqual([1]);
     const answer = (insertMessage as Mock).mock.calls.find((c) => c[1] === "assistant")!;
     expect((answer[4] as { steps: Array<{ id: string }> }).steps.map((s) => s.id)).toEqual(["find", "source", "write"]);
     const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { skill: string; ended?: string } };
@@ -179,9 +188,10 @@ describe("POST /api/tools/script — its steps, through the real runner", () => 
     expect(String((framesOf(raw, "warning")[0]!.warnings as string[])[0])).toContain("Script generation failed");
 
     expect(framesOf(raw, "run-step").map((s) => [s.id, s.status, s.words])).toEqual([
-      ["find", "active", "Finding a proven video on this"],
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "active", "Writing your script on its beats"],
       ["write", "failed", "Writing your script on its beats"],
     ]);
@@ -197,5 +207,33 @@ describe("POST /api/tools/script — its steps, through the real runner", () => 
       ["source", "done"],
       ["write", "failed"],
     ]);
+  });
+
+  it("a script from a carried hook: the find step fetches the video the hook was built on (no covers), and builds on the same video", async () => {
+    const line = "I spent $40 on meal prep and regretted it.";
+    // The thread's own hook card names the video its line was built on (anchor-source.ts reads it).
+    (loadMessages as Mock).mockResolvedValueOnce([{ role: "assistant", blocks: [{ type: "hook-card", props: { hookLine: line, proof: { teardownId: "td-1" } } }] }]);
+    (fetchTeardownExample as Mock).mockResolvedValueOnce(SOURCE);
+    const carried = new Request("http://localhost/api/tools/script", {
+      method: "POST",
+      body: JSON.stringify({ ask: "", platform: "tiktok", anchor: line }),
+      headers: { "Content-Type": "application/json" },
+    });
+    const raw = await readAll(await POST(carried));
+
+    expect(fetchTeardownExample).toHaveBeenCalledWith("td-1");
+    expect(retrieveCachedExamples).not.toHaveBeenCalled();
+    const steps = framesOf(raw, "run-step");
+    expect(steps.map((s) => [s.id, s.status, s.words])).toEqual([
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Finding the video it was built on"],
+      ["find", "done", "Found the video it was built on"],
+      ["source", "done", "Building on the same video"],
+      ["write", "active", "Writing your script on its beats"],
+      ["write", "done", "Wrote your script on its beats"],
+    ]);
+    // A carried run looked nothing through: no row of covers; the video and its views in the chip.
+    expect(steps.slice(0, 3).every((s) => s.evidence === undefined)).toBe(true);
+    expect((steps[3]!.evidence as { source: { handle: string; metric?: string } }).source).toMatchObject({ handle: "nia.makes", metric: "2.1M views" });
   });
 });

@@ -18,6 +18,8 @@ import type { StreamChunk } from "@/lib/tools/chat-agent-loop";
 type RunContext = {
   onStage?: (name: string, status: "active" | "done") => void;
   onSource?: (proof: unknown) => void;
+  /** The grounding seam's find report (the videos the pick compared), as the route's context takes it. */
+  onFind?: (find: { carried: boolean; items: Array<{ kind: "video" | "profile" | "frame"; image?: string | null; label?: string | null }> }) => void;
 };
 
 const shared = vi.hoisted(() => ({

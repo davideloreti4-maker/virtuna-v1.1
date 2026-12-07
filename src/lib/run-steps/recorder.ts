@@ -7,7 +7,9 @@
  * are also turned into the run's steps (derive.ts) and sent as `run-step` frames right after them. A
  * `composed-card` block is no step itself: it vouches for the `emit_card` step that ends next, in frame
  * order, so it goes through this same `send` and gate as that step's frames. A dispatched skill's
- * end comes in through `skillEnd`; a run that ends with no result and no `error` frame, through `fail`. As the steps change the run is kept on its question row (`persist`,
+ * end comes in through `skillEnd`; a run that ends with no result and no `error` frame, through `fail`; what
+ * the find step looked through (the grounding seam's `onFind`), through `found` — sent only as that step's
+ * `run-step`, never as a frame of its own. As the steps change the run is kept on its question row (`persist`,
  * question-run.ts) so a reload or another device reads it; the answer's stored row takes the finished
  * list (`forAnswer`), or, when the turn ends early, the list closed with its crosses (`close`).
  *
@@ -22,7 +24,7 @@
  */
 
 import { parseStepFrame } from "@/lib/tools/chat-steps";
-import { parseRunEvidence } from "@/lib/tools/evidence";
+import { parseRunEvidence, type EvidenceItem } from "@/lib/tools/evidence";
 import type { RunStep, StoredRun } from "@/lib/tools/run-steps";
 import { deriveSteps, initialSteps, type StepEvent, type StepsState } from "./derive";
 
@@ -31,6 +33,12 @@ export type Send = (event: string, data: unknown) => void;
 export interface RunRecorder {
   /** The route's `send`, wrapped. Every frame goes through it. */
   send: Send;
+  /**
+   * What the find step looked through (decision 24: the grounding seam's `onFind`). Derived into the
+   * find step and sent as its `run-step` only — never as a frame of its own (never `evidence`), so the
+   * old look's rail does not change. Behind the live gate.
+   */
+  found: (find: { carried: boolean; items: EvidenceItem[] }) => void;
   /**
    * A dispatched skill's run ended with its result (`ok`) or without it: it threw, or a generator made no
    * card (the chat loop's `onSkillEnd`). Behind the live gate.
@@ -169,6 +177,9 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
 
   return {
     send,
+    found: (find) => {
+      if (isLive()) apply({ type: "find", carried: find?.carried === true, items: Array.isArray(find?.items) ? find.items : [] });
+    },
     skillEnd: (skill, ok) => {
       if (isLive()) apply({ type: "skill-end", skill, ok });
     },

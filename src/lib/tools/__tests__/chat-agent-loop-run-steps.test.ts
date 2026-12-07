@@ -233,7 +233,7 @@ const billing: NonNullable<ChatAgentStreamDeps["billing"]> = { gate: async () =>
 
 /**
  * A turn wired to the recorder exactly as the chat route wires it (route.ts: the context's onStage,
- * onEvidence, onSource; onDispatch, onStep, onBlock, onSkillEnd), with the model calling each tool in
+ * onEvidence, onSource, onFind; onDispatch, onStep, onBlock, onSkillEnd), with the model calling each tool in
  * `calls` in its own round, then writing a closing line.
  */
 async function turn(skills: SkillTool[], calls: Array<[name: string, args: object]>, web: WebRunner | null = null) {
@@ -258,6 +258,7 @@ async function turn(skills: SkillTool[], calls: Array<[name: string, args: objec
         onStage: (name, status) => recorder.send("stage", { name, status }),
         onEvidence: (evidence) => recorder.send("evidence", evidence),
         onSource: (proof) => recorder.send("source", proof),
+        onFind: (find) => recorder.found(find),
       },
       onDispatch: (skill) => recorder.send("dispatch", { skill }),
       onStep: (frame) => recorder.send("step", frame),
@@ -269,7 +270,7 @@ async function turn(skills: SkillTool[], calls: Array<[name: string, args: objec
     }),
     { streamComplete: stream, model: "test-model", seed: 1, skills, web, billing },
   );
-  return { steps: recorder.steps().map((s) => [s.id, s.status, s.words]), sent, ended };
+  return { steps: recorder.steps().map((s) => [s.id, s.status, s.words]), list: recorder.steps(), sent, ended };
 }
 
 describe("a dispatched generator's end (the real hooks skill and runner)", () => {
@@ -284,13 +285,21 @@ describe("a dispatched generator's end (the real hooks skill and runner)", () =>
 
   it("cards made: its end is ok, and its finished list is left as it is", async () => {
     writerReturns([hook(1), hook(2), hook(3)]);
-    const { steps, ended, sent } = await turn([REAL_HOOKS], [["generate_hooks", { topic: "meal prep" }]]);
+    const { steps, list, ended, sent } = await turn([REAL_HOOKS], [["generate_hooks", { topic: "meal prep" }]]);
     expect(ended).toEqual([["hooks", true]]);
     expect(steps).toEqual([
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "done", "Wrote hooks on its shape"],
     ]);
+    // The dispatched run's find report (skill-dispatch → runner → seam): the compared cover on the find
+    // step, sent as its own run-step before the pick; the picked video's views in its chip.
+    expect(sent.slice(0, 2)).toEqual([
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+    ]);
+    expect(list[0]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/cover.jpg" }] });
+    expect(list[1]!.evidence!.source).toMatchObject({ handle: "nia.makes", metric: "2.1M views" });
     expect(sent.some(([, status]) => status === "failed")).toBe(false);
   });
 
@@ -303,8 +312,8 @@ describe("a dispatched generator's end (the real hooks skill and runner)", () =>
       ["write", "failed", "Writing hooks on its shape"],
     ]);
     expect(steps).toEqual([
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "failed", "Writing hooks on its shape"],
     ]);
   });
@@ -345,8 +354,8 @@ describe("a dispatched generator's end (the real hooks skill and runner)", () =>
       ["tool:1:0", "done", "Searched the web"],
       ["tool:1:0:read", "done", "Read these pages"],
       ["run", "done", "Read it past your audience"],
-      ["2:find", "done", "Found a proven video on this"],
-      ["2:source", "done", "Picked @nia.makes · 2.1M views"],
+      ["2:find", "done", "Looked through proven videos"],
+      ["2:source", "done", "Picked the video to build on"],
       ["2:write", "failed", "Writing hooks on its shape"],
     ]);
   });

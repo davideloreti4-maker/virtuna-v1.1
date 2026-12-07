@@ -10,24 +10,27 @@
  * tense ("Searching the web" → "Searched the web").
  *
  * THE GROUNDED ORDER (hooks-runner.ts since b6bc33d06; ideas and script the same): grounding lights
- * and ends inside `gatherCorpusForRun`; the runner announces the run's one video (`source`) only after
- * assembly, from the receipt its cards will carry; then Generating. So grounding's end says nothing:
- * the find step turns done when the source arrives, or closes neutrally when the writing starts
- * without one (the corpus was empty, or the assembler shed the video — not a fault to report).
+ * and ends inside `gatherCorpusForRun`; while it works, the seam reports what the one-source pick
+ * compared (`find`: their covers, or that the run is carried on a line's own video); the runner
+ * announces the run's one video (`source`) only after assembly, from the receipt its cards will carry;
+ * then Generating. So grounding's end says nothing: the find step turns done when the source arrives,
+ * or closes neutrally — its covers dropped — when the writing starts without one (the corpus was empty,
+ * or the assembler shed the video — not a fault to report).
  *
- * HONESTY (owner rulings 2026-08-05, 2026-08-13, 2026-12-07 §3.3a):
+ * HONESTY (owner rulings 2026-08-05, 2026-08-13, 2026-12-07 §3.3a, decisions 3 and 25):
  *  - no step the server did not report: a stage no table names says nothing;
  *  - no step for the sort ("Ranking");
  *  - no number in step words: no count of what was scraped, pulled or read ("Read these pages"), no
- *    count of what the run will make ("Writing hooks on its shape"); the one number is the picked
- *    video's own views, a measured stat of a public video, as every receipt shows it.
+ *    count of what the run will make ("Writing hooks on its shape"), no stat of the picked video. The
+ *    one number a step carries is the picked video's own views, a measured stat of a public video, in
+ *    its chip (`evidence.source.metric`), never in the words.
  *
  * Pure: no I/O.
  */
 
 import { formatCount } from "@/lib/account-metrics/account-metrics";
 import type { StepFrame, StepKind } from "@/lib/tools/chat-steps";
-import { isSafeEvidenceUrl, normalizeHandle, type RunEvidence } from "@/lib/tools/evidence";
+import { isSafeEvidenceUrl, normalizeHandle, type EvidenceItem, type RunEvidence } from "@/lib/tools/evidence";
 import type { RunStep, StepEvidence } from "@/lib/tools/run-steps";
 import { hostOf } from "@/lib/tools/web-sources";
 
@@ -35,6 +38,12 @@ export type StepEvent =
   | { type: "stage"; name: string; status: "active" | "done" }
   | { type: "evidence"; evidence: RunEvidence }
   | { type: "source"; handle: string; image: string | null; href: string | null; views: number | null }
+  /**
+   * What the find step looked through (decision 24: the grounding seam's `onFind`, gather-for-run.ts): the
+   * videos the one-source pick compared, or a carried run that fetches the video its line was built on.
+   * Reaches the steps only (the recorder's `found`), never an `evidence` frame.
+   */
+  | { type: "find"; carried: boolean; items: EvidenceItem[] }
   | { type: "dispatch"; skill: string }
   /** The chat's own work, as its step progress streams it (chat-agent-loop.ts `onStep`, a `step` frame). */
   | { type: "chat-step"; frame: StepFrame }
@@ -61,6 +70,8 @@ export interface StepsState {
   dispatches: number;
   /** A `source` frame arrived for the current run: its writing is "on its shape". */
   sourced: boolean;
+  /** The current run's find report said it is carried (built on the video a carried line was built on). */
+  carried: boolean;
   /** The last web search or page read: the pages a `web-sources` block names are that lookup's. */
   lastLookup: { id: string; kind: "web" | "page" } | null;
   /** A composed card went out since the last card step started or ended: the next card step to end made it. */
@@ -71,7 +82,7 @@ export interface StepsState {
 }
 
 export function initialSteps(skill: string): StepsState {
-  return { skill, prefix: "", dispatches: 0, sourced: false, lastLookup: null, cardShown: false, runEnded: false, steps: [] };
+  return { skill, prefix: "", dispatches: 0, sourced: false, carried: false, lastLookup: null, cardShown: false, runEnded: false, steps: [] };
 }
 
 /**
@@ -90,7 +101,19 @@ export const REACT_PHASES = {
 
 type Words = readonly [active: string, done: string];
 
-const FIND = { active: "Finding a proven video on this", done: "Found a proven video on this", none: "No proven video to build on" } as const;
+/**
+ * The find step (decision 25). No "on this": hooks retrieval is structural, not topical. A carried run
+ * looked nothing through: it fetched the video its line was built on.
+ */
+const FIND = { active: "Looking through proven videos", done: "Looked through proven videos", none: "No proven video to build on" } as const;
+const FIND_CARRIED: Words = ["Finding the video it was built on", "Found the video it was built on"];
+/**
+ * The source step. Never "proven": the pick can fall back under the 3× bar. The handle and its views
+ * live in the chip (`evidence.source`), never in the words (decision 3).
+ */
+const SOURCE = { picked: "Picked the video to build on", carried: "Building on the same video" } as const;
+/** Covers on the find step: a row of pictures says they were looked through, and no more. */
+const MAX_FIND_COVERS = 5;
 
 /** The writing step of each grounded skill: on the picked video, or plain when there is none. */
 const WRITE: Readonly<Record<string, { plain: Words; onSource: Words }>> = {
@@ -156,6 +179,8 @@ const READ_PAGES = "Read these pages";
 /** Every word a step can be given from the tables (derive.test.ts holds them to the honesty rules). */
 export const STEP_WORDS: readonly string[] = [
   ...Object.values(FIND),
+  ...FIND_CARRIED,
+  ...Object.values(SOURCE),
   ...Object.values(WRITE).flatMap((w) => [...w.plain, ...w.onSource]),
   ...Object.values(STAGES).flatMap((table) => Object.values(table).flatMap((e) => [...e.words])),
   ...Object.values(DISPATCH_STEP).flatMap((w) => [...w]),
@@ -167,11 +192,13 @@ export const STEP_WORDS: readonly string[] = [
  * A run's finished step → the words it showed while it worked (spec §3.3a.4, owner's honesty rule): a step
  * crossed after it had finished ("Wrote hooks") would still claim a result that does not exist, so it is
  * crossed in its working form ("Writing hooks"). From the run tables only — the chat's own steps are never
- * crossed after they finished. A step with no working form (the picked video: the pick did happen) keeps its words.
+ * crossed after they finished. A step with no working form (the picked video, "Picked the video to build
+ * on" / "Building on the same video": the pick did happen) keeps its words.
  */
 const ATTEMPT_OF: ReadonlyMap<string, string> = new Map(
   [
     [FIND.active, FIND.done] as Words,
+    FIND_CARRIED,
     ...Object.values(WRITE).flatMap((w) => [w.plain, w.onSource]),
     ...Object.values(STAGES).flatMap((table) => Object.values(table).map((e) => e.words)),
     ...Object.values(DISPATCH_STEP),
@@ -193,6 +220,12 @@ function put(state: StepsState, step: RunStep): Derived {
   const next: RunStep = { id: step.id, words: step.words, status: step.status, ...(evidence ? { evidence } : {}) };
   const steps = i === -1 ? [...state.steps, next] : state.steps.map((s, j) => (j === i ? next : s));
   return { state: { ...state, steps }, changed: [next] };
+}
+
+/** Replace a step whole, evidence included (`put` keeps the evidence a step had; this drops it). */
+function replace(state: StepsState, step: RunStep): Derived {
+  const steps = state.steps.some((s) => s.id === step.id) ? state.steps.map((s) => (s.id === step.id ? step : s)) : [...state.steps, step];
+  return { state: { ...state, steps }, changed: [step] };
 }
 
 /** A second step put after the first, both reported as changed. */
@@ -227,9 +260,10 @@ function fromStage(state: StepsState, name: string, status: "active" | "done"): 
     }
     if (name === "Generating") {
       let out = nothing(state);
-      // The writing starts with no video announced: the find step closes, neutrally (decision 5).
+      // The writing starts with no video announced: the find step closes, neutrally (decision 5), and
+      // drops its covers — no picture beside a "no video" claim (decision 25).
       if (status === "active" && !state.sourced && workingFind(state)) {
-        out = put(state, { id: `${prefix}find`, words: FIND.none, status: "done" });
+        out = replace(state, { id: `${prefix}find`, words: FIND.none, status: "done" });
       }
       return andPut(out, { id: `${prefix}write`, words: tense(state.sourced ? write.onSource : write.plain, status), status });
     }
@@ -255,26 +289,53 @@ function fromSource(state: StepsState, e: Extract<StepEvent, { type: "source" }>
   const handle = normalizeHandle(e.handle);
   if (!handle) return nothing(state);
   const sourced = { ...state, sourced: true };
-  // The find step, if this run lit one, is done now: its video is picked. Never invented.
-  const found = workingFind(state) ? put(sourced, { id: `${state.prefix}find`, words: FIND.done, status: "done" }) : nothing(sourced);
-  const views = typeof e.views === "number" && Number.isFinite(e.views) && e.views > 0 ? ` · ${formatCount(e.views)} views` : "";
+  // The find step, if this run lit one, is done now (its covers kept): its video is picked. Never invented.
+  const doneWords = state.carried ? FIND_CARRIED[1] : FIND.done;
+  const found = workingFind(state) ? put(sourced, { id: `${state.prefix}find`, words: doneWords, status: "done" }) : nothing(sourced);
+  // The one number a step carries: the picked video's own views, in its chip (decision 3).
+  const metric = typeof e.views === "number" && Number.isFinite(e.views) && e.views > 0 ? `${formatCount(e.views)} views` : null;
   return andPut(found, {
     id: `${state.prefix}source`,
-    words: `Picked @${handle}${views}`,
+    words: state.carried ? SOURCE.carried : SOURCE.picked,
     status: "done",
     evidence: {
       source: {
         handle,
         ...(isSafeEvidenceUrl(e.image) ? { image: e.image.trim() } : {}),
         ...(isSafeEvidenceUrl(e.href) ? { href: e.href.trim() } : {}),
+        ...(metric ? { metric } : {}),
       },
     },
   });
 }
 
+/**
+ * What the find step looked through (decision 24), while the current run's find step still works: it is
+ * replaced whole — a later report (the seam's fallback, or a carried pin that failed and retrieved)
+ * replaces an earlier one. Pictures only: a compared row's handle, stat and link are not what this step
+ * claims. A carried run says so, with no covers: it looked nothing through.
+ */
+function fromFind(state: StepsState, e: Extract<StepEvent, { type: "find" }>): Derived {
+  const step = workingFind(state);
+  if (!step) return nothing(state);
+  const next: StepsState = { ...state, carried: e.carried };
+  const covers = e.carried
+    ? []
+    : e.items
+        .filter((item) => item.kind === "video" && isSafeEvidenceUrl(item.image))
+        .slice(0, MAX_FIND_COVERS)
+        .map((item) => ({ kind: "video" as const, image: item.image!.trim() }));
+  return replace(next, {
+    id: step.id,
+    words: e.carried ? FIND_CARRIED[0] : FIND.active,
+    status: "active",
+    ...(covers.length > 0 ? { evidence: { items: covers } } : {}),
+  });
+}
+
 function fromDispatch(state: StepsState, skill: string): Derived {
   const dispatches = state.dispatches + 1;
-  const next: StepsState = { ...state, skill, dispatches, prefix: dispatches > 1 ? `${dispatches}:` : "", sourced: false, runEnded: false };
+  const next: StepsState = { ...state, skill, dispatches, prefix: dispatches > 1 ? `${dispatches}:` : "", sourced: false, carried: false, runEnded: false };
   const words = DISPATCH_STEP[skill];
   return words ? put(next, { id: `${next.prefix}run`, words: words[0], status: "active" }) : nothing(next);
 }
@@ -382,6 +443,8 @@ export function deriveSteps(state: StepsState, event: StepEvent): Derived {
       return fromEvidence(state, event.evidence);
     case "source":
       return fromSource(state, event);
+    case "find":
+      return fromFind(state, event);
     case "dispatch":
       return fromDispatch(state, event.skill);
     case "chat-step":

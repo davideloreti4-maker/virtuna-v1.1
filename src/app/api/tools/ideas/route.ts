@@ -237,6 +237,8 @@ export async function POST(request: Request): Promise<Response> {
           // One proven video per run: its source as a receipt, sent only once the cards carry it.
           // Additive: an old client ignores the frame.
           onSource: (proof) => send("source", proof),
+          // The find step's pictures (the videos the pick compared): the recorder only, never an evidence frame.
+          onFind: (find) => recorder.found(find),
           // FLYWHEEL-02: pin the predicted vector for this run (text skill → no analysis).
           pin: { supabase, analysisId: null },
         });

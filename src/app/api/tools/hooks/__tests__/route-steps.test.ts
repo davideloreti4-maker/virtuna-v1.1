@@ -181,12 +181,30 @@ describe("POST /api/tools/hooks — its steps, in the runner's real order", () =
     const raw = await readAll(await POST(request()));
 
     expect(framesOf(raw, "run-step").map((s) => [s.id, s.status, s.words])).toEqual([
-      ["find", "active", "Finding a proven video on this"],
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "active", "Writing hooks on its shape"],
       ["write", "done", "Wrote hooks on its shape"],
     ]);
+    // The compared video's cover on the find step (Task 4a, through the real seam); the views in the chip.
+    const steps = framesOf(raw, "run-step");
+    expect(steps[1]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/cover.jpg" }] });
+    expect(steps[2]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/cover.jpg" }] });
+    expect(steps[3]!.evidence).toEqual({
+      source: { handle: "nia.makes", image: "https://cdn.example/cover.jpg", href: SOURCE.videoUrl, metric: "2.1M views" },
+    });
+    // The find report reaches the recorder before the pick: its covers go out ahead of the run's one
+    // `evidence` frame (the pick's own).
+    const all = raw.split("\n\n").filter((f) => f.startsWith("event: "));
+    const coversAt = all.findIndex((f) => f.startsWith("event: run-step\n") && f.includes('"items"'));
+    expect(coversAt).toBeGreaterThan(-1);
+    expect(coversAt).toBeLessThan(all.findIndex((f) => f.startsWith("event: evidence\n")));
+    // The compared covers never ride an evidence frame: the old look's rail is unchanged.
+    const evidence = framesOf(raw, "evidence");
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]!.items).toEqual([expect.objectContaining({ kind: "video", label: "nia.makes" })]);
     // The old look's frames still flow, unchanged.
     expect(framesOf(raw, "stage").length).toBeGreaterThanOrEqual(4);
     expect(framesOf(raw, "source")).toHaveLength(1);
@@ -206,11 +224,17 @@ describe("POST /api/tools/hooks — its steps, in the runner's real order", () =
     shed.corpus = true;
     const raw = await readAll(await POST(request()));
     expect(framesOf(raw, "run-step").map((s) => [s.id, s.status, s.words])).toEqual([
-      ["find", "active", "Finding a proven video on this"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
       ["find", "done", "No proven video to build on"],
       ["write", "active", "Writing hooks"],
       ["write", "done", "Wrote hooks"],
     ]);
+    // The compared cover showed while it looked; no picture beside a "no video" claim, live or stored.
+    expect(framesOf(raw, "run-step")[1]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/cover.jpg" }] });
+    expect(framesOf(raw, "run-step")[2]!.evidence).toBeUndefined();
+    const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { steps: Array<{ id: string; evidence?: unknown }> } };
+    expect(stored.run.steps.find((s) => s.id === "find")!.evidence).toBeUndefined();
     expect(framesOf(raw, "source")).toHaveLength(0);
   });
 
@@ -241,8 +265,8 @@ describe("POST /api/tools/hooks — its steps, in the runner's real order", () =
     const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string; words: string }> } };
     expect(stored.run.ended).toBe("failed");
     expect(stored.run.steps.map((s) => [s.id, s.status, s.words])).toEqual([
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "failed", "Writing hooks on its shape"],
     ]);
   });

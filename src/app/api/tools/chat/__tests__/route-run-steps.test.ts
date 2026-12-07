@@ -91,6 +91,54 @@ describe("chat turn steps", () => {
     expect(run.ended).toBeUndefined();
   });
 
+  it("a hooks turn's find report: the compared covers ride the find step through the turn's gate, never an evidence frame; the views ride the chip", async () => {
+    reportRun((ctx) => {
+      ctx.onStage?.("Finding proven outliers", "active");
+      ctx.onFind?.({ carried: false, items: [{ kind: "video", image: "https://cdn.example/a.jpg", label: "creator_a" }] });
+      ctx.onStage?.("Finding proven outliers", "done");
+      ctx.onSource?.(PROOF);
+      ctx.onStage?.("Generating", "active");
+      ctx.onStage?.("Generating", "done");
+    });
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const sse = await readAll(await post({ ask: "hooks for meal prep", turnId: TURN }));
+    const steps = stepsOf(sse) as Array<{ id: string; status: string; words: string; evidence?: { items?: unknown[]; source?: { metric?: string } } }>;
+    expect(steps.map((s) => [s.id, s.status, s.words])).toEqual([
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
+      ["write", "active", "Writing hooks on its shape"],
+      ["write", "done", "Wrote hooks on its shape"],
+    ]);
+    expect(steps[1]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/a.jpg" }] });
+    expect(steps[3]!.evidence!.source!.metric).toBe("2.1M views");
+    expect(sse).not.toContain("event: evidence\n");
+    const keptFind = (rowSteps(deriveRowId(TURN, "text")) as Array<{ id: string; evidence?: unknown }>).find((s) => s.id === "find");
+    expect(keptFind!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/a.jpg" }] });
+  });
+
+  it("a find report after Stop never goes out, and the stopped row keeps the find step as it was", async () => {
+    reportRun(
+      (ctx) => ctx.onStage?.("Finding proven outliers", "active"),
+      (ctx) => ctx.onFind?.({ carried: false, items: [{ kind: "video", image: "https://cdn.example/late.jpg" }] }),
+    );
+    const run = holdRun();
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const stop = new AbortController();
+    const reading = readAll(await post({ ask: "hooks for meal prep", turnId: TURN }, { signal: stop.signal })).catch(() => "");
+    await run.reached;
+    await setStopFlag("u1", TURN);
+    stop.abort();
+    const sse = await reading;
+    await Promise.all(kept);
+    run.release();
+    await settle();
+    expect(sse).not.toContain("late.jpg");
+    expect(rowSteps(deriveRowId(TURN, "status"))).toEqual([{ id: "find", words: "Looking through proven videos", status: "failed" }]);
+    expect(JSON.stringify(question().body)).not.toContain("late.jpg");
+  });
+
   it("a turn whose last round writes nothing still keeps its steps, on exactly one of its rows (the text row if any, else its last run row)", async () => {
     reportAll();
     script([callRound("generate_hooks", { topic: "meal prep" }), textRound("")]);
@@ -122,7 +170,8 @@ describe("chat turn steps", () => {
     await Promise.all(kept);
     run.release();
     await settle();
-    expect(sse).not.toContain("Picked @nia.makes");
+    expect(sse).not.toContain("Picked the video to build on");
+    expect(sse).not.toContain("2.1M views");
     expect(sse).not.toContain("Writing hooks");
     expect(rowSteps(deriveRowId(TURN, "status"))).toEqual([expect.objectContaining({ id: "find", status: "failed" })]);
     const stored = (question().body as { run: { steps: Array<{ id: string }>; ended?: string } }).run;
@@ -158,7 +207,8 @@ describe("chat turn steps", () => {
     await settle();
     expect(sse).toContain("The answer was cut off.");
     expect(stepsOf(sse).map((s) => [s.id, s.status])).toEqual([["find", "active"]]);
-    expect(sse).not.toContain("Picked @nia.makes");
+    expect(sse).not.toContain("Picked the video to build on");
+    expect(sse).not.toContain("2.1M views");
     expect(rowSteps(deriveRowId(TURN, "status"))).toEqual([expect.objectContaining({ id: "find", status: "failed" })]);
     const stored = (question().body as { run: { steps: Array<{ id: string; status: string }>; ended?: string } }).run;
     expect(stored.ended).toBe("failed");

@@ -263,6 +263,8 @@ export async function POST(request: Request): Promise<Response> {
           // (sent only once the card carries it). Additive: an old client ignores the frame.
           sourceId: anchorSourceId,
           onSource: (proof) => send("source", proof),
+          // The find step's pictures (the videos the pick compared): the recorder only, never an evidence frame.
+          onFind: (find) => recorder.found(find),
           // FLYWHEEL-02: pin the predicted vector for this run (text skill → no analysis).
           pin: { supabase, analysisId: null },
         });

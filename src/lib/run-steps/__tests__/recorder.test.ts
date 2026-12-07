@@ -24,19 +24,76 @@ describe("createRunRecorder", () => {
     recorder.send("stage", { name: "Finding proven outliers", status: "active" });
     recorder.send("content", { blocks: [] });
     expect(frames.map(([event]) => event)).toEqual(["status", "stage", "run-step", "content"]);
-    expect(frames[2]![1]).toEqual({ id: "find", words: "Finding a proven video on this", status: "active" });
+    expect(frames[2]![1]).toEqual({ id: "find", words: "Looking through proven videos", status: "active" });
   });
 
-  it("the source frame (a HookProof) closes the find step and becomes the picked step, with its cover", () => {
+  it("the source frame (a HookProof) closes the find step and becomes the picked step, with its cover and its views in the chip", () => {
     const { recorder, steps } = harness();
     recorder.send("stage", { name: "Finding proven outliers", status: "active" });
     recorder.send("stage", { name: "Finding proven outliers", status: "done" });
     recorder.send("source", { handle: "nia.makes", coverUrl: "https://cdn.example/c.jpg", videoUrl: null, views: 2_100_000, multiplier: 14 });
     expect(steps()).toEqual([
-      { id: "find", words: "Finding a proven video on this", status: "active" },
-      { id: "find", words: "Found a proven video on this", status: "done" },
-      { id: "source", words: "Picked @nia.makes · 2.1M views", status: "done", evidence: { source: { handle: "nia.makes", image: "https://cdn.example/c.jpg" } } },
+      { id: "find", words: "Looking through proven videos", status: "active" },
+      { id: "find", words: "Looked through proven videos", status: "done" },
+      { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", metric: "2.1M views" } } },
     ]);
+  });
+
+  it("found (the compared videos, decision 24): the find step's covers, and NO frame of its own beyond the run-step", () => {
+    const { recorder, frames } = harness();
+    recorder.send("stage", { name: "Finding proven outliers", status: "active" });
+    recorder.found({ carried: false, items: [{ kind: "video", image: "https://cdn.example/a.jpg", label: "creator_a" }] });
+    expect(frames.map(([event]) => event)).toEqual(["stage", "run-step", "run-step"]);
+    expect(frames[2]![1]).toEqual({
+      id: "find",
+      words: "Looking through proven videos",
+      status: "active",
+      evidence: { items: [{ kind: "video", image: "https://cdn.example/a.jpg" }] },
+    });
+    // Never an `evidence` frame: the old look's rail must not change.
+    expect(frames.some(([event]) => event === "evidence")).toBe(false);
+  });
+
+  it("found keeps the covers on the question row, and the picked step's frame after it carries its chip", async () => {
+    const writes: StoredRun[] = [];
+    const { recorder, frames } = harness("hooks", { persist: async (run) => void writes.push(run) });
+    recorder.send("stage", { name: "Finding proven outliers", status: "active" });
+    recorder.found({ carried: false, items: [{ kind: "video", image: "https://cdn.example/a.jpg" }] });
+    await recorder.flush();
+    expect(writes.at(-1)!.steps).toEqual([
+      { id: "find", words: "Looking through proven videos", status: "active", evidence: { items: [{ kind: "video", image: "https://cdn.example/a.jpg" }] } },
+    ]);
+    recorder.send("source", { handle: "nia.makes", coverUrl: null, videoUrl: null, views: 2_100_000 });
+    // The source frame itself goes out untouched, then the closed find step (its covers kept) and the pick.
+    expect(frames.slice(-3)).toEqual([
+      ["source", { handle: "nia.makes", coverUrl: null, videoUrl: null, views: 2_100_000 }],
+      ["run-step", { id: "find", words: "Looked through proven videos", status: "done", evidence: { items: [{ kind: "video", image: "https://cdn.example/a.jpg" }] } }],
+      ["run-step", { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } }],
+    ]);
+  });
+
+  it("found for a carried run: the find step says so, with no covers", () => {
+    const { recorder, steps } = harness("script");
+    recorder.send("stage", { name: "Finding proven outliers", status: "active" });
+    recorder.found({ carried: true, items: [] });
+    expect(steps().at(-1)).toEqual({ id: "find", words: "Finding the video it was built on", status: "active" });
+  });
+
+  it("found behind a closed live gate does nothing", async () => {
+    let live = true;
+    const writes: StoredRun[] = [];
+    const { recorder, frames } = harness("chat", { live: () => live, persist: async (run) => void writes.push(run) });
+    recorder.send("dispatch", { skill: "hooks" });
+    recorder.send("stage", { name: "Finding proven outliers", status: "active" });
+    await recorder.flush();
+    live = false;
+    const before = frames.length;
+    const written = writes.length;
+    recorder.found({ carried: true, items: [] });
+    await recorder.flush();
+    expect(frames).toHaveLength(before);
+    expect(writes).toHaveLength(written);
+    expect(recorder.steps()[0]!.words).toBe("Looking through proven videos");
   });
 
   it("a malformed stage, evidence or source frame passes through and makes no step", () => {
@@ -176,7 +233,7 @@ describe("createRunRecorder", () => {
     recorder.send("dispatch", { skill: "hooks" });
     recorder.send("stage", { name: "Finding proven outliers", status: "active" });
     recorder.skillEnd("hooks", false);
-    expect(steps().at(-1)).toEqual({ id: "find", words: "Finding a proven video on this", status: "failed" });
+    expect(steps().at(-1)).toEqual({ id: "find", words: "Looking through proven videos", status: "failed" });
     expect(recorder.steps().map((s) => [s.id, s.status])).toEqual([
       ["tool:1:0", "active"],
       ["find", "failed"],
@@ -267,7 +324,7 @@ describe("createRunRecorder", () => {
     recorder.send("stage", { name: "Finding proven outliers", status: "active" });
     live = false;
     const sent = frames.length;
-    expect(recorder.close()).toEqual({ steps: [{ id: "find", words: "Finding a proven video on this", status: "failed" }] });
+    expect(recorder.close()).toEqual({ steps: [{ id: "find", words: "Looking through proven videos", status: "failed" }] });
     await recorder.flush();
     expect(frames).toHaveLength(sent);
     expect(writes.at(-1)).toMatchObject({ ended: "failed", steps: [{ id: "find", status: "failed" }] });

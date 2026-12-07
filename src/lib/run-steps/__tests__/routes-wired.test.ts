@@ -35,6 +35,11 @@ describe.each(ROUTES)("%s", (file, recorder, persist) => {
     expect(source).toMatch(/await recorder\.flush\(\);\s*try \{\s*controller\.close\(\);/);
   });
 
+  it("hands the find step's pictures to its recorder (hooks, ideas, script, chat)", () => {
+    if (!/tools\/(hooks|ideas|script|chat)\//.test(file)) return;
+    expect(source).toContain("onFind: (find) => recorder.found(find)");
+  });
+
   it(`keeps its run: ${persist}`, () => {
     expect(source.includes("questionRunWriter(")).toBe(persist === "holds");
     expect(source.includes("recentQuestionRunWriter(")).toBe(persist === "finds");

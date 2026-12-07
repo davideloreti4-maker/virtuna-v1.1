@@ -123,8 +123,8 @@ describe("a dispatched run's end, through the route", () => {
       ["write", "failed", "Writing hooks on its shape"],
     ]);
     expect(rowSteps(deriveRowId(TURN, "text"))).toEqual([
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "failed", "Writing hooks on its shape"],
     ]);
     // The turn answered (in words): its run is not ended failed, only the dispatched run is crossed.

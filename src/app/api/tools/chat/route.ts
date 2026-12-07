@@ -884,6 +884,9 @@ async function handlePost(request: Request): Promise<Response> {
                   anchorSourceId: (anchor) => sourceIdForAnchor(hydratedMessages, anchor),
                   // The run's source, through `fromLoop` like every loop frame: never after Stop.
                   onSource: (proof) => fromLoop("source", proof),
+                  // The find step's pictures (the videos the pick compared): the recorder only, behind the
+                  // turn's gate, never an evidence frame.
+                  onFind: (find) => recorder.found(find),
                 },
                 // The record sees every frame, so an early exit saves what the creator saw. Nothing is
                 // recorded or sent once the turn has ended early (`fromLoop`): an unbound turn can still

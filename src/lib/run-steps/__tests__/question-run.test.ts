@@ -16,7 +16,7 @@ import type { RunStep, StoredRun } from "@/lib/tools/run-steps";
 
 const THREAD = "thread-1";
 const ask = (text: string) => ({ type: "markdown", props: { text } });
-const STEP: RunStep = { id: "find", words: "Found a proven video on this", status: "done" };
+const STEP: RunStep = { id: "find", words: "Looked through proven videos", status: "done" };
 const RUN: StoredRun = { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: [STEP] };
 const agoIso = (ms: number) => new Date(Date.now() - ms).toISOString();
 
@@ -82,7 +82,7 @@ describe("questionRunWriter", () => {
   it("a same-text Retry reuses the row: the newer run restamps it and owns it; the first run's late writes never cover it", async () => {
     // Hooks, ideas and script keep running on the server after Stop, so run A can still write after
     // run B (the Retry, same question text, same row) has started.
-    const runA: StoredRun = { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: [{ ...STEP, status: "active", words: "Finding a proven video on this" }] };
+    const runA: StoredRun = { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: [{ ...STEP, status: "active", words: "Looking through proven videos" }] };
     const runB: StoredRun = { skill: "hooks", startedAt: "2026-12-07T10:00:40.000Z", steps: [] };
     const questionA = await insertUserTurnUnlessRepeat(THREAD, ask("3 hooks for meal prep"), "gen.1.0.0");
     const writeA = questionRunWriter(questionA)!;

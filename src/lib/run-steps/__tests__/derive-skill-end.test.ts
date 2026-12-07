@@ -69,8 +69,8 @@ describe("a dispatched run that ends without its result", () => {
     expect(state.steps.map((s) => [s.id, s.status, s.words])).toEqual([
       ["tool:1:0", "done", "Searched the web"],
       ["run", "done", "Read it past your audience"],
-      ["2:find", "done", "Found a proven video on this"],
-      ["2:source", "done", "Picked @nia.makes · 2.1M views"],
+      ["2:find", "done", "Looked through proven videos"],
+      ["2:source", "done", "Picked the video to build on"],
       ["2:write", "failed", "Writing hooks on its shape"],
       ["tool:4:0", "done", "Searched the web"],
     ]);

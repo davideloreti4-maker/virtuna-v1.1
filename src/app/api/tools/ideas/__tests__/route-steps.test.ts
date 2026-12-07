@@ -159,12 +159,18 @@ describe("POST /api/tools/ideas — its steps, through the real runner", () => {
   it("found, picked, ideas in its format; the cards row carries the list; the question row keeps the run", async () => {
     const raw = await readAll(await POST(request()));
     expect(framesOf(raw, "run-step").map((s) => [s.id, s.status, s.words])).toEqual([
-      ["find", "active", "Finding a proven video on this"],
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "active", "Finding ideas in its format"],
       ["write", "done", "Found ideas in its format"],
     ]);
+    // The compared video's cover on the find step (the route hands the seam's report to its recorder);
+    // the picked video's views in its chip; the old look's one evidence frame unchanged.
+    expect(framesOf(raw, "run-step")[1]!.evidence).toEqual({ items: [{ kind: "video", image: "https://cdn.example/cover.jpg" }] });
+    expect((framesOf(raw, "run-step")[3]!.evidence as { source: { metric?: string } }).source.metric).toBe("2.1M views");
+    expect(framesOf(raw, "evidence").map((e) => (e.items as unknown[]).length)).toEqual([1]);
     const answer = (insertMessage as Mock).mock.calls.find((c) => c[1] === "assistant")!;
     expect((answer[4] as { steps: Array<{ id: string }> }).steps.map((s) => s.id)).toEqual(["find", "source", "write"]);
     const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { skill: string; ended?: string } };
@@ -184,9 +190,10 @@ describe("POST /api/tools/ideas — its steps, through the real runner", () => {
     // Every step had ended when the writing returned empty: the last one gets the cross, in the words it
     // showed while it worked — never "Found ideas" over no idea (spec §3.3a.4).
     expect(framesOf(raw, "run-step").map((s) => [s.id, s.status, s.words])).toEqual([
-      ["find", "active", "Finding a proven video on this"],
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "active", "Looking through proven videos"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "active", "Finding ideas in its format"],
       ["write", "done", "Found ideas in its format"],
       ["write", "failed", "Finding ideas in its format"],
@@ -198,8 +205,8 @@ describe("POST /api/tools/ideas — its steps, through the real runner", () => {
     const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { ended?: string; steps: Array<{ id: string; status: string; words: string }> } };
     expect(stored.run.ended).toBe("failed");
     expect(stored.run.steps.map((s) => [s.id, s.status, s.words])).toEqual([
-      ["find", "done", "Found a proven video on this"],
-      ["source", "done", "Picked @nia.makes · 2.1M views"],
+      ["find", "done", "Looked through proven videos"],
+      ["source", "done", "Picked the video to build on"],
       ["write", "failed", "Finding ideas in its format"],
     ]);
   });
