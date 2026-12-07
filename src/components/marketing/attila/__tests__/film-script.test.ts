@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as script from "../hero/film-script";
-import { BEAT, CC, countAt, countWords, FILM, frameAt, LAND, NCOUNT, shareWord, tcode } from "../hero/film-script";
+import { BEAT, countAt, countWords, FILM, frameAt, LAND, NCOUNT, shareWord, tcode } from "../hero/film-script";
 
 describe("the film's loop", () => {
   it("is one screen: rest, the video plays, Brain, the end, about 10 s on a wide window", () => {
@@ -27,7 +27,6 @@ describe("the film's loop", () => {
   it("holds only the result's beats: no Home, no wait, no chat, no typing, no pan", () => {
     const gone = ["T", "LEAD", "liveAt", "CUE", "TYPED", "ASK", "FILL0", "FILLK", "GLIDE", "PAN0", "PAN_S", "rolled", "landedAt", "shownAt", "STOPN"];
     expect(Object.keys(script).filter((k) => gone.includes(k))).toEqual([]);
-    expect(Object.keys(CC)).toEqual(["scoreK"]);
   });
 });
 
@@ -106,11 +105,10 @@ describe("the app's words and curves", () => {
     expect(shareWord(0.5)).toBe("Half");
     expect(shareWord(0.41)).toBe("41%");
   });
-  it("keeps the app's landing curves and the hooks' step for the band and the price pieces", () => {
+  it("keeps the app's landing curves for the band", () => {
     expect(LAND.draw(0)).toBe(0);
     expect(LAND.draw(1500)).toBe(1);
     expect(LAND.coral(500)).toBe(0);
     expect(LAND.rest(1400)).toBe(1);
-    expect(CC.scoreK).toBe(0.38);
   });
 });

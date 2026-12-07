@@ -1,10 +1,7 @@
 /** @vitest-environment happy-dom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-vi.mock("@/components/audience-lens/CortexCanvas", () => ({ default: () => null })); // WebGL is a browser boundary
 import { AudiencePanel } from "../platform/panels/audience";
-import { BrainPanel } from "../platform/panels/brain";
-import { DiscoverPanel } from "../platform/panels/discover";
 import { RemixPanel } from "../platform/panels/remix";
 import { ScrollPanel } from "../platform/panels/scroll";
 import { StrategistPanel } from "../platform/panels/strategist";
@@ -50,24 +47,6 @@ describe("finished panels under reduced motion", () => {
     expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 
-  it("discover shows the app's Discover: its three places, its field, the count, and eight cards with no button on them", () => {
-    const { container } = render(<DiscoverPanel />);
-    expect([...container.querySelectorAll(".ax-tabs span")].map((t) => `${t.textContent}${t.classList.contains("on") ? "*" : ""}`)).toEqual(["Outliers*", "Collections", "Watchlist"]);
-    expect(container.querySelector(".ax-search span")!.textContent).toBe("Search outliers or a @handle");
-    expect(container.querySelector(".ax-count b")!.textContent).toBe("Food · 8 videos");
-    const cards = [...container.querySelectorAll(".ax-vc")];
-    expect(cards.map((c) => c.querySelector(".ax-vf b")!.textContent)).toEqual(SAMPLE.proven.map((p) => p.title));
-    /* the badge is the multiple alone ("▲ 27×": the ▲ is drawn), the foot "@handle · views" */
-    expect(cards.map((c) => c.querySelector(".ax-badge")!.textContent)).toEqual(["10×", "27×", "16×", "34×", "12×", "21×", "9×", "14×"]);
-    for (const c of cards) expect(c.querySelector(".ax-badge svg")).not.toBeNull();
-    expect(cards[1]!.querySelector(".ax-vf span")!.textContent).toBe("@ren-wok-nights · 1.2M");
-    expect(container.textContent).not.toMatch(/usual|Remix/);
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
-    /* one grid, still: nothing drifts, nothing is drawn twice */
-    expect(container.querySelectorAll(".ax-grid")).toHaveLength(1);
-    expect(container.querySelector("[aria-hidden='true'] .ax-vc")).toBeNull();
-  });
-
   it("draws every gauge as the app's 270° arc from 135°, never a 300° ring", () => {
     const { container } = render(
       <>
@@ -88,9 +67,7 @@ describe("finished panels under reduced motion", () => {
       <>
         <ScrollPanel active={false} reduced />
         <AudiencePanel active={false} reduced />
-        <BrainPanel active={false} reduced />
         <StrategistPanel active={false} reduced />
-        <DiscoverPanel />
         <RemixPanel active={false} reduced />
       </>,
     );

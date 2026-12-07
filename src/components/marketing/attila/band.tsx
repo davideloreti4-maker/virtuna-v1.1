@@ -205,7 +205,6 @@ export function Band() {
         <Wall />
         <div className={styles.wn}>
           <h2 id="attila-why">{why.title}</h2>
-          <p className={styles.wnLine}>{why.body}</p>
           <Comparison />
         </div>
       </div>

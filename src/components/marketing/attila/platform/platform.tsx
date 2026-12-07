@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentType, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentType, type CSSProperties, useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -9,160 +9,124 @@ import { usePaused } from "../pause";
 import { PauseControl } from "../pause-control";
 import { usePrefersReducedMotion } from "../use-in-view";
 import { WORDS } from "../words";
+import { WAIT as AUDIENCE_WAIT } from "./panels/audience-engine";
 import { AudiencePanel } from "./panels/audience";
-import { BrainPanel } from "./panels/brain";
-import { DiscoverPanel } from "./panels/discover";
+import { END as REMIX_END } from "./panels/remix-engine";
 import { RemixPanel } from "./panels/remix";
+import { DUR as SCROLL_DUR } from "./panels/scroll-engine";
 import { ScrollPanel } from "./panels/scroll";
 import { StrategistPanel } from "./panels/strategist";
 import pf from "./platform.module.css";
 import type { PanelProps } from "./use-panel-engine";
 
 /*
- * The platform, the prototype's scroll story (s5.js "the controller", s5.css "1 · the platform"). From 1200 px wide: the
- * six titles on the left and one sticky 680 x 640 stage on the right that crossfades to the active chapter's panel;
- * the scroll through the runway (about a screen per chapter) picks the title, and a title is also a way in. Below
- * 1200 px the chapters stack and each panel plays while it is on screen. Only the active (desktop) or visible
- * (stacked) panel plays, and none while the page is paused (pause.ts; the story's one pause control, keyboard only, sits
- * at the stage's top-right corner); with reduced motion every panel holds its final frame.
+ * The platform: one stage that plays its chapters in turn, as a story does. On every width the panels stand in the
+ * same place and only the active one shows; its chapter moves on by itself once its panel has played (`dwell`), and
+ * a progress line fills over that time. From 1200 px the titles stand on the left of a 680 x 640 stage, each the way
+ * in to its chapter; below that a row of segments over the stage is the way in, and only the active title shows.
+ * A chosen chapter stays: the story stops moving on after the visitor picks one. Nothing plays off screen, while the
+ * page is paused (pause.ts; the story's one pause control, keyboard only) or with reduced motion, where every panel
+ * holds its final frame and the story does not move on.
  *
- * The panels' words are the app's own screens for the example account; the page's words (titles, lines, the brain's
- * caption) come from words.ts. Each panel is its own file in panels/, with its player beside it.
+ * The panels' words are the app's own screens for the example account; the page's words (titles, lines) come from
+ * words.ts. Each panel is its own file in panels/, with its player beside it.
  */
 
 type ChapterId = (typeof WORDS.platform.chapters)[number]["id"];
-/** Each chapter's panel, keyed by its id: a chapter without a panel does not compile. */
-const PANELS: { readonly [K in ChapterId]: { cls: string; Panel: ComponentType<PanelProps> } } = {
-  audience: { cls: "pn-aud", Panel: AudiencePanel },
-  scroll: { cls: "pn-drop", Panel: ScrollPanel },
-  brain: { cls: "pn-brain", Panel: BrainPanel },
-  discover: { cls: "pn-disc", Panel: DiscoverPanel },
-  remix: { cls: "pn-chat", Panel: RemixPanel },
-  strategist: { cls: "pn-ask", Panel: StrategistPanel },
+/** Each chapter's panel and how long it stands on stage before the next (ms): its panel's play, then a beat to read.
+    A chapter without a panel does not compile. */
+const PANELS: { readonly [K in ChapterId]: { cls: string; Panel: ComponentType<PanelProps>; dwell: number } } = {
+  scroll: { cls: "pn-drop", Panel: ScrollPanel, dwell: SCROLL_DUR + 1200 },
+  audience: { cls: "pn-aud", Panel: AudiencePanel, dwell: AUDIENCE_WAIT + 5000 },
+  strategist: { cls: "pn-ask", Panel: StrategistPanel, dwell: 6000 },
+  remix: { cls: "pn-chat", Panel: RemixPanel, dwell: REMIX_END + 1500 },
 };
 const CHAPTERS = WORDS.platform.chapters;
 const N = CHAPTERS.length;
+/** How long chapter `i` stands on stage before the story moves on (ms). */
+export const dwellOf = (i: number) => PANELS[CHAPTERS[i]!.id].dwell;
 
-/* the scroll story needs the titles beside the stage: 1200 px */
-const DESK = "(min-width: 1200px)";
-const subscribeDesk = (notify: () => void) => {
-  const mq = window.matchMedia(DESK);
-  mq.addEventListener("change", notify);
-  return () => mq.removeEventListener("change", notify);
-};
-const useDesk = () =>
-  useSyncExternalStore(
-    subscribeDesk,
-    () => window.matchMedia(DESK).matches,
-    () => false,
-  );
-
-/** Where the runway stands: its box, the pin's sticky top, and how far it scrolls. */
-function runway(story: HTMLElement, pin: HTMLElement) {
-  const r = story.getBoundingClientRect();
-  const top = parseFloat(getComputedStyle(pin).top) || 88;
-  return { r, top, total: Math.max(1, r.height - pin.offsetHeight) };
-}
-const lowestBit = (mask: number) => 31 - Math.clz32(mask & -mask);
-
-/** The platform: the head, then the six chapters (title, line, panel), as a scroll story from 1200 px. */
+/** The platform: the head, then the chapters (title, line, panel) on one stage that plays them in turn. */
 export function Platform() {
   const reduced = usePrefersReducedMotion();
   const paused = usePaused();
-  const desk = useDesk();
   const storyRef = useRef<HTMLDivElement | null>(null);
-  const pinRef = useRef<HTMLDivElement | null>(null);
-  const panes = useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = useState(0);
-  /* desktop: the story is on screen */
+  /* the story is on screen */
   const [onStage, setOnStage] = useState(false);
-  /* stacked: bit i is set while chapter i's panel is on screen */
-  const [seen, setSeen] = useState(0);
+  /* the visitor picked a chapter: it stays */
+  const [held, setHeld] = useState(false);
 
-  /* desktop: the scroll through the runway picks the title; the progress line follows it */
   useEffect(() => {
     const story = storyRef.current;
-    const pin = pinRef.current;
-    if (!desk || !story || !pin) return;
-    let raf = 0;
-    const update = () => {
-      raf = 0;
-      const { r, top, total } = runway(story, pin);
-      const p = Math.max(0, Math.min(1, (top - r.top) / total));
-      pin.style.setProperty("--p", p.toFixed(4));
-      setActive(Math.min(N - 1, Math.floor(p * N)));
-      setOnStage(r.top < window.innerHeight && r.bottom > 0);
-    };
-    const ask = () => {
-      if (!raf) raf = requestAnimationFrame(update);
-    };
-    window.addEventListener("scroll", ask, { passive: true });
-    window.addEventListener("resize", ask);
-    ask();
-    return () => {
-      window.removeEventListener("scroll", ask);
-      window.removeEventListener("resize", ask);
-      if (raf) cancelAnimationFrame(raf);
-      pin.style.removeProperty("--p");
-    };
-  }, [desk]);
-
-  /* stacked: each panel plays while it is on screen; the current title stays while its panel is on screen, else it
-     moves to the first one that is */
-  useEffect(() => {
-    const els = panes.current;
-    if (typeof IntersectionObserver === "undefined") return;
-    let mask = 0;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          const i = els.indexOf(e.target as HTMLDivElement);
-          if (i >= 0) mask = e.isIntersecting ? mask | (1 << i) : mask & ~(1 << i);
-        }
-        setSeen(mask);
-        if (!desk && mask) setActive((a) => (mask & (1 << a) ? a : lowestBit(mask)));
-      },
-      { threshold: 0.25 },
-    );
-    els.forEach((el) => el && io.observe(el));
+    if (!story || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setOnStage(!!e?.isIntersecting), { threshold: 0.35 });
+    io.observe(story);
     return () => io.disconnect();
-  }, [desk]);
+  }, []);
 
-  /* a title is also a way in: on desktop it scrolls the runway to its step; stacked, it brings its panel into view */
-  const go = useCallback(
-    (i: number) => {
-      const story = storyRef.current;
-      const pin = pinRef.current;
-      const behavior: ScrollBehavior = reduced ? "auto" : "smooth";
-      if (desk && story && pin) {
-        const { r, top, total } = runway(story, pin);
-        window.scrollTo({ top: window.scrollY + r.top - top + ((i + 0.5) / N) * total, behavior });
-        return;
-      }
-      setActive(i);
-      panes.current[i]?.scrollIntoView?.({ block: "nearest", behavior });
-    },
-    [desk, reduced],
-  );
+  const playing = !reduced && !paused && onStage;
+  const moving = playing && !held;
+
+  /* the story moves on once the active chapter has stood its time; a pause keeps what is left of that time */
+  const left = useRef(dwellOf(0));
+  useEffect(() => {
+    left.current = dwellOf(active);
+  }, [active]);
+  useEffect(() => {
+    if (!moving) return;
+    const start = performance.now();
+    const t = window.setTimeout(() => setActive((a) => (a + 1) % N), left.current);
+    return () => {
+      window.clearTimeout(t);
+      left.current = Math.max(0, left.current - (performance.now() - start));
+    };
+  }, [moving, active]);
+
+  /* a title or a segment is the way in: it shows its chapter, and the story stops moving on */
+  const go = (i: number) => {
+    setHeld(true);
+    setActive(i);
+  };
+
+  const progress = { "--dwell": `${dwellOf(active)}ms` } as CSSProperties;
 
   return (
     <section id="platform" className={styles.sec} aria-labelledby="attila-platform">
-      <p className={styles.label}>{WORDS.labels.platform}</p>
       <h2 id="attila-platform" className={cn(styles.h2, pf.title)}>
         {WORDS.platform.title} <span className={styles.dim}>{WORDS.platform.titleEnd}</span>
       </h2>
-      <div ref={storyRef} className={pf.platform} data-active={active}>
-        <div ref={pinRef} className="pf-pin">
+      <div
+        ref={storyRef}
+        className={pf.platform}
+        data-active={active}
+        data-auto={(!held && !reduced) || undefined}
+        data-moving={moving || undefined}
+        data-held={held || undefined}
+        style={progress}
+      >
+        <div className="pf-pin">
           <PauseControl className={pf.pz} />
-          <i className="pf-rail" aria-hidden="true">
-            <b />
-          </i>
+          <div className="pf-bars">
+            {CHAPTERS.map((c, i) => (
+              <button
+                key={c.id}
+                type="button"
+                className={cn("pf-bar", i === active && "on", i < active && "done")}
+                aria-label={c.title}
+                aria-current={i === active ? "step" : undefined}
+                onClick={() => go(i)}
+              >
+                <i key={i === active ? "on" : "off"} />
+              </button>
+            ))}
+          </div>
           {CHAPTERS.map((c, i) => {
             const { cls, Panel } = PANELS[c.id];
             const on = i === active;
-            const play = !reduced && !paused && (desk ? onStage && on : (seen & (1 << i)) !== 0);
+            const play = playing && on;
             return (
-              <article key={c.id} className={cn("pf-ch", on && "on")} data-i={i} data-chapter={c.id}>
+              <article key={c.id} className={cn("pf-ch", on && "on")} data-chapter={c.id}>
                 <div className="pf-tx">
                   <h3>
                     <button type="button" aria-current={on ? "step" : undefined} onClick={() => go(i)}>
@@ -170,15 +134,10 @@ export function Platform() {
                     </button>
                   </h3>
                   <p>{c.line}</p>
+                  {on && <i className="pf-prog" aria-hidden="true" />}
                 </div>
-                <div
-                  ref={(el) => {
-                    panes.current[i] = el;
-                  }}
-                  className={cn("pf-pn", cls)}
-                  data-playing={play || undefined}
-                >
-                  <Panel active={play} reduced={reduced} near={desk ? onStage && Math.abs(i - active) <= 1 : undefined} />
+                <div className={cn("pf-pn", cls)} data-playing={play || undefined}>
+                  <Panel active={play} reduced={reduced} />
                 </div>
               </article>
             );

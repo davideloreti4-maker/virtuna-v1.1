@@ -67,7 +67,8 @@ describe("band", () => {
     document.body.innerHTML = renderToStaticMarkup(<Band />);
     const band = document.querySelector<HTMLElement>("#why")!;
     expect(within(band).getByRole("heading", { level: 2 })).toHaveTextContent(WORDS.why.title);
-    expect(within(band).getByText(WORDS.why.body)).toBeInTheDocument();
+    /* the title and the two cards say it: no paragraph between them (the cut to VolumeReel's length, 2026-12-07) */
+    expect(band.querySelector(`h2 + p`)).toBeNull();
     expect(within(band).getByText(WORDS.hero.example)).toBeInTheDocument();
     const { old, us } = groups(band);
     expect(hours(band)).toBe(48);
