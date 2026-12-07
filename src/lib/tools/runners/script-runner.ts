@@ -55,14 +55,14 @@ import type { Audience } from "@/lib/audience/audience-types";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import { ScriptCardBlockSchema } from "@/lib/tools/blocks";
-import type { ScriptCardBlock } from "@/lib/tools/blocks";
+import type { HookProof, ScriptCardBlock } from "@/lib/tools/blocks";
 // pinPredictedSignature (the FLYWHEEL pin) pinned the opener's SIM personas; with no SIM on this path
 // it moves to the fired simulation. Only the RunnerPinContext type is still referenced (the
 // accepted-but-unused `pin` input, kept so the route call site is unchanged).
 import type { RunnerPinContext } from "./predicted-pin";
 import { gatherCorpusForRun } from "@/lib/grounding/gather-for-run";
 import type { RunEvidence } from "@/lib/tools/evidence";
-import { buildProofFromSource, coerceSourceIndex } from "./build-proof";
+import { buildProofFromSource, coerceSourceIndex, sourceProof } from "./build-proof";
 import { buildAdaptProfile } from "./adapt-profile";
 import { anchorHonored, templateInstantiated, trimExamplesToBundle } from "./output-guards";
 import {
@@ -291,6 +291,15 @@ export interface ScriptPipelineInput {
    * warrant, so the wait can never advertise evidence the cards then disclaim.
    */
   onEvidence?: (evidence: RunEvidence) => void;
+  /**
+   * A source chosen upstream (owner 2026-12-07): the row id of the proven video the carried line
+   * (`anchor`) was built on — the hook's or the idea's video — so the script stays on that video.
+   * Resolved by the route from the thread's own cards (`sourceIdForAnchor`); absent → the run picks
+   * its own.
+   */
+  sourceId?: string | null;
+  /** The run's source as a receipt, the moment it is chosen — the route's `source` SSE frame. */
+  onSource?: (proof: HookProof) => void;
 }
 
 // ─── Output type ─────────────────────────────────────────────────────────────
@@ -611,6 +620,7 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
     scrapeAvailable,
     grounded: corpusGrounded,
     adapted: corpusAdapted,
+    source,
   } = await gatherCorpusForRun({
     enabled: isGroundingEnabled(),
     skill: "script", // → the timed-beats slice: the pacing a proven outlier actually ran
@@ -627,7 +637,15 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
     // The briefer maps proven rhythms onto THIS creator's subject, so hand it their profile.
     adapt: isGroundingAdaptEnabled(),
     adaptProfile: buildAdaptProfile(profileRow),
+    single: true,
+    pinnedSourceId: input.sourceId ?? null,
+    onSource: input.onSource,
   });
+
+  // One proven video per run (owner 2026-12-07): the server attaches the run's source to the
+  // script, so the writer is not asked to cite (the plain contract has no sourceIndex).
+  const runProof = source ? sourceProof(source) : null;
+  const citeSources = Boolean(corpus) && !runProof;
 
   // ── GENERATE: assemble bundle → Qwen json_object generation ──────────────────
   const userMessage = assembleBundle(
@@ -650,7 +668,7 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
   // ── STAGE: Generating (real boundary — the big LLM call) ──
   input.onStage?.("Generating", "active");
   try {
-    script = await generateScriptStructured(userMessage, Boolean(corpus), Boolean(target));
+    script = await generateScriptStructured(userMessage, citeSources, Boolean(target));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     allWarnings.push(`Script generation failed: ${msg}`);
@@ -669,7 +687,7 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
       `different topic. Rewrite the ENTIRE script so the opening beat adapts the Anchor hook: same ` +
       `subject, same promise.`;
     try {
-      const retried = await generateScriptStructured(retryMessage, Boolean(corpus), Boolean(target));
+      const retried = await generateScriptStructured(retryMessage, citeSources, Boolean(target));
       if (retried && retried.beats.length > 0 && anchorHonored(anchor, retried.openingBeatSeed)) {
         script = retried;
       } else {
@@ -734,7 +752,7 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
       );
       let accepted = false;
       try {
-        const revised = await generateScriptStructured(revisePrompt, Boolean(corpus), Boolean(target));
+        const revised = await generateScriptStructured(revisePrompt, citeSources, Boolean(target));
         if (revised && revised.beats.length > 0) {
           const second = await checkScript(revised);
           if (!second.failed && second.anchorOk) {
@@ -789,15 +807,15 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
   // mapping array was fixed), and drop a citation whose madlib the opening demonstrably
   // does not instantiate (N-1) — an honest "Original" beats a decorative receipt.
   const shownExamples = trimExamplesToBundle(userMessage, corpus, groundingExamples);
-  const rawProof = buildProofFromSource(script.sourceIndex, shownExamples);
+  const rawProof = runProof ? null : buildProofFromSource(script.sourceIndex, shownExamples);
   // The madlib check binds to the RAW-SLICE corpus only: under the adapt brief the model
   // consumed the FITTED beat arc, not the madlib, and re-voicing is the design (see
   // hooks-runner — same guard, same measured 23/28 honest-citation strip).
+  // The madlib check verified a model's CLAIM to have used a source. The run's source is not a claim:
+  // the server chose it and the writer was told to remix it, so it is attached as is.
   const proof =
-    rawProof &&
-    (corpusAdapted || templateInstantiated(rawProof.hookTemplate, script.openingBeatSeed))
-      ? rawProof
-      : null;
+    runProof ??
+    (rawProof && (corpusAdapted || templateInstantiated(rawProof.hookTemplate, script.openingBeatSeed)) ? rawProof : null);
 
   // WHO this script was written for. The reaction half (verdict/quote) is NULL now — no opener SIM
   // ran on this path — so bindTarget receives an EMPTY panel and returns the assignment WITHOUT a

@@ -73,7 +73,7 @@ import type { HookCardBlock, HookProof } from "@/lib/tools/blocks";
 import type { RunnerPinContext } from "./predicted-pin";
 import { gatherCorpusForRun } from "@/lib/grounding/gather-for-run";
 import type { RunEvidence } from "@/lib/tools/evidence";
-import { buildProofFromSource, coerceSourceIndex } from "./build-proof";
+import { buildProofFromSource, coerceSourceIndex, sourceProof } from "./build-proof";
 import { buildAdaptProfile } from "./adapt-profile";
 import type { RetrievedExample } from "@/lib/grounding/types";
 import {
@@ -322,6 +322,14 @@ export interface HooksPipelineInput {
    * warrant, so the wait can never advertise evidence the cards then disclaim.
    */
   onEvidence?: (evidence: RunEvidence) => void;
+  /**
+   * A source chosen upstream (owner 2026-12-07): the row id of the proven video the carried line
+   * (`anchor`) was built on, so hooks written from an idea stay on that idea's video. Resolved by
+   * the route from the thread's own cards (`sourceIdForAnchor`); absent → the run picks its own.
+   */
+  sourceId?: string | null;
+  /** The run's source as a receipt, the moment it is chosen — the route's `source` SSE frame. */
+  onSource?: (proof: HookProof) => void;
 }
 
 // ─── Output type ─────────────────────────────────────────────────────────────
@@ -626,6 +634,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     scrapeAvailable,
     grounded: corpusGrounded,
     adapted: corpusAdapted,
+    source,
   } = await gatherCorpusForRun({
     enabled: isGroundingEnabled(),
     skill: "hooks", // → the madlib slice: the reusable skeleton a proven hook ran on
@@ -642,7 +651,15 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     // The briefer re-voices proven structures toward THIS creator, so hand it their profile.
     adapt: isGroundingAdaptEnabled(),
     adaptProfile: buildAdaptProfile(profileRow),
+    single: true,
+    pinnedSourceId: input.sourceId ?? null,
+    onSource: input.onSource,
   });
+
+  // One proven video per run (owner 2026-12-07): the server attaches the run's source to every
+  // hook, so the writer is not asked to cite (the plain contract has no sourceIndex).
+  const runProof = source ? sourceProof(source) : null;
+  const citeSources = Boolean(corpus) && !runProof;
 
   // ── GENERATE: assemble bundle → Qwen json_object generation ──────────────────
   const userMessage = assembleBundle(
@@ -682,7 +699,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
   // carries the whole pipeline: the candidates AND their /10 projection AND the ranking signal.
   // ── STAGE: Generating (real boundary — the single LLM call) ──
   input.onStage?.("Generating", "active");
-  const firstBatch = await generateHooksStructured(userMessage, Boolean(corpus), targets, count);
+  const firstBatch = await generateHooksStructured(userMessage, citeSources, targets, count);
   input.onStage?.("Generating", "done");
   if (firstBatch.length === 0) {
     return { blocks: [], warnings: allWarnings, seedHookPath, scrapeAvailable };
@@ -744,7 +761,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
       try {
         const revised = await generateHooksStructured(
           buildRevisePrompt(userMessage, first.rejections),
-          Boolean(corpus),
+          citeSources,
           targets,
           count,
         );
@@ -826,20 +843,26 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     // The madlib check binds to the RAW-SLICE corpus only: under the adapt brief the model
     // consumed the FITTED line, not the madlib, and re-voicing is the design — the lexical
     // check strips 23/28 honest brief citations (measured, 07-15 A/B raw output).
-    const decision = resolveAttribution({
-      sourceIndex: candidate.hook.sourceIndex,
-      shownExamples,
-      allExamples: groundingExamples,
-      line: candidate.hook.hookLine,
-      adapted: corpusAdapted,
-      admit: diversity.admit,
-    });
-    const proof = decision.proof;
-    attributionTrail.push(
-      decision.reason === "kept" && decision.example
-        ? `${rank}:kept(td=${decision.example.teardownId},@${decision.example.handle})`
-        : `${rank}:${decision.reason}`,
-    );
+    let proof: HookProof | null;
+    if (runProof) {
+      proof = runProof;
+      attributionTrail.push(`${rank}:run-source(td=${runProof.teardownId ?? "?"},@${runProof.handle})`);
+    } else {
+      const decision = resolveAttribution({
+        sourceIndex: candidate.hook.sourceIndex,
+        shownExamples,
+        allExamples: groundingExamples,
+        line: candidate.hook.hookLine,
+        adapted: corpusAdapted,
+        admit: diversity.admit,
+      });
+      proof = decision.proof;
+      attributionTrail.push(
+        decision.reason === "kept" && decision.example
+          ? `${rank}:kept(td=${decision.example.teardownId},@${decision.example.handle})`
+          : `${rank}:${decision.reason}`,
+      );
+    }
 
     // WHO this hook was written for. The reaction half (verdict/quote) is NULL now — no SIM ran on
     // this path — so bindTarget receives an EMPTY panel and returns the assignment WITHOUT a
@@ -910,7 +933,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
   // Grounded runs only — on an ungrounded run every card is trivially `model-zero` and the line
   // would be noise. Permanent instrumentation: the receipt rate is now one grep, not archaeology.
   if (corpusGrounded) {
-    const kept = attributionTrail.filter((t) => t.includes(":kept")).length;
+    const kept = attributionTrail.filter((t) => t.includes(":kept") || t.includes(":run-source")).length;
     console.info(`[attribution] hooks: kept ${kept}/${ranked.length} — [${attributionTrail.join(", ")}]`);
   }
 

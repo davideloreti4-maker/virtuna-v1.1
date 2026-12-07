@@ -67,14 +67,14 @@ import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import type { Audience } from "@/lib/audience/audience-types";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { IdeaCardBlockSchema } from "@/lib/tools/blocks";
-import type { IdeaCardBlock } from "@/lib/tools/blocks";
+import type { HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
 // pinPredictedSignature (the FLYWHEEL pin) pinned the rank-1 idea's SIM personas; with no SIM on this
 // path it moves to the fired simulation. Only the RunnerPinContext type is still referenced (the
 // accepted-but-unused `pin` input, kept so the route call site is unchanged).
 import type { RunnerPinContext } from "./predicted-pin";
 import { gatherCorpusForRun } from "@/lib/grounding/gather-for-run";
 import type { RunEvidence } from "@/lib/tools/evidence";
-import { buildProofFromSource, coerceSourceIndex } from "./build-proof";
+import { buildProofFromSource, coerceSourceIndex, sourceProof } from "./build-proof";
 import { createSourceDiversityCap, trimExamplesToBundle } from "./output-guards";
 import { buildAdaptProfile } from "./adapt-profile";
 import {
@@ -279,6 +279,8 @@ export interface IdeasPipelineInput {
    * warrant, so the wait can never advertise evidence the cards then disclaim.
    */
   onEvidence?: (evidence: RunEvidence) => void;
+  /** The run's source as a receipt, the moment it is chosen — the route's `source` SSE frame. */
+  onSource?: (proof: HookProof) => void;
 }
 
 // ─── Output type ─────────────────────────────────────────────────────────────
@@ -536,6 +538,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
     examples: groundingExamples,
     scrapeAvailable,
     grounded: corpusGrounded,
+    source,
   } = await gatherCorpusForRun({
     enabled: isGroundingEnabled(),
     skill: "ideas", // → the belief↔reality slice: the tension that made the video travel
@@ -552,7 +555,14 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
     // slice. The briefer re-points proven tensions at THIS creator, so hand it their profile.
     adapt: isGroundingAdaptEnabled(),
     adaptProfile: buildAdaptProfile(profileRow),
+    single: true,
+    onSource: input.onSource,
   });
+
+  // One proven video per run (owner 2026-12-07): the server attaches the run's source to every
+  // idea, so the writer is not asked to cite (the plain contract has no sourceIndex).
+  const runProof = source ? sourceProof(source) : null;
+  const citeSources = Boolean(corpus) && !runProof;
 
   // ── GENERATE: assemble bundle → Qwen json_object generation ──────────────────
   const userMessage = assembleBundle(
@@ -596,7 +606,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
   // carries the whole pipeline: the candidates AND their /10 projection AND the ranking signal.
   // ── STAGE: Generating (real boundary — the single LLM call) ──
   input.onStage?.("Generating", "active");
-  const firstBatch = await generateIdeasStructured(userMessage, Boolean(corpus), targets);
+  const firstBatch = await generateIdeasStructured(userMessage, citeSources, targets);
   input.onStage?.("Generating", "done");
   if (firstBatch.length === 0) {
     return { blocks: [], warnings: allWarnings, seedHookPath, scrapeAvailable };
@@ -661,7 +671,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
       try {
         const revised = await generateIdeasStructured(
           buildRevisePrompt(userMessage, first.rejections),
-          Boolean(corpus),
+          citeSources,
           targets,
         );
         const second = revised.length > 0 ? await checkBatch(revised) : null;
@@ -732,8 +742,10 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
     // byte-identical to the pre-grounding card (regression gate + honesty spine).
     // (No template-instantiation check here: an idea borrows a TENSION, not a madlib —
     // there is no mechanical skeleton to verify. N-1's measured offenders were hooks+script.)
-    const rawProof = buildProofFromSource(candidate.idea.sourceIndex, shownExamples);
-    const proof = rawProof && diversity.admit(rawProof.videoUrl ?? rawProof.handle) ? rawProof : null;
+    // One proven video per run: the shared source is the design, so the F-7 diversity cap (built to
+    // stop one source decorating every card of a MULTI-source run) does not apply to it.
+    const rawProof = runProof ? null : buildProofFromSource(candidate.idea.sourceIndex, shownExamples);
+    const proof = runProof ?? (rawProof && diversity.admit(rawProof.videoUrl ?? rawProof.handle) ? rawProof : null);
 
     // WHO this idea was written for. The reaction half (verdict/quote) is NULL now — no SIM ran on
     // this path — so bindTarget receives an EMPTY panel and returns the assignment WITHOUT a
