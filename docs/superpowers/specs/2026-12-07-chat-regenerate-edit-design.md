@@ -40,7 +40,7 @@ and edit what you asked; Claude and ChatGPT keep every version behind ‹ 1/2 �
 4. **The version on screen is what continues.** Flipping the last turn's arrows saves the choice; the model
    replays the version shown and the chips follow it. Once a newer question is asked the turn stays on the
    chosen version; its arrows remain for looking back only.
-5. **Edit is inline in the bubble**, as in Claude and ChatGPT.
+5. **Edit is inline in the bubble**, as in Claude and ChatGPT. Its pencil sits beside the bubble, on its start side (owner, during the build).
 6. **Approach A and the three design parts approved as presented** (server, screen, errors and
    verification), including the live sample (§10.2): four turns, one paid. Added in writing, for review:
    answering a failed version in place (§5.1 step 4), the file map (§8), the out-of-scope list (§9).
@@ -206,8 +206,11 @@ Sources row) and above the chips. Muted ink, 34 px targets, no fill until hovere
 
 ### 6.4 The edit box
 
-On the turn §6.2 picks: a quiet pencil (label "Edit") under the question bubble at its end edge, shown on
-hover and focus-within with a fine pointer and always with a coarse one. Pressed: the bubble becomes a text
+On the turn §6.2 picks: a quiet pencil (label "Edit") beside the question bubble, on its start side and
+aligned to its bottom, in the room the 80%-wide bubble always leaves (owner ruling 2026-12-07, after the build
+showed that "under the bubble" either covers the answer's first line, since the "Attila" label is
+screen-reader only, or adds ~38 px that comes and goes at every send). It takes no layout space. Shown on hover
+and focus-within with a fine pointer and always with a coarse one. Pressed: the bubble becomes a text
 box of the same shape (radius, sunken tint, 80% width, now growing to the column), prefilled, caret at the
 end, autosized, capped at 2,000 characters (the route's `MAX_MESSAGE_LENGTH`), and under it Cancel (quiet)
 and Send (the ink button). Enter sends, Shift+Enter is a new line, Esc cancels and returns focus to the
