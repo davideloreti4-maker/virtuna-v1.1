@@ -16,15 +16,19 @@ interface MessageLike {
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
- * The lines a card can be carried as. A hook rides as its line. An idea rides as its title, or — the
- * new look's "Write hooks for idea N" (thread-turn-next.tsx) — as `${title} — ${angle}`.
+ * The lines a card can be carried as. A hook rides as its line. An idea rides as its title; as
+ * `${title} — ${angle}` (the new look's "Write hooks for idea N"); or as its seed hook (the new look's
+ * "Script this one" on an idea row carries `seedHook || title`) — both in thread-turn-next.tsx.
  */
 function linesOf(block: BlockLike): string[] {
   const p = block.props as Record<string, unknown> | null;
   if (!p || typeof p !== "object") return [];
   if (block.type === "hook-card" && typeof p.hookLine === "string") return [p.hookLine];
   if (block.type === "idea-card" && typeof p.title === "string") {
-    return typeof p.angle === "string" && p.angle ? [p.title, `${p.title} — ${p.angle}`] : [p.title];
+    const lines = [p.title];
+    if (typeof p.angle === "string" && p.angle) lines.push(`${p.title} — ${p.angle}`);
+    if (typeof p.seedHook === "string" && p.seedHook.trim()) lines.push(p.seedHook);
+    return lines;
   }
   return [];
 }

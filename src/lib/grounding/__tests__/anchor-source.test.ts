@@ -31,6 +31,26 @@ describe("sourceIdForAnchor", () => {
     expect(sourceIdForAnchor(msgs, "Cheap meals that last a week")).toBe("td-9");
   });
 
+  // The new look's "Script this one" on an idea row carries `seedHook || title` (thread-turn-next.tsx).
+  it("an idea carried as its seed hook finds it too", () => {
+    const msg = {
+      role: "assistant",
+      blocks: [
+        {
+          type: "idea-card",
+          props: {
+            title: "Cheap meals that last a week",
+            angle: "One shop, seven dinners",
+            seedHook: "I fed myself for a week on $20.",
+            proof: { handle: "x", teardownId: "td-9" },
+          },
+        },
+      ],
+    };
+    expect(sourceIdForAnchor([msg], "I fed myself for a week on $20.")).toBe("td-9");
+    expect(sourceIdForAnchor([msg], " i fed myself  for a week on $20. ")).toBe("td-9");
+  });
+
   it("the newest card with that line wins", () => {
     const msgs = [hookMsg("Same line", "old"), hookMsg("Same line", "new")];
     expect(sourceIdForAnchor(msgs, "Same line")).toBe("new");

@@ -491,6 +491,25 @@ describe("POST /api/tools/script — a script keeps its hook's video", () => {
     expect(sourceFrame(raw)).toEqual(SOURCE_PROOF);
   });
 
+  it("a script from an idea row (its seed hook carried) runs on that idea's video", async () => {
+    const ideaTurn = {
+      role: "assistant",
+      blocks: [
+        {
+          type: "idea-card",
+          props: {
+            title: "Cheap meals that last a week",
+            angle: "One shop, seven dinners",
+            seedHook: "I fed myself for a week on $20.",
+            proof: { ...SOURCE_PROOF, teardownId: "td-idea" },
+          },
+        },
+      ],
+    };
+    const { input } = await runScript({ anchor: "I fed myself for a week on $20.", platform: "tiktok" }, [ideaTurn]);
+    expect(input!.sourceId).toBe("td-idea");
+  });
+
   it("nothing carried → no thread read and no pin; the run's own source still streams", async () => {
     const { raw, input, loadMessages } = await runScript({ ask: "a script about meal prep", platform: "tiktok" }, [hookTurn]);
 
