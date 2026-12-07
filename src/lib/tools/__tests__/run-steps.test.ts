@@ -1,0 +1,146 @@
+// src/lib/tools/__tests__/run-steps.test.ts
+import { describe, it, expect } from "vitest";
+import {
+  MAX_STEPS,
+  activeStepWords,
+  applyStepFrame,
+  parseRunStep,
+  parseRunSteps,
+  parseStoredRun,
+  stepsSummary,
+  type RunStep,
+} from "../run-steps";
+import { parseEvidenceItems } from "../evidence";
+
+const FIND: RunStep = { id: "find", words: "Finding a proven video on this", status: "active" };
+const FOUND: RunStep = { id: "find", words: "Found a proven video on this", status: "done" };
+const PICKED: RunStep = {
+  id: "source",
+  words: "Picked @nia.makes · 2.1M views",
+  status: "done",
+  evidence: { source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", href: "https://www.tiktok.com/@nia.makes/video/1" } },
+};
+
+describe("parseRunStep", () => {
+  it("keeps a well-formed step", () => {
+    expect(parseRunStep(PICKED)).toEqual(PICKED);
+  });
+
+  it("refuses a step without an id, words or a known status", () => {
+    expect(parseRunStep({ words: "x", status: "done" })).toBeNull();
+    expect(parseRunStep({ id: "a", status: "done" })).toBeNull();
+    expect(parseRunStep({ id: "a", words: "x", status: "pending" })).toBeNull();
+    expect(parseRunStep({ id: "a", words: "   ", status: "done" })).toBeNull();
+    expect(parseRunStep({ id: "a".repeat(65), words: "x", status: "done" })).toBeNull();
+  });
+
+  it("drops evidence it would not draw: unsafe links, a bad domain; strips the '@'; clips a long query", () => {
+    const step = parseRunStep({
+      id: "web:1",
+      words: "Searching the web",
+      status: "active",
+      evidence: {
+        source: { handle: "@nia.makes", image: "javascript:alert(1)", href: "//evil.example/x" },
+        query: `  ${"q".repeat(400)}  `,
+        pages: ["Lidl.de", "bad domain", "aldi.de/path", "lidl.de", "a.b", "c.d", "e.f", "g.h"],
+        items: [{ kind: "video", image: "https://cdn.example/v.jpg" }, { kind: "nope" }],
+      },
+    });
+    expect(step!.evidence!.source).toEqual({ handle: "nia.makes" });
+    expect(step!.evidence!.query).toHaveLength(160);
+    expect(step!.evidence!.pages).toEqual(["lidl.de", "a.b", "c.d", "e.f", "g.h"]);
+    expect(step!.evidence!.items).toEqual([{ kind: "video", image: "https://cdn.example/v.jpg" }]);
+  });
+
+  it("an evidence with nothing drawable is no evidence", () => {
+    expect(parseRunStep({ id: "a", words: "x", status: "done", evidence: { pages: ["nope nope"] } })).toEqual({ id: "a", words: "x", status: "done" });
+  });
+});
+
+describe("applyStepFrame", () => {
+  it("appends a new step and replaces a known one in place", () => {
+    const one = applyStepFrame([], FIND);
+    expect(one).toEqual([FIND]);
+    const two = applyStepFrame(one, PICKED);
+    expect(two).toEqual([FIND, PICKED]);
+    expect(applyStepFrame(two, FOUND)).toEqual([FOUND, PICKED]);
+  });
+
+  it("returns the same list for anything malformed, and never throws", () => {
+    const steps = [FIND];
+    for (const raw of [null, undefined, 42, "step", [], {}, { id: "x" }, { id: 1, words: "x", status: "done" }]) {
+      expect(applyStepFrame(steps, raw)).toBe(steps);
+    }
+  });
+
+  it("stops growing at MAX_STEPS, but still updates a known step", () => {
+    let steps: RunStep[] = [];
+    for (let i = 0; i < MAX_STEPS + 5; i++) steps = applyStepFrame(steps, { id: `s${i}`, words: "w", status: "done" });
+    expect(steps).toHaveLength(MAX_STEPS);
+    expect(applyStepFrame(steps, { id: "s0", words: "again", status: "failed" })[0]!.words).toBe("again");
+  });
+});
+
+describe("parseRunSteps", () => {
+  it("reads a stored list: malformed entries dropped, a repeated id keeps its first place and last value", () => {
+    expect(parseRunSteps([FIND, { nope: true }, PICKED, FOUND])).toEqual([FOUND, PICKED]);
+    expect(parseRunSteps("not a list")).toEqual([]);
+  });
+});
+
+describe("parseStoredRun", () => {
+  it("reads the question row's run", () => {
+    const run = { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: [FIND, { bad: 1 }], ended: "failed", analysisId: "an-1" };
+    expect(parseStoredRun(run)).toEqual({ skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: [FIND], ended: "failed", analysisId: "an-1" });
+  });
+
+  it("refuses a run with no skill or no readable start", () => {
+    expect(parseStoredRun({ startedAt: "2026-12-07T10:00:00.000Z", steps: [] })).toBeNull();
+    expect(parseStoredRun({ skill: "hooks", startedAt: "yesterday", steps: [] })).toBeNull();
+    expect(parseStoredRun(null)).toBeNull();
+  });
+
+  it("ignores an `ended` it does not know", () => {
+    expect(parseStoredRun({ skill: "chat", startedAt: "2026-12-07T10:00:00.000Z", steps: [], ended: "maybe" })).toEqual({
+      skill: "chat",
+      startedAt: "2026-12-07T10:00:00.000Z",
+      steps: [],
+    });
+  });
+});
+
+describe("stepsSummary", () => {
+  it("a run built on a video: 'Built on @handle', then the count", () => {
+    expect(stepsSummary([FOUND, PICKED, { id: "write", words: "Wrote hooks on its shape", status: "done" }])).toBe("Built on @nia.makes · 3 steps");
+  });
+
+  it("otherwise the first step's words", () => {
+    const web: RunStep[] = [
+      { id: "web:1", words: "Searched the web", status: "done", evidence: { query: "x" } },
+      { id: "web:1:read", words: "Read these pages", status: "done", evidence: { pages: ["lidl.de"] } },
+    ];
+    expect(stepsSummary(web)).toBe("Searched the web · 2 steps");
+    expect(stepsSummary(web.slice(0, 1))).toBe("Searched the web · 1 step");
+  });
+
+  it("nothing for no steps", () => {
+    expect(stepsSummary([])).toBeNull();
+  });
+});
+
+describe("activeStepWords", () => {
+  it("the latest active step's words, else null", () => {
+    expect(activeStepWords([FOUND, { id: "b", words: "Counting who stops", status: "active" }])).toBe("Counting who stops");
+    expect(activeStepWords([FOUND])).toBeNull();
+    expect(activeStepWords(null)).toBeNull();
+  });
+});
+
+describe("parseEvidenceItems", () => {
+  it("the rules of an evidence frame's items, on a bare list", () => {
+    expect(parseEvidenceItems([{ kind: "profile", image: "https://cdn.example/a.jpg", label: "@x" }, { kind: "frame" }, "junk"])).toEqual([
+      { kind: "profile", image: "https://cdn.example/a.jpg", label: "@x" },
+    ]);
+    expect(parseEvidenceItems(undefined)).toEqual([]);
+  });
+});
