@@ -87,6 +87,26 @@ describe("CheckoutModal on Whop Elements", () => {
     expect(whop.mounted.at(-1)).not.toHaveProperty("returnUrl");
   });
 
+  it("forwards a caller's returnUrl to Whop's checkout, and sends none when it is unset", async () => {
+    const { unmount } = render(
+      <CheckoutModal open onClose={vi.fn()} planId="starter" trial funnel="v2" returnUrl="https://attilalabs.com/feed?funnel=paid" />,
+    );
+    await screen.findByRole("button", { name: "whop-pay" });
+    expect(whop.mounted.at(-1)).toMatchObject({
+      checkoutConfiguration: "ch_test",
+      returnUrl: "https://attilalabs.com/feed?funnel=paid",
+    });
+    unmount();
+
+    whop.mounted = [];
+    // A fresh answer: a Response body is read once.
+    checkoutAnswer = new Response(JSON.stringify({ checkoutConfigId: "ch_test", planId: "starter", trialApplied: true }));
+    render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial />);
+    await screen.findByRole("button", { name: "whop-pay" });
+    expect(whop.mounted.length).toBeGreaterThan(0);
+    expect(whop.mounted.every((options) => !("returnUrl" in options))).toBe(true);
+  });
+
   it("the $1 trial: the title names the plan and no line repeats the price under it", async () => {
     render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial />);
 

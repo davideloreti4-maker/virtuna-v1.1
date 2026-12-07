@@ -81,5 +81,17 @@ export async function POST(request: Request): Promise<Response> {
     console.error("[funnel/restore] move failed", error);
     return NextResponse.json({ error: "Could not move the plan." }, { status: 500 });
   }
+  if (!isOutcome(data)) {
+    console.error("[funnel/restore] unexpected outcome", data);
+    return NextResponse.json({ error: "Could not move the plan." }, { status: 500 });
+  }
   return NextResponse.json({ outcome: data });
+}
+
+/** What move_paid_anonymous_plan returns (migration 20261208090000); the untyped RPC is checked, not trusted. */
+const OUTCOMES = ["moved", "none", "target-has-plan"] as const;
+type Outcome = (typeof OUTCOMES)[number];
+
+function isOutcome(value: unknown): value is Outcome {
+  return OUTCOMES.includes(value as Outcome);
 }

@@ -175,6 +175,31 @@ describe("POST /api/funnel/restore", () => {
     user = { id: "u1", email: EMAIL, is_anonymous: false };
     signedInWith(method("otp"));
     rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await POST(req())).status).toBe(500);
+    expect(consoleError).toHaveBeenCalledWith("[funnel/restore] move failed", { message: "boom" });
   });
+
+  it.each(["moved", "none", "target-has-plan"])("passes the function's outcome %s through", async (outcome) => {
+    user = { id: "u1", email: EMAIL, is_anonymous: false };
+    signedInWith(method("otp"));
+    rpc.mockResolvedValue({ data: outcome, error: null });
+    const res = await POST(req());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ outcome });
+  });
+
+  it.each([["an unknown word", "partial"], ["nothing", null], ["a number", 1]])(
+    "an outcome the function never documents (%s) is a 500, not a guess",
+    async (_label, data) => {
+      user = { id: "u1", email: EMAIL, is_anonymous: false };
+      signedInWith(method("otp"));
+      rpc.mockResolvedValue({ data, error: null });
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      const res = await POST(req());
+      expect(res.status).toBe(500);
+      expect(await res.json()).not.toHaveProperty("outcome");
+      expect(consoleError).toHaveBeenCalledWith("[funnel/restore] unexpected outcome", data);
+    },
+  );
 });
