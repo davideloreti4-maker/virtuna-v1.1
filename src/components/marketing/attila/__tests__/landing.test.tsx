@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { TRIAL } from "@/lib/pricing";
+import { COVERS } from "../cover-row-data";
 import { AttilaLanding } from "../landing";
 import styles from "../landing.module.css";
 import { LEDGER, SMALLEST } from "../ledger-data";
@@ -21,37 +22,39 @@ const START = `Try Attila for ${TRIAL.price}`;
 afterEach(cleanup);
 
 describe("AttilaLanding", () => {
-  it("leads on VolumeReel's skeleton: the badge, the count you can steal, the goal in grey, a real post as proof", () => {
+  it("leads with the pill, the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
     render(<AttilaLanding />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    // the headline as a reader hears it: the dataset's count (scale.ts, the owner's figure), what it is, then the goal
+    // the headline as a reader hears it: the dataset's counted figure (scale.ts, the owner's), what it is, the goal
     expect(h1).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
     expect(count(SCALE.dataset)).toBe("10,283,914");
     // (compared as written: the matcher folds the no-break space that keeps "1 million" on one line)
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
     const hero = h1.closest("section")!;
-    // the badge is the hero's first line, over the headline
-    const first = hero.querySelector("p")!;
-    expect(first).toHaveTextContent(WORDS.hero.badge);
-    expect(first.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // the proof story is the ledger's first row, its numbers as counted
+    // the pill over the headline: the twist, one tap from the window that shows it
+    const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text}` });
+    expect(pill).toHaveAttribute("href", "#clone");
+    expect(pill.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hero.querySelector("#clone")).toHaveTextContent(WORDS.hero.clone.title);
+    // the line: TikTok's icon, then the ledger's first row as counted, then the product in three verbs
     const story = LEDGER[0]!;
-    expect(hero.textContent).toContain(WORDS.hero.sub(count(story.followers), spoken(story.views)));
-    // the proof row: the four posts with the most views, views only, no handle
-    const posts = within(hero).getByRole("list", { name: WORDS.hero.posts.label });
-    const top = [...LEDGER].sort((a, b) => b.views - a.views).slice(0, 4);
-    expect(within(posts).getAllByRole("listitem").map((li) => li.textContent)).toEqual(top.map((r) => `${short(r.views)}${WORDS.hero.posts.views(short(r.views))}`));
-    expect(posts.parentElement!.textContent).not.toMatch(/@\w/); // (the window's example account has its own handle)
-    // the three figures, each from scale.ts
-    for (const fig of [short(SCALE.views), count(SCALE.viewersPerTest), WORDS.hero.minutes]) expect(hero.textContent).toContain(fig);
+    const sub = within(hero).getByText(WORDS.hero.sub(count(story.followers), spoken(story.views)));
+    expect(within(sub).getByRole("img", { name: WORDS.hero.platform })).toBeInTheDocument();
+    // the covers row: the six real posts in order, then its words; no handle anywhere in it
+    const row = hero.querySelector<HTMLElement>("[data-covers]")!;
+    expect([...row.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual(COVERS.map((c) => c.img));
+    expect(row.textContent).toBe(WORDS.hero.covers.line);
+    expect(row.textContent).not.toMatch(/@\w/);
+    // gone (owner 2026-12-07): the views chips, the terms line under the button, the three figures
+    expect(hero.textContent).not.toContain("Views on real posts in the library");
+    expect(hero.textContent).not.toContain(priceWords().heroTerms);
+    expect(hero.querySelector("[data-hero-figures]")).toBeNull();
+    // the window's caption: trained on the dataset, in whole millions rounded down
+    expect(hero.textContent).toContain(WORDS.hero.clone.line(Math.floor(SCALE.dataset / 1e6)));
     // what Attila is: the footer says it beside the lockup
     expect(within(screen.getByRole("contentinfo")).getByText(WORDS.brand.line)).toBeInTheDocument();
     // no rating and no proof block while proof-data.ts holds only open slots
     expect(hero.textContent).not.toMatch(/reviews|Placeholder/);
-    // under the hero's action: the short terms (the close keeps the long ones)
-    expect(hero.textContent).toContain(priceWords().heroTerms);
-    // the window keeps its name over it
-    expect(hero.textContent).toContain(WORDS.hero.clone.title);
   });
 
   it("starts from the hero with a plain link, and from the close with a form that carries the handle", () => {

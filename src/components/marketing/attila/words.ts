@@ -18,31 +18,34 @@ export const WORDS = {
   header: { nav: NAV, signIn: "Sign in", home: "Attila home", navLabel: "Main" },
   // The page's one action says the price ("Try Attila for $1": priceWords().headerAction). Signed in, it opens the app.
   action: { open: "Open Attila" },
-  /*
-   * The hero, rebuilt on VolumeReel's skeleton (owner 2026-12-07): a count of what you get and the word "steal" in the
-   * full tone, the goal in the quiet grey, then a real post as the proof story and the product in three verbs. Every
-   * figure comes from scale.ts or ledger-data.ts; these are the words around them.
+  /**
+   * The hero (owner 2026-12-07, v2): the announcement pill, the dataset's live count and the word "steal" in the full
+   * tone, the goal in the quiet grey, then a real post opened by TikTok's icon (VolumeReel's "Pingo AI" line) and the
+   * product in three verbs, the covers row, the action. Every figure comes from scale.ts, ledger-data.ts or
+   * cover-row-data.ts; these are the words around them.
    */
   hero: {
-    // over the headline, where Sandcastles puts its trust line (owner 2026-12-07: "the cheat code")
-    badge: "The cheat code for short-form video",
-    // the headline: the dataset's count (scale.ts, counting up once), then these words; `titleEnd` in the quiet grey.
-    // The count is the owner's dataset; the library plus live search is what a member steals from (owner 2026-12-07).
+    // the pill over the headline: the twist nobody else has, one tap from the window that shows it
+    pill: { tag: "New", text: "Clone your audience" },
+    // the headline: the dataset's live count (count-up.tsx), then these words; `titleEnd` in the quiet grey.
     title: "viral videos you can steal",
     // the goal, as VolumeReel names its own ("to scale your app to $10K a month+"): a goal, not a promise
     titleEnd: "to get your next post to 1\u00a0million views.", // "1 million" never breaks across lines
-    // a real post from the ledger (its first row), then the product in three verbs: steal, rewrite, test
+    // the line under the headline, opened by the platform's icon: a real post from the ledger (its first row), then
+    // the product in three verbs: steal, make it yours, test
     sub: (followers: string, views: string) =>
-      `A ${followers}-follower account hit ${views} views with one video. Steal one like it, let Attila rewrite it for your niche, and play it to a clone of your audience before you post.`,
+      `A ${followers}-follower account hit ${views} views with one video. Stop guessing: steal what already works, make it yours, and test it on a clone of your audience before you post.`,
+    // the icon's name for a screen reader
+    platform: "TikTok",
     // the second button, beside the action: the tour of the app on this page
     demo: "See how it works",
-    // the proof row under the line: real posts from the ledger, their views only (no name, no handle)
-    posts: { label: "Views on real posts in the library", views: (n: string) => `${n} views` },
-    // the numbers strip under the action, MinoAI's three figures: each figure from scale.ts
-    stats: { views: "views on the library’s videos", viewers: "simulated viewers in your clone", minutes: "to clone your audience" },
-    minutes: "2 min",
-    // over the app's window: what it shows
-    clone: { title: "Your audience, cloned.", line: "1,000 simulated viewers built from your account, watching your video." },
+    // the covers row under the line: real posts from the library (cover-row-data.ts), VolumeReel's app icons
+    covers: { line: "Creators are pulling millions of views with these formats" },
+    // over the app's window: what it shows, and what the clone runs on (the owner's model, trained on the dataset)
+    clone: {
+      title: "Your audience, cloned.",
+      line: (millions: number) => `By a model trained on ${millions} million viral videos.`,
+    },
     example: "Example account",
   },
   // The handle field beside the action (handle-start.tsx). It is optional: an empty field starts the same setup.

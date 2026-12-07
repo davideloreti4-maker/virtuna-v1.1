@@ -16,30 +16,48 @@
   padding: 28px var(--hg) 0;
   text-align: center;
 }
-/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the headline, the proof story and
-   the proof row fill the first screen, and the floating action stands in for the button until the button is on screen. */
+/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the pill, the headline, the line,
+   the covers row and the button fill the first screen, and the floating action stands in for the button until the
+   button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
-/* the badge over the headline, where Sandcastles puts its trust line */
-.badge {
+/* the pill over the headline: the twist, announced, one tap from the window that shows it (owner 2026-12-07) */
+.pill {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  height: 28px;
   margin: 0 auto 16px;
-  padding: 5px 12px;
+  padding: 0 10px 0 4px;
   border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04);
   font-size: 13px;
   line-height: 18px;
-  font-weight: 520;
+  font-weight: 500;
   letter-spacing: -0.005em;
   color: var(--text);
+  text-decoration: none;
+  transition: box-shadow 0.16s;
+}
+.pill svg { width: 14px; height: 14px; color: var(--mute); }
+.tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--action);
+  color: var(--on-action);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .pill:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
 }
 .h1 {
   max-width: 11em;
   margin: 0 auto;
-  font-size: 40px;
+  font-size: 36px;
   line-height: 1.02;
-  font-weight: 600;
+  font-weight: 560;
   letter-spacing: -0.042em;
   color: var(--text);
   text-wrap: balance;
@@ -54,72 +72,55 @@
   color: var(--mute);
   text-wrap: pretty;
 }
-/* the proof row: real posts' views as chips, the line naming them under (VolumeReel's row of app icons) */
-.posts { margin-top: 16px; }
-.posts ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.posts li {
+/* TikTok's app icon, opening the line as VolumeReel's opens with Pingo AI's */
+.app {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 11px 0 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 620;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  color: var(--text);
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 5px;
+  background: #000;
+  vertical-align: -4px;
 }
-.posts li svg { width: 15px; height: 15px; color: var(--mute); }
-.posts p { margin-top: 8px; font-size: 12.5px; line-height: 17px; color: var(--mute); }
+.app svg { width: 13px; height: 13px; overflow: visible; }
+/* the covers row: real viral posts as overlapping squares (squares read as videos, circles as users), its words beside */
+.covers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 360px;
+  margin: 18px auto 0;
+  text-align: left;
+}
+.covers > span { display: flex; flex: none; }
+.covers img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
+.covers img + img { margin-left: -8px; }
+.covers p { font-size: 14px; line-height: 19px; color: var(--mute); text-wrap: balance; }
 /* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
    goes on under it anyway); from 960 px the tour stands beside it */
 .go { display: grid; gap: 10px; max-width: 380px; margin: 22px auto 0; }
 .go > a { width: 100%; }
 .demo { display: none; }
-/* under the action: no card, the dollar and what follows, the way out */
-.terms { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--mute); text-wrap: balance; }
-/* MinoAI's numbers strip: three figures, each with its name under it */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  max-width: 400px;
-  margin: 28px auto 0;
-  padding-top: 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-.stats li { display: grid; gap: 4px; align-content: start; }
-.stats b {
-  font-size: 24px;
-  line-height: 28px;
-  font-weight: 620;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-.stats span { font-size: 12px; line-height: 16px; color: var(--mute); text-wrap: balance; }
 /* the window's name, over it */
-.clone { max-width: 30em; margin: 32px auto 0; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
+.clone { max-width: 30em; margin: 32px auto 0; scroll-margin-top: 88px; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
 .clone b { display: block; margin-bottom: 2px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
 @media (min-width: 960px) {
   .hero { padding-top: 48px; }
-  .badge { margin-bottom: 22px; padding: 6px 14px; font-size: 14px; line-height: 20px; }
-  .h1 { max-width: 15em; font-size: 72px; line-height: 0.98; letter-spacing: -0.046em; }
+  .pill { margin-bottom: 22px; height: 30px; font-size: 14px; line-height: 20px; }
+  .h1 { max-width: 15em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
   .sub { max-width: 660px; margin-top: 22px; font-size: 19px; line-height: 28px; text-wrap: balance; }
-  .posts { margin-top: 20px; }
-  .posts ul { gap: 8px; }
+  .covers { max-width: none; margin-top: 22px; }
+  .covers img { width: 32px; height: 32px; }
+  .app { width: 22px; height: 22px; }
+  .app svg { width: 14px; height: 14px; }
   /* the two buttons side by side, the lines under them centred on the pair */
   .go { grid-template-columns: auto auto; justify-content: center; gap: 12px; max-width: none; margin-top: 28px; }
   .go > a { width: auto; padding: 0 30px; }
   .demo { display: flex; }
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
-  .terms { margin-top: 4px; font-size: 14px; }
-  .stats { max-width: 620px; gap: 24px; margin-top: 36px; padding-top: 24px; }
-  .stats b { font-size: 34px; line-height: 38px; }
-  .stats span { font-size: 13.5px; line-height: 18px; }
   .clone { margin-top: 56px; font-size: 17px; line-height: 25px; }
   .clone b { font-size: 26px; line-height: 32px; }
 }
