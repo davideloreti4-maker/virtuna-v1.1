@@ -118,7 +118,7 @@ In order, after `loadMessages` (`route.ts:505`):
 2. **The choice.** A `chosen` that is a member of the last group and is not its current version: a
    `turn-choice` marker is written (`insertMessageOnce`, id `deriveRowId(turnId, "choice")`) and applied to
    the loaded rows before anything reads them. A `chosen` that names anything else is ignored: a stale
-   choice never blocks a send.
+   choice never blocks a send. A replace-mode send ignores `chosen`: the version it makes is current anyway.
 3. **Prior turns.** `openChatPriorTurns` runs on the current path (`resolveVersions`), never the raw rows.
    With `replaces`, the whole last group is left out too: the new version is answered as if its question
    were asked for the first time, and never sees its siblings.
@@ -126,9 +126,10 @@ In order, after `loadMessages` (`route.ts:505`):
    - the named version has no answer rows and is the thread's last row, and the ask is its own text: it is
      answered in place (no new row, no new version). This is a Try again on a version whose run failed.
    - the thread's last row is a user row with the same text and the same `replaces`: that row is reused (a
-     Retry of a replacement whose run failed, the rule `insertUserTurnUnlessRepeat` already applies; its
-     `sameUserTurn` compares `replaces` too).
-   - otherwise a new user row `{ type: "markdown", props: { text, replaces } }`.
+     Retry of a replacement whose run failed: Retry mints a new turnId, so the id alone cannot tell).
+   - otherwise a new user row `{ type: "markdown", props: { text, replaces } }` at `deriveRowId(turnId,
+     "user")`, so a request processed twice writes one row.
+   - Decided by one pure function, `planReplacement` (§4.3's module), so the rules are tested apart.
 
    The thread's title is not touched (`setThreadTitleIfEmpty` is write-once anyway).
 5. **The skill pin.** A Try again names the version's skill when its current rows hold a `run-header` for
@@ -138,18 +139,17 @@ In order, after `loadMessages` (`route.ts:505`):
 6. **A fresh seed.** A replace-mode turn passes a random seed (0 to 2³¹−1) instead of `CHAT_SEED`, so a
    Try again at temperature 0.3 (`chat-agent-loop.ts:1347`) is not a near-copy. The live sample (§10.2)
    checks that two answers differ.
-7. **The `meta` frame** carries `userMessageId`: the id of the user row this turn stored or reused, on every
-   open-chat send that has a thread. The client matches it to know a replacement has reached history
-   (§6.6).
 
 Everything after is the turn as today: durability, Stop, the soft deadline, cut-off and Retry the rest.
 Retry the rest stays last-turn-only: its `askedSince` check (`route.ts:545`) already refuses a cut-off
 version once a later version's question is stored.
 
-### 5.2 `POST /api/threads/turn-choice` (new)
+### 5.2 `POST /api/threads/[id]/turn-choice` (new)
 
-Body `{ chosen: uuid }`. Auth, the CSRF guard, the open thread (`getOpenThread`). `chosen` must be a member
-of the open thread's last group (`resolveVersions`), else 409; already current → 200 with nothing written.
+Body `{ chosen: uuid }`. Auth, the CSRF guard, the thread named in the path, which must be the creator's
+(not the open-chat pointer: a flip saved as the creator leaves the chat must land in that chat, and the
+pointer has already moved). `chosen` must be a member of that thread's last group (`resolveVersions`), else
+409; already current → 200 with nothing written.
 Writes one `turn-choice` row through `insertMessageOnce` with `touchThread: false` (§5.3): a flip is not a new
 message and does not move the chat up the history list.
 
@@ -218,10 +218,11 @@ pencil. An empty box cannot send; an unchanged one sends as Try again (its skill
 
 - **On the last turn the flip is the choice.** The shown version changes at once (the composer's
   `persistedChatTurns` takes the new `versionIndex`, so the chips and the other readers follow it); the
-  choice is posted to `/api/threads/turn-choice` once flips have stopped for 600 ms, and at once when the
+  choice is posted to `/api/threads/[id]/turn-choice` once flips have stopped for 600 ms, and at once when the
   chat is left (thread switch, unmount). A failed post is quiet.
-- **Every chat send carries the shown version** of the last turn as `chosen` when it is not the newest
-  (§5.1, step 2), so a lost post can never leave the screen and the model on different versions. One place
+- **Every chat send carries the shown version** of the last turn as `chosen` whenever that turn has
+  versions (§5.1, step 2; the route writes a marker only when it differs from the stored current one), so a
+  lost post can never leave the screen and the model on different versions. One place
   adds it: the stream hook reads it from a ref the composer keeps current.
 - **On any other turn the arrows browse.** The shown version is that turn's own state; nothing is posted;
   a reload shows the version the thread continued from.
@@ -235,20 +236,22 @@ pencil. An empty box cannot send; an unchanged one sends as Try again (its skill
 - While the replacement is live, the persisted last turn (the group being replaced) is not drawn; the live
   turn draws in its place with its arrows at `n+1/n+1`, disabled. Its question is drawn even though history
   holds the group (unlike "Retry the rest", `liveResumesHistory`).
-- **Into history**: by `userMessageId` (§5.1, step 7), not by the turn count or the ask's words (a
-  replacement adds no turn, and its words can equal the old version's). The fold, the stopped tail
-  (`composer.tsx:2378-2398`) and the cut-off tail (`composer.tsx:2404-2408`) each treat the replacement as in
-  history once any version of the last turn has that id. Then the live turn resets and the group comes back
-  with the new version current.
+- **Into history**: never by the turn count or the ask's words (a replacement adds no turn, and its words
+  can equal the old version's). A finished replacement folds as any chat turn does (read, then reset). A
+  stopped or cut-off one is in history once a read brings its `turn-status` row, named by its own turnId,
+  which every early exit writes (`historyNamesTurn`, the rule a stopped "Retry the rest" already uses,
+  `composer.tsx:2378-2398`). Then the live turn resets and the group comes back with the new version
+  current.
 - A replacement the route refuses (409) is quiet: the run ends as done, the fold reads the thread, the stored
   turn decides what is shown (the resume's rule, `use-chat-stream.ts:441-447`).
 
 ### 6.7 `useChatStream`
 
-`start`'s `opts` gain `replaces?: string`; the hook gains a `chosenRef` it reads at send time (§6.5). It posts
-both when set. The `meta` frame's `userMessageId` is exposed as `userMessageId` (null before meta, cleared by
-`reset`). `retry` replays the last start with its `replaces` as it was (§5.1, step 4 keeps it from storing a
-second row).
+`start`'s `opts` gain `replaces?: string`, kept as the hook's `replaces` (null when the run replaces nothing,
+cleared by `reset`); the hook gains a `chosenRef` it reads at send time (§6.5, never on a resume). It posts
+both when set. A 409 on a replacement is quiet, as on a resume. `retry` replays the last start with its
+`replaces` as it was (§5.1, step 4 keeps it from storing a second row); a cut-off replacement's Retry
+continues it (`resumeOf`) without `replaces`.
 
 ## 7. Errors and edge cases
 
@@ -269,16 +272,17 @@ second row).
 |---|---|
 | `src/lib/threads/turn-versions.ts` (new) | `resolveVersions` (§4.3) |
 | `src/lib/tools/blocks.ts`, `block-registry.ts`, `on-screen.ts` | `replaces` on markdown props; the `turn-choice` block |
-| `src/lib/threads/messages.ts` | `touchThread` option; `sameUserTurn` compares `replaces` |
-| `src/app/api/tools/chat/route.ts` | replace mode, `chosen`, current-path prior turns, fresh seed, `userMessageId` in meta (§5.1) |
-| `src/app/api/threads/turn-choice/route.ts` (new) | the choice route (§5.2) |
+| `src/lib/threads/messages.ts` | `touchThread` option |
+| `src/app/api/tools/chat/route.ts` | replace mode, `chosen`, current-path prior turns, fresh seed (§5.1) |
+| `src/app/api/threads/open/route.ts` | each turn's versions on the wire (§6.1) |
+| `src/app/api/threads/[id]/turn-choice/route.ts` (new) | the choice route (§5.2) |
 | `src/components/app/home/rehydrate-thread.ts` | turns with versions (§6.1) |
 | `src/lib/thread-next/turn-ops.ts` (new) | which turn offers Try again and Edit (§6.2) |
 | `src/components/thread-next/turn-actions.tsx` (new) | the action row (§6.3) |
 | `src/components/thread-next/user-turn.tsx` | the pencil and the edit box (§6.4) |
 | `src/components/thread-next/streamed-text.tsx` | Copy leaves `StreamedAnswer` for the row |
 | `src/components/thread-next/thread-turn-next.tsx`, `src/components/thread/thread-turn.tsx`, `persisted-thread-stream.tsx` | versions, the shown version, the row, the turn ops context |
-| `src/hooks/queries/use-chat-stream.ts` | `replaces`, `chosenRef`, `userMessageId` (§6.7) |
+| `src/hooks/queries/use-chat-stream.ts` | `replaces`, `chosenRef` (§6.7) |
 | `src/components/app/home/composer.tsx` | the ops context (Try again, Edit, choose), the live replacement and its handover (§6.5, §6.6) |
 
 ## 9. Not in scope
@@ -297,7 +301,7 @@ second row).
   with newer turns after it; a stopped and a cut-off version; a leading segment with no question.
 - The chat route: replace accepted only for the last group, 409 otherwise and with `resumeOf`; prior turns
   on the current path and without the group; the new user row carries `replaces`; answered in place; a retry
-  reuses the row; the skill pin; a non-default seed; `userMessageId` in meta; `chosen` writes a marker only
+  reuses the row; the skill pin; a non-default seed; `chosen` writes a marker only
   when it changes the current version and is ignored when stale.
 - The choice route: guards, no `updated_at` bump.
 - `orderedTurns` with versions; `openChatPriorTurns` on the current path.
