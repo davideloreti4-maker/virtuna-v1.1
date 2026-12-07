@@ -39,7 +39,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy, setThreadTitleIfEmpty } from "@/lib/threads/threads";
-import { insertMessage, insertUserTurnUnlessRepeat } from "@/lib/threads/messages";
+import { insertMessage, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
 import { runHeaderBlock } from "@/lib/tools/run-header";
 import { runScriptPipeline } from "@/lib/tools/runners/script-runner";
 import { kcStamp } from "@/lib/kc/kc-stamp";
@@ -56,6 +56,7 @@ import { rateLimitGuard } from "@/lib/http/rate-limit";
 import type { ScriptCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import { resolveAllowScrape } from "@/lib/grounding/scrape-default";
+import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
 
 // The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
 export const maxDuration = 300;
@@ -201,6 +202,22 @@ export async function POST(request: Request): Promise<Response> {
     kcStamp().kcGenVersion,
   );
 
+  // ── (5d) The carried line's own video (owner 2026-12-07) ─────────────────
+  // A script written from a hook stays on the video that hook was built on, read from this
+  // thread's cards: the client sends only the line, never an id it could forge. One read, only
+  // when a line was carried. A failed read costs the pin, never the run: it picks its own source.
+  const anchorSourceId = rawAnchor?.trim()
+    ? await loadMessages(openThread.id).then(
+        (messages) => sourceIdForAnchor(messages, rawAnchor),
+        (err: unknown) => {
+          console.warn(
+            `[script] anchor source lookup failed (the run picks its own): ${err instanceof Error ? err.message : String(err)}`,
+          );
+          return null;
+        },
+      )
+    : null;
+
   // ── (6) SSE stream: run pipeline + emit events ────────────────────────────
   const encoder = new TextEncoder();
 
@@ -234,6 +251,10 @@ export async function POST(request: Request): Promise<Response> {
           // the loading spine shows the WORK, not just the step name. Additive: a client that
           // does not parse `evidence` is unaffected.
           onEvidence: (evidence) => send("evidence", evidence),
+          // One proven video per run: the carried line's video, and the run's source as a receipt
+          // (sent only once the card carries it). Additive: an old client ignores the frame.
+          sourceId: anchorSourceId,
+          onSource: (proof) => send("source", proof),
           // FLYWHEEL-02: pin the predicted vector for this run (text skill → no analysis).
           pin: { supabase, analysisId: null },
         });

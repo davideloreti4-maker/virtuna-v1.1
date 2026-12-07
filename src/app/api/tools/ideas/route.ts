@@ -226,6 +226,9 @@ export async function POST(request: Request): Promise<Response> {
           // the loading spine shows the WORK, not just the step name. Additive: a client that
           // does not parse `evidence` is unaffected.
           onEvidence: (evidence) => send("evidence", evidence),
+          // One proven video per run: its source as a receipt, sent only once the cards carry it.
+          // Additive: an old client ignores the frame.
+          onSource: (proof) => send("source", proof),
           // FLYWHEEL-02: pin the predicted vector for this run (text skill → no analysis).
           pin: { supabase, analysisId: null },
         });

@@ -740,6 +740,47 @@ describe("POST /api/tools/chat (SSE route)", () => {
     ]);
   });
 
+  it("Test 6e2: a dispatched run on a carried line finds its video in the thread it already loaded, and streams its source", async () => {
+    // One proven video per run (owner 2026-12-07): "Script this one" keeps the hook's video. The
+    // lookup reads the thread the route already loaded for prior turns — no second query — and the
+    // run's source rides its own `source` frame.
+    process.env.CHAT_AGENT_DISPATCH = "true";
+    await primeDispatchHarness();
+    const { loadMessages } = await import("@/lib/threads/messages");
+    const proof = { handle: "study.with.nia", videoUrl: null, coverUrl: null, hookTemplate: null, archetype: null, multiplier: 14, views: null, baselineLabel: "vs followers", fitLabel: "adjacent", teardownId: "td-5" };
+    (loadMessages as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: "m1", thread_id: "t", role: "assistant", created_at: "1", blocks: [{ type: "hook-card", props: { hookLine: "I spent $40 on meal prep.", proof } }] },
+    ]);
+
+    const { runChatAgentStream } = await import("@/lib/tools/chat-agent-loop");
+    let resolved: { hit: string | null; miss: string | null } | null = null;
+    (runChatAgentStream as ReturnType<typeof vi.fn>).mockImplementation(
+      async (input: {
+        onToken: (d: string) => void;
+        context: { anchorSourceId?: (a: string) => string | null; onSource?: (p: unknown) => void };
+      }) => {
+        resolved = {
+          hit: input.context.anchorSourceId?.("I spent $40 on meal prep.") ?? null,
+          miss: input.context.anchorSourceId?.("A line nobody wrote") ?? null,
+        };
+        input.context.onSource?.(proof);
+        input.onToken("ok");
+        return { text: "ok", skillRuns: [], uiBlocks: [], toolCalls: [] };
+      }
+    );
+
+    const { POST } = await import("@/app/api/tools/chat/route");
+    const raw = await readSSE(
+      await POST(makeChatRequest({ ask: "Write the script from this hook.", platform: "tiktok", skill: "script", anchor: "I spent $40 on meal prep." })),
+    );
+
+    expect(resolved).toEqual({ hit: "td-5", miss: null });
+    expect(loadMessages, "the lookup reuses the thread the route already loaded").toHaveBeenCalledTimes(1);
+    const frame = raw.split("\n\n").find((f) => f.startsWith("event: source\n"));
+    expect(frame, "the run's source streams as its own frame").toBeDefined();
+    expect(JSON.parse(frame!.slice(frame!.indexOf("data: ") + 6))).toEqual(proof);
+  });
+
   it("Test 6f: a tapped chip's declared skill reaches the loop; a typed ask carries none", async () => {
     // REGRESSION. A follow-up chip's sentence reads as subject-less on its own ("Give me a few more
     // hook options."), so the loop's directive classed it "too vague" and pushed back instead of

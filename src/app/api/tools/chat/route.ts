@@ -33,6 +33,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy, getOpenThread, setThreadTitleIfEmpty } from "@/lib/threads/threads";
 import { insertMessage, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
+import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
 import { runHeaderBlock } from "@/lib/tools/run-header";
 import { openChatPriorTurns, MAX_PRIOR_TURNS } from "@/lib/threads/chat-prior-turns";
 import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
@@ -656,6 +657,10 @@ export async function POST(request: Request): Promise<Response> {
                 // …and the artifacts those phases touched. An agent-dispatched hooks run IS the
                 // hooks pipeline, so its wait shows the same proven outliers the skill route's does.
                 onEvidence: (evidence) => send("evidence", evidence),
+                // One proven video per run (owner 2026-12-07): a script or hooks run on a carried
+                // line stays on the video that line was built on, read from this thread's cards.
+                anchorSourceId: (anchor) => sourceIdForAnchor(hydratedMessages, anchor),
+                onSource: (proof) => send("source", proof),
               },
               onToken: (delta) => send("token", { delta }),
               onBlock: (block) => send("block", { block }),
