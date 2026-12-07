@@ -507,7 +507,8 @@
 /* from 1024 px four cells in one ruled row, a hairline between them */
 
 /* a counted figure: tabular, so a count that runs up does not move the line */
-.figure { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the headline's live figure (count-up.tsx): the headline's own weight and tracking, not <b>'s "bolder" */
+.figure { font-weight: inherit; letter-spacing: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ── proof (proof.tsx): creators' results on an ink band, real ones only. A card: the change in big figures, the
    creator's sentence, then who they are with the way to check it ── */
