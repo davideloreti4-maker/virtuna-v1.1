@@ -7,7 +7,10 @@ Everything inside the app after that belongs to other sessions.
 
 - Worktree `~/virtuna-v1.1/.claude/worktrees/hello-3dcf32`, branch `claude/hello-3dcf32`. **Committed and pushed**:
   `f41d3db88` (the rework), a merge of `origin/main` (`eb2dd4dee`, 21 commits), then the Audience panel redraw.
-  The pull request is open and NOT merged. Merging deploys to production (about 4 minutes); the owner decides.
+  Pull request: https://github.com/davideloreti4-maker/virtuna-v1.1/pull/649, open, checks green, NOT merged.
+  Merging deploys to production (about 4 minutes); the owner decides. A second merge of `main` (7 commits, audience
+  pictures) went in after the full check: `tsc` and the landing, start, paywall and audience tests were re-run on
+  it (2,428 passed), the full suite, the build and Playwright were not.
 - Last full check, on top of main: vitest 20,272 passed, 0 failed (1,194 files); `tsc` 0 errors; eslint clean on the
   103 changed source files; `next build` passes; Playwright landing spec 78 of 78 on that production build.
 - **The Audience panel was redrawn after the merge.** Main (#645) rebuilt the app's Audience page: "Simulate a video
@@ -22,6 +25,27 @@ Everything inside the app after that belongs to other sessions.
   drawn from), run `src/components/marketing/attila` tests again.
 - Review pictures of the film and the panels: `.scratch/landing-review/` (gitignored, this machine only).
 - Not checked anywhere: Safari and a real phone (every recording is Chromium); a real $1 checkout.
+
+## To start the next session (copy and paste)
+
+```
+Continue the landing + /start + paywall rework. It is PR #649 (branch claude/hello-3dcf32, worktree
+~/virtuna-v1.1/.claude/worktrees/hello-3dcf32). Read docs/HANDOFF-2026-12-06-landing-funnel-rework.md first and
+treat its "Owner rulings" and "Rules this work rests on" as settled.
+
+First check the PR's state with gh: merged or not.
+- If it is NOT merged: fetch, merge origin/main into the branch if it moved, run tsc, the full vitest suite,
+  next build and the Playwright landing spec (recipe in the handoff), push, and tell me. Do not merge unless I
+  say so: merging deploys to production.
+- If it IS merged: open https://attilalabs.com at 1440 and at 390 and check the live page: the hero film plays
+  and its video tile is never empty, the six panels look as in .scratch/landing-review/, "Start for $1" with a
+  handle lands on /start step 2, no console errors, no placeholder text reaches a visitor. Report plainly.
+
+Then take the open items in the handoff in this order, asking me before each: a real $1 checkout walk (Creator,
+then Studio), Safari and a real iPhone, the "How do I cancel?" answer, the proof material I owe.
+
+Use only Opus sub-agents. After any /clear, call ListAgents before editing files.
+```
 
 ## The three unfinished items: done late on 2026-12-06 (second session)
 
