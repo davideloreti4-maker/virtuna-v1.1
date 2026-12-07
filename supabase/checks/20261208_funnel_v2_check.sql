@@ -87,12 +87,7 @@ begin
     = '00000000-0000-4000-8000-0000000000c1', 'member''s row stays on member';
 end $$;
 
-insert into public.niche_teasers (niche, label, outlier_count, covers, teaser_teardown_id, teaser_cover_url,
-  teaser_video_url, result, audience, sort, engine_version)
-values ('comedy', 'Comedy', 80, '[]', gen_random_uuid(), 'https://x/c.jpg', 'https://www.tiktok.com/@a/video/1',
-  '{}', '{}', 0, 'check');
-set local role anon;
-do $$ begin assert (select count(*) from public.niche_teasers where niche = 'comedy') = 1, 'anon can read'; end $$;
-reset role;
+-- 20261209090000_funnel_v2_drop_niche_teasers.sql: the table is gone (run this check after applying it).
+do $$ begin assert to_regclass('public.niche_teasers') is null, 'niche_teasers is dropped'; end $$;
 
 rollback;
