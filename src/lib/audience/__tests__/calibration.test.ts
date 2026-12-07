@@ -418,6 +418,16 @@ describe("calibrateFromScrape — Instagram (spec 2026-12-07 §2-A)", () => {
     expect(audience.type).toBe("target");
     expect(audience.calibration).toMatchObject({ source: "scrape" });
   });
+
+  it("tells enrichment the platform it read (Instagram's watch names a Reel)", async () => {
+    const ig = makeDeps({ scrapeBundle: vi.fn(async () => makeIgBundle(50_000, 11)) });
+    await calibrateFromScrape(IG_INPUT, ig);
+    expect(ig.enrich).toHaveBeenCalledWith(expect.objectContaining({ platform: "instagram" }), expect.anything());
+
+    const tiktok = makeDeps();
+    await calibrateFromScrape(BASE_INPUT, tiktok);
+    expect(tiktok.enrich).toHaveBeenCalledWith(expect.objectContaining({ platform: "tiktok" }), expect.anything());
+  });
 });
 
 // The reel actor takes any string, and a pasted link would reach its single-reel mode — so an

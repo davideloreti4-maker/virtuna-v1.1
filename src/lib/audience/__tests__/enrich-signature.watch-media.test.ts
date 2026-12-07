@@ -61,7 +61,8 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
   getQwenClient: () => ({ chat: { completions: { create: model.create } } }),
 }));
 
-import { enrichSignature, type EnrichInput } from "../enrich-signature";
+import { enrichSignature, watchSystemFor, type EnrichInput } from "../enrich-signature";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 import type { VideoData } from "@/lib/scraping/types";
 
@@ -98,7 +99,7 @@ function makeVideo(i: number, mediaUrl: string | undefined = recordUrl(i)): Vide
   };
 }
 
-function makeInput(videos: VideoData[]): EnrichInput {
+function makeInput(videos: VideoData[], platform?: VideoPlatform): EnrichInput {
   return {
     handle: "testcreator",
     profile: {
@@ -115,6 +116,7 @@ function makeInput(videos: VideoData[]): EnrichInput {
     videos,
     subCoverage: "0/0",
     goalIntent: "grow",
+    ...(platform ? { platform } : {}),
   };
 }
 
@@ -311,5 +313,64 @@ describe("the SSRF allow-list still decides what is fetched", () => {
     expect(downloads).toHaveLength(0); // so no Authorization header ever reaches a non-Apify host
     expect(storage.uploads).toHaveLength(0);
     expect(watchedUrls()).toEqual([cdn]);
+  });
+});
+
+describe("an Instagram reel is watched from our own signed copy (spec 2026-12-07 §1.4)", () => {
+  const IG_A = "https://scontent-fco2-1.cdninstagram.com/v/t16/Dgh9RgKBJN2.mp4?oe=6B18B1F4";
+  const IG_B = "https://instagram.fflr2-1.fna.fbcdn.net/o1/v/t16/f2/m86/Dgcxpt0BzzT.mp4?oe=6B18B1F4";
+
+  it("downloads it server-side with NO token, re-hosts it, hands the model the signed copy, deletes the copy", async () => {
+    const sig = await enrichSignature(makeInput([makeVideo(0, IG_A), makeVideo(1, IG_B)], "instagram"), otherStages);
+
+    expect(downloads.map((d) => d.url).sort()).toEqual([IG_A, IG_B].sort());
+    expect(downloads.every((d) => d.authorization === null)).toBe(true); // the Apify token never reaches Meta
+    expect(storage.uploads).toHaveLength(2);
+    expect(storage.uploads.every((u) => u.bucket === "videos" && u.path.startsWith("calibrate-temp/"))).toBe(true);
+    for (const url of watchedUrls()) {
+      expect(url).toMatch(/^https:\/\/project\.supabase\.co\/storage\/v1\/object\/sign\/videos\/calibrate-temp\//);
+    }
+    expect([...storage.removed].sort()).toEqual(storage.uploads.map((u) => u.path).sort());
+    expect(JSON.stringify(model.create.mock.calls)).not.toContain(TOKEN);
+    expect(sig.provenance.videos_watched).toBe(2);
+  });
+
+  it("a CDN refusal watches nothing and stores nothing", async () => {
+    downloadResponse = () => new Response("", { status: 403 });
+    const sig = await enrichSignature(makeInput([makeVideo(0, IG_A)], "instagram"), otherStages);
+
+    expect(storage.uploads).toHaveLength(0);
+    expect(model.create).not.toHaveBeenCalled();
+    expect(sig.provenance.videos_watched).toBe(0);
+  });
+
+  it("names the platform to the watcher: an Instagram Reel; TikTok's prompt untouched", async () => {
+    await enrichSignature(makeInput([makeVideo(0, IG_A)], "instagram"), otherStages);
+    await enrichSignature(makeInput([makeVideo(1)]), otherStages);
+
+    const systems = model.create.mock.calls.map(
+      (call) => (call[0] as { messages: Array<{ content: unknown }> }).messages[0]!.content,
+    );
+    expect(systems).toEqual([watchSystemFor("instagram"), watchSystemFor("tiktok")]);
+  });
+});
+
+describe("Instagram's CDN is on the list as a labelled subdomain only", () => {
+  it("the bare domain, look-alikes and plain http are never fetched or watched", async () => {
+    await enrichSignature(
+      makeInput(
+        [
+          makeVideo(0, "https://cdninstagram.com/v.mp4"),
+          makeVideo(1, "https://fbcdn.net/v.mp4"),
+          makeVideo(2, "https://evilcdninstagram.com/v.mp4"),
+          makeVideo(3, "https://scontent.cdninstagram.com.evil.io/v.mp4"),
+          makeVideo(4, "http://scontent-fco2-1.cdninstagram.com/v.mp4"),
+        ],
+        "instagram",
+      ),
+      otherStages,
+    );
+    expect(downloads).toHaveLength(0);
+    expect(model.create).not.toHaveBeenCalled();
   });
 });

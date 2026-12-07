@@ -13,6 +13,7 @@ import {
   selectTopVideos,
   vttToText,
   prepareWatchUrl,
+  watchSystemFor,
   type WatchNote,
   type EnrichInput,
   type EnrichDeps,
@@ -418,5 +419,51 @@ describe("enrichSignature — onStage announces each phase as it BEGINS", () => 
     expect(sig.audience.personas[0]!.display_name).toBeUndefined();
     expect(sig.audience.personas[0]!.reaction).toBeUndefined();
     expect(sig.audience.personas[0]!.behavior).toBeUndefined();
+  });
+});
+
+describe("watchSystemFor — the watcher's system prompt names the platform", () => {
+  it("TikTok's is byte for byte the prompt it was (cache prefix, D-17)", () => {
+    expect(watchSystemFor("tiktok")).toBe(`You analyze ONE TikTok to model the CREATOR's style and WHY their audience rewards it.
+WATCH the visuals. You CANNOT hear this video — any speech is supplied to you as a transcript.
+Return ONLY JSON, concrete, no preamble:
+{"content","format","visual_style","audio","hook_type","why_it_works","creator_voice_1liner"}
+("audio" = how they speak, judged ONLY from the supplied transcript: "no speech" if the video
+carries none, "unknown" if no transcript was supplied. NEVER guess music, sound effects or tone
+of voice from the picture.)`);
+  });
+
+  it("Instagram's names a Reel and differs in that phrase only", () => {
+    const instagram = watchSystemFor("instagram");
+    expect(instagram).toBe(watchSystemFor("tiktok").replace("ONE TikTok", "ONE Instagram Reel"));
+    expect(instagram).toContain("You analyze ONE Instagram Reel to model");
+    expect(instagram).not.toContain("TikTok");
+  });
+});
+
+describe("enrichSignature — what the synthesis is told about the account", () => {
+  it("Instagram's likes total is null (Instagram publishes none); TikTok's is its number", async () => {
+    const synth = vi.fn(async (_p: SynthPayload) => makeSynth());
+    const deps: EnrichDeps = { watchVideo: vi.fn(async () => WATCH_NOTE), fetchSubtitle: vi.fn(async () => null), synthesize: synth };
+
+    await enrichSignature(
+      { ...makeInput([makeVideo(0, 10_000, 400, 100)]), profile: { ...makeProfile(), heartCount: 0 }, platform: "instagram" },
+      deps,
+    );
+    await enrichSignature(makeInput([makeVideo(0, 10_000, 400, 100)]), deps);
+
+    expect(synth.mock.calls[0]![0].accountStats.heart).toBeNull();
+    expect(synth.mock.calls[1]![0].accountStats.heart).toBe(3_200_000);
+  });
+
+  it("hands the platform to each watch", async () => {
+    const watch = vi.fn(async () => WATCH_NOTE);
+    const deps: EnrichDeps = { watchVideo: watch, fetchSubtitle: vi.fn(async () => null), synthesize: vi.fn(async () => makeSynth()) };
+
+    await enrichSignature({ ...makeInput([makeVideo(0, 10_000, 400, 100)]), platform: "instagram" }, deps);
+    await enrichSignature(makeInput([makeVideo(0, 10_000, 400, 100)]), deps);
+
+    expect((watch.mock.calls[0] as unknown as unknown[])[3]).toBe("instagram");
+    expect((watch.mock.calls[1] as unknown as unknown[])[3]).toBe("tiktok");
   });
 });

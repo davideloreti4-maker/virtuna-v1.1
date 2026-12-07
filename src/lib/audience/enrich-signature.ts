@@ -48,6 +48,8 @@ import {
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 import { TEMPERATURE_DISPOSITION } from "./temperature-disposition";
 import type { ProfileData, VideoData } from "@/lib/scraping/types";
+import type { VideoPlatform } from "@/lib/platform/video-link";
+import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import type {
   AudienceSignature,
   GoalIntent,
@@ -113,6 +115,14 @@ Return ONLY JSON, concrete, no preamble:
 ("audio" = how they speak, judged ONLY from the supplied transcript: "no speech" if the video
 carries none, "unknown" if no transcript was supplied. NEVER guess music, sound effects or tone
 of voice from the picture.)`;
+
+/**
+ * Call A's system prompt for the platform the posts came from. TikTok's is WATCH_SYSTEM byte for byte (the
+ * cache prefix, D-17; a test pins it); Instagram's names a Reel and changes nothing else (spec 2026-12-07 §2-A).
+ */
+export function watchSystemFor(platform: VideoPlatform): string {
+  return platform === "instagram" ? WATCH_SYSTEM.replace("ONE TikTok", "ONE Instagram Reel") : WATCH_SYSTEM;
+}
 
 // ─── Synthesis (Call B) output — LLM returns everything except provenance ────────
 
@@ -300,7 +310,13 @@ export interface EnrichDeps {
    * arrangement the fold runs (video item + the words as text). Absent ⇒ the watch is visual
    * only, which is honest and is the normal case for a silent visual creator.
    */
-  watchVideo?: (mp4Url: string, ctx: string, transcript?: string | null) => Promise<WatchNote | null>;
+  watchVideo?: (
+    mp4Url: string,
+    ctx: string,
+    transcript?: string | null,
+    /** Names the video to the watcher (`watchSystemFor`). Absent: TikTok. */
+    platform?: VideoPlatform,
+  ) => Promise<WatchNote | null>;
   /** Fetch a subtitle URL → plain text (default: real no-auth fetch + VTT strip). */
   fetchSubtitle?: (url: string) => Promise<string | null>;
   /** Synthesize the signature from the payload → validated SynthSchema shape. */
@@ -315,13 +331,16 @@ export interface EnrichInput {
   videos: VideoData[];
   subCoverage: string;
   goalIntent: GoalIntent;
+  /** The platform the account was read on: names the video to the watcher, and says which totals exist. Absent: TikTok. */
+  platform?: VideoPlatform;
 }
 
 export interface SynthPayload {
   handle: string;
   accountStats: {
     fans: number;
-    heart: number;
+    /** The account's total likes; null on Instagram, which publishes none (its profile remap writes 0). */
+    heart: number | null;
     video: number;
     verified: boolean;
     bio: string;
@@ -345,11 +364,26 @@ export interface SynthPayload {
 
 // ─── mp4 URL prep (SSRF allowlist) + the token-free hand-off to the model ─────────
 
-/** Hosts a scraped mp4 may live on (Apify KV record or TikTok CDN fallback). */
-const MP4_HOST_SUFFIXES = [".apify.com", ".apifyusercontent.com", ".tiktokcdn.com", ".tiktokcdn-us.com"];
+/** Hosts a scraped mp4 may live on: an Apify KV record, TikTok's CDN, or Instagram's (the reel scraper's `videoUrl`). */
+const MP4_HOST_SUFFIXES = [
+  ".apify.com",
+  ".apifyusercontent.com",
+  ".tiktokcdn.com",
+  ".tiktokcdn-us.com",
+  ".cdninstagram.com",
+  ".fbcdn.net",
+];
 
-/** The hosts whose records are PRIVATE: readable only with the Apify token. */
-const APIFY_API_HOST = /(^|\.)apify\.com$/;
+/** Instagram's CDNs count only as a labelled subdomain (`scontent-fco2-1.cdninstagram.com`), never the bare domain (spec 2026-12-07 §1.4). */
+const LABELLED_ONLY = new Set([".cdninstagram.com", ".fbcdn.net"]);
+
+/**
+ * The hosts whose files are downloaded here and handed to the model as a short-lived signed copy of our own:
+ * Apify's records (PRIVATE, readable only with the token) and Instagram's CDN (signed links that expire in
+ * ~1.5 days, from a CDN the model provider may not be able to reach). Only a request to Apify carries the
+ * token (`fetchVideoMedia`).
+ */
+const REHOSTED_HOST = /(^|\.)apify\.com$|\.cdninstagram\.com$|\.fbcdn\.net$/;
 
 /**
  * Validate a scraped `mediaUrl`. Returns null for non-HTTPS / non-allowlisted hosts (SSRF guard)
@@ -369,21 +403,21 @@ export function prepareWatchUrl(mediaUrl: string): string | null {
   }
   if (u.protocol !== "https:") return null;
   const host = u.hostname;
-  const allowed = MP4_HOST_SUFFIXES.some((s) => host === s.slice(1) || host.endsWith(s));
+  const allowed = MP4_HOST_SUFFIXES.some((s) => host.endsWith(s) || (host === s.slice(1) && !LABELLED_ONLY.has(s)));
   if (!allowed) return null;
   return u.toString();
 }
 
-/** Download one private bundle mp4 SERVER-SIDE. The token rides in a header and goes to Apify only. */
+/**
+ * Download one bundle mp4 SERVER-SIDE through `fetchVideoMedia`, which puts the Apify token on a request to Apify
+ * only, so an Instagram CDN file is fetched with no credential at all (spec 2026-12-07 §1.4). The 30s ceiling
+ * aborts the request itself (`signal`, passed through by `fetchVideoMedia`).
+ */
 async function downloadBundleMp4(mediaUrl: string): Promise<ArrayBuffer> {
-  const token = process.env.APIFY_TOKEN;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), WATCH_MEDIA_FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(mediaUrl, {
-      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
-      signal: controller.signal,
-    });
+    const res = await fetchVideoMedia(mediaUrl, { signal: controller.signal });
     if (!res.ok) throw new Error(`mp4 download failed: HTTP ${res.status}`);
     if (Number(res.headers.get("content-length") ?? "0") > WATCH_MEDIA_MAX_BYTES) {
       throw new Error("mp4 download refused: over the size cap");
@@ -401,21 +435,19 @@ async function downloadBundleMp4(mediaUrl: string): Promise<ArrayBuffer> {
 /**
  * Run `watch` against a URL the model provider may be given.
  *
- * A private Apify record is downloaded here with the token, re-hosted to the private `videos`
- * bucket at a temp path, and handed over as a short-lived signed URL — the arrangement
- * engine/pipeline.ts ("tiktok_url Omni branch") and engine/remix/resolve-and-rehost.ts already run,
- * for the reason the pipeline states: the token on the URL "leaks a full-access Apify token to
- * DashScope". Derive-and-drop: the temp copy is removed in `finally`, whether the upload, the
- * signing or the watch itself failed.
+ * A private Apify record, or an Instagram CDN file, is downloaded here (`downloadBundleMp4`: the token goes
+ * to Apify only), re-hosted to the private `videos` bucket at a temp path, and handed over as a short-lived
+ * signed URL — the arrangement engine/pipeline.ts and engine/remix/resolve-and-rehost.ts already run, for the
+ * reason the pipeline states: the token on the URL "leaks a full-access Apify token to DashScope".
+ * Derive-and-drop: the temp copy is removed in `finally`, whether the upload, the signing or the watch failed.
  *
- * Anything else on the allow-list (a public CDN file) carries no credential and passes straight
- * through, so the token is never sent to a host that is not Apify.
+ * A TikTok CDN file carries no credential and passes straight through.
  */
 async function withWatchableUrl<T>(mediaUrl: string, watch: (url: string) => Promise<T>): Promise<T> {
   // The allow-list is checked HERE as well as by the caller: this is now the code that fetches.
   const safeUrl = prepareWatchUrl(mediaUrl);
   if (!safeUrl) throw new Error("mp4 host is not on the allow-list");
-  if (!APIFY_API_HOST.test(new URL(safeUrl).hostname)) return watch(safeUrl);
+  if (!REHOSTED_HOST.test(new URL(safeUrl).hostname)) return watch(safeUrl);
 
   const bytes = await downloadBundleMp4(safeUrl);
   const bucket = createServiceClient().storage.from("videos");
@@ -447,9 +479,10 @@ async function defaultWatchVideo(
   mp4Url: string,
   ctx: string,
   transcript?: string | null,
+  platform: VideoPlatform = "tiktok",
 ): Promise<WatchNote | null> {
   try {
-    return await withWatchableUrl(mp4Url, (url) => watchHostedVideo(url, ctx, transcript));
+    return await withWatchableUrl(mp4Url, (url) => watchHostedVideo(url, ctx, transcript, platform));
   } catch (err) {
     // A failed download / re-host costs this one post, like any other failed watch.
     log.warn("bake watch not run", { error: String(err) });
@@ -461,7 +494,8 @@ async function defaultWatchVideo(
 async function watchHostedVideo(
   mp4Url: string,
   ctx: string,
-  transcript?: string | null,
+  transcript: string | null | undefined,
+  platform: VideoPlatform,
 ): Promise<WatchNote | null> {
   const ai = getQwenClient();
   const controller = new AbortController();
@@ -476,7 +510,7 @@ async function watchHostedVideo(
       {
         model: QWEN_WATCH_MODEL,
         messages: [
-          { role: "system", content: WATCH_SYSTEM },
+          { role: "system", content: watchSystemFor(platform) },
           {
             role: "user",
             content: [
@@ -633,7 +667,7 @@ export async function enrichSignature(
   input: EnrichInput,
   deps: EnrichDeps = {},
 ): Promise<AudienceSignature> {
-  const { handle, profile, videos, subCoverage, goalIntent } = input;
+  const { handle, profile, videos, subCoverage, goalIntent, platform = "tiktok" } = input;
   const watchVideo = deps.watchVideo ?? defaultWatchVideo;
   const fetchSubtitle = deps.fetchSubtitle ?? defaultFetchSubtitle;
   const synthesize = deps.synthesize ?? defaultSynthesize;
@@ -676,7 +710,7 @@ export async function enrichSignature(
           if (!mp4) return null;
           const plays = v.views > 0 ? v.views : 1;
           const ctx = `Engagement: plays=${v.views} saves=${v.saves} shares=${v.shares} (saveRate ${(((v.saves ?? 0) / plays) * 100).toFixed(2)}%, shareRate ${(((v.shares ?? 0) / plays) * 100).toFixed(2)}%).`;
-          return await watchVideo(mp4, ctx, transcripts.get(v.platformVideoId) ?? null);
+          return await watchVideo(mp4, ctx, transcripts.get(v.platformVideoId) ?? null, platform);
         } catch (err) {
           log.warn("watch pipeline failed for video", { id: v.platformVideoId, error: String(err) });
           return null;
@@ -690,7 +724,7 @@ export async function enrichSignature(
     handle,
     accountStats: {
       fans: profile.followerCount,
-      heart: profile.heartCount,
+      heart: platform === "instagram" ? null : profile.heartCount,
       video: profile.videoCount,
       verified: profile.verified,
       bio: profile.bio,

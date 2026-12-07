@@ -430,6 +430,7 @@ export async function calibrateFromScrape(
         videos,
         subCoverage,
         goalIntent,
+        platform: scrapePlatform,
       },
       // Thread the reporter in — enrichment owns the watch/synthesize boundary. This arg was
       // simply never passed before, so those two phases could not report themselves at all.
