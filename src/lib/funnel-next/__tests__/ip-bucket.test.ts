@@ -1,0 +1,73 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FREE_BUILDS_PER_IP_PER_DAY, peekFreeBuild, spendFreeBuild, type IpLimiter } from "../ip-bucket";
+
+/** Upstash's fixed window, in memory: `max` per id. */
+function store(max = FREE_BUILDS_PER_IP_PER_DAY): IpLimiter & { used: Map<string, number> } {
+  const used = new Map<string, number>();
+  return {
+    used,
+    async limit(id) {
+      const n = (used.get(id) ?? 0) + 1;
+      used.set(id, n);
+      return { success: n <= max };
+    },
+    async getRemaining(id) {
+      return { remaining: Math.max(0, max - (used.get(id) ?? 0)) };
+    },
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("the per-IP free-build bucket", () => {
+  it("three builds a day per IP, the fourth is over; another IP is its own", async () => {
+    const s = store();
+    expect(FREE_BUILDS_PER_IP_PER_DAY).toBe(3);
+    for (let i = 0; i < 3; i++) expect(await spendFreeBuild("203.0.113.7", s)).toBe("free");
+    expect(await spendFreeBuild("203.0.113.7", s)).toBe("over");
+    expect(await spendFreeBuild("198.51.100.1", s)).toBe("free");
+  });
+  it("peeking spends nothing", async () => {
+    const s = store();
+    await spendFreeBuild("203.0.113.7", s);
+    await spendFreeBuild("203.0.113.7", s);
+    expect(await peekFreeBuild("203.0.113.7", s)).toBe("free");
+    expect(await peekFreeBuild("203.0.113.7", s)).toBe("free");
+    await spendFreeBuild("203.0.113.7", s);
+    expect(await peekFreeBuild("203.0.113.7", s)).toBe("over");
+    expect(s.used.get("203.0.113.7")).toBe(3);
+  });
+  it("fails open: no IP, no store, a store error", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await spendFreeBuild(null, store())).toBe("open");
+    expect(await spendFreeBuild("203.0.113.7", null)).toBe("open");
+    const down: IpLimiter = { limit: async () => { throw new Error("ECONNRESET"); }, getRemaining: async () => { throw new Error("ECONNRESET"); } };
+    expect(await spendFreeBuild("203.0.113.7", down)).toBe("open");
+    expect(await peekFreeBuild("203.0.113.7", down)).toBe("open");
+  });
+  /**
+   * #675: a malformed Upstash value (2026-12-07, a URL saved with literal quotes) made `new Redis()` throw and
+   * took chat to 500. The bucket builds on rate-limit's own client, so it inherits that guard: the REAL
+   * @upstash/redis client rejects the URL synchronously (no network), the bucket fails open, and the bad config
+   * is logged once for both of the store's users (one client construction, not two).
+   */
+  it("fails open on a malformed Upstash value, through rate-limit's one client", async () => {
+    vi.resetModules();
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", '"https://example.upstash.io"');
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "t");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const bucket = await import("../ip-bucket");
+    const { rateLimitGuard } = await import("@/lib/http/rate-limit");
+
+    await expect(bucket.spendFreeBuild("203.0.113.7")).resolves.toBe("open");
+    await expect(bucket.peekFreeBuild("203.0.113.7")).resolves.toBe("open");
+    await expect(rateLimitGuard("u1", "chat")).resolves.toBeNull();
+    const badConfigLogs = error.mock.calls.filter((c) => String(c[0]).includes("UPSTASH_REDIS_REST_URL"));
+    expect(badConfigLogs).toHaveLength(1);
+    vi.resetModules();
+  });
+});
