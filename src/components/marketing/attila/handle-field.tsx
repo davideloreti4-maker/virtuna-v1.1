@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 import f from "./handle-field.module.css";
 import styles from "./landing.module.css";
-import { hasSessionCookie, StartLink } from "./start-link";
+import { ActionWords, hasSessionCookie, StartLink } from "./start-link";
 
 const w = FUNNEL_WORDS.field;
 const stay = () => () => {};
@@ -34,7 +34,8 @@ type Answer = Exclude<Known, "asking">;
 /** How long the facts read may take before it counts as no answer (the button waits for it). */
 const STATE_TIMEOUT_MS = 5_000;
 /** A navigation this page started that has not taken it away after this long was stopped (Stop, Esc, a load that
- *  failed): the field is usable again. Long enough for a slow phone to start the next page. */
+ *  failed): a page-load resume may go again, and a submit's button is freed. Long enough for a slow phone to start
+ *  the next page. */
 const LEAVE_STALE_MS = 5_000;
 
 /** `AbortSignal.timeout` is missing before Safari 16 (iOS 15 and older): there, the same timeout by hand. */
@@ -77,12 +78,13 @@ const isMember = (facts: ServerFacts) => !facts.anonymous && facts.hasPlan;
 /* This page's life, shared by the hero's field and the close's (two instances on one page). */
 /** The mount read in flight: one request for both fields, as `ensureAnonymousSession` shares its sign-in. */
 let mountRead: Promise<Answer> | null = null;
-/** When this page last sent the visitor on (ms): one navigation at a time, until `LEAVE_STALE_MS` says it stopped. */
+/** When this page last sent the visitor on (ms): the two fields' page-load reads resume once, not twice. */
 let leftAt = -Infinity;
 /** Shown again from the back/forward cache. A restore makes no new navigation entry (it still says "navigate"). */
 let restored = false;
-/** This page's own submit ran. Its sign-in writes the session cookie, which makes the field read the facts on its
- *  next render (a bfcache restore, a stopped navigation): they say "started", and must not send the visitor on. */
+/** This page's own submit ran (and counted its `landing_start`, once per page). Its sign-in writes the session
+ *  cookie, which makes the field read the facts on its next render (a bfcache restore, a stopped navigation): they
+ *  say "started", and must not send the visitor on. */
 let submitted = false;
 
 /** Back or Forward brought the visitor here: the Navigation Timing entry, or a bfcache restore. No entry counts as a
@@ -114,8 +116,10 @@ function readOnMount(): Promise<Answer> {
   return mountRead;
 }
 
-function leave(href: string): void {
-  if (Date.now() - leftAt < LEAVE_STALE_MS) return;
+/** Sends the visitor on. A page-load resume goes once per `LEAVE_STALE_MS` (the hero's field and the close's both
+ *  read on load); a visitor's own submit always goes. */
+function leave(href: string, asked = false): void {
+  if (!asked && Date.now() - leftAt < LEAVE_STALE_MS) return;
   leftAt = Date.now();
   goTo(href);
 }
@@ -198,14 +202,8 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
     };
   }, []);
 
-  const fill = variant === "ink" ? styles.inkBtn : styles.creamBtn;
-  if (typeof known === "object" && isMember(known)) {
-    return (
-      <a href="/home" className={cn(styles.btn, fill, className)} data-start-main="">
-        {w.open}
-      </a>
-    );
-  }
+  // A member has a session cookie (the facts are read only then), so StartLink says "Open Attila" to /home.
+  if (typeof known === "object" && isMember(known)) return <StartLink variant={variant} className={className} />;
 
   // A signed-in visitor's button waits for the server's answer: a submit before it must not make a session.
   const asking = signedIn && known === "asking";
@@ -215,7 +213,7 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   };
   /** The submit's way on: the button stays busy while the page goes, and comes back if it never does. */
   const go = () => {
-    leave(FUNNEL_ENTRY);
+    leave(FUNNEL_ENTRY, true);
     unstick.current = setTimeout(() => setBusy(false), LEAVE_STALE_MS);
   };
 
@@ -241,18 +239,19 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
         if (isMember(answer)) return stop(null);
       }
     }
+    if (!submitted) track("landing_start", { where, handle: true });
     submitted = true;
-    track("landing_start", { where, handle: true });
     let userId = typeof answer === "object" ? answer.userId : undefined;
     if (!userId) {
       if (signedIn && answer === "signed-out") {
         // The server refused this browser's session (a reaped anonymous user, a bad token). Drop it here first:
         // `ensureAnonymousSession` reuses any session it finds. The sign-out keeps it when its call fails (not a 4xx).
         const { error } = await createClient().auth.signOut({ scope: "local" });
-        if (error) {
+        if (error && hasSessionCookie(document.cookie)) {
           console.error("[funnel] refused session not dropped", error);
           return stop(w.noSession);
         }
+        if (error) console.warn("[funnel] sign-out call failed, the refused session is gone anyway", error);
       }
       const session = await ensureAnonymousSession();
       if (!session.ok) {
@@ -309,9 +308,13 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
             }}
           />
         </span>
-        {/* When hero v2 is on main, render these words with its `ActionWords` (start-link.tsx); until then plain. */}
-        <button type="submit" disabled={busy || asking} className={cn(styles.btn, fill)} data-start-main="">
-          {w.go}
+        <button
+          type="submit"
+          disabled={busy || asking}
+          className={cn(styles.btn, variant === "ink" ? styles.inkBtn : styles.creamBtn)}
+          data-start-main=""
+        >
+          <ActionWords words={w.go} />
         </button>
       </div>
       {/* always on the page, empty until needed: a live region added with its words may not be announced */}

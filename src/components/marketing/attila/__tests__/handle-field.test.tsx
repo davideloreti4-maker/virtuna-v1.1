@@ -15,7 +15,8 @@ import { FUNNEL_ANSWERS_KEY } from "@/lib/funnel-next/answers";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { __resetHandleField, HandleField } from "../handle-field";
-import { StartLink } from "../start-link";
+import { HandleStart } from "../handle-start";
+import { ActionWords, StartLink } from "../start-link";
 
 const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
 const OTHER = "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70";
@@ -77,6 +78,35 @@ describe("HandleField with the funnel off", () => {
   });
 });
 
+describe("HandleField speaks hero v2", () => {
+  it("the button's words are ActionWords' (the arrow drawn, not said)", () => {
+    render(<HandleField variant="ink" where="hero" />);
+    const go = button();
+    const words = render(<ActionWords words={w.go} />).container.innerHTML;
+    expect(go.innerHTML).toBe(words);
+    expect(go.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+  it("the row, the field and the button are HandleStart's (round, 52 px on a phone, 48 px from 960 px)", () => {
+    const today = render(<HandleStart variant="cream" where="close" />).container;
+    const row = today.querySelector("form")!.className;
+    const field = today.querySelector("input")!.parentElement!.className;
+    const go = today.querySelector("button")!.className;
+    cleanup();
+    render(<HandleField variant="cream" where="close" />);
+    const input = screen.getByLabelText(w.label);
+    expect(input.parentElement!.className).toBe(field);
+    expect(input.parentElement!.parentElement!.className).toBe(row);
+    expect(button().className).toBe(go);
+  });
+  it("a member's Open Attila is StartLink's, byte for byte", async () => {
+    signIn();
+    facts({ anonymous: false, hasPlan: true });
+    const open = (await screen.findByRole("link", { name: w.open }, { container: render(<HandleField variant="cream" where="close" />).container })).outerHTML;
+    cleanup();
+    expect(open).toBe(render(<StartLink variant="cream" />).container.innerHTML);
+  });
+});
+
 describe("HandleField with the funnel on", () => {
   it("the status line is on the page before any error, so the error is announced when it comes", async () => {
     render(<HandleField variant="ink" where="hero" />);
@@ -123,6 +153,19 @@ describe("HandleField with the funnel on", () => {
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
     expect(ensureAnonymousSession).toHaveBeenCalledTimes(1);
     expect(goTo).toHaveBeenCalledTimes(1);
+  });
+  it("landing_start once per page: a retry after a failed sign-in does not count again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(ensureAnonymousSession)
+      .mockResolvedValueOnce({ ok: false, error: "Anonymous sign-ins are disabled" })
+      .mockResolvedValueOnce({ ok: true, userId: USER, created: true });
+    render(<HandleField variant="ink" where="hero" />);
+    type("nia.tests");
+    fireEvent.click(button());
+    expect(await screen.findByText(w.noSession)).toBeTruthy();
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(track).toHaveBeenCalledTimes(1);
   });
   it("the session could not start: one line, nothing kept", async () => {
     vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: false, error: "Anonymous sign-ins are disabled" });
@@ -395,6 +438,23 @@ describe("HandleField when the server's facts cannot be read (Task 11's 503)", (
     expect(goTo).not.toHaveBeenCalled();
     expect(localStorage.getItem(FUNNEL_ANSWERS_KEY)).toBeNull();
   });
+  it("the sign-out call failed but took the dead session with it (no session cookie left): carries on to a new one", async () => {
+    document.cookie = "sb-x-auth-token=stale; path=/";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    signOut.mockImplementation(async () => {
+      document.cookie = `sb-x-auth-token=; ${EXPIRED}`;
+      return { error: new Error("fetch failed") };
+    });
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(button().disabled).toBe(false));
+    type("nia.tests");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(ensureAnonymousSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(w.noSession)).toBeNull();
+  });
   it("a signed-out visitor (no cookie) signs nothing out", async () => {
     vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
     render(<HandleField variant="ink" where="hero" />);
@@ -460,6 +520,21 @@ describe("HandleField never sends the visitor on by itself after this page's own
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("HandleField: a visitor's own submit always navigates", () => {
+  it("a page-load resume that was stopped (Stop, Esc), then a submit right away: the first click goes", async () => {
+    arrived("navigate");
+    signIn();
+    keep({ userId: USER, handle: "nia.tests", platform: "tiktok" });
+    facts({ anonymous: true });
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(goTo).toHaveBeenCalledTimes(1));
+    type("nia.real");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledTimes(2));
+    expect(kept()).toEqual({ userId: USER, handle: "nia.real", platform: "tiktok" });
   });
 });
 
