@@ -84,9 +84,6 @@ export const INOUT = bez(0.65, 0, 0.35, 1);
 export const SETTLE = bez(0.2, 0.8, 0.2, 1);
 export const c01 = (x: number) => Math.max(0, Math.min(1, x));
 
-/** The step between two scores filling in turn, in seconds (the app's hooks card; price/scroll-player.ts reads it). */
-export const CC = { scoreK: 0.38 } as const;
-
 /** The share still watching t seconds into the clip (the curve, read between its whole seconds). */
 export const at = (t: number) => {
   const k = Math.max(0, Math.min(CLIP, t));

@@ -25,16 +25,15 @@ describe("WORDS", () => {
   });
   it("claims only what the code and the database back", () => {
     // no model or vendor is named in the page's words as something Attila is: the logo wall names them, from logos.ts,
-    // and only the ones the code calls (logos.test.ts). The one mention is a visitor's own question about ChatGPT.
-    const asked = "Why not just ask ChatGPT?";
-    expect(WORDS.questions.items.map((it) => it.q)).toContain(asked);
-    expect(text.replace(asked, "")).not.toMatch(/Qwen|Gemini|DeepSeek|GPT|Claude|OpenAI|Anthropic/);
+    // and only the ones the code calls (logos.test.ts)
+    expect(text).not.toMatch(/Qwen|Gemini|DeepSeek|GPT|Claude|OpenAI|Anthropic/);
     // no model is trained on the library today (this line changes in the pull request that ships one), no outcome is
     // promised, and no count is typed here (scale.ts holds them, each with where it was counted)
     expect(text).not.toMatch(/trained on|guarantee|go viral|\bmillion\b|\bbillion\b/i);
     // the 1,000 are simulated, and the page says so where it first names them
     expect(WORDS.hero.sub).toMatch(/1,000 simulated viewers/);
-    expect(WORDS.method.items.map((i) => i.title)).toContain("What it can’t do");
+    // and the page says what it cannot do, where a visitor asks (the questions)
+    expect(WORDS.questions.first.map((it) => it.a).join(" ")).toMatch(/can’t tell you how many views you’ll get\. Nobody can\./);
   });
   it("names the pause control's two states", () => {
     expect(WORDS.pause).toEqual({ pause: "Pause animation", play: "Play animation" });

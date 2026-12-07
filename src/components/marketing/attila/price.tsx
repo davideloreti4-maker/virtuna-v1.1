@@ -3,10 +3,7 @@ import { Fragment, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
-import { Check } from "./price/check";
 import { Compare } from "./price/compare";
-import { Cost } from "./price/cost";
-import { Pieces } from "./price/pieces";
 import { PlanPick } from "./price/plan-pick";
 import p from "./price.module.css";
 import { firstPick, priceWords, type PlanCard, type PriceWords } from "./price-words";
@@ -29,11 +26,11 @@ function Billing({ card: { billing, billingAmount } }: { card: PlanCard }) {
  *   1 the name, who it is for, and its chip ("Best value", or the year's saving)
  *   2 the price            3 when it bills
  *   4 WHAT THE PLAN GIVES, in the creator's unit: "50 videos tested a month" ("Unlimited" for a plan with no count)
- *   5 the credits behind it, and one way to spend them, each count over its name
- *   6 the button           7 this plan's terms in one line ("$1 today, then $49 a month. Cancel anytime.")
- *   8 what is included: the whole list on the first card, "Everything in <the card before>, plus:" on the next.
+ *   5 the button           6 this plan's terms in one line ("$1 today, then $49 a month. Cancel anytime.")
+ * The credits behind a plan and what it includes are the compare table's (folded under the cards): a card says only
+ * what a visitor picks on.
  * The highlighted plan stands a tone above the others with a brighter edge and the page's one light button; the others'
- * buttons stand back. No colour. Row 7 is not the trial track the owner removed (a Today / then / cancel box): it is
+ * buttons stand back. No colour. Row 6 is not the trial track the owner removed (a Today / then / cancel box): it is
  * one line, and it is why a card can be read without the line above the cards.
  */
 function Card({ card }: { card: PlanCard }) {
@@ -57,21 +54,6 @@ function Card({ card }: { card: PlanCard }) {
       <p className={p.allow} data-allowance="">
         <b>{a.figure}</b> <span>{a.unit}</span>
       </p>
-      <div className={p.spend}>
-        <p>{a.credits}</p>
-        {a.mix.length > 0 && (
-          <div className={p.mix} data-mix="">
-            <p>{a.mixTitle}</p>
-            <ul>
-              {a.mix.map((part) => (
-                <li key={part.what}>
-                  <b>{part.count}</b> <span>{part.what}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
       <StartLink
         variant={card.ink ? "cream" : card.annual ? "line" : "ink"}
         plan={card.plan}
@@ -88,24 +70,13 @@ function Card({ card }: { card: PlanCard }) {
           </Fragment>
         ))}
       </p>
-      <div className={p.inc}>
-        <p className={p.incH}>{card.includedTitle}</p>
-        <ul className={p.list}>
-          {card.included.map((line) => (
-            <li key={line}>
-              <Check />
-              <span>{line}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
     </article>
   );
 }
 
 /**
  * What the dollar buys: the trial's own contents, each line over its note, on hairlines (a ruled row from 1024 px).
- * The terms are not repeated here: the line above says them once.
+ * The terms are said by the hero's line, each card's line and the questions ("What happens after 3 days?").
  */
 function Stack({ words: { stack } }: { words: PriceWords }) {
   return (
@@ -123,12 +94,32 @@ function Stack({ words: { stack } }: { words: PriceWords }) {
 }
 
 /**
- * The offer: the title (what the dollar tests) and the trial terms (once), what the dollar buys, then the plan cards:
+ * What the same help costs elsewhere, then Attila's price for it: four ruled rows, words only, the last one ours (the
+ * anchor before the cards). The prices are words.ts's ranges; the last is pricing's trial (`priceWords().costLast`).
+ */
+function Anchor({ last }: { last: string }) {
+  const rows = WORDS.offer.cost;
+  return (
+    <div className={p.anchor}>
+      <h3>{WORDS.offer.costTitle}</h3>
+      <ul>
+        {rows.map((row) => (
+          <li key={row.what} data-ours={row.price === null || undefined}>
+            <span>{row.price === null ? WORDS.offer.costLastName : row.what}</span>{" "}
+            <b>{row.price ?? last}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The offer: the title (what the dollar tests), what the dollar buys, what the same help costs elsewhere, then the plan cards:
  * Creator, Pro and Studio while pricing offers them, cheapest first, and the year once pricing has it; on a phone one
- * at a time, picked by `PlanPick`. Under the cards: the line that setting up is free, three pieces of the app, the
+ * at a time, picked by `PlanPick`. Under the cards: the line that setting up is free and the
  * compare table folded away (one tap to open: a phone visitor deciding on a dollar does not need three screens of
- * rows; owner 2026-12-06; on a phone it shows the picked plan's column), what hiring the same costs beside the Attila
- * piece that does each job, and the reminder once it is real. `words` is `priceWords()` on the page; a test hands in
+ * rows; owner 2026-12-06; on a phone it shows the picked plan's column), and the reminder once it is real. `words` is `priceWords()` on the page; a test hands in
  * the billing values to draw the year.
  */
 export function Price({ words }: { words?: PriceWords } = {}) {
@@ -136,13 +127,12 @@ export function Price({ words }: { words?: PriceWords } = {}) {
   const ids = w.plans.map((c) => c.id);
   return (
     <section id="price" className={styles.sec} aria-labelledby="attila-price" data-plan={firstPick(ids)}>
-      <p className={styles.label}>{WORDS.labels.offer}</p>
       <h2 id="attila-price" className={cn(styles.h2, p.title)}>
         {w.offerTitle}
       </h2>
-      <p className={p.terms}>{w.trialLine}</p>
 
       <Stack words={w} />
+      <Anchor last={w.costLast} />
 
       <PlanPick ids={ids} names={w.plans.map((c) => c.name)} />
       <div className={p.plans} style={{ "--n": w.plans.length } as CSSProperties} data-many={w.plans.length > 3 ? "" : undefined}>
@@ -152,8 +142,6 @@ export function Price({ words }: { words?: PriceWords } = {}) {
       </div>
       <p className={p.free}>{w.underCards}</p>
 
-      <Pieces />
-
       <details className={p.more}>
         <summary>
           {WORDS.offer.compare.open}
@@ -161,8 +149,6 @@ export function Price({ words }: { words?: PriceWords } = {}) {
         </summary>
         <Compare compare={w.compare} />
       </details>
-
-      <Cost last={w.costLast} />
 
       {w.reminder && (
         <p className={p.reminder}>

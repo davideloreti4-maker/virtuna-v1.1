@@ -10,8 +10,8 @@ const COVERS = "[data-start-main], [data-film-window], [data-price-card]";
 const FROM = 200;
 
 /**
- * The floating "Simulate my audience" on phones (prototype `.pill`, page.js 545–553): shown only past the first 200 px
- * while none of COVERS is on screen; `display: none` from 960 px. The server renders it hidden and `inert` (out of the
+ * The action bar on phones (the page's action across its width, landing.module.css .float): shown only past the first
+ * 200 px while none of COVERS is on screen; `display: none` from 960 px. The server renders it hidden and `inert` (out of the
  * tab order and the accessibility tree), so nothing flashes before the page runs; its look keys on the attribute.
  */
 export function FloatStart() {

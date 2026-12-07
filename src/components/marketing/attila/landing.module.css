@@ -277,28 +277,29 @@
 .pz:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .pz svg { display: block; width: 12px; height: 12px; }
 
-/* ── the floating action on phones (float-start.tsx; prototype .pill): the light action, its shadow the app's floating
-   one. Hidden while `inert` (the server renders it so); none from 960 px ── */
+/* ── the action bar on phones (float-start.tsx): the light action across the page's width, on a band of the page's
+   own tone that fades upward, so what scrolls under it fades out instead of colliding with a floating pill. Hidden
+   while `inert` (the server renders it so); none from 960 px ── */
 .float {
   position: fixed;
   z-index: 20;
-  left: 50%;
-  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-  padding: 0 20px 0 24px;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24);
-  transform: translate(-50%, 24px);
+  left: var(--g);
+  right: var(--g);
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 0 0 12px var(--paper), 0 -28px 28px 4px var(--paper);
+  transform: translateY(calc(100% + 24px));
   opacity: 0;
   pointer-events: none;
   transition: transform 0.42s var(--spring), opacity 0.25s;
 }
 .float:not([inert]) {
-  transform: translate(-50%, 0);
+  transform: translateY(0);
   opacity: 1;
   pointer-events: auto;
 }
-.float:not([inert]):active { transform: translate(-50%, 0) scale(0.985); }
+.float:not([inert]):active { transform: scale(0.985); }
 @media (prefers-reduced-motion: reduce) {
-  .float { transform: translate(-50%, 0); transition: opacity 0.25s; }
+  .float { transform: none; transition: opacity 0.25s; }
 }
 @media (min-width: 960px) {
   .float { display: none; }
@@ -306,7 +307,7 @@
 
 /* ── the middle of the page (platform, proof, price, questions): one column with the page's gutter ── */
 .page { padding: 0 var(--g); }
-.sec { padding-top: 96px; scroll-margin-top: 72px; }
+.sec { padding-top: 72px; scroll-margin-top: 72px; }
 .h2 {
   font-size: 34px;
   line-height: 1.06;
@@ -316,7 +317,7 @@
   text-wrap: balance;
 }
 @media (min-width: 1024px) {
-  .sec { max-width: 1120px; margin: 0 auto; padding-top: 160px; }
+  .sec { max-width: 1120px; margin: 0 auto; padding-top: 112px; }
   .h2 { font-size: 56px; line-height: 1.02; letter-spacing: -0.038em; }
 }
 
@@ -367,8 +368,8 @@
   align-content: center;
   justify-items: center;
   gap: 6px;
-  min-height: 92px;
-  padding: 14px 6px;
+  min-height: 72px;
+  padding: 10px 6px;
   border-right: 1px solid var(--ink-line);
   border-bottom: 1px solid var(--ink-line);
   text-align: center;
@@ -417,8 +418,8 @@
 /* (under the paragraph, the side-by-side: band/band.module.css) */
 
 @media (min-width: 960px) {
-  .band { padding-bottom: 120px; }
-  .wn { margin-top: 104px; }
+  .band { padding-bottom: 96px; }
+  .wn { margin-top: 72px; }
   .wn h2 { font-size: 56px; line-height: 1.02; letter-spacing: -0.04em; }
   .wnLine { margin-top: 22px; font-size: 18px; line-height: 28px; }
 }
@@ -474,9 +475,23 @@
   .ledgerList a:hover { color: var(--text); }
 }
 .ledgerNote { margin-top: 16px; font-size: 12.5px; line-height: 18px; color: var(--faint); text-wrap: pretty; }
-/* stacked, a row is a fifth of a phone's screen: the first five are enough there (all of them from 1024 px) */
+/* below 1024 px the posts stand side by side in a row that scrolls sideways, one card and the edge of the next on
+   screen: three posts in the height of one */
 @media (max-width: 1023.98px) {
-  .ledgerList li:nth-child(n + 6) { display: none; }
+  .ledgerList {
+    display: flex;
+    gap: 12px;
+    margin: 28px calc(-1 * var(--g)) 0;
+    padding: 0 var(--g) 4px;
+    border-bottom: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--g);
+    scrollbar-width: none;
+  }
+  .ledgerList::-webkit-scrollbar { display: none; }
+  .ledgerList li { flex: 0 0 min(300px, 82%); align-content: space-between; padding: 18px 18px 6px; border: 1px solid var(--line); border-radius: 12px; scroll-snap-align: start; }
 }
 @media (min-width: 1024px) {
   .ledgerList { margin-top: 56px; }
@@ -491,22 +506,7 @@
   .ledgerList a { justify-self: end; }
   .ledgerNote { font-size: 13px; }
 }
-
-/* ── how it works, said plainly (method.tsx): four statements, each under a hairline; from 1024 px side by side ── */
-.methodList { display: grid; margin-top: 32px; list-style: none; border-bottom: 1px solid var(--line); }
-.methodList li { padding: 20px 0 22px; border-top: 1px solid var(--line); }
-.methodList h3 { font-size: 17px; line-height: 24px; font-weight: 540; letter-spacing: -0.018em; }
-.methodList p { max-width: 46ch; margin-top: 6px; font-size: 15.5px; line-height: 23px; color: var(--mute); text-wrap: pretty; }
 /* from 1024 px four cells in one ruled row, a hairline between them */
-@media (min-width: 1024px) {
-  .methodList { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 56px; border-top: 1px solid var(--line); }
-  .methodList li { padding: 28px 28px 34px; border-top: 0; }
-  .methodList li:first-child { padding-left: 0; }
-  .methodList li:last-child { padding-right: 0; }
-  .methodList li + li { box-shadow: -1px 0 0 var(--line); }
-  .methodList h3 { font-size: 18px; line-height: 25px; }
-  .methodList p { margin-top: 10px; font-size: 15.5px; line-height: 24px; }
-}
 
 /* a counted figure: tabular, so a count that runs up does not move the line */
 .figure { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -779,7 +779,7 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
 
 /* the footer, on the close's ink (its own band, so the page's <footer> stays outside <main>; prototype d10/bottom .ft):
    a hairline, the lockup and the four links, a hairline, the © line */
-.foot { padding: 96px var(--g) 0; }
+.foot { padding: 56px var(--g) 0; }
 .ft {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -815,7 +815,7 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   color: rgba(255, 255, 255, 0.4);
 }
 @media (min-width: 960px) {
-  .foot { padding-top: 160px; }
+  .foot { padding-top: 104px; }
   .ft { grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: 40px; padding: 44px 0 48px; }
   .ftNav { display: flex; gap: 40px; }
   .ft small { grid-column: 1 / -1; padding-top: 24px; }
