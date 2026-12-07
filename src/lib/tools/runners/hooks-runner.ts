@@ -132,7 +132,7 @@ function isGroundingAdaptEnabled(): boolean {
  * `response_format: json_object`. DashScope/Qwen rejects json_object mode with a
  * 400 ("messages must contain the word 'json'") unless the literal word appears
  * in the messages; the compiled KC prompt is pure craft knowledge and carries no
- * serialization directive, so the contract lives here (mirrors IDEAS_OUTPUT_CONTRACT
+ * serialization directive, so the contract lives here (mirrors ideasOutputContract's
  * pattern — 03-04 bug #3).
  *
  * Requests DISTINCT-mechanism hooks (intra-batch diversity per corpus/hooks.md §4A).
@@ -185,9 +185,13 @@ type HooksContract = "plain" | "cite" | "remix";
  * The pack rule of a single-source run. The header says every hook remixes ONE video; asking for N
  * DISTINCT-mechanism hooks beside it handed the writer two instructions that cannot both hold. So
  * the N hooks differ by subject and angle on the video's shape, never by mechanism.
+ *
+ * The cached system prompt (KC_HOOKS_SLICE) still carries the INTRA-BATCH DIVERSITY RULE, "each
+ * hook a different archetype". The prompt stays byte-stable (warm-cache prefix), so this rule waives
+ * it by name, here and only on a single-source run.
  */
 const remixPackRule = (count: number) =>
-  `${count} STRONG objects, each a REMIX of the ONE video in the GROUNDING block: a different subject or angle on its shape, each keeping its cadence and where its turn lands. They differ by subject and angle, never by mechanism`;
+  `${count} STRONG objects, each a REMIX of the ONE video in the GROUNDING block: a different subject or angle on its shape, each keeping its cadence and where its turn lands. They differ by subject and angle, never by mechanism. The INTRA-BATCH DIVERSITY RULE above does not apply on this run: every hook shares the one video's archetype and mechanism; vary the subject and angle, not the structure`;
 
 /**
  * COUNT IS A PARAMETER now (Stage A, N-4): "3 hooks for my video" used to get 5 — the

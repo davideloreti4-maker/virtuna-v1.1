@@ -152,14 +152,31 @@ const PROJECTION_RULE = ` "personaStops" is YOUR honest estimate, as the writer,
  * 400 ("messages must contain the word 'json'") unless the literal word appears
  * in the messages; the compiled KC prompt is pure craft knowledge and carries no
  * serialization directive, so the contract lives here. Mirrors the StructuredIdea shape.
+ * `remix` swaps the pack rule only (a single-source run); off, the contract is byte-identical.
  */
-const IDEAS_OUTPUT_CONTRACT = `
+const ideasOutputContract = (remix = false) => `
 
 ---
 
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "ideas": [ { "title": string, "angle": string, "mechanism": string, "seedHook": string, "needsTake": boolean, "topic": string, "take": string, "format": string | null${PROJECTION_FIELD} } ] }
-Return an "ideas" array of exactly ${IDEA_COUNT} STRONG, distinct idea objects — each must earn its place (these are all shown to the creator, not filtered). Every field is required (use "" or null where empty); "seedHook" must be non-empty.${PROJECTION_RULE}`;
+Return an "ideas" array of exactly ${remix ? REMIX_PACK_RULE : `${IDEA_COUNT} STRONG, distinct idea objects`} — each must earn its place (these are all shown to the creator, not filtered). Every field is required (use "" or null where empty); "seedHook" must be non-empty.${PROJECTION_RULE}`;
+
+/**
+ * Which pack rule the writer gets. `plain`: no corpus reached it. `cite`: a numbered GROUNDING list
+ * it tags with `sourceIndex`. `remix` (one proven video per run, owner 2026-12-07): ONE video the
+ * single-source header tells every idea to take its format from; the server attaches it to every card.
+ * Mirrors hooks-runner's HooksContract.
+ */
+type IdeasContract = "plain" | "cite" | "remix";
+
+/**
+ * The pack rule of a single-source run. The header says every idea is a NEW subject told in this
+ * video's format; the cached system prompt (KC_IDEAS_SLICE) still says every idea in a batch MUST use
+ * a DIFFERENT archetype (its INTRA-BATCH DIVERSITY RULE). Those cannot both hold. The prompt stays
+ * byte-stable (warm-cache prefix), so this rule waives it by name, here and only on a single-source run.
+ */
+const REMIX_PACK_RULE = `${IDEA_COUNT} STRONG, distinct idea objects. The INTRA-BATCH DIVERSITY RULE above does not apply on this run: every idea is a NEW subject told in the format of the ONE video in the GROUNDING block, sharing its archetype and dominant mechanism; the ideas differ by subject, never by format`;
 
 /**
  * Grounded output contract (§11f fan-out — mirrors HOOKS_OUTPUT_CONTRACT_GROUNDED). Used ONLY
@@ -203,7 +220,8 @@ Do not hedge toward the middle.`,
  * rather than ambient: the model cannot satisfy the schema without naming who each idea is for,
  * so non-compliance is visible instead of silent.
  */
-function targetedOutputContract(grounded: boolean): string {
+function targetedOutputContract(contract: IdeasContract): string {
+  const grounded = contract === "cite";
   const groundedField = grounded ? `, "sourceIndex": number` : "";
   const groundedRule = grounded
     ? ` "sourceIndex" is the 1-based number of the GROUNDING example whose proven STRUCTURE this idea adapts, or 0 if none — never cite a source you did not actually use (honesty).`
@@ -215,7 +233,7 @@ function targetedOutputContract(grounded: boolean): string {
 
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "ideas": [ { "title": string, "angle": string, "mechanism": string, "seedHook": string, "needsTake": boolean, "topic": string, "take": string, "format": string | null, "targetArchetype": string${groundedField}${PROJECTION_FIELD} } ] }
-Return an "ideas" array of exactly ${IDEA_COUNT} STRONG, distinct idea objects, in assignment order — idea N is for person N from the list above. Every field is required (use "" or null where empty); "seedHook" must be non-empty. "targetArchetype" is the bare slug of the person this idea was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}`;
+Return an "ideas" array of exactly ${contract === "remix" ? `${REMIX_PACK_RULE}. In assignment order` : `${IDEA_COUNT} STRONG, distinct idea objects, in assignment order`} — idea N is for person N from the list above. Every field is required (use "" or null where empty); "seedHook" must be non-empty. "targetArchetype" is the bare slug of the person this idea was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}`;
 }
 
 // ─── Input type ───────────────────────────────────────────────────────────────
@@ -376,7 +394,7 @@ function coercePersonaStops(raw: unknown): number {
  */
 async function generateIdeasStructured(
   userMessage: string,
-  grounded: boolean,
+  contract: IdeasContract,
   targets: PersonaTarget[],
 ): Promise<StructuredIdea[]> {
   const ai = getQwenClient();
@@ -391,10 +409,10 @@ async function generateIdeasStructured(
   // Grounded runs carry sourceIndex so ideas can be attributed to the real outlier they adapted.
   const outputContract =
     targets.length > 0
-      ? targetedOutputContract(grounded)
-      : grounded
+      ? targetedOutputContract(contract)
+      : contract === "cite"
         ? IDEAS_OUTPUT_CONTRACT_GROUNDED
-        : IDEAS_OUTPUT_CONTRACT;
+        : ideasOutputContract(contract === "remix");
 
   let raw: string;
   try {
@@ -590,6 +608,10 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
     }
   }
   const citeSources = Boolean(corpus) && !source;
+  // The pack rule follows what the writer is shown: one video whose format every idea takes (its
+  // receipt survived assembly), a numbered list it cites from, or nothing. A source whose corpus the
+  // assembler shed was never seen, so its run gets the plain rule. Mirrors hooks-runner.
+  const contract: IdeasContract = runProof ? "remix" : citeSources ? "cite" : "plain";
 
   // Record which path shipped (Open Q1 resolved decision)
   const seedHookPath: "structured" | "markered" = "structured";
@@ -617,7 +639,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
   // carries the whole pipeline: the candidates AND their /10 projection AND the ranking signal.
   // ── STAGE: Generating (real boundary — the single LLM call) ──
   input.onStage?.("Generating", "active");
-  const firstBatch = await generateIdeasStructured(userMessage, citeSources, targets);
+  const firstBatch = await generateIdeasStructured(userMessage, contract, targets);
   input.onStage?.("Generating", "done");
   if (firstBatch.length === 0) {
     return { blocks: [], warnings: allWarnings, seedHookPath, scrapeAvailable };
@@ -682,7 +704,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
       try {
         const revised = await generateIdeasStructured(
           buildRevisePrompt(userMessage, first.rejections),
-          citeSources,
+          contract,
           targets,
         );
         const second = revised.length > 0 ? await checkBatch(revised) : null;

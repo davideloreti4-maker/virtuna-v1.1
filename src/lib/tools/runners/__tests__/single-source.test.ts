@@ -183,6 +183,100 @@ describe("hooks — the pack rule on a single-source run asks for remixes of the
 });
 
 /**
+ * The cached system prompt (KC_HOOKS_SLICE, KC_IDEAS_SLICE) carries an INTRA-BATCH DIVERSITY RULE:
+ * every item a different archetype, "structural, not optional". On a single-source run every item
+ * remixes ONE video, so that rule and the remix contract cannot both hold. The system prompts stay
+ * byte-stable (cached prefix); the output contract of a single-source run waives the rule instead,
+ * and only there.
+ */
+describe("the diversity rule is waived in the output contract of a single-source run only", () => {
+  const WAIVER = "INTRA-BATCH DIVERSITY RULE above does not apply on this run";
+  const calibrated = {
+    id: "aud-1",
+    user_id: "user-1",
+    name: "Students",
+    type: "target",
+    platform: "tiktok",
+    goal_label: "Grow",
+    goal_intent: "grow",
+    is_general: false,
+    is_preset: false,
+    persona_weights: { fyp: 0.4, niche: 0.4, loyalist: 0.15, cross_niche: 0.05 },
+    personas: [
+      { archetype: "lurker", repaint: "Watches quietly.", temperature: "cold", disposition: "scanner", share: 0.3 },
+      { archetype: "saver", repaint: "Saves to try later.", temperature: "warm", disposition: "collector", share: 0.3 },
+    ],
+    profile: null,
+    calibration: null,
+    created_at: "2026-11-25T00:00:00Z",
+    updated_at: "2026-11-25T00:00:00Z",
+  } as never;
+  /** The output contract: what follows the cached KC prompt. The KC slice names the rule too. */
+  const contractOf = (system: string) => system.slice(system.indexOf("OUTPUT FORMAT"));
+  const modes = {
+    single: gathered(),
+    cite: gathered({ source: undefined }),
+    plain: gathered({ corpus: undefined, examples: [], warrant: "none", grounded: false, source: undefined }),
+  };
+  const cases = (["single", "cite", "plain"] as const).flatMap((mode) =>
+    [
+      { mode, aud: "general", audience: null },
+      { mode, aud: "targeted", audience: calibrated },
+    ].map((c) => ({ ...c, waived: mode === "single" })),
+  );
+
+  it.each(cases)("hooks, $mode, $aud: waived=$waived", async ({ mode, audience, waived }) => {
+    await setGather(modes[mode]);
+    const create = await setQwen({ hooks: [hook(1, 0), hook(2, 0)] });
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
+    await runHooksPipeline({ ask: "2 hooks", platform: "tiktok", profileRow: null, count: 2, audience });
+    info.mockRestore();
+
+    const system = systemPrompt(create);
+    // The cached prefix is untouched: the slice still states the rule on every run.
+    expect(system).toContain("**INTRA-BATCH DIVERSITY RULE (structural, not optional)**");
+    if (waived) {
+      expect(contractOf(system)).toContain(
+        `${WAIVER}: every hook shares the one video's archetype and mechanism; vary the subject and angle, not the structure`,
+      );
+    } else {
+      expect(system).not.toContain(WAIVER);
+    }
+  });
+
+  it.each(cases)("ideas, $mode, $aud: waived=$waived", async ({ mode, audience, waived }) => {
+    await setGather(modes[mode]);
+    const create = await setQwen(ideasResponse(0));
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    await runIdeasPipeline({ ask: "ideas", platform: "tiktok", profileRow: null, audience });
+
+    const system = systemPrompt(create);
+    expect(system).toContain("**INTRA-BATCH DIVERSITY RULE (structural, not optional)**");
+    if (waived) {
+      expect(contractOf(system)).toContain(
+        `${WAIVER}: every idea is a NEW subject told in the format of the ONE video in the GROUNDING block`,
+      );
+      // Still never asked to cite: the server attaches the run's source.
+      expect(system).not.toContain("sourceIndex");
+    } else {
+      expect(system).not.toContain(WAIVER);
+    }
+  });
+
+  it("ideas: the corpus shed by the assembler leaves the plain contract, with no waiver", async () => {
+    await setGather(gathered());
+    const { assembleBundle } = await import("@/lib/kc/assembler");
+    (assembleBundle as ReturnType<typeof vi.fn>).mockImplementationOnce(() => "PROFILE\n\nASK");
+    const create = await setQwen(ideasResponse(0));
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    await runIdeasPipeline({ ask: "ideas", platform: "tiktok", profileRow: null });
+
+    expect(systemPrompt(create)).not.toContain(WAIVER);
+  });
+});
+
+/**
  * A readout, never a gate: how many hooks on a run-source pack actually instantiate the source's
  * madlib. Every card carries the receipt either way; the count is what tells a reader whether the
  * writer remixed the video it was shown.
