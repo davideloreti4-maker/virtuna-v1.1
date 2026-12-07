@@ -59,9 +59,17 @@ beforeEach(() => {
   vi.stubEnv("BILLING_ENFORCE_QUOTA", "false");
 });
 
-async function load(newLook = true) {
+/** `planMove`: the plan move's release switch on (`PLAN_MOVE_READY`, false until the buyer email lands), the module
+ *  otherwise its own. */
+async function load(newLook = true, planMove = false) {
   vi.resetModules();
   vi.doMock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: newLook }));
+  if (planMove) {
+    vi.doMock("@/lib/funnel-next/restore", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/funnel-next/restore")>()),
+      PLAN_MOVE_READY: true,
+    }));
+  }
   vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => client() }));
   vi.doMock("next/headers", () => ({
     cookies: async () => ({ get: (name: string) => (name === "funnel_v2" && cookieOn ? { name, value: "1" } : undefined) }),
@@ -79,6 +87,7 @@ async function load(newLook = true) {
   return {
     Page: page.default,
     FunnelFlow: (await import("@/components/funnel-next/funnel-flow")).FunnelFlow,
+    FunnelRestore: (await import("@/components/funnel-next/funnel-restore")).FunnelRestore,
     NewAudienceNext: (await import("@/components/audience-next/new-audience-next")).NewAudienceNext,
   };
 }
@@ -89,6 +98,7 @@ afterEach(() => {
   vi.doUnmock("@/lib/supabase/server");
   vi.doUnmock("next/headers");
   vi.doUnmock("@/lib/audience/resolve-user-audience");
+  vi.doUnmock("@/lib/funnel-next/restore");
   vi.resetModules();
   vi.restoreAllMocks();
 });
@@ -162,5 +172,35 @@ describe("/audience/new?funnel", () => {
     throwing = new TypeError("supabase.from is not a function");
     const { Page } = await load();
     await expect(Page(search({ funnel: "1" }))).rejects.toThrow("supabase.from is not a function");
+  });
+});
+
+describe("/audience/new?funnel=restore ('Already paid? Sign in', signed in)", () => {
+  it("the plan move off (until the buyer email lands): the funnel's build page, as for any ?funnel", async () => {
+    user = { id: "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a", is_anonymous: false };
+    const { Page, FunnelFlow } = await load();
+    const el = (await Page(search({ funnel: "restore" }))) as El;
+    expect(el.type).toBe(FunnelFlow);
+    expect(el.props.place).toEqual({ kind: "build" });
+  });
+  it("the plan move on, signed in to an account: the restore page, no funnel facts read", async () => {
+    user = { id: "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a", is_anonymous: false };
+    const { Page, FunnelRestore } = await load(true, true);
+    const el = (await Page(search({ funnel: "restore" }))) as El;
+    expect(el.type).toBe(FunnelRestore);
+    expect(funnelReads()).toEqual([]);
+  });
+  it("the plan move on, an anonymous session (the route refuses it): not the restore page; the funnel as for any ?funnel", async () => {
+    const { Page, FunnelFlow } = await load(true, true);
+    const el = (await Page(search({ funnel: "restore" }))) as El;
+    expect(el.type).toBe(FunnelFlow);
+  });
+  it("the plan move on, the funnel off for this browser: the page exactly as before", async () => {
+    user = { id: "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a", is_anonymous: false };
+    cookieOn = false;
+    const { Page, NewAudienceNext } = await load(true, true);
+    const el = (await Page(search({ funnel: "restore" }))) as El;
+    expect(el.type).toBe(NewAudienceNext);
+    expect(funnelReads()).toEqual([]);
   });
 });

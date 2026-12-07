@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { BuildingView } from "@/components/audience-next/building-view";
 import type { AudienceLock, PageLock } from "@/components/audience-next/locked-card";
+import { Button } from "@/components/ui/button";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { initialOf } from "@/lib/audience-next/audience-model";
 import { startBuild, type BuildState } from "@/lib/audience-next/build-state";
@@ -29,6 +30,7 @@ import {
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 
+import { AccountCard } from "./cards/account-card";
 import { BuildFailedCard } from "./cards/build-failed-card";
 import { BuildingCard } from "./cards/building-card";
 import { IsItYouCard } from "./cards/is-it-you-card";
@@ -72,6 +74,12 @@ interface Build {
  * for this user, the page is still this funnel's reveal, in the words of the path the server's read says (or, paid
  * here, "Unlocking your trial…"), so it is never left blurred with nothing to press.
  *
+ * An anonymous user with a plan bought it in this funnel (only the funnel makes anonymous sessions): "Save your
+ * account" comes before anything else, on either page, kept answers or none (spec §1 screen 7). A pay-first buyer's
+ * build runs under it: read here, or polled for when this page is not reading it; how it ended without an audience is
+ * said under the save, which stays open (the buyer's session is never replaced, `renewSession` refuses). The save done,
+ * the facts are read again.
+ *
  * A build ends one of five ways. Made: the audience id is kept the moment the `done` frame is read. Unreadable:
  * the creator card. Ours: the route's sentence with Try again, or the build-failed card when it has none (a
  * refusal, or a session refused twice: a 401 makes the anonymous session again once and sends the build again).
@@ -88,7 +96,11 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   const [failed, setFailed] = useState<{ sentence: string | null } | null>(null);
   const [reading, setReading] = useState(false);
   const [checkout, setCheckout] = useState(false);
+  // The account card's sentence after a plan move that moved nothing (the plan move, off until the buyer email).
+  const [said, setSaid] = useState<string | null>(null);
   const running = useRef(false);
+  // The account card's wrapper: Try again under the save goes with the failure, so the focus goes back to the card.
+  const accountCard = useRef<HTMLDivElement>(null);
 
   /** Runs a build. `withAnswers`: the answers that start it, written in the same patch as its time (a render
    *  between them would read as a build that failed). */
@@ -134,6 +146,12 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   const stage = view?.stage ?? null;
   const audienceId = view?.audienceId ?? null;
   const placeAudience = place.kind === "audience" ? place.audienceId : null;
+  // Bought in this funnel and not saved yet: the account card, whatever the kept answers say.
+  const saving = facts.anonymous && facts.hasPlan;
+  // A pay-first buyer's build, started after paying with no audience yet: running (may still be on the server) or
+  // lost past its time (the build-failed state, under the account card).
+  const paidBuild = stage === "account" && !audienceId && answers !== null && startedAfterPaying(answers);
+  const paidBuildRuns = paidBuild && isRunning(answers.buildStartedAt, now, RESUME_BUILD_MS);
 
   // The right page for the stage: an audience made → its page; none → the build page; out of the funnel → the
   // build page becomes today's /audience/new (an audience page just draws itself: a replace to the same page would
@@ -141,7 +159,8 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   useEffect(() => {
     if (!stage) return;
     if (stage === "none") {
-      if (placeAudience === null) router.replace("/audience/new");
+      // An anonymous buyer with no kept answers saves the account here first.
+      if (placeAudience === null && !saving) router.replace("/audience/new");
       return;
     }
     if (placeAudience === null) {
@@ -149,25 +168,28 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
     } else if (audienceId !== placeAudience) {
       router.replace(audienceId ? `/audience/${encodeURIComponent(audienceId)}?funnel=1` : FUNNEL_ENTRY);
     }
-  }, [stage, audienceId, placeAudience, router]);
+  }, [stage, audienceId, placeAudience, saving, router]);
 
   // A build running on the server that this page is not reading (a return mid-build, a lost stream): poll for its
-  // audience.
+  // audience. Under the account card too, while a pay-first buyer's build has time left.
+  const unread = stage === "building" || paidBuildRuns;
   useEffect(() => {
-    if (stage !== "building" || reading || failed) return;
+    if (!unread || reading || failed) return;
     const t = setInterval(() => void refresh(), POLL_MS);
     return () => clearInterval(t);
-  }, [stage, reading, failed, refresh]);
+  }, [unread, reading, failed, refresh]);
 
   // Paid with no audience yet (pay-first): the build runs now, under the account card while anonymous, once the
   // plan has landed (before it the route refuses the build again). A time kept from before the payment does not
-  // count as running. Started from a timer, not the effect's body: a change before it fires (or StrictMode's second
-  // mount) cancels it, and the run's own state lands outside the effect.
+  // count. A build started after paying is never started again by itself: it runs (the poll waits for it), or it was
+  // lost past its time (`build-failed`, or the same state under the account card), and Try again starts it. Started
+  // from a timer, not the effect's body: a change before it fires (or StrictMode's second mount) cancels it, and the
+  // run's own state lands outside the effect.
   useEffect(() => {
     if (!answers || reading || failed || audienceId || answers.unreadable) return;
     if (stage !== "building" && stage !== "account") return;
     if (!facts.hasPlan) return;
-    if (startedAfterPaying(answers) && isRunning(answers.buildStartedAt, Date.now(), RESUME_BUILD_MS)) return;
+    if (startedAfterPaying(answers)) return;
     const { handle, platform, isOwn, lens } = answers;
     if (!handle || isOwn === undefined || !lens) return;
     const t = setTimeout(() => void start({ handle, platform: platform ?? "tiktok", isOwn, goal: lens }), 0);
@@ -178,9 +200,11 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   // The audience page keeps one wrapper in every branch, so it never mounts again as the funnel's stage comes in.
   // Before the kept answers are read (the server's render and the first frame), a funnel visitor's page is locked.
   if (!answers || !view || stage === null) return place.kind === "audience" ? <div className="contents">{place.render(visitor ? "pending" : null)}</div> : null;
-  if (stage === "none" && !visitor) return place.kind === "audience" ? <div className="contents">{place.render(null)}</div> : null;
-  // No kept answers for a funnel visitor on an audience page: this page's reveal, or, paid here, its unlocking.
-  const shownStage: FunnelStage = stage === "none" ? (isRunning(answers.paidAt, now, PAID_GRACE_MS) ? "unlocking" : "reveal") : stage;
+  if (stage === "none" && !visitor && !saving) return place.kind === "audience" ? <div className="contents">{place.render(null)}</div> : null;
+  // No kept answers: an anonymous buyer saves the account; a funnel visitor on an audience page gets this page's
+  // reveal, or, paid here, its unlocking.
+  const shownStage: FunnelStage =
+    stage === "none" ? (saving ? "account" : isRunning(answers.paidAt, now, PAID_GRACE_MS) ? "unlocking" : "reveal") : stage;
 
   const handle = answers.handle ?? "";
   const platform = answers.platform ?? "tiktok";
@@ -231,7 +255,46 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
       />
     );
   else if (shownStage === "unlocking") card = <UnlockingCard onLanded={refresh} />;
-  // The reveal has no card: the page locks itself (below). Task 16: account. Task 17: upload, testing, test-failed, done.
+  else if (shownStage === "account") {
+    // The pay-first build under the save: how it ended without an audience (the route's sentence, a failure with none,
+    // a 401, lost past its time), with Try again. The save stays open: it is what protects the purchase.
+    const buildFailed = failed
+      ? (failed.sentence ?? FUNNEL_WORDS.buildFailed.lead)
+      : paidBuild && !paidBuildRuns && !reading
+        ? FUNNEL_WORDS.buildFailed.lead
+        : null;
+    card = (
+      <div ref={accountCard} className="flex flex-col gap-4">
+        <AccountCard
+          next={place.kind === "audience" ? `/audience/${encodeURIComponent(place.audienceId)}?funnel=1` : FUNNEL_ENTRY}
+          onDone={(sentence) => {
+            if (sentence) setSaid(sentence);
+            void refresh();
+          }}
+        />
+        {/* Always in the card (an alert region), empty while the build runs or when there is none. */}
+        <div className={buildFailed ? "flex flex-col gap-3 border-t border-border pt-4" : "contents"}>
+          <p role="alert" data-funnel-build-failed="" className={buildFailed ? "text-ui text-foreground" : "sr-only"}>
+            {buildFailed ?? ""}
+          </p>
+          {buildFailed && (
+            <Button
+              variant="secondary"
+              size="lg"
+              onClick={() => {
+                // The button goes as the build starts again: the card's title takes the focus (not the dialog).
+                accountCard.current?.querySelector<HTMLElement>("h2")?.focus();
+                again();
+              }}
+            >
+              {FUNNEL_WORDS.buildFailed.retry}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  // The reveal has no card: the page locks itself (below). Task 17: upload, testing, test-failed, done.
 
   // The backdrop is the build as it runs, never an outcome: the card says how it ended (a failed view's sentence and
   // buttons are not the funnel's, and its "Account not found" would blame the handle behind "on our side").
@@ -257,10 +320,13 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
       : null;
   const background =
     place.kind === "build" ? (
-      // Never interactive: the cards answer for the build while the funnel runs.
-      <div className="mx-auto w-full max-w-[520px] px-4 pt-6" inert>
-        <BuildingView state={shown} slow={false} mode="new" whose={isOwn ? "your" : "their"} initial={initialOf(handle)} onTryAgain={() => {}} keepOpen={null} />
-      </div>
+      // Never interactive: the cards answer for the build while the funnel runs. No handle kept (an anonymous buyer
+      // saving the account): no build to draw.
+      handle ? (
+        <div className="mx-auto w-full max-w-[520px] px-4 pt-6" inert>
+          <BuildingView state={shown} slow={false} mode="new" whose={isOwn ? "your" : "their"} initial={initialOf(handle)} onTryAgain={() => {}} keepOpen={null} />
+        </div>
+      ) : null
     ) : (
       <div className="contents" inert={card !== null}>
         {place.render(lock)}
@@ -288,7 +354,7 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   return (
     <>
       {background}
-      <FunnelOverlay card={shownStage} notice={notice}>
+      <FunnelOverlay card={shownStage} notice={notice ?? said}>
         {card}
       </FunnelOverlay>
     </>

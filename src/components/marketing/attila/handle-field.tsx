@@ -9,6 +9,7 @@ import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { linkPlatformOf, readHandle } from "@/lib/funnel-next/handle";
 import { goTo } from "@/lib/funnel-next/navigate";
 import { INSTAGRAM_IN_FUNNEL } from "@/lib/funnel-next/platforms";
+import { PLAN_MOVE_READY, RESTORE_SIGN_IN } from "@/lib/funnel-next/restore";
 import type { FunnelPlatform } from "@/lib/funnel-next/step";
 import { useFunnelOn } from "@/lib/funnel-next/use-funnel-on";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
@@ -321,7 +322,8 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
       <p id={lineId} role="status" className={f.line}>
         {line}
       </p>
-      <a href="/login" className={f.under}>
+      {/* The plan move ships off until the buyer email lands: until then the plain sign-in page. */}
+      <a href={PLAN_MOVE_READY ? RESTORE_SIGN_IN : "/login"} className={f.under}>
         {w.alreadyPaid}
       </a>
     </form>

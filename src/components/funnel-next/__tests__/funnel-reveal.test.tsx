@@ -288,7 +288,7 @@ describe("locked from the first frame (a funnel visitor: anonymous, no plan)", (
     expect(screen.queryByRole("button", { name: lockedAction(true) })).toBeNull();
     expect(kept()).toMatchObject({ userId: USER, paidAt: expect.any(Number) });
   });
-  it("no kept answers, Whop's succeeded return: 'Unlocking your trial…'; the plan lands: the page unlocks", async () => {
+  it("no kept answers, Whop's succeeded return: 'Unlocking your trial…'; the plan lands: the page unlocks under 'Save your account'", async () => {
     localStorage.clear();
     window.history.replaceState(null, "", `/audience/${AUD}?funnel=paid&status=succeeded`);
     render(<FunnelFlow facts={FACTS} place={place} />);
@@ -298,6 +298,9 @@ describe("locked from the first frame (a funnel visitor: anonymous, no plan)", (
     state = { ...FACTS, hasPlan: true };
     expect(await screen.findByText("the audience, unlocked", {}, { timeout: 3_000 })).toBeTruthy();
     await waitFor(() => expect(screen.queryByText(W.unlocking.title)).toBeNull());
+    // Still anonymous: the save comes before anything else (Task 16).
+    expect(screen.getByRole("heading", { name: W.account.title })).toBeTruthy();
+    expect(screen.getByText("the audience, unlocked").closest("[inert]")).not.toBeNull();
   });
   it("a signed-in visitor without a plan and no kept answers: the page as it is (today's behaviour)", async () => {
     localStorage.clear();

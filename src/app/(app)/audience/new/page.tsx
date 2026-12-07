@@ -10,6 +10,7 @@ import { headers } from "next/headers";
 import { AudienceCreate, type CreateDoor } from "@/components/audience/audience-create";
 import { NewAudienceNext } from "@/components/audience-next/new-audience-next";
 import { FunnelFlow } from "@/components/funnel-next/funnel-flow";
+import { FunnelRestore } from "@/components/funnel-next/funnel-restore";
 import { PageShell, SurfaceHeader } from "@/components/surfaces/surface-header";
 import { resolveUserAudience } from "@/lib/audience/resolve-user-audience";
 import { ownAudiences } from "@/lib/audience-next/audience-model";
@@ -19,6 +20,7 @@ import { createClient } from "@/lib/supabase/server";
 import { clientIpOf } from "@/lib/funnel-next/client-ip";
 import { FactsUnavailableError, loadServerFacts } from "@/lib/funnel-next/facts";
 import { isFunnelOn } from "@/lib/funnel-next/server-switch";
+import { PLAN_MOVE_READY } from "@/lib/funnel-next/restore";
 
 export const metadata = {
   title: "New audience | Attila",
@@ -40,7 +42,8 @@ export default async function NewAudiencePage({
     mode?: string;
     // The funnel's first visit (plan 01-start-and-profile): the screen starts the build /start held.
     guide?: string;
-    // The handle-first funnel's build page (`?funnel=1`, or Whop's `?funnel=paid` return before an audience exists).
+    // The handle-first funnel's build page (`?funnel=1`, or Whop's `?funnel=paid` return before an audience exists);
+    // `?funnel=restore`: "Already paid? Sign in", signed in, moves the paid anonymous plan here (while PLAN_MOVE_READY).
     funnel?: string;
   }>;
 }) {
@@ -53,6 +56,8 @@ export default async function NewAudiencePage({
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    // Signed in to an account (the route refuses an anonymous session), the plan moves; no funnel facts are read.
+    if (user && !user.is_anonymous && sp.funnel === "restore" && PLAN_MOVE_READY) return <FunnelRestore />;
     const facts = user
       ? await loadServerFacts(supabase, user, clientIpOf(await headers())).catch((e: unknown) => {
           if (!(e instanceof FactsUnavailableError)) throw e;

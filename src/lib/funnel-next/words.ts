@@ -60,6 +60,8 @@ export const FUNNEL_WORDS = {
     taken: "This email already has an account. Use a different email.",
     restoreTitle: "Sign in to your account",
     restoreLead: "Sign in with the email you paid with. Your trial moves to that account.",
+    restoreNone: "We found no trial paid with this account's email.",
+    open: "Open Attila",
     restoreTaken: "This email already has an account. We sent a code to sign in, and your trial moves there.",
     verifyEmail: "Sign in with an email code to restore",
     targetHasPlan: "That account already has a plan, so your new trial stays where it is.",

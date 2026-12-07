@@ -29,12 +29,13 @@ export type ClaimLinkResult = { ok: true } | { ok: false; error: string };
 /** Where the OAuth round-trip lands. `next` survives the provider redirect via the
  *  callback's `safeNext` (which preserves the query) — /home re-opens the visitor's
  *  (now unsealed) thread, and `claimed=1` tells its funnel-return inlet to auto-open
- *  the verdict they paid for instead of leaving them on a silent thread. */
-export function googleLinkRedirectUrl(origin: string): string {
-  return `${origin}/auth/callback?next=${encodeURIComponent("/home?claimed=1")}`;
+ *  the verdict they paid for instead of leaving them on a silent thread. The handle-first
+ *  funnel's card 7 passes its own page instead. */
+export function googleLinkRedirectUrl(origin: string, next = "/home?claimed=1"): string {
+  return `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
 }
 
-async function stampOnboardingComplete(
+export async function stampOnboardingComplete(
   supabase: ReturnType<typeof createClient>,
 ): Promise<void> {
   try {
@@ -68,13 +69,13 @@ async function stampOnboardingComplete(
  * `enable_manual_linking` on the Supabase project (owner has it in hand); a disabled
  * project answers with an error here, never a silent no-op.
  */
-export async function beginGoogleLink(origin: string): Promise<ClaimLinkResult> {
+export async function beginGoogleLink(origin: string, next?: string): Promise<ClaimLinkResult> {
   const supabase = createClient();
   await stampOnboardingComplete(supabase);
 
   const { error } = await supabase.auth.linkIdentity({
     provider: "google",
-    options: { redirectTo: googleLinkRedirectUrl(origin) },
+    options: { redirectTo: googleLinkRedirectUrl(origin, next) },
   });
 
   if (error) {
