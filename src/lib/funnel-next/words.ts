@@ -1,20 +1,49 @@
 /**
- * Every word the funnel's cards say (spec §1). No digit may appear here (words.test.ts): counts, prices and
- * the teaser sentence are built from data by functions in teaser-words.ts.
+ * Every word the funnel says (spec 2026-12-07 handle-first, §1 and §3). No digit and no spelled-out number may
+ * appear here (words.test.ts): counts come from data, the price from TRIAL (actions.ts). Functions take a bare
+ * handle (no "@").
  */
 export const FUNNEL_WORDS = {
   dialogTitle: "Set up Attila",
-  platform: { title: "Where do you post?", tiktok: "TikTok", instagram: "Instagram", alreadyPaid: "Already paid? Sign in" },
-  niche: { title: "Your niche", hint: "We'll show you what's working in it." },
-  feed: { title: "Your feed is ready", next: "Next" },
-  teaser: {
-    title: "Your niche's top video, played to its audience",
-    paymentFailed: "The payment didn't go through. Nothing was charged.",
+  audienceOf: (handle: string, isOwn: boolean) => (isOwn ? "your audience" : `@${handle}'s audience`),
+  field: {
+    label: "Your handle",
+    at: "@",
+    placeholder: "yourhandle",
+    platform: "Where you post",
+    tiktok: "TikTok",
+    instagram: "Instagram",
+    go: "Build my audience, free",
+    alreadyPaid: "Already paid? Sign in",
+    open: "Open Attila",
+    invalid: "That doesn't look like a handle. Type it as it shows on your profile.",
+    noSession: "Attila couldn't start just now. Try again in a moment.",
+  },
+  isItYou: {
+    title: (handle: string) => `Is @${handle} you?`,
+    yes: "Yes, it's me",
+    no: "No, a creator I look up to",
+  },
+  lens: { title: "What do you want from your next post?", views: "More views", sales: "More sales" },
+  building: {
+    title: (handle: string, isOwn: boolean) => (isOwn ? "Building your audience" : `Building @${handle}'s audience`),
+    followers: "followers",
+    reading: (handle: string) => `Reading @${handle}…`,
+  },
+  unreadable: {
+    lead: (handle: string) => `We couldn't read @${handle}. It may be private, or have no posts yet.`,
+    offer: "No posts yet? Use a creator you'd like to grow like",
+    go: "Build their audience",
+  },
+  buildFailed: { lead: "The build stopped before it finished. Nothing was charged.", retry: "Try again" },
+  reveal: { paymentFailed: "The payment didn't go through. Nothing was charged." },
+  unlocking: {
+    title: "Unlocking your trial…",
+    still: "Payment received. Your trial is still on its way; this page keeps checking.",
   },
   account: {
     title: "Save your account",
     lead: "Your trial is on. Save it to this email so you never lose it.",
-    restoreLead: "Sign in with the email you paid with. Your trial moves to that account.",
     email: "Email",
     send: "Send code",
     code: "The code from your email",
@@ -22,23 +51,27 @@ export const FUNNEL_WORDS = {
     resend: "Send again",
     otherEmail: "Use a different email",
     google: "Continue with Google",
-    taken: "This email already has an account. We sent a code to sign in, and your trial moves there.",
-    targetHasPlan: "That account already has a plan, so your new trial stays on this one.",
     failed: "That didn't work. Check the code and try again.",
+    unavailable: "Saving is unavailable right now.",
+    taken: "This email already has an account. Use a different email.",
+    restoreTitle: "Sign in to your account",
+    restoreLead: "Sign in with the email you paid with. Your trial moves to that account.",
+    restoreTaken: "This email already has an account. We sent a code to sign in, and your trial moves there.",
+    verifyEmail: "Sign in with an email code to restore",
+    targetHasPlan: "That account already has a plan, so your new trial stays where it is.",
   },
-  handle: {
-    title: "Your handle",
-    tiktok: "Your TikTok handle",
-    instagram: "Your Instagram handle",
-    go: "Build my audience",
-    unlocking: "Unlocking your trial…",
-    stillBuilding: "Still building your audience. This takes about two minutes.",
-    invalid: "That doesn't look like a handle. Type it as it shows on your profile.",
-    stillUnlocking: "Payment received. Your trial is still on its way; this page keeps checking.",
-    unreadable: "We couldn't read that account. It may be private, or have no posts yet.",
-    fallbackLead: "You can still test today, on an audience built for your niche:",
-    upload: "Upload your latest video",
-    topVideo: "Test my niche's top video instead",
+  upload: {
+    title: "Upload your video",
+    missingLatest: "We couldn't find your latest post. Upload it here instead.",
+    creatorLead: (handle: string) => `Upload a video to test it on @${handle}'s audience.`,
+    pick: "Choose a video",
+    uploading: "Uploading…",
+    failed: "The upload didn't finish. Try again.",
   },
-  result: { title: "Testing your latest post", running: "Playing it to your audience…", failed: "The Test didn't finish.", retry: "Try again" },
+  testing: {
+    title: (isOwn: boolean) => (isOwn ? "Testing your latest post" : "Testing your video"),
+    running: "Playing it to the audience…",
+    failed: "The Test didn't finish.",
+    retry: "Try again",
+  },
 } as const;
