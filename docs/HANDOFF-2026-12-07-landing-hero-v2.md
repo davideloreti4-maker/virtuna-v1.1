@@ -1,4 +1,10 @@
-# Handoff 2026-12-07: landing hero v2 (built, reviewed, not merged)
+# Handoff 2026-12-07: landing hero v2 (merged and live, #677)
+
+> **Update, 2026-12-07 evening:** hero v2 is on `main` and live. PR #677 merged as `fefc21a1c` after its own PR prep:
+> `origin/main` merged in, tsc, unit 318/318, `next build`, and the full landing e2e on a production build, 80/80.
+> Open items 1 (Task 9 follow-ups) and 3 (PR prep) are done. Open item 2 is built in PR #678: the headline steps down
+> to 34 px under 360 px and reads "to get your next post to 1M views." (owner); four lines at 357 and at 344. The text
+> below is the pre-merge handoff, kept as written.
 
 The owner rebuilt the attilalabs.com hero to convert like volumereel.com: brainstorm → spec → plan → 9 tasks, built by
 subagents with a review after each task. The hero is done and green. It is NOT on `main`; nothing has deployed. The owner
@@ -132,6 +138,9 @@ asked for a fresh session to continue the hero from here.
   everything before it. If the funnel PR merges to `main` first, hero v2 deploys inside it.
   - Hero v2 has not had its own PR prep: no merge of `origin/main`, and no production e2e after Task 9.
   - The owner must decide the order: hero v2's own PR first, or ship them together.
+  - **Resolved (2026-12-07 evening):** hero v2 shipped first, on its own (#677, `fefc21a1c`). Those commits are now
+    ancestors of `main`, so the funnel PR no longer carries them. `git merge-tree` shows `origin/feat/funnel-v2` at
+    `b17510f9b` merging cleanly with `main` and with #678. Past hero v2, the funnel branch touches no hero file.
 - **`HandleField`** is built and reviewed on `feat/funnel-v2` (`42db0f51f`). It is not on main.
   - **Import:** `import { HandleField } from "./handle-field";` inside `src/components/marketing/attila/`.
   - **Props:** `{ variant: "ink" | "cream"; where: "hero" | "close"; className?: string; off?: ReactNode }`.
