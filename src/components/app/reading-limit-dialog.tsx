@@ -330,9 +330,6 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
         <CheckoutModal
           open={!!checkoutPlan}
           onClose={() => setCheckoutPlan(null)}
-          // The trial wall's checkout repeats what the wall said the dollar buys (shown only when the server
-          // applied the trial; a refused trial keeps the modal's own full-price words).
-          subheading={trialOffer ?? undefined}
           planId={checkoutPlan}
           // Only a customer with no plan AND no trial history enters through the $1 trial. An
           // existing subscriber upgrading pays the plan price — handing them a second $1 trial

@@ -31,11 +31,10 @@ interface CheckoutModalProps {
    */
   funnel?: boolean;
   /**
-   * Copy overrides for the RESOLVED-trial state only. The denied/full-price branches keep
+   * Title override for the RESOLVED-trial state only. The denied/full-price branches keep
    * their honest defaults — a caller's funnel framing must never dress a full-price charge.
    */
   heading?: string;
-  subheading?: string;
   onComplete?: () => void;
 }
 
@@ -105,7 +104,6 @@ export function CheckoutModal({
   trial = false,
   funnel = false,
   heading,
-  subheading,
   onComplete,
 }: CheckoutModalProps) {
   const plan = getPlan(planId);
@@ -196,6 +194,8 @@ export function CheckoutModal({
         size="lg"
         className="p-0 max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto"
         style={WHITE_SHEET}
+        // The $1 trial has no line under its title (below), so nothing describes the dialog.
+        {...(trialApplied ? { "aria-describedby": undefined } : {})}
       >
         <DialogHeader className="p-6 pb-4">
           <DialogTitle>
@@ -205,14 +205,16 @@ export function CheckoutModal({
                 ? `Get ${plan.name}`
                 : `Upgrade to ${plan.name}`}
           </DialogTitle>
-          <DialogDescription>
-            {trialApplied
-              ? (subheading ??
-                `${TRIAL.price} for ${TRIAL.days} days, then ${plan.price}${plan.priceSuffix}. Cancel anytime.`)
-              : trial
+          {/* The $1 trial: no line. Whop's form right under the title states the price and when the plan
+              starts (owner, 2026-12-07). A refused trial or a plain upgrade keeps its line: it is why the
+              price is the plan's. */}
+          {!trialApplied && (
+            <DialogDescription>
+              {trial
                 ? `Your account has already used its ${TRIAL.price} trial — ${plan.name} is ${plan.price}${plan.priceSuffix}.`
                 : `Complete your payment to unlock ${plan.name}.`}
-          </DialogDescription>
+            </DialogDescription>
+          )}
         </DialogHeader>
         <div className="px-6 pb-6">
           {loading && (

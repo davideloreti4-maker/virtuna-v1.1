@@ -87,6 +87,22 @@ describe("CheckoutModal on Whop Elements", () => {
     expect(whop.mounted.at(-1)).not.toHaveProperty("returnUrl");
   });
 
+  it("the $1 trial: the title names the plan and no line repeats the price under it", async () => {
+    render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial />);
+
+    const dialog = await screen.findByRole("dialog", { name: "Start Creator for $1" });
+    await screen.findByRole("button", { name: "whop-pay" });
+    expect(dialog.textContent).not.toMatch(/days, then|Cancel anytime/);
+    expect(dialog.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("a refused trial still says why the price is the plan's", async () => {
+    checkoutAnswer = new Response(JSON.stringify({ checkoutConfigId: "ch_test", planId: "starter", trialApplied: false }));
+    render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial />);
+
+    expect(await screen.findByText("Your account has already used its $1 trial — Creator is $49/mo.")).toBeTruthy();
+  });
+
   it("a payment: records checkout_paid, hands the payment on and closes", async () => {
     const onComplete = vi.fn();
     const onClose = vi.fn();
