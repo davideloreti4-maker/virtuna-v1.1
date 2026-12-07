@@ -12,38 +12,57 @@ import { LEDGER_SHOWN } from "../ledger";
 import { LOGOS } from "../logos";
 import { priceWords } from "../price-words";
 import { Questions } from "../questions";
-import { count, SCALE, short } from "../scale";
+import { count, SCALE, short, spoken } from "../scale";
 import { WORDS } from "../words";
 
 /** The page's one action says the price. */
-const START = `Start for ${TRIAL.price}`;
+const START = `Try Attila for ${TRIAL.price}`;
 
 afterEach(cleanup);
 
 describe("AttilaLanding", () => {
-  it("leads with the headline in two tones, and says under the hero's action what the dollar buys", () => {
+  it("leads on VolumeReel's skeleton: the badge, the count you can steal, the goal in grey, a real post as proof", () => {
     render(<AttilaLanding />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1).toHaveTextContent(`${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-    expect(h1.querySelector("span")).toHaveTextContent(WORDS.hero.titleEnd);
-    const hero = h1.closest("section")!;
-    // the page's first line, over the headline: the dataset's count, from scale.ts (the owner's figure)
-    const first = hero.querySelector("p")!;
-    expect(first.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(first.textContent).toContain(`${count(SCALE.dataset)} ${WORDS.hero.stat.dataset}`);
+    // the headline as a reader hears it: the dataset's count (scale.ts, the owner's figure), what it is, then the goal
+    expect(h1).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
     expect(count(SCALE.dataset)).toBe("10,283,914");
+    // (compared as written: the matcher folds the no-break space that keeps "1 million" on one line)
+    expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
+    const hero = h1.closest("section")!;
+    // the badge is the hero's first line, over the headline
+    const first = hero.querySelector("p")!;
+    expect(first).toHaveTextContent(WORDS.hero.badge);
+    expect(first.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // the proof story is the ledger's first row, its numbers as counted
+    const story = LEDGER[0]!;
+    expect(hero.textContent).toContain(WORDS.hero.sub(count(story.followers), spoken(story.views)));
+    // the proof row: the four posts with the most views, views only, no handle
+    const posts = within(hero).getByRole("list", { name: WORDS.hero.posts.label });
+    const top = [...LEDGER].sort((a, b) => b.views - a.views).slice(0, 4);
+    expect(within(posts).getAllByRole("listitem").map((li) => li.textContent)).toEqual(top.map((r) => `${short(r.views)}${WORDS.hero.posts.views(short(r.views))}`));
+    expect(posts.parentElement!.textContent).not.toMatch(/@\w/); // (the window's example account has its own handle)
+    // the three figures, each from scale.ts
+    for (const fig of [short(SCALE.views), count(SCALE.viewersPerTest), WORDS.hero.minutes]) expect(hero.textContent).toContain(fig);
     // what Attila is: the footer says it beside the lockup
     expect(within(screen.getByRole("contentinfo")).getByText(WORDS.brand.line)).toBeInTheDocument();
     // no rating and no proof block while proof-data.ts holds only open slots
     expect(hero.textContent).not.toMatch(/reviews|Placeholder/);
-    expect(hero.textContent).toContain(priceWords().actionTerms);
-    expect(hero.textContent).not.toMatch(/cheat code|Free to set up/);
+    // under the hero's action: the short terms (the close keeps the long ones)
+    expect(hero.textContent).toContain(priceWords().heroTerms);
+    // the window keeps its name over it
+    expect(hero.textContent).toContain(WORDS.hero.clone.title);
   });
 
-  it("starts from the hero and the close with a plain form to /start that carries the handle", () => {
+  it("starts from the hero with a plain link, and from the close with a form that carries the handle", () => {
     render(<AttilaLanding />);
+    const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
+    // the hero: one button to /start, no field in a phone's first screen (owner 2026-12-07), and the tour beside it
+    expect(hero.querySelector("form")).toBeNull();
+    expect(within(hero).getByRole("link", { name: START })).toHaveAttribute("href", "/start");
+    expect(within(hero).getByRole("link", { name: WORDS.hero.demo })).toHaveAttribute("href", "#platform");
     const forms = [...document.querySelectorAll<HTMLFormElement>("form[data-handle-start]")];
-    expect(forms).toHaveLength(2); // hero, close (the plan cards name their plan: price.test.tsx)
+    expect(forms).toHaveLength(1); // the close (the plan cards name their plan: price.test.tsx)
     for (const form of forms) {
       // a GET form: it works before any script, and /start reads ?handle=
       expect(form.getAttribute("action")).toBe("/start");
