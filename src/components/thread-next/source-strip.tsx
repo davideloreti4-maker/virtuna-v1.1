@@ -3,8 +3,9 @@
 import { useId, useState } from "react";
 
 import { RemixPreview } from "@/components/home-next/remix-carousel";
-import { MIN_OUTLIER_MULTIPLIER } from "@/lib/grounding/outlier-gate";
+import { badgeOf, shownViews } from "@/lib/discover-next/card";
 import { spokenLine } from "@/lib/grounding/spoken-line";
+import { basisOf, viewsLabel } from "@/lib/multiple-words";
 import { dropOfProof } from "@/lib/thread-next/run-source";
 import type { HookProof } from "@/lib/tools/blocks";
 import { cn } from "@/lib/utils";
@@ -12,12 +13,12 @@ import { cn } from "@/lib/utils";
 import { PROSE } from "./answer-card";
 import { ChevronIcon } from "./field-icons";
 import { quoted } from "./film-sheet";
-import { ProofCover, proofStats } from "./remix-answer";
+import { ProofCover } from "./remix-answer";
 
 /**
  * The source strip (spec 2026-12-07 §2.1, §2.4): the one proven video a run was built on, at the top of
  * the overview card (and, compact, in the script card's header). One button: the cover, "@handle", the
- * proof line (`sourceStatsOf`: the views, and the multiplier only past the 3× bar) and their opening in
+ * proof line (`sourceStatsOf`: the views, and the multiplier only from the 3× bar, "100×+" from 100) and their opening in
  * quotes on one line. A tap opens the Home carousel's in-app preview (`RemixPreview`, without Remix: a
  * run's source is already remixed), "Open on TikTok" (or its own platform; "Open the original") inside it.
  *
@@ -25,11 +26,23 @@ import { ProofCover, proofStats } from "./remix-answer";
  * the text); compact 8 inside, the cover 32 × 44, "@handle · stats" on one 18 line and the opening under it.
  */
 
-/** The strip's proof line: `proofStats`, the multiplier dropped below the bar (WARRANT vs CLAIM). */
+/**
+ * The strip's proof line, read off the same card its preview draws (`dropOfProof`), so the two never
+ * disagree: the score as the preview's badge says it (`badgeOf`: only from 3×, never against the niche,
+ * "100×+" from 100, as Discover and Home say it) with its basis beside it (never a basis alone), then
+ * the views (`shownViews`: a stored 0 is no count, not "0 views").
+ */
 export function sourceStatsOf(proof: HookProof): string | null {
-  const m = proof.multiplier;
-  const proven = typeof m === "number" && Number.isFinite(m) && m >= MIN_OUTLIER_MULTIPLIER;
-  return proofStats(proven ? proof : { ...proof, multiplier: null, baselineLabel: null });
+  const { card } = dropOfProof(proof);
+  const parts: string[] = [];
+  const score = badgeOf(card);
+  if (score) {
+    const basis = basisOf(card.baselineLabel);
+    parts.push(basis ? `${score} ${basis}` : score);
+  }
+  const views = shownViews(card.views);
+  if (views !== null) parts.push(`${viewsLabel(views)} views`);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** The source's own spoken opening in quotes (public words; never the curated teardown prose); null for none. */

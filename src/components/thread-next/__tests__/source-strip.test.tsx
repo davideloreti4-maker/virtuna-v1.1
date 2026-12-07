@@ -110,6 +110,34 @@ describe("sourceStatsOf", () => {
     expect(sourceStatsOf({ ...RUN_SOURCE, baselineLabel: "vs the niche" })).toBe("2.1M views");
     expect(sourceStatsOf(proof({ handle: "x" }))).toBeNull();
   });
+
+  it("past 100× it says '100×+', as the preview, Discover and Home say it; exactly 3× shows its number, 2.9× none", () => {
+    expect(sourceStatsOf({ ...RUN_SOURCE, multiplier: 2436 })).toBe("100×+ their followers · 2.1M views");
+    expect(sourceStatsOf({ ...RUN_SOURCE, multiplier: 100 })).toBe("100×+ their followers · 2.1M views");
+    expect(sourceStatsOf({ ...RUN_SOURCE, multiplier: 3 })).toBe("3× their followers · 2.1M views");
+    expect(sourceStatsOf({ ...RUN_SOURCE, multiplier: 2.9 })).toBe("2.1M views");
+  });
+
+  it("a basis only beside a number: none without a multiplier; a multiplier with no basis stands alone", () => {
+    expect(sourceStatsOf({ ...RUN_SOURCE, multiplier: null })).toBe("2.1M views");
+    expect(sourceStatsOf({ ...RUN_SOURCE, baselineLabel: null })).toBe("14× · 2.1M views");
+  });
+
+  it("a stored 0 views is no count: no '0 views'", () => {
+    expect(sourceStatsOf({ ...RUN_SOURCE, views: 0 })).toBe("14× their followers");
+    expect(sourceStatsOf({ ...RUN_SOURCE, views: 0, multiplier: null })).toBeNull();
+  });
+
+  it("the strip and its preview say the same number for the same video", () => {
+    render(<SourceStrip proof={{ ...RUN_SOURCE, multiplier: 2436.2 }} />);
+    const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+    expect(strip).toHaveAccessibleDescription(`100×+ their followers · 2.1M views ${OPENING}`);
+    fireEvent.click(strip);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("100×+")).toBeInTheDocument();
+    expect(within(dialog).getByText("their followers")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/2436/)).toBeNull();
+  });
 });
 
 describe("theirOpening", () => {
