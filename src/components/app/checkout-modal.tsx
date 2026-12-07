@@ -25,9 +25,8 @@ interface CheckoutModalProps {
    */
   trial?: boolean;
   /**
-   * The onboarding funnel's checkout (the sealed drill's $1 wall). Forwarded to the API so
-   * any full-page redirect out of the embed lands back on /home — an anonymous visitor has
-   * no business on /settings.
+   * The onboarding funnel's checkout (the sealed drill's $1 wall). Tags `checkout_paid`. (It
+   * also picked the API's redirect_url until 2026-12-07; the checkout has none now.)
    */
   funnel?: boolean;
   /**
@@ -129,7 +128,7 @@ export function CheckoutModal({
         const res = await fetch("/api/whop/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ planId, trial, funnel }),
+          body: JSON.stringify({ planId, trial }),
         });
 
         if (!res.ok) {
@@ -151,7 +150,7 @@ export function CheckoutModal({
     };
 
     fetchCheckoutConfig();
-  }, [open, planId, trial, funnel]);
+  }, [open, planId, trial]);
 
   // Reset state when modal closes
   useEffect(() => {
