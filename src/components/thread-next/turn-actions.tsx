@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+
 import { IconButton } from "@/components/ui/icon-button";
 
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, RetryIcon } from "./answer-icons";
@@ -11,12 +13,19 @@ import { useCopyText } from "./sheet-actions";
  * left so the first glyph lines up with the text, 4 up into the column's rhythm, the scale's 12 on hover, no
  * accent. A row with nothing in it is not drawn.
  */
+export type VersionArrow = "prev" | "next";
+
 export interface VersionNav {
   index: number;
   count: number;
   /** Absent: the arrow is disabled (the first version, a live run, a live replacement). */
   onPrev?: () => void;
   onNext?: () => void;
+  /**
+   * Read once, as the row mounts: the arrow a flip pressed (a flip remounts the turn), or null. That arrow
+   * takes the focus, or the other one when it is now disabled (the flip reached the first or last version).
+   */
+  takeFocus?: () => VersionArrow | null;
 }
 
 const ACTION = "h-[34px] w-[34px] rounded-lg text-foreground-muted disabled:opacity-40";
@@ -32,6 +41,16 @@ export function TurnActions({
   nav?: VersionNav | null;
 }) {
   const versions = nav && nav.count > 1 ? nav : null;
+  const prev = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  // The row's first `takeFocus`, kept: a later render's must not take a press meant for another mount.
+  const [takeFocus] = useState(() => versions?.takeFocus);
+  useEffect(() => {
+    const pressed = takeFocus?.();
+    if (!pressed) return;
+    const [want, other] = pressed === "prev" ? [prev.current, next.current] : [next.current, prev.current];
+    (want && !want.disabled ? want : other)?.focus();
+  }, [takeFocus]);
   if (!copyText && !onTryAgain && !versions) return null;
   return (
     <div data-part="turn-actions" className="-ml-2 -mt-1 flex items-center">
@@ -44,6 +63,7 @@ export function TurnActions({
       {versions ? (
         <div role="group" aria-label="Versions" className="flex items-center">
           <IconButton
+            ref={prev}
             surface="quiet"
             aria-label="Previous version"
             disabled={!versions.onPrev}
@@ -56,6 +76,7 @@ export function TurnActions({
             {versions.index + 1} / {versions.count}
           </span>
           <IconButton
+            ref={next}
             surface="quiet"
             aria-label="Next version"
             disabled={!versions.onNext}

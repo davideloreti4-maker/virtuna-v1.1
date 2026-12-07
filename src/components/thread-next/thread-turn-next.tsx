@@ -51,7 +51,7 @@
  * an opening line, a remix hook as a hook.
  */
 
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 
 import { FollowupRow } from "@/components/thread/followup-row";
 import { FieldWaitContext, type FieldWaitProps } from "@/components/thread/field-wait";
@@ -103,7 +103,7 @@ import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
 import { ScriptAnswer, scriptLastLand } from "./script-answer";
 import { StreamedAnswer } from "./streamed-text";
-import { TurnActions, type VersionNav } from "./turn-actions";
+import { TurnActions, type VersionArrow, type VersionNav } from "./turn-actions";
 import { CutOffLine, TurnStatusLine } from "./turn-status-line";
 import { useTextSim, type TextKind, type TextSimApi } from "./text-sim";
 import { resultLinkOf, useSealKeys } from "./use-seal-keys";
@@ -560,15 +560,21 @@ function useLanding(waiting: boolean, answerIn: boolean, key: string | null): nu
  * A turn and its versions (spec 2026-12-07-chat-regenerate-edit §6.5). The last turn's arrows choose (the
  * composer shows and saves the choice); any other turn's browse it here. The body is keyed by the version
  * shown, so a flip remounts it: no sheet, landing or Copy state carries from one version to another, and a
- * flip never plays the landing.
+ * flip never plays the landing. The arrow a flip pressed keeps the focus across that remount: this wrapper
+ * is not keyed, so it remembers the press, and the row the flipped-to version mounts takes it once.
  */
 export function ThreadTurnNext(props: ThreadTurnProps) {
   const ops = useTurnOps();
   const { versions, versionIndex = 0, offerOps = false, live } = props;
   const count = versions && versions.length > 1 ? versions.length : 0;
   const chooses = offerOps && !!ops;
-  const [browsed, setBrowsed] = useState<number | null>(null);
-  const shownIndex = count === 0 ? 0 : chooses ? versionIndex : (browsed ?? versionIndex);
+  // A browsed version is its group's (named by the group's first version): a turn of another group drawn in
+  // this place starts at its own current version.
+  const group = versions?.[0]?.userMessageId ?? null;
+  const [browsed, setBrowsed] = useState<{ group: string | null; index: number } | null>(null);
+  const browsedIndex = browsed?.group === group ? browsed.index : null;
+  const wanted = chooses ? versionIndex : (browsedIndex ?? versionIndex);
+  const shownIndex = count === 0 ? 0 : Math.min(Math.max(wanted, 0), count - 1);
   const shown = count > 0 && shownIndex !== versionIndex ? versions![shownIndex]! : null;
   // Retry the rest continues only the newest version (the route refuses an older one: a later question is
   // stored after it), so an older version shown offers none (§7).
@@ -583,10 +589,21 @@ export function ThreadTurnNext(props: ThreadTurnProps) {
         offerResume: !!props.offerResume && newest,
       }
     : { ...props, offerResume: !!props.offerResume && newest };
-  const flip = (to: number) => {
-    if (!chooses) return setBrowsed(to);
+  const bodyKey = turn.userMessageId ?? "turn";
+  // The arrow a flip pressed, with the version it flipped to: only that version's row takes it, once, as it
+  // mounts; any other mount (a fold putting a new version in) clears it and takes no focus.
+  const focusAfterFlip = useRef<{ key: string; arrow: VersionArrow } | null>(null);
+  const takeFocus = () => {
+    const asked = focusAfterFlip.current;
+    focusAfterFlip.current = null;
+    return asked?.key === bodyKey ? asked.arrow : null;
+  };
+  const flip = (to: number, arrow: VersionArrow) => {
     const id = versions![to]?.userMessageId;
-    if (id) ops!.choose(id);
+    if (chooses && !id) return;
+    focusAfterFlip.current = { key: id ?? "turn", arrow };
+    if (chooses) ops!.choose(id!);
+    else setBrowsed({ group, index: to });
   };
   const frozen = !!ops?.busy;
   const nav: VersionNav | null = live?.versionCount
@@ -595,11 +612,12 @@ export function ThreadTurnNext(props: ThreadTurnProps) {
       ? {
           index: shownIndex,
           count,
-          onPrev: !frozen && shownIndex > 0 ? () => flip(shownIndex - 1) : undefined,
-          onNext: !frozen && shownIndex < count - 1 ? () => flip(shownIndex + 1) : undefined,
+          onPrev: !frozen && shownIndex > 0 ? () => flip(shownIndex - 1, "prev") : undefined,
+          onNext: !frozen && shownIndex < count - 1 ? () => flip(shownIndex + 1, "next") : undefined,
+          takeFocus,
         }
       : null;
-  return <TurnBody key={turn.userMessageId ?? "turn"} {...turn} nav={nav} nextVersionCount={count || 1} />;
+  return <TurnBody key={bodyKey} {...turn} nav={nav} nextVersionCount={count || 1} shownIsNewest={newest} />;
 }
 
 function TurnBody({
@@ -613,7 +631,8 @@ function TurnBody({
   offerOps = false,
   nav,
   nextVersionCount,
-}: ThreadTurnProps & { nav: VersionNav | null; nextVersionCount: number }) {
+  shownIsNewest,
+}: ThreadTurnProps & { nav: VersionNav | null; nextVersionCount: number; shownIsNewest: boolean }) {
   const skill = skillOf(blocks, live);
   const isStreaming = live?.isStreaming ?? false;
   const stages = live?.stages ?? [];
@@ -631,8 +650,9 @@ function TurnBody({
   // Try again (§6.2, §6.3): the thread's last turn, nothing live, a typed question, only the chat's blocks.
   const ops = useTurnOps();
   const canReplace = !!ops && offerOps && !live && isReplaceable({ userTurn, userMessageId, blocks });
-  // A version with no answer is answered in place (§5.1 step 4): its count does not grow.
-  const replaceCount = blocks.length === 0 ? nextVersionCount : nextVersionCount + 1;
+  // The newest version with no answer (the thread's last row) is answered in place (§5.1 step 4): its count
+  // does not grow. An older one is replaced as any version is.
+  const replaceCount = blocks.length === 0 && shownIsNewest ? nextVersionCount : nextVersionCount + 1;
   const tryAgain = useOncePerBurst(
     canReplace
       ? () =>
@@ -716,7 +736,11 @@ function TurnBody({
         <NextAssistantTurn>
           {hasError && !cutOff && <RunError live={live} skill={skill} />}
           {waitFor !== null && <RunWait skill={waitFor} stages={stages} evidence={live?.evidence} step={step} />}
-          {(shown.length > 0 || chips || cutOff || actions) && (
+          {/* While the turn waits (a live Try again's arrows are drawn from its send) the row sits under the
+              wait, outside the landing group: the group keeps the first landing it is given, so mounted now it
+              would draw the cards at rest. Once the answer is in, the row is the group's, before the chips. */}
+          {waitFor !== null && actions}
+          {(shown.length > 0 || chips || cutOff || (actions && waitFor === null)) && (
             <LandingGroup sinceMs={landedMs}>
               {shown.map((part) => {
                 const index = originalIndexOf(part);
@@ -739,7 +763,7 @@ function TurnBody({
                   <CutOffLine onRetry={offerResume ? retryCutOff : undefined} />
                 </div>
               )}
-              {actions && (
+              {actions && waitFor === null && (
                 // The turn's quiet actions (§6.3), one place before the chips in a landing.
                 <div className="land" style={landStyle(Math.max(0, chipsLand - 1))}>
                   {actions}
