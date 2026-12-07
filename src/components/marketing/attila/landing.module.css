@@ -159,12 +159,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 54px;
-  padding: 0 24px;
-  border-radius: 14px;
-  font-size: 16.5px;
+  gap: 8px;
+  height: 52px;
+  padding: 0 26px;
+  border-radius: 999px;
+  font-size: 17px;
   line-height: 24px;
-  font-weight: 540;
+  font-weight: 560;
   letter-spacing: -0.012em;
   white-space: nowrap;
   text-decoration: none;
@@ -172,6 +173,16 @@
 }
 .btn:active { transform: scale(0.985); }
 .btn:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+@media (min-width: 960px) {
+  .btn { height: 48px; }
+}
+/* the price, set apart in the words, and the arrow after them (start-link.tsx ActionWords) */
+.price { font-weight: 650; }
+.arrow { flex: none; width: 16px; height: 16px; margin-right: -4px; transition: transform 0.16s; }
+.btn:active .arrow { transform: translateX(2px); }
+@media (hover: hover) {
+  .btn:hover .arrow { transform: translateX(2px); }
+}
 /* ink (on the page) and cream (on a band) were the light page's two fills; dark, both are the one light action */
 .inkBtn,
 .creamBtn { background: var(--action); color: var(--on-action); }
@@ -179,8 +190,8 @@
 .lineBtn { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22); }
 .headerBtn {
   height: 36px;
-  padding: 0 14px;
-  border-radius: 10px;
+  padding: 0 16px;
+  border-radius: 999px;
   background: var(--action);
   color: var(--on-action);
   font-size: 14px;
@@ -212,9 +223,9 @@
 .handleField {
   display: flex;
   align-items: center;
-  height: 54px;
-  padding: 0 16px;
-  border-radius: 14px;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 999px;
   background: var(--white);
   box-shadow: inset 0 0 0 1px var(--line);
   text-align: left;
@@ -240,6 +251,8 @@
 .handle button { border: 0; cursor: pointer; font-family: inherit; }
 @media (min-width: 960px) {
   .handle { grid-template-columns: 264px auto; }
+  /* one row with the round 48 px button (.btn from 960 px): the field takes its height */
+  .handleField { height: 48px; }
   .handle button { padding: 0 30px; }
 }
 
@@ -507,7 +520,48 @@
 /* from 1024 px four cells in one ruled row, a hairline between them */
 
 /* a counted figure: tabular, so a count that runs up does not move the line */
-.figure { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the headline's live figure (count-up.tsx): the headline's own weight and tracking, not <b>'s "bolder" */
+.figure {
+  /* The figure in the accent, lit from above (owner 2026-12-07: the counter is the hero's one accent element, an
+     exception to the one-accent rule). A vertical gradient clipped to the glyphs; no glow, no shadow. The darkest stop
+     on the page's #111 still reads at 36-60 px. */
+  --count-top: #ff9e93; /* a lit coral */
+  --count-mid: var(--coral); /* #ff6363, the app's --color-accent */
+  --count-low: #e84f4f; /* --color-accent-active */
+  font-weight: inherit;
+  letter-spacing: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* The moving copy is painted while it holds the server's text; once the script writes it one span per character
+   (`data-cells`), each character paints itself, so a character that rolls in keeps its paint while it moves. The
+   copy and each character are inline blocks one line tall, so the gradient spans the same height on both. */
+.live,
+.glyph {
+  display: inline-block;
+  color: var(--coral);
+  background-image: linear-gradient(180deg, var(--count-top), var(--count-mid) 50%, var(--count-low));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.live[data-cells] { background-image: none; }
+/* a changed digit on a live tick: up from under the line while it fades in. Never during the opening run, never with
+   reduced motion (count-up.tsx adds the class only on a tick) */
+.roll { animation: countRoll 0.38s ease-out; }
+@keyframes countRoll {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll { animation: none; }
+}
+@media (forced-colors: active) {
+  .live,
+  .glyph { -webkit-text-fill-color: currentColor; }
+}
 
 /* ── proof (proof.tsx): creators' results on an ink band, real ones only. A card: the change in big figures, the
    creator's sentence, then who they are with the way to check it ── */
