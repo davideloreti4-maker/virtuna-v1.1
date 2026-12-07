@@ -132,6 +132,18 @@ describe("normalizeInput — input modes", () => {
     expect(result.video_url).toBe("https://tiktok.com/@user/video/123");
   });
 
+  it("handles video_url mode: the link is the payload's video_url", () => {
+    const result = normalizeInput({
+      input_mode: "video_url",
+      video_url: "https://www.instagram.com/reel/DgkqUK1xkF0/",
+      content_type: "video",
+    } as AnalysisInput);
+
+    expect(result.input_mode).toBe("video_url");
+    expect(result.video_url).toBe("https://www.instagram.com/reel/DgkqUK1xkF0/");
+    expect(result.video_storage_path).toBeNull();
+  });
+
   it("handles video_upload mode (Option A — video_url is null; video_storage_path carries the key)", () => {
     const result = normalizeInput({
       input_mode: "video_upload",

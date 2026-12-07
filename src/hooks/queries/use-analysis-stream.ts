@@ -62,10 +62,14 @@ export interface PartialStreamState {
 }
 
 export interface AnalysisStreamInput {
-  input_mode: "text" | "tiktok_url" | "video_upload";
+  input_mode: "text" | "tiktok_url" | "video_url" | "video_upload";
   content_text?: string;
   content_type: string;
   tiktok_url?: string;
+  /** A TikTok or Instagram video link (input_mode "video_url"). */
+  video_url?: string;
+  /** The platform an upload is watched on; the server ignores it for a link. */
+  platform?: "tiktok" | "instagram";
   video_storage_path?: string;
   society_id?: string;
   niche?: string;
