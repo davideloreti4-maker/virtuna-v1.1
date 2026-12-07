@@ -35,7 +35,7 @@ export const WORDS = {
     // the headline: the dataset's live count (count-up.tsx), then these words; `titleEnd` in the quiet grey.
     title: "viral videos you can steal",
     // the goal, as VolumeReel names its own ("to scale your app to $10K a month+"): a goal, not a promise
-    titleEnd: "to get your next post to 1\u00a0million views.", // "1 million" never breaks across lines
+    titleEnd: "to get your next post to 1M\u00a0views.", // "1M views" never breaks across lines (owner 2026-12-07: "1M", shorter than "1 million")
     // the line under the headline, opened by the platform's icon: a real post from the ledger (its first row), named by
     // its creator's @ (owner 2026-12-07; ledger-data.ts handleOf), then "Stop guessing." and steal it and make it yours
     // (a period, not a colon: owner round 2). It ends there: the pill says the test. Not "simulated": she never used
