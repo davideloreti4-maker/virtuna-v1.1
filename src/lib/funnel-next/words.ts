@@ -33,9 +33,10 @@ export const FUNNEL_WORDS = {
   unreadable: {
     lead: (handle: string) => `We couldn't read @${handle}. It may be private, or have no posts yet.`,
     offer: "No posts yet? Use a creator you'd like to grow like",
+    field: { label: "A creator's handle", placeholder: "creatorhandle" },
     go: "Build their audience",
   },
-  buildFailed: { lead: "The build stopped before it finished. Nothing was charged.", retry: "Try again" },
+  buildFailed: { lead: "The build stopped before it finished.", retry: "Try again" },
   reveal: { paymentFailed: "The payment didn't go through. Nothing was charged." },
   unlocking: {
     title: "Unlocking your trial…",
