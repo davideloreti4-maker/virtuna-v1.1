@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as pricing from "@/lib/pricing";
 
 import { buildPriceWords, priceWords, REMINDER_EMAIL_LIVE, TEAM_SEATS_LIVE, type PlanCard, type PricingSource } from "../price-words";
-import { count, SCALE, short } from "../scale";
-import { WORDS } from "../words";
+import { count, SCALE } from "../scale";
 
 const realCreator = pricing.PLANS.find((p) => p.id === "starter")!;
 /** What pricing sells today: its `OFFERED_PLANS` once billing (#589) exports it, every plan until then. */
@@ -24,14 +23,8 @@ describe("priceWords", () => {
     expect(w.trialTests).toBe(tests);
     expect(w.headerAction).toBe(`Try Attila for ${TRIAL.price}`);
     expect(w.offerTitle).toBe(`Test ${tests} videos for ${TRIAL.price}.`);
-    // under the hero's and the close's action: the free part first, then the dollar
-    expect(w.actionTerms).toBe(
-      `${WORDS.offer.setup} ${TRIAL.price} at your first test: ${tests} tests over ${TRIAL.days} days, then ${realCreator.price} a month. Cancel anytime.`,
-    );
-    expect(w.actionTerms.startsWith("Free setup:")).toBe(true);
-    expect(w.underClose).toBe(w.actionTerms); // the close says the long terms
-    // the hero says the same facts in three beats a phone reads at a glance
-    expect(w.heroTerms).toBe(`No card to start · ${TRIAL.price} for ${TRIAL.days} days, then ${realCreator.price} a month · Cancel anytime`);
+    // no "free setup" or "built before you pay" line in any price word (owner 2026-12-08: only true once funnel v2 is live)
+    expect(JSON.stringify(w)).not.toMatch(/free|before you pay|no card/i);
     expect(w.afterTrialQuestion).toBe(`What happens after ${TRIAL.days} days?`);
     // the answer names every monthly plan pricing offers, cheapest first, and what a cancelled trial has cost
     const prices = realMonthly.map((p, i) => (i === 0 ? `${p.price} a month for ${p.name}` : `${p.price} for ${p.name}`)).join(", ");
@@ -136,9 +129,7 @@ describe("plan cards", () => {
     expect(w.trialLine).toBe(
       "$1 gets you 3 days and 50 credits, enough to test 5 videos. After that, the plan you picked below. Cancel before the 3 days end and you’ve paid $1, nothing more.",
     );
-    expect(w.actionTerms).toBe("Free setup: 3 questions, about 2 minutes, no card. $1 at your first test: 5 tests over 3 days, then $49 a month. Cancel anytime.");
     expect(w.afterTrialAnswer).toBe("The plan you picked starts: $49 a month for Creator, $99 for Pro, $499 for Studio. Cancel before then and you’ve paid $1, nothing more.");
-    expect(w.underCards).toBe("Setting up is free: your audience is built before you pay. The $1 starts with your first test.");
   });
 
   it("orders the cards by price, whatever order pricing lists them in", () => {
@@ -149,20 +140,18 @@ describe("plan cards", () => {
     expect(w.plans.map((p) => p.includedTitle)).toEqual(["What’s included", "Everything in Creator, plus:", "Everything in Pro, plus:"]);
   });
 
-  it("what the dollar buys: the trial's own contents, the counts from pricing and scale.ts", () => {
+  it("what the dollar buys, on the offer card: the trial's own contents, the counts from pricing and scale.ts", () => {
     const w = buildPriceWords(MAIN);
-    expect(w.stack.title).toBe("What $1 gets you");
-    expect(w.stack.rows).toEqual([
-      { what: "Your 1,000 simulated viewers, built from your account", note: "Free. Look at your viewers before you pay anything." },
-      { what: "5 of your videos tested on them", note: "Who leaves, at which second, and why" },
-      { what: `The library: ${count(SCALE.videos)} viral videos`, note: `${short(SCALE.views)} views between them` },
-      { what: "Scripts, hooks and remixes", note: "Paid from the same 50 credits" },
-      { what: "Strategist chat", note: "Doesn’t use credits" },
+    expect(w.card).toMatchObject({ price: "$1", forDays: "for 3 days", inside: "5 video tests · 50 credits", pick: "After 3 days, the plan you pick", first: "pro" });
+    expect(w.card.gets).toEqual(["Your 1,000 audience clones", "5 of your videos tested on them"]);
+    expect(w.card.rows.map((r) => [r.name, r.badge, r.price, r.allowance])).toEqual([
+      ["Creator", null, "$49", "50 videos tested a month"],
+      ["Pro", "Best value", "$99", "150 videos tested a month"],
+      ["Studio", null, "$499", "Unlimited, up to 30 a day"],
     ]);
-    const odd = buildPriceWords(ODD).stack;
-    expect(odd.title).toBe("What $2 gets you");
-    expect(odd.rows[1]!.what).toBe("12 of your videos tested on them");
-    expect(odd.rows[3]!.note).toBe("Paid from the same 250 credits");
+    const odd = buildPriceWords(ODD).card;
+    expect(odd.inside).toBe("12 video tests · 250 credits");
+    expect(odd.gets[1]).toBe("12 of your videos tested on them");
   });
 
   it("Creator: who it is for, the price and when it bills, what it gives in videos tested, its terms, the whole list", () => {
@@ -245,7 +234,6 @@ describe("plan cards", () => {
       "$2 gets you 14 days and 250 credits, enough to test 12 videos. After that, the plan you picked below. Cancel before the 14 days end and you’ve paid $2, nothing more.",
     );
     expect(w.offerTitle).toBe("Test 12 videos for $2.");
-    expect(w.actionTerms).toBe("Free setup: 3 questions, about 2 minutes, no card. $2 at your first test: 12 tests over 14 days, then $50 a month. Cancel anytime.");
     expect(w.afterTrialAnswer).toBe("The plan you picked starts: $50 a month for Solo, $120 for Max, $600 for Team. Cancel before then and you’ve paid $2, nothing more.");
 
     expect(c).toMatchObject({ name: "Solo", action: "Try Attila for $2", billing: "Billed monthly, after your $2 trial", terms: "$2 today, then $50 a month. Cancel anytime." });
@@ -322,7 +310,6 @@ describe("plan cards", () => {
       "$1 gets you 7 days and 100 credits, enough to test 10 videos. After that, the plan you picked below. Cancel before the 7 days end and you’ve paid $1, nothing more.",
     );
     expect(w.offerTitle).toBe("Test 10 videos for $1.");
-    expect(w.actionTerms).toBe("Free setup: 3 questions, about 2 minutes, no card. $1 at your first test: 10 tests over 7 days, then $49 a month. Cancel anytime.");
     expect(w.afterTrialAnswer).toBe("The plan you picked starts: $49 a month for Creator, $99 for Pro. Cancel before then and you’ve paid $1, nothing more.");
     expect(c).toMatchObject({ price: "$49", per: "a month", billing: "Billed monthly, after your $1 trial", billingAmount: null, action: "Try Attila for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false, includedTitle: "What’s included" });
     expect(p).toMatchObject({ badge: "Best value", ink: true, plan: "pro", annual: false, href: "/start?plan=pro", includedTitle: "Everything in Creator, plus:" });

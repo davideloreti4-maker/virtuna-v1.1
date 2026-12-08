@@ -7,20 +7,19 @@ import { count, spoken } from "./scale";
 import { WORDS } from "./words";
 
 /**
- * Questions: native <details> (no script), the first one open at rest. Each row ends in a round toggle: a plus that
- * turns to a cross on an ink disc when open. The answer opens in 0.42 s and fades in where the browser can animate it
- * (landing.module.css); elsewhere, and under reduced motion, it just opens. The small-account answer quotes the
- * ledger's smallest account (ledger-data.ts); the third question is the price's.
+ * Questions: native <details> (no script), closed at rest; each row ends in a round toggle, a plus that turns to a cross
+ * on an ink disc when open. Five, in the order a visitor asks: what happens after the trial (pricing's), whether it can
+ * really tell, "stealing", a small account (its numbers are the ledger's smallest account, ledger-data.ts), Instagram.
  */
 export function Questions() {
   const p = priceWords();
-  const { first, items: rest, small } = WORDS.questions;
-  /* in the order a visitor asks: what happens, can it be right, what it costs after, "my account is small", the rest */
+  const { canItTell, stealing, small, instagram } = WORDS.questions;
   const items = [
-    ...first,
     { q: p.afterTrialQuestion, a: p.afterTrialAnswer },
+    canItTell,
+    stealing,
     { q: small.q, a: small.a(count(SMALLEST.followers), spoken(SMALLEST.views)) },
-    ...rest,
+    instagram,
   ];
   return (
     <section id="questions" className={cn(styles.sec, styles.qa)} aria-labelledby="attila-questions">

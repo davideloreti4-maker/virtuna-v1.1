@@ -15,7 +15,8 @@ import { StoryPlayer } from "./hero/story-player";
 import styles from "./landing.module.css";
 import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
-import { Rating } from "./proof";
+import { Remixers } from "./remixers";
+import { Trust } from "./trust";
 import { SAMPLE } from "./sample";
 import { count, SCALE, short, spoken } from "./scale";
 import { StartLink } from "./start-link";
@@ -248,11 +249,12 @@ export function Hero() {
       </div>
       <div className={h.go}>
         <StartLink variant="ink" />
-        <a href="#platform" className={cn(styles.btn, styles.lineBtn, h.demo)}>
+        <a href="#steal" className={cn(styles.btn, styles.lineBtn, h.demo)}>
           {w.demo}
         </a>
-        <Rating />
+        <Trust />
       </div>
+      <Remixers />
       <p id="clone" className={h.clone}>
         <b>{w.clone.title}</b> {w.clone.line}
       </p>

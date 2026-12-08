@@ -24,11 +24,18 @@ function subscribe(read: () => void) {
   return () => readers.delete(read);
 }
 
-function setPick(id: string): void {
+export function setPick(id: string): void {
   const s = section();
   if (!s || s.dataset.plan === id) return;
   s.dataset.plan = id;
   for (const read of readers) read();
+}
+
+/** The plan picked on the page, live, and the way to pick another (the offer card's rows and the table's switcher
+    share it). Before hydration and on the server: the first pick, as the server rendered it. */
+export function usePlanPick(ids: readonly string[]): string {
+  const first = firstPick(ids);
+  return useSyncExternalStore(subscribe, () => section()?.dataset.plan ?? first, () => first);
 }
 
 /**
