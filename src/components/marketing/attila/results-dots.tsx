@@ -32,7 +32,7 @@ export function ResultsDots({ n }: { n: number }) {
     return () => row.removeEventListener("scroll", read);
   }, [row]);
   return (
-    <div ref={attach} className={x.dots} aria-hidden="true">
+    <div ref={attach} className={x.dots} aria-hidden="true" data-dots="">
       {Array.from({ length: n }, (_, i) => (
         <i key={i} data-on={i === on ? "" : undefined} />
       ))}

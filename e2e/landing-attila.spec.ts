@@ -124,30 +124,6 @@ const scrollTop = (page: Page, y: number) => page.evaluate((top) => scrollTo({ t
 const playing = (page: Page) =>
   page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".pf-pn")].flatMap((n, i) => (n.dataset.playing ? [i] : [])));
 
-/* The platform is one stage on every width that plays its chapters in turn (platform.tsx). STORY is its root: the
-   element that carries the active chapter (`data-active`), `data-moving` (it moves on by itself now) and `data-held`
-   (the visitor picked a chapter). */
-const STORY = "#platform [data-active]";
-/** Brings the story to the middle of the screen, where it plays (its observer wants 35% of it in view). */
-const toStory = (page: Page) =>
-  page.evaluate((sel) => {
-    const r = document.querySelector(sel)!.getBoundingClientRect();
-    scrollBy({ top: r.top + r.height / 2 - innerHeight / 2, behavior: "instant" });
-  }, STORY);
-/** The way in to chapter i: its title from 1200 px (the titles column), its segment over the stage below that. */
-const wayIn = (page: Page, i: number) =>
-  page.locator(STORY).locator((page.viewportSize()?.width ?? 0) >= 1200 ? ".pf-tx button" : ".pf-bar").nth(i);
-/** Brings the story on screen and picks chapter i, as a visitor would: its panel shows and plays, and the story stays. */
-async function toPanel(page: Page, i: number) {
-  await toStory(page);
-  await wayIn(page, i).click();
-  await expect(page.locator(STORY)).toHaveAttribute("data-active", String(i));
-  await expect(page.locator(STORY)).toHaveAttribute("data-held");
-}
-/** Below 1200 px the story is the segments, the active title and the 640 stage: at most this tall at 1024 (no runway;
-    measured 788 on 2026-12-07: 640 stage, 16 above it, the tallest title block and the segments' row). */
-const STORY_MAX_1024 = 800;
-
 /* ── the film's clock ──
    The film is one screen, the app's result page for the example account, and its loop is what that page does when its
    video plays (film-script.ts): rest, the video plays, the end, then round again. The panel stays on Audience, the
@@ -223,39 +199,6 @@ const pauseControls = (page: Page) =>
         return r.width > 1 && r.height > 1 && cs.clipPath === "none" && r.bottom > 0 && r.top < innerHeight;
       }).length,
     };
-  });
-
-/** The band's comparison: its clock, whether it ended, the left card's verdict and hours, the right card's chip. */
-const bandOf = (page: Page) =>
-  page.evaluate(() => {
-    const b = document.querySelector<HTMLElement>("[data-band]")!;
-    const strength = (n: Element) => {
-      let o = 1;
-      for (let e: Element | null = n; e && e !== b; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
-      return +o.toFixed(2);
-    };
-    const flop = [...b.querySelectorAll(".bd-old .bd-stt")].at(-1)!;
-    const done = b.querySelector(".bd-done")!;
-    return {
-      t: b.dataset.t,
-      ended: b.hasAttribute("data-ended"),
-      hours: b.querySelector(".bd-hrs")!.textContent,
-      flop: flop.textContent,
-      flopAt: strength(flop),
-      done: done.textContent?.trim(),
-      doneAt: strength(done),
-      controls: document.querySelectorAll('#why button[aria-label="Pause animation"], #why button[aria-label="Play animation"]').length,
-    };
-  });
-
-/** The band at its end: the clock at 9.2 s, 48 h, both verdicts at full strength, no pause control. */
-const BAND_END = { t: "9.20", ended: true, hours: "48 h", flop: "It flopped.", flopAt: 1, done: WORDS.why.done, doneAt: 1, controls: 0 };
-
-/** Scrolls the band's top well past 65% of the screen (to 25%), where it starts. */
-const bandIntoView = (page: Page) =>
-  page.evaluate(() => {
-    const r = document.querySelector("[data-band]")!.getBoundingClientRect();
-    scrollBy({ top: r.top - innerHeight * 0.25, behavior: "instant" });
   });
 
 /**
@@ -335,105 +278,6 @@ const beatOf = (page: Page) =>
 
 /* ── the platform's panels ── */
 
-/**
- * The story at this moment: the active chapter, and which title and segment mark it current; whether it moves on by
- * itself and whether the visitor holds it; which panels play, which show, which titles show; the active chapter's time
- * (`--dwell`, the page's own dwellOf); and its progress fill (the segment's below 1200 px, the line beside its title
- * from 1200): the fill's length, and whether it runs.
- */
-const story = (page: Page) =>
-  page.evaluate((sel) => {
-    const pf = document.querySelector<HTMLElement>(sel)!;
-    const panes = [...pf.querySelectorAll<HTMLElement>(".pf-pn")];
-    const step = (s: string) => [...pf.querySelectorAll(s)].findIndex((b) => b.getAttribute("aria-current") === "step");
-    const vis = (n: Element) => {
-      const cs = getComputedStyle(n);
-      return parseFloat(cs.opacity) > 0.5 && cs.visibility === "visible";
-    };
-    const wide = getComputedStyle(pf.querySelector(".pf-bars")!).display === "none";
-    const prog = pf.querySelector(".pf-prog");
-    const bar = pf.querySelector(".pf-bar.on i");
-    const f = wide ? prog && getComputedStyle(prog, "::after") : bar && getComputedStyle(bar);
-    return {
-      active: Number(pf.dataset.active),
-      title: step(".pf-tx button"),
-      bar: step(".pf-bar"),
-      moving: pf.hasAttribute("data-moving"),
-      held: pf.hasAttribute("data-held"),
-      playing: panes.flatMap((n, i) => (n.dataset.playing ? [i] : [])),
-      shown: panes.flatMap((n, i) => (vis(n) ? [i] : [])),
-      titles: [...pf.querySelectorAll(".pf-tx")].flatMap((n, i) => (vis(n) ? [i] : [])),
-      dwell: parseFloat(pf.style.getPropertyValue("--dwell")),
-      fill: f ? { ms: Math.round(parseFloat(f.animationDuration) * 1000), run: f.animationName !== "none" && f.animationPlayState === "running" } : null,
-    };
-  }, STORY);
-/** The Audience page, ring first (panel "Your audience"): its ring, its ten groups under "Who they are", and whether a group's sheet is open over it. */
-const audienceOf = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>(".pn-aud .ax-screen")!;
-    const sheet = root.querySelector<HTMLElement>(".ax-sheet")!;
-    const r = sheet.getBoundingClientRect();
-    const f = root.getBoundingClientRect();
-    return {
-      open: root.dataset.sheet === "open",
-      rows: [...root.querySelectorAll(".ax-groups li b")].map((b) => b.textContent),
-      tinted: [...root.querySelectorAll(".ax-gr.on b")].map((b) => b.textContent),
-      heading: root.querySelector(".ax-gh b")!.textContent,
-      wedges: root.querySelectorAll("[data-wedge]").length,
-      dimmed: root.querySelectorAll("[data-wedge].dim").length,
-      sheet: [...sheet.querySelectorAll("p")].map((n) => n.textContent),
-      /* the sheet is a layer inside the frame, over the page */
-      inFrame: r.height > 100 && r.top >= f.top - 1 && r.bottom <= f.bottom + 1,
-      /* how far the sheet's top stands under the ring's foot (negative: it covers the ring) */
-      underRing: Math.round(r.top - root.querySelector(".ax-ring")!.getBoundingClientRect().bottom),
-      centred: Math.abs((r.left + r.right) / 2 - (f.left + f.right) / 2) < 2,
-    };
-  });
-/** The result (panel "The second they scroll"): the small player's count, the ring's centre, who has left and in what colour. */
-const resultOf = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>(".pn-drop .ax-screen")!;
-    const text = (sel: string) => root.querySelector(sel)!.textContent ?? "";
-    return {
-      moving: root.hasAttribute("data-moving"),
-      end: text('[data-cp] [data-f="end"]'),
-      centre: `${text('.ax-rc [data-f="pct"]')}% ${text('.ax-rc [data-f="lbl"]')}`,
-      left: [...root.querySelectorAll("[data-group]")].map((li) => li.lastElementChild!.textContent ?? "").filter((w) => /^Left by/.test(w)),
-      coral: [...root.querySelectorAll('[data-group][data-look="coral"]')].map((li) => li.getAttribute("data-group")),
-      clip: !!root.querySelector("video"),
-    };
-  });
-/** The chat (panel "Make it yours"): the parts in the thread, and the hook pack's state. */
-const chatOf = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>(".pn-chat .ax-screen")!;
-    const texts = (sel: string) => [...root.querySelectorAll(sel)].map((n) => n.textContent ?? "");
-    return {
-      shown: [...root.querySelectorAll(".ax-part.in")].map((n) => n.getAttribute("data-k")).join(),
-      pack: root.querySelector(".ax-pack")!.getAttribute("data-hk"),
-      rows: [...root.querySelectorAll(".ax-row")].map((n) => n.getAttribute("data-g")).join(),
-      hooks: texts(".ax-row .ax-g-n").join(),
-      field: root.querySelector(".ax-field p")!.textContent,
-    };
-  });
-const strategistOf = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>(".pn-ask .ax-screen")!;
-    const [p1 = "", p2 = ""] = [...root.querySelectorAll('[data-testid="answer-sentence"]')].map((n) => n.textContent ?? "");
-    const view = root.querySelector(".ax-view")!.getBoundingClientRect();
-    const col = root.querySelector(".ax-col")!.getBoundingClientRect();
-    return {
-      q: root.querySelector('.ax-part[data-k="ask"]')!.textContent,
-      p1,
-      p2,
-      /* what the app puts under an ended answer: Copy, the next-step chips, the chat's mark */
-      tail: !root.querySelector<HTMLElement>(".ax-tail")!.hidden,
-      card: root.querySelector(".ax-say")!.textContent,
-      fill: +(Math.min(col.height, view.height) / view.height).toFixed(2),
-      h: Math.round(root.getBoundingClientRect().height),
-      links: root.querySelectorAll("a, button").length,
-    };
-  });
 
 /* ══ the first screen, and the page around the film ══ */
 
@@ -478,24 +322,13 @@ test.describe("first screen", () => {
         if (s.name === "phone") expect(await pillLines(page)).toBe(1);
       });
 
-      test("every main button opens /start: the hero's plainly, the close's with the handle typed beside it, each plan card's with its plan", async ({ page }) => {
+      test("every main button opens /start: the hero's, the band's, sections 1 and 2's, the offer's with its plan, the close's", async ({ page }) => {
         await open(page);
-        /* in page order: the hero's link, the one under the hero's phone window (in the band; hidden from 960 px), the plan
-           cards (on a phone the ones not picked stand hidden in place), the close's form */
-        const main = await page.locator("[data-start-main]").evaluateAll((els) =>
-          els.map((el) => (el instanceof HTMLAnchorElement ? el.getAttribute("href") : `form:${el.closest("form")?.getAttribute("action")}`)),
-        );
-        expect(main).toEqual(["/start", "/start", ...priceWords().plans.map((c) => c.href), "form:/start"]);
-        /* the close's form is a plain GET form with one optional field, so it works before any script */
-        const forms = await page.locator("form[data-handle-start]").evaluateAll((fs) =>
-          (fs as HTMLFormElement[]).map((f) => ({ method: f.method, fields: [...f.querySelectorAll("input")].map((i) => [i.name, i.required]) })),
-        );
-        expect(forms).toEqual([{ method: "get", fields: [["handle", false]] }]);
-        /* a typed handle arrives at /start one question further on (TikTok picked, the handle kept) */
-        await page.locator("form[data-handle-start] input").first().fill("@nia.preps");
-        await page.locator("form[data-handle-start] button").first().click();
-        await page.waitForURL(/\/start\?step=niche$/);
-        expect(await page.evaluate(() => JSON.parse(localStorage.getItem("maven.start.v1") ?? "{}"))).toMatchObject({ platforms: ["tiktok"], tiktokHandle: "nia.preps" });
+        /* in page order: the hero's link, the one under the hero's phone window (in the band; hidden from 960 px), the
+           steal story's, the 1,000 viewers', the offer card's (the plan picked: Pro), the close's (the button alone) */
+        const main = await page.locator("[data-start-main]").evaluateAll((els) => els.map((el) => el.getAttribute("href")));
+        expect(main).toEqual(["/start", "/start", "/start", "/start", "/start?plan=pro", "/start"]);
+        await expect(page.locator("form[data-handle-start]")).toHaveCount(0);
       });
 
       test("the header, the hero's words, the ink band and the close, in that order", async ({ page }) => {
@@ -532,7 +365,7 @@ test.describe("first screen", () => {
         await expect(heroSection.locator("form")).toHaveCount(0);
         await expect(heroSection.getByRole("link", { name: priceWords().headerAction, exact: true })).toHaveAttribute("href", "/start");
         // (the tour stands beside the action from 960 px; a phone's hero has the action alone)
-        await expect(heroSection.getByRole("link", { name: WORDS.hero.demo, exact: true, includeHidden: true })).toHaveAttribute("href", "#platform");
+        await expect(heroSection.getByRole("link", { name: WORDS.hero.demo, exact: true, includeHidden: true })).toHaveAttribute("href", "#steal");
         /* no terms line under it (owner 2026-12-07): the checkout states the price before anyone pays */
         await expect(heroSection.getByText(priceWords().heroTerms, { exact: true })).toHaveCount(0);
         const centred = await page.evaluate(() => {
@@ -551,36 +384,27 @@ test.describe("first screen", () => {
 
         const band = page.locator("#why");
         await expect(band.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
-        /* the logo wall: one ruled cell a name (logos.ts decides which are live); no open slot reaches a visitor */
-        await expect(band.locator("ul li[data-kind]")).toHaveText([/Made for\s*TikTok/, /Made for\s*Instagram/, /Made for\s*YouTube/, /Built on\s*Qwen/, /Built on\s*Gemini/, /A product of\s*Attila Labs/]);
-        await expect(band.getByText(/Coming soon/)).toHaveCount(0);
-        await expect(band.getByText("Placeholder")).toHaveCount(0);
-        await expect(band.getByRole("heading", { level: 2 })).toHaveText(WORDS.why.title);
-        /* under its title straight to the two cards: no paragraph */
-        expect(await band.getByRole("heading", { level: 2 }).evaluate((h) => [...h.parentElement!.children].filter((n) => n.tagName === "P").length)).toBe(0);
-        /* the two cards, each named for screen readers, their three steps in order */
-        for (const row of WORDS.why.rows) await expect(band.getByRole("group", { name: row.label, exact: true }).locator(".bd-stt")).toHaveText([...row.steps]);
+        /* the band under the window holds the example's label and (phones) the button: no cards, no logo wall */
+        await expect(band.locator("ul, [data-band], h2")).toHaveCount(0);
 
         const close = page.locator('section[aria-labelledby="attila-close"]');
-        await expect(close.getByRole("heading", { level: 2 })).toHaveText(WORDS.close.title);
-        await expect(close.getByText(WORDS.close.line(priceWords().trialPrice), { exact: true })).toBeVisible();
-        await expect(close.locator("form[data-handle-start]")).toHaveAttribute("action", "/start");
-        await expect(close.locator("form[data-handle-start] button")).toHaveText(priceWords().headerAction);
-        await expect(close.locator("p").last()).toHaveText(priceWords().actionTerms);
+        await expect(close.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.close.title} ${WORDS.close.titleEnd(priceWords().trialPrice).join(" ")}`);
+        /* the button alone: no field, no terms line under it (owner 2026-12-08) */
+        await expect(close.locator("form")).toHaveCount(0);
+        await expect(close.getByRole("link")).toHaveText([priceWords().headerAction]);
+        await expect(close.locator("p")).toHaveCount(0);
         const foot = page.getByRole("contentinfo");
         /* the footer: the header's anchors, Sign in, the © line */
         const footLinks = foot.getByRole("navigation", { name: WORDS.footer.navLabel }).getByRole("link");
         await expect(footLinks).toHaveText([...WORDS.footer.nav.map((a) => a.label), WORDS.header.signIn]);
         expect(await footLinks.evaluateAll((as) => as.slice(0, -1).map((a) => a.getAttribute("href")))).toEqual(WORDS.footer.nav.map((a) => a.href));
         await expect(foot.locator("small")).toHaveText(WORDS.footer.copyright);
-        /* the questions: six, every one shut at rest */
+        /* the questions: five, every one shut at rest */
         const opened = await page.locator("#questions details").evaluateAll((ds) => ds.map((d) => (d as HTMLDetailsElement).open));
-        /* questions.tsx: the first ones, the price's, the small account's, then the rest */
-        expect(opened.length).toBe(WORDS.questions.first.length + 2 + WORDS.questions.items.length);
-        expect(opened).toEqual(Array(6).fill(false));
+        expect(opened).toEqual(Array(5).fill(false));
 
         const order = await page.evaluate(() =>
-          ["h1", "#why", "#platform", "#library", "#price", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
+          ["h1", "#why", "#results", "#steal", "#viewers", "#voices", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
             (sel) => document.querySelector(sel)!.getBoundingClientRect().top,
           ),
         );
@@ -1189,45 +1013,6 @@ test.describe("without JavaScript", () => {
   }
 });
 
-/* ══ the band: everyone else's two days against Attila, played once as it comes into view ══ */
-
-test.describe("band", () => {
-  for (const s of SIZES) {
-    test.describe(s.name, () => {
-      atSize(s);
-
-      test("waits at its start out of view; in view it plays once to 'It flopped.' and 'Done'; its pause control goes", async ({ page }) => {
-        const errors = await ready(page);
-        await page.waitForTimeout(600);
-        const start = await bandOf(page);
-        expect(start, "out of view it waits at its start").toMatchObject({ t: "0.00", ended: false, hours: "0 h", flop: "It flopped.", done: WORDS.why.done, controls: 1 });
-        expect(start.flopAt, "the verdict dim until its moment").toBeLessThan(0.5);
-        await bandIntoView(page);
-        await page.locator("[data-band][data-ended]").waitFor({ state: "attached", timeout: 15000 });
-        await expect.poll(() => bandOf(page), { timeout: 2000 }).toEqual(BAND_END);
-        expect(await seen(page, "[data-band] .bd-stt", "It flopped.")).toBe(true);
-        expect(await seen(page, "[data-band] .bd-done", WORDS.why.done)).toBe(true);
-        expect(errors).toEqual([]);
-      });
-
-      test("a pause control with keyboard focus at the end stays until focus leaves it; focus never falls to the page", async ({ page }) => {
-        const errors = await ready(page);
-        await bandIntoView(page);
-        const control = page.locator('#why button[aria-label="Pause animation"]');
-        await control.focus();
-        await page.locator("[data-band][data-ended]").waitFor({ state: "attached", timeout: 15000 });
-        await expect(control).toBeFocused();
-        expect(await bandOf(page)).toEqual({ ...BAND_END, controls: 1 });
-
-        await page.keyboard.press("Tab");
-        await expect.poll(async () => (await bandOf(page)).controls, { timeout: 2000 }).toBe(0);
-        expect(await page.evaluate(() => !!document.activeElement && document.activeElement !== document.body), "focus moved on, not to the page").toBe(true);
-        expect(errors).toEqual([]);
-      });
-    });
-  }
-});
-
 /* ══ the pause (WCAG 2.2.2): keyboard only, hidden from the mouse ══ */
 
 test.describe("pause", () => {
@@ -1242,7 +1027,7 @@ test.describe("pause", () => {
         const hero = page.locator('section[aria-labelledby="attila-hero"]');
 
         /* with the mouse only: over the window, a click on the paper, a scroll; no control on screen anywhere */
-        expect((await pauseControls(page)).n, "the hero's, the band's and the platform's").toBe(3);
+        expect((await pauseControls(page)).n, "the hero's: the one control pauses the whole page").toBe(1);
         await page.mouse.move(s.width / 2, s.height * 0.7);
         await page.mouse.move(s.width - 20, 120);
         await page.locator("h1").click();
@@ -1298,430 +1083,121 @@ test.describe("pause", () => {
   }
 });
 
-/* ══ the price: what the dollar buys, what the same help costs, the plan cards (Creator, Pro and Studio while pricing
-   offers them, then the year once pricing has it), the phone's switchers, the compare table ══ */
+/* ══ the offer (owner page sketch round 2): one card, the trial first, the plans as rows, one button ══ */
 
-test.describe("price", () => {
-  const W = priceWords();
-  const ids = W.plans.map((c) => c.id);
-  /** The monthly cards: each starts its own plan. */
-  const monthly = W.plans.filter((c) => !c.annual);
-  /** The cards and the table's plan columns that show, the section's pick, and each switcher's checked choice. */
-  const priceOf = (page: Page) =>
-    page.evaluate(
-      ({ ids, labels: [cardsLabel, tableLabel] }) => {
-        const sec = document.querySelector<HTMLElement>("#price")!;
-        const shown = (n: Element) => {
-          const cs = getComputedStyle(n);
-          return cs.display !== "none" && cs.visibility === "visible" && n.getBoundingClientRect().width > 0;
-        };
-        const checked = (label: string) =>
-          sec.querySelector(`[role="radiogroup"][aria-label="${label}"] [aria-checked="true"]`)?.textContent ?? null;
-        return {
-          plan: sec.dataset.plan,
-          cards: [...sec.querySelectorAll<HTMLElement>("[data-price-card]")].filter(shown).map((n) => n.dataset.card),
-          columns: ids.filter((id) => [...sec.querySelectorAll(`table [data-col="${id}"]`)].some(shown)),
-          pickers: [...sec.querySelectorAll('[role="radiogroup"]')].filter(shown).length,
-          cardsPick: checked(cardsLabel),
-          tablePick: checked(tableLabel),
-          sideways: document.documentElement.scrollWidth - innerWidth,
-        };
-      },
-      { ids, labels: [WORDS.offer.plans.pick, WORDS.offer.compare.pick] as const },
-    );
+test.describe("offer", () => {
+  for (const s of SIZES) {
+    test.describe(s.name, () => {
+      atSize(s);
 
-  test.describe("desktop", () => {
-    atSize(SIZES[1]);
-    test("no trial paragraph; what the dollar buys, then what the same help costs, above the cards; every card side by side, its six rows level, with its own start link and terms; the whole table", async ({ page }) => {
-      const errors = await ready(page);
-      /* the compare table is folded away under the cards (closed at rest): open it, as a visitor would */
-      await expect(page.locator("#price details").first()).not.toHaveAttribute("open", "");
-      await page.locator("#price details > summary").first().click();
-      await expect(page.locator("#price details").first()).toHaveAttribute("open", "");
-      await page.locator("#price").scrollIntoViewIfNeeded();
-      /* the trial's terms are each card's line and the questions' (the hero's line is gone, owner 2026-12-07): no paragraph of them here */
-      await expect(page.getByText(W.trialLine, { exact: true })).toHaveCount(0);
-      const cards = page.locator("[data-price-card]");
-      await expect(cards.locator("h3")).toHaveText(W.plans.map((c) => c.name));
-      const boxes = await cards.evaluateAll((ns) =>
-        ns.map((n) => {
-          const r = n.getBoundingClientRect();
-          return { left: r.left, right: r.right, top: r.top, text: n.textContent ?? "" };
-        }),
-      );
-      /* what the dollar buys, then what the same help costs: ruled rows, the last one Attila's own, the trial */
-      const stack = page.locator("#price").getByRole("heading", { level: 3, name: W.stack.title });
-      const anchorTitle = page.locator("#price").getByRole("heading", { level: 3, name: WORDS.offer.costTitle });
-      await expect(stack).toBeVisible();
-      await expect(anchorTitle).toBeVisible();
-      const anchor = anchorTitle.locator("xpath=..");
-      await expect(anchor.locator("li")).toHaveText(
-        WORDS.offer.cost.map((c) => (c.price === null ? `${WORDS.offer.costLastName} ${W.costLast}` : `${c.what} ${c.price}`)),
-      );
-      await expect(anchor.locator("li[data-ours]")).toHaveCount(1);
-      await expect(anchor.locator("li").last()).toHaveAttribute("data-ours");
-      await expect(anchor.locator("li").last()).toContainText(`${W.trialDays} days`);
-      const sb = (await stack.boundingBox())!;
-      const ab = (await anchor.boundingBox())!;
-      expect(sb.y, "what the dollar buys comes first").toBeLessThan(ab.y);
-      for (const [i, b] of boxes.entries()) {
-        expect(b.top, "side by side").toBeCloseTo(boxes[0]!.top, 0);
-        expect(b.left).toBeGreaterThanOrEqual(i ? boxes[i - 1]!.right : 0);
-        expect(b.right).toBeLessThanOrEqual(1440);
-        expect(b.top, "under what the same help costs").toBeGreaterThan(ab.y + ab.height);
-        expect(b.text, "no trial terms on a card").not.toContain(W.trialLine);
-        expect(b.text).not.toMatch(/days for/);
-      }
-      for (const c of W.plans) await expect(page.locator(`[data-price-card][data-card="${c.id}"] a`)).toHaveAttribute("href", c.href);
-      expect(monthly.map((c) => c.href)).toEqual(monthly.map((c) => `/start?plan=${c.id}`));
-      /* each card says what its plan gives and, under its button, its own terms; the credits, the month's mix and what
-         is included are the folded table's, not the card's */
-      for (const c of W.plans) {
-        const card = page.locator(`[data-price-card][data-card="${c.id}"]`);
-        await expect(card.locator("[data-allowance]")).toHaveText(`${c.allowance.figure} ${c.allowance.unit}`);
-        await expect(card.locator("[data-terms]")).toHaveText(c.terms);
-        await expect(card.locator("[data-mix]")).toHaveCount(0);
-        const text = (await card.textContent()) ?? "";
-        expect(text, `${c.name}: no credits line`).not.toContain(c.allowance.credits);
-        expect(text, `${c.name}: no included list`).not.toContain(c.includedTitle);
-      }
-      /* the cards' six rows (head, price, billing, what the plan gives, the button, the terms) start level across the
-         cards (the subgrid); and every button is a full 44 px target or more */
-      const rows = await cards.evaluateAll((ns) =>
-        ns.map((n) => {
-          const top = (sel: string) => Math.round(n.querySelector(sel)!.getBoundingClientRect().top);
-          const link = n.querySelector("a")!.getBoundingClientRect();
-          const terms = n.querySelector("[data-terms]")!.getBoundingClientRect();
-          const kids = [...n.children];
-          return {
-            kids: kids.length,
-            order: [kids[3]!.hasAttribute("data-allowance"), kids[4]!.tagName, kids[5]!.hasAttribute("data-terms")],
-            tops: [top("h3"), top("[data-allowance]"), top("a"), top("[data-terms]")],
-            button: link.height,
-            termsUnderButton: terms.top >= link.bottom,
-            bottom: Math.round(n.getBoundingClientRect().bottom),
-          };
-        }),
-      );
-      for (const r of rows) {
-        expect(r.kids, "six rows").toBe(6);
-        expect(r.order).toEqual([true, "A", true]);
-        expect(r.tops, "rows level across the cards").toEqual(rows[0]!.tops);
-        expect(r.bottom, "cards end level").toBe(rows[0]!.bottom);
-        expect(r.button).toBeGreaterThanOrEqual(44);
-        expect(r.termsUnderButton).toBe(true);
-      }
-      await page.locator("#price table").scrollIntoViewIfNeeded();
-      expect(await priceOf(page)).toMatchObject({ plan: "pro", cards: ids, columns: ids, pickers: 0, sideways: 0 });
-      expect(errors).toEqual([]);
-    });
-  });
-
-  test.describe("phone", () => {
-    atSize(SIZES[0]);
-    test("the switcher shows Pro; Creator shows Creator's card and the table's Creator column; the switchers stay in step; a switch moves nothing under the cards", async ({ page }) => {
-      const errors = await ready(page);
-      /* the compare table is folded away under the cards (closed at rest): open it, as a visitor would */
-      await expect(page.locator("#price details").first()).not.toHaveAttribute("open", "");
-      await page.locator("#price details > summary").first().click();
-      await expect(page.locator("#price details").first()).toHaveAttribute("open", "");
-      const cardsPick = page.getByRole("radiogroup", { name: WORDS.offer.plans.pick });
-      const tablePick = page.getByRole("radiogroup", { name: WORDS.offer.compare.pick });
-      await cardsPick.scrollIntoViewIfNeeded();
-      await expect(page.getByText(W.trialLine, { exact: true })).toHaveCount(0);
-      expect(await priceOf(page)).toEqual({ plan: "pro", cards: ["pro"], columns: ["pro"], pickers: 2, cardsPick: "Pro", tablePick: "Pro", sideways: 0 });
-
-      /* one choice per card; every label whole on one line inside its 44 px target */
-      const choices = await cardsPick.getByRole("radio").evaluateAll((ns) =>
-        ns.map((n) => {
-          const r = n.getBoundingClientRect();
-          return { name: n.textContent, height: r.height, width: r.width, cut: n.scrollWidth > n.clientWidth };
-        }),
-      );
-      expect(choices.map((c) => c.name)).toEqual(W.plans.map((c) => c.name));
-      for (const c of choices) {
-        expect(c.height, `${c.name}: a 44 px target`).toBeGreaterThanOrEqual(44);
-        expect(c.cut, `${c.name}: not cut`).toBe(false);
-        expect(c.width).toBeGreaterThan(60);
-      }
-
-      /* the tallest card sets the height: picking any plan leaves the line under the cards where it was */
-      const under = page.getByText(W.underCards, { exact: true });
-      const underTop = async () => Math.round((await under.evaluate((n) => n.getBoundingClientRect().top + scrollY)));
-      const before = await underTop();
-      for (const c of W.plans) {
-        await cardsPick.getByRole("radio", { name: c.name }).click();
-        const card = page.locator(`[data-price-card][data-card="${c.id}"]`);
-        await expect(card).toBeVisible();
-        await expect(card.locator("a")).toHaveAttribute("href", c.href);
-        await expect(card.locator("[data-allowance]")).toHaveText(`${c.allowance.figure} ${c.allowance.unit}`);
-        await expect(card.locator("[data-terms]")).toHaveText(c.terms);
-        expect(await underTop(), `picking ${c.name} moves nothing under the cards`).toBe(before);
-        await page.waitForTimeout(600);
-        expect(await priceOf(page)).toMatchObject({ plan: c.id, cards: [c.id], columns: [c.id], cardsPick: c.name, tablePick: c.name, sideways: 0 });
-      }
-      await cardsPick.getByRole("radio", { name: "Pro" }).click();
-      await page.waitForTimeout(600);
-
-      await cardsPick.getByRole("radio", { name: "Creator" }).click();
-      await expect(page.locator('[data-price-card][data-card="starter"]')).toBeVisible();
-      await expect(page.locator('[data-price-card][data-card="starter"] a')).toHaveAttribute("href", "/start?plan=starter");
-      await expect(page.locator('[data-price-card][data-card="pro"]')).toBeHidden();
-      await page.waitForTimeout(600);
-      expect(await priceOf(page)).toEqual({ plan: "starter", cards: ["starter"], columns: ["starter"], pickers: 2, cardsPick: "Creator", tablePick: "Creator", sideways: 0 });
-      await tablePick.scrollIntoViewIfNeeded();
-      await expect(page.locator('#price thead th[data-col="starter"]')).toBeVisible();
-      await expect(page.locator('#price thead th[data-col="pro"]')).toBeHidden();
-
-      /* and back from the table's switcher: the cards follow */
-      await tablePick.getByRole("radio", { name: "Pro" }).click();
-      await page.waitForTimeout(600);
-      expect(await priceOf(page)).toEqual({ plan: "pro", cards: ["pro"], columns: ["pro"], pickers: 2, cardsPick: "Pro", tablePick: "Pro", sideways: 0 });
-      await page.mouse.wheel(0, 20000);
-      await page.waitForTimeout(500);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "no sideways scroll").toBe(0);
-      expect(errors).toEqual([]);
-    });
-  });
-
-  for (const [w, phone] of [[1023, true], [1024, false]] as const) {
-    test.describe(`${w} wide`, () => {
-      test.use({ viewport: { width: w, height: 800 } });
-      test(`${phone ? "below 1024 one plan at a time, picked" : "from 1024 every plan, no switchers"}`, async ({ page }) => {
-        await ready(page);
-        await page.locator("#price").scrollIntoViewIfNeeded();
-        expect(await priceOf(page)).toMatchObject(
-          phone ? { cards: ["pro"], columns: ["pro"], pickers: 2, sideways: 0 } : { cards: ids, columns: ids, pickers: 0, sideways: 0 },
-        );
+      test("one card: $1 for 3 days first, Pro picked, a pick moves the line and the button, every plan compared one tap away", async ({ page }) => {
+        const errors = await ready(page);
+        const card = page.locator("[data-offer-card]");
+        await card.scrollIntoViewIfNeeded();
+        await expect(page.locator("#attila-price")).toHaveText(priceWords().offerTitle);
+        await expect(card).toContainText("$1 for 3 days");
+        await expect(card.locator("[data-offer-then]")).toHaveText(priceWords().card.rows.find((r) => r.id === "pro")!.then);
+        await expect(card.getByRole("radio", { checked: true })).toContainText("Pro");
+        const go = card.getByRole("link", { name: priceWords().headerAction });
+        await expect(go).toHaveAttribute("href", "/start?plan=pro");
+        await card.getByRole("radio", { name: /Creator/ }).click();
+        await expect(card.locator("[data-offer-then]")).toHaveText(priceWords().card.rows.find((r) => r.id === "starter")!.then);
+        await expect(go).toHaveAttribute("href", "/start?plan=starter");
+        /* the dataset now, as the hero's counter says it, never under the counted figure */
+        const n = Number((await card.getByText(/viral videos to steal from/).innerText()).replace(/\D/g, ""));
+        expect(n).toBeGreaterThanOrEqual(SCALE.dataset);
+        /* the table, folded, opens on one tap and shows the plan picked on a phone */
+        const table = page.getByRole("table", { name: WORDS.offer.compare.title });
+        await expect(table).toBeHidden();
+        await page.locator("#price details > summary").click();
+        await expect(table).toBeVisible();
+        if (s.name === "phone") {
+          const cols = await table.locator("thead th").evaluateAll((ths) => ths.filter((t) => getComputedStyle(t).display !== "none").map((t) => t.getAttribute("data-col")));
+          expect(cols).toEqual(["label", "starter"]);
+          /* headline and card fit one phone screen under the sticky header (390 x 764) */
+          const h = await page.evaluate(() => {
+            const a = document.querySelector("#attila-price")!.getBoundingClientRect();
+            const b = document.querySelector("[data-offer-card]")!.getBoundingClientRect();
+            return Math.round(b.bottom - a.top);
+          });
+          expect(h).toBeLessThanOrEqual(764 - 56);
+        }
+        expect(errors).toEqual([]);
       });
     });
   }
 });
 
-/* ══ the platform: one stage that plays its four chapters in turn, on every width ══ */
+/* ══ the app windows under the hero (sections 1 and 2): drawn in the browser when near, played in view ══ */
 
-test.describe("platform", () => {
-  const CH = WORDS.platform.chapters;
+const windowOf = (page: Page, name: "steal" | "viewers") => page.locator(`[data-app-window="${name}"]`);
+const toWindow = (page: Page, name: "steal" | "viewers") =>
+  page.evaluate((n) => {
+    const r = document.querySelector(`[data-app-window="${n}"]`)!.getBoundingClientRect();
+    scrollBy({ top: r.top - 120, behavior: "instant" });
+  }, name);
+
+test.describe("app windows", () => {
   for (const s of SIZES) {
     test.describe(s.name, () => {
       atSize(s);
 
-      test("four chapters in order on one stage; out of view nothing plays; on screen only the active chapter shows and plays", async ({ page }) => {
+      test("the server draws them empty; a screen before they come into view the app's screens come in", async ({ page }) => {
         const errors = await ready(page);
-        await page.waitForLoadState("networkidle");
-        expect(CH.map((c) => c.id)).toEqual(["scroll", "audience", "strategist", "remix"]);
-        expect(await page.locator(".pf-ch").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-chapter")))).toEqual(CH.map((c) => c.id));
-        await expect(page.locator(".pf-tx h3")).toHaveText(CH.map((c) => c.title));
-        /* a segment a chapter, named for it */
-        expect(await page.locator(".pf-bar").evaluateAll((ns) => ns.map((n) => n.getAttribute("aria-label")))).toEqual(CH.map((c) => c.title));
-        /* one stage: every panel stands in the same box */
-        const places = await page.locator(".pf-pn").evaluateAll((ns) =>
-          ns.map((n) => {
-            const r = n.getBoundingClientRect();
-            return [r.left, r.top + scrollY, r.width, r.height].map(Math.round).join();
-          }),
-        );
-        expect(new Set(places).size, "every panel in one place").toBe(1);
+        for (const n of ["steal", "viewers"] as const) {
+          await expect(windowOf(page, n)).toHaveAttribute("role", "img");
+          expect(await windowOf(page, n).evaluate((w) => w.children.length), `${n} at first paint`).toBe(0);
+        }
+        await toWindow(page, "steal");
+        await expect(windowOf(page, "steal").locator('[data-sx="disc"]')).toBeAttached();
+        await toWindow(page, "viewers");
+        await expect(windowOf(page, "viewers").locator(".ax-aud")).toBeAttached();
+        expect(errors).toEqual([]);
+      });
 
-        /* out of view: the first chapter stands, its panel the only one shown; nothing plays, nothing moves on */
+      test("section 1 plays Discover → the video → Remix → the chat, and the hook's test lands on 64 would stop to watch", async ({ page }) => {
+        const errors = await ready(page);
+        await toWindow(page, "steal");
+        const win = windowOf(page, "steal");
+        await expect(win.locator('[data-sx="sheet"]')).toHaveCSS("transform", /matrix\(1, 0, 0, 1, 0, 0\)/, { timeout: 8000 });
+        const slot = win.locator('[data-sx="card"] .ax-slot');
+        await expect(slot).toHaveAttribute("data-g", "done", { timeout: 14000 });
+        await expect(slot).toContainText("64");
+        await expect(slot).toContainText("would stop to watch");
+        /* off screen it stops */
+        await scrollTop(page, 0);
+        const t = await win.locator('[data-sx="all"]').evaluate((n) => (n as HTMLElement).style.cssText);
         await page.waitForTimeout(1500);
-        expect(await story(page)).toMatchObject({ active: 0, moving: false, held: false, playing: [], shown: [0] });
-        /* made, each panel waits at its start: the result with everyone watching, the Audience page with no sheet open */
-        expect(await resultOf(page)).toMatchObject({ moving: true, end: "1,000", left: [] });
-        expect((await audienceOf(page)).open).toBe(false);
-
-        /* on screen: the first chapter plays, alone, and its title and segment say so */
-        await toStory(page);
-        await expect.poll(() => story(page)).toMatchObject({ active: 0, moving: true, held: false, playing: [0], shown: [0], title: 0, bar: 0 });
-        if (s.name === "desktop") {
-          /* the titles on the left of the stage, every one shown: the active one in ink with its progress line, the
-             others muted with their lines folded away */
-          const col = await page.evaluate((sel) => {
-            const pf = document.querySelector<HTMLElement>(sel)!;
-            const stage = pf.querySelector(".pf-ch.on .pf-pn")!.getBoundingClientRect();
-            const tx = [...pf.querySelectorAll<HTMLElement>(".pf-tx")];
-            return {
-              left: tx.every((t) => t.getBoundingClientRect().right <= stage.left),
-              colours: tx.map((t) => getComputedStyle(t.querySelector("h3")!).color),
-              prog: tx.map((t) => !!t.querySelector(".pf-prog")),
-              lines: tx.map((t) => {
-                const p = t.querySelector("p")!;
-                return getComputedStyle(p).visibility === "visible" && p.getBoundingClientRect().height > 0;
-              }),
-            };
-          }, STORY);
-          expect(col).toMatchObject({ left: true, prog: [true, false, false, false], lines: [true, false, false, false] });
-          expect(new Set(col.colours).size, "the active title ink, the others muted").toBe(2);
-          expect(col.colours.filter((c) => c === col.colours[0])).toHaveLength(1);
-          expect((await story(page)).titles).toEqual([0, 1, 2, 3]);
-        } else {
-          /* a phone: the segments over the stage, and only the active chapter's title */
-          expect((await story(page)).titles).toEqual([0]);
-          await expect(page.locator(".pf-bars")).toBeVisible();
-        }
-
-        /* off screen again: nothing plays and the story stops moving on */
-        await page.locator("#questions").scrollIntoViewIfNeeded();
-        await expect.poll(() => story(page)).toMatchObject({ moving: false, playing: [] });
+        expect(await win.locator('[data-sx="all"]').evaluate((n) => (n as HTMLElement).style.cssText)).toBe(t);
         expect(errors).toEqual([]);
       });
 
-      test("on screen it moves on by itself once a chapter has stood its time, round to the first; the fill runs over that time; off screen it waits", async ({ page }) => {
-        await page.clock.install();
-        await page.clock.pauseAt(Date.now() + 2000);
+      test("section 2: the ring of 1,000, Fast scrollers' sheet up, then Who they are; the ring's count stands clear of the sheet", async ({ page }) => {
         const errors = await ready(page);
-        await page.waitForLoadState("networkidle");
-        /* a minute with the story off screen: it does not move on */
-        await page.clock.runFor(60_000);
-        expect(await story(page), "off screen").toMatchObject({ active: 0, moving: false, playing: [] });
-
-        await toStory(page);
-        await expect.poll(() => story(page)).toMatchObject({ active: 0, moving: true, playing: [0] });
-        const dwells: number[] = [];
-        for (let i = 0; i < CH.length; i++) {
-          /* the chapter before fades out (0.45 s): then only this one shows */
-          await page.waitForTimeout(600);
-          const st = await story(page);
-          expect(st, `chapter ${i}`).toMatchObject({ active: i, moving: true, playing: [i], shown: [i], title: i, bar: i });
-          expect(st.dwell, `chapter ${i}'s time`).toBeGreaterThan(0);
-          expect(st.fill, `chapter ${i}'s fill runs over its time`).toEqual({ ms: st.dwell, run: true });
-          dwells.push(st.dwell);
-          /* the clock stands still between steps, so a chapter's time starts the moment the one before gave way: run
-             to 50 ms short of it (still there), then to it exactly (the next one) */
-          await page.clock.runFor(st.dwell - 50);
-          expect((await story(page)).active, `chapter ${i} still stands 50 ms before its time`).toBe(i);
-          await page.clock.runFor(50);
-          await expect.poll(async () => (await story(page)).active, { message: `chapter ${i} gives way at its time` }).toBe((i + 1) % CH.length);
-        }
-        console.log(`${s.name}: the chapters stand ${dwells.join(", ")} ms`);
-
-        /* round again to the first; scrolled away, it waits where it is */
-        await page.locator("#questions").scrollIntoViewIfNeeded();
-        await expect.poll(() => story(page)).toMatchObject({ active: 0, moving: false, playing: [] });
-        await page.clock.runFor(60_000);
-        expect(await story(page), "scrolled away").toMatchObject({ active: 0, moving: false, playing: [] });
+        await toWindow(page, "viewers");
+        const aud = windowOf(page, "viewers").locator(".ax-aud");
+        await expect(aud).toHaveAttribute("data-sheet", "open", { timeout: 6000 });
+        await page.waitForTimeout(500);
+        const clear = await aud.evaluate((root) => {
+          const sheet = root.querySelector(".ax-sheet")!.getBoundingClientRect();
+          const centre = root.querySelector(".ax-rc .b")!.getBoundingClientRect();
+          return Math.round(sheet.top - centre.bottom);
+        });
+        expect(clear, "the count and the group's name end above the sheet").toBeGreaterThanOrEqual(0);
+        await expect(aud).toHaveAttribute("data-sheet", "closed", { timeout: 8000 });
+        await expect(aud.locator(".ax-all")).toHaveText("All 10");
         expect(errors).toEqual([]);
-      });
-
-      test(`a click on a chapter's ${s.name === "desktop" ? "title" : "segment"} shows it, and the story stays there`, async ({ page }) => {
-        await page.clock.install();
-        await page.clock.pauseAt(Date.now() + 2000);
-        const errors = await ready(page);
-        await page.waitForLoadState("networkidle");
-        await toStory(page);
-        await expect.poll(() => story(page)).toMatchObject({ active: 0, moving: true, held: false });
-        for (const i of [2, 1, 3, 0]) {
-          await wayIn(page, i).click();
-          await page.waitForTimeout(600);
-          const st = await story(page);
-          expect(st, `picked ${i}`).toMatchObject({ active: i, held: true, moving: false, playing: [i], shown: [i], title: i, bar: i });
-          expect(st.fill?.run, "a held chapter's fill stands still").toBe(false);
-          /* a minute later it is still there, still playing */
-          await page.clock.runFor(60_000);
-          expect(await story(page), `chapter ${i} stays`).toMatchObject({ active: i, held: true, moving: false, playing: [i] });
-        }
-        expect(errors).toEqual([]);
-      });
-
-      test("the audience: the app's Audience page; a group's sheet opens over it, and stays on that group", async ({ page }) => {
-        await ready(page);
-        await page.waitForLoadState("networkidle");
-        await toPanel(page, 1);
-        await page.waitForTimeout(300);
-        const a1 = await audienceOf(page);
-        expect(a1).toMatchObject({ open: false, wedges: 10, dimmed: 0, tinted: [], heading: "Who they are" });
-        expect(a1.rows.slice(0, 5)).toEqual(["Loyal followers", "Silent viewers", "Commenters", "Sharers", "Fast scrollers"]);
-        expect(a1.rows).toHaveLength(10);
-        await page.waitForTimeout(2200);
-        const a2 = await audienceOf(page);
-        expect(a2).toMatchObject({ open: true, dimmed: 9, inFrame: true, tinted: ["Fast scrollers"] });
-        expect(a2.sheet.slice(0, 2)).toEqual(["Fast scrollers", "120 of 1,000 viewers"]);
-        expect(a2.sheet[2]).toMatch(/first second/);
-        expect([a2.sheet[3], a2.sheet[5]]).toEqual(["How they judge a video", "Seen in your numbers"]);
-        if (s.name === "desktop") {
-          expect(a2.centred, "a centred dialog on a wide frame").toBe(true);
-          expect(a2.underRing, "the dialog stands under the ring, not over it").toBeGreaterThanOrEqual(0);
-        }
-        /* nothing walks from group to group by itself */
-        await page.waitForTimeout(5000);
-        expect((await audienceOf(page)).sheet).toEqual(a2.sheet);
-        expect(await page.locator(".pn-aud").textContent()).not.toMatch(/Stays for|Scrolls when|Simulate a video for them|All 10/);
-      });
-
-      test("the result plays: four groups gone by 0:03, in coral, then at rest 460 watched to the end", async ({ page }) => {
-        await ready(page);
-        await page.waitForLoadState("networkidle");
-        await toPanel(page, 0);
-        await page.waitForTimeout(5200);
-        const d1 = await resultOf(page);
-        expect(d1.left.filter((x) => x === "Left by 0:03")).toHaveLength(4);
-        expect([...d1.coral].sort()).toEqual(["Fast scrollers", "From other niches", "Savers", "Searchers"]);
-        expect(parseInt(d1.end.replace(/,/g, ""), 10)).toBeLessThan(700);
-        /* the app's small player shows the scene's frame: no clip plays in the panel */
-        expect(d1).toMatchObject({ moving: true, clip: false });
-        await page.waitForTimeout(6400);
-        expect(await resultOf(page)).toMatchObject({ moving: false, end: "460", centre: "46% stayed" });
-        expect(await page.locator(".pn-drop").textContent()).not.toMatch(/show the food|To keep/);
       });
     });
   }
 
-  for (const [w, h] of [[1024, 768], [1200, 800]] as const) {
-    test.describe(`${w} wide`, () => {
-      test.use({ viewport: { width: w, height: h } });
-
-      test(`one stage, no runway and no pin: ${w >= 1200 ? "the titles on the left of a 680 × 640 stage" : "the segments over a 640 stage, and the active title alone"}`, async ({ page }) => {
-        await ready(page);
-        await page.waitForLoadState("networkidle");
-        const m = await page.evaluate((sel) => {
-          const pf = document.querySelector<HTMLElement>(sel)!;
-          const stage = pf.querySelector(".pf-ch.on .pf-pn")!.getBoundingClientRect();
-          const shown = (n: Element) => getComputedStyle(n).visibility === "visible" && n.getBoundingClientRect().height > 0;
-          return {
-            pin: getComputedStyle(pf.querySelector(".pf-pin")!).position,
-            places: new Set(
-              [...pf.querySelectorAll(".pf-pn")].map((n) => {
-                const r = n.getBoundingClientRect();
-                return [r.left, r.top + scrollY, r.width, r.height].map(Math.round).join();
-              }),
-            ).size,
-            stage: [Math.round(stage.width), Math.round(stage.height)],
-            story: Math.round(pf.getBoundingClientRect().height),
-            bars: getComputedStyle(pf.querySelector(".pf-bars")!).display !== "none",
-            titles: [...pf.querySelectorAll(".pf-tx")].filter(shown).length,
-            left: [...pf.querySelectorAll(".pf-tx")].every((t) => t.getBoundingClientRect().right <= stage.left),
-            sw: document.documentElement.scrollWidth,
-          };
-        }, STORY);
-        console.log(`${w} wide: the story ${m.story} px, the stage ${m.stage.join(" × ")}`);
-        expect(m.pin, "no sticky pin").not.toBe("sticky");
-        expect(m.places, "every panel in one place").toBe(1);
-        expect(m.sw).toBeLessThanOrEqual(w);
-        if (w >= 1200) {
-          expect(m).toMatchObject({ stage: [680, 640], story: 640, bars: false, titles: 4, left: true });
-        } else {
-          expect(m).toMatchObject({ bars: true, titles: 1 });
-          expect(m.stage[1]).toBe(640);
-          expect(m.stage[0]).toBeLessThanOrEqual(680);
-          /* the story is the segments, one title and the stage: no runway under it */
-          expect(m.story).toBeLessThanOrEqual(STORY_MAX_1024);
-        }
-      });
-    });
-  }
-
-  test.describe("phone: the height", () => {
+  test.describe("phone: one screen each, and the height", () => {
     atSize(SIZES[0]);
 
-    // 7,100 since #660 (cut to VolumeReel's length); 7,250 since the hero took its proof row, its three figures and the
-    // window's name (owner 2026-12-07): ~130 px of proof on a phone's first screens; 7,000 since hero v2 dropped its
-    // chips, terms and figures (2026-12-07, measured 6,870). The hero's VolumeReel air (Task 9, 2026-12-07: bigger gaps,
-    // the caption under a 664-tall first screen) spent ~115 px of the slack: measured 6,988. The test story's button and
-    // taller window (2026-12-08, ~90 px) are paid for by the band's end on phones (96 → 20). The budget stays the owner's
-    test("the whole page stays within 7,000 px at 393; the platform is one stage, every panel's frame 560 tall", async ({ page }) => {
+    // 7,000 at 393, the owner's budget (VolumeReel's 8.3 screens). With every proof section drawn (a preview: mock proof)
+    test("each window with its headline fits one in-app screen; the whole page stays within 7,000 px at 393", async ({ page }) => {
       await ready(page);
       await page.waitForLoadState("networkidle");
-      /* down the whole page, so whatever comes in late has taken its room */
       for (let y = 0; y < 40; y++) {
         const end = await page.evaluate(() => {
           scrollBy({ top: innerHeight, behavior: "instant" });
@@ -1733,103 +1209,71 @@ test.describe("platform", () => {
       await page.waitForLoadState("networkidle");
       const m = await page.evaluate(() => ({
         page: document.documentElement.scrollHeight,
-        platform: Math.round(document.querySelector("#platform")!.getBoundingClientRect().height),
-        frames: [...document.querySelectorAll(".pf-pn > .ax-screen")].map((n) => Math.round(n.getBoundingClientRect().height)),
+        fits: ["steal", "viewers"].map((n) => {
+          const h = document.querySelector(`#attila-${n}`)!.getBoundingClientRect();
+          const w = document.querySelector(`[data-app-window="${n}"]`)!.getBoundingClientRect();
+          return Math.round(w.bottom - h.top);
+        }),
       }));
-      console.log(`phone: the page ${m.page} px, the platform ${m.platform} px`);
+      console.log(`phone: the page ${m.page} px; window + headline ${m.fits.join(", ")} px`);
       expect(m.page).toBeLessThanOrEqual(7000);
-      expect(m.frames).toEqual([560, 560, 560, 560]);
-    });
-
-    test("the audience's ring shows above the open sheet: its lit group's count and name are not covered", async ({ page }) => {
-      await ready(page);
-      await page.waitForLoadState("networkidle");
-      await toPanel(page, 1);
-      await expect.poll(async () => (await audienceOf(page)).open, { timeout: 8000 }).toBe(true);
-      await page.waitForTimeout(500);
-      const r = await page.evaluate(() => {
-        const root = document.querySelector<HTMLElement>(".pn-aud .ax-screen")!;
-        const sheet = root.querySelector(".ax-sheet")!.getBoundingClientRect();
-        const centre = root.querySelector(".ax-rc .b")!.getBoundingClientRect();
-        const ring = root.querySelector(".ax-ring")!.getBoundingClientRect();
-        return { clear: Math.round(sheet.top - centre.bottom), ringShown: +((sheet.top - ring.top) / ring.height).toFixed(2) };
-      });
-      expect(r.clear, "the count and the group's name end above the sheet").toBeGreaterThanOrEqual(0);
-      expect(r.ringShown, "most of the ring shows").toBeGreaterThanOrEqual(0.6);
+      for (const f of m.fits) expect(f).toBeLessThanOrEqual(764 - 56);
     });
   });
 });
 
-/* ══ the other panels: make it yours, the strategist, and what every panel holds ══ */
+/* ══ the proof (proof-data.ts; mock entries on a preview build, none in production) ══ */
 
-test.describe("panels", () => {
-  for (const s of SIZES) {
-    test.describe(s.name, () => {
-      atSize(s);
+test.describe("proof", () => {
+  test.describe("phone", () => {
+    atSize(SIZES[0]);
 
-      test("out of view the panels wait: the chat at her first turn, the hooks not simulated, nothing playing", async ({ page }) => {
-        await ready(page);
-        await page.waitForLoadState("networkidle");
-        const c = await chatOf(page);
-        await page.waitForTimeout(1500);
-        expect(c).toMatchObject({ shown: "u0", pack: "unscored", field: "Reply…" });
-        expect(await chatOf(page)).toEqual(c);
-        expect(await playing(page)).toEqual([]);
+    test("the trust line stands under the hero's button in the first screen", async ({ page }) => {
+      await ready(page);
+      const trust = page.locator('section[aria-labelledby="attila-hero"] [data-trust]');
+      await expect(trust).toBeInViewport();
+      const gap = await page.evaluate(() => {
+        const b = document.querySelector('section[aria-labelledby="attila-hero"] a[data-start-main]')!.getBoundingClientRect();
+        const t = document.querySelector("[data-trust]")!.getBoundingClientRect();
+        return Math.round(t.top - b.bottom);
       });
-
-      test("make it yours: the exchange plays, and the hooks get their numbers only after Simulate all 5", async ({ page }) => {
-        await ready(page);
-        await page.waitForLoadState("networkidle");
-        await toPanel(page, 3);
-        await page.waitForTimeout(1500);
-        expect((await chatOf(page)).shown).toBe("u0,m1");
-        await expect.poll(async () => (await chatOf(page)).shown, { timeout: 12000 }).toBe("u0,m1,u1,m2,u2,m3");
-        /* the pack lands not simulated: an empty gauge on every row */
-        expect(await chatOf(page)).toMatchObject({ pack: "unscored", rows: "empty,empty,empty,empty,empty" });
-        await expect.poll(async () => (await chatOf(page)).pack, { timeout: 8000 }).toBe("running");
-        await expect.poll(async () => (await chatOf(page)).pack, { timeout: 12000 }).toBe("scored");
-        await page.waitForTimeout(900);
-        expect(await chatOf(page)).toMatchObject({ rows: "done,done,done,done,done", hooks: "64,52,41,38,33", field: "Reply…" });
-        expect(await page.locator(".pn-chat").textContent()).not.toMatch(/Remix this for me|Message Attila|of every 100 viewers/);
-      });
-
-      test("the strategist: her video's card and her question, then the answer streams in and Copy and the chips follow", async ({ page }) => {
-        await ready(page);
-        await page.waitForLoadState("networkidle");
-        await toPanel(page, 2);
-        await page.waitForTimeout(500);
-        const early = await strategistOf(page);
-        await page.waitForTimeout(3500);
-        const late = await strategistOf(page);
-        expect(early.q).toBe("Why did they scroll at 0:03?");
-        expect(early.tail, "nothing stands under an answer that is still streaming").toBe(false);
-        /* its frame: the 640 stage on a wide screen, a phone's 560 */
-        expect(late).toMatchObject({ tail: true, card: "A third leave by 0:03.", links: 0, h: s.name === "desktop" ? 640 : 560 });
-        expect(late.fill).toBeGreaterThanOrEqual(0.8);
-        expect(late.p1).toMatch(/Fast scrollers don’t wait/);
-        expect(late.p1).toMatch(/\.$/);
-        expect(late.p2).toMatch(/\.$/);
-        expect(await page.locator(".pn-ask").textContent()).not.toMatch(/Simulate the new opening|Message Attila/);
-      });
-
-      test("every picture in the panels loads, and no panel names a cost per action", async ({ page }) => {
-        await ready(page);
-        await page.waitForLoadState("networkidle");
-        const imgs = await page.evaluate(async () => {
-          const all = [...document.querySelectorAll<HTMLImageElement>(".pf-pn img")];
-          for (const i of all) {
-            i.loading = "eager";
-            if (!i.complete) await new Promise((r) => { i.onload = i.onerror = r; setTimeout(r, 4000); });
-          }
-          return { n: all.length, bad: all.filter((i) => !(i.naturalWidth > 0)).map((i) => i.getAttribute("src")) };
-        });
-        /* the four panels' pictures as built (the result's 7, the strategist's 2, the remix's 1): the check is not empty */
-        expect(imgs.n).toBeGreaterThanOrEqual(10);
-        expect(imgs.bad).toEqual([]);
-        expect(await page.locator("#platform").textContent()).not.toMatch(/\b\d+ credits? each|· \d+ credits?\b/i);
-      });
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThanOrEqual(32);
     });
-  }
+
+    test("results: a row you swipe (nothing moves by itself), the next card peeking, the dots following", async ({ page }) => {
+      const errors = await ready(page);
+      const row = page.locator("[data-results]");
+      await row.scrollIntoViewIfNeeded();
+      const peek = await row.evaluate((r) => {
+        const second = r.children[1]!.getBoundingClientRect();
+        return Math.round(innerWidth - second.left);
+      });
+      expect(peek, "the second card shows its edge").toBeGreaterThan(8);
+      const x0 = await row.evaluate((r) => r.scrollLeft);
+      await page.waitForTimeout(2500);
+      expect(await row.evaluate((r) => r.scrollLeft), "nothing moves by itself").toBe(x0);
+      await expect(page.locator("#results [data-dots] i[data-on]")).toHaveCount(1);
+      const dot = () => page.locator("#results [data-dots] i").evaluateAll((is) => is.findIndex((i) => i.hasAttribute("data-on")));
+      expect(await dot()).toBe(0);
+      await row.evaluate((r) => r.scrollTo({ left: (r.children[1] as HTMLElement).offsetLeft - 16, behavior: "instant" }));
+      await expect.poll(dot).toBe(1);
+      expect(errors).toEqual([]);
+    });
+
+    test("their videos: nothing fetched before a tap; a tap sets the video's source and plays it muted, in place", async ({ page }) => {
+      const errors = await ready(page);
+      const card = page.locator("[data-voice]").first();
+      await card.scrollIntoViewIfNeeded();
+      const video = card.locator("video");
+      expect(await video.getAttribute("src")).toBeNull();
+      await card.getByRole("button").click();
+      await expect(video).toHaveAttribute("src", /\/landing\/mock\/voice-1\.mp4$/);
+      expect(await video.evaluate((v) => (v as HTMLVideoElement).muted)).toBe(true);
+      expect(page.url()).toMatch(/\/$/);
+      expect(errors).toEqual([]);
+    });
+  });
 });
 
 /* ══ the floating button (phones) ══ */
@@ -1844,44 +1288,46 @@ test.describe("floating button", () => {
 
   test.describe("phone", () => {
     atSize(SIZES[0]);
-    test("hidden at the top, shown over the platform as a bar across the page (never over the window), hidden over the price card", async ({ page }) => {
+    test("never over an app window, a main button or the offer card; shown as a bar across the page where none is on screen", async ({ page }) => {
       await ready(page);
       await page.waitForLoadState("networkidle");
       const float = page.locator("[data-float-start]");
       await expect(float).toHaveAttribute("inert");
-      expect(await shown(page)).toBe(false);
-
-      /* down to the platform, a step at a time: whenever it is out, it is not over the window */
-      const end = await page.evaluate(() => document.querySelector("#platform")!.getBoundingClientRect().top + scrollY + 600);
-      for (let y = 0; y <= end; y += 150) {
+      /* down the page a step at a time: whenever the bar is out, no blocker is on screen */
+      const end = await page.evaluate(() => document.documentElement.scrollHeight);
+      let outOnce = false;
+      for (let y = 0; y <= end; y += 160) {
         await scrollTop(page, y);
-        await page.waitForTimeout(120);
+        await page.waitForTimeout(140);
         const r = await page.evaluate(() => {
           const f = document.querySelector("[data-float-start]")!;
-          const a = f.getBoundingClientRect();
-          const b = document.querySelector("[data-story-window]")!.getBoundingClientRect();
-          return { out: !f.hasAttribute("inert"), over: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top };
+          const sel = "[data-start-main], [data-film-window], [data-story-window], [data-app-window], [data-price-card]";
+          const onScreen = [...document.querySelectorAll(sel)].filter((n) => {
+            const b = n.getBoundingClientRect();
+            return b.height > 0 && b.bottom > 0 && b.top < innerHeight;
+          });
+          return { out: !f.hasAttribute("inert"), blockers: onScreen.map((n) => n.getAttribute("data-app-window") ?? n.tagName) };
         });
-        if (r.out) expect(r.over, `at ${y}`).toBe(false);
+        if (r.out) {
+          outOnce = true;
+          expect(r.blockers, `at ${y}`).toEqual([]);
+        }
       }
+      expect(outOnce, "the bar shows somewhere (over the founder, the questions)").toBe(true);
+      /* over the founder and the questions (no window, button or offer card on screen there): out, across the page.
+         Higher up a section's own $1 button or a window is always on a 393 x 852 screen, so the bar stays away. */
+      await page.evaluate(() => {
+        const r = document.querySelector("#founder")!.getBoundingClientRect();
+        scrollBy({ top: r.top + 200, behavior: "instant" });
+      });
       await expect.poll(() => shown(page)).toBe(true);
-      await expect(float).toBeInViewport();
       await expect(float).toHaveAttribute("href", "/start");
       await expect(float).toHaveText(priceWords().headerAction);
-      /* a bar across the page: its edges on the page's gutters (the column's own padding), its foot above the screen's */
-      await expect
-        .poll(() =>
-          page.evaluate(() => {
-            const f = document.querySelector("[data-float-start]")!.getBoundingClientRect();
-            const gutter = parseFloat(getComputedStyle(document.querySelector("#platform")!.parentElement!).paddingLeft);
-            return { left: Math.round(f.left - gutter), right: Math.round(innerWidth - f.right - gutter), above: f.bottom < innerHeight };
-          }),
-        )
-        .toEqual({ left: 0, right: 0, above: true });
-
-      /* the card a phone shows (the others stand hidden in the same place) */
-      await page.locator("[data-price-card]").filter({ visible: true }).first().scrollIntoViewIfNeeded();
-      await expect(float).toHaveAttribute("inert");
+      /* over section 1's window: away */
+      await page.evaluate(() => document.querySelector('[data-app-window="steal"]')!.scrollIntoView({ block: "center" }));
+      await expect.poll(() => shown(page)).toBe(false);
+      /* over the offer card: away */
+      await page.locator("[data-offer-card]").scrollIntoViewIfNeeded();
       await expect.poll(() => shown(page)).toBe(false);
     });
   });
@@ -1905,13 +1351,17 @@ test.describe("floating button", () => {
 
 test.describe("reduced motion", () => {
   test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } });
-  test("every panel holds its final frame", async ({ page }) => {
+  test("every app window holds its final frame: the hook at 64, the group's sheet up; nothing moves", async ({ page }) => {
     await open(page);
     await expect(page.locator("[data-film-count]")).toHaveText(/460/);
-    await page.locator("#platform").scrollIntoViewIfNeeded();
-    /* the hooks stand simulated, and the invented button is gone */
-    await expect(page.locator(".pn-chat .ax-pack")).toHaveAttribute("data-hk", "scored");
-    await expect(page.getByText("Simulate the new opening")).toHaveCount(0);
+    for (const n of ["steal", "viewers"] as const) await windowOf(page, n).scrollIntoViewIfNeeded();
+    const slot = windowOf(page, "steal").locator('[data-sx="card"] .ax-slot');
+    await expect(slot).toHaveAttribute("data-g", "done");
+    await expect(slot).toContainText("64");
+    await expect(windowOf(page, "viewers").locator(".ax-aud")).toHaveAttribute("data-sheet", "open");
+    const a = await page.evaluate(() => [...document.querySelectorAll("[data-app-window]")].map((w) => w.innerHTML).join(""));
+    await page.waitForTimeout(2600);
+    expect(await page.evaluate(() => [...document.querySelectorAll("[data-app-window]")].map((w) => w.innerHTML).join("")), "nothing moves").toBe(a);
   });
 
   for (const s of SIZES) {
@@ -1947,11 +1397,8 @@ test.describe("reduced motion", () => {
         expect(errors).toEqual([]);
       });
 
-      test("the band at its end from the start, and no pause control anywhere on the page", async ({ page }) => {
+      test("no pause control anywhere on the page", async ({ page }) => {
         const errors = await ready(page);
-        await page.waitForTimeout(300);
-        expect(await bandOf(page), "out of view, before any scroll").toEqual(BAND_END);
-        await expect(page.locator("[data-film-count]")).toHaveText("460");
         for (let y = 0; y < 30; y++) {
           expect((await pauseControls(page)).n, `no pause control, ${y} screens down`).toBe(0);
           const end = await page.evaluate(() => {
@@ -1961,38 +1408,6 @@ test.describe("reduced motion", () => {
           await page.waitForTimeout(150);
           if (end) break;
         }
-        expect((await pauseControls(page)).n).toBe(0);
-        expect(await seen(page, "[data-band] .bd-stt", "It flopped.")).toBe(true);
-        expect(errors).toEqual([]);
-      });
-
-      test("the platform: on screen it does not move on and nothing plays; every panel holds its last frame, no clip; a pick shows its chapter, still", async ({ page }) => {
-        await page.clock.install();
-        await page.clock.pauseAt(Date.now() + 2000);
-        const errors = await ready(page);
-        await page.waitForLoadState("networkidle");
-        await toStory(page);
-        await page.waitForTimeout(500);
-        const frames = async () => ({ result: await resultOf(page), audience: await audienceOf(page), chat: await chatOf(page), strategist: await strategistOf(page) });
-        const before = await frames();
-        expect(await story(page)).toMatchObject({ active: 0, moving: false, held: false, playing: [], shown: [0] });
-        expect(before.result).toMatchObject({ moving: false, end: "460", centre: "46% stayed", clip: false });
-        expect(before.audience).toMatchObject({ open: true, dimmed: 9 });
-        expect(before.chat).toMatchObject({ shown: "u0,m1,u1,m2,u2,m3", pack: "scored", hooks: "64,52,41,38,33" });
-        expect(before.strategist).toMatchObject({ tail: true, links: 0 });
-        expect(before.strategist.p1).toMatch(/Fast scrollers don’t wait/);
-        expect(before.strategist.p2).toMatch(/\.$/);
-
-        /* a minute on screen (every timer and frame in it run): no chapter gives way, nothing plays, nothing changes */
-        await page.clock.runFor(60_000);
-        expect(await story(page)).toMatchObject({ active: 0, moving: false, playing: [] });
-        expect(await frames()).toEqual(before);
-
-        /* a pick shows its chapter at its last frame, and still nothing plays */
-        await wayIn(page, 2).click();
-        await page.clock.runFor(10_000);
-        expect(await story(page)).toMatchObject({ active: 2, held: true, moving: false, playing: [], shown: [2] });
-        expect(await frames()).toEqual(before);
         expect(errors).toEqual([]);
       });
     });
