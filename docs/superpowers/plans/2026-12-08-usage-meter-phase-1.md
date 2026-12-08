@@ -1945,7 +1945,7 @@ select
   (select count(*) from pg_indexes where tablename = 'usage_costs') as indexes;
 ```
 
-Expected: `columns = 14`, `rls_on = true`, `indexes = 3` (primary key + 2).
+Expected: `columns = 15`, `rls_on = true`, `indexes = 3` (primary key + 2).
 
 - [ ] **Step 3: Gates**
 
@@ -1968,26 +1968,42 @@ Add (or reuse) a `.claude/launch.json` entry named `usage-meter` running `npm ru
 and start it with the preview tool. Sign in as the e2e test user with the signed-in verification
 recipe (memory: `signed-in-verification-recipe.md`).
 
-- [ ] **Step 5: One streamed skill run** (Qwen only, no Apify)
+- [ ] **Step 5: One streamed call per model id prod streams** (Qwen only, no Apify)
 
-In the app, run Hooks once (the dedicated skill). Then:
+The check is per MODEL ID, not per screen: `stream_options.include_usage` is honoured or ignored by
+the model, so every id that is streamed in prod needs one live row. The ids below are the code's
+defaults; **prod env vars may override them** (Vercel env vars are write-only, so read the id off
+each row's `model` and say which id was checked). Run each once:
+
+1. **The agent loop** on `QWEN_CREATIVE_MODEL` (default `qwen4-max`, with tools): one chat turn in
+   the open chat that answers with a tool bound.
+2. **Plain chat** via `runChatPipeline` on `QWEN_REASONING_MODEL` (default `qwen3.7-flash`, the same
+   id `analyze/[id]/chat` and the anonymous `/go` chat stream): one turn that takes that path.
+3. **Skill follow-ups** on the utility model (`QWEN_UTILITY_MODEL`, default `qwen3.8-flash`): one
+   dedicated skill run (Hooks), whose closing line streams on it.
+
+After each, run:
 
 ```sql
-select action, provider, model, input_tokens, output_tokens, usd, estimated, delivered, request_id
+select action, provider, model, input_tokens, output_tokens, audio_input_tokens, usd, estimated,
+       delivered, env, request_id
 from public.usage_costs
 where user_id = (select id from auth.users where email = 'e2e-test@virtuna.local')
 order by id desc limit 10;
 ```
 
-Expected: rows with `action = 'hooks'`, `provider = 'qwen'`, real token counts, `estimated = false`,
-`delivered = true`, all sharing one `request_id`.
-**If the streamed rows are `estimated = true` with 2000/800 tokens, DashScope ignored `include_usage`:
-stop, and report it to the owner before going on** (spec §9).
+Record for each check: the `model`, the token counts and `estimated`. Expected: real token counts,
+`estimated = false`, `delivered = true`, the run's rows sharing one `request_id`, and `env` not
+`production` (the dev server writes `development` or `local`).
+**If a streamed row is `estimated = true` with 2000/800 tokens, that model ignored `include_usage`:
+stop, and report the model id to the owner before going on** (spec §9). (A model that REFUSES the
+option is retried once without it and also writes an `estimated` row: the same stop applies.)
 
-- [ ] **Step 6: One plain chat turn**
+- [ ] **Step 6: One video Test** (omni, non-stream)
 
-Ask the chat one plain question. Re-run the query.
-Expected: new rows with `action = 'chat'`, `estimated = false`, `delivered = true`.
+Run one video Test, then re-run the query. Record its omni row's `model`, tokens and `estimated`.
+Expected: `estimated = false` and `audio_input_tokens` > 0 and not above `input_tokens` (the audio
+part of the input, priced at the omni audio rate where the model has one).
 
 - [ ] **Step 7: One Apify-backed action — only with the owner's OK, and only once Task 6 is in**
 
@@ -2021,6 +2037,7 @@ with costs as (
   from public.usage_costs c
   left join auth.users u on u.id = c.user_id
   where c.created_at > now() - interval '7 days'
+    and c.env = 'production'
     and coalesce(u.email, '') <> 'e2e-test@virtuna.local'
 ), per_request as (
   select action, request_id, sum(usd) as usd, bool_or(estimated) as any_estimated
@@ -2043,13 +2060,15 @@ order by avg_usd desc;
 ```sql
 select
   (select round(sum(usd)::numeric, 2) from public.usage_costs
-     where created_at > now() - interval '7 days')                                   as total_usd,
+     where created_at > now() - interval '7 days' and env = 'production')            as total_usd,
   (select round(sum(usd)::numeric, 2) from public.usage_costs
-     where created_at > now() - interval '7 days' and action = 'unattributed')        as unattributed_usd,
+     where created_at > now() - interval '7 days' and env = 'production'
+       and action = 'unattributed')                                                   as unattributed_usd,
   (select json_agg(t) from (
      select user_id, round(sum(usd)::numeric, 2) as week_usd
      from public.usage_costs
-     where created_at > now() - interval '7 days' and delivered and user_id is not null
+     where created_at > now() - interval '7 days' and env = 'production'
+       and delivered and user_id is not null
      group by user_id order by week_usd desc limit 10) t)                              as top_users;
 ```
 
