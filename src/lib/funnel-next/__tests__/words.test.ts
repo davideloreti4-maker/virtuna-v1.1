@@ -22,6 +22,9 @@ function leaves(v: unknown, path = "FUNNEL_WORDS"): [string, string][] {
 const SPELLED =
   /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|(?:hundred|thousand|million|billion|dozen)s?|half|couple|few|once|twice)\b/i;
 const typed = (s: string) => /\d/.test(s) || SPELLED.test(s);
+/** "one" as a pronoun, not a count: the upload card's "Choose a smaller one" (owner's words, 2026-12-08). Only this
+ *  phrase is excepted; any other "one" is still a spelled number. */
+const PRONOUN_ONE = /\ba smaller one\b/gi;
 
 describe("FUNNEL_WORDS", () => {
   it("the guard reaches every branch of a word function and every spelled form", () => {
@@ -38,7 +41,12 @@ describe("FUNNEL_WORDS", () => {
     expect(leaves(FUNNEL_WORDS).filter(([, s]) => /\d/.test(s))).toEqual([]);
   });
   it("holds no spelled-out number either (a guess like 'about two minutes' is a typed number)", () => {
-    expect(leaves(FUNNEL_WORDS).filter(([, s]) => SPELLED.test(s))).toEqual([]);
+    expect(leaves(FUNNEL_WORDS).filter(([, s]) => SPELLED.test(s.replace(PRONOUN_ONE, "")))).toEqual([]);
+  });
+  it("the pronoun exception is that phrase only", () => {
+    expect(SPELLED.test("Choose a smaller one.".replace(PRONOUN_ONE, ""))).toBe(false);
+    expect(SPELLED.test("Choose one smaller video.".replace(PRONOUN_ONE, ""))).toBe(true);
+    expect(SPELLED.test("a smaller one, then one more".replace(PRONOUN_ONE, ""))).toBe(true);
   });
   it("the price words hold no number but TRIAL.price", () => {
     const said = [lockedAction(true), lockedAction(false), payFirstAction(true, SAMPLE), payFirstAction(false, SAMPLE)];

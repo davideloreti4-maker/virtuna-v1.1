@@ -27,6 +27,7 @@ import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { RESUME_TEST_MS } from "@/lib/funnel-next/step";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { resultHref } from "@/lib/result/href";
+import { VIDEO_MAX_BYTES } from "@/lib/video-file";
 import { FunnelFlow } from "../funnel-flow";
 
 const USER = "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a";
@@ -392,9 +393,13 @@ describe("uploads", () => {
     expect(latestReads()).toBe(0);
     expect(tested()).toBe(0);
   });
-  it("an upload Storage refuses: the card says so, no Test; the same video again goes", async () => {
+  it("an upload Storage refuses (not for its size): the card says so, no Test; the same video again goes", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    stored.upload.mockResolvedValueOnce({ data: null, error: { message: "new row violates row-level security policy" } });
+    // supabase-js's StorageApiError, as `upload` returns it (storage-js 2.95.3 lib/common/errors.ts, fetch.ts)
+    stored.upload.mockResolvedValueOnce({
+      data: null,
+      error: { name: "StorageApiError", message: "new row violates row-level security policy", status: 403, statusCode: "403" },
+    });
     keep({ isOwn: false });
     facts = SAVED;
     render(<FunnelFlow facts={SAVED} place={creatorPlace} />);
@@ -404,6 +409,46 @@ describe("uploads", () => {
     await pick(file);
     await waitFor(() => expect(tested()).toBe(1));
     expect(stored.upload).toHaveBeenCalledTimes(2);
+  });
+  it("a file over the upload limit is never sent: 'too big' in the card, and another file then goes", async () => {
+    keep({ isOwn: false });
+    facts = SAVED;
+    render(<FunnelFlow facts={SAVED} place={creatorPlace} />);
+    const big = new File(["x"], "long.mov", { type: "video/quicktime" });
+    Object.defineProperty(big, "size", { value: VIDEO_MAX_BYTES + 1 });
+    await pick(big);
+    const line = () => document.querySelector("[data-funnel-upload-failed]")!;
+    await waitFor(() => expect(line().textContent).toBe("That video is over 200 MB. Choose a smaller one."));
+    expect(line().getAttribute("role")).toBe("status");
+    expect(stored.upload).not.toHaveBeenCalled();
+    expect(tested()).toBe(0);
+    // the picker is ready for another file, which goes
+    expect((screen.getByRole("button", { name: W.upload.pick }) as HTMLButtonElement).disabled).toBe(false);
+    const small = await pick();
+    await waitFor(() => expect(tested()).toBe(1));
+    expect(stored.upload).toHaveBeenCalledTimes(1);
+    expect(stored.upload.mock.calls[0]![1]).toBe(small);
+  });
+  it("Storage refuses the file for its size (413: the project's own cap, below the bucket's): 'too big', not 'didn't finish'", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    keep({ isOwn: false });
+    facts = SAVED;
+    // Storage's JSON answer, then a 413 with no JSON (a gateway's), as storage-js builds each error
+    stored.upload
+      .mockResolvedValueOnce({
+        data: null,
+        error: { name: "StorageApiError", message: "The object exceeded the maximum allowed size", status: 413, statusCode: "413" },
+      })
+      .mockResolvedValueOnce({ data: null, error: { name: "StorageApiError", message: "HTTP 413 error", status: 413, statusCode: "413" } });
+    render(<FunnelFlow facts={SAVED} place={creatorPlace} />);
+    const line = () => document.querySelector("[data-funnel-upload-failed]")!.textContent;
+    const file = await pick();
+    await waitFor(() => expect(line()).toBe(W.upload.tooBig("200 MB")));
+    await pick(file);
+    await waitFor(() => expect(stored.upload).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(line()).toBe(W.upload.tooBig("200 MB")));
+    expect(screen.queryByText(W.upload.failed)).toBeNull();
+    expect(tested()).toBe(0);
   });
   it("a reload mid-Test: no second Test; the facts are read every few seconds, and the result opens once", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

@@ -78,6 +78,8 @@ export const FUNNEL_WORDS = {
     pick: "Choose a video",
     uploading: "Uploading…",
     failed: "The upload didn't finish. Try again.",
+    /** `limit`: the upload limit as data shows it ("200 MB", from `VIDEO_MAX_BYTES`): no number is typed here. */
+    tooBig: (limit: string) => `That video is over ${limit}. Choose a smaller one.`,
   },
   testing: {
     title: (isOwn: boolean) => (isOwn ? "Testing your latest post" : "Testing your video"),
