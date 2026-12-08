@@ -55,6 +55,7 @@ import {
   classifyApifyRun,
 } from "../apify-provider";
 import { IngestError } from "../types";
+import { apifyProfileSchema } from "@/lib/schemas/competitor";
 
 const TOKEN = "apify_api_SECRET_do_not_print";
 const provider = () => new ApifyScrapingProvider(TOKEN);
@@ -294,6 +295,98 @@ describe("the profile bundle (calibration, following a creator)", () => {
     const pending = kindOf(provider().scrapeProfileBundle("realcreator", 12, () => {}));
     await vi.advanceTimersByTimeAsync(3_100);
     expect((await pending).kind).toBe("provider_unavailable");
+  });
+});
+
+// ─── A TikTok handle that does not exist (measured 2026-12-08) ──────────────────
+//
+// The profile actor does not return an empty dataset for a missing account: the run SUCCEEDS and
+// writes ONE error item. Measured on run jWa65cznh3Hb6bRYz (clockworks/tiktok-profile-scraper,
+// $0.0030). The bundle parsed that item as a profile, threw a ZodError with no kind, and the
+// calibrate route told the creator "That's on our side, not your handle … Try again".
+
+const MISSING_HANDLE = "attila.nohandle.0812";
+const NOT_FOUND_ITEM = {
+  error: "This profile/hashtag does not exist.",
+  errorCode: "NOT_FOUND",
+  url: "https://www.tiktok.com/@attila.nohandle.0812",
+  input: "attila.nohandle.0812",
+};
+
+/** Shaped like a profile-scraper item: one video, the profile denormalized on it under `authorMeta`. */
+const bundleItem = (i: number) => ({ ...videoItem(i), authorMeta: profileItem.authorMeta });
+
+describe("a TikTok handle that does not exist: the actor's error item, measured 2026-12-08", () => {
+  it("the blocking bundle reads it as not_found_or_private, from the error and from its message alone", async () => {
+    fake.items = [NOT_FOUND_ITEM];
+    const { err, kind } = await kindOf(provider().scrapeProfileBundle(MISSING_HANDLE));
+
+    expect(kind).toBe("not_found_or_private");
+    // calibration.ts keeps only `err.message`; the calibrate route reads the kind back from it.
+    expect(apifyFailureKind(err.message)).toBe("not_found_or_private");
+    expect(err.message).toMatch(/No profile data returned for handle: attila\.nohandle\.0812/);
+  });
+
+  it("the progressive bundle calibration uses: the listener gets nothing, the run reads as not found", async () => {
+    vi.useFakeTimers();
+    fake.run = { defaultDatasetId: "ds-1", status: "SUCCEEDED" };
+    fake.items = [NOT_FOUND_ITEM];
+    const onPartial = vi.fn();
+    // A pass-through spy, not a stub: the real schema still runs. `runWithPartials` swallows every
+    // poll error on purpose, so a ZodError thrown inside the poll would leave no other trace.
+    const profileParse = vi.spyOn(apifyProfileSchema, "parse");
+
+    try {
+      const pending = kindOf(provider().scrapeProfileBundle(MISSING_HANDLE, 12, onPartial));
+      await vi.advanceTimersByTimeAsync(3_100);
+      const { err, kind } = await pending;
+
+      expect(kind).toBe("not_found_or_private");
+      expect(apifyFailureKind(err.message)).toBe("not_found_or_private");
+      // The poll saw the error item; nothing built from it may reach the screen…
+      expect(onPartial).not.toHaveBeenCalled();
+      // …and it was never parsed as a profile, in the poll or after it.
+      expect(profileParse).not.toHaveBeenCalled();
+    } finally {
+      profileParse.mockRestore();
+    }
+  });
+
+  it("a real dataset still yields its profile and posts, unchanged (blocking and progressive)", async () => {
+    fake.items = [bundleItem(1), bundleItem(2), bundleItem(3)];
+
+    const blocking = await provider().scrapeProfileBundle("realcreator");
+    expect(blocking.profile).toMatchObject({ handle: "realcreator", followerCount: 1200, videoCount: 12 });
+    expect(blocking.videos.map((v) => v.platformVideoId)).toEqual(["vid_1", "vid_2", "vid_3"]);
+    expect(blocking.subCoverage).toBe("0/3");
+
+    vi.useFakeTimers();
+    const onPartial = vi.fn();
+    const pending = provider().scrapeProfileBundle("realcreator", 12, onPartial);
+    await vi.advanceTimersByTimeAsync(3_100);
+    const progressive = await pending;
+
+    expect(progressive).toEqual(blocking);
+    expect(onPartial).toHaveBeenCalledTimes(1);
+    const [partial] = onPartial.mock.calls[0]!;
+    expect(partial.profile).toEqual(blocking.profile);
+    expect(partial.videos).toEqual(blocking.videos);
+  });
+
+  it("the profile-only pull (connect, account read, competitors) reads it the same way", async () => {
+    fake.items = [NOT_FOUND_ITEM];
+    const { err, kind } = await kindOf(provider().scrapeProfile(MISSING_HANDLE));
+
+    expect(kind).toBe("not_found_or_private");
+    expect(apifyFailureKind(err.message)).toBe("not_found_or_private");
+    expect(err.message).toMatch(/No profile data returned for handle: attila\.nohandle\.0812/);
+  });
+
+  it("an error item from a run that did not succeed is still the run's failure, not the handle's", async () => {
+    fake.run = { defaultDatasetId: "ds-1", status: "FAILED" };
+    fake.items = [NOT_FOUND_ITEM];
+    expect((await kindOf(provider().scrapeProfileBundle(MISSING_HANDLE))).kind).toBe("provider_unavailable");
+    expect((await kindOf(provider().scrapeProfile(MISSING_HANDLE))).kind).toBe("provider_unavailable");
   });
 });
 
