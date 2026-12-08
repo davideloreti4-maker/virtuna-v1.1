@@ -116,9 +116,9 @@ export interface RehydrateTurn {
    */
   blockOrigins?: BlockOrigin[];
   /**
-   * The turn's steps: its first answer's that stored any; with no answer, a run kept as failed on its
-   * question (the steps it reached, the cross where it stopped: owner 2026-12-07 §0.5). Absent for a
-   * turn with none.
+   * The turn's steps: its first answer's that stored any (a later answer's replace a list holding a
+   * cross: a cut-off turn resumed); with no answer, a run kept as failed on its question (the steps it
+   * reached, the cross where it stopped: owner 2026-12-07 §0.5). Absent for a turn with none.
    */
   steps?: RunStep[];
 }
@@ -166,12 +166,11 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
       );
       // An answer came after all: the question's failed list is not the turn's, whether or not the
       // answer stored steps of its own. The first answer that did gives the turn its steps; a later
-      // answer's never replace them.
+      // answer's replace them only when they hold a cross (a cut-off turn's status row, then the
+      // answer its "Retry the rest" stored: the resumed run's list is the turn's).
       failedRuns.delete(current);
-      if (!current.steps) {
-        const steps = parseRunSteps(m.steps);
-        if (steps.length > 0) current.steps = steps;
-      }
+      const steps = parseRunSteps(m.steps);
+      if (steps.length > 0 && (!current.steps || current.steps.some((s) => s.status === "failed"))) current.steps = steps;
     }
   }
   for (const [turn, steps] of failedRuns) turn.steps = steps;

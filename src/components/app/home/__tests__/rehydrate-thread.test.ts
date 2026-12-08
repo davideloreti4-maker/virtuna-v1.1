@@ -226,6 +226,44 @@ describe("a turn's steps (spec 2026-12-07 §1.3, §0.5)", () => {
     expect(turns[1]!.steps).toEqual(failedSteps);
   });
 
+  // Final review (A4): a cut-off chat turn's status row stores the list closed with its cross; "Retry the
+  // rest" resumes the turn and its answer stores its own list. The resumed answer's list is the turn's.
+  it("a cut-off turn resumed: the resumed answer's steps replace the status row's crossed list", () => {
+    const status = (s: string) => ({ type: "turn-status", props: { status: s, turnId: "6f1c1a52-6a52-4d36-9d5b-0b0f3c1c2a11" } });
+    const crossed = [{ id: "tool:1:0", words: "Searching the web", status: "failed", evidence: { query: "best time to post" } }];
+    const resumed = [
+      { id: "tool:1:0", words: "Searched the web", status: "done", evidence: { query: "best time to post" } },
+      { id: "tool:1:0:read", words: "Read these pages", status: "done", evidence: { pages: ["later.com"] } },
+    ];
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("when should I post?")] },
+      { id: "a1", role: "assistant", blocks: [md("Let me check."), status("cut-off")], steps: crossed },
+      { id: "a2", role: "assistant", blocks: [md("Mornings."), status("resumed")], steps: resumed },
+    ]);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.steps).toEqual(resumed);
+  });
+
+  it("a first list with no failed step still wins over a later answer's", () => {
+    const later = [{ id: "x", words: "Other", status: "done" }];
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")] },
+      { id: "a1", role: "assistant", blocks: [md("a")], steps },
+      { id: "a2", role: "assistant", blocks: [md("b")], steps: later },
+    ]);
+    expect(turns[0]!.steps).toEqual(steps);
+  });
+
+  it("a crossed list followed by an answer that stored none keeps the crossed list", () => {
+    const crossed = [{ id: "tool:1:0", words: "Searching the web", status: "failed" }];
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")] },
+      { id: "a1", role: "assistant", blocks: [md("a")], steps: crossed },
+      { id: "a2", role: "assistant", blocks: [md("b")] },
+    ]);
+    expect(turns[0]!.steps).toEqual(crossed);
+  });
+
   it("malformed stored steps or runs are dropped, never thrown", () => {
     const turns = orderedTurns([
       { id: "u1", role: "user", blocks: [md("q")], run: "nope" },
