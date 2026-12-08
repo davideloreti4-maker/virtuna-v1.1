@@ -49,7 +49,7 @@
  * an opening line, a remix hook as a hook.
  */
 
-import { useContext, useEffect, useState } from "react";
+import { useContext, useState } from "react";
 
 import { FollowupRow } from "@/components/thread/followup-row";
 import { FieldWaitContext, type FieldWaitProps } from "@/components/thread/field-wait";
@@ -62,7 +62,7 @@ import type { LiveRun, ThreadTurnProps } from "@/components/thread/thread-turn";
 import { useFollowupHandler } from "@/lib/followup-context";
 import { useOnWriteScriptHook } from "@/lib/hook-test-context";
 import { runErrorCopy } from "@/lib/net/run-failure";
-import { workingWordsOf } from "@/lib/run-steps/derive";
+import { plannedSteps, workingWordsOf } from "@/lib/run-steps/derive";
 import { BlockOriginContext, ThreadIdContext } from "@/lib/save-provenance-context";
 import { useOnTestScript } from "@/lib/script-test-context";
 import { scriptBrief } from "@/lib/script-utils";
@@ -74,7 +74,7 @@ import { ideaLineOf } from "@/lib/thread-next/idea-line";
 import { landStyle, landedAgo, landingGrew, landingKeyOf, markLanded } from "@/lib/thread-next/landing";
 import { nextFollowups } from "@/lib/thread-next/next-followups";
 import { rowProofOf } from "@/lib/thread-next/row-proof";
-import { USUAL_S, fieldWaitWords, statusWords, usualNote } from "@/lib/thread-next/run-status";
+import { fieldWaitWords, statusWords } from "@/lib/thread-next/run-status";
 import { stepWords } from "@/lib/thread-next/step-words";
 import { sealKey } from "@/lib/threads/sim-seals";
 import { blockTypesOf, cardLinesOf, classifyTurn, type ChatTurnKind } from "@/lib/tools/chat-followups";
@@ -97,7 +97,7 @@ import { PackSheet } from "./pack-sheet";
 import { CardSave } from "./sheet-actions";
 import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
-import { RunSteps, RunWorking, StepsLine } from "./run-steps";
+import { RunSteps, StepsLine, useRunClock } from "./run-steps";
 import { ScriptAnswer, scriptLastLand } from "./script-answer";
 import { StreamedAnswer } from "./streamed-text";
 import { CutOffLine, TurnStatusLine } from "./turn-status-line";
@@ -498,39 +498,14 @@ function PartView({
 // ─── The wait ────────────────────────────────────────────────────────────────
 
 /**
- * The usual length's note (§4.2), from the seconds since the wait began — the send, or the run's own
- * start when the wait is drawn later (a reopened chat): one timer, set for the one moment the note
- * changes ("about 20 s" to "taking longer", past twice the usual length in whole seconds), and none for
- * a run whose length is not known. No counting clock (rulings 4).
- */
-function useUsualNote(skill: string, startedAt?: number | null): string | null {
-  const [since] = useState(() => startedAt ?? Date.now());
-  const [elapsedS, setElapsedS] = useState(() => Math.max(0, Math.floor((Date.now() - since) / 1000)));
-  const usual = USUAL_S[skill];
-  useEffect(() => {
-    if (usual === undefined) return;
-    const changeAtS = 2 * usual + 1;
-    if (elapsedS >= changeAtS) return;
-    const timer = setTimeout(
-      () => setElapsedS(Math.floor((Date.now() - since) / 1000)),
-      Math.max(0, since + changeAtS * 1000 - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [usual, elapsedS, since]);
-  return usualNote(skill, elapsedS);
-}
-
-/**
- * The wait under the label (spec 2026-12-07 §1.1), inside the turn's one polite region (`ThreadTurnNext`):
- * the run's steps as they arrive, the usual length on the working one; before the first step, the one
- * line that says what the run is doing (the chat's step words, step progress §4.6, or the run's stage
- * words; "Thinking" before it is named). Never a result card, outline or skeleton (owner 2026-12-07).
- * Mounted from the send until the answer shows, so its note counts from the send (the usual lengths were
- * measured from it), across the moment a typed ask is named; and on under words already written while a
- * step still works (`waiting` false: no note), so a list working across the first words stays the same
- * list. A card being put together has no checkpoint until it is out (derive.ts), so while nothing on the
- * list works the chat's own step keeps its line under it; with no such step, a wordless working line
- * (`RunWorking`: the mark and the usual note) says the run still works.
+ * The wait on the rail (spec 2026-12-07 §1.1, §9), inside the turn's one polite region (`ThreadTurnNext`),
+ * from the send for as long as the stream is open: the run's steps as they arrive, the run's clock on the
+ * one being worked on (counted from the run's start, so a reopened wait counts on), and on a fixed
+ * pipeline the steps not reached yet, dim (`plannedSteps`). When no step works, a working row says the run
+ * still does: the chat's own step while it has no checkpoint yet (a card being put together, a lookup whose
+ * argument has not streamed), else before the first step "Thinking" on a run with a plan, or the words the
+ * run is named by; else, while the answer is not in, a wordless row with the clock. Once words or cards are
+ * showing and nothing works, no row: the writing mark under the words says it (one place says it).
  */
 function RunWait({
   waiting,
@@ -540,27 +515,24 @@ function RunWait({
   steps,
   startedAt,
 }: {
-  /** The answer is not in yet; false once words are written and a step still works. */
+  /** The answer is not in yet. */
   waiting: boolean;
   skill: string;
   stages: readonly StageState[];
-  /** The chat's step (step progress §4.6): its words replace "Thinking" while the run is not named. */
+  /** The chat's step (step progress §4.6), while it has no checkpoint of its own. */
   step?: ActiveStep | null;
   steps: readonly RunStep[];
   startedAt?: number | null;
 }) {
-  const note = useUsualNote(skill, startedAt);
-  if (steps.length === 0) return <RunStatus words={step ? stepWords(step) : statusWords(skill, stages)} note={note} live={false} />;
-  const anyWorking = steps.some((s) => s.status === "active");
-  const lineStep = step && !anyWorking ? step : null;
-  return (
-    <>
-      <RunSteps steps={steps} note={waiting ? note : null} live={false} />
-      {lineStep && <RunStatus words={stepWords(lineStep)} live={false} />}
-      {/* Nothing on the list works and the chat says nothing: the run still does (final review A2). */}
-      {!anyWorking && !lineStep && <RunWorking note={waiting ? note : null} />}
-    </>
-  );
+  const [sentAt] = useState(() => Date.now());
+  const clock = useRunClock(startedAt ?? sentAt);
+  let working: string | null = null;
+  if (!steps.some((s) => s.status === "active")) {
+    if (step) working = stepWords(step);
+    else if (steps.length === 0) working = plannedSteps(skill, steps).length > 0 ? "Thinking" : statusWords(skill, stages);
+    else if (waiting) working = "";
+  }
+  return <RunSteps steps={steps} plan={skill} note={clock} working={working} live={false} />;
 }
 
 /**
@@ -637,7 +609,7 @@ export function ThreadTurnNext({
   const runSteps = live?.steps ?? storedSteps ?? NO_STEPS;
   const steps = live && !isStreaming ? closeEnded(runSteps, hasError && !cardsIn) : runSteps;
   const stepsWorking = isStreaming && steps.some((s) => s.status === "active");
-  const stepsOpen = stepsWorking || hasError || steps.some((s) => s.status === "failed");
+  const stepsOpen = hasError || steps.some((s) => s.status === "failed");
   // A plain chat answer: no skill named and no result card. Only its text streams while live.
   // The pre-router's guess (`live.preGuess`) is not read: it names nothing in this look (spec §4.2,
   // §4.5). Most guessed asks are answered in plain words, so a guessed turn streams like any plain
@@ -691,16 +663,20 @@ export function ThreadTurnNext({
   const lastText = texts[texts.length - 1] ?? null;
   const copyText = !isStreaming && lastText ? texts.map((p) => p.text.trim()).filter(Boolean).join("\n\n") : null;
 
-  // The chat's mark (owner 2026-12-04, spec 2026-12-04 §5): working under an answer still being
-  // written (a plain answer's streaming words, or a run's closing line once its cards are in); resting
-  // under the latest finished answer, the one turn that takes the follow-up chips (`showFollowups`).
-  const writing = isStreaming && waitFor === null && shown.length > 0;
-  const resting = showFollowups && !isStreaming && !hasError && waitFor === null && shown.length > 0;
-
   // A video test reopened mid-run waits on its own running card. Else the run's region holds the wait, and
-  // after it the list while a step still works (a chat answer begun before its search ended).
+  // after it the run's list for as long as the stream is open (spec §9, live sample D3): whatever lands
+  // under it (cards, words), the list folds only at the run's real end, never between two steps.
   const videoRun = waitFor !== null ? (live?.videoRun ?? null) : null;
-  const holdsRun = !videoRun && (waitFor !== null || stepsWorking);
+  const holdsRun = !videoRun && isStreaming && (waitFor !== null || steps.length > 0 || !!step);
+  // Something on the rail says the run works: a step, the chat's own step, or the wait's working row.
+  const railWorking = holdsRun && (waitFor !== null || stepsWorking || !!step);
+
+  // The chat's mark (owner 2026-12-04, spec 2026-12-04 §5): working under an answer still being
+  // written (a plain answer's streaming words, or a run's closing line once its cards are in) while the
+  // rail above says nothing is working (one place says it); resting under the latest finished answer, the
+  // one turn that takes the follow-up chips (`showFollowups`).
+  const writing = isStreaming && waitFor === null && shown.length > 0 && !railWorking;
+  const resting = showFollowups && !isStreaming && !hasError && waitFor === null && shown.length > 0;
 
   return (
     <>
@@ -734,7 +710,7 @@ export function ThreadTurnNext({
           )}
           {videoRun && <VideoRunning file={null} analysisId={videoRun.analysisId} startedAt={videoRun.startedAt} />}
           {waitFor !== null && !videoRun && steps.length === 0 && <EvidenceRow evidence={live?.evidence} />}
-          {waitFor === null && steps.length > 0 && !stepsWorking && (
+          {!isStreaming && steps.length > 0 && (
             // Keyed on the rule: `StepsLine` reads `defaultOpen` at mount only, so a list drawn folded opens
             // when it turns out to hold a failure (a stored step crossed later, a run failing after its cards).
             // A finished list that stays open is this line, open, so a tap can fold it.
@@ -773,15 +749,7 @@ export function ThreadTurnNext({
               )}
             </LandingGroup>
           )}
-          {writing && step && !stepsWorking ? (
-            // The chat's step under words already written (step progress §4.6): its line, with its own mark;
-            // not while a step on the list works, which says it already (decision 22: one place says it).
-            <div className="mt-0.5">
-              <RunStatus words={stepWords(step)} />
-            </div>
-          ) : writing || resting ? (
-            <AudienceMark state={writing ? "working" : "rest"} className="mt-0.5" />
-          ) : null}
+          {writing || resting ? <AudienceMark state={writing ? "working" : "rest"} className="mt-0.5" /> : null}
         </NextAssistantTurn>
       )}
     </>

@@ -49,17 +49,18 @@ describe("the step line", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Thinking");
   });
 
-  it("under words already written, the step's line takes the working mark's place", () => {
+  // The rail (spec 2026-12-07 §9, live sample D3): the step's words are the rail's working row in the run's
+  // region above the words, never a line of their own under them (that line flashed for ~0.5 s before the
+  // step's checkpoint arrived); one place says it, so no working mark under the words either.
+  it("under words already written, the step says itself on the rail above them, and the words take no working mark", () => {
     const { container } = renderTurn({ userTurn: "q", blocks: [md("Checking this week's prices.")], live: live({ step: { kind: "page", detail: "lidl.de" } }) });
     expect(container.textContent).toContain("Checking this week's prices.");
-    // The line under the words, its own status (the run's region above the words stays on the page, empty:
-    // it holds a run's steps, and there are none).
-    const status = container.querySelector<HTMLElement>('[data-part="run-status"]')!;
-    expect(status).toHaveAttribute("role", "status");
-    expect(status).toHaveTextContent("Reading lidl.de");
-    // One mark: the line's own, not a second one under the words.
-    expect(marks(container)).toHaveLength(1);
-    expect(status).toContainElement(marks(container)[0] as HTMLElement);
+    expect(container.querySelector('[data-part="run-status"]')).toBeNull();
+    const region = screen.getAllByRole("status")[0]!;
+    const row = region.querySelector<HTMLElement>('[data-part="run-working"]')!;
+    expect(row.querySelector('[data-part="step-words"]')).toHaveTextContent("Reading lidl.de");
+    expect(row.compareDocumentPosition(container.querySelector(".md")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(marks(container)).toHaveLength(0);
   });
 
   it("once the step ends, the words keep the working mark and no line", () => {
