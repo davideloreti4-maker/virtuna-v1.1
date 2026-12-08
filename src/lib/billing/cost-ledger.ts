@@ -60,6 +60,11 @@ export interface CostLedgerWriter {
   markDelivered(requestId: string, action: string): Promise<void>;
 }
 
+/** The deployment writing (and, for the meter, reading) ledger rows: Vercel's `production` / `preview` / `development`, or `local`. */
+export function deploymentEnv(): string {
+  return process.env.VERCEL_ENV || "local";
+}
+
 export function buildCostRow(entry: CostEntry, tag: UsageTag): CostRow {
   return {
     user_id: tag.userId,
@@ -76,7 +81,7 @@ export function buildCostRow(entry: CostEntry, tag: UsageTag): CostRow {
     estimated: entry.estimated,
     delivered: tag.delivered,
     // Dev and prod share one database: a user's spend counts production rows only.
-    env: process.env.VERCEL_ENV ?? "local",
+    env: deploymentEnv(),
   };
 }
 
