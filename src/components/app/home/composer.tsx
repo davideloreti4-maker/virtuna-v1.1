@@ -3476,8 +3476,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // Taken on the first run and kept in the ref: React's development double effect (whose second run of the
   // open-chat load resets `activeTool`) must neither lose it nor run it twice, so the tool goes to the send
   // explicitly. The field gets the link first; the send goes in a later commit, once the field holds it (as
-  // the launch's auto-run above) and the open-chat load is not in the way. A video the engine cannot read
-  // (it fetches TikTok links only) runs nothing. Never from an address. Flag off: nothing.
+  // the launch's auto-run above) and the open-chat load is not in the way. A video of a platform Remix does not
+  // read (`REMIX_PLATFORMS`: TikTok and Instagram) runs nothing. Never from an address. Flag off: nothing.
   const remixFromRef = useRef<{ read: boolean; request: RemixFrom | null; sent: boolean }>({ read: false, request: null, sent: false });
   useEffect(() => {
     if (!NEW_LOOK_ENABLED) return;

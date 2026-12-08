@@ -98,7 +98,7 @@ describe("the fixed strings", () => {
       remix: "Remix this",
       test: "Test on my viewers",
       testHeld: "Opens once your 1,000 viewers are built.",
-      remixLimit: "Remix works with TikTok videos for now.",
+      remixLimit: "Remix works with TikTok and Instagram videos for now.",
       gone: "This video isn't in the library any more.",
       back: "Back to Discover",
       failed: "Couldn't load this video.",
