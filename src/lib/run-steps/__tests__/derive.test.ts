@@ -230,7 +230,7 @@ describe("grounded skills (hooks, ideas, script), in the runners' real order", (
 });
 
 describe("runs whose stages already speak", () => {
-  it("remix: its post lands on the newest step", () => {
+  it("remix: its post is the get step's source (derive-remix-source.test.ts has the rest)", () => {
     const { state, sent } = run("remix", [stage("Resolving", "active"), stage("Resolving", "done"), evidence(), stage("Decoding", "active")]);
     expect(sent.map(([, status, words]) => [status, words])).toEqual([
       ["active", "Getting the video"],
@@ -238,7 +238,9 @@ describe("runs whose stages already speak", () => {
       ["done", "Got the video"],
       ["active", "Working out why it worked"],
     ]);
-    expect(state.steps[0]!.evidence!.items![0]!.label).toBe("creator_one");
+    expect(state.steps[0]!.evidence).toEqual({
+      source: { handle: "creator_one", image: "https://cdn.example/v.jpg", metric: "154K views" },
+    });
   });
 
   it("the account read: each phase's evidence lands on its own step, by name", () => {

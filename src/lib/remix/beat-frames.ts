@@ -70,7 +70,7 @@ export const SCRUB_FRAME_COUNT = 30;
  * temp mp4 open past the run — the one way this feature could damage the invariant it lives
  * inside. On timeout we keep whatever landed and let cleanup proceed.
  */
-const EXTRACT_BUDGET_MS = 45_000;
+export const EXTRACT_BUDGET_MS = 45_000;
 
 /**
  * WHERE inside the beat to sample.
@@ -83,7 +83,7 @@ const EXTRACT_BUDGET_MS = 45_000;
  * A quarter into the beat, capped at 400ms so a long beat still shows its OPENING image rather
  * than its middle — the creator is matching the shot the source cut TO.
  */
-function sampleAt(beat: BlueprintBeat): number {
+export function sampleAt(beat: BlueprintBeat): number {
   const offset = Math.min(0.4, Math.max(beat.duration_s, 0) * 0.25);
   return Math.max(0, beat.t_start + offset);
 }
@@ -95,7 +95,7 @@ function sampleAt(beat: BlueprintBeat): number {
  * and the last is not the final frame (very often a cut to black or an end card). The strip is
  * meant to represent the video, and both ends of a raw grid systematically misrepresent it.
  */
-function scrubTimes(durationS: number, count: number): number[] {
+export function scrubTimes(durationS: number, count: number): number[] {
   const step = durationS / count;
   return Array.from({ length: count }, (_, i) => (i + 0.5) * step);
 }

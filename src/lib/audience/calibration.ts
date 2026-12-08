@@ -101,6 +101,12 @@ export interface CalibrationInput {
   goalIntent: GoalIntent;
   name: string;
   description?: string;
+  /**
+   * false: a thin account with a handle is the thin fallback, with no niche search standing in for it. The funnel
+   * (spec 2026-12-07 handle-first, §3) treats a thin own account as unreadable, and a niche-built audience would
+   * spend the visitor's one free build on strangers' videos. Default true (today's /audience/new).
+   */
+  nicheFallback?: boolean;
 }
 
 /**
@@ -356,6 +362,7 @@ export async function calibrateFromScrape(
       const bundle = await scrapeBundle(accountHandle, undefined, emitPartial, { platform: scrapePlatform });
 
       if (isThin(bundle.profile, bundle.videos)) {
+        if (input.nicheFallback === false) return { fallback: "general", reason: "thin" };
         // The niche search is TikTok's discover actor: for an Instagram account it would build from
         // strangers' TikToks under an Instagram label. A thin Instagram account is told so, as a TikTok
         // account is when its niche is thin too (spec 2026-12-07 §2-A).

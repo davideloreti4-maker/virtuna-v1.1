@@ -12,6 +12,7 @@ import React from "react";
 
 import { SESSION_EXPIRED_EVENT, isSessionExpiredRefusal } from "@/lib/auth/session-expired";
 import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
+import { PAY_FIRST_REFUSAL } from "@/lib/funnel-next/ip-bucket";
 
 import { useRemoveAudience, useRenameAudience, useSetDefaultAudience } from "../use-audience-next";
 import { announceAudienceChanged, readOnItsWay, useAudienceBuild, useAudienceChangedElsewhere, type BuildTimers } from "../use-audience-next";
@@ -874,6 +875,29 @@ describe("useAudienceBuild — the free build is spent (402)", () => {
     await waitFor(() => expect(result.current.state).toBeNull());
     expect(walls).toHaveLength(1);
     expect(walls[0]).toMatchObject({ reason: "trial_required" });
+    window.removeEventListener(CREDIT_WALL_EVENT, hear);
+  });
+
+  it("the IP's free builds used (the funnel's cap, hit from /audience/new): the wall, never a sentence about the handle", async () => {
+    const walls: unknown[] = [];
+    const hear = (e: Event) => walls.push((e as CustomEvent).detail);
+    window.addEventListener(CREDIT_WALL_EVENT, hear);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(PAY_FIRST_REFUSAL), { status: 402 })));
+    const states: unknown[] = [];
+    const { result } = renderHook(() => {
+      const build = useAudienceBuild();
+      states.push(build.state);
+      return build;
+    }, { wrapper });
+    act(() => {
+      result.current.start(buildRequestOf("own", "nia.tests")!);
+    });
+    await waitFor(() => expect(walls).toHaveLength(1));
+    await waitFor(() => expect(result.current.state).toBeNull());
+    expect(walls[0]).toMatchObject({ reason: "ip_daily_cap", message: PAY_FIRST_REFUSAL.message });
+    // No state of the read ever failed: no "Account not found. Check the handle." on the way to idle.
+    expect(states.some((s) => (s as { phase?: string } | null)?.phase === "failed")).toBe(false);
+    expect(JSON.stringify(states)).not.toMatch(/check the handle/i);
     window.removeEventListener(CREDIT_WALL_EVENT, hear);
   });
 });

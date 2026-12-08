@@ -169,6 +169,9 @@
   .go > a { width: auto; padding: 0 30px; }
   .demo { display: flex; }
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
+  /* the funnel's handle field (a form, so it spans the row above) takes the button's place: the way down to the story
+     then sits alone under it, centred, not in the first column */
+  .go:has(> form[data-handle-field]) > .demo { grid-column: 1 / -1; justify-self: center; }
   /* the simulation's section: 112 over its headline, the headline and its line centred over the wide window */
   .sim { padding-top: 112px; }
   .simH,

@@ -63,11 +63,11 @@ function readingOf(state: ReadingDevState): BuildState {
   const start = startBuild(readAgainRequestOf(DEV_PAGES.own.page.readAgain!));
   const [read, watch] = start.plan as [string, string, string];
   const stage = (name: string, status: "active" | "done"): BuildEvent => ({ type: "stage", name, status });
-  const evidence: BuildEvent = { type: "evidence", handle: "nia.tests", picture: null, covers: COVERS, count: COVERS.length };
+  const evidence: BuildEvent = { type: "evidence", handle: "nia.tests", name: null, followers: null, picture: null, covers: COVERS, count: COVERS.length };
   const events: BuildEvent[] =
     state === "reading"
       ? [stage(read, "active"), evidence, stage(read, "done"), stage(watch, "active")]
-      : [stage(read, "active"), state === "reading-thin" ? { type: "fallback" } : { type: "error", message: null }];
+      : [stage(read, "active"), state === "reading-thin" ? { type: "fallback" } : { type: "error", message: null, unreadable: false }];
   return events.reduce(applyEvent, start);
 }
 

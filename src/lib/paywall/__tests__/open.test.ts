@@ -5,7 +5,7 @@ import { CREDIT_WALL_EVENT, raiseCreditWall, raisedWall } from "@/lib/billing/cr
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
 
 import { paywallContextOf } from "../context";
-import { openPaywall, paywallClosed, paywallPaid, PLAN_WAIT } from "../open";
+import { openPaywall, paywallClosed, paywallPaid, PLAN_WAIT, planShows, waitForPlan } from "../open";
 
 let walls: unknown[];
 const hear = (e: Event) => walls.push((e as CustomEvent).detail);
@@ -333,5 +333,62 @@ describe("the wall keeps the action until it is paid for or closed", () => {
     const pending = vi.fn();
     await openPaywall({ reason: "trial_required", context: {}, pending });
     expect(pending).toHaveBeenCalledOnce();
+  });
+});
+
+describe("waitForPlan (the funnel's 'Unlocking your trial…' waits on it too)", () => {
+  /** `/api/subscription` answers in order, the last one for every read after it. */
+  function plans(...answers: unknown[]) {
+    const reads = vi.fn(async (..._call: unknown[]) => new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0])));
+    vi.stubGlobal("fetch", reads);
+    return reads;
+  }
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("true once the trial shows, read fresh, the first read after the webhook's moment", async () => {
+    const reads = plans({ tier: "free", isTrial: false }, { tier: "free", isTrial: true });
+    const landed = waitForPlan(() => true);
+    await vi.advanceTimersByTimeAsync(PLAN_WAIT.firstMs - 1);
+    expect(reads).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs);
+    await expect(landed).resolves.toBe(true);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads.mock.calls[0]).toEqual(["/api/subscription", { cache: "no-store" }]);
+  });
+
+  it("false when the time is up", async () => {
+    plans({ tier: "free", isTrial: false });
+    const landed = waitForPlan(() => true);
+    await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs);
+    await expect(landed).resolves.toBe(false);
+  });
+
+  it("false, and no read after it, once nobody waits", async () => {
+    const reads = plans({ tier: "free", isTrial: true });
+    let waiting = true;
+    const landed = waitForPlan(() => waiting);
+    waiting = false;
+    await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs);
+    await expect(landed).resolves.toBe(false);
+    expect(reads).not.toHaveBeenCalled();
+  });
+});
+
+describe("planShows (one fresh read: the unlocking card's quiet check)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["a running trial", { tier: "free", isTrial: true }, 200, true],
+    ["a paid plan", { tier: "pro", isTrial: false }, 200, true],
+    ["neither", { tier: "free", isTrial: false }, 200, false],
+    ["billing not enforced is no plan", { tier: "free", isTrial: false, usage: { enforced: false } }, 200, false],
+    ["a read that fails", {}, 500, false],
+  ])("%s: %s", async (_case, body, status, shows) => {
+    const reads = vi.fn(async (..._call: unknown[]) => new Response(JSON.stringify(body), { status }));
+    vi.stubGlobal("fetch", reads);
+    await expect(planShows()).resolves.toBe(shows);
+    expect(reads).toHaveBeenCalledExactlyOnceWith("/api/subscription", { cache: "no-store" });
   });
 });

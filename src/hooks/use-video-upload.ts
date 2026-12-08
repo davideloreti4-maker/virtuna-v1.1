@@ -69,7 +69,8 @@ export function useVideoUpload(): UseVideoUploadReturn {
         }
 
         if (error) {
-          throw new Error(`Video upload failed: ${error.message}`);
+          // Storage's own error rides along (its `status`: a 413 is a file over the size limit).
+          throw new Error(`Video upload failed: ${error.message}`, { cause: error });
         }
 
         cleanup();

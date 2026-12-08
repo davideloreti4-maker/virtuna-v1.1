@@ -31,7 +31,7 @@
 import { viewsLabel } from "@/lib/multiple-words";
 import type { StepFrame, StepKind } from "@/lib/tools/chat-steps";
 import { isSafeEvidenceUrl, normalizeHandle, type EvidenceItem, type RunEvidence } from "@/lib/tools/evidence";
-import type { RunStep, StepEvidence } from "@/lib/tools/run-steps";
+import { MAX_SLOTS, type RunStep, type StepEvidence, type StepSource } from "@/lib/tools/run-steps";
 import { hostOf } from "@/lib/tools/web-sources";
 
 export type StepEvent =
@@ -44,6 +44,12 @@ export type StepEvent =
    * Reaches the steps only (the recorder's `found`), never an `evidence` frame.
    */
   | { type: "find"; carried: boolean; items: EvidenceItem[] }
+  /**
+   * A video's own frames, as a run cuts and stores them (the remix's decode, 2026-12-08): `slots` is how
+   * many the step will show (drawn empty up front), `items` the frames stored so far, in order. Reaches
+   * the steps only (the recorder's `frames`), never an `evidence` frame, so the old look is unchanged.
+   */
+  | { type: "frames"; stage: string; items: EvidenceItem[]; slots: number }
   | { type: "dispatch"; skill: string }
   /** The chat's own work, as its step progress streams it (chat-agent-loop.ts `onStep`, a `step` frame). */
   | { type: "chat-step"; frame: StepFrame }
@@ -365,9 +371,37 @@ function fromStage(state: StepsState, name: string, status: "active" | "done"): 
   return entry ? put(state, { id: `${prefix}${entry.id}`, words: tense(entry.words, status), status }) : nothing(state);
 }
 
+/**
+ * The stage whose one video IS the run's source: a remix is built on the post it resolved. That post's
+ * chip is the step's `evidence.source` (not a strip tile), so the folded line reads "Built on @handle"
+ * (live run 2026-12-08: it read "Got the video · 3 steps").
+ */
+const SOURCE_STEP: Readonly<Record<string, string>> = { remix: STAGES.remix!.Resolving!.id };
+
+/** The run's source as an `evidence` frame carries it: one video with its @handle; anything else is not one. */
+function postOf(evidence: RunEvidence): StepSource | null {
+  if (evidence.items.length !== 1) return null;
+  const item = evidence.items[0]!;
+  const handle = item.kind === "video" ? normalizeHandle(item.label) : null;
+  if (!handle) return null;
+  return {
+    handle,
+    ...(isSafeEvidenceUrl(item.image) ? { image: item.image.trim() } : {}),
+    ...(isSafeEvidenceUrl(item.href) ? { href: item.href.trim() } : {}),
+    ...(typeof item.metric === "string" && item.metric.trim() ? { metric: item.metric.trim() } : {}),
+  };
+}
+
 function fromEvidence(state: StepsState, evidence: RunEvidence): Derived {
   // A grounded skill's one picture is its source step (decision 4): the evidence frame is the same video.
   if (WRITE[state.skill]) return nothing(state);
+  // The post a remix resolved goes to its get step, whichever step the run is on when it lands.
+  const sourceStep = evidence.step ? undefined : SOURCE_STEP[state.skill];
+  const post = sourceStep ? postOf(evidence) : null;
+  if (sourceStep && post) {
+    const target = state.steps.find((s) => s.id === `${state.prefix}${sourceStep}`);
+    return target ? put(state, { ...target, evidence: { ...target.evidence, source: post } }) : nothing(state);
+  }
   // Named: that step's, or nobody's. A name outside the table never falls back to the newest step.
   const named = evidence.step ? STAGES[state.skill]?.[evidence.step] : undefined;
   if (evidence.step && !named) return nothing(state);
@@ -424,6 +458,31 @@ function fromFind(state: StepsState, e: Extract<StepEvent, { type: "find" }>): D
     status: "active",
     ...(covers.length > 0 ? { evidence: { items: covers } } : {}),
   });
+}
+
+/**
+ * A video's frames on the step of the stage that names them (the remix's "Working out why it worked"):
+ * its empty slots first, then each frame as it is stored, in place. Pictures only: a frame with no safe
+ * address is dropped, and no more frames than the slots it named. A step not in the list yet (or a stage
+ * no table names) gets nothing. A step already done keeps the frames and draws no empty slot (`settled`).
+ */
+function fromFrames(state: StepsState, e: Extract<StepEvent, { type: "frames" }>): Derived {
+  const entry = STAGES[state.skill]?.[e.stage];
+  const target = entry ? state.steps.find((s) => s.id === `${state.prefix}${entry.id}`) : undefined;
+  if (!target) return nothing(state);
+  const slots = Number.isInteger(e.slots) ? Math.max(0, Math.min(e.slots, MAX_SLOTS)) : 0;
+  const items = e.items
+    .filter((item) => item.kind === "frame" && isSafeEvidenceUrl(item.image))
+    .slice(0, slots)
+    .map((item) => ({ kind: "frame" as const, image: item.image!.trim(), ...(Number.isInteger(item.idx) ? { idx: item.idx } : {}) }));
+  const next: StepEvidence = { ...target.evidence };
+  delete next.items;
+  delete next.slots;
+  if (items.length > 0) next.items = items;
+  if (slots > 0) next.slots = slots;
+  // Nothing left to draw (a pass that stored nothing takes its slots back): the step, with no evidence.
+  if (Object.keys(next).length === 0) return replaceStep(state, { id: target.id, words: target.words, status: target.status });
+  return put(state, { ...target, evidence: next });
 }
 
 function fromDispatch(state: StepsState, skill: string): Derived {
@@ -541,6 +600,8 @@ export function deriveSteps(state: StepsState, event: StepEvent): Derived {
       return fromSource(state, event);
     case "find":
       return fromFind(state, event);
+    case "frames":
+      return fromFrames(state, event);
     case "dispatch":
       return fromDispatch(state, event.skill);
     case "chat-step":

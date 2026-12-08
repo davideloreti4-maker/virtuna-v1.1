@@ -12,6 +12,7 @@
  * renders the account variant (SOURCE + Sync/Danger, no room).
  */
 
+import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "@phosphor-icons/react/dist/ssr";
@@ -38,9 +39,13 @@ import {
 } from "@/components/audience/audience-detail";
 import { AudienceForm } from "@/components/audience/audience-form";
 import { AudienceNext } from "@/components/audience-next/audience-next";
+import { FunnelAudience } from "@/components/funnel-next/funnel-audience";
 import { PageShell } from "@/components/surfaces/surface-header";
 import { readAudiencePage } from "@/lib/audience-next/read-audience-page";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import { clientIpOf } from "@/lib/funnel-next/client-ip";
+import { FactsUnavailableError, loadServerFacts } from "@/lib/funnel-next/facts";
+import { isFunnelOn } from "@/lib/funnel-next/server-switch";
 
 export const metadata = {
   title: "Audience | Attila",
@@ -83,8 +88,12 @@ function Shell({ children }: { children: React.ReactNode }) {
  * is shown: a connected account's id still redirects to that account's audience, an unknown id goes back to
  * `/audience`, General and the presets show the invitation. `?edit=1` has no form here. Keyed by the
  * audience shown.
+ *
+ * The handle-first funnel's reveal and its after-payment cards (spec 2026-12-07): an audience, for an anonymous
+ * visitor or an address with ?funnel, while the funnel is on for this browser. Otherwise, and when the funnel's facts
+ * cannot be read (never the error boundary over it), the page exactly as before.
  */
-async function newLook(id: string) {
+async function newLook(id: string, funnel: string | undefined) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -92,7 +101,17 @@ async function newLook(id: string) {
   if (!user) return null;
   const read = await readAudiencePage(supabase, user.id, { route: "id", id }, new Date());
   if (read.kind === "redirect") redirect(read.to); // outside any try: redirect() throws
-  return <AudienceNext key={read.kind === "audience" ? read.page.id : read.kind} read={read} />;
+  const key = read.kind === "audience" ? read.page.id : read.kind;
+  // `isFunnelOn()` last: the default path reads no funnel cookie.
+  if (read.kind === "audience" && (funnel !== undefined || user.is_anonymous) && (await isFunnelOn())) {
+    const facts = await loadServerFacts(supabase, user, clientIpOf(await headers())).catch((e: unknown) => {
+      if (!(e instanceof FactsUnavailableError)) throw e;
+      console.error("[funnel] facts unavailable; /audience/[id] renders without the funnel", e.failed);
+      return null;
+    });
+    if (facts) return <FunnelAudience key={key} facts={facts} read={read} />;
+  }
+  return <AudienceNext key={key} read={read} />;
 }
 
 export default async function AudienceDetailPage({
@@ -100,11 +119,11 @@ export default async function AudienceDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ edit?: string }>;
+  searchParams: Promise<{ edit?: string; funnel?: string }>;
 }) {
   const { id } = await params;
-  if (NEW_LOOK_ENABLED) return newLook(id);
-  const { edit } = await searchParams;
+  const { edit, funnel } = await searchParams;
+  if (NEW_LOOK_ENABLED) return newLook(id, funnel);
 
   const supabase = await createClient();
   const {

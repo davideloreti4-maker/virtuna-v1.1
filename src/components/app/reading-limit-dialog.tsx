@@ -153,8 +153,17 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // CTA did not, so the wall contradicted itself — "That's your free test used" over a body
   // about a card written for their room, and a "Write for all 10 — $1" button. Measured live.
   // Ordering the FACT here keeps all three in agreement instead of only the heading.
+  // The funnel's per-IP cap (`ip_daily_cap`, PAY_FIRST_REFUSAL) is a connection's daily limit, not a spent free card:
+  // never the activation wall, and never counted as `activation_wall_shown`.
   const justActivated =
-    noPlan && !trialUsed && !quota.inTrial && !fairUse && !demo && !trialRequired && Boolean(calibrated);
+    noPlan &&
+    !trialUsed &&
+    !quota.inTrial &&
+    !fairUse &&
+    !demo &&
+    !trialRequired &&
+    quota.reason !== "ip_daily_cap" &&
+    Boolean(calibrated);
   const personaCount = calibrated?.personas?.length ?? 0;
   const audienceName = calibrated?.name ?? null;
 

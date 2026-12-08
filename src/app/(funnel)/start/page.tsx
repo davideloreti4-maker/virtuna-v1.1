@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { StartFlow } from "@/components/start/start-flow";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import { isFunnelOn } from "@/lib/funnel-next/server-switch";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = {
@@ -19,6 +20,8 @@ export const metadata = {
  */
 export default async function StartPage() {
   if (!NEW_LOOK_ENABLED) redirect("/home");
+  // The handle-first funnel starts on the landing's field (spec 2026-12-07, §2): /start is retired while it is on.
+  if (await isFunnelOn()) redirect("/");
 
   const supabase = await createClient();
   const {

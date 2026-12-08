@@ -16,9 +16,9 @@
 
 export type BuildEvent =
   | { type: "stage"; name: string; status: "pending" | "active" | "done" }
-  | { type: "evidence"; handle: string; picture: string | null; covers: string[]; count: number }
+  | { type: "evidence"; handle: string; name: string | null; followers: number | null; picture: string | null; covers: string[]; count: number }
   | { type: "fallback" }
-  | { type: "error"; message: string | null }
+  | { type: "error"; message: string | null; unreadable: boolean }
   | { type: "done"; audienceId: string };
 
 const STATUSES: ReadonlySet<string> = new Set(["pending", "active", "done"]);
@@ -52,12 +52,13 @@ function eventOf(name: string, data: unknown): BuildEvent | null {
       if (handle === null) return null;
       const videos = Array.isArray(data.videos) ? data.videos : [];
       const covers = videos.map((v) => httpsOf(isObject(v) ? v.coverUrl : null)).filter((c): c is string => c !== null);
-      return { type: "evidence", handle, picture: httpsOf(data.avatarUrl), covers, count: videos.length };
+      const followers = typeof data.followerCount === "number" && Number.isFinite(data.followerCount) ? data.followerCount : null;
+      return { type: "evidence", handle, name: textOf(data.displayName), followers, picture: httpsOf(data.avatarUrl), covers, count: videos.length };
     }
     case "fallback":
       return { type: "fallback" };
     case "error":
-      return { type: "error", message: isObject(data) ? textOf(data.message) : null };
+      return { type: "error", message: isObject(data) ? textOf(data.message) : null, unreadable: isObject(data) && data.unreadable === true };
     case "done": {
       const audience = isObject(data) ? data.audience : null;
       const id = isObject(audience) ? textOf(audience.id) : null;
