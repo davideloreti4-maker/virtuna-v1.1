@@ -258,6 +258,12 @@ create policy thread_summaries_select_own on public.thread_summaries
   for select to authenticated
   using (exists (select 1 from public.threads
     where threads.id = thread_summaries.thread_id and threads.user_id = (select auth.uid())));
+
+-- Grants narrowed to what is used (as 20261120130000_edit_takes_jobs_grants.sql): nothing for anon, SELECT
+-- only for authenticated (RLS above still decides which rows). The service role bypasses both.
+REVOKE ALL ON TABLE public.thread_summaries FROM anon;
+REVOKE ALL ON TABLE public.thread_summaries FROM authenticated;
+GRANT SELECT ON TABLE public.thread_summaries TO authenticated;
 ```
 
 - Reads: the route uses the session client (RLS, like `messages`); the fold uses the service client.
@@ -289,7 +295,7 @@ Repeated failures cost one flash call per eligible turn (~$0.0006 each).
 | `supabase/migrations/20261208120000_thread_summaries.sql` | New (§7) |
 | `src/types/database.types.ts` | `thread_summaries` types |
 | `src/lib/threads/thread-summary.ts` | New, pure: constants, `pathKey`, `isQuestionBoundary`, `pickValidSummary`, `foldBoundary`, `windowFor` (§4.3), `foldTranscript` (§5.3), `summaryNote` (§4.4), `isThreadSummaryEnabled` |
-| `src/lib/threads/thread-summary-store.ts` | New, I/O: `readThreadSummaries(client, threadId)`, `insertThreadSummary(row)` |
+| `src/lib/threads/thread-summary-store.ts` | New, I/O: `fetchThreadSummaries(client, threadId)` (throws on a failed read; the fold's reader), `readThreadSummaries(client, threadId)` (never throws; the route's reader), `insertThreadSummary(row)` |
 | `src/lib/threads/fold-thread-summary.ts` | New: `foldThreadSummary(threadId, deps)`; deps = load rows, read summaries, complete, insert (all injectable; defaults are the real ones) |
 | `src/lib/threads/chat-prior-turns.ts` | Export `openChatPriorTurnsAll` (unsliced); `openChatPriorTurns` = it + `.slice(-MAX_PRIOR_TURNS)`, unchanged for its callers |
 | `src/lib/threads/messages.ts` | `loadMessages` takes an optional client (the fold passes the service client) |

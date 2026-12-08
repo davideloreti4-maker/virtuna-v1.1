@@ -87,7 +87,12 @@ export function windowFor(path: HydratedMessage[], summaries: readonly SummaryLi
   return { turns: all.slice(-CAP_ENTRIES), summary: s?.summary ?? null, coverage, tailLength: all.length };
 }
 
-/** After this turn a fold may be due: a turn adds at least a question and an answer (spec §5.1). */
+/**
+ * After this turn a fold may be due (spec §5.1). Assumes the smallest turn, a question and an answer (two
+ * entries): a turn that adds more (a skill run's records are an entry of their own) can take the tail past
+ * FOLD_AT_ENTRIES without this saying so, and is then folded one turn later. The read-side cap
+ * (CAP_ENTRIES) bounds what the model is sent meanwhile.
+ */
 export function foldMayBeDue(tailLength: number): boolean {
   return tailLength + 2 > FOLD_AT_ENTRIES;
 }

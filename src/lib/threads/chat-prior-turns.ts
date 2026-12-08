@@ -122,9 +122,11 @@ function runRecordLine(run: PendingRun): string {
  * among the other pending records at the place it was stored, and flushes with them.
  *
  * WR-05 INVARIANT (unchanged): exactly ONE `markdown` block per message row, role attributed from
- * `msg.role`, so a conversational "turn" === a message and the `.slice(-MAX_PRIOR_TURNS)` cap counts
- * turns. If multi-block markdown messages are ever introduced, carry the role on the BLOCK before
- * relying on this anchor.
+ * `msg.role`, so a conversational "turn" === a message and every cap on what this returns counts turns.
+ * This builder is unsliced; the caps live on its callers: `openChatPriorTurns` below
+ * (`.slice(-MAX_PRIOR_TURNS)`) and the rolling summary's window and fold (thread-summary.ts:
+ * KEEP_ENTRIES, FOLD_AT_ENTRIES, CAP_ENTRIES). If multi-block markdown messages are ever introduced,
+ * carry the role on the BLOCK before relying on this anchor.
  */
 export function openChatPriorTurnsAll(hydratedMessages: HydratedMessage[]): ChatAgentPriorTurn[] {
   const turns: ChatAgentPriorTurn[] = [];
