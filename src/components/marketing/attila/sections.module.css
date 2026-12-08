@@ -37,7 +37,6 @@
 .win > :global(.ax-screen) { height: 100%; border-radius: inherit; box-shadow: none; }
 /* the Audience page: tall enough that the ring's count stands clear above the group's sheet */
 .win[data-app-window="viewers"] { height: 560px; }
-.cap { max-width: 400px; margin: 8px auto 0; text-align: right; font-size: 12.5px; line-height: 18px; color: rgba(255, 255, 255, 0.4); }
 @media (min-width: 1024px) {
   .wsec { padding: 112px var(--g) 0; }
   .wsec[data-ink] { padding-bottom: 112px; }
@@ -46,7 +45,6 @@
   .wFig { margin-top: 0; }
   .win,
   .win[data-app-window="viewers"] { width: 420px; height: 640px; max-width: none; }
-  .cap { max-width: none; }
 }
 
 /* ── the proof sections: the title, then a row of cards you swipe on a phone ── */
@@ -198,40 +196,45 @@
   .fposts { margin: 0; }
 }
 
-/* ── the offer: a card per plan (each its own $1 button and terms, offer-card.tsx), then what every plan includes ── */
+/* ── the offer (offer-card.tsx, owner 2026-12-08): HeyGen's pill bar over Opus Clip's cards. On a phone the cards are a
+   row you swipe, one centred with its neighbours' edges showing; from 1024 px they stand side by side, no pills ── */
 .osec { padding: 96px var(--g) 16px; scroll-margin-top: 56px; }
 .oIn { max-width: 480px; margin: 0 auto; }
 .offer { margin-top: 24px; }
-.plans { display: grid; gap: 10px; list-style: none; }
-.plan { display: flex; flex-direction: column; padding: 18px 18px 14px; border-radius: 20px; background: var(--white); box-shadow: var(--edge); }
-/* the plan pricing marks (Pro): a brighter ring and the filled button, no colour */
-.plan.lead { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.34); }
-.pName { display: flex; align-items: center; gap: 8px; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.012em; }
-.pName em { padding: 0 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); font-style: normal; font-size: 11.5px; line-height: 18px; font-weight: 560; letter-spacing: 0; }
+/* a pill per plan; the one on screen filled with the light action, no colour */
+.pills { display: flex; width: max-content; margin: 0 auto; padding: 4px; border-radius: 999px; background: var(--white); box-shadow: var(--edge); }
+.pill { height: 40px; padding: 0 20px; border-radius: 999px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--mute); transition: background-color 0.16s, color 0.16s; -webkit-tap-highlight-color: transparent; }
+.pill[aria-pressed="true"] { background: var(--action); color: var(--on-action); }
+.pill:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+/* the row bleeds to the screen's edges; its side padding is what shows of the neighbours, less the gap */
+.plans { position: relative; display: flex; gap: 10px; margin: 16px calc(-1 * var(--g)) 0; padding: 0 28px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; list-style: none; }
+.plans::-webkit-scrollbar { display: none; }
+/* rings drawn inside the card: the row clips anything outside it */
+.plan { flex: 0 0 100%; display: flex; flex-direction: column; padding: 22px 20px; border-radius: 20px; background: var(--white); box-shadow: inset 0 0 0 1px var(--line); scroll-snap-align: center; scroll-snap-stop: always; }
+/* the plan pricing marks (Pro): Opus Clip's bright frame, in the page's cream */
+.plan.lead { box-shadow: inset 0 0 0 2px var(--text); }
+.pHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pName { font-size: 22px; line-height: 28px; font-weight: 650; letter-spacing: -0.02em; }
+.pBadge { padding: 1px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); font-style: normal; font-size: 12.5px; line-height: 20px; font-weight: 560; }
 .pWho { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--mute); }
-/* the monthly price, and the plan's usage at the row's end */
-.pPrice { display: flex; align-items: baseline; gap: 4px; margin-top: 12px; }
-.pPrice b { font-size: 34px; line-height: 38px; font-weight: 640; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
-.pPrice span { font-size: 14px; line-height: 20px; color: var(--mute); }
-.pPrice strong { margin-left: auto; font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.plan .pGo { width: 100%; height: 48px; margin-top: 14px; }
-.pTerms { margin-top: 8px; font-size: 12.5px; line-height: 17px; color: var(--mute); text-align: center; }
-/* what every plan includes, once, under the cards */
-.incl { margin-top: 20px; padding: 0 4px; }
-.inclT { font-size: 13px; line-height: 18px; font-weight: 560; color: var(--mute); }
-.incl ul { display: grid; gap: 6px; margin-top: 10px; list-style: none; font-size: 15px; line-height: 21px; }
-.incl li { display: flex; align-items: flex-start; gap: 10px; }
-.check { flex: none; width: 16px; height: 16px; margin-top: 2.5px; }
+.pPrice { display: flex; align-items: baseline; gap: 4px; margin-top: 14px; }
+.pPrice b { font-size: 36px; line-height: 40px; font-weight: 650; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.pPrice span { font-size: 15px; line-height: 20px; color: var(--mute); }
+.plan .pGo { width: 100%; margin-top: 16px; }
+.pTerms { margin-top: 10px; font-size: 14px; line-height: 20px; color: var(--mute); }
+/* what the plan gets, its usage first with the figure in bold; a hairline over the list */
+.pList { display: grid; gap: 10px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); list-style: none; font-size: 15px; line-height: 21px; }
+.pList li { display: flex; align-items: flex-start; gap: 10px; }
+.pList b { font-weight: 650; }
+.check { flex: none; width: 16px; height: 16px; margin-top: 2.5px; color: var(--mute); }
 @media (min-width: 1024px) {
   .osec { padding-top: 112px; }
   .oIn { max-width: 1040px; }
   .oh { text-align: center; }
   .offer { margin-top: 40px; }
-  .plans { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .plan { padding: 24px 24px 18px; }
-  .incl { display: grid; justify-items: center; margin-top: 32px; }
-  .inclT { text-align: center; }
-  .incl ul { grid-template-columns: repeat(2, auto); column-gap: 40px; row-gap: 8px; margin-top: 14px; }
+  .pills { display: none; }
+  .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; overflow: visible; }
+  .plan { padding: 26px 24px; }
 }
 
 /* ── the trust line under the hero's button: faces, five stars, the score and where it is read ── */

@@ -151,10 +151,10 @@
 .demo { display: none; }
 /* The funnel's field before the page runs (field-room.tsx marks <html> when its cookie says on). The server draws today's
    button; here it stands unseen at the field's own height until the field takes its place, so nothing under it moves.
-   The field: the @ field 52, 10, its button 52, 10, Sign in 20 (landing.module.css .handle, handle-field.module.css);
-   from 960 px the field and its button one 48 row, 10, Sign in 20, the tour under them. A member's "Open Attila" (to
-   /home) is never hidden. */
-:global(html[data-funnel]) .go > a[href="/start"] { height: 144px; visibility: hidden; }
+   The field: the @ field 52, 10, its button 52 (landing.module.css .handle, handle-field.module.css); from 960 px the
+   field and its button one 48 row, the tour under them. No "Sign in" under them since Dec 8 (owner). A member's "Open
+   Attila" (to /home) is never hidden. */
+:global(html[data-funnel]) .go > a[href="/start"] { height: 114px; visibility: hidden; }
 /* the window's name, over it. On a ~664-tall first screen it starts under the fold, the window with it: VolumeReel's
    first screen shows no picture (at 390 x 664 the caption's top is just under the fold; on a taller phone, 390 x 844
    or 357 x 780, the caption still shows) */
@@ -165,9 +165,6 @@
 .simH { max-width: 1120px; margin: 0 auto; }
 /* its grey half on a line of its own, as every section's headline (sections.module.css .psec h2 > span) */
 .simH > span { display: block; }
-/* the example's label under the window, on the ink, right-aligned to the window's edge; 12 under it (20 until Dec 8, for
-   the page's 7,000 px on a phone), the black runs on into the Results band */
-.example { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; padding: 10px 0 12px; text-align: right; font-size: 12.5px; line-height: 18px; color: rgba(255, 255, 255, 0.4); }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
   .pill { margin-bottom: 32px; padding: 5px; font-size: 14px; line-height: 20px; }
@@ -185,7 +182,7 @@
   /* the funnel's handle field (a form, so it spans the row above) takes the button's place: the way down to the story
      then sits alone under it, centred, not in the first column */
   .go:has(> form[data-handle-field]) > .demo { grid-column: 1 / -1; justify-self: center; }
-  :global(html[data-funnel]) .go > a[href="/start"] { grid-column: 1 / -1; height: 78px; }
+  :global(html[data-funnel]) .go > a[href="/start"] { grid-column: 1 / -1; height: 48px; }
   :global(html[data-funnel]) .go:has(> a[href="/start"]) > .demo { grid-column: 1 / -1; justify-self: center; }
   /* the simulation's section: 112 over its headline, the headline and its line centred over the wide window */
   .sim { padding-top: 112px; }

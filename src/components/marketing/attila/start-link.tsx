@@ -93,6 +93,8 @@ type StartLinkProps = {
   plan?: LandingPlanId;
   annual?: boolean;
   label?: string;
+  /** a second, smaller line under the words, inside the button (a plan card's "Cancel anytime"); not when signed in */
+  sub?: string;
 } & Omit<ComponentPropsWithoutRef<"a">, "href" | "children">;
 
 /**
@@ -142,7 +144,7 @@ export function ActionWords({ words, arrow = true }: { words: string; arrow?: bo
  * keeps it (lib/paywall/picked-plan.ts), which the funnel's checkout reads; the other buttons keep none, so they never
  * overwrite a card's pick.
  */
-export function StartLink({ className, variant, plan, annual, label, onClick, ...rest }: StartLinkProps) {
+export function StartLink({ className, variant, plan, annual, label, sub, onClick, ...rest }: StartLinkProps) {
   const signedIn = useSyncExternalStore(stay, signedInNow, () => false);
   const toStart = useFunnelOn() === true && !signedIn;
   /* `landing_start` for a visitor's click (not for "Open Attila"): which button, and the plan a card names */
@@ -156,15 +158,26 @@ export function StartLink({ className, variant, plan, annual, label, onClick, ..
   };
   const words = signedIn ? WORDS.action.open : (label ?? priceWords().headerAction);
   const main = variant === "ink" || variant === "cream" || variant === "line";
+  const two = sub !== undefined && !signedIn;
   return (
     <a
       {...rest}
       href={signedIn ? "/home" : toStart ? `#${START_FIELD_ID}` : startHref(plan, annual)}
-      className={cn(styles.btn, VARIANT[variant], className)}
+      className={cn(styles.btn, VARIANT[variant], two && styles.btnTwo, className)}
       data-start-main={main ? "" : undefined}
       onClick={count}
     >
-      <ActionWords words={words} />
+      {two ? (
+        <>
+          <span className={styles.btnLine}>
+            <ActionWords words={words} />
+          </span>{" "}
+          {/* the space keeps the name two phrases ("Try Pro for $1 Cancel anytime"); a flex row draws none */}
+          <small className={styles.btnSub}>{sub}</small>
+        </>
+      ) : (
+        <ActionWords words={words} />
+      )}
     </a>
   );
 }

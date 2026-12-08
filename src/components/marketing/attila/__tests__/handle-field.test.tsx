@@ -14,6 +14,7 @@ import { goTo } from "@/lib/funnel-next/navigate";
 import { FUNNEL_ANSWERS_KEY } from "@/lib/funnel-next/answers";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
+import { TRIAL } from "@/lib/pricing";
 import { __resetHandleField, HandleField } from "../handle-field";
 import { HandleStart } from "../handle-start";
 import { ActionWords, StartLink } from "../start-link";
@@ -32,7 +33,9 @@ const unavailable = () => new Response(JSON.stringify({ error: "facts_unavailabl
 const signIn = () => {
   document.cookie = "sb-x-auth-token=abc; path=/";
 };
-const button = () => screen.getByRole("button", { name: w.go }) as HTMLButtonElement;
+/** the button's words: short, the trial's price (owner 2026-12-08: "Try for $1") */
+const goWords = w.go(TRIAL.price);
+const button = () => screen.getByRole("button", { name: goWords }) as HTMLButtonElement;
 const type = (text: string) => fireEvent.change(screen.getByLabelText(w.label), { target: { value: text } });
 const keep = (answers: Record<string, unknown>) => localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify(answers));
 const kept = () => JSON.parse(localStorage.getItem(FUNNEL_ANSWERS_KEY) ?? "null");
@@ -83,7 +86,8 @@ describe("HandleField speaks hero v2", () => {
   it("the button's words are ActionWords' (the arrow drawn, not said)", () => {
     render(<HandleField variant="ink" where="hero" />);
     const go = button();
-    const words = render(<ActionWords words={w.go} />).container.innerHTML;
+    expect(goWords).toBe(`Try for ${TRIAL.price}`);
+    const words = render(<ActionWords words={goWords} />).container.innerHTML;
     expect(go.innerHTML).toBe(words);
     expect(go.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
@@ -192,14 +196,14 @@ describe("HandleField with the funnel on", () => {
     expect(document.querySelector('form[data-handle-field="close"]')).not.toHaveAttribute("id");
     expect(document.querySelectorAll("#start")).toHaveLength(1);
   });
-  it("no platform pill (owner 2026-12-08: asked after the @): the field, the button and the sign-in link only", () => {
+  it("no platform pill (owner 2026-12-08: asked after the @): the field and the button only, no sign-in under them", () => {
     render(<HandleField variant="ink" where="hero" />);
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.queryAllByRole("radio")).toEqual([]);
     expect(screen.queryByText(FUNNEL_WORDS.platform.tiktok)).toBeNull();
     expect(screen.queryByText(FUNNEL_WORDS.platform.instagram)).toBeNull();
     const form = button().form!;
-    expect([...form.querySelectorAll("input, button, a")].map((el) => el.tagName)).toEqual(["INPUT", "BUTTON", "A"]);
+    expect([...form.querySelectorAll("input, button, a")].map((el) => el.tagName)).toEqual(["INPUT", "BUTTON"]);
   });
   it("a bare handle keeps no platform: the funnel's first card asks it", async () => {
     vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
@@ -231,9 +235,9 @@ describe("HandleField with the funnel on", () => {
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
     expect(kept()).toStrictEqual({ userId: USER, handle, platform });
   });
-  it("'Sign in' sits under the field", () => {
+  it("has no 'Sign in' under the field (owner 2026-12-08): the page's header is the way back in", () => {
     render(<HandleField variant="ink" where="hero" />);
-    expect(screen.getByRole("link", { name: w.signIn }).getAttribute("href")).toBe("/login");
+    expect(screen.queryByRole("link")).toBeNull();
   });
   it("a member with a plan sees Open Attila", async () => {
     signIn();

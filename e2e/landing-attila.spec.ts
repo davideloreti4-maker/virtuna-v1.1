@@ -370,7 +370,7 @@ test.describe("first screen", () => {
           await expect(page.locator("form[data-handle-start]")).toHaveCount(0);
           if (!f.on) return;
           /* a plan card's button: the hero's field comes into view with the cursor in it */
-          await page.locator("[data-start-main]").nth(1).click();
+          await page.locator('[data-plan-card="pro"] [data-start-main]').click();
           await expect(page.locator("#start input")).toBeFocused();
           await expect(page.locator("#start")).toBeInViewport({ ratio: 1 });
         },
@@ -415,14 +415,14 @@ test.describe("first screen", () => {
         }
         await expect(strip.locator("p")).toHaveCount(1);
         /* the hero's action. Off: one plain link to /start, the tour beside it from 960 px. On: the funnel's field (the
-           @ field, its button, Sign in under them), the tour under it from 960 px */
+           @ field and its button "Try for $1", no Sign in under them: owner 2026-12-08), the tour under it from 960 px */
         await expectFunnel(page, f);
         const heroSection = page.locator('section[aria-labelledby="attila-hero"]');
         if (f.on) {
           const field = heroSection.locator('form[data-handle-field="hero"]');
           await expect(field.getByRole("textbox", { name: FUNNEL_WORDS.field.label })).toBeVisible();
-          await expect(field.getByRole("button", { name: FUNNEL_WORDS.field.go, exact: true })).toBeVisible();
-          await expect(field.getByRole("link", { name: FUNNEL_WORDS.field.signIn, exact: true })).toBeVisible();
+          await expect(field.getByRole("button", { name: FUNNEL_WORDS.field.go(priceWords().trialPrice), exact: true })).toBeVisible();
+          await expect(field.getByRole("link")).toHaveCount(0);
         } else {
           await expect(heroSection.locator("form")).toHaveCount(0);
           await expect(heroSection.getByRole("link", { name: priceWords().headerAction, exact: true })).toHaveAttribute("href", "/start");
@@ -441,18 +441,17 @@ test.describe("first screen", () => {
           };
           const go = document.querySelector('section[aria-labelledby="attila-hero"] [data-start-main]')!;
           /* the action's row. Off: on a phone the button alone, from 960 px the button and the tour as one centred pair.
-             On: the @ field and its button (stacked on a phone, one row from 960 px), and Sign in under them */
+             On: the @ field and its button (stacked on a phone, one row from 960 px) */
           const row = on ? [go.closest("form")!.querySelector("input")!.parentElement!, go] : [...go.parentElement!.querySelectorAll(":scope > a")];
-          const under = on ? [mid([go.closest("form")!.querySelector(":scope > a")!])] : [];
-          return Math.max(mid([document.querySelector("h1")!]), mid(row), ...under);
+          return Math.max(mid([document.querySelector("h1")!]), mid(row));
         }, f.on);
         expect(centred).toBeLessThan(2);
 
         /* the simulation's own section: its headline in two tones (the caption its grey half, as every section's), the
-           window, the example's label under it, no button */
+           window, no "Example account" under it (owner 2026-12-08: removed), no button */
         const sim = page.locator("#clone");
         await expect(sim.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.hero.clone.title} ${WORDS.hero.clone.titleEnd}`);
-        await expect(sim.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
+        await expect(page.locator("main").getByText(/example account/i)).toHaveCount(0);
         /* no button and no list of its own: what the window holds is the app's (its chat has lists) */
         expect(await sim.evaluate((el) => [...el.querySelectorAll("a, ul, [data-band]")].filter((n) => !n.closest("[data-story-window], [data-film-window]")).length)).toBe(0);
         await expect(page.locator("#why")).toHaveCount(0);
@@ -462,8 +461,8 @@ test.describe("first screen", () => {
         /* off: the button alone, no field; on: the funnel's field. No terms line under either (owner 2026-12-08) */
         if (f.on) {
           const field = close.locator('form[data-handle-field="close"]');
-          await expect(field.getByRole("button", { name: FUNNEL_WORDS.field.go, exact: true })).toBeVisible();
-          await expect(close.getByRole("link")).toHaveText([FUNNEL_WORDS.field.signIn]);
+          await expect(field.getByRole("button", { name: FUNNEL_WORDS.field.go(priceWords().trialPrice), exact: true })).toBeVisible();
+          await expect(close.getByRole("link")).toHaveCount(0);
           /* the field's status line is there, empty, until a submit needs it */
           await expect(close.locator("p:not(:empty)")).toHaveCount(0);
         } else {
@@ -482,7 +481,8 @@ test.describe("first screen", () => {
         expect(opened).toEqual(Array(5).fill(false));
 
         const order = await page.evaluate(() =>
-          ["h1", "#clone", "#results", "#steal", "#viewers", "#remixers", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
+          /* each feature beside its proof, the founder before the offer, the questions after it (owner 2026-12-08) */
+          ["h1", "#clone", "#viewers", "#results", "#steal", "#remixers", "#founder", "#price", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
             (sel) => document.querySelector(sel)!.getBoundingClientRect().top,
           ),
         );
@@ -1102,14 +1102,14 @@ test.describe("pill", () => {
   }
 });
 
-/* ══ the offer (owner 2026-12-08: "the standard for SaaS"): a card per plan, each its own $1 button and terms ══ */
+/* ══ the offer (owner 2026-12-08): HeyGen's pill bar over Opus Clip's cards, each its own short $1 button ══ */
 
 test.describe("offer", () => {
   for (const s of SIZES) {
     test.describe(s.name, () => {
       atSize(s);
 
-      test("a card per plan, cheapest first: who it is for, its price and usage (1x 5x 20x), its own $1 button, the terms under it; then what every plan includes", async ({ page }) => {
+      test("a card per plan, cheapest first: who it is for, its price, its own short $1 button, the terms under it, its list led by its usage", async ({ page }) => {
         const errors = await ready(page);
         const offer = page.locator("[data-offer-card]");
         await offer.scrollIntoViewIfNeeded();
@@ -1120,18 +1120,16 @@ test.describe("offer", () => {
         for (const [i, p] of plans.entries()) {
           const c = cards.nth(i);
           await expect(c).toHaveAttribute("data-plan-card", p.id);
-          await expect(c.getByRole("heading", { level: 3 })).toHaveText(p.badge ? `${p.name}${p.badge}` : p.name);
+          await expect(c.getByRole("heading", { level: 3 })).toHaveText(p.name);
+          await expect(c.locator("em")).toHaveCount(p.badge ? 1 : 0);
           await expect(c).toContainText(p.who);
           await expect(c).toContainText(`${p.price}${p.per}`);
-          await expect(c).toContainText(p.usage);
-          const go = c.getByRole("link", { name: p.action });
+          const go = c.getByRole("link", { name: `${p.action} ${p.sub}`, exact: true, includeHidden: true });
           await expect(go).toHaveAttribute("href", `/start?plan=${p.id}`);
-          await expect(c.locator("p").last()).toHaveText(p.terms);
+          await expect(c.locator(":scope > p").last()).toHaveText(p.terms);
+          await expect(c.locator("li")).toHaveText([`${p.usage.figure} ${p.usage.what}`, ...p.gets]);
         }
-        await expect(cards.nth(1)).toContainText(/Pro\s*Best value[\s\S]*5× usage/);
         await expect(offer.getByRole("radio")).toHaveCount(0);
-        await expect(offer.getByRole("heading", { name: priceWords().card.includedTitle })).toBeVisible();
-        await expect(offer.locator("li:not([data-plan-card])")).toHaveText([...priceWords().card.included]);
         /* no test or credit amount anywhere on the page (owner 2026-12-08: the usage meter replaces them), no table */
         const text = await page.evaluate(() => document.body.innerText);
         expect(text).not.toMatch(/credits?\b|\d[\d,]* (video )?tests?\b|\d[\d,]* (of your )?videos tested|tested a (month|day)/i);
@@ -1139,17 +1137,36 @@ test.describe("offer", () => {
         /* every card says who it is for and its terms on one line, and its button's words fit */
         const wrapped = await cards.evaluateAll((cs) =>
           cs.flatMap((c) =>
-            [...c.querySelectorAll("p")]
-              .filter((p) => p !== c.querySelectorAll("p")[1])
+            [...c.querySelectorAll(":scope > p")]
+              .filter((p) => !p.querySelector("b"))
               .filter((p) => p.getBoundingClientRect().height > parseFloat(getComputedStyle(p).lineHeight) + 1)
               .map((p) => p.textContent),
           ),
         );
         expect(wrapped).toEqual([]);
-        const cut = await offer.locator("a").evaluateAll((as) => as.filter((a) => a.scrollWidth > a.clientWidth + 1).length);
+        const cut = await offer.locator("a, button").evaluateAll((as) => as.filter((a) => a.scrollWidth > a.clientWidth + 1).length);
         expect(cut).toBe(0);
+        /* the three cards the same height (a phone's row, a desktop's three) */
+        const heights = await cards.evaluateAll((cs) => cs.map((c) => Math.round(c.getBoundingClientRect().height)));
+        expect(new Set(heights).size).toBe(1);
+        const pills = offer.getByRole("group", { name: priceWords().card.pick });
         if (s.name === "phone") {
-          /* the headline, Creator's card and the lit Pro card whole fit one phone screen under the sticky header (764) */
+          /* the pills, the plan pricing marks (Pro) picked and its card centred, its neighbours' edges showing */
+          await expect(pills.getByRole("button")).toHaveText(plans.map((p) => p.name));
+          await expect(pills.getByRole("button", { pressed: true })).toHaveText("Pro");
+          const row = await page.evaluate(() => {
+            const t = document.querySelector("[data-offer-card] ul")!;
+            const r = t.getBoundingClientRect();
+            return [...t.children].map((c) => {
+              const b = c.getBoundingClientRect();
+              return { id: (c as HTMLElement).dataset.planCard, off: Math.round(b.left + b.width / 2 - (r.left + r.width / 2)), left: b.left, right: b.right };
+            });
+          });
+          const pro = row.find((c) => c.id === "pro")!;
+          expect(Math.abs(pro.off)).toBeLessThanOrEqual(1);
+          expect(row.find((c) => c.id === "starter")!.right).toBeGreaterThan(8);
+          expect(row.find((c) => c.id === "studio")!.left).toBeLessThan(s.width - 8);
+          /* the headline, the pills and the whole Pro card fit one phone screen under the sticky header (764) */
           const h = await page.evaluate(() => {
             const a = document.querySelector("#attila-price")!.getBoundingClientRect();
             const b = document.querySelector('[data-plan-card="pro"]')!.getBoundingClientRect();
@@ -1157,12 +1174,46 @@ test.describe("offer", () => {
           });
           expect(h).toBeLessThanOrEqual(764 - 56);
         } else {
-          /* from 1024 px the three cards stand side by side, the same height */
-          const boxes = await cards.evaluateAll((cs) => cs.map((c) => c.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.height)]));
-          expect(new Set(boxes.map((b) => b.join())).size).toBe(1);
+          /* from 1024 px the three cards stand side by side, the same top, and no pills */
+          await expect(pills).toBeHidden();
+          const tops = await cards.evaluateAll((cs) => cs.map((c) => Math.round(c.getBoundingClientRect().top)));
+          expect(new Set(tops).size).toBe(1);
         }
         expect(errors).toEqual([]);
       });
+
+      if (s.name === "phone")
+        test("a pill glides its card to the centre, and a swipe moves the pills", async ({ page }) => {
+          await ready(page);
+          const offer = page.locator("[data-offer-card]");
+          await offer.scrollIntoViewIfNeeded();
+          const pills = offer.getByRole("group", { name: priceWords().card.pick });
+          const centred = () =>
+            page.evaluate(() => {
+              const t = document.querySelector("[data-offer-card] ul")!;
+              const mid = t.getBoundingClientRect().left + t.clientWidth / 2;
+              const near = [...t.children].map((c) => {
+                const b = c.getBoundingClientRect();
+                return [(c as HTMLElement).dataset.planCard!, Math.abs(b.left + b.width / 2 - mid)] as const;
+              });
+              const [id, off] = near.sort((a, b) => a[1] - b[1])[0]!;
+              /* a card counts once it is at rest in the middle, not while the row still glides past it */
+              return off < 2 ? id : "moving";
+            });
+          for (const [name, id] of [["Creator", "starter"], ["Studio", "studio"], ["Pro", "pro"]] as const) {
+            await pills.getByRole("button", { name, exact: true }).click();
+            await expect(pills.getByRole("button", { pressed: true })).toHaveText(name);
+            await expect.poll(centred).toBe(id);
+          }
+          /* a swipe: the row scrolled by a finger, one card's width to the left, snaps to Creator, and the pills follow */
+          await page.evaluate(() => {
+            const t = document.querySelector("[data-offer-card] ul")!;
+            t.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            t.scrollBy({ left: -t.clientWidth / 2 });
+          });
+          await expect.poll(centred).toBe("starter");
+          await expect(pills.getByRole("button", { pressed: true })).toHaveText("Creator");
+        });
     });
   }
 });
@@ -1235,11 +1286,11 @@ test.describe("app windows", () => {
     atSize(SIZES[0]);
     withFunnel(f);
 
-    // 7,250 at 393: the owner's 7,000 (VolumeReel's 8.3 screens) plus the SaaS plan cards the owner chose over it on
-    // Dec 8 (a card per plan, each its own button and terms: 6,954 → 7,230 with the funnel on), with every proof section
+    // 7,000 at 393: the owner's budget (VolumeReel's 8.3 screens), back in reach since the offer became one card at a
+    // time under its pills (owner 2026-12-08, HeyGen's: 7,245 → 6,855 with the funnel on), with every proof section
     // drawn (mock proof: a local build, and production while LANDING_MOCK_PROOF is not off). The funnel's field is the
     // taller one, so funnel on is the page production ships and the one that must fit.
-    test("each window with its headline fits one in-app screen; the whole page stays within 7,250 px at 393", async ({ page }) => {
+    test("each window with its headline fits one in-app screen; the whole page stays within 7,000 px at 393", async ({ page }) => {
       await ready(page);
       await expectFunnel(page, f);
       await page.waitForLoadState("networkidle");
@@ -1261,7 +1312,7 @@ test.describe("app windows", () => {
         }),
       }));
       console.log(`phone, ${f.name}: the page ${m.page} px; window + headline ${m.fits.join(", ")} px`);
-      expect(m.page).toBeLessThanOrEqual(7250);
+      expect(m.page).toBeLessThanOrEqual(7000);
       for (const f of m.fits) expect(f).toBeLessThanOrEqual(764 - 56);
     });
   });
@@ -1378,7 +1429,8 @@ test.describe("floating button", () => {
       await expect(float).toHaveAttribute("inert");
       /* down the page a step at a time: whenever the bar is out, no blocker is on screen */
       const end = await page.evaluate(() => document.documentElement.scrollHeight);
-      let outOnce = false;
+      /* the first place the bar is out: where the rest of the test brings it back */
+      let outAt = -1;
       for (let y = 0; y <= end; y += 160) {
         await scrollTop(page, y);
         await page.waitForTimeout(140);
@@ -1392,19 +1444,14 @@ test.describe("floating button", () => {
           return { out: !f.hasAttribute("inert"), blockers: onScreen.map((n) => n.getAttribute("data-app-window") ?? n.tagName) };
         });
         if (r.out) {
-          outOnce = true;
+          if (outAt < 0) outAt = y;
           expect(r.blockers, `at ${y}`).toEqual([]);
         }
       }
-      expect(outOnce, "the bar shows somewhere (over the founder, the questions)").toBe(true);
-      /* over the founder and the questions (no window, button or offer card on screen there): out, across the page.
-         Higher up a section's own $1 button or a window is always on a 393 x 852 screen, so the bar stays away. */
-      const toFounder = () =>
-        page.evaluate(() => {
-          const r = document.querySelector("#founder")!.getBoundingClientRect();
-          scrollBy({ top: r.top + 200, behavior: "instant" });
-        });
-      await toFounder();
+      expect(outAt, "the bar shows somewhere (over the proof: results, remixers, founder)").toBeGreaterThanOrEqual(0);
+      /* where no window, button or offer card is on screen: out, across the page */
+      const toOut = () => scrollTop(page, outAt);
+      await toOut();
       await expect.poll(() => shown(page)).toBe(true);
       /* off: to /start; on: to the hero's field, in the same words */
       await expect(float).toHaveAttribute("href", f.on ? "#start" : "/start");
@@ -1420,7 +1467,7 @@ test.describe("floating button", () => {
       await expect.poll(() => shown(page)).toBe(false);
       if (!f.on) return;
       /* on: a tap on the bar brings the hero's field into view with the cursor in it */
-      await toFounder();
+      await toOut();
       await expect.poll(() => shown(page)).toBe(true);
       await float.click();
       await expect(page.locator("#start input")).toBeFocused();

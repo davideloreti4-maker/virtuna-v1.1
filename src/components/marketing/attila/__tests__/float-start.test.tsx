@@ -78,7 +78,7 @@ describe("FloatStart (the floating button on phones)", () => {
   it("is the page's action, rendered hidden and out of reach until the observer reports", () => {
     const { float } = page();
     expect(float).toHaveAttribute("href", "/start");
-    expect(float).toHaveTextContent(`Try Attila for ${TRIAL.price}`);
+    expect(float).toHaveTextContent(`Try for ${TRIAL.price}`);
     expect(float).toHaveAttribute("inert");
     expect(float).not.toHaveAttribute("aria-hidden");
   });

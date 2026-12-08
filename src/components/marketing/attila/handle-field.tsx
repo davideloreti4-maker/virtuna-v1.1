@@ -9,12 +9,12 @@ import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { readHandle } from "@/lib/funnel-next/handle";
 import { goTo } from "@/lib/funnel-next/navigate";
 import { INSTAGRAM_IN_FUNNEL } from "@/lib/funnel-next/platforms";
-import { PLAN_MOVE_READY, RESTORE_SIGN_IN } from "@/lib/funnel-next/restore";
 import { FACTS_READ_TIMEOUT_MS, timeoutSignal } from "@/lib/funnel-next/timeout-signal";
 import { useFunnelOn } from "@/lib/funnel-next/use-funnel-on";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
+import { TRIAL } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -126,7 +126,8 @@ export function __resetHandleField(): void {
 /**
  * The funnel's field (spec 2026-12-07 handle-first, §1 screen 1), owned by the funnel and placed by the landing
  * session in the hero and the close as a drop-in for `StartLink`. Funnel off or not previewed: `off`, else
- * today's `StartLink`. On: "@yourhandle", "Clone my audience free", "Sign in"; no platform (owner
+ * today's `StartLink`. On: "@yourhandle" and "Try for $1" (owner 2026-12-08: short, the price's words; no "Sign in"
+ * under it, the header's is the way back in); no platform (owner
  * 2026-12-08): a pasted profile link names it, else the funnel's first card asks. A member with a plan gets
  * "Open Attila"; a visitor without a plan who already started goes back to their card. The anonymous session is
  * made on submit only (crawlers and prefetching mint nobody). The field's type is 16.5 px (`.handleField`):
@@ -304,17 +305,13 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
           className={cn(styles.btn, variant === "ink" ? styles.inkBtn : styles.creamBtn)}
           data-start-main=""
         >
-          <ActionWords words={w.go} />
+          <ActionWords words={w.go(TRIAL.price)} />
         </button>
       </div>
       {/* always on the page, empty until needed: a live region added with its words may not be announced */}
       <p id={lineId} role="status" className={f.line}>
         {line}
       </p>
-      {/* The plan move ships off until the buyer email lands: until then the plain sign-in page. */}
-      <a href={PLAN_MOVE_READY ? RESTORE_SIGN_IN : "/login"} className={f.under}>
-        {w.signIn}
-      </a>
     </form>
   );
 }

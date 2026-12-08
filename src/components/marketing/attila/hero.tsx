@@ -282,8 +282,6 @@ export function Hero() {
           <StoryPlayer />
           <Story />
         </div>
-        {/* the example's label, on the ink under the window (it had a band of its own until 2026-12-08) */}
-        <p className={h.example}>{w.example}</p>
       </div>
     </section>
     </>

@@ -10,9 +10,9 @@ export const FUNNEL_WORDS = {
     label: "Your handle",
     at: "@",
     placeholder: "yourhandle",
-    go: "Clone my audience free",
-    /** under the field (owner 2026-12-08: "just Sign in"): a buyer signs back in here, as any member does */
-    signIn: "Sign in",
+    /** the field's button (owner 2026-12-08: short, "Try for $1"): the price is TRIAL's. No "Sign in" under it any
+     *  more (owner 2026-12-08): the landing's header carries the way back in. */
+    go: (price: string) => `Try for ${price}`,
     invalid: "That doesn't look like a handle. Type it as it shows on your profile.",
     noSession: "Attila couldn't start just now. Try again in a moment.",
   },

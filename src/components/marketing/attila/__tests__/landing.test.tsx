@@ -16,7 +16,7 @@ import { count, SCALE, spoken } from "../scale";
 import { WORDS } from "../words";
 
 /** The page's one action says the price. */
-const START = `Try Attila for ${TRIAL.price}`;
+const START = `Try for ${TRIAL.price}`;
 
 afterEach(cleanup);
 
@@ -32,8 +32,8 @@ describe("AttilaLanding", () => {
     expect(within(sim as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent(`${WORDS.hero.clone.title} ${WORDS.hero.clone.titleEnd}`);
     expect(sim.querySelector("[data-story-window]")).not.toBeNull();
     expect(sim.querySelector("[data-film-window]")).not.toBeNull();
-    // the example's label under the window, and no button in the section (its band went: 2026-12-08)
-    expect(within(sim as HTMLElement).getByText(WORDS.hero.example)).toBeInTheDocument();
+    // no "Example account" under the window (owner 2026-12-08: removed), and no button in the section
+    expect(sim.textContent).not.toMatch(/example account/i);
     expect(sim.querySelector("a")).toBeNull();
     expect(container.querySelector("#why")).toBeNull();
   });
@@ -130,17 +130,19 @@ describe("AttilaLanding", () => {
     for (const { href } of WORDS.header.nav) expect(container.querySelector(href)).not.toBeNull();
   });
 
-  it("runs, under the hero, the simulation, results (proof first), the steal story, the 1,000 viewers, the remixers, the offer, the founder, the questions, the close", () => {
+  it("runs each feature beside its proof (owner 2026-12-08: maximize for conversion): the simulation and the 1,000 viewers, results, the steal story and the remixers, the founder before the offer, the questions after it", () => {
     render(<AttilaLanding />);
     const ids = [...document.querySelectorAll("main section[id]")].map((s) => s.id);
-    expect(ids).toEqual(["clone", "results", "steal", "viewers", "remixers", "price", "founder", "questions"]);
+    expect(ids).toEqual(["clone", "viewers", "results", "steal", "remixers", "founder", "price", "questions"]);
     // the two app windows, drawn empty by the server (their screens come in the browser when near) and labelled
     for (const w of document.querySelectorAll("[data-app-window]")) {
       expect(w).toHaveAttribute("role", "img");
       expect(w.getAttribute("aria-label")!.length).toBeGreaterThan(40);
       expect(w.children).toHaveLength(0);
     }
-    expect([...document.querySelectorAll("[data-app-window]")].map((w) => w.getAttribute("data-app-window"))).toEqual(["steal", "viewers"]);
+    expect([...document.querySelectorAll("[data-app-window]")].map((w) => w.getAttribute("data-app-window"))).toEqual(["viewers", "steal"]);
+    // and no "Example account" under any window (owner 2026-12-08: removed)
+    expect(document.querySelector("main")!.textContent).not.toMatch(/example account/i);
   });
 
   it("names real creators only where their own post stands: the hero's line (the ledger's first row), the strip and the remixers", () => {
