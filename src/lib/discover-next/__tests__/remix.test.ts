@@ -10,38 +10,49 @@ import { describe, expect, it } from "vitest";
 import { MAX_BRIEF } from "@/components/discover/remix-brief-dialog";
 
 import { DISCOVER_STRINGS } from "../discover-words";
-import { REMIX_BRIEF_MAX, REMIX_PLATFORMS, remixOffered, testOffered } from "../remix";
+import { REMIX_BRIEF_MAX, REMIX_PLATFORMS, remixOffered, remixReadsPlatform, testOffered } from "../remix";
 
 describe("REMIX_PLATFORMS", () => {
-  it("holds TikTok alone: the remix route fetches the source video with the TikTok scraper, whatever platform it is sent", () => {
-    expect([...REMIX_PLATFORMS]).toEqual(["tiktok"]);
+  it("holds TikTok and Instagram: the remix route reads each with its own scraper (spec 2026-12-07 §3 PR2)", () => {
+    expect([...REMIX_PLATFORMS]).toEqual(["tiktok", "instagram"]);
+  });
+
+  it("remixReadsPlatform: in any case, YouTube and others not", () => {
+    expect(remixReadsPlatform("TikTok")).toBe(true);
+    expect(remixReadsPlatform(" instagram ")).toBe(true);
+    expect(remixReadsPlatform("youtube")).toBe(false);
+    expect(remixReadsPlatform(null)).toBe(false);
   });
 });
 
 describe("remixOffered", () => {
-  it("a platform in the set with a web address", () => {
-    expect(remixOffered("tiktok", "https://www.tiktok.com/@jay.makes/video/1")).toBe(true);
+  it("a TikTok video with its TikTok link", () => {
+    expect(remixOffered("tiktok", "https://www.tiktok.com/@jay.makes/video/7301234567890123456")).toBe(true);
+    expect(remixOffered("TikTok", " https://vm.tiktok.com/ZMabc123/ ")).toBe(true);
   });
 
-  it("Instagram and YouTube: not offered (their remix returned nothing)", () => {
-    expect(remixOffered("instagram", "https://www.instagram.com/reel/abc/")).toBe(false);
-    expect(remixOffered("youtube", "https://www.youtube.com/shorts/abc")).toBe(false);
+  it("an Instagram reel with its Instagram link (the library's 333 are all /reel/)", () => {
+    expect(remixOffered("instagram", "https://www.instagram.com/reel/DgkqUK1xkF0/")).toBe(true);
+    expect(remixOffered("Instagram", "https://www.instagram.com/p/DgkqUK1xkF0/")).toBe(true);
   });
 
-  it("the platform as stored in another case", () => {
-    expect(remixOffered("TikTok", "https://www.tiktok.com/@jay.makes/video/1")).toBe(true);
+  it("a link of another platform than the video's: not offered (it would remix another video)", () => {
+    expect(remixOffered("instagram", "https://www.tiktok.com/@jay.makes/video/7301234567890123456")).toBe(false);
+    expect(remixOffered("tiktok", "https://www.instagram.com/reel/DgkqUK1xkF0/")).toBe(false);
   });
 
-  it("another platform, or none: not offered", () => {
+  it("YouTube and others: not offered", () => {
+    expect(remixOffered("youtube", "https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe(false);
     expect(remixOffered("vimeo", "https://vimeo.com/1")).toBe(false);
-    expect(remixOffered(null, "https://www.tiktok.com/@jay.makes/video/1")).toBe(false);
+    expect(remixOffered(null, "https://www.tiktok.com/@jay.makes/video/7301234567890123456")).toBe(false);
   });
 
-  it("no web address: not offered", () => {
+  it("no link the route reads: not offered", () => {
     expect(remixOffered("tiktok", null)).toBe(false);
     expect(remixOffered("tiktok", "")).toBe(false);
     expect(remixOffered("tiktok", "javascript:alert(1)")).toBe(false);
     expect(remixOffered("tiktok", "not a link")).toBe(false);
+    expect(remixOffered("tiktok", "https://www.tiktok.com/@jay.makes")).toBe(false);
   });
 });
 

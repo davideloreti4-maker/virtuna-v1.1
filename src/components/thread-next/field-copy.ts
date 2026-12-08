@@ -17,7 +17,7 @@ export const NEXT_PLACEHOLDER_BY_TOOL: Partial<Record<ToolId, string>> & { chat:
   explore: "A niche to explore",
   account: "Read your account",
   script: "What the script is about",
-  remix: "Paste a TikTok link",
+  remix: "Paste a TikTok or Instagram link",
 };
 
 /** Simulate's placeholder: waiting for a video or a link, and with a video staged. */

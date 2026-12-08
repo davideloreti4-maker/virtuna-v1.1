@@ -811,7 +811,7 @@ describe("fix round 1: copy under the flag", () => {
     await renderComposer();
     for (const [name, placeholder] of [
       ["Script", "What the script is about"],
-      ["Remix", "Paste a TikTok link"],
+      ["Remix", "Paste a TikTok or Instagram link"],
       ["Hooks", "A topic for your hooks"],
     ] as const) {
       await pickSkill(name);

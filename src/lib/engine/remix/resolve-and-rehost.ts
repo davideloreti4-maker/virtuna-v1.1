@@ -4,8 +4,11 @@
  * Extracted from src/lib/engine/pipeline.ts:529-609 (inline tiktok_url hop).
  * Preserves ALL security invariants from the source:
  *
- *   T-03-01 (token non-leak): Apify download token appended ONLY to the server-side
- *     fetch URL, NEVER to the Omni-facing URL (which is a Supabase signed URL).
+ *   T-03-01 (token non-leak): the Apify token is used ONLY by the server-side mp4 download, and
+ *     there only in an Authorization header sent to Apify hosts; the URL is never edited
+ *     (fetch-video-media.ts). A TikTok mp4 is an Apify key-value-store URL that needs it; an
+ *     Instagram mp4 is the CDN's own signed URL, fetched without it. The token NEVER reaches the
+ *     Omni-facing URL (a Supabase signed URL).
  *   T-03-02 (derive-and-drop): cleanup() unconditionally removes the temp mp4 object.
  *     NEVER sets video_storage_path. cleanup() must be called in a finally block.
  *
@@ -14,7 +17,7 @@
  * avoiding any score-path regression this plan.
  *
  * Usage:
- *   const { signedUrl, cleanup } = await resolveAndRehost(tiktokUrl, requestId);
+ *   const { signedUrl, cleanup } = await resolveAndRehost(sourceUrl, requestId);
  *   try {
  *     // ... use signedUrl with analyzeVideoWithOmni ...
  *   } finally {
@@ -33,17 +36,18 @@ export interface ResolveAndRehostResult {
   /** Supabase signed URL (no token — safe to pass to Omni/DashScope). T-03-01. */
   signedUrl: string;
   /**
-   * Source video cover thumbnail (resolveVideoUrl → clockworks videoMeta.coverUrl). An
-   * ephemeral TikTok-CDN image, display-only (the Remix card's source thumbnail). NOT a
-   * media reference — never fetched/rehosted; undefined when the rehost item had no cover.
+   * Source video cover thumbnail (resolveVideoUrl: clockworks' videoMeta.coverUrl on TikTok, the
+   * reel actor's displayUrl on Instagram). An ephemeral image on the platform's CDN, display-only
+   * (the Remix card's source thumbnail). NOT a media reference — never fetched/rehosted; undefined
+   * when the rehost item had no cover.
    */
   coverUrl?: string;
   /**
-   * Who made the source post and how it did (resolveVideoUrl → clockworks `authorMeta.name`,
-   * `playCount`, `webVideoUrl`). Display-only attribution for the Remix card's receipt — the
-   * cover alone showed the post without ever naming its creator. Undefined when the actor
-   * item carried no author block; the card then renders with no receipt at all rather than an
-   * unattributed one.
+   * Who made the source post and how it did (resolveVideoUrl: clockworks' author and play count on
+   * TikTok, the reel actor's owner and plays on Instagram). Display-only attribution for the Remix
+   * card's receipt — the cover alone showed the post without ever naming its creator. Undefined
+   * when the actor item carried no author block; the card then renders with no receipt at all
+   * rather than an unattributed one.
    */
   handle?: string;
   views?: number;
@@ -57,34 +61,36 @@ export interface ResolveAndRehostResult {
 }
 
 /**
- * Resolves a TikTok URL to a short-lived Supabase signed URL by:
+ * Resolves a TikTok or Instagram video link to a short-lived Supabase signed URL by:
  *   1. Resolving to an mp4 URL via ApifyScrapingProvider (SSRF-validated)
- *   2. Downloading mp4 bytes server-side with the Apify token (token NEVER leaves server)
+ *   2. Downloading mp4 bytes server-side (the Apify token goes to Apify hosts only, fetch-video-media.ts)
  *   3. Re-hosting bytes to videos bucket at a temp path
  *   4. Minting a 1-hour signed URL from the temp path
  *
  * The returned cleanup() MUST be called unconditionally in a finally block.
  * NEVER sets video_storage_path (derive-and-drop — source media is not owned).
  *
- * @param tiktokUrl - The TikTok URL to resolve and re-host
+ * @param sourceUrl - The TikTok or Instagram video link to resolve and re-host
  * @param requestId - Unique ID for the temp path (prevents concurrent collision)
  * @throws Error/IngestError on resolve, download, upload, or sign failure
  */
 export async function resolveAndRehost(
-  tiktokUrl: string,
+  sourceUrl: string,
   requestId: string,
 ): Promise<ResolveAndRehostResult> {
   const supabase = createServiceClient();
 
   // Step 1: Resolve URL via ApifyScrapingProvider.resolveVideoUrl (SSRF-validated).
-  // The returned mp4Url is a private api.apify.com KV-store URL — requires token to access.
+  // The returned mp4Url is, for TikTok, a private Apify key-value-store URL (needs the token) and,
+  // for Instagram, the reel's signed *.cdninstagram.com / *.fbcdn.net URL (needs none).
   const resolver = new ApifyScrapingProvider();
-  const resolved = await resolver.resolveVideoUrl(tiktokUrl);
+  const resolved = await resolver.resolveVideoUrl(sourceUrl);
 
-  // Step 2: Download mp4 bytes SERVER-SIDE with the Apify token.
-  // T-03-01: Token is ONLY used for this server-side fetch.
-  // The token NEVER appears in the signedUrl returned from this function.
-  // The token rides in a header and goes to Apify hosts only (fetch-video-media.ts).
+  // Step 2: Download mp4 bytes SERVER-SIDE (fetch-video-media.ts). The Apify token rides in an
+  // Authorization header to Apify hosts only (a TikTok store URL); an Instagram CDN URL is fetched
+  // without it. The URL itself is never edited.
+  // T-03-01: The token is ONLY used for this server-side fetch and NEVER appears in the signedUrl
+  // returned from this function.
   // A download that THROWS (DNS, TLS, reset, abort) is download_failed too: the post was found, its
   // file would not come. Logged like a refusal (status null), host only, never the signed query.
   let fetchResp: Response;
@@ -92,7 +98,7 @@ export async function resolveAndRehost(
     fetchResp = await fetchVideoMedia(resolved.mp4Url);
   } catch (err) {
     log.warn("mp4_download_failed", { status: null, host: new URL(resolved.mp4Url).hostname, error: String(err) });
-    throw new IngestError("download_failed", tiktokUrl, err);
+    throw new IngestError("download_failed", sourceUrl, err);
   }
   if (!fetchResp.ok) {
     // The post was found; its file would not download (spec 2026-12-07 §4). Logged with the status:
@@ -100,7 +106,7 @@ export async function resolveAndRehost(
     log.warn("mp4_download_failed", { status: fetchResp.status, host: new URL(resolved.mp4Url).hostname });
     throw new IngestError(
       "download_failed",
-      tiktokUrl,
+      sourceUrl,
       new Error(`mp4 download failed: HTTP ${fetchResp.status}`),
     );
   }

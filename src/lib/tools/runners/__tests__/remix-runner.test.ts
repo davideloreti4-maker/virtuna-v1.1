@@ -702,3 +702,44 @@ describe("runRemixPipeline — the creator's niche reaches adapt", () => {
     expect((await adaptInputFor({ profileRow: { primary_goal: "growth" } })).niche).toBe("general");
   });
 });
+
+// ─── The source's own platform (spec 2026-12-07 §3 PR2) ───────────────────────
+
+describe("runRemixPipeline — omni reads the source on its own platform", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCleanup.mockResolvedValue(undefined);
+    mockCutBeatClips.mockResolvedValue({ files: [], dispose: vi.fn() });
+    mockUploadBeatClips.mockResolvedValue([]);
+  });
+
+  it("an Instagram reel is read as an Instagram Reel, whatever the run's target", async () => {
+    setupHappyPath();
+    const { runRemixPipeline } = await import("@/lib/tools/runners/remix-runner");
+    await runRemixPipeline({
+      ...baseInput,
+      url: "https://www.instagram.com/reel/DgkqUK1xkF0/",
+      platform: "tiktok",
+      profileRow: makeProfileRow(),
+    });
+    expect(mockAnalyzeVideoWithOmni).toHaveBeenCalledWith(
+      "https://supabase.example.com/videos/remix-temp/req-abc.mp4",
+      { platform: "instagram" },
+    );
+  });
+
+  it("a TikTok video is read as TikTok, also when the run's target is Instagram", async () => {
+    setupHappyPath();
+    const { runRemixPipeline } = await import("@/lib/tools/runners/remix-runner");
+    await runRemixPipeline({
+      ...baseInput,
+      url: "https://www.tiktok.com/@creator/video/7301234567890123456",
+      platform: "instagram",
+      profileRow: makeProfileRow(),
+    });
+    expect(mockAnalyzeVideoWithOmni).toHaveBeenCalledWith(
+      "https://supabase.example.com/videos/remix-temp/req-abc.mp4",
+      { platform: "tiktok" },
+    );
+  });
+});

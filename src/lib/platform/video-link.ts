@@ -2,9 +2,9 @@
  * video-link.ts — the ONE answer to "which platform is this video link / handle on?".
  *
  * Client and server import this same function, `parseVideoLink` (composer, thread field, offer hero,
- * simulate intake, /api/analyze, the scraper's dispatch), so the two sides judge a link the same way
- * and cannot drift. Built on `parseSourceUrl` (remix/source-platform.ts),
- * which stays the embed parser; this file adds the rules for a link we will SCRAPE:
+ * simulate intake, /api/analyze, the Remix route /api/tools/remix/run, the scraper's dispatch), so
+ * the two sides judge a link the same way and cannot drift. Built on `parseSourceUrl`
+ * (remix/source-platform.ts), which stays the embed parser; this file adds the rules for a link we will SCRAPE:
  *
  *   - https/http only; exact-or-subdomain host (`evil-tiktok.com`, `instagram.com.evil.io` are not ours);
  *     no space, line break or control character inside (the URL parser drops a line break silently,
@@ -169,22 +169,4 @@ export function parseHandle(raw: string | null | undefined, platform?: VideoPlat
     return handleFits(handle, "instagram") ? { platform: "instagram", handle } : null;
   }
   return null;
-}
-
-/**
- * True when `url` is an http(s) link on TikTok itself: tiktok.com or any subdomain of it (www, vm,
- * vt, m), whatever the path. Wider than `parseVideoLink` on purpose: a profile or photo link on a
- * TikTok host counts here. Use it to tell "not a TikTok link" apart from "a TikTok link";
- * `parseVideoLink` stays the format gate of /api/analyze.
- */
-export function isTikTokHost(url: string): boolean {
-  let host: string;
-  try {
-    const u = new URL(url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
-    host = u.hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  return host === "tiktok.com" || host.endsWith(".tiktok.com");
 }
