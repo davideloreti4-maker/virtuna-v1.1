@@ -2043,6 +2043,37 @@ test.describe("phone window (the test story)", () => {
       expect(gap).toBeLessThan(80);
     });
 
+    test("never slides the chat in on an empty picture, even when the poster comes 5 s late", async ({ page }) => {
+      /* on a slow phone the poster's request queues behind the page's scripts for seconds (measured on attilalabs.com,
+         2026-12-08): held back here the same way */
+      await page.route(/\/_next\/image\?url=%2Flanding%2Fcreator\.webp/, async (route) => {
+        await new Promise((r) => setTimeout(r, 5000));
+        await route.continue().catch(() => {});
+      });
+      await ready(page);
+      await page.evaluate(() => {
+        const w = window as unknown as { __s2: { shown: number; empty: number } };
+        w.__s2 = { shown: 0, empty: 0 };
+        const tick = () => {
+          const win = document.querySelector("[data-story-window]")!.getBoundingClientRect();
+          const s2 = document.querySelector("[data-story-s2]")!;
+          const r = s2.getBoundingClientRect();
+          /* any part of the chat's screen inside the window */
+          if (r.right > win.left + 1 && r.left < win.right - 1) {
+            w.__s2.shown++;
+            if ([...s2.querySelectorAll("img")].some((i) => !(i.complete && i.naturalWidth > 0))) w.__s2.empty++;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+      await page.locator("[data-story-window]").scrollIntoViewIfNeeded();
+      const s2 = () => page.evaluate(() => (window as unknown as { __s2: { shown: number; empty: number } }).__s2);
+      /* the story plays on past the chat's arrival (a second of frames with it in) */
+      await expect.poll(async () => (await s2()).shown, { timeout: 20000 }).toBeGreaterThan(60);
+      expect((await s2()).empty, "frames with the chat's screen in and a picture in it still empty").toBe(0);
+    });
+
     test("the floating bar stays away while the window is on screen", async ({ page }) => {
       await ready(page);
       await page.locator("[data-story-window]").scrollIntoViewIfNeeded();
