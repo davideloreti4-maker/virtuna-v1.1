@@ -96,8 +96,8 @@ const qwen = vi.hoisted(() => ({
   rounds: [] as Array<() => AsyncIterable<unknown>>,
   failAt: new Map<number, Error>(),
   calls: [] as Array<Record<string, unknown>>,
-  /** Answers for non-streaming calls (the rolling summary's fold), in order. */
-  plain: [] as Array<string | Error>,
+  /** Answers for non-streaming calls (the rolling summary's fold), in order. A promise holds its call until it settles. */
+  plain: [] as Array<string | Error | Promise<string>>,
   /** The params of every non-streaming call, in order. Never counted as a round. */
   plainCalls: [] as Array<Record<string, unknown>>,
 }));
@@ -112,7 +112,11 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
             qwen.plainCalls.push(params);
             const next = qwen.plain.shift();
             if (next instanceof Error) throw next;
-            return { choices: [{ message: { content: next ?? "" } }] };
+            const content = (await next) ?? "";
+            return {
+              choices: [{ message: { content }, finish_reason: "stop" }],
+              usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_100 },
+            };
           }
           // Copied at call time: the loop pushes its reply and tool results onto this same array afterwards.
           qwen.calls.push(Array.isArray(params.messages) ? { ...params, messages: [...params.messages] } : params);
@@ -277,8 +281,8 @@ export const callRound = (name: string, args: object) =>
 export function script(rounds: Array<() => AsyncIterable<unknown>>): void {
   qwen.rounds = rounds;
 }
-/** The answers the next non-streaming calls (the rolling summary's fold) get, in order. */
-export function scriptFold(replies: Array<string | Error>): void {
+/** The answers the next non-streaming calls (the rolling summary's fold) get, in order; a promise holds its call. */
+export function scriptFold(replies: Array<string | Error | Promise<string>>): void {
   qwen.plain = [...replies];
 }
 /** The params of every non-streaming call so far. */

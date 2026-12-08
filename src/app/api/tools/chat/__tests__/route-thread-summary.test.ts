@@ -2,8 +2,8 @@
  * route-thread-summary.test.ts — the rolling summary through the real route and loop (spec
  * 2026-12-08-chat-rolling-summary-design.md §4, §5.1), with only the I/O faked (turn-harness.ts).
  */
-import { describe, expect, it, vi } from "vitest";
-import { db, foldRequests, kept, lastRequest, post, readAll, script, scriptFold, seedTurn, textRound } from "./turn-harness";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { db, foldRequests, kept, lastRequest, order, post, readAll, script, scriptFold, seedTurn, settle, stateOf, textRound } from "./turn-harness";
 import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
 import { pathKey } from "@/lib/threads/thread-summary";
 import { resolveVersions } from "@/lib/threads/turn-versions";
@@ -29,11 +29,18 @@ const storedPath = () =>
 
 describe("the rolling summary in the chat route", () => {
   it("a turn that takes the tail past 30 entries folds the oldest turns after it is delivered", async () => {
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    onTestFinished(() => logs.mockRestore());
     seedExchanges(16);
     scriptFold(["The creator's dog is Biscuit; they film on Tuesdays."]);
     script([textRound("Noted.")]);
     await readAll(await post({ ask: "question 16", turnId: T1 }));
     await settleWork();
+
+    // One line per model call: how it ended and what it cost, for the live sample (spec §10.2).
+    const answered = logs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("thread summary: model answered"));
+    expect(answered).toHaveLength(1);
+    for (const field of ['"finishReason":"stop"', '"promptTokens":1000', '"completionTokens":100']) expect(answered[0]).toContain(field);
 
     expect(foldRequests()).toHaveLength(1);
     expect(foldRequests()[0]).toMatchObject({ model: QWEN_UTILITY_MODEL, enable_thinking: false });
@@ -91,8 +98,59 @@ describe("the rolling summary in the chat route", () => {
     script([textRound("Noted.")]);
     const body = await readAll(await post({ ask: "question 16", turnId: T1 }));
     await settleWork();
+    expect(foldRequests()).toHaveLength(1);
     expect(body).toContain("event: done");
     expect(summaries()).toEqual([]);
+  });
+
+  it("the fold runs after the stream closes: the reply has ended while the fold is still out (§5.1)", async () => {
+    seedExchanges(16);
+    let release!: (reply: string) => void;
+    scriptFold([new Promise<string>((r) => (release = r))]);
+    script([textRound("Noted.")]);
+    const body = readAll(await post({ ask: "question 16", turnId: T1 }));
+    try {
+      await vi.waitFor(() => expect(foldRequests()).toHaveLength(1));
+      await settle();
+      // The fold's model call is out and held; the creator's reply has already ended.
+      expect(await stateOf(Promise.all(kept))).toBe("pending");
+      expect(await stateOf(body)).toBe("resolved");
+      expect(await body).toMatch(/event: done\ndata: \{\}\n\n$/);
+      expect(summaries()).toEqual([]);
+    } finally {
+      release("The creator's dog is Biscuit; they film on Tuesdays.");
+    }
+    await settleWork();
+    expect(summaries()).toHaveLength(1);
+  });
+
+  it("a persona turn reads no summary, sends no note and never folds (§4.5)", async () => {
+    seedExchanges(22);
+    // A summary valid for the open chat's path, with 32 entries after its coverage: a fold would be due there.
+    db().tables.thread_summaries = [
+      { id: "s1", thread_id: "thread-1", path_key: pathKey(storedPath().slice(0, 12)), folded_rows: 12, through_row_id: `${uid(5)}-a`, summary: "VALID SUMMARY", model: "qwen3.8-flash", created_at: "2026-12-08T00:00:00.000Z" },
+    ];
+    scriptFold(["NEVER ASKED"]);
+    script([textRound("I stopped at the first line.")]);
+    const body = await readAll(
+      await post({
+        ask: "why did you stop?",
+        turnId: T1,
+        personaGrounding: {
+          archetype: "saver",
+          reactionToConcept: { verdict: "stop", quote: "I'd save this for my next night shift." },
+          conceptText: "Meal prep for the hours nobody feeds you.",
+        },
+      }),
+    );
+    await settleWork();
+    expect(body).toContain("event: done");
+    // The persona path really ran: its in-voice system prompt went to the model.
+    expect(String(messages()[0]!.content)).toContain("Archetype: saver.");
+    expect(order).not.toContain("db:thread_summaries");
+    expect(JSON.stringify(messages())).not.toContain("VALID SUMMARY");
+    expect(JSON.stringify(messages())).not.toContain("Earlier in this chat");
+    expect(foldRequests()).toEqual([]);
   });
 
   it("CHAT_THREAD_SUMMARY=false: today's last 20 entries, no summary read, no fold", async () => {

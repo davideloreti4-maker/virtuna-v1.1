@@ -123,20 +123,24 @@ describe("foldThreadSummary", () => {
     expect(sent[0]).not.toContain("Biscuit");
   });
 
-  it("never folds the newest question's turn, even with versions", async () => {
+  it("never folds the newest question's turn: a version stored last pins the boundary at its question", async () => {
+    // Question 3 replaced by a version stored after everything else: the thread's newest question is question
+    // 3's group, whose current version sits at path index 6. KEEP_ENTRIES alone would fold at 12, past it.
     const t = thread();
     t.fill(0, 16);
-    t.ask(200, "last question, first try");
-    t.answer(200, "first answer");
-    t.ask(201, "last question, second try", 200);
-    t.answer(201, "second answer");
-    const { deps, sent } = depsFor(t.db);
-    const result = await foldThreadSummary(T, deps);
-    expect(result.status).toBe("folded");
-    expect(sent[0]).not.toContain("last question");
+    t.ask(300, "SECOND TRY OF QUESTION THREE", 3);
+    t.answer(300, "ANSWER TO THE SECOND TRY");
     const p = await path(t.db);
-    const newest = p.findIndex((r) => r.id === uid(201));
-    expect((result as { foldedRows: number }).foldedRows).toBeLessThanOrEqual(newest);
+    expect(p).toHaveLength(32);
+    expect(p.findIndex((r) => r.id === uid(300))).toBe(6);
+    const { deps, sent, complete } = depsFor(t.db);
+    expect(await foldThreadSummary(T, deps)).toEqual({ status: "skipped", reason: "no-boundary" });
+    expect(complete).not.toHaveBeenCalled();
+    expect(summaries(t.db)).toEqual([]);
+    const all = sent.join("\n");
+    for (const text of ["question 3", "answer 3", "SECOND TRY OF QUESTION THREE", "ANSWER TO THE SECOND TRY"]) {
+      expect(all).not.toContain(text);
+    }
   });
 
   it("a second fold extends the first: the previous summary, then only the turns after its coverage", async () => {
@@ -181,6 +185,18 @@ describe("foldThreadSummary", () => {
     const s = summaries(t.db)[0]!.summary as string;
     expect(s.startsWith("y")).toBe(true);
     expect(s.length).toBe(SUMMARY_MAX_CHARS);
+  });
+
+  it("clips on code points: an emoji straddling the cut is kept whole, never half a surrogate pair", async () => {
+    // The emoji is code point 4,000 but UTF-16 units 4,000 and 4,001: a clip on units keeps half of it, a
+    // lone surrogate PostgREST refuses. The CHECK counts characters (code points), as this clip does.
+    const t = thread();
+    t.fill(0, 16);
+    await foldThreadSummary(T, depsFor(t.db, `${"y".repeat(SUMMARY_MAX_CHARS - 1)}😀 and more after the cut`).deps);
+    const s = summaries(t.db)[0]!.summary as string;
+    expect(s.endsWith("😀")).toBe(true);
+    expect(Array.from(s)).toHaveLength(SUMMARY_MAX_CHARS);
+    expect(s).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
   });
 
   it("a failed summary read stops the fold (spec §8): no model call, no row, a failed result", async () => {
