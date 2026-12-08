@@ -12,7 +12,13 @@ const uploads = vi.hoisted(() => [] as string[]);
 vi.mock("apify-client", () => {
   class ApifyClient {
     actor() {
-      return { call: async () => ({ defaultDatasetId: "ds-1", status: "SUCCEEDED" }) };
+      return { start: async () => ({ id: "run-1", status: "READY" }) };
+    }
+    run() {
+      return {
+        waitForFinish: async () => ({ defaultDatasetId: "ds-1", status: "SUCCEEDED" }),
+        abort: async () => ({}),
+      };
     }
     dataset() {
       return {

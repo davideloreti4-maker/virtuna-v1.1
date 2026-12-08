@@ -23,13 +23,16 @@ vi.mock("apify-client", () => {
     actor(actorId: string) {
       void actorId;
       return {
-        call: async (input: unknown, opts: unknown) => {
+        start: async (input: unknown, opts: unknown) => {
           void input;
           void opts;
           if (mockState.actorCallShouldThrow) throw mockState.actorCallError;
-          return mockState.actorCallResult;
+          return { id: "run-1", status: "READY" };
         },
       };
+    }
+    run() {
+      return { waitForFinish: async () => mockState.actorCallResult, abort: async () => ({}) };
     }
     dataset(datasetId: string) {
       void datasetId;
@@ -54,11 +57,21 @@ vi.mock("apify-client", () => {
     actor(actorId: string) {
       calls.actor.push(actorId);
       return {
-        call: async (input: unknown, opts: unknown) => {
-          calls.actorCall.push({ input, opts });
+        // `.call(input, opts)` is now a start and a wait: the record carries both their options.
+        start: async (input: unknown, opts: Record<string, unknown>) => {
+          calls.actorCall.push({ input, opts: { ...opts } });
           if (mockState.actorCallShouldThrow) throw mockState.actorCallError;
+          return { id: "run-1", status: "READY" };
+        },
+      };
+    }
+    run() {
+      return {
+        waitForFinish: async (opts: Record<string, unknown>) => {
+          Object.assign(calls.actorCall.at(-1)?.opts as object, opts);
           return mockState.actorCallResult;
         },
+        abort: async () => ({}),
       };
     }
     dataset(datasetId: string) {

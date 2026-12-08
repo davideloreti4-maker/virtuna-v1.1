@@ -21,11 +21,14 @@ vi.mock("apify-client", () => {
   class ApifyClient {
     actor() {
       return {
-        call: async () => {
+        start: async () => {
           if (fake.clientError) throw fake.clientError;
-          return fake.run;
+          return { id: "run-1", status: "READY" };
         },
       };
+    }
+    run() {
+      return { waitForFinish: async () => fake.run, abort: async () => ({}) };
     }
     dataset() {
       return { listItems: async () => ({ items: fake.items }) };
