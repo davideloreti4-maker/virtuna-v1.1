@@ -97,7 +97,7 @@ import { PackSheet } from "./pack-sheet";
 import { CardSave } from "./sheet-actions";
 import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
-import { RunSteps, StepsLine } from "./run-steps";
+import { RunSteps, RunWorking, StepsLine } from "./run-steps";
 import { ScriptAnswer, scriptLastLand } from "./script-answer";
 import { StreamedAnswer } from "./streamed-text";
 import { CutOffLine, TurnStatusLine } from "./turn-status-line";
@@ -529,7 +529,8 @@ function useUsualNote(skill: string, startedAt?: number | null): string | null {
  * measured from it), across the moment a typed ask is named; and on under words already written while a
  * step still works (`waiting` false: no note), so a list working across the first words stays the same
  * list. A card being put together has no checkpoint until it is out (derive.ts), so while nothing on the
- * list works the chat's own step keeps its line under it.
+ * list works the chat's own step keeps its line under it; with no such step, a wordless working line
+ * (`RunWorking`: the mark and the usual note) says the run still works.
  */
 function RunWait({
   waiting,
@@ -550,11 +551,14 @@ function RunWait({
 }) {
   const note = useUsualNote(skill, startedAt);
   if (steps.length === 0) return <RunStatus words={step ? stepWords(step) : statusWords(skill, stages)} note={note} live={false} />;
-  const lineStep = step && !steps.some((s) => s.status === "active") ? step : null;
+  const anyWorking = steps.some((s) => s.status === "active");
+  const lineStep = step && !anyWorking ? step : null;
   return (
     <>
       <RunSteps steps={steps} note={waiting ? note : null} live={false} />
       {lineStep && <RunStatus words={stepWords(lineStep)} live={false} />}
+      {/* Nothing on the list works and the chat says nothing: the run still does (final review A2). */}
+      {!anyWorking && !lineStep && <RunWorking note={waiting ? note : null} />}
     </>
   );
 }

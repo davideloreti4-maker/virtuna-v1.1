@@ -142,7 +142,7 @@ import { useShellStore } from "@/stores/shell-store";
 import { answerIsIn } from "@/lib/thread-next/answer-in";
 import { subscribeLetGoRunsEnded } from "@/lib/thread-next/let-go-runs";
 import { noteRunEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
-import { leaveRun, leftRunFor, subscribeLeftRuns, type LeftRunSink } from "@/lib/thread-next/left-runs";
+import { leaveRun, leftRunFor, subscribeLeftRuns, type LeftRun, type LeftRunSink } from "@/lib/thread-next/left-runs";
 import { parseStoredRun, type RunStep, type StoredRun } from "@/lib/tools/run-steps";
 import type { LeftRunHandoff } from "@/hooks/queries/use-let-go-run";
 import { anySheetOpen, subscribeOpenSheets } from "@/lib/thread-next/open-sheets";
@@ -1066,7 +1066,17 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   }, [setReopenedWait]);
   // The reopened chat's run, while this tab still holds it (let go here, fix A): its steps are fresher
   // than the question row's (fix B, read every few seconds), so they win.
-  const leftRun = useSyncExternalStore(subscribeLeftRuns, () => leftRunFor(reopenedWait?.threadId), () => null);
+  const liveLeftRun = useSyncExternalStore(subscribeLeftRuns, () => leftRunFor(reopenedWait?.threadId), () => null);
+  // Its request ends before the read it forces brings the answer in: the left run goes at once, and the
+  // wait would fall back to the question row's older steps (or "Thinking"). So the wait keeps the last
+  // left run it drew, for its own question, until it ends (state, adjusted as it is drawn).
+  const [heldLeftRun, setHeldLeftRun] = useState<{ turn: RehydrateTurn; run: LeftRun } | null>(null);
+  if (liveLeftRun && reopenedWait && (heldLeftRun?.run !== liveLeftRun || heldLeftRun.turn !== reopenedWait.turn)) {
+    setHeldLeftRun({ turn: reopenedWait.turn, run: liveLeftRun });
+  } else if (!reopenedWait && heldLeftRun) {
+    setHeldLeftRun(null);
+  }
+  const leftRun = liveLeftRun ?? (heldLeftRun && heldLeftRun.turn === reopenedWait?.turn ? heldLeftRun.run : null);
   const reopenedRun = reopenedWait?.run ?? null;
   const reopenedVideo =
     reopenedWait && reopenedRun?.skill === "test" && reopenedRun.analysisId

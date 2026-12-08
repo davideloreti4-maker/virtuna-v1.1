@@ -1486,6 +1486,75 @@ describe("a chat reopened while its run still goes on, on the server", () => {
       await new Promise((r) => setTimeout(r, 20));
     });
   });
+
+  it("a left run whose request ends while its chat waits on it: the wait keeps the steps it reached (never \"Thinking\", never the question row's older steps) until the answer is in", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const run = heldHooks();
+      await renderComposer();
+      await settle();
+      await ensurePicked("Hooks");
+      fireEvent.change(text(), { target: { value: "meal prep" } });
+      fireEvent.click(send());
+      await waitFor(() => expect(requests("/api/tools/hooks")).toHaveLength(1));
+      await act(async () => {
+        run.push("run-step", { id: "find", words: "Looking through proven videos", status: "active" });
+      });
+      await waitFor(() => expect(threadText()).toContain("Looking through proven videos"));
+
+      // Leave for another chat; the run reaches two more steps while away.
+      threadFixture = { threadId: "t2", messages: [msg("u9", "user", "another chat"), msg("m9", "assistant", "Another answer.")], simSeals: {} };
+      act(() => useBoardStore.getState().switchThread());
+      expect(await screen.findByText("Another answer.")).toBeInTheDocument();
+      await act(async () => {
+        run.push("run-step", { id: "find", words: "Looked through proven videos", status: "done" });
+        run.push("run-step", { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } });
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      // Back: the question row keeps an older copy of the run (its first step still going); this tab's is fresher.
+      const question = {
+        ...msg("u2", "user", "meal prep"),
+        created_at: new Date().toISOString(),
+        run: { skill: "hooks", startedAt: new Date().toISOString(), steps: [{ id: "find", words: "Looking through proven videos", status: "active" }] },
+      };
+      threadFixture = { ...historyThread(), messages: [...historyThread().messages, question] };
+      act(() => useBoardStore.getState().switchThread());
+      await waitFor(() => expect(threadText()).toContain("Picked the video to build on"));
+
+      // Its request ends (the left run goes); the read it forces still finds only the question.
+      const reads = requests("/api/threads/open").length;
+      await act(async () => {
+        run.end();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      await waitFor(() => expect(requests("/api/threads/open").length).toBeGreaterThan(reads));
+      await settle();
+      expect(threadText()).toContain("Picked the video to build on");
+      expect(threadText()).toContain("Looked through proven videos");
+      expect(threadText()).not.toContain("Looking through proven videos");
+      expect(threadText()).not.toContain("Thinking");
+
+      // The answer is stored: the next read brings it in, its steps folded above it.
+      const done = [
+        { id: "find", words: "Looked through proven videos", status: "done" },
+        { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } },
+        { id: "write", words: "Wrote hooks on its shape", status: "done" },
+      ];
+      threadFixture = {
+        ...historyThread(),
+        messages: [...historyThread().messages, question, { ...msg("m2", "assistant", "Three hooks for busy students."), steps: done }],
+      };
+      await act(async () => {
+        vi.advanceTimersByTime(3_100);
+      });
+      await waitFor(() => expect(threadText()).toContain("Three hooks for busy students."));
+      expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toHaveAttribute("aria-expanded", "false");
+      expect(inField().queryByRole("button", { name: "Stop the run" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 // Measured live (2026-12-07, a cold `next dev`, the e2e user): an ask sent 2 s after the field showed,

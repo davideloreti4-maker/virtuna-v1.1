@@ -66,13 +66,14 @@ export interface LetGoRun {
 
 type Feed = { steps: RunStep[]; startedAt: number; sink: LeftRunSink | null };
 
-/** Hand the request numbered `gen` to its left run, once. A failing `onLeave` hands it to nowhere. */
+/** Hand the request numbered `gen` to its left run, once. A failing `onLeave` is logged and hands it to nowhere. */
 function handOff(feeds: Map<number, Feed>, gen: number, onLeave: LetGoOptions["onLeave"]): void {
   const feed = feeds.get(gen);
   if (!feed || feed.sink || !onLeave) return;
   try {
     feed.sink = onLeave({ steps: feed.steps, startedAt: feed.startedAt });
-  } catch {
+  } catch (err) {
+    console.warn("[let-go] onLeave threw; the run's later steps are dropped", err);
     feed.sink = null;
   }
 }
@@ -158,13 +159,15 @@ export function useLetGoRun(
       finish: (gen) => {
         const feed = feedsRef.current.get(gen);
         feedsRef.current.delete(gen);
-        feed?.sink?.end();
+        // Its end told first (the composer reads its chat again at once), then its left run ends: the
+        // reopened wait keeps the steps it last drew until that read brings the answer in.
         const hold = letGoRef.current.get(gen);
         if (hold) {
           letGoRef.current.delete(gen);
           hold();
           reportLetGoRunEnded();
         }
+        feed?.sink?.end();
         // Ended: nothing left for a remount to take back.
         if (remountRef.current?.gen === gen) remountRef.current = null;
       },

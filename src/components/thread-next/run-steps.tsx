@@ -226,6 +226,27 @@ export function RunSteps({ steps, note = null, live = true }: { steps: readonly 
   );
 }
 
+/**
+ * Under a live list with no step working (final review A2: the judge's revise call after "Wrote …", a
+ * chat after its lookup before its next words, a dispatched run between its writing and its cards): the
+ * chat's working mark in a step's icon column, and the usual note at the right. No words: it is not a
+ * step and claims nothing. Hidden from readers (the note is not a checkpoint); outside the list.
+ */
+export function RunWorking({ note = null }: { note?: string | null }) {
+  return (
+    <div data-part="run-working" aria-hidden="true" className="flex min-w-0 items-start gap-2.5">
+      <AudienceMark state="working" className="mt-[3.5px]" />
+      <div className="flex min-h-[21px] min-w-0 flex-1 items-start justify-end">
+        {note ? (
+          <span data-part="working-note" className="shrink-0 whitespace-nowrap text-meta font-[430] leading-[21px] text-foreground-muted tabular-nums">
+            {note}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function StepsLine({ steps, defaultOpen = false }: { steps: readonly RunStep[]; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const summary = stepsSummary(steps);

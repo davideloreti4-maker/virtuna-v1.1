@@ -1611,6 +1611,64 @@ describe("the run's steps (spec 2026-12-07 §3)", () => {
     expect(rows()).toHaveLength(0);
   });
 
+  // Final review (A2): once a list is there and no step works (the judge's revise call after "Wrote …", a
+  // chat after its lookup before the next words), the wait still says it works: one wordless line under the
+  // list, the chat's working mark and the usual note. Not a step (no words, no claim), hidden from readers.
+  describe("a live wait whose list has no step working", () => {
+    const working = () => document.querySelector<HTMLElement>('[data-part="run-working"]');
+    const live = (steps: RunStep[], extra: Record<string, unknown> = {}) => ({ skill: "hooks" as const, isStreaming: true, stages: [], steps, ...extra });
+
+    it("draws one wordless working line under the list, with the usual note; none while a step works; none once the run ends", () => {
+      const { rerender } = renderTurn({ userTurn: ASK, blocks: [runHeader("hooks")], live: live([FOUND, PICKED, WRITING]) });
+      // A step works: the note on it, as before, and no trailing line.
+      expect(working()).toBeNull();
+      expect(rows()[2]!.querySelector('[data-part="step-note"]')).toHaveTextContent("about 20 s");
+
+      // Every step done, the run still out.
+      rerender({ userTurn: ASK, blocks: [runHeader("hooks")], live: live([FOUND, PICKED, WROTE]) });
+      const line = working()!;
+      expect(line).not.toBeNull();
+      expect(line).toHaveAttribute("aria-hidden", "true");
+      expect(line.querySelector('[data-part="audience-mark"][data-state="working"]')).not.toBeNull();
+      expect(line).toHaveTextContent(/^about 20 s$/);
+      // Not a step: the list still holds three, and it sits after them inside the run's one region.
+      expect(rows()).toHaveLength(3);
+      expect(line.closest("li, ol")).toBeNull();
+      const region = screen.getByRole("status");
+      expect(region.contains(line)).toBe(true);
+      expect(rows()[2]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(document.querySelectorAll('[data-part="step-note"]')).toHaveLength(0);
+
+      // The run ends with its cards: no trailing line.
+      rerender({ userTurn: ASK, blocks: [runHeader("hooks"), ...MEAL_PREP_HOOKS], live: live([FOUND, PICKED, WROTE], { isStreaming: false }) });
+      expect(working()).toBeNull();
+    });
+
+    it("past twice the usual length its note says \"taking longer\"", () => {
+      vi.useFakeTimers({ now: new Date("2026-12-07T10:00:00Z") });
+      try {
+        renderTurn({ userTurn: ASK, blocks: [], live: live([FOUND, PICKED, WROTE], { startedAt: Date.now() - 45_000 }) });
+        expect(working()).toHaveTextContent(/^taking longer$/);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("a chat after its lookup, before its next words: the working mark under the list (a chat has no usual length, so no note)", () => {
+      renderTurn({ userTurn: "when should I post?", blocks: [], live: { skill: "chat", isStreaming: true, stages: [], steps: [SEARCHED, READ_PAGES], step: null } });
+      const line = working()!;
+      expect(line).not.toBeNull();
+      expect(line.querySelector('[data-part="audience-mark"][data-state="working"]')).not.toBeNull();
+      expect(line).toHaveTextContent(/^$/);
+    });
+
+    it("the chat's own line already says what it does (a card being put together): no second line", () => {
+      renderTurn({ userTurn: "compare them", blocks: [], live: { skill: "chat", isStreaming: true, stages: [], steps: [SEARCHED, READ_PAGES], step: { kind: "card" } } });
+      expect(working()).toBeNull();
+      expect(screen.getByRole("status")).toHaveTextContent("Putting it in a card");
+    });
+  });
+
   it("a wait drawn after the send (a reopened chat) counts its usual length from the run's own start", () => {
     vi.useFakeTimers({ now: new Date("2026-12-07T10:00:00Z") });
     try {
