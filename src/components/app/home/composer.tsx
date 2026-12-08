@@ -10,8 +10,8 @@
  * still says what this file refuses to become.) It reuses the validated sub-parts only:
  *   - VideoUpload (bare) for the `+` upload (its existing MP4/MOV + 200MB
  *     validation is the trust-boundary-adjacent UX check; the server re-validates).
- *   - A TikTok-only client URL check (D-21) mirroring the server regex at
- *     /api/analyze (route L465). Client = fast UX reject; server = trust boundary.
+ *   - A TikTok-or-Instagram client link check (D-21, `parseVideoLink`) shared with the
+ *     server at /api/analyze. Client = fast UX reject; server = trust boundary.
  *   - The proven submit -> create -> navigate loop lifted from Board.tsx
  *     (L300-345) — the home is NOT the Konva board, so this replicates that
  *     flow instead of importing Board.
@@ -208,12 +208,10 @@ import { detectRefineIntent } from "@/lib/tools/refine";
 // gates the two client behaviours the stage adds: card CTAs entering the agent loop instead of a
 // pinned one-shot (B1), and chips carrying their pack as data (B2).
 import { ONE_BRAIN_ENABLED } from "@/lib/tools/one-brain-flag";
-// TikTok-only client check (D-21, WR-01). The pattern is the SHARED trust-
-// boundary regex (src/lib/tiktok-url.ts) imported by BOTH the composer and the
-// server /api/analyze route, so the fast UX reject can never drift from the
-// server check. ContentForm's SOCIAL_URL_PATTERN ALSO allows Instagram — the
-// slim composer must NOT (TikTok-only for v1).
-import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
+// Video link client check (D-21, WR-01): a TikTok or Instagram video link (spec 2026-12-07 §2-C).
+// parseVideoLink is the SHARED parser imported by BOTH the composer and the server /api/analyze
+// route, so the fast UX reject can never drift from the server check.
+import { parseVideoLink } from "@/lib/platform/video-link";
 import { track } from "@/lib/analytics/funnel-events";
 import { consumePendingUpload } from "@/lib/onboarding/pending-upload";
 import type { Verb } from "@/lib/room-contract/types";
@@ -249,10 +247,10 @@ const ReadingLimitDialog = dynamic(
   { ssr: false }
 );
 
-const PLACEHOLDER_EMPTY = "Paste a TikTok link or drop a video…";
+const PLACEHOLDER_EMPTY = "Paste a TikTok or Instagram link or drop a video…";
 const PLACEHOLDER_ACTIVE = "Ask about this simulation…";
-const ERROR_NON_TIKTOK =
-  "Attila reads TikTok videos for now. Paste a TikTok link or upload the file.";
+const ERROR_NOT_A_VIDEO_LINK =
+  "Paste a TikTok or Instagram video link, or upload the file.";
 // WR-04 — Test upload pre-flight failures. These branches return BEFORE stream.start,
 // so stream.phase never owns the error; without these the button just went dead-quiet.
 const ERROR_SESSION_EXPIRED =
@@ -1426,15 +1424,15 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     onRehydratingChange?.(rehydrating);
   }, [rehydrating, onRehydratingChange]);
 
-  // URL validity: empty is "neutral" (no error, just disabled); non-empty +
-  // non-TikTok shows the D-21 reject; a valid TikTok URL enables submit.
+  // URL validity: empty is "neutral" (no error, just disabled); non-empty + not a TikTok or
+  // Instagram video link shows the D-21 reject; a valid link enables submit.
   const trimmedUrl = url.trim();
   const hasUrl = trimmedUrl.length > 0;
-  const isValidTikTok = hasUrl && TIKTOK_URL_PATTERN.test(trimmedUrl);
-  const showUrlError = hasUrl && !isValidTikTok && activeTool === "test";
+  const isValidVideoLink = hasUrl && parseVideoLink(trimmedUrl) !== null;
+  const showUrlError = hasUrl && !isValidVideoLink && activeTool === "test";
 
   // Submit is enabled:
-  //  - Test tool: valid TikTok URL OR staged upload, not mid-submit.
+  //  - Test tool: valid TikTok or Instagram video link OR staged upload, not mid-submit.
   //  - Idea tool: always (empty = Auto; typed = seeded). Not mid-submit/streaming.
   //  - Hooks tool: always (empty = Auto/anchored; typed = seeded — D-09).
   //    VALIDATION: server independently caps ask length (WARNING-5, T-03-15).
@@ -1475,7 +1473,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                     // Edit (the editor's door): a video and nothing else; a link is not a take.
                     : activeTool === "edit"
                       ? file !== null && !submitting
-                      : (isValidTikTok || file !== null) && !submitting;
+                      : (isValidVideoLink || file !== null) && !submitting;
 
   // ── Open-thread rehydration (Task 3 — D-14/THREAD-07) ─────────────────────
   // On mount, fetch the user's open-thread messages from GET /api/threads/open
@@ -2912,7 +2910,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   }, [account, ensureThreadForSend, hintThreadTitle, setLastUserTurn]);
 
   // ── Submit -> create (lifted/adapted from Board.tsx handleContentSubmit) ──
-  // Slim: only the TikTok-URL and video-upload paths for Test; Ideas pipeline for Idea.
+  // Slim: only the video-link and video-upload paths for Test; Ideas pipeline for Idea.
   // CRITICAL: Idea path NEVER sets pendingSealRef or calls stream.start (T-03-13).
   //
   // `toolOverride` exists for ONE reason: the one-shot. A retry fires long after `activeTool`
@@ -2975,7 +2973,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
 
     // THE ONE-SHOT (Lane 2 step 5). Called at the exact point a branch DISPATCHES a run —
     // never at the top, because a branch that bails (the General-verb audience gate, an
-    // expired session, a failed upload, a non-TikTok URL) must leave the arm intact so the
+    // expired session, a failed upload, a text that is not a video link) must leave the arm intact so the
     // creator can just press send again rather than re-arming from the grid.
     //
     // Two writes, and they are not the same fact: `runningTool` remembers what is on screen
@@ -3346,6 +3344,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             input_mode: "video_upload",
             content_type: "video",
             video_storage_path: path,
+            // The run platform (spec 2026-12-07 §2-D): only Instagram is sent; otherwise the server
+            // keeps the tested audience's platform (TikTok for anything but Instagram).
+            ...(platform === "instagram" ? { platform: "instagram" as const } : {}),
             ...runTags(),
           })
           .catch(() => {
@@ -3368,7 +3369,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       return;
     }
 
-    if (!isValidTikTok) return;
+    if (!isValidVideoLink) return;
     captureUserTurn(trimmedUrl); // A3 optimistic echo (drives testSubmitTurn)
     setSubmitError(null);
     setSubmitting(true);
@@ -3385,9 +3386,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       armFired();
       await stream
         .start({
-          input_mode: "tiktok_url",
+          input_mode: "video_url",
           content_type: "video",
-          tiktok_url: trimmedUrl,
+          video_url: trimmedUrl,
           ...runTags(),
         })
         .catch(() => {
@@ -3397,7 +3398,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       setSubmitting(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTool, file, editOpen, testBrief, isValidTikTok, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread, flushTurnChoice]);
+  }, [activeTool, file, editOpen, testBrief, isValidVideoLink, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread, flushTurnChoice]);
 
   // ── Seam 4 — the launch-seed inlet (THE-CONTRACT.md §3) ────────────────────────
   // A surface (the start page's embedded composer) hands a composed intent off as a
@@ -3439,7 +3440,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     }
 
     // Runnable from a text seed? Make (hooks/idea/script) runs even empty (Auto mode). Ask
-    // (chat) needs a thought. Test runs headless from a valid TikTok URL — OR from a file the
+    // (chat) needs a thought. Test runs headless from a valid TikTok or Instagram link — OR from a file the
     // surface staged for us (above). Without a staged file an upload still degrades to
     // pre-fill, which stays the safe fallback for every surface that can't stage one.
     const runnable =
@@ -3448,7 +3449,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         : tool === "chat"
           ? !!seedParam?.trim()
           : tool === "test"
-            ? (!!seedParam && TIKTOK_URL_PATTERN.test(seedParam.trim())) || !!stagedUpload
+            ? (!!seedParam && parseVideoLink(seedParam.trim()) !== null) || !!stagedUpload
             : false;
     if (runParam && runnable) setPendingAutoRun(true);
 
@@ -3931,8 +3932,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           .start(
             {
               ...(storagePath
-                ? { input_mode: "video_upload" as const, content_type: "video", video_storage_path: storagePath }
-                : { input_mode: "tiktok_url" as const, content_type: "video", tiktok_url: url }),
+                ? {
+                    input_mode: "video_upload" as const,
+                    content_type: "video",
+                    video_storage_path: storagePath,
+                    ...(platform === "instagram" ? { platform: "instagram" as const } : {}),
+                  }
+                : { input_mode: "video_url" as const, content_type: "video", video_url: url }),
               ...runTags(),
             },
           )
@@ -3943,7 +3949,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         setSubmitting(false);
       }
     },
-    [ensureThreadForSend, stream, setLastUserTurn],
+    [ensureThreadForSend, stream, setLastUserTurn, platform],
   );
 
   // ── The funnel-return inlet (ONBOARDING-FUNNEL-DESIGN.md §0b②) ─────────────
@@ -4582,6 +4588,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // that was never the problem. So a named cause overrules it; an unnamed failure keeps it.
   const testRunCause = runFailureCauseOf(stream.error);
   const testRunCauseCopy = runErrorCopy(stream.error, "test");
+  // A photo stays a photo: a retry would start another paid reel run and fail the same way. The copy says what to do
+  // instead (paste a reel or video link), so that turn offers no retry.
+  const testRunCannotSucceed = testRunCause === "reelIsPhoto" || testRunCause === "postIsPhoto";
   const testFailedTurn = testRunFailed
     ? // The sent video only, as on testSubmitTurn above (`testTurnVideo`).
       videoTurn(
@@ -4610,8 +4619,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // The retry SURVIVES a named cause — the run is still free to repeat, and removing the
           // button would strand a user whose session or connection comes back a second later. Only
           // its label changes, to name the precondition ("Retry after signing in") rather than
-          // inviting a tap that earns the same 401 forever.
-          onRetry={testRunStillAlive ? undefined : () => void handleSubmit("test")}
+          // inviting a tap that earns the same 401 forever. The one exception is a photo
+          // (`testRunCannotSucceed`): no retry can ever read it.
+          onRetry={testRunStillAlive || testRunCannotSucceed ? undefined : () => void handleSubmit("test")}
           retryLabel={testRunCause ? testRunCauseCopy.retryLabel : "Retry the video test"}
         />,
       )
@@ -4956,7 +4966,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                           ? "Paste a TikTok URL to decode and remix"
                           : hasSimulation
                             ? "Ask about this simulation"
-                            : "Paste a TikTok link"
+                            : "Paste a TikTok or Instagram link"
               }
               aria-invalid={showUrlError || undefined}
               className={cn(
@@ -5116,10 +5126,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           </div>
         </div>
 
-        {/* Errors — non-TikTok URL (D-21), Test tool only. Upload-type errors are surfaced by VideoUpload. */}
+        {/* Errors — not a TikTok or Instagram video link (D-21), Test tool only. Upload-type errors are surfaced by VideoUpload. */}
         {showUrlError && (
           <p className="mt-2 px-1 text-sm text-error" role="alert">
-            {ERROR_NON_TIKTOK}
+            {ERROR_NOT_A_VIDEO_LINK}
           </p>
         )}
 
@@ -5194,7 +5204,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
               ? "Script topic or leave empty to carry in a hook"
               : activeTool === "remix"
                 ? "Paste a TikTok URL to decode and remix"
-                // Explore and Your account had no name of their own and read "Paste a TikTok link".
+                // Explore and Your account had no name of their own and read the Test's link label.
                 : activeTool === "explore"
                   ? "A niche to explore"
                   : activeTool === "account"
@@ -5203,7 +5213,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                       ? "Add a video to edit"
                     : hasSimulation
                   ? "Ask about this simulation"
-                  : "Paste a TikTok link";
+                  : "Paste a TikTok or Instagram link";
     // "Stop the run" is the field's own name for the disc while a run streams.
     const sendLabel = evidenceFile ? "Read this evidence" : activeTool === "test" ? "Send to simulate" : activeTool === "edit" ? "Send to edit" : activeTool === "idea" ? "Generate ideas" : activeTool === "hooks" ? "Generate hooks" : activeTool === "chat" ? "Send message" : activeTool === "script" ? "Generate script" : activeTool === "remix" ? "Remix video" : activeTool === "explore" ? "Run Explore" : activeTool === "account" ? "Read my account" : "Simulate";
     // The field's toolbar (rebuild 2026-11-26): the audience the next run reads for, and the picked
@@ -5224,7 +5234,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           : null,
     };
     // With a video staged the text is not the link to read (the file wins, `handleSubmit`), so a
-    // non-TikTok text is no error there.
+    // text that is not a video link is no error there.
     const urlError = showUrlError && !file;
     // A video send that never started (a refused upload, an expired session) spent nothing: say so,
     // by the field only. The shared sentences stay as they are (the legacy box shows them too).
@@ -5318,7 +5328,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
               setEvidenceError(null);
             }}
             onDropFile={stageEvidence}
-            errors={[urlError ? ERROR_NON_TIKTOK : null, submitErrorShown]}
+            errors={[urlError ? ERROR_NOT_A_VIDEO_LINK : null, submitErrorShown]}
             // The evidence's reject and run error stay quiet, as the legacy box shows them (D-09).
             notes={[evidenceError]}
             invalid={urlError}

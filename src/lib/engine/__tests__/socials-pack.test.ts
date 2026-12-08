@@ -55,6 +55,7 @@ describe("SOCIALS_PACK — Pack #1 (PACK-02/PACK-03)", () => {
     expect(SOCIALS_PACK.stimulusTypes).toEqual([
       "text",
       "tiktok_url",
+      "video_url",
       "video_upload",
     ]);
   });

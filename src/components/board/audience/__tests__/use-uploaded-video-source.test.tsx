@@ -102,4 +102,24 @@ describe('useUploadedVideoSource', () => {
     expect(result.current.src).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('signs a re-hosted video_url path on reload (a TikTok or Instagram link run)', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ url: 'https://signed/reel.mp4' }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const { result } = renderHook(() =>
+      useUploadedVideoSource(
+        rowResult({ input_mode: 'video_url', video_storage_path: 'user-1/instagram-abc.mp4' }),
+        null,
+      ),
+    );
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.src).toBe('https://signed/reel.mp4');
+    expect(fetchSpy).toHaveBeenCalledWith('/api/videos/sign?path=user-1%2Finstagram-abc.mp4');
+  });
 });

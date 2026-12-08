@@ -58,8 +58,13 @@ describe("Test on my viewers is offered", () => {
     expect(testOffered("tiktok", "https://www.tiktok.com/@a/video/1")).toBe(true);
     expect(testOffered("TikTok", " https://vm.tiktok.com/x/ ")).toBe(true);
   });
+  it("on an Instagram reel too (spec 2026-12-07 §2-C), its own platform's link only", () => {
+    expect(testOffered("instagram", "https://www.instagram.com/reel/DgkqUK1xkF0/")).toBe(true);
+    expect(testOffered("Instagram", "https://www.instagram.com/p/DgkqUK1xkF0/")).toBe(true);
+    expect(testOffered("instagram", "https://www.tiktok.com/@a/video/1")).toBe(false);
+  });
   it("not elsewhere", () => {
-    expect(testOffered("instagram", "https://www.instagram.com/reel/x/")).toBe(false);
+    expect(testOffered("youtube", "https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe(false);
     expect(testOffered("tiktok", null)).toBe(false);
     expect(testOffered("tiktok", "https://example.com/v")).toBe(false);
   });

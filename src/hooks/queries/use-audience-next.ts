@@ -111,11 +111,15 @@ export interface AudienceBuild {
 /**
  * The reads on their way, across pages: leaving a page inside the app does not stop a read (it is not
  * aborted, and the server finishes it), so coming back must not start a second paid one. Known by the
- * audience read again, else the handle read, else the description. A reload forgets them.
+ * audience read again, else the handle read on its platform (TikTok's key as before; the same @name on
+ * Instagram is another read), else the description. A reload forgets them.
  */
 const onTheirWay = new Set<string>();
-const keyOf = (request: BuildRequest): string =>
-  "handle" in request ? (request.audienceId ? `audience:${request.audienceId}` : `handle:${request.handle}`) : `description:${request.description}`;
+function keyOf(request: BuildRequest): string {
+  if (!("handle" in request)) return `description:${request.description}`;
+  if (request.audienceId) return `audience:${request.audienceId}`;
+  return request.platform === "instagram" ? `handle:instagram:${request.handle}` : `handle:${request.handle}`;
+}
 
 /** Whether this read is already on its way (from this page or one the creator left). */
 export function readOnItsWay(request: BuildRequest): boolean {

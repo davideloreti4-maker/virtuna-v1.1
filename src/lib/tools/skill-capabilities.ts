@@ -69,14 +69,15 @@ export interface SkillCapability {
    *   "url"        — any http(s) URL. Remix's field is seeded with the link as pasted. Remix
    *                  itself reads TikTok video links only: its route refuses any other link,
    *                  with a plain reason, before anything is spent (REMIX_UNSUPPORTED_LINK).
-   *   "tiktok-url" — a TikTok video URL, the only thing /test's field will accept.
+   *   "video-url"  — a TikTok or Instagram video link (parseVideoLink): what /test's field accepts.
+   *   "tiktok-url" — a TikTok video link only. Still accepted as a shape; no capability declares it now.
    *
    * The shape is CHECKED at the loop's tool-arg boundary (chat-agent-loop.ts): a value that does
    * not match is DROPPED and the field renders empty, so the model can never seed a field with a
    * value we already know that field will reject. (Remix's "url" is looser than its route: a
    * non-TikTok link can still be seeded, and costs a tap and the refusal above, never a run.)
    */
-  prefill?: "text" | "url" | "tiktok-url";
+  prefill?: "text" | "url" | "video-url" | "tiktok-url";
   /** One line telling the MODEL when to request this input — fed verbatim into the tool description. */
   when: string;
 }
@@ -164,12 +165,12 @@ export const SKILL_CAPABILITIES: Record<SkillInputAction, SkillCapability> = {
     kind: "upload",
     label: "Drop the video (or paste its link) and I'll test it against your audience.",
     cardAction: "Test a video →",
-    placeholder: "https://tiktok.com/…",
-    // A pasted TikTok link is the ONE thing this field can be seeded with — a file drop obviously
-    // cannot be. Anything that is not a TikTok URL is dropped, because the field itself rejects it.
-    prefill: "tiktok-url",
+    placeholder: "https://…",
+    // A pasted TikTok or Instagram link is the ONE thing this field can be seeded with — a file drop
+    // cannot be. Anything that is not such a link is dropped, because the field itself rejects it.
+    prefill: "video-url",
     when:
-      "the creator wants to TEST a real, FINISHED video they already have — score how it will perform or how their audience will react to the actual clip (\"test this video\", \"how will this do\", \"score my video\", \"rate this clip\"). This runs the full frame-by-frame video analysis, so it needs a real video FILE or a TikTok URL — never text. Pass the TikTok link as `value` when they already pasted one",
+      "the creator wants to TEST a real, FINISHED video they already have — score how it will perform or how their audience will react to the actual clip (\"test this video\", \"how will this do\", \"score my video\", \"rate this clip\"). This runs the full frame-by-frame video analysis, so it needs a real video FILE or a TikTok or Instagram video link — never text. Pass the link as `value` when they already pasted one",
   },
 };
 

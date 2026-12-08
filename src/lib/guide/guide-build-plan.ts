@@ -27,8 +27,10 @@ export function wordsRequestOf(niche: string | null): BuildRequest | null {
   return words.length >= 2 ? buildRequestOf("describe", words) : null;
 }
 
+/** One key per read: TikTok's handle key as before; the same @name on Instagram is another read. */
 export function requestKey(request: BuildRequest): string {
-  return "handle" in request ? `handle:${request.handle}` : `description:${request.description}`;
+  if (!("handle" in request)) return `description:${request.description}`;
+  return request.platform === "instagram" ? `handle:instagram:${request.handle}` : `handle:${request.handle}`;
 }
 
 export function nextMoveAfter(outcome: "failed" | "thin", request: BuildRequest, tried: number, p: { niche: string | null }): NextMove {

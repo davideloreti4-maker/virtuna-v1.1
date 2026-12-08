@@ -85,7 +85,7 @@ export function handleFromUrl(url: string | null | undefined): string | null {
 /** (likes + comments + shares) / views — the shipped engagement_rate definition. */
 function engagementRate(v: VideoData): number | null {
   if (!v.views || v.views <= 0) return null;
-  return (v.likes + v.comments + v.shares) / v.views;
+  return (v.likes + v.comments + (v.shares ?? 0)) / v.views;
 }
 
 /** Parse the opening line from a WEBVTT native-subtitle URL (Option A). null on any miss. */

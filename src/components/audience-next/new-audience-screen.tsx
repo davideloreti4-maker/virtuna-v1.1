@@ -8,9 +8,18 @@ import { usePushedTitle } from "@/components/result/use-pushed-title";
 import { BackIcon } from "@/components/shell/icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
-import { buildRequestOf, DESCRIPTION_MAX, type BuildRequest, type NewDoor } from "@/lib/audience-next/build-request";
+import {
+  buildRequestOf,
+  DESCRIPTION_MAX,
+  OWN_PLATFORMS,
+  ownPlatformOf,
+  type BuildRequest,
+  type NewDoor,
+} from "@/lib/audience-next/build-request";
+import { PLATFORM_LABEL, type VideoPlatform } from "@/lib/platform/video-link";
 import { cn } from "@/lib/utils";
 
 /**
@@ -18,13 +27,14 @@ import { cn } from "@/lib/utils";
  * Presentational: the door and the field come in; a press hands out the request they make.
  *
  *   ‹  New audience                         desk only: the phone has the shell's Back and title
- *   ( ) Your TikTok account                 one card of three native radio rows
+ *   ( ) Your TikTok or Instagram account    one card of three native radio rows
  *       Built from your own videos
  *   ( ) Another creator / ( ) Describe them
+ *   [TikTok] [Instagram]                    your own account only: two chips, the chosen one in ink
  *   [ @yourhandle ]                         the one field: a handle, or three lines of description
  *   [ Build audience ]                      the ink button: a press with no request sends nothing
  *   About two minutes. Free.
- *   Instagram and YouTube can't be read …   TikTok only, quietly, and where the others connect
+ *   YouTube can't be read into an …         quietly, and where it connects
  *
  * `building` (a read running, or its outcome) replaces the form in place, under the same title.
  */
@@ -32,8 +42,11 @@ import { cn } from "@/lib/utils";
 export interface NewAudienceScreenProps {
   door: NewDoor;
   field: string;
+  /** Your own account's platform as chosen; a pasted link of the other platform outweighs it (`ownPlatformOf`). */
+  platform: VideoPlatform;
   onDoor(door: NewDoor): void;
   onField(value: string): void;
+  onPlatform(platform: VideoPlatform): void;
   /** Build audience, with the request the door and the field make. */
   onSubmit(request: BuildRequest): void;
   /** The field's element, for the container to give it the focus. */
@@ -131,8 +144,33 @@ function Doors({ door, onDoor }: { door: NewDoor; onDoor(door: NewDoor): void })
   );
 }
 
-export function NewAudienceScreen({ door, field, onDoor, onField, onSubmit, fieldRef, building }: NewAudienceScreenProps) {
-  const request = buildRequestOf(door, field);
+/** Your own account's platform: two chips, TikTok first; the chosen one takes the ink fill (never the accent). */
+function Platforms({ shown, onPlatform }: { shown: VideoPlatform; onPlatform(platform: VideoPlatform): void }) {
+  return (
+    <div role="group" aria-label={S.ownPlatform} className="flex gap-2">
+      {OWN_PLATFORMS.map((p) => (
+        <Chip key={p} selected={shown === p} onClick={() => onPlatform(p)}>
+          {PLATFORM_LABEL[p]}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
+export function NewAudienceScreen({
+  door,
+  field,
+  platform,
+  onDoor,
+  onField,
+  onPlatform,
+  onSubmit,
+  fieldRef,
+  building,
+}: NewAudienceScreenProps) {
+  const request = buildRequestOf(door, field, platform);
+  // The chip that shows: a pasted link names its own platform, else the one chosen — never one the request disagrees with.
+  const shown = ownPlatformOf(field, platform);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -145,6 +183,7 @@ export function NewAudienceScreen({ door, field, onDoor, onField, onSubmit, fiel
     <Frame>
       <form noValidate onSubmit={submit} className="flex flex-col gap-3">
         <Doors door={door} onDoor={onDoor} />
+        {door === "own" && <Platforms shown={shown} onPlatform={onPlatform} />}
         {door === "describe" ? (
           <textarea
             ref={fieldRef}
@@ -164,7 +203,7 @@ export function NewAudienceScreen({ door, field, onDoor, onField, onSubmit, fiel
             name="handle"
             value={field}
             onChange={(e) => onField(e.target.value)}
-            aria-label={door === "own" ? S.ownField : S.otherField}
+            aria-label={door === "own" ? (shown === "instagram" ? S.ownFieldInstagram : S.ownField) : S.otherField}
             placeholder={door === "own" ? S.ownPlaceholder : S.otherPlaceholder}
             autoComplete="off"
             autoCapitalize="none"
@@ -186,7 +225,7 @@ export function NewAudienceScreen({ door, field, onDoor, onField, onSubmit, fiel
         </Button>
         <p className="text-center text-meta text-foreground-secondary">{S.buildLine}</p>
         <p className="mt-3 px-1 text-meta text-foreground-muted">
-          {S.onlyTikTok}{" "}
+          {S.noYouTube}{" "}
           <Link href={CONNECT_HREF} className="font-[620] text-foreground-secondary underline-offset-2 hover:underline">
             {S.connectOnProfile}
           </Link>

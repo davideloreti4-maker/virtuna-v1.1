@@ -60,3 +60,29 @@ describe("the first build's hand-off", () => {
     expect(takeFirstBuild(null)).toBeNull();
   });
 });
+
+describe("the first build on the platform it was held for (spec 2026-12-07 §2-A)", () => {
+  it("your own Instagram account is taken as an Instagram read", () => {
+    const storage = memoryStorage();
+    const instagram = buildRequestOf("own", "nia.tests", "instagram")!;
+    holdFirstBuild(storage, instagram);
+    expect(takeFirstBuild(storage)).toEqual(instagram);
+    expect(instagram.platform).toBe("instagram");
+  });
+
+  it("an Instagram handle is read by Instagram's rule: over 30 characters starts nothing", () => {
+    const storage = memoryStorage();
+    storage.setItem(FIRST_BUILD_KEY, JSON.stringify({ handle: "a".repeat(31), type: "personal", platform: "instagram" }));
+    expect(takeFirstBuild(storage)).toBeNull();
+  });
+
+  it.each([
+    ["TikTok", { platform: "tiktok" }],
+    ["no platform (held before Instagram)", {}],
+    ["a platform it does not know", { platform: "youtube" }],
+  ])("%s: a TikTok read, as before", (_, extra) => {
+    const storage = memoryStorage();
+    storage.setItem(FIRST_BUILD_KEY, JSON.stringify({ handle: "niacooks", type: "personal", ...extra }));
+    expect(takeFirstBuild(storage)).toEqual(own);
+  });
+});

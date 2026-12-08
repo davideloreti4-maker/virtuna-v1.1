@@ -10,9 +10,13 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   enrichSignature,
+  engagementScore,
+  watchContext,
   selectTopVideos,
   vttToText,
   prepareWatchUrl,
+  watchSystemFor,
+  synthSystemFor,
   type WatchNote,
   type EnrichInput,
   type EnrichDeps,
@@ -53,6 +57,24 @@ function makeVideo(i: number, views: number, saves: number, shares: number): Vid
     postedAt: new Date("2026-06-01"),
     subtitleUrl: `https://www.tiktok.com/subs/${i}.vtt`,
     mediaUrl: `https://api.apify.com/v2/key-value-stores/abc/records/video-${i}`,
+  };
+}
+
+/** An Instagram reel as the remap writes it: shares and saves null. */
+function makeReel(i: number, views: number, likes: number, comments: number): VideoData {
+  return {
+    platformVideoId: `DgReel${i}`,
+    videoUrl: `https://www.instagram.com/reel/DgReel${i}/`,
+    caption: `Reel ${i}`,
+    views,
+    likes,
+    comments,
+    shares: null,
+    saves: null,
+    hashtags: [],
+    durationSeconds: 20,
+    postedAt: new Date("2026-12-01T10:00:00Z"),
+    mediaUrl: `https://scontent-fco2-1.cdninstagram.com/v/t16/DgReel${i}.mp4?oe=6B18B1F4`,
   };
 }
 
@@ -418,5 +440,160 @@ describe("enrichSignature — onStage announces each phase as it BEGINS", () => 
     expect(sig.audience.personas[0]!.display_name).toBeUndefined();
     expect(sig.audience.personas[0]!.reaction).toBeUndefined();
     expect(sig.audience.personas[0]!.behavior).toBeUndefined();
+  });
+});
+
+describe("watchSystemFor — the watcher's system prompt names the platform", () => {
+  it("TikTok's is byte for byte the prompt it was (cache prefix, D-17)", () => {
+    expect(watchSystemFor("tiktok")).toBe(`You analyze ONE TikTok to model the CREATOR's style and WHY their audience rewards it.
+WATCH the visuals. You CANNOT hear this video — any speech is supplied to you as a transcript.
+Return ONLY JSON, concrete, no preamble:
+{"content","format","visual_style","audio","hook_type","why_it_works","creator_voice_1liner"}
+("audio" = how they speak, judged ONLY from the supplied transcript: "no speech" if the video
+carries none, "unknown" if no transcript was supplied. NEVER guess music, sound effects or tone
+of voice from the picture.)`);
+  });
+
+  it("Instagram's names a Reel and differs in that phrase only", () => {
+    const instagram = watchSystemFor("instagram");
+    expect(instagram).toBe(watchSystemFor("tiktok").replace("ONE TikTok", "ONE Instagram Reel"));
+    expect(instagram).toContain("You analyze ONE Instagram Reel to model");
+    expect(instagram).not.toContain("TikTok");
+  });
+});
+
+describe("synthSystemFor — the synthesis is told which numbers the platform publishes", () => {
+  it("TikTok's is byte for byte the prompt it was (cache prefix, D-17)", () => {
+    expect(synthSystemFor("tiktok")).toBe(`You build a creator's AUDIENCE SIGNATURE from REAL scraped data. Reality first; goal_intent is only a tie-break lens, never the source. Map the audience onto the FIXED 10 archetypes (below) — fill ALL 10, shares sum to 1.0. Derive temperature_mix + dispositions + weights from the engagement RATIOS; never invent counts or demographics. creator_persona.voice comes from the transcript/caption + watchNotes.
+Each persona keeps its fixed archetype slug, but MAKE IT SPECIFIC TO THIS CREATOR — not a generic template: give it a display_name (a concrete human label for how THIS creator's audience actually shows up, e.g. "Frame-by-frame editors" — a PLURAL group of real people; never the raw archetype word, and never a "The <Adjective> <Noun>" singular marketing-persona title like "The Tech Trend Hunter"), a one-line blurb in that viewer's voice, a reaction_frame (ONE plain sentence in everyday words on what makes these people stop, stay, or scroll — e.g. "Scrolls past unless the first two seconds land; distrusts big claims." The creator reads it verbatim on the audience board, so never analyst jargon like "Passive consumption driven by visual novelty"), and scored reaction+behavior axes (every value 0..1) that FOLLOW from the real engagement data. Also emit topic_vocab: 8-14 lowercase_snake tags mixing this niche's subjects WITH cross-cutting appeal registers (spectacle, humor, relatable, transformation, satisfying, educational). Each persona's reaction.interests references ONLY topic_vocab tags — only the ones that segment truly cares about. Spread the 10 across the axes (a lurker and a niche_deep_buyer are opposites, not neighbours), but keep them TRUE to this creator. Return ONLY JSON matching this schema, no preamble:
+{
+  "creator_persona": { "content_description": "<niche, 1 line>", "context": "<audience · voice · formats · expertise · AVOID>", "writing_style_sample": "<verbatim transcript/caption of the top video>", "format_signature": "<video format/style from watchNotes>" },
+  "audience": {
+    "follower_tier": "new|small|mid|large|mega|null",
+    "maturity": "new|growing|established",
+    "temperature_mix": { "cold": 0.0, "warm": 0.0, "hot": 0.0 },
+    "interest_tags": ["..."],
+    "topic_vocab": ["<niche subject or appeal register, lowercase_snake>"],
+    "what_resonates": "<from winners + watchNotes>",
+    "what_falls_flat": "<from low-engagement videos>",
+    "persona_weights": { "fyp":0.0,"niche":0.0,"loyalist":0.0,"cross_niche":0.0 },
+    "personas": [ { "archetype":"<slug>","share":0.0,"display_name":"<creator-specific label>","blurb":"<one line in this viewer's voice>","reaction_frame":"<what makes THIS segment stop, stay, or scroll — plain everyday words>","evidence":"<engagement-ratio proof>","reaction":{"interests":{"<topic_vocab tag>":0.0},"hookSensitivity":0.0,"noveltyBias":0.0,"skepticism":0.0,"attentionSpan":0.0},"behavior":{"watchThrough":0.0,"sharePropensity":0.0,"commentPropensity":0.0,"savePropensity":0.0} } ]
+  },
+  "summary": "<reveal-screen copy, 1-2 sentences>"
+}
+temperature_mix sums to 1.0. persona_weights sums to 1.0. EXACTLY 10 personas, shares sum to 1.0, one per slug. Every reaction/behavior axis in [0,1]; interests keys come only from topic_vocab.
+FIXED ARCHETYPES (archetype | temperature | disposition | weight-slot):
+ tough_crowd|cold|skeptic|fyp · lurker|cold|lurker|fyp · high_engager|warm|connector|fyp · saver|warm|collector|fyp · sharer|warm|connector|fyp · purposeful_viewer|warm|scanner|niche · niche_deep_buyer|hot|converter|niche · niche_deep_scout|hot|skeptic|niche · loyalist|hot|connector|loyalist · cross_niche_curiosity|cold|scanner|cross_niche`);
+  });
+
+  it("Instagram's is TikTok's plus one line: saves and shares are null, read likes and comments per view", () => {
+    const instagram = synthSystemFor("instagram");
+    expect(instagram).toBe(
+      synthSystemFor("tiktok") +
+        "\nOn Instagram, saves and shares are not published (they are null in the data): read engagement from likes and comments per view instead, and never treat a null rate as zero.",
+    );
+  });
+});
+
+describe("enrichSignature — what the synthesis is told about the account", () => {
+  it("Instagram's likes total is null (Instagram publishes none); TikTok's is its number", async () => {
+    const synth = vi.fn(async (_p: SynthPayload) => makeSynth());
+    const deps: EnrichDeps = { watchVideo: vi.fn(async () => WATCH_NOTE), fetchSubtitle: vi.fn(async () => null), synthesize: synth };
+
+    await enrichSignature(
+      { ...makeInput([makeVideo(0, 10_000, 400, 100)]), profile: { ...makeProfile(), heartCount: 0 }, platform: "instagram" },
+      deps,
+    );
+    await enrichSignature(makeInput([makeVideo(0, 10_000, 400, 100)]), deps);
+
+    expect(synth.mock.calls[0]![0].accountStats.heart).toBeNull();
+    expect(synth.mock.calls[1]![0].accountStats.heart).toBe(3_200_000);
+  });
+
+  it("hands the platform to each watch", async () => {
+    const watch = vi.fn(async () => WATCH_NOTE);
+    const deps: EnrichDeps = { watchVideo: watch, fetchSubtitle: vi.fn(async () => null), synthesize: vi.fn(async () => makeSynth()) };
+
+    await enrichSignature({ ...makeInput([makeVideo(0, 10_000, 400, 100)]), platform: "instagram" }, deps);
+    await enrichSignature(makeInput([makeVideo(0, 10_000, 400, 100)]), deps);
+
+    expect((watch.mock.calls[0] as unknown as unknown[])[3]).toBe("instagram");
+    expect((watch.mock.calls[1] as unknown as unknown[])[3]).toBe("tiktok");
+  });
+});
+
+describe("engagementScore — Instagram publishes no shares or saves", () => {
+  it("TikTok: (saves + shares) / views, as before", () => {
+    expect(engagementScore(makeVideo(0, 10_000, 400, 100))).toBe(0.05);
+  });
+
+  it("a post without shares/saves is ranked on (likes + comments) / views", () => {
+    expect(engagementScore(makeReel(0, 1_709_124, 51_371, 354))).toBeCloseTo((51_371 + 354) / 1_709_124, 12);
+  });
+
+  it("selectTopVideos orders reels by likes + comments per view (never all tied at 0)", () => {
+    const reels = [
+      makeReel(0, 10_000, 100, 0), // 0.01
+      makeReel(1, 10_000, 900, 50), // 0.095
+      makeReel(2, 1_000, 300, 10), // 0.31
+      makeReel(3, 10_000, 500, 0), // 0.05
+    ];
+    expect(selectTopVideos(reels).map((v) => v.platformVideoId)).toEqual(["DgReel2", "DgReel1", "DgReel3", "DgReel0"]);
+  });
+});
+
+describe("watchContext — the engagement line each watched post carries", () => {
+  it("TikTok's line is unchanged", () => {
+    expect(watchContext(makeVideo(0, 10_000, 80, 10))).toBe(
+      "Engagement: plays=10000 saves=80 shares=10 (saveRate 0.80%, shareRate 0.10%).",
+    );
+  });
+
+  it("a reel names likes and comments, never saves=null", () => {
+    expect(watchContext(makeReel(0, 1_709_124, 51_371, 354))).toBe(
+      "Engagement: plays=1709124 likes=51371 comments=354 (likeRate 3.01%, commentRate 0.02%).",
+    );
+  });
+
+  it("is the line each watch is handed", async () => {
+    const watch = vi.fn(async () => WATCH_NOTE);
+    await enrichSignature(
+      { ...makeInput([makeReel(0, 1_709_124, 51_371, 354)]), platform: "instagram" },
+      { watchVideo: watch, fetchSubtitle: vi.fn(async () => null), synthesize: vi.fn(async () => makeSynth()) },
+    );
+    expect((watch.mock.calls[0] as unknown as unknown[])[1]).toBe(
+      "Engagement: plays=1709124 likes=51371 comments=354 (likeRate 3.01%, commentRate 0.02%).",
+    );
+  });
+});
+
+describe("the synthesis payload — null for what the platform does not publish", () => {
+  it("a reel's row: share, save and both rates null, the same keys in the same order", async () => {
+    const synth = vi.fn(async (_p: SynthPayload) => makeSynth());
+    await enrichSignature(
+      { ...makeInput([makeReel(0, 1_709_124, 51_371, 354)]), platform: "instagram" },
+      { watchVideo: vi.fn(async () => WATCH_NOTE), fetchSubtitle: vi.fn(async () => null), synthesize: synth },
+    );
+    expect(JSON.stringify(synth.mock.calls[0]![0].videos[0])).toBe(
+      JSON.stringify({
+        play: 1_709_124, like: 51_371, comment: 354, share: null, save: null,
+        saveRate: null, shareRate: null, dur: 20, caption: "Reel 0",
+      }),
+    );
+  });
+
+  it("TikTok's row is byte for byte what it was", async () => {
+    const synth = vi.fn(async (_p: SynthPayload) => makeSynth());
+    await enrichSignature(makeInput([makeVideo(0, 10_000, 400, 100)]), {
+      watchVideo: vi.fn(async () => WATCH_NOTE),
+      fetchSubtitle: vi.fn(async () => "If you want more views it's called hook alignment"),
+      synthesize: synth,
+    });
+    expect(JSON.stringify(synth.mock.calls[0]![0].videos[0])).toBe(
+      JSON.stringify({
+        play: 10_000, like: 500, comment: 100, share: 100, save: 400, saveRate: 4, shareRate: 1, dur: 30,
+        caption: "Caption 0 #adhd #productivity", subtitleText: "If you want more views it's called hook alignment",
+      }),
+    );
   });
 });

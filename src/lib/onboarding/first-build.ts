@@ -4,8 +4,8 @@
  * The build is a streamed request the building screen itself must make (it draws the read as it streams), so
  * /start only holds the request, in session storage, and the screen takes it once: taking removes it, so a
  * reload of the building screen shows the form and never starts a second paid read. What is taken is read
- * through `buildRequestOf` again: only the creator's own TikTok account or a description, each by the build's
- * own rules.
+ * through `buildRequestOf` again: only the creator's own TikTok or Instagram account (on the platform it was
+ * held for; TikTok when it names none) or a description, each by the build's own rules.
  */
 import { buildRequestOf, type BuildRequest } from "@/lib/audience-next/build-request";
 
@@ -30,7 +30,9 @@ export function takeFirstBuild(storage: Pick<Storage, "getItem" | "removeItem"> 
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Record<string, unknown>;
-    if (typeof value.handle === "string" && value.type === "personal") return buildRequestOf("own", value.handle);
+    if (typeof value.handle === "string" && value.type === "personal") {
+      return buildRequestOf("own", value.handle, value.platform === "instagram" ? "instagram" : "tiktok");
+    }
     if (typeof value.description === "string") return buildRequestOf("describe", value.description);
   } catch {
     // Not JSON: nothing to start.

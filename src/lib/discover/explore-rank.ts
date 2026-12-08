@@ -147,8 +147,8 @@ function audienceTempMix(audience: Audience): TempVector {
  */
 function tileTempDemand(tile: RankedOutlier): TempVector {
   const views = tile.views || 1;
-  const saveRate = tile.saves / views; // typically 0..~0.3
-  const shareRate = tile.shares / views;
+  const saveRate = (tile.saves ?? 0) / views; // typically 0..~0.3
+  const shareRate = (tile.shares ?? 0) / views;
 
   // Squash each signal into 0..1 so no single raw magnitude dominates.
   const coldPull = tile.multiplier / (1 + tile.multiplier); // monotonic, →1 as multiplier grows

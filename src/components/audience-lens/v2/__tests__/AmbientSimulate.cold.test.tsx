@@ -66,19 +66,29 @@ describe("cold intake — the stimulus is the one the creator brought", () => {
 
   it("arms a pasted link, and rejects a URL the server would reject", () => {
     openDoor("Test a real video");
-    const url = screen.getByLabelText("Paste a TikTok link");
+    const url = screen.getByLabelText("Paste a TikTok or Instagram link");
 
     // Same regex as the /api/analyze trust boundary — a URL this step accepts, the server accepts.
     fireEvent.change(url, { target: { value: "https://youtube.com/watch?v=1" } });
     fireEvent.click(screen.getByText("Continue →"));
     expect(screen.getByTestId("ambient-simulate").dataset.phase).toBe("collect");
-    expect(screen.getByText(/doesn't look like a TikTok video URL/)).toBeTruthy();
+    expect(screen.getByText("Paste a TikTok or Instagram video link.")).toBeTruthy();
 
     fireEvent.change(url, { target: { value: "https://tiktok.com/@me/video/123" } });
     fireEvent.click(screen.getByText("Continue →"));
     expect(screen.getByTestId("ambient-simulate").dataset.phase).toBe("arm");
     expect(screen.getByText("https://tiktok.com/@me/video/123")).toBeTruthy();
     expect(screen.queryByText(CALLER_TEXT)).toBeNull();
+  });
+
+  it("arms a pasted Instagram reel link (spec 2026-12-07 §2-C)", () => {
+    openDoor("Test a real video");
+    fireEvent.change(screen.getByLabelText("Paste a TikTok or Instagram link"), {
+      target: { value: "https://www.instagram.com/reel/DgkqUK1xkF0/" },
+    });
+    fireEvent.click(screen.getByText("Continue →"));
+    expect(screen.getByTestId("ambient-simulate").dataset.phase).toBe("arm");
+    expect(screen.getByText("https://www.instagram.com/reel/DgkqUK1xkF0/")).toBeTruthy();
   });
 
   it("a dropped file wins the door and clears a half-typed link", () => {
@@ -90,14 +100,14 @@ describe("cold intake — the stimulus is the one the creator brought", () => {
     // tested — breaking any single one leaves this green. It catches the compound break, and the
     // unmount; it is not three guards.
     openDoor("Test a real video");
-    fireEvent.change(screen.getByLabelText("Paste a TikTok link"), {
+    fireEvent.change(screen.getByLabelText("Paste a TikTok or Instagram link"), {
       target: { value: "https://tiktok.com/@me/video/123" },
     });
     const file = new File(["x"], "my-clip.mp4", { type: "video/mp4" });
     fireEvent.change(screen.getByLabelText("Upload video file"), { target: { files: [file] } });
 
     // The link field is gone with the file selected — nothing left to disagree with.
-    expect(screen.queryByLabelText("Paste a TikTok link")).toBeNull();
+    expect(screen.queryByLabelText("Paste a TikTok or Instagram link")).toBeNull();
 
     fireEvent.click(screen.getByText("Continue →"));
     expect(screen.getByTestId("ambient-simulate").dataset.phase).toBe("arm");

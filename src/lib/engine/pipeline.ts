@@ -18,6 +18,7 @@ import {
   type EmotionArcPoint,
 } from "./types";
 import { normalizeInput } from "./normalize";
+import { textAnalysisMessages } from "./text-analysis-prompt";
 import { analyzeVideoWithOmni } from "./qwen/omni-analysis";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "./qwen/client";
 import { calculateCost } from "./qwen/cost";
@@ -31,8 +32,11 @@ import {
 import type { StageEventCallback, StageEventWave } from "./events";
 import { emitStageStart, emitStageEnd } from "./events";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
-import { fetchApifyMedia } from "@/lib/scraping/fetch-apify-media";
+import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import { IngestError } from "@/lib/scraping/types";
+import { parseVideoLink, videoLinkOf, type VideoPlatform } from "@/lib/platform/video-link";
+import { resolveRunPlatform } from "./platform-frame";
+import { LinkReadError } from "./link-read-error";
 import { createEmptyRetrievalResult } from "./retrieval-empty";
 // Phase 4 Plan 05 — fold is the sole audience-sim path (10-pass deleted).
 // Wave3Pass2Outcome kept for PipelineResult back-compat (field always null after deletion).
@@ -237,6 +241,8 @@ export interface SourceReceipt {
   handle: string | null;
   views: number | null;
   video_url: string | null;
+  /** Where the post lives (spec 2026-12-07 §2-C) — the link's platform. */
+  platform: VideoPlatform;
 }
 
 /**
@@ -425,6 +431,21 @@ export async function runPredictionPipeline(
   }, { wave: 1, onEvent: onStageEvent });
 
   // -------------------------------------------------------
+  // The run's platform (spec 2026-12-07 §2-D): a link's own platform (`video_url`, or an older
+  // client's `tiktok_url`, which may hold an Instagram link too); an upload's sent platform, else
+  // its audience's when that is Instagram; text TikTok (resolveRunPlatform). It names the feed in
+  // every prompt below; a TikTok run's prompts are byte-identical (platform-prompts.test.ts).
+  // -------------------------------------------------------
+  const linkUrl = videoLinkOf(validated);
+  const platform: VideoPlatform = resolveRunPlatform({
+    input_mode: validated.input_mode,
+    linkPlatform: parseVideoLink(linkUrl)?.platform ?? null,
+    requested: validated.platform,
+    audiencePlatform: opts?.audience?.platform,
+  });
+  log.info("Run platform", { input_mode: validated.input_mode, platform });
+
+  // -------------------------------------------------------
   // Single service client for this pipeline run
   // (moved BEFORE Wave 0 because Phase 4 pre_creator_context needs DB access).
   // -------------------------------------------------------
@@ -477,21 +498,20 @@ export async function runPredictionPipeline(
   }
 
   // -------------------------------------------------------
-  // Plan 03 (INGEST-01 hard gate) — tiktok_url Omni branch (ADDITIVE else-if).
+  // The link branch — ONE branch for both link fields (spec 2026-12-07 §2-C): `video_url` (TikTok or
+  // Instagram) and `tiktok_url` (older clients). Plan 03 (INGEST-01 hard gate), unchanged in shape.
   //
-  // Strategy: Option B (Supabase re-host with derive-and-drop) — spike §8.
-  //   Rationale: resolved mp4Url is a PRIVATE api.apify.com KV record (anon GET → 403).
-  //   Appending ?token= to feed Omni directly leaks a full-access Apify token to
-  //   DashScope/Alibaba — unacceptable. Instead, download server-side with the token,
-  //   re-host to videos bucket at a temp path, mint a short-TTL signed URL, feed that to
-  //   Omni, then unconditionally delete the temp object in finally (derive-and-drop).
+  // Strategy: Option B (Supabase re-host with derive-and-drop) — spike §8. The resolved mp4 is a
+  // private api.apify.com KV record (TikTok) or a signed Instagram CDN link that expires in ~1.5 days.
+  // Download it server-side (fetchVideoMedia sends the Apify token to Apify hosts ONLY — never to
+  // Instagram's CDN, never in a URL handed to DashScope), re-host to the videos bucket, mint a
+  // short-TTL signed URL, feed that to Omni, then delete the temp object in finally (derive-and-drop).
   //
-  // Latency: resolve(25-38s) + download(~7MB) + upload + sign + Omni(35s) ≈ 70-90s <<
+  // Latency: resolve(25-50s) + download(~3-10MB) + upload + sign + Omni(35s) ≈ 70-100s <<
   //   maxDuration=300s (spike §5) — runs INLINE, no async split needed.
   //
   // Threat T-01-07 / pitfall C4: non-owned media must never persist past the request.
-  //   The finally-delete is UNCONDITIONAL — it does NOT consult storage_retention_opted_in.
-  //   buildInsertRow (route.ts:450-455) keeps video_storage_path null for tiktok_url.
+  //   Without an owner id the temp object is deleted unconditionally (dropRehostTemp).
   // -------------------------------------------------------
   let rehostPath: string | null = null;
   // reading-ux 2026-06-15 (S1 tiktok-half): the re-host path we KEEP + surface to the row
@@ -499,51 +519,66 @@ export async function runPredictionPipeline(
   // for the legacy derive-and-drop path so dropRehostTemp still cleans it up.
   let persistedVideoPath: string | null = null;
   const ownerId = opts?.userId;
-  if (validated.input_mode === "tiktok_url" && validated.tiktok_url) {
+  // Set when the link's video could not be read; thrown once the half-made re-host is dropped (below).
+  let linkFailure: LinkReadError | null = null;
+  if (linkUrl) {
+    // The link as the run stores, shows and reports it: canonical. The link as pasted can carry the
+    // sharer's tracker (Instagram's `?igsh=`); it goes to the resolver as sent, and nowhere else.
+    const canonicalLink = parseVideoLink(linkUrl)?.canonicalUrl ?? linkUrl;
     try {
-      // Step 1: Resolve URL via ApifyScrapingProvider.resolveVideoUrl (Plan 02 impl).
-      // The returned mp4Url is an SSRF-validated https://api.apify.com/...  URL.
+      // Step 1: Resolve the link. ApifyScrapingProvider.resolveVideoUrl dispatches on the link's
+      // platform (TikTok → clockworks, Instagram → the reel actor); the mp4Url is SSRF-validated.
       const resolver = new ApifyScrapingProvider();
-      const resolved = await resolver.resolveVideoUrl(validated.tiktok_url);
+      const resolved = await resolver.resolveVideoUrl(linkUrl);
 
-      // Step 1b: publish the SOURCE RECEIPT — the first honest evidence of the run.
-      //
-      // The scrape lands within seconds and already holds the post's cover, author and view
-      // count; the pipeline used to keep `mp4Url` and drop all of it. That left the in-flight
-      // Reading with nothing to show for the first ~30s (keyframes only start after Wave 0), so
-      // the user's opening impression of a 2-minute wait was a grey shimmer.
-      //
-      // Fire-and-forget, exactly like the filmstrip trigger: this is a UX affordance, and it
-      // must never add latency to — or fail — the engine run.
+      // Step 1b: publish the SOURCE RECEIPT — the first honest evidence of the run: the post's cover,
+      // author, view count and platform, seconds in. Fire-and-forget like the filmstrip trigger: a UX
+      // affordance that must never add latency to — or fail — the engine run.
       if (opts?.analysisId) {
         void publishSourceReceipt(supabase, opts.analysisId, {
           cover_url: resolved.coverUrl ?? null,
           handle: resolved.handle ?? null,
           views: resolved.views ?? null,
-          video_url: resolved.videoUrl ?? validated.tiktok_url,
+          video_url: resolved.videoUrl ?? canonicalLink,
+          platform,
         });
       }
 
-      // Step 2: Download mp4 bytes SERVER-SIDE with the Apify token.
-      // Token is ONLY used for this server-side fetch — it is NEVER put in the URL
-      // handed to Omni (which would leak it to DashScope). T-01-05 note: the
-      // DAILY_LIMITS/429 check in route.ts:296-310 runs BEFORE the pipeline and is
-      // mode-agnostic — it is the cost-exhaustion guard for tiktok_url requests.
-      // The token rides in a header: the record URL carries its own `?signature=` (fetch-apify-media.ts).
-      const fetchResp = await fetchApifyMedia(resolved.mp4Url);
+      // Step 2: Download the mp4 SERVER-SIDE, right after the resolve (Instagram's signed links
+      // expire). The DAILY_LIMITS/429 check in route.ts runs BEFORE the pipeline and is mode-agnostic —
+      // it is the cost-exhaustion guard for link requests (T-01-05).
+      // A download that THROWS (DNS, TLS, reset, abort) is download_failed as much as a refused one: the
+      // post was found, its file would not come. Logged the same way (status null), host only.
+      let fetchResp: Response;
+      try {
+        fetchResp = await fetchVideoMedia(resolved.mp4Url);
+      } catch (err) {
+        log.warn("mp4_download_failed", {
+          platform,
+          status: null,
+          host: new URL(resolved.mp4Url).hostname,
+          error: String(err),
+        });
+        throw new IngestError("download_failed", canonicalLink, err);
+      }
       if (!fetchResp.ok) {
-        throw new Error(`mp4 download failed: HTTP ${fetchResp.status}`);
+        // The host only, never the query string (it carries the CDN's signature): enough to tell
+        // an Instagram CDN refusal from an Apify one.
+        log.warn("mp4_download_failed", {
+          platform,
+          status: fetchResp.status,
+          host: new URL(resolved.mp4Url).hostname,
+        });
+        throw new IngestError("download_failed", canonicalLink, new Error(`mp4 download failed: HTTP ${fetchResp.status}`));
       }
       const mp4Bytes = await fetchResp.arrayBuffer();
 
-      // Step 3: Re-host bytes to the videos bucket.
-      // The path uses the requestId so concurrent requests never collide. reading-ux S1
-      // (2026-06-15): when an owner userId is present, write under an owner-prefixed path so
-      // `/api/videos/sign` (which enforces `path.split('/')[0] === user.id`) can mint a
-      // playable URL on permalink reload, and KEEP it on success (set persistedVideoPath
-      // below). Without a userId, fall back to the legacy remix-temp derive-and-drop path.
+      // Step 3: Re-host bytes to the videos bucket. requestId keeps concurrent requests apart. With an
+      // owner userId the path is owner-prefixed so `/api/videos/sign` can mint a playable URL on
+      // permalink reload, and it is KEPT on success; without one, the legacy remix-temp drop path.
+      // The platform prefixes the name: TikTok keeps `tiktok-`, Instagram is `instagram-`.
       rehostPath = ownerId
-        ? `${ownerId}/tiktok-${requestId}.mp4`
+        ? `${ownerId}/${platform}-${requestId}.mp4`
         : `remix-temp/${requestId}.mp4`;
       const { error: uploadError } = await supabase
         .storage
@@ -553,9 +588,8 @@ export async function runPredictionPipeline(
         throw new Error(`re-host upload failed: ${uploadError.message}`);
       }
 
-      // Step 4: Mint a short-lived signed URL (1 hour, mirrors pipeline.ts video_upload path).
-      // This is the URL fed to analyzeVideoWithOmni — proven path from spike §8 / omni-analysis.ts
-      // header ("Video is passed as a Supabase signed URL").
+      // Step 4: Mint a short-lived signed URL (1 hour, mirrors the video_upload path) — the URL fed
+      // to analyzeVideoWithOmni.
       const { data: signedData, error: signedError } = await supabase
         .storage
         .from("videos")
@@ -566,28 +600,25 @@ export async function runPredictionPipeline(
         );
       }
 
-      // Step 5: Assign to signedVideoUrl — the same variable the gate at line 520 reads.
-      // No rename: signedVideoUrl is read at 520/522/542/545/559; assigning here is minimal-diff.
+      // Step 5: the same variable the video gate below reads.
       signedVideoUrl = signedData.signedUrl;
 
-      // reading-ux S1 (2026-06-15): re-host fully succeeded (upload + signed URL). When an
-      // owner userId is present the object lives at an owner-prefixed, signable path — KEEP it
-      // and surface it to the row so the retention scrubber replays it on reload. Without a
-      // userId persistedVideoPath stays null → dropRehostTemp deletes the legacy temp object.
+      // reading-ux S1 (2026-06-15): re-host fully succeeded (upload + signed URL). With an owner
+      // userId the object lives at an owner-prefixed, signable path — KEEP it and surface it to the
+      // row so the retention scrubber replays it on reload.
       if (ownerId) persistedVideoPath = rehostPath;
     } catch (error) {
-      // On IngestError or any re-host failure: push a warning and leave signedVideoUrl null
-      // (graceful — the existing text branch fires; pipeline does NOT crash).
-      const kind =
-        error instanceof IngestError
-          ? `[${error.kind}]`
-          : "";
-      warnings.push(
-        `tiktok_url resolve/re-host unavailable${kind ? " " + kind : ""}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      // If upload succeeded before the error, rehostPath is still set — cleaned in finally below.
+      // Spec 2026-12-07 §4 (owner, 2026-12-07): a link whose video cannot be read ENDS the run, for
+      // TikTok and Instagram alike. It used to go on as a text-only Reading of the (usually empty)
+      // caption, billed like a real one. Recorded here and thrown below, once a half-made re-host
+      // (rehostPath set, never kept) is dropped. The kind names what the creator is told (route).
+      // The resolver's IngestError names the link it was handed (as pasted): re-made on the
+      // canonical link, so the share link's tracker never rides out in the error or its log line.
+      const cause =
+        error instanceof IngestError && error.url !== canonicalLink
+          ? new IngestError(error.kind, canonicalLink, error.cause)
+          : error;
+      linkFailure = new LinkReadError(error instanceof IngestError ? error.kind : null, platform, cause);
     }
   }
   // DERIVE-AND-DROP: delete rehostPath unconditionally — but only AFTER the sighted calls
@@ -619,6 +650,19 @@ export async function runPredictionPipeline(
       });
   };
 
+  // The link's video could not be read (above): drop any half-made re-host and end the run here.
+  // Nothing downstream runs — no omni read, no text analysis, no Apollo, no fold — and nothing is
+  // billed: the route writes the bill only for a delivered result.
+  if (linkFailure) {
+    dropRehostTemp();
+    log.warn("link read failed — run ended", {
+      platform,
+      kind: linkFailure.kind,
+      error: linkFailure.cause instanceof Error ? linkFailure.cause.message : String(linkFailure.cause),
+    });
+    throw linkFailure;
+  }
+
   // -------------------------------------------------------
   // Wave 0 + Wave 1 visual/audio: unified Omni-Plus call (replaces Wave 0 + Gemini segmented)
   // For video_upload mode, a single qwen3.5-omni-plus call returns content-type, niche,
@@ -634,6 +678,7 @@ export async function runPredictionPipeline(
       const omniOut = await analyzeVideoWithOmni(signedVideoUrl, {
         niche: validated.niche ?? creatorContext.niche ?? undefined,
         onEvent: onStageEvent,
+        platform,
       });
       wave0Result         = omniOut.wave0Result;
       // Capture segments for Phase 3 Pass 2 wiring
@@ -672,12 +717,13 @@ export async function runPredictionPipeline(
   });
 
   // Wave 1: remaining parallel stages
-  // geminiPromise is pre-resolved from Omni (video mode) or runs text analysis (text/url mode).
+  // geminiPromise is pre-resolved from Omni (video mode) or runs text analysis (text mode).
   const geminiPromise: Promise<PipelineResult["geminiResult"]> = (async (): Promise<PipelineResult["geminiResult"]> => {
     if (precomputedGeminiResult !== null) {
       return precomputedGeminiResult;
     }
-    // Text / tiktok_url mode: text analysis via Qwen
+    // Text mode: text analysis via Qwen. A link run never gets here without its video: a link
+    // that could not be read ended the run above (spec 2026-12-07 §4).
     try {
       return await timed("gemini_analysis", timings, async () => {
         const ai    = getQwenClient();
@@ -688,10 +734,7 @@ export async function runPredictionPipeline(
         // measure ~600-900 output → 2000 is ~2× headroom (rail, not lever).
         const geminiParams = {
           model,
-          messages: [
-            { role: "system", content: "You are a TikTok content analyst. Analyze the provided content and return a JSON object with fields: factors (array of 5 with name, score 0-10, rationale, improvement_tip), overall_impression (string), content_summary (string). Factor names must be exactly: Scroll-Stop Power, Completion Pull, Rewatch Potential, Share Trigger, Emotional Charge." },
-            { role: "user",   content: `Analyze this TikTok content:\n\n${validated.content_text ?? "(no text provided)"}` },
-          ],
+          messages: textAnalysisMessages(validated.content_text, platform),
           response_format: { type: "json_object" as const },
           temperature: 0,
           max_tokens: 2000,
@@ -811,6 +854,7 @@ export async function runPredictionPipeline(
           // hook judgment is grounded, not blind. Null in text/tiktok_url mode (no upload)
           // → reason degrades to text-only (byte-identical to the pre-video behavior + cache).
           videoUrl: signedVideoUrl,
+          platform,
         });
 
         return result;
@@ -879,6 +923,7 @@ export async function runPredictionPipeline(
         onStageEvent,
         foldAudienceRepaint,
         opts?.foldPlays,
+        platform,
       );
       warnings.push(...foldOutcome.warnings);
     } catch (error) {
