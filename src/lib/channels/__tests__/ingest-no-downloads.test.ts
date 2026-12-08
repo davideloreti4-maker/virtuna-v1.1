@@ -26,10 +26,6 @@ vi.mock("apify-client", () => {
   class ApifyClient {
     actor() {
       return {
-        call: async (input: Record<string, unknown>) => {
-          apify.inputs.push(input);
-          return { defaultDatasetId: "ds-1", status: "SUCCEEDED" };
-        },
         start: async (input: Record<string, unknown>) => {
           apify.inputs.push(input);
           return { id: "run-1", defaultDatasetId: "ds-1", status: "RUNNING" };
@@ -37,7 +33,8 @@ vi.mock("apify-client", () => {
       };
     }
     run() {
-      return { get: async () => ({ defaultDatasetId: "ds-1", status: "SUCCEEDED" }) };
+      const finished = async () => ({ defaultDatasetId: "ds-1", status: "SUCCEEDED" });
+      return { get: finished, waitForFinish: finished, abort: async () => ({}) };
     }
     dataset() {
       return { listItems: async () => ({ items: apify.items }) };

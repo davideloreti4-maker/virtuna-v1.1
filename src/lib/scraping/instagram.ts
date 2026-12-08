@@ -13,9 +13,10 @@
  *   - order is NOT newest-first: pinned reels are mixed in (2 of 11, one from April).
  * No paid add-on is ever requested here.
  *
- * Every actor call has a hard deadline: `.call()` waits at most WAIT_SECS, and an outer timer rejects
+ * Every actor call has a hard deadline: the wait lasts at most WAIT_SECS, and an outer timer rejects
  * a call that never comes back (the clockworks lesson: a run that hangs is reported, never awaited
  * forever). The deadline surfaces as `timed_out`, which a single-video pull reports as `scrape_failed`.
+ * A run we stop waiting for is aborted (apify-run.ts), never left running and charging.
  */
 import { ApifyClient } from "apify-client";
 import { z } from "zod";
@@ -30,6 +31,7 @@ import {
   emptyDatasetCause,
   nothingUsable,
 } from "./apify-errors";
+import { runActor, untilGivenUp } from "./apify-run";
 import { isAllowedMp4Host } from "./media-hosts";
 import { IngestError } from "./types";
 import type { ProfileBundle, ProfileData, ResolvedVideo, ScrapePartial, VideoData } from "./types";
@@ -38,9 +40,9 @@ export const IG_REEL_ACTOR = "apify/instagram-reel-scraper";
 /** Profile counters (followers, following, posts). Probe-verified plan-compatible 2026-07-07. */
 export const IG_PROFILE_ACTOR = "apify/instagram-profile-scraper";
 
-/** How long `.call()` waits for a run (the probe's runs took 48–59 s). */
+/** How long the wait for a run lasts (the probe's runs took 48–59 s). */
 export const WAIT_SECS = 150;
-/** The outer deadline: `.call()` plus the dataset read. A call still open after this has hung. */
+/** The outer deadline: the start, the wait and the dataset read. A call still open after this has hung. */
 export const DEADLINE_MS = (WAIT_SECS + 30) * 1_000;
 
 export type ApifyDeps = { client?: ApifyClient };
@@ -154,66 +156,62 @@ export function defaultApifyClient(): ApifyClient {
   return new ApifyClient({ token });
 }
 
-async function withDeadline<T>(work: Promise<T>, ms: number, ctx: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new ApifyRunError("timed_out", `Apify ${ctx}: no answer within ${Math.round(ms / 1_000)}s`)),
-      ms,
-    );
-  });
-  try {
-    return await Promise.race([work, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export type ActorRead = { run: { status?: string; defaultDatasetId?: string }; items: unknown[] };
 
 /**
  * Run one actor and read its dataset, under the hard deadline. A refused start (the usage cap) or a
  * failed dataset read throws a typed ApifyRunError; a run with no dataset throws `timed_out` or
  * `provider_unavailable` (never "not found": a run with no dataset says nothing about the account).
+ *
+ * At the deadline, or when `signal` fires, the run is aborted (runActor) and the call rejects: with
+ * `timed_out` at the deadline. Measured 2026-12-08: a run Apify migrated mid-scrape had not restarted
+ * ~100 s after it was killed, so a run past the deadline is not waited for.
  */
 export async function runInstagramActor(
   client: ApifyClient,
   actorId: string,
   input: Record<string, unknown>,
   ctx: string,
+  signal?: AbortSignal,
 ): Promise<ActorRead> {
-  const work = (async (): Promise<ActorRead> => {
-    let run: { status?: string; defaultDatasetId?: string };
-    try {
-      run = await client.actor(actorId).call(input, { waitSecs: WAIT_SECS });
-    } catch (cause) {
-      throw asApifyRunError(cause);
-    }
+  const deadline = new AbortController();
+  const timer = setTimeout(
+    () =>
+      deadline.abort(
+        new ApifyRunError("timed_out", `Apify ${ctx}: no answer within ${Math.round(DEADLINE_MS / 1_000)}s`),
+      ),
+    DEADLINE_MS,
+  );
+  const giveUp = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+
+  try {
+    const run = await runActor(client, actorId, input, { waitSecs: WAIT_SECS, ctx, signal: giveUp });
     if (!run.defaultDatasetId) {
       throw new ApifyRunError(
         classifyApifyRun(run, 0) === "timed_out" ? "timed_out" : "provider_unavailable",
         `Apify ${ctx}: actor run returned no defaultDatasetId (the run likely failed or timed out).`,
       );
     }
-    try {
-      const { items } = await client.dataset(run.defaultDatasetId).listItems();
-      return { run, items };
-    } catch (cause) {
-      throw asApifyRunError(cause);
-    }
-  })();
-  return withDeadline(work, DEADLINE_MS, ctx);
+    const { items } = await untilGivenUp(client.dataset(run.defaultDatasetId).listItems(), giveUp);
+    return { run, items };
+  } catch (cause) {
+    throw asApifyRunError(cause);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
  * A creator's latest reels, newest first (the actor's own order mixes pinned reels in). Pinned reels
  * are asked away (`skipPinnedPosts`) but kept if the actor returns them anyway, flagged `isPinned`.
  * An empty list is a real answer only from a run that finished; a failed or unfinished run throws.
+ * `signal`: the caller gave up on this pull (the bundle's other run failed); its run is aborted.
  */
 export async function scrapeInstagramReels(
   handle: string,
   limit: number,
   deps: ApifyDeps = {},
+  signal?: AbortSignal,
 ): Promise<VideoData[]> {
   const clean = handle.replace(/^@/, "").trim().toLowerCase();
   const { run, items } = await runInstagramActor(
@@ -221,6 +219,7 @@ export async function scrapeInstagramReels(
     IG_REEL_ACTOR,
     { username: [clean], resultsLimit: limit, skipPinnedPosts: true },
     "instagram-reels",
+    signal,
   );
   const reels = items.map((item) => remapInstagramReel(item)).filter((v): v is VideoData => v !== null);
   const outcome = classifyApifyRun(run, reels.length);
@@ -260,20 +259,35 @@ export async function scrapeInstagramBundle(
   const clean = handle.replace(/^@/, "").trim().toLowerCase();
   const capped = Math.min(Math.max(limit, 10), 20); // the TikTok bundle's 10–20 cap
 
-  const profileRead = runInstagramActor(client, IG_PROFILE_ACTOR, { usernames: [clean] }, "instagram-profile").then(
-    ({ run, items }) => {
-      const first = items[0] as Record<string, unknown> | undefined;
-      if (!first || first.error !== undefined) {
-        throw nothingUsable(run, `No profile data returned for handle: ${clean}`);
-      }
-      const profile = remapInstagramProfile(first);
-      emitSafely(onPartial, { profile, videos: [] });
-      return { profile, isPrivate: first.private === true };
-    },
-  );
-  const reelsRead = scrapeInstagramReels(clean, capped, { client });
+  // One run failing ends the bundle, so the other run is stopped rather than left to finish (and
+  // charge) for a result nobody reads.
+  const giveUp = new AbortController();
+  const failFast = <T>(read: Promise<T>): Promise<T> =>
+    read.catch((err: unknown) => {
+      giveUp.abort(err);
+      throw err;
+    });
 
-  const [{ profile, isPrivate }, reels] = await Promise.all([profileRead, reelsRead]);
+  const profileRead = failFast(
+    runInstagramActor(client, IG_PROFILE_ACTOR, { usernames: [clean] }, "instagram-profile", giveUp.signal).then(
+      ({ run, items }) => {
+        const first = items[0] as Record<string, unknown> | undefined;
+        if (!first || first.error !== undefined) {
+          throw nothingUsable(run, `No profile data returned for handle: ${clean}`);
+        }
+        const profile = remapInstagramProfile(first);
+        emitSafely(onPartial, { profile, videos: [] });
+        return { profile, isPrivate: first.private === true };
+      },
+    ),
+  );
+  const reelsRead = failFast(scrapeInstagramReels(clean, capped, { client }, giveUp.signal));
+
+  const [{ profile, isPrivate }, reels] = await Promise.all([profileRead, reelsRead]).catch(async (err: unknown) => {
+    // Report only once the other run is stopped: its abort is made before the build moves on.
+    await Promise.allSettled([profileRead, reelsRead]);
+    throw err;
+  });
   const videos = reels.filter((v) => !v.isPinned);
   if (isPrivate && videos.length === 0) {
     throw new ApifyRunError("not_found_or_private", `No profile data returned for handle: ${clean} (private account)`);

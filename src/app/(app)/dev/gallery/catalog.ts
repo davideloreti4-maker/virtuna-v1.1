@@ -49,7 +49,6 @@ export type PartId =
   | "icon-buttons"
   | "followups"
   | "gauges"
-  | "gauge-slots"
   | "marks"
   | "card-actions"
   | "card-anatomy"
@@ -200,26 +199,36 @@ const LOADING: GallerySection[] = [
   {
     id: "waits",
     label: "The wait",
-    code: "RunStatus · AnswerOutline",
-    note: "Before an answer lands: the line alone, or the card's outline with the line as its header. Words from the real statusWords and usualNote.",
+    code: "RunSteps",
+    note: "Before an answer lands: the run's steps on the rail as the server reports them, each with the proof it touched, as big as fits; the coral dot and the run's clock on the one being worked on; a fixed pipeline's next steps dim. No card, outline or skeleton while a run works (owner 2026-12-07, 2026-12-08).",
     exhibits: [
-      answer("w1", "Chat · the line", "\"Thinking\"."),
-      answer("w2", "Hooks · outline", "No evidence yet."),
-      answer("w3", "Hooks · grounded", "The evidence of three videos and the topical headline."),
-      answer("w4", "Script · outline"),
-      answer("w5", "Remix · outline", "With the post it fetched."),
-      answer("w6", "Explore · the line"),
-      answer("wa", "Account read · first phase", "The profile not in yet."),
-      answer("wap", "Account read · both phases", "The profile, then the posts after 600 ms."),
+      answer("w1", "Chat · before a step", "\"Thinking\" and the clock."),
+      answer("w2", "Hooks · first step", "Six empty slots, then the compared covers land in them; the pick and the writing dim."),
+      answer("w3", "Hooks · picked and writing", "The compared videos' covers on the find step; the picked video's cover on its own."),
+      answer("w4", "Script · on its beats", "A script from a hook: built on the same video, no covers to look through."),
+      answer("w5", "Remix · working out why", "The post it fetched as its chip; the decode's frames filling six slots."),
+      answer("w5p", "Remix · the wait, playing", "The chip while the video is fetched, then the six slots, then the frames landing."),
+      answer("w5f", "Remix · answered", "\"Built on @creator_one · 3 steps\" above the card."),
+      answer("w5o", "Remix · reopened", "The chip, the frames, the check on the last step."),
+      answer("w6", "Explore · first step"),
+      answer("w7", "Chat · searched the web", "Its question under it, the pages by domain."),
+      answer("wa", "Account read · both phases running"),
+      answer("wap", "Account read · profile found", "The profile picture, then the posts after 900 ms."),
+      answer("wt", "Video test · frames (PR B)", "The filmstrip's slots filling one frame after another."),
       part("streamed-live", "Chat · streaming", "The answer arriving word by word; it starts over when whole."),
     ],
   },
   {
     id: "landing",
     label: "Landing",
-    code: "LandingGroup",
-    note: "The hooks outline, then after 2.5 s the pack lands in its place, row after row, then the chips. Replay to see it again.",
-    exhibits: [answer("wl", "Outline → pack")],
+    code: "LandingGroup · StepsLine",
+    note: "The hooks steps, then after 2.5 s the pack lands in their place, row after row, then the chips; the steps fold to one line above it. Replay to see it again.",
+    exhibits: [
+      answer("wl", "Steps → pack"),
+      answer("wc", "Chat · answered", "Its steps folded to one line above the answer."),
+      answer("wo", "Chat · reopened", "\"Hide earlier steps\", the check on the last step."),
+      answer("wf", "Hooks · stopped", "Reopened after a failure: open, the cross where it stopped."),
+    ],
   },
   {
     id: "mid-run",
@@ -359,10 +368,9 @@ const KIT: GallerySection[] = [
   {
     id: "gauges",
     label: "Gauges",
-    code: "SmallGauge · GaugeSlot",
+    code: "SmallGauge",
     exhibits: [
-      part("gauges", "Small gauge", "Empty (Simulate), waiting, running, done."),
-      part("gauge-slots", "Gauge slot", "The hook's slot on a remix."),
+      part("gauges", "Small gauge", "Empty (Test), waiting, running, done."),
     ],
   },
   {

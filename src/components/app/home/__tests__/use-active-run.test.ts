@@ -14,7 +14,7 @@
  * own bubble above it. It never clears, because `reset()` cleared `isDone` too, so the
  * run-completion effect has nothing left to fire on.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useActiveRun, type RunCandidate } from '../use-active-run';
 
@@ -214,5 +214,21 @@ describe('useActiveRun — the tail turn', () => {
     const { result } = renderHook(() => useActiveRun([candidate(), candidate({ skill: 'script' })]));
     expect(result.current.activeRun).toBeNull();
     expect(result.current.isAnyStreaming).toBe(false);
+  });
+});
+
+describe("the active run's steps", () => {
+  it("a candidate's steps, start and video run reach the active run; absent ones read as none", () => {
+    const step = { id: "find", words: "Looking through proven videos", status: "active" as const };
+    const { result } = renderHook(() =>
+      useActiveRun([{ skill: "hooks", isStreaming: true, stop: vi.fn(), reset: vi.fn(), steps: [step], startedAt: 5, videoRun: { analysisId: "an-1", startedAt: 5 } }]),
+    );
+    expect(result.current.activeRun!.steps).toEqual([step]);
+    expect(result.current.activeRun!.startedAt).toBe(5);
+    expect(result.current.activeRun!.videoRun).toEqual({ analysisId: "an-1", startedAt: 5 });
+    const bare = renderHook(() => useActiveRun([{ skill: "chat", isStreaming: true, stop: vi.fn(), reset: vi.fn() }]));
+    expect(bare.result.current.activeRun!.steps).toEqual([]);
+    expect(bare.result.current.activeRun!.startedAt).toBeNull();
+    expect(bare.result.current.activeRun!.videoRun).toBeNull();
   });
 });

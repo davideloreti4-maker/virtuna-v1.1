@@ -43,13 +43,16 @@ export interface CreditQuotaExceeded {
    *  - `trial_required` — the /go visitor asked for something the free demo never included
    *    (any skill but the Test). NOT a balance: their free Test may still be untouched, so a
    *    wall that says "that was your free test" here would be a lie. The answer is the trial.
+   *  - `ip_daily_cap` — the funnel's per-IP daily free builds are used (`src/lib/funnel-next/ip-bucket.ts`): a
+   *    visitor with no plan building audiences from one connection. Not their balance, and not the handle:
+   *    the answer is the trial, as for `trial_required`.
    *
    * ⚠️ `demo_used` has always crossed the wire (quotaRefusalBody forwards `verdict.reason`
    * verbatim, and quota.ts sets it for every anonymous refusal) — this union simply never
    * admitted it, so the one branch worth special-casing was invisible to every client that
    * narrowed on this field.
    */
-  reason: "allowance" | "fair_use" | "demo_used" | "trial_required";
+  reason: "allowance" | "fair_use" | "demo_used" | "trial_required" | "ip_daily_cap";
   /** What the refused action would have cost, in credits. */
   cost: number;
 }

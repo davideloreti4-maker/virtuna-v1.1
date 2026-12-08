@@ -47,6 +47,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { insertMessage } from "@/lib/threads/messages";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { recentQuestionRunWriter } from "@/lib/run-steps/question-run";
 import { runHeaderBlock } from "@/lib/tools/run-header";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
@@ -364,7 +366,7 @@ async function handlePost(request: Request): Promise<Response> {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) => {
+      const sendFrame = (event: string, data: unknown) => {
         try {
           controller.enqueue(
             encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -373,6 +375,10 @@ async function handlePost(request: Request): Promise<Response> {
           /* stream cancelled — drop frame */
         }
       };
+      // Every frame goes out as before; its stages and its posts also become the run's steps, kept on the
+      // question the composer stored (spec 2026-12-07 §3.3, owner §3.3a.2).
+      const recorder = createRunRecorder({ skill: "explore", send: sendFrame, persist: recentQuestionRunWriter(openThread.id, "explore") });
+      const send = recorder.send;
 
       try {
         // A typed SENTENCE is not a search term: TikTok search matches it literally and returns
@@ -472,7 +478,11 @@ async function handlePost(request: Request): Promise<Response> {
           "assistant",
           [runHeaderBlock({ skill: "explore", audienceLabel: activeAudience?.name }), block],
           kcStamp().kcGenVersion,
+          recorder.forAnswer(),
         );
+        // Its one answer row is stored: the question's run ends `done`, so a reopened wait stops here (live
+        // sample D1). A failed store throws to the `error` below, which ends it `failed`.
+        recorder.end();
 
         // BILL — on delivery only, priced by what actually ran: a cache hit is a cheap
         // explore (1), a live pull is a scrape (5). Gated at the cheap price above — an
@@ -489,6 +499,7 @@ async function handlePost(request: Request): Promise<Response> {
           message: err instanceof Error ? err.message : "Explore pull failed",
         });
       } finally {
+        await recorder.flush();
         try {
           controller.close();
         } catch {

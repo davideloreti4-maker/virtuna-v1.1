@@ -193,11 +193,11 @@ function ProgressLine({ queue }: { queue: PackQueue }) {
  */
 export function RowCover({ src }: { src: string }) {
   // Its small copy first, then the original (`useCoverSource`).
-  const cover = useCoverSource(src, { thumb: true });
-  if (!cover.src) return null;
+  const { src: shown, onError, readEarlyError } = useCoverSource(src, { thumb: true });
+  if (!shown) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
-    <img src={cover.src} alt="" onError={cover.onError} className="block h-[22px] w-4 shrink-0 rounded-xs bg-surface-sunken object-cover" />
+    <img src={shown} alt="" onError={onError} ref={readEarlyError} className="block h-[22px] w-4 shrink-0 rounded-xs bg-surface-sunken object-cover" />
   );
 }
 

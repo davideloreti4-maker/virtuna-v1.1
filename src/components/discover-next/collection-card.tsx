@@ -28,17 +28,18 @@ export interface CollectionCardProps {
 
 /** One cover of the three (its small copy, then the original), or the neutral tile when there is none or it did not load. */
 function Cover({ src, className }: { src: string | undefined; className?: string }) {
-  const cover = useCoverSource(src, { thumb: true });
+  const { src: shown, onError, readEarlyError } = useCoverSource(src, { thumb: true });
   return (
     <span className={cn("relative block min-h-0 overflow-hidden bg-surface-sunken", className)}>
-      {cover.src ? (
+      {shown ? (
         // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
         <img
-          src={cover.src}
+          src={shown}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={cover.onError}
+          onError={onError}
+          ref={readEarlyError}
           className={cn("absolute inset-0 size-full object-cover", COVER_HOVER)}
         />
       ) : (

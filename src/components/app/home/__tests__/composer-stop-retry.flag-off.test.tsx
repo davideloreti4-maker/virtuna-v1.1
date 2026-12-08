@@ -336,4 +336,66 @@ describe("flag off: a chat reopened while its run still goes on, on the server",
       vi.useRealTimers();
     }
   });
+
+  // The new look waits past a stored run's answer rows until the run ends, and a chat turn's wait holds
+  // the field (live sample D1, D2). Flag off is untouched: a run kept on the question is not read, and an
+  // answer after the question means no wait.
+  it("a question whose run is kept on it, with an answer after it: no wait, no Stop, the answer once", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const startedAt = new Date(Date.now() - 30_000).toISOString();
+      threadFixture = {
+        ...THREAD,
+        messages: [
+          ...THREAD.messages,
+          {
+            id: "u2",
+            thread_id: "t1",
+            role: "user",
+            blocks: [{ type: "markdown", props: { text: "hooks about meal prep" } }],
+            created_at: startedAt,
+            run: { skill: "chat", startedAt, steps: [{ id: "web", words: "Searching the web", status: "active" }], turnId: "5b0c3a7e-2d4f-4e1a-9b8c-7d6e5f4a3b2c" },
+          },
+          { id: "m2", thread_id: "t1", role: "assistant", blocks: [{ type: "markdown", props: { text: "Three hooks for busy students." } }], created_at: at },
+        ],
+      };
+      renderWithClient(<Composer />);
+      expect(await screen.findByText("Three hooks for busy students.")).toBeInTheDocument();
+      const reads = calls.filter((c) => c.url.includes("/api/threads/open")).length;
+      await act(async () => {
+        vi.advanceTimersByTime(7_000);
+      });
+      expect(screen.queryByText("Thinking…")).toBeNull();
+      expect(screen.queryByText("Searching the web")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Stop the run" })).toBeNull();
+      expect(screen.getAllByText("Three hooks for busy students.")).toHaveLength(1);
+      expect(screen.getAllByText("hooks about meal prep", { selector: "p" })).toHaveLength(1);
+      // No wait: the chat is not read again.
+      expect(calls.filter((c) => c.url.includes("/api/threads/open")).length).toBe(reads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a question whose chat turn is kept on it, still running: the legacy wait, which never holds the field", async () => {
+    const startedAt = new Date(Date.now() - 3_000).toISOString();
+    threadFixture = {
+      ...THREAD,
+      messages: [
+        ...THREAD.messages,
+        {
+          id: "u2",
+          thread_id: "t1",
+          role: "user",
+          blocks: [{ type: "markdown", props: { text: "hooks about meal prep" } }],
+          created_at: startedAt,
+          run: { skill: "chat", startedAt, steps: [], turnId: "5b0c3a7e-2d4f-4e1a-9b8c-7d6e5f4a3b2c" },
+        },
+      ],
+    };
+    renderWithClient(<Composer />);
+    expect(await screen.findByText("First answer.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Thinking…")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Stop the run" })).toBeNull();
+  });
 });

@@ -87,6 +87,41 @@ describe("CheckoutModal on Whop Elements", () => {
     expect(whop.mounted.at(-1)).not.toHaveProperty("returnUrl");
   });
 
+  it("forwards a caller's returnUrl to Whop's checkout, and sends none when it is unset", async () => {
+    const { unmount } = render(
+      <CheckoutModal open onClose={vi.fn()} planId="starter" trial funnel="v2" returnUrl="https://attilalabs.com/feed?funnel=paid" />,
+    );
+    await screen.findByRole("button", { name: "whop-pay" });
+    expect(whop.mounted.at(-1)).toMatchObject({
+      checkoutConfiguration: "ch_test",
+      returnUrl: "https://attilalabs.com/feed?funnel=paid",
+    });
+    unmount();
+
+    whop.mounted = [];
+    // A fresh answer: a Response body is read once.
+    checkoutAnswer = new Response(JSON.stringify({ checkoutConfigId: "ch_test", planId: "starter", trialApplied: true }));
+    render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial />);
+    await screen.findByRole("button", { name: "whop-pay" });
+    expect(whop.mounted.length).toBeGreaterThan(0);
+    expect(whop.mounted.every((options) => !("returnUrl" in options))).toBe(true);
+  });
+
+  it("sends the funnel's audience to the route only when given; every other caller's body is as before", async () => {
+    const bodies = () =>
+      vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === "/api/whop/checkout").map(([, init]) => JSON.parse(String(init?.body)));
+    const AUD = "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa";
+    const { unmount } = render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial funnel="v2" funnelAudienceId={AUD} />);
+    await screen.findByRole("button", { name: "whop-pay" });
+    expect(bodies()).toEqual([{ planId: "starter", trial: true, funnel: "v2", funnelAudienceId: AUD }]);
+    unmount();
+
+    checkoutAnswer = new Response(JSON.stringify({ checkoutConfigId: "ch_test", planId: "starter", trialApplied: true }));
+    render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial funnel />);
+    await screen.findByRole("button", { name: "whop-pay" });
+    expect(bodies()[1]).toEqual({ planId: "starter", trial: true, funnel: true });
+  });
+
   it("the $1 trial: the title names the plan and no line repeats the price under it", async () => {
     render(<CheckoutModal open onClose={vi.fn()} planId="starter" trial />);
 

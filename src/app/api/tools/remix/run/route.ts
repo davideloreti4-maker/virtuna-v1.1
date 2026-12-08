@@ -40,6 +40,8 @@ import { CLIPS_BUCKET } from "@/lib/remix/clip-storage";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { insertMessage } from "@/lib/threads/messages";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { recentQuestionRunWriter } from "@/lib/run-steps/question-run";
 import { runRemixPipeline } from "@/lib/tools/runners/remix-runner";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { createLogger } from "@/lib/logger";
@@ -202,7 +204,7 @@ async function handlePost(request: Request): Promise<Response> {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) => {
+      const sendFrame = (event: string, data: unknown) => {
         try {
           controller.enqueue(
             encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -211,6 +213,10 @@ async function handlePost(request: Request): Promise<Response> {
           /* stream cancelled — drop frame */
         }
       };
+      // Every frame goes out as before; its stages and its post also become the run's steps, kept on the
+      // question the composer stored (spec 2026-12-07 §3.3, owner §3.3a.2).
+      const recorder = createRunRecorder({ skill: "remix", send: sendFrame, persist: recentQuestionRunWriter(openThread.id, "remix") });
+      const send = recorder.send;
 
       try {
         // Stage events now stream from the REAL pipeline boundaries (Resolving → Decoding →
@@ -231,6 +237,10 @@ async function handlePost(request: Request): Promise<Response> {
           // the loading spine shows the WORK, not just the step name. Additive: a client that
           // does not parse `evidence` is unaffected.
           onEvidence: (evidence) => send("evidence", evidence),
+          // The source's own frames under "Working out why it worked", filling in while the decode reads
+          // (owner 2026-12-08). The new look's steps only: never an `evidence` frame, so the old look's rail
+          // is unchanged.
+          onFrames: (stage, frames) => recorder.frames(stage, frames),
           // FLYWHEEL-02: pin the predicted vector for this run (text skill → no analysis).
           pin: { supabase, analysisId: null },
         });
@@ -242,6 +252,11 @@ async function handlePost(request: Request): Promise<Response> {
           send("done", { count: 0 });
           return;
         }
+
+        // A run that kept no card ended without its result, though no `error` frame says so (every
+        // adapted card failed validation): its last step gets the cross, live and on the question row,
+        // and the stored run is ended (spec 2026-12-07 §3.3a.4). The frames the old look reads are unchanged.
+        if (result.blocks.length === 0) recorder.fail();
 
         if (result.warnings.length > 0) {
           send("warning", { warnings: result.warnings });
@@ -359,7 +374,11 @@ async function handlePost(request: Request): Promise<Response> {
               "assistant",
               result.blocks,
               kcStamp().kcGenVersion,
+              recorder.forAnswer(),
             );
+            // Its one answer row is stored: the question's run ends `done`, so a reopened wait stops here (live
+            // sample D1). A row that failed to store claims no end: the wait falls back to its window.
+            recorder.end();
           } catch (persistErr) {
             // Non-fatal: log the failure but don't block delivery
             Sentry.captureException(persistErr, { tags: { route: "api.tools.remix.run" } });
@@ -386,6 +405,7 @@ async function handlePost(request: Request): Promise<Response> {
           message: err instanceof Error ? err.message : "Remix run failed",
         });
       } finally {
+        await recorder.flush();
         try {
           controller.close();
         } catch {

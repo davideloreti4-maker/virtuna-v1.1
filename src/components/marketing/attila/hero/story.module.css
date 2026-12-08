@@ -11,7 +11,7 @@
 
 .win {
   position: relative;
-  height: 584px;
+  height: 532px;
   max-width: 430px;
   margin: 0 auto;
   overflow: hidden;
@@ -28,17 +28,10 @@
 .screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: #191919; will-change: transform; }
 .chat { transform: translateX(-100%); }
 
-/* the shell's phone band: the 40 px pushed header (38 px buttons, 16 px title at the dark 560) in a 52 px band */
-.band { flex: none; height: 52px; display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; column-gap: 8px; align-items: center; padding: 0 10px; }
-.btn { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; background: #1f1f1f; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); color: #efefef; transition: background-color 0.12s ease; }
-.btn svg { width: 18px; height: 18px; }
-.btn[data-press] { background: #303030; }
-.title { min-width: 0; text-align: center; }
-.title b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 20px; font-weight: 560; letter-spacing: -0.014em; }
-.title small { display: block; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.57); }
-
+/* no band over the screens (owner 2026-12-08: "remove the top bar in the animations"): each screen is a clean crop of
+   the app's own page, from just under the shell's band */
 /* the result page's first card (result/first-block.tsx), compact: her video, the count, the line */
-.page { padding: 0 12px; }
+.page { padding: 12px 12px 0; }
 .card { padding: 14px 14px 12px; border-radius: 16px; background: #1f1f1f; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); }
 .tile { position: relative; width: 120px; height: 213px; margin: 0 auto; overflow: hidden; border-radius: 12px; background: #000; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); }
 .tile img,

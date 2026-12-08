@@ -32,8 +32,9 @@ export { fallbackTitle, rowLine } from "./row-line";
  *   video's own first frame, through the thread's `VideoThumb`), else the mark of what the chat
  *   holds. Most chats have no picture, so the marks are the list's rhythm: one size, one ink.
  * - The gauge, only for a chat with a number: the piece simulated last, ink. With its result page it
- *   is a link ("Open the result: <title>", described by what the number measures); without one, a
- *   picture of the number, and a tap on it opens the row.
+ *   is a link named by its number first, as every result link is ("66% would stop to watch: open the
+ *   result for <title>", `resultLinkName`); without one, a picture of the number, and a tap on it opens
+ *   the row.
  * - The stage word ("Draft", "Simulated", "Posted") is not drawn: the line says it, on the phone and the
  *   table alike (the table's Stage column went 2026-12-05). The chips filter by it.
  * - After posting (plan 2026-11-24-after-posting, ruling 30): a posted chat's line by width. On a phone
@@ -211,8 +212,8 @@ export function ChatTile({ lead, frame, still, table = true }: ChatTileData & { 
 
 /**
  * A chat's gauge, Library's rows and Home's Recent alike: the number of the piece simulated last,
- * ink. With its result page a link ("Open the result: <title>", described by what the number
- * measures); without one, a picture of the number. `size`: 46 in Library, 40 on Home.
+ * ink. With its result page a link named by the number first ("38% watch to the end: open the result
+ * for <title>"); without one, a picture of the number. `size`: 46 in Library, 40 on Home.
  */
 export function ChatGauge({ gauge, title, size }: { gauge: NonNullable<ChatRowData["gauge"]>; title: string; size?: number }) {
   return <SmallGauge state={{ kind: "done", value: gauge.number }} size={size} label={title} href={gauge.href} words={gauge.describes} />;

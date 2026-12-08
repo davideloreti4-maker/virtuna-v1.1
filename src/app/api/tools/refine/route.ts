@@ -45,6 +45,7 @@ import { billUsage, creditGate } from "@/lib/billing/credit-gate";
 import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { insertMessage } from "@/lib/threads/messages";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
 import { runHooksPipeline } from "@/lib/tools/runners/hooks-runner";
 import { runIdeasPipeline } from "@/lib/tools/runners/ideas-runner";
 import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
@@ -198,7 +199,7 @@ async function handlePost(request: Request): Promise<Response> {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) => {
+      const sendFrame = (event: string, data: unknown) => {
         try {
           controller.enqueue(
             encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -207,6 +208,11 @@ async function handlePost(request: Request): Promise<Response> {
           /* stream cancelled */
         }
       };
+      // Every frame goes out as before; its one stage also becomes its step, live only: a refine is a tap
+      // on a card and holds no question row, and its card's row stores no steps (else the chat's latest
+      // turn would fold to "Rewrote the hook · 1 step"). It rewrites one card, so it says so (decision 20).
+      const recorder = createRunRecorder({ skill: skill === "hooks" ? "refine:hooks" : "refine:ideas", send: sendFrame });
+      const send = recorder.send;
 
       try {
         // The instruction is the ask: the "what to change" directive.
@@ -402,7 +408,10 @@ async function handlePost(request: Request): Promise<Response> {
             // Note failure is non-fatal — card delivery was already successful
           }
         } else {
-          // No card produced — still signal completion (S2: done is the run terminator).
+          // No card produced: the run ended without its result, though no `error` frame says so — its
+          // step gets the cross (spec 2026-12-07 §3.3a.4), never "Rewrote the hook" over no card. Then,
+          // as before, still signal completion (S2: done is the run terminator).
+          recorder.fail();
           send("done", { count: 0 });
         }
       } catch (err) {
@@ -412,6 +421,7 @@ async function handlePost(request: Request): Promise<Response> {
           message: err instanceof Error ? err.message : "Refine failed — skill pipeline error",
         });
       } finally {
+        await recorder.flush();
         try {
           controller.close();
         } catch {

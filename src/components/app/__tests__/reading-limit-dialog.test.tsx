@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { ReadingLimitDialog } from "@/components/app/reading-limit-dialog";
+import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
+import { PAY_FIRST_REFUSAL } from "@/lib/funnel-next/ip-bucket";
 
 /**
  * THE WALL. Four walls, and they must NOT offer the same way out — the trial one especially.
@@ -292,6 +294,21 @@ describe("the quota wall", () => {
       expect(screen.getByRole("heading", { name: /9 more people to write for/i })).toBeTruthy();
       expect(screen.getByText(/written for one of the 10 people/i)).toBeTruthy();
       expect(screen.getByRole("button", { name: /write for all 10/i })).toBeTruthy();
+    });
+
+    /** The funnel's per-IP cap (PAY_FIRST_REFUSAL) reaches the wall on /audience/new and Read again: the creator
+     *  hit a connection's daily limit, not the end of a free card, so it is not the activation moment. */
+    it("an IP-cap refusal never shows the activation title, nor counts as activation_wall_shown", () => {
+      hooks.calibrated = { name: "@zachking", personas: Array.from({ length: 10 }) };
+      __resetFunnel();
+
+      render(<ReadingLimitDialog open quota={wall({ ...PAY_FIRST_REFUSAL })} onClose={vi.fn()} />);
+
+      expect(screen.queryByRole("heading", { name: /more people to write for|your audience is ready/i })).toBeNull();
+      expect(screen.queryByText(/written for one of the/i)).toBeNull();
+      expect(screen.queryByRole("button", { name: /write for all/i })).toBeNull();
+      expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
+      expect(__funnelBuffer().map((r) => r.event)).not.toContain("activation_wall_shown");
     });
   });
 });

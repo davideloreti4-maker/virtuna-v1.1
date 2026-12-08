@@ -44,24 +44,22 @@ const TEXT = "text-pretty text-ui leading-[21px] text-foreground";
 
 /** One real video: its cover, "@handle" and its numbers; a link to it when it has an address. */
 function ProofLine({ proof }: { proof: HookProof }) {
-  const cover = useCoverSource(proof.coverUrl, { thumb: true });
+  const { src: shown, onError, readEarlyError } = useCoverSource(proof.coverUrl, { thumb: true });
   const handle = proof.handle.trim().replace(/^@+/, "");
   const stats = proofStats(proof);
   const href = outboundUrl(proof.videoUrl);
   const body = (
     <>
       <span data-part="composed-cover" className="block h-10 w-[30px] shrink-0 overflow-hidden rounded-sm bg-surface-sunken">
-        {cover.src && (
+        {shown && (
           // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
           <img
-            src={cover.src}
+            src={shown}
             alt=""
-            onError={cover.onError}
-            // A server-drawn cover can fail before React listens (measured on /dev/answers: complete, 0 wide,
-            // the broken-picture glyph): read it once mounted, so it falls back to the empty box all the same.
-            ref={(el) => {
-              if (el?.complete && el.naturalWidth === 0) cover.onError();
-            }}
+            onError={onError}
+            // A server-drawn cover can fail before React listens: read once mounted
+            // (`useCoverSource`), so it falls back to the empty box all the same.
+            ref={readEarlyError}
             className="block size-full object-cover"
           />
         )}

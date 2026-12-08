@@ -201,10 +201,21 @@ The result is one tap from the overview: open the row.
 ```
 
 - A step: an icon (a small spinner while active, a check when done, a quiet cross on failure), its
-  words, its evidence inline (covers; the picked video; a search query in quotes; page domains).
+  words as a **checkpoint subheadline**, and its evidence inline, as much real material as the run
+  holds: video thumbnails, creator profile pictures, the picked source video (cover, handle, views),
+  the creator's own avatar when their account is read, a search query in quotes, page domains with
+  favicons.
 - Steps arrive in order and stay; "about N s" sits on the active step only, "taking longer" past
-  twice the usual.
-- The card outline (pack, script) still draws under the list while it waits.
+  twice the usual. Progress is visible: the step count so far and which one is active.
+- **The wait is separate from the result (owner, 2026-12-07 later the same day):** no result card,
+  outline or skeleton is drawn while a run works — "we don't want to show the user the results panel
+  30 s loading". The step list alone is the wait, as on Claude and Perplexity; the result card
+  appears only when the result exists. This replaces the outline-under-the-status pattern
+  (`outlineOf`) on every new-look wait.
+- Numbers: counts of what WE scraped or pulled stay banned (2026-08-05). Asset numbers such as a
+  dataset size are allowed by the owner but only when sourced: the searchable proven-video library
+  measured 670 rows on 2026-12-07; "10M videos" has no source in the data we query, so it is not
+  shown unless the owner names one.
 
 ### 3.2 When the answer lands
 
@@ -233,6 +244,46 @@ The existing `stage` frame keeps flowing for the old look.
 
 Never: a count of what was scraped or pulled, a step the server did not report, a step for the sort
 ("Ranking"), a guess at what the result will be.
+
+### 3.3a Owner rulings on the steps (2026-12-07 evening)
+
+1. **No numbers in step words:** "Writing hooks on its shape", "Read these pages" (domains as chips).
+   The only number is the picked video's own views. (Supersedes "Writing 5 hooks" / "Read 4 pages"
+   above.)
+2. **Remix and explore keep their full steps after a reload**, like every other skill.
+3. **Runs that don't stream yet** (predict, simulate, profile, read, and the chat's read-it-past-your-
+   audience) get real steps in the **next PR, right after** this one; "Thinking" until then.
+4. **Coming back to a run that failed** shows the steps it reached with the cross where it stopped.
+5. **Plain chat turns collapse like skills (supersedes #673's ruling 1 for chat):** after the answer
+   lands, the one line ("Searched the web · 3 steps ›", tap to reopen) stays above it, stored with the
+   turn, AND #673's web-sources row stays under the answer. #673's live `step` frame and web-sources
+   block are reused, not replaced.
+
+### 3.3b Leaving and coming back mid-run (owner bug report, 2026-12-07)
+
+"When I start a skill, it's loading, I leave the chat and come back during loading — the panel
+skeleton disappears." A returning creator must see the run's live steps again, at the step it has
+reached, on every kind of run (chat, every skill, remix, account read, simulations).
+
+**Root cause (read from code 2026-12-07, not yet reproduced in a browser):** the live run's state
+(stages, evidence, skill, streaming flag) lives only in the seven stream hooks inside `Composer`
+(`composer.tsx:929-976`). Leaving detaches the request (`detach()`, `use-let-go-run.ts`); the
+detached reader keeps reading to the end but **drops every frame** (`use-hooks-stream.ts:382`,
+`use-chat-stream.ts:322`). The server stores only the question row until the answer lands, with
+nothing naming the skill. On return, `loadPersistedBlocks` rebuilds the wait with a hard-coded
+`skill: "chat"` (`composer.tsx:1062-1066`, `:1689-1691`) → "Thinking", no stages, no evidence (PR #579
+did this on purpose; `composer-stop-retry.flag-on.test.tsx:822-869` pins it). Worse cases: the
+account read stores its question only with the finished read, so a return shows no wait at all; a
+video simulation shows "Thinking" instead of its running card; a same-text retry stores no new
+question, so the 2-minute reopen window can already be over.
+
+**Fix shape (PR 3):** (A) a per-tab store of left runs (module-level, like `let-go-runs.ts`), keyed by
+thread + question, holding `{ skill, startedAt, steps, evidence }`; the detached reader keeps
+writing frames into it instead of dropping them; a returning thread draws the live step list from
+it. (B) for a reload or another device: the routes persist the run's steps on the server as they
+happen (the question row names the skill at once; each step is appended), and the existing 3-second
+reopen poll reads them. The account read and the video simulation store their question at the start
+like the rest. The "Thinking" test is updated to expect the steps.
 
 ### 3.4 The text simulation's wait
 
@@ -267,7 +318,8 @@ Three PRs in order, each with tsc + build + tests before the push (merging deplo
 3. **Steps** — `RunSteps`, `step` frames on the skill and chat routes, react's stream, collapse +
    stored steps.
 
-PR 3 can start in parallel with 1 and 2 except for the "Picked @handle" step, which reads PR 1's
+Order changed by the owner's priority (2026-12-07, loading is "really important"): PR 1 (already in
+flight) → **PR 3 steps + the rejoin fix** → PR 2 skills UI. PR 3's "Picked @handle" step reads PR 1's
 `source` event.
 
 ## 6. Out of scope

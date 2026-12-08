@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId } from "react";
+import { useId } from "react";
 
 import { Card } from "@/components/ui/card";
 import { useCoverSource } from "@/lib/covers/use-cover-source";
@@ -34,22 +34,16 @@ const TONE: Record<NonNullable<ReadVideo["times"]>["tone"], string> = {
 
 /** A video's cover: decorative (the caption beside it is the name); a blank tile when it cannot be drawn. */
 function Thumb({ src }: { src: string | null }) {
-  // Its small copy, then the original, then the blank tile; a new address starts over.
-  const { src: shown, onError } = useCoverSource(src, { thumb: true });
-  // An image that failed before the page woke up fired its error before React listened for it.
-  const failedEarly = useCallback(
-    (img: HTMLImageElement | null) => {
-      if (img && img.complete && img.naturalWidth === 0) onError();
-    },
-    [onError],
-  );
+  // Its small copy, then the original, then the blank tile; a new address starts over. An image that
+  // failed before the page woke up fired its error before React listened for it: `readEarlyError` reads it.
+  const { src: shown, onError, readEarlyError } = useCoverSource(src, { thumb: true });
   return (
     <span data-thumb="" aria-hidden className="relative h-[58px] w-[44px] shrink-0 overflow-hidden rounded-lg bg-surface-sunken">
       {shown && (
         // eslint-disable-next-line @next/next/no-img-element -- a stored cover per row, not a static asset
         <img
           key={shown}
-          ref={failedEarly}
+          ref={readEarlyError}
           src={shown}
           alt=""
           loading="lazy"

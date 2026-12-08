@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FREE_AUDIENCE_BUILDS, freeBuildRefusal } from "../free-build";
+import { FREE_AUDIENCE_BUILDS, freeBuildRefusal, payingNow, payingRow } from "../free-build";
 
 /** Supabase stand-in: the subscription row and the count of calibrated audiences. */
 function fake(opts: { sub?: Record<string, unknown> | null; audiences?: number; subError?: unknown; countError?: unknown }) {
@@ -74,5 +74,28 @@ describe("one free audience build per account", () => {
     const f = fake({ audiences: 9 });
     expect(await freeBuildRefusal(f.client as never, user, NOW)).toBeNull();
     expect(f.queried).toEqual([]);
+  });
+});
+
+describe("payingRow", () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  it("a paid tier or a running trial pays; free or no row does not", () => {
+    expect(payingRow({ virtuna_tier: "starter" }, now)).toBe(true);
+    expect(payingRow({ virtuna_tier: "free", trial_started_at: "2026-12-07T12:00:00Z", trial_ends_at: "2026-12-10T12:00:00Z" }, now)).toBe(true);
+    expect(payingRow({ virtuna_tier: "free", trial_started_at: "2026-12-01T12:00:00Z", trial_ends_at: "2026-12-04T12:00:00Z" }, now)).toBe(false);
+    expect(payingRow(null, now)).toBe(false);
+  });
+});
+
+describe("payingNow", () => {
+  it("reads the row", async () => {
+    expect(await payingNow(fake({ sub: { virtuna_tier: "pro" } }).client as never, "u1")).toBe(true);
+    expect(await payingNow(fake({ sub: null }).client as never, "u1")).toBe(false);
+  });
+  it("a read error counts as paying, so the per-IP bucket stays out of a buyer's way", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await payingNow(fake({ subError: { code: "57014", message: "timeout" } }).client as never, "u1")).toBe(true);
+    expect(errors).toHaveBeenCalledOnce();
+    expect(String(errors.mock.calls[0]?.[0])).toContain("57014");
   });
 });

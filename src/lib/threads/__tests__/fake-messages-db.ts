@@ -3,14 +3,14 @@
  * real message helpers to read back what they wrote (the database is the I/O boundary).
  *
  * It holds `messages` and `threads` rows and answers the query-builder calls the helpers and the
- * tool routes make: select, eq, is, order, limit, insert, update, single, maybeSingle, and a bare
+ * tool routes make: select, eq, is, order, limit, insert, update, delete, single, maybeSingle, and a bare
  * await. Any other table is empty. `failOn` makes the next matching operation return an error, the
  * way a database failure reaches the client. An insert naming an id already in the table fails with
  * code 23505, as the primary key does in Postgres.
  */
 
 type Row = Record<string, unknown>;
-type Op = "select" | "insert" | "update";
+type Op = "select" | "insert" | "update" | "delete";
 
 export interface FakeMessagesDb {
   client: { from: (table: string) => unknown; auth?: unknown };
@@ -52,6 +52,11 @@ export function fakeMessagesDb(): FakeMessagesDb {
         rows.push(row);
         return { data: [row], error: null };
       }
+      if (op === "delete") {
+        const gone = rows.filter((r) => filters.every((f) => f(r)));
+        tables[table] = rows.filter((r) => !gone.includes(r));
+        return { data: gone, error: null };
+      }
       let hit = rows.filter((r) => filters.every((f) => f(r)));
       if (op === "update") {
         for (const r of hit) Object.assign(r, payload);
@@ -75,6 +80,10 @@ export function fakeMessagesDb(): FakeMessagesDb {
       update: (patch: Row) => {
         op = "update";
         payload = patch;
+        return builder;
+      },
+      delete: () => {
+        op = "delete";
         return builder;
       },
       eq: (col: string, value: unknown) => {

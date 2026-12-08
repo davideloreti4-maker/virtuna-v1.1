@@ -6,8 +6,8 @@ import { stopWords, type GaugeState } from "./answer-gauge";
 
 /**
  * One text's test, said as it lands (a polite live region's words): shared by the detail sheet's "Your
- * audience" (`sheet-audience.tsx`) and the script card's opening (`script-answer.tsx`). The pack card says
- * several rows at once and keeps its own (`pack-answer.tsx`).
+ * audience" (`sheet-audience.tsx`), the script card's opening (`script-answer.tsx`) and the remix card's
+ * hook (`remix-answer.tsx`). The pack card says several rows at once and keeps its own (`pack-answer.tsx`).
  */
 
 /** The test's status as the region compares it: its number, a failure, or the state it is in. */

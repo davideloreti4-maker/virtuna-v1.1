@@ -14,6 +14,14 @@ import { deriveRowId } from "@/lib/threads/turn-ids";
 import { turnStatusBlock } from "@/lib/tools/blocks";
 import type { StreamChunk } from "@/lib/tools/chat-agent-loop";
 
+/** The slice of a skill run's context the harness's runs report through. */
+type RunContext = {
+  onStage?: (name: string, status: "active" | "done") => void;
+  onSource?: (proof: unknown) => void;
+  /** The grounding seam's find report (the videos the pick compared), as the route's context takes it. */
+  onFind?: (find: { carried: boolean; items: Array<{ kind: "video" | "profile" | "frame"; image?: string | null; label?: string | null }> }) => void;
+};
+
 const shared = vi.hoisted(() => ({
   ledger: [] as Array<{ action: string }>,
   kept: [] as Promise<unknown>[],
@@ -27,6 +35,10 @@ const shared = vi.hoisted(() => ({
   ideaRuns: [] as unknown[],
   /** The next hooks run waits here before it returns (see `holdRun`). */
   runHold: null as { reached: () => void; gate: Promise<void> } | null,
+  /** What the next hooks runs report through their context, before and after their hold (`reportRun`). */
+  runReport: { before: null as ((ctx: RunContext) => void) | null, after: null as ((ctx: RunContext) => void) | null },
+  /** The next hooks runs return no card (see `runMakesNoCard`). */
+  noCard: false,
   /** The next `threads` touch (the second half of a message write) waits here (see `holdRunWrite`). */
   writeHold: null as { reached: () => void; gate: Promise<void> } | null,
   /** A hook card as the hooks runner returns one (registry-valid, so the real write boundary takes it). */
@@ -96,6 +108,10 @@ const qwen = vi.hoisted(() => ({
   rounds: [] as Array<() => AsyncIterable<unknown>>,
   failAt: new Map<number, Error>(),
   calls: [] as Array<Record<string, unknown>>,
+  /** Answers for non-streaming calls (the rolling summary's fold), in order. A promise holds its call until it settles. */
+  plain: [] as Array<string | Error | Promise<string>>,
+  /** The params of every non-streaming call, in order. Never counted as a round. */
+  plainCalls: [] as Array<Record<string, unknown>>,
 }));
 vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/engine/qwen/client")>()),
@@ -103,7 +119,19 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
     chat: {
       completions: {
         create: async (params: Record<string, unknown>, opts?: { signal?: AbortSignal }) => {
-          qwen.calls.push(params);
+          // A non-streaming call is not a chat round (the rolling summary's fold): answered from `plain`.
+          if (params.stream !== true) {
+            qwen.plainCalls.push(params);
+            const next = qwen.plain.shift();
+            if (next instanceof Error) throw next;
+            const content = (await next) ?? "";
+            return {
+              choices: [{ message: { content }, finish_reason: "stop" }],
+              usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_100 },
+            };
+          }
+          // Copied at call time: the loop pushes its reply and tool results onto this same array afterwards.
+          qwen.calls.push(Array.isArray(params.messages) ? { ...params, messages: [...params.messages] } : params);
           const n = qwen.calls.length;
           const failure = qwen.failAt.get(n);
           if (failure) throw failure;
@@ -133,16 +161,18 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
   // The runner's engine is the I/O here: the skill keeps its real name, schema and price.
   const fakeHooks = {
     ...hooks,
-    run: async (args: unknown) => {
+    run: async (args: unknown, ctx: RunContext) => {
       shared.hookRuns.push(args);
       shared.onRun?.();
+      shared.runReport.before?.(ctx);
       const held = shared.runHold;
       if (held) {
         shared.runHold = null;
         held.reached();
         await held.gate;
       }
-      return { blocks: [shared.HOOK_CARD], warnings: [] };
+      shared.runReport.after?.(ctx);
+      return { blocks: shared.noCard ? [] : [shared.HOOK_CARD], warnings: [] };
     },
   };
   // A second generator. It runs and bills like the hooks one, so a test can prove a run did NOT happen
@@ -200,9 +230,14 @@ beforeEach(() => {
   qwen.rounds = [];
   qwen.failAt.clear();
   qwen.calls = [];
+  qwen.plain = [];
+  qwen.plainCalls = [];
   holding = null;
   shared.onRun = null;
   shared.runHold = null;
+  shared.runReport.before = null;
+  shared.runReport.after = null;
+  shared.noCard = false;
   shared.writeHold = null;
   seededTurns = 0;
   __resetStopFlagsForTests();
@@ -263,6 +298,12 @@ export const callRound = (name: string, args: object) =>
 export function script(rounds: Array<() => AsyncIterable<unknown>>): void {
   qwen.rounds = rounds;
 }
+/** The answers the next non-streaming calls (the rolling summary's fold) get, in order; a promise holds its call. */
+export function scriptFold(replies: Array<string | Error | Promise<string>>): void {
+  qwen.plain = [...replies];
+}
+/** The params of every non-streaming call so far. */
+export const foldRequests = () => qwen.plainCalls;
 /** Round `n` (1-based) throws instead of streaming. */
 export function failRound(n: number, error: Error): void {
   qwen.failAt.set(n, error);
@@ -285,6 +326,19 @@ export function holdRun(): Held {
   const h = gated();
   shared.runHold = h.slot;
   return { reached: h.reached, release: h.release };
+}
+/**
+ * What the next hooks runs report through their context: `before` as the run starts, `after` once its
+ * hold (if any) is released. Use the order the real runner reports (Task 5 of the steps plan measures
+ * it): grounding active, grounding done, source, Generating active, Generating done.
+ */
+export function reportRun(before: (ctx: RunContext) => void, after?: (ctx: RunContext) => void): void {
+  shared.runReport.before = before;
+  shared.runReport.after = after ?? null;
+}
+/** The hooks runs return no card, as a writer that kept none does (the runner returns, it does not throw). */
+export function runMakesNoCard(): void {
+  shared.noCard = true;
 }
 /**
  * The next hooks run's row write is held after its insert lands (armed while the run works, so the

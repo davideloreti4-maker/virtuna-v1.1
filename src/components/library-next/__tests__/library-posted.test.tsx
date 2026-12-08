@@ -330,7 +330,7 @@ describe("LibraryNext — a posted chat's row", () => {
     expect(usualOf("Dorm kitchen tour")).toHaveClass("text-below-text");
 
     // The gauge: what Attila said, linked to the piece's result.
-    expect(screen.getByRole("link", { name: "Open the result: Stop buying snacks, do this" })).toHaveAccessibleDescription("67% would stop to watch");
+    expect(screen.getByRole("link", { name: "67% would stop to watch: open the result for Stop buying snacks, do this" })).toHaveAccessibleDescription("");
   });
 
   it("from 768 the line says what is inside and when it was posted; the column says the numbers (ruling 30)", async () => {

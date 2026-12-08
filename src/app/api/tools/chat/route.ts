@@ -24,6 +24,9 @@
  *   event: dispatch { skill: string }   — the agent committed to a skill run (display key)
  *   event: step  { id, kind, detail?, status } — what the chat is doing: a library search, a web lookup, a
  *                                         page read, a card being composed (chat-steps.ts); live only
+ *   event: run-step { id, words, status, evidence? } — the turn's checkpoints (run-steps.ts), derived by its
+ *                                         recorder from the frames, blocks and skill ends it sends; kept on
+ *                                         the question row and the answer's last row
  *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id;
  *                                         emitted FIRST
  *   event: token { delta: string }       — per-token text chunk
@@ -54,7 +57,15 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy, getOpenThread, setThreadTitleIfEmpty } from "@/lib/threads/threads";
-import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages, type HydratedMessage } from "@/lib/threads/messages";
+import {
+  findMessage,
+  insertMessage,
+  insertMessageOnce,
+  insertUserTurnUnlessRepeat,
+  loadMessages,
+  type HydratedMessage,
+  type MessageRow,
+} from "@/lib/threads/messages";
 import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
 import { deriveRowId, parseTurnId } from "@/lib/threads/turn-ids";
 import { planReplacement, resolveVersions, withoutGroup, type ReplacePlan } from "@/lib/threads/turn-versions";
@@ -64,7 +75,12 @@ import { TurnRecord } from "@/lib/tools/turn-record";
 import { keepAlive } from "@/lib/server/keep-alive";
 import { createLogger } from "@/lib/logger";
 import { runHeaderBlock } from "@/lib/tools/run-header";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { questionRunWriter, writeAnswerSteps } from "@/lib/run-steps/question-run";
 import { openChatPriorTurns, MAX_PRIOR_TURNS } from "@/lib/threads/chat-prior-turns";
+import { readThreadSummaries } from "@/lib/threads/thread-summary-store";
+import { foldMayBeDue, isThreadSummaryEnabled, windowFor, type ChatWindow } from "@/lib/threads/thread-summary";
+import { foldThreadSummary } from "@/lib/threads/fold-thread-summary";
 import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
 import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
@@ -552,7 +568,17 @@ async function handleChatTurn(request: Request): Promise<Response> {
   // Open chat → prior `markdown` turns. Persona-grounded chat (P9 / D-03) → prior
   // `persona-chat-turn` turns SCOPED to this archetype (the sub-thread). Either way the
   // running context rides assembleBundle's fenced anchor.
-  const loadedMessages = openThread ? await loadMessages(openThread.id) : [];
+  // Chat piece 4, the rolling summary (spec 2026-12-08-chat-rolling-summary-design.md §4): the open chat's
+  // agent path reads the thread's newest summaries beside its rows. Persona, meet and the non-agent path
+  // never do (§4.5). A failed read is "no summary" (readThreadSummaries never throws).
+  // `agentPath` is also what picks the agent loop at (8a): one predicate, so a summary window exists only on
+  // the path that reads it, by construction.
+  const agentPath = isChatAgentDispatchEnabled() && personaGrounding == null;
+  const summaryOn = !!openThread && agentPath && isThreadSummaryEnabled();
+  const [loadedMessages, summaryRows] = await Promise.all([
+    openThread ? loadMessages(openThread.id) : Promise.resolve([] as HydratedMessage[]),
+    summaryOn && openThread ? readThreadSummaries(supabase, openThread.id) : Promise.resolve([]),
+  ]);
 
   // ── (5b) Versions (spec 2026-12-07-chat-regenerate-edit §5.1, steps 1–3) ──
   // A replacement must name a version of the thread's newest question; anything else is a stale screen.
@@ -581,7 +607,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
     if (last && at >= 0 && at !== last.current) {
       const id = deriveRowId(turnId, "choice");
       const blocks = [turnChoiceBlock(chosen)];
-      await insertMessageOnce(id, openThread.id, "assistant", blocks, kcStamp().kcGenVersion, { touchThread: false });
+      await insertMessageOnce(id, openThread.id, "assistant", blocks, kcStamp().kcGenVersion, undefined, { touchThread: false });
       hydratedMessages = [
         ...loadedMessages,
         { id, thread_id: openThread.id, role: "assistant", blocks: blocks as HydratedMessage["blocks"], created_at: new Date().toISOString() },
@@ -617,7 +643,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
       if (at < 0 || at === group.current) continue;
       const id = deriveRowId(turnId, "choice");
       const blocks = [turnChoiceBlock(group.members[at]!.userRowId)];
-      await insertMessageOnce(id, openThread.id, "assistant", blocks, kcStamp().kcGenVersion, { touchThread: false });
+      await insertMessageOnce(id, openThread.id, "assistant", blocks, kcStamp().kcGenVersion, undefined, { touchThread: false });
       hydratedMessages = [
         ...hydratedMessages,
         { id, thread_id: openThread.id, role: "assistant", blocks: blocks as HydratedMessage["blocks"], created_at: new Date().toISOString() },
@@ -639,6 +665,20 @@ async function handleChatTurn(request: Request): Promise<Response> {
   // is answered as if its question were asked for the first time.
   const versions = resolveVersions(hydratedMessages);
   const pathMessages = replacePlan && versions.last ? withoutGroup(versions.rows, versions.last) : versions.rows;
+  // The window (§4.3): the summary that stands for the start of this path, and every entry after it (≤ 40).
+  // Selected on `pathMessages`, so a Try again or an Edit keeps the summary (the replaced turn is the newest,
+  // never folded) and leaves the replaced turn out, as before.
+  const chatWindow: ChatWindow | null = summaryOn ? windowFor(pathMessages, summaryRows) : null;
+  if (chatWindow && openThread) {
+    log.info("chat window", {
+      threadId: openThread.id,
+      turnId,
+      coverage: chatWindow.coverage,
+      tailLength: chatWindow.tailLength,
+      sent: chatWindow.turns.length,
+      summarized: chatWindow.summary !== null,
+    });
+  }
   const priorTurns = personaGrounding
     ? openThread
       ? hydratedMessages
@@ -660,7 +700,10 @@ async function handleChatTurn(request: Request): Promise<Response> {
         parseClientPriorTurns(body.priorTurns)
     : // Open chat — markdown turns, each dispatching turn carrying the runs it announced (see
       // openChatPriorTurns for why the runs travel with it). The current path (§5.1 step 3).
-      openChatPriorTurns(pathMessages);
+      // With the rolling summary on, the window above (§4.3); off, today's last 20 entries.
+      chatWindow
+        ? chatWindow.turns
+        : openChatPriorTurns(pathMessages);
 
   // ── (6c) The chip on a resume ──
   // A chip turn cut off before any card is retried as the chip asked: its sentence is subject-less on
@@ -676,19 +719,28 @@ async function handleChatTurn(request: Request): Promise<Response> {
   // open chat → the existing `markdown` block. Both round-trip loadMessages validation.
   // Meet-ephemeral (no thread) → nothing to persist. A resume writes none: its ask is already the
   // cut-off turn's, in the thread, and the thread already has its title.
+  // The question row also keeps the turn's progress (spec 2026-12-07 §3.3b): a reload mid-run reads it.
+  // A resume stores no question, so its steps are live only.
+  let question: MessageRow | null = null;
   if (openThread && !resumeOf) {
     if (replacePlan) {
       // A new version's question names the version it replaces, at an id derived from the turn (a request
       // handled twice writes one row). Answered in place, or a retried replacement: its question is stored.
       // The thread already has its title.
       if (replacePlan.kind === "new") {
-        await insertMessageOnce(
+        const { row } = await insertMessageOnce(
           deriveRowId(turnId, "user"),
           openThread.id,
           "user",
           [{ type: "markdown", props: { text: rawAsk, replaces, ...chipRider(rawSkill, rawAnchor, rawCards) } }],
           kcStamp().kcGenVersion,
         );
+        // The run is kept on its question (spec 2026-12-07 §4): a request handled twice gets no row back from
+        // the insert, so it reads the one already there.
+        question = row ?? (await findMessage(deriveRowId(turnId, "user")));
+      } else if ("userRowId" in replacePlan) {
+        // Answered in place, or a retried replacement: the run is kept on the stored question.
+        question = await findMessage(replacePlan.userRowId);
       }
     } else {
       const userBlock = personaGrounding
@@ -696,7 +748,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
         : { type: "markdown", props: { text: rawAsk, ...chipRider(rawSkill, rawAnchor, rawCards) } };
       // Not stored again when it is already the thread's last message (a Retry of a failed run). A chip's
       // question carries the chip (final review 2026-12-08), so a Try again of it can re-run it as asked.
-      await insertUserTurnUnlessRepeat(openThread.id, userBlock, kcStamp().kcGenVersion);
+      question = await insertUserTurnUnlessRepeat(openThread.id, userBlock, kcStamp().kcGenVersion);
       // First typed question titles the thread (write-once; best-effort).
       await setThreadTitleIfEmpty(user.id, openThread.id, rawAsk);
     }
@@ -751,10 +803,24 @@ async function handleChatTurn(request: Request): Promise<Response> {
        * A frame from the loop goes out only while the turn is live. Once it ended early the record stops
        * too, so what the creator saw and what is saved end at the same moment, and a loop still working
        * after the end (a run that was out) reaches no one.
+       *
+       * Through the turn's recorder (spec 2026-12-07 §3.3): stage, evidence, source and dispatch frames,
+       * the chat's own step frames, the blocks (a lookup's `web-sources` names its pages; a composed card
+       * vouches for its card step) and a dispatched skill's end (`onSkillEnd`) also become the turn's
+       * steps (`run-step` frames), kept on the question row. The same gate holds for them: after Stop or
+       * the deadline no step is sent, derived or kept. The route's own frames after the end (the cut-off
+       * `error`) go out with plain `send`, never through the recorder: an `error` there would cross the
+       * last step of a run whose answer is already stored.
        */
-      const fromLoop = (event: string, data: unknown) => {
-        if (control.reason() === null) send(event, data);
-      };
+      const recorder = createRunRecorder({
+        skill: "chat",
+        send,
+        live: () => control.reason() === null,
+        persist: questionRunWriter(question),
+        // On the question from its first write: a reloaded tab stops the turn with it (live sample D2).
+        turnId,
+      });
+      const fromLoop = recorder.send;
 
       /**
        * Every exit but done: saves what streamed, at the turn's derived ids. Stop → `stopped`, no
@@ -771,8 +837,11 @@ async function handleChatTurn(request: Request): Promise<Response> {
         let saved = false;
         if (openThread) {
           try {
-            for (const row of record.rowsFor(exit, turnId)) {
-              await insertMessageOnce(row.id, openThread.id, "assistant", row.blocks, kcStamp().kcGenVersion);
+            const rows = record.rowsFor(exit, turnId);
+            // The turn's steps ride its last saved row (the status row), the ones still working crossed.
+            const steps = recorder.close();
+            for (const [i, row] of rows.entries()) {
+              await insertMessageOnce(row.id, openThread.id, "assistant", row.blocks, kcStamp().kcGenVersion, i === rows.length - 1 ? steps : undefined);
             }
             saved = true;
           } catch (saveErr) {
@@ -796,7 +865,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
           // meta frame LEADS the stream — Plan 05-03 gates the one-time nudge on this (D-08)
           send("meta", { coldStart, turnId });
 
-          if (isChatAgentDispatchEnabled() && personaGrounding == null) {
+          if (agentPath) {
             dispatched = true;
 
             // ── (8a-0) Stage B (B3): the predispatch frame — fills the router's ~4.8s dead zone ──
@@ -924,12 +993,16 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // waits for it, so a run being saved at that moment is listed as delivered and not offered
             // again by Retry the rest.
             let runWrite: Promise<void> = Promise.resolve();
+            // The last run row this turn wrote: a turn that writes no text row keeps its steps there.
+            let lastRunRow: MessageRow | null = null;
             const loop = runChatAgentStream(
               {
                 // A resume adds the app's note after the bundle (see RESUME_NOTE).
                 ask: resumeOf ? `${userMessage}${RESUME_NOTE}` : userMessage,
                 systemPrompt: KC_CHAT_SYSTEM_PROMPT,
                 priorTurns,
+                // The rolling summary (§4.4): one app note after the system message, when the chat has one.
+                ...(chatWindow?.summary ? { threadSummary: chatWindow.summary } : {}),
                 // The creator's own words this turn, for the conversation digest ONLY. `priorTurns`
                 // is loaded at (6) and this message is persisted at (7), so the digest handed to a
                 // generator was missing the turn being answered — "…but keep them under 30s" never
@@ -974,11 +1047,13 @@ async function handleChatTurn(request: Request): Promise<Response> {
                   // hooks pipeline, so its wait shows the same proven outliers the skill route's does.
                   onEvidence: (evidence) => fromLoop("evidence", evidence),
                   // One proven video per run (owner 2026-12-07): a script or hooks run on a carried
-                  // line stays on the video that line was built on, read from the cards on the thread's
-                  // current path (the versions on screen), so a hidden version never names the source.
-                  anchorSourceId: (anchor) => sourceIdForAnchor(pathMessages, anchor),
+                  // line stays on the video that line was built on, read from this thread's cards.
+                  anchorSourceId: (anchor) => sourceIdForAnchor(hydratedMessages, anchor),
                   // The run's source, through `fromLoop` like every loop frame: never after Stop.
                   onSource: (proof) => fromLoop("source", proof),
+                  // The find step's pictures (the videos the pick compared): the recorder only, behind the
+                  // turn's gate, never an evidence frame.
+                  onFind: (find) => recorder.found(find),
                 },
                 // The record sees every frame, so an early exit saves what the creator saw. Nothing is
                 // recorded or sent once the turn has ended early (`fromLoop`): an unbound turn can still
@@ -992,14 +1067,20 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 onBlock: (block) => {
                   if (control.reason() !== null) return;
                   record.block(block);
-                  send("block", { block });
+                  // Through the recorder: a `web-sources` block becomes the lookup's "Read these pages", a
+                  // composed card vouches for the card step that ends next.
+                  fromLoop("block", { block });
                 },
                 // The run-capsule seam: the moment the agent commits to a skill, tell the client WHICH
                 // (display key), so the spine labels itself + seeds that skill's stage plan before the
                 // first stage event. One frame, additive — old clients simply ignore the event.
                 onDispatch: (skill) => fromLoop("dispatch", { skill }),
-                // What the chat is doing while it works (step progress §4.1): live only, so never recorded.
+                // What the chat is doing while it works (step progress §4.1): live, and through the recorder
+                // (`fromLoop`) also the turn's checkpoints (spec 2026-12-07 §3.3).
                 onStep: (frame) => fromLoop("step", frame),
+                // A dispatched skill's end: the read's one checkpoint closes; a run that made nothing gets the
+                // cross where it stopped (spec 2026-12-07 §3.3a.3, §3.3a.4).
+                onSkillEnd: (skill, ok) => recorder.skillEnd(skill, ok),
                 // A streaming turn cannot answer 402, so the refusal body rides its own frame and the
                 // client raises the same paywall dialog every other refused skill raises.
                 onCreditWall: (quota) => fromLoop("credit-wall", { quota }),
@@ -1069,7 +1150,8 @@ async function handleChatTurn(request: Request): Promise<Response> {
                     const stamped = run.skillKey
                       ? [runHeaderBlock({ skill: run.skillKey, audienceLabel: activeAudience?.name, platform }), ...run.blocks]
                       : run.blocks;
-                    await insertMessageOnce(deriveRowId(turnId, `run:${n}`), openThread.id, "assistant", stamped, kcStamp().kcGenVersion);
+                    const { row } = await insertMessageOnce(deriveRowId(turnId, `run:${n}`), openThread.id, "assistant", stamped, kcStamp().kcGenVersion);
+                    if (row) lastRunRow = row;
                     // Only once the row is held, and the loop's own array: the record matches these
                     // blocks by identity when they stream, so they are not saved a second time.
                     record.runPersisted(run.blocks, run.skillKey);
@@ -1123,6 +1205,10 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // markdown → byte-identical to the old open-chat reload. Every block is re-validated at
             // the write boundary (D-14).
             if (openThread) {
+              const text = agentResult.text.trim();
+              // The turn's steps ride its last row: the text when there is one, else the blocks row, else
+              // the last run row (written before the turn's last steps, so they are attached to it now).
+              const answer = recorder.forAnswer();
               // UI affordance blocks (an input-request field from request_link) — persisted so the field
               // survives the post-turn reload; without this it would render live then vanish (D-14 revalidates).
               if (agentResult.uiBlocks.length > 0) {
@@ -1132,9 +1218,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
                   "assistant",
                   agentResult.uiBlocks,
                   kcStamp().kcGenVersion,
+                  text.length === 0 ? answer : undefined,
                 );
               }
-              const text = agentResult.text.trim();
               if (text.length > 0) {
                 // origin:"chat-agent" makes the thread reload as ONE ordered stream in the chat view when
                 // the turn produced any blocks (skill cards OR a field), not just skill cards.
@@ -1146,7 +1232,10 @@ async function handleChatTurn(request: Request): Promise<Response> {
                   "assistant",
                   [{ type: "markdown", props }],
                   kcStamp().kcGenVersion,
+                  answer,
                 );
+              } else if (agentResult.uiBlocks.length === 0 && answer) {
+                await writeAnswerSteps(lastRunRow, answer.steps);
               }
             }
           }
@@ -1176,12 +1265,16 @@ async function handleChatTurn(request: Request): Promise<Response> {
                     props: { archetype: personaGrounding.archetype, role: "assistant", text: fullContent },
                   }
                 : { type: "markdown", props: { text: fullContent } };
-              await insertMessage(openThread.id, "assistant", [assistantBlock], kcStamp().kcGenVersion);
+              await insertMessage(openThread.id, "assistant", [assistantBlock], kcStamp().kcGenVersion, recorder.forAnswer());
             }
           }
 
           // The turn answered: its own model calls count (a dispatched skill marks its own, on billing).
           keepAlive(markDelivered("chat"));
+          // Every row of the turn is stored (its runs' rows, its blocks, its words): the question's run ends
+          // `done`, so a reopened wait stops here, not at the turn's first row (live sample D1). Reached only
+          // on the done path; an early end (`endEarly`, `close`) has already ended it `failed`.
+          recorder.end();
           send("done", {});
         } catch (err) {
           if (dispatched) {
@@ -1190,15 +1283,24 @@ async function handleChatTurn(request: Request): Promise<Response> {
           } else {
             // (8b) keeps no record to save from; it only stops showing the provider's message.
             log.error("chat turn failed", { turnId, error: String(err) });
+            // The question's run ends here (sends nothing; a no-op once an answer is stored, or with no thread).
+            recorder.close();
             send("error", { message: CUT_OFF_MESSAGE });
           }
         } finally {
           control.dispose();
           request.signal.removeEventListener("abort", noteDisconnect);
+          await recorder.flush();
           try {
             controller.close();
           } catch {
             /* already closed */
+          }
+          // The rolling summary's fold (§5.1): after the turn's rows are written and the stream is closed,
+          // still inside the keepAlive that covers `work`, and only when this turn may have taken the
+          // word-for-word tail past FOLD_AT_ENTRIES. It never throws; it reads fresh rows itself.
+          if (chatWindow && openThread && foldMayBeDue(chatWindow.tailLength)) {
+            await foldThreadSummary(openThread.id);
           }
         }
       })();

@@ -23,8 +23,8 @@ beforeAll(() => {
 const texts = (root: ParentNode, sel: string) => [...root.querySelectorAll(sel)].map((n) => n.textContent);
 
 describe("the server's frame", () => {
-  it("is the finished result at rest: the title, 460 watched to the end, the sentence, what happens and what is said", () => {
-    expect(wide.querySelector(".hf-tb b")!.textContent).toBe("Video · 0:29");
+  it("is the finished result at rest, with no top bar (owner 2026-12-08): 460 watched to the end, the sentence, what happens and what is said", () => {
+    expect(wide.querySelector(".hf-tb, .hf-btn")).toBeNull();
     expect(wide.querySelector(".vf-n")!.textContent).toBe("460");
     expect(wide.querySelector(".vf-w")!.textContent).toBe("of 1,000 watched to the end");
     expect(texts(wide, ".vf-mx > *")).toEqual([SENTENCE, SAMPLE.moment.description, `“${SAMPLE.moment.spoken}”`]);

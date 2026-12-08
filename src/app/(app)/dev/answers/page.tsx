@@ -31,6 +31,9 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  *   run's video: not tested (their opening), running (the ring, "Testing"), failed · s10 / s10r the
  *   script's compact strip and "Test the opening", then testing. p3 stays the old per-row pack; p6 / p6b
  *   the old pack's sheet, tested (number, ring by group, Full breakdown) and not; p7 says "Built on".
+ * - The remix hook's test, the script's slot (owner 2026-12-08), past p11's pill: s11w waiting · s11r
+ *   testing · s11d its number, a link to its page · s11n its number, no link (a test elsewhere in the
+ *   thread still waits) · s11f couldn't test, the pill again
  * - Attila's pick (spec 2026-11-25-maven-pick-design.md): p3 (and p4) the line under the pack,
  *   "Attila would post hook 1." and its reason · p5 the same pack fully tested, the measured line in
  *   its place · p3n the pack with no reasons, no line · p6 / p6b the reason whole in hook 1's sheet
@@ -53,10 +56,12 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  * - The chat's composed card (owner 2026-12-06): p16 a real comparison (receipts, reason, two columns,
  *   a note) with its closing line under it · p16b a brief with figures, beats, rows, a quote, tags and
  *   a drawer behind "Show all"
- * - The wait (thread feel §4.2, §4.3): w1 the line "Thinking" · w2 the hooks outline, no evidence ·
- *   w3 the hooks outline with an evidence of three videos without pictures and the topical headline ·
- *   w4 the script's outline · w5 the remix's outline with its post · w6 explore, the line alone ·
- *   wl w3, then after 2,500 ms the p3 pack lands in its place (a reload plays it again)
+ * - The wait (spec 2026-12-07 §3): w1 the line "Thinking" before any step · w2 hooks, the first step ·
+ *   w3 hooks found, picked (its cover) and writing on its shape · w4 the script on its beats · w5 the
+ *   remix's post as its chip, its decode's frames filling in · w5p the same playing (chip while the video is
+ *   fetched, then the six slots, then the frames) · w5f / w5o the answered remix, folded / opened · w6 explore's first step · w7 a chat that searched the web · wa / wap the
+ *   account read's phases, then its picture · wl w3, then after 2,500 ms the p3 pack lands with its steps
+ *   folded to one line (a reload plays it again) · wc an answered chat, its steps folded above it
  * - skin: paints that theme on <html> for this page without storing it
  * - frames: the recorded run's scenes get the frames `<base>/<index>.jpg` (its stored ones have
  *   expired), so the video's thumbnail is the first scene frame, as in a thread
@@ -67,9 +72,11 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w6", "wa", "wap", "wl"];
+const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w5p", "w5f", "w5o", "w6", "wa", "wap", "wl", "w7", "wc", "wo", "wf", "wt"];
 const SKINS: readonly DevAnswersSkin[] = ["light", "dark"];
-const isState = (value: string): value is DevAnswersState => (STATES as readonly string[]).includes(value);
+/** The remix hook's test (owner 2026-12-08). */
+const REMIX_HOOK_STATES: readonly DevAnswersState[] = ["s11w", "s11r", "s11d", "s11n", "s11f"];
+const isState = (value: string): value is DevAnswersState => ([...STATES, ...REMIX_HOOK_STATES] as readonly string[]).includes(value);
 const isSkin = (value: string): value is DevAnswersSkin => (SKINS as readonly string[]).includes(value);
 
 export default async function DevAnswersPage({ searchParams }: { searchParams: Promise<Params> }) {

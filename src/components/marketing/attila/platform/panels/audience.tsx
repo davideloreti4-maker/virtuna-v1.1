@@ -1,14 +1,13 @@
 "use client";
 
-import { memo, type RefObject, useRef } from "react";
+import { memo, type RefObject } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { MARKS } from "../../trust-marks";
 import app from "../app.module.css";
 import { AUDIENCE_RING, BY_SHARE, dotsPath, fmt, NAME, ringOf } from "../panel-kit";
-import { type PanelProps, usePanelEngine } from "../use-panel-engine";
-import { createAudience, OPEN, sheetOf, WORDS_APP as W } from "./audience-engine";
+import { OPEN, ROWS_FIRST, sheetOf, WORDS_APP as W } from "./audience-engine";
 import { ARROW } from "./chat";
 
 /* the page's ring (audience-next/ring-card.tsx): the app's own layout, the groups largest first, a dot a viewer, at
@@ -45,8 +44,9 @@ export function GroupSheet({ i, className }: { i: number; className?: string }) 
 
 /* The markup with the group's sheet open (also the final frame). React renders it once; the player closes and opens it.
    The page from its top, as the app draws it (spec 2026-12-07-audience-ring-first): the ring's card, the account it was
-   read from with More at its right, the main button, then "Who they are" with its ten rows open. */
-const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivElement | null> }) {
+   read from with More at its right, the main button, then "Who they are": its first four rows and "All 10", as the
+   page stands before anyone opens the rest (audience-next/groups-card.tsx). */
+export const AudienceScreen = memo(function AudienceScreen({ rootRef }: { rootRef?: RefObject<HTMLDivElement | null> }) {
   const open = sheetOf(OPEN);
   return (
     <div
@@ -113,7 +113,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
             <span>{W.shareOf}</span>
           </div>
           <ul>
-            {BY_SHARE.map((g, i) => (
+            {BY_SHARE.slice(0, ROWS_FIRST).map((g, i) => (
               <li key={g.name}>
                 <span className={cn("ax-gr", i === OPEN && "on")} data-row={g.name}>
                   <i />
@@ -126,6 +126,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
               </li>
             ))}
           </ul>
+          <p className="ax-all">{W.all(BY_SHARE.length)}</p>
         </div>
       </div>
       <i className="ax-scrim" />
@@ -133,10 +134,3 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
     </div>
   );
 });
-
-/** Your audience: who her 1,000 viewers are on the app's Audience page, and one group's sheet opening over it. */
-export function AudiencePanel(props: PanelProps) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  usePanelEngine(ref, createAudience, props);
-  return <Markup rootRef={ref} />;
-}

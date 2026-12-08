@@ -24,13 +24,24 @@
  *     await cleanup(); // unconditional delete of temp mp4
  *   }
  */
-import { createLogger } from "@/lib/logger";
+import { createLogger, errorCause } from "@/lib/logger";
 import { createServiceClient } from "@/lib/supabase/service";
+import { uploadRehost } from "@/lib/storage/rehost-upload";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
 import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import { IngestError } from "@/lib/scraping/types";
 
 const log = createLogger({ module: "engine.remix.resolve-and-rehost" });
+
+/** The post a link resolved to, as the actor returned it: what the wait can show before the file is fetched. */
+export interface ResolvedPost {
+  handle?: string;
+  coverUrl?: string;
+  views?: number;
+  sourceUrl?: string;
+  /** Seconds, as the actor measured it; 0 when it gave none. */
+  durationSeconds: number;
+}
 
 export interface ResolveAndRehostResult {
   /** Supabase signed URL (no token — safe to pass to Omni/DashScope). T-03-01. */
@@ -52,6 +63,8 @@ export interface ResolveAndRehostResult {
   handle?: string;
   views?: number;
   sourceUrl?: string;
+  /** The video's length as the actor measured it (seconds); 0 or absent when it gave none. */
+  durationSeconds?: number;
   /**
    * Unconditionally deletes the temp mp4 object from the videos bucket.
    * MUST be called in a finally block (derive-and-drop, T-03-02 / pitfall C4).
@@ -72,11 +85,14 @@ export interface ResolveAndRehostResult {
  *
  * @param sourceUrl - The TikTok or Instagram video link to resolve and re-host
  * @param requestId - Unique ID for the temp path (prevents concurrent collision)
+ * @param opts.onPost - Called once with the post (cover, @handle, views, link, length) as soon as the
+ *   actor returns, before the mp4 is downloaded and re-hosted. Never fails the resolve.
  * @throws Error/IngestError on resolve, download, upload, or sign failure
  */
 export async function resolveAndRehost(
   sourceUrl: string,
   requestId: string,
+  opts: { onPost?: (post: ResolvedPost) => void } = {},
 ): Promise<ResolveAndRehostResult> {
   const supabase = createServiceClient();
 
@@ -85,6 +101,24 @@ export async function resolveAndRehost(
   // for Instagram, the reel's signed *.cdninstagram.com / *.fbcdn.net URL (needs none).
   const resolver = new ApifyScrapingProvider();
   const resolved = await resolver.resolveVideoUrl(sourceUrl);
+  const post: ResolvedPost = {
+    ...(resolved.handle ? { handle: resolved.handle } : {}),
+    ...(resolved.coverUrl ? { coverUrl: resolved.coverUrl } : {}),
+    ...(resolved.views ? { views: resolved.views } : {}),
+    ...(resolved.videoUrl ? { sourceUrl: resolved.videoUrl } : {}),
+    durationSeconds: resolved.durationSeconds > 0 ? resolved.durationSeconds : 0,
+  };
+
+  // The post is in hand now; the file is not. Our own download and re-host of the mp4 can take as long as
+  // the scrape did (live run 2026-12-08: actor done at +42 s, re-host done at ~+80 s), so the caller hears
+  // of the post here, before either. A caller that throws costs it nothing: the video still comes.
+  if (opts.onPost) {
+    try {
+      opts.onPost(post);
+    } catch (err) {
+      log.warn("on_post_failed", { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
 
   // Step 2: Download mp4 bytes SERVER-SIDE (fetch-video-media.ts). The Apify token rides in an
   // Authorization header to Apify hosts only (a TikTok store URL); an Instagram CDN URL is fetched
@@ -97,7 +131,12 @@ export async function resolveAndRehost(
   try {
     fetchResp = await fetchVideoMedia(resolved.mp4Url);
   } catch (err) {
-    log.warn("mp4_download_failed", { status: null, host: new URL(resolved.mp4Url).hostname, error: String(err) });
+    log.warn("mp4_download_failed", {
+      status: null,
+      host: new URL(resolved.mp4Url).hostname,
+      error: String(err),
+      cause: errorCause(err),
+    });
     throw new IngestError("download_failed", sourceUrl, err);
   }
   if (!fetchResp.ok) {
@@ -116,13 +155,8 @@ export async function resolveAndRehost(
   // Path uses the requestId so concurrent requests never collide.
   // NEVER sets video_storage_path — this is a derive-and-drop temp object.
   const rehostPath = `remix-temp/${requestId}.mp4`;
-  const { error: uploadError } = await supabase
-    .storage
-    .from("videos")
-    .upload(rehostPath, mp4Bytes, { contentType: "video/mp4", upsert: true });
-  if (uploadError) {
-    throw new Error(`re-host upload failed: ${uploadError.message}`);
-  }
+  // Retried once on a dropped connection; logs its own failures with the cause, size and time.
+  await uploadRehost(supabase.storage.from("videos"), rehostPath, mp4Bytes, "remix");
 
   // Step 4: Mint a short-lived signed URL (1 hour).
   // This is the URL safe to hand to analyzeVideoWithOmni (Supabase signed URL, no token).
@@ -167,12 +201,5 @@ export async function resolveAndRehost(
       });
   };
 
-  return {
-    signedUrl,
-    cleanup,
-    coverUrl: resolved.coverUrl,
-    handle: resolved.handle,
-    views: resolved.views,
-    sourceUrl: resolved.videoUrl,
-  };
+  return { signedUrl, cleanup, ...post };
 }

@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 
 import { NAMED_END, shareWord, tcode } from "./hero/film-script";
 import { DatasetCount } from "./count-up";
-import { COVERS } from "./cover-row-data";
 import { resultHtml } from "./hero/film-markup";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
@@ -15,10 +14,10 @@ import { StoryPlayer } from "./hero/story-player";
 import styles from "./landing.module.css";
 import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
-import { Rating } from "./proof";
+import { Formats } from "./formats";
 import { SAMPLE } from "./sample";
-import { count, SCALE, short, spoken } from "./scale";
-import { StartLink } from "./start-link";
+import { count, spoken } from "./scale";
+import { HandleField } from "./handle-field";
 import { WORDS } from "./words";
 
 /* ── the app's own sidebar for the example account, as it stands on a result page (shell/side-nav.tsx, nav-config.ts) ──
@@ -191,11 +190,11 @@ function TikTokIcon() {
 }
 
 /**
- * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (the
- * twist, one tap from the window, a light travelling round its hairline), the headline (the dataset's live count in the
+ * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers; the pill over
+ * the headline went in the clean-UX pass, owner 2026-12-08: "too much going on"): the headline (the dataset's live count in the
  * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
- * creator's @ in the full tone, then steal and make it yours), the covers row (real viral posts, VolumeReel's app icons,
- * and the library's views), the action with the tour beside it from 960 px, then the app's window under its caption
+ * creator's @ in the full tone, then steal and make it yours), the action (with "See how it works" beside it from 960 px)
+ * then the strip of real viral posts (formats.tsx), then the app's window under its caption
  * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
  * Under 960 px the window is the test story (hero/story.tsx, owner 2026-12-08): the app's result page plays her video to
@@ -217,17 +216,6 @@ export function Hero() {
   return (
     <section className={h.hero} aria-labelledby="attila-hero">
       <HeroFilm />
-      <a href="#clone" className={h.pill}>
-        <span className={h.tag}>{w.pill.tag}</span> {w.pill.text(count(SCALE.viewersPerTest))}
-        <svg className={h.chev} viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        {/* the light round the hairline: one dash laps this rect at an even speed (hero.module.css .lap). The rx
-            attribute is for Safari before 17.4, which ignores the CSS rx; the CSS (13.5, 14.5 from 960 px) wins elsewhere. */}
-        <svg className={h.lap} aria-hidden="true">
-          <rect rx={13.5} pathLength={100} />
-        </svg>
-      </a>
       <h1 id="attila-hero" className={h.h1}>
         <DatasetCount /> {w.title} <span>{w.titleEnd}</span>
       </h1>
@@ -235,24 +223,15 @@ export function Hero() {
         <TikTokIcon />
         <b className={h.who}>{handleOf(STORY)}</b> {w.sub.after(count(STORY.followers), spoken(STORY.views))}
       </p>
-      <div className={h.covers} data-covers="">
-        <span aria-hidden="true">
-          {COVERS.map((c) => (
-            // fetchPriority "low": no auto-preload (React preloads the first server-rendered images); the thumbnails
-            // must not compete with the render-blocking CSS. Not lazy: they are in the first screen.
-            // eslint-disable-next-line @next/next/no-img-element -- 3 KB squares, served as they are
-            <img key={c.url} src={c.img} alt="" width={32} height={32} decoding="async" fetchPriority="low" />
-          ))}
-        </span>
-        <p>{w.covers.line(short(SCALE.views))}</p>
-      </div>
       <div className={h.go}>
-        <StartLink variant="ink" />
-        <a href="#platform" className={cn(styles.btn, styles.lineBtn, h.demo)}>
+        <HandleField variant="ink" where="hero" />
+        <a href="#steal" className={cn(styles.btn, styles.lineBtn, h.demo)}>
           {w.demo}
         </a>
-        <Rating />
+        {/* the review pill (trust.tsx, its entry in proof-data.ts RATING) is off the page until there are real numbers
+            (owner 2026-12-08: "remove the review pill for now") */}
       </div>
+      <Formats />
       <p id="clone" className={h.clone}>
         <b>{w.clone.title}</b> {w.clone.line}
       </p>
