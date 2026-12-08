@@ -507,7 +507,7 @@ const mockDailyLimitReached = async () => {
         return {
           select: vi.fn(() => ({
             eq: vi.fn(() => ({
-              single: vi.fn(() =>
+              maybeSingle: vi.fn(() =>
                 Promise.resolve({ data: { virtuna_tier: "free" }, error: null })
               ),
             })),
