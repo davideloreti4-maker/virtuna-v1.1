@@ -56,18 +56,19 @@ const PAID_ROUTE = /\bcreditGate\(|\bgetCreditQuotaVerdict\(/;
 const WINDOW = 60;
 
 /**
- * THE RATCHET. Three paid sites still have no 401 check, each needing its own copy decision rather
- * than the one-line hook fix — a bare `catch`, a bespoke error string, and a dead hook with no
- * consumers. They are named here so the guard can be honest about them, and asserted as an EXACT
- * SET below: fixing one FAILS this guard until it is removed from the list, and adding a fourth
- * fails it too. The list can only shrink.
+ * THE RATCHET. Two paid sites still have no 401 check, each needing its own copy decision rather
+ * than the one-line hook fix — a bespoke error string and a dead hook with no consumers. They are
+ * named here so the guard can be honest about them, and asserted as an EXACT SET below: fixing one
+ * FAILS this guard until it is removed from the list, and adding a third fails it too. The list can
+ * only shrink.
  *
  * `app/(app)/feed/discover/discover-client.tsx` came off the list on 2026-08-14: both its fetches
  * now report. See the ⚠️ below for what that fix exposed about this guard's own reach.
+ * `components/audience-lens/PersonaChatDrawer.tsx` (the bare `catch`) came off on 2026-12-08: its
+ * chat POST reports the dead session beside the usage meter's 402.
  */
 const KNOWN_GAPS = [
   "components/app/home/home-starter.tsx",
-  "components/audience-lens/PersonaChatDrawer.tsx",
   "hooks/queries/use-analyze.ts",
 ];
 

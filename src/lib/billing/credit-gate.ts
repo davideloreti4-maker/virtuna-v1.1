@@ -16,8 +16,15 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { getCreditQuotaVerdict, type QuotaUser, type QuotaVerdict } from "@/lib/billing/quota";
-import { CREDIT_QUOTA_EXCEEDED } from "@/lib/billing/quota-error";
+import { billingMeter } from "@/lib/billing/meter";
+import {
+  getCreditQuotaVerdict,
+  type CreditQuotaVerdict,
+  type QuotaUser,
+  type QuotaVerdict,
+  type UsdQuotaVerdict,
+} from "@/lib/billing/quota";
+import { CREDIT_QUOTA_EXCEEDED, type CreditQuotaExceeded } from "@/lib/billing/quota-error";
 import { recordUsage, type RecordUsageInput } from "@/lib/billing/record-usage";
 import { creditCost, TRIAL, UNLIMITED_DAILY_CREDIT_CEILING, type BillableAction } from "@/lib/pricing";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -33,6 +40,25 @@ interface Log {
  * where the tier and the window are known; the dialog SHOWS this, it never invents its own.
  */
 export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): string {
+  if (verdict.meter === "usd") return usageRefusalMessage(verdict);
+  return creditRefusalMessage(verdict, cost);
+}
+
+/**
+ * The walls under the weekly dollar meter (spec §2): usage, never credits or dollars. Interim wording until
+ * phase 3, where the owner signs off the words. The reset day is said without a time: Monday 00:00 UTC is
+ * Sunday evening in the Americas, so "on Monday" is never later than the truth.
+ */
+function usageRefusalMessage(v: UsdQuotaVerdict): string {
+  if (v.reason === "trial_required") return `${TRIAL.price} unlocks the whole platform for ${TRIAL.days} days — every skill.`;
+  if (v.isDemo) return `That was your free test. ${TRIAL.price} unlocks the whole platform for ${TRIAL.days} days — the simulation verdict included.`;
+  if (v.inTrial) return "You've used your trial's usage. Your plan's weekly usage starts when the trial converts.";
+  if (v.tier === "free") return `Start a plan — the ${TRIAL.price} trial unlocks every skill for ${TRIAL.days} days.`;
+  return "You've used this week's usage. It resets on Monday.";
+}
+
+/** The walls under the credit meter (the default). */
+function creditRefusalMessage(verdict: CreditQuotaVerdict, cost?: number): string {
   // THE ANONYMOUS FUNNEL VISITOR — two different sentences, because they are in two different
   // situations. Both are checked FIRST: an anonymous visitor is tier `free` with no plan, which
   // matches the "start a plan" branch below — the wrong door at the product's highest-intent
@@ -66,18 +92,25 @@ export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): strin
   return `You've used all ${verdict.limit} credits on your plan this month.`;
 }
 
-/** The 402 body — the one shape `isCreditQuotaExceeded` recognises client-side. */
-export function quotaRefusalBody(verdict: QuotaVerdict, cost: number) {
-  return {
+/**
+ * The 402 body: the one shape `isCreditQuotaExceeded` recognises client-side. Under `usd` it carries no credit number
+ * and no dollar. Typed as that client shape, so the two meters' bodies read as one type and cannot drift from it.
+ */
+export function quotaRefusalBody(
+  verdict: QuotaVerdict,
+  cost: number
+): CreditQuotaExceeded & { error: string } {
+  const common = {
     error: CREDIT_QUOTA_EXCEEDED,
     message: quotaRefusalMessage(verdict, cost),
     tier: verdict.tier,
-    used: verdict.used,
-    limit: verdict.limit,
     inTrial: verdict.inTrial,
     reason: verdict.reason ?? "allowance",
-    cost,
   };
+  if (verdict.meter === "usd") {
+    return { ...common, percentUsed: verdict.percentUsed, resetsAt: verdict.resetsAt?.toISOString() ?? null };
+  }
+  return { ...common, used: verdict.used, limit: verdict.limit, cost };
 }
 
 export interface CreditGateResult {
@@ -118,8 +151,7 @@ export async function creditGate(
       action,
       cost,
       tier: verdict.tier,
-      used: verdict.used,
-      limit: verdict.limit,
+      ...(verdict.meter === "usd" ? { percentUsed: verdict.percentUsed } : { used: verdict.used, limit: verdict.limit }),
       inTrial: verdict.inTrial,
       reason: verdict.reason,
     });
@@ -127,6 +159,20 @@ export async function creditGate(
   }
 
   return { refusal: null, verdict };
+}
+
+/**
+ * THE CHAT TURN'S GATE. Under the dollar meter a plain chat turn is metered like every skill (spec rule 1), so it
+ * is admitted here, before anything is written or spent. Under `credits` (the default) the conversation stays free
+ * and rate-limited, the July decision: this returns null WITHOUT a database read. An anonymous /go visitor's turn
+ * is never gated (rule 8): unbound turns on the cheap model, rate-limited, logged, never counted.
+ */
+export async function chatGate(supabase: SupabaseClient, user: QuotaUser, log?: Log): Promise<Response | null> {
+  if (billingMeter() !== "usd" || user.is_anonymous === true) return null;
+  const verdict = await getCreditQuotaVerdict(supabase, user, "chat", 0);
+  if (!verdict.enforced || verdict.allowed) return null;
+  log?.info?.("chat_gate_refused", { tier: verdict.tier, inTrial: verdict.inTrial, reason: verdict.reason });
+  return Response.json(quotaRefusalBody(verdict, 0), { status: 402 });
 }
 
 /**

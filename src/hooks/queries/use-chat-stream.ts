@@ -31,7 +31,8 @@
  */
 
 import { useCallback, useRef, useState, type MutableRefObject } from 'react';
-import { reportCredit402 } from '@/lib/billing/credit-wall';
+import { raiseCreditWall, reportCredit402 } from '@/lib/billing/credit-wall';
+import { isCreditQuotaExceeded } from '@/lib/billing/quota-error';
 import { reportSession401, SessionExpiredRefusal } from '@/lib/auth/session-expired';
 import { CUT_OFF_LINE, resolveRunError } from '@/lib/net/run-failure';
 import { forgetResumeSent, noteResumeSent } from '@/lib/thread-next/resumes-sent';
@@ -480,12 +481,21 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
       }
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: 'Chat request failed' }));
-        // The odd one out, deliberately. This hook's 402 is not a response status at all — the
-        // route cannot answer 402 mid-stream, so it forwards the refusal as a `credit-wall` SSE
-        // event and `reportCredit402(402, quota)` sits in the read loop against an already-parsed
-        // body. There is nothing there to sit beside. A 401 IS an ordinary HTTP refusal, so it
-        // goes where the real status is still in scope.
+        // Two 402s reach this hook. The turn's own (the usd meter refusing a plain chat turn) is an
+        // ordinary HTTP status, read here beside the 401 while the real status is in scope. A
+        // dispatched skill's refusal comes mid-stream, where the route cannot answer 402, so it
+        // arrives as data in the `credit-wall` SSE frame, read in the loop below.
         if (reportSession401(res.status)) throw new SessionExpiredRefusal();
+        // Under the weekly dollar meter a plain chat turn can be refused before its stream starts (402, nothing
+        // saved). The ONE wall listener draws the dialog; the turn ends as a refused resume does, with no error
+        // line under the modal. (A skill refused MID-turn still arrives as the `credit-wall` frame below.)
+        if (reportCredit402(res.status, err)) {
+          // The route refuses before it writes the resume marker: the resume was never consumed, so its
+          // turn's line keeps offering Retry the rest.
+          if (resuming) forgetResumeSent(resuming);
+          if (ours()) setIsDone(true);
+          return;
+        }
         throw new Error((err as { error?: string }).error ?? 'Chat request failed');
       }
       if (!res.body) throw new Error('No response body');
@@ -574,8 +584,11 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
             // draws the dialog — identical to hitting the same wall on the skill's own route. The
             // model also relays a sentence in the same turn; the dialog is what carries the upgrade
             // door, and without it a refusal in chat would be a dead end with nothing to act on.
+            // This is a dispatched skill's wall carried as DATA inside a 200 stream, not a response
+            // status: the turn's own HTTP 402 (above, beside the 401 check) is the response-status
+            // wall. So the payload is checked and raised directly, never as `reportCredit402(402, …)`.
             const quota = (data as { quota?: unknown }).quota;
-            if (quota !== undefined) reportCredit402(402, quota);
+            if (isCreditQuotaExceeded(quota)) raiseCreditWall(quota);
 
           } else if (eventType === 'predispatch') {
             // Stage B (B3): the route's pre-router frame, BEFORE the agent loop starts.

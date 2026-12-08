@@ -26,10 +26,13 @@ export interface CreditQuotaExceeded {
   /** Human copy, written server-side where the tier and window are known. Show THIS. */
   message: string;
   tier: NumenTier;
-  /** Credits spent in the window that applies. */
-  used: number;
-  /** The allowance that was hit. Null only for a fair-use refusal (unlimited tier). */
-  limit: number | null;
+  /**
+   * Credits spent in the window that applies. Present under the credit meter only: the weekly dollar meter
+   * (BILLING_METER=usd) sends no credit number, so a client must not read this as a definite number.
+   */
+  used?: number;
+  /** The allowance that was hit. Null only for a fair-use refusal (unlimited tier). Credit meter only. */
+  limit?: number | null;
   /** True = they spent the 50-credit $1-trial pool, NOT their plan's allowance. */
   inTrial: boolean;
   /**
@@ -53,8 +56,12 @@ export interface CreditQuotaExceeded {
    * narrowed on this field.
    */
   reason: "allowance" | "fair_use" | "demo_used" | "trial_required" | "ip_daily_cap";
-  /** What the refused action would have cost, in credits. */
-  cost: number;
+  /** What the refused action would have cost, in credits. Credit meter only. */
+  cost?: number;
+  /** Under the weekly dollar meter: 0–100, floored; 100 = this week's (or the trial's) usage is used. Never dollars. */
+  percentUsed?: number;
+  /** Under the weekly dollar meter: when the usage resets (ISO), or null with no plan. */
+  resetsAt?: string | null;
 }
 
 /** Is this 402 body the quota wall (and not some other payment error)? */

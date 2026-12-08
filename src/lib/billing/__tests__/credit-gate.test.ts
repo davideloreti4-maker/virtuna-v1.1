@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { creditGate, quotaRefusalMessage, quotaRefusalBody } from "../credit-gate";
 import { isCreditQuotaExceeded } from "../quota-error";
-import type { QuotaVerdict } from "../quota";
+import type { CreditQuotaVerdict, QuotaVerdict } from "../quota";
 import { DEMO_CREDITS } from "@/lib/pricing";
 
 /**
@@ -27,6 +27,12 @@ afterEach(() => {
 const U1 = { id: "u1" };
 /** A `/go` funnel visitor: signed in anonymously, no plan, one free Test owing. */
 const ANON = { id: "anon-1", is_anonymous: true };
+
+/** These tests run under the default meter (BILLING_METER unset): a verdict must be the credit shape. */
+function credits(verdict: QuotaVerdict): CreditQuotaVerdict {
+  if (verdict.meter !== "credits") throw new Error(`expected the credit meter, got "${verdict.meter}"`);
+  return verdict;
+}
 
 /** A client whose subscription row and credit sum are canned. */
 function stubClient(row: Record<string, unknown> | null, creditsUsed: number) {
@@ -107,7 +113,8 @@ describe("creditGate", () => {
 });
 
 describe("the walls get different sentences — and different doors", () => {
-  const base: QuotaVerdict = {
+  const base: CreditQuotaVerdict = {
+    meter: "credits",
     enforced: true,
     allowed: false,
     used: 500,
@@ -280,7 +287,7 @@ describe("the demo entitlement — one free Test, the trial for the rest", () =>
     const { refusal, verdict } = await creditGate(client, ANON, "score");
     expect(refusal).toBeNull();
     expect(verdict.isDemo).toBe(true);
-    expect(verdict.limit).toBe(DEMO_CREDITS);
+    expect(credits(verdict).limit).toBe(DEMO_CREDITS);
   });
 
   it("refuses the SECOND Test — one run, counted in the ledger, not in credits", async () => {
@@ -332,7 +339,7 @@ describe("the demo entitlement — one free Test, the trial for the rest", () =>
     expect(refusal).toBeNull();
     expect(verdict.isDemo).toBe(false);
     expect(verdict.inTrial).toBe(true);
-    expect(verdict.limit).toBe(50); // TRIAL.credits — not DEMO_CREDITS
+    expect(credits(verdict).limit).toBe(50); // TRIAL.credits — not DEMO_CREDITS
   });
 
   it("still meters that paid-but-anonymous session — $1 must not buy the engine", async () => {

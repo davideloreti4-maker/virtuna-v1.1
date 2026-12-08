@@ -92,7 +92,7 @@ import { detectGuessPin, isGuessPinEnabled } from "@/lib/tools/guess-pin";
 import { addCountHint, isCountHintEnabled } from "@/lib/tools/count-hint";
 import { addCompareHint, isCompareHintEnabled } from "@/lib/tools/compare-hint";
 import { isProseCallPinEnabled } from "@/lib/tools/prose-call";
-import { billUsage, creditGate, quotaRefusalBody, quotaRefusalMessage } from "@/lib/billing/credit-gate";
+import { billUsage, chatGate, creditGate, quotaRefusalBody, quotaRefusalMessage } from "@/lib/billing/credit-gate";
 import { creditCost, type BillableAction } from "@/lib/pricing";
 import type { QuotaUser } from "@/lib/billing/quota";
 import type { NumenTier } from "@/lib/whop/config";
@@ -441,6 +441,12 @@ async function handleChatTurn(request: Request): Promise<Response> {
   // ── Rate limit (HARDEN-01) — per user, per route; fail-open if unconfigured ──
   const limited = await rateLimitGuard(user.id, "chat");
   if (limited) return limited;
+
+  // ── Usage meter (spec 2026-12-08 rule 1) — under BILLING_METER=usd a plain chat turn is metered like every
+  // skill, so it is admitted here, before the ask is saved or any model runs. Under `credits` (the default) chat
+  // stays free and this reads nothing; an anonymous /go visitor is never gated.
+  const walled = await chatGate(supabase, user, log);
+  if (walled) return walled;
 
   // ── (2) Parse + validate body ─────────────────────────────────────────────
   let body: {

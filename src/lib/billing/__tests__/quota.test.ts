@@ -2,14 +2,22 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
-  checkCreditQuota,
+  checkCreditQuota as checkQuota,
   currentPeriodStart,
   currentUtcDayStart,
   isQuotaEnforced,
   isTrialActive,
+  type CreditQuotaVerdict,
   type TrialWindow,
 } from "../quota";
 import { CREDIT_COSTS, DEMO_CREDITS, UNLIMITED_DAILY_CREDIT_CEILING } from "@/lib/pricing";
+
+/** Every test here runs under the default meter (BILLING_METER unset): the verdict must be the credit shape. */
+async function checkCreditQuota(...args: Parameters<typeof checkQuota>): Promise<CreditQuotaVerdict> {
+  const verdict = await checkQuota(...args);
+  if (verdict.meter !== "credits") throw new Error(`expected the credit meter, got "${verdict.meter}"`);
+  return verdict;
+}
 
 /**
  * The credit meter. The properties that matter:

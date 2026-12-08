@@ -66,7 +66,14 @@ import {
 } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
 
+import { billingMeter, usageVerdict, type BillingMeter } from "./meter";
 import { noteUsageUser } from "./usage-context";
+
+/**
+ * What a gate can be asked about: a priced skill, or (under the dollar meter only) a plain chat turn. Callers must
+ * never send an anonymous visitor's chat turn through the gate: it is never gated (`chatGate` returns before any read).
+ */
+export type GatedAction = BillableAction | "chat";
 
 /**
  * WHO the meter is measuring — and `is_anonymous` is part of that identity, not an option
@@ -167,15 +174,11 @@ export function isTrialActive(window: TrialWindow, now: Date = new Date()): bool
   return now >= window.trialStartedAt && now < window.trialEndsAt;
 }
 
-export interface QuotaVerdict {
+interface VerdictCommon {
   /** Whether the caller should actually block. False while the flag is off. */
   enforced: boolean;
   /** Whether this user can afford the action being checked right now. */
   allowed: boolean;
-  /** Credits spent in the window that applies (the trial, or the billing period). */
-  used: number;
-  /** The allowance that applies; `null` = unlimited (never true inside a trial). */
-  limit: number | null;
   /** The tier the allowance came from. */
   tier: NumenTier;
   /** Whether the $1 trial pool is what's being enforced. */
@@ -198,11 +201,38 @@ export interface QuotaVerdict {
    * window): that is a customer on the trial pool.
    */
   isDemo: boolean;
-  /** When the window being counted began — the trial's start, or the billing anchor. */
+  /**
+   * When the window being counted began — the trial's start, or the billing anchor.
+   *
+   * Under the dollar meter, a metered verdict's `periodStart` is where spend counts from: this
+   * week's Monday, the trial's start, or the trial's end in the first paid week. An entitlement
+   * verdict (the demo, activation) or a failed tier read keeps the credit billing anchor. It is
+   * never sent to the client under usd.
+   */
   periodStart: Date;
+}
+
+/** The credit meter (BILLING_METER unset or `credits`). */
+export interface CreditQuotaVerdict extends VerdictCommon {
+  meter: "credits";
+  /** Credits spent in the window that applies (the trial, or the billing period). */
+  used: number;
+  /** The allowance that applies; `null` = unlimited (never true inside a trial). */
+  limit: number | null;
   /** When this allowance next resets. Null when unknown (no subscription row). */
   renewsAt: Date | null;
 }
+
+/** The weekly dollar meter (BILLING_METER=usd). No credits, and never dollars: a percentage and a reset instant. */
+export interface UsdQuotaVerdict extends VerdictCommon {
+  meter: "usd";
+  /** 0–100, floored; 100 exactly when the next metered action is refused. */
+  percentUsed: number;
+  /** Next Monday 00:00 UTC, the trial's end, or null (no plan, or an entitlement). */
+  resetsAt: Date | null;
+}
+
+export type QuotaVerdict = CreditQuotaVerdict | UsdQuotaVerdict;
 
 /**
  * Credits spent since `since` — the start of the billing period, the trial's start, or
@@ -291,12 +321,13 @@ export async function checkCreditQuota(
   supabase: SupabaseClient,
   user: QuotaUser,
   tier: NumenTier,
-  action: BillableAction,
-  cost: number = creditCost(action),
+  action: GatedAction,
+  cost: number = action === "chat" ? 0 : creditCost(action),
   trial: TrialWindow = { trialStartedAt: null, trialEndsAt: null },
   now: Date = new Date(),
   periodEnd: Date | null = null
 ): Promise<QuotaVerdict> {
+  const meter = billingMeter();
   const userId = user.id;
   const inTrial = isTrialActive(trial, now);
   const isAnonymous = user.is_anonymous === true;
@@ -318,10 +349,11 @@ export async function checkCreditQuota(
     inTrial && trial.trialStartedAt ? trial.trialStartedAt : currentPeriodStart(now, periodEnd);
   const renewsAt = inTrial ? trial.trialEndsAt : periodEnd;
 
-  const base = { enforced, tier, inTrial, periodStart, renewsAt, isDemo };
+  const base = { meter: "credits" as const, enforced, tier, inTrial, periodStart, renewsAt, isDemo };
 
+  // The entitlements are RUN counts in both meters (spec rule 8): decided first, never by the dollar ledger.
   // The demo is an entitlement (one run), not an allowance (a balance) — its own path.
-  if (isDemo) return demoVerdict(supabase, userId, action, base);
+  if (isDemo) return inMeter(meter, await demoVerdict(supabase, userId, action, base));
 
   // ── ACTIVATION: one free card for a creator who just calibrated ────────────────────────────
   // Same entitlement shape as the demo, a different person at a different point in the funnel.
@@ -339,7 +371,24 @@ export async function checkCreditQuota(
     const verdict = await activationVerdict(supabase, userId, base);
     // `null` = not entitled (never calibrated, or already used it). Fall through to the normal
     // allowance so the refusal is the ordinary one, in the ordinary units.
-    if (verdict) return verdict;
+    if (verdict) return inMeter(meter, verdict);
+  }
+
+  // THE WEEKLY DOLLAR METER (phase 2): everyone else, an anonymous session that bought a trial included.
+  if (meter === "usd") {
+    const v = await usageVerdict({ userId, tier, inTrial, trial, now, enforced });
+    return {
+      meter: "usd",
+      enforced: v.enforced,
+      allowed: v.allowed,
+      tier: v.tier,
+      inTrial: v.inTrial,
+      reason: v.reason,
+      isDemo: false,
+      periodStart: v.since,
+      percentUsed: v.percentUsed,
+      resetsAt: v.resetsAt,
+    };
   }
 
   const limit = creditAllowanceFor(tier, { inTrial });
@@ -380,7 +429,7 @@ export async function checkCreditQuota(
 }
 
 /** The verdict fields `demoVerdict` fills in — everything else is decided by its caller. */
-type VerdictBase = Omit<QuotaVerdict, "allowed" | "used" | "limit" | "reason">;
+type VerdictBase = Omit<CreditQuotaVerdict, "allowed" | "used" | "limit" | "reason">;
 
 /**
  * THE DEMO ENTITLEMENT — one free Test, and the trial for everything else.
@@ -430,7 +479,7 @@ async function activationVerdict(
   supabase: SupabaseClient,
   userId: string,
   base: VerdictBase
-): Promise<QuotaVerdict | null> {
+): Promise<CreditQuotaVerdict | null> {
   try {
     const { data: calibrated, error: audienceError } = await supabase
       .from("audiences")
@@ -463,9 +512,9 @@ async function activationVerdict(
 async function demoVerdict(
   supabase: SupabaseClient,
   userId: string,
-  action: BillableAction,
+  action: GatedAction,
   base: VerdictBase
-): Promise<QuotaVerdict> {
+): Promise<CreditQuotaVerdict> {
   if (action !== DEMO_ACTION) {
     return { ...base, allowed: false, used: 0, limit: DEMO_CREDITS, reason: "trial_required" };
   }
@@ -490,6 +539,16 @@ async function demoVerdict(
     limit: DEMO_CREDITS,
     reason: unused ? null : "demo_used",
   };
+}
+
+/**
+ * An entitlement's verdict (the demo, the activation card) in the shape of the meter that is on. The decision is
+ * the run count either way; under `usd` only the wire shape changes, so no credit number crosses it.
+ */
+function inMeter(meter: BillingMeter, v: CreditQuotaVerdict): QuotaVerdict {
+  if (meter === "credits") return v;
+  const { used: _used, limit: _limit, renewsAt: _renewsAt, ...rest } = v;
+  return { ...rest, meter: "usd", percentUsed: v.allowed ? 0 : 100, resetsAt: null };
 }
 
 /**
@@ -544,8 +603,8 @@ export async function countActionRuns(
 export async function getCreditQuotaVerdict(
   supabase: SupabaseClient,
   user: QuotaUser,
-  action: BillableAction,
-  cost: number = creditCost(action),
+  action: GatedAction,
+  cost: number = action === "chat" ? 0 : creditCost(action),
   now: Date = new Date()
 ): Promise<QuotaVerdict> {
   // The usage ledger learns whose request this is and what it is for (usage-context.ts).
@@ -580,7 +639,8 @@ export async function getCreditQuotaVerdict(
       `[quota] tier lookup failed — failing ${isAnonymous ? "CLOSED (anonymous)" : "open"}`,
       error
     );
-    return {
+    return inMeter(billingMeter(), {
+      meter: "credits",
       enforced: isAnonymous || isQuotaEnforced(),
       allowed: !isAnonymous,
       used: isAnonymous ? DEMO_CREDITS : 0,
@@ -591,7 +651,7 @@ export async function getCreditQuotaVerdict(
       periodStart: currentPeriodStart(now),
       renewsAt: null,
       isDemo: isAnonymous,
-    };
+    });
   }
 
   return checkCreditQuota(supabase, user, tier, action, cost, trial, now, periodEnd);

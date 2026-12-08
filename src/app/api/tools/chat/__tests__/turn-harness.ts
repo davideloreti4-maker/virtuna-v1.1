@@ -209,6 +209,10 @@ let signedInAs: { id: string; is_anonymous: boolean } | null = null;
 export function signOut(): void {
   signedInAs = null;
 }
+/** The request is made by an anonymous /go visitor. */
+export function signInAnonymously(id = "anon-1"): void {
+  signedInAs = { id, is_anonymous: true };
+}
 export const db = () => store;
 
 /** Resolves when a held round has streamed its first group and is waiting for `release()`. */

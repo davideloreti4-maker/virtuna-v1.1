@@ -255,3 +255,50 @@ Pure functions plus one query.
 - **Apify is on free accounts with a $5/month hard cap for the whole platform.** No budget is real
   until the account is paid; the owner has said it is going paid.
 - **PR #685 must merge first**: phase 1's Apify metering hooks its `runActor` / `startRun`.
+
+## 10. Phase 2 as built (2026-12-08)
+
+Plan: `docs/superpowers/plans/2026-12-08-usage-meter-phase-2.md`. Built behind `BILLING_METER=usd`
+(default `credits`, under which nothing changes and no new database read happens).
+
+**Owner decisions, this phase:**
+
+| # | Decision |
+|---|---|
+| D1 | Under `usd`, `/api/subscription`'s `usage` is only `{ percentUsed, resetsAt, enforced, inTrial }`. **The flag is flipped in prod in the same window phase 3's UI lands**: today's credit UI cannot read that shape. |
+| D2 | The meter sums rows of **its own deployment's `env`**. Production sums production rows only (§4.4 unchanged); local and preview count their own, so tests never read or move a customer's meter. `USAGE_METER_ENV` lets a local server read production rows for the pre-flip probe. Production ignores it. |
+| D3 | Spend is one aggregate in Postgres: `public.usage_usd_since(user, since, env)`, `security invoker`, executable by `service_role` only (applied 2026-12-08). A row fetch would truncate at PostgREST's 1,000-row page. |
+| D4 | `percentUsed` is **floored and capped at 99 while allowed**: 100 appears exactly when the next action is refused (the spec said "round"). |
+
+**How it decides.** The demo and activation entitlements run first and count runs in both meters. Every
+other verdict comes from `meter.ts`: budget by tier (`budgets.ts`, server-only), the window (§3 rules 4–5),
+`allowed = spent < budget`, fail open on any read error. An anonymous session that bought a trial is
+metered on skills and always enforced; its chat is never gated (it already runs unbound on the cheap model,
+rate-limited), but its rows still count toward the trial pool. The 402 keeps `credit_quota_exceeded`, drops
+`used` / `limit` / `cost`, adds `percentUsed` / `resetsAt`, and its interim sentences never name credits or
+dollars (phase 3 owns the final words). A plain chat turn is gated before anything is saved or spent.
+
+**Off-production knobs** (ignored when `VERCEL_ENV=production`): `USAGE_BUDGET_OVERRIDE_USD` replaces every
+budget (the live check); `USAGE_METER_ENV` picks whose rows count.
+
+**Live check, 2026-12-08** (local dev, e2e account, `BILLING_METER=usd`, `BILLING_ENFORCE_QUOTA=true`, budget
+overridden to its local spend + $0.01):
+- `/api/subscription` read 83%, then one chat turn answered.
+- That turn wrote 4 delivered `local` rows, totalling 6.8¢: the model ran two web searches, so 3 rounds of ~13K input tokens, plus the summary fold.
+- The second turn got the 402 in 0.5 s (`percentUsed: 100`), with no message row and no cost row written.
+- `/api/subscription` then read 100%.
+
+**Before the flip:**
+1. **Fix the tier read first** (found in passing, separate PR). `getCreditQuotaVerdict` and `/api/subscription` ignore the `error` supabase-js returns on `user_subscriptions`, so a DB blip reads as tier `free`, which means a $0 budget and the wall. That is already wrong under credits. Under `usd` it also walls chat.
+2. Phase 3's client reads the `usd` shapes (`UsageData`, the wall's `resetsAt` in local time, the trial microcopy), and ships in the same deploy as the flip.
+3. Phase 3 also fixes two gaps:
+   - The main chat drops a fresh ask refused with a 402 (the drawer puts it back).
+   - A refused drawer retry leaves an unanswered turn.
+4. Run a signed-in `/api/subscription` probe on prod after the flip. Set the env value without quotes, because a quoted `"usd"` stays on credits.
+5. Prefer flipping on a Monday: delivered spend since this week's Monday counts from the moment the flag turns on.
+
+**Known, accepted for now:**
+- A full-price upgrade in the middle of a trial clears the trial window (Whop webhook), so up to $0.75 of trial spend counts in that first paid week.
+- A stopped or cut-off chat turn is never charged (rule 3).
+- `/api/analyze/[id]/chat` (legacy UI) is neither metered nor gated. Retire it or gate it in phase 4.
+- A tool-using chat turn costs roughly 3× a plain one. Weigh this in the week-1 budget review.

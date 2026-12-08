@@ -22,6 +22,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { CreditWallRefusal, isCreditWallRefusal, reportCredit402 } from '@/lib/billing/credit-wall';
+import { isSessionExpiredRefusal, reportSession401, SessionExpiredRefusal } from '@/lib/auth/session-expired';
 
 export interface PersonaChatTarget {
   /** Registry archetype slug — grounds the in-voice answer + keys sub-thread rehydration. */
@@ -159,6 +161,13 @@ export function PersonaChatDrawer({
                 }),
           }),
         });
+        // A dead session: the global session dialog is the UI (it explains and offers the way back).
+        if (reportSession401(res.status)) throw new SessionExpiredRefusal();
+        if (res.status === 402) {
+          const refusal = await res.json().catch(() => null);
+          // The usd meter's chat wall: the dialog is the UI. No error line, no Retry against the same 402.
+          if (reportCredit402(res.status, refusal)) throw new CreditWallRefusal();
+        }
         if (!res.ok || !res.body) throw new Error('request failed');
 
         const reader = res.body.getReader();
@@ -203,7 +212,17 @@ export function PersonaChatDrawer({
         // Commit the streamed answer as a persisted turn (route already persisted server-side).
         setTurns((prev) => [...prev, { role: 'assistant', text: acc }]);
         setStreaming('');
-      } catch {
+      } catch (err) {
+        if (isCreditWallRefusal(err) || isSessionExpiredRefusal(err)) {
+          // A dialog is up (the wall, or the dead session) and nothing was saved: no error line under it, and the
+          // optimistic question comes back off the drawer and into the composer.
+          if (!isRetry) {
+            setTurns((prev) => prev.slice(0, -1));
+            setAsk(question);
+          }
+          setStreaming('');
+          return;
+        }
         setError(PERSONA_CHAT_ERROR);
         setStreaming('');
       } finally {

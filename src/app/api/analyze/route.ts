@@ -417,8 +417,7 @@ async function handlePost(request: Request) {
     if (quota.enforced && !quota.allowed) {
       log.info("quota exceeded", {
         tier: quota.tier,
-        used: quota.used,
-        limit: quota.limit,
+        ...(quota.meter === "usd" ? { percentUsed: quota.percentUsed } : { used: quota.used, limit: quota.limit }),
         inTrial: quota.inTrial,
         reason: quota.reason,
       });
