@@ -79,14 +79,22 @@ export function SourceStrip({ proof, compact = false, className }: { proof: Hook
         <ProofCover src={proof.coverUrl} compact={compact} />
         <span className={cn("block min-w-0 flex-1", PROSE)}>
           {compact ? (
-            <span className="block truncate text-meta leading-[18px]">
-              <span className="font-[620] text-foreground">@{handle}</span>
-              {stats && (
-                <span className="text-foreground-secondary tabular-nums">
-                  {" · "}
-                  <span id={statsId}>{stats}</span>
-                </span>
-              )}
+            // "@handle · stats" on one line when both fit. When they do not, the handle may be cut but the
+            // stats never are (final review V2): they take a line of their own, whole. Each part carries its
+            // dot in its own left padding and the row starts that far left of this clip, so the dot before
+            // a part that starts a line is clipped away.
+            <span className="block overflow-hidden text-meta leading-[18px]">
+              <span className="-ml-3 flex flex-wrap">
+                <span className="min-w-0 truncate pl-3 font-[620] text-foreground">@{handle}</span>
+                {stats && (
+                  <span className="relative min-w-0 pl-3 text-foreground-secondary tabular-nums">
+                    <span aria-hidden className="absolute left-0 w-3 text-center">
+                      {" · "}
+                    </span>
+                    <span id={statsId}>{stats}</span>
+                  </span>
+                )}
+              </span>
             </span>
           ) : (
             <>

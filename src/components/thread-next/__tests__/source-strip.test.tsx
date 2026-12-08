@@ -85,6 +85,29 @@ describe("SourceStrip", () => {
     expect(strip).toHaveAccessibleDescription(`14× their followers · 2.1M views ${OPENING}`);
   });
 
+  // Final review V2: at 390 the handle and the stats shared one truncating line, so the stats were cut
+  // mid-word ("14× their follower…") and the views lost. The handle may be cut; the stats never are: when
+  // the two do not fit on one line, the stats take a line of their own, whole. The opening stays one line.
+  it("compact: the handle truncates, the stats never do (their own element, free to take a line of their own)", () => {
+    render(<SourceStrip proof={RUN_SOURCE} compact />);
+    const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+    const handle = within(strip).getByText("@mealprep.daily");
+    const stats = within(strip).getByText("14× their followers · 2.1M views");
+    expect(handle).toHaveClass("min-w-0", "truncate");
+    expect(handle).not.toContainElement(stats);
+    // No element between the stats and the strip cuts them or holds them to one line.
+    for (let el: HTMLElement | null = stats; el && el !== strip; el = el.parentElement) {
+      expect(el).not.toHaveClass("truncate");
+      expect(el).not.toHaveClass("whitespace-nowrap");
+    }
+    // The two sit in one row that wraps: side by side when both fit, the stats under the handle when not.
+    const row = handle.parentElement!;
+    expect(row).toHaveClass("flex", "flex-wrap");
+    expect(row).toContainElement(stats);
+    // The opening: one line, cut at its end.
+    expect(strip.querySelector('[data-part="source-opening"]')).toHaveClass("truncate");
+  });
+
   it("no stats and no opening: the handle alone, nothing described", () => {
     render(<SourceStrip proof={proof({ handle: "@bare.one" })} />);
     const strip = screen.getByRole("button", { name: "Built on @bare.one" });
