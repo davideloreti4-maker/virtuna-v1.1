@@ -139,9 +139,11 @@ describe("RemixAnswer — one remix", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("a simulated remix hook with its page links there (step 2)", () => {
+  it("a tested remix hook with its page links there (step 2), named as the thread's other result links (F2)", () => {
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "done", value: 33 }, href: "/simulation/hook/t/k" })} />);
-    expect(screen.getByRole("link", { name: /^Open the result: / })).toHaveAttribute("href", "/simulation/hook/t/k");
+    const link = screen.getByRole("link", { name: `33% would stop to watch: open the result for ${REMIX_CAMERA.props.adaptedHook}` });
+    expect(link).toHaveAttribute("href", "/simulation/hook/t/k");
+    expect(link).not.toHaveAccessibleDescription();
   });
 });
 
@@ -241,7 +243,7 @@ describe("RemixAnswer — its places in a landing", () => {
     const { rerender } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
     const place = screen.getByRole("button", { name: /^Test the hook: / }).closest(".land");
     rerender(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "done", value: 52 }, href: "/dev/answers?state=p7" })} />);
-    expect(screen.getByRole("link", { name: /^Open the result: / }).closest(".land")).toBe(place);
+    expect(screen.getByRole("link", { name: /^52% would stop to watch: open the result for / }).closest(".land")).toBe(place);
   });
 
   it("several remixes: the pager after the button", () => {

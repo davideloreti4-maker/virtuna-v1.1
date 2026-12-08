@@ -856,7 +856,7 @@ describe("step 2: a pack row opens its details", () => {
       "href",
       `/simulation/hook/${THREAD}/${await sealHashOf(opener)}?as=opening`,
     );
-    expect(await screen.findByRole("link", { name: /^Open the result: I’m gonna show/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /^33% would stop to watch: open the result for I’m gonna show/ })).toHaveAttribute(
       "href",
       `/simulation/hook/${THREAD}/${await sealHashOf(adapted)}`,
     );

@@ -37,9 +37,9 @@ describe("/dev/answers states", () => {
   it("p4: the queue at 2 of 3", () => {
     render(<DevAnswers state="p4" skin="light" frames={null} />);
     expect(screen.getByText("Testing 2 of 3")).toBeInTheDocument();
-    // Hook 1 landed: its number as a chip, never a link (the result is in its sheet).
+    // Hook 1 landed: its number as a chip, never a link (the result is in its sheet): the pack card holds no link.
     expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /^Open the result: / })).toBeNull();
+    expect(within(document.querySelector<HTMLElement>('[data-answer="card"]')!).queryAllByRole("link")).toHaveLength(0);
     expect(document.querySelector('[data-gauge="running"]')).toHaveTextContent("Testing");
     expect(screen.queryByRole("button", { name: /Test all/ })).toBeNull();
   });
@@ -47,7 +47,8 @@ describe("/dev/answers states", () => {
   it("p5: the seals' numbers, Best on hook 3, the sentence", () => {
     render(<DevAnswers state="p5" skin="light" frames={null} />);
     for (const n of [30, 22, 45]) expect(screen.getByRole("img", { name: `${n}% would stop to watch` })).toBeInTheDocument();
-    expect(screen.queryAllByRole("link", { name: /^Open the result: / })).toHaveLength(0);
+    // The pack card holds no link.
+    expect(within(document.querySelector<HTMLElement>('[data-answer="card"]')!).queryAllByRole("link")).toHaveLength(0);
     expect(screen.getByText("Best")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Script the best" })).not.toHaveTextContent(/credit/i);
     expect(screen.getByText("Hook 3 leads by 15 points.")).toBeInTheDocument();

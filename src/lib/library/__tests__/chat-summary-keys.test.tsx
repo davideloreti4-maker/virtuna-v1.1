@@ -3,9 +3,9 @@
 /**
  * The Library's seal keys, held to the thread's (plan 2026-11-23-library).
  *
- * `chat-summary.ts` repeats the thread's key rules because they live inside a client component
- * (`thread-turn-next.tsx`: `rowOf` for a pack row, `openerOf` for a script, `RemixPart` for a remix
- * hook) and are not exported. This renders the REAL thread turn with every seal stored under the key
+ * `chat-summary.ts` repeats the thread's key rules because they live inside client components
+ * (`pack-sheet.tsx`: `PackSheet` for a pack row, whose link is its sheet's "Full breakdown";
+ * `thread-turn-next.tsx`: `openerOf` for a script, `RemixPart` for a remix hook) and are not exported. This renders the REAL thread turn with every seal stored under the key
  * `piecesOf` computes for its card. Each card must then show that seal's number and link to the same
  * result page the Library would build (`textResultHref(thread, sealHashOf(key), as)`). A script's
  * opening and a remix hook link from the card; a hook or idea row does not (its number is a chip), so its
@@ -82,12 +82,10 @@ function renderTurn(blocks: unknown[], seals: SimSealMap, threadId: string | nul
   );
 }
 
-// A remix hook's link is still "Open the result: …"; a script's opening says its number first (WCAG 2.5.3,
-// controller ruling 2026-12-07): "41% would stop to watch: open the result for …".
+// The thread's one result-link name, a script's opening and a remix hook alike: the number first (WCAG 2.5.3,
+// controller ruling 2026-12-07; final review F2): "41% would stop to watch: open the result for …".
 const resultHrefs = () =>
-  screen
-    .queryAllByRole("link", { name: (name) => /^Open the result: /.test(name) || /^\d+% would stop to watch: open the result for /.test(name) })
-    .map((a) => a.getAttribute("href"));
+  screen.queryAllByRole("link", { name: /^\d+% would stop to watch: open the result for / }).map((a) => a.getAttribute("href"));
 
 /**
  * A hook or idea row's result link, from its details sheet (skills UI Task 4a: the row's number is a chip,
