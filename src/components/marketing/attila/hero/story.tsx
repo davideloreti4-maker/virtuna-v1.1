@@ -5,14 +5,14 @@
  * answer and the field: the tour's own parts (platform/panels/chat.tsx), so they stay the app's.
  *
  * The server draws screen 1 at 0:00, whole: never an empty window, with or without scripts. Screen 2 waits off to the
- * left, drawn landed. story-engine.ts moves both (story-player.tsx runs it while the window is on screen). Nothing
- * inside is a link or a control: it is a picture, and its label tells the whole story.
+ * left with its band; its thread is drawn in the browser once the window is a screen away (story-chat.tsx, through
+ * story-player.tsx). story-engine.ts moves both. Nothing inside is a link or a control: it is a picture, and its label
+ * tells the whole story.
  */
 import { BackIcon, ComposeIcon, MenuIcon } from "@/components/shell/icons";
 import { cn } from "@/lib/utils";
 
 import app from "../platform/app.module.css";
-import { CHIPS, Field, Part, Said, SaidVideo, Tail, VideoCard } from "../platform/panels/chat";
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
 import { SAMPLE } from "../sample";
 import { lineY, SCENE_LINE, SENTENCE, TITLE } from "./film-data";
@@ -124,31 +124,8 @@ export function Story() {
 
         <div className={cn(s.screen, s.chat)} data-story-s2="">
           <Band title={THREAD} sub={`For ${SAMPLE.creator.handle}`} />
-          <div className={cn(app.app, s.thread)}>
-            <div className="ax-thread">
-              <div className="ax-view">
-                <div className="ax-col">
-                  <SaidVideo />
-                  <div className="ax-turn">
-                    <VideoCard id="attila-story-line" />
-                  </div>
-                  <Part k="ask">
-                    <Said>{ASK}</Said>
-                  </Part>
-                  <Part k="answer">
-                    <div className="ax-turn">
-                      <div className="ax-txt">
-                        <p data-story-p1="">{P1}</p>
-                        <p data-story-p2="">{P2}</p>
-                      </div>
-                      <Tail chips={CHIPS.chat} copy last />
-                    </div>
-                  </Part>
-                </div>
-              </div>
-              <Field />
-            </div>
-          </div>
+          {/* the thread: story-chat.tsx, drawn in the browser when the window comes near */}
+          <div className={cn(app.app, s.thread)} data-story-thread="" />
         </div>
       </div>
     </div>

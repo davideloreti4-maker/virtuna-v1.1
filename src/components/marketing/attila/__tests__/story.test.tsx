@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SENTENCE } from "../hero/film-data";
 import { Story, storyLabel } from "../hero/story";
+import StoryChat from "../hero/story-chat";
 import { createStory } from "../hero/story-engine";
 import { STORY_END, storyAt } from "../hero/story-script";
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
@@ -24,11 +25,16 @@ describe("the hero's window on phones", () => {
     expect(win.querySelector("[data-story-clip]")!.getAttribute("src")).toBeNull();
   });
 
-  it("holds the chat with the app's own parts: her tile, the video card, her question, the answer, the field", () => {
+  it("leaves the chat's thread to the browser: the server draws its band and an empty thread", () => {
     const { container } = render(<Story />);
     const s2 = container.querySelector("[data-story-s2]")!;
     expect(s2.textContent).toContain("My last video");
     expect(s2.textContent).toContain("For @nia-preps-daily");
+    expect(s2.querySelector("[data-story-thread]")!.childElementCount).toBe(0);
+  });
+
+  it("draws the chat with the app's own parts: her tile, the video card, her question, the answer, the field", () => {
+    const { container: s2 } = render(<StoryChat />);
     expect(s2.querySelector(".ax-tile")).not.toBeNull();
     expect(s2.querySelector(".ax-card .ax-say")!.textContent).toBe("A third leave by 0:03.");
     expect(s2.querySelector('.ax-part[data-k="ask"]')!.textContent).toBe(ASK);
@@ -58,6 +64,8 @@ describe("the phone window's engine", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
     const { container } = render(<Story />);
     win = container.querySelector<HTMLElement>("[data-story-window]")!;
+    /* the thread, as story-player.tsx draws it once the window comes near */
+    render(<StoryChat />, { container: win.querySelector<HTMLElement>("[data-story-thread]")! });
   });
   afterEach(() => vi.useRealTimers());
 

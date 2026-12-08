@@ -365,9 +365,15 @@
   color: rgba(255, 255, 255, 0.4);
 }
 /* the action under the hero's phone window (band.tsx): full width up to 380, gone from 960 px (the film has none) */
-.noteGo { display: flex; width: 100%; max-width: 380px; margin: 14px auto 0; }
+.noteGo { display: flex; width: 100%; max-width: 380px; margin: 10px auto 0; }
 @media (min-width: 960px) {
   .noteGo { display: none; }
+}
+/* phones: the band ends 20 under its last card (96 from 960 px). The button under the hero's window and the taller
+   window took ~90 px (2026-12-08); this gives it back, so the page keeps the owner's 7,000 px at 393 (VolumeReel's 8.3
+   screens) */
+@media (max-width: 959.98px) {
+  .band { padding-bottom: 20px; }
 }
 /* the logo wall (band.tsx Wall): ruled cells, one name a cell, the small word over it. Three across on a phone, one row
    from 960 px (--n cells) */

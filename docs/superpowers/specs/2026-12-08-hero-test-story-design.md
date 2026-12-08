@@ -104,9 +104,11 @@ page under the hero is rebuilt piece by piece), not this one's.
   `storyAt(t)` to the nodes (no React render per frame), plays and holds the clip.
 - `hero.tsx`: the caption's line; under 960 px the story window and the main button; from 960 px the film as today.
   `[data-film-window]` on the visible window (the float bar and the tests key on it).
-- The film's phone layout (`.hf-p`, `FILM.phone`, ~6.7 kB of the hero's markup) is drawn nowhere now. Removing it touches
-  about 50 film test references, so it is the next cleanup, not this build; until then the hero's markup budget
-  (`film-markup.test.ts`) is 56 kB (52.4 kB measured), back to 48 kB with the cleanup.
+- Screen 2's thread (`hero/story-chat.tsx`) is drawn in the browser once the window is a screen away: as server markup
+  it was 9 kB sent twice (HTML and the page's data) and cost the first paint ~40 ms on the slow-phone test (2.00 s against
+  the 2.0 s bar). The server draws screen 1 and screen 2's band; the hero stays under its 48 kB markup budget.
+- The film's phone layout (`.hf-p`, `FILM.phone`, ~6.7 kB) is drawn nowhere now. Removing it touches about 50 film test
+  references, so it is the next cleanup, not this build; its phone e2e tests are skipped until then.
 
 ## 7. Tests and checks
 
