@@ -17,7 +17,8 @@ import { coverThumbUrl } from "./thumb";
  * already complete and 0 wide, it failed, and `readEarlyError` takes it as its `onError` (measured on
  * /dev/answers: the broken-picture glyph, never the fallback). Each <img> is read once, when it mounts
  * (StrictMode attaches a client ref twice), and only after a load was tried (`currentSrc`): a lazy
- * picture not yet asked for is not a failure.
+ * picture not yet asked for is not a failure. The legacy `CoverFill` does not pass it on purpose: its
+ * callers are all flag-off screens, which draw exactly as before.
  */
 export function useCoverSource(
   src: string | null | undefined,
