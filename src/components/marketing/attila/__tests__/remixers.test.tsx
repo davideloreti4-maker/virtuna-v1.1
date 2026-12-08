@@ -18,16 +18,22 @@ const tabs = () => screen.getAllByRole("tab");
 const shownPair = () => screen.getByRole("tabpanel");
 
 describe("these creators are printing views, remixing viral videos (owner 2026-12-08)", () => {
-  it("says it in two tones, then the creators as tabs, each with their followers as counted", () => {
+  it("says it in two tones; under the pair, VolumeReel's switcher: each creator's remix, small, its plays under it", () => {
     render(<Remixers />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("These creators are printing views. Remixing viral videos.");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("These creators are printing millions. Remixing viral videos.");
     expect(screen.getByRole("tablist")).toHaveAccessibleName(WORDS.remixers.tabs);
-    expect(tabs().map((t) => t.textContent)).toEqual([
-      "Nick DiGiovanni 13.8M followers",
-      "Dude Dans 2.6M followers",
-      "Eitan Bernath 2.3M followers",
-      "Feel Good Foodie 2.1M followers",
+    // a tab says who it is to a reader; on screen, the remix's frame and its plays
+    expect(tabs().map((t) => t.getAttribute("aria-label"))).toEqual([
+      "Nick DiGiovanni, 13.8M followers",
+      "Dude Dans, 2.6M followers",
+      "Eitan Bernath, 2.3M followers",
+      "Feel Good Foodie, 2.1M followers",
     ]);
+    expect(tabs().map((t) => t.textContent)).toEqual(REMIXERS.map((r) => short(r.remix.plays)));
+    REMIXERS.forEach((r, i) => expect(tabs()[i]!.querySelector("img")).toHaveAttribute("src", r.remix.img));
+    // the switcher stands under the pairs
+    const list = screen.getByRole("tablist");
+    for (const panel of document.querySelectorAll('[role="tabpanel"]')) expect(panel.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("opens on the first creator: the viral post they remade beside their remake, each opening its post, with its plays and its @", () => {
@@ -35,13 +41,18 @@ describe("these creators are printing views, remixing viral videos (owner 2026-1
     expect(tabs()[0]).toHaveAttribute("aria-selected", "true");
     const pair = shownPair();
     const r = REMIXERS[0]!;
+    // who: the creator picked, their name and followers, over the pair
+    expect(pair.querySelector("p")!.textContent).toBe("Nick DiGiovanni 13.8M followers");
     const [left, right] = within(pair).getAllByRole("link");
     expect(left).toHaveAttribute("href", r.original.url);
     expect(right).toHaveAttribute("href", r.remix.url);
     expect(left).toHaveAccessibleName(WORDS.remixers.see(handleOf(r.original), WORDS.remixers.original, short(r.original.plays)));
-    expect(right).toHaveAccessibleName(WORDS.remixers.see(handleOf(r.remix), WORDS.remixers.remix(r.name), short(r.remix.plays)));
-    expect(left!.textContent).toBe(`${WORDS.remixers.original}${short(r.original.plays)}${handleOf(r.original)}`);
-    expect(right!.textContent).toBe(`${WORDS.remixers.remix(r.name)}${short(r.remix.plays)}${handleOf(r.remix)}`);
+    expect(right).toHaveAccessibleName(WORDS.remixers.see(handleOf(r.remix), WORDS.remixers.remix, short(r.remix.plays)));
+    // a strong chip on each: which side, and its plays (VolumeReel's "Viral post · 861K views"); its @ at the foot
+    expect(left!.textContent).toBe(`Viral post${short(r.original.plays)}${handleOf(r.original)}`);
+    expect(right!.textContent).toBe(`Remix${short(r.remix.plays)}${handleOf(r.remix)}`);
+    expect(left).toHaveAttribute("data-which", "original");
+    expect(right).toHaveAttribute("data-which", "remix");
     for (const a of [left!, right!]) {
       expect(a).toHaveAttribute("target", "_blank");
       expect(a.getAttribute("rel")).toContain("noopener");

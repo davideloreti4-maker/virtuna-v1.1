@@ -22,24 +22,28 @@ const EYE = (
   </svg>
 );
 
-/** One side of the pair: the post's clip over its still, which side it is in a chip, its plays and its @, opening it. */
+/**
+ * One side of the pair: the post's clip over its still, and on it, strongly, which side it is and its plays in a chip
+ * at the top (VolumeReel's "Viral post · 861K views"): the viral post's chip dark, the remix's in the page's cream.
+ * Its @ at the foot. The side opens its post.
+ */
 function Side({ clip, label, which }: { clip: RemixClip; label: string; which: "original" | "remix" }) {
   const handle = handleOf(clip);
   const plays = short(clip.plays);
   return (
     <a className={x.rmSide} data-which={which} href={clip.url} target="_blank" rel="noopener noreferrer nofollow" aria-label={WORDS.remixers.see(handle, label, plays)}>
       {/* eslint-disable-next-line @next/next/no-img-element -- the clip's first frame, lazy, far below the first screen */}
-      <img src={clip.img} alt="" width={160} height={284} loading="lazy" decoding="async" fetchPriority="low" />
+      <img src={clip.img} alt="" width={160} height={267} loading="lazy" decoding="async" fetchPriority="low" />
       <video data-src={clip.video} muted playsInline loop preload="none" aria-hidden="true" />
       <span className={x.rmChip} aria-hidden="true">
-        {label}
-      </span>
-      <span className={x.fmtW} aria-hidden="true">
-        <b>
+        <b>{label}</b>
+        <span>
           {EYE}
           {plays}
-        </b>
-        <small>{handle}</small>
+        </span>
+      </span>
+      <span className={x.rmAt} aria-hidden="true">
+        {handle}
       </span>
     </a>
   );
@@ -47,9 +51,10 @@ function Side({ clip, label, which }: { clip: RemixClip; label: string; which: "
 
 /**
  * Creators printing views by remixing (owner 2026-12-08: "remixing viral videos is working for all kind of creators";
- * VolumeReel's "Viral post | remake" pair, with the videos playing). The headline, then creators as tabs, each with
- * their followers; under the one picked, the viral post they remade beside their remake, both playing muted while on
- * screen (strip-clips.tsx), each its plays and its @, opening the post. Real public posts (remixers-data.ts), drawn
+ * VolumeReel's "Viral post | remake" pair, with the videos playing, and its switcher). The headline, then the creator
+ * picked (their name, their followers) and the viral post they remade beside their remake, both playing muted while on
+ * screen (strip-clips.tsx), each its side and plays in a strong chip and its @, opening the post; under them the
+ * switcher, a small frame of each creator's remix with its plays. Real public posts (remixers-data.ts), drawn
  * everywhere; nobody here is shown as a user of Attila. The tabs are a tab list (arrow keys); the server draws every
  * pair, the others hidden, and a hidden pair fetches nothing.
  */
@@ -73,7 +78,27 @@ export function Remixers() {
         <h2 id="attila-remixers" className={styles.h2}>
           {w.title} <span className={styles.dim}>{w.titleEnd}</span>
         </h2>
-        <div className={x.prTabs} role="tablist" aria-label={w.tabs}>
+        {REMIXERS.map((r, i) => (
+          <div
+            key={r.id}
+            id={`attila-rm-${r.id}-pair`}
+            role="tabpanel"
+            aria-labelledby={`attila-rm-${r.id}`}
+            hidden={i !== on}
+            className={x.rmPanel}
+            data-remixer={r.id}
+          >
+            <p className={x.rmWho}>
+              <b>{r.name}</b> {w.followers(short(r.followers))}
+            </p>
+            <div className={x.rmPair}>
+              <Side clip={r.original} label={w.original} which="original" />
+              <Side clip={r.remix} label={w.remix} which="remix" />
+            </div>
+          </div>
+        ))}
+        {/* the switcher under the pair (VolumeReel's): a creator's remix, small, its plays under it; the picked one ringed */}
+        <div className={x.rmTabs} role="tablist" aria-label={w.tabs}>
           {REMIXERS.map((r, i) => (
             <button
               key={r.id}
@@ -85,29 +110,18 @@ export function Remixers() {
               id={`attila-rm-${r.id}`}
               aria-selected={i === on}
               aria-controls={`attila-rm-${r.id}-pair`}
+              aria-label={w.tab(r.name, short(r.followers))}
               tabIndex={i === on ? 0 : -1}
-              className={x.prTab}
+              className={x.rmTab}
               onClick={() => setOn(i)}
               onKeyDown={onKey(i)}
             >
-              <b>{r.name}</b> <span>{w.followers(short(r.followers))}</span>
+              {/* eslint-disable-next-line @next/next/no-img-element -- the creator's remix, its first frame, 56 px wide */}
+              <img src={r.remix.img} alt="" width={56} height={76} loading="lazy" decoding="async" fetchPriority="low" />
+              <span aria-hidden="true">{short(r.remix.plays)}</span>
             </button>
           ))}
         </div>
-        {REMIXERS.map((r, i) => (
-          <div
-            key={r.id}
-            id={`attila-rm-${r.id}-pair`}
-            role="tabpanel"
-            aria-labelledby={`attila-rm-${r.id}`}
-            hidden={i !== on}
-            className={x.rmPanel}
-            data-remixer={r.id}
-          >
-            <Side clip={r.original} label={w.original} which="original" />
-            <Side clip={r.remix} label={w.remix(r.name)} which="remix" />
-          </div>
-        ))}
       </div>
       <StripClips root="[data-remixers]" />
     </section>

@@ -103,7 +103,7 @@
 .rsec .pIn > h2 { text-align: center; }
 .rc { width: calc(100vw - 2 * var(--g) - 28px); max-width: 360px; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.pane { position: relative; aspect-ratio: 9 / 15; overflow: hidden; border-radius: 16px; background: #191919; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.pane { position: relative; aspect-ratio: 9 / 14; overflow: hidden; border-radius: 16px; background: #191919; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
 .pane[data-which="tested"] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
 .paneShot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* a mock's stand-in video: a soft wash, a play mark, two caption bars; no face, no footage */
@@ -126,36 +126,48 @@
 .rwho .pm { width: 16px; height: 16px; }
 .rwho .see { margin-top: 0; }
 
-/* ── creators printing views by remixing (remixers.tsx): the headline centred, the creators as tabs, the one picked
-   with their pair ── */
+/* ── creators printing millions by remixing (remixers.tsx): the headline centred; the creator picked in one line; the
+   viral post beside the remake, each with a strong chip; under them VolumeReel's switcher ── */
 .prsec .pIn > h2 { text-align: center; }
-/* on a phone one row you swipe (VolumeReel's app chips), the next tab peeking; from 1024 px, centred */
-.prTabs { display: flex; gap: 8px; margin-top: 20px; padding: 0 var(--g); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding: 0 var(--g); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.prTabs::-webkit-scrollbar { display: none; }
-.prTab { display: grid; flex: none; min-height: 52px; align-content: center; padding: 6px 14px; border: 0; border-radius: 14px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s ease, box-shadow 0.15s ease; -webkit-tap-highlight-color: transparent; }
-.prTab b { font-size: 14.5px; line-height: 20px; font-weight: 560; }
-.prTab span { font-size: 12.5px; line-height: 17px; color: var(--mute); font-variant-numeric: tabular-nums; }
-.prTab[aria-selected="true"] { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
-.prTab[aria-selected="true"] span { color: rgba(255, 255, 255, 0.72); }
-.prTab:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-@media (hover: hover) {
-  .prTab:hover { background: rgba(255, 255, 255, 0.04); }
-}
-/* the pair (VolumeReel's "Viral post | remake"): the viral post beside the creator's remake, 9:16, both playing; the
-   remake has the brighter edge */
-.rmPanel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 520px; margin: 14px auto 0; padding: 0 var(--g); }
-.rmSide { position: relative; display: block; aspect-ratio: 9 / 15; overflow: hidden; border-radius: 16px; background: #1a1a1a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.rmSide[data-which="remix"] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
+.rmPanel { margin-top: 16px; padding: 0 var(--g); }
+.rmWho { text-align: center; font-size: 15px; line-height: 21px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.rmWho b { font-weight: 600; color: var(--text); }
+.rmPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 520px; margin: 12px auto 0; }
+.rmSide { position: relative; display: block; aspect-ratio: 9 / 14; overflow: hidden; border-radius: 16px; background: #1a1a1a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.rmSide[data-which="remix"] { box-shadow: inset 0 0 0 1.5px rgba(239, 239, 239, 0.9); }
 .rmSide:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .rmSide img,
 .rmSide video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 .rmSide video { opacity: 0; transition: opacity 0.3s ease; }
 .rmSide video[data-on] { opacity: 1; }
-.rmChip { position: absolute; z-index: 1; left: 8px; top: 8px; max-width: calc(100% - 16px); overflow: hidden; padding: 5px 9px; border-radius: 999px; background: rgba(20, 20, 19, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 11.5px; line-height: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.72); white-space: nowrap; text-overflow: ellipsis; }
-.rmSide[data-which="remix"] .rmChip { color: var(--text); }
+/* the side and its plays, strong (owner 2026-12-08: "pronounce the viral post / remix pill"): the viral post's chip a
+   deep near-black, the remix's in the page's cream with dark words */
+.rmChip { position: absolute; z-index: 1; left: 8px; top: 8px; display: flex; max-width: calc(100% - 16px); height: 30px; align-items: center; gap: 7px; overflow: hidden; padding: 0 11px; border-radius: 999px; background: rgba(12, 12, 12, 0.86); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); font-size: 13px; line-height: 1; white-space: nowrap; }
+.rmChip b { font-weight: 640; letter-spacing: -0.01em; color: #ffffff; }
+.rmChip span { display: flex; align-items: center; gap: 4px; font-weight: 560; color: rgba(255, 255, 255, 0.72); font-variant-numeric: tabular-nums; }
+.rmChip svg { flex: none; width: 13px; height: 13px; }
+.rmSide[data-which="remix"] .rmChip { background: var(--action); box-shadow: none; }
+.rmSide[data-which="remix"] .rmChip b { color: var(--on-action); }
+.rmSide[data-which="remix"] .rmChip span { color: rgba(17, 17, 17, 0.62); }
+/* the @ at the foot, over a short shade */
+.rmAt { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 10px 9px; overflow: hidden; background: linear-gradient(to top, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0) 100%); font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.82); white-space: nowrap; text-overflow: ellipsis; }
+/* the switcher (VolumeReel's): each creator's remix, small, its plays under it; the picked one ringed in cream */
+.rmTabs { display: flex; justify-content: center; gap: 8px; margin-top: 14px; padding: 0 var(--g); }
+.rmTab { display: grid; width: 60px; padding: 3px; border: 0; border-radius: 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--mute); font: inherit; cursor: pointer; transition: box-shadow 0.15s ease, color 0.15s ease; -webkit-tap-highlight-color: transparent; }
+.rmTab img { display: block; width: 100%; height: 64px; border-radius: 9px; object-fit: cover; }
+.rmTab span { padding: 4px 0 2px; text-align: center; font-size: 12px; line-height: 16px; font-weight: 560; font-variant-numeric: tabular-nums; }
+.rmTab[aria-selected="true"] { box-shadow: inset 0 0 0 1.5px var(--text); color: var(--text); }
+.rmTab:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@media (hover: hover) {
+  .rmTab:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
+  .rmTab[aria-selected="true"]:hover { box-shadow: inset 0 0 0 1.5px var(--text); }
+}
 @media (min-width: 1024px) {
-  .prTabs { justify-content: center; margin-top: 40px; padding: 0; overflow: visible; }
-  .rmPanel { gap: 16px; margin-top: 24px; padding: 0; }
+  .rmPanel { margin-top: 32px; padding: 0; }
+  .rmPair { gap: 16px; margin-top: 16px; }
+  .rmTabs { gap: 12px; margin-top: 20px; padding: 0; }
+  .rmTab { width: 68px; }
+  .rmTab img { height: 82px; }
 }
 
 /* ── the founder ── */
@@ -165,7 +177,7 @@
 .fstats b { display: block; font-size: 22px; line-height: 26px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .fstats span { display: block; font-size: 12px; line-height: 16px; color: var(--mute); }
 .fposts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px var(--g) 0; list-style: none; }
-.fposts li { position: relative; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 12px; background: linear-gradient(180deg, #242424 0%, #161616 100%); box-shadow: var(--edge); }
+.fposts li { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 12px; background: linear-gradient(180deg, #242424 0%, #161616 100%); box-shadow: var(--edge); }
 .fposts img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .fposts span { position: absolute; left: 8px; right: 8px; bottom: 8px; display: grid; }
 .fposts b { display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }

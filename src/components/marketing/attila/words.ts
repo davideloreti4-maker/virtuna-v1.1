@@ -112,12 +112,15 @@ export const WORDS = {
   // Creators printing views by remixing (remixers.tsx; owner 2026-12-08: "These creators are printing views,
   // remixing viral videos", VolumeReel's viral post beside its remake). Their own public posts (remixers-data.ts).
   remixers: {
-    title: "These creators are printing views.",
+    // owner 2026-12-08: "these creators are printing millions" (of views: every remix shown has 2.3M plays or more)
+    title: "These creators are printing millions.",
     titleEnd: "Remixing viral videos.",
     tabs: "Creators",
     followers: (n: string) => `${n} followers`,
+    /** a switcher tab's name for a reader: "Nick DiGiovanni, 13.8M followers" */
+    tab: (name: string, followers: string) => `${name}, ${followers} followers`,
     original: "Viral post",
-    remix: (name: string) => `${name}’s remix`,
+    remix: "Remix",
     /** a side's name for a reader: "@natures_food’s viral post, 6.8M plays, on TikTok" */
     see: (handle: string, label: string, plays: string) => `${handle}: ${label.toLowerCase()}, ${plays} plays, on TikTok`,
   },
