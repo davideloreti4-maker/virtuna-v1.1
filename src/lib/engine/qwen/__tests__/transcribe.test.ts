@@ -4,6 +4,8 @@
  * response body is the one measured live on 2026-12-07.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { _setCostWriterForTest, type CostRow } from "@/lib/billing/cost-ledger";
+import { QWEN_ASR_MODEL } from "../client";
 import { transcribeAudio, MAX_ASR_SECONDS } from "../transcribe";
 
 const AUDIO = "https://scontent-fra3-1.cdninstagram.com/o1/v/t2/f2/m78/DgkqUK1xkF0.m4a?oe=6B18B1F4";
@@ -26,7 +28,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  // Back to the shared setup's no-op writer (src/test/setup.ts), not the real database one.
+  _setCostWriterForTest({ insert: async () => {}, markDelivered: async () => {} });
 });
+
+/** The usage ledger's database is the other I/O boundary: an in-memory writer collects its rows. */
+function ledgerRows(): CostRow[] {
+  const rows: CostRow[] = [];
+  _setCostWriterForTest({ insert: async (row) => void rows.push(row), markDelivered: async () => {} });
+  return rows;
+}
+const settle = () => new Promise((r) => setTimeout(r, 30));
 
 function stubFetch(res: () => Response | Promise<Response>) {
   vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
@@ -61,6 +73,37 @@ describe("transcribeAudio", () => {
     stubFetch(() => new Response(JSON.stringify(LIVE_BODY), { status: 200 }));
     expect(await transcribeAudio("http://example.com/a.m4a")).toBeNull();
     expect(calls).toHaveLength(0);
+  });
+
+  it("writes the billed seconds to the usage ledger at $0.000035 a second", async () => {
+    const rows = ledgerRows();
+    stubFetch(() => new Response(JSON.stringify({ ...LIVE_BODY, usage: { ...LIVE_BODY.usage, seconds: 12 } }), { status: 200 }));
+    expect(await transcribeAudio(AUDIO)).toEqual({ text: "Hey, hey, stop! Here you go. He kicked my butt.", language: "en", seconds: 12 });
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]).toMatchObject({
+      provider: "qwen",
+      model: QWEN_ASR_MODEL,
+      usd: expect.closeTo(12 * 0.000035, 9),
+      estimated: false,
+      input_tokens: null,
+      output_tokens: null,
+    });
+  });
+
+  it("writes a reply with no billed seconds as $0, estimated", async () => {
+    const rows = ledgerRows();
+    stubFetch(() => new Response(JSON.stringify({ ...LIVE_BODY, usage: { prompt_tokens: 329 } }), { status: 200 }));
+    expect(await transcribeAudio(AUDIO)).toMatchObject({ seconds: null });
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]).toMatchObject({ provider: "qwen", model: QWEN_ASR_MODEL, usd: 0, estimated: true });
+  });
+
+  it("writes nothing for a call the provider refused", async () => {
+    const rows = ledgerRows();
+    stubFetch(() => new Response("{}", { status: 400 }));
+    expect(await transcribeAudio(AUDIO)).toBeNull();
+    await settle();
+    expect(rows).toEqual([]);
   });
 
   it("caps reels at three minutes", () => {

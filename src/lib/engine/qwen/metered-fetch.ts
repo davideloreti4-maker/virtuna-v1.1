@@ -10,6 +10,9 @@
  * A stream that ends, fails or is cancelled without a usage event still reports once, with no usage
  * (the ledger writes it `estimated`).
  *
+ * Embeddings (`/embeddings`, grounding/embedder.ts): one JSON reply; its input tokens are read off a
+ * clone and reported with zero output tokens, under the request's model.
+ *
  * A refused call (non-2xx) is not billed by the provider and reports nothing.
  */
 import type { QwenUsage } from "./cost";
@@ -118,7 +121,32 @@ export function meterSseStream(
 
 export function meteredFetch({ base = fetch, onUsage }: MeteredFetchOptions): typeof fetch {
   const sink = safely(onUsage);
+
+  const embeddings = async (input: Parameters<typeof fetch>[0], init: RequestInit, body: string) => {
+    let model: string;
+    try {
+      const requested = (JSON.parse(body) as { model?: unknown } | null)?.model;
+      model = typeof requested === "string" ? requested : "unknown";
+    } catch {
+      return base(input, init);
+    }
+    const res = await base(input, init);
+    if (!res.ok) return res;
+    res
+      .clone()
+      .json()
+      .then(
+        (json: { usage?: { prompt_tokens?: number | null } | null }) =>
+          sink(model, json?.usage ? { prompt_tokens: json.usage.prompt_tokens, completion_tokens: 0 } : undefined),
+        () => sink(model, undefined),
+      );
+    return res;
+  };
+
   return async (input, init) => {
+    if (urlOf(input).endsWith("/embeddings") && typeof init?.body === "string") {
+      return embeddings(input, init, init.body);
+    }
     if (!urlOf(input).endsWith("/chat/completions") || typeof init?.body !== "string") return base(input, init);
 
     let body: Record<string, unknown>;

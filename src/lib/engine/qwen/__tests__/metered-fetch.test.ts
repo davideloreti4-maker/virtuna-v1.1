@@ -37,6 +37,18 @@ beforeAll(async () => {
         res.end(JSON.stringify({ error: { message: "bad request" } }));
         return;
       }
+      if (req.url === "/v1/embeddings") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            object: "list",
+            data: [{ object: "embedding", index: 0, embedding: [0.1, 0.2] }],
+            model: lastBody.model,
+            ...(lastBody.model === "no-usage" ? {} : { usage: { prompt_tokens: 40, total_tokens: 40 } }),
+          }),
+        );
+        return;
+      }
       if (lastBody.stream) {
         res.writeHead(200, { "content-type": "text/event-stream" });
         res.write(sse(chunk(lastBody.model, "Hel", null)));
@@ -139,5 +151,22 @@ describe("meteredFetch", () => {
     ).rejects.toThrow();
     await settle();
     expect(seen).toEqual([]);
+  });
+  // `encoding_format: "float"` as the real caller sends it (grounding/embedder.ts): without it the SDK asks
+  // for base64 and decodes the reply itself.
+  it("reads usage off an embeddings reply and leaves the vectors alone", async () => {
+    const seen: Seen = [];
+    const res = await clientFor(seen).embeddings.create({ model: "text-embedding-v4", input: ["hi"], encoding_format: "float" });
+    await settle();
+    expect(res.data.map((d) => d.embedding)).toEqual([[0.1, 0.2]]);
+    expect(seen).toEqual([{ model: "text-embedding-v4", usage: { prompt_tokens: 40, completion_tokens: 0 } }]);
+  });
+
+  it("records an embeddings reply with no usage once, without usage, and a refused one not at all", async () => {
+    const seen: Seen = [];
+    await clientFor(seen).embeddings.create({ model: "no-usage", input: ["hi"], encoding_format: "float" });
+    await expect(clientFor(seen).embeddings.create({ model: "refused", input: ["hi"], encoding_format: "float" })).rejects.toThrow();
+    await settle();
+    expect(seen).toEqual([{ model: "no-usage", usage: undefined }]);
   });
 });

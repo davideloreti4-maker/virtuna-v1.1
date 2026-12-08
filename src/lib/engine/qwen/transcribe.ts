@@ -10,6 +10,7 @@
  * Never throws: a transcript is an enrichment, so every failure is null and the reel is watched visually, exactly
  * like a TikTok post with no subtitles.
  */
+import { recordCost } from "@/lib/billing/cost-ledger";
 import { createLogger } from "@/lib/logger";
 import { DASHSCOPE_ENDPOINT, QWEN_ASR_MODEL } from "./client";
 
@@ -64,6 +65,8 @@ export async function transcribeAudio(
     const rawSeconds = json.usage?.seconds;
     const seconds = typeof rawSeconds === "number" ? rawSeconds : null;
     log.info("asr ok", { model: QWEN_ASR_MODEL, seconds, cost_cents: seconds === null ? null : seconds * USD_PER_SECOND * 100 });
+    // A raw fetch, not the metered client: its cost is written to the usage ledger here.
+    recordCost({ provider: "qwen", model: QWEN_ASR_MODEL, usd: seconds === null ? 0 : seconds * USD_PER_SECOND, estimated: seconds === null });
     return { text, language, seconds };
   } catch (err) {
     log.warn("asr threw", { error: err instanceof Error ? err.message : String(err) });

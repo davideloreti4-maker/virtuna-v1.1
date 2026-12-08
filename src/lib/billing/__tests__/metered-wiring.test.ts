@@ -73,4 +73,10 @@ describe("metering guard", () => {
     for (const f of clients) expect(read(join(SRC, f))).toContain("fetch: meteredFetch(");
   });
 
+  it("every file in src that reads the DashScope key writes its calls' cost to the ledger", () => {
+    const callers = sourceFiles(SRC).filter((f) => read(join(SRC, f)).includes("process.env.DASHSCOPE_API_KEY"));
+    expect(callers).toContain("lib/engine/qwen/client.ts"); // the scan found the key readers at all
+    const unmetered = callers.filter((f) => !/fetch: meteredFetch\(|recordCost\(|recordQwenUsage\(/.test(read(join(SRC, f))));
+    expect(unmetered).toEqual([]);
+  });
 });

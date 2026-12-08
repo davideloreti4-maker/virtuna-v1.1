@@ -3,7 +3,9 @@
  * thing replaced (a fake `fetch`); the request building, the answer reading and every failure path are the
  * real code. A live call is in the PR's check, not here.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { _setCostWriterForTest, type CostRow } from "@/lib/billing/cost-ledger";
+import { QWEN_CREATIVE_MODEL } from "@/lib/engine/qwen/creative";
 import { MAX_WEB_CALLS, RESPONSES_URL, WEB_TIMEOUT_MS, answerOf, citedSourcesOf, runWebTool, sourcesOf, webRequest } from "../web-tool";
 import { WEB_SEARCH_REPLY } from "./fixtures/web-search-reply";
 
@@ -89,6 +91,52 @@ describe("runWebTool", () => {
   it("gives a lookup well under the chat route's 300 s, even two in a row beside a skill run", () => {
     // Measured lookups take 9 to 20 s; two of them plus a qwen4-max skill run (up to ~80 s) must fit in 300 s.
     expect(WEB_TIMEOUT_MS * MAX_WEB_CALLS + 80_000).toBeLessThanOrEqual(180_000);
+  });
+});
+
+describe("runWebTool usage ledger", () => {
+  /** The usage ledger's database is the other I/O boundary: an in-memory writer collects its rows. */
+  const ledgerRows = (): CostRow[] => {
+    const rows: CostRow[] = [];
+    _setCostWriterForTest({ insert: async (row) => void rows.push(row), markDelivered: async () => {} });
+    return rows;
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  // Back to the shared setup's no-op writer (src/test/setup.ts), not the real database one.
+  afterEach(() => _setCostWriterForTest({ insert: async () => {}, markDelivered: async () => {} }));
+
+  it("writes the reply's reported tokens for the writing model, and returns the same answer", async () => {
+    const rows = ledgerRows();
+    const res = await runWebTool("web_search", { question: "chicken thighs Lidl" }, { fetch: reply({ ...answered, usage: { input_tokens: 1000, output_tokens: 200, total_tokens: 1200 } }), apiKey: "k" });
+    expect(res).toEqual({ ok: true, answer: expect.stringContaining("€4.49"), sources: [] });
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]).toMatchObject({ provider: "qwen", model: QWEN_CREATIVE_MODEL, input_tokens: 1000, output_tokens: 200, estimated: false });
+  });
+
+  it("writes a reply with no usage, or a usage it cannot read, as estimated", async () => {
+    const rows = ledgerRows();
+    const res = await runWebTool("web_search", { question: "chicken thighs Lidl" }, { fetch: reply(answered), apiKey: "k" });
+    expect(res).toEqual({ ok: true, answer: expect.stringContaining("€4.49"), sources: [] });
+    await runWebTool("web_search", { question: "x" }, { fetch: reply({ ...answered, usage: { input_tokens: "1000", output_tokens: 200 } }), apiKey: "k" });
+    await vi.waitFor(() => expect(rows).toHaveLength(2));
+    expect(rows.map((r) => [r.model, r.estimated])).toEqual([[QWEN_CREATIVE_MODEL, true], [QWEN_CREATIVE_MODEL, true]]);
+  });
+
+  it("writes a billed reply that carried no answer, and returns the same failure", async () => {
+    const rows = ledgerRows();
+    const res = await runWebTool("web_search", { question: "x" }, { fetch: reply({ output: [], usage: { input_tokens: 900, output_tokens: 0 } }), apiKey: "k" });
+    expect(res).toEqual({ ok: false, error: "the web lookup came back empty" });
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]).toMatchObject({ model: QWEN_CREATIVE_MODEL, input_tokens: 900, output_tokens: 0, estimated: false });
+  });
+
+  it("writes nothing for a refused call or a thrown fetch", async () => {
+    const rows = ledgerRows();
+    expect(await runWebTool("web_search", { question: "x" }, { fetch: reply({ error: "busy" }, 500), apiKey: "k" })).toEqual({ ok: false, error: "the web lookup failed (500)" });
+    const down = vi.fn(async () => { throw new Error("socket hang up"); }) as unknown as typeof fetch;
+    expect(await runWebTool("web_search", { question: "x" }, { fetch: down, apiKey: "k" })).toEqual({ ok: false, error: "the web lookup failed" });
+    await settle();
+    expect(rows).toEqual([]);
   });
 });
 
