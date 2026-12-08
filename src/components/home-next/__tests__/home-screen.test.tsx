@@ -414,9 +414,9 @@ describe("HomeScreen — Recent from Library's summary (Library plan, Task 7)", 
 
   it("a simulated chat has its gauge, 40 wide: a link to its result, outside the row's button", () => {
     const p = renderHome({ recent: SUMMED });
-    const link = screen.getByRole("link", { name: "Open the result: Meal prep for busy students" });
+    const link = screen.getByRole("link", { name: "66% would stop to watch: open the result for Meal prep for busy students" });
     expect(link).toHaveAttribute("href", "/simulation/hook/t1/k1");
-    expect(link).toHaveAccessibleDescription("66% would stop to watch");
+    expect(link).toHaveAccessibleDescription("");
     expect(link).toHaveTextContent("66");
     expect(link).toHaveStyle({ width: "40px", height: "40px" });
     expect(rowOf("Meal prep for busy students").contains(link)).toBe(false);
@@ -424,9 +424,7 @@ describe("HomeScreen — Recent from Library's summary (Library plan, Task 7)", 
     fireEvent.click(link);
     expect(p.onOpenThread).not.toHaveBeenCalled();
 
-    expect(screen.getByRole("link", { name: "Open the result: Fake a $10M camera move" })).toHaveAccessibleDescription(
-      "38% watch to the end",
-    );
+    expect(screen.getByRole("link", { name: "38% watch to the end: open the result for Fake a $10M camera move" })).toHaveAccessibleDescription("");
   });
 
   it("a chat with nothing simulated has no gauge", () => {

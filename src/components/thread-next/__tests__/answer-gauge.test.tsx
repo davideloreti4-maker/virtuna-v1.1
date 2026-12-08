@@ -11,7 +11,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
-import { SmallGauge } from "../answer-gauge";
+import { resultLinkName, SmallGauge, stopWords } from "../answer-gauge";
 
 afterEach(cleanup);
 
@@ -90,13 +90,17 @@ describe("SmallGauge", () => {
 });
 
 describe("SmallGauge — a simulated gauge links to its result (step 2, fix round 1)", () => {
-  it("done with an href: ONE link named after the text, described by the number, its data kept", () => {
+  // Named by its number first, like every result link (WCAG 2.5.3, label in name; parked from the final
+  // review): the number is in the name, so it is not read again as a description.
+  it("done with an href: ONE link named by its number, then the text, its data kept", () => {
     render(<SmallGauge state={{ kind: "done", value: 30 }} label={HOOK} href="/simulation/hook/t/k" />);
     const link = screen.getByRole("link");
     const name = link.getAttribute("aria-label") ?? "";
-    expect(name.startsWith("Open the result: I spent $40 on meal prep")).toBe(true);
-    expect(name.length).toBeLessThanOrEqual("Open the result: ".length + 60);
-    expect(link).toHaveAccessibleDescription("30% would stop to watch");
+    expect(name.startsWith("30% would stop to watch: open the result for I spent $40 on meal prep")).toBe(true);
+    expect(name.length).toBeLessThanOrEqual("30% would stop to watch: open the result for ".length + 60);
+    expect(name).toBe(resultLinkName(stopWords(30), HOOK));
+    expect(link).toHaveAccessibleDescription("");
+    expect(link).not.toHaveAttribute("aria-describedby");
     expect(link).toHaveAttribute("href", "/simulation/hook/t/k");
     expect(link).toHaveAttribute("data-gauge", "done");
     expect(link).toHaveAttribute("data-value", "30");
@@ -113,7 +117,7 @@ describe("SmallGauge — a simulated gauge links to its result (step 2, fix roun
     const { unmount } = render(
       <SmallGauge state={{ kind: "done", value: 38 }} label="A take" href="/simulation/a1" words="38% watch to the end" />,
     );
-    expect(screen.getByRole("link", { name: "Open the result: A take" })).toHaveAccessibleDescription("38% watch to the end");
+    expect(screen.getByRole("link", { name: "38% watch to the end: open the result for A take" })).toHaveAccessibleDescription("");
     unmount();
     render(<SmallGauge state={{ kind: "done", value: 38 }} label="A take" words="38% watch to the end" />);
     expect(screen.getByRole("img", { name: "38% watch to the end" })).toHaveTextContent("38");
@@ -217,13 +221,14 @@ describe("SmallGauge — a score that lands while watched counts up (thread feel
     expect(clock.pending()).toEqual([]);
   });
 
-  it("a linked gauge counts the same, and its description is the final number from the first frame", () => {
+  it("a linked gauge counts the same, and its name says the final number from the first frame", () => {
     motion("allowed");
     const clock = frames();
     const { rerender } = render(<SmallGauge state={{ kind: "running" }} label="A hook" href="/simulation/hook/t/k" />);
     rerender(<SmallGauge state={{ kind: "done", value: 30 }} label="A hook" href="/simulation/hook/t/k" />);
     const link = screen.getByRole("link");
-    expect(link).toHaveAccessibleDescription("30% would stop to watch");
+    expect(link).toHaveAccessibleName("30% would stop to watch: open the result for A hook");
+    expect(link).toHaveAccessibleDescription("");
     expect(link).toHaveAttribute("data-value", "30");
     expect(Number(numberOf(link))).toBeLessThan(30);
     clock.advance(700);

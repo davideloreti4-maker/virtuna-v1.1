@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { circles } from "@/components/result/audience-ring";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
@@ -18,11 +18,10 @@ import { ringDots, type RingLayout } from "@/lib/result/ring-layout";
  * - running: the audience ring in small, half lit (`rl(s, 52)`), turning slowly, named "Testing" (the
  *   thread's word for a text test, owner 2026-12-07). Not with reduced motion: then it stands still.
  * - done: the ink arc and the number, "would stop to watch". With its result page (`href`, step 2) it
- *   is ONE link around the same picture, named "Open the result: <text>" and described by the number
- *   (the name replaces the content, so the number is read as the description). Without one, not a
- *   control. A score that lands while the creator watches draws and counts up (`useCountUp`). This
- *   gauge's link keeps that old name until a Library/Home sweep; the thread's links (the script's
- *   opening and the remix hook, both `test-status.tsx`) say their number first (final review F2).
+ *   is ONE link around the same picture, named by its number first, like every result link
+ *   (`resultLinkName`: "41% would stop to watch: open the result for <text>", "38% watch to the end: …"
+ *   for a video in Library), so the number is read once, in the name. Without one, not a control. A
+ *   score that lands while the creator watches draws and counts up (`useCountUp`).
  *
  * Geometry as drawn, for any size (46 by default; Library draws its own): a 270° arc
  * from 135°, stroke 9.8% of the size, 1.5 inside the box; no tick (no "usual"). The track is
@@ -49,9 +48,19 @@ export function clipName(text: string): string {
   return t.length <= NAME_CHARS ? t : `${t.slice(0, NAME_CHARS - 1).trimEnd()}…`;
 }
 
-/** A simulated text's number in words: the done gauge's name, and a result link's description. */
+/** A simulated text's number in words: the done gauge's name, and the start of its result link's name. */
 export function stopWords(value: number): string {
   return `${Math.round(value)}% would stop to watch`;
+}
+
+/**
+ * A result link's name: the number in its words first, the words the link shows, then where it goes
+ * ("41% would stop to watch: open the result for <text>"; WCAG 2.5.3, label in name, controller ruling
+ * 2026-12-07), so a voice user can say what they see. Every link to a result page that shows a number
+ * names it so: the thread's (`TestStatus`), Library's and Home's (`SmallGauge`).
+ */
+export function resultLinkName(words: string, text: string): string {
+  return `${words}: open the result for ${clipName(text)}`;
 }
 
 /** An arc on a circle, clockwise from `a0` to `a1` degrees (0° points right). The drawing's `arcP`. */
@@ -234,7 +243,6 @@ export function SmallGauge({
    *  ("38% watch to the end" for a video, in Library). Default: `stopWords(value)`. */
   words?: string;
 }) {
-  const numberId = useId();
   const count = useCountUp(state.kind);
   const box = { width: size, height: size };
 
@@ -284,21 +292,18 @@ export function SmallGauge({
       </svg>
     );
     if (href) {
-      // `pointer-events-auto`: a pack's gauge column passes every other tap through to its row.
+      // `pointer-events-auto`: a pack's gauge column passes every other tap through to its row. The
+      // name starts with the number it shows, so the number is not read again as a description.
       return (
         <Link
           href={href}
           data-gauge="done"
           data-value={value}
-          aria-label={`Open the result: ${clipName(label)}`}
-          aria-describedby={numberId}
+          aria-label={resultLinkName(words ?? stopWords(value), label)}
           className="tap-44 pointer-events-auto relative block shrink-0 rounded-full"
           style={box}
         >
           {picture}
-          <span id={numberId} className="sr-only">
-            {words ?? stopWords(value)}
-          </span>
         </Link>
       );
     }

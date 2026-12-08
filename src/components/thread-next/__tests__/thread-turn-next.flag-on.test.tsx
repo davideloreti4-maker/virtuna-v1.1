@@ -278,7 +278,7 @@ describe("the hook pack's numbers and actions", () => {
     await act(async () => reacts()[2]!.resolve(reacted(45)));
     await waitFor(() => expect(screen.getAllByRole("img", { name: /% would stop to watch$/ })).toHaveLength(3));
     await settle();
-    expect(screen.queryAllByRole("link", { name: /^Open the result: / })).toHaveLength(0);
+    expect(screen.queryAllByRole("link", { name: /: open the result for / })).toHaveLength(0);
     // Under any name: the pack's card holds no link at all.
     expect(within(cards()[0] as HTMLElement).queryAllByRole("link")).toHaveLength(0);
   });
@@ -823,7 +823,7 @@ describe("step 2: a pack row opens its details", () => {
     await act(async () => reacts()[0]!.resolve(reacted(30)));
     expect(await screen.findByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
     await settle();
-    expect(screen.queryAllByRole("link", { name: /^Open the result/ })).toHaveLength(0);
+    expect(screen.queryAllByRole("link", { name: /: open the result for / })).toHaveLength(0);
     expect(within(cards()[0] as HTMLElement).queryAllByRole("link")).toHaveLength(0);
     fireEvent.click(rowButton(HOOK_1));
     expect(screen.getByRole("dialog", { name: HOOK_1 })).toBeInTheDocument();
