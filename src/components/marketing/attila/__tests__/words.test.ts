@@ -53,7 +53,7 @@ describe("WORDS", () => {
     expect(JSON.stringify({ ...WORDS, hero })).not.toMatch(/trained on|guarantee|go viral|\bmillion\b|\bbillion\b|you will get/i);
     // the window's caption says what the visitor does with the clone, before posting (owner 2026-12-08); the dataset is
     // the headline's
-    expect(WORDS.hero.clone.line).toBe("Test your video on them before you post.");
+    expect(WORDS.hero.clone.titleEnd).toBe("Test your video on them before you post.");
     // the hero's other functions, exactly (the JSON guards above cannot see a function's words; the figures are passed
     // in from scale.ts and ledger-data.ts, never typed here)
     // the line under the headline is the proof alone (clean-UX pass 2026-12-08: "Stop guessing. Steal…" cut; the

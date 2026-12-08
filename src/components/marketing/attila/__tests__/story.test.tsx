@@ -205,9 +205,9 @@ describe("the phone window's engine", () => {
     expect(read()).toMatchObject({ count: "995", s1: "translateX(0%)", s2: "translateX(-100%)", field: "Reply…", asked: false, answered: false, chips: false });
     st.apply(storyAt(3.3));
     expect(read().count).toBe("670");
-    st.apply(storyAt(4.7));
+    st.apply(storyAt(5.9));
     expect(read()).toMatchObject({ s1: "translateX(100%)", s2: "translateX(0%)", field: "Why did they scroll at 0:03?" });
-    st.apply(storyAt(6.9));
+    st.apply(storyAt(8.1));
     expect(read()).toMatchObject({ asked: true, answered: true, p2: "Open on the finished meals, and say hello after.", chips: true });
     st.destroy();
   });
