@@ -145,7 +145,7 @@ import { subscribeLetGoRunsEnded } from "@/lib/thread-next/let-go-runs";
 import { noteRunEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
 import { anySheetOpen, subscribeOpenSheets } from "@/lib/thread-next/open-sheets";
 import { TurnOpsContext, type TurnOps } from "@/lib/thread-next/turn-ops-context";
-import { chooseVersion, shownChoiceOf } from "@/lib/thread-next/turn-ops";
+import { chooseVersion, newestVersionOf, shownChoiceOf } from "@/lib/thread-next/turn-ops";
 import { cleanThreadTitle, isSimulationTurn } from "@/lib/threads/title";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import type { ThreadSummary } from "@/hooks/queries/use-threads";
@@ -2609,12 +2609,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     },
     [chatStart, chatReset, platform, showSentTurn, sendOrHold, setLastUserTurn, cancelTurnChoice],
   );
+  // A flip names the newest version on screen: the route refuses it once a newer one is stored (a Try again
+  // pressed while it was in flight, or one from another tab), so that version's late rows stay in it.
   const chooseLastVersion = useCallback(
     (userMessageId: string) => {
+      const newest = newestVersionOf(persistedChatTurns);
+      if (!newest) return;
       setPersistedChatTurns((turns) => chooseVersion(turns, userMessageId));
-      saveTurnChoice(userMessageId);
+      saveTurnChoice(userMessageId, newest);
     },
-    [saveTurnChoice],
+    [saveTurnChoice, persistedChatTurns],
   );
   // A live Try again or Edit (§6.6) draws in place of the turn it replaces: that turn is not drawn while the
   // replacement owns the live slot (`persistedStreamTurns`, below). The fold (or a stopped replacement's

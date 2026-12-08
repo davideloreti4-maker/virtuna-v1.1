@@ -875,7 +875,7 @@ describe("the messages", () => {
     // No read of their own: the chats' read embeds them, oldest first (equal times: by id), and counts them.
     expect(reads("messages")).toEqual([]);
     for (const q of reads("threads")) {
-      expect(embedOf(q, "messages")).toEqual({ columns: ["body", "created_at"], filters: [], order: [["created_at", true], ["id", true]] });
+      expect(embedOf(q, "messages")).toEqual({ columns: ["id", "role", "body", "created_at"], filters: [], order: [["created_at", true], ["id", true]] });
       expect(q.embeds.filter((e) => e.table === "messages" && e.columns === "count")).toHaveLength(1);
     }
   });
@@ -894,6 +894,35 @@ describe("the messages", () => {
     // Only the chat the cap cut short (2 of its 5 came embedded) is read again, by itself, two at a time.
     expect(reads("messages")).toHaveLength(3);
     for (const q of reads("messages")) expect(q.filters).toEqual([{ op: "in", column: "thread_id", value: [chat.id] }]);
+  });
+
+  // #680 follow-up: a Try again keeps every version of a turn in the thread; the row counts the one the chat
+  // shows (its newest, or the one a flip chose), as the chat draws it, never every version kept.
+  it("a turn tried again is counted as the chat shows it: the version on screen, not every version kept", async () => {
+    const GET = await load(true);
+    const ASK = "hooks for meal prep";
+    const IDEAS_BODY = stamped(runHeader("ideas"), ...IDEAS_4, md("Four angles."));
+    const versioned = (id: string, v1Answer: unknown, choice: boolean) => {
+      const [q1, a1, q2, a2, pick] = messagesOf(id, [bare(md(ASK)), v1Answer, null, HOOKS_BODY, null]);
+      const rows = [q1!, a1!, { ...q2!, role: "user", body: bare({ type: "markdown", props: { text: ASK, replaces: q1!.id } }) }, a2!];
+      return choice ? [...rows, { ...pick!, body: bare({ type: "turn-choice", props: { chosen: q1!.id } }) }] : rows;
+    };
+    const tried = thread({ id: uuid(1), updated: stamp(1) });
+    const flipped = thread({ id: uuid(2), updated: stamp(2) });
+    seed({ threads: [tried, flipped], messages: [...versioned(tried.id, HOOKS_BODY, false), ...versioned(flipped.id, IDEAS_BODY, true)] });
+
+    const once = { ...chatSummaryOf([HOOKS_BODY], {}).counts };
+    expect(once.hooks).toBe(MEAL_PREP_HOOKS.length);
+    for (const maxRows of [1000, 2]) {
+      // Embedded whole, and read again past the row cap: the same rows either way.
+      fake.state.maxRows = maxRows;
+      const page = await pageOf(await call(GET));
+      // Two versions of five hooks each: five, as the chat shows.
+      expect(page.chats[0]!.summary.counts).toEqual(once);
+      // Flipped back to its ideas version: the ideas, and none of the newest version's hooks.
+      expect(page.chats[1]!.summary.counts).toEqual({ ...once, hooks: 0, ideas: IDEAS_4.length });
+      expect(page.chats[1]!.summary.lead).toBe("ideas");
+    }
   });
 
   it("a page with no chat reads no message", async () => {

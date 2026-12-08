@@ -355,7 +355,7 @@ describe("the arrows on the last turn (§6.5)", () => {
     expect(await screen.findByText("Evenings.")).toBeInTheDocument();
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
     await waitFor(() => expect(requests("/api/threads/t1/turn-choice")).toHaveLength(1), { timeout: 2000 });
-    expect(bodyOf(requests("/api/threads/t1/turn-choice")[0]!)).toEqual({ chosen: "q1" });
+    expect(bodyOf(requests("/api/threads/t1/turn-choice")[0]!)).toEqual({ chosen: "q1", newest: "q2" });
 
     fireEvent.change(text(), { target: { value: "and on weekends?" } });
     fireEvent.click(send());
@@ -378,7 +378,7 @@ describe("the arrows on the last turn (§6.5)", () => {
     fireEvent.click(send());
     await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
     expect(requests("/api/threads/t1/turn-choice")).toHaveLength(1);
-    expect(bodyOf(requests("/api/threads/t1/turn-choice")[0]!)).toEqual({ chosen: "q1" });
+    expect(bodyOf(requests("/api/threads/t1/turn-choice")[0]!)).toEqual({ chosen: "q1", newest: "q2" });
     const at = (path: string) => calls.findIndex((c) => c.url.includes(path));
     expect(at("/api/threads/t1/turn-choice")).toBeLessThan(at("/api/tools/chat"));
     // Saved once: the settle timer does not send it again.
@@ -400,6 +400,21 @@ describe("the arrows on the last turn (§6.5)", () => {
     const at = (path: string) => calls.findIndex((c) => c.url.includes(path));
     expect(at("/api/threads/t1/turn-choice")).toBeGreaterThanOrEqual(0);
     expect(at("/api/threads/t1/turn-choice")).toBeLessThan(at("/api/tools/profile"));
+  });
+
+  // #680 follow-up: the flip names the newest version the screen held (not the one shown, not the one chosen),
+  // so the route can refuse it once a newer version is stored.
+  it("a flip names the turn's newest version as the screen holds it", async () => {
+    const v1 = [q("q1", ASK), a("a1", "Evenings.")];
+    const v2 = [q("q2", ASK, "q1"), a("a2", "Mornings.")];
+    const v3 = [q("q3", ASK, "q1"), a("a3", "Noon.")];
+    threadFixture = { threadId: "t1", messages: [{ ...v2[0]!, versions: { current: 1, members: [v1, v2, v3] } }, v2[1]!], simSeals: {} };
+    await renderComposer();
+    await screen.findByText("Mornings.");
+    fireEvent.click(screen.getByRole("button", { name: "Previous version" }));
+    expect(await screen.findByText("Evenings.")).toBeInTheDocument();
+    await waitFor(() => expect(requests("/api/threads/t1/turn-choice")).toHaveLength(1), { timeout: 2000 });
+    expect(bodyOf(requests("/api/threads/t1/turn-choice")[0]!)).toEqual({ chosen: "q1", newest: "q3" });
   });
 
   it("the arrows are disabled while the field's own run is out (an evidence read)", async () => {
