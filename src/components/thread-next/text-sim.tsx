@@ -23,7 +23,9 @@
  * with no population signature (a preset) and still bills, so every later run would also be paid
  * for and show no number. 402 → the credit wall, this text failed, the rest of the queue dropped (do
  * not keep spending into a wall). Any other status or a network error → failed, the queue goes on.
- * A 401 also announces the ended session, as the legacy fire does.
+ * A 401 also announces the ended session, as the legacy fire does. A request still open after
+ * `TEXT_TEST_TIMEOUT_MS` is a stall: it is aborted and fails as a network error does ("Couldn't
+ * test", the queue goes on), so it cannot hold every text-result link that waits on `busy`.
  *
  * The request asks for the route's stream (spec 2026-12-07 §5): the run's phases land as steps
  * (`stepsOf`, the running text only), and its `done` frame carries the same 200 body the JSON does. An
@@ -215,16 +217,42 @@ function sealOf(data: unknown): SimSeal | null {
   return stopNumberOf(seal) === null ? null : seal;
 }
 
-/** A stream that ended without a `done` frame (an `error` frame, or a cut connection). */
+/** A stream that ended without a `done` frame (an `error` frame, a cut connection, or the time limit). */
 const STREAM_FAILED = Symbol("stream failed");
+
+/**
+ * How long one text test's request may stay open, from its own start (not its batch's). Past it the
+ * request is a stall, not a slow run: the route's slowest healthy run is its one Flash call, capped at
+ * 60 s (`run-flash-text-mode.ts`; the concurrent characterize at 30 s), plus its auth and writes. A
+ * stalled request would otherwise hold every text-result link in the thread (they wait on `busy`, #691)
+ * until the platform cut it. The route does not stop with the client (no cancellation), and it stores
+ * the seal and bills at its end: a run cut here that still finishes on the server is billed and its
+ * number shows on the next visit, while this visit says "Couldn't test". The margin above keeps that rare.
+ */
+export const TEXT_TEST_TIMEOUT_MS = 90_000;
 
 /**
  * Read the react route's stream: its steps as they land (`onSteps`), then the body its `done` frame
  * carries. `done` or `error` ends the read (the reader is cancelled): a `done` result is delivered and
- * billed, so a connection that drops after it cannot turn it into a failure.
+ * billed, so a connection that drops after it cannot turn it into a failure. An abort (`signal`: the
+ * time limit, or the provider leaving) cancels the reader too, so a stream that stalls mid-run ends
+ * as a failure rather than waiting on a read that never comes.
  */
-async function readReaction(body: ReadableStream<Uint8Array>, onSteps: (steps: RunStep[]) => void): Promise<unknown> {
+async function readReaction(body: ReadableStream<Uint8Array>, onSteps: (steps: RunStep[]) => void, signal: AbortSignal): Promise<unknown> {
   const reader = body.getReader();
+  const cancel = () => {
+    reader.cancel().catch(() => {});
+  };
+  if (signal.aborted) cancel();
+  else signal.addEventListener("abort", cancel, { once: true });
+  try {
+    return await readFrames(reader, onSteps);
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+async function readFrames(reader: ReadableStreamDefaultReader<Uint8Array>, onSteps: (steps: RunStep[]) => void): Promise<unknown> {
   const decoder = new TextDecoder();
   let buffer = "";
   let steps: RunStep[] = [];
@@ -268,13 +296,20 @@ async function runOne(
   signal: AbortSignal,
   onSteps: (steps: RunStep[]) => void,
 ): Promise<{ outcome: Outcome; seal: SimSeal | null }> {
+  // The request's own controller: the provider's (`signal`, it leaving the page) or the time limit
+  // aborts it. A time-limited request fails here; the provider's own abort is the caller's to read.
+  const request = new AbortController();
+  const abort = () => request.abort();
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  const limit = setTimeout(abort, TEXT_TEST_TIMEOUT_MS);
   try {
     const res = await fetch("/api/tools/react", {
       method: "POST",
       // The stream (spec 2026-12-07 §5): the run's phases as steps, then the same body the JSON carries.
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(reactRequestBody({ text: item.key, kind: item.kind })),
-      signal,
+      signal: request.signal,
     });
     if (res.status === 402) {
       reportCredit402(res.status, await res.json().catch(() => null));
@@ -285,13 +320,18 @@ async function runOne(
       return { outcome: "failed", seal: null };
     }
     const stream = (res.headers?.get("content-type") ?? "").includes("text/event-stream") ? res.body : null;
-    const data = stream ? await readReaction(stream, onSteps) : await res.json().catch(() => null);
+    const data = stream ? await readReaction(stream, onSteps, request.signal) : await res.json().catch(() => null);
     if (data === STREAM_FAILED) return { outcome: "failed", seal: null };
+    // A JSON body cut by the time limit is no answer: a failure, never the billed 200 with no number.
+    if (data === null && request.signal.aborted) return { outcome: "failed", seal: null };
     // A billed 200 with no number: the next ones would be billed the same way, so stop.
     const seal = sealOf(data);
     return { outcome: seal ? "sealed" : "stop", seal };
   } catch {
     return { outcome: "failed", seal: null };
+  } finally {
+    clearTimeout(limit);
+    signal.removeEventListener("abort", abort);
   }
 }
 
