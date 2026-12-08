@@ -84,17 +84,18 @@ function Picture({ src, handle }: { src: string | null; handle: string }) {
 
 /** One cover, 36 by 48: its small copy, then the original, then the neutral tile. */
 function CoverTile({ src, className }: { src: string; className?: string }) {
-  const cover = useCoverSource(src, { thumb: true });
+  const { src: shown, onError, readEarlyError } = useCoverSource(src, { thumb: true });
   return (
     <span className={cn("relative h-12 w-9 overflow-hidden rounded-md bg-surface-sunken", className)}>
-      {cover.src ? (
+      {shown ? (
         // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
         <img
-          src={cover.src}
+          src={shown}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={cover.onError}
+          onError={onError}
+          ref={readEarlyError}
           className="absolute inset-0 size-full object-cover"
         />
       ) : (

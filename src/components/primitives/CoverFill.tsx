@@ -32,7 +32,7 @@ export interface CoverFillProps {
  * Discover outlier tiles degrade the same graceful way instead of collapsing to an empty tile.
  */
 export function CoverFill({ coverUrl, playSize = 16, alt = "", className, thumb = false }: CoverFillProps) {
-  const cover = useCoverSource(coverUrl, { thumb });
+  const { src: shown, onError, readEarlyError } = useCoverSource(coverUrl, { thumb });
   return (
     <>
       <span
@@ -41,14 +41,15 @@ export function CoverFill({ coverUrl, playSize = 16, alt = "", className, thumb 
       >
         <Play size={playSize} weight="fill" />
       </span>
-      {cover.src ? (
+      {shown ? (
         // eslint-disable-next-line @next/next/no-img-element -- ephemeral CDN cover, not a static asset
         <img
-          src={cover.src}
+          src={shown}
           alt={alt}
           loading="lazy"
           className={cn("absolute inset-0 h-full w-full object-cover", className)}
-          onError={cover.onError}
+          onError={onError}
+          ref={readEarlyError}
         />
       ) : null}
     </>
