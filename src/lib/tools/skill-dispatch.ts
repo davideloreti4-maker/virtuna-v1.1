@@ -102,7 +102,7 @@ export interface SkillToolArgs {
   anchor?: string;
   /** Alternate primary input for a non-generator skill: a specific drafted message/scenario. */
   draft?: string;
-  /** How many the creator asked for (Stage A, N-4 — hooks only today). Runner-clamped. */
+  /** How many the creator asked for (Stage A, N-4 — hooks; ideas since 2026-12-08). Runner-clamped. */
   count?: number;
   /**
    * Stage B (B2): the exact lines of cards ALREADY on screen the creator wants rewritten
@@ -229,10 +229,14 @@ export const SKILL_TOOLS: SkillTool[] = [
       "Generate content IDEAS (angles/concepts) for a topic. Use when the creator asks for ideas, " +
         "angles, concepts, or 'what should I make about X'. Produces idea cards shown in the thread.",
       false,
+      // The count slot hooks has had since N-4. Without it "3 ideas" got 4, and "5 ideas" got 4 and
+      // a second paid run for the fifth (production, 2026-12-08). The runner clamps to one run's max.
+      true,
     ),
     run: async (args, ctx) => {
       const r = await runIdeasPipeline({
         ask: args.topic ?? "",
+        count: args.count,
         cards: args.cards,
         conversation: ctx.conversation,
         platform: ctx.platform,

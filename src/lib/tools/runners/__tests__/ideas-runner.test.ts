@@ -407,3 +407,74 @@ describe("runIdeasPipeline — per-persona generation (binding preserved)", () =
     expect(system).not.toContain("targetArchetype");
   });
 });
+
+// ─── The creator's count (2026-12-08) ─────────────────────────────────────────────────────────
+// Every ideas run in production returned exactly 4 cards whatever was asked ("give me 3 ideas" got
+// 4; "5 ideas" got 4, and the chat model paid for a second run to make up the fifth). The tool had
+// no `count` slot and the runner no count input. Hooks has had both since Stage A (N-4); this is
+// the same seam: the count is honored up to what one run makes, and the default is unchanged.
+
+describe("runIdeasPipeline — the asked-for count", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const systemOf = (create: ReturnType<typeof vi.fn>) =>
+    (create.mock.calls[0]![0].messages as { role: string; content: string }[]).find((m) => m.role === "system")!
+      .content;
+
+  it("'3 ideas': the contract asks for exactly 3 and at most 3 cards ship, even when the model over-emits", async () => {
+    const { getQwenClient } = await import("@/lib/engine/qwen/client");
+    const { create, client } = mockQwen(makeStructuredIdeaResponse(4));
+    (getQwenClient as ReturnType<typeof vi.fn>).mockReturnValue(client);
+
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    const result = await runIdeasPipeline({ ask: "ideas about cooking", count: 3, platform: "tiktok", profileRow: null });
+
+    expect(systemOf(create)).toContain('Return an "ideas" array of exactly 3 STRONG, distinct idea objects');
+    expect(result.blocks).toHaveLength(3);
+  });
+
+  it("an over-ask is clamped to what one run makes (4): one call, never a bigger pack", async () => {
+    const { getQwenClient } = await import("@/lib/engine/qwen/client");
+    const { create, client } = mockQwen(makeStructuredIdeaResponse(4));
+    (getQwenClient as ReturnType<typeof vi.fn>).mockReturnValue(client);
+
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    const result = await runIdeasPipeline({ ask: "ideas about cooking", count: 5, platform: "tiktok", profileRow: null });
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(systemOf(create)).toContain("exactly 4 STRONG");
+    expect(result.blocks).toHaveLength(4);
+  });
+
+  it("no count, zero, or junk: the default 4, as before", async () => {
+    const { getQwenClient } = await import("@/lib/engine/qwen/client");
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    for (const count of [undefined, 0, -2, Number.NaN]) {
+      const { create, client } = mockQwen(makeStructuredIdeaResponse(4));
+      (getQwenClient as ReturnType<typeof vi.fn>).mockReturnValue(client);
+      const result = await runIdeasPipeline({ ask: "ideas about cooking", count, platform: "tiktok", profileRow: null });
+      expect(systemOf(create), `count=${count}`).toContain("exactly 4 STRONG");
+      expect(result.blocks, `count=${count}`).toHaveLength(4);
+    }
+  });
+
+  it("a targeted run assigns only as many people as ideas asked for", async () => {
+    const { getQwenClient } = await import("@/lib/engine/qwen/client");
+    const { create, client } = mockQwen(makeStructuredIdeaResponse(2));
+    (getQwenClient as ReturnType<typeof vi.fn>).mockReturnValue(client);
+
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    const result = await runIdeasPipeline({
+      ask: "Ideas",
+      count: 2,
+      platform: "tiktok",
+      profileRow: null,
+      audience: targetedAudience,
+    });
+
+    expect(systemOf(create)).toContain("exactly 2 STRONG, distinct idea objects, in assignment order");
+    expect(result.blocks).toHaveLength(2);
+  });
+});
