@@ -47,13 +47,13 @@ describe("AttilaLanding", () => {
     // (compared as written: the matcher folds the no-break space that keeps "1M views" on one line)
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
     const hero = h1.closest("section")!;
-    // the pill over the headline (owner 2026-12-08: "improve the copy and the design"): a tiny retention line, what you
-    // get in two tones, a cream arrow; one tap to the simulation's section
+    // the pill over the headline (owner 2026-12-08): the app's Audience glyph, "Simulate how your audience reacts to your
+    // video" (the tail shows from 480 px), a cream arrow; one tap to the simulation's section
     const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}` });
-    expect(pill).toHaveAccessibleName("See who scrolls before you post");
+    expect(pill).toHaveAccessibleName("Simulate how your audience reacts to your video");
     expect(pill).toHaveAttribute("href", "#clone");
     expect(pill.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pill.querySelector("b")).toHaveTextContent("See who scrolls");
+    expect(pill.querySelector("b")).toHaveTextContent("Simulate how your audience reacts");
     // the ring, the arrow and the light round the hairline are drawn, never said; the light's rx is an attribute too
     // (Safari before 17.4 ignores the CSS rx)
     for (const svg of pill.querySelectorAll("svg")) expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();
@@ -95,7 +95,7 @@ describe("AttilaLanding", () => {
     expect(hero.querySelector("[data-formats]")!.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
   });
 
-  it("starts from every section with the same plain link: the hero, sections 1 and 2, the offer (its plan), the close (the button alone)", () => {
+  it("starts from the hero, the offer (its plan) and the close (the button alone), with the same plain link", () => {
     render(<AttilaLanding />);
     const hero = screen.getByRole("heading", { level: 1 }).closest("section")!;
     // the hero: one button to /start, no field in a phone's first screen (owner 2026-12-07); beside it (wide only) the
@@ -105,11 +105,9 @@ describe("AttilaLanding", () => {
     expect(within(hero).getByRole("link", { name: WORDS.hero.demo })).toHaveAttribute("href", "#steal");
     // no handle field anywhere yet: the close is the button alone (owner 2026-12-08; funnel v2 brings the field)
     expect(document.querySelector("form[data-handle-start]")).toBeNull();
-    for (const id of ["steal", "viewers"]) {
-      const link = within(document.getElementById(id)!).getByRole("link", { name: START });
-      expect(link).toHaveAttribute("href", "/start");
-      expect(link).toHaveAttribute("data-start-main");
-    }
+    // sections 1 and 2 carry no button of their own (owner 2026-12-08: "remove the cta button on steal what blew up and
+    // your 1000 viewers")
+    for (const id of ["steal", "viewers"]) expect(document.getElementById(id)!.querySelector('a[href^="/start"]')).toBeNull();
     const close = screen.getByRole("heading", { name: new RegExp(`^${WORDS.close.title}`) }).closest("section")!;
     const closeLinks = within(close).getAllByRole("link");
     expect(closeLinks).toHaveLength(1);

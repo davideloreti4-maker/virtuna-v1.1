@@ -22,9 +22,9 @@
    a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
    button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
-/* the pill over the headline (owner 2026-12-08, "make it way better"): the result's retention line in a round chip,
-   the promise in two tones ("See who scrolls" in the full tone, "before you post" in the grey), the arrow in a cream
-   chip that steps right on hover, and the light lapping its hairline (owner 2026-12-07). Matte: a faint fill, a 10%
+/* the pill over the headline (owner 2026-12-08): the app's Audience glyph in a round chip, "Simulate how your audience
+   reacts" in the full tone ("to your video" after it, in the grey, from 480 px), the arrow in a cream chip that steps
+   right on hover, and the light lapping its hairline (owner 2026-12-07). Matte: a faint fill, a 10%
    hairline, no accent (the count under it holds the accent), no glow. 32 tall: its padding round the 24 px chips. */
 .pill {
   position: relative;
@@ -49,7 +49,12 @@
 .pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .ring,
 .pillGo { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.08); }
-.ring svg { width: 16px; height: 12px; color: var(--text); }
+.ring svg { width: 15px; height: 15px; color: var(--text); }
+/* the end of the line ("to your video") from 480 px; a phone's pill keeps one line */
+.pillTail { display: none; }
+@media (min-width: 480px) {
+  .pillTail { display: inline; }
+}
 .pillW { padding-right: 2px; color: rgba(255, 255, 255, 0.6); }
 .pillW b { font-weight: 560; color: var(--text); }
 /* the arrow in the page's action colour: the one thing here that says "tap" */
@@ -67,7 +72,7 @@
 @media (max-width: 359.98px) {
   .pill { gap: 5px; padding: 3px; font-size: 12px; }
   .ring, .pillGo { width: 22px; height: 22px; }
-  .ring svg { width: 14px; height: 10px; }
+  .ring svg { width: 14px; height: 14px; }
   .lap rect { rx: 13.5px; }
 }
 /* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once

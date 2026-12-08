@@ -14,7 +14,7 @@
    measured at 390): 112 px between one section's last thing and the next headline (96 over, 16 under), 24 from a
    headline to its visual */
 .wsec { padding: 96px var(--g) 16px; scroll-margin-top: 56px; }
-.wIn { display: grid; grid-template-areas: "h" "w" "go"; max-width: 1120px; margin: 0 auto; }
+.wIn { display: grid; grid-template-areas: "h" "w"; max-width: 1120px; margin: 0 auto; }
 .wh { grid-area: h; }
 /* the claim, then its second tone on lines of its own ("Steal what blew up." / "Make it yours. Test it first.") */
 .wh :global(span), .psec h2 > span, .osec h2 > span { display: block; }
@@ -38,17 +38,15 @@
 /* the Audience page: tall enough that the ring's count stands clear above the group's sheet */
 .win[data-app-window="viewers"] { height: 560px; }
 .cap { max-width: 400px; margin: 8px auto 0; text-align: right; font-size: 12.5px; line-height: 18px; color: rgba(255, 255, 255, 0.4); }
-.wGo { grid-area: go; width: 100%; max-width: 380px; margin: 12px auto 0; }
 @media (min-width: 1024px) {
   .wsec { padding: 112px var(--g) 0; }
   .wsec[data-ink] { padding-bottom: 112px; }
-  .wIn { grid-template-columns: minmax(0, 1fr) 420px; grid-template-rows: auto 1fr; grid-template-areas: "h w" "go w"; column-gap: 80px; align-items: start; }
-  .wh { align-self: end; margin-top: 120px; }
+  .wIn { grid-template-columns: minmax(0, 1fr) 420px; grid-template-areas: "h w"; column-gap: 80px; align-items: center; }
+  .wh { align-self: center; }
   .wFig { margin-top: 0; }
   .win,
   .win[data-app-window="viewers"] { width: 420px; height: 640px; max-width: none; }
   .cap { max-width: none; }
-  .wGo { width: max-content; max-width: none; margin: 36px 0 0; padding: 0 30px; }
 }
 
 /* ── the proof sections: the title, then a row of cards you swipe on a phone ── */

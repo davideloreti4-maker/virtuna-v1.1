@@ -311,12 +311,12 @@ test.describe("first screen", () => {
         expect(lines.height).toBeLessThanOrEqual(2 * lines.line + 1);
       });
 
-      test("every main button opens /start: the hero's, the band's, sections 1 and 2's, the offer's with its plan, the close's", async ({ page }) => {
+      test("every main button opens /start: the hero's, the offer's with its plan, the close's", async ({ page }) => {
         await open(page);
-        /* in page order: the hero's link (the one button in the hero), the steal story's, the 1,000 viewers', the offer
-           card's (the plan picked: Pro), the close's (the button alone) */
+        /* in page order: the hero's link (the one button in the hero), the offer card's (the plan picked: Pro), the
+           close's (the button alone). Sections 1 and 2 carry none (owner 2026-12-08). */
         const main = await page.locator("[data-start-main]").evaluateAll((els) => els.map((el) => el.getAttribute("href")));
-        expect(main).toEqual(["/start", "/start", "/start", "/start?plan=pro", "/start"]);
+        expect(main).toEqual(["/start", "/start?plan=pro", "/start"]);
         await expect(page.locator("form[data-handle-start]")).toHaveCount(0);
       });
 

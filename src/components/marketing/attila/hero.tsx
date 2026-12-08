@@ -191,8 +191,8 @@ function TikTokIcon() {
 
 /**
  * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (owner
- * 2026-12-08: a tiny retention line, "See who scrolls before you post", a cream arrow; it opens the simulation's
- * section under the hero), the headline (the dataset's live count in the
+ * 2026-12-08: the app's Audience glyph, "Simulate how your audience reacts to your video", a cream arrow; it opens the
+ * simulation's section under the hero), the headline (the dataset's live count in the
  * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
  * creator's @), the action (with "See how it works" beside it from 960 px), then the moving strip of real viral posts
  * (formats.tsx). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
@@ -212,28 +212,21 @@ function TikTokIcon() {
  * flat and still. `[data-ink-half]` aligns the ink half. The pause control (keyboard only) sits beside the window, after
  * the button in the tab order; the film obeys it (hero-film.tsx).
  */
-/**
- * The pill's glyph: the result page's retention line in miniature, flat, then the drop at the third second, then
- * level again: what the simulation shows. Drawn, never said.
- */
-const CURVE_GLYPH = (
-  <svg viewBox="0 0 20 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M1.5 3h4.2c1.2 0 1.6 5.6 3.4 6.4 1.5.7 5.4.6 9.4.6" />
-    <circle cx="18.5" cy="10" r="1.6" fill="currentColor" stroke="none" />
-  </svg>
-);
-
 export function Hero() {
   const w = WORDS.hero;
   return (
     <>
     <section className={h.hero} aria-labelledby="attila-hero">
       <a href="#clone" className={h.pill}>
+        {/* the app's own Audience glyph (its sidebar's), in a round chip */}
         <span className={h.ring} aria-hidden="true">
-          {CURVE_GLYPH}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            {I.audience}
+          </svg>
         </span>
         <span className={h.pillW}>
-          <b>{w.pill.lead}</b> {w.pill.tail}
+          <b>{w.pill.lead}</b>
+          <span className={h.pillTail}> {w.pill.tail}</span>
         </span>
         <span className={h.pillGo} aria-hidden="true">
           <svg viewBox="0 0 16 16">

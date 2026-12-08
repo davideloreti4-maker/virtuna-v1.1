@@ -55,7 +55,7 @@ function page() {
   const film = container.querySelector("[data-film-window]")!;
   /** on phones the hero's window is the test story (hero/story.tsx) */
   const story = container.querySelector("[data-story-window]")!;
-  /** sections 1 and 2: the app's windows, each with its own button */
+  /** sections 1 and 2: the app's windows (no button of their own since 2026-12-08) */
   const steal = container.querySelector('[data-app-window="steal"]')!;
   const viewers = container.querySelector('[data-app-window="viewers"]')!;
   const header = startIn(container.querySelector("header"));

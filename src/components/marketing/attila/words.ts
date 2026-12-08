@@ -30,8 +30,10 @@ export const WORDS = {
   hero: {
     // the headline: the dataset's live count (count-up.tsx), then these words; `titleEnd` in the quiet grey.
     title: "viral videos you can steal",
-    // the goal, as VolumeReel names its own ("to scale your app to $10K a month+"): a goal, not a promise
-    titleEnd: "to get your next post to 1M\u00a0views.", // "1M views" never breaks across lines (owner 2026-12-07: "1M", shorter than "1 million")
+    // the goal, as VolumeReel names its own ("to scale your app to $10K a month+"): a goal, not a promise (owner
+    // 2026-12-08: "to start making $10k+ per month as a creator"; "as a creator" made a fifth line on every phone, the
+    // rest of the hero says it). "$10K+ a month" never breaks across lines.
+    titleEnd: "to make $10K+\u00a0a\u00a0month.",
     // the line under the headline, opened by the platform's icon: a real post from the ledger (its first row), named by
     // its creator's @ (owner 2026-12-07; ledger-data.ts handleOf), and its one fact (the clean-UX pass, owner
     // 2026-12-08, cut "Stop guessing. Steal what already works…": the close says it). Not "simulated": she never used
@@ -40,9 +42,9 @@ export const WORDS = {
       line: (handle: string, followers: string, views: string) => `${handle} ${subAfter(followers, views)}`,
       after: subAfter,
     },
-    // the pill over the headline (owner 2026-12-08, round 2 of "make it way better": better words): what a visitor
-    // gets, benefit first, in two tones; one tap opens the simulation's section. "See", not "know": it is a simulation.
-    pill: { lead: "See who scrolls", tail: "before you post" },
+    // owner 2026-12-08: "Simulate how your audience reacts to your video", with the app's Audience glyph. The tail
+    // shows from 480 px: on a phone the whole line would not fit one line.
+    pill: { lead: "Simulate how your audience reacts", tail: "to your video" },
     // the icon's name for a screen reader
     platform: "TikTok",
     // the second button, beside the action (wide only): the app's story under the hero (section 1, #steal)
