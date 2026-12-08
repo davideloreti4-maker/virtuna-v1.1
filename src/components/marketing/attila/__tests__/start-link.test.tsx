@@ -1,8 +1,10 @@
 /** @vitest-environment happy-dom */
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createBrowserClient } from "@supabase/ssr";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { setFunnelSink } from "@/lib/analytics/funnel-events";
 import { TRIAL } from "@/lib/pricing";
+import { AttilaLanding } from "../landing";
 import { StartLink } from "../start-link";
 import { WORDS } from "../words";
 
@@ -15,11 +17,47 @@ const EXPIRED = "expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
 const seen: { event: string; payload: Record<string, unknown> }[] = [];
 setFunnelSink(({ event, payload }) => seen.push({ event, payload: Object.fromEntries(Object.entries(payload).filter(([k]) => k !== "sinceViewMs")) }));
 
+/** The Supabase project a real session is kept for in these tests: its cookie is `sb-abcd-auth-token` (or its chunks). */
+const PROJECT = "https://abcd.supabase.co";
+const SESSION_COOKIES = ["sb-abcd-auth-token", "sb-abcd-auth-token.0", "sb-abcd-auth-token.1", "sb-abcd-auth-token.2"];
+
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   seen.length = 0;
-  for (const name of ["sb-x-auth-token", "sb-x-auth-token.0", "sb-x-auth-token-code-verifier"]) document.cookie = `${name}=; ${EXPIRED}`;
+  for (const name of ["sb-x-auth-token", "sb-x-auth-token.0", "sb-x-auth-token-code-verifier", "funnel_v2", ...SESSION_COOKIES]) {
+    document.cookie = `${name}=; ${EXPIRED}`;
+  }
 });
+
+const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+
+/**
+ * Signs this browser in through Supabase's own browser client, which writes the session cookie exactly as it does on
+ * the site (`base64-…`, split in chunks when long); only its one network call (`/auth/v1/user`) is answered here.
+ * `pad` lengthens the user's metadata so the cookie is kept in chunks.
+ */
+async function signedInAs({ anonymous, pad = 0 }: { anonymous: boolean; pad?: number }) {
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const token = [b64url({ alg: "HS256", typ: "JWT" }), b64url({ sub: "u-1", exp, role: "authenticated", is_anonymous: anonymous }), "sig"].join(".");
+  const user = {
+    id: "u-1", aud: "authenticated", role: "authenticated", is_anonymous: anonymous, app_metadata: {},
+    user_metadata: pad ? { pad: "x".repeat(pad) } : {}, created_at: "2026-12-08T00:00:00Z",
+  };
+  const net = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response(JSON.stringify(user), { headers: { "content-type": "application/json" } }));
+  // one client for the file, as the site has one (a second warns)
+  const supabase = createBrowserClient(PROJECT, "anon-key");
+  const { error } = await supabase.auth.setSession({ access_token: token, refresh_token: "refresh" });
+  await supabase.auth.stopAutoRefresh();
+  net.mockRestore();
+  if (error) throw error;
+  expect(document.cookie).toMatch(/sb-abcd-auth-token(\.0)?=base64-/);
+}
+
+/** The `landing_start` counts the sink received. */
+const starts = () => seen.filter((e) => e.event === "landing_start").map((e) => e.payload);
 
 describe("StartLink", () => {
   it("opens the funnel at /start for a visitor", () => {
@@ -110,5 +148,100 @@ describe("StartLink", () => {
     document.cookie = "sb-x-auth-token-code-verifier=1; path=/";
     render(<StartLink variant="ink" />);
     expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
+  });
+});
+
+describe("StartLink and a session Supabase keeps in its cookie", () => {
+  it("an anonymous session is not a signed-in visitor: the price, to /start (funnel off)", async () => {
+    await signedInAs({ anonymous: true });
+    render(<StartLink variant="ink" />);
+    expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
+    expect(screen.queryByRole("link", { name: WORDS.action.open })).toBeNull();
+  });
+
+  it("knows an anonymous session kept in chunks", async () => {
+    await signedInAs({ anonymous: true, pad: 4000 });
+    expect(document.cookie).toContain("sb-abcd-auth-token.1=");
+    render(<StartLink variant="header" />);
+    expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
+  });
+
+  it("a real user's session opens the app, as before", async () => {
+    await signedInAs({ anonymous: false, pad: 4000 });
+    render(<StartLink variant="cream" plan="pro" label="Try Attila for $1" />);
+    expect(screen.getByRole("link", { name: WORDS.action.open })).toHaveAttribute("href", "/home");
+  });
+});
+
+describe("StartLink with the funnel on: the start is the hero's @ field", () => {
+  /** The page's four start buttons outside the @ fields (the header, the floating bar, the offer card, section 1). */
+  function buttons(container: HTMLElement) {
+    return {
+      header: within(container.querySelector("header")!).getByRole("link", { name: START }),
+      float: container.querySelector<HTMLAnchorElement>("a[data-float-start]")!,
+      offer: within(container.querySelector<HTMLElement>("[data-offer-card]")!).getByRole("link"),
+      steal: container.querySelector<HTMLAnchorElement>("#steal a[data-start-main]")!,
+    };
+  }
+
+  it("every start button leads to the hero's field, in the same words and look, counted as before; nothing leaves the page", () => {
+    // the same buttons with the funnel off: their words and their look
+    const before = Object.fromEntries(
+      Object.entries(buttons(render(<AttilaLanding />).container)).map(([k, a]) => [k, { text: a.textContent, className: a.className }]),
+    );
+    cleanup();
+    document.cookie = "funnel_v2=1; path=/";
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const { container } = render(<AttilaLanding />);
+    expect(container.querySelectorAll("#start")).toHaveLength(1);
+    const field = container.querySelector<HTMLFormElement>("form#start")!;
+    expect(field).toHaveAttribute("data-handle-field", "hero");
+    const input = field.querySelector("input")!;
+    for (const [where, a] of Object.entries(buttons(container))) {
+      expect(a, where).toHaveAttribute("href", "#start");
+      expect({ text: a.textContent, className: a.className }, where).toEqual(before[where]);
+      input.blur();
+      scroll.mockClear();
+      // `false`: the click was the page's (preventDefault), so the browser goes nowhere
+      expect(fireEvent.click(a), where).toBe(false);
+      expect(scroll, where).toHaveBeenCalledTimes(1);
+      // the hero's field (happy-dom hands a form's methods a proxy of it, so it is known by its marks, not by identity)
+      expect(scroll.mock.contexts[0], where).toHaveAttribute("id", "start");
+      expect(scroll.mock.contexts[0], where).toHaveAttribute("data-handle-field", "hero");
+      expect(scroll.mock.calls[0]![0], where).toEqual({ behavior: "smooth", block: "center" });
+      expect(document.activeElement, where).toBe(input);
+    }
+    expect(starts()).toEqual([{ where: "header" }, { where: "float" }, { where: "plan", plan: "pro" }, { where: "main" }]);
+  });
+
+  it("with reduced motion the field comes into view without the scroll's motion", () => {
+    document.cookie = "funnel_v2=1; path=/";
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (q: string) => ({ matches: q.includes("prefers-reduced-motion: reduce"), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+    );
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const { container } = render(<AttilaLanding />);
+    fireEvent.click(buttons(container).header);
+    expect(scroll).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
+    expect(document.activeElement).toBe(container.querySelector("form#start input"));
+  });
+
+  it("an anonymous session (a funnel visitor back on the page) is still a visitor: the price, the field", async () => {
+    await signedInAs({ anonymous: true });
+    document.cookie = "funnel_v2=1; path=/";
+    render(<StartLink variant="header" />);
+    expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "#start");
+    expect(screen.queryByRole("link", { name: WORDS.action.open })).toBeNull();
+  });
+
+  it("a real user's session opens the app, as before, uncounted", async () => {
+    await signedInAs({ anonymous: false });
+    document.cookie = "funnel_v2=1; path=/";
+    render(<StartLink variant="header" />);
+    const open = screen.getByRole("link", { name: WORDS.action.open });
+    expect(open).toHaveAttribute("href", "/home");
+    open.addEventListener("click", (e) => e.preventDefault()); // the test does not leave the page
+    fireEvent.click(open);
+    expect(starts()).toEqual([]);
   });
 });

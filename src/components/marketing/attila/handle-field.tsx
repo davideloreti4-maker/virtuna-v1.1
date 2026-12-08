@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 
 import f from "./handle-field.module.css";
 import styles from "./landing.module.css";
-import { ActionWords, hasSessionCookie, StartLink } from "./start-link";
+import { ActionWords, hasSessionCookie, START_FIELD_ID, StartLink } from "./start-link";
 
 const w = FUNNEL_WORDS.field;
 const stay = () => () => {};
@@ -263,7 +263,14 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   };
 
   return (
-    <form className={cn(f.wrap, className)} onSubmit={(e) => void submit(e)} data-handle-field={where} noValidate>
+    // The hero's field is the page's start: every start button leads here with the funnel on (start-link.tsx).
+    <form
+      id={where === "hero" ? START_FIELD_ID : undefined}
+      className={cn(f.wrap, className)}
+      onSubmit={(e) => void submit(e)}
+      data-handle-field={where}
+      noValidate
+    >
       <div className={styles.handle}>
         <label htmlFor={id} className={styles.vh}>
           {w.label}
