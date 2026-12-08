@@ -175,8 +175,9 @@ export interface UseIdeasStreamReturn {
   stop: () => void;
   /**
    * Let go of the request in flight without ending it (a thread switch): it runs to its end in the
-   * background, so its route stays alive to store the result in the chat it was started in, and
-   * every frame it still sends is dropped. Stop is different: it ends the request (`stop`).
+   * background, so its route stays alive to store the result in the chat it was started in. It keeps
+   * writing its `run-step` frames into its left run (when the composer gives it one); every other frame
+   * it still sends is dropped. Stop is different: it ends the request (`stop`).
    */
   detach: () => void;
   /** Reset state for a new run. */
@@ -279,7 +280,8 @@ export function useIdeasStream(streamOpts: StreamHookOptions = {}): UseIdeasStre
   }, []);
 
   // A thread switch lets the run go on in the background (see the interface): its request is left
-  // open and its number retired, so its reader drops what is still to come.
+  // open and its number retired, so its reader writes its later steps into its left run and drops
+  // every other frame still to come.
   const detach = letGo.detach;
 
   const start = useCallback(async (
@@ -292,8 +294,9 @@ export function useIdeasStream(streamOpts: StreamHookOptions = {}): UseIdeasStre
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    // This request's number and liveness (`use-let-go-run`): once let go, every frame it still sends
-    // is read and dropped, so it reaches its end without touching the next chat's run.
+    // This request's number and liveness (`use-let-go-run`): once let go, it keeps writing its `run-step`
+    // frames into its left run and every other frame it still sends is dropped, so it reaches its end
+    // without touching the next chat's run.
     const { gen, isLive, steps: feed } = letGo.begin();
     lastCallRef.current = { kind: 'start', args: [ask, platform, intent, opts] };
 
@@ -558,8 +561,9 @@ export function useIdeasStream(streamOpts: StreamHookOptions = {}): UseIdeasStre
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    // This request's number and liveness (`use-let-go-run`): once let go, every frame it still sends
-    // is read and dropped, so it reaches its end without touching the next chat's run.
+    // This request's number and liveness (`use-let-go-run`): once let go, it keeps writing its `run-step`
+    // frames into its left run and every other frame it still sends is dropped, so it reaches its end
+    // without touching the next chat's run.
     const { gen, isLive, steps: feed } = letGo.begin();
     lastCallRef.current = { kind: 'refine', body };
 

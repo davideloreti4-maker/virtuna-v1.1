@@ -266,15 +266,16 @@ export async function POST(request: Request): Promise<Response> {
           },
         };
 
-        // Persist: store the read in the chat it was asked in, with its message first, so a reload
-        // shows it as its own turn ("Read my account", then the read). Only here, on a delivered
-        // read: a refusal, a thin history or a failed scrape stores nothing, so no message is left
-        // in the chat with no answer under it. Best-effort — a persist failure must not swallow the
-        // streamed result. The account tool skips this (persist=false) and renders the block from
-        // the live stream, exactly as before.
-        // Never a message with no read under it: the read is checked before its message is stored
-        // (the write boundary would refuse it after), and a read that fails to store takes its
-        // message back out.
+        // Persist: store the read in the chat it was asked in, under its message, so a reload shows it
+        // as its own turn ("Read my account", then the read). Flag off, the message is stored here with
+        // the read, only on a delivered read: a refusal, a thin history or a failed scrape stores
+        // nothing. New look, the message was stored at the start (so a reload waits on the read's steps)
+        // and the read goes under it; a read that does not deliver takes it back out. Either way no
+        // message is left in the chat with no answer under it. Best-effort — a persist failure must not
+        // swallow the streamed result. The account tool skips this (persist=false) and renders the
+        // block from the live stream, exactly as before.
+        // Never a message with no read under it: the read is checked before it is stored (the write
+        // boundary would refuse it after), and a read that fails to store takes its message back out.
         const readBlocks = [runHeaderBlock({ skill: "account" }), block];
         const storable = !!targetThreadId && readBlocks.every((b) => validateBlock(b).ok);
         if (NEW_LOOK_ENABLED) {

@@ -93,7 +93,8 @@ export function useAccountReadStream(streamOpts: StreamHookOptions = {}): UseAcc
     // A read still out is let go, not ended: the composer resets every stream when the creator opens
     // another chat. Its request stays open to its end, so the route stays alive to store the read in
     // the chat it was asked in (resolved when the request came in); its number is retired, so its
-    // reader drops the card instead of landing it in the next chat's live turn. Stop ends it.
+    // reader drops the card instead of landing it in the next chat's live turn (its steps go on into its
+    // left run). Stop ends it.
     letGo.detach();
     setBlock(null);
     setIsStreaming(false);
@@ -120,8 +121,9 @@ export function useAccountReadStream(streamOpts: StreamHookOptions = {}): UseAcc
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    // This request's number and liveness (`use-let-go-run`): once let go, every frame it still sends
-    // is read and dropped, so it reaches its end without touching the next chat's run.
+    // This request's number and liveness (`use-let-go-run`): once let go, it keeps writing its `run-step`
+    // frames into its left run and every other frame it still sends is dropped, so it reaches its end
+    // without touching the next chat's run.
     const { gen, isLive, steps: feed } = letGo.begin();
 
     setBlock(null);
