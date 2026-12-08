@@ -77,8 +77,8 @@ export const DISCOVER_STRINGS = {
     // Over the Test while the creator's first audience still builds (the guided first look): it waits, as
     // it would otherwise read general viewers. Never says how long (the build claims no time left).
     testHeld: "Opens once your 1,000 viewers are built.",
-    // In the main button's place on a video Remix does not work on (the engine reads TikTok links only).
-    remixLimit: "Remix works with TikTok videos for now.",
+    // In the main button's place on a video of a platform Remix does not read (YouTube, another).
+    remixLimit: "Remix works with TikTok and Instagram videos for now.",
     gone: "This video isn't in the library any more.",
     back: BACK_TO_DISCOVER,
     failed: "Couldn't load this video.",

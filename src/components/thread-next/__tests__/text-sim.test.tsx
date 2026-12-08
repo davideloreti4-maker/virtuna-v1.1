@@ -28,6 +28,7 @@ interface Call {
   url: string;
   method: string | undefined;
   body: Record<string, unknown>;
+  headers: Headers;
   signal: AbortSignal | null | undefined;
   resolve: (r: Response) => void;
   reject: (e: unknown) => void;
@@ -46,6 +47,7 @@ beforeEach(() => {
             url,
             method: init?.method,
             body: JSON.parse(String(init?.body ?? "null")) as Record<string, unknown>,
+            headers: new Headers(init?.headers),
             signal: init?.signal,
             resolve,
             reject,
@@ -104,6 +106,7 @@ function Rows({ texts, kind = "hook" }: { texts: readonly string[]; kind?: TextK
         })}
       </ul>
       <p data-testid="progress">{q ? `${q.done}/${q.total}` : "none"}</p>
+      <p data-testid="busy">{sim.busy ? "busy" : "idle"}</p>
       <button type="button" onClick={() => sim.fireAll(texts.map((text) => ({ text, kind })))}>
         all
       </button>
@@ -146,6 +149,7 @@ function Harness({
 
 const row = (i: number) => screen.getByTestId(`row-${i}`).textContent;
 const progress = () => screen.getByTestId("progress").textContent;
+const busy = () => screen.getByTestId("busy").textContent;
 const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 /** Let any stray continuation run, so "no second request" is not a timing accident. */
@@ -447,6 +451,64 @@ describe("failures", () => {
   });
 });
 
+// Owner 2026-12-08: every result link in the thread waits while any test is queued or running, because
+// leaving the thread unmounts the provider and drops them all. `busy` is what the links read.
+describe("busy: any text queued or running in the provider", () => {
+  it("false while idle; true from the tap, while one runs and the others wait; false once the queue has drained", async () => {
+    render(<Harness texts={[A, B]} />);
+    expect(busy()).toBe("idle");
+    tap("all");
+    expect(busy()).toBe("busy");
+    await settle();
+    expect([row(0), row(1)]).toEqual(["running", "waiting"]);
+    expect(busy()).toBe("busy");
+
+    await answer(0, json(200, ok(30)));
+    await waitFor(() => expect(row(1)).toBe("running"));
+    expect(row(0)).toBe("done:30");
+    expect(busy()).toBe("busy");
+
+    await answer(1, json(200, ok(22)));
+    await waitFor(() => expect(row(1)).toBe("done:22"));
+    expect(busy()).toBe("idle");
+  });
+
+  it("a failure that lets the queue go on keeps it busy until the rest have run", async () => {
+    render(<Harness texts={[A, B]} />);
+    tap("all");
+    await settle();
+    await answer(0, json(500, {}));
+    await waitFor(() => expect(row(1)).toBe("running"));
+    expect(row(0)).toBe("empty failed");
+    expect(busy()).toBe("busy");
+    await answer(1, json(200, ok(22)));
+    await waitFor(() => expect(busy()).toBe("idle"));
+  });
+
+  it("false after a stop that drops the queue (the 402 wall)", async () => {
+    render(<Harness texts={[A, B, C]} />);
+    tap("all");
+    await settle();
+    expect(busy()).toBe("busy");
+    await answer(0, json(402, { error: "credit_quota_exceeded" }));
+    await waitFor(() => expect(row(0)).toBe("empty failed"));
+    expect([row(1), row(2)]).toEqual(["empty", "empty"]);
+    expect(busy()).toBe("idle");
+    await settle();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("false after a stop that drops the queue (a billed 200 with no number)", async () => {
+    render(<Harness texts={[A, B]} />);
+    tap("all");
+    await settle();
+    await answer(0, json(200, ok(null)));
+    await waitFor(() => expect(row(0)).toBe("empty failed"));
+    expect(row(1)).toBe("empty");
+    expect(busy()).toBe("idle");
+  });
+});
+
 describe("the state lives in the provider", () => {
   it("survives the turn's remount (live → persisted swap): the run in flight lands on the new turn", async () => {
     const { rerender } = render(<Harness texts={[A, B]} childKey="live" />);
@@ -473,6 +535,127 @@ describe("the state lives in the provider", () => {
     await settle();
     expect(calls).toHaveLength(1);
     expect(onSealed).not.toHaveBeenCalled();
+  });
+});
+
+// ─── A run that streams (spec 2026-12-07 §5) ──────────────────────────────
+
+describe("a run that streams its phases", () => {
+  function StepRows({ text }: { text: string }) {
+    const sim = useTextSim()!;
+    const steps = sim.stepsOf(text);
+    return (
+      <div>
+        <p data-testid="state">{sim.stateOf(text).kind}</p>
+        <p data-testid="failed">{String(sim.failed(text))}</p>
+        <p data-testid="steps">{steps ? steps.map((s) => `${s.status}:${s.words}`).join("|") : "none"}</p>
+        <button type="button" onClick={() => sim.fire(text, "hook")}>
+          fire
+        </button>
+      </div>
+    );
+  }
+  function StreamHarness({ text }: { text: string }) {
+    const [seals, setSeals] = useState<WireSimSealMap>({});
+    return (
+      <TextSimProvider seals={seals} onSealed={(key, seal) => setSeals((m) => ({ ...m, [key]: seal }))}>
+        <StepRows text={text} />
+      </TextSimProvider>
+    );
+  }
+  function sse() {
+    const encoder = new TextEncoder();
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+    });
+    return {
+      response: new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
+      push: (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
+      end: () => controller.close(),
+      /** The connection resets: the next read rejects. (A no-op once the reader has cancelled.) */
+      reset: () => {
+        try {
+          controller.error(new Error("connection reset"));
+        } catch {
+          /* already cancelled */
+        }
+      },
+    };
+  }
+  const steps = () => screen.getByTestId("steps").textContent;
+  const state = () => screen.getByTestId("state").textContent;
+
+  it("asks for the stream; the running text shows its steps as they land; the done frame seals it", async () => {
+    render(<StreamHarness text={A} />);
+    tap("fire");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.headers.get("Accept")).toBe("text/event-stream");
+    const s = sse();
+    await answer(0, s.response);
+    expect(steps()).toBe("");
+    await act(async () => {
+      s.push("run-step", { id: "build", words: "Building your audience", status: "active" });
+    });
+    await waitFor(() => expect(steps()).toBe("active:Building your audience"));
+    await act(async () => {
+      s.push("run-step", { id: "build", words: "Built your audience", status: "done" });
+      s.push("run-step", { id: "watch", words: "Your viewers are watching", status: "active" });
+    });
+    await waitFor(() => expect(steps()).toBe("done:Built your audience|active:Your viewers are watching"));
+    expect(state()).toBe("running");
+    await act(async () => {
+      s.push("done", ok(45));
+      s.end();
+    });
+    await waitFor(() => expect(state()).toBe("done"));
+    expect(steps()).toBe("none");
+  });
+
+  it("an error frame: the text failed, nothing sealed, no steps left", async () => {
+    render(<StreamHarness text={A} />);
+    tap("fire");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const s = sse();
+    await answer(0, s.response);
+    await act(async () => {
+      s.push("run-step", { id: "watch", words: "Your viewers are watching", status: "failed" });
+      s.push("error", { error: "reaction_failed", status: 502 });
+      s.end();
+    });
+    await waitFor(() => expect(screen.getByTestId("failed").textContent).toBe("true"));
+    expect(state()).toBe("empty");
+    expect(steps()).toBe("none");
+  });
+
+  it("a connection reset after the done frame: the delivered (billed) result still seals", async () => {
+    render(<StreamHarness text={A} />);
+    tap("fire");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const s = sse();
+    await answer(0, s.response);
+    await act(async () => {
+      s.push("run-step", { id: "count", words: "Counted who stops", status: "done" });
+      s.push("done", ok(45));
+    });
+    // The reader has taken the done frame before the connection drops.
+    await settle();
+    await act(async () => {
+      s.reset();
+    });
+    await waitFor(() => expect(state()).toBe("done"));
+    expect(screen.getByTestId("failed").textContent).toBe("false");
+    expect(steps()).toBe("none");
+  });
+
+  it("a JSON answer still seals as before", async () => {
+    render(<StreamHarness text={A} />);
+    tap("fire");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await answer(0, json(200, ok(45)));
+    await waitFor(() => expect(state()).toBe("done"));
   });
 });
 

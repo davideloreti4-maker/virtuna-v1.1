@@ -17,7 +17,7 @@ import { ExternalIcon } from "./answer-icons";
 import { useWide } from "./answer-sheet";
 import { ChevronIcon, DocIcon, PenIcon } from "./field-icons";
 import { MoreButton, useFold } from "./fold-more";
-import { ProofCover } from "./remix-answer";
+import { ProofCover } from "./proof-cover";
 import { FLUSH_BOX, SheetAudience } from "./sheet-audience";
 import { sourceStatsOf, theirOpening } from "./source-strip";
 

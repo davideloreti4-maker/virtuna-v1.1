@@ -40,6 +40,8 @@ import { CLIPS_BUCKET } from "@/lib/remix/clip-storage";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { insertMessage } from "@/lib/threads/messages";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { recentQuestionRunWriter } from "@/lib/run-steps/question-run";
 import { runRemixPipeline } from "@/lib/tools/runners/remix-runner";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { createLogger } from "@/lib/logger";
@@ -48,7 +50,7 @@ import { requireSocialsAudience } from "@/lib/audience/require-socials-audience"
 import { goalIntentToLens } from "@/lib/audience/intent-lens";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
-import { isTikTokHost } from "@/lib/platform/video-link";
+import { parseVideoLink } from "@/lib/platform/video-link";
 import { REMIX_UNSUPPORTED_LINK } from "@/lib/tools/skill-capabilities";
 import { z } from "zod";
 import type { Audience } from "@/lib/audience/audience-types";
@@ -61,8 +63,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 // ── Request schema (Zod body validation — T-04-06) ───────────────────────────
-// url: must be a non-empty string here; the route then requires a TikTok link (step 4b) before
-//      anything runs (SSRF validation is inside resolveAndRehost)
+// url: must be a non-empty string here; the route then requires a TikTok or Instagram video link
+//      (step 4b) before anything runs (SSRF validation is inside resolveAndRehost)
 // platform: optional, defaults to tiktok — the run's TARGET platform, never the source's
 
 const RemixRunRequestSchema = z.object({
@@ -135,18 +137,21 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { url: rawUrl, platform, intent: bodyIntent, brief } = parsed.data;
-  const tiktokUrl = rawUrl.trim();
-
-  // ── (4b) TikTok links only — refused BEFORE anything is spent ────────────────
-  // The source is fetched with the TikTok scraper whatever link it is handed (resolveAndRehost),
-  // so a public Instagram or YouTube link spent a rationed Apify run to come back with nothing.
-  // A plain 400 here costs nothing: no profile read, no thread, no run, no bill. `platform` is
-  // the run's TARGET (the audience's grounding), not the source's, so it cannot stand in for
-  // this check. A HOST check, wider than /api/analyze's format gate: the app's own short links
-  // (vt.tiktok.com, m.tiktok.com) resolved before this gate existed and must keep resolving.
-  if (!isTikTokHost(tiktokUrl)) {
+  // ── (4b) TikTok and Instagram video links only — refused BEFORE anything is spent ────────
+  // The source is fetched by the scraper of the link's own platform (resolveAndRehost → the
+  // dispatching resolveVideoUrl: TikTok → clockworks, Instagram → the reel actor). Anything else
+  // (YouTube, a profile, a TikTok photo page, text) would spend a rationed Apify run to come back
+  // with nothing, so it gets a plain 400 here: no profile read, no thread, no run, no bill. The same
+  // parser as /api/analyze's gate (parseVideoLink), so the two cannot drift; it keeps the app's
+  // own short links (vm./vt./m.tiktok.com, /t/) and reads an Instagram share link as its reel.
+  // `platform` is the run's TARGET (the audience's grounding), not the source's, so it cannot
+  // stand in for this check.
+  const sourceLink = parseVideoLink(rawUrl);
+  if (!sourceLink) {
     return Response.json(REMIX_UNSUPPORTED_LINK, { status: 400 });
   }
+  // The link handed to the scraper: https, no query (an Instagram link is always /reel/{code}/).
+  const sourceUrl = sourceLink.canonicalUrl;
 
   // ── (5) user_id from session only (CR-01) ────────────────────────────────────
   // Never trust user id from the request body — always from the auth session.
@@ -198,7 +203,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) => {
+      const sendFrame = (event: string, data: unknown) => {
         try {
           controller.enqueue(
             encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -207,6 +212,10 @@ export async function POST(request: Request): Promise<Response> {
           /* stream cancelled — drop frame */
         }
       };
+      // Every frame goes out as before; its stages and its post also become the run's steps, kept on the
+      // question the composer stored (spec 2026-12-07 §3.3, owner §3.3a.2).
+      const recorder = createRunRecorder({ skill: "remix", send: sendFrame, persist: recentQuestionRunWriter(openThread.id, "remix") });
+      const send = recorder.send;
 
       try {
         // Stage events now stream from the REAL pipeline boundaries (Resolving → Decoding →
@@ -214,7 +223,7 @@ export async function POST(request: Request): Promise<Response> {
         // timing instead of all four flashing active at once + a burst of dones at the end
         // (D-02: real boundaries, no fake timers).
         const result = await runRemixPipeline({
-          url: tiktokUrl,
+          url: sourceUrl,
           platform,
           profileRow,
           requestId,
@@ -238,6 +247,11 @@ export async function POST(request: Request): Promise<Response> {
           send("done", { count: 0 });
           return;
         }
+
+        // A run that kept no card ended without its result, though no `error` frame says so (every
+        // adapted card failed validation): its last step gets the cross, live and on the question row,
+        // and the stored run is ended (spec 2026-12-07 §3.3a.4). The frames the old look reads are unchanged.
+        if (result.blocks.length === 0) recorder.fail();
 
         if (result.warnings.length > 0) {
           send("warning", { warnings: result.warnings });
@@ -355,7 +369,11 @@ export async function POST(request: Request): Promise<Response> {
               "assistant",
               result.blocks,
               kcStamp().kcGenVersion,
+              recorder.forAnswer(),
             );
+            // Its one answer row is stored: the question's run ends `done`, so a reopened wait stops here (live
+            // sample D1). A row that failed to store claims no end: the wait falls back to its window.
+            recorder.end();
           } catch (persistErr) {
             // Non-fatal: log the failure but don't block delivery
             Sentry.captureException(persistErr, { tags: { route: "api.tools.remix.run" } });
@@ -382,6 +400,7 @@ export async function POST(request: Request): Promise<Response> {
           message: err instanceof Error ? err.message : "Remix run failed",
         });
       } finally {
+        await recorder.flush();
         try {
           controller.close();
         } catch {

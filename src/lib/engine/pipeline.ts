@@ -1,7 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 import { nanoid } from "nanoid";
-import { createLogger } from "@/lib/logger";
+import { createLogger, errorCause } from "@/lib/logger";
 import { createServiceClient } from "@/lib/supabase/service";
+import { uploadRehost } from "@/lib/storage/rehost-upload";
 import type { Json } from "@/types/database.types";
 import {
   AnalysisInputSchema,
@@ -558,6 +559,7 @@ export async function runPredictionPipeline(
           status: null,
           host: new URL(resolved.mp4Url).hostname,
           error: String(err),
+          cause: errorCause(err),
         });
         throw new IngestError("download_failed", canonicalLink, err);
       }
@@ -580,13 +582,8 @@ export async function runPredictionPipeline(
       rehostPath = ownerId
         ? `${ownerId}/${platform}-${requestId}.mp4`
         : `remix-temp/${requestId}.mp4`;
-      const { error: uploadError } = await supabase
-        .storage
-        .from("videos")
-        .upload(rehostPath, mp4Bytes, { contentType: "video/mp4", upsert: true });
-      if (uploadError) {
-        throw new Error(`re-host upload failed: ${uploadError.message}`);
-      }
+      // Retried once on a dropped connection; logs its own failures with the cause, size and time.
+      await uploadRehost(supabase.storage.from("videos"), rehostPath, mp4Bytes, "link-run");
 
       // Step 4: Mint a short-lived signed URL (1 hour, mirrors the video_upload path) — the URL fed
       // to analyzeVideoWithOmni.

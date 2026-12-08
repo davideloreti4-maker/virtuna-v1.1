@@ -38,11 +38,6 @@ export const SETTLE_MS = 320;
 export const settleClock = { now: (): number => performance.now() };
 
 /**
- * "Close", for a screen reader on a touch screen: the grab handle is hidden from it, the scrim is not
- * a control, and there is no Escape key. Out of sight until the keyboard reaches it; then a small
- * pill at the sheet's top corner.
- */
-/**
  * A sheet opened from inside another one (the detail sheet's "Built on" preview on a phone, final review
  * V1): its scrim above the sheet under it (which it dims, so the two read as two layers, not one sheet
  * continuing) and its content above its scrim. Every other sheet keeps --z-modal-backdrop / --z-modal.
@@ -50,6 +45,11 @@ export const settleClock = { now: (): number => performance.now() };
 const NESTED_SCRIM = "z-[calc(var(--z-modal)+1)]";
 const NESTED_LAYER = "z-[calc(var(--z-modal)+2)]";
 
+/**
+ * "Close", for a screen reader on a touch screen: the grab handle is hidden from it, the scrim is not
+ * a control, and there is no Escape key. Out of sight until the keyboard reaches it; then a small
+ * pill at the sheet's top corner.
+ */
 const CLOSE =
   "sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-4 focus-visible:top-4 focus-visible:z-[1] focus-visible:rounded-lg focus-visible:bg-surface-sunken focus-visible:px-3 focus-visible:py-1.5 focus-visible:text-meta focus-visible:font-[560] focus-visible:text-foreground";
 

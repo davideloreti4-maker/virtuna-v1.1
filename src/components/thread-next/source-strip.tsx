@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 
 import { RemixPreview } from "@/components/home-next/remix-carousel";
 import { badgeOf, shownViews } from "@/lib/discover-next/card";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { PROSE } from "./answer-card";
 import { ChevronIcon } from "./field-icons";
 import { quoted } from "./film-sheet";
-import { ProofCover } from "./remix-answer";
+import { ProofCover } from "./proof-cover";
 
 /**
  * The source strip (spec 2026-12-07 §2.1, §2.4): the one proven video a run was built on, at the top of
@@ -27,12 +27,12 @@ import { ProofCover } from "./remix-answer";
  */
 
 /**
- * The strip's proof line, read off the same card its preview draws (`dropOfProof`), so the two never
- * disagree: the score as the preview's badge says it (`badgeOf`: only from 3×, never against the niche,
- * "100×+" from 100, as Discover and Home say it) with its basis beside it (never a basis alone), then
- * the views (`shownViews`: a stored 0 is no count, not "0 views").
+ * The strip's proof line in its parts, read off the same card its preview draws (`dropOfProof`), so the
+ * two never disagree: the score as the preview's badge says it (`badgeOf`: only from 3×, never against
+ * the niche, "100×+" from 100, as Discover and Home say it) with its basis beside it (never a basis
+ * alone), then the views (`shownViews`: a stored 0 is no count, not "0 views"). None: no line.
  */
-export function sourceStatsOf(proof: HookProof): string | null {
+export function sourceStatsPartsOf(proof: HookProof): string[] {
   const { card } = dropOfProof(proof);
   const parts: string[] = [];
   const score = badgeOf(card);
@@ -42,6 +42,12 @@ export function sourceStatsOf(proof: HookProof): string | null {
   }
   const views = shownViews(card.views);
   if (views !== null) parts.push(`${viewsLabel(views)} views`);
+  return parts;
+}
+
+/** The strip's proof line as one string, its parts joined by " · " (`sourceStatsPartsOf`); null for none. */
+export function sourceStatsOf(proof: HookProof): string | null {
+  const parts = sourceStatsPartsOf(proof);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
@@ -56,7 +62,8 @@ export function SourceStrip({ proof, compact = false, className }: { proof: Hook
   // The preview stays drawn while it closes (`open` goes first), so it fades out whole.
   const [preview, setPreview] = useState<{ open: boolean; from: HTMLElement | null } | null>(null);
   const handle = proof.handle.trim().replace(/^@+/, "");
-  const stats = sourceStatsOf(proof);
+  const statParts = sourceStatsPartsOf(proof);
+  const stats = statParts.length > 0 ? statParts.join(" · ") : null;
   const opening = theirOpening(proof);
   const statsId = `${ids}-stats`;
   const openingId = `${ids}-opening`;
@@ -91,7 +98,26 @@ export function SourceStrip({ proof, compact = false, className }: { proof: Hook
                     <span aria-hidden className="absolute left-0 w-3 text-center">
                       {" · "}
                     </span>
-                    <span id={statsId}>{stats}</span>
+                    {/* The stats the same way, one level in, on the narrowest phones: each part whole
+                        ("2.1M views" never splits), the line broken only between parts (`wbr`). Each
+                        part is an inline-block carrying its " · " in its own left padding, and the parts
+                        stand 12 left inside this clip, so a part that starts a line has its dot cut off.
+                        An inline-block, not a nowrap run: a part wider than a whole line (narrower than
+                        any phone draws it) breaks inside itself rather than being cut. Its text is the
+                        line as written, read once: "14× their followers · 2.1M views". */}
+                    <span className="block overflow-hidden">
+                      <span id={statsId} data-part="source-stats" className="-ml-3 block">
+                        {statParts.map((part, i) => (
+                          <Fragment key={i}>
+                            {i > 0 && <wbr />}
+                            <span data-part="stats-part" className="relative inline-block pl-3">
+                              {i > 0 && <span className="absolute left-0 w-3 text-center">{" · "}</span>}
+                              {part}
+                            </span>
+                          </Fragment>
+                        ))}
+                      </span>
+                    </span>
                   </span>
                 )}
               </span>

@@ -15,7 +15,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import type { GaugeState } from "../answer-gauge";
 import { ScriptAnswer, scriptMeta, scriptText } from "../script-answer";
-import { IDEA_SHEET_PROVEN, SCRIPT_AI, SCRIPT_FILMED, SCRIPT_ONE_SOURCE, SCRIPT_PLANNED, script } from "./fixtures/answers";
+import { IDEA_SHEET_PROVEN, RUN_SOURCE, SCRIPT_AI, SCRIPT_FILMED, SCRIPT_ONE_SOURCE, SCRIPT_PLANNED, script } from "./fixtures/answers";
 
 afterEach(cleanup);
 
@@ -344,12 +344,22 @@ describe("ScriptAnswer — what it is and why each beat works", () => {
     expect(within(meta).getByText("Talking head · Studying")).toHaveClass("px-0.5");
   });
 
-  it("a strip drawn: no pull-up over it; a meta line alone keeps its own", () => {
+  it("a strip alone: no pull-up over it; a meta line alone keeps its own", () => {
     const withStrip = draw(SCRIPT_ONE_SOURCE);
     expect(withStrip.container.querySelector('[data-part="script-meta"]')).not.toHaveClass("-mt-1");
     cleanup();
     const metaOnly = draw(script(undefined, { format: "Talking head", topic: "Studying" }));
     expect(metaOnly.container.querySelector('[data-part="script-meta"]')).toHaveClass("-mt-1");
+  });
+
+  // Parked from the final review: the pull-up went with the strip's absence, so a script with a meta line
+  // AND a strip drew its line 4 lower than a script with the line alone. The pull-up is the line's.
+  it("a meta line over a strip keeps its pull-up: the line sits where it sits without the strip", () => {
+    const both = draw(script(undefined, { format: "Talking head", topic: "Studying", proof: RUN_SOURCE }));
+    const meta = both.container.querySelector<HTMLElement>('[data-part="script-meta"]')!;
+    expect(within(meta).getByRole("button", { name: "Built on @mealprep.daily" })).toBeInTheDocument();
+    expect(within(meta).getByText("Talking head · Studying")).toBeInTheDocument();
+    expect(meta).toHaveClass("-mt-1");
   });
 
   it("on the run's video: their opening in quotes on the strip's second line", () => {

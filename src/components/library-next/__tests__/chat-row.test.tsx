@@ -306,19 +306,17 @@ describe("ChatRow — the gauge", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
-  it("with its result page: a link named for the chat, described by what the number measures", () => {
+  it("with its result page: a link named by its number first, then the chat (read once, in the name)", () => {
     renderRow();
-    const link = screen.getByRole("link", { name: "Open the result: Hook formats, the $400 test" });
+    const link = screen.getByRole("link", { name: "66% would stop to watch: open the result for Hook formats, the $400 test" });
     expect(link).toHaveAttribute("href", "/simulation/hook/c1/k1");
-    expect(link).toHaveAccessibleDescription("66% would stop to watch");
+    expect(link).toHaveAccessibleDescription("");
     expect(link).toHaveTextContent("66");
   });
 
   it("a video's number says what it measures", () => {
     renderRow({ lead: "video", gauge: { number: 38, describes: "38% watch to the end", href: "/simulation/a1" } });
-    expect(screen.getByRole("link", { name: "Open the result: Hook formats, the $400 test" })).toHaveAccessibleDescription(
-      "38% watch to the end",
-    );
+    expect(screen.getByRole("link", { name: "38% watch to the end: open the result for Hook formats, the $400 test" })).toHaveAccessibleDescription("");
   });
 
   it("without a result page: a plain picture of the number, not a control", () => {
@@ -327,13 +325,13 @@ describe("ChatRow — the gauge", () => {
     expect(screen.getByRole("img", { name: "38% watch to the end" })).toHaveTextContent("38");
   });
 
-  it("in the roomy table the gauge says what it measures beside it, once for a reader (its description)", () => {
+  it("in the roomy table the gauge says what it measures beside it, once for a reader (in the link's name)", () => {
     const { container } = renderRow({ gauge: { number: 66, describes: "66% would stop to watch", measure: "would stop to watch", href: "/simulation/hook/c1/k1" } });
     const words = container.querySelector('[data-part="gauge"] [data-part="measure"]')!;
     expect(words).toHaveTextContent(/^would stop to watch$/);
     expect(words).toHaveAttribute("aria-hidden", "true");
     expect(words).toHaveClass("hidden", "md:@min-[720px]:block");
-    expect(screen.getByRole("link", { name: "Open the result: Hook formats, the $400 test" })).toHaveAccessibleDescription("66% would stop to watch");
+    expect(screen.getByRole("link", { name: "66% would stop to watch: open the result for Hook formats, the $400 test" })).toHaveAccessibleDescription("");
   });
 
   it("a gauge handed no measure draws no words beside it", () => {
@@ -343,7 +341,7 @@ describe("ChatRow — the gauge", () => {
 
   it("a tap on the gauge opens the result, not the chat", () => {
     const { onOpen } = renderRow();
-    fireEvent.click(screen.getByRole("link", { name: "Open the result: Hook formats, the $400 test" }));
+    fireEvent.click(screen.getByRole("link", { name: "66% would stop to watch: open the result for Hook formats, the $400 test" }));
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -486,7 +484,7 @@ describe("ChatRow — a posted chat (ruling 30: the line by width)", () => {
 
   it("posted, the gauge is still what Attila said", () => {
     renderRow(POSTED);
-    expect(screen.getByRole("link", { name: `Open the result: ${NAME}` })).toHaveAccessibleDescription("66% would stop to watch");
+    expect(screen.getByRole("link", { name: `66% would stop to watch: open the result for ${NAME}` })).toHaveAccessibleDescription("");
   });
 
   it("the desktop column: the views in the row's weight, under them the usual, small, in its tone; hidden on the phone", () => {

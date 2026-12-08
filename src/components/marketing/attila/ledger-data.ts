@@ -28,7 +28,7 @@ export const LEDGER: readonly LedgerRow[] = [
 ];
 
 /** The post's creator as "@handle": the link's first path segment (https://www.tiktok.com/@paula.eatss/video/… → "@paula.eatss"). */
-export const handleOf = (row: LedgerRow): string => `@${new URL(row.url).pathname.split("/")[1]!.replace(/^@/, "")}`;
+export const handleOf = (row: Pick<LedgerRow, "url">): string => `@${new URL(row.url).pathname.split("/")[1]!.replace(/^@/, "")}`;
 
 /** Views per follower, rounded down. */
 export const timesOf = (row: LedgerRow) => Math.floor(row.views / row.followers);

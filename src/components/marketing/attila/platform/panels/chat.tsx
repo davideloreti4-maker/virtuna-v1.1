@@ -17,13 +17,14 @@ import { cn } from "@/lib/utils";
 
 import { EXAMPLE_CLIP_POSTER, provenPic, SAMPLE } from "../../sample";
 import { bigGauge, CLIP, HEADLINE, miniCurveAt, ringOf, SENTENCE, smallGauge, timecode, timesLabel, twoLines, viewsLabel, dotsPath } from "../panel-kit";
+import { testingOf } from "./pack-engine";
 
 /** The field's placeholder inside a chat with turns (thread-next/field-copy.ts `NEXT_PLACEHOLDER_BY_TOOL.chat`). */
 export const REPLY = "Reply…";
-/** What the simulate slots and the cards' buttons say (remix-answer.tsx, script-answer.tsx, pack-answer.tsx). */
+/** What the test slots and the cards' buttons say (remix-answer.tsx, script-answer.tsx, pack-answer.tsx). */
 export const LABELS = {
-  simulateHook: "Simulate the hook",
-  simulateOpening: "Simulate the opening",
+  testHook: "Test the hook",
+  testOpening: "Test the opening",
   wouldStop: "would stop to watch",
   scriptIt: "Script it",
   film: "How to film it",
@@ -68,18 +69,21 @@ export function Said({ children, edit = false }: { children: string; edit?: bool
     </div>
   );
 }
-export function SaidVideo() {
+/** Her video in the thread. `eager`: fetch the picture at once and first (the hero's story slides this screen in from
+    the side, where a lazy picture would wait until it is on screen, and at Low priority it queued behind the clip's
+    599 kB); the tour leaves it lazy. */
+export function SaidVideo({ eager = false }: { eager?: boolean }) {
   return (
     <div className="ax-you">
       <div className="ax-tile" role="img" aria-label={`Video, ${timecode(CLIP)}`}>
-        <Image src={EXAMPLE_CLIP_POSTER} alt="" width={104} height={140} />
+        <Image src={EXAMPLE_CLIP_POSTER} alt="" width={104} height={140} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} />
         <span className="ax-num">{timecode(CLIP)}</span>
       </div>
     </div>
   );
 }
 
-/** The pulse glyph of an empty gauge and of "Simulate all" (thread-next/answer-gauge.tsx `PulseGlyph`). */
+/** The pulse glyph of an empty gauge and of "Test all" (thread-next/answer-gauge.tsx `PulseGlyph`). */
 export function PulseGlyph({ size = 20 }: { size?: number }) {
   return (
     <svg aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
@@ -144,17 +148,20 @@ export function Gauge({ size = 46, value, ring = false }: { size?: number; value
   );
 }
 
-/** One line of a card that can be simulated, not simulated yet (answer-gauge.tsx `GaugeSlot`, empty): one outlined
-    button, the empty gauge at 30 and its label. */
-export function Slot({ label }: { label: string }) {
+/** One line of a card that can be tested, not tested yet: one outlined button, the empty gauge at 30 and its label,
+    in the app's words ("Test the hook", test-status.tsx). The app now draws a plain pill there (`TestStatus`); the
+    landing keeps this drawing and takes only the app's words (owner 2026-12-08). With `value`, the gauge also holds
+    its running ring and the number it ends on, so a player can take it through running to done by writing `data-g`
+    (and the label's words). */
+export function Slot({ label, value }: { label: string; value?: number }) {
   return (
     <span className="ax-slot" data-g="empty">
-      <Gauge size={30} />
-      {label}
+      <Gauge size={30} value={value} ring={value !== undefined} />
+      <span data-slot-label="">{label}</span>
     </span>
   );
 }
-/** The same line once simulated: the gauge with its number and "would stop to watch". */
+/** The same line once tested: the gauge with its number and "would stop to watch". */
 export function SlotDone({ value, className }: { value: number; className?: string }) {
   return (
     <span className={cn("ax-slot", className)} data-g="done">
@@ -239,14 +246,22 @@ const MINI_CLIP = "attila-ax-mini";
 /**
  * The video card, done (thread-next/video-answer.tsx): the picture, the gauge, the still small line with the named
  * scene banded in coral and the clip's two ends under it, the sentence, and the one primary, "Open simulation".
- * `id` keeps two cards on one page apart (the line's clip path).
+ * `id` keeps two cards on one page apart (the line's clip path); `eager` fetches the picture at once and first (SaidVideo).
  */
-export function VideoCard({ id = MINI_CLIP }: { id?: string }) {
+export function VideoCard({ id = MINI_CLIP, eager = false }: { id?: string; eager?: boolean }) {
   return (
     <div className="ax-card">
       <div className="ax-vd">
         <span className="ax-th">
-          <Image src={EXAMPLE_CLIP_POSTER} alt="" width={240} height={427} sizes="120px" />
+          <Image
+            src={EXAMPLE_CLIP_POSTER}
+            alt=""
+            width={240}
+            height={427}
+            sizes="120px"
+            loading={eager ? "eager" : "lazy"}
+            fetchPriority={eager ? "high" : undefined}
+          />
         </span>
         <BigGauge />
         <div className="ax-cv" aria-hidden="true">
@@ -278,13 +293,14 @@ export function VideoCard({ id = MINI_CLIP }: { id?: string }) {
 }
 
 const SOURCE = SAMPLE.proven[0]!;
-/** The remix card's line under the source's handle (remix-answer.tsx `proofStats`): "10× their average · 154K views". */
+/** The remix card's line under the source's handle (source-strip.tsx `sourceStatsOf`): "10× their average · 154K views". */
 export const SOURCE_STATS = `${timesLabel(SOURCE.times)} their average · ${viewsLabel(SOURCE.views)} views`;
 /**
  * The remix card (thread-next/remix-answer.tsx): the source row, HER adapted hook in quotes as the headline, the slot
- * "Simulate the hook", the borrowed format as numbered steps, "Script it" with "How to film it", then Copy and Save.
+ * "Test the hook", the borrowed format as numbered steps, "Script it" with "How to film it", then Copy and Save.
+ * `hook`: the number the hook's test ends on, for a player that runs it (steal/steal-engine.ts).
  */
-export function RemixCard() {
+export function RemixCard({ hook }: { hook?: number } = {}) {
   return (
     <div className="ax-card ax-rx">
       <div className="ax-src ax-land ax-l0">
@@ -297,7 +313,7 @@ export function RemixCard() {
       </div>
       <p className="ax-hl ax-land ax-l1">{`“${SAMPLE.remix.hook}”`}</p>
       <div className="ax-land ax-l2">
-        <Slot label={LABELS.simulateHook} />
+        <Slot label={LABELS.testHook} value={hook} />
       </div>
       <ol className="ax-steps ax-land ax-l3">
         {SAMPLE.remix.steps.map((step, i) => (
@@ -324,7 +340,7 @@ export function RemixCard() {
 export const BEATS = [{ at: timecode(0), name: "Hook", line: SAMPLE.remix.hook }, ...SAMPLE.remix.script];
 /**
  * The script card (thread-next/script-answer.tsx): "Script", its length, Copy and Save; the beats on a time rail, each
- * with its name; under the opening the slot "Simulate the opening"; "Add your take" with "How to film it".
+ * with its name; under the opening the slot "Test the opening"; "Add your take" with "How to film it".
  */
 export function ScriptCard() {
   return (
@@ -344,7 +360,7 @@ export function ScriptCard() {
             <div>
               <p className="ax-bn">{beat.name}</p>
               <p className="ax-bx">{beat.line}</p>
-              {i === 0 && <Slot label={LABELS.simulateOpening} />}
+              {i === 0 && <Slot label={LABELS.testOpening} />}
             </div>
           </li>
         ))}
@@ -366,7 +382,7 @@ export function packWords(hooks: readonly Hook[]) {
   const lead = leadOf(hooks.map((h) => h.score));
   return {
     count: `${n} hook${n === 1 ? "" : "s"}`,
-    all: `Simulate all ${n}`,
+    all: `Test all ${n} on your audience`,
     /** the primary once every row has its number: the clear best, else the highest by its place */
     script: lead.best !== null ? LABELS.scriptBest : `Script hook ${(lead.top ?? 0) + 1}`,
     /** the row "Best" marks: the leader, when it leads by 10 or more */
@@ -375,14 +391,16 @@ export function packWords(hooks: readonly Hook[]) {
     pick: pickLine(hooks.map((h, i) => ({ rank: i + 1, why: i === 0 ? SAMPLE.pick : null, text: h.text, simulated: false }))),
     /** under the card once it has: who leads, and by how much */
     lead: leadSentence("hook", lead),
-    of: (k: number) => `${k} of ${n}`,
+    /** the progress line while they are tested: "Testing 2 of 5" (`testingOf`) */
+    of: (k: number) => testingOf(k, n),
   };
 }
 /**
  * The hook pack (thread-next/pack-answer.tsx) and the line under it (answer-sentence.tsx), in its three states:
- * - not simulated: "5 hooks", an empty gauge on every row, "Simulate all 5", and under the card the writer's pick;
- * - while they are simulated: "Would stop to watch", the progress line and "2 of 5";
- * - simulated (what the server draws): the numbers, "out of 100", "Best" under the leader, "Script the best", and the
+ * - not tested: "5 hooks", an empty gauge on every row, "Test all 5 on your audience", and under the card the
+ *   writer's pick;
+ * - while they are tested: "Would stop to watch", the progress line and "Testing 2 of 5";
+ * - tested (what the server draws): the numbers, "out of 100", "Best" under the leader, "Script the best", and the
  *   measured line. The player moves between them with `data-hk` on the pack and `data-g` on each row (pack-engine.ts).
  */
 export function HooksCard({ hooks }: { hooks: readonly Hook[] }) {

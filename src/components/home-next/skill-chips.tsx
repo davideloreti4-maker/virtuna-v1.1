@@ -145,8 +145,8 @@ const HINT_BY_SKILL: Partial<Record<HomeSkillId, string>> = {
   script: "Or type your own topic below.",
   idea: "Or type your own topic below.",
   explore: "Or type your own niche below.",
-  test: "Or paste a TikTok link below.",
-  remix: "Or paste a TikTok link below.",
+  test: "Or paste a TikTok or Instagram link below.",
+  remix: "Or paste a TikTok or Instagram link below.",
   account: "It reads your connected account when you send.",
 };
 

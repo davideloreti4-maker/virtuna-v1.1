@@ -8,8 +8,8 @@
  * source's own spoken hook, as it was said; the rewrite for the creator's niche happens when they
  * Remix it (the Remix skill, which charges for itself on send).
  *
- * Only rows Remix can take: the Remix route fetches the source with the TikTok scraper, so a card is
- * a TikTok video with a link (`remixOffered`). On top of the shelf's own bar (`isDropReady`: a durable
+ * Only rows Remix can take: a TikTok or Instagram video whose link the Remix route reads
+ * (`remixOffered`). On top of the shelf's own bar (`isDropReady`: a durable
  * still, views, a >3× receipt, a handle), the hook must be a spoken line by Discover's card rules
  * (`cardLine`): a template ("[X] did Y") or the extractor's note where a video has none
  * ("(None - inferred from caption)", "[Music Only]") is not a line a card can say. 49 of the 305
@@ -40,7 +40,7 @@ export const PICK_COLUMNS =
 /** One card, as the carousel draws it (`RemixDrop`'s shape). */
 export interface OutlierPick {
   contentId: string;
-  /** The original post: Remix's input, and "Open on TikTok". */
+  /** The original post: Remix's input, and "Open on TikTok" / "Open on Instagram". */
   videoUrl: string;
   /** The video as Discover's card draws it: the cover, the spoken line, "@handle · views" and the
    *  multiple's badge. */

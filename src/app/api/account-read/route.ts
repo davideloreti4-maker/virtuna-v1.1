@@ -14,6 +14,8 @@
  *   event: fallback — { reason: 'thin', message: string } — honest thin-history (SELF-02, warning-toned)
  *   event: error    — { message: string } — scrape/network failure, generic copy (never echoes the handle)
  *   event: done     — { block: AccountReadBlock } — the composed account-read block (thread persists it)
+ *   event: run-step — RunStep — the two phases (and their pictures) as the run's steps (recorder.ts);
+ *                     additive, the old look ignores it
  *
  * Security (STRIDE T-10-12/13):
  *  - Auth-first: getUser() before any scrape/DB read (CR-01).
@@ -30,13 +32,16 @@ import { listAudiences } from "@/lib/audience/audience-repo";
 import { listReconciliations } from "@/lib/flywheel/reconciliation-repo";
 import { generateAccountRead } from "@/lib/account-read/account-read";
 import { createOpenThreadLazy, setThreadTitleIfEmpty } from "@/lib/threads/threads";
-import { deleteMessage, insertMessage } from "@/lib/threads/messages";
+import { deleteMessage, insertMessage, type MessageRow } from "@/lib/threads/messages";
 import { validateBlock } from "@/lib/tools/block-registry";
 import { runHeaderBlock } from "@/lib/tools/run-header";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import type { AccountReadBlock } from "@/lib/tools/blocks";
 import { ACCOUNT_READ_ASK } from "@/lib/threads/account-read-ask";
 import { apifyFailureKind } from "@/lib/scraping/apify-provider";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
+import { questionRunWriter } from "@/lib/run-steps/question-run";
 import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 import type { VideoPlatform } from "@/lib/platform/video-link";
 
@@ -130,12 +135,26 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "account_read_failed" }, { status: 500 });
   }
 
+  // New look: the read's question, stored now rather than with the read (spec 2026-12-07 §4), so a
+  // creator who leaves mid-read and comes back sees its wait and its steps. Never a question with no read
+  // under it: every exit below that delivers no read takes it back out (`takeBack`). Only when a read can
+  // start (a handle on file). The chat is the session's own (`createOpenThreadLazy(user.id)` above),
+  // never one the request names. Flag off: stored with the read, below, exactly as before.
+  let question: MessageRow | null = null;
+  if (NEW_LOOK_ENABLED && targetThreadId && ownHandle) {
+    try {
+      question = await insertMessage(targetThreadId, "user", [{ type: "markdown", props: { text: ACCOUNT_READ_ASK } }], kcStamp().kcGenVersion);
+    } catch {
+      question = null; // a read still streams; it is not stored (`question` is null below)
+    }
+  }
+
   // ── (3) SSE stream ──────────────────────────────────────────────────────────
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (event: string, data: unknown) => {
+      const sendFrame = (event: string, data: unknown) => {
         try {
           controller.enqueue(
             encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -143,6 +162,23 @@ export async function POST(request: Request): Promise<Response> {
         } catch {
           /* stream cancelled — drop frame */
         }
+      };
+      // Every frame goes out as before; its two phases (and their pictures) also become steps, kept on
+      // the read's question while it runs (new look; spec 2026-12-07 §2.3).
+      const recorder = createRunRecorder({ skill: "account", send: sendFrame, persist: questionRunWriter(question) });
+      const send = recorder.send;
+      /**
+       * An exit that delivers no read: its question goes back out, after the exit's own frame (the
+       * creator's screen says why first) and the last progress write. A no-op once answered or flag off.
+       */
+      const takeBack = async () => {
+        const row = question;
+        question = null;
+        if (!row) return;
+        await recorder.flush();
+        await deleteMessage(row.id).catch(() => {
+          /* best-effort — the streamed outcome still reaches the creator */
+        });
       };
 
       try {
@@ -205,6 +241,7 @@ export async function POST(request: Request): Promise<Response> {
               cause: "source_unavailable",
               retry: true,
             });
+            await takeBack();
             return;
           }
           send("error", {
@@ -212,6 +249,7 @@ export async function POST(request: Request): Promise<Response> {
             cause: "scrape_failed",
             retry: true,
           });
+          await takeBack();
           return;
         }
 
@@ -222,6 +260,10 @@ export async function POST(request: Request): Promise<Response> {
             message:
               "We couldn't find enough public posts on your account to read its patterns honestly. Post more, or check your handle is public, and try again.",
           });
+          // No read and no `error` frame: the list crosses where it stopped (its last step, in the words it
+          // showed while it worked), live, before the question goes back out (spec 2026-12-07 §3.3a.4).
+          recorder.fail();
+          await takeBack();
           return;
         }
 
@@ -237,26 +279,46 @@ export async function POST(request: Request): Promise<Response> {
           },
         };
 
-        // Persist: store the read in the chat it was asked in, with its message first, so a reload
-        // shows it as its own turn ("Read my account", then the read). Only here, on a delivered
-        // read: a refusal, a thin history or a failed scrape stores nothing, so no message is left
-        // in the chat with no answer under it. Best-effort — a persist failure must not swallow the
-        // streamed result. The account tool skips this (persist=false) and renders the block from
-        // the live stream, exactly as before.
-        // Never a message with no read under it: the read is checked before its message is stored
-        // (the write boundary would refuse it after), and a read that fails to store takes its
-        // message back out.
+        // Persist: store the read in the chat it was asked in, under its message, so a reload shows it
+        // as its own turn ("Read my account", then the read). Flag off, the message is stored here with
+        // the read, only on a delivered read: a refusal, a thin history or a failed scrape stores
+        // nothing. New look, the message was stored at the start (so a reload waits on the read's steps)
+        // and the read goes under it; a read that does not deliver takes it back out. Either way no
+        // message is left in the chat with no answer under it. Best-effort — a persist failure must not
+        // swallow the streamed result. The account tool skips this (persist=false) and renders the
+        // block from the live stream, exactly as before.
+        // Never a message with no read under it: the read is checked before it is stored (the write
+        // boundary would refuse it after), and a read that fails to store takes its message back out.
         const readBlocks = [runHeaderBlock({ skill: "account" }), block];
-        if (targetThreadId && readBlocks.every((b) => validateBlock(b).ok)) {
+        const storable = !!targetThreadId && readBlocks.every((b) => validateBlock(b).ok);
+        if (NEW_LOOK_ENABLED) {
+          // New look: the question was stored at the start; the read goes under it with its steps, or
+          // the question goes back out (a read that would not store, or failed to).
+          if (storable && question) {
+            try {
+              await insertMessage(targetThreadId!, "assistant", readBlocks, kcStamp().kcGenVersion, recorder.forAnswer());
+              question = null; // answered: nothing to take back
+              // The read is stored under it: the question's run ends `done`, so a reopened wait stops here (live
+              // sample D1). A read that failed to store takes its question back out instead, and ends nothing.
+              recorder.end();
+              await setThreadTitleIfEmpty(user.id, targetThreadId!, ACCOUNT_READ_ASK);
+            } catch {
+              /* non-fatal — the streamed block still reaches the client */
+            }
+          }
+          await takeBack();
+        } else if (storable) {
+          // Flag off, exactly as before: the question and the read stored together, only on a delivered
+          // read; a read that fails to store takes its question back out.
           try {
             const asked = await insertMessage(
-              targetThreadId,
+              targetThreadId!,
               "user",
               [{ type: "markdown", props: { text: ACCOUNT_READ_ASK } }],
               kcStamp().kcGenVersion,
             );
             try {
-              await insertMessage(targetThreadId, "assistant", readBlocks, kcStamp().kcGenVersion);
+              await insertMessage(targetThreadId!, "assistant", readBlocks, kcStamp().kcGenVersion);
             } catch (err) {
               await deleteMessage(asked.id).catch(() => {
                 /* best-effort — the streamed read still reaches the creator */
@@ -265,7 +327,7 @@ export async function POST(request: Request): Promise<Response> {
             }
             // A chat whose first message this is takes it as its name, as any stored message
             // does (`/api/threads/user-turn`); a titled chat keeps its name.
-            await setThreadTitleIfEmpty(user.id, targetThreadId, ACCOUNT_READ_ASK);
+            await setThreadTitleIfEmpty(user.id, targetThreadId!, ACCOUNT_READ_ASK);
           } catch {
             /* non-fatal — the streamed block still reaches the client */
           }
@@ -286,13 +348,17 @@ export async function POST(request: Request): Promise<Response> {
         send("done", { block });
       } catch {
         // Nobody knows why this threw, so nobody may blame the handle for it (it is the creator's
-        // own, and it was read from their audience, not typed). Reached only before the bill.
+        // own, and it was read from their audience, not typed). Reached only before the bill, and so
+        // before the read is stored: this `error` never crosses a delivered run (the store and the title
+        // sit in their own catch, `billUsage` swallows its own failure, `send` never throws).
         send("error", {
           message:
             "Couldn't read your account right now. That's on our side, and nothing was charged. Try again in a few minutes.",
           retry: true,
         });
+        await takeBack();
       } finally {
+        await recorder.flush();
         try {
           controller.close();
         } catch {

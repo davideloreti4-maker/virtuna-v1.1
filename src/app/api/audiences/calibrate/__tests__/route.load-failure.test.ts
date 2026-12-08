@@ -27,22 +27,17 @@ vi.mock("apify-client", () => {
   class ApifyClient {
     actor() {
       return {
-        // Calibration with a handle uses the progressive pull (`start` + polling)…
+        // Every pull starts a run: calibration with a handle then polls it (`get`), the niche
+        // search (no handle) waits for it (`waitForFinish`).
         start: async () => {
           fake.started += 1;
           if (fake.clientError) throw fake.clientError;
           return { id: "run-1", defaultDatasetId: "ds-1", status: "RUNNING" };
         },
-        // …and the niche search (no handle) uses the blocking `call`.
-        call: async () => {
-          fake.started += 1;
-          if (fake.clientError) throw fake.clientError;
-          return fake.run;
-        },
       };
     }
     run() {
-      return { get: async () => fake.run };
+      return { get: async () => fake.run, waitForFinish: async () => fake.run, abort: async () => ({}) };
     }
     dataset() {
       return { listItems: async () => ({ items: fake.items }) };

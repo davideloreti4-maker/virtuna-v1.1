@@ -39,7 +39,7 @@ describe("/dev/answers", () => {
     expect(await thrown(() => Page(search({ state: "p3" })))).toMatch(/NEXT_HTTP_ERROR_FALLBACK;404/);
   });
 
-  it.each(["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w6", "wl"])("with the flag on renders %s", async (state) => {
+  it.each(["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w6", "wl", "w7", "wa", "wap", "wc"])("with the flag on renders %s", async (state) => {
     const Page = await load(true);
     const element = await Page(search({ state }));
     expect(isValidElement(element)).toBe(true);
@@ -66,5 +66,13 @@ describe("/dev/answers", () => {
     const Page = await load(true);
     expect(await thrown(() => Page(search({ state: "nope" })))).toMatch(/NEXT_HTTP_ERROR_FALLBACK;404/);
     expect(await thrown(() => Page(search({ state: "p3", skin: "sepia" })))).toMatch(/NEXT_HTTP_ERROR_FALLBACK;404/);
+  });
+
+  // The remix hook's test (owner 2026-12-08): its own list, beside the states above.
+  it.each(["s11w", "s11r", "s11d", "s11n", "s11f"])("with the flag on renders the remix hook's state %s", async (state) => {
+    const Page = await load(true);
+    const element = await Page(search({ state }));
+    expect(isValidElement(element)).toBe(true);
+    expect(propsOf(element)).toMatchObject({ state, skin: "light" });
   });
 });

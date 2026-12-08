@@ -7,7 +7,7 @@ import { BILLABLE_BY_TOOL, type ToolId } from "@/components/app/home/composer-co
 import { viewOf } from "@/components/editor/__tests__/views";
 import * as ShellIcons from "@/components/shell/icons";
 import { AnswerCard, AnswerFoot, AnswerPrimary, CardHeader } from "@/components/thread-next/answer-card";
-import { GaugeSlot, PulseGlyph, SmallGauge, type GaugeState } from "@/components/thread-next/answer-gauge";
+import { PulseGlyph, SmallGauge, type GaugeState } from "@/components/thread-next/answer-gauge";
 import * as AnswerIcons from "@/components/thread-next/answer-icons";
 import { AudienceMark } from "@/components/thread-next/audience-mark";
 import { AudienceSheet } from "@/components/thread-next/audience-sheet";
@@ -319,20 +319,6 @@ function GaugesPart() {
   );
 }
 
-function GaugeSlotsPart() {
-  return (
-    <div className="flex flex-col gap-4">
-      {GAUGE_STATES.filter((g) => g.name !== "done 18" && g.name !== "done 81").map((g) => (
-        <div key={g.name} className="flex items-center gap-4">
-          <code className="w-20 font-mono text-[11px] text-foreground-muted">{g.name}</code>
-          {/* What the remix card draws for its hook (the script's opening is a `TestStatus` now). */}
-          <GaugeSlot state={g.state} label="Test the hook" text={HOOK} onSimulate={noop} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 // ─── Card ───────────────────────────────────────────────────────────────────────────────────────
 
 function CardAnatomyPart() {
@@ -615,8 +601,6 @@ export function GalleryPart({ part }: { part: PartId }) {
       return <FollowupsPart />;
     case "gauges":
       return <GaugesPart />;
-    case "gauge-slots":
-      return <GaugeSlotsPart />;
     case "marks":
       return <MarksPart />;
     case "card-actions":

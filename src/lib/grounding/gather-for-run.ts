@@ -58,7 +58,13 @@ import { retrieveCachedExamples, resolveRetrieveConfig } from "@/lib/grounding/r
 import { distillSearchQuery } from "@/lib/grounding/distill-query";
 import { assessWarrant, type Warrant, type WarrantAxis } from "@/lib/grounding/warrant";
 import type { RetrievedExample } from "@/lib/grounding/types";
-import { buildVideoEvidence, evidenceMetric, type RunEvidence } from "@/lib/tools/evidence";
+import {
+  buildVideoEvidence,
+  evidenceMetric,
+  isSafeEvidenceUrl,
+  type EvidenceItem,
+  type RunEvidence,
+} from "@/lib/tools/evidence";
 import { formatCount } from "@/lib/account-metrics/account-metrics";
 import { MIN_OUTLIER_MULTIPLIER } from "@/lib/grounding/outlier-gate";
 import { pickSource } from "@/lib/grounding/pick-source";
@@ -66,6 +72,16 @@ import { fetchTeardownExample } from "@/lib/grounding/fetch-source";
 
 /** The stage name shown on the thread loading spine while gathering (shared by all skills). */
 export const GROUNDING_STAGE_NAME = "Finding proven outliers";
+
+/**
+ * What the find step looked through (loading steps spec 2026-12-07 §2.2): the covers of the rows the
+ * one-source pick compared, or `carried` when the run builds on the video a carried line was built on.
+ * Pictures only — a compared row's handle, stat and link are not what that step claims.
+ */
+export interface FindReport {
+  carried: boolean;
+  items: EvidenceItem[];
+}
 
 export interface GatherCorpusInput {
   /** Per-skill env gate, resolved by the caller (e.g. GROUNDING_HOOKS_ENABLED === "true"). */
@@ -125,6 +141,12 @@ export interface GatherCorpusInput {
   single?: boolean;
   /** A source chosen upstream (a script from a hook keeps the hook's video). Single mode only. */
   pinnedSourceId?: string | null;
+  /**
+   * Single mode only: the rows the pick chose from, reported before the pick (a later report — the
+   * no-floor fallback's — replaces an earlier one); `carried` the moment a carried run starts. For the
+   * route's step recorder ONLY — never an `evidence` frame, so the old look's rail does not change.
+   */
+  onFind?: (find: FindReport) => void;
 }
 
 /** Platforms whose teardowns live in the corpus and can be retrieved. */
@@ -319,6 +341,27 @@ function emitEvidence(
 }
 
 /**
+ * At most this many covers on the find step: all six the pick compares (owner 2026-12-08). The same cap
+ * as run-steps/derive.ts, whose find step draws this many slots while it looks (derive-slots.test.ts).
+ */
+const MAX_FIND_COVERS = 6;
+
+/** Report the find step's pictures. Degrade-safe: a listener that throws never touches the run. */
+function reportFind(onFind: ((find: FindReport) => void) | undefined, carried: boolean, rows: readonly RetrievedExample[]): void {
+  if (!onFind) return;
+  try {
+    const items: EvidenceItem[] = [];
+    for (const ex of rows) {
+      if (items.length === MAX_FIND_COVERS) break;
+      if (isSafeEvidenceUrl(ex.coverUrl)) items.push({ kind: "video", image: ex.coverUrl.trim() });
+    }
+    onFind({ carried, items });
+  } catch (err) {
+    console.warn(`[grounding] find report failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/**
  * Gather outlier teardowns for a skill run (gated, degrade-safe): teardown-cache
  * read-back first, live scrape on miss. Returns `{ corpus: undefined, examples: [] }`
  * on any skip or full failure — the caller's generation path is byte-identical to
@@ -345,6 +388,8 @@ export async function gatherCorpusForRun(
   // can run to its 10s timeout, and the rail owes the creator an honest account of that wait too.
   // "Finding proven outliers" covers it — picking the search query IS the first step of finding them.
   input.onStage?.(GROUNDING_STAGE_NAME, "active");
+  // A carried run looks nothing through: it fetches the video its line was built on (spec §2.2).
+  if (input.single && input.pinnedSourceId) reportFind(input.onFind, true, []);
   // Retrieval + scrape run on the distilled query (search-shaped); the adapt briefer keeps the
   // RAW ask — fit is judged against what the creator actually said, not the compressed subject.
   //
@@ -400,6 +445,7 @@ export async function gatherCorpusForRun(
         { query, platform: input.platform, skill: input.skill, niche: input.niche },
         { config: { ...resolveRetrieveConfig(input.skill), minSimilarity: 0, minRows: 1 } },
       );
+      reportFind(input.onFind, false, wide.examples);
       return pickSource(wide.examples);
     } catch (err) {
       console.warn(`[grounding] one-source fallback failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -433,6 +479,7 @@ export async function gatherCorpusForRun(
     axis: WarrantAxis = cacheAxis,
   ): Promise<GatherCorpusResult> => {
     if (input.single) {
+      reportFind(input.onFind, false, examples);
       const own = pickSource(examples);
       if (own) return settleSingle(own, scrapeAvailable, axis);
       const near = await nearestProven();

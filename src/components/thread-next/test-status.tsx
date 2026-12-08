@@ -6,7 +6,7 @@ import { useId } from "react";
 import { Chip } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
 
-import { clipName, stopWords, type GaugeState } from "./answer-gauge";
+import { clipName, resultLinkName, stopWords, type GaugeState } from "./answer-gauge";
 import { ChevronIcon } from "./field-icons";
 
 /**
@@ -111,7 +111,7 @@ export function TestStatus({ state, failed, text, label, onTest, tag = null, hre
       <Link
         href={href}
         data-slot="done"
-        aria-label={`${stopWords(value)}: open the result for ${clipName(text)}`}
+        aria-label={resultLinkName(stopWords(value), text)}
         className="tap-44 -mx-1.5 flex h-10 w-fit items-center gap-2 rounded-xl px-1.5"
       >
         {chip}

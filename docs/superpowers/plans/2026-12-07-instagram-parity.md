@@ -12556,10 +12556,11 @@ Instagram videos reach them: `src/lib/tools/blocks.ts:661-662` (`OutlierGridBloc
 **PR4 additions:** `src/lib/posted/read-posts.ts:78-85` (`numbersOf`) treats a null count as a failed read.
 
 **Follow-ups (not tied to a PR):**
-- Bake watch on Instagram: in the paid @garyvee build (2026-12-08) only 2 of 5 top reels were watched (2 Supabase
-  re-host uploads failed with "fetch failed", 1 hit the 60 s watch timeout). Log the upload error's cause and the file
-  size, then decide (size cap, retry, or watching the CDN URL directly).
-- `mp4_download_failed` logs `String(err)` only; log `err.cause` too (undici puts the real reason there).
+- ~~Bake watch on Instagram: 2 of 5 watched~~ → PR #684. The 2 failed uploads never reached Supabase: the check's own
+  network (~1-3 Mbit/s up), not Instagram, size or the CDN. Uploads now log cause/bytes/elapsed and retry once on a
+  dropped connection; the re-run (2026-12-08) watched 5/5, every watch 23-40 s, the 60 s one included.
+- ~~`mp4_download_failed` logs `String(err)` only~~ → PR #684 logs `cause` (undici's reason).
+- Storage refuses anything over 50 MiB (project cap, measured 2026-12-08), while `VIDEO_MAX_BYTES` is 200 MB.
 - The fold's archetype text (`persona-registry.ts:104-114`, "scroll TikTok", "TikTok FYP") and Apollo's §4.1 platform
   table still name TikTok on Instagram runs: the Instagram behaviour model, its own spec.
 - `docs/MODEL-POLICY.md`: add `QWEN_ASR_MODEL` (`qwen3-asr-flash`, owner-approved 2026-12-07 for Instagram speech).

@@ -662,11 +662,11 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     expect(itemOf("Morning routine, no cuts").querySelector('[data-part="mark"]')).toHaveAttribute("data-kind", "script");
 
     // A gauge for each simulated chat, a link to its result; none for the draft.
-    expect(screen.getByRole("link", { name: "Open the result: Hook formats, the $400 test" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "66% would stop to watch: open the result for Hook formats, the $400 test" })).toHaveAttribute(
       "href",
       "/simulation/hook/c-a/k-a",
     );
-    expect(screen.getByRole("link", { name: "Open the result: Video simulation" })).toHaveAttribute("href", "/simulation/a1");
+    expect(screen.getByRole("link", { name: "38% watch to the end: open the result for Video simulation" })).toHaveAttribute("href", "/simulation/a1");
     expect(within(itemOf("Morning routine, no cuts")).queryByRole("link")).toBeNull();
 
     // One page, asked once: Home never pages further.
@@ -731,7 +731,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     expect(lineOf("Stop buying snacks, do this")).not.toHaveClass("truncate");
     expect(lineOf("Hook formats, the $400 test")).toHaveClass("truncate");
 
-    expect(screen.getByRole("link", { name: "Open the result: Stop buying snacks, do this" })).toHaveAccessibleDescription("67% would stop to watch");
+    expect(screen.getByRole("link", { name: "67% would stop to watch: open the result for Stop buying snacks, do this" })).toHaveAccessibleDescription("");
     // Nothing else coloured, no menu.
     expect(section().querySelectorAll(".text-above, .text-below-text")).toHaveLength(1);
     expect(within(section()).queryByRole("button", { name: /^More/ })).toBeNull();
@@ -771,7 +771,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     // Each row already in the summary row's shape: the plain chat mark, no picture.
     expect([...section().querySelectorAll('[data-part="mark"]')].map((mark) => mark.getAttribute("data-kind"))).toEqual(["chat", "chat", "chat"]);
     expect(section().querySelector('[data-part="thumb"]')).toBeNull();
-    expect(screen.queryByRole("link", { name: /^Open the result/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /: open the result for / })).toBeNull();
     expect(libraryRequests()).toHaveLength(1);
 
     await act(async () => answer({ chats: [A, B, C, D], next: null }));

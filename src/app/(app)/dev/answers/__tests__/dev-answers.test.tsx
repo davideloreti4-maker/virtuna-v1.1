@@ -330,81 +330,146 @@ describe("/dev/answers: the account read", () => {
   });
 });
 
-// The wait, the outline and the landing (thread feel §4.2, §4.3), for looking at: nothing is sent.
-describe("/dev/answers: the wait", () => {
-  const outline = (kind?: string) => document.querySelector(kind ? `[data-outline="${kind}"]` : "[data-outline]");
+// The wait and the landing (spec 2026-12-07 §3), for looking at: nothing is sent.
+describe("/dev/answers: the wait (the rail, spec §9)", () => {
+  const steps = () => [...document.querySelectorAll<HTMLElement>('[data-part="run-step"]')];
+  const wordsOf = () => steps().map((s) => s.querySelector('[data-part="step-words"]')!.textContent);
+  const statusesOf = () => steps().map((s) => s.dataset.status);
+  const plannedOf = () => [...document.querySelectorAll('[data-part="run-step-planned"] [data-part="step-words"]')].map((e) => e.textContent);
+  const working = () => document.querySelector<HTMLElement>('[data-part="run-working"]');
+  const outline = () => document.querySelector("[data-outline]");
   const cards = () => document.querySelectorAll('[data-answer="card"]');
-  const TOPICAL = "Reading 3 real videos matched to this subject";
+  const clockOn = (row: HTMLElement) => row.querySelector('[data-part="step-note"]');
 
-  it("w1: the line \"Thinking\" alone, no card", () => {
+  it("w1: before any step, \"Thinking\" with the run's clock; no step, no card", () => {
     render(<DevAnswers state="w1" skin="light" frames={null} />);
     expect(screen.getByRole("heading", { name: "Attila" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/^Thinking$/);
+    expect(working()!.querySelector('[data-part="step-words"]')).toHaveTextContent(/^Thinking$/);
+    // The page opens 41 s into the run.
+    expect(clockOn(working()!)).toHaveTextContent(/^4\d+s$/);
+    expect(steps()).toHaveLength(0);
     expect(outline()).toBeNull();
     expect(cards()).toHaveLength(0);
   });
 
-  it("w2: the hooks outline, its line and the usual length, no evidence", () => {
-    render(<DevAnswers state="w2" skin="light" frames={null} />);
-    expect(screen.getByText("3 hooks for a video about meal prep for busy students")).toBeInTheDocument();
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent("Writing hooks");
-    expect(status).toHaveTextContent("about 20 s");
-    expect(outline("pack")!.querySelectorAll('[data-part="ghost-row"]')).toHaveLength(3);
-    expect(document.querySelector('[data-part="evidence"]')).toBeNull();
+  it("w2: the find step working, its six slots empty, then the compared covers in them; the rest of the plan dim", () => {
+    vi.useFakeTimers();
+    try {
+      render(<DevAnswers state="w2" skin="light" frames={null} />);
+      expect(wordsOf()).toEqual(["Looking through proven videos"]);
+      expect(statusesOf()).toEqual(["active"]);
+      expect(plannedOf()).toEqual(["Picking the video to build on", "Writing hooks"]);
+      expect(steps()[0]!.querySelectorAll('[data-part="step-slot"]')).toHaveLength(6);
+      act(() => {
+        vi.advanceTimersByTime(1_400);
+      });
+      expect(steps()[0]!.querySelectorAll('[data-part="step-slot"]')).toHaveLength(0);
+      expect(steps()[0]!.querySelectorAll('[data-part="step-cover"] img')).toHaveLength(6);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("w3: the hooks outline with what the run reads: three covers without pictures and the topical headline", () => {
+  it("w3: found (all six covers), picked with its cover, writing on its shape with the clock", () => {
     render(<DevAnswers state="w3" skin="light" frames={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Looking for videos on this topic");
-    const ghost = outline("pack")!;
-    expect(within(ghost as HTMLElement).getByText(TOPICAL)).toBeInTheDocument();
-    expect(ghost.querySelectorAll('[data-part="evidence-cover"]')).toHaveLength(3);
-    expect(ghost.querySelectorAll('[data-part="evidence-cover"] img')).toHaveLength(0);
+    expect(wordsOf()).toEqual(["Looked through proven videos", "Picked the video to build on", "Writing hooks on its shape"]);
+    expect(statusesOf()).toEqual(["done", "done", "active"]);
+    expect(steps()[0]!.querySelectorAll('[data-part="step-cover"] img')).toHaveLength(6);
+    expect(steps()[1]!.querySelector('[data-part="step-chip-picture"] img')).not.toBeNull();
+    expect(steps()[1]).toHaveTextContent("@study.with.nia · 2.1M views");
+    expect(clockOn(steps()[2]!)).toHaveTextContent(/^\d+s$/);
+    expect(document.querySelectorAll('[data-part="step-note"]')).toHaveLength(1);
+    expect(plannedOf()).toEqual([]);
   });
 
-  it("w4: the script's outline", () => {
+  it("w4: a script from a hook is carried — found the hook's video, no covers, on the same video, on its beats", () => {
     render(<DevAnswers state="w4" skin="light" frames={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Writing your script");
-    expect(screen.getByRole("status")).toHaveTextContent("about 30 s");
-    expect(outline("script")!.querySelectorAll('[data-part="ghost-beat"]')).toHaveLength(5);
+    expect(wordsOf()).toEqual(["Found the video it was built on", "Building on the same video", "Writing your script on its beats"]);
+    expect(statusesOf()).toEqual(["done", "done", "active"]);
+    expect(steps()[0]!.querySelector('[data-part="step-evidence"]')).toBeNull();
+    expect(steps()[1]).toHaveTextContent("@study.with.nia · 2.1M views");
   });
 
-  it("w5: the remix's outline with its post in the source row", () => {
+  it("w5: the remix's post on its step — cover, @handle and views — then working out why it worked; reworking it dim", () => {
     render(<DevAnswers state="w5" skin="light" frames={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Working out why it worked");
-    const ghost = outline("remix")!;
-    expect(within(ghost as HTMLElement).getByText("@creator_one")).toBeInTheDocument();
-    expect(within(ghost as HTMLElement).getByText("154K views")).toBeInTheDocument();
-    expect(ghost.querySelector('[data-part="ghost-source"]')).toBeNull();
+    expect(wordsOf()).toEqual(["Got the video", "Working out why it worked"]);
+    expect(steps()[0]).toHaveTextContent("@creator_one · 154K views");
+    expect(plannedOf()).toEqual(["Reworking it for your audience"]);
   });
 
-  it("w6: explore waits on the line alone", () => {
+  it("w6: explore's first step; checking them dim", () => {
     render(<DevAnswers state="w6" skin="light" frames={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent(/^Scanning for outliers$/);
-    expect(outline()).toBeNull();
+    expect(wordsOf()).toEqual(["Finding videos"]);
+    expect(plannedOf()).toEqual(["Checking them against your audience"]);
     expect(cards()).toHaveLength(0);
   });
 
-  it("wl: starts as w3, then the p3 pack lands in its place, rows one after another; nothing is sent", () => {
+  it("w7: a chat that searched the web — its question under it, the pages by domain — then looks through proven videos; nothing planned", () => {
+    render(<DevAnswers state="w7" skin="light" frames={null} />);
+    expect(wordsOf()).toEqual(["Searched the web", "Read these pages", "Looking through proven videos"]);
+    expect(steps()[0]!.querySelector('[data-part="step-query"]')).toHaveTextContent("best time to post on TikTok this week");
+    expect([...steps()[1]!.querySelectorAll('[data-part="step-page"]')].map((p) => p.textContent)).toEqual(["later.com", "sproutsocial.com", "buffer.com", "digiday.com"]);
+    expect(plannedOf()).toEqual([]);
+  });
+
+  it("wa / wap: the account read's two phases (one live dot); the profile picture once found, then the post covers once read", () => {
+    const { unmount } = render(<DevAnswers state="wa" skin="light" frames={null} />);
+    expect(statusesOf()).toEqual(["active", "active"]);
+    expect(document.querySelectorAll(".bg-accent")).toHaveLength(1);
+    unmount();
+    vi.useFakeTimers();
+    try {
+      render(<DevAnswers state="wap" skin="light" frames={null} />);
+      expect(wordsOf()).toEqual(["Found your profile", "Reading your recent posts"]);
+      expect(steps()[0]).toHaveTextContent("@nia.makes · 48K followers");
+      expect(steps()[1]!.querySelectorAll('[data-part="step-cover"]')).toHaveLength(0);
+      act(() => {
+        vi.advanceTimersByTime(900);
+      });
+      expect(wordsOf()).toEqual(["Found your profile", "Read your recent posts"]);
+      expect(statusesOf()).toEqual(["done", "done"]);
+      expect(steps()[1]!.querySelectorAll('[data-part="step-cover"] img')).toHaveLength(6);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("wt: a video test's frames fill the filmstrip's slots one after another (PR B's shape)", () => {
+    vi.useFakeTimers();
+    try {
+      render(<DevAnswers state="wt" skin="light" frames={null} />);
+      expect(wordsOf()).toEqual(["Got your video", "Watching it frame by frame"]);
+      expect(steps()[1]!.querySelectorAll('[data-part="step-slot"]')).toHaveLength(9);
+      act(() => {
+        vi.advanceTimersByTime(3_500);
+      });
+      expect(steps()[1]!.querySelectorAll('[data-part="step-cover"]')).toHaveLength(5);
+      expect(steps()[1]!.querySelectorAll('[data-part="step-slot"]')).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("wl: starts as w3, then the p3 pack lands with its steps folded to one line above it; nothing is sent", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     vi.useFakeTimers();
     try {
       render(<DevAnswers state="wl" skin="light" frames={null} />);
-      expect(outline("pack")).not.toBeNull();
-      expect(screen.getByText(TOPICAL)).toBeInTheDocument();
+      expect(statusesOf()).toEqual(["done", "done", "active"]);
       expect(document.querySelector("[data-thread-landing]")).toBeNull();
       act(() => {
         vi.advanceTimersByTime(2_499);
       });
-      expect(outline("pack")).not.toBeNull();
+      expect(steps()).toHaveLength(3);
       act(() => {
         vi.advanceTimersByTime(1);
       });
+      expect(steps()).toHaveLength(0);
       expect(outline()).toBeNull();
+      const line = screen.getByRole("button", { name: "Built on @study.with.nia · 3 steps" });
       const group = document.querySelector<HTMLElement>("[data-thread-landing]")!;
-      expect(group).not.toBeNull();
+      expect(line.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(group.style.getPropertyValue("--landed")).toBe("0ms");
       expect(screen.getByText("3 hooks")).toBeInTheDocument();
       const rows = [...group.querySelectorAll<HTMLElement>("li")];
@@ -413,6 +478,9 @@ describe("/dev/answers: the wait", () => {
       expect(screen.getByTestId("followup-row").closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("6");
       // Attila's pick comes in after the button and before the chips.
       expect(document.querySelector<HTMLElement>('[data-part="pack-pick"]')!.style.getPropertyValue("--i")).toBe("4");
+      fireEvent.click(line);
+      expect(screen.getByRole("button", { name: "Hide earlier steps" })).toHaveAttribute("aria-expanded", "true");
+      expect(wordsOf()).toEqual(["Looked through proven videos", "Picked the video to build on", "Wrote hooks on its shape"]);
       fireEvent.click(screen.getByRole("button", { name: /^Test all 3/ }));
       fireEvent.click(screen.getByRole("button", { name: "Follow up: More hooks" }));
       expect(fetchSpy).not.toHaveBeenCalled();
@@ -421,6 +489,36 @@ describe("/dev/answers: the wait", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("wc / wo: an answered chat — one line, \"Searched the web · 2 steps\", above the answer; wo opens it (\"Hide earlier steps\", the check on the last)", () => {
+    const { unmount } = render(<DevAnswers state="wc" skin="light" frames={null} />);
+    expect(screen.getByRole("button", { name: "Searched the web · 2 steps" })).toHaveAttribute("aria-expanded", "false");
+    expect(document.querySelector(".md")).toHaveTextContent("Weekday mornings");
+    expect(steps()).toHaveLength(0);
+    unmount();
+    render(<DevAnswers state="wo" skin="light" frames={null} />);
+    expect(screen.getByRole("button", { name: "Hide earlier steps" })).toHaveAttribute("aria-expanded", "true");
+    expect(steps()).toHaveLength(2);
+    expect(steps()[1]!.querySelector('[data-part="step-check"]')).not.toBeNull();
+  });
+
+  it("wf: a run that stopped while writing, reopened: open, the cross where it stopped, no check, no live dot", () => {
+    render(<DevAnswers state="wf" skin="light" frames={null} />);
+    expect(statusesOf()).toEqual(["done", "done", "failed"]);
+    expect(document.querySelector('[data-part="step-check"]')).toBeNull();
+    expect(document.querySelector(".bg-accent")).toBeNull();
+  });
+
+  it.each(["w1", "w2", "w3", "w4", "w5", "w6", "w7", "wa", "wap", "wt", "wl", "wc", "wo", "wf"] as const)(
+    "%s: coral only as the one live dot, and no count of what was pulled",
+    (state) => {
+      const { container } = render(<DevAnswers state={state} skin="dark" frames={null} />);
+      const coral = [...container.querySelectorAll("*")].filter((el) => /accent|coral/.test(el.getAttribute("class") ?? ""));
+      expect(coral.length).toBeLessThanOrEqual(1);
+      for (const el of coral) expect(el.getAttribute("data-part")).toBe("step-node");
+      expect(container.textContent).not.toMatch(/\b\d+\s+(videos|pages|outliers|posts|sources)\b/i);
+    },
+  );
 });
 
 // Attila's pick (spec 2026-11-25-maven-pick-design.md §3), for looking at: the line under the pack before
@@ -548,5 +646,42 @@ describe("/dev/answers: one proven video per run", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+// The remix hook's test in the script's slot (owner 2026-12-08), past p11's pill, for looking at: nothing is sent.
+describe("/dev/answers: the remix hook's test", () => {
+  const slot = () => document.querySelector<HTMLElement>('[data-part="hook-test"]')!;
+  const HOOK = /^33% would stop to watch: open the result for I’m gonna show/;
+
+  it("s11w: 'Waiting', not a control", () => {
+    render(<DevAnswers state="s11w" skin="dark" frames={null} />);
+    expect(screen.getByText("Remix @lacapture’s video")).toBeInTheDocument();
+    expect(slot()).toHaveTextContent(/^Waiting$/);
+    expect(within(slot()).queryByRole("button")).toBeNull();
+  });
+
+  it("s11r: 'Testing' over its bar, never 'Simulating'", () => {
+    const { container } = render(<DevAnswers state="s11r" skin="dark" frames={null} />);
+    expect(slot()).toHaveTextContent(/^Testing$/);
+    expect(slot().querySelector('[data-part="test-bar"]')).not.toBeNull();
+    expect(container.querySelector('[data-answer="card"]')!.textContent).not.toMatch(/Simulat/);
+  });
+
+  it("s11d: its number, one link to its page here, named number first", () => {
+    render(<DevAnswers state="s11d" skin="dark" frames={null} />);
+    expect(within(slot()).getByRole("link", { name: HOOK })).toHaveAttribute("href", "/dev/answers?state=p7");
+    expect(within(slot()).getByRole("img", { name: "33% would stop to watch" })).toBeInTheDocument();
+  });
+
+  it("s11n: its number without a link (a test elsewhere in the thread still waits)", () => {
+    render(<DevAnswers state="s11n" skin="dark" frames={null} />);
+    expect(within(slot()).getByRole("img", { name: "33% would stop to watch" })).toBeInTheDocument();
+    expect(within(slot()).queryByRole("link")).toBeNull();
+  });
+
+  it("s11f: 'Couldn't test' and the pill again", () => {
+    render(<DevAnswers state="s11f" skin="dark" frames={null} />);
+    expect(within(slot()).getByRole("button", { name: /^Test the hook: / })).toHaveAccessibleDescription("Couldn't test");
   });
 });

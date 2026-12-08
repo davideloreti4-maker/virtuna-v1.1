@@ -29,8 +29,9 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import * as Sentry from "@sentry/nextjs";
-import { createLogger } from "@/lib/logger";
+import { createLogger, errorCause } from "@/lib/logger";
 import { createServiceClient } from "@/lib/supabase/service";
+import { uploadRehost } from "@/lib/storage/rehost-upload";
 import { VIDEO_MAX_BYTES } from "@/lib/video-file";
 import {
   getQwenClient,
@@ -507,17 +508,24 @@ async function withWatchableUrl<T>(mediaUrl: string, watch: (url: string) => Pro
   // The allow-list is checked HERE as well as by the caller: this is now the code that fetches.
   const safeUrl = prepareWatchUrl(mediaUrl);
   if (!safeUrl) throw new Error("mp4 host is not on the allow-list");
-  if (!REHOSTED_HOST.test(new URL(safeUrl).hostname)) return watch(safeUrl);
+  const host = new URL(safeUrl).hostname;
+  if (!REHOSTED_HOST.test(host)) return watch(safeUrl);
 
+  const downloadStarted = Date.now();
   const bytes = await downloadBundleMp4(safeUrl);
+  const downloadMs = Date.now() - downloadStarted;
   const bucket = createServiceClient().storage.from("videos");
   const tempPath = `calibrate-temp/${randomUUID()}.mp4`;
   try {
-    const { error: uploadError } = await bucket.upload(tempPath, bytes, {
-      contentType: "video/mp4",
-      upsert: true,
+    // Retried once on a dropped connection; logs its own failures with the cause, size and time.
+    const uploadStarted = Date.now();
+    await uploadRehost(bucket, tempPath, bytes, "bake-watch");
+    log.info("bake watch re-hosted", {
+      host,
+      bytes: bytes.byteLength,
+      download_ms: downloadMs,
+      upload_ms: Date.now() - uploadStarted,
     });
-    if (uploadError) throw new Error(`re-host upload failed: ${uploadError.message}`);
     const { data: signed, error: signError } = await bucket.createSignedUrl(tempPath, WATCH_URL_TTL_SECONDS);
     if (signError || !signed?.signedUrl) {
       throw new Error(`re-host signed URL failed: ${signError?.message ?? "no URL returned"}`);
@@ -545,7 +553,7 @@ async function defaultWatchVideo(
     return await withWatchableUrl(mp4Url, (url) => watchHostedVideo(url, ctx, transcript, platform));
   } catch (err) {
     // A failed download / re-host costs this one post, like any other failed watch.
-    log.warn("bake watch not run", { error: String(err) });
+    log.warn("bake watch not run", { host: new URL(mp4Url).hostname, error: String(err), cause: errorCause(err) });
     return null;
   }
 }
@@ -559,6 +567,7 @@ async function watchHostedVideo(
 ): Promise<WatchNote | null> {
   const ai = getQwenClient();
   const controller = new AbortController();
+  const started = Date.now();
   const timer = setTimeout(() => controller.abort(), OMNI_TIMEOUT_MS);
   // The watcher is deaf, so anything spoken has to arrive as text. On TikTok, native subtitles come
   // free with the same bundle scrape that produced this mp4 — no extra call, no transcription. On
@@ -598,10 +607,15 @@ async function watchHostedVideo(
       log.warn("bake watch zod failed", { error: parsed.error.message });
       return null;
     }
-    log.info("bake watch ok", { model: QWEN_WATCH_MODEL, cost_cents: calculateCost(QWEN_WATCH_MODEL, completion.usage ?? undefined) });
+    log.info("bake watch ok", {
+      model: QWEN_WATCH_MODEL,
+      cost_cents: calculateCost(QWEN_WATCH_MODEL, completion.usage ?? undefined),
+      elapsed_ms: Date.now() - started,
+    });
     return parsed.data;
   } catch (err) {
-    log.warn("bake watch failed", { error: String(err) });
+    // `elapsed_ms` against OMNI_TIMEOUT_MS tells the watch timeout apart from a model error.
+    log.warn("bake watch failed", { error: String(err), cause: errorCause(err), elapsed_ms: Date.now() - started });
     return null;
   } finally {
     clearTimeout(timer);

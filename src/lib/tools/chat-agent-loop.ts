@@ -123,9 +123,8 @@ const PREFILL_CAP = 2000;
  * field would visibly reject.
  *
  * The URL shapes matter because a pasted link is exactly what a creator should not have to type
- * twice: `remix` is seeded with the link as pasted (Remix reads TikTok video links only — its route
- * refuses any other link before anything is spent), `test` takes a TikTok or Instagram video link
- * (parseVideoLink, the parser its field validates with, so client and loop can't disagree).
+ * twice: `remix` and `test` are seeded with a TikTok or Instagram video link only (parseVideoLink, the
+ * parser both routes gate with, so client, loop and route can't disagree).
  */
 function resolvePrefill(shape: SkillCapability["prefill"], raw: unknown): string | undefined {
   if (!shape) return undefined;
@@ -367,6 +366,15 @@ export interface ChatAgentStreamInput {
    * every path. The route streams it as the `step` SSE frame; live only, never saved.
    */
   onStep?: (frame: StepFrame) => void;
+  /**
+   * A dispatched skill's run ended, with the same display key `onDispatch` sent: `ok` when it returned its
+   * result, not `ok` when it threw or, for a generator (`primaryArg` "topic": ideas, hooks, script), made no
+   * card — a run with nothing to show is a failure, not a success. Not fired for a run Stop cancelled, nor
+   * for a run whose row could not be written (that ends the turn). The route turns it into the end of the
+   * run's checkpoints (spec 2026-12-07 §3.3a.3, §3.3a.4: the chat's read_concept's one step; a run that
+   * made nothing gets the cross where it stopped). A listener that throws is logged and ignored.
+   */
+  onSkillEnd?: (skill: string, ok: boolean) => void;
   /**
    * Fired when a billable skill is REFUSED by the gate, with the structured 402 body. The route
    * streams it so the client can raise the credit wall — the same dialog, with the same server
@@ -1248,6 +1256,14 @@ export async function runChatAgentStream(
   let webCalls = 0;
   /** The turn's steps (step progress §4.2): each started step ends exactly once. */
   const steps = createStepTracker((frame) => input.onStep?.(frame));
+  // A dispatched skill's end, told to the route (`onSkillEnd`). A listener's failure never costs the turn.
+  const skillEnded = (skill: string, ok: boolean) => {
+    try {
+      input.onSkillEnd?.(skill, ok);
+    } catch (err) {
+      console.warn(`[chat-agent] onSkillEnd failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
   let fullText = "";
   /**
    * The same text, minus every round that ran BEFORE the first card landed (F-1). This is what a
@@ -1774,7 +1790,9 @@ export async function runChatAgentStream(
         webCalls++;
         steps.detail(call.step, stepDetail(stepKindOf(call.name) ?? "web", parsed));
         const result = await web(call.name as WebToolName, parsed);
-        steps.done(call.step);
+        // A lookup that ran and failed (timed out, a page that would not load) is crossed, never ✓ done (D6).
+        if (result.ok) steps.done(call.step);
+        else steps.fail(call.step);
         toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
         // The links the answer came from, under it (step progress §4.4): saved like the library's Sources card.
         // Only a block the registry takes: the save re-validates every block, and one it refuses would lose
@@ -1948,6 +1966,8 @@ export async function runChatAgentStream(
         // looked identical to a clean one through the chat door. skillKey rides along so
         // the route can stamp the persisted turn (run-header) with what actually ran.
         skillRuns.push({ name: skill.name, skillKey: skill.skillKey, blocks, warnings });
+        // A generator that made no card failed, whatever it returned; an analysis skill's run is its result.
+        skillEnded(skill.skillKey, (skill.primaryArg ?? "topic") !== "topic" || blocks.length > 0);
         if (blocks.length > 0) {
           cardsDelivered = true; // F-1: prose written earlier is pre-card
           streamedAtCard ??= streamedChars;
@@ -2005,6 +2025,8 @@ export async function runChatAgentStream(
         });
       } catch (err) {
         if (writing) throw err;
+        // The run threw and the turn goes on. A run that was out at Stop ended with the turn, not on its own.
+        if (!deps.signal?.aborted) skillEnded(skill.skillKey, false);
         toolCalls.push({ name: skill.name, ran: false, note: "error" });
         messages.push({
           role: "tool",

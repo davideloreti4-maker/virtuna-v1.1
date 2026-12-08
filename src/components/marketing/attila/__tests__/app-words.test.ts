@@ -5,11 +5,20 @@
  * the app's own rules (its line, its sentence, its rows, its counts, its ring). When the app changes a word or a rule,
  * this file fails, and the landing changes with it. Nothing here is mocked: these are the app's real modules.
  */
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { proof, remix, script } from "@/components/thread-next/__tests__/fixtures/answers";
+import type { GaugeState } from "@/components/thread-next/answer-gauge";
 import { NEXT_PLACEHOLDER_BY_TOOL } from "@/components/thread-next/field-copy";
-import { AUDIENCE_RING as APP_AUDIENCE_RING } from "@/lib/audience-next/audience-model";
-import { AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
+import { PackAnswer } from "@/components/thread-next/pack-answer";
+import { RemixAnswer } from "@/components/thread-next/remix-answer";
+import { ScriptAnswer } from "@/components/thread-next/script-answer";
+import { sourceStatsOf } from "@/components/thread-next/source-strip";
+import { AUDIENCE_RING as APP_AUDIENCE_RING, GROUPS_FIRST } from "@/lib/audience-next/audience-model";
+import { allGroups, AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
+import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
 import { timesLabel as appTimes, viewsLabel as appViews } from "@/lib/multiple-words";
 import { COUNT_WORDS as APP_COUNT_WORDS, countAt as appCountAt, OF_VIEWERS as APP_OF_VIEWERS } from "@/lib/result/count";
 import { HEAVY_PCT, sceneEndShareAt as appSceneEnd, watchingAt as appWatchingAt } from "@/lib/result/curve";
@@ -51,11 +60,10 @@ import {
   viewsLabel,
   watchingAt,
 } from "../platform/panel-kit";
-import { OPEN, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
+import { OPEN, ROWS_FIRST, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
 import { CHIPS, HOOKS_ASK, LABELS, packWords, REPLY, SCRIPT_ASK, SOURCE_STATS } from "../platform/panels/chat";
-import { CAPTION, headingAt, LEFT } from "../platform/panels/scroll-engine";
 import { SAMPLE } from "../sample";
-import { WORDS } from "../words";
+import { APP as STEAL_APP } from "../steal/steal-screens";
 
 /* the example account as the app's own model of a run (lib/result/types.ts `Audience`): one viewer per group, as heavy
    as its share, leaving in the scene that ends at its `goneBy` */
@@ -129,8 +137,6 @@ describe("the example account, run through the app's own rules", () => {
     expect(ROWS_STAYED.map((g) => g.name)).toEqual(stayed.map((r) => r.name));
     expect(absent).toEqual([]);
     expect(IN_APP_ORDER.map((g) => g.name)).toEqual(groupsAt(audience, verdict, 0).map((r) => r.name));
-    expect([LEFT, headingAt(false), headingAt(true)]).toEqual(["Left", "Watching", "Stayed"]);
-    expect(CAPTION).toBe("One simulated viewer per group.");
   });
 
   it("lays the ring out with the app's own function: a dot a viewer, a wedge a group", () => {
@@ -178,6 +184,7 @@ describe("the words inside the panels are the app's own", () => {
       shareOf: shareOf("your"),
       judge: S.judge,
       seen: seenIn("your"),
+      all: allGroups,
     });
     expect(sheetOf(OPEN).count).toBe(groupCount(BY_SHARE[OPEN]!.share * 10));
   });
@@ -192,28 +199,72 @@ describe("the words inside the panels are the app's own", () => {
     expect(SCRIPT_ASK).toBe("Write the script from this hook."); // app/home/composer.tsx handleWriteScript
   });
 
-  it("the hook pack: counted while not simulated, measured once it is, by the app's own rules", () => {
+  it("the hook pack: counted while not tested, measured once it is, by the app's own rules", () => {
     const w = packWords(SAMPLE.hooks);
     const lead = leadOf(SAMPLE.hooks.map((h) => h.score));
-    expect(w).toMatchObject({ count: "5 hooks", all: "Simulate all 5", best: 0, script: "Script the best" });
+    expect(w).toMatchObject({ count: "5 hooks", all: "Test all 5 on your audience", best: 0, script: "Script the best" });
     expect(w.lead).toBe(leadSentence("hook", lead));
     expect(w.lead).toBe("Hook 1 leads by 12 points.");
     expect(w.pick).toBe(pickLine([{ rank: 1, why: SAMPLE.pick, text: SAMPLE.hooks[0]!.text, simulated: false }, { rank: 2, simulated: false }]));
     expect(w.pick).toBe(`Attila would post hook 1. ${SAMPLE.pick}`);
-    expect(w.of(2)).toBe("2 of 5");
+    expect(w.of(2)).toBe("Testing 2 of 5");
+    expect(packWords(SAMPLE.hooks.slice(0, 1)).of(1)).toBe("Testing");
     expect(LABELS).toMatchObject({ packDone: "Would stop to watch", outOf: "out of 100", best: "Best", wouldStop: "would stop to watch" });
-    expect(packWords(SAMPLE.hooks.slice(0, 3))).toMatchObject({ count: "3 hooks", all: "Simulate all 3", best: 0 });
+    expect(packWords(SAMPLE.hooks.slice(0, 3))).toMatchObject({ count: "3 hooks", all: "Test all 3 on your audience", best: 0 });
+  });
+
+  /* Owner 2026-12-08: the landing says Test where the app does. The app's cards are drawn here, as the server draws
+     them, and the panels' words are read off what they draw: the pack's footer and its progress line, the script's
+     and the remix card's pill. */
+  it("the test words are what the app's own cards draw (pack-answer.tsx, script-answer.tsx, remix-answer.tsx)", () => {
+    const drawn = (el: ReactElement) =>
+      renderToStaticMarkup(el)
+        .split(/<[^>]*>/)
+        .map((t) => t.trim())
+        .filter(Boolean);
+    const w = packWords(SAMPLE.hooks);
+    const row = (h: (typeof SAMPLE.hooks)[number], state: GaugeState) => ({ key: h.text, text: h.text, state });
+    const untested = SAMPLE.hooks.map((h) => row(h, { kind: "empty" }));
+    expect(drawn(createElement(PackAnswer, { kind: "hook", rows: untested, queue: null, onSimulateAll: () => {} }))).toContain(w.all);
+    const second = SAMPLE.hooks.map((h, i) => row(h, i === 0 ? { kind: "done", value: h.score } : i === 1 ? { kind: "running" } : { kind: "waiting" }));
+    expect(drawn(createElement(PackAnswer, { kind: "hook", rows: second, queue: { done: 1, total: 5 } }))).toContain(w.of(2));
+    const alone = [row(SAMPLE.hooks[0]!, { kind: "running" })];
+    expect(drawn(createElement(PackAnswer, { kind: "hook", rows: alone, queue: { done: 0, total: 1 } }))).toContain(packWords(SAMPLE.hooks.slice(0, 1)).of(1));
+    const opener = { state: { kind: "empty" } as const, onSimulate: () => {} };
+    expect(drawn(createElement(ScriptAnswer, { block: script(undefined, { openingBeatSeed: SAMPLE.remix.hook }), opener }))).toContain(LABELS.testOpening);
+    const hookOf = () => ({ state: { kind: "empty" } as const, onSimulate: () => {} });
+    expect(drawn(createElement(RemixAnswer, { items: [remix(SAMPLE.remix.hook)], hookOf }))).toContain(LABELS.testHook);
+    // Not a word the app's text tests say any more.
+    expect(JSON.stringify([LABELS, w, packWords(SAMPLE.hooks.slice(0, 1))])).not.toMatch(/Simulat/);
   });
 
   it("the remix card's line under the source: the multiple against their average, then the views", () => {
     expect(SOURCE_STATS).toBe("10× their average · 154K views");
+    // The remix card prints the strip's line (`sourceStatsOf`), off the same video.
+    const source = SAMPLE.proven[0]!;
+    expect(SOURCE_STATS).toBe(sourceStatsOf(proof({ handle: source.by, multiplier: source.times, baselineLabel: "vs their average", views: source.views })));
     expect(statusWords("remix", [])).toBe("Reworking the video"); // the app's run words exist; the panel shows no wait
   });
 
   it("none of the invented words is left in what the panels say", () => {
-    const said = JSON.stringify([WORDS_APP, LABELS, CHIPS, REPLY, SCRIPT_ASK, HOOKS_ASK, SOURCE_STATS, WORDS.platform, WORDS.why]);
+    const said = JSON.stringify([WORDS_APP, LABELS, CHIPS, REPLY, SCRIPT_ASK, HOOKS_ASK, SOURCE_STATS, STEAL_APP]);
     for (const gone of ["Stays for", "Scrolls when", "usual”", "× usual", "Simulate the new opening", "Message Attila", "of every 100 viewers", "Tested again", "Remix this for me"]) {
       expect(said, gone).not.toContain(gone);
     }
+  });
+
+  it("section 1's window says what the app's Discover, video page and remix sheet say (lib/discover-next/discover-words.ts)", () => {
+    const D = DISCOVER_STRINGS;
+    expect(STEAL_APP.tabs).toEqual([D.tabs.videos, D.tabs.collections, D.tabs.watchlist]);
+    expect(STEAL_APP.search).toBe(D.placeholders.videos);
+    expect(STEAL_APP.test).toBe(D.video.test);
+    expect(STEAL_APP.remix).toBe(D.video.remix);
+    expect(STEAL_APP.sheet).toBe(D.remixSheet.title);
+    expect(STEAL_APP.go).toBe(D.remixSheet.button);
+    // the multiple's words on the video's page are the remix card's (the app writes both from one basis)
+    expect(SOURCE_STATS.startsWith(`10× ${STEAL_APP.their}`)).toBe(true);
+    // the groups card's last row (audience-next/groups-card.tsx: GROUPS_FIRST rows, then "All 10")
+    expect(ROWS_FIRST).toBe(GROUPS_FIRST);
+    expect(WORDS_APP.all(10)).toBe(allGroups(10));
   });
 });
