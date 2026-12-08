@@ -78,7 +78,7 @@ const JAY_VIDEOS: VideoRow[] = [
 function readRows(handle: string, rows: readonly VideoRow[], at: string, median: string): CreatorVideoRow[] {
   return rows.map(([caption, multiple, views, posted], i) => ({
     platform_video_id: `dev-${handle.split(".")[0]}-${String(i + 1).padStart(2, "0")}`,
-    video_url: `https://videos.example/${handle}/${i + 1}`,
+    video_url: `https://www.tiktok.com/@${handle}/video/7300000000000000${String(i + 1).padStart(3, "0")}`,
     description: caption,
     views,
     likes: Math.round(views * 0.071),

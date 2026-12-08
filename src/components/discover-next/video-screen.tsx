@@ -15,7 +15,7 @@ import { beatsView, type BeatsView } from "@/lib/discover-next/beats";
 import { cardLine, cardName } from "@/lib/discover-next/card";
 import { DISCOVER_PATH } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
-import { remixOffered, testOffered } from "@/lib/discover-next/remix";
+import { remixOffered, remixReadsPlatform, testOffered } from "@/lib/discover-next/remix";
 import type { LibraryVideo } from "@/lib/discover-next/video";
 import { multipleWords, splitWhy, videoMeta, watchLabel, webAddress } from "@/lib/discover-next/video-words";
 import { cn } from "@/lib/utils";
@@ -364,9 +364,10 @@ export function VideoScreen(props: VideoScreenProps): React.JSX.Element {
   const why = splitWhy(video.whyItWorks);
   const beats = beatsView(video.beats);
   const offered = remixOffered(video.platform, video.videoUrl);
-  // A video with an original link on a platform Remix does not work on: one quiet line where the button
-  // would be, so the missing button is explained. No link at all: nothing there, as before.
-  const remixLimited = !offered && webAddress(video.videoUrl) !== null;
+  // A video with an original link on a platform Remix does not read (YouTube, another): one quiet line where
+  // the button would be, so the missing button is explained. No link at all, or a TikTok or Instagram video
+  // whose link the route cannot read: nothing there.
+  const remixLimited = !remixReadsPlatform(video.platform) && webAddress(video.videoUrl) !== null;
   const testing: Action | null =
     props.onTest && testOffered(video.platform, video.videoUrl)
       ? { waiting: props.testWaiting ?? false, held: props.testHeld === true, onPress: props.onTest }

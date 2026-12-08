@@ -68,11 +68,14 @@ export function Said({ children, edit = false }: { children: string; edit?: bool
     </div>
   );
 }
-export function SaidVideo() {
+/** Her video in the thread. `eager`: fetch the picture at once and first (the hero's story slides this screen in from
+    the side, where a lazy picture would wait until it is on screen, and at Low priority it queued behind the clip's
+    599 kB); the tour leaves it lazy. */
+export function SaidVideo({ eager = false }: { eager?: boolean }) {
   return (
     <div className="ax-you">
       <div className="ax-tile" role="img" aria-label={`Video, ${timecode(CLIP)}`}>
-        <Image src={EXAMPLE_CLIP_POSTER} alt="" width={104} height={140} />
+        <Image src={EXAMPLE_CLIP_POSTER} alt="" width={104} height={140} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} />
         <span className="ax-num">{timecode(CLIP)}</span>
       </div>
     </div>
@@ -145,12 +148,13 @@ export function Gauge({ size = 46, value, ring = false }: { size?: number; value
 }
 
 /** One line of a card that can be simulated, not simulated yet (answer-gauge.tsx `GaugeSlot`, empty): one outlined
-    button, the empty gauge at 30 and its label. */
-export function Slot({ label }: { label: string }) {
+    button, the empty gauge at 30 and its label. With `value`, the gauge also holds its running ring and the number it
+    ends on, so a player can take it through running to done by writing `data-g` (and the label's words). */
+export function Slot({ label, value }: { label: string; value?: number }) {
   return (
     <span className="ax-slot" data-g="empty">
-      <Gauge size={30} />
-      {label}
+      <Gauge size={30} value={value} ring={value !== undefined} />
+      <span data-slot-label="">{label}</span>
     </span>
   );
 }
@@ -239,14 +243,22 @@ const MINI_CLIP = "attila-ax-mini";
 /**
  * The video card, done (thread-next/video-answer.tsx): the picture, the gauge, the still small line with the named
  * scene banded in coral and the clip's two ends under it, the sentence, and the one primary, "Open simulation".
- * `id` keeps two cards on one page apart (the line's clip path).
+ * `id` keeps two cards on one page apart (the line's clip path); `eager` fetches the picture at once and first (SaidVideo).
  */
-export function VideoCard({ id = MINI_CLIP }: { id?: string }) {
+export function VideoCard({ id = MINI_CLIP, eager = false }: { id?: string; eager?: boolean }) {
   return (
     <div className="ax-card">
       <div className="ax-vd">
         <span className="ax-th">
-          <Image src={EXAMPLE_CLIP_POSTER} alt="" width={240} height={427} sizes="120px" />
+          <Image
+            src={EXAMPLE_CLIP_POSTER}
+            alt=""
+            width={240}
+            height={427}
+            sizes="120px"
+            loading={eager ? "eager" : "lazy"}
+            fetchPriority={eager ? "high" : undefined}
+          />
         </span>
         <BigGauge />
         <div className="ax-cv" aria-hidden="true">
@@ -283,8 +295,9 @@ export const SOURCE_STATS = `${timesLabel(SOURCE.times)} their average · ${view
 /**
  * The remix card (thread-next/remix-answer.tsx): the source row, HER adapted hook in quotes as the headline, the slot
  * "Simulate the hook", the borrowed format as numbered steps, "Script it" with "How to film it", then Copy and Save.
+ * `hook`: the number the hook's simulation ends on, for a player that runs it (steal/steal-engine.ts).
  */
-export function RemixCard() {
+export function RemixCard({ hook }: { hook?: number } = {}) {
   return (
     <div className="ax-card ax-rx">
       <div className="ax-src ax-land ax-l0">
@@ -297,7 +310,7 @@ export function RemixCard() {
       </div>
       <p className="ax-hl ax-land ax-l1">{`“${SAMPLE.remix.hook}”`}</p>
       <div className="ax-land ax-l2">
-        <Slot label={LABELS.simulateHook} />
+        <Slot label={LABELS.simulateHook} value={hook} />
       </div>
       <ol className="ax-steps ax-land ax-l3">
         {SAMPLE.remix.steps.map((step, i) => (

@@ -1,26 +1,28 @@
 /**
- * Your audience: the app's Audience page for her account, ring first (audience-next/audience-screen.tsx, ring-card.tsx,
- * source-card.tsx, groups-card.tsx; spec 2026-12-07-audience-ring-first), then one group's sheet (group-sheet.tsx).
- * The page stands at rest, the ring of her 1,000 viewers whole; then Fast scrollers, the group behind "a third leave
- * by 0:03", is opened as a tap on its wedge or its row opens it in the app: the other nine wedges step back, the
- * ring's centre says the group's count over its name, its row under "Who they are" is tinted, and its sheet comes up
- * (a bottom sheet on a phone, a dialog on a wide window). It stays open: nothing here walks from group to group.
+ * Section 2's window: the app's Audience page for her account, ring first (audience-next/audience-screen.tsx,
+ * ring-card.tsx, source-card.tsx, groups-card.tsx; spec 2026-12-07-audience-ring-first), and one group's sheet
+ * (group-sheet.tsx). The page stands at rest, the ring of her 1,000 viewers whole; Fast scrollers, the group behind "a
+ * third leave by 0:03", is opened as a tap on its wedge opens it in the app: the other nine wedges step back, the
+ * ring's centre says the group's count over its name, and its sheet comes up. Then the sheet closes and the page
+ * scrolls to "Who they are", four groups in their own words, and back.
  *
- * The motion is the app's own (the sheet's slide or fade, the wedges' fade), written in app.module.css; the player only
- * says when: a short wait, then `data-sheet="open"` on the screen.
+ * The sheet's slide and the wedges' fade are the app's own motion (app.module.css); the player only says when, and
+ * writes the page's scroll as a transform.
  */
-import { atOnce, BY_SHARE, FIRST_GONE, fmt, keep } from "../panel-kit";
-import { NOOP_ENGINE, type PanelEngine } from "../use-panel-engine";
+import { allGroups } from "@/lib/audience-next/audience-words";
+
+import { atOnce, BY_SHARE, FIRST_GONE, fmt, rafClock } from "../panel-kit";
+import type { WindowEngine } from "../../steal/steal-engine";
 
 /** The group whose sheet opens: the first, by share, of the groups gone by 0:03 (Fast scrollers). */
 export const OPEN = BY_SHARE.findIndex((g) => g.goneBy === FIRST_GONE);
-/** How long the page stands at rest before the group is opened (ms). */
-export const WAIT = 1400;
 
 /** The Audience page's own words (lib/audience-next/audience-words.ts). The example account has no written read, so
     the page draws no caption, no "Ideas for them" and no texts (the app's own rule for a page with no read). */
 export const WORDS_APP = {
   ringTotal: "1,000",
+  /** under the list's first four rows: the rest, in place (groups-card.tsx GROUPS_FIRST): the app's own words */
+  all: allGroups,
   ringUnit: "viewers",
   yourAccount: "Your account",
   source: "TikTok · read 2 Dec · 12 videos",
@@ -37,58 +39,78 @@ export function sheetOf(i: number) {
   return { name: g.name, count: `${fmt(g.share * 10)} of 1,000 viewers`, quote: `“${g.quote}”`, judge: g.judge, seen: g.seen };
 }
 
-export function createAudience(root: HTMLElement): PanelEngine {
-  const wedges = [...root.querySelectorAll<SVGElement>("[data-wedge]")];
-  const sheet = root.querySelector<HTMLElement>(".ax-sheet");
-  const scrim = root.querySelector<HTMLElement>(".ax-scrim");
-  const centre = [...root.querySelectorAll<HTMLElement>(".ax-swap > *")];
-  const row = root.querySelectorAll<HTMLElement>(".ax-gr")[OPEN];
-  if (wedges.length !== BY_SHARE.length || !sheet || !scrim || centre.length !== 2 || !row) return NOOP_ENGINE;
-  const moving = [sheet, scrim, row, ...wedges, ...centre];
-  const restore = keep([root, ...moving], ["class", "style", "data-sheet"]);
-  let destroyed = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const wait = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-  };
-  /** The page with the group's sheet open, or at rest. */
-  const show = (open: boolean) => {
-    root.setAttribute("data-sheet", open ? "open" : "closed");
-    wedges.forEach((wedge, i) => wedge.classList.toggle("dim", open && i !== OPEN));
-    /* the group whose sheet is open is tinted in the list */
-    row.classList.toggle("on", open);
-  };
-  /** Lands at once, without the sheet's own motion. */
-  const jump = (open: boolean) => atOnce(root, moving, () => show(open));
+/** How many rows "Who they are" shows before "All 10" (audience-next/groups-card.tsx `GROUPS_FIRST`). */
+export const ROWS_FIRST = 4;
 
-  /* made, it waits at rest: the whole ring, no row tinted, no sheet */
-  jump(false);
+/** Section 2's loop (owner page sketch round 2), in seconds: the page at rest, the ring whole; Fast scrollers opened
+    (its wedge lit, its count in the ring, its sheet up); the sheet closed; the page scrolled to "Who they are", four
+    groups in their own words; back up; the window fades and plays again. */
+export const VIEWERS = { loop: 13, open: 1.4, close: 5.6, down: [6.4, 7.2], up: [10.8, 11.6], fade: [12.4, 12.9] } as const;
 
+export type ViewersState = { all: number; open: boolean; scroll: number };
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const rampOf = (t: number, [a, b]: readonly [number, number]) => clamp01((t - a) / (b - a));
+const easeIO = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+
+/** What section 2's window shows `t` seconds into its loop: its opacity, whether the sheet is up, the scroll (0 → 1). */
+export function viewersAt(time: number): ViewersState {
+  const V = VIEWERS;
+  const t = ((time % V.loop) + V.loop) % V.loop;
   return {
-    play() {
-      if (destroyed || timer !== null) return;
-      jump(false);
-      timer = setTimeout(() => {
-        timer = null;
-        show(true);
-      }, WAIT);
-    },
-    pause() {
-      /* a wait under way is dropped: the page stays as it is, and playing again starts at rest */
-      wait();
+    all: t < 0.3 ? t / 0.3 : 1 - rampOf(t, V.fade),
+    open: t >= V.open && t < V.close,
+    scroll: easeIO(rampOf(t, V.down)) * (1 - easeIO(rampOf(t, V.up))),
+  };
+}
+
+/**
+ * Section 2's player (app-window.tsx): the Audience page's own motion (the sheet's slide, the wedges' fade: app.module.css)
+ * set off by `viewersAt`, and the page's scroll written as a transform. Reduced motion holds the sheet open at the top.
+ */
+export function createViewers(win: HTMLElement): WindowEngine {
+  const root = win.querySelector<HTMLElement>(".ax-aud");
+  const page = root?.querySelector<HTMLElement>(".ax-pg");
+  const groups = root?.querySelector<HTMLElement>(".ax-groups");
+  const wedges = root ? [...root.querySelectorAll<SVGElement>("[data-wedge]")] : [];
+  if (!root || !page || !groups || wedges.length !== BY_SHARE.length) return NOOP_WINDOW;
+  /* how far the page scrolls: "Who they are" up under the window's top, never past the page's end */
+  const by = Math.max(0, Math.min(groups.offsetTop - 12, page.scrollHeight - root.clientHeight + 16));
+  let shown: boolean | null = null;
+  const write = (v: ViewersState) => {
+    root.style.opacity = v.all.toFixed(3);
+    page.style.transform = v.scroll ? `translateY(${(-by * v.scroll).toFixed(1)}px)` : "";
+    if (v.open === shown) return;
+    shown = v.open;
+    root.setAttribute("data-sheet", v.open ? "open" : "closed");
+    wedges.forEach((w, i) => w.classList.toggle("dim", v.open && i !== OPEN));
+  };
+  const moving = [root, page, ...wedges, ...root.querySelectorAll<HTMLElement>(".ax-sheet, .ax-scrim, .ax-swap > *")];
+  const jump = (v: ViewersState) => atOnce(root, moving as HTMLElement[], () => write(v));
+  let t = 0;
+  const clock = rafClock((dt) => {
+    t = (t + dt / 1000) % VIEWERS.loop;
+    write(viewersAt(t));
+  });
+  const START: ViewersState = { all: 1, open: false, scroll: 0 };
+  jump(START);
+  return {
+    play: () => clock.start(),
+    pause: () => clock.stop(),
+    restart() {
+      t = 0.3;
+      jump(START);
     },
     finalFrame() {
-      if (destroyed) return;
-      wait();
-      jump(true);
+      clock.stop();
+      jump({ all: 1, open: true, scroll: 0 });
     },
     destroy() {
-      if (destroyed) return;
-      wait();
-      destroyed = true;
-      /* back to the server's markup: the sheet open */
-      restore();
+      clock.stop();
+      root.style.opacity = "";
+      page.style.transform = "";
     },
   };
 }
+
+const NOOP_WINDOW: WindowEngine = { play() {}, pause() {}, restart() {}, finalFrame() {}, destroy() {} };

@@ -320,7 +320,7 @@
 
 /* ── the middle of the page (platform, proof, price, questions): one column with the page's gutter ── */
 .page { padding: 0 var(--g); }
-.sec { padding-top: 72px; scroll-margin-top: 72px; }
+.sec { padding-top: 96px; scroll-margin-top: 72px; }
 .h2 {
   font-size: 34px;
   line-height: 1.06;
@@ -364,14 +364,7 @@
   line-height: 18px;
   color: rgba(255, 255, 255, 0.4);
 }
-/* the action under the hero's phone window (band.tsx): full width up to 380, gone from 960 px (the film has none) */
-.noteGo { display: flex; width: 100%; max-width: 380px; margin: 10px auto 0; }
-@media (min-width: 960px) {
-  .noteGo { display: none; }
-}
-/* phones: the band ends 20 under its last card (96 from 960 px). The button under the hero's window and the taller
-   window took ~90 px (2026-12-08); this gives it back, so the page keeps the owner's 7,000 px at 393 (VolumeReel's 8.3
-   screens) */
+/* phones: the band is the example's label under the window, and a short end (96 from 960 px) */
 @media (max-width: 959.98px) {
   .band { padding-bottom: 20px; }
 }
@@ -808,8 +801,8 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   }
 }
 
-/* ── the close: one ink band, a big headline, the light action and its line; the footer on the same ink ── */
-.close { margin-top: 96px; padding: 96px var(--g) 0; }
+/* ── the close: one ink band, the mark, three short lines, the light action alone; the footer on the same ink ── */
+.close { margin-top: 40px; padding: 64px var(--g) 0; }
 .closeIn { max-width: 1120px; margin: 0 auto; text-align: center; }
 .closeMark { display: flex; justify-content: center; margin: 0 auto 28px; }
 .closeMark svg { width: 44px; height: auto; }
@@ -824,10 +817,12 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   text-wrap: balance;
 }
 .closeLine { margin: 18px auto 0; font-size: 17px; line-height: 26px; color: var(--cream-mute); text-wrap: pretty; }
-.closeGo { max-width: 380px; margin: 32px auto 0; }
+/* the close's one action: the button itself (close.tsx), so the funnel's handle field can take its place whole */
+.closeGo { width: 100%; max-width: 380px; margin: 32px auto 0; }
 .closeGo > a { width: 100%; }
 /* on the ink band the field stands on the page's own tone */
 .closeGo .handleField { background: var(--paper); }
+.close h2 .dim { display: block; }
 .micro { margin-top: 12px; text-align: center; font-size: 13.5px; line-height: 19px; color: var(--cream-mute); }
 @media (min-width: 960px) {
   .close { margin-top: 160px; padding-top: 160px; }
@@ -836,6 +831,8 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   .close h2 { max-width: 12em; font-size: 84px; line-height: 0.98; letter-spacing: -0.04em; }
   .closeLine { margin-top: 24px; font-size: 19px; line-height: 28px; }
   .closeGo { width: max-content; max-width: none; margin-top: 36px; }
+  /* the button alone (today): its own wider padding; the funnel's field (a form with .closeGo) keeps its own */
+  a.closeGo { padding: 0 34px; }
   .closeGo > a { width: auto; margin: 0 auto; padding: 0 34px; }
   .micro { font-size: 14px; }
 }

@@ -376,6 +376,8 @@
 .app:global([data-sheet="open"] .ax-swap > .b) { opacity: 1; }
 .app :global(.ax-groups ul) { margin: 0; padding: 0; list-style: none; }
 .app :global(.ax-groups li + li) { border-top: 1px solid var(--a-line); }
+/* "All 10" under the first four rows (groups-card.tsx): a plain row that opens the rest in place */
+.app :global(.ax-all) { display: flex; height: 44px; align-items: center; border-top: 1px solid var(--a-line); font-size: 15px; line-height: 20px; font-weight: 560; }
 /* a row: 8 of room either side for its tint (the group whose sheet is open); the words stay where they are drawn */
 .app :global(.ax-gr) { display: flex; align-items: flex-start; gap: 12px; margin: 0 -8px; padding: 12px 8px; border-radius: 12px; transition: background-color 0.15s ease; }
 .app :global(.ax-gr.on) { background: var(--a-hover); }

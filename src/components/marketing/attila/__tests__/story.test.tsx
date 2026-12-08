@@ -16,7 +16,7 @@ describe("the hero's window on phones", () => {
     expect(win.getAttribute("role")).toBe("img");
     expect(win.getAttribute("aria-label")).toBe(storyLabel());
     const s1 = win.querySelector("[data-story-s1]")!;
-    expect(s1.textContent).toContain("Video · 0:29");
+    expect(s1.textContent).not.toContain("Video · 0:29"); // no top bar (owner 2026-12-08)
     expect(win.querySelector("[data-story-count]")!.textContent).toBe("670");
     expect(s1.textContent).toContain("of 1,000 still watching");
     expect(s1.textContent).toContain(SENTENCE);
@@ -32,11 +32,12 @@ describe("the hero's window on phones", () => {
     expect(win.querySelector("[data-story-clip]")!.getAttribute("src")).toBeNull();
   });
 
-  it("leaves the chat's thread to the browser: the server draws its band and an empty thread", () => {
+  it("leaves the chat's thread to the browser, with no top bar over either screen (owner 2026-12-08)", () => {
     const { container } = render(<Story />);
     const s2 = container.querySelector("[data-story-s2]")!;
-    expect(s2.textContent).toContain("My last video");
-    expect(s2.textContent).toContain("For @nia-preps-daily");
+    expect(container.textContent).not.toContain("My last video");
+    expect(container.textContent).not.toContain("For @nia-preps-daily");
+    expect(container.querySelector("[data-story-back]")).toBeNull();
     expect(s2.querySelector("[data-story-thread]")!.childElementCount).toBe(0);
   });
 
@@ -62,6 +63,108 @@ describe("the hero's window on phones", () => {
     const { container } = render(<Story />);
     const win = container.querySelector("[data-story-window]")!;
     expect(win.querySelectorAll("a, button, input, textarea, [tabindex]")).toHaveLength(0);
+  });
+});
+
+/* The chat's pictures (her video's tile, the card's) come over the network; the browser's side of that boundary is
+   img.decode(), resolved or refused by hand here. Screen 2 must never slide in on an empty tile (owner: the window is
+   never empty), so the thread loads them at once and tells the player it is ready only once they are in. */
+describe("the chat's pictures, before the story may start", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  /* every decode() asked of a picture, by picture (next/image asks too, from its own load handler): a picture arrives
+     when all of them settle */
+  const holdDecode = () => {
+    const asked = new Map<HTMLImageElement, { resolve: () => void; reject: (e: Error) => void }[]>();
+    vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementation(function (this: HTMLImageElement) {
+      return new Promise<void>((resolve, reject) => void asked.set(this, [...(asked.get(this) ?? []), { resolve, reject }]));
+    });
+    const pics = () => [...asked.keys()];
+    const arrive = (img: HTMLImageElement) => asked.get(img)!.forEach((p) => p.resolve());
+    const fail = (img: HTMLImageElement) => asked.get(img)!.forEach((p) => p.reject(new Error("EncodingError")));
+    return { pics, arrive, fail };
+  };
+
+  it("fetches them at once, not lazily: the thread is off to the side until it slides in, so a lazy picture would wait for it", () => {
+    const { container } = render(<StoryChat />);
+    const imgs = [...container.querySelectorAll("img")];
+    expect(imgs).toHaveLength(2);
+    for (const img of imgs) expect(img.getAttribute("loading")).toBe("eager");
+  });
+
+  it("fetches them first: at Low priority the 12 kB poster waited for the 599 kB clip to finish (attilalabs.com, 2026-12-08)", () => {
+    const { container } = render(<StoryChat />);
+    for (const img of container.querySelectorAll("img")) expect(img.getAttribute("fetchpriority")).toBe("high");
+  });
+
+  it("says it is ready only once both pictures are decoded", async () => {
+    const d = holdDecode();
+    const onReady = vi.fn();
+    render(<StoryChat onReady={onReady} />);
+    await act(async () => {});
+    const [tile, card] = d.pics();
+    expect(d.pics()).toHaveLength(2);
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => d.arrive(tile!));
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => d.arrive(card!));
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on when a picture fails: a broken picture never holds the story", async () => {
+    const d = holdDecode();
+    const onReady = vi.fn();
+    render(<StoryChat onReady={onReady} />);
+    await act(async () => {});
+    const [tile, card] = d.pics();
+    await act(async () => {
+      d.arrive(tile!);
+      d.fail(card!);
+    });
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts anyway after 4 s when a picture never arrives, and only once", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const d = holdDecode();
+    const onReady = vi.fn();
+    render(<StoryChat onReady={onReady} />);
+    await act(async () => void vi.advanceTimersByTime(3900));
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => void vi.advanceTimersByTime(200));
+    expect(onReady).toHaveBeenCalledTimes(1);
+    /* the pictures arriving later change nothing */
+    await act(async () => d.pics().forEach(d.arrive));
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing once it is gone", async () => {
+    const d = holdDecode();
+    const onReady = vi.fn();
+    const { unmount } = render(<StoryChat onReady={onReady} />);
+    await act(async () => {});
+    const pics = d.pics();
+    unmount();
+    await act(async () => pics.forEach(d.arrive));
+    expect(onReady).not.toHaveBeenCalled();
+  });
+
+  it("leaves the tour's chat as it was: the shared parts' pictures stay lazy by default", async () => {
+    const { SaidVideo, VideoCard } = await import("../platform/panels/chat");
+    const { container } = render(
+      <>
+        <SaidVideo />
+        <VideoCard />
+      </>,
+    );
+    const imgs = [...container.querySelectorAll("img")];
+    expect(imgs).toHaveLength(2);
+    for (const img of imgs) {
+      expect(img.getAttribute("loading")).toBe("lazy");
+      expect(img.hasAttribute("fetchpriority")).toBe(false);
+    }
   });
 });
 
@@ -102,7 +205,6 @@ describe("the phone window's engine", () => {
     expect(read()).toMatchObject({ count: "995", s1: "translateX(0%)", s2: "translateX(-100%)", field: "Reply…", asked: false, answered: false, chips: false });
     st.apply(storyAt(3.3));
     expect(read().count).toBe("670");
-    expect(win.querySelector("[data-story-back]")!.hasAttribute("data-press")).toBe(true);
     st.apply(storyAt(4.7));
     expect(read()).toMatchObject({ s1: "translateX(100%)", s2: "translateX(0%)", field: "Why did they scroll at 0:03?" });
     st.apply(storyAt(6.9));
