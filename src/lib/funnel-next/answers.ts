@@ -23,6 +23,9 @@ function clean(raw: unknown): FunnelAnswers {
   if (typeof r.audienceId === "string" && UUID.test(r.audienceId)) out.audienceId = r.audienceId;
   if (time(r.paidAt)) out.paidAt = r.paidAt;
   if (time(r.testStartedAt)) out.testStartedAt = r.testStartedAt;
+  if (typeof r.testThreadId === "string" && UUID.test(r.testThreadId)) out.testThreadId = r.testThreadId;
+  if (r.testFailed === true) out.testFailed = true;
+  if (r.latestUntestable === true) out.latestUntestable = true;
   return out;
 }
 

@@ -57,6 +57,7 @@ let stateReads: number;
 let planReads: number;
 let tests: number;
 const LATEST = "https://www.tiktok.com/@nia.tests/video/7310000000000000000";
+const THREAD = "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
 const posted: unknown[] = [];
 
 beforeEach(() => {
@@ -87,8 +88,8 @@ beforeEach(() => {
     // The first Test, once the plan is on a saved account (the own path): the latest post is there, and the Test is
     // still running (its answer would read the facts again).
     if (url.startsWith("/api/account-posts/latest")) return new Response(JSON.stringify({ url: LATEST, coverUrl: null, postedAt: null }));
-    if (url === "/api/threads/new") return new Response(JSON.stringify({ threadId: "th1" }));
-    if (url === "/api/threads/th1") return new Response("{}");
+    if (url === "/api/threads/new") return new Response(JSON.stringify({ threadId: THREAD }));
+    if (url === `/api/threads/${THREAD}`) return new Response("{}");
     if (url === "/api/analyze") {
       tests += 1;
       return new Promise<Response>(() => {});

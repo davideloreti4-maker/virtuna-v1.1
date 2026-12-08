@@ -33,7 +33,8 @@ const INNER_BREAK = /[\s\u0000-\u001f\u007f]/;
 
 /**
  * What `parseHandle` reads: a bare handle as typed; a link as typed, or `instagram.com/<handle>` for an app-open
- * link; null for a link the funnel does not take (another subdomain of either site, a reserved Instagram path).
+ * link; null for a link the funnel does not take (another subdomain of either site, a reserved Instagram path, first
+ * or after `/_u/`, an Instagram link with no path).
  * Anything else `parseHandle` refuses on its own.
  */
 function guarded(raw: string): string | null {
@@ -50,9 +51,11 @@ function guarded(raw: string): string | null {
   const onInstagram = host === "instagram.com" || host.endsWith(".instagram.com");
   if ((onTikTok && !TIKTOK_HOSTS.has(host)) || (onInstagram && !INSTAGRAM_HOSTS.has(host))) return null;
   if (!onInstagram) return text;
-  const [first = "", second] = url.pathname.split("/").filter(Boolean);
-  if (first.toLowerCase() === IG_APP_OPEN) return second ? `instagram.com/${second}` : null;
-  return IG_NOT_A_PROFILE.has(first.toLowerCase()) ? null : text;
+  const [first = "", second = ""] = url.pathname.split("/").filter(Boolean).map((segment) => segment.toLowerCase());
+  // The app-open link reads its second segment, under the same reserved set as a first one.
+  const name = first === IG_APP_OPEN ? second : first;
+  if (!name || IG_NOT_A_PROFILE.has(name)) return null;
+  return first === IG_APP_OPEN ? `instagram.com/${name}` : text;
 }
 
 /** The platform of a pasted profile link; null for anything else (a bare handle and a non-profile link included). */

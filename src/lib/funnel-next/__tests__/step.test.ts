@@ -99,10 +99,21 @@ describe("funnelStep: after paying", () => {
     expect(funnelStep(saved).stage).toBe("testing");
     expect(funnelStep({ ...saved, answers: { ...saved.answers, testStartedAt: NOW - RESUME_TEST_MS } }).stage).toBe("test-failed");
   });
-  it("creator path: upload first, then the account", () => {
-    const creator = { ...ready, hasPlan: true, answers: { ...ready.answers, isOwn: false } };
-    expect(funnelStep(creator).stage).toBe("upload");
-    expect(funnelStep({ ...creator, answers: { ...creator.answers, testStartedAt: NOW - 1_000 } }).stage).toBe("account");
+  it("creator path: the save first (owner ruling 2026-12-08), then the upload, then the Test", () => {
+    const creator = { ...ready, hasPlan: true, answers: { ...ready.answers, isOwn: false, paidAt: NOW - 60_000 } };
+    expect(funnelStep(creator).stage).toBe("account");
+    const saved = { ...creator, anonymous: false };
+    expect(funnelStep(saved).stage).toBe("upload");
+    expect(funnelStep({ ...saved, answers: { ...saved.answers, testStartedAt: NOW - 1_000 } }).stage).toBe("testing");
+  });
+  it("a failure the server answered is kept: test-failed at once after the save, never before it", () => {
+    const failed = { ...ready, hasPlan: true, answers: { ...ready.answers, paidAt: NOW - 60_000, testStartedAt: NOW - 1_000, testFailed: true as const } };
+    expect(funnelStep(failed).stage).toBe("account");
+    expect(funnelStep({ ...failed, anonymous: false }).stage).toBe("test-failed");
+    // a latest post that could not be read (no Test time kept): failed too
+    expect(funnelStep({ ...failed, anonymous: false, answers: { ...failed.answers, testStartedAt: undefined } }).stage).toBe("test-failed");
+    // a result in wins
+    expect(funnelStep({ ...failed, anonymous: false, latestResult: { id: "r", createdAt: NOW } }).stage).toBe("done");
   });
   it("pay-first: after paying the build runs, under the account card while anonymous", () => {
     const payFirst = { ...fresh, freeBuild: "pay-first" as const, hasPlan: true, answers: { ...asked, paidAt: NOW - 1_000 } };

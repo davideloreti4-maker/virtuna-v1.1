@@ -26,6 +26,14 @@ export interface FunnelAnswers {
   paidAt?: number;
   /** When this browser started the first Test (ms). */
   testStartedAt?: number;
+  /** The first Test's thread, made on its first send: Try again tests in it again (no empty thread per try). */
+  testThreadId?: string;
+  /** The server answered the first Test with a failure, or the Test was never sent: Try again clears it. A Test that
+   *  got no answer is never marked (it may still run and save its result). */
+  testFailed?: true;
+  /** Own path: analyze could not read the latest post's video (422). The Test is of an upload; the link is never
+   *  sent again. */
+  latestUntestable?: true;
 }
 
 export type WhopStatus = "succeeded" | "failed" | "canceled";
@@ -67,8 +75,10 @@ export type FunnelStage =
  * - `building` and `testing` do not say whether the work runs yet: with `answers.buildStartedAt` (or
  *   `answers.testStartedAt`) undefined the page starts it now and writes that time as it sends the request; with
  *   the time set it is running and the page waits for it (a time older than it can run gives `build-failed` /
- *   `test-failed` instead). After paying, a `buildStartedAt` before `paidAt` counts as undefined
- *   (`startedAfterPaying`).
+ *   `test-failed` instead, and a kept `testFailed` gives `test-failed` at once). After paying, a `buildStartedAt`
+ *   before `paidAt` counts as undefined (`startedAfterPaying`).
+ * - An anonymous buyer saves the account before anything else (owner ruling 2026-12-08: the save protects the
+ *   purchase): `upload` comes only after the save. The own path's latest post is tested under the save.
  * - `resultId` is set on `done`, and on `account` when the result is ready before an anonymous buyer saved the
  *   account: it opens after the save.
  */
@@ -155,8 +165,8 @@ export function funnelStep(f: FunnelFacts): FunnelView {
 
   if (!paid) return at("reveal", noticeOf(f));
   if (!f.hasPlan) return at("unlocking");
-  if (a.isOwn === false && a.testStartedAt === undefined) return at("upload");
   if (f.anonymous) return at("account");
-  if (a.testStartedAt !== undefined && !isRunning(a.testStartedAt, f.now, RESUME_TEST_MS)) return at("test-failed");
+  if (a.isOwn === false && a.testStartedAt === undefined) return at("upload");
+  if (a.testFailed || (a.testStartedAt !== undefined && !isRunning(a.testStartedAt, f.now, RESUME_TEST_MS))) return at("test-failed");
   return at("testing");
 }

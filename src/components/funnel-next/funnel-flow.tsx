@@ -19,7 +19,7 @@ import {
   type FunnelEvidence,
 } from "@/lib/funnel-next/build";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
-import { latestPostUrl, runFirstTest, type FirstTestInput } from "@/lib/funnel-next/first-test";
+import { FirstTestError, latestPostUrl, runFirstTest, type FirstTestInput } from "@/lib/funnel-next/first-test";
 import {
   isRunning,
   PAID_GRACE_MS,
@@ -94,10 +94,11 @@ interface Build {
  * still be building, so the stage stays `building` and the facts are read again until the audience shows or the
  * build is too old. Every end but made and lost clears the build's time.
  *
- * Then the first Test (spec §1 screen 7), in a new thread pinned to the funnel's audience: the own path's latest post
- * (none: the upload card), or on the creator path the upload first. It runs under "Save your account" while the buyer
- * is anonymous; a Test that did not finish is said after the save, with Try again. The first result opens once the
- * account is saved, and the kept answers go.
+ * Then the first Test (spec §1 screen 7), in a thread pinned to the funnel's audience. The save comes first (owner
+ * ruling 2026-12-08): the own path's latest post is tested under it; a Test that needs an upload (the creator path,
+ * or a latest post that is missing or cannot be tested) shows its upload card only once the account is saved. A Test
+ * the server failed is said after the save, with Try again; one that got no answer may still run, so its result is
+ * waited for until it is past its time. The first result opens once the account is saved, and the kept answers go.
  */
 export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place: FunnelPlace }) {
   const router = useRouter();
@@ -111,9 +112,8 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   // The account card's sentence after a plan move that moved nothing (the plan move, off until the buyer email).
   const [said, setSaid] = useState<string | null>(null);
   const running = useRef(false);
-  // The first Test: this page's run did not finish (Try again), or the own path's latest post is missing (the upload
-  // card instead). `testRunning` mirrors `testing` for the poll (a ref is not read again on a render).
-  const [testFailed, setTestFailed] = useState(false);
+  // The first Test: the own path's latest post is missing (an upload instead, after the save). `testRunning` mirrors
+  // `testing` for the poll (a ref is not read again on a render).
   const [missingLatest, setMissingLatest] = useState(false);
   const [testRunning, setTestRunning] = useState(false);
   const testing = useRef(false);
@@ -191,47 +191,57 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   const paidBuild = stage === "account" && !audienceId && answers !== null && startedAfterPaying(answers);
   const paidBuildRuns = paidBuild && isRunning(answers.buildStartedAt, now, RESUME_BUILD_MS);
   const resultId = view?.resultId ?? null;
-  const testPlatform = answers?.platform ?? "tiktok";
+  const platform: FunnelPlatform = answers?.platform ?? "tiktok";
+  const testThreadId = answers?.testThreadId;
 
-  /** Runs the first Test on the funnel's audience: their latest post (`"latest"`; none, the upload card instead), or
-   *  an uploaded video. Its time is kept as it is sent; the result is found by the facts. */
+  /**
+   * Runs the first Test on the funnel's audience: their latest post (`"latest"`; none, an upload instead), or an
+   * uploaded video, in the kept thread if there is one. Its time is kept as it is sent; the result is found by the
+   * facts. How it ended without one: a failure the server answered (or a Test never sent) is kept (`testFailed`);
+   * a latest post analyze cannot read is kept too (`latestUntestable`: an upload instead, the link never sent again);
+   * no answer is kept as nothing (the run may go on: the poll waits for its result until it is past its time).
+   */
   const runTest = useCallback(
     async (input: FirstTestInput | "latest") => {
       if (testing.current || !audienceId) return;
       testing.current = true;
       setTestRunning(true);
-      setTestFailed(false);
+      let chosen: FirstTestInput | null = null;
       try {
-        let chosen: FirstTestInput;
         if (input === "latest") {
-          const url = await latestPostUrl(testPlatform);
+          const url = await latestPostUrl(platform);
           if (!url) {
             setMissingLatest(true);
             return;
           }
           chosen = { kind: "link", url };
         } else chosen = input;
-        answer({ testStartedAt: Date.now() });
-        await runFirstTest(audienceId, chosen);
+        answer({ testStartedAt: Date.now(), testFailed: undefined });
+        await runFirstTest(audienceId, chosen, undefined, { id: testThreadId, made: (id) => answer({ testThreadId: id }) });
         await refresh();
       } catch (e) {
-        console.error("[funnel] first Test failed", e);
-        setTestFailed(true);
+        const failure = e instanceof FirstTestError ? e.failure : "failed";
+        if (failure === "unknown") {
+          console.warn("[funnel] first Test: no answer; its result is waited for", e);
+        } else {
+          console.error("[funnel] first Test failed", e);
+          if (failure === "untestable" && chosen?.kind === "link") answer({ testStartedAt: undefined, latestUntestable: true });
+          else answer({ testFailed: true });
+          // A result saved before the failure still opens.
+          await refresh();
+        }
       } finally {
         testing.current = false;
         setTestRunning(false);
       }
     },
-    [audienceId, testPlatform, answer, refresh],
+    [audienceId, platform, testThreadId, answer, refresh],
   );
 
-  /** Try again after a Test that did not finish: its time goes, so the own path reads its latest post again (the
-   *  effect below), and an upload (the creator path, or a missing latest post) goes back to the upload card (the
-   *  analyze route may have removed the uploaded file). */
-  const retryTest = useCallback(() => {
-    setTestFailed(false);
-    answer({ testStartedAt: undefined });
-  }, [answer]);
+  /** Try again after a Test that did not finish: its time and its failure go, so the own path reads its latest post
+   *  again (the effect below), and an upload (the creator path, or a latest post missing or untestable) goes back to
+   *  the upload card (the analyze route may have removed the uploaded file). The kept thread stays. */
+  const retryTest = useCallback(() => answer({ testStartedAt: undefined, testFailed: undefined }), [answer]);
 
   // The right page for the stage: an audience made → its page; none → the build page; out of the funnel → the
   // build page becomes today's /audience/new (an audience page just draws itself: a replace to the same page would
@@ -278,15 +288,17 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
 
   // Own path: the Test of their latest post starts once the plan is on the user, under the account card while it is
   // saved (spec §1 screen 7). Once per Test (its time kept); never with a result in (an `account` stage carrying a
-  // `resultId`); never again by itself after a failure here (Try again starts it); on the audience page only (the
-  // build page moves there at once, and the Test would start again there). From a timer, as the build is.
+  // `resultId`); never again by itself after a failure (Try again starts it); never for a latest post that is missing
+  // or cannot be tested (an upload instead); on the audience page only (the build page moves there at once, and the
+  // Test would start again there). From a timer, as the build is.
   const ownTest =
     (stage === "account" || stage === "testing") &&
     answers?.isOwn === true &&
     answers.testStartedAt === undefined &&
-    resultId === null &&
+    !answers.testFailed &&
+    !answers.latestUntestable &&
     !missingLatest &&
-    !testFailed &&
+    resultId === null &&
     audienceId !== null &&
     audienceId === placeAudience;
   useEffect(() => {
@@ -295,23 +307,24 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
     return () => clearTimeout(t);
   }, [ownTest, runTest]);
 
-  // A Test running on the server that this page is not waiting for (a reload mid-Test, a read that kept the old
-  // facts): its result is polled for while it may still run.
+  // A Test running on the server that this page is not waiting for (a reload mid-Test, a request that got no answer,
+  // a read that kept the old facts): its result is polled for while it may still run.
   const unreadTest =
-    (stage === "testing" || stage === "account") && resultId === null && !testFailed && isRunning(answers?.testStartedAt, now, RESUME_TEST_MS);
+    (stage === "testing" || stage === "account") && resultId === null && !answers?.testFailed && isRunning(answers?.testStartedAt, now, RESUME_TEST_MS);
   useEffect(() => {
     if (!unreadTest || testRunning) return;
     const t = setInterval(() => void refresh(), POLL_MS);
     return () => clearInterval(t);
   }, [unreadTest, testRunning, refresh]);
 
-  // The first result (the account saved): the funnel is over. Its answers go, and the result opens.
+  // The first result (the account saved): the funnel is over. Its answers go, and the result opens in this page's
+  // place (Back from it leaves the funnel, never a stale card of it).
   const doneWith = stage === "done" ? resultId : null;
   useEffect(() => {
     if (!doneWith) return;
     const store = browserStorage("local");
     if (store) clearAnswers(store);
-    router.push(resultHref(doneWith));
+    router.replace(resultHref(doneWith));
   }, [doneWith, router]);
 
   const visitor = place.kind === "audience" && facts.anonymous && !facts.hasPlan;
@@ -325,14 +338,26 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
     stage === "none" ? (saving ? "account" : isRunning(answers.paidAt, now, PAID_GRACE_MS) ? "unlocking" : "reveal") : stage;
 
   const handle = answers.handle ?? "";
-  const platform = answers.platform ?? "tiktok";
   const isOwn = answers.isOwn ?? (place.kind === "audience" ? place.isOwn : true);
   const goal: IntentLens = answers.lens ?? "grow";
   const again = () => void start({ handle, platform, isOwn, goal });
   const testUpload = (storagePath: string) => void runTest({ kind: "upload", storagePath, platform });
 
+  // After the save, a Test that needs an upload: the creator path's video, or the own path's when its latest post is
+  // missing or cannot be tested. Before the save, nothing shows it (the save comes first).
+  const uploadLead =
+    answers.testStartedAt !== undefined
+      ? null
+      : !isOwn
+        ? FUNNEL_WORDS.upload.creatorLead(handle)
+        : answers.latestUntestable
+          ? FUNNEL_WORDS.upload.latestUntestable
+          : missingLatest
+            ? FUNNEL_WORDS.upload.missingLatest
+            : null;
+
   let card: ReactNode = null;
-  // The overlay's name for the card: the stage's, or the upload's when it stands in for the account card.
+  // The overlay's name for the card: the stage's, or the upload's when it stands in for the Test's.
   let cardName: string = shownStage;
   if (stage === "is-it-you") card = <IsItYouCard handle={handle} onAnswer={(own) => answer({ isOwn: own })} />;
   else if (stage === "lens")
@@ -376,11 +401,6 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
       />
     );
   else if (shownStage === "unlocking") card = <UnlockingCard onLanded={refresh} />;
-  // An upload comes before the save: the own path's latest post is missing, or the creator path's video.
-  else if ((stage === "upload" || stage === "account" || stage === "testing") && missingLatest && answers.testStartedAt === undefined) {
-    cardName = "upload";
-    card = <UploadCard lead={FUNNEL_WORDS.upload.missingLatest} userId={facts.userId} onUploaded={testUpload} />;
-  } else if (stage === "upload") card = <UploadCard lead={FUNNEL_WORDS.upload.creatorLead(handle)} userId={facts.userId} onUploaded={testUpload} />;
   else if (shownStage === "account") {
     // The pay-first build under the save: how it ended without an audience (the route's sentence, a failure with none,
     // a 401, lost past its time), with Try again. The save stays open: it is what protects the purchase.
@@ -421,9 +441,13 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
       </div>
     );
   }
-  // The Test runs after the save; one that did not finish here (a failure under the account card included) or ran
-  // past its time says so, with Try again.
-  else if (stage === "testing") card = <TestingCard isOwn={isOwn} failed={testFailed} onRetry={retryTest} />;
+  else if ((stage === "upload" || stage === "testing") && uploadLead) {
+    cardName = "upload";
+    card = <UploadCard lead={uploadLead} userId={facts.userId} onUploaded={testUpload} />;
+  }
+  // The Test runs on after the save; one the server failed (under the account card included) or past its time says
+  // so, with Try again (one card for both: the failure's words land in its standing alert).
+  else if (stage === "testing") card = <TestingCard isOwn={isOwn} failed={false} onRetry={retryTest} />;
   else if (stage === "test-failed") card = <TestingCard isOwn={isOwn} failed onRetry={retryTest} />;
   // The reveal has no card: the page locks itself (below). Done has none: the result opens (above).
 

@@ -235,8 +235,8 @@ describe("AccountCard: focus and announcements", () => {
 });
 
 describe("AccountCard: a code on its way survives the card mounting again", () => {
-  // The pay-first build lands while the buyer saves (the page moves to the audience) and the creator path's upload
-  // comes between: the card mounts again, and the code already sent is still the one to type.
+  // The pay-first build lands while the buyer saves (the page moves to the audience): the card mounts again, and the
+  // code already sent is still the one to type.
   it("mounted again, the card is at the code for the same address; 'Use a different email' forgets it", async () => {
     as(SAFARI);
     supa.updateUser.mockResolvedValue(PENDING);

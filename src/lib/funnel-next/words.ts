@@ -73,6 +73,7 @@ export const FUNNEL_WORDS = {
   upload: {
     title: "Upload your video",
     missingLatest: "We couldn't find your latest post. Upload it here instead.",
+    latestUntestable: "We couldn't test your latest post. Upload a video instead.",
     creatorLead: (handle: string) => `Upload a video to test it on @${handle}'s audience.`,
     pick: "Choose a video",
     uploading: "Uploading…",

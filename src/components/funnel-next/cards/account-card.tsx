@@ -27,7 +27,7 @@ type Sent = { userId: string; email: string; phase: Exclude<Phase, "email"> };
 
 /**
  * The code on its way, kept for this tab with the user it was sent for: the card mounts again while the buyer saves
- * (the pay-first build lands and the page moves to the audience; the creator path's upload comes between), and the code
+ * (the pay-first build lands and the page moves to the audience; a reload, a return from the mail app), and the code
  * already sent is still the one to type. Another user's entry (or one naming none) is not theirs: a new visitor never
  * opens at the code with someone else's address. Gone once saved, or on "Use a different email".
  */

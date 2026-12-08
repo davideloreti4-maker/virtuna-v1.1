@@ -23,9 +23,11 @@ describe("answers", () => {
     const s = memory();
     writeAnswers(s, { userId: USER, handle: "nia.tests", platform: "tiktok" });
     writeAnswers(s, { isOwn: false, lens: "sell", unreadable: true, buildStartedAt: 1, audienceId: AUD, paidAt: 2, testStartedAt: 3 });
+    writeAnswers(s, { testThreadId: AUD, testFailed: true, latestUntestable: true });
     expect(readAnswers(s)).toEqual({
       userId: USER, handle: "nia.tests", platform: "tiktok", isOwn: false, lens: "sell",
       unreadable: true, buildStartedAt: 1, audienceId: AUD, paidAt: 2, testStartedAt: 3,
+      testThreadId: AUD, testFailed: true, latestUntestable: true,
     });
   });
   it("drops what is not an answer, and says so in the log", () => {

@@ -127,6 +127,8 @@ describe("Instagram links: a profile only on instagram.com, www. and m., outside
     expectProfile("https://www.instagram.com/_u/ZachKing/", "instagram", "zachking");
     expectNotAProfile("instagram.com/_u/");
     expectNotAProfile("instagram.com/_u/reel");
+    expectNotAProfile("instagram.com/_u/about");
+    expectNotAProfile("https://www.instagram.com/_u/Legal/");
   });
 });
 
