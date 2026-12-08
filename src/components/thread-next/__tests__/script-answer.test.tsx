@@ -330,6 +330,28 @@ describe("ScriptAnswer — what it is and why each beat works", () => {
     expect(container.querySelector('[data-part="script-proof"]')).toBeNull();
   });
 
+  // Final review V5: the strip sat 2 inside the card's edges on each side (the meta block's px-0.5), narrower
+  // than the beats' dividers and "Add your take"; and the block's -mt-1 left ~7 above the strip, ~21 under it.
+  it("the strip spans the card's width, as the dividers and the primary do; only the meta's words are inset", () => {
+    const { container } = draw(script(undefined, { format: "Talking head", topic: "Studying", proof: IDEA_SHEET_PROVEN.props.proof }));
+    const meta = container.querySelector<HTMLElement>('[data-part="script-meta"]')!;
+    const strip = within(meta).getByRole("button", { name: "Built on @study.with.nia" });
+    // Between the strip and the card (whose own padding the dividers and the primary share), nothing insets it.
+    const card = container.querySelector('[data-answer="card"]')!;
+    for (let el: HTMLElement | null = strip; el && el !== card; el = el.parentElement) {
+      expect(el.className).not.toMatch(/(^|\s)(px|pl|pr|mx|ml|mr)-/);
+    }
+    expect(within(meta).getByText("Talking head · Studying")).toHaveClass("px-0.5");
+  });
+
+  it("a strip drawn: no pull-up over it; a meta line alone keeps its own", () => {
+    const withStrip = draw(SCRIPT_ONE_SOURCE);
+    expect(withStrip.container.querySelector('[data-part="script-meta"]')).not.toHaveClass("-mt-1");
+    cleanup();
+    const metaOnly = draw(script(undefined, { format: "Talking head", topic: "Studying" }));
+    expect(metaOnly.container.querySelector('[data-part="script-meta"]')).toHaveClass("-mt-1");
+  });
+
   it("on the run's video: their opening in quotes on the strip's second line", () => {
     draw(SCRIPT_ONE_SOURCE);
     expect(screen.getByRole("button", { name: "Built on @mealprep.daily" })).toHaveTextContent("“Stop meal prepping on Sundays. Do this instead.”");

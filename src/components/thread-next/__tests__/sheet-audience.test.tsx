@@ -49,7 +49,8 @@ describe("SheetAudience — not tested", () => {
     const onTest = vi.fn();
     render(<SheetAudience state={{ kind: "empty" }} failed={false} result={null} href={null} onTest={onTest} />);
     const button = within(block()).getByRole("button", { name: "Test on your audience" });
-    expect(button).toHaveClass("w-full");
+    // Full width: the section's own, out to its divider's edges (final review V5).
+    expect(button).toHaveClass("-mx-0.5", "w-[calc(100%+4px)]");
     expect(button).not.toHaveTextContent(/credit/i);
     expect(block().querySelector("[data-ring]")).toBeNull();
     fireEvent.click(button);

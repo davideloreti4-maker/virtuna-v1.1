@@ -246,6 +246,38 @@ describe("Built on (spec 2026-12-07 §2.2)", () => {
   });
 });
 
+// Final review V5: the sections' px-0.5 made the Built on box and "Test on your audience" 2 narrower on each
+// side than the dividers and "Script this one". The boxes now meet the dividers' edges; only words are inset.
+describe("the sheet's boxes line up with its dividers", () => {
+  /** A box inside a section inset 2 (px-0.5) that steps back out to the section's edges, where its divider is. */
+  function expectFlushWithDivider(box: HTMLElement) {
+    const section = box.closest("section")!;
+    expect(section).toHaveClass("border-t", "px-0.5");
+    expect(box).toHaveClass("-mx-0.5", "w-[calc(100%+4px)]");
+    expect(box).not.toHaveClass("w-full");
+  }
+
+  it("Built on, in each of its forms (a link on a desk, a button on a phone, a plain row)", () => {
+    const { unmount } = render(<HookSheetBody hook={HOOK} gauge={gauge()} />);
+    expectFlushWithDivider(document.querySelector<HTMLElement>('[data-sheet="built-on"]')!);
+    unmount();
+    vi.restoreAllMocks();
+    viewport(false);
+    const phone = render(<HookSheetBody hook={HOOK} gauge={gauge()} />);
+    expect(document.querySelector('[data-sheet="built-on"]')!.tagName).toBe("BUTTON");
+    expectFlushWithDivider(document.querySelector<HTMLElement>('[data-sheet="built-on"]')!);
+    phone.unmount();
+    render(<HookSheetBody hook={{ ...HOOK, proof: proof({ handle: "plain.row" }) }} gauge={gauge()} />);
+    expect(document.querySelector('[data-sheet="built-on"]')!.tagName).toBe("DIV");
+    expectFlushWithDivider(document.querySelector<HTMLElement>('[data-sheet="built-on"]')!);
+  });
+
+  it("Test on your audience", () => {
+    render(<HookSheetBody hook={HOOK} gauge={gauge()} />);
+    expectFlushWithDivider(screen.getByRole("button", { name: "Test on your audience" }));
+  });
+});
+
 describe("Your audience, in the sheet", () => {
   it("not tested: 'Test on your audience' fires the queue", () => {
     const onSimulate = vi.fn();

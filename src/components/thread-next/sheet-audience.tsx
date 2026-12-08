@@ -41,6 +41,13 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
 /** The sheet's ring: 140 square (the result page's is 286), 400 dots so each still reads as one. */
 export const SHEET_RING = { r1: 30, R: 66, n: 400, pad: 8 } as const;
 
+/**
+ * A box in a sheet section ("Test on your audience" here, Built on in `sheet-body.tsx`): it steps out of
+ * the section's 2 of inset to the section's own edges, where its divider runs and where "Script this one"
+ * sits (final review V5); only the words stay inset.
+ */
+export const FLUSH_BOX = "-mx-0.5 w-[calc(100%+4px)]";
+
 const WEDGES = 10;
 /** How long the light stays on one wedge before it moves to the next. */
 const LIGHT_MS = 260;
@@ -209,7 +216,8 @@ export function SheetAudience({
           type="button"
           variant="secondary"
           size="lg"
-          className="w-full"
+          // As wide as the section's divider and "Script this one", not 2 inside them (final review V5).
+          className={FLUSH_BOX}
           aria-describedby={failed ? failedId : undefined}
           disabled={!onTest}
           onClick={startTest}

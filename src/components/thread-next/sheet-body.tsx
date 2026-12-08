@@ -18,7 +18,7 @@ import { useWide } from "./answer-sheet";
 import { ChevronIcon, DocIcon, PenIcon } from "./field-icons";
 import { MoreButton, useFold } from "./fold-more";
 import { ProofCover } from "./remix-answer";
-import { SheetAudience } from "./sheet-audience";
+import { FLUSH_BOX, SheetAudience } from "./sheet-audience";
 import { sourceStatsOf, theirOpening } from "./source-strip";
 
 /**
@@ -116,7 +116,7 @@ function BuiltOn({ proof }: { proof: HookProof }) {
         ))}
     </>
   );
-  const box = "mt-2 flex w-full items-center gap-[11px] rounded-xl bg-foreground/5 py-2 pl-2 pr-3.5 text-left";
+  const box = cn("mt-2 flex items-center gap-[11px] rounded-xl bg-foreground/5 py-2 pl-2 pr-3.5 text-left", FLUSH_BOX);
   const describedBy = opening ? openingId : undefined;
   return (
     <SheetSection label="Built on" plain>

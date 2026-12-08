@@ -149,8 +149,11 @@ export function ScriptAnswer({
         }
       />
       {(meta || source) && (
-        <div data-part="script-meta" className="-mt-1 px-0.5 pb-2.5">
-          {meta && <p className="text-meta leading-[18px] text-foreground-secondary">{keepHyphens(meta)}</p>}
+        // The words inset 2, as the header's; the strip at the card's width, as the beats' dividers and
+        // "Add your take" (final review V5). The pull-up under the header is the meta line's alone: over a
+        // strip it left ~7 above it and ~21 under.
+        <div data-part="script-meta" className={cn("pb-2.5", !source && "-mt-1")}>
+          {meta && <p className="px-0.5 text-meta leading-[18px] text-foreground-secondary">{keepHyphens(meta)}</p>}
           {source && <SourceStrip proof={source} compact className={cn(meta && "mt-2")} />}
         </div>
       )}
