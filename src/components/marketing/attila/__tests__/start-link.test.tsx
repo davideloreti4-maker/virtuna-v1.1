@@ -82,8 +82,8 @@ describe("StartLink", () => {
     expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
   });
 
-  it("says the same words in the header", () => {
-    render(<StartLink variant="header" />);
+  it("says the same words on the floating button", () => {
+    render(<StartLink variant="float" />);
     expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
   });
 
@@ -97,7 +97,7 @@ describe("StartLink", () => {
 
   it("knows a session kept in chunks (the auth cookie split as .0, .1)", () => {
     document.cookie = "sb-x-auth-token.0=1; path=/";
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="float" />);
     expect(screen.getByRole("link", { name: WORDS.action.open })).toHaveAttribute("href", "/home");
   });
 
@@ -119,7 +119,7 @@ describe("StartLink", () => {
   });
 
   it("counts a visitor's click as landing_start, saying which button and the plan a card names", () => {
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="ink" />);
     render(<StartLink variant="float" />);
     render(<StartLink variant="cream" plan="pro" label="Pro" />);
     render(<StartLink variant="line" plan="starter" annual label="Year" />);
@@ -128,7 +128,7 @@ describe("StartLink", () => {
       fireEvent.click(a);
     }
     expect(seen).toEqual([
-      { event: "landing_start", payload: { where: "header" } },
+      { event: "landing_start", payload: { where: "main" } },
       { event: "landing_start", payload: { where: "float" } },
       { event: "landing_start", payload: { where: "plan", plan: "pro" } },
       { event: "landing_start", payload: { where: "plan", plan: "starter", cycle: "annual" } },
@@ -137,23 +137,18 @@ describe("StartLink", () => {
 
   it("does not count a signed-in visitor opening the app", () => {
     document.cookie = "sb-x-auth-token=1; path=/";
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="float" />);
     const a = screen.getByRole("link", { name: WORDS.action.open });
     a.addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(a);
     expect(seen).toEqual([]);
   });
 
-  it("sets the price apart in its words and ends on an arrow; the header's has no arrow", () => {
+  it("sets the price apart in its words and ends on an arrow", () => {
     render(<StartLink variant="ink" />);
     const main = screen.getByRole("link", { name: START });
     expect(main.querySelector("b")).toHaveTextContent(TRIAL.price);
     expect(main.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    cleanup();
-    render(<StartLink variant="header" />);
-    const head = screen.getByRole("link", { name: START });
-    expect(head.querySelector("b")).toHaveTextContent(TRIAL.price);
-    expect(head.querySelector("svg")).toBeNull();
   });
 
   it("says a label without the price as it is", () => {
@@ -179,7 +174,7 @@ describe("StartLink and a session Supabase keeps in its cookie", () => {
   it("knows an anonymous session kept in chunks", async () => {
     await signedInAs({ anonymous: true, pad: 4000 });
     expect(document.cookie).toContain("sb-abcd-auth-token.1=");
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="float" />);
     expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
   });
 
@@ -191,13 +186,12 @@ describe("StartLink and a session Supabase keeps in its cookie", () => {
 });
 
 describe("StartLink with the funnel on: the start is the hero's @ field", () => {
-  /** The page's four start buttons outside the @ fields (the header, the floating bar, the offer card, section 1). */
+  /** The page's start buttons outside the @ fields: the floating bar and the offer card (the header and sections 1
+      and 2 carry none since 2026-12-08). */
   function buttons(container: HTMLElement) {
     return {
-      header: within(container.querySelector("header")!).getByRole("link", { name: START }),
       float: container.querySelector<HTMLAnchorElement>("a[data-float-start]")!,
       offer: within(container.querySelector<HTMLElement>("[data-offer-card]")!).getByRole("link"),
-      steal: container.querySelector<HTMLAnchorElement>("#steal a[data-start-main]")!,
     };
   }
 
@@ -228,7 +222,7 @@ describe("StartLink with the funnel on: the start is the hero's @ field", () => 
       expect(scroll.mock.calls[0]![0], where).toEqual({ behavior: "smooth", block: "center" });
       expect(document.activeElement, where).toBe(input);
     }
-    expect(starts()).toEqual([{ where: "header" }, { where: "float" }, { where: "plan", plan: "pro" }, { where: "main" }]);
+    expect(starts()).toEqual([{ where: "float" }, { where: "plan", plan: "pro" }]);
   });
 
   it("with reduced motion the field comes into view without the scroll's motion", () => {
@@ -238,7 +232,7 @@ describe("StartLink with the funnel on: the start is the hero's @ field", () => 
     );
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
     const { container } = render(<AttilaLanding />);
-    fireEvent.click(buttons(container).header);
+    fireEvent.click(buttons(container).float);
     expect(scroll).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
     expect(document.activeElement).toBe(container.querySelector("form#start input"));
   });
@@ -246,7 +240,7 @@ describe("StartLink with the funnel on: the start is the hero's @ field", () => 
   it("an anonymous session (a funnel visitor back on the page) is still a visitor: the price, the field", async () => {
     await signedInAs({ anonymous: true });
     document.cookie = "funnel_v2=1; path=/";
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="float" />);
     expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "#start");
     expect(screen.queryByRole("link", { name: WORDS.action.open })).toBeNull();
   });
@@ -254,7 +248,7 @@ describe("StartLink with the funnel on: the start is the hero's @ field", () => 
   it("a real user's session opens the app, as before, uncounted", async () => {
     await signedInAs({ anonymous: false });
     document.cookie = "funnel_v2=1; path=/";
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="float" />);
     const open = screen.getByRole("link", { name: WORDS.action.open });
     expect(open).toHaveAttribute("href", "/home");
     open.addEventListener("click", (e) => e.preventDefault()); // the test does not leave the page
@@ -304,12 +298,11 @@ describe("StartLink with the funnel on: a plan card's pick goes to the funnel's 
     expect(document.activeElement).toBe(screen.getByLabelText(/handle/i));
   });
 
-  it("the header's, the floating and section 1's buttons keep nothing, so they never overwrite a card's pick", () => {
+  it("the floating button keeps nothing, so it never overwrites a card's pick", () => {
     document.cookie = "funnel_v2=1; path=/";
     vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
     const { container } = render(<AttilaLanding />);
-    const header = within(container.querySelector("header")!).getByRole("link", { name: START });
-    const others = [header, container.querySelector<HTMLAnchorElement>("a[data-float-start]")!, container.querySelector<HTMLAnchorElement>("#steal a[data-start-main]")!];
+    const others = [container.querySelector<HTMLAnchorElement>("a[data-float-start]")!];
     for (const a of others) fireEvent.click(a);
     expect(pick()).toBeNull();
     fireEvent.click(within(container.querySelector<HTMLElement>("[data-offer-card]")!).getByRole("link"));

@@ -16,12 +16,24 @@ describe("the strip of real posts under the hero's button (formats.tsx)", () => 
     expect(new Set(COVERS.map((c) => c.url)).size).toBe(6);
   });
 
-  it("serves each cover from public/landing as a small 9:16 webp (216 x 384, for a 104-120 px card at 2x)", () => {
+  it("serves each post's still from public/landing as a small 9:16 webp, and its clip, where TikTok served one, as a short muted mp4", () => {
     for (const c of COVERS) {
-      expect(c.img).toMatch(/^\/landing\/f[1-6]\.webp$/);
+      expect(c.img).toMatch(/^\/landing\/fv?[1-6]\.webp$/);
       const file = `${PUBLIC}${c.img}`;
-      expect(statSync(file).size).toBeLessThan(16_000);
+      expect(statSync(file).size).toBeLessThan(20_000);
       expect(readFileSync(file).subarray(8, 12).toString("ascii")).toBe("WEBP");
+    }
+    const clips = COVERS.filter((c) => c.video);
+    // five of six: TikTok refused the sixth to our IP (cover-row-data.ts); its still stays
+    expect(clips).toHaveLength(5);
+    for (const c of clips) {
+      expect(c.video).toMatch(/^\/landing\/fv[1-6]\.mp4$/);
+      // its still is the clip's own first frame
+      expect(c.img).toBe(c.video!.replace(/\.mp4$/, ".webp"));
+      const file = `${PUBLIC}${c.video}`;
+      // small enough for a phone on a slow line (6 s at 288 x 512)
+      expect(statSync(file).size).toBeLessThan(300_000);
+      expect(readFileSync(file).subarray(4, 8).toString("ascii")).toBe("ftyp");
     }
   });
 });

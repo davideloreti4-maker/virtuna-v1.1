@@ -190,16 +190,17 @@ function TikTokIcon() {
 }
 
 /**
- * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers; the pill over
- * the headline went in the clean-UX pass, owner 2026-12-08: "too much going on"): the headline (the dataset's live count in the
+ * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (owner
+ * 2026-12-08: the app's Audience glyph, "Simulate how your audience reacts to your video", a cream arrow; it opens the
+ * simulation's section under the hero), the headline (the dataset's live count in the
  * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
- * creator's @ in the full tone, then steal and make it yours), the action (with "See how it works" beside it from 960 px)
- * then the strip of real viral posts (formats.tsx), then the app's window under its caption
- * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
+ * creator's @), the action (with "See how it works" beside it from 960 px), then the moving strip of real viral posts
+ * (formats.tsx). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
- * Under 960 px the window is the test story (hero/story.tsx, owner 2026-12-08): the app's result page plays her video to
- * 0:03, then Back to her chat, where she asks why and the answer ends on the fix; the main button stands under it, in
- * the band (band.tsx). From 960 px the window is the film below.
+ * Then the simulation, a section of its own (#clone, owner 2026-12-08): its headline and line, the app's window across
+ * the line into the ink, the example's label under it. Under 960 px the window is the test story (hero/story.tsx): the
+ * app's result page (its line, the scenes under it) plays her video to 0:03, then Back to her chat, where she asks why
+ * and the answer ends on the fix. From 960 px the window is the film below.
  *
  * The window is plain HTML: its sidebar and its result page for the example account, finished and at rest (460 of
  * 1,000 watched to the end, the Audience tab open). The server paints that whole screen, so the window is never empty:
@@ -214,10 +215,35 @@ function TikTokIcon() {
 export function Hero() {
   const w = WORDS.hero;
   return (
+    <>
     <section className={h.hero} aria-labelledby="attila-hero">
-      <HeroFilm />
+      <a href="#clone" className={h.pill}>
+        {/* the app's own Audience glyph (its sidebar's), in a round chip */}
+        <span className={h.ring} aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            {I.audience}
+          </svg>
+        </span>
+        <span className={h.pillW}>
+          <b>{w.pill.lead}</b>
+          <span className={h.pillTail}> {w.pill.tail}</span>
+        </span>
+        <span className={h.pillGo} aria-hidden="true">
+          <svg viewBox="0 0 16 16">
+            <path d="M3.5 8h8.5M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        {/* the light round the hairline: one dash laps this rect at an even speed (hero.module.css .lap). The rx
+            attribute is for Safari before 17.4, which ignores the CSS rx; the CSS wins elsewhere. */}
+        <svg className={h.lap} aria-hidden="true">
+          <rect rx={16} pathLength={100} />
+        </svg>
+      </a>
       <h1 id="attila-hero" className={h.h1}>
-        <DatasetCount /> {w.title} <span>{w.titleEnd}</span>
+        {/* the grey half starts its own line with a break, not as a block: the whole headline stays one block of text,
+            so it is the page's largest paint (a block span is scored apart, and half the headline lost to the strip) */}
+        <DatasetCount /> {w.title} <br />
+        <span>{w.titleEnd}</span>
       </h1>
       <p className={h.sub}>
         <TikTokIcon />
@@ -232,9 +258,15 @@ export function Hero() {
             (owner 2026-12-08: "remove the review pill for now") */}
       </div>
       <Formats />
-      <p id="clone" className={h.clone}>
-        <b>{w.clone.title}</b> {w.clone.line}
-      </p>
+    </section>
+    {/* the simulation, a section of its own like the others (owner 2026-12-08: "move the simulation video and title
+        into a separate section … rather than directly connected to hero"); the pill opens it */}
+    <section id="clone" className={h.sim} aria-labelledby="attila-clone">
+      <HeroFilm />
+      <h2 id="attila-clone" className={cn(styles.h2, h.simH)}>
+        {w.clone.title}
+      </h2>
+      <p className={h.simL}>{w.clone.line}</p>
       <div className={h.hs} data-ink-half="">
         <PauseControl className={h.pzHero} />
         <div className={cn(h.stage, "fx-stage")} data-film-window="" role="img" aria-label={filmLabel()}>
@@ -251,7 +283,10 @@ export function Hero() {
           <StoryPlayer />
           <Story />
         </div>
+        {/* the example's label, on the ink under the window (it had a band of its own until 2026-12-08) */}
+        <p className={h.example}>{w.example}</p>
       </div>
     </section>
+    </>
   );
 }

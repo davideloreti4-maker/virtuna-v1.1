@@ -4,14 +4,13 @@ import { AppWindowPlayer, type WindowName } from "../app-window";
 import styles from "../landing.module.css";
 import app from "../platform/app.module.css";
 import x from "../sections.module.css";
-import { StartLink } from "../start-link";
 import { WORDS } from "../words";
 
 /**
  * A section built round one of the app's windows: the headline in two tones, the window (drawn empty by the server,
- * its screens drawn and played in the browser: app-window.tsx), its caption, and the $1 button (the floating bar hides
- * while the window is on screen, so the section carries its own). On a phone the window and its headline fit one
- * screen; from 1024 px the headline and the button stand left of the window.
+ * its screens drawn and played in the browser: app-window.tsx) and its caption. No button of its own (owner
+ * 2026-12-08: "remove the cta button on steal what blew up and your 1000 viewers"). On a phone the window and its
+ * headline fit one screen; from 1024 px the headline stands left of the window, centred on it.
  */
 export function WindowSection({
   id, which, title, titleEnd, caption, label, ink = false,
@@ -27,7 +26,6 @@ export function WindowSection({
           <div className={cn(app.app, x.win)} data-app-window={which} role="img" aria-label={label} />
           <p className={x.cap}>{caption}</p>
         </div>
-        <StartLink variant="ink" className={x.wGo} />
       </div>
     </section>
   );

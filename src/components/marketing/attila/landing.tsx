@@ -1,4 +1,3 @@
-import { Band } from "./band";
 import { Close } from "./close";
 import { FloatStart } from "./float-start";
 import { Footer } from "./footer";
@@ -11,10 +10,10 @@ import { LandingView } from "./landing-view";
 import { Offer } from "./offer";
 import { PausedAttr } from "./pause-control";
 import { Questions } from "./questions";
+import { Remixers } from "./remixers";
 import { Results } from "./results";
 import { Steal } from "./steal/steal";
 import { Viewers } from "./viewers";
-import { Voices } from "./voices";
 
 /**
  * The Attila landing at / (new look), owner page sketch round 2 (2026-12-08). The hero (its trust line under the $1
@@ -34,11 +33,10 @@ export function AttilaLanding() {
       <Header />
       <main>
         <Hero />
-        <Band />
         <Results />
         <Steal />
         <Viewers />
-        <Voices />
+        <Remixers />
         <Offer />
         <Founder />
         <div className={styles.page}>

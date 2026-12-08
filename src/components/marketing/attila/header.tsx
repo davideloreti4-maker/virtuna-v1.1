@@ -4,10 +4,13 @@ import { MavenLogo } from "@/components/brand/maven-logo";
 import { LOGIN_URL } from "@/lib/routes";
 
 import styles from "./landing.module.css";
-import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
-/** The bar: sticky on the paper with a hairline under it; the lockup, the page's three anchors (wide only), Sign in, the action. */
+/**
+ * The bar: sticky on the paper with a hairline under it; the lockup, the page's three anchors (wide only), Sign in. No
+ * action button (owner 2026-12-08: "remove the try attila button from top nav"): on a phone the floating button
+ * (float-start.tsx) is the action whenever no section's own button is on screen.
+ */
 export function Header() {
   return (
     <header className={styles.top}>
@@ -26,7 +29,6 @@ export function Header() {
           <Link href={LOGIN_URL} className={styles.login}>
             {WORDS.header.signIn}
           </Link>
-          <StartLink variant="header" />
         </div>
       </div>
     </header>

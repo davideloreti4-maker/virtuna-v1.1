@@ -4,7 +4,8 @@ import { BEAT, CURVE, FILM, NAMED_END, shareWord, tcode } from "../src/component
 import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
 import { handleOf, LEDGER } from "../src/components/marketing/attila/ledger-data";
-import { COVERS, COVERS_COUNTED } from "../src/components/marketing/attila/cover-row-data";
+import { COVERS } from "../src/components/marketing/attila/cover-row-data";
+import { REMIXERS } from "../src/components/marketing/attila/remixers-data";
 import { count, DATASET_TICK_MS, datasetAt, SCALE, short, spoken } from "../src/components/marketing/attila/scale";
 
 /*
@@ -54,8 +55,10 @@ async function ready(page: Page) {
 }
 
 /**
- * Requests that failed or answered 400+. Two cancellations by the browser are not failures, and are the only exceptions:
+ * Requests that failed or answered 400+. Three cancellations by the browser are not failures, and are the only exceptions:
  * - Chromium cancels the example clip once it has its metadata (preload="metadata"): net::ERR_ABORTED on creator.mp4.
+ * - A strip or remixers clip (/landing/fv<n>.mp4, /landing/remix/*.mp4) is fetched in ranges; the browser cancels a range when the clip
+ *   pauses off screen or has what it needs: net::ERR_ABORTED on it. A missing clip still fails (a 404 is in `bad`).
  * - Next's router cancels its own link prefetch (an `_rsc` request with `Next-Router-Prefetch: 1`) after the server
  *   has answered it 200: net::ERR_ABORTED on, for example, the header's /login link.
  * Call the returned function to read the list.
@@ -73,6 +76,7 @@ function failures(page: Page) {
       const why = r.failure()?.errorText ?? "";
       if (why === "net::ERR_ABORTED") {
         if (new URL(r.url()).pathname === "/landing/creator.mp4") continue;
+        if (/^\/landing\/(fv\d|remix\/[a-z]+-[or])\.mp4$/.test(new URL(r.url()).pathname)) continue;
         if (r.headers()["next-router-prefetch"] === "1" && (await r.response())?.status() === 200) continue;
       }
       out.push(`${why} ${r.url()}`);
@@ -287,11 +291,12 @@ test.describe("first screen", () => {
         /* the hero's action on the first screen (a phone's in-app browser too; else the floating bar stands in) */
         await expect(page.locator('section[aria-labelledby="attila-hero"] a[data-start-main]')).toBeInViewport();
         /* desktop: the first screen is the hero's words, its action and the strip of real posts under it (VolumeReel's
-           first screen has no window either); the window starts just under it, within a quarter screen (owner 2026-12-07) */
+           first screen has no window either); the window is the next section's (owner 2026-12-08: the simulation in a
+           section of its own), within a screen and a half */
         if (s.name === "desktop") {
           await expect(page.locator("[data-formats]")).toBeInViewport();
           const top = await page.locator("[data-film-window]").evaluate((el) => el.getBoundingClientRect().top / innerHeight);
-          expect(top).toBeLessThan(1.25);
+          expect(top).toBeLessThan(1.5);
         }
         /* line counts: a layout that fails by wrapping is invisible to every other check here. Desktop: the headline in
            2 lines (owner spec, hero v2). Phone: the strip's heading in at most 2 lines. Height against the element's own
@@ -306,12 +311,12 @@ test.describe("first screen", () => {
         expect(lines.height).toBeLessThanOrEqual(2 * lines.line + 1);
       });
 
-      test("every main button opens /start: the hero's, the band's, sections 1 and 2's, the offer's with its plan, the close's", async ({ page }) => {
+      test("every main button opens /start: the hero's, the offer's with its plan, the close's", async ({ page }) => {
         await open(page);
-        /* in page order: the hero's link (the one button in the hero), the steal story's, the 1,000 viewers', the offer
-           card's (the plan picked: Pro), the close's (the button alone) */
+        /* in page order: the hero's link (the one button in the hero), the offer card's (the plan picked: Pro), the
+           close's (the button alone). Sections 1 and 2 carry none (owner 2026-12-08). */
         const main = await page.locator("[data-start-main]").evaluateAll((els) => els.map((el) => el.getAttribute("href")));
-        expect(main).toEqual(["/start", "/start", "/start", "/start?plan=pro", "/start"]);
+        expect(main).toEqual(["/start", "/start?plan=pro", "/start"]);
         await expect(page.locator("form[data-handle-start]")).toHaveCount(0);
       });
 
@@ -326,12 +331,16 @@ test.describe("first screen", () => {
           else await expect(link).toBeHidden();
         }
         await expect(header.getByRole("link", { name: WORDS.header.signIn, exact: true })).toBeVisible();
-        await expect(header.getByRole("link", { name: /^Try Attila for \S+$/ })).toHaveAttribute("href", "/start");
+        /* no action in the header (owner 2026-12-08: "remove the try attila button from top nav") */
+        await expect(header.locator('a[href^="/start"]')).toHaveCount(0);
 
         /* the headline as a reader hears it: the dataset's count, what it is, the goal */
         await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-        /* no pill over the headline (clean-UX pass 2026-12-08) */
-        await expect(page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]')).toHaveCount(0);
+        /* the pill over the headline, back (owner 2026-12-08): the twist, one tap to the window's caption */
+        const pill = page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]');
+        await expect(pill).toBeVisible();
+        /* "to your video" shows from 480 px: a phone's pill says the first half */
+        await expect(pill).toHaveAccessibleName(s.name === "phone" ? WORDS.hero.pill.lead : `${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}`);
         /* the line: the first ledger row's creator by their @ (owner 2026-12-07) and its numbers; it ends there */
         const story = LEDGER[0]!;
         const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
@@ -339,16 +348,16 @@ test.describe("first screen", () => {
         await expect(sub).toHaveText(line);
         await expect(sub).toHaveText(/ views\.$/);
         await expect(sub.getByText(handleOf(story), { exact: true })).toBeVisible();
-        /* the strip of real posts under the button: its heading, the six posts (each its views and its creator's @, read
-           from the post's link) and the line that says their creators have no connection to Attila */
+        /* the strip of real posts under the button: the library's counted views over it, the six posts (each its views and
+           its creator's @, read from the post's link), and nothing under it (owner 2026-12-08) */
         const strip = page.locator("[data-formats]");
-        await expect(strip.locator("p").first()).toHaveText(WORDS.formats.title);
+        await expect(strip.locator("p").first()).toHaveText(`${short(SCALE.views)} ${WORDS.formats.title}`);
         await expect(strip.getByRole("link")).toHaveCount(COVERS.length);
         for (const [i, c] of COVERS.entries()) {
           await expect(strip.getByRole("link").nth(i)).toHaveAttribute("href", c.url);
           await expect(strip.getByRole("link").nth(i)).toContainText(handleOf(c));
         }
-        await expect(strip.locator("p").last()).toHaveText(WORDS.formats.note(COVERS_COUNTED));
+        await expect(strip.locator("p")).toHaveCount(1);
         /* the hero's action: one plain link to /start (no field in a phone's first screen), the tour beside it */
         const heroSection = page.locator('section[aria-labelledby="attila-hero"]');
         await expect(heroSection.locator("form")).toHaveCount(0);
@@ -371,10 +380,13 @@ test.describe("first screen", () => {
         });
         expect(centred).toBeLessThan(2);
 
-        const band = page.locator("#why");
-        await expect(band.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
-        /* the band under the window holds the example's label alone: no button, no cards, no logo wall */
-        await expect(band.locator("a, ul, [data-band], h2")).toHaveCount(0);
+        /* the simulation's own section: its headline, its line, the window, the example's label under it, no button */
+        const sim = page.locator("#clone");
+        await expect(sim.getByRole("heading", { level: 2 })).toHaveText(WORDS.hero.clone.title);
+        await expect(sim.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
+        /* no button and no list of its own: what the window holds is the app's (its chat has lists) */
+        expect(await sim.evaluate((el) => [...el.querySelectorAll("a, ul, [data-band]")].filter((n) => !n.closest("[data-story-window], [data-film-window]")).length)).toBe(0);
+        await expect(page.locator("#why")).toHaveCount(0);
 
         const close = page.locator('section[aria-labelledby="attila-close"]');
         await expect(close.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.close.title} ${WORDS.close.titleEnd(priceWords().trialPrice).join(" ")}`);
@@ -393,7 +405,7 @@ test.describe("first screen", () => {
         expect(opened).toEqual(Array(5).fill(false));
 
         const order = await page.evaluate(() =>
-          ["h1", "#why", "#results", "#steal", "#viewers", "#voices", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
+          ["h1", "#clone", "#results", "#steal", "#viewers", "#remixers", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
             (sel) => document.querySelector(sel)!.getBoundingClientRect().top,
           ),
         );
@@ -440,7 +452,7 @@ test.describe("first screen", () => {
 });
 
 /* a short first screen (owner 2026-12-07, Task 9: VolumeReel's air): the whole button on screen at 390 × 664 and at
-   360 × 640, and at 390 × 664 the caption (#clone), with the window under it, starts below the fold. Read from the boxes:
+   360 × 640, and at 390 × 664 the simulation's section (#clone), with the window, starts below the fold. Read from the boxes:
    toBeInViewport() passes on 1 px. The line under the headline is built from LEDGER[0], so a data change can undo this
    without anyone touching the hero. */
 test.describe("short first screen", () => {
@@ -923,7 +935,8 @@ test.describe("pause", () => {
         const errors = await ready(page);
         const clock = () => page.locator(WIN(s)).getAttribute("data-t");
         const root = page.locator('[data-landing="attila"]');
-        const hero = page.locator('section[aria-labelledby="attila-hero"]');
+        /* the control stands with the window, in the simulation's own section (owner 2026-12-08) */
+        const hero = page.locator("#clone");
 
         /* with the mouse only: over the window, a click on the paper, a scroll; no control on screen anywhere */
         expect((await pauseControls(page)).n, "the hero's: the one control pauses the whole page").toBe(1);
@@ -945,7 +958,7 @@ test.describe("pause", () => {
         const onHeroPause = () =>
           page.evaluate(() => {
             const a = document.activeElement;
-            return !!a?.closest('section[aria-labelledby="attila-hero"]') && a?.getAttribute("aria-label") === "Pause animation";
+            return !!a?.closest("#clone") && a?.getAttribute("aria-label") === "Pause animation";
           });
         while (!(await onHeroPause()) && n < 40) {
           await page.keyboard.press("Tab");
@@ -982,6 +995,32 @@ test.describe("pause", () => {
   }
 });
 
+/* the pill over the headline (back, owner 2026-12-08): one line at a phone's common widths, room to spare in the gutters */
+test.describe("pill", () => {
+  for (const width of [360, 375, 390]) {
+    test.describe(`${width} wide`, () => {
+      test.use({ viewport: { width, height: 740 }, deviceScaleFactor: 2 });
+      test("stands on one line, inside the page", async ({ page }) => {
+        await open(page);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        const pill = page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]');
+        const box = (await pill.boundingBox())!;
+        /* one line: its height is its 24 px chips and 4 px padding */
+        expect(box.height).toBeLessThanOrEqual(33);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        const room = await page.locator('section[aria-labelledby="attila-hero"]').evaluate((sec) => {
+          const cs = getComputedStyle(sec);
+          return sec.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        });
+        /* room to spare for a fallback font or a phone's text scaling */
+        expect(room - box.width).toBeGreaterThanOrEqual(8);
+      });
+    });
+  }
+});
+
 /* ══ the offer (owner page sketch round 2): one card, the trial first, the plans as rows, one button ══ */
 
 test.describe("offer", () => {
@@ -989,35 +1028,28 @@ test.describe("offer", () => {
     test.describe(s.name, () => {
       atSize(s);
 
-      test("one card: $1 for 3 days first, Pro picked, a pick moves the line and the button, every plan compared one tap away", async ({ page }) => {
+      test("one card: $1 for 3 days, what it gets, the plans with their usage (1x 5x 20x), Pro picked, one button that follows the pick", async ({ page }) => {
         const errors = await ready(page);
         const card = page.locator("[data-offer-card]");
         await card.scrollIntoViewIfNeeded();
-        await expect(page.locator("#attila-price")).toHaveText(priceWords().offerTitle);
-        await expect(card).toContainText("$1 for 3 days");
-        await expect(card.locator("[data-offer-then]")).toHaveText(priceWords().card.rows.find((r) => r.id === "pro")!.then);
+        await expect(page.locator("#attila-price")).toHaveText(`${priceWords().offerTitle} ${priceWords().offerTitleEnd}`);
+        /* the price, then straight to what it gets: no sentences under it (owner 2026-12-08) */
+        await expect(card.locator("p").first()).toHaveText("$1 for 3 days");
+        await expect(card.locator("[data-offer-then]")).toHaveCount(0);
+        await expect(card.locator("ul li")).toHaveCount(4);
+        await expect(card.getByRole("radio")).toHaveText([/Creator\s*1× usage/, /Pro\s*Best value\s*5× usage/, /Studio\s*20× usage/]);
         await expect(card.getByRole("radio", { checked: true })).toContainText("Pro");
         const go = card.getByRole("link", { name: priceWords().headerAction });
         await expect(go).toHaveAttribute("href", "/start?plan=pro");
         await card.getByRole("radio", { name: /Creator/ }).click();
-        await expect(card.locator("[data-offer-then]")).toHaveText(priceWords().card.rows.find((r) => r.id === "starter")!.then);
         await expect(go).toHaveAttribute("href", "/start?plan=starter");
-        /* no checklist on the card (clean-UX pass 2026-12-08): the dollar, the rows, one button, the terms */
-        await expect(card.locator("ul, ol")).toHaveCount(0);
-        /* the plans compared, folded, open on one tap: every plan side by side, even on a phone, nothing cut */
-        const table = page.getByRole("table", { name: WORDS.offer.card.table.title });
-        await expect(table).toBeHidden();
-        await page.locator("#price details > summary").click();
-        await expect(table).toBeVisible();
-        await expect(table.locator("thead th[data-col]")).toHaveText(["Creator", "Pro", "Studio"]);
-        const over = await table.evaluate((t) => {
-          const box = t.closest("[data-offer-card], details")!.getBoundingClientRect();
-          return [...t.querySelectorAll("th, td")].filter((c) => {
-            const r = c.getBoundingClientRect();
-            return r.left < box.left - 0.5 || r.right > box.right + 0.5 || c.scrollWidth > c.clientWidth + 1;
-          }).length;
-        });
-        expect(over).toBe(0);
+        /* no test or credit amount anywhere on the page (owner 2026-12-08: the usage meter replaces them), no table */
+        const text = await page.evaluate(() => document.body.innerText);
+        expect(text).not.toMatch(/credits?\b|\d[\d,]* (video )?tests?\b|\d[\d,]* (of your )?videos tested|tested a (month|day)/i);
+        await expect(page.locator("#price table, #price details")).toHaveCount(0);
+        /* nothing in the rows is cut */
+        const cut = await card.getByRole("radio").evaluateAll((rs) => rs.filter((r) => [...r.querySelectorAll("span")].some((s) => s.scrollWidth > s.clientWidth + 1)).length);
+        expect(cut).toBe(0);
         if (s.name === "phone") {
           /* headline and card fit one phone screen under the sticky header (390 x 764) */
           const h = await page.evaluate(() => {
@@ -1137,13 +1169,32 @@ test.describe("proof", () => {
       await ready(page);
       /* the review pill is off the page for now (owner 2026-12-08) */
       await expect(page.locator("[data-trust]")).toHaveCount(0);
-      /* under the button, in the first screen: the strip of real posts that blew up, a row you swipe, covers lazy */
+      /* under the button, in the first screen: the strip of real posts, moving on its own, stills lazy */
       const strip = page.locator("[data-formats]");
-      await expect(strip.getByText(WORDS.formats.title)).toBeInViewport();
+      await expect(strip.locator("p").first()).toBeInViewport();
       expect(await strip.locator("img").evaluateAll((is) => is.every((i) => i.getAttribute("loading") === "lazy" && i.getAttribute("fetchpriority") === "low"))).toBe(true);
       const row = strip.locator("ul");
-      expect(await row.evaluate((r) => r.scrollWidth > r.clientWidth)).toBe(true);
+      const at = () => row.evaluate((r) => r.getBoundingClientRect().left);
+      const x0 = await at();
+      await page.waitForTimeout(1200);
+      expect(await at(), "the strip moves by itself").toBeLessThan(x0 - 10);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393);
+    });
+
+    test("the strip's clips: none before the page has loaded, then the ones on screen play muted, in place", async ({ page }) => {
+      const errors = await ready(page);
+      await page.waitForLoadState("load");
+      const strip = page.locator("[data-formats]");
+      await strip.scrollIntoViewIfNeeded();
+      /* a clip on screen gets its source and plays (WebKit plays muted inline video without a tap) */
+      await expect
+        .poll(() => strip.locator("video").evaluateAll((vs) => vs.filter((v) => (v as HTMLVideoElement).getAttribute("src") && !(v as HTMLVideoElement).paused).length), { timeout: 15_000 })
+        .toBeGreaterThan(0);
+      const playing = await strip.locator("video").evaluateAll((vs) =>
+        vs.filter((v) => !(v as HTMLVideoElement).paused).map((v) => ({ muted: (v as HTMLVideoElement).muted, inline: v.hasAttribute("playsinline") })),
+      );
+      for (const v of playing) expect(v).toEqual({ muted: true, inline: true });
+      expect(errors).toEqual([]);
     });
 
     test("results: a row you swipe (nothing moves by itself), the next card peeking, the dots following", async ({ page }) => {
@@ -1166,16 +1217,32 @@ test.describe("proof", () => {
       expect(errors).toEqual([]);
     });
 
-    test("their videos: nothing fetched before a tap; a tap sets the video's source and plays it muted, in place", async ({ page }) => {
+    test("the remixers: a tab per creator in one row you swipe; the picked one's viral post and remix play side by side, the others fetch nothing", async ({ page }) => {
       const errors = await ready(page);
-      const card = page.locator("[data-voice]").first();
-      await card.scrollIntoViewIfNeeded();
-      const video = card.locator("video");
-      expect(await video.getAttribute("src")).toBeNull();
-      await card.getByRole("button").click();
-      await expect(video).toHaveAttribute("src", /\/landing\/mock\/voice-1\.mp4$/);
-      expect(await video.evaluate((v) => (v as HTMLVideoElement).muted)).toBe(true);
-      expect(page.url()).toMatch(/\/$/);
+      await page.waitForLoadState("load");
+      const sec = page.locator("#remixers");
+      await sec.scrollIntoViewIfNeeded();
+      await expect(sec.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.remixers.title} ${WORDS.remixers.titleEnd}`);
+      const tabs = sec.getByRole("tab");
+      await expect(tabs).toHaveCount(REMIXERS.length);
+      await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+      /* the row scrolls inside itself; the page never scrolls sideways */
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393);
+      const playing = () =>
+        sec.locator('[role="tabpanel"]:not([hidden]) video').evaluateAll((vs) => vs.filter((v) => (v as HTMLVideoElement).getAttribute("src") && !(v as HTMLVideoElement).paused).length);
+      /* the pair on screen: both clips play, muted */
+      await expect.poll(playing, { timeout: 15_000 }).toBe(2);
+      expect(await sec.locator('[role="tabpanel"]:not([hidden]) video').evaluateAll((vs) => vs.every((v) => (v as HTMLVideoElement).muted))).toBe(true);
+      /* the hidden pairs fetched nothing */
+      expect(await sec.locator('[role="tabpanel"][hidden] video').evaluateAll((vs) => vs.filter((v) => v.getAttribute("src")).length)).toBe(0);
+      /* a tap on the second creator: their pair plays, the links open their posts */
+      await tabs.nth(1).click();
+      const second = REMIXERS[1]!;
+      const panel = sec.locator('[role="tabpanel"]:not([hidden])');
+      await expect(panel.getByRole("link")).toHaveCount(2);
+      await expect(panel.getByRole("link").first()).toHaveAttribute("href", second.original.url);
+      await expect(panel.getByRole("link").last()).toHaveAttribute("href", second.remix.url);
+      await expect.poll(playing, { timeout: 15_000 }).toBe(2);
       expect(errors).toEqual([]);
     });
   });
@@ -1392,7 +1459,14 @@ test.describe("phone window (the test story)", () => {
             const b = n.getBoundingClientRect();
             return b.width > 0 && (b.left < r.left - 0.5 || b.right > r.right + 0.5);
           }).length;
-          return { h: r.height, text: s1.textContent ?? "", imgs: s1.querySelectorAll("img").length, out, scroll: document.documentElement.scrollWidth - innerWidth, back: el.querySelectorAll("[data-story-back]").length };
+          const moment = el.querySelector("[data-story-moment]")!.getBoundingClientRect();
+          return {
+            h: r.height, text: s1.textContent ?? "", imgs: s1.querySelectorAll("img").length, out, scroll: document.documentElement.scrollWidth - innerWidth,
+            back: el.querySelectorAll("[data-story-back]").length,
+            /* the scene strip under the line (owner 2026-12-08), and the last block still inside the window under it */
+            strip: s1.querySelectorAll("[data-story-plot] ~ div[aria-hidden] > span").length,
+            below: Math.round(moment.bottom - r.bottom),
+          };
         });
         /* no top bar (clean-UX pass 2026-12-08): the window opens on the page itself, 52 px shorter than with its band */
         expect(m.h).toBe(532);
@@ -1401,6 +1475,8 @@ test.describe("phone window (the test story)", () => {
         expect(m.imgs).toBeGreaterThanOrEqual(2);
         expect(m.out, "parts of the result page past the window's sides").toBe(0);
         expect(m.scroll, "sideways scroll").toBeLessThanOrEqual(0);
+        expect(m.strip, "a tile per scene under the line").toBe(7);
+        expect(m.below, "the moment's block inside the window").toBeLessThanOrEqual(0);
         expect(errors).toEqual([]);
       });
 
@@ -1436,8 +1512,8 @@ test.describe("phone window (the test story)", () => {
       expect(counts.find((c) => c !== "670")).toBe("995");
       expect(counts).not.toContain("1,000");
       expect(counts).toContain("670");
-      /* one button in the hero (owner 2026-12-08): none under the window, where the floating bar takes over */
-      await expect(page.locator("#why a")).toHaveCount(0);
+      /* one button in the hero (owner 2026-12-08): none in the simulation's section, where the floating bar takes over */
+      await expect(page.locator("#clone a")).toHaveCount(0);
     });
 
     test("never slides the chat in on an empty picture, even when the poster comes 5 s late", async ({ page }) => {

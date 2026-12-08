@@ -188,18 +188,8 @@
 .creamBtn { background: var(--action); color: var(--on-action); }
 /* the yearly card's button: outlined (prototype d10/bottom .pl-btn.line) */
 .lineBtn { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22); }
-.headerBtn {
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--action);
-  color: var(--on-action);
-  font-size: 14px;
-  line-height: 20px;
-  letter-spacing: -0.01em;
-}
 @media (hover: hover) {
-  .inkBtn:hover, .headerBtn:hover, .creamBtn:hover { background: var(--action-hover); }
+  .inkBtn:hover, .creamBtn:hover { background: var(--action-hover); }
   .lineBtn:hover { background: var(--sunk); }
 }
 
@@ -352,22 +342,6 @@
   .label { margin-bottom: 22px; font-size: 13px; }
 }
 
-/* ── the ink band under the hero's window: the example's label, the trust line, why now ── */
-.band { padding: 0 var(--g) 96px; scroll-margin-top: 72px; }
-.bandIn { position: relative; z-index: 2; max-width: 1120px; margin: 0 auto; }
-.note {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding-top: 12px;
-  text-align: right;
-  font-size: 12.5px;
-  line-height: 18px;
-  color: rgba(255, 255, 255, 0.4);
-}
-/* phones: the band is the example's label under the window, and a short end (96 from 960 px) */
-@media (max-width: 959.98px) {
-  .band { padding-bottom: 20px; }
-}
 /* the logo wall (band.tsx Wall): ruled cells, one name a cell, the small word over it. Three across on a phone, one row
    from 960 px (--n cells) */
 .wall {
@@ -709,7 +683,7 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   grid-template-columns: minmax(0, 1fr) 30px;
   gap: 16px;
   align-items: center;
-  padding: 20px 0;
+  padding: 18px 0;
   list-style: none;
   cursor: pointer;
   font-size: 17px;
