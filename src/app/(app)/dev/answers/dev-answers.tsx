@@ -31,11 +31,15 @@ import {
   IDEAS_4,
   IDEA_SHEET_PROVEN,
   MEAL_PREP_HOOKS,
+  ONE_SOURCE_HOOKS,
+  ONE_SOURCE_IDEAS,
   REMIX_CAMERA,
   REMIX_DECODED,
   REMIX_FILMED,
+  RUN_SOURCE,
   SCRIPT_AI,
   SCRIPT_FILMED,
+  SCRIPT_ONE_SOURCE,
   SCRIPT_PLANNED,
   SEALS_DONE,
   COMPOSED_CLOSING,
@@ -52,7 +56,7 @@ import { resultHref } from "@/lib/result/href";
 import { textResultOf } from "@/lib/result/text-result";
 import type { ResultRow, ResultState } from "@/lib/result/types";
 import { videoStateOf } from "@/lib/result/video-model";
-import type { HookCardBlock, HookProof } from "@/lib/tools/blocks";
+import type { HookCardBlock, HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ChatTurnKind } from "@/lib/tools/chat-followups";
 import type { RunEvidence } from "@/lib/tools/evidence";
 import { fallbackOf } from "@/lib/thread-next/fallback-lines";
@@ -107,6 +111,16 @@ export type DevAnswersState =
   | "p6"
   | "p6b"
   | "p6i"
+  | "s3"
+  | "s4"
+  | "s5"
+  | "s5f"
+  | "s12"
+  | "s6"
+  | "p6r"
+  | "p6f"
+  | "s10"
+  | "s10r"
   | "w1"
   | "w2"
   | "w3"
@@ -155,8 +169,8 @@ const PROOF_KINDS: readonly HookCardBlock[] = [
 /** p3n: the same hooks as a pack written before the plain reasons: no `why` on any block. */
 const NO_REASONS: readonly HookCardBlock[] = MEAL_PREP_HOOKS.map(({ type, props: { why: _why, ...props } }) => ({ type, props }));
 
-const ideaRows = (): PackRow[] =>
-  IDEAS_4.map((b) => ({ key: b.props.title, text: b.props.title, sub: b.props.angle || b.props.take || null, state: empty }));
+const ideaRows = (blocks: readonly IdeaCardBlock[] = IDEAS_4): PackRow[] =>
+  blocks.map((b) => ({ key: b.props.title, text: b.props.title, sub: b.props.angle || b.props.take || null, state: empty }));
 
 /** The recorded run, its scenes given `<base>/<index>.jpg` when the page has a frames base. */
 function recordedRow(frames: string | null): ResultRow {
@@ -197,11 +211,11 @@ const HOOKS_ASK = "3 hooks for a video about meal prep for busy students";
 const noop = () => {};
 const emptyHook = () => ({ state: empty, onSimulate: noop });
 
-function packTurn(ask: string, kind: "hook" | "idea", rows: PackRow[], queue: PackQueue | null, chips: ChatTurnKind | null): DevTurn {
+function packTurn(ask: string, kind: "hook" | "idea", rows: PackRow[], queue: PackQueue | null, chips: ChatTurnKind | null, source: HookProof | null = null): DevTurn {
   return {
     ask,
-    // `onOpen`: the rows as the thread draws them since step 2, each one button with its chevron.
-    answer: <PackAnswer kind={kind} rows={rows} queue={queue} onSimulate={noop} onSimulateAll={noop} onScript={noop} onOpen={noop} />,
+    // `onOpen`: the rows as the thread draws them, each one button; `source`: the run's one video, when it has one.
+    answer: <PackAnswer kind={kind} rows={rows} queue={queue} source={source} onSimulate={noop} onSimulateAll={noop} onScript={noop} onOpen={noop} />,
     sentence: <PackSentence kind={kind} rows={rows} />,
     chips,
   };
@@ -298,6 +312,52 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p12":
     case "p6i":
       return packTurn("4 ideas for next week", "idea", ideaRows(), null, "ideas");
+    // One proven video per run (spec 2026-12-07 §2.1): the strip on top, the header on its shape, the
+    // status slot through its states. s6, p6r and p6f open a sheet over the same pack.
+    case "s3":
+    case "s6":
+      return packTurn(HOOKS_ASK, "hook", hookRows(() => empty, ONE_SOURCE_HOOKS), null, "hooks", RUN_SOURCE);
+    case "p6r":
+      return packTurn(HOOKS_ASK, "hook", hookRows((_, i) => (i === 0 ? { kind: "running" } : empty), ONE_SOURCE_HOOKS), { done: 0, total: 1 }, null, RUN_SOURCE);
+    case "p6f":
+      return packTurn(
+        HOOKS_ASK,
+        "hook",
+        hookRows(() => empty, ONE_SOURCE_HOOKS).map((r, i) => (i === 0 ? { ...r, failed: true } : r)),
+        null,
+        "hooks",
+        RUN_SOURCE,
+      );
+    case "s4":
+      return packTurn(
+        HOOKS_ASK,
+        "hook",
+        hookRows((key, i) => (i === 0 ? sealed(key) : i === 1 ? { kind: "running" } : { kind: "waiting" }), ONE_SOURCE_HOOKS),
+        { done: 1, total: 3 },
+        null,
+        RUN_SOURCE,
+      );
+    case "s5":
+      return packTurn(HOOKS_ASK, "hook", hookRows(sealed, ONE_SOURCE_HOOKS), null, "hooks", RUN_SOURCE);
+    case "s5f":
+      return packTurn(
+        HOOKS_ASK,
+        "hook",
+        hookRows((key, i) => (i === 1 ? empty : sealed(key)), ONE_SOURCE_HOOKS).map((r, i) => (i === 1 ? { ...r, failed: true } : r)),
+        null,
+        "hooks",
+        RUN_SOURCE,
+      );
+    case "s12":
+      return packTurn("4 ideas for next week", "idea", ideaRows(ONE_SOURCE_IDEAS), null, "ideas", RUN_SOURCE);
+    // The script on the run's video (spec §2.4): the compact strip, and its opening's test.
+    case "s10":
+    case "s10r":
+      return {
+        ask: "Write the script for hook 1.",
+        answer: <ScriptAnswer block={SCRIPT_ONE_SOURCE} opener={{ state: state === "s10" ? empty : { kind: "running" }, onSimulate: noop }} onAddTake={noop} />,
+        chips: "script",
+      };
     case "p8":
       return {
         ask: "Simulate this",
@@ -484,6 +544,23 @@ export function sheetOf(state: DevAnswersState): React.ReactNode {
     return (
       <DevSheet title={idea.title}>
         <IdeaSheetBody idea={idea} gauge={{ state: empty, failed: false, text: idea.title, href: null, onSimulate: noop }} onScript={noop} onHooks={noop} />
+      </DevSheet>
+    );
+  }
+  // The sheet on the run's video: not tested (their opening under Built on), running, failed.
+  if (state === "s6" || state === "p6r" || state === "p6f") {
+    const hook = ONE_SOURCE_HOOKS[0]!.props;
+    const gauge: SheetGauge = {
+      state: state === "p6r" ? { kind: "running" } : empty,
+      failed: state === "p6f",
+      text: hook.hookLine,
+      href: null,
+      onSimulate: noop,
+      result: null,
+    };
+    return (
+      <DevSheet title={hook.hookLine}>
+        <HookSheetBody hook={hook} gauge={gauge} onScript={noop} />
       </DevSheet>
     );
   }

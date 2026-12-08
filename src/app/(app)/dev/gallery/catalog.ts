@@ -107,13 +107,19 @@ const SKILLS: GallerySection[] = [
       answer("p5", "All simulated", "Every gauge sealed; the measured line takes the pick's place."),
       answer("p3v", "The three proof kinds", "A cover and views · views alone · a cover alone."),
       answer("p3n", "No reasons", "A pack written before the plain reasons: no line under it."),
+      answer("s3", "Built on one video", "The run's source strip on top, \"3 hooks on its shape\", a Test pill per row."),
+      answer("s5", "On one video, all tested", "Every number as a chip; Best beside hook 3; Script the best."),
+      answer("s5f", "On one video, a row couldn't test", "Couldn't test under hook 2, its pill again; Test the rest."),
     ],
   },
   {
     id: "ideas",
     label: "Ideas",
     code: "PackAnswer kind=idea",
-    exhibits: [answer("p12", "Four ideas, not simulated")],
+    exhibits: [
+      answer("p12", "Four ideas, not simulated"),
+      answer("s12", "Four ideas in one video's format", "The source strip; \"4 ideas in its format\"."),
+    ],
   },
   {
     id: "script",
@@ -125,6 +131,8 @@ const SKILLS: GallerySection[] = [
       answer("p10b", "Opening simulated"),
       answer("p10c", "Cues, a plan and its edit", "Format, topic and the video it is built on in the header; \"How to film it\" opens the sheet."),
       answer("p10p", "A plan, no edit"),
+      answer("s10", "On the run's video", "The compact source strip; \"Test the opening\"."),
+      answer("s10r", "The opening testing", "\"Testing\" over its bar."),
     ],
   },
   {
@@ -219,6 +227,7 @@ const LOADING: GallerySection[] = [
     code: "PackAnswer · VideoRunning · VideoAnswerView",
     exhibits: [
       answer("p4", "Simulate all at 2 of 3", "Hook 1 sealed, hook 2 running, hook 3 waiting its turn."),
+      answer("s4", "On one video, Testing 2 of 3", "Hook 1's number, hook 2 testing over its bar, hook 3 waiting."),
       answer("p8", "Video simulating", "The running dial; the clock from 0:41."),
       answer("p9b", "Video row loading", "The result card before its row is read."),
     ],
@@ -268,6 +277,9 @@ const SHEETS: GallerySection[] = [
       { kind: "sheet", id: "p6", state: "p6", label: "Hook · simulated" },
       { kind: "sheet", id: "p6b", state: "p6b", label: "Hook · not simulated" },
       { kind: "sheet", id: "p6i", state: "p6i", label: "Idea · built on a proven video" },
+      { kind: "sheet", id: "s6", state: "s6", label: "Hook · on the run's video", note: "Built on with their opening; Test on your audience." },
+      { kind: "sheet", id: "p6r", state: "p6r", label: "Hook · testing", note: "The ring, one wedge lit at a time; \"Testing\"." },
+      { kind: "sheet", id: "p6f", state: "p6f", label: "Hook · couldn't test" },
     ],
   },
   {

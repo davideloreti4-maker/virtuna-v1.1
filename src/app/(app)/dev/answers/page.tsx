@@ -25,6 +25,12 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  *   composed answer; the chat answer above it in the drawing is not a card)
  * - p7: the hook's result page, from `HOOK_1_POPULATION` · p7l: loading · p7n: not found
  * - p6: hook 1 opened, simulated (P6) · p6b: the same, not simulated · p6i: an idea opened
+ * - One proven video per run (spec 2026-12-07 §2): s3 a hooks pack built on one video, not tested (the
+ *   strip, "3 hooks on its shape", a Test pill per row) · s4 "Testing 2 of 3" · s5 every number, Best ·
+ *   s5f a row that couldn't test · s12 four ideas "in its format" · s6 / p6r / p6f hook 1's sheet on the
+ *   run's video: not tested (their opening), running (the ring, "Testing"), failed · s10 / s10r the
+ *   script's compact strip and "Test the opening", then testing. p3 stays the old per-row pack; p6 / p6b
+ *   the old pack's sheet, tested (number, ring by group, Full breakdown) and not; p7 says "Built on".
  * - Attila's pick (spec 2026-11-25-maven-pick-design.md): p3 (and p4) the line under the pack,
  *   "Attila would post hook 1." and its reason · p5 the same pack fully simulated, the measured line in
  *   its place · p3n the pack with no reasons, no line · p6 / p6b the reason whole in hook 1's sheet
@@ -61,7 +67,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "w1", "w2", "w3", "w4", "w5", "w6", "wa", "wap", "wl"];
+const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w6", "wa", "wap", "wl"];
 const SKINS: readonly DevAnswersSkin[] = ["light", "dark"];
 const isState = (value: string): value is DevAnswersState => (STATES as readonly string[]).includes(value);
 const isSkin = (value: string): value is DevAnswersSkin => (SKINS as readonly string[]).includes(value);

@@ -459,3 +459,89 @@ describe("/dev/answers: Attila's pick", () => {
     expect(within(dialog).queryByRole("button", { name: "More" })).toBeNull();
   });
 });
+
+// One proven video per run (spec 2026-12-07 §2), for looking at: nothing is sent.
+describe("/dev/answers: one proven video per run", () => {
+  const strip = () => screen.getByRole("button", { name: "Built on @mealprep.daily" });
+
+  it("s3: the strip on top, '3 hooks on its shape', a Test pill on each row, no row line", () => {
+    render(<DevAnswers state="s3" skin="dark" frames={null} />);
+    expect(strip()).toBeInTheDocument();
+    expect(screen.getByText("3 hooks on its shape")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
+    expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).toBeInTheDocument();
+  });
+
+  it("s4: 'Testing 2 of 3'; hook 1's number, hook 2 testing over its bar, hook 3 waiting", () => {
+    render(<DevAnswers state="s4" skin="dark" frames={null} />);
+    expect(screen.getByText("Testing 2 of 3")).toBeInTheDocument();
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[0]!).getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Testing")).toBeInTheDocument();
+    expect(within(rows[2]!).getByText("Waiting")).toBeInTheDocument();
+  });
+
+  it("s5: every number, Best on hook 3, 'Script the best'", () => {
+    render(<DevAnswers state="s5" skin="dark" frames={null} />);
+    expect(within(screen.getAllByRole("listitem")[2]!).getByText("Best")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Script the best" })).toBeInTheDocument();
+  });
+
+  it("s5f: hook 2 couldn't test, its pill again; 'Test the rest'", () => {
+    render(<DevAnswers state="s5f" skin="dark" frames={null} />);
+    const row = screen.getAllByRole("listitem")[1]!;
+    expect(within(row).getByText("Couldn't test")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: /^Test: / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Test the rest" })).toBeInTheDocument();
+  });
+
+  it("s12: four ideas in its format", () => {
+    render(<DevAnswers state="s12" skin="dark" frames={null} />);
+    expect(screen.getByText("4 ideas in its format")).toBeInTheDocument();
+    expect(strip()).toBeInTheDocument();
+  });
+
+  it("s6: the sheet on the run's video: Built on with their opening, then Test on your audience", () => {
+    render(<DevAnswers state="s6" skin="dark" frames={null} />);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector('[data-part="their-opening"]')).toHaveTextContent("Their opening: “Stop meal prepping on Sundays. Do this instead.”");
+    expect(within(dialog).getByRole("button", { name: "Test on your audience" })).toBeInTheDocument();
+  });
+
+  it("p6r: the sheet while it runs: the ring and 'Testing'", () => {
+    render(<DevAnswers state="p6r" skin="dark" frames={null} />);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector('[data-audience="running-ring"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-part="audience-status"]')).toHaveTextContent(/^Testing$/);
+  });
+
+  it("p6f: 'Couldn't test' and the button again", () => {
+    render(<DevAnswers state="p6f" skin="dark" frames={null} />);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Test on your audience" })).toHaveAccessibleDescription("Couldn't test");
+  });
+
+  it("s10: the script's compact strip and 'Test the opening'; s10r: the opening testing", () => {
+    const { unmount } = render(<DevAnswers state="s10" skin="dark" frames={null} />);
+    expect(strip().querySelector('[data-part="cover"]')).toHaveClass("h-11", "w-8");
+    expect(screen.getByRole("button", { name: /^Test the opening: / })).toBeInTheDocument();
+    unmount();
+    render(<DevAnswers state="s10r" skin="dark" frames={null} />);
+    expect(document.querySelector('[data-part="opening-test"]')).toHaveTextContent("Testing");
+  });
+
+  // RUN_SOURCE's address is a path on this site (Task 1 ruling), so its platform reads as unknown:
+  // the preview's link is "Open the original", never "Open on TikTok".
+  it("the strip's preview opens here and nothing is fetched", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      render(<DevAnswers state="s3" skin="dark" frames={null} />);
+      fireEvent.click(strip());
+      expect(within(screen.getByRole("dialog")).getByRole("link", { name: /Open the original/ })).toBeInTheDocument();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
