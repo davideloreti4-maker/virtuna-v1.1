@@ -33,6 +33,8 @@ interface Log {
  * where the tier and the window are known; the dialog SHOWS this, it never invents its own.
  */
 export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): string {
+  // Stopgap until phase-2 plan Task 5 gives the dollar meter its own copy.
+  if (verdict.meter === "usd") throw new Error("usd verdict reached the credit copy");
   // THE ANONYMOUS FUNNEL VISITOR — two different sentences, because they are in two different
   // situations. Both are checked FIRST: an anonymous visitor is tier `free` with no plan, which
   // matches the "start a plan" branch below — the wrong door at the product's highest-intent
@@ -68,6 +70,8 @@ export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): strin
 
 /** The 402 body — the one shape `isCreditQuotaExceeded` recognises client-side. */
 export function quotaRefusalBody(verdict: QuotaVerdict, cost: number) {
+  // Stopgap until phase-2 plan Task 5 gives the dollar meter its own body.
+  if (verdict.meter === "usd") throw new Error("usd verdict reached the credit copy");
   return {
     error: CREDIT_QUOTA_EXCEEDED,
     message: quotaRefusalMessage(verdict, cost),
@@ -118,8 +122,8 @@ export async function creditGate(
       action,
       cost,
       tier: verdict.tier,
-      used: verdict.used,
-      limit: verdict.limit,
+      // Credit numbers only on a credit verdict; phase-2 plan Task 5 replaces this.
+      ...(verdict.meter === "credits" ? { used: verdict.used, limit: verdict.limit } : {}),
       inTrial: verdict.inTrial,
       reason: verdict.reason,
     });

@@ -82,21 +82,25 @@ export async function GET() {
       toDate(row?.current_period_end)
     );
 
-    const usage = {
-      /** Credits spent in the window that applies. */
-      used: quota.used,
-      /** null = unlimited (Studio, outside a trial). */
-      limit: quota.limit,
-      /** What's left. null = unlimited. Never negative — an over-limit balance reads as 0. */
-      remaining: quota.limit === null ? null : Math.max(0, quota.limit - quota.used),
-      /** Whether that limit is actually enforced right now (BILLING_ENFORCE_QUOTA). */
-      enforced: quota.enforced,
-      /** Whether the 50-credit $1-trial pool is what's being measured. */
-      inTrial: quota.inTrial,
-      /** When this allowance resets — the renewal date, or the day the trial converts. */
-      renewsAt: quota.renewsAt?.toISOString() ?? null,
-      periodStart: quota.periodStart.toISOString(),
-    };
+    // The credit block only for a credit verdict; phase-2 plan Task 7 gives the dollar meter its own.
+    const usage =
+      quota.meter === "credits"
+        ? {
+            /** Credits spent in the window that applies. */
+            used: quota.used,
+            /** null = unlimited (Studio, outside a trial). */
+            limit: quota.limit,
+            /** What's left. null = unlimited. Never negative — an over-limit balance reads as 0. */
+            remaining: quota.limit === null ? null : Math.max(0, quota.limit - quota.used),
+            /** Whether that limit is actually enforced right now (BILLING_ENFORCE_QUOTA). */
+            enforced: quota.enforced,
+            /** Whether the 50-credit $1-trial pool is what's being measured. */
+            inTrial: quota.inTrial,
+            /** When this allowance resets — the renewal date, or the day the trial converts. */
+            renewsAt: quota.renewsAt?.toISOString() ?? null,
+            periodStart: quota.periodStart.toISOString(),
+          }
+        : null;
 
     if (!row) {
       return NextResponse.json({
