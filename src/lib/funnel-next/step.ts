@@ -5,12 +5,15 @@
  */
 import type { IntentLens } from "@/lib/audience/intent-lens";
 
+import { INSTAGRAM_IN_FUNNEL } from "./platforms";
+
 export type FunnelPlatform = "tiktok" | "instagram";
 
 export interface FunnelAnswers {
   /** Whose answers these are: another user's are cleared (`answersFor`). */
   userId?: string;
   handle?: string;
+  /** A pasted profile link's site (the landing's field), or card 1's answer; none for a bare @ until card 1. */
   platform?: FunnelPlatform;
   /** Card 2: their own account (`personal` build) or a creator they look up to (`target`). */
   isOwn?: boolean;
@@ -56,6 +59,7 @@ export interface FunnelFacts {
 
 export type FunnelStage =
   | "none"
+  | "platform"
   | "is-it-you"
   | "lens"
   | "building"
@@ -124,7 +128,8 @@ export function funnelAudienceOf(f: Pick<FunnelFacts, "audience" | "answers">): 
 const noticeOf = (f: FunnelFacts): FunnelView["notice"] =>
   f.returned === "failed" || f.returned === "canceled" ? "payment-failed" : null;
 
-export function funnelStep(f: FunnelFacts): FunnelView {
+/** `asksPlatform`: Instagram is in the funnel. Without it the platform is never asked (TikTok). */
+export function funnelStep(f: FunnelFacts, asksPlatform = INSTAGRAM_IN_FUNNEL): FunnelView {
   const a = f.answers;
   if (a.handle === undefined) return NONE;
   // Without a plan, `paidAt` counts only within the grace, so a lapsed trial or a hand-typed return does not hold
@@ -149,7 +154,10 @@ export function funnelStep(f: FunnelFacts): FunnelView {
   // Each shows after the save.
   const saveFirst = f.anonymous && f.hasPlan;
 
-  // Cards 2 and 3 come before any build: card 3's answer is the build's goal (owner ruling 2026-12-07).
+  // Cards 2 and 3 come before any build: card 3's answer is the build's goal (owner ruling 2026-12-07). Card 1 before
+  // them when the landing could not tell the platform (a bare @; owner 2026-12-08: asked after the @). Only there:
+  // answers past card 2 with no platform (kept before Instagram was asked) go on as TikTok, never back to it.
+  if (a.isOwn === undefined && a.platform === undefined && asksPlatform) return at(saveFirst ? "account" : "platform");
   if (a.isOwn === undefined) return at(saveFirst ? "account" : "is-it-you");
   if (a.lens === undefined) return at(saveFirst ? "account" : "lens");
 

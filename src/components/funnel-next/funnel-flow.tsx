@@ -42,6 +42,7 @@ import { BuildingCard } from "./cards/building-card";
 import { IsItYouCard } from "./cards/is-it-you-card";
 import { LensCard } from "./cards/lens-card";
 import { PayFirstCard } from "./cards/pay-first-card";
+import { PlatformCard } from "./cards/platform-card";
 import { TestingCard } from "./cards/testing-card";
 import { UnlockingCard } from "./cards/unlocking-card";
 import { UnreadableCard } from "./cards/unreadable-card";
@@ -383,7 +384,8 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   let card: ReactNode = null;
   // The overlay's name for the card: the stage's, or the upload's when it stands in for the Test's.
   let cardName: string = shownStage;
-  if (stage === "is-it-you") card = <IsItYouCard handle={handle} onAnswer={(own) => answer({ isOwn: own })} />;
+  if (stage === "platform") card = <PlatformCard handle={handle} onAnswer={(p) => answer({ platform: p })} />;
+  else if (stage === "is-it-you") card = <IsItYouCard handle={handle} onAnswer={(own) => answer({ isOwn: own })} />;
   else if (stage === "lens")
     card = (
       <LensCard

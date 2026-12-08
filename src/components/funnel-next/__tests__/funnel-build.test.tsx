@@ -556,6 +556,84 @@ describe("useFunnel: Whop's failed return", () => {
   });
 });
 
+describe("card 1: the platform, when the landing's field could not tell (owner 2026-12-08: asked after the @)", () => {
+  /** What the field keeps for a bare @: the handle, no platform. */
+  const bare = (handle = "nia.tests") => localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify({ userId: USER, handle }));
+
+  it("asks where the handle is first, its title focused; TikTok, then 'Is @x you?'", async () => {
+    bare();
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    const title = await screen.findByRole("heading", { name: W.platform.title("nia.tests") });
+    expect(title.textContent).toBe("Is @nia.tests on TikTok or Instagram?");
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(screen.getByRole("dialog").getAttribute("data-funnel-card")).toBe("platform");
+    expect(screen.queryByRole("button", { name: W.isItYou.yes })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: W.platform.tiktok }));
+    expect(kept()).toEqual({ userId: USER, handle: "nia.tests", platform: "tiktok" });
+    const card2 = await screen.findByRole("heading", { name: W.isItYou.title("nia.tests") });
+    await waitFor(() => expect(document.activeElement).toBe(card2));
+    expect(posted).toEqual([]);
+  });
+  it("its two answers are the is-it-you card's two buttons, drawn the same", async () => {
+    bare();
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    const tiktok = await screen.findByRole("button", { name: W.platform.tiktok });
+    const instagram = screen.getByRole("button", { name: W.platform.instagram });
+    const drawn = [tiktok.className, instagram.className, tiktok.parentElement!.className];
+    fireEvent.click(tiktok);
+    const yes = await screen.findByRole("button", { name: W.isItYou.yes });
+    const no = screen.getByRole("button", { name: W.isItYou.no });
+    expect(drawn).toEqual([yes.className, no.className, yes.parentElement!.className]);
+  });
+  it("Instagram is kept, and the build carries it", async () => {
+    bare();
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: W.platform.instagram }));
+    expect(kept()).toEqual({ userId: USER, handle: "nia.tests", platform: "instagram" });
+    await cards23();
+    await waitFor(() =>
+      expect(posted).toEqual([{ handle: "nia.tests", type: "personal", platform: "instagram", goalIntent: "grow", name: "@nia.tests", nicheFallback: false }]),
+    );
+    expect(kept()).toMatchObject({ platform: "instagram", isOwn: true, lens: "grow" });
+    await settled(1);
+  });
+  it("a platform a pasted link named: straight to 'Is @x you?', never this card", async () => {
+    localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify({ userId: USER, handle: "zachking", platform: "instagram" }));
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    expect(await screen.findByRole("heading", { name: W.isItYou.title("zachking") })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: W.platform.instagram })).toBeNull();
+    await cards23();
+    await waitFor(() => expect(posted[0]).toMatchObject({ handle: "zachking", platform: "instagram" }));
+    await settled(1);
+  });
+  it("a reload on the card opens it again, the page stays, nothing is answered for them", async () => {
+    bare();
+    const first = render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await screen.findByRole("heading", { name: W.platform.title("nia.tests") });
+    first.unmount();
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    expect(await screen.findByRole("heading", { name: W.platform.title("nia.tests") })).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(kept()).toEqual({ userId: USER, handle: "nia.tests" });
+  });
+  it("'Use a different handle' forgets the platform too: the next bare @ is asked again", async () => {
+    calibrate = () => new Response("{}", { status: 500 });
+    bare();
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: W.platform.instagram }));
+    await cards23();
+    fireEvent.click(await screen.findByRole("button", { name: W.buildFailed.otherHandle }));
+    expect(kept()).toEqual({ userId: USER });
+    expect(goTo).toHaveBeenCalledWith("/");
+    await settled(1);
+    cleanup();
+    // the landing keeps the next bare @ as it does the first
+    bare("other.one");
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    expect(await screen.findByRole("heading", { name: W.platform.title("other.one") })).toBeTruthy();
+  });
+});
+
 describe("not in the funnel", () => {
   it("no handle kept: the build page becomes today's /audience/new", async () => {
     localStorage.clear();

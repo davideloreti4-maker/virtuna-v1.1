@@ -6,11 +6,10 @@ import { track } from "@/lib/analytics/funnel-events";
 import { ensureAnonymousSession } from "@/lib/auth/anonymous";
 import { answersFor, clearAnswers, readAnswers, writeAnswers } from "@/lib/funnel-next/answers";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
-import { linkPlatformOf, readHandle } from "@/lib/funnel-next/handle";
+import { readHandle } from "@/lib/funnel-next/handle";
 import { goTo } from "@/lib/funnel-next/navigate";
 import { INSTAGRAM_IN_FUNNEL } from "@/lib/funnel-next/platforms";
 import { PLAN_MOVE_READY, RESTORE_SIGN_IN } from "@/lib/funnel-next/restore";
-import type { FunnelPlatform } from "@/lib/funnel-next/step";
 import { FACTS_READ_TIMEOUT_MS, timeoutSignal } from "@/lib/funnel-next/timeout-signal";
 import { useFunnelOn } from "@/lib/funnel-next/use-funnel-on";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
@@ -127,8 +126,8 @@ export function __resetHandleField(): void {
 /**
  * The funnel's field (spec 2026-12-07 handle-first, §1 screen 1), owned by the funnel and placed by the landing
  * session in the hero and the close as a drop-in for `StartLink`. Funnel off or not previewed: `off`, else
- * today's `StartLink`. On: the platform switch (TikTok first, then Instagram; a pasted profile link
- * sets it), "@yourhandle", "Build my audience, free", "Already paid? Sign in". A member with a plan gets
+ * today's `StartLink`. On: "@yourhandle", "Build my audience, free", "Already paid? Sign in"; no platform (owner
+ * 2026-12-08): a pasted profile link names it, else the funnel's first card asks. A member with a plan gets
  * "Open Attila"; a visitor without a plan who already started goes back to their card. The anonymous session is
  * made on submit only (crawlers and prefetching mint nobody). The field's type is 16.5 px (`.handleField`):
  * under 16 px iOS zooms on focus.
@@ -154,7 +153,6 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   const lineId = useId();
   const signedIn = useSyncExternalStore(stay, () => hasSessionCookie(document.cookie), () => false);
   const [known, setKnown] = useState<Known>("asking");
-  const [platform, setPlatform] = useState<FunnelPlatform>("tiktok");
   const [value, setValue] = useState("");
   const [line, setLine] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -212,7 +210,8 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy || asking) return;
-    const ref = readHandle(value, platform);
+    // No platform picked: a bare handle keeps none (the funnel's first card asks it); a profile link names its own.
+    const ref = readHandle(value);
     if (!ref || (ref.platform === "instagram" && !INSTAGRAM_IN_FUNNEL)) {
       setLine(w.invalid);
       return;
@@ -265,24 +264,6 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
 
   return (
     <form className={cn(f.wrap, className)} onSubmit={(e) => void submit(e)} data-handle-field={where} noValidate>
-      {INSTAGRAM_IN_FUNNEL && (
-        // One of two: native radios (the arrow keys move the choice, one tab stop), drawn as the pill.
-        <div className={f.switch} role="radiogroup" aria-label={w.platform}>
-          {(["tiktok", "instagram"] as const).map((p) => (
-            <label key={p}>
-              <input
-                type="radio"
-                name={`${id}-platform`}
-                value={p}
-                checked={platform === p}
-                onChange={() => setPlatform(p)}
-                className={styles.vh}
-              />
-              <span>{p === "tiktok" ? w.tiktok : w.instagram}</span>
-            </label>
-          ))}
-        </div>
-      )}
       <div className={styles.handle}>
         <label htmlFor={id} className={styles.vh}>
           {w.label}
@@ -307,8 +288,6 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
             onChange={(e) => {
               setValue(e.target.value);
               setLine(null);
-              const site = linkPlatformOf(e.target.value);
-              if (site && (site === "tiktok" || INSTAGRAM_IN_FUNNEL)) setPlatform(site);
             }}
           />
         </span>

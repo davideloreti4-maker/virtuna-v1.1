@@ -10,13 +10,16 @@ export const FUNNEL_WORDS = {
     label: "Your handle",
     at: "@",
     placeholder: "yourhandle",
-    platform: "Where you post",
-    tiktok: "TikTok",
-    instagram: "Instagram",
     go: "Build my audience, free",
     alreadyPaid: "Already paid? Sign in",
     invalid: "That doesn't look like a handle. Type it as it shows on your profile.",
     noSession: "Attila couldn't start just now. Try again in a moment.",
+  },
+  /** Card 1, when the landing's field could not tell (a bare @; a pasted profile link names its site). */
+  platform: {
+    title: (handle: string) => `Is @${handle} on TikTok or Instagram?`,
+    tiktok: "TikTok",
+    instagram: "Instagram",
   },
   isItYou: {
     title: (handle: string) => `Is @${handle} you?`,

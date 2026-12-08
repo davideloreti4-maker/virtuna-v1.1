@@ -1,26 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { linkPlatformOf, readHandle } from "../handle";
+import { readHandle } from "../handle";
 
-const SWITCHES = ["tiktok", "instagram"] as const;
+const PICKED = ["tiktok", "instagram"] as const;
 
-/** A link that is not a profile reads as nothing under either switch, and flips no platform. */
+/** A link that is not a profile reads as nothing, with a platform picked or none. */
 function expectNotAProfile(raw: string) {
-  for (const picked of SWITCHES) expect(readHandle(raw, picked), `${raw} (switch: ${picked})`).toBeNull();
-  expect(linkPlatformOf(raw), raw).toBeNull();
+  for (const picked of PICKED) expect(readHandle(raw, picked), `${raw} (picked: ${picked})`).toBeNull();
+  expect(readHandle(raw), raw).toBeNull();
 }
 
-/** A profile link reads as this handle under either switch, and sets the platform. */
+/** A profile link reads as this handle on its own platform, whatever was picked, or with none. */
 function expectProfile(raw: string, platform: "tiktok" | "instagram", handle: string) {
-  for (const picked of SWITCHES) expect(readHandle(raw, picked), `${raw} (switch: ${picked})`).toEqual({ platform, handle });
-  expect(linkPlatformOf(raw), raw).toBe(platform);
+  for (const picked of PICKED) expect(readHandle(raw, picked), `${raw} (picked: ${picked})`).toEqual({ platform, handle });
+  expect(readHandle(raw), raw).toEqual({ platform, handle });
 }
 
-describe("readHandle with the platform switch", () => {
-  it("a handle typed with or without @ takes the switch's platform", () => {
+describe("readHandle with a platform picked (the unreadable card: the funnel's)", () => {
+  it("a handle typed with or without @ takes the picked platform", () => {
     expect(readHandle("@Nia.Tests", "tiktok")).toEqual({ platform: "tiktok", handle: "nia.tests" });
     expect(readHandle(" nia_tests ", "instagram")).toEqual({ platform: "instagram", handle: "nia_tests" });
   });
-  it("a pasted profile link sets the platform, whatever the switch says", () => {
+  it("a pasted profile link sets the platform, whatever was picked", () => {
     expect(readHandle("https://www.tiktok.com/@zachking?lang=en", "instagram")).toEqual({ platform: "tiktok", handle: "zachking" });
     expect(readHandle("tiktok.com/@zachking/video/7312345678901234567", "instagram")).toEqual({ platform: "tiktok", handle: "zachking" });
     expect(readHandle("https://www.instagram.com/zachking/?igsh=abc", "tiktok")).toEqual({ platform: "instagram", handle: "zachking" });
@@ -39,6 +39,27 @@ describe("readHandle with the platform switch", () => {
   it("a line break inside a link is not dropped into a handle (the app's parseHandle rule)", () => {
     expectNotAProfile("instagram.com/zach\nking");
     expectNotAProfile("https://www.tik\ntok.com/@zachking");
+  });
+});
+
+describe("readHandle with no platform picked (the landing's field: the platform is asked after the @, owner 2026-12-08)", () => {
+  it("a handle typed with or without @ keeps no platform", () => {
+    expect(readHandle("@Nia.Tests")).toEqual({ handle: "nia.tests" });
+    expect(readHandle(" nia_tests ")?.platform).toBeUndefined();
+  });
+  it("takes a handle valid on either platform: TikTok's rule, which holds Instagram's", () => {
+    expect(readHandle("a".repeat(30))).toEqual({ handle: "a".repeat(30) });
+    // too long for Instagram, still a TikTok handle: the platform card and the build route tell later
+    expect(readHandle("a".repeat(50))).toEqual({ handle: "a".repeat(50) });
+    expect(readHandle("a".repeat(51))).toBeNull();
+    expect(readHandle("two words")).toBeNull();
+    expect(readHandle("")).toBeNull();
+  });
+  it("a pasted profile link names its platform", () => {
+    expect(readHandle("https://www.tiktok.com/@ZachKing?lang=en")).toEqual({ platform: "tiktok", handle: "zachking" });
+    expect(readHandle("instagram.com/zachking")).toEqual({ platform: "instagram", handle: "zachking" });
+    expect(readHandle("https://www.instagram.com/reel/C9xYz/")).toBeNull();
+    expect(readHandle("vm.tiktok.com/ZMabc123")).toBeNull();
   });
 });
 
@@ -132,15 +153,3 @@ describe("Instagram links: a profile only on instagram.com, www. and m., outside
   });
 });
 
-describe("linkPlatformOf", () => {
-  it("names the platform of a pasted profile link only", () => {
-    expect(linkPlatformOf("https://www.instagram.com/zachking/")).toBe("instagram");
-    expect(linkPlatformOf("m.tiktok.com/@zachking")).toBe("tiktok");
-    expect(linkPlatformOf("zachking")).toBeNull();
-  });
-  it("a non-profile link never flips the switch", () => {
-    expect(linkPlatformOf("https://www.instagram.com/reel/C9xYz/")).toBeNull();
-    expect(readHandle("vm.tiktok.com/ZMabc123", "instagram")).toBeNull();
-    expect(linkPlatformOf("vm.tiktok.com/ZMabc123")).toBeNull();
-  });
-});

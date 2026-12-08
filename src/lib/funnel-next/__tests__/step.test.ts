@@ -148,6 +148,32 @@ describe("funnelStep: after paying", () => {
   });
 });
 
+describe("funnelStep: card 1, the platform (owner 2026-12-08: asked after the @, not on the landing)", () => {
+  const bare = { handle: "nia.tests" };
+  it("a handle kept with no platform (a bare @ on the landing): the platform card, before is-it-you", () => {
+    expect(at({ answers: bare })).toBe("platform");
+    expect(at({ anonymous: false, answers: bare })).toBe("platform");
+  });
+  it("a platform kept (answered on the card, or named by a pasted link): is-it-you", () => {
+    expect(at({ answers: { ...bare, platform: "instagram" } })).toBe("is-it-you");
+    expect(at({ answers: { ...bare, platform: "tiktok" } })).toBe("is-it-you");
+  });
+  it("Instagram not in the funnel: never asked (TikTok)", () => {
+    expect(funnelStep({ ...fresh, answers: bare }, false).stage).toBe("is-it-you");
+    expect(funnelStep({ ...fresh, answers: bare }, true).stage).toBe("platform");
+  });
+  it("a paid anonymous buyer saves first, then is asked (it asks something of them, as cards 2 and 3 do)", () => {
+    const buyer = { ...fresh, hasPlan: true, answers: { ...bare, paidAt: NOW - 60_000 } };
+    expect(funnelStep(buyer).stage).toBe("account");
+    expect(funnelStep({ ...buyer, anonymous: false }).stage).toBe("platform");
+  });
+  it("asked only before card 2: answers past it with no platform go on (as TikTok), never back to the card", () => {
+    expect(at({ answers: { ...bare, isOwn: true } })).toBe("lens");
+    expect(at({ answers: { ...bare, isOwn: true, lens: "grow", buildStartedAt: NOW - 5_000 } })).toBe("building");
+    expect(at({ audience: built, answers: { ...bare, isOwn: true, lens: "grow", buildStartedAt: NOW - 90_000 } })).toBe("reveal");
+  });
+});
+
 describe("funnelStep: who never sees cards", () => {
   it("a member with a plan who did not pay in this funnel", () => {
     expect(at({ anonymous: false, hasPlan: true, answers: asked })).toBe("none");

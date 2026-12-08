@@ -4,14 +4,14 @@ import type { FunnelPlatform } from "./step";
 
 /**
  * A handle typed into the landing's field, or a pasted profile link (spec §1, screen 1): the link's site sets the
- * platform; a bare handle takes the switch's. Read by Instagram parity PR1's `parseHandle` (the app's one rule: TikTok
- * `HANDLE_PATTERN`, Instagram `[a-z0-9._]{1,30}`), behind this file's guard for the links it reads wider than the
- * funnel does (sent to that session):
+ * platform; a bare handle has none until the funnel's platform card asks. Read by Instagram parity PR1's
+ * `parseHandle` (the app's one rule: TikTok `HANDLE_PATTERN`, Instagram `[a-z0-9._]{1,30}`), behind this file's
+ * guard for the links it reads wider than the funnel does (sent to that session):
  *
  * A link counts only when it is a profile: TikTok on tiktok.com, www. or m. with the path `/@handle` (a video or
  * photo under it reads as the handle); Instagram on instagram.com, www. or m. with a first path segment that is
  * not a reserved one (`/_u/<handle>`, the app-open link, reads its second). Any other link (other hosts and
- * subdomains, share links, non-profile paths) reads as nothing and never flips the platform.
+ * subdomains, share links, non-profile paths) reads as nothing.
  */
 export interface FunnelHandle {
   platform: FunnelPlatform;
@@ -58,13 +58,17 @@ function guarded(raw: string): string | null {
   return first === IG_APP_OPEN ? `instagram.com/${name}` : text;
 }
 
-/** The platform of a pasted profile link; null for anything else (a bare handle and a non-profile link included). */
-export function linkPlatformOf(raw: string): FunnelPlatform | null {
-  const text = guarded(raw);
-  return text === null ? null : (parseHandle(text)?.platform ?? null);
-}
+/** A handle, and its platform when a profile link named it or the caller picked one. */
+export type TypedHandle = Omit<FunnelHandle, "platform"> & { platform?: FunnelPlatform };
 
-export function readHandle(raw: string, picked: FunnelPlatform): FunnelHandle | null {
+/**
+ * With a platform picked (the unreadable card's creator field: the funnel's), a bare handle takes it. With none (the
+ * landing's field, owner 2026-12-08: the platform is asked after the @), a bare handle keeps none, and passes when
+ * it is a handle on either platform: TikTok's rule, which holds Instagram's. The build route reads it per platform.
+ */
+export function readHandle(raw: string, picked: FunnelPlatform): FunnelHandle | null;
+export function readHandle(raw: string, picked?: FunnelPlatform): TypedHandle | null;
+export function readHandle(raw: string, picked?: FunnelPlatform): TypedHandle | null {
   const text = guarded(raw);
   const ref = text === null ? null : parseHandle(text, picked);
   return ref ? { platform: ref.platform ?? picked, handle: ref.handle } : null;

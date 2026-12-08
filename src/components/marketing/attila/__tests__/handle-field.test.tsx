@@ -181,25 +181,44 @@ describe("HandleField with the funnel on", () => {
     expect(goTo).not.toHaveBeenCalled();
     expect(localStorage.getItem(FUNNEL_ANSWERS_KEY)).toBeNull();
   });
-  it("the switch: TikTok first; a pasted Instagram link picks Instagram", async () => {
-    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+  it("no platform pill (owner 2026-12-08: asked after the @): the field, the button and the sign-in link only", () => {
     render(<HandleField variant="ink" where="hero" />);
-    const radio = (name: string) => screen.getByRole("radio", { name }) as HTMLInputElement;
-    expect(screen.getByRole("radiogroup", { name: w.platform })).toBeTruthy();
-    expect(radio(w.tiktok).checked).toBe(true);
-    fireEvent.change(screen.getByLabelText(w.label), { target: { value: "https://www.instagram.com/zachking/" } });
-    expect(radio(w.instagram).checked).toBe(true);
-    expect(radio(w.tiktok).checked).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: w.go }));
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(FUNNEL_ANSWERS_KEY)!)).toMatchObject({ handle: "zachking", platform: "instagram" }));
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(screen.queryByText(FUNNEL_WORDS.platform.tiktok)).toBeNull();
+    expect(screen.queryByText(FUNNEL_WORDS.platform.instagram)).toBeNull();
+    const form = button().form!;
+    expect([...form.querySelectorAll("input, button, a")].map((el) => el.tagName)).toEqual(["INPUT", "BUTTON", "A"]);
   });
-  it("the switch picked by hand: a bare handle takes Instagram", async () => {
+  it("a bare handle keeps no platform: the funnel's first card asks it", async () => {
     vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
     render(<HandleField variant="ink" where="hero" />);
-    fireEvent.click(screen.getByRole("radio", { name: w.instagram }));
     type("@Nia.Tests");
     fireEvent.click(button());
-    await waitFor(() => expect(kept()).toEqual({ userId: USER, handle: "nia.tests", platform: "instagram" }));
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(kept()).toStrictEqual({ userId: USER, handle: "nia.tests" });
+  });
+  it("a handle valid on either platform is taken before the platform is known (TikTok's rule, which holds Instagram's)", async () => {
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+    render(<HandleField variant="ink" where="hero" />);
+    // longer than Instagram's thirty: a TikTok handle still
+    type("a".repeat(40));
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(kept()).toStrictEqual({ userId: USER, handle: "a".repeat(40) });
+  });
+  it.each([
+    ["https://www.tiktok.com/@Nia.Tests", "tiktok", "nia.tests"],
+    ["tiktok.com/@nia.tests/video/7310000000000000000", "tiktok", "nia.tests"],
+    ["https://www.instagram.com/zachking/", "instagram", "zachking"],
+    ["instagram.com/ZachKing", "instagram", "zachking"],
+  ])("a pasted profile link names the platform: %s keeps %s", async (link, platform, handle) => {
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+    render(<HandleField variant="ink" where="hero" />);
+    type(link);
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(kept()).toStrictEqual({ userId: USER, handle, platform });
   });
   it("'Already paid? Sign in' sits under the field", () => {
     render(<HandleField variant="ink" where="hero" />);
@@ -256,6 +275,15 @@ describe("HandleField resumes a visitor who already started (spec §1 Resume)", 
     expect(ensureAnonymousSession).not.toHaveBeenCalled();
     expect(kept()).toEqual(started);
   });
+  it("left on card 1 (a bare @, no platform yet): back to it, the answers untouched", async () => {
+    signIn();
+    keep({ userId: USER, handle: "nia.tests" });
+    facts({ anonymous: true, hasPlan: false });
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(ensureAnonymousSession).not.toHaveBeenCalled();
+    expect(kept()).toStrictEqual({ userId: USER, handle: "nia.tests" });
+  });
   it("answers kept for another user are not theirs: the field, ready, and they stay", async () => {
     signIn();
     keep({ ...started, userId: OTHER });
@@ -279,7 +307,7 @@ describe("HandleField resumes a visitor who already started (spec §1 Resume)", 
     fireEvent.click(button());
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
     expect(ensureAnonymousSession).not.toHaveBeenCalled();
-    expect(kept()).toEqual({ ...answers, handle: "other.one", platform: "tiktok" });
+    expect(kept()).toStrictEqual({ ...answers, handle: "other.one" });
   });
   it("a payment kept for another user is not carried to this one", async () => {
     vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
@@ -288,7 +316,7 @@ describe("HandleField resumes a visitor who already started (spec §1 Resume)", 
     type("nia.tests");
     fireEvent.click(button());
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
-    expect(kept()).toEqual({ userId: USER, handle: "nia.tests", platform: "tiktok" });
+    expect(kept()).toStrictEqual({ userId: USER, handle: "nia.tests" });
   });
   it("the hero's field and the close's read once and send the visitor once", async () => {
     signIn();
@@ -340,7 +368,7 @@ describe("HandleField and the Back button", () => {
     fireEvent.click(button());
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
     expect(ensureAnonymousSession).not.toHaveBeenCalled();
-    expect(kept()).toEqual({ userId: USER, handle: "nia.real", platform: "tiktok" });
+    expect(kept()).toStrictEqual({ userId: USER, handle: "nia.real" });
   });
   it("reached by Back, and the facts come back only on submit: still what they typed, not the old card", async () => {
     arrived("back_forward");
@@ -355,7 +383,7 @@ describe("HandleField and the Back button", () => {
     type("nia.real");
     fireEvent.click(button());
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
-    expect(kept()).toEqual({ userId: USER, handle: "nia.real", platform: "tiktok" });
+    expect(kept()).toStrictEqual({ userId: USER, handle: "nia.real" });
   });
   it("a page restored from the back/forward cache is usable again: the button frees, nothing navigates by itself", async () => {
     vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
@@ -462,7 +490,7 @@ describe("HandleField when the server's facts cannot be read (Task 11's 503)", (
     expect(signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(signOut.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(ensureAnonymousSession).mock.invocationCallOrder[0]!);
     expect(ensureAnonymousSession).toHaveBeenCalledTimes(1);
-    expect(kept()).toEqual({ userId: USER, handle: "nia.tests", platform: "tiktok" });
+    expect(kept()).toStrictEqual({ userId: USER, handle: "nia.tests" });
   });
   it("the refused session could not be dropped (the sign-out call failed): one line, no session reused, nothing kept", async () => {
     document.cookie = "sb-x-auth-token=stale; path=/";
@@ -574,7 +602,7 @@ describe("HandleField: a visitor's own submit always navigates", () => {
     type("nia.real");
     fireEvent.click(button());
     await waitFor(() => expect(goTo).toHaveBeenCalledTimes(2));
-    expect(kept()).toEqual({ userId: USER, handle: "nia.real", platform: "tiktok" });
+    expect(kept()).toStrictEqual({ userId: USER, handle: "nia.real" });
   });
 });
 
