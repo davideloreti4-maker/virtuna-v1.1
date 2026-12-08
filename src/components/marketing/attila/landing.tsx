@@ -22,8 +22,9 @@ import { Voices } from "./voices";
  * story in the app's own screens, who the 1,000 viewers are, creators' own videos, the offer, the founder, the questions
  * and the close with the footer.
  *
- * All proof (results, videos, rating, founder) is proof-data.ts's and passes proof-gate.ts: production never draws a
- * mock entry, and a proof section with no real entry is not on the page. Every section is a server component; the app
+ * All proof (rating, remix strip, results, videos, founder) is proof-data.ts's and passes proof-gate.ts: a mock entry
+ * is always drawn with its MOCK tag (in production only while the gate's switch is on), and a proof section with no
+ * entry to draw is not on the page. Every section is a server component; the app
  * windows' screens, the offer's plan rows, a video's tap, the results' dots, the action links, the grid alignment, the
  * `landing_view` beat, the pause and the floating action on phones (last, so it paints over the page) run in the browser.
  */

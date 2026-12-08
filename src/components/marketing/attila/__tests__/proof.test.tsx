@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Founder } from "../founder";
 import { AttilaLanding } from "../landing";
 import { FOUNDER, RATING, REMIXERS, RESULTS, VOICES, type ResultEntry } from "../proof-data";
-import { mockAllowed, shown } from "../proof-gate";
+import { mockAllowed, mockProofLive, shown } from "../proof-gate";
 import { Remixers } from "../remixers";
 import { Results, titleDays } from "../results";
 import { Trust } from "../trust";
@@ -29,10 +29,50 @@ const mockWords = [
   ...REMIXERS.filter((e) => e.mock).map((e) => e.handle),
 ];
 
-describe("mock proof never reaches production", () => {
-  it("today every proof entry is a mock, so production draws no proof at all, and no mock word, tag or file", () => {
-    expect(MOCKS.length).toBe(RATING.length + REMIXERS.length + RESULTS.length + VOICES.length + FOUNDER.length);
+/** Every text node on the page that holds a mock entry's words: each must stand inside a marked mock ([data-mock]). */
+function unmarkedMockWords(root: HTMLElement): string[] {
+  const out: string[] = [];
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const text = n.textContent ?? "";
+    for (const w of mockWords) if (text.includes(w) && !n.parentElement?.closest("[data-mock]")) out.push(w);
+  }
+  return out;
+}
+
+describe("the switch: mock proof on the live page, never unmarked", () => {
+  it("decides by the deploy and the switch: always outside production; in production while LANDING_MOCK_PROOF is not off", () => {
+    expect(mockProofLive(undefined)).toBe(true); // on by default (owner 2026-12-08: "ship with mock")
+    expect(mockProofLive("off")).toBe(false);
+    expect(mockAllowed("production", true)).toBe(true);
+    expect(mockAllowed("production", false)).toBe(false);
+    expect(mockAllowed("preview", false)).toBe(true);
+    expect(mockAllowed(undefined, false)).toBe(true);
+  });
+
+  it("production with the switch on (today): every mock is drawn, and every one carries its visible MOCK tag", () => {
     vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("LANDING_MOCK_PROOF", "");
+    expect(mockAllowed()).toBe(true);
+    const { container } = render(<AttilaLanding />);
+    for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
+    expect(container.querySelector("[data-trust]")).not.toBeNull();
+    expect(container.querySelector("[data-remixers]")).not.toBeNull();
+    // one mark per card (the remix strip, quiet, marks its whole row once), each with its tag in view, not hidden
+    const marked = [...container.querySelectorAll<HTMLElement>("[data-mock]")];
+    expect(marked.length).toBe(MOCKS.length - REMIXERS.length + 1);
+    for (const m of marked) {
+      const tag = within(m).getByText(WORDS.trust.mock);
+      expect(tag.closest("[aria-hidden='true'], [hidden]")).toBeNull();
+    }
+    // nothing fake stands outside a marked mock: no mock name, handle, quote, figure or picture
+    expect(unmarkedMockWords(container)).toEqual([]);
+    for (const img of container.querySelectorAll('img[src*="/landing/mock/"]')) expect(img.closest("[data-mock]")).not.toBeNull();
+  });
+
+  it("production with the switch off: no proof at all, and no mock word, tag or file", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("LANDING_MOCK_PROOF", "off");
     expect(mockAllowed()).toBe(false);
     const { container } = render(<AttilaLanding />);
     expect(container.querySelector("[data-mock]")).toBeNull();
@@ -45,8 +85,9 @@ describe("mock proof never reaches production", () => {
     expect(container.innerHTML).not.toContain("/landing/mock/");
   });
 
-  it("on a preview and in a local build, draws every mock, each one marked Mock", () => {
+  it("on a preview and in a local build, draws every mock, each one marked Mock, whatever the switch says", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("LANDING_MOCK_PROOF", "off");
     const { container } = render(<AttilaLanding />);
     for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
     expect(container.querySelector("[data-trust]")).not.toBeNull();
@@ -59,7 +100,7 @@ describe("mock proof never reaches production", () => {
     expect(mockAllowed()).toBe(true);
   });
 
-  it("in production draws a real entry and drops the mocks beside it", () => {
+  it("a real entry passes whatever the switch says; with mocks off it stands alone (swapping proof-data.ts is the whole change)", () => {
     const real: ResultEntry = { ...RESULTS[0]!, mock: undefined, name: "Real Person", handle: "@real.person", url: "https://example.com/real" };
     render(<Results entries={[real, ...RESULTS]} allowMock={false} />);
     expect(screen.getAllByRole("listitem", { name: /of 1$/ })).toHaveLength(1);

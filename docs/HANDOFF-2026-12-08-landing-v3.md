@@ -27,13 +27,14 @@ Both app windows are drawn empty by the server and filled in the browser a scree
 
 ## Proof: one file, mock until real
 
-- `proof-data.ts` holds every entry (rating, results, videos, founder). All are `mock: true` today, fictional (hyphen
-  handles, no faces, generated media in `public/landing/mock/`).
-- `proof-gate.ts` (server-only) drops every mock when `VERCEL_ENV === "production"`. `/` is prerendered, so this is
-  decided at build: Vercel's production builds set it. A section with no entry a visitor may see is not drawn.
-- Guard: `__tests__/proof.test.tsx` ("a production render holds no mock proof").
-- **To go live with real proof:** replace the entries (drop `mock`), put real media in `public/landing/`, delete
-  `public/landing/mock/` once nothing points at it.
+- `proof-data.ts` holds every entry: the rating, the remix strip, results, videos and founder.
+  - All are `mock: true` today and fictional: hyphen handles, no faces, generated media in `public/landing/mock/`.
+- **Mock proof is live on production** (owner 2026-12-08: "ship with mock", not launched to real users).
+  - `proof-gate.ts` draws mocks in production while `LANDING_MOCK_PROOF` is not `off`. It is on by default.
+  - Every mock carries a visible MOCK tag; the guard `__tests__/proof.test.tsx` checks that nothing fake stands outside a marked mock.
+- **To take the mocks off the live page:** set `LANDING_MOCK_PROOF=off` on Vercel and redeploy, or flip the default in `proof-gate.ts`.
+  - `/` is prerendered, so either takes effect at build time.
+- **To go live with real proof:** replace the entries (drop `mock`), put real media in `public/landing/`, and delete `public/landing/mock/` once nothing points at it.
 
 ## Gates and traps
 

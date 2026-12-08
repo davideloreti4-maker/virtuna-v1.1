@@ -2,10 +2,10 @@
  * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, the creators using the remix method
  * (the strip under it), creators' results, their own videos, and the founder. When the owner sends the real material, replacing the entries below is the whole change.
  *
- * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional, there so the layout can be judged
- * on a preview. A mock is never shown as genuine to a visitor: `proof-gate.ts` drops every mock entry in production
- * (`VERCEL_ENV === "production"`), and a section left with no entry is not on the page at all. Every mock card says
- * "Mock" on it.
+ * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional. Each one is drawn with its visible
+ * MOCK tag wherever it shows, production included while the switch in `proof-gate.ts` is on (owner 2026-12-08: "ship
+ * with mock"; not launched to real users). Switched off, production draws no mock, and a section left with no entry is
+ * not on the page at all.
  *
  * Mock rules: no real person's name or face (first name and an initial; initials in grey for a face), and every mock
  * handle holds a hyphen, which neither a TikTok nor an Instagram handle can, so none can be a real account. Mock
