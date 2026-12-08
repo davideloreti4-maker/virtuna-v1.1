@@ -172,6 +172,8 @@
 /* the trust line under the button (trust.tsx, owner 2026-12-08: proof in the first screen) takes its room out of the
    caption's margin, so the window starts where it did */
 .go:has([data-trust]) + .clone { margin-top: 38px; }
+/* the remix strip under the button (remixers.tsx) stands between them: the caption keeps its air under the strip */
+[data-remixers] + .clone { margin-top: 44px; }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
   .pill { margin-bottom: 28px; padding-block: 5px; font-size: 14px; line-height: 20px; }
@@ -188,6 +190,7 @@
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
   .clone { margin-top: 56px; font-size: 17px; line-height: 25px; }
   .go:has([data-trust]) + .clone { margin-top: 48px; }
+  [data-remixers] + .clone { margin-top: 56px; }
   .clone b { font-size: 26px; line-height: 32px; }
 }
 

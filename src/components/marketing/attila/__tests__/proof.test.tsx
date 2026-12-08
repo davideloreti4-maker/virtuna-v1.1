@@ -6,8 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Founder } from "../founder";
 import { AttilaLanding } from "../landing";
-import { FOUNDER, RATING, RESULTS, VOICES, type ResultEntry } from "../proof-data";
+import { FOUNDER, RATING, REMIXERS, RESULTS, VOICES, type ResultEntry } from "../proof-data";
 import { mockAllowed, shown } from "../proof-gate";
+import { Remixers } from "../remixers";
 import { Results, titleDays } from "../results";
 import { Trust } from "../trust";
 import { Voices } from "../voices";
@@ -18,24 +19,26 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const MOCKS = [...RATING, ...RESULTS, ...VOICES, ...FOUNDER].filter((e) => e.mock);
+const MOCKS = [...RATING, ...REMIXERS, ...RESULTS, ...VOICES, ...FOUNDER].filter((e) => e.mock);
 /** Every word of a mock entry a visitor could read: names, handles, quotes, results. */
 const mockWords = [
   ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, e.after]),
   ...VOICES.filter((e) => e.mock).flatMap((e) => [e.handle, e.quote, e.result]),
   ...FOUNDER.filter((e) => e.mock).flatMap((e) => [e.name, e.quote]),
   ...RATING.filter((e) => e.mock).map((e) => `${e.count} reviews`),
+  ...REMIXERS.filter((e) => e.mock).map((e) => e.handle),
 ];
 
 describe("mock proof never reaches production", () => {
   it("today every proof entry is a mock, so production draws no proof at all, and no mock word, tag or file", () => {
-    expect(MOCKS.length).toBe(RATING.length + RESULTS.length + VOICES.length + FOUNDER.length);
+    expect(MOCKS.length).toBe(RATING.length + REMIXERS.length + RESULTS.length + VOICES.length + FOUNDER.length);
     vi.stubEnv("VERCEL_ENV", "production");
     expect(mockAllowed()).toBe(false);
     const { container } = render(<AttilaLanding />);
     expect(container.querySelector("[data-mock]")).toBeNull();
     for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).toBeNull();
     expect(container.querySelector("[data-trust]")).toBeNull();
+    expect(container.querySelector("[data-remixers]")).toBeNull();
     const text = container.textContent!;
     for (const w of mockWords) expect(text, w).not.toContain(w);
     expect(text).not.toMatch(/\bMock\b/i);
@@ -47,8 +50,10 @@ describe("mock proof never reaches production", () => {
     const { container } = render(<AttilaLanding />);
     for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
     expect(container.querySelector("[data-trust]")).not.toBeNull();
+    expect(container.querySelector("[data-remixers]")).not.toBeNull();
+    // one mark per card; the remix strip is quiet, so it carries one mark for its whole row
     const marked = [...container.querySelectorAll("[data-mock]")];
-    expect(marked.length).toBe(MOCKS.length);
+    expect(marked.length).toBe(MOCKS.length - REMIXERS.length + 1);
     for (const m of marked) expect(within(m as HTMLElement).getByText(WORDS.trust.mock)).toBeInTheDocument();
     vi.stubEnv("VERCEL_ENV", "");
     expect(mockAllowed()).toBe(true);
@@ -71,6 +76,7 @@ describe("mock proof never reaches production", () => {
         <Voices allowMock={false} />
         <Founder allowMock={false} />
         <Trust allowMock={false} />
+        <Remixers allowMock={false} />
       </>,
     );
     expect(container.innerHTML).toBe("");
@@ -94,7 +100,7 @@ describe("mock proof never reaches production", () => {
 
 describe("the mock entries", () => {
   it("can be no real account: every mock handle holds a hyphen, which neither TikTok nor Instagram allows", () => {
-    const handles = [...RESULTS, ...VOICES].filter((e) => e.mock).map((e) => e.handle);
+    const handles = [...REMIXERS, ...RESULTS, ...VOICES].filter((e) => e.mock).map((e) => e.handle);
     handles.push(...FOUNDER.filter((e) => e.mock).flatMap((e) => e.posts.map((p) => p.handle)));
     for (const h of handles) expect(h).toMatch(/^@[a-z.]+(-[a-z.]+)+$/);
   });
@@ -103,6 +109,7 @@ describe("the mock entries", () => {
     for (const e of RESULTS.filter((r) => r.mock)) expect(e.face).toBeUndefined();
     for (const e of RATING.filter((r) => r.mock)) for (const f of e.faces) expect(f.src).toBeUndefined();
     for (const e of FOUNDER.filter((r) => r.mock)) expect(e.photo).toBeUndefined();
+    for (const e of REMIXERS.filter((r) => r.mock)) expect(e.poster).toMatch(/^\/landing\/mock\/[\w-]+\.webp$/);
     for (const e of VOICES.filter((r) => r.mock)) {
       expect(e.video).toMatch(/^\/landing\/mock\/[\w-]+\.mp4$/);
       expect(e.poster).toMatch(/^\/landing\/mock\/[\w-]+\.webp$/);
@@ -185,5 +192,32 @@ describe("a tap on a creator's video", () => {
     expect(within(card).getByRole("button")).toHaveAccessibleName(WORDS.voices.play(e.handle));
     // the other cards fetched nothing
     for (const other of [...document.querySelectorAll("[data-voice] video")].slice(1)) expect(other.getAttribute("src")).toBeNull();
+  });
+});
+
+describe("creators using the remix method (the strip under the hero's button)", () => {
+  it("draws their viral videos in a row: each with its views and its @, nothing linking out, every cover lazy and low priority", () => {
+    render(<Remixers allowMock />);
+    expect(screen.getByText(WORDS.remixers.title)).toBeInTheDocument();
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(REMIXERS.length);
+    expect(items[0]).toHaveAccessibleName(`${REMIXERS[0]!.handle}, ${WORDS.remixers.views(REMIXERS[0]!.views)}`);
+    expect(items[0]!.textContent).toBe(`${REMIXERS[0]!.views}${REMIXERS[0]!.handle}`);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    for (const img of document.querySelectorAll("[data-remixers] img")) {
+      expect(img).toHaveAttribute("loading", "lazy");
+      expect(img).toHaveAttribute("fetchpriority", "low");
+      // small covers: the hero's headline stays the largest paint
+      expect(Number(img.getAttribute("width"))).toBeLessThanOrEqual(120);
+    }
+  });
+
+  it("stands right under the hero's button and its trust line, above the window's caption", () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    render(<AttilaLanding />);
+    const strip = document.querySelector("[data-remixers]")!;
+    expect(strip.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
+    expect(strip.previousElementSibling!.querySelector("[data-trust]")).not.toBeNull();
+    expect(strip.nextElementSibling!.id).toBe("clone");
   });
 });

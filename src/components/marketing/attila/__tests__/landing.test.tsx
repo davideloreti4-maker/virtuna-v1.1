@@ -27,8 +27,9 @@ describe("AttilaLanding", () => {
     expect(hero.querySelector("[data-film-window]")).not.toBeNull();
     const note = container.querySelector("#why p")!;
     expect(note.textContent).toBe(WORDS.hero.example);
-    expect(note.nextElementSibling!.matches("a[data-start-main]")).toBe(true);
-    expect(note.nextElementSibling).toHaveTextContent(START);
+    // one button in the hero (owner 2026-12-08): nothing under the window's label
+    expect(note.nextElementSibling).toBeNull();
+    expect(container.querySelector("#why a")).toBeNull();
   });
 
   it("leads with the pill, the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
@@ -83,7 +84,7 @@ describe("AttilaLanding", () => {
     expect(row.textContent).not.toMatch(/@\w/);
     // gone (owner 2026-12-07): the views chips, the terms line under the button, the three figures
     expect(hero.textContent).not.toContain("Views on real posts in the library");
-    expect(hero.textContent).not.toContain(priceWords().heroTerms);
+    expect(hero.textContent).not.toMatch(/free|before you pay|no card/i);
     expect(hero.querySelector("[data-hero-figures]")).toBeNull();
     // the window's caption: what the visitor does with the clone (the dataset is the headline's)
     expect(hero.textContent).toContain(WORDS.hero.clone.line);
@@ -155,7 +156,7 @@ describe("AttilaLanding", () => {
     for (const gone of ["platform", "method", "library", "proof", "receipts"]) expect(document.getElementById(gone)).toBeNull();
     const band = document.getElementById("why")!;
     expect(band.querySelector("[data-band], ul")).toBeNull();
-    expect(band.textContent).toBe(`${WORDS.hero.example}${START}`);
+    expect(band.textContent).toBe(WORDS.hero.example);
     expect(document.getElementById("price")!.querySelector("[class*=pieces], [class*=cost], .ax-screen")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Coming soon|OpenAI|Anthropic|DeepSeek|Placeholder|Edit the take|Keep score/);
     // what it cannot do is still said, where a visitor asks

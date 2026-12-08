@@ -1,6 +1,6 @@
 /**
- * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, creators' results, their own videos,
- * and the founder. When the owner sends the real material, replacing the entries below is the whole change.
+ * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, the creators using the remix method
+ * (the strip under it), creators' results, their own videos, and the founder. When the owner sends the real material, replacing the entries below is the whole change.
  *
  * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional, there so the layout can be judged
  * on a preview. A mock is never shown as genuine to a visitor: `proof-gate.ts` drops every mock entry in production
@@ -82,6 +82,21 @@ export type VoiceEntry = {
   url: string;
 };
 
+/**
+ * A creator who grew by remixing formats that already worked (owner 2026-12-08: "Creators using the remix method"):
+ * one of their viral videos as its cover, its views and their @. The strip under the hero's button does not link out
+ * (in an in-app browser that would take the visitor away); `url` is kept so each entry can be checked.
+ */
+export type RemixerEntry = {
+  mock?: true;
+  handle: string;
+  /** the video's views, as the platform shows them: "4.2M" */
+  views: string;
+  /** the video's cover, 9:16 */
+  poster: string;
+  url: string;
+};
+
 /** The founder: a face, a name, two lines in their own words, three figures from their own accounts, three posts. */
 export type FounderEntry = {
   mock?: true;
@@ -107,6 +122,15 @@ export const RATING: readonly RatingEntry[] = [
     url: null,
     faces: [{ initials: "MR" }, { initials: "JK" }, { initials: "PS" }],
   },
+];
+
+export const REMIXERS: readonly RemixerEntry[] = [
+  { mock: MOCK, handle: "@kai-cooks-cheap", views: "4.2M", poster: "/landing/mock/remix-1.webp", url: "#" },
+  { mock: MOCK, handle: "@mara-tries-it", views: "2.8M", poster: "/landing/mock/remix-2.webp", url: "#" },
+  { mock: MOCK, handle: "@jo-lifts-early", views: "1.9M", poster: "/landing/mock/remix-3.webp", url: "#" },
+  { mock: MOCK, handle: "@dev-on-a-budget", views: "1.3M", poster: "/landing/mock/remix-4.webp", url: "#" },
+  { mock: MOCK, handle: "@lu-paints-daily", views: "980K", poster: "/landing/mock/remix-5.webp", url: "#" },
+  { mock: MOCK, handle: "@sam-explains-money", views: "760K", poster: "/landing/mock/remix-6.webp", url: "#" },
 ];
 
 export const RESULTS: readonly ResultEntry[] = [

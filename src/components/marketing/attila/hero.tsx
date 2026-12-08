@@ -15,6 +15,7 @@ import { StoryPlayer } from "./hero/story-player";
 import styles from "./landing.module.css";
 import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
+import { Remixers } from "./remixers";
 import { Trust } from "./trust";
 import { SAMPLE } from "./sample";
 import { count, SCALE, short, spoken } from "./scale";
@@ -254,6 +255,7 @@ export function Hero() {
         </a>
         <Trust />
       </div>
+      <Remixers />
       <p id="clone" className={h.clone}>
         <b>{w.clone.title}</b> {w.clone.line}
       </p>

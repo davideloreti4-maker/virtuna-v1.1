@@ -74,6 +74,12 @@ export const WORDS = {
     line: (score: string, n: string, source: string) => `${score} · ${n} reviews on ${source}`,
     mock: "Mock",
   },
+  // The strip under the hero's button (remixers.tsx; owner 2026-12-08): viral videos by creators who remix what works,
+  // each with its views and its creator's @. The entries are proof-data.ts's.
+  remixers: {
+    title: "Creators using the remix method",
+    views: (n: string) => `${n} views`,
+  },
   // Section 1 (steal/steal.tsx): the app's own screens, from a viral video to her own hook, tested. The window's words
   // are the app's (steal-screens.tsx); these are the page's around it.
   steal: {
@@ -118,28 +124,8 @@ export const WORDS = {
     counted: (date: string) => `My own posts, counted ${date}.`,
   },
   offer: {
-    /**
-     * The free part, said first under the hero's and the close's action: a visitor's first money fact is "free".
-     * No price, trial length or credit count in it (price-words.ts adds the paid sentence after it).
-     */
-    setup: "Free setup: 3 questions, about 2 minutes, no card.",
-    /** the free part in three words, first in the hero's short terms (price-words.ts heroTerms) */
-    noCard: "No card to start",
-    // What the dollar buys, above the plan cards (price.tsx): the trial's own contents, each line with its note. The
-    // counts in it are pricing's and scale.ts's (price-words.ts fills them in); a line with no count is said here whole.
-    stack: {
-      title: (price: string) => `What ${price} gets you`,
-      audience: (viewers: string) => `Your ${viewers} simulated viewers, built from your account`,
-      audienceNote: "Free. Look at your viewers before you pay anything.",
-      tests: (n: string) => `${n} of your videos tested on them`,
-      testsNote: "Who leaves, at which second, and why",
-      library: (videos: string) => `The library: ${videos} viral videos`,
-      libraryNote: (views: string) => `${views} views between them`,
-      make: "Scripts, hooks and remixes",
-      makeNote: (credits: string) => `Paid from the same ${credits} credits`,
-      strategist: "Strategist chat",
-      strategistNote: "Doesn’t use credits",
-    },
+    // No "free setup" or "built before you pay" line anywhere (owner 2026-12-08: "just don't use the line at all"; it is
+    // true only once funnel v2 is live).
     /** the way out, as every line of terms ends */
     cancel: "Cancel anytime",
     // The offer card (offer.tsx; owner page sketch round 2, Spotify's way of saying a trial): the dollar, its days and

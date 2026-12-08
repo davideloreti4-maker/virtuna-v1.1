@@ -53,9 +53,8 @@ function page() {
   const close = mainStartIn(screen.getByRole("heading", { name: new RegExp(`^${WORDS.close.title}`) }).closest("section"));
   const offer = container.querySelector("#price [data-price-card]")!;
   const film = container.querySelector("[data-film-window]")!;
-  /** on phones the hero's window is the test story (hero/story.tsx), with the main button under it in the band */
+  /** on phones the hero's window is the test story (hero/story.tsx) */
   const story = container.querySelector("[data-story-window]")!;
-  const underStory = container.querySelector("#why a[data-start-main]")!;
   /** sections 1 and 2: the app's windows, each with its own button */
   const steal = container.querySelector('[data-app-window="steal"]')!;
   const viewers = container.querySelector('[data-app-window="viewers"]')!;
@@ -69,7 +68,7 @@ function page() {
         {} as IntersectionObserver,
       ),
     );
-  return { float, hero, close, offer, film, story, underStory, steal, viewers, header, obs, show };
+  return { float, hero, close, offer, film, story, steal, viewers, header, obs, show };
 }
 
 describe("FloatStart (the floating button on phones)", () => {
@@ -82,9 +81,9 @@ describe("FloatStart (the floating button on phones)", () => {
   });
 
   it("watches every main button, every app window (the hero's, sections 1 and 2) and the offer card, and nothing else", () => {
-    const { obs, hero, close, offer, film, story, underStory, steal, viewers, header, float } = page();
+    const { obs, hero, close, offer, film, story, steal, viewers, header, float } = page();
     expect(obs).toBeDefined();
-    for (const t of [hero, close, film, story, underStory, steal, viewers, offer]) expect(obs!.targets).toContain(t);
+    for (const t of [hero, close, film, story, steal, viewers, offer]) expect(obs!.targets).toContain(t);
     expect(obs!.targets).not.toContain(header);
     expect(obs!.targets).not.toContain(float);
   });
@@ -98,10 +97,10 @@ describe("FloatStart (the floating button on phones)", () => {
   });
 
   it("hides while a main button, an app window or the offer card is on screen (owner 2026-12-08: never over the windows)", () => {
-    const { float, show, hero, close, film, story, underStory, steal, viewers, offer } = page();
+    const { float, show, hero, close, film, story, steal, viewers, offer } = page();
     show();
     expect(float).not.toHaveAttribute("inert");
-    for (const t of [hero, film, story, underStory, steal, viewers, offer, close]) {
+    for (const t of [hero, film, story, steal, viewers, offer, close]) {
       show(t);
       expect(float).toHaveAttribute("inert");
       show();

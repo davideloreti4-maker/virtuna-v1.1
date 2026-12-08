@@ -324,10 +324,10 @@ test.describe("first screen", () => {
 
       test("every main button opens /start: the hero's, the band's, sections 1 and 2's, the offer's with its plan, the close's", async ({ page }) => {
         await open(page);
-        /* in page order: the hero's link, the one under the hero's phone window (in the band; hidden from 960 px), the
-           steal story's, the 1,000 viewers', the offer card's (the plan picked: Pro), the close's (the button alone) */
+        /* in page order: the hero's link (the one button in the hero), the steal story's, the 1,000 viewers', the offer
+           card's (the plan picked: Pro), the close's (the button alone) */
         const main = await page.locator("[data-start-main]").evaluateAll((els) => els.map((el) => el.getAttribute("href")));
-        expect(main).toEqual(["/start", "/start", "/start", "/start", "/start?plan=pro", "/start"]);
+        expect(main).toEqual(["/start", "/start", "/start", "/start?plan=pro", "/start"]);
         await expect(page.locator("form[data-handle-start]")).toHaveCount(0);
       });
 
@@ -367,7 +367,7 @@ test.describe("first screen", () => {
         // (the tour stands beside the action from 960 px; a phone's hero has the action alone)
         await expect(heroSection.getByRole("link", { name: WORDS.hero.demo, exact: true, includeHidden: true })).toHaveAttribute("href", "#steal");
         /* no terms line under it (owner 2026-12-07): the checkout states the price before anyone pays */
-        await expect(heroSection.getByText(priceWords().heroTerms, { exact: true })).toHaveCount(0);
+        await expect(heroSection.getByText(/free setup|before you pay|no card/i)).toHaveCount(0);
         const centred = await page.evaluate(() => {
           const mid = (s: string, row = false) => {
             const el = document.querySelector(s)!;
@@ -384,8 +384,8 @@ test.describe("first screen", () => {
 
         const band = page.locator("#why");
         await expect(band.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
-        /* the band under the window holds the example's label and (phones) the button: no cards, no logo wall */
-        await expect(band.locator("ul, [data-band], h2")).toHaveCount(0);
+        /* the band under the window holds the example's label alone: no button, no cards, no logo wall */
+        await expect(band.locator("a, ul, [data-band], h2")).toHaveCount(0);
 
         const close = page.locator('section[aria-labelledby="attila-close"]');
         await expect(close.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.close.title} ${WORDS.close.titleEnd(priceWords().trialPrice).join(" ")}`);
@@ -1239,6 +1239,13 @@ test.describe("proof", () => {
       });
       expect(gap).toBeGreaterThanOrEqual(0);
       expect(gap).toBeLessThanOrEqual(32);
+      /* under it, still in the first screen: the creators using the remix method, a row you swipe, covers lazy */
+      const strip = page.locator("[data-remixers]");
+      await expect(strip.getByText(WORDS.remixers.title)).toBeInViewport();
+      expect(await strip.locator("img").evaluateAll((is) => is.every((i) => i.getAttribute("loading") === "lazy" && i.getAttribute("fetchpriority") === "low"))).toBe(true);
+      const row = strip.locator("ul");
+      expect(await row.evaluate((r) => r.scrollWidth > r.clientWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393);
     });
 
     test("results: a row you swipe (nothing moves by itself), the next card peeking, the dots following", async ({ page }) => {
@@ -1435,7 +1442,7 @@ test.describe("doors", () => {
 
 /* ══ speed ══ */
 
-type Vitals = Window & { __lcp: number; __cls: number };
+type Vitals = Window & { __lcp: number; __cls: number; __lcpEl: string };
 
 test("speed on a slow phone: largest paint by 2.0 s, layout shift 0.01 at most", async ({ page, context }) => {
   await page.setViewportSize({ width: 393, height: 852 });
@@ -1447,12 +1454,22 @@ test("speed on a slow phone: largest paint by 2.0 s, layout shift 0.01 at most",
   await page.addInitScript(() => {
     const w = window as unknown as Vitals;
     w.__lcp = 0; w.__cls = 0;
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__lcp = e.startTime; }).observe({ type: "largest-contentful-paint", buffered: true });
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries() as (PerformanceEntry & { element?: Element | null })[]) {
+        w.__lcp = e.startTime;
+        w.__lcpEl = e.element ? `${e.element.tagName}${e.element.id ? `#${e.element.id}` : ""}` : "";
+      }
+    }).observe({ type: "largest-contentful-paint", buffered: true });
     new PerformanceObserver((l) => { for (const e of l.getEntries() as (PerformanceEntry & { hadRecentInput: boolean; value: number })[]) if (!e.hadRecentInput) w.__cls += e.value; }).observe({ type: "layout-shift", buffered: true });
   });
   await page.goto("/", { waitUntil: "load" }); await page.waitForTimeout(3000);
-  const [lcp, cls] = await page.evaluate(() => [(window as unknown as Vitals).__lcp, (window as unknown as Vitals).__cls]);
-  console.log(`slow phone: LCP ${Math.round(lcp!)} ms, CLS ${cls!.toFixed(4)}`);
+  const [lcp, cls, el] = await page.evaluate(() => {
+    const w = window as unknown as Vitals;
+    return [w.__lcp, w.__cls, w.__lcpEl] as const;
+  });
+  console.log(`slow phone: LCP ${Math.round(lcp)} ms (${el}), CLS ${cls.toFixed(4)}`);
+  /* the largest paint is the hero's words, never a picture (the remix strip's covers are small, lazy, low priority) */
+  expect(el).not.toMatch(/^IMG/);
   expect(lcp).toBeLessThanOrEqual(2000);
   expect(cls).toBeLessThanOrEqual(0.01);
   expect(await heavy.settled(), "no three.js and no cortex.glb before the first scroll").toEqual([]);
@@ -1500,7 +1517,7 @@ test.describe("phone window (the test story)", () => {
   test.describe("393 × 852, its clock", () => {
     test.use({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 
-    test("shows the hold before it plays, then plays from 0:01.5: the count falls to 670, the chat ends on the fix, the button just under the window", async ({ page }) => {
+    test("shows the hold before it plays, then plays from 0:01.5: the count falls to 670, the chat ends on the fix; no button under the window", async ({ page }) => {
       await ready(page);
       const win = page.locator("[data-story-window]");
       /* before the window is in view: the server's frame, the hold */
@@ -1519,11 +1536,8 @@ test.describe("phone window (the test story)", () => {
       expect(counts.find((c) => c !== "670")).toBe("995");
       expect(counts).not.toContain("1,000");
       expect(counts).toContain("670");
-      await expect(page.locator("#why a[data-start-main]")).toBeVisible();
-      const gap = await page.evaluate(
-        () => document.querySelector("#why a[data-start-main]")!.getBoundingClientRect().top - document.querySelector("[data-story-window]")!.getBoundingClientRect().bottom,
-      );
-      expect(gap).toBeLessThan(80);
+      /* one button in the hero (owner 2026-12-08): none under the window, where the floating bar takes over */
+      await expect(page.locator("#why a")).toHaveCount(0);
     });
 
     test("the floating bar stays away while the window is on screen", async ({ page }) => {
