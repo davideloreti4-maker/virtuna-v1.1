@@ -138,7 +138,7 @@ const sealed = (key: string): GaugeState => {
   return value === null ? empty : { kind: "done", value };
 };
 
-/** The result page a simulated text opens here (the drawing's P7): the sheet's link. */
+/** The result page a tested text opens here (the drawing's P7): the sheet's link. */
 const RESULT_HREF = "/dev/answers?state=p7";
 
 /** The pack's rows as the thread builds them: a hook's proven video through the real `rowProofOf`, its
@@ -185,7 +185,7 @@ function recordedRow(frames: string | null): ResultRow {
   };
 }
 
-/** The opening simulated: a seal's number, read the real way. */
+/** The opening tested: a seal's number, read the real way. */
 const OPENING_DONE: GaugeState = { kind: "done", value: stopNumberOf({ population: population(41) }) ?? 0 };
 
 const MORE_REMIXES = [

@@ -71,7 +71,7 @@ function measures(size: number) {
   return { stroke, m, d: arcPath(m, r, 135, 405) };
 }
 
-/** The pulse glyph (the drawing's `I.sims`), 24 viewBox. Also the "Simulate all" icon. */
+/** The pulse glyph (the drawing's `I.sims`), 24 viewBox. Also the "Test all" icon. */
 export function PulseGlyph({ size = 20, className }: { size?: number; className?: string }) {
   return (
     <svg
@@ -381,8 +381,8 @@ const SLOT_CAPTION: Record<Exclude<GaugeState["kind"], "empty">, string> = {
 };
 
 /**
- * One line of a card that can be simulated (spec §4.3, §4.4; drawing `.ax-slot`): the script's
- * opening ("Simulate the opening") and the remix hook ("Simulate the hook").
+ * One line of a card that can be tested (spec §4.3, §4.4; drawing `.ax-slot`): the remix hook
+ * ("Test the hook"). The script's opening is no longer a slot: it is a `TestStatus` (`test-status.tsx`).
  *
  * - empty: ONE button, the whole slot (the drawing's hit area is the slot, `.ax-hit`): the empty
  *   gauge at 30, and the label (no price, owner 2026-11-27). Named
@@ -407,7 +407,7 @@ export function GaugeSlot({
   className,
 }: {
   state: GaugeState;
-  /** "Simulate the opening", "Simulate the hook". */
+  /** "Test the hook". */
   label: string;
   /** The text the slot simulates. */
   text: string;

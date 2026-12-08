@@ -101,10 +101,10 @@ const SKILLS: GallerySection[] = [
     id: "hooks",
     label: "Hooks",
     code: "PackAnswer kind=hook",
-    note: "The pack of three, each row with the proven video it is built on; Attila's pick under it until every row is simulated.",
+    note: "The pack of three, each row with the proven video it is built on; Attila's pick under it until every row is tested.",
     exhibits: [
-      answer("p3", "Not simulated", "Three hooks, Attila's pick and its reason under the pack."),
-      answer("p5", "All simulated", "Every gauge sealed; the measured line takes the pick's place."),
+      answer("p3", "Not tested", "Three hooks, Attila's pick and its reason under the pack."),
+      answer("p5", "All tested", "Every number in; the measured line takes the pick's place."),
       answer("p3v", "The three proof kinds", "A cover and views · views alone · a cover alone."),
       answer("p3n", "No reasons", "A pack written before the plain reasons: no line under it."),
       answer("s3", "Built on one video", "The run's source strip on top, \"3 hooks on its shape\", a Test pill per row."),
@@ -117,7 +117,7 @@ const SKILLS: GallerySection[] = [
     label: "Ideas",
     code: "PackAnswer kind=idea",
     exhibits: [
-      answer("p12", "Four ideas, not simulated"),
+      answer("p12", "Four ideas, not tested"),
       answer("s12", "Four ideas in one video's format", "The source strip; \"4 ideas in its format\"."),
     ],
   },
@@ -125,10 +125,10 @@ const SKILLS: GallerySection[] = [
     id: "script",
     label: "Script",
     code: "ScriptAnswer",
-    note: "Beats by name; the opening has its own gauge. \"How to film it\" opens its sheet where a script has cues or a plan.",
+    note: "Beats by name; the opening has its own Test. \"How to film it\" opens its sheet where a script has cues or a plan.",
     exhibits: [
-      answer("p10", "Opening not simulated"),
-      answer("p10b", "Opening simulated"),
+      answer("p10", "Opening not tested"),
+      answer("p10b", "Opening tested"),
       answer("p10c", "Cues, a plan and its edit", "Format, topic and the video it is built on in the header; \"How to film it\" opens the sheet."),
       answer("p10p", "A plan, no edit"),
       answer("s10", "On the run's video", "The compact source strip; \"Test the opening\"."),
@@ -226,7 +226,7 @@ const LOADING: GallerySection[] = [
     label: "Mid-run",
     code: "PackAnswer · VideoRunning · VideoAnswerView",
     exhibits: [
-      answer("p4", "Simulate all at 2 of 3", "Hook 1 sealed, hook 2 running, hook 3 waiting its turn."),
+      answer("p4", "Test all at 2 of 3", "Hook 1 sealed, hook 2 running, hook 3 waiting its turn."),
       answer("s4", "On one video, Testing 2 of 3", "Hook 1's number, hook 2 testing over its bar, hook 3 waiting."),
       answer("p8", "Video simulating", "The running dial; the clock from 0:41."),
       answer("p9b", "Video row loading", "The result card before its row is read."),
@@ -274,8 +274,8 @@ const SHEETS: GallerySection[] = [
     code: "AnswerSheet · HookSheetBody · IdeaSheetBody",
     note: "What a pack's row opens. Bottom sheet on a phone, centred panel on a desk.",
     exhibits: [
-      { kind: "sheet", id: "p6", state: "p6", label: "Hook · simulated" },
-      { kind: "sheet", id: "p6b", state: "p6b", label: "Hook · not simulated" },
+      { kind: "sheet", id: "p6", state: "p6", label: "Hook · tested" },
+      { kind: "sheet", id: "p6b", state: "p6b", label: "Hook · not tested" },
       { kind: "sheet", id: "p6i", state: "p6i", label: "Idea · built on a proven video" },
       { kind: "sheet", id: "s6", state: "s6", label: "Hook · on the run's video", note: "Built on with their opening; Test on your audience." },
       { kind: "sheet", id: "p6r", state: "p6r", label: "Hook · testing", note: "The ring, one wedge lit at a time; \"Testing\"." },
@@ -362,7 +362,7 @@ const KIT: GallerySection[] = [
     code: "SmallGauge · GaugeSlot",
     exhibits: [
       part("gauges", "Small gauge", "Empty (Simulate), waiting, running, done."),
-      part("gauge-slots", "Gauge slot", "The opening's slot on a script."),
+      part("gauge-slots", "Gauge slot", "The hook's slot on a remix."),
     ],
   },
   {
@@ -371,7 +371,7 @@ const KIT: GallerySection[] = [
     code: "AnswerCard · CardHeader · AnswerPrimary",
     exhibits: [
       part("card-anatomy", "A card", "Header, body, the one primary."),
-      part("card-actions", "Card actions", "Copy and Save, loud and quiet, each before and after."),
+      part("card-actions", "Card actions", "Copy and Save, round and quiet, each before and after."),
       part("folds", "Folds", "More, Show all / Show less, the jump button."),
       part("evidence", "Evidence row", "The videos a run is reading."),
     ],

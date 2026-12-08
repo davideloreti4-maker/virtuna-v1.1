@@ -324,7 +324,8 @@ function GaugeSlotsPart() {
       {GAUGE_STATES.filter((g) => g.name !== "done 18" && g.name !== "done 81").map((g) => (
         <div key={g.name} className="flex items-center gap-4">
           <code className="w-20 font-mono text-[11px] text-foreground-muted">{g.name}</code>
-          <GaugeSlot state={g.state} label="Simulate the opening" text={HOOK} onSimulate={noop} />
+          {/* What the remix card draws for its hook (the script's opening is a `TestStatus` now). */}
+          <GaugeSlot state={g.state} label="Test the hook" text={HOOK} onSimulate={noop} />
         </div>
       ))}
     </div>
@@ -361,11 +362,11 @@ function CardActionsPart() {
   const [saved, setSaved] = useState(false);
   return (
     <div className="flex flex-col gap-5">
-      <Row label="Loud (in a sheet) · press to toggle">
+      <Row label="Round (no longer in the thread) · press to toggle">
         <CopyButton copied={copied} onCopy={() => setCopied((c) => !c)} />
         <SaveButton saved={saved} onToggle={() => setSaved((s) => !s)} />
       </Row>
-      <Row label="Quiet (on a card)">
+      <Row label="Quiet (on a card, and beside a sheet's heading)">
         <QuietCopyButton copied={copied} onCopy={() => setCopied((c) => !c)} />
         <QuietSaveButton saved={saved} onToggle={() => setSaved((s) => !s)} />
       </Row>
