@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { splitFirst, type AudiencePage } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
+import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { cn } from "@/lib/utils";
 
@@ -299,10 +300,17 @@ function FailedBody({ onRetry }: { onRetry(): void }) {
   );
 }
 
+/** The audience's title. Locked (the funnel's reveal, its waiting frame included), a creator's audience reads
+ *  "@creator's audience", as the creator path says it everywhere; unlocked, its name, as always. */
+function titleOf(page: AudiencePage, locked: boolean): string {
+  return locked && page.kind === "other" && page.handle ? FUNNEL_WORDS.audienceOf(page.handle, false) : page.name;
+}
+
 export function AudienceScreen(props: AudienceScreenProps) {
   const { state, pushed, opener, building } = props;
   const page = state.kind === "audience" ? state.page : null;
-  usePushedTitle(pushed ? (page?.name ?? S.title) : "");
+  const locked = (props.locked ?? null) !== null;
+  usePushedTitle(pushed ? (page ? titleOf(page, locked) : S.title) : "");
 
   const loading = state.kind === "loading";
 
@@ -336,7 +344,7 @@ export function AudienceScreen(props: AudienceScreenProps) {
             </Link>
           )}
           <h1 className="line-clamp-2 break-words text-3xl font-bold leading-[35px] text-foreground max-md:text-2xl" style={HEADING_STYLE}>
-            {pushed && page ? page.name : S.title}
+            {pushed && page ? titleOf(page, locked) : S.title}
           </h1>
         </header>
 

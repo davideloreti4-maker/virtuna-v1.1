@@ -76,6 +76,16 @@ export function clearAnswers(store: Pick<Storage, "removeItem">): void {
   store.removeItem(FUNNEL_ANSWERS_KEY);
 }
 
+/** What a different handle starts from (the build-failed card's "Use a different handle"): this user and their payment
+ *  (a buyer stays a buyer, and still saves first); everything tied to the old handle (cards 2 and 3, the build, its
+ *  audience, the Test) goes. */
+export function forNewHandle(answers: FunnelAnswers): FunnelAnswers {
+  const out: FunnelAnswers = {};
+  if (answers.userId !== undefined) out.userId = answers.userId;
+  if (answers.paidAt !== undefined) out.paidAt = answers.paidAt;
+  return out;
+}
+
 /** Answers kept for another user are not this user's (a shared browser, another sign-in). */
 export function answersFor(answers: FunnelAnswers, userId: string): FunnelAnswers {
   return answers.userId !== undefined && answers.userId !== userId ? {} : answers;

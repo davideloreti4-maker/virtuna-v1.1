@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 
 /**
  * The build page under the funnel's cards (spec 2026-12-07 handle-first, §1 screens 2–4, §3). The network
@@ -34,6 +34,7 @@ vi.mock("@/components/app/checkout-modal", () => ({
       </div>
     ) : null,
 }));
+vi.mock("@/lib/funnel-next/navigate", () => ({ goTo: vi.fn(), reload: vi.fn() }));
 const auth = vi.hoisted(() => ({ getSession: vi.fn(), signInAnonymously: vi.fn(), signOut: vi.fn(), refreshSession: vi.fn() }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth }) }));
 
@@ -42,6 +43,7 @@ import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError } from "
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import { payFirstAction } from "@/lib/funnel-next/actions";
 import { FUNNEL_ANSWERS_KEY } from "@/lib/funnel-next/answers";
+import { goTo } from "@/lib/funnel-next/navigate";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { PAY_FIRST_REFUSAL } from "@/lib/funnel-next/ip-bucket";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
@@ -100,6 +102,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   router.replace.mockReset();
+  vi.mocked(goTo).mockReset();
   auth.getSession.mockReset();
   auth.signOut.mockReset();
   auth.signInAnonymously.mockReset();
@@ -138,12 +141,19 @@ describe("the build page under the cards", () => {
     // The stream closed with no outcome (lost): the backdrop still draws the build, never a failure behind the card.
     expect(document.querySelector("[data-building]")!.getAttribute("data-building")).toBe("running");
     expect(screen.getByRole("dialog").getAttribute("data-funnel-card")).toBe("building");
+    // the steps are theirs to read about: "your" on the own path (the server's own names)
+    const steps = within(screen.getByRole("dialog")).getAllByRole("listitem").map((li) => li.textContent);
+    expect(steps).toEqual(["Reading your followers", "Watching your videos", "Building your audience profile"]);
   });
-  it("a creator they look up to is a target build, named as theirs", async () => {
+  it("a creator they look up to is a target build, named as theirs, its steps theirs too", async () => {
+    calibrate = () => sse(["evidence", { handle: "nia.tests", displayName: "Nia", avatarUrl: null, followerCount: 12400, videos: [] }]);
     render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
     fireEvent.click(await screen.findByRole("button", { name: W.isItYou.no }));
     fireEvent.click(await screen.findByRole("button", { name: W.lens.views }));
     await waitFor(() => expect(posted[0]).toMatchObject({ type: "target", handle: "nia.tests", goalIntent: "grow" }));
+    expect(await screen.findByRole("heading", { name: W.building.title("nia.tests", false) })).toBeTruthy();
+    const steps = within(screen.getByRole("dialog")).getAllByRole("listitem").map((li) => li.textContent);
+    expect(steps).toEqual(["Reading their followers", "Watching their videos", "Building their audience profile"]);
   });
   it("the audience made: kept here, the facts read again, and the audience page opens", async () => {
     render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
@@ -181,6 +191,7 @@ describe("the build page under the cards", () => {
     await cards23();
     expect(await screen.findByText(said)).toBeTruthy();
     expect(kept().buildStartedAt).toBeUndefined();
+    expect(screen.getByRole("button", { name: W.buildFailed.otherHandle })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: W.buildFailed.retry }));
     await waitFor(() => expect(posted).toHaveLength(2));
   });
@@ -189,10 +200,21 @@ describe("the build page under the cards", () => {
     render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
     await cards23();
     expect(await screen.findByText(W.buildFailed.lead)).toBeTruthy();
+    expect(screen.getByRole("button", { name: W.buildFailed.otherHandle })).toBeTruthy();
     calibrate = () => sse(DONE);
     fireEvent.click(screen.getByRole("button", { name: W.buildFailed.retry }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/audience/${AUD}?funnel=1`));
     await settled(2);
+  });
+  it("a handle that keeps failing is no trap: 'Use a different handle' forgets it, keeps the user, and opens the landing", async () => {
+    calibrate = () => new Response("{}", { status: 500 });
+    render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
+    await cards23();
+    expect(await screen.findByText(W.buildFailed.lead)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: W.buildFailed.otherHandle }));
+    expect(kept()).toEqual({ userId: USER });
+    expect(goTo).toHaveBeenCalledWith("/");
+    expect(posted).toHaveLength(1);
   });
   it("pay-first: no build before paying; cards 2–3, then the pay-first card opens the white checkout back to the build page", async () => {
     render(<FunnelFlow facts={{ ...FACTS, freeBuild: "pay-first" }} place={{ kind: "build" }} />);

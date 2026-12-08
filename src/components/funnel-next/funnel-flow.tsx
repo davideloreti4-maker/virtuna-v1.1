@@ -10,7 +10,7 @@ import type { IntentLens } from "@/lib/audience/intent-lens";
 import { initialOf } from "@/lib/audience-next/audience-model";
 import { startBuild, type BuildState } from "@/lib/audience-next/build-state";
 import { lockedAction } from "@/lib/funnel-next/actions";
-import { clearAnswers } from "@/lib/funnel-next/answers";
+import { answersFor, clearAnswers, forNewHandle, readAnswers, writeAnswers } from "@/lib/funnel-next/answers";
 import {
   funnelBuildRequest,
   runFunnelBuild,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/funnel-next/build";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { FirstTestError, latestPostUrl, runFirstTest, type FirstTestInput } from "@/lib/funnel-next/first-test";
+import { goTo } from "@/lib/funnel-next/navigate";
 import {
   isRunning,
   PAID_GRACE_MS,
@@ -243,6 +244,22 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
    *  the upload card (the analyze route may have removed the uploaded file). The kept thread stays. */
   const retryTest = useCallback(() => answer({ testStartedAt: undefined, testFailed: undefined }), [answer]);
 
+  /**
+   * A build that keeps failing on this handle (a typo, no such account): another handle, typed on the landing (its
+   * field shows, nothing resumes: no handle is kept). Everything tied to this handle goes; the user and the payment
+   * stay, so a paid buyer is still a buyer and still saves first. A member (signed in with the plan) would find
+   * "Open Attila" on the landing, not the field: the app's own build page instead.
+   */
+  const otherHandle = useCallback(() => {
+    const store = browserStorage("local");
+    if (store) {
+      const kept = forNewHandle(answersFor(readAnswers(store), facts.userId));
+      clearAnswers(store);
+      writeAnswers(store, { ...kept, userId: facts.userId });
+    }
+    goTo(!facts.anonymous && facts.hasPlan ? "/audience/new" : "/");
+  }, [facts.userId, facts.anonymous, facts.hasPlan]);
+
   /** Own path, a link Test that did not finish: the buyer chooses an upload instead. Kept as `latestUntestable` (the
    *  upload path from then on, a reload included: the link is never sent again). */
   const uploadInstead = useCallback(
@@ -381,9 +398,11 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
     // Keyed by the failure: Try again unmounts its own button, so the running card mounts anew and its title takes
     // the focus (one instance would leave it on the dialog).
     if (failed?.sentence)
-      card = <BuildingCard key="failed" handle={handle} isOwn={isOwn} state={build} evidence={evidence} ours={failed.sentence} onRetry={again} />;
-    else if (failed || stage === "build-failed") card = <BuildFailedCard onRetry={again} />;
-    else card = <BuildingCard key="running" handle={handle} isOwn={isOwn} state={build} evidence={evidence} ours={null} onRetry={again} />;
+      card = (
+        <BuildingCard key="failed" handle={handle} isOwn={isOwn} state={build} evidence={evidence} ours={failed.sentence} onRetry={again} onOtherHandle={otherHandle} />
+      );
+    else if (failed || stage === "build-failed") card = <BuildFailedCard onRetry={again} onOtherHandle={otherHandle} />;
+    else card = <BuildingCard key="running" handle={handle} isOwn={isOwn} state={build} evidence={evidence} ours={null} onRetry={again} onOtherHandle={otherHandle} />;
   } else if (stage === "unreadable")
     card = (
       <UnreadableCard
@@ -442,6 +461,11 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
               }}
             >
               {FUNNEL_WORDS.buildFailed.retry}
+            </Button>
+          )}
+          {buildFailed && (
+            <Button variant="secondary" size="lg" onClick={otherHandle}>
+              {FUNNEL_WORDS.buildFailed.otherHandle}
             </Button>
           )}
         </div>

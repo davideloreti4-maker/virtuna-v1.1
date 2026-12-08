@@ -1,4 +1,6 @@
 import { Button } from "@/components/ui/button";
+import type { CalibrationStage } from "@/lib/audience/calibration";
+import { CALIBRATION_STAGE_NAME } from "@/lib/audience/calibration-stages";
 import { stepsOf, type BuildState } from "@/lib/audience-next/build-state";
 import type { FunnelEvidence } from "@/lib/funnel-next/build";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
@@ -8,9 +10,16 @@ import { CardTitle } from "./card-title";
 
 const w = FUNNEL_WORDS.building;
 const COVERS = 4;
+/** The server's step name (it keys the build's state) → its stage, so the card says each step for the path. */
+const STAGE_OF = new Map(Object.entries(CALIBRATION_STAGE_NAME).map(([stage, name]) => [name, stage as CalibrationStage]));
+const stepWords = (name: string, isOwn: boolean) => {
+  const stage = STAGE_OF.get(name);
+  return stage ? w.steps[stage](isOwn) : name;
+};
 
 /** Card 4 (spec §1): their picture, name, followers and latest covers from the stream's evidence, and the
- *  ring's stages (the server's own step names). A failure that is ours: the route's sentence and Try again. */
+ *  ring's stages (the server's steps, said for the path: "their" on the creator's). A failure that is ours: the
+ *  route's sentence, Try again, and "Use a different handle". */
 export function BuildingCard({
   handle,
   isOwn,
@@ -18,6 +27,7 @@ export function BuildingCard({
   evidence,
   ours,
   onRetry,
+  onOtherHandle,
 }: {
   handle: string;
   isOwn: boolean;
@@ -25,6 +35,7 @@ export function BuildingCard({
   evidence: FunnelEvidence | null;
   ours: string | null;
   onRetry(): void;
+  onOtherHandle(): void;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -61,7 +72,7 @@ export function BuildingCard({
         <ol className="flex flex-col gap-1.5 text-ui">
           {stepsOf(state).map((s) => (
             <li key={s.name} className={s.at === "next" ? "text-foreground-muted" : "text-foreground"} aria-current={s.at === "now" ? "step" : undefined}>
-              {s.name}
+              {stepWords(s.name, isOwn)}
             </li>
           ))}
         </ol>
@@ -73,6 +84,9 @@ export function BuildingCard({
           </p>
           <Button variant="primary" size="lg" onClick={onRetry}>
             {FUNNEL_WORDS.buildFailed.retry}
+          </Button>
+          <Button variant="secondary" size="lg" onClick={onOtherHandle}>
+            {FUNNEL_WORDS.buildFailed.otherHandle}
           </Button>
         </>
       )}

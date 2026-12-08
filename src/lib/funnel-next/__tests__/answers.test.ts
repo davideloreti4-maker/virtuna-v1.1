@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FUNNEL_ANSWERS_KEY, answersFor, clearAnswers, readAnswers, writeAnswers } from "../answers";
+import { FUNNEL_ANSWERS_KEY, answersFor, clearAnswers, forNewHandle, readAnswers, writeAnswers } from "../answers";
 
 function memory(initial: Record<string, string> = {}) {
   const m = new Map(Object.entries(initial));
@@ -97,6 +97,12 @@ describe("writeAnswers across users", () => {
 });
 
 describe("answersFor", () => {
+  it("a different handle starts from the user and the payment only", () => {
+    const all = { userId: USER, handle: "nia.tests", platform: "tiktok" as const, isOwn: true, lens: "grow" as const, unreadable: true as const,
+      buildStartedAt: 1, audienceId: AUD, paidAt: 2, testStartedAt: 3, testThreadId: AUD, testFailed: true as const, latestUntestable: true as const };
+    expect(forNewHandle(all)).toEqual({ userId: USER, paidAt: 2 });
+    expect(forNewHandle({ userId: USER, handle: "nia.tests" })).toEqual({ userId: USER });
+  });
   it("another user's answers are not this user's", () => {
     expect(answersFor({ userId: USER, handle: "a" }, "someone-else")).toEqual({});
     expect(answersFor({ userId: USER, handle: "a" }, USER)).toEqual({ userId: USER, handle: "a" });

@@ -254,8 +254,11 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
     }
     const store = browserStorage("local");
     if (store) {
+      // A payment kept for this user stays (a buyer back here from "Use a different handle" is still a buyer, and
+      // still saves first); everything else starts from the handle typed.
+      const { paidAt } = answersFor(readAnswers(store), userId);
       clearAnswers(store);
-      writeAnswers(store, { userId, handle: ref.handle, platform: ref.platform });
+      writeAnswers(store, { userId, handle: ref.handle, platform: ref.platform, paidAt });
     }
     go();
   };

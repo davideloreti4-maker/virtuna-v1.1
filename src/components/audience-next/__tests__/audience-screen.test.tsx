@@ -912,6 +912,26 @@ describe("locked: the funnel's reveal (spec 2026-12-07 handle-first, §1 screen 
     }
   });
 
+  it("a creator's audience, locked, is titled \"@creator's audience\" (the page's heading and the phone's pushed header)", () => {
+    const other = DEV_PAGES.other.page;
+    expect(other.kind).toBe("other");
+    const title = `@${other.handle}'s audience`;
+    for (const locked of [lock(), "pending" as const]) {
+      showing(other, { locked, pushed: true });
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+      expect(useShellStore.getState().pushedTitle).toBe(title);
+      cleanup();
+    }
+    // unlocked: its name, as always
+    showing(other, { locked: null, pushed: true });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(other.name);
+    expect(useShellStore.getState().pushedTitle).toBe(other.name);
+  });
+  it("their own audience, locked, keeps its name as the title", () => {
+    showing(OWN, { locked: lock(), pushed: true });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(OWN.name);
+    expect(useShellStore.getState().pushedTitle).toBe(OWN.name);
+  });
   it("one locked card under the ring opens the checkout; no main buttons, no More, no Read again", () => {
     const l = lock();
     showing(OWN, { locked: l, menu: <button type="button">More</button>, onReadAgain: vi.fn() });

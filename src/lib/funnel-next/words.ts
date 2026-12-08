@@ -28,6 +28,13 @@ export const FUNNEL_WORDS = {
     title: (handle: string, isOwn: boolean) => (isOwn ? "Building your audience" : `Building @${handle}'s audience`),
     followers: "followers",
     reading: (handle: string) => `Reading @${handle}…`,
+    /** The build's three steps as the card says them (the server names them for an own account,
+     *  `calibration-stages.ts`); on the creator path they are theirs. */
+    steps: {
+      scraping: (isOwn: boolean) => (isOwn ? "Reading your followers" : "Reading their followers"),
+      watching: (isOwn: boolean) => (isOwn ? "Watching your videos" : "Watching their videos"),
+      synthesizing: (isOwn: boolean) => (isOwn ? "Building your audience profile" : "Building their audience profile"),
+    },
   },
   unreadable: {
     lead: (handle: string) => `We couldn't read @${handle}. It may be private, or have no posts yet.`,
@@ -39,7 +46,7 @@ export const FUNNEL_WORDS = {
     },
     go: "Build their audience",
   },
-  buildFailed: { lead: "The build stopped before it finished.", retry: "Try again" },
+  buildFailed: { lead: "The build stopped before it finished.", retry: "Try again", otherHandle: "Use a different handle" },
   reveal: { paymentFailed: "The payment didn't go through. Nothing was charged." },
   unlocking: {
     title: "Unlocking your trial…",

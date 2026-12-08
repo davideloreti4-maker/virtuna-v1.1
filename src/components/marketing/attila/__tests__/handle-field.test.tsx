@@ -264,6 +264,32 @@ describe("HandleField resumes a visitor who already started (spec §1 Resume)", 
     await waitFor(() => expect(button().disabled).toBe(false));
     expect(goTo).not.toHaveBeenCalled();
   });
+  it.each([
+    ["a visitor", { userId: USER }, { anonymous: true, hasPlan: false }],
+    ["a paid anonymous buyer", { userId: USER, paidAt: 1_765_000_000_000 }, { anonymous: true, hasPlan: true }],
+  ] as const)("back from 'Use a different handle' (%s): no resume, the field; a new handle keeps the payment", async (_label, answers, who) => {
+    signIn();
+    keep(answers);
+    facts(who);
+    render(<HandleField variant="ink" where="hero" />);
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(screen.getByLabelText(w.label)).toBeTruthy();
+    expect(goTo).not.toHaveBeenCalled();
+    type("other.one");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(ensureAnonymousSession).not.toHaveBeenCalled();
+    expect(kept()).toEqual({ ...answers, handle: "other.one", platform: "tiktok" });
+  });
+  it("a payment kept for another user is not carried to this one", async () => {
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+    keep({ userId: OTHER, paidAt: 1_765_000_000_000 });
+    render(<HandleField variant="ink" where="hero" />);
+    type("nia.tests");
+    fireEvent.click(button());
+    await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
+    expect(kept()).toEqual({ userId: USER, handle: "nia.tests", platform: "tiktok" });
+  });
   it("the hero's field and the close's read once and send the visitor once", async () => {
     signIn();
     keep(started);

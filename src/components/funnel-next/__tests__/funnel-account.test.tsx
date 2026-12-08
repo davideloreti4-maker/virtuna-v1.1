@@ -32,7 +32,7 @@ import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { RESUME_BUILD_MS } from "@/lib/funnel-next/step";
 import { FUNNEL_ENTRY } from "@/lib/funnel-next/whop-return";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
-import { reload } from "@/lib/funnel-next/navigate";
+import { goTo, reload } from "@/lib/funnel-next/navigate";
 import { FunnelFlow, type FunnelPlace } from "../funnel-flow";
 import { FACTS_RETRY_MS, useFunnel } from "../use-funnel";
 
@@ -106,6 +106,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   router.replace.mockReset();
   vi.mocked(reload).mockReset();
+  vi.mocked(goTo).mockReset();
   for (const fn of Object.values(auth)) fn.mockReset();
 });
 
@@ -162,6 +163,36 @@ describe("after paying first: the build runs under 'Save your account'", () => {
     expect(screen.queryByRole("button", { name: W.buildFailed.retry })).toBeNull();
     // The focus is back on the card, not parked on the dialog.
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: a.title }));
+  });
+  it("'Use a different handle' under the save: the payment kept, the landing; with the new handle the save still comes first", async () => {
+    const paidAt = Date.now() - RESUME_BUILD_MS - 120_000;
+    keep({ paidAt, buildStartedAt: Date.now() - RESUME_BUILD_MS - 60_000 });
+    render(<FunnelFlow facts={BUYER} place={{ kind: "build" }} />);
+    await waitFor(() => expect(failure().textContent).toBe(W.buildFailed.lead));
+    // both ways on, under the save
+    expect(screen.getByRole("button", { name: W.buildFailed.retry })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: W.buildFailed.otherHandle }));
+    expect(kept()).toEqual({ userId: USER, paidAt });
+    expect(goTo).toHaveBeenCalledWith("/");
+    expect(posted).toEqual([]);
+    // Back from the landing with another handle (its field keeps the payment): "Save your account" first, nothing built.
+    cleanup();
+    localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify({ userId: USER, handle: "other.one", platform: "tiktok", paidAt }));
+    render(<FunnelFlow facts={BUYER} place={{ kind: "build" }} />);
+    expect(await screen.findByRole("heading", { name: a.title })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: W.isItYou.yes })).toBeNull();
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(posted).toEqual([]);
+    expect(kept().paidAt).toBe(paidAt);
+  });
+  it("saved (a member now), the paid build failed: 'Use a different handle' opens the app's build page (the landing would say Open Attila)", async () => {
+    const paidAt = Date.now() - RESUME_BUILD_MS - 120_000;
+    keep({ paidAt, buildStartedAt: Date.now() - RESUME_BUILD_MS - 60_000 });
+    state = facts({ ...BUYER, anonymous: false });
+    render(<FunnelFlow facts={{ ...BUYER, anonymous: false }} place={{ kind: "build" }} />);
+    fireEvent.click(await screen.findByRole("button", { name: W.buildFailed.otherHandle }));
+    expect(kept()).toEqual({ userId: USER, paidAt });
+    expect(goTo).toHaveBeenCalledWith("/audience/new");
   });
   it("a failure that is ours: the route's sentence under the save, with Try again", async () => {
     const said = "Attila couldn't load this account's videos right now. That's on our side, not your handle, and nothing was charged. Try again in a few minutes.";
