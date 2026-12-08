@@ -40,7 +40,7 @@ function Shot({ e, when }: { e: ResultEntry; when: "before" | "after" }) {
   );
 }
 
-/** One creator, before and after: who, the change in one big figure, their two screenshots, two more figures, the link. */
+/** One creator, before and after: who, the change in one big figure, their two screenshots, the link (a real one only). */
 function Card({ e, i, n }: { e: ResultEntry; i: number; n: number }) {
   const w = WORDS.results;
   return (
@@ -71,17 +71,13 @@ function Card({ e, i, n }: { e: ResultEntry; i: number; n: number }) {
           <Shot e={e} when="after" />
         </figure>
       </div>
-      <ul className={x.stats}>
-        {e.stats.slice(0, 2).map((s) => (
-          <li key={s.label}>
-            <b>{s.figure}</b> <span>{s.label}</span>
-          </li>
-        ))}
-      </ul>
-      <a className={x.see} href={e.url} target="_blank" rel="noopener noreferrer nofollow">
-        {w.see}
-        {OUT}
-      </a>
+      {/* a mock has no account to open (its url is "#"): no dead link on an example (clean-UX pass 2026-12-08) */}
+      {!e.mock && (
+        <a className={x.see} href={e.url} target="_blank" rel="noopener noreferrer nofollow">
+          {w.see}
+          {OUT}
+        </a>
+      )}
     </li>
   );
 }
@@ -108,7 +104,6 @@ export function Results({ entries = RESULTS, allowMock }: { entries?: readonly R
           ))}
         </ol>
         {list.length > 1 && <ResultsDots n={list.length} />}
-        <p className={x.note}>{w.note}</p>
       </div>
     </section>
   );

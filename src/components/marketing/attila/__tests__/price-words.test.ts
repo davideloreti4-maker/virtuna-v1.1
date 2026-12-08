@@ -52,7 +52,6 @@ describe("priceWords", () => {
   it("offers the year only when pricing has an annual plan", () => {
     const hasAnnual = "ANNUAL" in pricing;
     expect(priceWords().plans.some((p) => p.id === "yearly")).toBe(hasAnnual);
-    expect(priceWords().compare.columns.some((c) => c.id === "yearly")).toBe(hasAnnual);
   });
 
   it("shows one card per monthly plan pricing offers, cheapest first, each to its own plan", () => {
@@ -135,15 +134,23 @@ describe("plan cards", () => {
   it("orders the cards by price, whatever order pricing lists them in", () => {
     const w = buildPriceWords({ ...MAIN, PLANS: [PLANS[2]!, PLANS[0]!, PLANS[1]!] });
     expect(w.plans.map((p) => p.name)).toEqual(["Creator", "Pro", "Studio"]);
-    expect(w.compare.columns.map((c) => c.name)).toEqual(["Creator", "Pro", "Studio"]);
+    expect(w.card.table.columns.map((c) => c.name)).toEqual(["Creator", "Pro", "Studio"]);
     // "Everything in <the card before>" follows the order shown
     expect(w.plans.map((p) => p.includedTitle)).toEqual(["What’s included", "Everything in Creator, plus:", "Everything in Pro, plus:"]);
   });
 
   it("what the dollar buys, on the offer card: the trial's own contents, the counts from pricing and scale.ts", () => {
     const w = buildPriceWords(MAIN);
-    expect(w.card).toMatchObject({ price: "$1", forDays: "for 3 days", inside: "5 video tests · 50 credits", pick: "After 3 days, the plan you pick", first: "pro" });
-    expect(w.card.gets).toEqual(["Your 1,000 audience clones", "5 of your videos tested on them"]);
+    expect(w.card).toMatchObject({ price: "$1", forDays: "for 3 days", inside: "5 video tests · 50 credits", pick: "After 3 days", first: "pro" });
+    expect(w.card.rows.map((r) => r.then)).toEqual([
+      "Then $49 a month for Creator. Cancel anytime.",
+      "Then $99 a month for Pro. Cancel anytime.",
+      "Then $499 a month for Studio. Cancel anytime.",
+    ]);
+    expect(w.card.table.columns.map((c) => c.name)).toEqual(["Creator", "Pro", "Studio"]);
+    expect(w.card.table.rows.map((r) => r.label)).toEqual(["Price", "Videos tested", "Credits", "Support"]);
+    expect(w.card.every).toBe("Every plan: your 1,000 viewers, video tests, remixes, hooks, scripts and strategist chat.");
+    expect(w.card.costs.replace(/\u00a0/g, " ")).toBe("Credits: a test 10 · a remix 10 · a script 2 · hooks 1. Chat uses none.");
     expect(w.card.rows.map((r) => [r.name, r.badge, r.price, r.allowance])).toEqual([
       ["Creator", null, "$49", "50 videos tested a month"],
       ["Pro", "Best value", "$99", "150 videos tested a month"],
@@ -151,7 +158,7 @@ describe("plan cards", () => {
     ]);
     const odd = buildPriceWords(ODD).card;
     expect(odd.inside).toBe("12 video tests · 250 credits");
-    expect(odd.gets[1]).toBe("12 of your videos tested on them");
+    expect(odd.table.rows[1]!.cells).toEqual(["35/mo", "140/mo", "22/day"]);
   });
 
   it("Creator: who it is for, the price and when it bills, what it gives in videos tested, its terms, the whole list", () => {
@@ -214,16 +221,12 @@ describe("plan cards", () => {
     expect(JSON.stringify(buildPriceWords(MAIN))).not.toMatch(/seats?\b|\bAPI\b/i);
   });
 
-  it("says seats only when they are switched on: Studio's card and the table's row", () => {
+  it("says seats only when they are switched on: Studio's card", () => {
     const on = buildPriceWords(MAIN, { seatsLive: true });
     expect(on.plans[2]!.included).toEqual(["Up to 30 videos tested a day. Pro has 150 a month.", "5 seats for your team", "Dedicated support"]);
     expect(on.plans[1]!.included).toEqual(["3× the videos tested: 150 a month", "Priority support"]); // Pro adds no seat
-    expect(on.compare.groups.find((g) => g.title === "Account")!.rows).toEqual([
-      { label: "Seats", cells: ["1", "1", "5"] },
-      { label: "Support", cells: ["Standard", "Priority", "Dedicated"] },
-    ]);
     const off = buildPriceWords(MAIN, { seatsLive: false });
-    expect(off.compare.groups.find((g) => g.title === "Account")!.rows).toEqual([{ label: "Support", cells: ["Standard", "Priority", "Dedicated"] }]);
+    expect(off.plans[2]!.included).toEqual(["Up to 30 videos tested a day. Pro has 150 a month.", "Dedicated support"]);
   });
 
   it("computes every number from the source, none typed", () => {
@@ -263,16 +266,14 @@ describe("plan cards", () => {
     expect(y!.allowance).toEqual(c!.allowance); // the year gives the plan's own month
     expect(y!.included).toEqual(["$120 less than twelve months of Solo", "Your 700 credits refill every month"]);
 
-    const money = w.compare.groups[0]!.rows;
-    expect(money[0]).toEqual({ label: "Credits each month", cells: ["700", "2,800", "Unlimited, up to 440 a day", "700"] });
-    expect(money[1]).toEqual({ label: "Videos tested each month", cells: ["Up to 35", "Up to 140", "Up to 22 a day", "Up to 35"] });
-    expect(money[2]).toEqual({ label: "How it starts", cells: ["14 days for $2, 250 credits", "14 days for $2, 250 credits", "14 days for $2, 250 credits", "No trial"] });
-    expect(w.compare.groups.at(-1)!.rows.slice(0, 4)).toEqual([
-      { label: "A video tested", all: "20 credits" },
-      { label: "A remix of a viral video", all: "15 credits" },
-      { label: "A script", all: "3 credits" },
-      { label: "A hooks pack", all: "2 credits" },
+    // the plans compared: the monthly plans only (the year is a way to pay for one of them)
+    expect(w.card.table.rows).toEqual([
+      { label: "Price", cells: ["$50/mo", "$120/mo", "$600/mo"] },
+      { label: "Videos tested", cells: ["35/mo", "140/mo", "22/day"] },
+      { label: "Credits", cells: ["700/mo", "2,800/mo", "Unlimited"] },
+      { label: "Support", cells: ["Standard", "Priority", "Dedicated"] },
     ]);
+    expect(w.card.costs.replace(/\u00a0/g, " ")).toBe("Credits: a test 20 · a remix 15 · a script 3 · hooks 2. Chat uses none.");
   });
 
   it("an example never costs more than the credits it spends, whatever the plan and the price list", () => {
@@ -327,7 +328,7 @@ describe("plan cards", () => {
   it("with all three plans and the year: the three monthly cards first, then the year", () => {
     const w = buildPriceWords({ ...MAIN, ANNUAL: BILLING.ANNUAL });
     expect(w.plans.map((p) => p.id)).toEqual(["starter", "pro", "studio", "yearly"]);
-    expect(w.compare.columns.map((c) => c.id)).toEqual(["starter", "pro", "studio", "yearly"]);
+    expect(w.card.table.columns.map((c) => c.id)).toEqual(["starter", "pro", "studio"]);
   });
 
   it("shows only the offered plans once pricing lists them", () => {
@@ -359,28 +360,12 @@ describe("plan cards", () => {
   });
 });
 
-describe("the compare table", () => {
-  it("main today: a column per plan, Studio's read off a plan with no credit count", () => {
-    const w = buildPriceWords(MAIN);
-    expect(w.compare.columns).toEqual([
-      { id: "starter", name: "Creator", price: "$49 a month" },
-      { id: "pro", name: "Pro", price: "$99 a month" },
-      { id: "studio", name: "Studio", price: "$499 a month" },
-    ]);
-    for (const g of w.compare.groups) for (const r of g.rows) if ("cells" in r) expect(r.cells, r.label).toHaveLength(3);
-    expect(w.compare.groups[0]!.rows).toEqual([
-      { label: "Credits each month", cells: ["500", "1,500", "Unlimited, up to 300 a day"] },
-      { label: "Videos tested each month", cells: ["Up to 50", "Up to 150", "Up to 30 a day"] },
-      { label: "How it starts", cells: ["3 days for $1, 50 credits", "3 days for $1, 50 credits", "3 days for $1, 50 credits"] },
-      { label: "Billing", cells: ["Monthly, cancel anytime", "Monthly, cancel anytime", "Monthly, cancel anytime"] },
-    ]);
-    expect(w.compare.groups.find((g) => g.title === "Account")!.rows).toEqual([{ label: "Support", cells: ["Standard", "Priority", "Dedicated"] }]);
-  });
-
+describe("the plans compared (the offer's folded table)", () => {
   it("builds every row for a source whose only plans have no credit count: nothing throws", () => {
     const unlimited = PLANS.map((p) => ({ ...p, creditsPerMonth: null }));
     const w = buildPriceWords({ ...MAIN, PLANS: unlimited, ANNUAL: BILLING.ANNUAL });
-    expect(w.compare.groups[0]!.rows[0]).toEqual({ label: "Credits each month", cells: Array(4).fill("Unlimited, up to 300 a day") });
+    expect(w.card.table.rows[1]).toEqual({ label: "Videos tested", cells: Array(3).fill("30/day") });
+    expect(w.card.table.rows[2]).toEqual({ label: "Credits", cells: Array(3).fill("Unlimited") });
     expect(w.plans.map((p) => p.allowance.figure)).toEqual(Array(4).fill("Unlimited"));
     // an unlimited plan after an unlimited one has no count to compare with
     expect(w.plans[1]!.included).toEqual(["No monthly limit: up to 30 videos tested a day", "Priority support"]);
@@ -388,50 +373,14 @@ describe("the compare table", () => {
     expect(w.plans.at(-1)!.included).toEqual(["$189 less than twelve months of Creator"]);
   });
 
-  it("after billing: Creator, Pro and the year; values computed, Studio absent", () => {
+  it("after billing: Creator and Pro, values computed, Studio absent", () => {
     const w = buildPriceWords(BILLING);
-    expect(w.compare.columns).toEqual([
-      { id: "starter", name: "Creator", price: "$49 a month" },
-      { id: "pro", name: "Pro", price: "$99 a month" },
-      { id: "yearly", name: "Yearly", price: "$399 a year" },
+    expect(w.card.table.columns).toEqual([{ id: "starter", name: "Creator" }, { id: "pro", name: "Pro" }]);
+    expect(w.card.table.rows).toEqual([
+      { label: "Price", cells: ["$49/mo", "$99/mo"] },
+      { label: "Videos tested", cells: ["50/mo", "150/mo"] },
+      { label: "Credits", cells: ["500/mo", "1,500/mo"] },
+      { label: "Support", cells: ["Standard", "Priority"] },
     ]);
-    const money = w.compare.groups[0]!.rows;
-    expect(money[0]).toEqual({ label: "Credits each month", cells: ["500", "1,500", "500"] });
-    expect(money[1]).toEqual({ label: "Videos tested each month", cells: ["Up to 50", "Up to 150", "Up to 50"] });
-    expect(money[2]).toEqual({ label: "How it starts", cells: ["7 days for $1, 100 credits", "7 days for $1, 100 credits", "No trial"] });
-    expect(money[3]).toEqual({ label: "Billing", cells: ["Monthly, cancel anytime", "Monthly, cancel anytime", "$399 once a year"] });
-    const buy = w.compare.groups.at(-1)!;
-    expect(buy.title).toBe("What credits buy, on every plan");
-    expect(buy.rows).toEqual([
-      { label: "A video tested", all: "10 credits" },
-      { label: "A remix of a viral video", all: "10 credits" },
-      { label: "A script", all: "2 credits" },
-      { label: "A hooks pack", all: "1 credit" },
-      { label: "Chat with your strategist", all: "Included, no credits" },
-    ]);
-  });
-
-  it("the groups in order, the yes/no rows and the account rows", () => {
-    const w = buildPriceWords(BILLING);
-    expect(w.compare.groups.map((g) => g.title)).toEqual([
-      "Credits and billing", "Test before you post", "Make the next one", "Account", "What credits buy, on every plan",
-    ]);
-    const [money, test, make, account] = w.compare.groups;
-    expect(money!.rows).toHaveLength(4);
-    const all = [true, true, true];
-    expect(test!.rows).toEqual([
-      { label: "Your video played to 1,000 viewers built from your account", cells: all },
-      { label: "The second they scroll, and who leaves", cells: all },
-      { label: "What holds attention, second by second", cells: all },
-      { label: "Who your viewers are, in their own words", cells: all },
-    ]);
-    expect(make!.rows).toEqual([
-      { label: "What’s blowing up in your niche", cells: all },
-      { label: "Any viral video, made yours as a script", cells: all },
-      { label: "Hooks tested on your audience", cells: all },
-      { label: "Your strategist, 24/7", cells: all },
-    ]);
-    // the year is the Creator plan: its support is Creator's
-    expect(account!.rows).toEqual([{ label: "Support", cells: ["Standard", "Priority", "Standard"] }]);
   });
 });

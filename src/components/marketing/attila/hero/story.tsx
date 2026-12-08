@@ -10,20 +10,16 @@
  * story-player.tsx). story-engine.ts moves both. Nothing inside is a link or a control: it is a picture, and its label
  * tells the whole story.
  */
-import { BackIcon, ComposeIcon, MenuIcon } from "@/components/shell/icons";
 import { cn } from "@/lib/utils";
 
 import app from "../platform/app.module.css";
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
-import { SAMPLE } from "../sample";
-import { lineY, SCENE_LINE, SENTENCE, TITLE } from "./film-data";
+import { lineY, SCENE_LINE, SENTENCE } from "./film-data";
 import { PICS } from "./film-markup";
 import { CLIP, CURVE, SCENES } from "./film-script";
 import { STORY_HOLD as HOLD } from "./story-script";
 import s from "./story.module.css";
 
-/** The chat's title, as her thread is named in the app's recents. */
-const THREAD = "My last video";
 
 /* the line (result/curve.tsx), drawn to stretch to its box: x in thousandths of the clip, y in the box's 70 px */
 const W = 1000;
@@ -35,24 +31,6 @@ const [N0, N1] = SCENES[1]!;
 const TICKS = SCENES.slice(1)
   .map(([t0]) => `M${xAt(t0).toFixed(1)} ${BASE}v-5`)
   .join("");
-
-/** The shell's phone band (shell/pushed-header.tsx in next-shell.tsx): Back (or the chat's menu), the title, New chat. */
-function Band({ title, sub, back }: { title: string; sub?: string; back?: boolean }) {
-  return (
-    <div className={s.band}>
-      <span className={s.btn} data-story-back={back ? "" : undefined}>
-        {back ? <BackIcon aria-hidden /> : <MenuIcon aria-hidden />}
-      </span>
-      <span className={s.title}>
-        <b>{title}</b>
-        {sub && <small>{sub}</small>}
-      </span>
-      <span className={s.btn}>
-        <ComposeIcon aria-hidden />
-      </span>
-    </div>
-  );
-}
 
 /** The window's words for a screen reader: the whole story, from the example's numbers. */
 export function storyLabel(): string {
@@ -67,7 +45,6 @@ export function Story() {
     <div className={s.win} data-story-window="" role="img" aria-label={storyLabel()}>
       <div className={s.fade} data-story-fade="" aria-hidden="true">
         <div className={s.screen} data-story-s1="">
-          <Band title={TITLE} back />
           <div className={s.page}>
             <div className={s.card}>
               <div className={s.tile} data-story-tile="">
@@ -125,7 +102,6 @@ export function Story() {
         </div>
 
         <div className={cn(s.screen, s.chat)} data-story-s2="">
-          <Band title={THREAD} sub={`For ${SAMPLE.creator.handle}`} />
           {/* the thread: story-chat.tsx, drawn in the browser when the window comes near */}
           <div className={cn(app.app, s.thread)} data-story-thread="" />
         </div>

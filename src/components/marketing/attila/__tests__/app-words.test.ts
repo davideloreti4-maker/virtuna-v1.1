@@ -218,10 +218,8 @@ describe("the words inside the panels are the app's own", () => {
 
   it("section 1's window says what the app's Discover, video page and remix sheet say (lib/discover-next/discover-words.ts)", () => {
     const D = DISCOVER_STRINGS;
-    expect(STEAL_APP.discover).toBe(D.hub.title);
     expect(STEAL_APP.tabs).toEqual([D.tabs.videos, D.tabs.collections, D.tabs.watchlist]);
     expect(STEAL_APP.search).toBe(D.placeholders.videos);
-    expect(STEAL_APP.video).toBe(D.video.title);
     expect(STEAL_APP.test).toBe(D.video.test);
     expect(STEAL_APP.remix).toBe(D.video.remix);
     expect(STEAL_APP.sheet).toBe(D.remixSheet.title);

@@ -16,7 +16,7 @@ import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
 import { Formats } from "./formats";
 import { SAMPLE } from "./sample";
-import { count, SCALE, spoken } from "./scale";
+import { count, spoken } from "./scale";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
@@ -190,8 +190,8 @@ function TikTokIcon() {
 }
 
 /**
- * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (the
- * twist, one tap from the window, a light travelling round its hairline), the headline (the dataset's live count in the
+ * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers; the pill over
+ * the headline went in the clean-UX pass, owner 2026-12-08: "too much going on"): the headline (the dataset's live count in the
  * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
  * creator's @ in the full tone, then steal and make it yours), the action (with "See how it works" beside it from 960 px)
  * then the strip of real viral posts (formats.tsx), then the app's window under its caption
@@ -216,17 +216,6 @@ export function Hero() {
   return (
     <section className={h.hero} aria-labelledby="attila-hero">
       <HeroFilm />
-      <a href="#clone" className={h.pill}>
-        <span className={h.tag}>{w.pill.tag}</span> {w.pill.text(count(SCALE.viewersPerTest))}
-        <svg className={h.chev} viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        {/* the light round the hairline: one dash laps this rect at an even speed (hero.module.css .lap). The rx
-            attribute is for Safari before 17.4, which ignores the CSS rx; the CSS (13.5, 14.5 from 960 px) wins elsewhere. */}
-        <svg className={h.lap} aria-hidden="true">
-          <rect rx={13.5} pathLength={100} />
-        </svg>
-      </a>
       <h1 id="attila-hero" className={h.h1}>
         <DatasetCount /> {w.title} <span>{w.titleEnd}</span>
       </h1>

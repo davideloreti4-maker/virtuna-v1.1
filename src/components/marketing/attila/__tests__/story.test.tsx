@@ -16,7 +16,7 @@ describe("the hero's window on phones", () => {
     expect(win.getAttribute("role")).toBe("img");
     expect(win.getAttribute("aria-label")).toBe(storyLabel());
     const s1 = win.querySelector("[data-story-s1]")!;
-    expect(s1.textContent).toContain("Video · 0:29");
+    expect(s1.textContent).not.toContain("Video · 0:29"); // no top bar (owner 2026-12-08)
     expect(win.querySelector("[data-story-count]")!.textContent).toBe("670");
     expect(s1.textContent).toContain("of 1,000 still watching");
     expect(s1.textContent).toContain(SENTENCE);
@@ -32,11 +32,12 @@ describe("the hero's window on phones", () => {
     expect(win.querySelector("[data-story-clip]")!.getAttribute("src")).toBeNull();
   });
 
-  it("leaves the chat's thread to the browser: the server draws its band and an empty thread", () => {
+  it("leaves the chat's thread to the browser, with no top bar over either screen (owner 2026-12-08)", () => {
     const { container } = render(<Story />);
     const s2 = container.querySelector("[data-story-s2]")!;
-    expect(s2.textContent).toContain("My last video");
-    expect(s2.textContent).toContain("For @nia-preps-daily");
+    expect(container.textContent).not.toContain("My last video");
+    expect(container.textContent).not.toContain("For @nia-preps-daily");
+    expect(container.querySelector("[data-story-back]")).toBeNull();
     expect(s2.querySelector("[data-story-thread]")!.childElementCount).toBe(0);
   });
 
@@ -196,7 +197,6 @@ describe("the phone window's engine", () => {
     expect(read()).toMatchObject({ count: "995", s1: "translateX(0%)", s2: "translateX(-100%)", field: "Reply…", asked: false, answered: false, chips: false });
     st.apply(storyAt(3.3));
     expect(read().count).toBe("670");
-    expect(win.querySelector("[data-story-back]")!.hasAttribute("data-press")).toBe(true);
     st.apply(storyAt(4.7));
     expect(read()).toMatchObject({ s1: "translateX(100%)", s2: "translateX(0%)", field: "Why did they scroll at 0:03?" });
     st.apply(storyAt(6.9));

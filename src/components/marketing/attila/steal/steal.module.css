@@ -11,9 +11,6 @@
 .screen[data-sx="chat"] { transform: translateX(100%); }
 .scroll { will-change: transform; }
 
-/* Discover's phone header: the menu, then the page's title */
-.dhead { display: flex; height: 52px; align-items: center; gap: 10px; padding: 0 12px; }
-.dhead b { font-size: 30px; line-height: 35px; font-weight: 640; letter-spacing: -0.03em; }
 /* the three tabs, underlined (discover-tabs.tsx) */
 .tabs { display: flex; gap: 24px; margin-top: 4px; padding: 0 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); font-size: 15px; font-weight: 560; }
 .tabs span { position: relative; display: flex; height: 44px; align-items: center; color: rgba(255, 255, 255, 0.57); }
@@ -36,7 +33,7 @@
 .by { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* the video's page: its cover, its two buttons on it, its words; the actions docked at the foot */
-.vpage { height: calc(100% - 52px); padding: 0 16px; will-change: transform; }
+.vpage { height: 100%; padding: 12px 16px 0; will-change: transform; }
 .cover { position: relative; height: 408px; overflow: hidden; border-radius: 24px; background: #262626; }
 .cover img { object-position: 50% 12%; }
 .cbtns { position: absolute; right: 12px; top: 12px; display: flex; gap: 8px; }
@@ -64,5 +61,4 @@
 /* the chat: the band, the thread, the field; the view closes in on the card at the end */
 .zoom { position: absolute; inset: 0; display: flex; flex-direction: column; will-change: transform; }
 .zoom > :global(.ax-thread) { flex: 1; min-height: 0; height: auto; }
-.zoom [data-sx="title"] { opacity: 0; }
 .zoom :global(.ax-slot) { transition: transform 0.15s ease; }

@@ -23,8 +23,9 @@ function expectAppArc(d: string) {
 describe("section 1's window: the app's own screens, from a viral video to her own hook, tested", () => {
   it("is Discover's Outliers, the video's page with its sheet, then the chat the remix opens, in the app's words", () => {
     const { container: c } = render(<StealScreens />);
-    // Discover (discover-words.ts): the title, the three tabs, the search; four videos, the one she taps last
-    expect(c.querySelector('[data-sx="disc"]')!.textContent).toContain(APP.discover);
+    // Discover (discover-words.ts), no top bar (owner 2026-12-08): the three tabs, the search; four videos, the one she
+    // taps last
+    expect(c.textContent).not.toMatch(/^Discover|Video\b/);
     for (const t of APP.tabs) expect(c.querySelector('[data-sx="disc"]')!.textContent).toContain(t);
     expect(screen.getByText(APP.search)).toBeTruthy();
     expect(GRID).toHaveLength(4);

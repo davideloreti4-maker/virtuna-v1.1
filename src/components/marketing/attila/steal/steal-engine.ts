@@ -29,7 +29,6 @@ export function createSteal(win: HTMLElement): WindowEngine {
   const go = q("go");
   const chat = q("chat");
   const zoom = q("zoom");
-  const title = q("title");
   const col = q("col");
   const link = q("link");
   const card = q("card");
@@ -38,7 +37,7 @@ export function createSteal(win: HTMLElement): WindowEngine {
   const arc = slot?.querySelector<SVGElement>(".ax-g-v");
   const num = slot?.querySelector<SVGElement>(".ax-g-n");
   const parts = card ? [...card.querySelectorAll<HTMLElement>(".ax-land")] : [];
-  const needed = [all, disc, grid, picked, video, vscroll, remix, scrim, sheet, typed, caret, go, chat, zoom, title, col, link, card, slot, label, arc, num];
+  const needed = [all, disc, grid, picked, video, vscroll, remix, scrim, sheet, typed, caret, go, chat, zoom, col, link, card, slot, label, arc, num];
   if (needed.some((n) => !n)) return NOOP;
 
   /* the measures, from the window as drawn */
@@ -83,7 +82,6 @@ export function createSteal(win: HTMLElement): WindowEngine {
       p.style.opacity = u.toFixed(3);
       p.style.transform = `translateY(${(6 * (1 - u)).toFixed(1)}px)`;
     }
-    title!.style.opacity = v.title.toFixed(3);
     slot!.style.transform = v.slotPress ? `scale(${PRESS})` : "";
     slot!.setAttribute("data-g", v.gauge);
     const words = v.gauge === "done" ? LABELS.wouldStop : LABELS.simulateHook;

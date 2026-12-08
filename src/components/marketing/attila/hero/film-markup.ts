@@ -21,7 +21,6 @@ import {
   SPOKEN,
   STAYED,
   stayedWord,
-  TITLE,
   wordOf,
   type RingGroup,
 } from "./film-data";
@@ -48,10 +47,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const f1 = (n: number) => n.toFixed(1);
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
 
-/* ── the app's glyphs: the shell's line icons (shell/icons.tsx: 24 x 24, stroke 1.75) and the player's filled marks ── */
-const ic = (d: string) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const BACK = '<path d="m14.5 6-6 6 6 6"/>';
+/* ── the app's glyphs: the player's filled marks ── */
 const glyph = (cls: string, d: string) => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${d}</svg>`;
 const PLAY = '<path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l11-6.8a.6.6 0 0 0 0-1L8.9 4.7a.6.6 0 0 0-.9.5z"/>';
 const PAUSE = '<rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/>';
@@ -221,8 +217,8 @@ const audience = () =>
 const panels = () => `<div class="hf-pans"><div class="hf-pn on" data-k="0">${audience()}</div></div>`;
 
 /* ── the screen (result-page.tsx + WideFrame) ──
-   The header row (Back, the title); the tile and the count at the left; at the right the sentence's card, the line's
+   No header row (owner 2026-12-08: no top bar in the animations); the tile and the count at the left; at the right the sentence's card, the line's
    card, the switch and the panel. */
 export const resultHtml = () =>
-  `<div class="hf-tb"><span class="hf-btn">${ic(BACK)}</span><b>${TITLE}</b></div><div class="vf vf-d"><div class="vf-left">${tile()}${under()}</div><div class="vf-right"><div class="vf-card vf-sc">${moment()}</div>` +
+  `<div class="vf vf-d"><div class="vf-left">${tile()}${under()}</div><div class="vf-right"><div class="vf-card vf-sc">${moment()}</div>` +
   `<div class="vf-card vf-lc">${lineFrame("hfd", PLOT)}</div><div class="vf-rest">${tabs()}${panels()}</div></div></div>`;

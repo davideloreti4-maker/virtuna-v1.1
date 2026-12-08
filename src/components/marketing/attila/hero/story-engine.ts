@@ -29,7 +29,8 @@ export function createStory(win: HTMLElement, { reduced }: { reduced: boolean })
   const plot = q("[data-story-plot]")!;
   const readout = q("[data-story-readout]")!;
   const moment = q("[data-story-moment]")!;
-  const back = q("[data-story-back]")!;
+  /* the band's Back is not drawn (the window shows no top bar); the press is kept for a band that returns */
+  const back = q("[data-story-back]");
   const field = q(".ax-field > p")!;
   const send = q(".ax-send");
   const ask = q('.ax-part[data-k="ask"]')!;
@@ -79,7 +80,7 @@ export function createStory(win: HTMLElement, { reduced }: { reduced: boolean })
     plot.toggleAttribute("data-lit", f.bandLit);
     readout.textContent = f.readout;
     moment.toggleAttribute("data-dim", f.playing && !f.momentLit);
-    back.toggleAttribute("data-press", f.backPressed);
+    back?.toggleAttribute("data-press", f.backPressed);
     s1.style.transform = `translateX(${Math.round(f.slide * 100)}%)`;
     s2.style.transform = `translateX(${Math.round((f.slide - 1) * 100)}%)`;
     field.textContent = f.typed || placeholder;
