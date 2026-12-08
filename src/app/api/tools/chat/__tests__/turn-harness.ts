@@ -108,6 +108,10 @@ const qwen = vi.hoisted(() => ({
   rounds: [] as Array<() => AsyncIterable<unknown>>,
   failAt: new Map<number, Error>(),
   calls: [] as Array<Record<string, unknown>>,
+  /** Answers for non-streaming calls (the rolling summary's fold), in order. A promise holds its call until it settles. */
+  plain: [] as Array<string | Error | Promise<string>>,
+  /** The params of every non-streaming call, in order. Never counted as a round. */
+  plainCalls: [] as Array<Record<string, unknown>>,
 }));
 vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/engine/qwen/client")>()),
@@ -115,7 +119,19 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
     chat: {
       completions: {
         create: async (params: Record<string, unknown>, opts?: { signal?: AbortSignal }) => {
-          qwen.calls.push(params);
+          // A non-streaming call is not a chat round (the rolling summary's fold): answered from `plain`.
+          if (params.stream !== true) {
+            qwen.plainCalls.push(params);
+            const next = qwen.plain.shift();
+            if (next instanceof Error) throw next;
+            const content = (await next) ?? "";
+            return {
+              choices: [{ message: { content }, finish_reason: "stop" }],
+              usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_100 },
+            };
+          }
+          // Copied at call time: the loop pushes its reply and tool results onto this same array afterwards.
+          qwen.calls.push(Array.isArray(params.messages) ? { ...params, messages: [...params.messages] } : params);
           const n = qwen.calls.length;
           const failure = qwen.failAt.get(n);
           if (failure) throw failure;
@@ -214,6 +230,8 @@ beforeEach(() => {
   qwen.rounds = [];
   qwen.failAt.clear();
   qwen.calls = [];
+  qwen.plain = [];
+  qwen.plainCalls = [];
   holding = null;
   shared.onRun = null;
   shared.runHold = null;
@@ -280,6 +298,12 @@ export const callRound = (name: string, args: object) =>
 export function script(rounds: Array<() => AsyncIterable<unknown>>): void {
   qwen.rounds = rounds;
 }
+/** The answers the next non-streaming calls (the rolling summary's fold) get, in order; a promise holds its call. */
+export function scriptFold(replies: Array<string | Error | Promise<string>>): void {
+  qwen.plain = [...replies];
+}
+/** The params of every non-streaming call so far. */
+export const foldRequests = () => qwen.plainCalls;
 /** Round `n` (1-based) throws instead of streaming. */
 export function failRound(n: number, error: Error): void {
   qwen.failAt.set(n, error);

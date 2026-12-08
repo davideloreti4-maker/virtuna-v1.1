@@ -2420,6 +2420,47 @@ export type Database = {
         }
         Relationships: []
       }
+      thread_summaries: {
+        Row: {
+          created_at: string
+          folded_rows: number
+          id: string
+          model: string
+          path_key: string
+          summary: string
+          thread_id: string
+          through_row_id: string
+        }
+        Insert: {
+          created_at?: string
+          folded_rows: number
+          id?: string
+          model: string
+          path_key: string
+          summary: string
+          thread_id: string
+          through_row_id: string
+        }
+        Update: {
+          created_at?: string
+          folded_rows?: number
+          id?: string
+          model?: string
+          path_key?: string
+          summary?: string
+          thread_id?: string
+          through_row_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "thread_summaries_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       threads: {
         Row: {
           active_audience_id: string | null
