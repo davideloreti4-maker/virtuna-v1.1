@@ -73,11 +73,12 @@ import type { HookCardBlock, HookProof } from "@/lib/tools/blocks";
 import type { RunnerPinContext } from "./predicted-pin";
 import { gatherCorpusForRun } from "@/lib/grounding/gather-for-run";
 import type { RunEvidence } from "@/lib/tools/evidence";
-import { buildProofFromSource, coerceSourceIndex } from "./build-proof";
+import { buildProofFromSource, coerceSourceIndex, sourceProof } from "./build-proof";
 import { buildAdaptProfile } from "./adapt-profile";
 import type { RetrievedExample } from "@/lib/grounding/types";
 import {
   plausibleSeedHook,
+  remixReadout,
   requestedCount,
   trimExamplesToBundle,
   createSourceDiversityCap,
@@ -131,7 +132,7 @@ function isGroundingAdaptEnabled(): boolean {
  * `response_format: json_object`. DashScope/Qwen rejects json_object mode with a
  * 400 ("messages must contain the word 'json'") unless the literal word appears
  * in the messages; the compiled KC prompt is pure craft knowledge and carries no
- * serialization directive, so the contract lives here (mirrors IDEAS_OUTPUT_CONTRACT
+ * serialization directive, so the contract lives here (mirrors ideasOutputContract's
  * pattern — 03-04 bug #3).
  *
  * Requests DISTINCT-mechanism hooks (intra-batch diversity per corpus/hooks.md §4A).
@@ -174,17 +175,37 @@ const WHY_FIELD = `, "why": string`;
 const WHY_RULE = ` "why" is ONE plain sentence, at most 14 words, saying why a person scrolling stops on this hook. Write it from that person's seat: "you" is the viewer, never the creator, and never "I", "me", "they" or "them". Use short, everyday words a friend would use. It must be about THIS hook: name the thing in it that does the work. Never use theory terms (not "cognitive dissonance", "curiosity gap", "pattern interrupt", "prediction error", "mechanism", "archetype"), never name a kind of viewer (not "lurker", "loyalist", "scanner", "skeptic"), never mention the creator's brand or earlier videos, do not quote or repeat the hook, no dash. Shape: "<what this hook does>, so you <what you do>." One example of the shape, never reuse its words: "It dares a friend by name, so you wait to hear why."`;
 
 /**
+ * Which pack rule the writer gets. `plain`: no corpus reached it. `cite`: a numbered GROUNDING list
+ * it tags with `sourceIndex`. `remix` (one proven video per run, owner 2026-12-07): ONE video the
+ * single-source header tells every hook to remix, and the server attaches it to every card.
+ */
+type HooksContract = "plain" | "cite" | "remix";
+
+/**
+ * The pack rule of a single-source run. The header says every hook remixes ONE video; asking for N
+ * DISTINCT-mechanism hooks beside it handed the writer two instructions that cannot both hold. So
+ * the N hooks differ by subject and angle on the video's shape, never by mechanism.
+ *
+ * The cached system prompt (KC_HOOKS_SLICE) still carries the INTRA-BATCH DIVERSITY RULE, "each
+ * hook a different archetype". The prompt stays byte-stable (warm-cache prefix), so this rule waives
+ * it by name, here and only on a single-source run.
+ */
+const remixPackRule = (count: number) =>
+  `${count} STRONG objects, each a REMIX of the ONE video in the GROUNDING block: a different subject or angle on its shape, each keeping its cadence and where its turn lands. They differ by subject and angle, never by mechanism. The INTRA-BATCH DIVERSITY RULE above does not apply on this run: every hook shares the one video's archetype and mechanism; vary the subject and angle, not the structure`;
+
+/**
  * COUNT IS A PARAMETER now (Stage A, N-4): "3 hooks for my video" used to get 5 — the
  * contract hardcoded HOOK_COUNT. `count` defaults to HOOK_COUNT, so an uncounted ask
- * keeps the byte-identical contract (warm-cache prefix + regression gate).
+ * keeps the byte-identical contract (warm-cache prefix + regression gate). `remix` swaps the pack
+ * rule only (a single-source run); off, the contract is byte-identical.
  */
-const hooksOutputContract = (count: number) => `
+const hooksOutputContract = (count: number, remix = false) => `
 
 ---
 
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "hooks": [ { "hookLine": string, "mechanism": string, "seedHook": string, "channel": string | null, "needsTake": boolean${PROJECTION_FIELD}${VISUAL_HOOK_FIELD}${WHY_FIELD} } ] }
-Return a "hooks" array of exactly ${count} STRONG, DISTINCT-mechanism objects — each must earn its place (these are all shown to the creator, not filtered). Every field is required; "hookLine" and "seedHook" must be non-empty. "mechanism" is plain-prose reasoning — never a bracket-tag. "channel" is the delivery channel (spoken/visual/caption/edit/audio) or null.${PROJECTION_RULE}${VISUAL_HOOK_RULE}${WHY_RULE}`;
+Return a "hooks" array of exactly ${remix ? remixPackRule(count) : `${count} STRONG, DISTINCT-mechanism objects`} — each must earn its place (these are all shown to the creator, not filtered). Every field is required; "hookLine" and "seedHook" must be non-empty. "mechanism" is plain-prose reasoning — never a bracket-tag. "channel" is the delivery channel (spoken/visual/caption/edit/audio) or null.${PROJECTION_RULE}${VISUAL_HOOK_RULE}${WHY_RULE}`;
 
 /**
  * Grounded output contract (§11f receipts-on-cards). Used ONLY when a corpus grounding block
@@ -226,7 +247,8 @@ any of them has failed its assignment. Do not hedge toward the middle.`,
  * the ideas and script contracts do: "the exact bracketed slug" is the wording that made the model
  * return "[lurker]" (see normalizeTargetArchetype), and it contradicted the block beside it.
  */
-function targetedOutputContract(grounded: boolean, count: number): string {
+function targetedOutputContract(contract: HooksContract, count: number): string {
+  const grounded = contract === "cite";
   const groundedField = grounded
     ? `, "sourceIndex": number`
     : "";
@@ -240,7 +262,7 @@ function targetedOutputContract(grounded: boolean, count: number): string {
 
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "hooks": [ { "hookLine": string, "mechanism": string, "seedHook": string, "channel": string | null, "needsTake": boolean, "targetArchetype": string${groundedField}${PROJECTION_FIELD}${VISUAL_HOOK_FIELD}${WHY_FIELD} } ] }
-Return a "hooks" array of exactly ${count} STRONG, DISTINCT-mechanism objects, in assignment order — hook N targets person N from the list above. Every field is required; "hookLine" and "seedHook" must be non-empty. "mechanism" is plain-prose reasoning — never a bracket-tag. "channel" is the delivery channel (spoken/visual/caption/edit/audio) or null. "targetArchetype" is the bare slug of the person this hook was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}${VISUAL_HOOK_RULE}${WHY_RULE}`;
+Return a "hooks" array of exactly ${contract === "remix" ? `${remixPackRule(count)}. In assignment order` : `${count} STRONG, DISTINCT-mechanism objects, in assignment order`} — hook N targets person N from the list above. Every field is required; "hookLine" and "seedHook" must be non-empty. "mechanism" is plain-prose reasoning — never a bracket-tag. "channel" is the delivery channel (spoken/visual/caption/edit/audio) or null. "targetArchetype" is the bare slug of the person this hook was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}${VISUAL_HOOK_RULE}${WHY_RULE}`;
 }
 
 /**
@@ -322,6 +344,14 @@ export interface HooksPipelineInput {
    * warrant, so the wait can never advertise evidence the cards then disclaim.
    */
   onEvidence?: (evidence: RunEvidence) => void;
+  /**
+   * A source chosen upstream (owner 2026-12-07): the row id of the proven video the carried line
+   * (`anchor`) was built on, so hooks written from an idea stay on that idea's video. Resolved by
+   * the route from the thread's own cards (`sourceIdForAnchor`); absent → the run picks its own.
+   */
+  sourceId?: string | null;
+  /** The run's source as a receipt, sent only once the cards carry it — the route's `source` SSE frame. */
+  onSource?: (proof: HookProof) => void;
 }
 
 // ─── Output type ─────────────────────────────────────────────────────────────
@@ -438,7 +468,7 @@ function coercePersonaStops(raw: unknown): number {
  */
 async function generateHooksStructured(
   userMessage: string,
-  grounded: boolean,
+  contract: HooksContract,
   targets: PersonaTarget[],
   count: number,
 ): Promise<StructuredHook[]> {
@@ -453,10 +483,10 @@ async function generateHooksStructured(
   // regression gate): no audience, no real people, no cast — the honest degrade.
   const outputContract =
     targets.length > 0
-      ? targetedOutputContract(grounded, count)
-      : grounded
+      ? targetedOutputContract(contract, count)
+      : contract === "cite"
         ? hooksOutputContractGrounded(count)
-        : hooksOutputContract(count);
+        : hooksOutputContract(count, contract === "remix");
 
   let raw: string;
   try {
@@ -626,6 +656,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     scrapeAvailable,
     grounded: corpusGrounded,
     adapted: corpusAdapted,
+    source,
   } = await gatherCorpusForRun({
     enabled: isGroundingEnabled(),
     skill: "hooks", // → the madlib slice: the reusable skeleton a proven hook ran on
@@ -642,6 +673,8 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     // The briefer re-voices proven structures toward THIS creator, so hand it their profile.
     adapt: isGroundingAdaptEnabled(),
     adaptProfile: buildAdaptProfile(profileRow),
+    single: true,
+    pinnedSourceId: input.sourceId ?? null,
   });
 
   // ── GENERATE: assemble bundle → Qwen json_object generation ──────────────────
@@ -660,6 +693,27 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     },
     profileRow,
   );
+
+  // One proven video per run (owner 2026-12-07): the server attaches the run's source to every
+  // hook, so the writer is never asked to cite on a single-source run (the plain contract has no
+  // sourceIndex). The receipt is attached only if the source SURVIVED assembly: an over-cap bundle
+  // sheds the corpus first, and a card must never claim a video its writer did not see.
+  const runProof =
+    source && corpus && trimExamplesToBundle(userMessage, corpus, [source]).length > 0 ? sourceProof(source) : null;
+  // The `source` frame is announced HERE, from the receipt the cards will carry — not by the seam at
+  // pick time, when assembly could still shed the corpus and leave the cards with no receipt.
+  if (runProof && input.onSource) {
+    try {
+      input.onSource(runProof);
+    } catch (err) {
+      console.warn(`[grounding] source emit failed (ignored): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  const citeSources = Boolean(corpus) && !source;
+  // The pack rule follows what the writer is shown: one video it must remix (its receipt survived
+  // assembly), a numbered list it cites from, or nothing. A source whose corpus the assembler shed
+  // was never seen, so its run gets the plain rule, not one pointing at a GROUNDING block that is gone.
+  const contract: HooksContract = runProof ? "remix" : citeSources ? "cite" : "plain";
 
   // Record which path shipped (Open Q1 resolved decision — mirrors ideas-runner)
   const seedHookPath: "structured" | "markered" = "structured";
@@ -682,7 +736,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
   // carries the whole pipeline: the candidates AND their /10 projection AND the ranking signal.
   // ── STAGE: Generating (real boundary — the single LLM call) ──
   input.onStage?.("Generating", "active");
-  const firstBatch = await generateHooksStructured(userMessage, Boolean(corpus), targets, count);
+  const firstBatch = await generateHooksStructured(userMessage, contract, targets, count);
   input.onStage?.("Generating", "done");
   if (firstBatch.length === 0) {
     return { blocks: [], warnings: allWarnings, seedHookPath, scrapeAvailable };
@@ -744,7 +798,7 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
       try {
         const revised = await generateHooksStructured(
           buildRevisePrompt(userMessage, first.rejections),
-          Boolean(corpus),
+          contract,
           targets,
           count,
         );
@@ -826,20 +880,26 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
     // The madlib check binds to the RAW-SLICE corpus only: under the adapt brief the model
     // consumed the FITTED line, not the madlib, and re-voicing is the design — the lexical
     // check strips 23/28 honest brief citations (measured, 07-15 A/B raw output).
-    const decision = resolveAttribution({
-      sourceIndex: candidate.hook.sourceIndex,
-      shownExamples,
-      allExamples: groundingExamples,
-      line: candidate.hook.hookLine,
-      adapted: corpusAdapted,
-      admit: diversity.admit,
-    });
-    const proof = decision.proof;
-    attributionTrail.push(
-      decision.reason === "kept" && decision.example
-        ? `${rank}:kept(td=${decision.example.teardownId},@${decision.example.handle})`
-        : `${rank}:${decision.reason}`,
-    );
+    let proof: HookProof | null;
+    if (runProof) {
+      proof = runProof;
+      attributionTrail.push(`${rank}:run-source(td=${runProof.teardownId ?? "?"},@${runProof.handle})`);
+    } else {
+      const decision = resolveAttribution({
+        sourceIndex: candidate.hook.sourceIndex,
+        shownExamples,
+        allExamples: groundingExamples,
+        line: candidate.hook.hookLine,
+        adapted: corpusAdapted,
+        admit: diversity.admit,
+      });
+      proof = decision.proof;
+      attributionTrail.push(
+        decision.reason === "kept" && decision.example
+          ? `${rank}:kept(td=${decision.example.teardownId},@${decision.example.handle})`
+          : `${rank}:${decision.reason}`,
+      );
+    }
 
     // WHO this hook was written for. The reaction half (verdict/quote) is NULL now — no SIM ran on
     // this path — so bindTarget receives an EMPTY panel and returns the assignment WITHOUT a
@@ -910,8 +970,11 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
   // Grounded runs only — on an ungrounded run every card is trivially `model-zero` and the line
   // would be noise. Permanent instrumentation: the receipt rate is now one grep, not archaeology.
   if (corpusGrounded) {
-    const kept = attributionTrail.filter((t) => t.includes(":kept")).length;
-    console.info(`[attribution] hooks: kept ${kept}/${ranked.length} — [${attributionTrail.join(", ")}]`);
+    const kept = attributionTrail.filter((t) => t.includes(":kept") || t.includes(":run-source")).length;
+    // A run-source pack carries the receipt on every card, so `kept` alone says nothing about whether
+    // the writer remixed the video. The madlib count does: a READOUT only, it never gates a receipt.
+    const remix = runProof ? ` · ${remixReadout(runProof.hookTemplate, ranked.map((c) => c.hook.hookLine))}` : "";
+    console.info(`[attribution] hooks: kept ${kept}/${ranked.length}${remix} — [${attributionTrail.join(", ")}]`);
   }
 
   // ── STAGE: Ranking (done) — cards are built + ready to stream ──
