@@ -143,6 +143,30 @@ describe("GET /api/threads/open — with open thread", () => {
 
     expect(mockLoadMessages).not.toHaveBeenCalled();
   });
+
+  it("sends the current path, the current question carrying every version (chat regenerate and edit §6.1)", async () => {
+    mockCreateClient.mockResolvedValue(makeSupabase("user-1"));
+    mockGetOpenThread.mockResolvedValue({ id: "t1", type: "open", user_id: "user-1", reading_id: null });
+    const m = (id: string, role: "user" | "assistant", props: Record<string, unknown>): HydratedMessage => ({
+      id,
+      thread_id: "t1",
+      role,
+      created_at: "2026-06-18T10:00:00Z",
+      blocks: [{ type: "markdown", props }],
+    });
+    mockLoadMessages.mockResolvedValue([
+      m("q1", "user", { text: "best time to post?" }),
+      m("a1", "assistant", { text: "Evenings." }),
+      m("q2", "user", { text: "best time to post?", replaces: "q1" }),
+      m("a2", "assistant", { text: "Mornings." }),
+    ]);
+
+    const body = await (await callGET()).json();
+    expect(body.messages.map((x: { id: string }) => x.id)).toEqual(["q2", "a2"]);
+    expect(body.messages[0].versions.current).toBe(1);
+    expect(body.messages[0].versions.members.map((rows: Array<{ id: string }>) => rows.map((r) => r.id))).toEqual([["q1", "a1"], ["q2", "a2"]]);
+    expect(body.messages[1]).not.toHaveProperty("versions");
+  });
 });
 
 // ─── The funnel wall — the verdict seal (ONBOARDING-FUNNEL-DESIGN.md §0b②) ────

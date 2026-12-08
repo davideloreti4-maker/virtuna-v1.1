@@ -173,6 +173,10 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
     switch (block.type) {
       case "run-header":
         return;
+      case "turn-choice":
+        // Which version of a turn the creator chose (chat regenerate and edit §4.2): read by the version
+        // resolver and stripped before a turn is built; never drawn.
+        return;
       case "turn-status": {
         const p = block.props as TurnStatusBlock["props"];
         if (p.status === "resumed") return;
