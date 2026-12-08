@@ -18,6 +18,7 @@ import { WithFilmButton } from "./film-button";
 import { RemixFilmSheet, quoted } from "./film-sheet";
 import { ChevronIcon, DocIcon } from "./field-icons";
 import { ExternalIcon } from "./answer-icons";
+import { useLandedNews } from "./landed-news";
 import { QuietCopyButton, useCopyText } from "./sheet-actions";
 import { sourceStatsOf } from "./source-strip";
 import { TestStatus } from "./test-status";
@@ -38,7 +39,9 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
  *   (no cost shown), "Waiting", "Testing" over its bar, then the number as a chip and "would stop to
  *   watch" (one link to its result page when it is given one); after a failure "Couldn't test" and the
  *   pill again. The pill leaves as its test starts: focus goes to the slot's box, which stays
- *   (`useFocusHold`, final review F1; no ring: a place, not a control).
+ *   (`useFocusHold`, final review F1; no ring: a place, not a control). What lands is said once in a
+ *   polite region, "The hook: 41% would stop to watch" or "The hook: couldn't test", as the script's
+ *   opening says its own; a page flip says nothing (`HookTest`, one per page).
  * - The borrowed format as up to four numbered steps (`formatSteps`) on grey discs: two columns
  *   while every step is a short label, one column on a phone when any is longer (review
  *   2026-11-23: real step names wrapped and left the grid ragged).
@@ -294,6 +297,44 @@ function Pager({ index, count, onPage, style }: { index: number; count: number; 
   );
 }
 
+/** A remix page's hook test, as `RemixAnswer`'s `hookOf` gives it. */
+type HookTestOf = { state: GaugeState; failed?: boolean; onSimulate?: () => void; href?: string | null };
+
+/**
+ * A page's hook test: the slot (`TestStatus`, the script's opening's) in its one box, and the polite region
+ * that says what lands in it, "The hook: 41% would stop to watch" or "The hook: couldn't test"
+ * (`useLandedNews`, as the script's opening). The card mounts one per page (`key={index}`): a flip to
+ * another page starts its region from that page's state, so a page already tested is not said as if it
+ * had just landed. The pressed pill leaves as its test starts: focus goes to the box, which stays
+ * (`useFocusHold`, final review F1; no ring: a place, not a control).
+ */
+function HookTest({ text, hook, style }: { text: string; hook: HookTestOf; style: CSSProperties }) {
+  const hold = useFocusHold();
+  const box = useRef<HTMLDivElement>(null);
+  const failed = hook.failed ?? false;
+  const onSimulate = hook.onSimulate;
+  const onTest = onSimulate
+    ? () => {
+        hold(() => box.current);
+        onSimulate();
+      }
+    : undefined;
+  const news = useLandedNews(hook.state, failed, "The hook");
+  return (
+    <>
+      {/* One element whatever the slot is (the pill, Waiting, Testing, the number, its link), so its
+          number is not landed again; 40 tall in every state, so the steps below never jump. */}
+      <div ref={box} data-part="hook-test" tabIndex={-1} className="land mt-0.5 flex h-10 items-center" style={{ ...style, ...NO_RING }}>
+        <TestStatus variant="slot" state={hook.state} failed={failed} text={text} label="Test the hook" onTest={onTest} href={hook.href ?? null} />
+      </div>
+      {/* Mounted with the slot, empty, so a change is heard; never what the page already showed. */}
+      <p aria-live="polite" aria-atomic="true" data-part="hook-news" className="sr-only">
+        {news}
+      </p>
+    </>
+  );
+}
+
 /**
  * A remix page's places in a landing (thread feel §4.3), one after another in the card's order: the
  * source row, the headline, the slot, the steps, the button, the pager; a part the page does not
@@ -319,7 +360,7 @@ export function RemixAnswer({
 }: {
   items: RemixCardBlock[];
   /** The adapted hook's test: its state, whether its last run failed, what a tap on the pill does, and its result page (step 2). */
-  hookOf: (adaptedHook: string) => { state: GaugeState; failed?: boolean; onSimulate?: () => void; href?: string | null };
+  hookOf: (adaptedHook: string) => HookTestOf;
   onScript?: (adaptedHook: string) => void;
   /** The quiet Save of a page (`CardSave`, type "remix"), beside its Copy; none: no Save is drawn. */
   save?: (item: RemixCardBlock, index: number) => React.ReactNode;
@@ -329,23 +370,12 @@ export function RemixAnswer({
   const [page, setPage] = useState(0);
   // What each read that answered found, by blueprint and variant (`readKey`): kept for the life of the card.
   const [reads, setReads] = useState<Readonly<Record<string, readonly RemixBeatRow[]>>>({});
-  // The hook's box takes focus when the pressed pill leaves with its test.
-  const hold = useFocusHold();
-  const hookBox = useRef<HTMLDivElement>(null);
   const index = Math.max(0, Math.min(page, items.length - 1));
   const item = items[index];
   if (!item) return null;
 
   const { adaptedHook, formatBorrowed, proof, coverUrl } = item.props;
   const source = hasSource(item.props);
-  const hook = hookOf(adaptedHook);
-  const onSimulate = hook.onSimulate;
-  const testHook = onSimulate
-    ? () => {
-        hold(() => hookBox.current);
-        onSimulate();
-      }
-    : undefined;
   const steps = formatSteps(formatBorrowed);
   const paged = items.length > 1;
   const land = remixLands(item, paged);
@@ -365,25 +395,8 @@ export function RemixAnswer({
       >
         {keepHyphens(quoted(adaptedHook))}
       </p>
-      {/* One element whatever the slot is (the pill, Waiting, Testing, the number, its link), so its
-          number is not landed again; 40 tall in every state, so the steps below never jump. */}
-      <div
-        ref={hookBox}
-        data-part="hook-test"
-        tabIndex={-1}
-        className="land mt-0.5 flex h-10 items-center"
-        style={{ ...landStyle(land.slot), ...NO_RING }}
-      >
-        <TestStatus
-          variant="slot"
-          state={hook.state}
-          failed={hook.failed ?? false}
-          text={adaptedHook}
-          label="Test the hook"
-          onTest={testHook}
-          href={hook.href ?? null}
-        />
-      </div>
+      {/* Per page: a flip mounts the next page's test afresh, so its region starts from that page's state. */}
+      <HookTest key={index} text={adaptedHook} hook={hookOf(adaptedHook)} style={landStyle(land.slot)} />
       {steps.length > 0 && (
         <ol
           data-part="steps"

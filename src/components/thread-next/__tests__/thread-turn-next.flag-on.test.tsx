@@ -580,6 +580,51 @@ describe("the remix", () => {
     expect(await within(box()).findByRole("img", { name: "52% would stop to watch" })).toHaveAttribute("data-value", "52");
     expect(box()).not.toHaveTextContent("Couldn't test");
   });
+
+  // As the script's opening: what lands is said once in the card's polite region; a failure the same way; a
+  // page flip, tested page or not, says nothing. Every text the region takes is recorded, as a screen reader
+  // would hear it.
+  it("its test is said as it lands, once: 'The hook: 52% would stop to watch'; a failure 'The hook: couldn't test'; a page flip nothing", async () => {
+    const other = remix("Nobody tells you the cheapest protein is in the freezer aisle");
+    const seal = { pct: 70, band: null, at: "2026-11-22T00:00:00Z", population: population(38) };
+    renderTurn(
+      { userTurn: "Remix @lacapture’s video", blocks: [runHeader("remix"), REMIX_CAMERA, other] },
+      { threadId: "00000000-0000-4000-8000-0000000000bb", seals: { [other.props.adaptedHook]: seal } },
+    );
+    const region = () => document.querySelector<HTMLElement>('[data-part="hook-news"]')!;
+    const said: string[] = [];
+    // Only a change inside a region counts: a region mounted by a page flip is the page changing, not news.
+    const watch = new MutationObserver((records) => {
+      for (const r of records) {
+        const el = (r.target instanceof Element ? r.target : r.target.parentElement)?.closest('[data-part="hook-news"]');
+        if (el?.textContent) said.push(el.textContent);
+      }
+    });
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+
+    // Page 1 fails, then its retry lands.
+    fireEvent.click(screen.getByRole("button", { name: /^Test the hook: I’m gonna show/ }));
+    await settle();
+    await act(async () => reacts()[0]!.resolve(new Response("{}", { status: 500 })));
+    await waitFor(() => expect(region()).toHaveTextContent(/^The hook: couldn't test$/));
+    fireEvent.click(screen.getByRole("button", { name: /^Test the hook: I’m gonna show/ }));
+    await settle();
+    expect(region()).toBeEmptyDOMElement();
+    await act(async () => reacts()[1]!.resolve(reacted(52)));
+    await waitFor(() => expect(region()).toHaveTextContent(/^The hook: 52% would stop to watch$/));
+    await settle();
+
+    // Page 2 is tested already: flipping to it and back says nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("img", { name: "38% would stop to watch" })).toBeInTheDocument();
+    expect(region()).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(region()).toBeEmptyDOMElement();
+    await settle();
+    watch.disconnect();
+
+    expect(said).toEqual(["The hook: couldn't test", "The hook: 52% would stop to watch"]);
+  });
 });
 
 // Final review F1, through the thread's real queue: a press that starts a test takes its control away

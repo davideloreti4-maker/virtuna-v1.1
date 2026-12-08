@@ -253,6 +253,98 @@ describe("RemixAnswer — the hook's test, the script's slot", () => {
   });
 });
 
+// As the script's opening says its own (`useLandedNews`): what lands in the hook's slot is said once, in the
+// card's own polite region; a page flip is not news.
+describe("RemixAnswer — the hook's news", () => {
+  const news = () => document.querySelectorAll<HTMLElement>('[data-part="hook-news"]');
+  const draw = (hook: { state: GaugeState; failed?: boolean; href?: string | null }, items = [REMIX_CAMERA]) => (
+    <RemixAnswer items={items} hookOf={() => hook} />
+  );
+
+  it("one polite, atomic, visually hidden region in every state, one per card even with a pager", () => {
+    const { rerender, container } = render(draw({ state: { kind: "empty" } }));
+    for (const hook of [
+      { state: { kind: "empty" } as GaugeState },
+      { state: { kind: "waiting" } as GaugeState },
+      { state: { kind: "running" } as GaugeState },
+      { state: { kind: "done", value: 41 } as GaugeState },
+      { state: { kind: "done", value: 41 } as GaugeState, href: "/simulation/hook/t/k" },
+      { state: { kind: "empty" } as GaugeState, failed: true },
+    ]) {
+      rerender(draw(hook));
+      expect(container.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+      expect(news()).toHaveLength(1);
+      expect(news()[0]).toHaveAttribute("aria-live", "polite");
+      expect(news()[0]).toHaveAttribute("aria-atomic", "true");
+      expect(news()[0]).toHaveClass("sr-only");
+    }
+    rerender(draw({ state: { kind: "empty" } }, THREE));
+    expect(container.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+  });
+
+  it("silent on its first render, even with a number already there (or a failure)", () => {
+    render(draw({ state: { kind: "done", value: 41 } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    cleanup();
+    render(draw({ state: { kind: "empty" }, failed: true }));
+    expect(news()[0]).toBeEmptyDOMElement();
+  });
+
+  it("a result landing: 'The hook: 41% would stop to watch'; the queue moving on and its page arriving say nothing more", () => {
+    const { rerender } = render(draw({ state: { kind: "empty" } }));
+    rerender(draw({ state: { kind: "waiting" } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    rerender(draw({ state: { kind: "running" } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    rerender(draw({ state: { kind: "done", value: 41 } }));
+    expect(news()[0]).toHaveTextContent(/^The hook: 41% would stop to watch$/);
+    rerender(draw({ state: { kind: "done", value: 41 }, href: "/simulation/hook/t/k" }));
+    expect(news()[0]).toHaveTextContent(/^The hook: 41% would stop to watch$/);
+  });
+
+  it("a failure: 'The hook: couldn't test', as the script's opening says it", () => {
+    const { rerender } = render(draw({ state: { kind: "running" } }));
+    rerender(draw({ state: { kind: "empty" }, failed: true }));
+    expect(news()[0]).toHaveTextContent(/^The hook: couldn't test$/);
+  });
+
+  it("a page flip says nothing: the next page's region starts from its own state, tested or not", () => {
+    // Page 2's hook is tested already; pages 1 and 3 are not.
+    const tested = THREE[1]!.props.adaptedHook;
+    const hookOf = (text: string): { state: GaugeState } => ({ state: text === tested ? { kind: "done", value: 52 } : { kind: "empty" } });
+    render(<RemixAnswer items={THREE} hookOf={hookOf} />);
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("img", { name: "52% would stop to watch" })).toBeInTheDocument();
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(news()[0]).toBeEmptyDOMElement();
+  });
+
+  it("news on one page is not carried to the next: a flip clears it", () => {
+    function Live() {
+      const [state, setState] = useState<GaugeState>({ kind: "running" });
+      return (
+        <>
+          <button type="button" onClick={() => setState({ kind: "done", value: 41 })}>
+            land
+          </button>
+          <RemixAnswer items={THREE} hookOf={(text) => ({ state: text === THREE[0]!.props.adaptedHook ? state : { kind: "empty" } })} />
+        </>
+      );
+    }
+    render(<Live />);
+    fireEvent.click(screen.getByRole("button", { name: "land" }));
+    expect(news()[0]).toHaveTextContent(/^The hook: 41% would stop to watch$/);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(news()[0]).toBeEmptyDOMElement();
+  });
+});
+
 describe("RemixAnswer — several remixes", () => {
   it("one card with a pager: named 'Remix N of 3', Previous and Next move it", () => {
     render(<RemixAnswer items={THREE} hookOf={empty} />);
