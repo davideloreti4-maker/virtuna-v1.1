@@ -225,7 +225,15 @@ const PICKED: RunStep = {
 const W2_STEPS: RunStep[] = [{ id: "find", words: "Looking through proven videos", status: "active" }];
 const W3_STEPS: RunStep[] = [FIND_DONE, PICKED, { id: "write", words: "Writing hooks on its shape", status: "active" }];
 const W3_DONE: RunStep[] = [FIND_DONE, PICKED, { id: "write", words: "Wrote hooks on its shape", status: "done" }];
-const W4_STEPS: RunStep[] = [FIND_DONE, PICKED, { id: "write", words: "Writing your script on its beats", status: "active" }];
+/**
+ * A script from a hook is carried (script route's anchor pin): it looks nothing through, so its find step
+ * has no covers, and it builds on the video the hook was built on — the same chip (derive.ts, carried).
+ */
+const W4_STEPS: RunStep[] = [
+  { id: "find", words: "Found the video it was built on", status: "done" },
+  { ...PICKED, words: "Building on the same video" },
+  { id: "write", words: "Writing your script on its beats", status: "active" },
+];
 /** The post a remix run fetched (made up), on its step. */
 const W5_STEPS: RunStep[] = [
   {

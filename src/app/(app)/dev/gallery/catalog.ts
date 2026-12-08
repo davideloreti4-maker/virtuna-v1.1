@@ -196,9 +196,9 @@ const LOADING: GallerySection[] = [
     note: "Before an answer lands: the run's steps as the server reports them, each with what it touched; before the first step, the one line. No card, outline or skeleton while a run works (owner 2026-12-07).",
     exhibits: [
       answer("w1", "Chat · before a step", "\"Thinking\"."),
-      answer("w2", "Hooks · first step", "Finding a proven video, about 20 s."),
-      answer("w3", "Hooks · picked and writing", "The picked video's cover on its step."),
-      answer("w4", "Script · on its beats"),
+      answer("w2", "Hooks · first step", "Looking through proven videos, about 20 s."),
+      answer("w3", "Hooks · picked and writing", "The compared videos' covers on the find step; the picked video's cover on its own."),
+      answer("w4", "Script · on its beats", "A script from a hook: built on the same video, no covers to look through."),
       answer("w5", "Remix · working out why", "The post it fetched, on its step."),
       answer("w6", "Explore · first step"),
       answer("w7", "Chat · searched the web", "Its question after a colon, the pages by domain."),

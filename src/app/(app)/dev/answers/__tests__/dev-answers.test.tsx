@@ -361,14 +361,21 @@ describe("/dev/answers: the wait", () => {
     render(<DevAnswers state="w3" skin="light" frames={null} />);
     expect(wordsOf()).toEqual(["Looked through proven videos", "Picked the video to build on", "Writing hooks on its shape"]);
     expect(statusesOf()).toEqual(["done", "done", "active"]);
+    // The videos the pick compared, pictures only, kept on the done find step.
+    expect(steps()[0]!.querySelectorAll('[data-part="step-cover"] img')).toHaveLength(5);
     expect(steps()[1]!.querySelector('[data-part="step-chip-picture"] img')).not.toBeNull();
+    expect(steps()[1]).toHaveTextContent("@study.with.nia · 2.1M views");
     expect(steps()[2]!.querySelector('[data-part="step-note"]')).toHaveTextContent("about 20 s");
     expect(document.querySelectorAll('[data-part="step-note"]')).toHaveLength(1);
   });
 
-  it("w4: the script on its beats, about 30 s", () => {
+  it("w4: a script from a hook is carried — found the hook's video, no covers, on the same video, on its beats, about 30 s", () => {
     render(<DevAnswers state="w4" skin="light" frames={null} />);
-    expect(wordsOf()[2]).toBe("Writing your script on its beats");
+    expect(wordsOf()).toEqual(["Found the video it was built on", "Building on the same video", "Writing your script on its beats"]);
+    expect(statusesOf()).toEqual(["done", "done", "active"]);
+    expect(steps()[0]!.querySelector('[data-part="step-evidence"]')).toBeNull();
+    expect(steps()[0]!.querySelectorAll('[data-part="step-cover"]')).toHaveLength(0);
+    expect(steps()[1]).toHaveTextContent("@study.with.nia · 2.1M views");
     expect(steps()[2]!.querySelector('[data-part="step-note"]')).toHaveTextContent("about 30 s");
   });
 
@@ -391,13 +398,26 @@ describe("/dev/answers: the wait", () => {
     expect([...steps()[1]!.querySelectorAll('[data-part="step-page"]')].map((p) => p.textContent)).toEqual(["later.com", "sproutsocial.com", "buffer.com"]);
   });
 
-  it("wa / wap: the account read's two phases; the profile picture once found", () => {
+  it("wa / wap: the account read's two phases; the profile picture once found, then the post covers once read", () => {
     const { unmount } = render(<DevAnswers state="wa" skin="light" frames={null} />);
     expect(statusesOf()).toEqual(["active", "active"]);
     unmount();
-    render(<DevAnswers state="wap" skin="light" frames={null} />);
-    expect(wordsOf()[0]).toBe("Found your profile");
-    expect(steps()[0]).toHaveTextContent("@nia.makes · 48K followers");
+    vi.useFakeTimers();
+    try {
+      render(<DevAnswers state="wap" skin="light" frames={null} />);
+      expect(wordsOf()).toEqual(["Found your profile", "Reading your recent posts"]);
+      expect(steps()[0]).toHaveTextContent("@nia.makes · 48K followers");
+      expect(steps()[1]!.querySelectorAll('[data-part="step-cover"]')).toHaveLength(0);
+      act(() => {
+        vi.advanceTimersByTime(600);
+      });
+      expect(wordsOf()).toEqual(["Found your profile", "Read your recent posts"]);
+      expect(statusesOf()).toEqual(["done", "done"]);
+      // The recent posts' covers, at most five on a step.
+      expect(steps()[1]!.querySelectorAll('[data-part="step-cover"] img')).toHaveLength(5);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("wl: starts as w3, then the p3 pack lands with its steps folded to one line above it; nothing is sent", () => {
