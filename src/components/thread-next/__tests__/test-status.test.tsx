@@ -56,7 +56,7 @@ describe("TestStatus on a pack row", () => {
     expect(segment).toHaveClass("motion-reduce:hidden");
   });
 
-  it("done: the number as a chip, named '45% would stop to watch', never a link; the leader's tag beside it", () => {
+  it("done: the number as a chip, named '45% would stop to watch', never a link; the leader's tag over it", () => {
     const { container } = render(<TestStatus state={{ kind: "done", value: 44.6 }} failed={false} text={TEXT} label="Test" tag="Best" />);
     const chip = screen.getByRole("img", { name: "45% would stop to watch" });
     expect(chip).toHaveTextContent(/^45%$/);

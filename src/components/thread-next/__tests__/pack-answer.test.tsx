@@ -318,6 +318,36 @@ describe("PackAnswer — a row opens its details", () => {
     for (const box of boxes) expect(box).toEqual(boxes[0]);
   });
 
+  // Final review V4: at 390 the leader's slot grew from 56 to 94 wide when "Best" landed beside its number,
+  // so its text re-wrapped and the row grew a line the moment the batch ended (amendment C: no row jump).
+  it("the leader's tag stacks over its number inside the slot's own box, so its row does not re-wrap as 'Best' lands", () => {
+    const boxOf = (li: HTMLElement) =>
+      [...li.querySelector<HTMLElement>('[data-part="row-status"]')!.classList].filter((c) => /^(h-|min-w-|w-|shrink-0$|justify-)/.test(c)).sort();
+    const { rerender } = render(
+      <PackAnswer kind="hook" rows={hookRows([done(30), done(22), { kind: "running" }])} queue={{ done: 2, total: 3 }} onOpen={() => {}} />,
+    );
+    const before = boxOf(rows()[2]!);
+    rerender(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onScript={() => {}} onOpen={() => {}} />);
+    const slot = rows()[2]!.querySelector<HTMLElement>('[data-part="row-status"]')!;
+    expect(boxOf(rows()[2]!)).toEqual(before);
+    expect(before).toEqual(["h-8", "justify-end", "min-w-14", "shrink-0"]);
+    const tag = within(slot).getByText("Best");
+    const chip = within(slot).getByRole("img", { name: "45% would stop to watch" });
+    // One column: the tag over the number, never beside it (beside, the two need 94 of the slot's 56).
+    const stack = tag.parentElement!;
+    expect(chip.parentElement).toBe(stack);
+    expect(stack).toHaveClass("flex-col");
+    expect(tag.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Its height: the tag's one 12 line and the chip's 28, nothing between: 40, the content height of the
+    // smallest row (an idea's one-line title and grey line, 20 + 20), so it stays inside the row's padding there.
+    expect(tag).toHaveClass("leading-3");
+    expect(tag.className).not.toMatch(/(^|\s)(h-|min-h-|py-|pt-|pb-|my-|mt-|mb-)/);
+    expect(chip).toHaveClass("h-7");
+    expect(stack.className).not.toMatch(/(^|\s)(gap-|gap-y-|py-|pt-|pb-)/);
+    // The rows keep their 10 above and below.
+    expect(rows()[2]).toHaveClass("py-2.5");
+  });
+
   it("the slot is the row button's sibling, never inside it; the number sits with the text, under the row's layer", () => {
     render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, empty], [1])} queue={null} onSimulate={() => {}} onOpen={() => {}} />);
     for (const li of rows()) {

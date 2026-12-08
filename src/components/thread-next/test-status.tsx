@@ -17,9 +17,10 @@ import { ChevronIcon } from "./field-icons";
  *   named "<label>: <the text, cut to 60>";
  * - queued: "Waiting"; running: "Testing" over a thin bar that only moves (it has no number to fake);
  * - done: the number as a chip, "45%", named "45% would stop to watch"; on a row the leader's tag
- *   ("Best", "Ahead") beside it; in a slot "would stop to watch" after it, and with its result page
- *   (`href`: a script has no sheet) the whole is ONE link named "45% would stop to watch: open the
- *   result for <text>" (its name starts with what it shows, WCAG 2.5.3);
+ *   ("Best", "Ahead") over it, in the row slot's own width (final review V4: beside it, the slot grew
+ *   from 56 to 94 and the row re-wrapped as the tag landed); in a slot "would stop to watch" after it,
+ *   and with its result page (`href`: a script has no sheet) the whole is ONE link named "45% would
+ *   stop to watch: open the result for <text>" (its name starts with what it shows, WCAG 2.5.3);
  * - failed (empty again, `failed`): the pill again; in a slot "Couldn't test" before it, describing it
  *   (a row says it under its own text, inside the row's button).
  *
@@ -30,8 +31,13 @@ import { ChevronIcon } from "./field-icons";
  */
 
 const QUIET = "text-meta font-[560] leading-[18px] text-foreground-secondary";
-const LEAD_TAG =
-  "inline-flex h-5 items-center whitespace-nowrap rounded-sm bg-foreground/7 px-[7px] text-label font-[650] leading-none text-foreground";
+/**
+ * The leader's tag, one 12 line over the 28 chip: 40 together, the content height of the smallest row (an
+ * idea's one-line title and grey line), so there it stays inside the row's padding. In a row only 32 tall
+ * inside (one line of hook) the stack overflows the 32 slot by 4 above and below, into the row's 10 of
+ * padding, never its hairline; the slot's box, and so the row, keep their size.
+ */
+const LEAD_TAG = "block whitespace-nowrap text-label font-[650] leading-3 text-foreground";
 const NUMBER =
   "inline-flex h-7 items-center rounded-md bg-foreground/7 px-2 text-reading font-[650] leading-none tracking-[-0.01em] text-foreground tabular-nums";
 
@@ -78,7 +84,7 @@ export function TestStatus({ state, failed, text, label, onTest, tag = null, hre
     );
     if (!slot) {
       return (
-        <span className="pointer-events-none flex items-center gap-1.5">
+        <span className="pointer-events-none flex flex-col items-center">
           {tag && (
             <span data-part="lead-tag" className={LEAD_TAG}>
               {tag}

@@ -27,7 +27,7 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
  * - Rows, numbered (the line under the pack and "Script hook 3" name rows by number): the number, the
  *   text (a hook's line; an idea's title and its grey line; on an old pack a hook's own video under its
  *   line, `rowProofOf`, never under a strip), and the status slot (`TestStatus`): the Test pill, Waiting,
- *   Testing over its bar, the number as a chip with "Best" / "Ahead" beside the leader (`leadOf`), and
+ *   Testing over its bar, the number as a chip with "Best" / "Ahead" over the leader's (`leadOf`), and
  *   after a failure the pill again with "Couldn't test" under the text. With `onOpen` the text is ONE
  *   button ("Open: <text>", a dialog's opener) whose `::after` covers the row, described by its place
  *   first ("Hook 2", the words the live region and the footer use; the drawn number is hidden), then by the
@@ -101,7 +101,7 @@ function rowWordsOf(kind: "hook" | "idea", index: number): string {
 
 /**
  * A row's status in words, for its button's description once the slot says something: "Waiting",
- * "Testing", "45% would stop to watch" ("Best: 45% would stop to watch" beside the leader's tag).
+ * "Testing", "45% would stop to watch" ("Best: 45% would stop to watch" with the leader's tag).
  * Null for the pill: it is a control with a name of its own.
  */
 function statusWordsOf(state: GaugeState, tag: string | null): string | null {
