@@ -73,9 +73,9 @@ describe("rowOf", () => {
       id: "c1",
       title: "Meal prep for busy students",
       pinned: false,
-      line: "3 hooks · simulated 2h ago",
+      line: "3 hooks · tested 2h ago",
       lead: "hooks",
-      stageWord: "Simulated",
+      stageWord: "Tested",
       frame: null,
       still: null,
       gauge: { number: 66, describes: "66% would stop to watch", measure: "would stop to watch", href: "/simulation/hook/c1/k%201" },
@@ -97,7 +97,7 @@ describe("rowOf", () => {
         summary: { counts: { ...NONE, videos: 1 }, lead: "video", stage: "simulated", sim: videoSim, frame: "/frames/0.jpg", videoPath: "u1/take.mp4" },
       }),
     );
-    expect(row.line).toBe("Video · simulated 5h ago");
+    expect(row.line).toBe("Video · tested 5h ago");
     expect(row.frame).toBe("/frames/0.jpg");
     expect(row.still).toBe("u1/take.mp4");
     expect(row.gauge).toEqual({ number: 38, describes: "38% watch to the end", measure: "watch to the end", href: "/simulation/a1" });
@@ -206,7 +206,7 @@ describe("rowOf — a posted chat (plan 2026-11-24-after-posting)", () => {
   it("no posted piece (or a summary from before the field): no posted part, the line as before", () => {
     const row = rowOf(chat({ summary: { counts: { ...NONE, hooks: 3 }, lead: "hooks", stage: "simulated", sim: textSim(), posted: undefined } }));
     expect(row.posted).toBeNull();
-    expect(row.line).toBe("3 hooks · simulated 2h ago");
-    expect(row.stageWord).toBe("Simulated");
+    expect(row.line).toBe("3 hooks · tested 2h ago");
+    expect(row.stageWord).toBe("Tested");
   });
 });

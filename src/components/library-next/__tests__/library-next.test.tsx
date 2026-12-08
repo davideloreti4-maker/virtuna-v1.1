@@ -438,14 +438,14 @@ describe("LibraryNext — the first page", () => {
     renderLibrary();
 
     const hooks = await screen.findByRole("button", { name: "Hook formats, the $400 test" });
-    expect(hooks).toHaveAccessibleDescription("Pinned, 3 hooks · simulated 2h ago");
+    expect(hooks).toHaveAccessibleDescription("Pinned, 3 hooks · tested 2h ago");
 
     const script = screen.getByRole("button", { name: "Morning routine, no cuts" });
     expect(script).toHaveAccessibleDescription("Script · 1d ago");
 
     // An untitled chat that holds a video is named for it; its tile is the stored frame.
     const video = screen.getByRole("button", { name: "Video simulation" });
-    expect(video).toHaveAccessibleDescription("Video · simulated 5h ago");
+    expect(video).toHaveAccessibleDescription("Video · tested 5h ago");
     expect(video.querySelector("img")).toHaveAttribute("src", "https://frames.example/c-c.jpg");
 
     const talk = screen.getByRole("button", { name: "Why the last one flopped" });
@@ -512,7 +512,7 @@ describe("LibraryNext — the first page", () => {
 describe("LibraryNext — the chips filter what is loaded", () => {
   const PAGE = [simulated("s1", "Gym hooks"), draft("d1", "Morning script"), plain("c1", "Just talking"), draft("d2", "Ideas for next week"), simulated("s2", "Meal prep")];
 
-  it("All lists every chat; Drafts only drafts; Simulated only simulated; a plain chat only under All", async () => {
+  it("All lists every chat; Drafts only drafts; Tested only tested; a plain chat only under All", async () => {
     books = { "": bookOf([PAGE]) };
     renderLibrary();
     await screen.findByRole("button", { name: "Gym hooks" });
@@ -523,7 +523,7 @@ describe("LibraryNext — the chips filter what is loaded", () => {
     expect(chip("Drafts")).toHaveAttribute("aria-pressed", "true");
     expect(rowTitles()).toEqual(["Morning script", "Ideas for next week"]);
 
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     expect(rowTitles()).toEqual(["Gym hooks", "Meal prep"]);
 
     fireEvent.click(chip("All"));
@@ -539,8 +539,8 @@ describe("LibraryNext — the chips filter what is loaded", () => {
 
     fireEvent.click(chip("Drafts"));
     expect(screen.getByText("No drafts.")).toBeInTheDocument();
-    fireEvent.click(chip("Simulated"));
-    expect(screen.getByText("Nothing simulated yet.")).toBeInTheDocument();
+    fireEvent.click(chip("Tested"));
+    expect(screen.getByText("Nothing tested yet.")).toBeInTheDocument();
   });
 
   it("Saved with nothing saved says how to save something", async () => {
@@ -559,7 +559,7 @@ describe("LibraryNext — the chips filter what is loaded", () => {
 // ─── 3. Loading older pages on its own ───────────────────────────────────────
 
 describe("LibraryNext — older pages, on their own and with Show more", () => {
-  it("Simulated with fewer than 12 matches asks for older pages without a tap, four at most; then Show more asks for one", async () => {
+  it("Tested with fewer than 12 matches asks for older pages without a tap, four at most; then Show more asks for one", async () => {
     // Two matches a page, as on real data (twelve simulated chats spread over nine pages).
     books = { "": bookOf(Array.from({ length: 9 }, (_, n) => mixed(n + 1, 2))) };
     renderLibrary();
@@ -568,7 +568,7 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     // All has a screenful: nothing more on its own.
     expect(libraryCalls()).toHaveLength(1);
 
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     await waitFor(() => expect(libraryCalls()).toHaveLength(5));
     await settle();
     expect(libraryCalls()).toHaveLength(5);
@@ -589,7 +589,7 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     books = { "": bookOf(Array.from({ length: 9 }, (_, n) => mixed(n + 1, 1))) };
     renderLibrary();
     await screen.findByRole("button", { name: "Simulated p1-s0" });
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     await waitFor(() => expect(libraryCalls()).toHaveLength(5));
     await settle();
     expect(rowTitles()).toHaveLength(5);
@@ -605,7 +605,7 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     books = { "": bookOf(pages) };
     renderLibrary();
     await screen.findByRole("button", { name: "Simulated p1-s0" });
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     await waitFor(() => expect(libraryCalls()).toHaveLength(5));
     await settle();
 
@@ -622,13 +622,13 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     books = { "": bookOf(Array.from({ length: 12 }, (_, n) => mixed(n + 1, 0))) };
     renderLibrary();
     await screen.findByRole("button", { name: "Plain p1-c0" });
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     // Past the four: still loading, never a blank list with Show more.
     await waitFor(() => expect(libraryCalls().length).toBeGreaterThan(5));
     expect(chatList()).toHaveAttribute("aria-busy", "true");
     expect(showMore()).toBeNull();
 
-    expect(await screen.findByText("Nothing simulated yet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing tested yet.")).toBeInTheDocument();
     await settle();
     expect(libraryCalls()).toHaveLength(12);
     expect(showMore()).toBeNull();
@@ -638,13 +638,13 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     books = { "": bookOf([...Array.from({ length: 6 }, (_, n) => mixed(n + 1, 0)), mixed(7, 1), ...Array.from({ length: 5 }, (_, n) => mixed(n + 8, 0))]) };
     renderLibrary();
     await screen.findByRole("button", { name: "Plain p1-c0" });
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     await screen.findByRole("button", { name: "Simulated p7-s0" });
     await settle();
     // Page 7 brought the first. The burst is past its four pages, so no more come: Show more.
     expect(libraryCalls()).toHaveLength(7);
     expect(showMore()).not.toBeNull();
-    expect(screen.queryByText("Nothing simulated yet.")).toBeNull();
+    expect(screen.queryByText("Nothing tested yet.")).toBeNull();
   });
 
   it("Posted, when the first page says no chat has a posted link: no older page asked for, the empty line at once", async () => {
@@ -657,7 +657,7 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     const before = libraryCalls().length;
 
     fireEvent.click(chip("Posted"));
-    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you simulated.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you tested.")).toBeInTheDocument();
     await settle();
     expect(libraryCalls()).toHaveLength(before);
     expect(showMore()).toBeNull();
@@ -671,7 +671,7 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     await screen.findByRole("button", { name: "Simulated p1-s0" });
     fireEvent.click(chip("Posted"));
     // None posted in these pages after all (a link on a chat since deleted): read to the end, then the line.
-    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you simulated.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you tested.")).toBeInTheDocument();
     expect(libraryCalls()).toHaveLength(3);
   });
 
@@ -724,7 +724,7 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     renderLibrary();
     await screen.findByRole("button", { name: "Simulated p1-s0" });
 
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     await waitFor(() => expect(libraryCalls()).toHaveLength(2));
     await settle();
     expect(libraryCalls()).toHaveLength(2);
@@ -750,7 +750,7 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     await screen.findByRole("button", { name: "Simulated p1-s0" });
     expect(screen.queryByText("Couldn't load more.")).toBeNull();
 
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     expect(await screen.findByText("Couldn't load more.")).toHaveAttribute("role", "status");
     expect(showMore()).not.toBeNull();
 
@@ -767,10 +767,10 @@ describe("LibraryNext — older pages, on their own and with Show more", () => {
     renderLibrary();
     await screen.findByRole("button", { name: "Plain p1-c0" });
 
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     expect(await screen.findByText("Couldn't load more.")).toBeInTheDocument();
     expect(showMore()).not.toBeNull();
-    expect(screen.queryByText("Nothing simulated yet.")).toBeNull();
+    expect(screen.queryByText("Nothing tested yet.")).toBeNull();
   });
 });
 
@@ -788,10 +788,10 @@ describe("LibraryNext — its chip and search live in the address", () => {
     await screen.findByRole("button", { name: "Gym hooks" });
     expect(addressWrites()).not.toHaveBeenCalled();
 
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     expect(addressWrites()).toHaveBeenLastCalledWith(null, "", "/library?filter=simulated");
     expect(address()).toBe("/library?filter=simulated");
-    expect(chip("Simulated")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("Tested")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.change(searchField(), { target: { value: "meal" } });
     // Not while it is typed: the search's address comes with its request.
@@ -815,7 +815,7 @@ describe("LibraryNext — its chip and search live in the address", () => {
     books = { "": bookOf([ALL]), meal: bookOf([MEAL]) };
     renderLibrary({ filter: "simulated", q: "meal" });
 
-    expect(chip("Simulated")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("Tested")).toHaveAttribute("aria-pressed", "true");
     expect(searchField()).toHaveValue("meal");
     await waitFor(() => expect(rowTitles()).toEqual(["Meal hooks"]));
     expect(libraryCalls()).toHaveLength(1);
@@ -854,7 +854,7 @@ describe("LibraryNext — its chip and search live in the address", () => {
   });
 
   it("a navigation from outside starts the loading on its own over, as a chip tap does", async () => {
-    // Two simulated chats a page, no draft: Simulated fills four pages more on its own, then stops.
+    // Two simulated chats a page, no draft: Tested fills four pages more on its own, then stops.
     books = { "": bookOf(Array.from({ length: 12 }, (_, n) => mixed(n + 1, 2))) };
     renderLibrary({ filter: "simulated", q: "" });
     await waitFor(() => expect(libraryCalls()).toHaveLength(5));
@@ -1215,7 +1215,7 @@ describe("LibraryNext — coming back from a chat reads the list again", () => {
 
     const nowSimulated = chat("c1", { title: "Plain c1", summary: { counts: { ...NONE, hooks: 3 }, lead: "hooks", stage: "simulated", sim: textSim("c1", 71, "hook", 0.5) } });
     await act(async () => answer.resolve({ chats: [simulated("s1"), simulated("s2"), nowSimulated, plain("c2")], next: null }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Plain c1" })).toHaveAccessibleDescription("3 hooks · simulated 30m ago"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Plain c1" })).toHaveAccessibleDescription("3 hooks · tested 30m ago"));
     expect(screen.getByRole("link", { name: "71% would stop to watch: open the result for Plain c1" })).toBeInTheDocument();
     expect(main.scrollTop).toBe(640);
     expect(document.activeElement).toBe(row);
@@ -2404,7 +2404,7 @@ describe("LibraryNext — managing a chat from its row", () => {
       expect(rowTitles()).toEqual(["Gym routine", "Gym hooks, week 1", "Gym playlist"]);
     });
 
-    it("a pin made under the Simulated chip: first under it at once, and first under All", async () => {
+    it("a pin made under the Tested chip: first under it at once, and first under All", async () => {
       const S1 = timed(simulated("s1", "Hooks for June"), 2);
       const S2 = timed(simulated("s2", "Hooks for May"), 6);
       books = { "": bookOf([[T1, S1, T3, S2, T4]]) };

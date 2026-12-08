@@ -76,7 +76,7 @@ const RECENT: HomeRecentRow[] = [
     when: null,
     summary: {
       tile: { lead: "hooks", frame: null, still: null },
-      line: "3 hooks · simulated 2h ago",
+      line: "3 hooks · tested 2h ago",
       gauge: { number: 45, describes: "45% would stop to watch", href: "/dev/answers?state=p7" },
     },
   },
@@ -86,7 +86,7 @@ const RECENT: HomeRecentRow[] = [
     when: null,
     summary: {
       tile: { lead: "video", frame: FRAME, still: null },
-      line: "Video · simulated 5h ago",
+      line: "Video · tested 5h ago",
       gauge: { number: 38, describes: "38% watch to the end", href: "/dev/result?fixture=middle" },
     },
   },

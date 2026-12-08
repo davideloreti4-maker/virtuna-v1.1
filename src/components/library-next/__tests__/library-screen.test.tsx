@@ -43,9 +43,9 @@ const CHATS: ChatRowData[] = [
     id: "c1",
     title: "Hook formats, the $400 test",
     pinned: true,
-    line: "3 hooks · simulated 2h ago",
+    line: "3 hooks · tested 2h ago",
     lead: "hooks",
-    stageWord: "Simulated",
+    stageWord: "Tested",
     frame: null,
     still: null,
     gauge: { number: 66, describes: "66% would stop to watch", href: "/simulation/hook/c1/k" },
@@ -126,7 +126,7 @@ describe("LibraryScreen — the chips", () => {
     renderLibrary({ filter: "simulated" });
     const group = screen.getByRole("group", { name: "Filter" });
     const chips = within(group).getAllByRole("button");
-    expect(chips.map((c) => c.textContent)).toEqual(["All", "Drafts", "Simulated", "Posted", "Saved"]);
+    expect(chips.map((c) => c.textContent)).toEqual(["All", "Drafts", "Tested", "Posted", "Saved"]);
     expect(chips.map((c) => c.getAttribute("aria-pressed"))).toEqual(["false", "false", "true", "false", "false"]);
   });
 
@@ -587,7 +587,7 @@ describe("LibraryScreen — the list", () => {
     const head = container.querySelector('[data-part="table-head"]');
     expect(head).toHaveClass("hidden", "md:grid");
     // No chat listed has a posted piece: no "After posting" over an empty column (2026-12-04).
-    expect(Array.from(head!.children).map((cell) => cell.textContent)).toEqual(["", "Chat", "Simulated"]);
+    expect(Array.from(head!.children).map((cell) => cell.textContent)).toEqual(["", "Chat", "Tested"]);
     expect(container.querySelector('[data-part="after"]')).toBeNull();
     expect(within(screen.getByRole("button", { name: "Remix: the $100,000 challenge" })).queryByText("Draft")).toBeNull();
   });
@@ -622,7 +622,7 @@ describe("LibraryScreen — the list", () => {
     };
     const { container } = renderLibrary({ chats: [posted, ...CHATS], renderRowMenu: (chat) => <button type="button">{`More: ${chat.title}`}</button> });
     const head = container.querySelector('[data-part="table-head"]')!;
-    expect(Array.from(head.children).map((cell) => cell.textContent)).toEqual(["", "Chat", "Simulated", "After posting"]);
+    expect(Array.from(head.children).map((cell) => cell.textContent)).toEqual(["", "Chat", "Tested", "After posting"]);
     const rows = within(screen.getByRole("list", { name: "Chats" })).getAllByRole("listitem");
     expect(rows.map((li) => li.querySelector('[data-part="after"]') !== null)).toEqual(rows.map(() => true));
     expect(rows[0]!.querySelector('[data-part="after"]')).toHaveTextContent("31K views");
@@ -724,7 +724,7 @@ describe("LibraryScreen — Show more", () => {
     renderLibrary({ filter: "simulated", chats: [], hasMore: true, moreFailed: true });
     expect(screen.getByText("Couldn't load more.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
-    expect(screen.queryByText("Nothing simulated yet.")).toBeNull();
+    expect(screen.queryByText("Nothing tested yet.")).toBeNull();
   });
 
   it("no failure, or not given: no line", () => {
@@ -763,8 +763,8 @@ describe("LibraryScreen — the states", () => {
 
   it.each([
     ["drafts", "No drafts."],
-    ["simulated", "Nothing simulated yet."],
-    ["posted", "Nothing posted yet. Add a posted video's link to a piece you simulated."],
+    ["simulated", "Nothing tested yet."],
+    ["posted", "Nothing posted yet. Add a posted video's link to a piece you tested."],
   ] as const)("%s with nothing: %s", (filter, line) => {
     renderLibrary({ filter, chats: [] });
     expect(screen.getByText(line)).toBeInTheDocument();

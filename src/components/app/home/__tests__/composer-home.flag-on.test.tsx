@@ -619,7 +619,7 @@ describe("Home: /home with no chat open", () => {
     };
     await renderHome();
     const row = await screen.findByRole("button", { name: "Meal prep for busy students" });
-    await waitFor(() => expect(row).toHaveAccessibleDescription("3 hooks · simulated 2h ago"));
+    await waitFor(() => expect(row).toHaveAccessibleDescription("3 hooks · tested 2h ago"));
     expect(screen.getByRole("button", { name: "Morning routine, no cuts" })).toHaveAccessibleDescription("Chat · 2h ago");
     expect(screen.getByRole("link", { name: "66% would stop to watch: open the result for Meal prep for busy students" })).toHaveAttribute(
       "href",

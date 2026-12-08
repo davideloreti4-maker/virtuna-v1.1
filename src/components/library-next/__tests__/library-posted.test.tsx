@@ -255,7 +255,7 @@ describe("LibraryNext — the Posted chip", () => {
     plainChat("c1", "Just talking"),
   ];
 
-  it("Posted lists the posted chats only; Simulated no longer lists them; All lists every chat", async () => {
+  it("Posted lists the posted chats only; Tested no longer lists them; All lists every chat", async () => {
     page = () => ROWS;
     renderLibrary();
     await screen.findByRole("button", { name: "Gym hooks" });
@@ -268,7 +268,7 @@ describe("LibraryNext — the Posted chip", () => {
     expect(chip("Posted")).toHaveAttribute("aria-pressed", "true");
     expect(rowTitles()).toEqual(["Stop buying snacks, do this", "Lentils, three ways"]);
 
-    fireEvent.click(chip("Simulated"));
+    fireEvent.click(chip("Tested"));
     expect(rowTitles()).toEqual(["Gym hooks"]);
 
     fireEvent.click(chip("Drafts"));
@@ -298,7 +298,7 @@ describe("LibraryNext — the Posted chip", () => {
   it("Posted with nothing posted says how to post one", async () => {
     page = () => [simulatedChat("s1", "Gym hooks")];
     renderLibrary({ filter: "posted", q: "" });
-    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you simulated.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you tested.")).toBeInTheDocument();
   });
 });
 
@@ -498,7 +498,7 @@ describe("LibraryNext — the row menu's posted item", () => {
     expect(postedWrites()).toEqual([]);
   });
 
-  it("added under Simulated: the chat is Posted now and leaves the list; the focus goes to the row in its place", async () => {
+  it("added under Tested: the chat is Posted now and leaves the list; the focus goes to the row in its place", async () => {
     let posted = false;
     page = () => [
       posted ? postedChat("s1", "Gym hooks", readingPiece()) : simulatedChat("s1", "Gym hooks"),
@@ -545,7 +545,7 @@ describe("LibraryNext — the row menu's posted item", () => {
     expect(moreOf("Stop buying snacks, do this")).toHaveFocus();
     await settle();
     expect(postedWrites()).toEqual([{ method: "DELETE", path: "/api/posted/post-p1", body: undefined }]);
-    await waitFor(() => expect(rowButton("Stop buying snacks, do this")).toHaveAccessibleDescription("5 hooks · simulated 1d ago"));
+    await waitFor(() => expect(rowButton("Stop buying snacks, do this")).toHaveAccessibleDescription("5 hooks · tested 1d ago"));
     expect(libraryCalls().length).toBeGreaterThan(before);
     expect(moreOf("Stop buying snacks, do this")).toHaveFocus();
   });
@@ -577,7 +577,7 @@ describe("LibraryNext — the row menu's posted item", () => {
     expect(rowButton("Lentils, three ways")).toHaveFocus();
 
     await remove("Lentils, three ways");
-    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you simulated.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing posted yet. Add a posted video's link to a piece you tested.")).toBeInTheDocument();
     await settle();
     expect(chip("Posted")).toHaveFocus();
   });

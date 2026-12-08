@@ -29,8 +29,8 @@ export type { SavedRowData } from "./saved-row";
  *
  *   phone                                desktop (beside the sidebar, a 980 column)
  *   Library ···················· (⌕)     Library ·············· [⌕ Search      ]
- *   All · Drafts · Simulated · Posted ·› All · Drafts · Simulated · Posted · Saved
- *   one card of rows                     one card: a table, Chat · Simulated (· After posting)
+ *   All · Drafts · Tested · Posted ·›    All · Drafts · Tested · Posted · Saved
+ *   one card of rows                     one card: a table, Chat · Tested (· After posting)
  *   Show more                            Show more
  *
  * - The phone's search is a round button; a tap turns the header into the field with a cross.
@@ -84,7 +84,7 @@ export interface LibraryScreenProps {
 const FILTERS: ReadonlyArray<{ id: LibraryFilter; label: string }> = [
   { id: "all", label: "All" },
   { id: "drafts", label: "Drafts" },
-  { id: "simulated", label: "Simulated" },
+  { id: "simulated", label: "Tested" },
   { id: "posted", label: POSTED_STRINGS.stage },
   { id: "saved", label: "Saved" },
 ];
@@ -92,7 +92,7 @@ const FILTERS: ReadonlyArray<{ id: LibraryFilter; label: string }> = [
 const NOTHING: Record<LibraryFilter, string> = {
   all: "Nothing here yet.",
   drafts: "No drafts.",
-  simulated: "Nothing simulated yet.",
+  simulated: "Nothing tested yet.",
   posted: POSTED_STRINGS.emptyFilter,
   saved: "Nothing saved yet. Save a hook or an idea from its details.",
 };
@@ -134,7 +134,7 @@ const chatButtonOf = (row: Element) => row.querySelector<HTMLButtonElement>(":sc
 /**
  * Where the focus goes back to once a layer opened from a chat row's More closes (the container's
  * posted-link sheet, which is not the row menu's own layer): that More, while it is on the page. When
- * its row has left meanwhile (a link added under Simulated makes the chat Posted), as when a row
+ * its row has left meanwhile (a link added under Tested makes the chat Posted), as when a row
  * leaves with the focus on it: the row now in its place (the next one), else the row before, else the
  * selected chip. Taken when the layer opens, read when it closes.
  */
@@ -439,7 +439,7 @@ export function LibraryScreen({
         >
           <span />
           <span>Chat</span>
-          <span>Simulated</span>
+          <span>Tested</span>
           {after && <span>{POSTED_STRINGS.column}</span>}
         </div>
         <ul
