@@ -16,10 +16,11 @@ const READY_CAP_MS = 4000;
  * HTML and in the page's data).
  *
  * `onReady` tells the player the thread is in the page and its two pictures are too, so the engine can start. The
- * pictures are fetched at once (`eager`): this screen stands off to the side until it slides in, where a lazy picture
- * would wait. On a slow phone the picture's request queues behind the page's scripts for seconds (measured on
- * attilalabs.com, 2026-12-08), and the screen slid in on an empty tile; now the window holds its first screen (the
- * server's, whole) until they are decoded, a broken one goes on at once, and after READY_CAP_MS it starts anyway.
+ * pictures are fetched at once and first (`eager`: loading eager, fetchpriority high): this screen stands off to the
+ * side until it slides in, where a lazy picture would wait, and at Low priority the 12 kB poster's first byte came only
+ * when the clip's 599 kB had finished (measured on attilalabs.com over HTTP/2, 2026-12-08), past READY_CAP_MS on a slow
+ * line, so the screen slid in on an empty tile. The window holds its first screen (the server's, whole) until they are
+ * decoded, a broken one goes on at once, and after READY_CAP_MS it starts anyway.
  */
 export default function StoryChat({ onReady }: { onReady?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
