@@ -457,7 +457,7 @@ describe("LibraryNext — the first page", () => {
     // In the endpoint's order, newest message first.
     expect(rowTitles()).toEqual(["Hook formats, the $400 test", "Morning routine, no cuts", "Video simulation", "Why the last one flopped"]);
     // Only the simulated chats carry a gauge.
-    expect(screen.getAllByRole("link", { name: /^Open the result: / })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: /^\d+% (would stop to watch|watch to the end): open the result for / })).toHaveLength(2);
     // One page, no next: nothing more to show.
     expect(showMore()).toBeNull();
   });
@@ -1077,16 +1077,16 @@ describe("LibraryNext — opening", () => {
     };
     renderLibrary();
 
-    const hook = await screen.findByRole("link", { name: "Open the result: Gym hooks" });
+    const hook = await screen.findByRole("link", { name: "66% would stop to watch: open the result for Gym hooks" });
     expect(hook).toHaveAttribute("href", "/simulation/hook/h1/key-h1");
-    expect(hook).toHaveAccessibleDescription("66% would stop to watch");
+    expect(hook).toHaveAccessibleDescription("");
 
-    expect(screen.getByRole("link", { name: "Open the result: Ideas for June" })).toHaveAttribute("href", "/simulation/hook/i1/key-i1?as=idea");
-    expect(screen.getByRole("link", { name: "Open the result: Night script" })).toHaveAttribute("href", "/simulation/hook/o1/key-o1?as=opening");
+    expect(screen.getByRole("link", { name: "52% would stop to watch: open the result for Ideas for June" })).toHaveAttribute("href", "/simulation/hook/i1/key-i1?as=idea");
+    expect(screen.getByRole("link", { name: "47% would stop to watch: open the result for Night script" })).toHaveAttribute("href", "/simulation/hook/o1/key-o1?as=opening");
 
-    const video = screen.getByRole("link", { name: "Open the result: Reacting to my first video" });
+    const video = screen.getByRole("link", { name: "38% watch to the end: open the result for Reacting to my first video" });
     expect(video).toHaveAttribute("href", "/simulation/run-v1");
-    expect(video).toHaveAccessibleDescription("38% watch to the end");
+    expect(video).toHaveAccessibleDescription("");
     // Reads only: the page, and nothing else.
     expect(urls().map((url) => url.pathname)).toEqual(["/api/threads/library"]);
   });
@@ -1216,7 +1216,7 @@ describe("LibraryNext — coming back from a chat reads the list again", () => {
     const nowSimulated = chat("c1", { title: "Plain c1", summary: { counts: { ...NONE, hooks: 3 }, lead: "hooks", stage: "simulated", sim: textSim("c1", 71, "hook", 0.5) } });
     await act(async () => answer.resolve({ chats: [simulated("s1"), simulated("s2"), nowSimulated, plain("c2")], next: null }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Plain c1" })).toHaveAccessibleDescription("3 hooks · simulated 30m ago"));
-    expect(screen.getByRole("link", { name: "Open the result: Plain c1" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "71% would stop to watch: open the result for Plain c1" })).toBeInTheDocument();
     expect(main.scrollTop).toBe(640);
     expect(document.activeElement).toBe(row);
     expect(libraryCalls()).toHaveLength(before + 1);
@@ -1815,7 +1815,7 @@ describe("LibraryNext — managing a chat from its row", () => {
       const row = screen.getByRole("button", { name: chat.title! });
       expect(moreOf(chat.title!).closest("li")).toBe(row.closest("li"));
     }
-    const gym = screen.getByRole("link", { name: "Open the result: Gym hooks" });
+    const gym = screen.getByRole("link", { name: "60% would stop to watch: open the result for Gym hooks" });
     expect(gym.compareDocumentPosition(moreOf("Gym hooks")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

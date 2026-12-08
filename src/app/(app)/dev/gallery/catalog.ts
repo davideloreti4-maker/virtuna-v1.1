@@ -49,7 +49,6 @@ export type PartId =
   | "icon-buttons"
   | "followups"
   | "gauges"
-  | "gauge-slots"
   | "marks"
   | "card-actions"
   | "card-anatomy"
@@ -366,10 +365,9 @@ const KIT: GallerySection[] = [
   {
     id: "gauges",
     label: "Gauges",
-    code: "SmallGauge · GaugeSlot",
+    code: "SmallGauge",
     exhibits: [
-      part("gauges", "Small gauge", "Empty (Simulate), waiting, running, done."),
-      part("gauge-slots", "Gauge slot", "The hook's slot on a remix."),
+      part("gauges", "Small gauge", "Empty (Test), waiting, running, done."),
     ],
   },
   {
