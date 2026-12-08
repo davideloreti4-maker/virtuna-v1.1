@@ -1087,6 +1087,36 @@ function parseSkillArgs(raw: string): SkillToolArgs {
   }
 }
 
+/** A run's subject as the already-ran guard compares it: case and spacing are not a different subject. */
+function subjectKey(subject: string | undefined): string {
+  return (subject ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** The count the model passed for the creator, as a whole number ≥ 1, or null when it passed none. */
+function askedCount(count: number | undefined): number | null {
+  if (count === undefined || !Number.isFinite(count)) return null;
+  const n = Math.trunc(count);
+  return n >= 1 ? n : null;
+}
+
+/**
+ * What the model is told when a run made fewer cards than the creator asked for. The reason is
+ * stated only when it is known to be true: the ask passed what one run makes (`maxCount`). Live,
+ * 2026-12-08, told only "one run made 4", the model closed with "one got cut for being too
+ * generic", a cut that never happened. Any other shortfall carries no reason, and the model is told
+ * to give none.
+ */
+function shortfallNote(asked: number, made: number, maxCount: number | undefined): string {
+  const atCap = maxCount !== undefined && asked > maxCount && made === maxCount;
+  const why = atCap
+    ? `one run makes at most ${maxCount}, so nothing was cut; say that, and give no other reason`
+    : "give no reason for the difference";
+  return (
+    `the creator asked for ${asked}; this run made ${made}. Say plainly that ${made} of the ${asked} came, ` +
+    `never that ${asked} did; ${why}; and do NOT run it again to make up the rest`
+  );
+}
+
 // ─── The loop ────────────────────────────────────────────────────────────────
 
 /**
@@ -1212,6 +1242,22 @@ export async function runChatAgentStream(
   };
 
   const skillRuns: SkillRunOutput[] = [];
+  /**
+   * ONE PAID RUN PER SKILL PER ANSWER — the subjects each paid skill has already completed a run
+   * on this turn, keyed by skillKey. A generator's subject is its `anchor` (`""` = none); a
+   * draft-shaped skill's is its `draft` (`subjectKey`).
+   *
+   * The leash allows two paid runs a turn, for a chain such as ideas → hooks. It also let the model
+   * pay twice for the SAME skill to make up a shortfall: measured in production 2026-12-08, "Give me
+   * 5 video ideas about morning routines for busy parents." → one ideas run (4 cards, all a run
+   * makes), then a second ideas run for the fifth: two billed runs, 8 cards. A second run of a skill
+   * goes ahead only when it names a NEW subject ("hooks for idea 1, and for idea 3", or reading two
+   * different concepts); anything else is refused like a resume's already-ran skill. A generator's
+   * new topic with no anchor is refused too: the model rewrites the topic between calls, so a new
+   * topic cannot be told from the make-up run, and the creator can ask for it in their next message.
+   * A run that threw was neither delivered nor billed, so it is not recorded and may be tried again.
+   */
+  const ranSubjects = new Map<string, Set<string>>();
   const uiBlocks: unknown[] = [];
   /**
    * Actions whose input field is already on screen this TURN. request_input is free and the model
@@ -1845,6 +1891,22 @@ export async function runChatAgentStream(
         messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: `no ${primary} provided` }) });
         continue;
       }
+      const subject = subjectKey(primary === "draft" ? args.draft : args.anchor);
+      const priorSubjects = ranSubjects.get(skill.skillKey);
+      if (skill.billable && priorSubjects && (subject === "" || priorSubjects.has(subject))) {
+        toolCalls.push({ name: skill.name, ran: false, note: "already ran" });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({
+            error: "this skill already ran in this answer; its cards are on screen",
+            note:
+              "do NOT run it again or write more of its content in prose. If the creator asked for more " +
+              "than it made, say plainly how many came, and that they can ask for more in a new message",
+          }),
+        });
+        continue;
+      }
       if (skill.billable && paidRuns >= maxSkillRuns) {
         toolCalls.push({ name: skill.name, ran: false, note: "leash: run limit reached" });
         messages.push({
@@ -1938,6 +2000,7 @@ export async function runChatAgentStream(
         // looked identical to a clean one through the chat door. skillKey rides along so
         // the route can stamp the persisted turn (run-header) with what actually ran.
         skillRuns.push({ name: skill.name, skillKey: skill.skillKey, blocks, warnings });
+        if (skill.billable) ranSubjects.set(skill.skillKey, (priorSubjects ?? new Set<string>()).add(subject));
         if (blocks.length > 0) {
           cardsDelivered = true; // F-1: prose written earlier is pre-card
           streamedAtCard ??= streamedChars;
@@ -1954,12 +2017,20 @@ export async function runChatAgentStream(
         // cannot see. See card-lines.ts for why this is safe HERE and was not safe in the
         // generator's bundle (§12.1) — narrator vs generator, opposite jobs.
         const onScreen = isChatCardsOnScreenEnabled() ? describeRunOutput(blocks) : null;
+        const asked = askedCount(args.count);
         messages.push({
           role: "tool",
           tool_call_id: call.id,
           content: JSON.stringify({
             ran: skill.name,
             produced: `${blocks.length} card(s)`,
+            // The creator named a number this run did not reach (one ideas run makes 4; "5 ideas"
+            // used to read "4 card(s)" with nothing else, and the model paid for a second run to
+            // make up the fifth). Stated so the closing line can be honest about the count; the
+            // already-ran refusal above is what stops the second run.
+            ...(asked !== null && blocks.length < asked
+              ? { asked_for: asked, shortfall: shortfallNote(asked, blocks.length, skill.maxCount) }
+              : {}),
             // Omitted, never `[]`: an empty list is a claim, and the wrong one. With nothing
             // describable the result is byte-identical to what shipped before.
             //

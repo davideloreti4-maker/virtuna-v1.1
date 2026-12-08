@@ -41,9 +41,13 @@ function mockStream(rounds: StreamChunk[][]): StreamingChatComplete {
   }) as unknown as StreamingChatComplete;
 }
 
-function mkSkill(name: string, opts: { paid?: boolean; primaryArg?: "topic" | "draft"; run?: SkillTool["run"]; skillKey?: string } = {}): SkillTool {
+function mkSkill(
+  name: string,
+  opts: { paid?: boolean; primaryArg?: "topic" | "draft"; run?: SkillTool["run"]; skillKey?: string; maxCount?: number } = {},
+): SkillTool {
   return {
     name,
+    ...(opts.maxCount !== undefined ? { maxCount: opts.maxCount } : {}),
     // Display key (the run-capsule seam) — mirrors the real registry's mapping shape.
     skillKey: opts.skillKey ?? name.replace(/^generate_|^write_/, ""),
     // `paid` in the fixture opts means "declares a price" — the real registry names WHICH price.
@@ -450,6 +454,209 @@ describe("runChatAgentStream [tools]", () => {
     expect(res.skillRuns).toHaveLength(1); // only the first paid run executed
     expect(res.toolCalls.find((t) => !t.ran)?.note).toContain("leash");
     expect(hooks.run).not.toHaveBeenCalled();
+  });
+
+  // ── ONE PAID RUN PER SKILL PER ANSWER (2026-12-08) ─────────────────────────────────────────
+  // Measured in production: "Give me 5 video ideas about morning routines for busy parents." One
+  // ideas run makes 4 cards; the model read "4 card(s)" against the creator's 5 and called
+  // generate_ideas AGAIN to make up the fifth: two billed runs, 8 cards. The leash (2 paid runs a
+  // turn) exists for a chain such as ideas → hooks, and it let the make-up run through.
+  describe("a skill that already ran in this answer", () => {
+    const fourCards = () =>
+      vi.fn(async (args: SkillToolArgs) => ({
+        blocks: Array.from({ length: 4 }, (_, i) => ({ type: "idea-card", props: { title: `${args.topic} ${i + 1}` } })),
+        warnings: [],
+      }));
+
+    /** The scripted model, plus every request it was sent (the tool results the model READ). */
+    function recorded(rounds: StreamChunk[][]) {
+      const inner = mockStream(rounds);
+      const seen: Array<{ messages: Array<{ role: string; content?: string }> }> = [];
+      const stream = ((params: never) => {
+        seen.push(params);
+        return (inner as (p: never) => unknown)(params);
+      }) as unknown as StreamingChatComplete;
+      const toolResults = () =>
+        (seen.at(-1)?.messages ?? []).filter((m) => m.role === "tool").map((m) => JSON.parse(m.content ?? "{}"));
+      return { stream, toolResults };
+    }
+
+    it("is not run (or billed) a second time to make up a shortfall, in a later round", async () => {
+      const ideas = mkSkill("generate_ideas", { run: fourCards() });
+      const billing = mkBilling();
+      const { stream, toolResults } = recorded([
+        [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"morning routines for busy parents","count":5}')],
+        [toolName(0, "c2", "generate_ideas"), toolArgs(0, '{"topic":"morning routines for busy parents","count":1}')],
+        [textChunk("Four ideas are up.")],
+      ]);
+
+      const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [ideas], billing }));
+
+      expect(ideas.run).toHaveBeenCalledTimes(1);
+      expect(billing.gate).toHaveBeenCalledTimes(1);
+      expect(billing.bill).toHaveBeenCalledTimes(1);
+      expect(res.skillRuns).toHaveLength(1);
+      expect(res.toolCalls.map((t) => [t.name, t.ran, t.note])).toEqual([
+        ["generate_ideas", true, undefined],
+        ["generate_ideas", false, "already ran"],
+      ]);
+      const refusal = toolResults()[1]!;
+      expect(refusal.error).toContain("already ran in this answer");
+      expect(refusal.note).toContain("do NOT run it again");
+    });
+
+    it("is not run twice when the model asks for both runs in ONE round", async () => {
+      const ideas = mkSkill("generate_ideas", { run: fourCards() });
+      const billing = mkBilling();
+      const stream = mockStream([
+        [
+          toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"guitar as an adult"}'),
+          toolName(1, "c2", "generate_ideas"), toolArgs(1, '{"topic":"guitar as an adult"}'),
+        ],
+        [textChunk("done")],
+      ]);
+
+      const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [ideas], billing }));
+
+      expect(ideas.run).toHaveBeenCalledTimes(1);
+      expect(billing.bill).toHaveBeenCalledTimes(1);
+      expect(res.toolCalls[1]).toMatchObject({ name: "generate_ideas", ran: false, note: "already ran" });
+    });
+
+    it("still runs again for a DIFFERENT anchor: hooks for two different ideas are two subjects", async () => {
+      const hooks = mkSkill("generate_hooks", { run: fourCards() });
+      const billing = mkBilling();
+      const stream = mockStream([
+        [toolName(0, "c1", "generate_hooks"), toolArgs(0, '{"topic":"study","anchor":"The Two-Hour Study Lie"}')],
+        [toolName(0, "c2", "generate_hooks"), toolArgs(0, '{"topic":"study","anchor":"Flashcards Are Lying To You"}')],
+        [textChunk("done")],
+      ]);
+
+      const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [hooks], billing }));
+
+      expect(hooks.run).toHaveBeenCalledTimes(2);
+      expect(billing.bill).toHaveBeenCalledTimes(2);
+      expect(res.skillRuns).toHaveLength(2);
+    });
+
+    it("is refused for the SAME anchor, however it is spaced or cased", async () => {
+      const hooks = mkSkill("generate_hooks", { run: fourCards() });
+      const stream = mockStream([
+        [toolName(0, "c1", "generate_hooks"), toolArgs(0, '{"topic":"study","anchor":"The Two-Hour Study Lie"}')],
+        [toolName(0, "c2", "generate_hooks"), toolArgs(0, '{"topic":"study","anchor":"  the two-hour  study lie "}')],
+        [textChunk("done")],
+      ]);
+
+      const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [hooks] }));
+
+      expect(hooks.run).toHaveBeenCalledTimes(1);
+      expect(res.toolCalls[1]).toMatchObject({ ran: false, note: "already ran" });
+    });
+
+    it("a draft-shaped skill keys on its DRAFT: reading two concepts is two subjects, the same one twice is not", async () => {
+      const read = mkSkill("read_concept", { primaryArg: "draft", skillKey: "read", run: fourCards() });
+      const stream = mockStream([
+        [toolName(0, "c1", "read_concept"), toolArgs(0, '{"draft":"A day in the life of a night nurse"}')],
+        [toolName(0, "c2", "read_concept"), toolArgs(0, '{"draft":"What night shift does to your skin"}')],
+        [toolName(0, "c3", "read_concept"), toolArgs(0, '{"draft":"what night shift does to your skin"}')],
+        [textChunk("done")],
+      ]);
+
+      const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [read], maxSkillRuns: 3 }));
+
+      expect(read.run).toHaveBeenCalledTimes(2);
+      expect(res.toolCalls.map((t) => t.note ?? "ran")).toEqual(["ran", "ran", "already ran"]);
+    });
+
+    it("does not stop a DIFFERENT skill: ideas then hooks is the chain the leash is for", async () => {
+      const ideas = mkSkill("generate_ideas", { run: fourCards() });
+      const hooks = mkSkill("generate_hooks", { run: fourCards() });
+      const stream = mockStream([
+        [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"a"}')],
+        [toolName(0, "c2", "generate_hooks"), toolArgs(0, '{"topic":"a"}')],
+        [textChunk("done")],
+      ]);
+
+      const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [ideas, hooks] }));
+
+      expect(res.skillRuns.map((r) => r.name)).toEqual(["generate_ideas", "generate_hooks"]);
+    });
+
+    it("may be tried again after a run that FAILED: nothing was delivered or billed", async () => {
+      let calls = 0;
+      const run = vi.fn(async (args: SkillToolArgs) => {
+        if (calls++ === 0) throw new Error("model timed out");
+        return { blocks: [{ type: "idea-card", props: { title: args.topic } }], warnings: [] };
+      });
+      const ideas = mkSkill("generate_ideas", { run });
+      const billing = mkBilling();
+      const stream = mockStream([
+        [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"a"}')],
+        [toolName(0, "c2", "generate_ideas"), toolArgs(0, '{"topic":"a"}')],
+        [textChunk("done")],
+      ]);
+
+      const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [ideas], billing }));
+
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(billing.bill).toHaveBeenCalledTimes(1);
+      expect(res.skillRuns).toHaveLength(1);
+    });
+
+    // Live, PR #688 check (qwen4-max, 2026-12-08): told only "one run made 4", the model closed one
+    // of two turns with "Four of the five landed, one got cut for being too generic." Nothing was cut:
+    // one run makes 4. The result now names the real reason, and forbids any other.
+    it("tells the model how many came, and the true reason, when the creator asked past one run's max", async () => {
+      const ideas = mkSkill("generate_ideas", { run: fourCards(), maxCount: 4 });
+      const { stream, toolResults } = recorded([
+        [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"morning routines","count":5}')],
+        [textChunk("Four ideas are up.")],
+      ]);
+
+      await runChatAgentStream(baseInput(), DEPS(stream, { skills: [ideas] }));
+
+      const result = toolResults()[0]!;
+      expect(result.produced).toBe("4 card(s)");
+      expect(result.asked_for).toBe(5);
+      expect(result.shortfall).toContain("4 of the 5");
+      expect(result.shortfall).toContain("one run makes at most 4");
+      expect(result.shortfall).toContain("nothing was cut");
+      expect(result.shortfall).toContain("do NOT run it again");
+    });
+
+    it("a run short of its own max names no reason it was not given (and never claims a cut)", async () => {
+      const threeCards = vi.fn(async () => ({
+        blocks: Array.from({ length: 3 }, (_, i) => ({ type: "idea-card", props: { title: `t${i}` } })),
+        warnings: [],
+      }));
+      const ideas = mkSkill("generate_ideas", { run: threeCards, maxCount: 4 });
+      const { stream, toolResults } = recorded([
+        [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"morning routines","count":4}')],
+        [textChunk("ok")],
+      ]);
+
+      await runChatAgentStream(baseInput(), DEPS(stream, { skills: [ideas] }));
+
+      const shortfall = toolResults()[0]!.shortfall as string;
+      expect(shortfall).toContain("3 of the 4");
+      expect(shortfall).not.toContain("at most");
+      expect(shortfall).toContain("give no reason");
+      expect(shortfall).toContain("do NOT run it again");
+    });
+
+    it("says nothing about a shortfall when the run made what was asked", async () => {
+      const ideas = mkSkill("generate_ideas", { run: fourCards() });
+      const { stream, toolResults } = recorded([
+        [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"morning routines","count":4}')],
+        [textChunk("ok")],
+      ]);
+
+      await runChatAgentStream(baseInput(), DEPS(stream, { skills: [ideas] }));
+
+      const result = toolResults()[0]!;
+      expect(result).not.toHaveProperty("asked_for");
+      expect(result).not.toHaveProperty("shortfall");
+    });
   });
 
   it("refuses a skill call missing its declared primary arg (generic draft-shape seam)", async () => {

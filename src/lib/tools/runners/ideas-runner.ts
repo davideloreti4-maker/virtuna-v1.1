@@ -90,16 +90,9 @@ import {
   bindTarget,
   type TargetUnitCopy,
 } from "./target-assignment";
+import { IDEA_COUNT } from "./run-caps";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-/**
- * Generate-and-rate (S3′): generate exactly IDEA_COUNT ideas, batch-rate ALL, RANK them,
- * and KEEP them all — no Weak cut, no over-gen buffer, no top-N trim. Generation count ==
- * display count (the user always gets a full shelf). The slice at IDEA_COUNT is a safety
- * bound only (model occasionally over-emits).
- */
-const IDEA_COUNT = 4;
 
 /** Generation call timeout (mirrors hooks-runner; ideas generate is heavier). */
 const GENERATE_TIMEOUT_MS = 300_000;
@@ -154,13 +147,13 @@ const PROJECTION_RULE = ` "personaStops" is YOUR honest estimate, as the writer,
  * serialization directive, so the contract lives here. Mirrors the StructuredIdea shape.
  * `remix` swaps the pack rule only (a single-source run); off, the contract is byte-identical.
  */
-const ideasOutputContract = (remix = false) => `
+const ideasOutputContract = (remix = false, count = IDEA_COUNT) => `
 
 ---
 
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "ideas": [ { "title": string, "angle": string, "mechanism": string, "seedHook": string, "needsTake": boolean, "topic": string, "take": string, "format": string | null${PROJECTION_FIELD} } ] }
-Return an "ideas" array of exactly ${remix ? REMIX_PACK_RULE : `${IDEA_COUNT} STRONG, distinct idea objects`} — each must earn its place (these are all shown to the creator, not filtered). Every field is required (use "" or null where empty); "seedHook" must be non-empty.${PROJECTION_RULE}`;
+Return an "ideas" array of exactly ${remix ? remixPackRule(count) : `${count} STRONG, distinct idea objects`} — each must earn its place (these are all shown to the creator, not filtered). Every field is required (use "" or null where empty); "seedHook" must be non-empty.${PROJECTION_RULE}`;
 
 /**
  * Which pack rule the writer gets. `plain`: no corpus reached it. `cite`: a numbered GROUNDING list
@@ -176,7 +169,7 @@ type IdeasContract = "plain" | "cite" | "remix";
  * a DIFFERENT archetype (its INTRA-BATCH DIVERSITY RULE). Those cannot both hold. The prompt stays
  * byte-stable (warm-cache prefix), so this rule waives it by name, here and only on a single-source run.
  */
-const REMIX_PACK_RULE = `${IDEA_COUNT} STRONG, distinct idea objects. The INTRA-BATCH DIVERSITY RULE above does not apply on this run: every idea is a NEW subject told in the format of the ONE video in the GROUNDING block, sharing its archetype and dominant mechanism; the ideas differ by subject, never by format`;
+const remixPackRule = (count: number) => `${count} STRONG, distinct idea objects. The INTRA-BATCH DIVERSITY RULE above does not apply on this run: every idea is a NEW subject told in the format of the ONE video in the GROUNDING block, sharing its archetype and dominant mechanism; the ideas differ by subject, never by format`;
 
 /**
  * Grounded output contract (§11f fan-out — mirrors HOOKS_OUTPUT_CONTRACT_GROUNDED). Used ONLY
@@ -186,13 +179,13 @@ const REMIX_PACK_RULE = `${IDEA_COUNT} STRONG, distinct idea objects. The INTRA-
  * (sourceIndex → RetrievedExample → proof). The ungrounded contract above is kept byte-identical
  * so flag-OFF runs preserve their warm-cache prefix + regression gate.
  */
-const IDEAS_OUTPUT_CONTRACT_GROUNDED = `
+const ideasOutputContractGrounded = (count: number) => `
 
 ---
 
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "ideas": [ { "title": string, "angle": string, "mechanism": string, "seedHook": string, "needsTake": boolean, "topic": string, "take": string, "format": string | null, "sourceIndex": number${PROJECTION_FIELD} } ] }
-Return an "ideas" array of exactly ${IDEA_COUNT} STRONG, distinct idea objects — each must earn its place (these are all shown to the creator, not filtered). Every field is required (use "" or null where empty); "seedHook" must be non-empty. "sourceIndex" is the 1-based number of the GROUNDING example (from the numbered GROUNDING list in the prompt) whose proven STRUCTURE this idea adapts, or 0 if the idea adapts no specific example — never cite a source you did not actually use (honesty).${PROJECTION_RULE}`;
+Return an "ideas" array of exactly ${count} STRONG, distinct idea objects — each must earn its place (these are all shown to the creator, not filtered). Every field is required (use "" or null where empty); "seedHook" must be non-empty. "sourceIndex" is the 1-based number of the GROUNDING example (from the numbered GROUNDING list in the prompt) whose proven STRUCTURE this idea adapts, or 0 if the idea adapts no specific example — never cite a source you did not actually use (honesty).${PROJECTION_RULE}`;
 
 /**
  * PER-PERSONA GENERATION (fan-out from hooks #299) — the craft half of the assignment.
@@ -220,7 +213,7 @@ Do not hedge toward the middle.`,
  * rather than ambient: the model cannot satisfy the schema without naming who each idea is for,
  * so non-compliance is visible instead of silent.
  */
-function targetedOutputContract(contract: IdeasContract): string {
+function targetedOutputContract(contract: IdeasContract, count: number): string {
   const grounded = contract === "cite";
   const groundedField = grounded ? `, "sourceIndex": number` : "";
   const groundedRule = grounded
@@ -233,7 +226,7 @@ function targetedOutputContract(contract: IdeasContract): string {
 
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "ideas": [ { "title": string, "angle": string, "mechanism": string, "seedHook": string, "needsTake": boolean, "topic": string, "take": string, "format": string | null, "targetArchetype": string${groundedField}${PROJECTION_FIELD} } ] }
-Return an "ideas" array of exactly ${contract === "remix" ? `${REMIX_PACK_RULE}. In assignment order` : `${IDEA_COUNT} STRONG, distinct idea objects, in assignment order`} — idea N is for person N from the list above. Every field is required (use "" or null where empty); "seedHook" must be non-empty. "targetArchetype" is the bare slug of the person this idea was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}`;
+Return an "ideas" array of exactly ${contract === "remix" ? `${remixPackRule(count)}. In assignment order` : `${count} STRONG, distinct idea objects, in assignment order`} — idea N is for person N from the list above. Every field is required (use "" or null where empty); "seedHook" must be non-empty. "targetArchetype" is the bare slug of the person this idea was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}`;
 }
 
 // ─── Input type ───────────────────────────────────────────────────────────────
@@ -242,6 +235,13 @@ export interface IdeasPipelineInput {
   ask: string;
   platform: AssemblerInput["platform"];
   profileRow: ProfileRow | null;
+  /**
+   * How many ideas the creator asked for, as the chat model passed it (the `count` slot of
+   * generate_ideas). Clamped 1..IDEA_COUNT; absent, zero or junk → IDEA_COUNT, the byte-identical
+   * default. Until 2026-12-08 there was no such input: every production run made 4 whatever was
+   * asked ("give me 3 ideas" got 4), and a "5 ideas" ask made the chat model pay for a second run.
+   */
+  count?: number;
   /**
    * Stage B (B2): the exact lines of idea cards already on screen that this run should
    * REWRITE ("Sharper angles", "rewrite these"). Fenced by the assembler under its own
@@ -396,6 +396,7 @@ async function generateIdeasStructured(
   userMessage: string,
   contract: IdeasContract,
   targets: PersonaTarget[],
+  count: number,
 ): Promise<StructuredIdea[]> {
   const ai = getQwenClient();
 
@@ -409,10 +410,10 @@ async function generateIdeasStructured(
   // Grounded runs carry sourceIndex so ideas can be attributed to the real outlier they adapted.
   const outputContract =
     targets.length > 0
-      ? targetedOutputContract(contract)
+      ? targetedOutputContract(contract, count)
       : contract === "cite"
-        ? IDEAS_OUTPUT_CONTRACT_GROUNDED
-        : ideasOutputContract(contract === "remix");
+        ? ideasOutputContractGrounded(count)
+        : ideasOutputContract(contract === "remix", count);
 
   let raw: string;
   try {
@@ -492,7 +493,7 @@ async function generateIdeasStructured(
       // assignments below, because a slug we never assigned is not a person we can name.
       targetArchetype: normalizeTargetArchetype(r.targetArchetype),
     });
-    if (ideas.length >= IDEA_COUNT) break;
+    if (ideas.length >= count) break;
   }
 
   return ideas;
@@ -516,6 +517,12 @@ async function generateIdeasStructured(
 export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<IdeasPipelineResult> {
   const { ask, platform, profileRow, audience = null, cards } = input;
   const allWarnings: string[] = [];
+
+  // ── COUNT: the creator's number, up to what one run makes (mirrors hooks' Stage A N-4) ──
+  const count =
+    input.count !== undefined && Number.isFinite(input.count) && input.count >= 1
+      ? Math.min(IDEA_COUNT, Math.trunc(input.count))
+      : IDEA_COUNT;
   // NOTE: `input.intent` (the sell/grow reaction lens) only ever reframed the persona-SIM verdict.
   // With the SIM removed from generation it is unused on this path for now; it re-attaches to the
   // user-fired simulation (which owns the reaction) when that wiring lands. Kept on the interface so
@@ -538,7 +545,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
   // audience PROSE was measured at chance (handoff §4c) and reverted; the assignment below is the
   // whole mechanism. That also makes this the cleanest test of the claim: the ONLY new generation
   // input on a calibrated ideas run is the contract itself.
-  const targets = selectPersonaTargets(audience, IDEA_COUNT);
+  const targets = selectPersonaTargets(audience, count);
   const targetAssignments =
     targets.length > 0 ? buildTargetAssignments(targets, IDEA_UNIT) : undefined;
   // The slugs we are willing to have named back at us. An idea claiming anything outside this set
@@ -639,7 +646,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
   // carries the whole pipeline: the candidates AND their /10 projection AND the ranking signal.
   // ── STAGE: Generating (real boundary — the single LLM call) ──
   input.onStage?.("Generating", "active");
-  const firstBatch = await generateIdeasStructured(userMessage, contract, targets);
+  const firstBatch = await generateIdeasStructured(userMessage, contract, targets, count);
   input.onStage?.("Generating", "done");
   if (firstBatch.length === 0) {
     return { blocks: [], warnings: allWarnings, seedHookPath, scrapeAvailable };
@@ -691,9 +698,9 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
             }
           });
       }
-      if (ideas.length < IDEA_COUNT) {
-        judgeTrace.push(`check:count:${ideas.length}/${IDEA_COUNT}`);
-        rejections.push(`You returned ${ideas.length} ideas; return exactly ${IDEA_COUNT}.`);
+      if (ideas.length < count) {
+        judgeTrace.push(`check:count:${ideas.length}/${count}`);
+        rejections.push(`You returned ${ideas.length} ideas; return exactly ${count}.`);
       }
       return { failing, rejections, clean: ideas.length - failing.size };
     };
@@ -706,6 +713,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
           buildRevisePrompt(userMessage, first.rejections),
           contract,
           targets,
+          count,
         );
         const second = revised.length > 0 ? await checkBatch(revised) : null;
         if (second && second.clean > first.clean) {
@@ -727,8 +735,8 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
         `${dropped} idea${dropped > 1 ? "s" : ""} failed output checks (template placeholder text or inverted thesis) and ${dropped > 1 ? "were" : "was"} dropped.`,
       );
     }
-    if (kept.length > 0 && kept.length < IDEA_COUNT) {
-      allWarnings.push(`Delivered ${kept.length} of the ${IDEA_COUNT} ideas asked for.`);
+    if (kept.length > 0 && kept.length < count) {
+      allWarnings.push(`Delivered ${kept.length} of the ${count} ideas asked for.`);
     }
     batch = kept;
   }
@@ -756,7 +764,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
     if (stopDiff !== 0) return stopDiff;
     return a.generationIndex - b.generationIndex; // preserve generation order
   });
-  const ranked = rated.slice(0, IDEA_COUNT);
+  const ranked = rated.slice(0, count);
 
   // ── BUILD: assemble idea-card blocks in ranked order ────────────────────────
   const blocks: IdeaCardBlock[] = [];
