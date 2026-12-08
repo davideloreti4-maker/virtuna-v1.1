@@ -84,7 +84,8 @@ describe("cost ledger", () => {
       noteUsageUser("u1", "chat");
       recordCost(call); // chat
       await withUsageAction("hooks", async () => recordCost(call));
-      await markDelivered("hooks");
+      // Delivered inside its own scope. From the chat scope it would mark chat's rows too (next test).
+      await withUsageAction("hooks", () => markDelivered("hooks"));
       recordCost(call); // chat, after the hooks delivery
       await withUsageAction("hooks", async () => recordCost(call)); // hooks, after its delivery
     })();
@@ -92,6 +93,25 @@ describe("cost ledger", () => {
     expect(events.slice(0, 3)).toEqual(["insert:chat", "insert:hooks", "deliver:hooks"]);
     expect(rows.filter((r) => r.action === "hooks").map((r) => r.delivered)).toEqual([true, true]);
     expect(rows.filter((r) => r.action === "chat").map((r) => r.delivered)).toEqual([false, false]);
+  });
+
+  it("a delivery also marks the action the request was gated as (gate score, bill remix)", async () => {
+    const { writer, rows, events } = memoryWriter(15);
+    _setCostWriterForTest(writer);
+    await metered(async () => {
+      noteUsageUser("u1", "score");
+      recordCost(call); // score
+      await withUsageAction("remix", async () => recordCost(call));
+      await markDelivered("remix");
+      recordCost(call); // score, after the delivery
+    })();
+    await settle();
+    expect(events).toEqual(["insert:score", "insert:remix", "deliver:remix", "deliver:score", "insert:score"]);
+    expect(rows.map((r) => [r.action, r.delivered])).toEqual([
+      ["score", true],
+      ["remix", true],
+      ["score", true], // stored delivered: written after the delivery, never flipped
+    ]);
   });
 
   it("never throws when the database refuses a write or a delivery", async () => {

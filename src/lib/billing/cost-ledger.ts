@@ -10,7 +10,8 @@
  *
  * Delivery: a row is written `delivered = false` unless its action was already delivered in this
  * request. `markDelivered(action)` (called from `recordUsage`) waits for the request's pending writes
- * and flips that action's rows. Undelivered work never counts against the user (spec rule 3).
+ * and flips that action's rows, and those of the action the scope is tagged with. Undelivered work
+ * never counts against the user (spec rule 3).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -19,7 +20,7 @@ import { createLogger } from "@/lib/logger";
 import { keepAlive } from "@/lib/server/keep-alive";
 import { createServiceClient } from "@/lib/supabase/service";
 
-import { currentUsageTag, noteDelivered, trackUsageWrite, type UsageTag } from "./usage-context";
+import { UNATTRIBUTED, currentUsageTag, noteDelivered, trackUsageWrite, type UsageTag } from "./usage-context";
 
 const log = createLogger({ module: "billing.cost-ledger" });
 
@@ -154,14 +155,26 @@ export function recordQwenUsage(model: string, usage: QwenUsage | null | undefin
   });
 }
 
-/** `action` was delivered in this request: its cost rows count. Never throws. */
+/**
+ * `action` was delivered in this request: its cost rows count, and so do the rows of the action the
+ * scope is tagged with. A route can gate one action and bill another (analyze gates `score` and bills
+ * `remix`; explore gates `explore` and bills `explore_scrape`), and its rows carry the gate's action
+ * (owner ruling: mark both). In chat, a skill billed outside its own scope marks the turn's `chat`
+ * rows too. Never throws.
+ */
 export async function markDelivered(action: string): Promise<void> {
-  const noted = noteDelivered(action);
+  const scoped = currentUsageTag().action;
+  const actions = scoped === UNATTRIBUTED || scoped === action ? [action] : [action, scoped];
+  // Synchronous: a row written after this line is stored delivered at once.
+  let noted: ReturnType<typeof noteDelivered> = null;
+  for (const a of actions) noted = noteDelivered(a);
   if (!noted) return;
   await Promise.allSettled(noted.pending);
-  try {
-    await activeWriter().markDelivered(noted.requestId, action);
-  } catch (err) {
-    log.warn("usage_cost_deliver_failed", { action, error: err instanceof Error ? err.message : String(err) });
+  for (const a of actions) {
+    try {
+      await activeWriter().markDelivered(noted.requestId, a);
+    } catch (err) {
+      log.warn("usage_cost_deliver_failed", { action: a, error: err instanceof Error ? err.message : String(err) });
+    }
   }
 }
