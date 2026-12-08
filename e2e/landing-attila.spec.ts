@@ -354,7 +354,7 @@ test.describe("first screen", () => {
         const sub = page.locator('section[aria-labelledby="attila-hero"] > p').first();
         await expect(sub).toHaveText(line);
         await expect(sub).toHaveText(/ views\. Stop guessing\. Steal what already works and make it yours\.$/);
-        await expect(page.getByText(handleOf(story), { exact: true })).toBeVisible();
+        await expect(sub.getByText(handleOf(story), { exact: true })).toBeVisible();
         /* the strip of real posts under the button: its heading, the six posts (each its views and its creator's @, read
            from the post's link) and the line that says their creators have no connection to Attila */
         const strip = page.locator("[data-formats]");
