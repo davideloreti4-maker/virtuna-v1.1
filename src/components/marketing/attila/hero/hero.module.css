@@ -6,8 +6,9 @@
  * Inside it the class names are plain (global) names under the module's .stage, so film-markup.ts can write them as
  * strings and film-engine.ts can find them. Everything is drawn in the app's design px, with the app's dark tokens,
  * sizes and radii (src/app/globals.css, the "next" look; src/components/result/**; src/components/shell/**), and
- * scaled as one piece to the stage's width. Two layouts stand in the markup: the wide window, 1292 x 1004, from 960 px;
- * the phone's screen, 393 x 840, under it. --fx-w / --fx-h hold those sizes (film-data.ts `WIN` holds the same).
+ * scaled as one piece to the stage's width. One layout stands in the markup, the app's wide window, 1292 x 1004, shown
+ * from 960 px (under it the hero's window is the test story, story.module.css). --fx-w / --fx-h hold that size
+ * (film-data.ts `WIN` holds the same).
  */
 
 .hero {
@@ -204,9 +205,10 @@
   background-position: var(--dx, 0) var(--dy, 0);
 }
 .stage {
-  /* the window's design size: the app's phone screen down to the sentence row */
-  --fx-w: 393;
-  --fx-h: 840;
+  /* the window's design size: the app's wide window, whole. 1292 is the narrowest window with the result's grid at its
+     full 980 */
+  --fx-w: 1292;
+  --fx-h: 1004;
   /* The app inside the window is drawn in its dark look (owner 2026-12-05), a step lighter than the page around it.
      Values are the app's dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]). */
   --fx-ground: #191919; /* --color-background */
@@ -234,13 +236,14 @@
   position: relative;
   z-index: 2;
   display: flow-root;
-  /* a phone's screen is tall: the stage is at most 560 high, so the page under it is not a wall */
-  width: 100%;
-  max-width: calc(560px * var(--fx-w) / var(--fx-h));
+  /* drawn 1000 wide (owner 2026-12-07, was 1180): the page gets shorter; the app's 13 px running text stays at 10 px on
+     screen */
+  width: 1000px;
+  max-width: 100%;
   margin: 0 auto;
-  border-radius: 24px;
+  border-radius: 16px;
   background: var(--fx-ground);
-  box-shadow: 0 40px 70px -36px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 70px 120px -50px rgba(0, 0, 0, 0.6);
   text-align: left;
 }
 /* the frame's hairline ring, drawn over the window's content (dark: no lit top edge) */
@@ -255,22 +258,12 @@
 }
 /* the stage's shape: the window's own, so nothing in it is cut and nothing under it moves while the film plays */
 .body { position: relative; aspect-ratio: var(--fx-w) / var(--fx-h); }
-/* under 960 px the window is the test story (story.tsx, owner 2026-12-08); the film is the wide window's */
+/* under 960 px the window is the test story (story.tsx, owner 2026-12-08); the film shows from 960 */
 @media (max-width: 959.98px) {
   .stage { display: none; }
 }
 @media (min-width: 960px) {
   .hs { margin-top: 32px; }
-  .stage {
-    /* the app's wide window, whole: 1292 is the narrowest window with the result's grid at its full 980. Drawn 1000
-       wide (owner 2026-12-07, was 1180): the page gets shorter; the app's 13 px running text stays at 10 px on screen */
-    --fx-w: 1292;
-    --fx-h: 1004;
-    width: 1000px;
-    max-width: 100%;
-    border-radius: 16px;
-    box-shadow: 0 70px 120px -50px rgba(0, 0, 0, 0.6);
-  }
 }
 /* the pause control's spot when it has keyboard focus (landing.module.css .pz): on a phone just under the window's
    bottom-left corner; from 960 px at the right edge of the 44 px between the button and the window */
@@ -315,14 +308,7 @@
 .stage :global(.hf-win svg) { display: block; }
 .stage :global(.hf-win :where(p)) { margin: 0; }
 .stage :global(.hf-win img) { display: block; }
-.stage :global(.hf-main) { position: absolute; inset: 0; }
-.stage :global(.hf-d),
-.stage :global(.hf-side) { display: none; }
-@media (min-width: 960px) {
-  .stage :global(.hf-d) { display: block; left: 248px; }
-  .stage :global(.hf-p) { display: none; }
-  .stage :global(.hf-side) { display: flex; }
-}
+.stage :global(.hf-main) { position: absolute; inset: 0; left: 248px; }
 
 /* ── the sidebar (shell/side-nav.tsx): 248 wide, its own tone edged by a hairline; 12 above, 8 at the sides and under;
    rows 34 tall, 2 apart, 14 px, the text at full strength; no row lit on a result page ── */
@@ -333,6 +319,7 @@
   bottom: 0;
   width: 248px;
   box-sizing: border-box;
+  display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 12px 8px 8px;
@@ -396,57 +383,44 @@
 /* an icon button (ui/icon-button.tsx): 38, radius 8, the surface and its hairline, an 18 px glyph */
 .stage :global(.hf-btn) { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; background: var(--fx-card); box-shadow: var(--fx-ctl); }
 .stage :global(.hf-btn svg) { width: 18px; height: 18px; }
-/* wide: the header row (result-header.tsx), 68 tall, 12 from the content's edge: Back, then the title 10 after it.
+/* the header row (result-header.tsx), 68 tall, 12 from the content's edge: Back, then the title 10 after it.
    The title is an <h1> there, so the app's own tracking for headings applies (-0.02em). */
 .stage :global(.hf-tb) { height: 68px; display: flex; align-items: center; gap: 10px; padding: 0 32px 0 12px; }
-.stage :global(.hf-tb b),
-.stage :global(.hf-band b) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 22.4px; font-weight: 560; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-/* phone: the shell's band (next-shell.tsx, pushed-header.tsx), 46 tall, 16 at the sides: Back, the title centred, New chat */
-.stage :global(.hf-band) { height: 46px; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; column-gap: 8px; align-items: center; padding: 0 16px; }
-.stage :global(.hf-band b) { text-align: center; letter-spacing: -0.014em; }
-.stage :global(.hf-band .hf-btn:last-child) { justify-self: end; }
+.stage :global(.hf-tb b) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 22.4px; font-weight: 560; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
 /* a card (ui/card.tsx): the surface, radius 16, its hairline */
 .stage :global(.vf-card) { position: relative; box-sizing: border-box; border-radius: 16px; background: var(--fx-card); box-shadow: var(--fx-rest); }
-/* wide (first-block.tsx WideFrame): 32 at the sides and above; the tile's column 372 and the right one 588, 20 apart;
-   the right column's parts 16 apart */
+/* first-block.tsx WideFrame: 32 at the sides and above; the tile's column 372 and the right one 588, 20 apart; the
+   right column's parts 16 apart */
 .stage :global(.vf-d) { display: grid; grid-template-columns: 372px 588px; column-gap: 20px; align-items: start; margin: 0 32px; padding-top: 32px; }
 .stage :global(.vf-right),
 .stage :global(.vf-rest) { display: flex; flex-direction: column; gap: 16px; }
 .stage :global(.vf-sc) { display: flex; align-items: center; min-height: 158px; padding: 22px 30px 22px 22px; }
 .stage :global(.vf-lc) { padding: 32px 24px 14px; }
-/* phone (FirstCard): 16 at the sides, the first card 9 under the band; the sentence 18 under the card */
-.stage :global(.vf-p) { padding: 9px 16px 0; }
-.stage :global(.vf-fc) { padding: 20px 14px 12px; }
-.stage :global(.vf-tb) { width: clamp(140px, 53%, 200px); margin: 0 auto; }
-.stage :global(.vf-lb) { margin-top: 14px; padding-top: 30px; border-top: 1px solid var(--fx-line); }
-.stage :global(.vf-mt) { margin-top: 18px; }
 
 /* the tile (player.tsx): 9:16; the clip's first frame and the play mark. The picture is always painted and nothing
    ever hides it: the engine lays the clip over it and shows the clip (its opacity, inline) only while it stands on the
    frame the film wants, so the tile is never empty, whatever the clip is doing. While the video plays (.hf-play) the
-   mark goes on a phone; on a wide window it stays, as Pause. Its backdrop-filter is inline (film-markup.ts). */
+   mark stays, as Pause. Its backdrop-filter is inline (film-markup.ts). */
 .stage :global(.vf-tile) {
   position: relative;
   aspect-ratio: 9 / 16;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--fx-sunk);
-  box-shadow: 0 0 0 1px var(--fx-line), 0 10px 22px -10px var(--fx-scrim);
+  box-shadow: 0 0 0 1px var(--fx-line), 0 18px 40px -20px var(--fx-scrim);
 }
-.stage :global(.vf-d .vf-tile) { border-radius: 16px; box-shadow: 0 0 0 1px var(--fx-line), 0 18px 40px -20px var(--fx-scrim); }
 .stage :global(.vf-tile > video),
 .stage :global(.vf-tile > img) { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 .stage :global(.vf-tile > video) { opacity: 0; }
-/* wide only: the shade under the control, so it reads on a light frame */
-.stage :global(.vf-d .vf-shade) { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(to top, var(--fx-scrim), rgba(0, 0, 0, 0)); }
+/* the shade under the control, so it reads on a light frame */
+.stage :global(.vf-shade) { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(to top, var(--fx-scrim), rgba(0, 0, 0, 0)); }
 .stage :global(.vf-pm) {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
+  left: 20px;
+  bottom: 18px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -454,17 +428,13 @@
   background: rgba(255, 255, 255, 0.25);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
 }
-.stage :global(.vf-pm svg) { width: 16px; height: 16px; }
+.stage :global(.vf-pm svg) { width: 15px; height: 15px; }
 .stage :global(.vf-gp) { translate: 1px 0; }
 .stage :global(.vf-pm .vf-gs) { display: none; }
-.stage :global(.vf-d .vf-pm) { left: 20px; top: auto; bottom: 18px; width: 44px; height: 44px; margin: 0; }
-.stage :global(.vf-d .vf-pm svg) { width: 15px; height: 15px; }
-.stage :global(.hf-p.hf-play .vf-pm) { opacity: 0; }
-.stage :global(.hf-d.hf-play .vf-pm .vf-gp) { display: none; }
-.stage :global(.hf-d.hf-play .vf-pm .vf-gs) { display: block; }
+.stage :global(.hf-play .vf-pm .vf-gp) { display: none; }
+.stage :global(.hf-play .vf-pm .vf-gs) { display: block; }
 /* the count under the tile (viewer-count.tsx): the number (30, bold) and its words on one baseline, centred */
-.stage :global(.vf-un) { margin-top: 16px; min-height: 34px; display: flex; align-items: center; justify-content: center; }
-.stage :global(.vf-d .vf-un) { margin-top: 18px; }
+.stage :global(.vf-un) { margin-top: 18px; min-height: 34px; display: flex; align-items: center; justify-content: center; }
 .stage :global(.vf-ct) { display: flex; align-items: baseline; justify-content: center; column-gap: 8px; white-space: nowrap; }
 .stage :global(.vf-n) { font-size: 30px; line-height: 25px; font-weight: 620; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .stage :global(.vf-w) { color: var(--fx-ink2); }

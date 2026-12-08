@@ -5,22 +5,19 @@ import { BEAT, countAt, countWords, FILM, frameAt, LAND, NCOUNT, shareWord, tcod
 
 describe("the film's loop", () => {
   it("is one screen on a wide window: rest, the video plays, the end, 7 s, and no Brain beat (the app has no Brain tab)", () => {
-    expect(FILM.desk.beats.map((b) => b.id)).toEqual(["rest", "play", "end"]);
-    expect(FILM.desk.total).toBe(7);
-  });
-  it("is rest, play, the end on a phone, about 7 s", () => {
-    expect(FILM.phone.beats.map((b) => b.id)).toEqual(["rest", "play", "end"]);
-    expect(FILM.phone.total).toBeGreaterThanOrEqual(6);
-    expect(FILM.phone.total).toBeLessThanOrEqual(8);
-    expect(FILM.phone.total).toBe(7);
+    expect(FILM.beats.map((b) => b.id)).toEqual(["rest", "play", "end"]);
+    expect(FILM.total).toBe(7);
   });
   it("runs its beats one after the other without gaps, from 0 to the loop's end", () => {
-    for (const { total, beats } of [FILM.desk, FILM.phone]) {
-      expect(beats[0]!.start).toBe(0);
-      for (let i = 1; i < beats.length; i++) expect(beats[i]!.start).toBe(beats[i - 1]!.end);
-      expect(beats.at(-1)!.end).toBe(total);
-      for (const b of beats) expect(b.end - b.start).toBeCloseTo(BEAT[b.id]);
-    }
+    const { total, beats } = FILM;
+    expect(beats[0]!.start).toBe(0);
+    for (let i = 1; i < beats.length; i++) expect(beats[i]!.start).toBe(beats[i - 1]!.end);
+    expect(beats.at(-1)!.end).toBe(total);
+    for (const b of beats) expect(b.end - b.start).toBeCloseTo(BEAT[b.id]);
+  });
+  it("has one layout: the app's wide window (under 960 px the hero's window is the test story)", () => {
+    expect(Object.keys(FILM).sort()).toEqual(["beats", "total"]);
+    expect(frameAt.length).toBe(1);
   });
   it("holds only the result's beats: no Home, no wait, no chat, no typing, no pan", () => {
     const gone = ["T", "LEAD", "liveAt", "CUE", "TYPED", "ASK", "FILL0", "FILLK", "GLIDE", "PAN0", "PAN_S", "rolled", "landedAt", "shownAt", "STOPN"];
@@ -31,29 +28,27 @@ describe("the film's loop", () => {
 describe("frameAt", () => {
   const P0 = BEAT.rest;
   it("opens at rest: the playhead at the clip's end, Audience open", () => {
-    expect(frameAt("desk", 0)).toEqual({ beat: "rest", vt: -1 });
-    expect(frameAt("phone", 1.39)).toEqual({ beat: "rest", vt: -1 });
+    expect(frameAt(0)).toEqual({ beat: "rest", vt: -1 });
+    expect(frameAt(1.39)).toEqual({ beat: "rest", vt: -1 });
   });
   it("plays the video from 0:00 when the play beat starts", () => {
-    expect(frameAt("desk", P0)).toEqual({ beat: "play", vt: 0 });
-    const mid = frameAt("phone", P0 + 2.6);
+    expect(frameAt(P0)).toEqual({ beat: "play", vt: 0 });
+    const mid = frameAt(P0 + 2.6);
     expect(mid.beat).toBe("play");
     expect(mid.vt).toBeCloseTo(2.6);
   });
-  it("stops the video when the play beat ends: the page at rest again, on both layouts", () => {
-    const at = P0 + BEAT.play + 0.5;
-    expect(frameAt("desk", at)).toEqual({ beat: "end", vt: -1 });
-    expect(frameAt("phone", at)).toEqual({ beat: "end", vt: -1 });
+  it("stops the video when the play beat ends: the page at rest again", () => {
+    expect(frameAt(P0 + BEAT.play + 0.5)).toEqual({ beat: "end", vt: -1 });
   });
   it("ends at rest, exactly as it opened", () => {
-    expect(frameAt("desk", FILM.desk.total - 0.5)).toEqual({ beat: "end", vt: -1 });
+    expect(frameAt(FILM.total - 0.5)).toEqual({ beat: "end", vt: -1 });
   });
   it("comes round: any clock value is a moment of the loop", () => {
-    expect(frameAt("desk", FILM.desk.total + 0.5)).toEqual(frameAt("desk", 0.5));
-    const later = frameAt("phone", 3 * FILM.phone.total + P0 + 1);
+    expect(frameAt(FILM.total + 0.5)).toEqual(frameAt(0.5));
+    const later = frameAt(3 * FILM.total + P0 + 1);
     expect(later).toMatchObject({ beat: "play" });
     expect(later.vt).toBeCloseTo(1);
-    expect(frameAt("desk", -0.5)).toEqual(frameAt("desk", FILM.desk.total - 0.5));
+    expect(frameAt(-0.5)).toEqual(frameAt(FILM.total - 0.5));
   });
 });
 
@@ -76,12 +71,10 @@ describe("the count under the video", () => {
     }
   });
   it("shows the end's count at once when the video stops: nothing eases down to it", () => {
-    for (const layout of ["desk", "phone"] as const) {
-      const stop = FILM[layout].beats.at(-1)!.start;
-      /* the last playing frame still reads off the line; every frame from the stop on is 460 */
-      expect(countAt(frameAt(layout, stop - 0.01).vt)).toBeGreaterThan(500);
-      for (let f = stop; f < FILM[layout].total; f += 0.016) expect(countAt(frameAt(layout, f).vt)).toBe(460);
-    }
+    const stop = FILM.beats.at(-1)!.start;
+    /* the last playing frame still reads off the line; every frame from the stop on is 460 */
+    expect(countAt(frameAt(stop - 0.01).vt)).toBeGreaterThan(500);
+    for (let f = stop; f < FILM.total; f += 0.016) expect(countAt(frameAt(f).vt)).toBe(460);
   });
 });
 

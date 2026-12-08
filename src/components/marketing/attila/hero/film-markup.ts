@@ -3,10 +3,10 @@
  * Audience tab open. Pure: data in, strings out. hero.tsx writes them into the window on the server, so the first frame
  * is the whole result before any script; film-engine.ts then moves the same nodes (it never rebuilds them).
  *
- * Drawn the way the app draws it, in its design px and its dark look: result-header, first-block (WideFrame / FirstCard /
+ * Drawn the way the app draws it, in its design px and its dark look: result-header, first-block (WideFrame /
  * LineFrame), player, viewer-count, moment, curve, scene-strip, panel-switch, audience-panel + audience-ring
- * (src/components/result/**), and on a phone the shell's pushed header (shell/pushed-header.tsx).
- * Two layouts: `d` = the app's wide window (the page whole), else its phone screen down to the sentence row.
+ * (src/components/result/**). One layout: the app's wide window, the page whole (the film shows from 960 px; under it
+ * the hero's window is the test story, story.tsx).
  */
 import { EXAMPLE_CLIP, EXAMPLE_CLIP_FIRST, EXAMPLE_CLIP_MOMENT } from "../sample";
 import {
@@ -51,10 +51,7 @@ const f2 = (n: number) => String(Math.round(n * 100) / 100);
 /* ── the app's glyphs: the shell's line icons (shell/icons.tsx: 24 x 24, stroke 1.75) and the player's filled marks ── */
 const ic = (d: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const I = {
-  back: '<path d="m14.5 6-6 6 6 6"/>',
-  compose: '<path d="M12 5H7.5A2.5 2.5 0 0 0 5 7.5v9A2.5 2.5 0 0 0 7.5 19h9a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M17.7 4.3a1.8 1.8 0 0 1 2.5 2.5L12.5 14.5l-3.2.7.7-3.2z"/>',
-} as const;
+const BACK = '<path d="m14.5 6-6 6 6 6"/>';
 const glyph = (cls: string, d: string) => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${d}</svg>`;
 const PLAY = '<path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l11-6.8a.6.6 0 0 0 0-1L8.9 4.7a.6.6 0 0 0-.9.5z"/>';
 const PAUSE = '<rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/>';
@@ -118,8 +115,8 @@ const lineFrame = (id: string, { w, h, strip }: { w: number; h: number; strip: n
   `<div class="vf-ss">${stripHtml(w, strip)}</div><div class="vf-tm"><span>${tcode(0)}</span><span>${tcode(CLIP)}</span></div></div>`;
 /* the tile (player.tsx): the clip's first frame and the play mark. The picture stays painted for good: the engine lays
    the clip over it and shows the clip only while it holds the frame the film wants, so the tile is never empty. While
-   it plays, on a wide window, the mark stays as Pause. backdrop-filter is written inline: the CSS pipeline here drops
-   it from stylesheets. */
+   it plays the mark stays, as Pause. backdrop-filter is written inline: the CSS pipeline here drops it from
+   stylesheets. */
 const tile = () =>
   `<div class="vf-tile"><img class="vf-pic" src="${PICS.poster}" ${WH.poster} alt=""><span class="vf-shade"></span>` +
   `<span class="vf-pm" style="-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)">${glyph("vf-gp", PLAY)}${glyph("vf-gs", PAUSE)}</span></div>`;
@@ -223,14 +220,9 @@ const audience = () =>
 /* the switch's panel: Audience, its first tab (the film never changes tab) */
 const panels = () => `<div class="hf-pans"><div class="hf-pn on" data-k="0">${audience()}</div></div>`;
 
-/* ── the screen ──
-   Wide (result-page.tsx + WideFrame): the header row (Back, the title); the tile and the count at the left; at the right
-   the sentence's card, the line's card, the switch and the panel.
-   Phone (the shell's band + PhoneResult): Back, the title, New chat; the first card (the tile, the count, the line); the
-   sentence 18 under it. The switch and the panels come under that on a real phone, below this stage. */
-export const resultHtml = (d: boolean) =>
-  d
-    ? `<div class="hf-tb"><span class="hf-btn">${ic(I.back)}</span><b>${TITLE}</b></div><div class="vf vf-d"><div class="vf-left">${tile()}${under()}</div><div class="vf-right"><div class="vf-card vf-sc">${moment()}</div>` +
-      `<div class="vf-card vf-lc">${lineFrame("hfd", PLOT.desk)}</div><div class="vf-rest">${tabs()}${panels()}</div></div></div>`
-    : `<div class="hf-band"><span class="hf-btn">${ic(I.back)}</span><b>${TITLE}</b><span class="hf-btn">${ic(I.compose)}</span></div><div class="vf vf-p"><div class="vf-card vf-fc"><div class="vf-tb">${tile()}</div>${under()}<div class="vf-lb">${lineFrame("hfp", PLOT.phone)}</div></div>` +
-      `<div class="vf-mt">${moment()}</div></div>`;
+/* ── the screen (result-page.tsx + WideFrame) ──
+   The header row (Back, the title); the tile and the count at the left; at the right the sentence's card, the line's
+   card, the switch and the panel. */
+export const resultHtml = () =>
+  `<div class="hf-tb"><span class="hf-btn">${ic(BACK)}</span><b>${TITLE}</b></div><div class="vf vf-d"><div class="vf-left">${tile()}${under()}</div><div class="vf-right"><div class="vf-card vf-sc">${moment()}</div>` +
+  `<div class="vf-card vf-lc">${lineFrame("hfd", PLOT)}</div><div class="vf-rest">${tabs()}${panels()}</div></div></div>`;
