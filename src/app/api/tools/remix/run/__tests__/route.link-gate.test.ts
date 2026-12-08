@@ -124,9 +124,9 @@ describe("POST /api/tools/remix/run — TikTok and Instagram video links only", 
   });
 
   it.each([
-    ["a reel link", "https://www.instagram.com/reel/DgkqUK1xkF0/"],
-    ["a share link (its query dropped)", "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA=="],
-    ["a post link under a username", "https://www.instagram.com/zachking/p/DgkqUK1xkF0/"],
+    ["reel link", "https://www.instagram.com/reel/DgkqUK1xkF0/"],
+    ["share link (its query dropped)", "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA=="],
+    ["post link under a username", "https://www.instagram.com/zachking/p/DgkqUK1xkF0/"],
   ])("an Instagram %s reaches the resolver as the canonical reel link", async (_what, url) => {
     const { POST } = await import("@/app/api/tools/remix/run/route");
     const res = await POST(post({ url }));

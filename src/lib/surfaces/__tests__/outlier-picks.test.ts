@@ -63,7 +63,7 @@ describe("isPickable", () => {
   });
 
   it.each<[string, Partial<SharedMatchRow>]>([
-    ["an Instagram row whose link is not a reel", { platform: "instagram", video_url: "https://www.instagram.com/reel/x" }],
+    ["an Instagram row whose reel link has no valid shortcode", { platform: "instagram", video_url: "https://www.instagram.com/reel/x" }],
     ["a YouTube row", { platform: "youtube", video_url: "https://www.youtube.com/shorts/dQw4w9WgXcQ" }],
     ["no link to remix", { video_url: null }],
     ["a template but no spoken hook", { spoken_hook: "  " }],

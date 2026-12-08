@@ -9,7 +9,8 @@
  * 1. RESOLVE: resolveAndRehost(url, requestId) → {signedUrl, cleanup}
  *    cleanup() MUST be called in finally — unconditional (T-03-02 derive-and-drop).
  *
- * 2. PERCEIVE: analyzeVideoWithOmni(signedUrl) — perception only (NOT Max scoring — D-05a).
+ * 2. PERCEIVE: analyzeVideoWithOmni(signedUrl, { platform: sourcePlatform }) — the source's own
+ *    platform, TikTok or Instagram; perception only (NOT Max scoring — D-05a).
  *    Uses the Omni path, not the protected SIM-1 Max video-scoring path.
  *
  * 3. DECODE: omniOutputToStructuralInput(omni) → OmniStructuralInput|null;

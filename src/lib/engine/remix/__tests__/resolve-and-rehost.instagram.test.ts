@@ -78,13 +78,14 @@ describe("resolveAndRehost — an Instagram reel", () => {
     const [target, init] = fetchSpy.mock.calls[0]!;
     expect(new URL(String(target)).hostname).toBe("scontent-fra3-1.cdninstagram.com");
     expect(new Headers((init as RequestInit | undefined)?.headers).get("authorization")).toBeNull();
+    expect(String(target)).not.toContain("apify_api_test_token");
     expect(fake.uploads).toEqual(["remix-temp/req-ig.mp4"]);
     expect(result).toMatchObject({ signedUrl: "https://proj.supabase.co/signed.mp4", handle: "zachking", sourceUrl: REEL });
   });
 
   it("a photo post is no_media_url: nothing is downloaded or uploaded", async () => {
     fake.items = [{ ...(probe.run2_single_reel.items[0] as Record<string, unknown>), type: "Image" }];
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected fetch"));
 
     const err = await resolveAndRehost(REEL, "req-photo").then(
       () => null,

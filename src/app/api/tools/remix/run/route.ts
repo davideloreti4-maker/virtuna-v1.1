@@ -138,8 +138,8 @@ export async function POST(request: Request): Promise<Response> {
   // ── (4b) TikTok and Instagram video links only — refused BEFORE anything is spent ────────
   // The source is fetched by the scraper of the link's own platform (resolveAndRehost → the
   // dispatching resolveVideoUrl: TikTok → clockworks, Instagram → the reel actor). Anything else
-  // (YouTube, a profile, a photo page, text) would spend a rationed Apify run to come back with
-  // nothing, so it gets a plain 400 here: no profile read, no thread, no run, no bill. The same
+  // (YouTube, a profile, a TikTok photo page, text) would spend a rationed Apify run to come back
+  // with nothing, so it gets a plain 400 here: no profile read, no thread, no run, no bill. The same
   // parser as /api/analyze's gate (parseVideoLink), so the two cannot drift; it keeps the app's
   // own short links (vm./vt./m.tiktok.com, /t/) and reads an Instagram share link as its reel.
   // `platform` is the run's TARGET (the audience's grounding), not the source's, so it cannot

@@ -84,8 +84,8 @@ export interface SkillCapability {
 /**
  * What /api/tools/remix/run answers (400) for a link Remix cannot read. Remix fetches its source
  * with the scraper of the link's own platform, TikTok or Instagram (spec 2026-12-07 §3 PR2); any
- * other link (YouTube, a profile, a photo page) used to spend a rationed run and come back with
- * nothing. The route refuses it before any spend, and the in-thread field shows this same
+ * other link (YouTube, a profile, a TikTok photo page) used to spend a rationed run and come back
+ * with nothing. The route refuses it before any spend, and the in-thread field shows this same
  * sentence (input-request-block.tsx) — one copy, so the two cannot drift.
  */
 export const REMIX_UNSUPPORTED_LINK = {

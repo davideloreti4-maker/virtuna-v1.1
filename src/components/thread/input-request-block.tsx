@@ -305,9 +305,9 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
   const { onComplete } = useInThreadInput();
 
   const { start: remixStart, isStreaming, error, isDone, stages, evidence } = useRemixStream();
-  // Seeded with the link the creator already pasted (loop-validated as an http(s) URL) so the
-  // field opens one tap from running instead of asking for it a second time. Still editable, and
-  // still requires the tap — a prefill never spends on its own.
+  // Seeded with the link the creator already pasted (validated by the loop as a TikTok or Instagram
+  // video link, `parseVideoLink`) so the field opens one tap from running instead of asking for it a
+  // second time. Still editable, and still requires the tap — a prefill never spends on its own.
   const [url, setUrl] = useState(prefill ?? '');
   const completeHandledRef = useRef(false);
   const done = isDone && !error;

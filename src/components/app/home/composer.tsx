@@ -3188,7 +3188,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // Remix send NEVER navigates to /analyze.
     // URL is required (canSubmit gates on trimmedUrl.length > 0 for remix).
     if (tool === "remix") {
-      const url = trimmedUrl; // trending/competitor TikTok URL (required)
+      const url = trimmedUrl; // a TikTok or Instagram video link (required)
       captureUserTurn(url);
       setUrl(""); // clear input after send
       armFired();

@@ -2,9 +2,9 @@
  * video-link.ts — the ONE answer to "which platform is this video link / handle on?".
  *
  * Client and server import this same function, `parseVideoLink` (composer, thread field, offer hero,
- * simulate intake, /api/analyze, the scraper's dispatch), so the two sides judge a link the same way
- * and cannot drift. Built on `parseSourceUrl` (remix/source-platform.ts),
- * which stays the embed parser; this file adds the rules for a link we will SCRAPE:
+ * simulate intake, /api/analyze, the Remix route /api/tools/remix/run, the scraper's dispatch), so
+ * the two sides judge a link the same way and cannot drift. Built on `parseSourceUrl`
+ * (remix/source-platform.ts), which stays the embed parser; this file adds the rules for a link we will SCRAPE:
  *
  *   - https/http only; exact-or-subdomain host (`evil-tiktok.com`, `instagram.com.evil.io` are not ours);
  *     no space, line break or control character inside (the URL parser drops a line break silently,
