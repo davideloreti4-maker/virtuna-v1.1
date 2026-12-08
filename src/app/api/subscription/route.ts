@@ -43,11 +43,15 @@ export async function GET() {
     // `*` rather than a column list, on purpose: `trial_started_at` does not exist until
     // migration 20260713140000 is applied, and naming a missing column makes PostgREST reject
     // the entire SELECT. Same reasoning as lib/billing/quota.ts.
-    const { data: subscription } = await supabase
+    const { data: subscription, error: subscriptionError } = await supabase
       .from("user_subscriptions")
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
+    // supabase-js RESOLVES a failed read as `{ data: null, error }`. Throw it: the catch answers 500, which every caller
+    // reads as "unknown" (the action goes on to the server gate, which fails open for a real user). A 200 that says
+    // `tier: "free"` made `openPaywall` raise the $1 wall on a paying customer.
+    if (subscriptionError) throw subscriptionError;
 
     const row = subscription as Record<string, unknown> | null;
 
