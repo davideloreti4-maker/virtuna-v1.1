@@ -376,7 +376,7 @@ function fromStage(state: StepsState, name: string, status: "active" | "done"): 
  * chip is the step's `evidence.source` (not a strip tile), so the folded line reads "Built on @handle"
  * (live run 2026-12-08: it read "Got the video · 3 steps").
  */
-const SOURCE_STAGE: Readonly<Record<string, string>> = { remix: "Resolving" };
+const SOURCE_STEP: Readonly<Record<string, string>> = { remix: STAGES.remix!.Resolving!.id };
 
 /** The run's source as an `evidence` frame carries it: one video with its @handle; anything else is not one. */
 function postOf(evidence: RunEvidence): StepSource | null {
@@ -396,11 +396,10 @@ function fromEvidence(state: StepsState, evidence: RunEvidence): Derived {
   // A grounded skill's one picture is its source step (decision 4): the evidence frame is the same video.
   if (WRITE[state.skill]) return nothing(state);
   // The post a remix resolved goes to its get step, whichever step the run is on when it lands.
-  const sourceStage = SOURCE_STAGE[state.skill];
-  const post = sourceStage && !evidence.step ? postOf(evidence) : null;
-  if (post && sourceStage) {
-    const id = `${state.prefix}${STAGES[state.skill]![sourceStage]!.id}`;
-    const target = state.steps.find((s) => s.id === id);
+  const sourceStep = evidence.step ? undefined : SOURCE_STEP[state.skill];
+  const post = sourceStep ? postOf(evidence) : null;
+  if (sourceStep && post) {
+    const target = state.steps.find((s) => s.id === `${state.prefix}${sourceStep}`);
     return target ? put(state, { ...target, evidence: { ...target.evidence, source: post } }) : nothing(state);
   }
   // Named: that step's, or nobody's. A name outside the table never falls back to the newest step.

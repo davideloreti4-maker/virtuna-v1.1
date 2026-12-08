@@ -296,7 +296,7 @@ const W5_STEPS: RunStep[] = [remixGet("done"), remixDecode(3)];
 const W5P_FRAMES: readonly (readonly [number, RunStep[]])[] = [
   [0, [remixGet("active")]],
   [1_400, [remixGet("done"), remixDecode(0)]],
-  ...[1, 2, 3, 4, 5, 6].map((n) => [1_400 + n * 600, [remixGet("done"), remixDecode(n)]] as const),
+  ...[1, 2, 3, 4, 5, 6].map((n): readonly [number, RunStep[]] => [1_400 + n * 600, [remixGet("done"), remixDecode(n)]]),
 ];
 /** w5f / w5o: the answered remix's stored steps (a done step keeps its frames, not its slots). */
 const W5_DONE: RunStep[] = [
