@@ -181,6 +181,17 @@ describe("HandleField with the funnel on", () => {
     expect(goTo).not.toHaveBeenCalled();
     expect(localStorage.getItem(FUNNEL_ANSWERS_KEY)).toBeNull();
   });
+  it("the hero's field is the page's start (#start, where every start button leads); the close's is not", () => {
+    render(
+      <>
+        <HandleField variant="ink" where="hero" />
+        <HandleField variant="cream" where="close" />
+      </>,
+    );
+    expect(document.querySelector('form[data-handle-field="hero"]')).toHaveAttribute("id", "start");
+    expect(document.querySelector('form[data-handle-field="close"]')).not.toHaveAttribute("id");
+    expect(document.querySelectorAll("#start")).toHaveLength(1);
+  });
   it("no platform pill (owner 2026-12-08: asked after the @): the field, the button and the sign-in link only", () => {
     render(<HandleField variant="ink" where="hero" />);
     expect(screen.queryByRole("radiogroup")).toBeNull();
