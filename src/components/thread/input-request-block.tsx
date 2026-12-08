@@ -305,9 +305,9 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
   const { onComplete } = useInThreadInput();
 
   const { start: remixStart, isStreaming, error, isDone, stages, evidence } = useRemixStream();
-  // Seeded with the link the creator already pasted (loop-validated as an http(s) URL) so the
-  // field opens one tap from running instead of asking for it a second time. Still editable, and
-  // still requires the tap — a prefill never spends on its own.
+  // Seeded with the link the creator already pasted (validated by the loop as a TikTok or Instagram
+  // video link, `parseVideoLink`) so the field opens one tap from running instead of asking for it a
+  // second time. Still editable, and still requires the tap — a prefill never spends on its own.
   const [url, setUrl] = useState(prefill ?? '');
   const completeHandledRef = useRef(false);
   const done = isDone && !error;
@@ -368,8 +368,8 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
 
 /**
  * Map the remix SSE error codes to a plain sentence the creator can act on. A NAMED cause arrives
- * from the stream hook as a sentinel string (lib/net/run-failure.ts): the non-TikTok refusal,
- * offline, signed out. It reads as that cause's copy, as in the Explore field below.
+ * from the stream hook as a sentinel string (lib/net/run-failure.ts): the refusal of a link Remix
+ * cannot read, offline, signed out. It reads as that cause's copy, as in the Explore field below.
  */
 function remixErrorCopy(error: string): string {
   if (runFailureCauseOf(error)) {
@@ -377,8 +377,8 @@ function remixErrorCopy(error: string): string {
     return `${copy.headline} ${copy.body}`;
   }
   switch (error) {
-    // The route's refusal of a link that is not TikTok (nothing was spent). A public Instagram
-    // or YouTube link is not a link we "couldn't open" — it is one Remix does not read yet.
+    // The route's refusal of a link that is not a TikTok or Instagram video (nothing was spent). A
+    // YouTube link is not a link we "couldn't open" — it is one Remix does not read yet.
     case REMIX_UNSUPPORTED_LINK.error:
       return REMIX_UNSUPPORTED_LINK.message;
     case 'resolve_failed':

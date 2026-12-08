@@ -39,7 +39,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
   return (
     <div ref={rootRef} className={cn(app.app, "ax-screen ax-res")} role="img" aria-label={LABEL}>
       <Compact clip="attila-scroll-drop" />
-      <Tabs on="Audience" />
+      <Tabs />
       <div className="ax-panel">
         <div className="ax-au">
           <div className="ax-stage">

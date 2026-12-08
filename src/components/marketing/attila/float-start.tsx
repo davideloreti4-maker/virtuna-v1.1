@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 
 import { StartLink } from "./start-link";
 
-/** What the floating button never sits on: a main button, the hero's window (the app) and the price cards (a number). */
-const BLOCKERS = "[data-start-main], [data-film-window], [data-price-card]";
+/** What the floating button never sits on: a main button, the hero's window (the app; on phones the test story) and
+    the price cards (a number). */
+const BLOCKERS = "[data-start-main], [data-film-window], [data-story-window], [data-price-card]";
 /**
  * The action bar on phones (the page's action across its width, landing.module.css .float): shown whenever none of
  * BLOCKERS is on screen, from the first screen on (owner 2026-12-07: the traffic is TikTok's and Instagram's, and on a

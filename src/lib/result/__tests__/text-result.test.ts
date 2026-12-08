@@ -5,6 +5,7 @@ import { RING_DOTS, ringDots, type RingDot } from "../ring-layout";
 import {
   TEXT_RESULT_TITLE,
   TEXT_RING,
+  stopExtremes,
   sweepOrdered,
   textResultAsOf,
   textResultHref,
@@ -148,5 +149,40 @@ describe("wedgeAreas", () => {
     const m = textResultOf(segmentsPopulation([["saver", 0.6, 50], ["lurker", 0.4, 20]]))!;
     const areas = wedgeAreas(ringDots(m.wedges, TEXT_RING), TEXT_RING);
     expect(areas.map((a) => a.group).sort()).toEqual(["lurker", "saver"]);
+  });
+});
+
+describe("stopExtremes", () => {
+  it("the two that stop most and the one that stops least, in the page's order", () => {
+    const { most, least } = stopExtremes(model());
+    expect(most.map((g) => [g.name, g.percent])).toEqual([
+      ["Savers", 100],
+      ["Silent viewers", 52],
+    ]);
+    expect([least!.name, least!.percent]).toEqual(["Loyal followers", 1]);
+  });
+
+  it("never names a group twice: two give one and one, one gives one, none gives none", () => {
+    const two = textResultOf(segmentsPopulation([["saver", 0.5, 60], ["lurker", 0.5, 20]]))!;
+    expect(stopExtremes(two).most.map((g) => g.group)).toEqual(["saver"]);
+    expect(stopExtremes(two).least?.group).toBe("lurker");
+    const one = textResultOf(segmentsPopulation([["saver", 1, 60]]))!;
+    expect(stopExtremes(one)).toEqual({ most: [one.groups[0]], least: null });
+    expect(stopExtremes(textResultOf(population(30))!)).toEqual({ most: [], least: null });
+  });
+
+  it("the one that stops least prints the same percent as one that stops most: no least, so no number shows twice", () => {
+    // 20.4 and 19.6 both print 20: the rounded `percent` the sheet shows is what counts, not the stored rate.
+    const three = textResultOf(segmentsPopulation([["saver", 0.4, 50], ["lurker", 0.3, 20.4], ["sharer", 0.3, 19.6]]))!;
+    expect(stopExtremes(three).most.map((g) => [g.group, g.percent])).toEqual([
+      ["saver", 50],
+      ["lurker", 20],
+    ]);
+    expect(stopExtremes(three).least).toBeNull();
+    const two = textResultOf(segmentsPopulation([["saver", 0.5, 40], ["lurker", 0.5, 40]]))!;
+    expect(stopExtremes(two)).toEqual({ most: [two.groups[0]], least: null });
+    // One point apart still names the least.
+    const apart = textResultOf(segmentsPopulation([["saver", 0.4, 50], ["lurker", 0.3, 21], ["sharer", 0.3, 20]]))!;
+    expect(stopExtremes(apart).least?.group).toBe("sharer");
   });
 });

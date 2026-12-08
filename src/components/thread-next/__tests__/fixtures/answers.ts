@@ -799,3 +799,32 @@ export const SEALS_DONE: SimSealMap = {
   [HOOK_2]: sealAt(22),
   [HOOK_3]: sealAt(45),
 };
+
+// ─── One proven video per run (spec 2026-12-07 §1.3, PR 674) ─────────────────
+
+/**
+ * The run's one proven video: every item of a new pack carries it, with its corpus row and its own
+ * spoken opening. Made up. Its address is a path on this site, as every link here is (pinned by
+ * `answers.test.ts`), so its platform reads as unknown: a test that needs "Open on TikTok" spreads it
+ * with a tiktok.com `videoUrl` in its own file.
+ */
+export const RUN_SOURCE: HookProof = proof({
+  handle: "mealprep.daily",
+  videoUrl: "/clips/meal-prep-daily",
+  coverUrl: "/covers/c8.jpg",
+  multiplier: 14,
+  baselineLabel: "vs followers",
+  views: 2_100_000,
+  fitLabel: "structural",
+  teardownId: "td-run-1",
+  spokenHook: "Stop meal prepping on Sundays. Do this instead.",
+});
+
+/** The meal-prep hooks as a new pack writes them: each on the run's one video. */
+export const ONE_SOURCE_HOOKS: readonly HookCardBlock[] = MEAL_PREP_HOOKS.map((b) => ({ ...b, props: { ...b.props, proof: RUN_SOURCE } }));
+
+/** The four ideas as a new pack writes them: each in the run's one video's format. */
+export const ONE_SOURCE_IDEAS: readonly IdeaCardBlock[] = IDEAS_4.map((b) => ({ ...b, props: { ...b.props, proof: RUN_SOURCE } }));
+
+/** The script written on the run's video (a script from a hook keeps the hook's source). */
+export const SCRIPT_ONE_SOURCE: ScriptCardBlock = { ...SCRIPT_AI, props: { ...SCRIPT_AI.props, proof: RUN_SOURCE } };

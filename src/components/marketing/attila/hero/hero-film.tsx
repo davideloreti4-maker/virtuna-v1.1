@@ -22,6 +22,20 @@ export function HeroFilm() {
   const inView = useInView(stageRef);
   const paused = usePaused();
 
+  /* the window's scale (hero.module.css .hf-win reads --fx-s): the stage's width over the window's design width */
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const fit = () => {
+      const design = parseFloat(getComputedStyle(stage).getPropertyValue("--fx-w"));
+      if (stage.clientWidth > 0 && design > 0) stage.style.setProperty("--fx-s", (stage.clientWidth / design).toFixed(5));
+    };
+    fit();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    ro?.observe(stage);
+    return () => ro?.disconnect();
+  }, []);
+
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;

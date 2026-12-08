@@ -23,6 +23,11 @@ const lines = () => [...root.querySelectorAll('[data-testid="answer-sentence"]')
 const tail = () => !root.querySelector<HTMLElement>(".ax-tail")!.hidden;
 
 describe("your strategist: a plain answer in the app's chat", () => {
+  it("names who left and a fix the video can show", () => {
+    expect(P1).toBe("A third left before any food was on screen. You say hello first, and Fast scrollers don’t wait.");
+    expect(P2).toBe("Open on the finished meals, and say hello after.");
+  });
+
   it("is served as the finished conversation: her video's card, her question, the answer, what stands under an ended answer", () => {
     expect(root.querySelector('.ax-part[data-k="ask"]')!.textContent).toBe(ASK);
     expect(lines()).toEqual([P1, P2]);

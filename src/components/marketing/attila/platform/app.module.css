@@ -192,15 +192,25 @@
 .app :global(.ax-turn) { display: flex; flex-direction: column; gap: 12px; }
 .app :global(.ax-you) { display: flex; flex-direction: column; align-items: flex-end; margin: 14px 0 -2px; }
 .app :global(.ax-col > :first-child .ax-you), .app :global(.ax-col > .ax-you:first-child) { margin-top: 0; }
-.app :global(.ax-you > p) { max-width: 80%; padding: 10px 15px 11px; border-radius: 16px 16px 6px 16px; background: var(--a-sunk); font-size: 15px; line-height: 21px; overflow-wrap: anywhere; text-wrap: pretty; }
+.app :global(.ax-you > p) { position: relative; max-width: 80%; padding: 10px 15px 11px; border-radius: 16px 16px 6px 16px; background: var(--a-sunk); font-size: 15px; line-height: 21px; overflow-wrap: anywhere; text-wrap: pretty; }
 .app :global(.ax-tile) { position: relative; width: 52px; height: 70px; overflow: hidden; border-radius: 8px; background: var(--a-sunk); box-shadow: 0 0 0 1px var(--a-line); }
 .app :global(.ax-tile img) { width: 100%; height: 100%; object-fit: cover; }
 .app :global(.ax-tile span) { position: absolute; inset: auto 0 0; height: 24px; padding: 6px 0 0 6px; background: linear-gradient(to top, var(--a-scrim), transparent); font-size: 11px; line-height: 16px; font-weight: 560; letter-spacing: 0; }
 .app :global(.ax-txt) { max-width: 68ch; font-size: 15px; line-height: 22px; text-wrap: pretty; }
 .app :global(.ax-txt p + p) { margin-top: 12px; }
 .app :global(.ax-txt p:empty) { display: none; }
-.app :global(.ax-copy) { display: grid; place-items: center; width: 34px; height: 34px; margin: -4px 0 0 -8px; color: var(--a-fg3); }
-.app :global(.ax-copy svg) { width: 18px; height: 18px; }
+/* a turn's quiet actions (thread-next/turn-actions.tsx): Copy · Try again */
+.app :global(.ax-ta) { display: flex; align-items: center; margin: -4px 0 0 -8px; color: var(--a-fg3); }
+.app :global(.ax-ta > span) { display: grid; place-items: center; width: 34px; height: 34px; }
+.app :global(.ax-ta svg), .app :global(.ax-edit svg) { width: 18px; height: 18px; }
+/* the Edit pencil beside her last question (thread-next/user-turn.tsx): 6 from the bubble, centred on its last line, out
+   of the flow. Shown while the answer under it is the latest (its tail stands), on touch only: with a mouse the app
+   waits for a hover. */
+.app :global(.ax-edit) { position: absolute; right: 100%; bottom: 4px; margin-right: 6px; display: grid; place-items: center; width: 34px; height: 34px; color: var(--a-fg3); opacity: 0; transition: opacity 0.42s var(--a-ease); }
+.app :global(.ax-part:has(+ .ax-part .ax-tail:not([hidden])) .ax-edit) { opacity: 1; }
+@media (pointer: fine) {
+  .app :global(.ax-edit) { display: none; }
+}
 .app :global(.ax-chips) { display: flex; flex-wrap: wrap; gap: 12px 6px; }
 .app :global(.ax-chips span) { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(239, 239, 239, 0.16); font-size: 14px; line-height: 1; font-weight: 500; letter-spacing: 0; white-space: nowrap; transition: background-color 0.15s ease, transform 0.15s ease; }
 .app :global(.ax-chips span.press) { background: var(--a-sunk); transform: scale(0.98); }
@@ -263,23 +273,16 @@
 .app:global([data-moving] .ax-ph), .app:global([data-moving] .ax-read) { opacity: 1; }
 .app :global(.ax-end) { position: absolute; right: 9px; font-size: 12px; line-height: 14px; font-weight: 580; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .app :global(.ax-times) { display: flex; height: 21px; justify-content: space-between; margin-top: 4px; font-size: 12px; line-height: 21px; letter-spacing: 0; color: var(--a-fg3); font-variant-numeric: tabular-nums; }
-.app :global(.ax-tabs3) { display: flex; flex: none; margin-top: 12px; padding: 4px; border-radius: 10px; background: var(--a-sunk); }
+.app :global(.ax-tabs) { display: flex; flex: none; margin-top: 12px; padding: 4px; border-radius: 10px; background: var(--a-sunk); }
 /* a narrow frame has no room for all of it. There the Audience panel is drawn scrolled on to its rows, under the
-   pinned player (the switch and the ring are further up the page); the Brain panel is drawn from its first card down
-   (the player and the switch are above the frame), so its four signals are whole */
-.app:global(.ax-res > .ax-tabs3), .app:global(.ax-res.br > .ax-cp) { display: none; }
-.app:global(.ax-res.br) { padding-top: 12px; }
+   pinned player (the switch and the ring are further up the page) */
+.app:global(.ax-res > .ax-tabs) { display: none; }
 @container (min-width: 600px) {
-  .app:global(.ax-res > .ax-tabs3), .app:global(.ax-res.br > .ax-cp) { display: flex; }
-  .app:global(.ax-res.br) { padding-top: 9px; }
+  .app:global(.ax-res > .ax-tabs) { display: flex; }
 }
-.app :global(.ax-tabs3 span) { display: flex; flex: 1; min-width: 0; height: 36px; align-items: center; justify-content: center; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--a-fg2); }
-.app :global(.ax-tabs3 span.on) { background: var(--a-float); box-shadow: 0 0 0 1px var(--a-line); color: var(--a-fg); }
+.app :global(.ax-tabs span) { display: flex; flex: 1; min-width: 0; height: 36px; align-items: center; justify-content: center; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--a-fg2); }
+.app :global(.ax-tabs span.on) { background: var(--a-float); box-shadow: 0 0 0 1px var(--a-line); color: var(--a-fg); }
 .app :global(.ax-panel) { margin-top: 10px; container-type: inline-size; }
-.app:global(.ax-res.br > .ax-panel) { margin-top: 0; }
-@container (min-width: 600px) {
-  .app:global(.ax-res.br > .ax-panel) { margin-top: 10px; }
-}
 .app :global(.ax-cap) { padding: 0 4px; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--a-fg2); }
 
 /* ── the Audience panel of a result (result/audience-panel.tsx, audience-ring.tsx): the ring, then Left and Stayed ── */
@@ -419,6 +422,6 @@
 .app :global(.ax-mo span + span) { -webkit-line-clamp: 3; }
 
 @media (prefers-reduced-motion: reduce) {
-  .app :global(.ax-part .ax-land), .app :global(.ax-col), .app :global(.ax-sheet), .app :global(.ax-scrim), .app :global(.ax-wi), .app :global(.ax-ring g), .app :global(.ax-swap > *), .app :global(.ax-gr), .app :global(.ax-bar i), .app :global(.ax-g-v), .app :global(.ax-g-n), .app :global(.ax-g-p), .app :global(.ax-g-ring) { transition: none; }
+  .app :global(.ax-part .ax-land), .app :global(.ax-col), .app :global(.ax-sheet), .app :global(.ax-scrim), .app :global(.ax-wi), .app :global(.ax-ring g), .app :global(.ax-swap > *), .app :global(.ax-gr), .app :global(.ax-bar i), .app :global(.ax-g-v), .app :global(.ax-g-n), .app :global(.ax-g-p), .app :global(.ax-g-ring), .app :global(.ax-edit) { transition: none; }
   .app :global([data-g="running"] .ax-g-ring) { animation: none; }
 }

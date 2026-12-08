@@ -9,6 +9,9 @@ import { COVERS } from "./cover-row-data";
 import { resultHtml } from "./hero/film-markup";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
+import { Story } from "./hero/story";
+import st from "./hero/story.module.css";
+import { StoryPlayer } from "./hero/story-player";
 import styles from "./landing.module.css";
 import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
@@ -105,7 +108,7 @@ function Filled({ g }: { g: keyof typeof FILLED }) {
 }
 
 /**
- * The window's sidebar (side-nav.tsx), wide only: the lockup and the collapse button; New chat, a row like the others
+ * The window's sidebar (side-nav.tsx): the lockup and the collapse button; New chat, a row like the others
  * marked by an ink circle with a plus; the four places, Profile and Earn; Recent; the account under a divider (the
  * picture with the platform's mark at its corner, the name, the handle under it). No credits tag: it shows only for a
  * plan with a countable balance, and the film never shows credits.
@@ -164,8 +167,8 @@ function filmLabel() {
   );
 }
 
-/** The app's result page for the example account, finished and at rest: the film's two layouts, written once here. */
-const RESULT = { wide: { __html: resultHtml(true) }, phone: { __html: resultHtml(false) } } as const;
+/** The app's result page for the example account, finished and at rest: the film's screen, written once here. */
+const RESULT = { __html: resultHtml() } as const;
 
 /** The proof story under the headline: the ledger's first row (the most views per follower), named by its creator's @. */
 const STORY = LEDGER[0]!;
@@ -195,16 +198,19 @@ function TikTokIcon() {
  * and the library's views), the action with the tour beside it from 960 px, then the app's window under its caption
  * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
+ * Under 960 px the window is the test story (hero/story.tsx, owner 2026-12-08): the app's result page plays her video to
+ * 0:03, then Back to her chat, where she asks why and the answer ends on the fix; the main button stands under it, in
+ * the band (band.tsx). From 960 px the window is the film below.
+ *
  * The window is plain HTML: its sidebar and its result page for the example account, finished and at rest (460 of
  * 1,000 watched to the end, the Audience tab open). The server paints that whole screen, so the window is never empty:
  * not before hydration, not without scripts, not with reduced motion.
  *
  * `HeroFilm` (client) moves it: `[data-film-window]` is the stage; inside it `.hf-view > .hf-win` is the window, drawn
- * in the app's design px and scaled to the stage by the stylesheet. `.hf-main.hf-d` is the wide window's page and
- * `.hf-main.hf-p` the phone's (film-markup.ts); the stylesheet shows one of them (from 960 px the wide one, with the
- * sidebar) and the film engine drives that one. The window stands flat and still. `[data-ink-half]` aligns the ink
- * half. The pause control (keyboard only) sits beside the window, after the button in the tab order; the film obeys it
- * (hero-film.tsx).
+ * in the app's design px and scaled to the stage by the stylesheet. `.hf-main.hf-d` is the window's result page
+ * (film-markup.ts), beside the sidebar; the film engine drives it. The stage shows only from 960 px. The window stands
+ * flat and still. `[data-ink-half]` aligns the ink half. The pause control (keyboard only) sits beside the window, after
+ * the button in the tab order; the film obeys it (hero-film.tsx).
  */
 export function Hero() {
   const w = WORDS.hero;
@@ -248,7 +254,7 @@ export function Hero() {
         <Rating />
       </div>
       <p id="clone" className={h.clone}>
-        <b>{w.clone.title}</b> {w.clone.line(Math.floor(SCALE.dataset / 1e6))}
+        <b>{w.clone.title}</b> {w.clone.line}
       </p>
       <div className={h.hs} data-ink-half="">
         <PauseControl className={h.pzHero} />
@@ -257,10 +263,14 @@ export function Hero() {
           <div className="hf-view" aria-hidden="true">
             <div className="hf-win">
               <Side />
-              <div className="hf-main hf-d" dangerouslySetInnerHTML={RESULT.wide} />
-              <div className="hf-main hf-p" dangerouslySetInnerHTML={RESULT.phone} />
+              <div className="hf-main hf-d" dangerouslySetInnerHTML={RESULT} />
             </div>
           </div>
+        </div>
+        {/* under 960 px the window is the test story: the result page, then the chat (hero/story.tsx) */}
+        <div className={st.wrap}>
+          <StoryPlayer />
+          <Story />
         </div>
       </div>
     </section>

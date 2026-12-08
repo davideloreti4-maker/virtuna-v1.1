@@ -108,8 +108,7 @@
 .platform :global(.pn-ask > .ax-screen)::after,
 .platform :global(.pn-chat > .ax-screen)::after { content: none; }
 /* a frame 600 or wider draws the app's wide window, which is made for the 640 stage: from 640 px (a tablet) every
-   frame takes that height, only Discover's grid and the Audience's rows run on under it, and the Brain's own
-   caption shows in its frame */
+   frame takes that height, and only Discover's grid and the Audience's rows run on under it */
 @media (min-width: 640px) and (max-width: 1023px) {
   .platform :global(.pf-pn > .ax-screen) { height: 640px; }
   .platform :global(.pf-pn > .ax-screen)::after { content: none; }

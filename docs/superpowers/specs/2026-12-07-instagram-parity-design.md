@@ -288,6 +288,11 @@ export async function resolveInstagramVideo(url: string): Promise<ResolvedVideo>
   hard-coded): it grounds on the run's platform.
 - `skill-capabilities.ts:91-107,170-172`: tool description and copy say TikTok or Instagram.
 - Paid check before merge: one Instagram remix from the library.
+- Found while planning PR2 (2026-12-08): the remix grounding line has been computed and discarded (`void groundingLine`)
+  since 2026-06-21, so it grounds nothing; the platform a remix names is omni's perception prompt, which now gets the
+  SOURCE's platform (`parseVideoLink` of the source link). The Test card's fix search ignores the platform it is given
+  (`filterPlatform: false`, owner call 2026-07-17); left as is, by owner decision (2026-12-08). Home's daily remix row
+  reads Instagram reels too (owner, 2026-12-08). Plan: `docs/superpowers/plans/2026-12-08-instagram-parity-pr2.md`.
 
 ### PR3: Follow, watchlist and live pull for Instagram
 

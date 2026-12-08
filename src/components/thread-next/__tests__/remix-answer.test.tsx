@@ -68,8 +68,8 @@ describe("RemixAnswer — one remix", () => {
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={hookOf} />);
     expect(screen.getByText("“I’m gonna show y’all how you can fake a $10M camera move”")).toBeInTheDocument();
     expect(hookOf).toHaveBeenCalledWith(REMIX_CAMERA.props.adaptedHook);
-    const slot = screen.getByRole("button", { name: /^Simulate the hook: I’m gonna show y’all/ });
-    expect(slot).toHaveTextContent("Simulate the hook");
+    const slot = screen.getByRole("button", { name: /^Test the hook: I’m gonna show y’all/ });
+    expect(slot).toHaveTextContent("Test the hook");
     expect(slot).not.toHaveTextContent(/credit/i);
     fireEvent.click(slot);
     expect(onSimulate).toHaveBeenCalledTimes(1);
@@ -99,7 +99,7 @@ describe("RemixAnswer — one remix", () => {
   it("the hook simulated: its number and 'would stop to watch'", () => {
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "done", value: 52 } })} />);
     expect(screen.getByRole("img", { name: "52% would stop to watch" })).toBeInTheDocument();
-    expect(screen.queryByText("Simulate the hook")).toBeNull();
+    expect(screen.queryByText("Test the hook")).toBeNull();
   });
 
   it("'Script it' shows no cost and passes the adapted hook", () => {
@@ -139,9 +139,11 @@ describe("RemixAnswer — one remix", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("a simulated remix hook with its page links there (step 2)", () => {
+  it("a tested remix hook with its page links there (step 2), named as the thread's other result links (F2)", () => {
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "done", value: 33 }, href: "/simulation/hook/t/k" })} />);
-    expect(screen.getByRole("link", { name: /^Open the result: / })).toHaveAttribute("href", "/simulation/hook/t/k");
+    const link = screen.getByRole("link", { name: `33% would stop to watch: open the result for ${REMIX_CAMERA.props.adaptedHook}` });
+    expect(link).toHaveAttribute("href", "/simulation/hook/t/k");
+    expect(link).not.toHaveAccessibleDescription();
   });
 });
 
@@ -179,7 +181,7 @@ describe("RemixAnswer — several remixes", () => {
     render(<RemixAnswer items={THREE} hookOf={hookOf} onScript={onScript} />);
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(hookOf).toHaveBeenLastCalledWith(THREE[1]!.props.adaptedHook);
-    expect(screen.getByRole("button", { name: /^Simulate the hook: Nobody tells you/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Test the hook: Nobody tells you/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Script it/ }));
     expect(onScript).toHaveBeenCalledWith(THREE[1]!.props.adaptedHook);
   });
@@ -225,7 +227,7 @@ describe("RemixAnswer — its places in a landing", () => {
     expect(container.querySelector('[data-answer="card"]')).not.toHaveClass("land");
     expect(iOf(container.querySelector('[data-part="cover"]')!.closest(".land"))).toBe("0");
     expect(iOf(headline().closest(".land"))).toBe("1");
-    expect(iOf(screen.getByRole("button", { name: /^Simulate the hook: / }).closest(".land"))).toBe("2");
+    expect(iOf(screen.getByRole("button", { name: /^Test the hook: / }).closest(".land"))).toBe("2");
     expect(iOf(container.querySelector('[data-part="steps"]')!.closest(".land"))).toBe("3");
     expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("4");
   });
@@ -233,15 +235,15 @@ describe("RemixAnswer — its places in a landing", () => {
   it("without a source row or steps the rest move up", () => {
     render(<RemixAnswer items={[remix("A hook with nothing borrowed", { formatBorrowed: "" })]} hookOf={empty} onScript={() => {}} />);
     expect(iOf(screen.getByText(/A hook with nothing borrowed/).closest(".land"))).toBe("0");
-    expect(iOf(screen.getByRole("button", { name: /^Simulate the hook: / }).closest(".land"))).toBe("1");
+    expect(iOf(screen.getByRole("button", { name: /^Test the hook: / }).closest(".land"))).toBe("1");
     expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("2");
   });
 
   it("the slot's place is one element whether the hook is simulated or not, so its number is not landed again", () => {
     const { rerender } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
-    const place = screen.getByRole("button", { name: /^Simulate the hook: / }).closest(".land");
+    const place = screen.getByRole("button", { name: /^Test the hook: / }).closest(".land");
     rerender(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "done", value: 52 }, href: "/dev/answers?state=p7" })} />);
-    expect(screen.getByRole("link", { name: /^Open the result: / }).closest(".land")).toBe(place);
+    expect(screen.getByRole("link", { name: /^52% would stop to watch: open the result for / }).closest(".land")).toBe(place);
   });
 
   it("several remixes: the pager after the button", () => {
