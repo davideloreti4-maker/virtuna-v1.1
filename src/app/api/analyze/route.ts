@@ -359,6 +359,10 @@ const DAILY_LIMITS: Record<string, number> = {
   pro: 150,
   studio: Infinity, // bounded by the credit fair-use ceiling, not this counter
 };
+/** A real user's ceiling when their tier could not be read: the highest finite one (see the check). */
+const TIER_UNKNOWN_DAILY_LIMIT = Math.max(
+  ...Object.values(DAILY_LIMITS).filter(Number.isFinite)
+);
 
 /**
  * POST /api/analyze
@@ -526,13 +530,24 @@ async function handlePost(request: Request) {
     // Service client created before stream — used for rate limit check AND inside stream
     const service = createServiceClient();
 
-    // Query user's subscription tier
-    const { data: subscription } = await supabase
+    // Query user's subscription tier — it sets the daily ceiling below, and nothing else.
+    // supabase-js RESOLVES a failed read as `{ data: null, error }`; it never throws. Unchecked, a DB
+    // blip read as "no plan": tier free, 10 a day, and a paying customer got a 429. `.maybeSingle()`
+    // because `.single()` resolves NO row (a new user, a normal state) as an error too (PGRST116).
+    const { data: subscription, error: tierError } = await supabase
       .from("user_subscriptions")
       .select("virtuna_tier")
       .eq("user_id", user.id)
-      .single();
-    const tier = (subscription?.virtuna_tier as string) || "free";
+      .maybeSingle();
+    if (tierError) {
+      log.error("tier_read_failed", {
+        userId: user.id,
+        anonymous: user.is_anonymous === true,
+        code: tierError.code,
+        message: tierError.message,
+      });
+    }
+    const tier = tierError ? null : (subscription?.virtuna_tier as string) || "free";
 
     // Phase 11 (INT-05/D-04): Read retention opt-in preference once — gates both branches.
     const { data: creatorProfile } = await supabase
@@ -558,7 +573,19 @@ async function handlePost(request: Request) {
     // pipeline stream for ALL input_mode values including "tiktok_url".
     // This is the cost-exhaustion guard for the remix path: paste-spam cannot trigger
     // unbounded billable Apify resolves. Do NOT add a second rate limiter for tiktok_url.
-    const limit = DAILY_LIMITS[tier] ?? DAILY_LIMITS.free!;
+    // Tier unknown (the read failed) — the same directions as the credit gate (lib/billing/quota.ts):
+    // - A real user fails OPEN, to the highest FINITE ceiling, not Studio's Infinity. That gate reads the
+    //   same table and fails open on the same blip, so this ceiling may be the only bound left on a
+    //   runaway loop. No paying customer reaches it: a Reading is 10 credits, and Pro's 1,500 a month
+    //   and Studio's 300-a-day fair-use ceiling run out first.
+    // - An anonymous visitor fails CLOSED, to free's ceiling: their real wall is the gate's one free
+    //   Test, and an unknown tier must not open a wider daily door than the tightest one there is.
+    const limit =
+      tier !== null
+        ? (DAILY_LIMITS[tier] ?? DAILY_LIMITS.free!)
+        : user.is_anonymous === true
+          ? DAILY_LIMITS.free!
+          : TIER_UNKNOWN_DAILY_LIMIT;
     if (currentCount >= limit) {
       // Phase 3 (260528-nsb): cleanup orphan before 429 return — body + retentionOptedIn available here.
       await cleanupOrphanUpload(service, body as Record<string, unknown>, user.id, retentionOptedIn, log);
@@ -566,7 +593,7 @@ async function handlePost(request: Request) {
         {
           error: "Daily analysis limit reached",
           limit,
-          tier,
+          tier: tier ?? "unknown",
           reset: "midnight UTC",
         },
         { status: 429 }

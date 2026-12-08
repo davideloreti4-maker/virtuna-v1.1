@@ -136,7 +136,7 @@ vi.mock("@/lib/supabase/server", () => ({
         return {
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
-          single: vi.fn(async () => ({ data: { virtuna_tier: "pro" }, error: null })),
+          maybeSingle: vi.fn(async () => ({ data: { virtuna_tier: "pro" }, error: null })),
         };
       }
       if (table === "creator_profiles") {
@@ -503,7 +503,7 @@ describe("T-03-05: DAILY_LIMITS guard still runs on remix mode", () => {
           return {
             select: vi.fn().mockReturnThis(),
             eq: vi.fn().mockReturnThis(),
-            single: vi.fn(async () => ({ data: { virtuna_tier: "free" }, error: null })),
+            maybeSingle: vi.fn(async () => ({ data: { virtuna_tier: "free" }, error: null })),
           };
         }
         return {
