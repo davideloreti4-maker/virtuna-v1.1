@@ -186,12 +186,91 @@ function reactionStream(run: (send: Send) => Promise<ReactionOutcome>): Response
   return new Response(stream, { headers: sseHeaders });
 }
 
+// ── POST /api/tools/react ───────────────────────────────────────────────────────
+
+export async function POST(request: Request): Promise<Response> {
+  const supabase = await createClient();
+
+  // ── (1) Auth gate (CR-01) — before any DB read ─────────────────────────────
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // ── (1a) THE WALL (ONBOARDING-FUNNEL-DESIGN.md §0b②) — a react run IS a simulation
+  // verdict, which is what an anonymous /go visitor's $1 buys. Refused BEFORE any engine
+  // call or credit spend: running the sim and then withholding the result would spend the
+  // demo pool on an answer nobody sees. The client drops its watcher on the non-OK
+  // response and the row stays honestly queued.
+  if (isSealedVisitor(user)) {
+    return Response.json({ error: "verdict_sealed" }, { status: 403 });
+  }
+
+  // ── Layer 2 mock short-circuit (dev only) — skip (no fixture stream yet), no engine call ──
+  const mock = await maybeMockSkillRun("react", user.id);
+  if (mock) return mock;
+
+  // ── (1b) CSRF guard — Content-Type 415 + cross-origin 403 (WR-01 / E1) ────
+  const guard = csrfGuard(request);
+  if (guard) return guard;
+
+  // ── Rate limit (HARDEN-01) — per user, per route; fail-open if unconfigured ──
+  const limited = await rateLimitGuard(user.id, "react");
+  if (limited) return limited;
+
+  // ── Credit gate (BILLING) — priced admission BEFORE any engine spend ─────────
+  // ⚠️ THIS ROUTE WAS FREE until 2026-07-28. It is real engine spend (a Flash panel run, plus
+  // a characterizeContent call on a v2-axis audience) and the `＋ Test something of your own`
+  // door promotes it to a primary action, so the owner priced it at 1 credit under its own
+  // `react` key. That makes the composer's "Ask the room" cost a credit — intended, not a
+  // side effect.
+  //
+  // No customer sees a 402 the day this ships: `creditGate` only refuses when
+  // BILLING_ENFORCE_QUOTA is on (off in production) — while `billUsage` starts metering
+  // immediately, which is the point of landing the gate before the door.
+  //
+  // ⚠️ The ONE case enforcement does NOT wait for that flag is an anonymous visitor
+  // (`enforced = isAnonymous || isQuotaEnforced()` — quota.ts). It cannot be reached here
+  // only because THE WALL at (1a) already 403s every anonymous session before this line. If
+  // that wall ever moves or goes, this gate starts refusing /go visitors with
+  // `trial_required` — react is not the DEMO_ACTION, so the demo does not cover it.
+  const { refusal, verdict: creditVerdict } = await creditGate(supabase, user, "react");
+  if (refusal) return refusal;
+
+  // ── (2) Parse + Zod-validate body (CLAUDE.md boundary) ─────────────────────
+  let rawBody: unknown = {};
+  try {
+    rawBody = await request.json();
+  } catch {
+    // Malformed JSON → fails the schema below → 400
+  }
+  const parsed = ReactBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return Response.json(
+      { error: "invalid_request", detail: parsed.error.flatten().fieldErrors },
+      { status: 400 },
+    );
+  }
+
+  // Asked for a stream (the text-sim queue, spec 2026-12-07 §5): the phases as steps, then the same
+  // body. Every other caller (the legacy door, onboarding) keeps the JSON it has always read.
+  const wantsStream = (request.headers.get("accept") ?? "").includes("text/event-stream");
+  const run = (send: Send) => runReaction(supabase, user.id, creditVerdict.tier, parsed.data, send);
+  if (wantsStream) return reactionStream(run);
+  const out = await run(() => {});
+  return out.status === 200 ? Response.json(out.body) : Response.json(out.body, { status: out.status });
+}
+
 // ── The reaction ────────────────────────────────────────────────────────────────
 
 /**
  * The reaction itself, sections (3) to (8) — moved out of POST unchanged, so the JSON answer and the
  * stream share it. `send` reports the three real phases as stages (REACT_PHASES); the JSON answer
- * passes a no-op.
+ * passes a no-op. Below POST on purpose: POST's credit gate reads before this bill in the source, as
+ * the billing guard (`billing/__tests__/route-wiring`) requires; a function declaration is hoisted, so
+ * the order changes nothing at runtime.
  */
 async function runReaction(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -530,81 +609,4 @@ async function runReaction(
   // carries the real personas + population — the slice is one field of it, not the product.
   await billUsage({ userId, action: "react", tier });
   return { status: 200, body: { fraction, scrollQuote, personas, population, slice } };
-}
-
-// ── POST /api/tools/react ───────────────────────────────────────────────────────
-
-export async function POST(request: Request): Promise<Response> {
-  const supabase = await createClient();
-
-  // ── (1) Auth gate (CR-01) — before any DB read ─────────────────────────────
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  // ── (1a) THE WALL (ONBOARDING-FUNNEL-DESIGN.md §0b②) — a react run IS a simulation
-  // verdict, which is what an anonymous /go visitor's $1 buys. Refused BEFORE any engine
-  // call or credit spend: running the sim and then withholding the result would spend the
-  // demo pool on an answer nobody sees. The client drops its watcher on the non-OK
-  // response and the row stays honestly queued.
-  if (isSealedVisitor(user)) {
-    return Response.json({ error: "verdict_sealed" }, { status: 403 });
-  }
-
-  // ── Layer 2 mock short-circuit (dev only) — skip (no fixture stream yet), no engine call ──
-  const mock = await maybeMockSkillRun("react", user.id);
-  if (mock) return mock;
-
-  // ── (1b) CSRF guard — Content-Type 415 + cross-origin 403 (WR-01 / E1) ────
-  const guard = csrfGuard(request);
-  if (guard) return guard;
-
-  // ── Rate limit (HARDEN-01) — per user, per route; fail-open if unconfigured ──
-  const limited = await rateLimitGuard(user.id, "react");
-  if (limited) return limited;
-
-  // ── Credit gate (BILLING) — priced admission BEFORE any engine spend ─────────
-  // ⚠️ THIS ROUTE WAS FREE until 2026-07-28. It is real engine spend (a Flash panel run, plus
-  // a characterizeContent call on a v2-axis audience) and the `＋ Test something of your own`
-  // door promotes it to a primary action, so the owner priced it at 1 credit under its own
-  // `react` key. That makes the composer's "Ask the room" cost a credit — intended, not a
-  // side effect.
-  //
-  // No customer sees a 402 the day this ships: `creditGate` only refuses when
-  // BILLING_ENFORCE_QUOTA is on (off in production) — while `billUsage` starts metering
-  // immediately, which is the point of landing the gate before the door.
-  //
-  // ⚠️ The ONE case enforcement does NOT wait for that flag is an anonymous visitor
-  // (`enforced = isAnonymous || isQuotaEnforced()` — quota.ts). It cannot be reached here
-  // only because THE WALL at (1a) already 403s every anonymous session before this line. If
-  // that wall ever moves or goes, this gate starts refusing /go visitors with
-  // `trial_required` — react is not the DEMO_ACTION, so the demo does not cover it.
-  const { refusal, verdict: creditVerdict } = await creditGate(supabase, user, "react");
-  if (refusal) return refusal;
-
-  // ── (2) Parse + Zod-validate body (CLAUDE.md boundary) ─────────────────────
-  let rawBody: unknown = {};
-  try {
-    rawBody = await request.json();
-  } catch {
-    // Malformed JSON → fails the schema below → 400
-  }
-  const parsed = ReactBodySchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return Response.json(
-      { error: "invalid_request", detail: parsed.error.flatten().fieldErrors },
-      { status: 400 },
-    );
-  }
-
-  // Asked for a stream (the text-sim queue, spec 2026-12-07 §5): the phases as steps, then the same
-  // body. Every other caller (the legacy door, onboarding) keeps the JSON it has always read.
-  const wantsStream = (request.headers.get("accept") ?? "").includes("text/event-stream");
-  const run = (send: Send) => runReaction(supabase, user.id, creditVerdict.tier, parsed.data, send);
-  if (wantsStream) return reactionStream(run);
-  const out = await run(() => {});
-  return out.status === 200 ? Response.json(out.body) : Response.json(out.body, { status: out.status });
 }
