@@ -144,12 +144,17 @@ export function funnelStep(f: FunnelFacts): FunnelView {
     return { stage, notice: null, audienceId, resultId: f.latestResult.id };
   }
 
+  // A buyer whose plan is on this anonymous user saves the account before any card that asks something of them
+  // (owner ruling 2026-12-08, spec ruling 12): cards 2 and 3 typed again on the landing, an unreadable paid build.
+  // Each shows after the save.
+  const saveFirst = f.anonymous && f.hasPlan;
+
   // Cards 2 and 3 come before any build: card 3's answer is the build's goal (owner ruling 2026-12-07).
-  if (a.isOwn === undefined) return at("is-it-you");
-  if (a.lens === undefined) return at("lens");
+  if (a.isOwn === undefined) return at(saveFirst ? "account" : "is-it-you");
+  if (a.lens === undefined) return at(saveFirst ? "account" : "lens");
 
   if (!audienceId) {
-    if (a.unreadable) return at("unreadable");
+    if (a.unreadable) return at(saveFirst ? "account" : "unreadable");
     if (paid) {
       if (!f.hasPlan) return at("unlocking");
       // Pay-first: the build runs after payment, under "Save your account" while the buyer is anonymous.

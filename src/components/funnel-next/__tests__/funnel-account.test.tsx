@@ -26,7 +26,7 @@ const auth = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth, from: () => ({ upsert: async () => ({ error: null }) }) }) }));
 
 import type { PageLock } from "@/components/audience-next/locked-card";
-import { lockedAction } from "@/lib/funnel-next/actions";
+import { lockedAction, payFirstAction } from "@/lib/funnel-next/actions";
 import { FUNNEL_ANSWERS_KEY } from "@/lib/funnel-next/answers";
 import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { RESUME_BUILD_MS } from "@/lib/funnel-next/step";
@@ -218,6 +218,44 @@ describe("an anonymous buyer with no kept answers (wiped storage, a live cookie)
     fireEvent.click(screen.getByRole("button", { name: a.save }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/audience/new"));
     expect(stateReads).toBe(1);
+  });
+});
+
+describe("a paid build that read nothing (pay-first: a private or missing handle)", () => {
+  it("the save first (no creator card before it); then the unreadable card, and a creator build runs with no pay-first card", async () => {
+    keep({ paidAt: Date.now() - 120_000, unreadable: true });
+    auth.updateUser.mockResolvedValue(PENDING);
+    auth.verifyOtp.mockResolvedValue({ error: null });
+    render(<FunnelFlow facts={BUYER} place={{ kind: "build" }} />);
+    expect(await screen.findByRole("heading", { name: a.title })).toBeTruthy();
+    expect(screen.queryByText(W.unreadable.lead("nia.tests"))).toBeNull();
+    expect(screen.queryByLabelText(W.unreadable.field.label)).toBeNull();
+    // nothing builds again by itself under the save
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(posted).toEqual([]);
+    fireEvent.change(await screen.findByLabelText(a.email), { target: { value: "buyer@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: a.send }));
+    fireEvent.change(await screen.findByLabelText(a.code), { target: { value: "123456" } });
+    state = facts({ ...BUYER, anonymous: false });
+    fireEvent.click(screen.getByRole("button", { name: a.save }));
+    expect(await screen.findByText(W.unreadable.lead("nia.tests"))).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: a.title })).toBeNull();
+    fireEvent.change(screen.getByLabelText(W.unreadable.field.label), { target: { value: "zachking" } });
+    fireEvent.click(screen.getByRole("button", { name: W.unreadable.go }));
+    await waitFor(() => expect(posted).toEqual([expect.objectContaining({ handle: "zachking", type: "target", platform: "tiktok" })]));
+    expect(screen.getByRole("dialog").getAttribute("data-funnel-card")).toBe("building");
+    expect(screen.queryByRole("button", { name: payFirstAction(false, "zachking") })).toBeNull();
+    expect(kept()).toMatchObject({ handle: "zachking", isOwn: false });
+    expect(kept().unreadable).toBeUndefined();
+  });
+  it("an unpaid visitor's unreadable build: the unreadable card at once (no save to make)", async () => {
+    keep({ unreadable: true });
+    const visitor: ServerFacts = { ...BUYER, hasPlan: false };
+    state = facts(visitor);
+    render(<FunnelFlow facts={visitor} place={{ kind: "build" }} />);
+    expect(await screen.findByText(W.unreadable.lead("nia.tests"))).toBeTruthy();
+    expect(screen.getByLabelText(W.unreadable.field.label)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: a.title })).toBeNull();
   });
 });
 

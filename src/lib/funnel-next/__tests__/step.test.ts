@@ -115,6 +115,25 @@ describe("funnelStep: after paying", () => {
     // a result in wins
     expect(funnelStep({ ...failed, anonymous: false, latestResult: { id: "r", createdAt: NOW } }).stage).toBe("done");
   });
+  it("a paid anonymous buyer saves first, before any card that asks something; each card shows after the save", () => {
+    const buyer = { ...fresh, hasPlan: true, answers: { ...asked, paidAt: NOW - 60_000 } };
+    // an unreadable paid build (pay-first: a private or missing handle)
+    const unreadable = { ...buyer, answers: { ...buyer.answers, unreadable: true as const } };
+    expect(funnelStep(unreadable).stage).toBe("account");
+    expect(funnelStep({ ...unreadable, anonymous: false }).stage).toBe("unreadable");
+    // cards 2 and 3 typed again on the landing (a new handle, no answers yet)
+    const typedAgain = { ...buyer, answers: { handle: "nia.tests", platform: "tiktok" as const } };
+    expect(funnelStep(typedAgain).stage).toBe("account");
+    expect(funnelStep({ ...typedAgain, anonymous: false, answers: { ...typedAgain.answers, paidAt: NOW - 60_000 } }).stage).toBe("is-it-you");
+    expect(funnelStep({ ...typedAgain, answers: { ...typedAgain.answers, isOwn: true } }).stage).toBe("account");
+    expect(funnelStep({ ...typedAgain, anonymous: false, answers: { ...typedAgain.answers, isOwn: true, paidAt: NOW - 60_000 } }).stage).toBe("lens");
+  });
+  it("without a plan the cards show at once (an unpaid visitor's unreadable build, cards 2 and 3)", () => {
+    expect(at({ answers: { ...asked, unreadable: true } })).toBe("unreadable");
+    expect(at({ answers: { handle: "nia.tests", platform: "tiktok" } })).toBe("is-it-you");
+    // paid with the plan not landed yet: the unreadable card stays (no plan to save yet)
+    expect(at({ answers: { ...asked, unreadable: true, paidAt: NOW - 1_000 } })).toBe("unreadable");
+  });
   it("pay-first: after paying the build runs, under the account card while anonymous", () => {
     const payFirst = { ...fresh, freeBuild: "pay-first" as const, hasPlan: true, answers: { ...asked, paidAt: NOW - 1_000 } };
     expect(funnelStep(payFirst).stage).toBe("account");

@@ -301,10 +301,13 @@ describe("a Test that got no answer may still run: its result is waited for, nev
   });
 });
 
+/** analyze's 422 for a link whose video could not be read, with its cause (run-failure.ts `linkReadFailureCause`). */
+const unread = (cause: string | null) => new Response(JSON.stringify({ error: "Couldn’t finish that read. Nothing was charged.", cause }), { status: 422 });
+
 describe("own path: a latest post analyze cannot test (422)", () => {
-  it("under the save: still the save; after it, the upload card with its own lead; the link is never sent again", async () => {
+  it("for good (a photo post), under the save: still the save; after it, the upload card with its own lead; the link is never sent again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    analyze = (body) => new Response("{}", { status: body.input_mode === "video_url" ? 422 : 500 });
+    analyze = (body) => (body.input_mode === "video_url" ? unread("postIsPhoto") : new Response("{}", { status: 500 }));
     render(<FunnelFlow facts={PAID} place={place} />);
     await waitFor(() => expect(kept().latestUntestable).toBe(true));
     await settle();
@@ -325,6 +328,22 @@ describe("own path: a latest post analyze cannot test (422)", () => {
     expect(linksSent()).toBe(1);
     expect(latestReads()).toBe(1);
     expect(tested()).toBe(2);
+  });
+  it("for now (the usage cap): the failure and Try again, which sends the same link again (no upload card)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    analyze = () => unread("upstreamLimit");
+    render(<FunnelFlow facts={PAID} place={place} />);
+    await waitFor(() => expect(kept().testFailed).toBe(true));
+    expect(kept().latestUntestable).toBeUndefined();
+    await save();
+    expect(await screen.findByText(W.testing.failed)).toBeTruthy();
+    expect(screen.queryByText(W.upload.latestUntestable)).toBeNull();
+    analyze = () => new Response("{}");
+    fireEvent.click(screen.getByRole("button", { name: W.testing.retry }));
+    await waitFor(() => expect(linksSent()).toBe(2));
+    expect(bodies.map((b) => b.video_url)).toEqual([LATEST, LATEST]);
+    expect(screen.queryByText(W.upload.latestUntestable)).toBeNull();
+    expect(await screen.findByText(W.testing.running)).toBeTruthy();
   });
 });
 

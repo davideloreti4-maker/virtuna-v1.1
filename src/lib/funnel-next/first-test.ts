@@ -1,3 +1,4 @@
+import type { RunFailureCause } from "@/lib/net/run-failure";
 import { setActiveThreadCookie } from "@/lib/threads/active-thread-cookie";
 
 import type { FunnelPlatform } from "./step";
@@ -14,7 +15,9 @@ export type FirstTestInput = { kind: "link"; url: string } | { kind: "upload"; s
  * How a first Test ended without a result.
  * - `failed`: the server answered with a failure, or the Test was never sent (its thread could not be made or
  *   pinned, answer or none): nothing runs.
- * - `untestable`: 422, analyze could not read the link's video (unbilled).
+ * - `untestable`: 422 with a cause that is the link's own for good (a photo post, a video deleted or private): the
+ *   same link would fail the same way. A 422 with any other cause, or none, is `failed`: Try again sends it again
+ *   (a link run that cannot read its video is unbilled, analyze route ~936-940).
  * - `unknown`: the Test was sent and no answer came (the request died: a lost connection, a phone that suspended the
  *   page), or a gateway's 502 / 504 (the route itself never answers either). Analyze has no `supportsCancellation`:
  *   it runs on and saves its result, so the page waits for it in the facts.
@@ -41,6 +44,10 @@ export interface FirstTestThread {
 const JSON_HEADERS = { "Content-Type": "application/json" } as const;
 /** Answers from Vercel's edge, never from the analyze route: the function may still be running. */
 const GATEWAY = new Set([502, 504]);
+/** The 422 causes (`linkReadFailureCause`, run-failure.ts) that do not pass: `no_media_url` (a photo post) and
+ *  `not_found` (deleted or private), on either platform. The usage cap, a download or storage failure and an
+ *  unnamed cause pass. */
+const LINK_NEVER_READS: ReadonlySet<RunFailureCause> = new Set<RunFailureCause>(["postIsPhoto", "reelIsPhoto", "videoUnavailable", "reelUnavailable"]);
 
 /** Their newest post's link (Instagram parity PR1's route); null when the account has none (its 404 `no_posts`).
  *  Any other answer (another 404, a refusal, a failed read, a 200 without a link) throws. */
@@ -113,5 +120,10 @@ export async function runFirstTest(
   }
   if (tested.ok) return;
   if (GATEWAY.has(tested.status)) throw new FirstTestError("unknown", tested.status);
-  throw new FirstTestError(tested.status === 422 ? "untestable" : "failed", tested.status);
+  if (tested.status === 422) {
+    const { cause } = ((await tested.json().catch(() => null)) ?? {}) as { cause?: unknown };
+    const never = typeof cause === "string" && LINK_NEVER_READS.has(cause as RunFailureCause);
+    throw new FirstTestError(never ? "untestable" : "failed", 422, { cause });
+  }
+  throw new FirstTestError("failed", tested.status);
 }

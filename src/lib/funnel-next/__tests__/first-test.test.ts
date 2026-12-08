@@ -53,8 +53,18 @@ describe("runFirstTest: how a Test without a result ended", () => {
     expect(await failureOf(withAnalyze(() => new Response("", { status: 502 })))).toEqual(["unknown", 502]);
     expect(await failureOf(withAnalyze(() => new Response("", { status: 504 })))).toEqual(["unknown", 504]);
   });
-  it("422 (the link's video could not be read) is untestable; any other answer is failed", async () => {
-    expect(await failureOf(withAnalyze(() => new Response("{}", { status: 422 })))).toEqual(["untestable", 422]);
+  const unread = (cause: unknown) => () => new Response(JSON.stringify({ error: "Couldn’t finish that read.", cause }), { status: 422 });
+  it("a 422 whose cause is the link's for good (a photo post, a video gone, either platform) is untestable", async () => {
+    for (const cause of ["postIsPhoto", "reelIsPhoto", "videoUnavailable", "reelUnavailable"])
+      expect(await failureOf(withAnalyze(unread(cause))), cause).toEqual(["untestable", 422]);
+  });
+  it("a 422 whose cause passes (the usage cap, a download), names none, or is not known is failed: Try again sends it again", async () => {
+    for (const cause of ["upstreamLimit", "downloadFailed", null, undefined, "somethingNew", 7])
+      expect(await failureOf(withAnalyze(unread(cause))), String(cause)).toEqual(["failed", 422]);
+    expect(await failureOf(withAnalyze(() => new Response("{}", { status: 422 })))).toEqual(["failed", 422]);
+    expect(await failureOf(withAnalyze(() => new Response("<html>", { status: 422 })))).toEqual(["failed", 422]);
+  });
+  it("any other answer is failed", async () => {
     expect(await failureOf(withAnalyze(() => new Response("{}", { status: 500 })))).toEqual(["failed", 500]);
     expect(await failureOf(withAnalyze(() => new Response("{}", { status: 402 })))).toEqual(["failed", 402]);
   });
