@@ -4,11 +4,9 @@ import { useEffect } from "react";
 
 import { SearchIcon } from "@/components/library-next/library-icons";
 import { FilterIcon, UpMark } from "@/components/discover-next/discover-icons";
-import { BackIcon, ComposeIcon, MenuIcon } from "@/components/shell/icons";
 import { BookmarkIcon, ExternalIcon } from "@/components/thread-next/answer-icons";
 import { LoopIcon } from "@/components/thread-next/field-icons";
 
-import st from "../hero/story.module.css";
 import { Field, RemixCard, Said } from "../platform/panels/chat";
 import { timesLabel, viewsLabel } from "../platform/panel-kit";
 import { provenPic, SAMPLE, type Proven } from "../sample";
@@ -17,10 +15,8 @@ import { BRIEF, SCORE } from "./steal-script";
 
 /** The app's own words on these screens (lib/discover-next/discover-words.ts, thread-next/remix-answer.tsx). */
 export const APP = {
-  discover: "Discover",
   tabs: ["Outliers", "Collections", "Watchlist"],
   search: "Search outliers or a @handle",
-  video: "Video",
   their: "their average",
   test: "Test on my viewers",
   remix: "Remix this",
@@ -34,8 +30,6 @@ export const GRID: readonly Proven[] = [byImg("c2"), byImg("c8"), byImg("c11"), 
 const PICKED = SAMPLE.proven[0]!;
 /** Her first turn in the chat the remix opens: the video's link, as a TikTok link reads (video-next.tsx hands it on). */
 export const LINK = `https://www.tiktok.com/${SAMPLE.proven[0]!.by}/video/7441093355829`;
-/** The chat's title, as the app names a remix chat: its card's headline. */
-const TITLE = SAMPLE.remix.hook;
 
 /** A proven video as Discover's grid draws it (discover-next/video-card.tsx): the cover, the shade, "▲ 34×", the
     line in two lines, "@handle · 2.3M". */
@@ -60,8 +54,9 @@ function Card({ v, picked = false }: { v: Proven; picked?: boolean }) {
 }
 
 /**
- * The window's four screens, drawn in the browser only once the window comes near (steal-player.tsx): nobody sees them
- * at first paint. Every one is the app's own: Discover, the video's page with its sheet, then the chat the remix opens,
+ * The window's four screens, drawn in the browser only once the window comes near (app-window.tsx): nobody sees them
+ * at first paint. Each is a clean crop of the app's page, without the shell's top band (owner 2026-12-08: "remove the
+ * top bar in the animations"). Every one is the app's own: Discover, the video's page with its sheet, then the chat the remix opens,
  * with the remix card (the tour's own part, platform/panels/chat.tsx). The engine (steal-engine.ts) moves them.
  * `onReady` tells the player they are in the page.
  */
@@ -74,12 +69,6 @@ export default function StealScreens({ onReady }: { onReady?: () => void }) {
       {/* Discover, Outliers */}
       <div className={s.screen} data-sx="disc">
         <div className={s.scroll} data-sx="grid">
-          <div className={s.dhead}>
-            <span className={st.btn}>
-              <MenuIcon aria-hidden />
-            </span>
-            <b>{APP.discover}</b>
-          </div>
           <div className={s.tabs}>
             {APP.tabs.map((tab, i) => (
               <span key={tab} data-on={i === 0 ? "" : undefined}>
@@ -102,15 +91,6 @@ export default function StealScreens({ onReady }: { onReady?: () => void }) {
 
       {/* the video's page, pushed over Discover */}
       <div className={s.screen} data-sx="video">
-        <div className={st.band}>
-          <span className={st.btn}>
-            <BackIcon aria-hidden />
-          </span>
-          <span className={st.title}>
-            <b>{APP.video}</b>
-          </span>
-          <span />
-        </div>
         <div className={s.vpage} data-sx="vscroll">
           <div className={s.cover}>
             {/* eslint-disable-next-line @next/next/no-img-element -- the page's cover in a drawn window */}
@@ -160,17 +140,6 @@ export default function StealScreens({ onReady }: { onReady?: () => void }) {
       {/* the new chat the remix opens: her link, then the remix card */}
       <div className={s.screen} data-sx="chat">
         <div className={s.zoom} data-sx="zoom">
-          <div className={st.band}>
-            <span className={st.btn}>
-              <MenuIcon aria-hidden />
-            </span>
-            <span className={st.title} data-sx="title">
-              <b>{TITLE}</b>
-            </span>
-            <span className={st.btn}>
-              <ComposeIcon aria-hidden />
-            </span>
-          </div>
           <div className="ax-thread">
             <div className="ax-view">
               <div className="ax-col" data-sx="col">

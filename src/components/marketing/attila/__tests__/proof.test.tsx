@@ -108,7 +108,10 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(screen.getAllByRole("listitem", { name: /of 1$/ })).toHaveLength(1);
     expect(screen.getByText("Real Person")).toBeInTheDocument();
     expect(document.querySelector("[data-mock]")).toBeNull();
-    expect(screen.getByRole("link", { name: /See the account/ })).toHaveAttribute("href", real.url);
+    const see = screen.getByRole("link", { name: /See the account/ });
+    expect(see).toHaveAttribute("href", real.url);
+    expect(see).toHaveAttribute("target", "_blank");
+    expect(see.getAttribute("rel")).toContain("noopener");
     expect(shown([real, ...RESULTS], false)).toEqual([real]);
   });
 
@@ -206,9 +209,8 @@ describe("results", () => {
     expect(within(big as HTMLElement).getByRole("img", { name: "to" })).toBeInTheDocument();
     expect(first.getByText(`${WORDS.results.before} · ${e.beforeDate}`)).toBeInTheDocument();
     expect(first.getByRole("img", { name: WORDS.results.shot(e.handle, WORDS.results.after, e.afterDate) })).toBeInTheDocument();
-    const see = first.getByRole("link", { name: /See the account/ });
-    expect(see).toHaveAttribute("target", "_blank");
-    expect(see.getAttribute("rel")).toContain("noopener");
+    // an example has no account to open: no link on a mock card (its url is "#")
+    expect(first.queryByRole("link")).toBeNull();
   });
 });
 

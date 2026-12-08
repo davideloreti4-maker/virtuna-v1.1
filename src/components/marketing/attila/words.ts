@@ -9,8 +9,7 @@ const NAV = [{ label: "Platform", href: "#steal" }, { label: "Pricing", href: "#
 const BRAND_LINE = "The audience simulator for creators";
 
 /** The hero's line after its creator's handle (WORDS.hero.sub). */
-const subAfter = (followers: string, views: string) =>
-  `had ${followers} followers when one video hit ${views} views. Stop guessing. Steal what already works and make it yours.`;
+const subAfter = (followers: string, views: string) => `had ${followers} followers when one video hit ${views} views.`;
 
 /** Every word on the landing except prices (those: price-words.ts). A copy change is a change to this file only. */
 export const WORDS = {
@@ -29,18 +28,14 @@ export const WORDS = {
    * handle come from scale.ts, ledger-data.ts or cover-row-data.ts; these are the words around them.
    */
   hero: {
-    // the pill over the headline: the twist nobody else has, one tap from the window that shows it (owner 2026-12-07,
-    // words round 2, cut to one line on every phone). `viewers` is the test's size, scale.ts viewersPerTest.
-    pill: { tag: "New", text: (viewers: string) => `Test your video on ${viewers} audience clones` },
     // the headline: the dataset's live count (count-up.tsx), then these words; `titleEnd` in the quiet grey.
     title: "viral videos you can steal",
     // the goal, as VolumeReel names its own ("to scale your app to $10K a month+"): a goal, not a promise
     titleEnd: "to get your next post to 1M\u00a0views.", // "1M views" never breaks across lines (owner 2026-12-07: "1M", shorter than "1 million")
     // the line under the headline, opened by the platform's icon: a real post from the ledger (its first row), named by
-    // its creator's @ (owner 2026-12-07; ledger-data.ts handleOf), then "Stop guessing." and steal it and make it yours
-    // (a period, not a colon: owner round 2). It ends there: the pill says the test. Not "simulated": she never used
-    // Attila, so the line keeps the real fact (owner 2026-12-07). `line` is the whole line; `after` is what follows the
-    // handle, which the hero sets apart.
+    // its creator's @ (owner 2026-12-07; ledger-data.ts handleOf), and its one fact (the clean-UX pass, owner
+    // 2026-12-08, cut "Stop guessing. Steal what already works…": the close says it). Not "simulated": she never used
+    // Attila. `line` is the whole line; `after` is what follows the handle, which the hero sets apart.
     sub: {
       line: (handle: string, followers: string, views: string) => `${handle} ${subAfter(followers, views)}`,
       after: subAfter,
@@ -104,7 +99,6 @@ export const WORDS = {
     after: "After",
     see: "See the account",
     shot: (handle: string, when: string, date: string) => `${handle}’s profile ${when.toLowerCase()}, ${date}`,
-    note: "Their own profiles and dashboards, unedited.",
     cards: "Results",
     card: (i: number, n: number) => `${i} of ${n}`,
   },
@@ -116,12 +110,10 @@ export const WORDS = {
     sound: "Tap for sound",
     soundOn: "Sound on",
     see: "See the post",
-    tap: "Tap to watch here, muted. Tap again for sound.",
   },
   // The founder (founder.tsx): the entry is proof-data.ts's.
   founder: {
     title: "I tested it on my own accounts first.",
-    counted: (date: string) => `My own posts, counted ${date}.`,
   },
   offer: {
     // No "free setup" or "built before you pay" line anywhere (owner 2026-12-08: "just don't use the line at all"; it is
@@ -134,17 +126,31 @@ export const WORDS = {
     card: {
       forDays: (days: number) => `for ${days} days`,
       inside: (tests: string, credits: string) => `${tests} video tests · ${credits} credits`,
-      then: (price: string, plan: string, trial: string) => `Then ${price} a month for ${plan}. Cancel before then and you’ve paid ${trial}, nothing more.`,
-      audience: (viewers: string) => `Your ${viewers} audience clones`,
-      tests: (n: string) => `${n} of your videos tested on them`,
-      library: "viral videos to steal from",
-      make: "Remixes, hooks and scripts",
-      pick: (days: number) => `After ${days} days, the plan you pick`,
+      // under the button, the terms in one line: what follows the dollar for the plan picked, and the way out
+      then: (price: string, plan: string) => `Then ${price} a month for ${plan}. Cancel anytime.`,
+      pick: (days: number) => `After ${days} days`,
       /** a plan row's allowance: a count a month, or an unlimited plan's day */
       perMonth: (n: string) => `${n} videos tested a month`,
       unlimited: (perDay: string) => `Unlimited, up to ${perDay} a day`,
       per: "/mo",
-      compare: "Compare every plan",
+      // the plans compared, folded under the card: only what differs between them, then one line for what they share
+      compare: "Compare plans",
+      table: {
+        title: "Plans compared",
+        plan: "Plan",
+        price: "Price",
+        tests: "Videos tested",
+        credits: "Credits",
+        support: "Support",
+        aMonth: (n: string) => `${n}/mo`,
+        aDay: (n: string) => `${n}/day`,
+        unlimited: "Unlimited",
+        /** support by plan id, as pricing names it */
+        supportLevel: { starter: "Standard", pro: "Priority", studio: "Dedicated" },
+      },
+      every: (viewers: string) => `Every plan: your ${viewers} viewers, video tests, remixes, hooks, scripts and strategist chat.`,
+      costs: (test: number, remix: number, script: number, hooks: number) =>
+        `Credits: a\u00a0test\u00a0${test} · a\u00a0remix\u00a0${remix} · a\u00a0script\u00a0${script} · hooks\u00a0${hooks}. Chat uses none.`,
     },
     // What the same help costs elsewhere (price.tsx Anchor, struck). The last fact has no price of its own: the row
     // says Attila's (`priceWords().costLast`, the trial offer).
@@ -160,8 +166,6 @@ export const WORDS = {
     // the functions take them as they are shown ("1,500", "$189", "Creator"). A card says what a plan gives in the
     // creator's unit (videos tested), then the credits behind it and one way to spend them.
     plans: {
-      /** The phone's switcher (price/plan-pick.tsx): its name for screen readers. */
-      pick: "Plans",
       per: "a month",
       /** Who each plan is for, by its id in pricing (pricing's own taglines are the app's words). */
       who: {
@@ -223,69 +227,6 @@ export const WORDS = {
       },
     },
     // The compare table (price-words.ts fills in the numbers).
-    compare: {
-      title: "Compare plans",
-      /** the table is folded away under the cards: the line that opens it */
-      open: "Compare every feature",
-      /** The phone's switcher above the table (price/plan-pick.tsx): its name for screen readers. */
-      pick: "Plan shown in the table",
-      /** The label column's header, for screen readers only (prototype d10/bottom). */
-      what: "What you get",
-      /** What a ✓ and a — say to a screen reader. */
-      included: "Included",
-      notIncluded: "Not included",
-      perYear: "a year",
-      money: {
-        title: "Credits and billing",
-        credits: "Credits each month",
-        /** a plan with no monthly count: unlimited, and what it may spend in a day */
-        unlimited: (perDay: string) => `Unlimited, up to ${perDay} a day`,
-        tests: "Videos tested each month",
-        upTo: (n: string) => `Up to ${n}`,
-        upToADay: (n: string) => `Up to ${n} a day`,
-        starts: "How it starts",
-        trial: (days: number, price: string, credits: string) => `${days} days for ${price}, ${credits} credits`,
-        noTrial: "No trial",
-        billing: "Billing",
-        monthly: "Monthly, cancel anytime",
-        yearly: (price: string) => `${price} once a year`,
-      },
-      test: {
-        title: "Test before you post",
-        rows: [
-          "Your video played to 1,000 viewers built from your account",
-          "The second they scroll, and who leaves",
-          "What holds attention, second by second",
-          "Who your viewers are, in their own words",
-        ],
-      },
-      make: {
-        title: "Make the next one",
-        rows: [
-          "What’s blowing up in your niche",
-          "Any viral video, made yours as a script",
-          "Hooks tested on your audience",
-          "Your strategist, 24/7",
-        ],
-      },
-      // `seats` shows only while price-words.ts TEAM_SEATS_LIVE is true; support by plan id, as pricing names it
-      account: {
-        title: "Account",
-        seats: "Seats",
-        support: "Support",
-        supportLevel: { starter: "Standard", pro: "Priority", studio: "Dedicated" },
-      },
-      buy: {
-        title: "What credits buy, on every plan",
-        score: "A video tested",
-        remix: "A remix of a viral video",
-        script: "A script",
-        hooks: "A hooks pack",
-        chat: "Chat with your strategist",
-        chatCost: "Included, no credits",
-        cost: (n: number) => (n === 1 ? `${n} credit` : `${n} credits`),
-      },
-    },
   },
   questions: {
     title: "Questions",

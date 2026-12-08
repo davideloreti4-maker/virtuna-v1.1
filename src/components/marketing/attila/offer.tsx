@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
 import { OfferCard } from "./offer-card";
-import { Compare } from "./price/compare";
+import { PlanTable } from "./price/plan-table";
 import p from "./price.module.css";
 import { priceWords, type PriceWords } from "./price-words";
 import x from "./sections.module.css";
@@ -11,7 +11,7 @@ import { WORDS } from "./words";
 /**
  * The offer (owner page sketch round 2, from Spotify's trial, Opus Clip's one featured plan and VolumeReel's one card):
  * the title says what the dollar tests ("Test 5 videos for $1."), then one card that leads with the trial and holds
- * the plans as rows (offer-card.tsx), and under it every plan compared, folded away (one tap). No ladder, no
+ * the plans as rows (offer-card.tsx), and under it the plans compared, folded away (one tap; price/plan-table.tsx). No ladder, no
  * strike-through, no countdown. On a phone the headline and the card fit one screen. `words` is `priceWords()` on the
  * page; a test hands in other pricing.
  */
@@ -29,7 +29,7 @@ export function Offer({ words }: { words?: PriceWords } = {}) {
             {WORDS.offer.card.compare}
             <i aria-hidden="true" />
           </summary>
-          <Compare compare={w.compare} />
+          <PlanTable card={w.card} />
         </details>
       </div>
     </section>

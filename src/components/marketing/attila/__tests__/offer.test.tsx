@@ -5,7 +5,6 @@ import { axe } from "vitest-axe";
 
 import { Offer } from "../offer";
 import { buildPriceWords, priceWords, type PricingSource } from "../price-words";
-import { datasetAt, SCALE } from "../scale";
 import { WORDS } from "../words";
 
 afterEach(cleanup);
@@ -37,24 +36,28 @@ const picked = () => within(rows()).getByRole("radio", { checked: true });
 const section = () => document.getElementById("price")!;
 
 describe("the offer (owner page sketch round 2): one card, the trial first", () => {
-  it("says what the dollar tests, then $1 for 3 days with what it holds, what follows, and what it gets", () => {
+  it("says what the dollar tests, then $1 for 3 days with what it holds, and no list of features on the card", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Test 5 videos for $1.");
     const c = card();
     expect(said(c.querySelector("p"))).toBe("$1 for 3 days 5 video tests · 50 credits");
-    expect(c.querySelector("[data-offer-then]")).toHaveTextContent("Then $99 a month for Pro. Cancel before then and you’ve paid $1, nothing more.");
-    const gets = [...c.querySelectorAll("ul li")].map(said);
-    expect(gets).toHaveLength(4);
-    expect([gets[0], gets[1], gets[3]]).toEqual(["Your 1,000 audience clones", "5 of your videos tested on them", "Remixes, hooks and scripts"]);
-    // the dataset as the hero's counter states it (scale.ts datasetAt): the figure now, never under the counted one
-    const n = Number(/^([\d,]+) viral videos to steal from$/.exec(gets[2]!)![1]!.replace(/,/g, ""));
-    expect(n).toBeGreaterThanOrEqual(SCALE.dataset);
-    expect(n).toBe(datasetAt(Date.now()));
+    // clean-UX pass (owner 2026-12-08): the checklist went; the card is the dollar, the plan rows, one button, the terms
+    expect(c.querySelector("ul, ol")).toBeNull();
+    expect(said(c)).not.toMatch(/viral videos to steal|audience clones/);
+  });
+
+  it("puts the terms in one line under the one button: what follows for the plan picked, and the way out", () => {
+    render(<Offer words={buildPriceWords(MAIN)} />);
+    const c = card();
+    const then = c.querySelector("[data-offer-then]")!;
+    expect(then).toHaveTextContent("Then $99 a month for Pro. Cancel anytime.");
+    const go = within(c).getByRole("link");
+    expect(go.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("holds the plans as rows, Pro picked first with Best value, each with what it gives and its price, then one $1 button", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
-    expect(within(card()).getByText("After 3 days, the plan you pick")).toBeInTheDocument();
+    expect(within(card()).getByText("After 3 days")).toBeInTheDocument();
     const radios = within(rows()).getAllByRole("radio");
     expect(radios.map(said)).toEqual([
       "Creator 50 videos tested a month $49/mo",
@@ -113,21 +116,37 @@ describe("the offer (owner page sketch round 2): one card, the trial first", () 
     expect(text).toContain(priceWords().offerTitle);
   });
 
-  it("folds every plan compared under the card, one tap away, and the table shows the plan picked on a phone", () => {
+  it("folds the plans compared under the card, one tap away: only what differs, a column per plan, from pricing", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
-    const table = screen.getByRole("table", { name: WORDS.offer.compare.title });
+    const table = screen.getByRole("table", { name: WORDS.offer.card.table.title });
     const fold = table.closest("details")!;
     expect(fold.open).toBe(false);
     expect(fold.querySelector("summary")).toHaveTextContent(WORDS.offer.card.compare);
     expect(fold.contains(card())).toBe(false);
     expect(card().compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // the table's own switcher and the card's rows share the page's one pick
-    const tablePick = screen.getByRole("radiogroup", { name: WORDS.offer.compare.pick });
-    fireEvent.click(within(tablePick).getByRole("radio", { name: "Studio" }));
-    expect(section()).toHaveAttribute("data-plan", "studio");
-    expect(picked()).toHaveTextContent("Studio");
-    fireEvent.click(within(rows()).getByRole("radio", { name: /Creator/ }));
-    expect(within(tablePick).getByRole("radio", { checked: true })).toHaveTextContent("Creator");
+    expect(within(table).getAllByRole("columnheader").map(said)).toEqual(["Plan", "Creator", "Pro", "Studio"]);
+    const body = within(table).getAllByRole("row").slice(1).map((r) => [...r.children].map(said));
+    expect(body).toEqual([
+      ["Price", "$49/mo", "$99/mo", "$499/mo"],
+      ["Videos tested", "50/mo", "150/mo", "30/day"],
+      ["Credits", "500/mo", "1,500/mo", "Unlimited"],
+      ["Support", "Standard", "Priority", "Dedicated"],
+    ]);
+    // what every plan shares, in one line; what credits buy, in another (no rows of identical ticks)
+    expect(fold.textContent).toContain("Every plan: your 1,000 viewers, video tests, remixes, hooks, scripts and strategist chat.");
+    // each cost on one line: a no-break space between a thing and its number, so a number never starts a line alone
+    expect(fold.textContent).toContain("Credits: a\u00a0test\u00a010 · a\u00a0remix\u00a010 · a\u00a0script\u00a02 · hooks\u00a01. Chat uses none.");
+    // one $1 button on the section, the card's
+    expect(within(section()).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("draws the table's figures from pricing too: other numbers in, other numbers out", () => {
+    render(<Offer words={buildPriceWords(ODD)} />);
+    const table = screen.getByRole("table", { name: WORDS.offer.card.table.title });
+    const body = within(table).getAllByRole("row").slice(1).map((r) => [...r.children].map(said));
+    expect(body[0]).toEqual(["Price", "$50/mo", "$120/mo", "$600/mo"]);
+    expect(body[2]).toEqual(["Credits", "700/mo", "2,800/mo", "Unlimited"]);
+    expect(table.closest("details")!.textContent!.replace(/\u00a0/g, " ")).toContain("Credits: a test 20 · a remix 15 · a script 3 · hooks 2.");
   });
 
   it("has no accessibility violations", async () => {

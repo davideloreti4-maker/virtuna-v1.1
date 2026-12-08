@@ -320,7 +320,7 @@
 
 /* ── the middle of the page (platform, proof, price, questions): one column with the page's gutter ── */
 .page { padding: 0 var(--g); }
-.sec { padding-top: 40px; scroll-margin-top: 72px; }
+.sec { padding-top: 96px; scroll-margin-top: 72px; }
 .h2 {
   font-size: 34px;
   line-height: 1.06;

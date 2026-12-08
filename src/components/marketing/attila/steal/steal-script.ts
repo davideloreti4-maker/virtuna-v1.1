@@ -57,8 +57,6 @@ export type StealState = {
   card: boolean;
   rise: number;
   parts: readonly number[];
-  /** the chat's title coming in, once the run has named it */
-  title: number;
   /** the hook's slot: held down, its gauge's state, the number its arc stands at, and its words */
   slotPress: boolean;
   gauge: GaugeState;
@@ -87,7 +85,6 @@ export function stealAt(time: number): StealState {
     card: t >= 7.2,
     rise: ease(ramp(t, 7.2, 7.6)),
     parts: Array.from({ length: CARD_PARTS }, (_, k) => out(ramp(t, 7.25 + k * 0.07, 7.67 + k * 0.07))),
-    title: ease(ramp(t, 7.6, 8.0)),
     slotPress: pressed(t, 8.4),
     gauge: t >= 10.1 ? "done" : t >= 8.65 ? "running" : "empty",
     value: Math.round(SCORE * fill),

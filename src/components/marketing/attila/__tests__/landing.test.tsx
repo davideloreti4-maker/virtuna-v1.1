@@ -32,7 +32,7 @@ describe("AttilaLanding", () => {
     expect(container.querySelector("#why a")).toBeNull();
   });
 
-  it("leads with the pill, the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
+  it("leads with the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
     render(<AttilaLanding />);
     const h1 = screen.getByRole("heading", { level: 1 });
     // the headline as a reader hears it: the dataset's counted figure (scale.ts, the owner's), what it is, the goal
@@ -41,29 +41,19 @@ describe("AttilaLanding", () => {
     // (compared as written: the matcher folds the no-break space that keeps "1M views" on one line)
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
     const hero = h1.closest("section")!;
-    // the pill over the headline: the twist, one tap from the window that shows it
-    // (its viewers are scale.ts's, the test's size, never typed)
-    const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text(count(SCALE.viewersPerTest))}` });
-    expect(pill).toHaveAccessibleName("New Test your video on 1,000 audience clones");
-    expect(pill).toHaveAttribute("href", "#clone");
-    // the light round its hairline: a rect tracing the border, its length normalised to 100 so one dash laps it at an
-    // even speed (owner 2026-12-07); hidden from readers, no title
-    const lap = pill.querySelector('svg[aria-hidden="true"] > rect[pathLength="100"]');
-    expect(lap).not.toBeNull();
-    // its corner radius as an attribute too: Safari before 17.4 ignores the CSS `rx` (the CSS still wins elsewhere)
-    expect(lap).toHaveAttribute("rx", "13.5");
-    expect(lap!.closest("svg")!.querySelector("title")).toBeNull();
-    expect(pill.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // no pill over the headline (clean-UX pass, owner 2026-12-08: "too much going on"): the headline opens the hero
+    expect(hero.querySelector('a[href="#clone"]')).toBeNull();
+    expect(hero.textContent).not.toContain("audience clones");
     expect(hero.querySelector("#clone")).toHaveTextContent(WORDS.hero.clone.title);
     // the line: TikTok's icon, then the ledger's first row as counted, its creator's @ in the full tone (owner
-    // 2026-12-07), then steal and make it yours; it ends there
+    // 2026-12-07); it ends there (clean-UX pass 2026-12-08: "Stop guessing. Steal…" cut, the close says it)
     const story = LEDGER[0]!;
     const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
     // (the handle is its own element, so the line is found by the <p>'s whole text)
     const sub = within(hero).getByText((_, el) => el?.tagName === "P" && el.textContent === line);
     expect(sub.textContent).toBe(line);
     expect(sub.textContent).toBe(
-      "@paula.eatss had 767 followers when one video hit 3.8 million views. Stop guessing. Steal what already works and make it yours.",
+      "@paula.eatss had 767 followers when one video hit 3.8 million views.",
     );
     expect(within(sub).getByRole("img", { name: WORDS.hero.platform })).toBeInTheDocument();
     // the handle stands in its own element (the full tone), not a link

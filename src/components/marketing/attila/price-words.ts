@@ -79,12 +79,6 @@ export function startHref(plan?: LandingPlanId, annual = false): string {
   return plan ? `/start?plan=${plan}${annual ? "&cycle=annual" : ""}` : "/start";
 }
 
-/** A compare-table cell: words, or true = ✓ / false = —. */
-export type CompareCell = string | boolean;
-/** One value per column (`cells`), or one value for every plan (`all`). */
-export type CompareRow = { label: string; cells: readonly CompareCell[] } | { label: string; all: string };
-export type CompareGroup = { title: string; rows: readonly CompareRow[] };
-
 export type PriceWords = {
   trialPrice: string; trialDays: number; trialCredits: number; monthly: string;
   /** How many videos the trial's credits test: the offer is said in these ("Test 5 videos for $1."). */
@@ -98,7 +92,6 @@ export type PriceWords = {
   plans: readonly PlanCard[];
   /** The offer card (offer.tsx): the trial said first, then the monthly plans as rows to pick from. */
   card: OfferCardWords;
-  compare: { columns: readonly { id: PlanCard["id"]; name: string; price: string }[]; groups: readonly CompareGroup[] };
 };
 
 /** One plan row of the offer card: its name, "Best value" when pricing marks it, its price, what it gives, its terms. */
@@ -106,12 +99,15 @@ export type OfferRow = { id: LandingPlanId; name: string; badge: string | null; 
 export type OfferCardWords = {
   /** "$1", "for 3 days", "5 video tests · 50 credits" */
   price: string; forDays: string; inside: string;
-  /** what the dollar gets: the audience and the tests (the library's line is said with the live count, offer.tsx) */
-  gets: readonly string[];
   pick: string;
   rows: readonly OfferRow[];
   /** the row picked before anyone touches it: Pro, or the first */
   first: LandingPlanId;
+  /** the plans compared, folded under the card: a column per plan, a row per thing that differs */
+  table: { columns: readonly { id: LandingPlanId; name: string }[]; rows: readonly { label: string; cells: readonly string[] }[] };
+  /** what every plan has, and what credits buy: a line each under the table */
+  every: string;
+  costs: string;
 };
 
 type SourcePlan = PricingSource["PLANS"][number];
@@ -132,7 +128,7 @@ const MIX_TENTHS = { tests: 6, remixes: 3 } as const;
 /** Every word on the landing that carries a price, a trial term or a credit count, from `src` alone. */
 export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIVE }: { seatsLive?: boolean } = {}): PriceWords {
   const { TRIAL, CREDIT_COSTS, ANNUAL, UNLIMITED_DAILY_CREDIT_CEILING: perDay } = src;
-  const { plans: pw, compare: cw, cancel } = WORDS.offer;
+  const { plans: pw, cancel } = WORDS.offer;
 
   const creator = src.PLANS.find((p) => p.id === "starter");
   if (!creator) throw new Error("pricing: the Creator plan (id starter) is missing");
@@ -244,52 +240,6 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
     });
   }
 
-  // The compare table: one column per card, each read off the plan it sells.
-  const columns = [
-    ...shown.map((p) => ({ id: p.id, name: p.name, price: `${p.price} ${pw.per}`, plan: p, yearly: false })),
-    ...(ANNUAL && base && isLandingPlan(base)
-      ? [{ id: "yearly" as const, name: pw.yearly.name, price: `${ANNUAL.price} ${cw.perYear}`, plan: base, yearly: true }]
-      : []),
-  ];
-  const row = (label: string, cell: (c: (typeof columns)[number]) => CompareCell): CompareRow => ({ label, cells: columns.map(cell) });
-  const trialTerms = cw.money.trial(TRIAL.days, TRIAL.price, num(TRIAL.credits));
-
-  const groups: CompareGroup[] = [
-    {
-      title: cw.money.title,
-      rows: [
-        // a plan with no monthly count says so, with its fair-use limit: never a made-up number
-        row(cw.money.credits, ({ plan: { creditsPerMonth: c } }) => (c === null ? cw.money.unlimited(num(perDay)) : num(c))),
-        row(cw.money.tests, ({ plan: { creditsPerMonth: c } }) =>
-          c === null ? cw.money.upToADay(num(testsOf(perDay))) : cw.money.upTo(num(testsOf(c))),
-        ),
-        row(cw.money.starts, (c) => (c.yearly ? cw.money.noTrial : trialTerms)),
-        row(cw.money.billing, (c) => (c.yearly && ANNUAL ? cw.money.yearly(ANNUAL.price) : cw.money.monthly)),
-      ],
-    },
-    { title: cw.test.title, rows: cw.test.rows.map((label) => row(label, () => true)) },
-    { title: cw.make.title, rows: cw.make.rows.map((label) => row(label, () => true)) },
-    {
-      title: cw.account.title,
-      rows: [
-        // seats only once they work (TEAM_SEATS_LIVE); a source without them (a test fixture) means one
-        ...(seatsLive ? [row(cw.account.seats, (c) => num(c.plan.seats ?? 1))] : []),
-        row(cw.account.support, (c) => cw.account.supportLevel[c.plan.id]),
-      ],
-    },
-    {
-      title: cw.buy.title,
-      rows: [
-        { label: cw.buy.score, all: cw.buy.cost(CREDIT_COSTS.score) },
-        { label: cw.buy.remix, all: cw.buy.cost(CREDIT_COSTS.remix) },
-        { label: cw.buy.script, all: cw.buy.cost(CREDIT_COSTS.script) },
-        { label: cw.buy.hooks, all: cw.buy.cost(CREDIT_COSTS.hooks) },
-        // chat is not on pricing's price list: free by product decision (pricing.ts, "NOT here = free: open chat")
-        { label: cw.buy.chat, all: cw.buy.chatCost },
-      ],
-    },
-  ];
-
   /** the monthly plans as the answer after the trial lists them: "$49 a month for Creator, $99 for Pro" */
   const planPrices = (shown.length ? shown : [creator])
     .map((p, i) => (i === 0 ? `${p.price} ${pw.per} for ${p.name}` : `${p.price} for ${p.name}`))
@@ -300,14 +250,25 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
   const rows: OfferRow[] = shown.map((p) => ({
     id: p.id, name: p.name, badge: p.badge ?? null, price: p.price, per: cw2.per,
     allowance: p.creditsPerMonth === null ? cw2.unlimited(num(testsOf(perDay))) : cw2.perMonth(num(testsOf(p.creditsPerMonth))),
-    then: cw2.then(p.price, p.name, TRIAL.price),
+    then: cw2.then(p.price, p.name),
   }));
+  const tw = cw2.table;
   const card: OfferCardWords = {
     price: TRIAL.price, forDays: cw2.forDays(TRIAL.days), inside: cw2.inside(num(trialTests), num(TRIAL.credits)),
-    gets: [cw2.audience(count(SCALE.viewersPerTest)), cw2.tests(num(trialTests))],
     pick: cw2.pick(TRIAL.days),
     rows,
     first: (firstPick(rows.map((r) => r.id)) as LandingPlanId),
+    table: {
+      columns: shown.map((p) => ({ id: p.id, name: p.name })),
+      rows: [
+        { label: tw.price, cells: shown.map((p) => `${p.price}${cw2.per}`) },
+        { label: tw.tests, cells: shown.map((p) => (p.creditsPerMonth === null ? tw.aDay(num(testsOf(perDay))) : tw.aMonth(num(testsOf(p.creditsPerMonth))))) },
+        { label: tw.credits, cells: shown.map((p) => (p.creditsPerMonth === null ? tw.unlimited : tw.aMonth(num(p.creditsPerMonth)))) },
+        { label: tw.support, cells: shown.map((p) => tw.supportLevel[p.id]) },
+      ],
+    },
+    every: cw2.every(count(SCALE.viewersPerTest)),
+    costs: cw2.costs(CREDIT_COSTS.score, CREDIT_COSTS.remix, CREDIT_COSTS.script, CREDIT_COSTS.hooks),
   };
 
   return {
@@ -319,7 +280,6 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
     trialLine: `${TRIAL.price} gets you ${TRIAL.days} days and ${num(TRIAL.credits)} credits, enough to test ${trialTests} videos. After that, the plan you picked below. Cancel before the ${TRIAL.days} days end and you’ve paid ${TRIAL.price}, nothing more.`,
 
     plans: cards,
-    compare: { columns: columns.map(({ id, name, price }) => ({ id, name, price })), groups },
     reminder: REMINDER_EMAIL_LIVE
       ? { title: "We remind you before you pay.", line: "We email you two days before you pay. Cancel anytime." }
       : null,

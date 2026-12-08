@@ -17,94 +17,11 @@
   padding: 40px var(--hg) 0;
   text-align: center;
 }
-/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the pill, the headline, the line
+/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the headline, the line
    and the button (the strip of real posts under it, formats.tsx) fill the first screen with VolumeReel's air (owner 2026-12-07, "way more stacked"); on
    a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
    button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
-/* the pill over the headline: the twist, announced, one tap from the window that shows it (owner 2026-12-07). Its
-   height is its padding round the New tag (20 + 2 x 4 = 28), not a fixed height, so a line that wrapped would show as
-   a taller pill instead of spilling out of it. The words carry it (round 2): full tone, 500, a touch tighter than the
-   body; the tag is quiet. */
-.pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 auto 28px;
-  padding: 4px 10px 4px 4px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  letter-spacing: -0.006em;
-  color: var(--text);
-  text-decoration: none;
-  transition: box-shadow 0.16s;
-}
-.pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-/* the New tag, quiet (owner round 2: the solid cream blob outweighed the words): its words in the full tone on a faint
-   fill inside a 10% ring, no accent */
-.tag {
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  color: var(--text);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-.chev { flex: none; width: 14px; height: 14px; color: var(--mute); transition: transform 0.16s; }
-@media (hover: hover) {
-  .pill:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
-  .pill:hover .chev { transform: translateX(2px); }
-}
-/* the words are longer (round 2): under 380 px the pill steps down to 12.5 px, never less, and draws in its sides,
-   its gaps and the tag's sides (12 px in all), so it keeps room to spare at 360 for a fallback font or text scaling.
-   Its height, so the light's 13.5 px radius, is unchanged. */
-@media (max-width: 379.98px) {
-  .pill { gap: 4px; padding-inline: 4px 6px; font-size: 12.5px; }
-  .tag { padding-inline: 5px; }
-}
-/* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once
-   every 4 s at an even speed, on the straights and round the ends alike. An SVG rect traces the border 0.5 px in (its
-   corner radius half its height, so it is concentric with the pill's round ends); its length is normalised to 100
-   (pathLength), so a 9-long dash moved 100 along it is one lap whatever the pill's width. Never the accent (the counter
-   holds it); no glow, no blur. The 10% hairline (the box-shadow above) stays under it, so the edge is always there.
-   Reduced motion: no light, only the hairline. The page's pause control holds it. */
-.pill .lap {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.lap rect {
-  x: 0.5px;
-  y: 0.5px;
-  width: calc(100% - 1px);
-  height: calc(100% - 1px);
-  rx: 13.5px;
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-  stroke-linecap: round;
-  stroke-dasharray: 9 91;
-  animation: pillLap 4s linear infinite;
-}
-@keyframes pillLap {
-  to { stroke-dashoffset: -100; }
-}
-:global([data-paused]) .lap rect { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) {
-  .pill .lap { display: none; }
-}
 .h1 {
   max-width: 11em;
   margin: 0 auto;
@@ -163,8 +80,6 @@
 [data-formats] + .clone { margin-top: 44px; }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
-  .pill { margin-bottom: 28px; padding-block: 5px; font-size: 14px; line-height: 20px; }
-  .lap rect { rx: 14.5px; }
   .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
   .sub { max-width: 660px; margin-top: 32px; font-size: 19px; line-height: 30px; text-wrap: balance; }
   .app { width: 22px; height: 22px; }
@@ -373,12 +288,8 @@
 
 /* ── the result page (src/components/result/**) ── */
 /* an icon button (ui/icon-button.tsx): 38, radius 8, the surface and its hairline, an 18 px glyph */
-.stage :global(.hf-btn) { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; background: var(--fx-card); box-shadow: var(--fx-ctl); }
-.stage :global(.hf-btn svg) { width: 18px; height: 18px; }
 /* the header row (result-header.tsx), 68 tall, 12 from the content's edge: Back, then the title 10 after it.
    The title is an <h1> there, so the app's own tracking for headings applies (-0.02em). */
-.stage :global(.hf-tb) { height: 68px; display: flex; align-items: center; gap: 10px; padding: 0 32px 0 12px; }
-.stage :global(.hf-tb b) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 22.4px; font-weight: 560; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
 /* a card (ui/card.tsx): the surface, radius 16, its hairline */
 .stage :global(.vf-card) { position: relative; box-sizing: border-box; border-radius: 16px; background: var(--fx-card); box-shadow: var(--fx-rest); }

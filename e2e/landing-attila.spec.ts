@@ -25,17 +25,6 @@ const SIZES = [
 ] as const;
 type Size = (typeof SIZES)[number];
 const atSize = (s: Size) => test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr });
-/** The pill over the headline (hero.tsx). */
-const PILL = 'section[aria-labelledby="attila-hero"] a[href="#clone"]';
-/** How many lines the pill's words stand on: the line boxes of everything after the New tag, by their distinct tops. */
-const pillLines = (page: Page) =>
-  page.locator(PILL).evaluate((el) => {
-    const words = document.createRange();
-    words.setStartAfter(el.querySelector(":scope > span")!);
-    words.setEndBefore(el.querySelector(":scope > svg")!);
-    return new Set([...words.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
-  });
-
 /*
  * The brain's real weight: three.js, react-three-fiber, three-stdlib's GLTF loader, and the mesh. Production chunks are
  * named by a hash, so a script is known by what it holds: strings each library keeps through minification. In the
@@ -315,8 +304,6 @@ test.describe("first screen", () => {
           return { height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) };
         }, s.name === "desktop" ? "#attila-hero" : "[data-formats] p");
         expect(lines.height).toBeLessThanOrEqual(2 * lines.line + 1);
-        /* the pill's words on one line on a phone (owner 2026-12-07) */
-        if (s.name === "phone") expect(await pillLines(page)).toBe(1);
       });
 
       test("every main button opens /start: the hero's, the band's, sections 1 and 2's, the offer's with its plan, the close's", async ({ page }) => {
@@ -343,17 +330,14 @@ test.describe("first screen", () => {
 
         /* the headline as a reader hears it: the dataset's count, what it is, the goal */
         await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-        const pill = page.getByRole("link", { name: `${WORDS.hero.pill.tag} ${WORDS.hero.pill.text(count(SCALE.viewersPerTest))}` });
-        await expect(pill).toBeVisible();
-        await expect(pill).toHaveAccessibleName("New Test your video on 1,000 audience clones");
-        await expect(pill).toHaveAttribute("href", "#clone");
-        /* the line: the first ledger row's creator by their @ (owner 2026-12-07), its numbers, then "Stop guessing." and
-           its own sentence, ending on "make it yours." */
+        /* no pill over the headline (clean-UX pass 2026-12-08) */
+        await expect(page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]')).toHaveCount(0);
+        /* the line: the first ledger row's creator by their @ (owner 2026-12-07) and its numbers; it ends there */
         const story = LEDGER[0]!;
         const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
         const sub = page.locator('section[aria-labelledby="attila-hero"] > p').first();
         await expect(sub).toHaveText(line);
-        await expect(sub).toHaveText(/ views\. Stop guessing\. Steal what already works and make it yours\.$/);
+        await expect(sub).toHaveText(/ views\.$/);
         await expect(sub.getByText(handleOf(story), { exact: true })).toBeVisible();
         /* the strip of real posts under the button: its heading, the six posts (each its views and its creator's @, read
            from the post's link) and the line that says their creators have no connection to Attila */
@@ -450,32 +434,6 @@ test.describe("first screen", () => {
         expect(grid.ink.length).toBeGreaterThanOrEqual(4); // the window's ink half, the band, the close, the footer
         for (const b of grid.ink) expect(b).toEqual({ dots: true, x: expect.any(Number), y: expect.any(Number) });
         expect(Math.max(...grid.ink.flatMap((b) => [b.x, b.y]))).toBeLessThan(0.6);
-      });
-    });
-  }
-});
-
-/* the pill over the headline: one line at a phone's common widths (owner 2026-12-07) */
-test.describe("pill", () => {
-  for (const width of [360, 375, 390]) {
-    test.describe(`${width} wide`, () => {
-      test.use({ viewport: { width, height: 740 }, deviceScaleFactor: 2 });
-      test("stands on one line, inside the page", async ({ page }) => {
-        await open(page);
-        await page.evaluate(async () => {
-          await document.fonts.ready;
-        });
-        expect(await pillLines(page)).toBe(1);
-        const box = (await page.locator(PILL).boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(width);
-        /* with room to spare inside the hero's gutters (review 2026-12-07): a fallback-font flash before Inter loads, or
-           a phone's text scaling, must not wrap it */
-        const room = await page.locator('section[aria-labelledby="attila-hero"]').evaluate((s) => {
-          const cs = getComputedStyle(s);
-          return s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        });
-        expect(room - box.width).toBeGreaterThanOrEqual(12);
       });
     });
   }
@@ -1044,17 +1002,23 @@ test.describe("offer", () => {
         await card.getByRole("radio", { name: /Creator/ }).click();
         await expect(card.locator("[data-offer-then]")).toHaveText(priceWords().card.rows.find((r) => r.id === "starter")!.then);
         await expect(go).toHaveAttribute("href", "/start?plan=starter");
-        /* the dataset now, as the hero's counter says it, never under the counted figure */
-        const n = Number((await card.getByText(/viral videos to steal from/).innerText()).replace(/\D/g, ""));
-        expect(n).toBeGreaterThanOrEqual(SCALE.dataset);
-        /* the table, folded, opens on one tap and shows the plan picked on a phone */
-        const table = page.getByRole("table", { name: WORDS.offer.compare.title });
+        /* no checklist on the card (clean-UX pass 2026-12-08): the dollar, the rows, one button, the terms */
+        await expect(card.locator("ul, ol")).toHaveCount(0);
+        /* the plans compared, folded, open on one tap: every plan side by side, even on a phone, nothing cut */
+        const table = page.getByRole("table", { name: WORDS.offer.card.table.title });
         await expect(table).toBeHidden();
         await page.locator("#price details > summary").click();
         await expect(table).toBeVisible();
+        await expect(table.locator("thead th[data-col]")).toHaveText(["Creator", "Pro", "Studio"]);
+        const over = await table.evaluate((t) => {
+          const box = t.closest("[data-offer-card], details")!.getBoundingClientRect();
+          return [...t.querySelectorAll("th, td")].filter((c) => {
+            const r = c.getBoundingClientRect();
+            return r.left < box.left - 0.5 || r.right > box.right + 0.5 || c.scrollWidth > c.clientWidth + 1;
+          }).length;
+        });
+        expect(over).toBe(0);
         if (s.name === "phone") {
-          const cols = await table.locator("thead th").evaluateAll((ths) => ths.filter((t) => getComputedStyle(t).display !== "none").map((t) => t.getAttribute("data-col")));
-          expect(cols).toEqual(["label", "starter"]);
           /* headline and card fit one phone screen under the sticky header (390 x 764) */
           const h = await page.evaluate(() => {
             const a = document.querySelector("#attila-price")!.getBoundingClientRect();
@@ -1428,9 +1392,11 @@ test.describe("phone window (the test story)", () => {
             const b = n.getBoundingClientRect();
             return b.width > 0 && (b.left < r.left - 0.5 || b.right > r.right + 0.5);
           }).length;
-          return { h: r.height, text: s1.textContent ?? "", imgs: s1.querySelectorAll("img").length, out, scroll: document.documentElement.scrollWidth - innerWidth };
+          return { h: r.height, text: s1.textContent ?? "", imgs: s1.querySelectorAll("img").length, out, scroll: document.documentElement.scrollWidth - innerWidth, back: el.querySelectorAll("[data-story-back]").length };
         });
-        expect(m.h).toBe(584);
+        /* no top bar (clean-UX pass 2026-12-08): the window opens on the page itself, 52 px shorter than with its band */
+        expect(m.h).toBe(532);
+        expect(m.back).toBe(0);
         expect(m.text).toContain("of 1,000 still watching");
         expect(m.imgs).toBeGreaterThanOrEqual(2);
         expect(m.out, "parts of the result page past the window's sides").toBe(0);

@@ -8,7 +8,7 @@ import x from "./sections.module.css";
 import { VoicePlayer } from "./voice-card";
 import { WORDS } from "./words";
 
-/** One creator's own video, 9:16: the poster until a tap (voice-card.tsx), the result, their line, who, the post. */
+/** One creator's own video, 9:16: the poster until a tap (voice-card.tsx), the result, their line, who, the post (a real one only). */
 function Card({ e }: { e: VoiceEntry }) {
   const w = WORDS.voices;
   return (
@@ -18,20 +18,26 @@ function Card({ e }: { e: VoiceEntry }) {
       <i className={x.vshade} aria-hidden="true" />
       <VoicePlayer e={{ video: e.video, captions: e.captions, handle: e.handle }} />
       <span className={x.vtop}>
+        {/* the platform's mark alone, its name for readers (clean-UX pass 2026-12-08: the word went) */}
         <span className={x.vplat}>
           <PlatformMark name={e.platform} />
-          {e.platform}
         </span>
         {e.mock && <MockTag />}
       </span>
       <div className={x.vwords}>
         <span className={x.vres}>{e.result}</span>{" "}
         <blockquote>{`“${e.quote}”`}</blockquote>{" "}
-        <span className={x.vwho}>{`${e.handle} · ${e.followers}`}</span>{" "}
-        <a className={x.see} href={e.url} target="_blank" rel="noopener noreferrer nofollow">
-          {w.see}
-          {OUT}
-        </a>
+        <span className={x.vwho}>{e.handle}</span>
+        {/* a mock has no post to open (its url is "#"): no dead link on an example */}
+        {!e.mock && (
+          <>
+            {" "}
+            <a className={x.see} href={e.url} target="_blank" rel="noopener noreferrer nofollow">
+              {w.see}
+              {OUT}
+            </a>
+          </>
+        )}
       </div>
     </li>
   );
@@ -57,7 +63,6 @@ export function Voices({ entries = VOICES, allowMock }: { entries?: readonly Voi
             <Card key={e.handle} e={e} />
           ))}
         </ul>
-        <p className={x.note}>{w.tap}</p>
       </div>
     </section>
   );
