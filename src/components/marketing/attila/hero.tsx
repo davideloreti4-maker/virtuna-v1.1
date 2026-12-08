@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 
 import { NAMED_END, shareWord, tcode } from "./hero/film-script";
 import { DatasetCount } from "./count-up";
-import { COVERS } from "./cover-row-data";
 import { resultHtml } from "./hero/film-markup";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
@@ -15,10 +14,10 @@ import { StoryPlayer } from "./hero/story-player";
 import styles from "./landing.module.css";
 import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
-import { Remixers } from "./remixers";
+import { Formats } from "./formats";
 import { Trust } from "./trust";
 import { SAMPLE } from "./sample";
-import { count, SCALE, short, spoken } from "./scale";
+import { count, SCALE, spoken } from "./scale";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
@@ -195,8 +194,8 @@ function TikTokIcon() {
  * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (the
  * twist, one tap from the window, a light travelling round its hairline), the headline (the dataset's live count in the
  * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
- * creator's @ in the full tone, then steal and make it yours), the covers row (real viral posts, VolumeReel's app icons,
- * and the library's views), the action with the tour beside it from 960 px, then the app's window under its caption
+ * creator's @ in the full tone, then steal and make it yours), the action (with "See how it works" beside it from 960 px)
+ * and the trust line under it, the strip of real viral posts (formats.tsx), then the app's window under its caption
  * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
  * Under 960 px the window is the test story (hero/story.tsx, owner 2026-12-08): the app's result page plays her video to
@@ -236,17 +235,6 @@ export function Hero() {
         <TikTokIcon />
         <b className={h.who}>{handleOf(STORY)}</b> {w.sub.after(count(STORY.followers), spoken(STORY.views))}
       </p>
-      <div className={h.covers} data-covers="">
-        <span aria-hidden="true">
-          {COVERS.map((c) => (
-            // fetchPriority "low": no auto-preload (React preloads the first server-rendered images); the thumbnails
-            // must not compete with the render-blocking CSS. Not lazy: they are in the first screen.
-            // eslint-disable-next-line @next/next/no-img-element -- 3 KB squares, served as they are
-            <img key={c.url} src={c.img} alt="" width={32} height={32} decoding="async" fetchPriority="low" />
-          ))}
-        </span>
-        <p>{w.covers.line(short(SCALE.views))}</p>
-      </div>
       <div className={h.go}>
         <StartLink variant="ink" />
         <a href="#steal" className={cn(styles.btn, styles.lineBtn, h.demo)}>
@@ -254,7 +242,7 @@ export function Hero() {
         </a>
         <Trust />
       </div>
-      <Remixers />
+      <Formats />
       <p id="clone" className={h.clone}>
         <b>{w.clone.title}</b> {w.clone.line}
       </p>

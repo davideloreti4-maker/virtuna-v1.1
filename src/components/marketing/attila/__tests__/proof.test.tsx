@@ -6,12 +6,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Founder } from "../founder";
 import { AttilaLanding } from "../landing";
-import { FOUNDER, RATING, REMIXERS, RESULTS, VOICES, type ResultEntry } from "../proof-data";
+import { COVERS, COVERS_COUNTED } from "../cover-row-data";
+import { Formats } from "../formats";
+import { handleOf } from "../ledger-data";
+import { FOUNDER, RATING, RESULTS, VOICES, type ResultEntry } from "../proof-data";
 import { mockAllowed, mockProofLive, shown } from "../proof-gate";
-import { Remixers } from "../remixers";
 import { Results, titleDays } from "../results";
 import { Trust } from "../trust";
 import { Voices } from "../voices";
+import { short } from "../scale";
 import { WORDS } from "../words";
 
 afterEach(() => {
@@ -19,14 +22,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const MOCKS = [...RATING, ...REMIXERS, ...RESULTS, ...VOICES, ...FOUNDER].filter((e) => e.mock);
+const MOCKS = [...RATING, ...RESULTS, ...VOICES, ...FOUNDER].filter((e) => e.mock);
 /** Every word of a mock entry a visitor could read: names, handles, quotes, results. */
 const mockWords = [
   ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, e.after]),
   ...VOICES.filter((e) => e.mock).flatMap((e) => [e.handle, e.quote, e.result]),
   ...FOUNDER.filter((e) => e.mock).flatMap((e) => [e.name, e.quote]),
   ...RATING.filter((e) => e.mock).map((e) => `${e.count} reviews`),
-  ...REMIXERS.filter((e) => e.mock).map((e) => e.handle),
 ];
 
 /** Every text node on the page that holds a mock entry's words: each must stand inside a marked mock ([data-mock]). */
@@ -57,10 +59,9 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     const { container } = render(<AttilaLanding />);
     for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
     expect(container.querySelector("[data-trust]")).not.toBeNull();
-    expect(container.querySelector("[data-remixers]")).not.toBeNull();
-    // one mark per card (the remix strip, quiet, marks its whole row once), each with its tag in view, not hidden
+    // one mark per mock card, each with its tag in view, not hidden
     const marked = [...container.querySelectorAll<HTMLElement>("[data-mock]")];
-    expect(marked.length).toBe(MOCKS.length - REMIXERS.length + 1);
+    expect(marked.length).toBe(MOCKS.length);
     for (const m of marked) {
       const tag = within(m).getByText(WORDS.trust.mock);
       expect(tag.closest("[aria-hidden='true'], [hidden]")).toBeNull();
@@ -78,7 +79,8 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(container.querySelector("[data-mock]")).toBeNull();
     for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).toBeNull();
     expect(container.querySelector("[data-trust]")).toBeNull();
-    expect(container.querySelector("[data-remixers]")).toBeNull();
+    // the strip of real posts is real data, not proof: it stays, and nothing in it says mock
+    expect(container.querySelector("[data-formats]")).not.toBeNull();
     const text = container.textContent!;
     for (const w of mockWords) expect(text, w).not.toContain(w);
     expect(text).not.toMatch(/\bMock\b/i);
@@ -91,10 +93,8 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     const { container } = render(<AttilaLanding />);
     for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
     expect(container.querySelector("[data-trust]")).not.toBeNull();
-    expect(container.querySelector("[data-remixers]")).not.toBeNull();
-    // one mark per card; the remix strip is quiet, so it carries one mark for its whole row
     const marked = [...container.querySelectorAll("[data-mock]")];
-    expect(marked.length).toBe(MOCKS.length - REMIXERS.length + 1);
+    expect(marked.length).toBe(MOCKS.length);
     for (const m of marked) expect(within(m as HTMLElement).getByText(WORDS.trust.mock)).toBeInTheDocument();
     vi.stubEnv("VERCEL_ENV", "");
     expect(mockAllowed()).toBe(true);
@@ -117,7 +117,6 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
         <Voices allowMock={false} />
         <Founder allowMock={false} />
         <Trust allowMock={false} />
-        <Remixers allowMock={false} />
       </>,
     );
     expect(container.innerHTML).toBe("");
@@ -141,7 +140,7 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
 
 describe("the mock entries", () => {
   it("can be no real account: every mock handle holds a hyphen, which neither TikTok nor Instagram allows", () => {
-    const handles = [...REMIXERS, ...RESULTS, ...VOICES].filter((e) => e.mock).map((e) => e.handle);
+    const handles = [...RESULTS, ...VOICES].filter((e) => e.mock).map((e) => e.handle);
     handles.push(...FOUNDER.filter((e) => e.mock).flatMap((e) => e.posts.map((p) => p.handle)));
     for (const h of handles) expect(h).toMatch(/^@[a-z.]+(-[a-z.]+)+$/);
   });
@@ -150,7 +149,6 @@ describe("the mock entries", () => {
     for (const e of RESULTS.filter((r) => r.mock)) expect(e.face).toBeUndefined();
     for (const e of RATING.filter((r) => r.mock)) for (const f of e.faces) expect(f.src).toBeUndefined();
     for (const e of FOUNDER.filter((r) => r.mock)) expect(e.photo).toBeUndefined();
-    for (const e of REMIXERS.filter((r) => r.mock)) expect(e.poster).toMatch(/^\/landing\/mock\/[\w-]+\.webp$/);
     for (const e of VOICES.filter((r) => r.mock)) {
       expect(e.video).toMatch(/^\/landing\/mock\/[\w-]+\.mp4$/);
       expect(e.poster).toMatch(/^\/landing\/mock\/[\w-]+\.webp$/);
@@ -236,29 +234,47 @@ describe("a tap on a creator's video", () => {
   });
 });
 
-describe("creators using the remix method (the strip under the hero's button)", () => {
-  it("draws their viral videos in a row: each with its views and its @, nothing linking out, every cover lazy and low priority", () => {
-    render(<Remixers allowMock />);
-    expect(screen.getByText(WORDS.remixers.title)).toBeInTheDocument();
-    const items = screen.getAllByRole("listitem");
-    expect(items).toHaveLength(REMIXERS.length);
-    expect(items[0]).toHaveAccessibleName(`${REMIXERS[0]!.handle}, ${WORDS.remixers.views(REMIXERS[0]!.views)}`);
-    expect(items[0]!.textContent).toBe(`${REMIXERS[0]!.views}${REMIXERS[0]!.handle}`);
-    expect(screen.queryAllByRole("link")).toHaveLength(0);
-    for (const img of document.querySelectorAll("[data-remixers] img")) {
+describe("formats that blew up (the strip under the hero's button): real posts, not proof", () => {
+  it("draws the library's six real posts: each cover opens its post, with its views as counted and its creator's @ from its link", () => {
+    render(<Formats />);
+    expect(screen.getByText(WORDS.formats.title)).toBeInTheDocument();
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(COVERS.length);
+    COVERS.forEach((c, i) => {
+      const handle = handleOf(c);
+      expect(handle).toMatch(/^@[\w.]+$/);
+      // the @ is read from the link, never typed: it is the link's own first path segment
+      expect(c.url.split("/")[3]).toBe(handle);
+      expect(links[i]).toHaveAttribute("href", c.url);
+      expect(links[i]).toHaveAttribute("target", "_blank");
+      expect(links[i]!.getAttribute("rel")).toContain("noopener");
+      expect(links[i]!.textContent).toBe(`${short(c.views)}${handle}`);
+      expect(links[i]).toHaveAccessibleName(WORDS.formats.see(handle, short(c.views)));
+    });
+    // views as counted, shown rounded down: never more than the count
+    for (const c of COVERS) expect(Number(short(c.views).replace("M", "")) * 1e6).toBeLessThanOrEqual(c.views);
+    // where they come from, and that their creators are not Attila's users
+    expect(screen.getByText(WORDS.formats.note(COVERS_COUNTED))).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\bMock\b|remix method|using Attila/i);
+  });
+
+  it("loads every cover lazily, at low priority, small: the headline stays the largest paint", () => {
+    render(<Formats />);
+    for (const img of document.querySelectorAll("[data-formats] img")) {
       expect(img).toHaveAttribute("loading", "lazy");
       expect(img).toHaveAttribute("fetchpriority", "low");
-      // small covers: the hero's headline stays the largest paint
       expect(Number(img.getAttribute("width"))).toBeLessThanOrEqual(120);
     }
   });
 
-  it("stands right under the hero's button and its trust line, above the window's caption", () => {
-    vi.stubEnv("VERCEL_ENV", "preview");
+  it("stands under the hero's button and its trust line, above the window's caption, in production as well", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("LANDING_MOCK_PROOF", "off");
     render(<AttilaLanding />);
-    const strip = document.querySelector("[data-remixers]")!;
+    const strip = document.querySelector("[data-formats]")!;
     expect(strip.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
-    expect(strip.previousElementSibling!.querySelector("[data-trust]")).not.toBeNull();
     expect(strip.nextElementSibling!.id).toBe("clone");
+    // the six posts once on the page: the old covers row is gone
+    for (const c of COVERS) expect(document.querySelectorAll(`img[src="${c.img}"]`)).toHaveLength(1);
   });
 });
