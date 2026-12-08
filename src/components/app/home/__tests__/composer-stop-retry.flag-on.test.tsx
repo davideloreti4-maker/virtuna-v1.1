@@ -36,7 +36,8 @@ vi.mock("@/lib/supabase/client", () => ({
 import { Composer } from "../composer";
 import { useBoardStore } from "@/stores/board-store";
 import { forgetRunsEndedHere } from "@/lib/thread-next/runs-ended-here";
-import { forgetLeftRuns } from "@/lib/thread-next/left-runs";
+import { forgetLeftRuns, leaveRun } from "@/lib/thread-next/left-runs";
+import type { RunStep } from "@/lib/tools/run-steps";
 import { forgetResumesSent } from "@/lib/thread-next/resumes-sent";
 import { StrictMode } from "react";
 import { ACCOUNT_READ_FULL, profileRead } from "@/components/thread-next/__tests__/fixtures/answers";
@@ -1400,6 +1401,34 @@ describe("a chat reopened while its run still goes on, on the server", () => {
     await renderComposer();
     await waitFor(() => expect(threadText()).toContain("Writing hooks"));
     expect(waiting()).toBe(false);
+  });
+
+  // Final review (C11): "about 20 s" for a run 0 s or 3 s old cannot tell the run's own start from the
+  // moment the wait was drawn. A run 45 s old (past twice the usual 20 s) can: "taking longer" at once.
+  it("a stored run that began 45 s ago says \"taking longer\" on its first render (its own start, not the question's or the reload's)", async () => {
+    // The question is 3 min old (a Retry re-stamped the run): only the run's own start puts it inside the window.
+    threadFixture = {
+      ...historyThread(),
+      messages: [...historyThread().messages, { ...asked(3 * 60_000), run: { skill: "hooks", startedAt: new Date(Date.now() - 45_000).toISOString(), steps: STEPS_SO_FAR } }],
+    };
+    await renderComposer();
+    await waitFor(() => expect(threadText()).toContain("Writing hooks on its shape"));
+    expect(threadText()).toContain("taking longer");
+    expect(threadText()).not.toContain("about 20 s");
+  });
+
+  it("a left run that began 45 s ago says \"taking longer\" on its first render (the left run's start, not the question's)", async () => {
+    // This tab holds the run (let go 45 s into it); the question row was stored just now, with no run on it.
+    const sink = leaveRun({ threadId: "t1", skill: "hooks", startedAt: Date.now() - 45_000, steps: STEPS_SO_FAR as RunStep[] });
+    try {
+      threadFixture = { ...historyThread(), messages: [...historyThread().messages, asked(0)] };
+      await renderComposer();
+      await waitFor(() => expect(threadText()).toContain("Writing hooks on its shape"));
+      expect(threadText()).toContain("taking longer");
+      expect(threadText()).not.toContain("about 20 s");
+    } finally {
+      sink.end();
+    }
   });
 
   it("a video test reopened mid-run draws its running card, not \"Thinking\"", async () => {

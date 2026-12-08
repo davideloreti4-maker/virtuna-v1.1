@@ -20,16 +20,38 @@ import type { LeftRunHandoff, StreamHookOptions } from "@/hooks/queries/use-let-
 import type { LeftRunSink } from "@/lib/thread-next/left-runs";
 import type { RunStep } from "@/lib/tools/run-steps";
 
-let push: (event: string, data: unknown) => void = () => {};
-let end: () => void = () => {};
+type Body = { push: (event: string, data: unknown) => void; end: () => void };
+/** The latest request's body. */
+let push: Body["push"] = () => {};
+let end: Body["end"] = () => {};
+/** Every request's body, in the order they were made (a run let go, then the next run). */
+let bodies: Body[] = [];
 
 beforeEach(() => {
+  bodies = [];
   global.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     const encoder = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        push = (event, data) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-        end = () => controller.close();
+        const own: Body = {
+          push: (event, data) => {
+            try {
+              controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+            } catch {
+              /* already ended */
+            }
+          },
+          end: () => {
+            try {
+              controller.close();
+            } catch {
+              /* already ended */
+            }
+          },
+        };
+        bodies.push(own);
+        push = own.push;
+        end = own.end;
         init?.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
       },
     });
@@ -84,6 +106,36 @@ describe("chat stream: Stop", () => {
     await tick();
     expect(result.current.steps).toEqual([FIND]);
     expect(sink.steps).not.toHaveBeenCalled();
+  });
+
+  // Final review (C10): a stopped run is not let go. A thread switch (`detach`) or leaving /home (unmount)
+  // right after Stop, while the request is still open, hands it to no left run: no step reaches one.
+  it.each([
+    ["a thread switch", "detach"],
+    ["leaving /home", "unmount"],
+  ] as const)("Stop, then %s: never handed to a left run, and no later step reaches one", async (_what, how) => {
+    const base = global.fetch;
+    global.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/api/tools/chat/stop") ? new Promise<Response>(() => {}) : base(input, init),
+    ) as typeof fetch;
+    const sink: LeftRunSink = { steps: vi.fn(), end: vi.fn() };
+    const onLeave = vi.fn((_handoff: LeftRunHandoff) => sink);
+    const { result, unmount } = renderHook(() => useChatStream({ onLeave }));
+    act(() => {
+      void result.current.start("what should I post?", "tiktok");
+    });
+    await tick();
+    push("run-step", FIND);
+    await tick();
+    act(() => result.current.stop());
+    if (how === "detach") act(() => result.current.detach());
+    else unmount();
+    push("run-step", FOUND);
+    push("run-step", PICKED);
+    await tick();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(sink.steps).not.toHaveBeenCalled();
+    expect(sink.end).not.toHaveBeenCalled();
   });
 
   it("the chat's live line (`step` frames) is untouched: it still names what the chat is doing", async () => {
@@ -181,5 +233,98 @@ describe.each(STREAMS)("$name stream: the run's steps", ({ use, start, leave }) 
     end();
     await tick();
     expect(result.current.steps.some((s) => s.status === "done")).toBe(false);
+  });
+});
+
+// Final review (C9): a run let go keeps only its steps. Every other frame it still sends (a stage, the
+// chat's meta and words) is dropped by the per-frame gate, so it never reaches the next run on the same
+// hook, whose stages, turn id and words share the hook's refs.
+describe("a run let go: its other frames never reach the next run on the same hook", () => {
+  it("chat: the left run's stage, meta and token frames leave the next run's stages, turn id and words alone", async () => {
+    const sink: LeftRunSink = { steps: vi.fn(), end: vi.fn() };
+    const { result } = renderHook(() => useChatStream({ onLeave: () => sink }));
+    act(() => {
+      void result.current.start("first ask", "tiktok");
+    });
+    await tick();
+    const left = bodies[0]!;
+    left.push("run-step", FIND);
+    await tick();
+    act(() => result.current.detach());
+    left.push("stage", { name: "Finding proven outliers", status: "active" });
+    left.push("meta", { coldStart: true, turnId: "turn-left" });
+    left.push("token", { delta: "Left words." });
+    await tick();
+
+    act(() => {
+      void result.current.start("second ask", "tiktok");
+    });
+    await tick();
+    const next = bodies[1]!;
+    const nextTurn = result.current.turnId;
+    expect(nextTurn).not.toBe("turn-left");
+    // The left run goes on while the next one runs.
+    left.push("stage", { name: "Generating", status: "active" });
+    left.push("meta", { coldStart: true, turnId: "turn-left-again" });
+    left.push("token", { delta: " More left words." });
+    left.push("run-step", FOUND);
+    await tick();
+    expect(result.current.stages).toEqual([]);
+    expect(result.current.turnId).toBe(nextTurn);
+    expect(result.current.streamingText).toBe("");
+    expect(result.current.coldStart).toBe(false);
+    expect(result.current.steps).toEqual([]);
+    expect(sink.steps).toHaveBeenLastCalledWith([FOUND]);
+
+    // The next run's own frames: only its own.
+    next.push("stage", { name: "Searching", status: "active" });
+    next.push("token", { delta: "Second words." });
+    await tick();
+    expect(result.current.stages).toEqual([{ name: "Searching", status: "active" }]);
+    expect(result.current.streamingText).toBe("Second words.");
+    expect(result.current.turnId).toBe(nextTurn);
+    left.end();
+    next.end();
+    await tick();
+  });
+
+  it.each([
+    ["hooks", (o: StreamHookOptions) => useHooksStream(o)],
+    ["ideas", (o: StreamHookOptions) => useIdeasStream(o)],
+  ] as const)("%s: the left run's stage frames leave the next run's stages alone", async (_name, use) => {
+    const sink: LeftRunSink = { steps: vi.fn(), end: vi.fn() };
+    const { result } = renderHook(() => use({ onLeave: () => sink }));
+    act(() => {
+      void result.current.start("meal prep", "tiktok");
+    });
+    await tick();
+    const left = bodies[0]!;
+    left.push("stage", { name: "Finding proven outliers", status: "active" });
+    await tick();
+    expect(result.current.stages).toEqual([{ name: "Finding proven outliers", status: "active" }]);
+    act(() => result.current.detach());
+    left.push("stage", { name: "Finding proven outliers", status: "done" });
+    await tick();
+
+    act(() => {
+      void result.current.start("gym myths", "tiktok");
+    });
+    await tick();
+    const next = bodies[1]!;
+    expect(result.current.stages).toEqual([]);
+    // The left run goes on while the next one runs.
+    left.push("stage", { name: "Generating", status: "active" });
+    left.push("run-step", FIND);
+    await tick();
+    expect(result.current.stages).toEqual([]);
+    expect(result.current.steps).toEqual([]);
+    expect(sink.steps).toHaveBeenLastCalledWith([FIND]);
+
+    next.push("stage", { name: "Finding proven outliers", status: "active" });
+    await tick();
+    expect(result.current.stages).toEqual([{ name: "Finding proven outliers", status: "active" }]);
+    left.end();
+    next.end();
+    await tick();
   });
 });
