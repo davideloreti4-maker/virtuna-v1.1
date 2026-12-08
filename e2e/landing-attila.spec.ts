@@ -7,18 +7,50 @@ import { handleOf, LEDGER } from "../src/components/marketing/attila/ledger-data
 import { COVERS } from "../src/components/marketing/attila/cover-row-data";
 import { REMIXERS } from "../src/components/marketing/attila/remixers-data";
 import { count, DATASET_TICK_MS, datasetAt, SCALE, short, spoken } from "../src/components/marketing/attila/scale";
+import { FUNNEL_COOKIE } from "../src/lib/funnel-next/switch";
+import { FUNNEL_WORDS } from "../src/lib/funnel-next/words";
 
 /*
- * The Attila landing at / (new look), in a real browser. Run it against a production build:
- *   NEXT_PUBLIC_NEW_LOOK=true pnpm build && pnpm exec next start -H 127.0.0.1 -p 3047
+ * The Attila landing at / (new look), in a real browser. Run it against a production build, its server on the funnel's
+ * preview switch (below):
+ *   NEXT_PUBLIC_NEW_LOOK=true pnpm build && FUNNEL_V2=preview pnpm exec next start -H 127.0.0.1 -p 3047
  *   E2E_BASE_URL=http://localhost:3047 npx playwright test --config=e2e/playwright.config.ts --project=landing
  *
  * Areas: the first screen, the hero film, the page without JavaScript, the band, the pause, the price, the platform,
  * the panels, the floating button, reduced motion, the doors (/go, /trial), speed. The checks are the prototype's
  * (vf-check.cjs, lp-check.cjs) as the build tasks ported them to this page, plus the plans' own. Full Chromium, not the
  * headless shell.
+ *
+ * THE FUNNEL. Production runs it on (FUNNEL_V2=on since #699): the hero's and the close's action is the funnel's @ field
+ * (handle-field.tsx: the field, its button, Sign in under them), and every other start button leads to it. Off is the
+ * kill switch, and the page is the plain buttons to /start. The browser decides by the `funnel_v2` cookie, which the
+ * proxy sets (`on`), clears (`off`) or keeps (`preview`) per FUNNEL_V2, read when the server runs, not at build. With
+ * the server on `preview` this suite draws both pages from one server: a context with the cookie gets the page production
+ * ships, as everyone does under `on`; one without gets the kill switch's. The checks the field changes (the first
+ * screen, the height, the floating button, speed) run both ways (`FUNNELS`); a funnel-on check fails, saying so, on a
+ * server whose switch is off, and a funnel-off one on a server whose switch is on.
  */
 test.use({ channel: "chromium", colorScheme: "light" });
+
+const FUNNELS = [
+  { on: true, name: "funnel on" },
+  { on: false, name: "funnel off" },
+] as const;
+type Funnel = (typeof FUNNELS)[number];
+/** Every test in the describe that calls this opens the page with the funnel on (`f.on`) or off. */
+const withFunnel = (f: Funnel) =>
+  test.beforeEach(async ({ context, baseURL }) => {
+    if (f.on) await context.addCookies([{ name: FUNNEL_COOKIE, value: "1", url: baseURL! }]);
+  });
+/** The page drew the funnel's way: the hero's @ field once the page runs (on), today's button (off). */
+async function expectFunnel(page: Page, f: Funnel) {
+  await expect(
+    page.locator('form[data-handle-field="hero"]'),
+    f.on ? "the hero's @ field: run the server with FUNNEL_V2=preview (or on)" : "the hero's plain button: run the server with FUNNEL_V2=preview (or off)",
+  ).toHaveCount(f.on ? 1 : 0);
+}
+/** The hero's action: the field's button (on) or the link (off); both carry `data-start-main`. */
+const HERO_GO = 'section[aria-labelledby="attila-hero"] [data-start-main]';
 
 const SIZES = [
   { name: "phone", width: 393, height: 852, dpr: 2 },
@@ -57,7 +89,7 @@ async function ready(page: Page) {
 /**
  * Requests that failed or answered 400+. Three cancellations by the browser are not failures, and are the only exceptions:
  * - Chromium cancels the example clip once it has its metadata (preload="metadata"): net::ERR_ABORTED on creator.mp4.
- * - A strip or remixers clip (/landing/fv<n>.mp4, /landing/remix/*.mp4) is fetched in ranges; the browser cancels a range when the clip
+ * - A strip, remixers or results clip (/landing/fv<n>.mp4, /landing/remix/*.mp4, /landing/results/*.mp4) is fetched in ranges; the browser cancels a range when the clip
  *   pauses off screen or has what it needs: net::ERR_ABORTED on it. A missing clip still fails (a 404 is in `bad`).
  * - Next's router cancels its own link prefetch (an `_rsc` request with `Next-Router-Prefetch: 1`) after the server
  *   has answered it 200: net::ERR_ABORTED on, for example, the header's /login link.
@@ -76,7 +108,7 @@ function failures(page: Page) {
       const why = r.failure()?.errorText ?? "";
       if (why === "net::ERR_ABORTED") {
         if (new URL(r.url()).pathname === "/landing/creator.mp4") continue;
-        if (/^\/landing\/(fv\d|remix\/[a-z]+-[or])\.mp4$/.test(new URL(r.url()).pathname)) continue;
+        if (/^\/landing\/(fv\d|remix\/[a-z]+-[or]|results\/r\d-[gt])\.mp4$/.test(new URL(r.url()).pathname)) continue;
         if (r.headers()["next-router-prefetch"] === "1" && (await r.response())?.status() === 200) continue;
       }
       out.push(`${why} ${r.url()}`);
@@ -272,13 +304,16 @@ const beatOf = (page: Page) =>
 /* ══ the first screen, and the page around the film ══ */
 
 test.describe("first screen", () => {
+  for (const f of FUNNELS)
   for (const s of SIZES) {
-    test.describe(s.name, () => {
+    test.describe(`${f.name}, ${s.name}`, () => {
       test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: s.dpr, colorScheme: "light" });
+      withFunnel(f);
 
       test("no sideways scroll and no page errors", async ({ page }) => {
         const failed = failures(page);
         const errors = await open(page);
+        await expectFunnel(page, f);
         await page.mouse.wheel(0, 20000); await page.waitForTimeout(500);
         expect(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([s.width, s.width]);
         expect(errors).toEqual([]);
@@ -287,9 +322,12 @@ test.describe("first screen", () => {
 
       test("the first screen: headline, button, and the top of the window", async ({ page }) => {
         await open(page);
+        await expectFunnel(page, f);
         await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
-        /* the hero's action on the first screen (a phone's in-app browser too; else the floating bar stands in) */
-        await expect(page.locator('section[aria-labelledby="attila-hero"] a[data-start-main]')).toBeInViewport();
+        /* the hero's action on the first screen (a phone's in-app browser too; else the floating bar stands in); with the
+           funnel on the whole field: the @ field, its button and Sign in under them */
+        await expect(page.locator(HERO_GO)).toBeInViewport();
+        if (f.on) await expect(page.locator('form[data-handle-field="hero"]')).toBeInViewport({ ratio: 1 });
         /* desktop: the first screen is the hero's words, its action and the strip of real posts under it (VolumeReel's
            first screen has no window either); the window is the next section's (owner 2026-12-08: the simulation in a
            section of its own), within a screen and a half */
@@ -311,14 +349,28 @@ test.describe("first screen", () => {
         expect(lines.height).toBeLessThanOrEqual(2 * lines.line + 1);
       });
 
-      test("every main button opens /start: the hero's, the offer's with its plan, the close's", async ({ page }) => {
-        await open(page);
-        /* in page order: the hero's link (the one button in the hero), the offer card's (the plan picked: Pro), the
-           close's (the button alone). Sections 1 and 2 carry none (owner 2026-12-08). */
-        const main = await page.locator("[data-start-main]").evaluateAll((els) => els.map((el) => el.getAttribute("href")));
-        expect(main).toEqual(["/start", "/start?plan=pro", "/start"]);
-        await expect(page.locator("form[data-handle-start]")).toHaveCount(0);
-      });
+      test(
+        f.on
+          ? "every main button leads to the hero's @ field: the hero's and the close's are fields, the offer's brings the hero's into view"
+          : "every main button opens /start: the hero's, the offer's with its plan, the close's",
+        async ({ page }) => {
+          await open(page);
+          await expectFunnel(page, f);
+          /* in page order: the hero's (the one action in the hero), the offer card's (the plan picked: Pro), the close's
+             (the action alone). Sections 1 and 2 carry none (owner 2026-12-08). Off: three links to /start. On: the hero's
+             and the close's are the funnel's fields (their submit buttons), and the offer's is a link to the hero's. */
+          const main = await page
+            .locator("[data-start-main]")
+            .evaluateAll((els) => els.map((el) => (el instanceof HTMLButtonElement ? `${el.closest("form")!.getAttribute("data-handle-field")} field` : el.getAttribute("href"))));
+          expect(main).toEqual(f.on ? ["hero field", "#start", "close field"] : ["/start", "/start?plan=pro", "/start"]);
+          await expect(page.locator("form[data-handle-start]")).toHaveCount(0);
+          if (!f.on) return;
+          /* the offer's button: the hero's field comes into view with the cursor in it */
+          await page.locator("[data-start-main]").nth(1).click();
+          await expect(page.locator("#start input")).toBeFocused();
+          await expect(page.locator("#start")).toBeInViewport({ ratio: 1 });
+        },
+      );
 
       test("the header, the hero's words, the ink band and the close, in that order", async ({ page }) => {
         await ready(page);
@@ -358,26 +410,38 @@ test.describe("first screen", () => {
           await expect(strip.getByRole("link").nth(i)).toContainText(handleOf(c));
         }
         await expect(strip.locator("p")).toHaveCount(1);
-        /* the hero's action: one plain link to /start (no field in a phone's first screen), the tour beside it */
+        /* the hero's action. Off: one plain link to /start, the tour beside it from 960 px. On: the funnel's field (the
+           @ field, its button, Sign in under them), the tour under it from 960 px */
+        await expectFunnel(page, f);
         const heroSection = page.locator('section[aria-labelledby="attila-hero"]');
-        await expect(heroSection.locator("form")).toHaveCount(0);
-        await expect(heroSection.getByRole("link", { name: priceWords().headerAction, exact: true })).toHaveAttribute("href", "/start");
-        // (the tour stands beside the action from 960 px; a phone's hero has the action alone)
+        if (f.on) {
+          const field = heroSection.locator('form[data-handle-field="hero"]');
+          await expect(field.getByRole("textbox", { name: FUNNEL_WORDS.field.label })).toBeVisible();
+          await expect(field.getByRole("button", { name: FUNNEL_WORDS.field.go, exact: true })).toBeVisible();
+          await expect(field.getByRole("link", { name: FUNNEL_WORDS.field.signIn, exact: true })).toBeVisible();
+        } else {
+          await expect(heroSection.locator("form")).toHaveCount(0);
+          await expect(heroSection.getByRole("link", { name: priceWords().headerAction, exact: true })).toHaveAttribute("href", "/start");
+        }
+        // (the tour stands beside or under the action from 960 px; a phone's hero has the action alone)
         await expect(heroSection.getByRole("link", { name: WORDS.hero.demo, exact: true, includeHidden: true })).toHaveAttribute("href", "#steal");
         /* no terms line under it (owner 2026-12-07): the checkout states the price before anyone pays */
         await expect(heroSection.getByText(/free setup|before you pay|no card/i)).toHaveCount(0);
-        const centred = await page.evaluate(() => {
-          const mid = (s: string, row = false) => {
-            const el = document.querySelector(s)!;
-            // a row: the span of the visible buttons beside this one (its parent's links that take up room)
-            const rs = (row ? [...el.parentElement!.querySelectorAll(":scope > a")] : [el]).map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0);
+        const centred = await page.evaluate((on) => {
+          /* how far the span of these boxes sits from the page's middle */
+          const mid = (els: Element[]) => {
+            const rs = els.map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0);
             const left = Math.min(...rs.map((r) => r.left));
             const right = Math.max(...rs.map((r) => r.right));
             return Math.abs((left + right) / 2 - innerWidth / 2);
           };
-          // the action's row: on a phone the button alone, from 960 px the button and the tour as one centred pair
-          return Math.max(mid("h1"), mid('section[aria-labelledby="attila-hero"] a[data-start-main]', true));
-        });
+          const go = document.querySelector('section[aria-labelledby="attila-hero"] [data-start-main]')!;
+          /* the action's row. Off: on a phone the button alone, from 960 px the button and the tour as one centred pair.
+             On: the @ field and its button (stacked on a phone, one row from 960 px), and Sign in under them */
+          const row = on ? [go.closest("form")!.querySelector("input")!.parentElement!, go] : [...go.parentElement!.querySelectorAll(":scope > a")];
+          const under = on ? [mid([go.closest("form")!.querySelector(":scope > a")!])] : [];
+          return Math.max(mid([document.querySelector("h1")!]), mid(row), ...under);
+        }, f.on);
         expect(centred).toBeLessThan(2);
 
         /* the simulation's own section: its headline, its line, the window, the example's label under it, no button */
@@ -390,10 +454,18 @@ test.describe("first screen", () => {
 
         const close = page.locator('section[aria-labelledby="attila-close"]');
         await expect(close.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.close.title} ${WORDS.close.titleEnd(priceWords().trialPrice).join(" ")}`);
-        /* the button alone: no field, no terms line under it (owner 2026-12-08) */
-        await expect(close.locator("form")).toHaveCount(0);
-        await expect(close.getByRole("link")).toHaveText([priceWords().headerAction]);
-        await expect(close.locator("p")).toHaveCount(0);
+        /* off: the button alone, no field; on: the funnel's field. No terms line under either (owner 2026-12-08) */
+        if (f.on) {
+          const field = close.locator('form[data-handle-field="close"]');
+          await expect(field.getByRole("button", { name: FUNNEL_WORDS.field.go, exact: true })).toBeVisible();
+          await expect(close.getByRole("link")).toHaveText([FUNNEL_WORDS.field.signIn]);
+          /* the field's status line is there, empty, until a submit needs it */
+          await expect(close.locator("p:not(:empty)")).toHaveCount(0);
+        } else {
+          await expect(close.locator("form")).toHaveCount(0);
+          await expect(close.getByRole("link")).toHaveText([priceWords().headerAction]);
+          await expect(close.locator("p")).toHaveCount(0);
+        }
         const foot = page.getByRole("contentinfo");
         /* the footer: the header's anchors, Sign in, the © line */
         const footLinks = foot.getByRole("navigation", { name: WORDS.footer.navLabel }).getByRole("link");
@@ -419,6 +491,7 @@ test.describe("first screen", () => {
 
       test("the dot texture: paper and every ink band on one 24 px grid", async ({ page }) => {
         await ready(page);
+        await expectFunnel(page, f);
         await page.waitForLoadState("networkidle");
         const grid = await page.evaluate(() => {
           const root = document.querySelector<HTMLElement>("[data-landing]")!;
@@ -454,23 +527,26 @@ test.describe("first screen", () => {
 /* a short first screen (owner 2026-12-07, Task 9: VolumeReel's air): the whole button on screen at 390 × 664 and at
    360 × 640, and at 390 × 664 the simulation's section (#clone), with the window, starts below the fold. Read from the boxes:
    toBeInViewport() passes on 1 px. The line under the headline is built from LEDGER[0], so a data change can undo this
-   without anyone touching the hero. */
+   without anyone touching the hero. With the funnel on the button is the field's, under the @ field. */
 test.describe("short first screen", () => {
+  for (const f of FUNNELS)
   for (const s of [
     { width: 390, height: 664, caption: true },
     { width: 360, height: 640, caption: false },
   ]) {
-    test.describe(`${s.width} × ${s.height}`, () => {
+    test.describe(`${f.name}, ${s.width} × ${s.height}`, () => {
       test.use({ viewport: { width: s.width, height: s.height }, deviceScaleFactor: 2 });
+      withFunnel(f);
       test(s.caption ? "the whole button on screen, the caption under the fold" : "the whole button on screen", async ({ page }) => {
         await ready(page);
+        await expectFunnel(page, f);
         await page.evaluate(async () => {
           await document.fonts.ready;
         });
-        const m = await page.evaluate(() => {
-          const btn = document.querySelector('section[aria-labelledby="attila-hero"] a[data-start-main]')!.getBoundingClientRect();
+        const m = await page.evaluate((sel) => {
+          const btn = document.querySelector(sel)!.getBoundingClientRect();
           return { fold: innerHeight, top: btn.top, bottom: btn.bottom, caption: document.getElementById("clone")!.getBoundingClientRect().top };
-        });
+        }, HERO_GO);
         expect(m.top, "the button's top on screen").toBeGreaterThanOrEqual(0);
         expect(m.bottom, "the button's bottom on screen").toBeLessThanOrEqual(m.fold);
         if (s.caption) expect(m.caption, "the caption starts below the fold").toBeGreaterThanOrEqual(m.fold);
@@ -1128,12 +1204,17 @@ test.describe("app windows", () => {
     });
   }
 
-  test.describe("phone: one screen each, and the height", () => {
+  for (const f of FUNNELS)
+  test.describe(`${f.name}, phone: one screen each, and the height`, () => {
     atSize(SIZES[0]);
+    withFunnel(f);
 
-    // 7,000 at 393, the owner's budget (VolumeReel's 8.3 screens). With every proof section drawn (a preview: mock proof)
+    // 7,000 at 393, the owner's budget (VolumeReel's 8.3 screens), with every proof section drawn (mock proof: a local
+    // build, and production while LANDING_MOCK_PROOF is not off). The funnel's field is the taller one (Dec 8: 7,034 on,
+    // 6,850 off), so funnel on is the page production ships and the one that must fit.
     test("each window with its headline fits one in-app screen; the whole page stays within 7,000 px at 393", async ({ page }) => {
       await ready(page);
+      await expectFunnel(page, f);
       await page.waitForLoadState("networkidle");
       for (let y = 0; y < 40; y++) {
         const end = await page.evaluate(() => {
@@ -1152,7 +1233,7 @@ test.describe("app windows", () => {
           return Math.round(w.bottom - h.top);
         }),
       }));
-      console.log(`phone: the page ${m.page} px; window + headline ${m.fits.join(", ")} px`);
+      console.log(`phone, ${f.name}: the page ${m.page} px; window + headline ${m.fits.join(", ")} px`);
       expect(m.page).toBeLessThanOrEqual(7000);
       for (const f of m.fits) expect(f).toBeLessThanOrEqual(764 - 56);
     });
@@ -1258,10 +1339,13 @@ test.describe("floating button", () => {
       return !n.hasAttribute("inert") && cs.display !== "none" && cs.opacity === "1";
     });
 
-  test.describe("phone", () => {
+  for (const f of FUNNELS)
+  test.describe(`${f.name}, phone`, () => {
     atSize(SIZES[0]);
-    test("never over an app window, a main button or the offer card; shown as a bar across the page where none is on screen", async ({ page }) => {
+    withFunnel(f);
+    test("never over an app window, a main button, the funnel's field, the offer card or the footer; shown as a bar across the page where none is on screen", async ({ page }) => {
       await ready(page);
+      await expectFunnel(page, f);
       await page.waitForLoadState("networkidle");
       const float = page.locator("[data-float-start]");
       await expect(float).toHaveAttribute("inert");
@@ -1273,7 +1357,7 @@ test.describe("floating button", () => {
         await page.waitForTimeout(140);
         const r = await page.evaluate(() => {
           const f = document.querySelector("[data-float-start]")!;
-          const sel = "[data-start-main], [data-film-window], [data-story-window], [data-app-window], [data-price-card]";
+          const sel = "[data-start-main], form[data-handle-field], [data-film-window], [data-story-window], [data-app-window], [data-price-card], footer";
           const onScreen = [...document.querySelectorAll(sel)].filter((n) => {
             const b = n.getBoundingClientRect();
             return b.height > 0 && b.bottom > 0 && b.top < innerHeight;
@@ -1288,12 +1372,15 @@ test.describe("floating button", () => {
       expect(outOnce, "the bar shows somewhere (over the founder, the questions)").toBe(true);
       /* over the founder and the questions (no window, button or offer card on screen there): out, across the page.
          Higher up a section's own $1 button or a window is always on a 393 x 852 screen, so the bar stays away. */
-      await page.evaluate(() => {
-        const r = document.querySelector("#founder")!.getBoundingClientRect();
-        scrollBy({ top: r.top + 200, behavior: "instant" });
-      });
+      const toFounder = () =>
+        page.evaluate(() => {
+          const r = document.querySelector("#founder")!.getBoundingClientRect();
+          scrollBy({ top: r.top + 200, behavior: "instant" });
+        });
+      await toFounder();
       await expect.poll(() => shown(page)).toBe(true);
-      await expect(float).toHaveAttribute("href", "/start");
+      /* off: to /start; on: to the hero's field, in the same words */
+      await expect(float).toHaveAttribute("href", f.on ? "#start" : "/start");
       await expect(float).toHaveText(priceWords().headerAction);
       /* over section 1's window: away */
       await page.evaluate(() => document.querySelector('[data-app-window="steal"]')!.scrollIntoView({ block: "center" }));
@@ -1301,6 +1388,16 @@ test.describe("floating button", () => {
       /* over the offer card: away */
       await page.locator("[data-offer-card]").scrollIntoViewIfNeeded();
       await expect.poll(() => shown(page)).toBe(false);
+      /* at the foot of the page: away (the bar needs no room under the © line) */
+      await scrollTop(page, end);
+      await expect.poll(() => shown(page)).toBe(false);
+      if (!f.on) return;
+      /* on: a tap on the bar brings the hero's field into view with the cursor in it */
+      await toFounder();
+      await expect.poll(() => shown(page)).toBe(true);
+      await float.click();
+      await expect(page.locator("#start input")).toBeFocused();
+      await expect(page.locator("#start")).toBeInViewport({ ratio: 1 });
     });
   });
 
@@ -1409,7 +1506,11 @@ test.describe("doors", () => {
 
 type Vitals = Window & { __lcp: number; __cls: number; __lcpEl: string };
 
-test("speed on a slow phone: largest paint by 2.0 s, layout shift 0.01 at most", async ({ page, context }) => {
+for (const f of FUNNELS)
+test(`speed on a slow phone, ${f.name}: largest paint by 2.0 s, layout shift 0.01 at most`, async ({ page, context, baseURL }) => {
+  /* on: the server draws the plain button and the page puts the funnel's taller field in its place once it runs, so
+     its layout shift is the field's */
+  if (f.on) await context.addCookies([{ name: FUNNEL_COOKIE, value: "1", url: baseURL! }]);
   await page.setViewportSize({ width: 393, height: 852 });
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -1428,11 +1529,12 @@ test("speed on a slow phone: largest paint by 2.0 s, layout shift 0.01 at most",
     new PerformanceObserver((l) => { for (const e of l.getEntries() as (PerformanceEntry & { hadRecentInput: boolean; value: number })[]) if (!e.hadRecentInput) w.__cls += e.value; }).observe({ type: "layout-shift", buffered: true });
   });
   await page.goto("/", { waitUntil: "load" }); await page.waitForTimeout(3000);
+  await expectFunnel(page, f);
   const [lcp, cls, el] = await page.evaluate(() => {
     const w = window as unknown as Vitals;
     return [w.__lcp, w.__cls, w.__lcpEl] as const;
   });
-  console.log(`slow phone: LCP ${Math.round(lcp)} ms (${el}), CLS ${cls.toFixed(4)}`);
+  console.log(`slow phone, ${f.name}: LCP ${Math.round(lcp)} ms (${el}), CLS ${cls.toFixed(4)}`);
   /* the largest paint is the hero's words, never a picture (the remix strip's covers are small, lazy, low priority) */
   expect(el).not.toMatch(/^IMG/);
   expect(lcp).toBeLessThanOrEqual(2000);

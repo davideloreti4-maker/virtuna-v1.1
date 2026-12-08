@@ -231,9 +231,9 @@ describe("HandleField with the funnel on", () => {
     await waitFor(() => expect(goTo).toHaveBeenCalledWith(FUNNEL_ENTRY));
     expect(kept()).toStrictEqual({ userId: USER, handle, platform });
   });
-  it("'Already paid? Sign in' sits under the field", () => {
+  it("'Sign in' sits under the field", () => {
     render(<HandleField variant="ink" where="hero" />);
-    expect(screen.getByRole("link", { name: w.alreadyPaid }).getAttribute("href")).toBe("/login");
+    expect(screen.getByRole("link", { name: w.signIn }).getAttribute("href")).toBe("/login");
   });
   it("a member with a plan sees Open Attila", async () => {
     signIn();

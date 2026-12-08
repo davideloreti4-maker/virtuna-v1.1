@@ -199,9 +199,16 @@ describe("results", () => {
       expect(panes[1]!.querySelector("figcaption")).toHaveTextContent(WORDS.results.tested);
       expect(panes[0]!.querySelector("p")!.textContent).toBe(`${e.guessed.views} ${WORDS.results.views}`);
       expect(panes[1]!.querySelector("p")!.textContent).toBe(`${e.tested.views} ${WORDS.results.views}`);
-      // a mock has no footage: a drawn stand-in, named for a reader as the video it stands for
+      // a mock has no real footage (owner 2026-12-08: mock videos, faceless): each pane's picture and clip are a drawn
+      // loop, the picture named for a reader as the video it stands for, the clip unsaid and waiting for the page to load
+      expect(within(card).getByRole("img", { name: WORDS.results.video(e.handle, WORDS.results.guessed, e.guessed.views) })).toBeInTheDocument();
       expect(within(card).getByRole("img", { name: WORDS.results.video(e.handle, WORDS.results.tested, e.tested.views) })).toBeInTheDocument();
-      expect(card.querySelector("img")).toBeNull();
+      const media = [...card.querySelectorAll("img, video")].map((m) => m.getAttribute("src") ?? m.getAttribute("data-src"));
+      expect(media).toEqual([e.guessed.poster, e.guessed.video, e.tested.poster, e.tested.video]);
+      for (const v of card.querySelectorAll("video")) {
+        expect(v.getAttribute("src")).toBeNull();
+        expect([v.muted, v.loop, v.getAttribute("aria-hidden")]).toEqual([true, true, "true"]);
+      }
       // then who, once: the platform's mark, the name, the Example tag
       const who = card.lastElementChild!;
       expect(within(who as HTMLElement).getByText(e.name)).toBeInTheDocument();
@@ -212,11 +219,16 @@ describe("results", () => {
     });
   });
 
-  it("are a few hundred views beside millions, and every mock shows no face and no footage", () => {
+  it("are a few hundred views beside millions, and every mock shows no face and no real footage: its pictures and clips are the drawn loops", () => {
     for (const e of RESULTS) {
       expect(e.guessed.views).toMatch(/^\d{2,3}$/);
       expect(e.tested.views).toMatch(/^\d+(\.\d)?M$/);
-      if (e.mock) expect([e.face, e.guessed.poster, e.guessed.video, e.tested.poster, e.tested.video]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+      if (!e.mock) continue;
+      expect(e.face).toBeUndefined();
+      for (const [which, v] of [["g", e.guessed], ["t", e.tested]] as const) {
+        expect(v.poster).toMatch(new RegExp(`^/landing/mock/r\\d-${which}\\.webp$`));
+        expect(v.video).toBe(v.poster!.replace(/\.webp$/, ".mp4"));
+      }
     }
   });
 

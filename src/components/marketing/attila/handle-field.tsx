@@ -126,7 +126,7 @@ export function __resetHandleField(): void {
 /**
  * The funnel's field (spec 2026-12-07 handle-first, §1 screen 1), owned by the funnel and placed by the landing
  * session in the hero and the close as a drop-in for `StartLink`. Funnel off or not previewed: `off`, else
- * today's `StartLink`. On: "@yourhandle", "Build my audience, free", "Already paid? Sign in"; no platform (owner
+ * today's `StartLink`. On: "@yourhandle", "Clone my audience free", "Sign in"; no platform (owner
  * 2026-12-08): a pasted profile link names it, else the funnel's first card asks. A member with a plan gets
  * "Open Attila"; a visitor without a plan who already started goes back to their card. The anonymous session is
  * made on submit only (crawlers and prefetching mint nobody). The field's type is 16.5 px (`.handleField`):
@@ -313,7 +313,7 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
       </p>
       {/* The plan move ships off until the buyer email lands: until then the plain sign-in page. */}
       <a href={PLAN_MOVE_READY ? RESTORE_SIGN_IN : "/login"} className={f.under}>
-        {w.alreadyPaid}
+        {w.signIn}
       </a>
     </form>
   );

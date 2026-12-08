@@ -6,13 +6,16 @@ import { RESULTS, type ResultEntry } from "./proof-data";
 import { shown } from "./proof-gate";
 import { ResultsDots } from "./results-dots";
 import x from "./sections.module.css";
+import { StripClips } from "./strip-clips";
 import { WORDS } from "./words";
 
 /**
  * One of the pair (VolumeReel's "Viral post | VolumeReel" pair, owner 2026-12-08): a tall 9:16 card, which video it is
- * in a chip at the top ("Posted on a guess", "Tested first"), the post's own picture (real) or a drawn stand-in (a
- * mock: no face, no footage, a play mark and two caption bars), and at its foot its views, large. The tested one has
- * the brighter edge and the full tone.
+ * in a chip at the top ("Posted on a guess", "Tested first"), the post's own picture (real) or a drawn stand-in (no
+ * picture: a play mark and two caption bars), its clip over the picture where it has one, and at its foot its views,
+ * large. A mock's picture and clip are a drawn loop (scripts/landing-mock-result-loops.mjs; owner 2026-12-08: "add mock
+ * videos", faceless): soft light, no face, no footage, no real post. The tested one has the brighter edge and the full
+ * tone.
  */
 function Pane({ e, which }: { e: ResultEntry; which: "guessed" | "tested" }) {
   const w = WORDS.results;
@@ -31,6 +34,8 @@ function Pane({ e, which }: { e: ResultEntry; which: "guessed" | "tested" }) {
           <i className={x.paneBar} />
         </span>
       )}
+      {/* its clip over the picture: fetched once the page has loaded, playing muted while on screen (strip-clips.tsx) */}
+      {v.video && <video className={x.paneClip} data-src={v.video} muted playsInline loop preload="none" aria-hidden="true" />}
       <figcaption className={x.paneT}>{label}</figcaption>
       <p className={x.paneN}>
         <b>{v.views}</b> <span>{w.views}</span>
@@ -90,6 +95,7 @@ export function Results({ entries = RESULTS, allowMock }: { entries?: readonly R
         </ol>
         {list.length > 1 && <ResultsDots n={list.length} />}
       </div>
+      <StripClips root="[data-results]" />
     </section>
   );
 }

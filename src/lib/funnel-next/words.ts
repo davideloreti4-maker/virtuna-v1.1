@@ -10,8 +10,9 @@ export const FUNNEL_WORDS = {
     label: "Your handle",
     at: "@",
     placeholder: "yourhandle",
-    go: "Build my audience, free",
-    alreadyPaid: "Already paid? Sign in",
+    go: "Clone my audience free",
+    /** under the field (owner 2026-12-08: "just Sign in"): a buyer signs back in here, as any member does */
+    signIn: "Sign in",
     invalid: "That doesn't look like a handle. Type it as it shows on your profile.",
     noSession: "Attila couldn't start just now. Try again in a moment.",
   },
