@@ -331,4 +331,54 @@ describe("createRunRecorder", () => {
     expect(recorder.close()).toBeUndefined();
     expect(recorder.forAnswer()).toBeUndefined();
   });
+
+  // Final review (A3): every route awaits `flush` before closing its stream, so one hung write held the
+  // chat open (Stop up, chips waiting) until maxDuration. It now waits at most 2 s, and says so once.
+  it("flush waits at most 2 s for a write that never lands, then resolves and warns once", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { recorder } = harness("hooks", { persist: () => new Promise<void>(() => {}) });
+      recorder.send("stage", { name: "Generating", status: "active" });
+      let flushed = false;
+      void recorder.flush().then(() => {
+        flushed = true;
+      });
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(flushed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(flushed).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith("[run-steps] progress write still pending at close (not awaited)");
+      // A second flush (the route's finally after an early close) waits its cap again, without a second warning.
+      let again = false;
+      void recorder.flush().then(() => {
+        again = true;
+      });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(again).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("flush resolves as soon as the writes land, with no warning and no timer left behind", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const writes: StoredRun[] = [];
+      const { recorder } = harness("hooks", { persist: async (run) => void writes.push(run) });
+      recorder.send("stage", { name: "Generating", status: "active" });
+      await recorder.flush();
+      expect(writes.at(-1)!.steps.at(-1)!.status).toBe("active");
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

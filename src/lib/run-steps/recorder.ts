@@ -62,7 +62,10 @@ export interface RunRecorder {
    * Works whatever the live gate says.
    */
   close: () => { steps: RunStep[] } | undefined;
-  /** Resolves once the last progress write has landed. Await it before closing the stream. */
+  /**
+   * Resolves once the last progress write has landed, or after `FLUSH_CAP_MS`, whichever comes first (a
+   * hung write must not hold the stream open). Await it before closing the stream.
+   */
   flush: () => Promise<void>;
 }
 
@@ -77,6 +80,9 @@ export interface RunRecorderInput {
   /** Injected in tests. */
   now?: () => Date;
 }
+
+/** The most `flush` waits for the progress writes: the stream closes then, the writes go on unawaited. */
+export const FLUSH_CAP_MS = 2_000;
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -104,6 +110,7 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
   // latest snapshot when it starts: a burst of steps costs at most two writes, and they never race.
   let chain: Promise<void> = Promise.resolve();
   let queued = false;
+  let warnedPending = false;
   const snapshot = (): StoredRun => ({ skill: state.skill, startedAt, steps: state.steps, ...(ended ? { ended } : {}) });
   const persist = () => {
     const write = input.persist;
@@ -194,6 +201,18 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
       apply({ type: "fail" }, true);
       return takeForRow();
     },
-    flush: () => chain,
+    flush: () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const cap = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          if (!warnedPending) {
+            warnedPending = true;
+            console.warn("[run-steps] progress write still pending at close (not awaited)");
+          }
+          resolve();
+        }, FLUSH_CAP_MS);
+      });
+      return Promise.race([chain, cap]).finally(() => clearTimeout(timer));
+    },
   };
 }
