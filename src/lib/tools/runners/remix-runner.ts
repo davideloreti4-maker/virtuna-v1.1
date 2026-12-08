@@ -39,6 +39,7 @@ import { resolveAndRehost } from "@/lib/engine/remix/resolve-and-rehost";
 import { buildVideoEvidence, evidenceMetric, type RunEvidence } from "@/lib/tools/evidence";
 import { formatCount } from "@/lib/account-metrics/account-metrics";
 import { analyzeVideoWithOmni } from "@/lib/engine/qwen/omni-analysis";
+import { parseVideoLink, type VideoPlatform } from "@/lib/platform/video-link";
 import { omniOutputToStructuralInput, runDecode } from "@/lib/engine/remix/decode";
 import { decodeResultToAdaptInput } from "@/lib/engine/remix/decode-types";
 import type { AdaptedBeat } from "@/lib/engine/remix/decode-types";
@@ -70,9 +71,9 @@ import { remixCreatorOf } from "./remix-creator";
 // ─── Input / Output types ─────────────────────────────────────────────────────
 
 export interface RemixPipelineInput {
-  /** The TikTok (or platform) URL to decode and adapt from. */
+  /** The source video's link, TikTok or Instagram, as the route checked it (`parseVideoLink`). */
   url: string;
-  /** Target platform (used for niche panel in Flash gate). */
+  /** The run's TARGET platform (the creator's audience), never the source's. */
   platform: "tiktok" | "instagram" | "youtube";
   /** Creator profile — null = cold-start, niche defaults to "general". */
   profileRow: ProfileRow | null;
@@ -191,7 +192,7 @@ function coercePersonaStops(raw: unknown): number {
  *
  * cleanup() is called unconditionally in a finally block (T-03-02 derive-and-drop).
  *
- * @param input.url         The TikTok URL to remix (resolve + decode + adapt)
+ * @param input.url  The source video's link (TikTok or Instagram)
  * @param input.platform    Target platform
  * @param input.profileRow  Creator profile (null = cold-start)
  * @param input.requestId   Unique ID for the temp rehost path
@@ -209,6 +210,12 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
   const isCalibrated = Boolean(audience && !audience.is_general);
   const { line: groundingLine } = buildAudienceGroundingLine(audience, platform, profileRow);
   void groundingLine; // grounding folds into the adapt niche + card steer tag below
+
+  // The SOURCE's platform, read from its link (the route refused anything else): an Instagram reel is
+  // perceived as one — omni's prompt names "Instagram Reels", as a Test of the same reel does (spec
+  // 2026-12-07 §2-D, §3 PR2). Not `platform`: that is the run's TARGET, the creator's audience. A TikTok
+  // source sends omni exactly the prompt it always did (platform-prompts.test.ts).
+  const sourcePlatform: VideoPlatform = parseVideoLink(url)?.platform ?? "tiktok";
 
   // The persona SIM is GONE from this path (new Qwen call system): no flashWeighting, no
   // buildReactionPanel, no population characterization. The ADAPT call self-estimates each adapted
@@ -285,7 +292,7 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
     // ── STEP 2: PERCEIVE — analyzeVideoWithOmni (perception only, NOT Max scoring — D-05a) ──
     // ── STAGE: Decoding (real boundary — perceive + decode what made it work) ──
     input.onStage?.("Decoding", "active");
-    const omni = await analyzeVideoWithOmni(signedUrl);
+    const omni = await analyzeVideoWithOmni(signedUrl, { platform: sourcePlatform });
 
     // ── STEP 3: DECODE ───────────────────────────────────────────────────────────
     // omniOutputToStructuralInput: maps Omni output → flat OmniStructuralInput | null
