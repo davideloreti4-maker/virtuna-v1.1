@@ -27,7 +27,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
               <VideoCard id="attila-ask-line" />
             </div>
             <Part k="ask">
-              <Said>{ASK}</Said>
+              <Said edit>{ASK}</Said>
             </Part>
             <Part k="answer">
               <div className="ax-turn">
@@ -35,7 +35,7 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
                   <p data-testid="answer-sentence">{P1}</p>
                   <p data-testid="answer-sentence">{P2}</p>
                 </div>
-                <Tail chips={CHIPS.chat} copy last />
+                <Tail chips={CHIPS.chat} copy retry last />
               </div>
             </Part>
           </div>

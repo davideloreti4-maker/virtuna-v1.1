@@ -25,7 +25,7 @@ export default function StoryChat({ onReady }: { onReady?: () => void }) {
             <VideoCard id="attila-story-line" />
           </div>
           <Part k="ask">
-            <Said>{ASK}</Said>
+            <Said edit>{ASK}</Said>
           </Part>
           <Part k="answer">
             <div className="ax-turn">
@@ -33,7 +33,7 @@ export default function StoryChat({ onReady }: { onReady?: () => void }) {
                 <p data-story-p1="">{P1}</p>
                 <p data-story-p2="">{P2}</p>
               </div>
-              <Tail chips={CHIPS.chat} copy last />
+              <Tail chips={CHIPS.chat} copy retry last />
             </div>
           </Part>
         </div>
