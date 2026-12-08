@@ -18,8 +18,8 @@ import { loadMessages, type HydratedMessage } from "@/lib/threads/messages";
 import { resolveVersions } from "@/lib/threads/turn-versions";
 import { openChatPriorTurnsAll } from "@/lib/threads/chat-prior-turns";
 import {
+  fetchThreadSummaries,
   insertThreadSummary,
-  readThreadSummaries,
   type NewThreadSummary,
   type ThreadSummaryRow,
 } from "@/lib/threads/thread-summary-store";
@@ -41,7 +41,7 @@ export type FoldComplete = (system: string, user: string, signal: AbortSignal) =
 export interface FoldDeps {
   /** The thread's rows, oldest first. Default: `loadMessages` with the service client. */
   loadRows?: (threadId: string) => Promise<HydratedMessage[]>;
-  /** The thread's newest summaries, newest first. Default: `readThreadSummaries` with the service client. */
+  /** The thread's newest summaries, newest first; throws on a failed read. Default: `fetchThreadSummaries` with the service client. */
   readSummaries?: (threadId: string) => Promise<ThreadSummaryRow[]>;
   /** The model call. Default: qwen3.8-flash, thinking off. */
   complete?: FoldComplete;
@@ -81,7 +81,7 @@ function cleanSummary(raw: string): string {
 
 export async function foldThreadSummary(threadId: string, deps: FoldDeps = {}): Promise<FoldResult> {
   const loadRows = deps.loadRows ?? ((id: string) => loadMessages(id, createServiceClient()));
-  const readSummaries = deps.readSummaries ?? ((id: string) => readThreadSummaries(createServiceClient(), id));
+  const readSummaries = deps.readSummaries ?? ((id: string) => fetchThreadSummaries(createServiceClient(), id));
   const complete = deps.complete ?? defaultComplete;
   const insert = deps.insert ?? ((row: NewThreadSummary) => insertThreadSummary(row));
   const timeoutMs = deps.timeoutMs ?? FOLD_TIMEOUT_MS;
@@ -92,6 +92,7 @@ export async function foldThreadSummary(threadId: string, deps: FoldDeps = {}): 
     const previous = pickValidSummary(path, stored);
     const coverage = previous?.folded_rows ?? 0;
     if (openChatPriorTurnsAll(path.slice(coverage)).length <= FOLD_AT_ENTRIES) {
+      log.info("thread summary: not due", { threadId, coverage, reason: "not-due" });
       return { status: "skipped", reason: "not-due" };
     }
     const newestQuestion = last ? path.indexOf(last.members[last.current]!.rows[0]!) : -1;

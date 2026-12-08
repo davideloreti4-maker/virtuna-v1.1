@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fakeMessagesDb, type FakeMessagesDb } from "./fake-messages-db";
 import { loadMessages } from "@/lib/threads/messages";
-import { readThreadSummaries, insertThreadSummary } from "@/lib/threads/thread-summary-store";
+import { fetchThreadSummaries, readThreadSummaries, insertThreadSummary } from "@/lib/threads/thread-summary-store";
 import { resolveVersions } from "@/lib/threads/turn-versions";
 import { pathKey, pickValidSummary, FOLD_SYSTEM_PROMPT, SUMMARY_MAX_CHARS } from "@/lib/threads/thread-summary";
 import { foldThreadSummary, type FoldComplete } from "@/lib/threads/fold-thread-summary";
@@ -55,7 +55,7 @@ function depsFor(db: FakeMessagesDb, reply: string | (() => Promise<string>) = "
     complete,
     deps: {
       loadRows: (id: string) => loadMessages(id, db.client as never),
-      readSummaries: (id: string) => readThreadSummaries(db.client as never, id),
+      readSummaries: (id: string) => fetchThreadSummaries(db.client as never, id),
       insert: (row: Parameters<typeof insertThreadSummary>[0]) => insertThreadSummary(row, db.client as never),
       complete,
     },
@@ -181,6 +181,18 @@ describe("foldThreadSummary", () => {
     const s = summaries(t.db)[0]!.summary as string;
     expect(s.startsWith("y")).toBe(true);
     expect(s.length).toBe(SUMMARY_MAX_CHARS);
+  });
+
+  it("a failed summary read stops the fold (spec §8): no model call, no row, a failed result", async () => {
+    const t = thread();
+    t.fill(0, 16);
+    t.db.failOn("thread_summaries", "select");
+    const { deps, complete } = depsFor(t.db);
+    const result = await foldThreadSummary(T, deps);
+    expect(result).toMatchObject({ status: "failed" });
+    expect((result as { reason: string }).reason).toContain(`thread_id=${T}`);
+    expect(complete).not.toHaveBeenCalled();
+    expect(summaries(t.db)).toEqual([]);
   });
 
   it("a failed insert is a failed result, never a throw", async () => {

@@ -4,7 +4,12 @@
  */
 import { describe, expect, it } from "vitest";
 import { fakeMessagesDb } from "./fake-messages-db";
-import { insertThreadSummary, readThreadSummaries, SUMMARIES_READ } from "@/lib/threads/thread-summary-store";
+import {
+  fetchThreadSummaries,
+  insertThreadSummary,
+  readThreadSummaries,
+  SUMMARIES_READ,
+} from "@/lib/threads/thread-summary-store";
 
 const row = (n: number, thread_id = "t1") => ({
   thread_id,
@@ -30,6 +35,13 @@ describe("thread summary store", () => {
     await insertThreadSummary(row(1), db.client as never);
     db.failOn("thread_summaries", "select");
     await expect(readThreadSummaries(db.client as never, "t1")).resolves.toEqual([]);
+  });
+
+  it("fetchThreadSummaries: a failed read throws, naming the thread (the fold stops on it)", async () => {
+    const db = fakeMessagesDb();
+    await insertThreadSummary(row(1), db.client as never);
+    db.failOn("thread_summaries", "select");
+    await expect(fetchThreadSummaries(db.client as never, "t1")).rejects.toThrow("thread_id=t1");
   });
 
   it("a failed insert throws, naming the thread", async () => {

@@ -23,6 +23,27 @@ export type NewThreadSummary = Pick<
 export const SUMMARIES_READ = 5;
 
 /**
+ * A thread's newest summaries, newest first. Throws on a failed read, naming the thread: supabase-js
+ * RETURNS a failed read rather than throwing, and the fold must stop on one rather than read it as "no
+ * summary" (spec §8). The route reads through `readThreadSummaries` instead.
+ */
+export async function fetchThreadSummaries(
+  client: SupabaseClient<Database>,
+  threadId: string,
+): Promise<ThreadSummaryRow[]> {
+  const { data, error } = await client
+    .from("thread_summaries")
+    .select("*")
+    .eq("thread_id", threadId)
+    .order("created_at", { ascending: false })
+    .limit(SUMMARIES_READ);
+  if (error) {
+    throw new Error(`fetchThreadSummaries: failed for thread_id=${threadId}: ${error.message}`);
+  }
+  return (data ?? []) as ThreadSummaryRow[];
+}
+
+/**
  * A thread's newest summaries, newest first. Never throws: a missing table (the migration not applied yet)
  * or a failed read is logged and read as "no summary", so the turn runs as it would without one.
  */
@@ -31,19 +52,9 @@ export async function readThreadSummaries(
   threadId: string,
 ): Promise<ThreadSummaryRow[]> {
   try {
-    const { data, error } = await client
-      .from("thread_summaries")
-      .select("*")
-      .eq("thread_id", threadId)
-      .order("created_at", { ascending: false })
-      .limit(SUMMARIES_READ);
-    if (error) {
-      log.error("thread summaries: read failed", { threadId, error: error.message });
-      return [];
-    }
-    return (data ?? []) as ThreadSummaryRow[];
+    return await fetchThreadSummaries(client, threadId);
   } catch (err) {
-    log.error("thread summaries: read threw", { threadId, error: String(err) });
+    log.error("thread summaries: read failed", { threadId, error: String(err) });
     return [];
   }
 }
