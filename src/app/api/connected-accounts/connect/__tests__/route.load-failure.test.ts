@@ -28,7 +28,11 @@ vi.mock("apify-client", () => {
       };
     }
     run() {
-      return { waitForFinish: async () => fake.run, abort: async () => ({}) };
+      return {
+        waitForFinish: async () => fake.run,
+        abort: async () => ({}),
+        get: async () => ({ usageTotalUsd: 0 }), // the cost read
+      };
     }
     dataset() {
       return { listItems: async () => ({ items: fake.items }) };
