@@ -31,6 +31,10 @@
  * and a pinned chat that is also among the newest come with what they hold too; neither is listed or
  * summarised twice.
  *
+ * Each chat is read as it is drawn (#680 follow-up): a turn tried again or edited keeps every version stored,
+ * and only each turn's current one (its newest, or the one a flip chose; `resolveVersions`) is summarised,
+ * so a chat that shows five hooks is not counted as ten.
+ *
  * Then each chat is summarised once by `chatSummaryOf`, over a seal map in which a deleted run's seal
  * is left out and an unsealed run gets the seal the card route would have written. An untitled chat
  * that is a plain chat (or empty) is left out. Only the summaries leave: no message body and no
@@ -48,7 +52,8 @@ import { PIECE_POST_SELECT, hasChatPosts } from "@/lib/posted/posted-repo";
 import { createServiceClient } from "@/lib/supabase/service";
 import { sealHashOf } from "@/lib/thread-next/seal-hash";
 import { readSimSeals, type SimSeal, type SimSealMap, type SimSealVideo } from "@/lib/threads/sim-seals";
-import { chatSummaryOf, piecesOf, type ChatSummary, type PieceKind, type Stage } from "./chat-summary";
+import { resolveVersions, type VersionRow } from "@/lib/threads/turn-versions";
+import { blocksOf, chatSummaryOf, piecesOf, type ChatSummary, type PieceKind, type Stage } from "./chat-summary";
 
 export const LIBRARY_PAGE_SIZE = 30;
 /** The pinned chats the first page leads with, at most. */
@@ -230,24 +235,31 @@ async function readRuns(db: Db, userId: string, ids: readonly string[], withNumb
 const MESSAGES_PER_SELECT = 1000;
 
 /**
- * A chat's row with what it holds: its messages (`body` and `created_at`, ordered in the select),
+ * A chat's row with what it holds: its messages (`id`, `role`, `body` and `created_at`, ordered in the select),
  * how many it holds (`messages_held`, the same embedding counted), and its posted links (every column,
  * as `posted-repo` reads them, filtered and ordered in the select).
  */
 const CHAT_COLUMNS =
-  `id, title, updated_at, pinned_at, sim_seals, messages(body, created_at), messages_held:messages(count), piece_posts(${PIECE_POST_SELECT})` as const;
+  `id, title, updated_at, pinned_at, sim_seals, messages(id, role, body, created_at), messages_held:messages(count), piece_posts(${PIECE_POST_SELECT})` as const;
+
+/** A stored message as the page reads it: what resolving a chat's versions needs, and its body. */
+interface StoredMessage {
+  id: string;
+  role: string;
+  body: unknown;
+}
 
 /**
- * Each chat's stored message bodies, oldest first, read on their own and paged. Only for a chat whose
+ * Each chat's stored messages, oldest first, read on their own and paged. Only for a chat whose
  * embedded messages came back short of the count beside them (the server's row cap).
  */
-async function readBodies(db: Db, threadIds: readonly string[]): Promise<Map<string, unknown[]>> {
-  const bodies = new Map<string, unknown[]>(threadIds.map((id) => [id, []]));
+async function readBodies(db: Db, threadIds: readonly string[]): Promise<Map<string, StoredMessage[]>> {
+  const bodies = new Map<string, StoredMessage[]>(threadIds.map((id) => [id, []]));
   let total: number | null = null;
   for (let read = 0; total === null || read < total; ) {
     const { data, error, count } = await db
       .from("messages")
-      .select("thread_id, body, created_at", read === 0 ? { count: "exact" } : undefined)
+      .select("thread_id, id, role, body, created_at", read === 0 ? { count: "exact" } : undefined)
       .in("thread_id", [...threadIds])
       .order("created_at", { ascending: true })
       .order("id", { ascending: true }) // a total order, so a second select continues where the first ended
@@ -255,11 +267,20 @@ async function readBodies(db: Db, threadIds: readonly string[]): Promise<Map<str
     if (error) throw new Error(`messages read failed: ${error.message}`);
     const rows = data ?? [];
     if (total === null) total = count ?? rows.length;
-    for (const row of rows) bodies.get(row.thread_id)?.push(row.body);
+    for (const row of rows) bodies.get(row.thread_id)?.push({ id: row.id, role: row.role, body: row.body });
     if (rows.length === 0) break;
     read += rows.length;
   }
   return bodies;
+}
+
+/**
+ * A chat's bodies as the chat draws them: each turn's current version in its place, every other version and
+ * every version choice left out (`resolveVersions`, the one reader of both). In stored order.
+ */
+function currentBodies(messages: readonly StoredMessage[]): unknown[] {
+  const rows = messages.map((m) => ({ id: m.id, role: m.role, blocks: blocksOf(m.body) as VersionRow["blocks"] }));
+  return resolveVersions(rows).rows.map((row) => row.blocks);
 }
 
 // ─── The page ────────────────────────────────────────────────────────────────
@@ -379,7 +400,7 @@ export async function readLibraryPage(
   const short = ordered.filter((row) => row.messages.length < (row.messages_held[0]?.count ?? 0));
   const reread = short.length > 0 ? await readBodies(db, short.map((row) => row.id)) : null;
   const chats = ordered.map((row) => {
-    const bodies = reread?.get(row.id) ?? row.messages.map((message) => message.body);
+    const bodies = currentBodies(reread?.get(row.id) ?? row.messages);
     const videos = piecesOf(bodies).flatMap((p) => (p.kind === "video" ? [p.analysisId] : []));
     return { row, bodies, seals: readSimSeals(row), videos };
   });

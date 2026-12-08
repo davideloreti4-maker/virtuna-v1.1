@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseVersion, isReplaceable, shownChoiceOf, tryAgainSkillOf } from "@/lib/thread-next/turn-ops";
+import { TRY_AGAIN_PINS, chooseVersion, isReplaceable, newestVersionOf, shownChoiceOf, tryAgainSkillOf } from "@/lib/thread-next/turn-ops";
 import type { RehydrateTurn } from "@/components/app/home/rehydrate-thread";
 
 const md = (text: string) => ({ type: "markdown", props: { text } });
@@ -30,6 +30,12 @@ describe("tryAgainSkillOf (§5.1 step 5)", () => {
     expect(tryAgainSkillOf([runHeader("read")])).toBeUndefined();
     expect(tryAgainSkillOf([md("words")])).toBeUndefined();
   });
+
+  // #680 follow-up: one list for the client and the chat route (which imports it), so the two cannot drift.
+  it("pins exactly the shared list", () => {
+    expect([...TRY_AGAIN_PINS].sort()).toEqual(["hooks", "ideas", "script"]);
+    for (const skill of TRY_AGAIN_PINS) expect(tryAgainSkillOf([runHeader(skill)])).toBe(skill);
+  });
 });
 
 describe("chooseVersion and shownChoiceOf (§6.5)", () => {
@@ -50,5 +56,14 @@ describe("chooseVersion and shownChoiceOf (§6.5)", () => {
     expect(shownChoiceOf(chooseVersion(turns, "q1"))).toBe("q1");
     expect(shownChoiceOf([v("q0", "X.")])).toBeNull();
     expect(shownChoiceOf([])).toBeNull();
+  });
+
+  // #680 follow-up: what a flip names as the newest version the screen held (the route refuses it once a
+  // newer one is stored).
+  it("the newest version of the last turn, whichever is shown", () => {
+    expect(newestVersionOf(turns)).toBe("q2");
+    expect(newestVersionOf(chooseVersion(turns, "q1"))).toBe("q2");
+    expect(newestVersionOf([v("q0", "X.")])).toBeNull();
+    expect(newestVersionOf([])).toBeNull();
   });
 });
