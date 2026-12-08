@@ -17,14 +17,21 @@ const fake = vi.hoisted(() => ({
   uploads: [] as string[],
 }));
 
+// The client's shape as apify-run.ts drives it: start the run, wait on it by id, abort it if unfinished.
 vi.mock("apify-client", () => {
   class ApifyClient {
     actor(actorId: string) {
       return {
-        call: async (input: Record<string, unknown>) => {
+        start: async (input: Record<string, unknown>) => {
           fake.calls.push({ actorId, input });
-          return { defaultDatasetId: "ds-ig", status: "SUCCEEDED" };
+          return { id: "run-ig", status: "READY" };
         },
+      };
+    }
+    run(id: string) {
+      return {
+        waitForFinish: async () => ({ id, defaultDatasetId: "ds-ig", status: "SUCCEEDED" }),
+        abort: async () => ({ id, status: "ABORTED" }),
       };
     }
     dataset() {
