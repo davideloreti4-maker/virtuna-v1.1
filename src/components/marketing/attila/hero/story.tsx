@@ -4,7 +4,8 @@
  * video, the count, the line, the moment. Screen 2 is her chat: her video's tile, the video card, her question, the
  * answer and the field: the tour's own parts (platform/panels/chat.tsx), so they stay the app's.
  *
- * The server draws screen 1 at 0:00, whole: never an empty window, with or without scripts. Screen 2 waits off to the
+ * The server draws screen 1 at the hold, whole (`STORY_HOLD`: 0:03, 670 still watching, the named scene and the moment
+ * lit): never an empty window, and the drop is there at first glance, with or without scripts. Screen 2 waits off to the
  * left with its band; its thread is drawn in the browser once the window is a screen away (story-chat.tsx, through
  * story-player.tsx). story-engine.ts moves both. Nothing inside is a link or a control: it is a picture, and its label
  * tells the whole story.
@@ -18,6 +19,7 @@ import { SAMPLE } from "../sample";
 import { lineY, SCENE_LINE, SENTENCE, TITLE } from "./film-data";
 import { PICS } from "./film-markup";
 import { CLIP, CURVE, SCENES } from "./film-script";
+import { STORY_HOLD as HOLD } from "./story-script";
 import s from "./story.module.css";
 
 /** The chat's title, as her thread is named in the app's recents. */
@@ -69,17 +71,17 @@ export function Story() {
           <div className={s.page}>
             <div className={s.card}>
               <div className={s.tile} data-story-tile="">
-                {/* eslint-disable-next-line @next/next/no-img-element -- the clip's own first frame, served as it is */}
-                <img src={PICS.poster} width={432} height={768} alt="" loading="lazy" decoding="async" />
+                {/* eslint-disable-next-line @next/next/no-img-element -- the clip's frame at the hold's scene (0:02), served as it is */}
+                <img src={PICS.moment} width={360} height={640} alt="" loading="lazy" decoding="async" />
                 <video data-story-clip="" muted playsInline preload="none" />
               </div>
               <p className={s.count}>
                 <span className={s.n} data-story-count="">
-                  1,000
+                  {HOLD.count}
                 </span>
                 <span>of 1,000 still watching</span>
               </p>
-              <div className={s.plot} data-story-plot="">
+              <div className={s.plot} data-story-plot="" data-lit={HOLD.bandLit ? "" : undefined}>
                 <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
                   <defs>
                     <clipPath id="attila-story-band">
@@ -103,7 +105,7 @@ export function Story() {
                 </svg>
                 <span className={s.ph} />
                 <span className={s.chip} data-story-readout="">
-                  100% · 0:00
+                  {HOLD.readout}
                 </span>
               </div>
               <p className={s.times}>

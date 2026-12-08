@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-08-hero-test-story-design.md`.
 
+> **Revised after the build (2026-12-08, spec §8):** the server now draws the hold (0:03, 670), not 0:00, and each play starts at 0:01.5; the desktop film lost its Brain beat. The code blocks below are the plan as first built: read the source and its tests for the current shape.
+
 ## Global Constraints
 
 - Only screens that are really in the app (owner 2026-12-08). No subtitles, no landing-only layouts inside the window.

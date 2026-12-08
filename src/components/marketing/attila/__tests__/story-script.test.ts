@@ -1,14 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import { shareWord } from "../hero/film-script";
-import { STORY, STORY_END, storyAt, typedAt } from "../hero/story-script";
+import { STORY, STORY_END, STORY_HOLD, storyAt, storyTime, typedAt } from "../hero/story-script";
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
 
 describe("the hero's story on phones: the result, then the chat", () => {
-  it("starts on the result page at 0:00, the whole audience watching", () => {
-    const f = storyAt(0);
-    expect(f).toMatchObject({ vt: 0, playing: true, count: "1,000", readout: "100% · 0:00", x: 0, slide: 0, typed: "", asked: false, p1: "", p2: "", chips: false, fade: 1 });
+  it("is drawn by the server at the hold: 0:03, 670 still watching, the named scene and the moment lit, no chat yet", () => {
+    expect(STORY_HOLD).toMatchObject({ vt: 3, playing: false, count: "670", bandLit: true, momentLit: true, slide: 0, typed: "", asked: false, p1: "", p2: "", chips: false, fade: 1 });
+  });
+
+  it("plays from 0:01.5, just before the drop, nearly the whole audience still watching (the line's own 995)", () => {
+    expect(STORY.start).toBe(1.5);
+    const f = storyAt(STORY.start);
+    expect(f).toMatchObject({ vt: 1.5, playing: true, count: "995", slide: 0, asked: false, chips: false, fade: 1 });
+    expect(f.bandLit).toBe(false);
     expect(f.momentLit).toBe(false);
+    /* and falls to 670 in the 1.5 s to 0:03 */
+    expect(Number(storyAt(2.5).count.replace(",", ""))).toBeLessThan(995);
+    expect(storyAt(3).count).toBe("670");
   });
 
   it("plays to exactly 0:03 and holds on 670: a third gone, as the sentence says", () => {
@@ -52,15 +61,18 @@ describe("the hero's story on phones: the result, then the chat", () => {
     expect(storyAt(6.8).chips).toBe(true);
   });
 
-  it("fades out, comes back at 0:00, and loops", () => {
+  it("fades out, comes back at 0:01.5, and loops from there", () => {
     expect(storyAt(10.9).fade).toBe(1);
     expect(storyAt(11.15).fade).toBeGreaterThan(0);
     expect(storyAt(11.15).fade).toBeLessThan(1);
     const back = storyAt(11.45);
-    expect(back).toMatchObject({ count: "1,000", slide: 0, p2: "", vt: 0 });
+    expect(back).toMatchObject({ count: "995", slide: 0, p2: "", vt: STORY.start });
     expect(back.fade).toBeGreaterThan(0);
     expect(back.fade).toBeLessThan(1);
-    for (const [a, b] of [[STORY.loop + 1.5, 1.5], [-0.5, STORY.loop - 0.5]] as const) {
+    /* a clock past the loop comes round into [start, loop): the next loop starts at 0:01.5, not 0:00 */
+    expect(storyTime(STORY.loop)).toBeCloseTo(STORY.start, 9);
+    expect(storyTime(STORY.loop + 0.4)).toBeCloseTo(STORY.start + 0.4, 9);
+    for (const [a, b] of [[STORY.loop + 1.2, STORY.start + 1.2], [-0.5, STORY.loop - STORY.start - 0.5]] as const) {
       const [x, y] = [storyAt(a), storyAt(b)];
       expect(x.count).toBe(y.count);
       expect(x.readout).toBe(y.readout);

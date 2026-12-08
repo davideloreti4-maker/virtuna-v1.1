@@ -6,20 +6,27 @@ import { SENTENCE } from "../hero/film-data";
 import { Story, storyLabel } from "../hero/story";
 import StoryChat from "../hero/story-chat";
 import { createStory } from "../hero/story-engine";
-import { STORY_END, storyAt } from "../hero/story-script";
+import { STORY, STORY_END, storyAt } from "../hero/story-script";
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
 
 describe("the hero's window on phones", () => {
-  it("is drawn whole by the server at 0:00: the result page, her video, the count, the line, the moment", () => {
+  it("is drawn whole by the server at the hold: the result page, her video, 670 still watching, the line and the moment lit", () => {
     const { container } = render(<Story />);
     const win = container.querySelector<HTMLElement>("[data-story-window]")!;
     expect(win.getAttribute("role")).toBe("img");
     expect(win.getAttribute("aria-label")).toBe(storyLabel());
     const s1 = win.querySelector("[data-story-s1]")!;
     expect(s1.textContent).toContain("Video · 0:29");
-    expect(win.querySelector("[data-story-count]")!.textContent).toBe("1,000");
+    expect(win.querySelector("[data-story-count]")!.textContent).toBe("670");
     expect(s1.textContent).toContain("of 1,000 still watching");
     expect(s1.textContent).toContain(SENTENCE);
+    /* the named scene lit on the line, the moment not dimmed, the playhead's readout put away (the clip is held) */
+    const plot = win.querySelector("[data-story-plot]")!;
+    expect(plot.hasAttribute("data-lit")).toBe(true);
+    expect(plot.hasAttribute("data-play")).toBe(false);
+    expect(win.querySelector("[data-story-moment]")!.hasAttribute("data-dim")).toBe(false);
+    /* the tile's still is the clip at the scene the hold is in (0:02), not its first frame */
+    expect(win.querySelector("[data-story-tile] img")!.getAttribute("src")).toBe("/landing/clip-f2.webp");
     expect(s1.querySelectorAll("img").length).toBeGreaterThanOrEqual(2);
     expect(win.querySelector("[data-story-clip]")!.tagName).toBe("VIDEO");
     expect(win.querySelector("[data-story-clip]")!.getAttribute("src")).toBeNull();
@@ -81,10 +88,18 @@ describe("the phone window's engine", () => {
     chips: !win.querySelector<HTMLElement>(".ax-tail")!.hidden,
   });
 
+  it("stands at the server's frame when made: the hold, the chat cleared", () => {
+    const st = createStory(win, { reduced: false });
+    expect(read()).toMatchObject({ count: "670", s1: "translateX(0%)", s2: "translateX(-100%)", field: "Reply…", asked: false, answered: false, chips: false });
+    expect(win.querySelector("[data-story-plot]")!.hasAttribute("data-lit")).toBe(true);
+    st.destroy();
+    expect(read().count).toBe("670");
+  });
+
   it("writes any moment of the story to the markup", () => {
     const st = createStory(win, { reduced: false });
-    st.apply(storyAt(0));
-    expect(read()).toMatchObject({ count: "1,000", s1: "translateX(0%)", s2: "translateX(-100%)", field: "Reply…", asked: false, answered: false, chips: false });
+    st.apply(storyAt(STORY.start));
+    expect(read()).toMatchObject({ count: "995", s1: "translateX(0%)", s2: "translateX(-100%)", field: "Reply…", asked: false, answered: false, chips: false });
     st.apply(storyAt(3.3));
     expect(read().count).toBe("670");
     expect(win.querySelector("[data-story-back]")!.hasAttribute("data-press")).toBe(true);
@@ -95,10 +110,13 @@ describe("the phone window's engine", () => {
     st.destroy();
   });
 
-  it("runs its own clock while it plays, and holds it while paused", () => {
+  it("runs its own clock from 0:01.5 while it plays, holds it while paused, and starts there again", () => {
     const st = createStory(win, { reduced: false });
+    st.restart();
+    expect(win.dataset.t).toBe("1.50");
+    expect(read().count).toBe("995");
     st.play();
-    act(() => vi.advanceTimersByTime(3500));
+    act(() => vi.advanceTimersByTime(2000));
     expect(Number(win.dataset.t)).toBeGreaterThan(3.3);
     expect(read().count).toBe("670");
     st.pause();
@@ -106,7 +124,21 @@ describe("the phone window's engine", () => {
     act(() => vi.advanceTimersByTime(2000));
     expect(win.dataset.t).toBe(held);
     st.restart();
-    expect(read().count).toBe("1,000");
+    expect(win.dataset.t).toBe("1.50");
+    expect(read().count).toBe("995");
+    st.destroy();
+  });
+
+  it("comes round to 0:01.5 at the end of a loop, not to 0:00", () => {
+    const st = createStory(win, { reduced: false });
+    st.restart();
+    st.play();
+    act(() => vi.advanceTimersByTime((STORY.loop - STORY.start + 0.2) * 1000));
+    expect(Number(win.dataset.t)).toBeGreaterThanOrEqual(STORY.start);
+    expect(Number(win.dataset.t)).toBeLessThan(STORY.start + 0.5);
+    /* a moment past 0:01.5: the count still in the 990s, before the drop; the chat cleared */
+    expect(read().count).toMatch(/^99\d$/);
+    expect(read()).toMatchObject({ asked: false, chips: false });
     st.destroy();
   });
 

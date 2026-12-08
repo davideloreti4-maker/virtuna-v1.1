@@ -12,8 +12,8 @@ const StoryChat = lazy(() => import("./story-chat"));
 
 /**
  * Runs the hero's phone window (story.tsx) while it is on screen and the page is not paused (pause.ts). It starts from
- * 0:00 once the window comes up past 40% of the screen, and again each time it comes back after leaving, so a visitor
- * never joins halfway. A screen ahead it draws the chat's thread (story-chat.tsx, into the server's empty
+ * its start point (the clip at 0:01.5, just before the drop) once the window comes up past 40% of the screen, and again
+ * each time it comes back after leaving, so a visitor never joins halfway. A screen ahead it draws the chat's thread (story-chat.tsx, into the server's empty
  * `[data-story-thread]`) and fetches the clip; the engine starts once the thread is in. With reduced motion the thread
  * comes at once and the window holds the last frame: the chat with the fix. Mounted as the window's previous sibling;
  * from 960 px the window is not displayed, never comes near, and nothing loads or runs.

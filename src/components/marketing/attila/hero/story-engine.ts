@@ -1,11 +1,12 @@
 /**
  * Moves the hero's phone window (story.tsx) through its story (story-script.ts): one clock, every node written from
- * `storyAt(t)` on each frame, nothing built or rebuilt. The clip runs from 0:00 to 0:03 and holds there; it is fetched
- * only when the window is near (`preload`). If the phone will not play it (iOS Low Power Mode refuses autoplay), her
- * first frame stays and the count, the line and the chat run on. `destroy` puts the server's 0:00 back.
+ * `storyAt(t)` on each frame, nothing built or rebuilt. Each play starts at `STORY.start` (the clip at 0:01.5) and the
+ * clip runs to 0:03 and holds there; it is fetched only when the window is near (`preload`). If the phone will not play
+ * it (iOS Low Power Mode refuses autoplay), the tile's still stays and the count, the line and the chat run on.
+ * `destroy` puts the server's frame back: the hold (`STORY_HOLD`).
  */
 import { EXAMPLE_CLIP } from "../sample";
-import { STORY, STORY_END, storyAt, type StoryFrame } from "./story-script";
+import { STORY, STORY_END, STORY_HOLD, storyAt, storyTime, type StoryFrame } from "./story-script";
 
 export type StoryHandle = {
   apply(f: StoryFrame): void;
@@ -51,10 +52,11 @@ export function createStory(win: HTMLElement, { reduced }: { reduced: boolean })
     el.classList.toggle("on", on);
   };
 
-  /* the clip follows the story's playhead; until it has a frame to show, her first frame (the picture under it) does */
+  /* the clip follows the story's playhead; until it has a frame to show, the tile's still (the picture under it) does */
   const runClip = (f: StoryFrame) => {
     if (!clip) return;
-    if (fetched && f.vt < lastVt) clip.currentTime = 0;
+    /* the playhead went back (a new loop, a restart): the clip goes back with it */
+    if (fetched && f.vt < lastVt) clip.currentTime = f.vt;
     lastVt = f.vt;
     if (f.playing && running && fetched) {
       if (clip.paused && typeof clip.play === "function") {
@@ -94,7 +96,7 @@ export function createStory(win: HTMLElement, { reduced }: { reduced: boolean })
 
   const tick = (now: number) => {
     const t = elapsed + (now - t0) / 1000;
-    win.dataset.t = (t % STORY.loop).toFixed(2);
+    win.dataset.t = storyTime(t).toFixed(2);
     apply(storyAt(t));
     raf = requestAnimationFrame(tick);
   };
@@ -125,10 +127,10 @@ export function createStory(win: HTMLElement, { reduced }: { reduced: boolean })
       clip?.pause();
     },
     restart() {
-      elapsed = 0;
+      elapsed = STORY.start;
       t0 = performance.now();
-      win.dataset.t = "0.00";
-      apply(storyAt(0));
+      win.dataset.t = STORY.start.toFixed(2);
+      apply(storyAt(STORY.start));
     },
     finalFrame() {
       apply(STORY_END);
@@ -137,11 +139,12 @@ export function createStory(win: HTMLElement, { reduced }: { reduced: boolean })
       cancelAnimationFrame(raf);
       running = false;
       clip?.pause();
-      apply(storyAt(0));
+      apply(STORY_HOLD);
       delete win.dataset.t;
     },
   };
-  /* the server draws the chat landed (so a page without scripts still holds its words): clear it to 0:00 */
-  apply(storyAt(0));
+  /* the thread is drawn landed (story-chat.tsx); the server's result page stands at the hold. Both as the hold draws
+     them: the result page unchanged, the chat cleared until the story reaches it. */
+  apply(STORY_HOLD);
   return handle;
 }

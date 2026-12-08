@@ -1,7 +1,8 @@
 /**
  * The hero's window on phones, as data (spec 2026-12-08-hero-test-story-design.md): two real screens of the app for the
- * example account, in turn. The result page plays her video from 0:00 to 0:03 and holds there (670 of 1,000 still
- * watching: a third gone); Back takes her to the chat, where she asks why and the answer ends on the fix. No DOM here:
+ * example account, in turn. The result page plays her video from 0:01.5 to 0:03 and holds there (670 of 1,000 still
+ * watching: a third gone); Back takes her to the chat, where she asks why and the answer ends on the fix. The server
+ * draws the hold (`STORY_HOLD`), so the first glance, and a page without scripts, already show the drop. No DOM here:
  * story-engine.ts writes these values to story.tsx's markup.
  */
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
@@ -10,7 +11,9 @@ import { at, CLIP, fmt, tcode } from "./film-script";
 /** The loop, in seconds. Spans are [from, to). */
 export const STORY = {
   loop: 11.6,
-  /** the clip plays from 0:00 and holds here: a third have left */
+  /** where the story starts each time it comes into view, and each loop: the clip at 0:01.5, just before the drop */
+  start: 1.5,
+  /** the clip plays and holds here: a third have left. The server draws this moment. */
   hold: 3,
   back: [3.2, 3.55],
   slide: [3.5, 3.9],
@@ -66,14 +69,25 @@ export function typedAt(s: string, t: number, [a, b]: readonly [number, number])
   return sp > 0 ? cut.slice(0, sp) : "";
 }
 
+/**
+ * The story's own time for a clock: a clock inside the loop is taken as it is; any other comes round into
+ * [start, loop), because each loop starts again at `start`, not at 0:00.
+ */
+export function storyTime(clock: number): number {
+  const { loop: L, start: S } = STORY;
+  if (clock >= 0 && clock < L) return clock;
+  /* one modulo, and the span added only below 0: (c % n + n) % n would turn 6.8 into 6.7999… */
+  let c = (clock - S) % (L - S);
+  if (c < 0) c += L - S;
+  return S + c;
+}
+
 /** The story at `clock` seconds (any number: the loop comes round). Its last 0.3 s draw the start fading back in. */
 export function storyAt(clock: number): StoryFrame {
   const L = STORY.loop;
-  /* one modulo, and L added only below 0: (c % L + L) % L would turn 6.8 into 6.7999… */
-  let c = clock % L;
-  if (c < 0) c += L;
+  const c = storyTime(clock);
   const back = c >= STORY.fadeOut[1];
-  const t = back ? 0 : c;
+  const t = back ? STORY.start : c;
   const vt = Math.min(STORY.hold, t);
   const share = at(vt);
   const typing = t >= STORY.type[0] && t < STORY.send[1];
@@ -97,5 +111,7 @@ export function storyAt(clock: number): StoryFrame {
   };
 }
 
+/** The hold: the result page at 0:03, 670 still watching, the named scene and the moment lit. The server's frame. */
+export const STORY_HOLD = storyAt(STORY.hold);
 /** The last frame, held for reduced motion: the chat, the fix written, the chips under it. */
 export const STORY_END = storyAt(STORY.chips + 1);
