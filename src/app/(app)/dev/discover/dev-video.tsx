@@ -31,7 +31,7 @@ const WHY =
 const PICKS: Record<Exclude<DevVideoState, "video-gone">, LibraryVideo> = {
   video: {
     ...DEV_VIDEOS[0]!,
-    videoUrl: "https://videos.example/jay.makes/1",
+    videoUrl: "https://www.tiktok.com/@jay.makes/video/7300000000000000001",
     whyItWorks: WHY,
     beats: [
       { name: "The promise", startSec: 0, endSec: 4 },
@@ -50,7 +50,7 @@ const PICKS: Record<Exclude<DevVideoState, "video-gone">, LibraryVideo> = {
   },
   "video-shaky": {
     ...DEV_VIDEOS[14]!,
-    videoUrl: "https://videos.example/dev.lifts/15",
+    videoUrl: "https://www.tiktok.com/@dev.lifts/video/7300000000000000015",
     whyItWorks: WHY,
     beats: [],
   },
