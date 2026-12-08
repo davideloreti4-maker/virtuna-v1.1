@@ -390,11 +390,50 @@ describe("/dev/answers: the wait (the rail, spec §9)", () => {
     expect(steps()[1]).toHaveTextContent("@study.with.nia · 2.1M views");
   });
 
-  it("w5: the remix's post on its step — cover, @handle and views — then working out why it worked; reworking it dim", () => {
+  it("w5: the remix's post as its source chip, then working out why it worked over its frames, some still to come; reworking it dim", () => {
     render(<DevAnswers state="w5" skin="light" frames={null} />);
     expect(wordsOf()).toEqual(["Got the video", "Working out why it worked"]);
-    expect(steps()[0]).toHaveTextContent("@creator_one · 154K views");
+    expect(steps()[0]!.querySelector('[data-part="step-chip"]')).toHaveTextContent("@creator_one · 854K views");
+    expect(steps()[1]!.querySelectorAll('[data-part="step-cover"]')).toHaveLength(3);
+    expect(steps()[1]!.querySelectorAll('[data-part="step-slot"]')).toHaveLength(3);
     expect(plannedOf()).toEqual(["Reworking it for your audience"]);
+  });
+
+  it("w5p: the post's chip while the video is still being fetched, then the decode's six slots, then its frames landing", () => {
+    vi.useFakeTimers();
+    try {
+      render(<DevAnswers state="w5p" skin="light" frames={null} />);
+      expect(wordsOf()).toEqual(["Getting the video"]);
+      expect(statusesOf()).toEqual(["active"]);
+      expect(steps()[0]!.querySelector('[data-part="step-chip"]')).toHaveTextContent("@creator_one · 854K views");
+      expect(plannedOf()).toEqual(["Working out why it worked", "Reworking it for your audience"]);
+      act(() => {
+        vi.advanceTimersByTime(1_600);
+      });
+      expect(wordsOf()).toEqual(["Got the video", "Working out why it worked"]);
+      expect(steps()[1]!.querySelectorAll('[data-part="step-slot"]')).toHaveLength(6);
+      act(() => {
+        vi.advanceTimersByTime(4_000);
+      });
+      expect(steps()[1]!.querySelectorAll('[data-part="step-cover"]')).toHaveLength(6);
+      expect(steps()[1]!.querySelectorAll('[data-part="step-slot"]')).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("w5f / w5o: an answered remix — \"Built on @creator_one · 3 steps\" above its card; w5o opens it: the chip, the frames, the check on the last", () => {
+    const { unmount } = render(<DevAnswers state="w5f" skin="light" frames={null} />);
+    expect(screen.getByRole("button", { name: "Built on @creator_one · 3 steps" })).toHaveAttribute("aria-expanded", "false");
+    expect(steps()).toHaveLength(0);
+    unmount();
+    render(<DevAnswers state="w5o" skin="light" frames={null} />);
+    expect(screen.getByRole("button", { name: "Hide earlier steps" })).toHaveAttribute("aria-expanded", "true");
+    expect(wordsOf()).toEqual(["Got the video", "Worked out why it worked", "Reworked it for your audience"]);
+    expect(steps()[0]!.querySelector('[data-part="step-chip"]')).toHaveTextContent("@creator_one");
+    expect(steps()[1]!.querySelectorAll('[data-part="step-cover"]')).toHaveLength(6);
+    expect(steps()[1]!.querySelectorAll('[data-part="step-slot"]')).toHaveLength(0);
+    expect(steps()[2]!.querySelector('[data-part="step-check"]')).not.toBeNull();
   });
 
   it("w6: explore's first step; checking them dim", () => {
@@ -509,7 +548,7 @@ describe("/dev/answers: the wait (the rail, spec §9)", () => {
     expect(document.querySelector(".bg-accent")).toBeNull();
   });
 
-  it.each(["w1", "w2", "w3", "w4", "w5", "w6", "w7", "wa", "wap", "wt", "wl", "wc", "wo", "wf"] as const)(
+  it.each(["w1", "w2", "w3", "w4", "w5", "w5p", "w5f", "w5o", "w6", "w7", "wa", "wap", "wt", "wl", "wc", "wo", "wf"] as const)(
     "%s: coral only as the one live dot, and no count of what was pulled",
     (state) => {
       const { container } = render(<DevAnswers state={state} skin="dark" frames={null} />);

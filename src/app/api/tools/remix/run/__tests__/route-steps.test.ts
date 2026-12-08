@@ -26,6 +26,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { runRemixPipeline } from "@/lib/tools/runners/remix-runner";
 import { loadMessages } from "@/lib/threads/messages";
+import { stepsSummary } from "@/lib/tools/run-steps";
 
 const THREAD = "thread-remix";
 const LINK = "https://www.tiktok.com/@maker/video/7300000000000000001";
@@ -115,6 +116,41 @@ describe("POST /api/tools/remix/run — its steps, kept on the question the clie
     expect(question!.run!.steps.map((s) => s.status)).toEqual(["done", "done", "done"]);
     expect(question!.run!.ended).toBe("done");
     expect(answer!.steps!.map((s) => s.words)).toEqual(["Got the video", "Worked out why it worked", "Reworked it for your audience"]);
+  });
+
+  it("the post and the decode's frames reach the steps: the chip on get, the strip on decode, and the line built on the post", async () => {
+    const FRAME = (idx: number) => ({ kind: "frame" as const, image: `https://proj.supabase.co/sign/filmstrips/bp/scrub/${idx}.jpg?token=t`, idx });
+    (runRemixPipeline as Mock).mockImplementation(
+      async ({ onStage, onEvidence, onFrames }: { onStage?: Stage; onEvidence?: (e: unknown) => void; onFrames?: (stage: string, f: unknown) => void }) => {
+        onStage?.("Resolving", "active");
+        onEvidence?.({ headline: "Reworking this video", items: [{ kind: "video", label: "maker", image: "https://p16.tiktokcdn-us.com/c.jpeg", metric: "6.2M views" }] });
+        onStage?.("Resolving", "done");
+        onStage?.("Decoding", "active");
+        onFrames?.("Decoding", { items: [], slots: 6 });
+        onFrames?.("Decoding", { items: [FRAME(0), FRAME(1)], slots: 6 });
+        onStage?.("Decoding", "done");
+        onStage?.("Adapting", "active");
+        onStage?.("Adapting", "done");
+        return { blocks: [card()], warnings: [], blueprint: null };
+      },
+    );
+    await userTurn({ text: LINK, skill: "remix" });
+
+    const raw = await remix();
+
+    const decodeFrames = frames(raw, "run-step").filter((s) => s.id === "decode");
+    expect(decodeFrames.map((s) => s.evidence)).toEqual([
+      undefined,
+      { slots: 6 },
+      { items: [FRAME(0), FRAME(1)], slots: 6 },
+      { items: [FRAME(0), FRAME(1)] },
+    ]);
+    // The old look's evidence frames: only the post, as before.
+    expect(frames(raw, "evidence")).toHaveLength(1);
+    const [question, answer] = await loadMessages(THREAD);
+    expect(question!.run!.steps[0]!.evidence?.source?.handle).toBe("maker");
+    expect(question!.run!.steps[1]!.evidence).toEqual({ items: [FRAME(0), FRAME(1)] });
+    expect(stepsSummary(answer!.steps!)).toBe("Built on @maker · 3 steps");
   });
 
   it("a run that makes no card and sends no error: the last step is crossed in its working words, the question's run ends failed", async () => {

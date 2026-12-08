@@ -236,6 +236,10 @@ export async function POST(request: Request): Promise<Response> {
           // the loading spine shows the WORK, not just the step name. Additive: a client that
           // does not parse `evidence` is unaffected.
           onEvidence: (evidence) => send("evidence", evidence),
+          // The source's own frames under "Working out why it worked", filling in while the decode reads
+          // (owner 2026-12-08). The new look's steps only: never an `evidence` frame, so the old look's rail
+          // is unchanged.
+          onFrames: (stage, frames) => recorder.frames(stage, frames),
           // FLYWHEEL-02: pin the predicted vector for this run (text skill → no analysis).
           pin: { supabase, analysisId: null },
         });
