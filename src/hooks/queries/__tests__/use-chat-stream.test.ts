@@ -16,6 +16,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useChatStream } from "@/hooks/queries/use-chat-stream";
+import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
+import { forgetResumesSent, resumeSent } from "@/lib/thread-next/resumes-sent";
 import { encodeSSE } from "@/test/fixtures/stage-events";
 
 function mockSSEResponse(frames: string[]): Response {
@@ -449,5 +451,73 @@ describe("useChatStream — the request body (Stage B riders)", () => {
       await result.current.start("Rewrite these.", "tiktok", "hooks", { cards: [] });
     });
     expect(sentBody()).not.toHaveProperty("cards");
+  });
+});
+
+describe("useChatStream — the usd meter's chat wall (a pre-stream 402)", () => {
+  const body = {
+    error: "credit_quota_exceeded",
+    message: "You've used this week's usage. It resets on Monday.",
+    tier: "starter",
+    inTrial: false,
+    reason: "allowance",
+    percentUsed: 100,
+    resetsAt: "2026-12-14T00:00:00.000Z",
+  };
+  const refusal = () => new Response(JSON.stringify(body), { status: 402, headers: { "Content-Type": "application/json" } });
+
+  it("a pre-stream 402 (the usd meter's chat wall) raises the wall and draws no error line", async () => {
+    const walls: unknown[] = [];
+    const onWall = (e: Event) => walls.push((e as CustomEvent).detail);
+    window.addEventListener(CREDIT_WALL_EVENT, onWall);
+    global.fetch = vi.fn().mockResolvedValueOnce(refusal());
+
+    const { result } = renderHook(() => useChatStream());
+    await act(async () => {
+      await result.current.start("what should I post today?", "tiktok");
+    });
+    window.removeEventListener(CREDIT_WALL_EVENT, onWall);
+
+    expect(walls).toEqual([body]);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isStreaming).toBe(false);
+    // The turn ends as a refused resume does: done, not errored.
+    expect(result.current.isDone).toBe(true);
+  });
+
+  it("a resume refused with the 402 was never consumed: its turn's line keeps offering Retry the rest", async () => {
+    const CUT = "0f6b1a52-8f0e-4c4e-9a4b-2a0f6a1d9c11";
+    global.fetch = vi.fn().mockResolvedValueOnce(refusal());
+    const { result } = renderHook(() => useChatStream());
+    await act(async () => {
+      await result.current.start("what should I post today?", "tiktok", undefined, { resumeOf: CUT });
+    });
+    expect(resumeSent(CUT)).toBe(false);
+    expect(result.current.error).toBeNull();
+    forgetResumesSent();
+  });
+
+  it("a dispatched skill's wall arrives as data in the stream: raised from the frame, a malformed one is dropped", async () => {
+    const walls: unknown[] = [];
+    const onWall = (e: Event) => walls.push((e as CustomEvent).detail);
+    window.addEventListener(CREDIT_WALL_EVENT, onWall);
+    global.fetch = vi.fn().mockResolvedValue(
+      mockSSEResponse([
+        encodeSSE("meta", { coldStart: false }),
+        encodeSSE("credit-wall", { quota: { error: "credit_quota_exceeded" } }),
+        encodeSSE("credit-wall", { quota: body }),
+        encodeSSE("token", { delta: "That one needs more usage." }),
+        encodeSSE("done", {}),
+      ]),
+    );
+    const { result } = renderHook(() => useChatStream());
+    await act(async () => {
+      await result.current.start("give me hooks", "tiktok");
+    });
+    window.removeEventListener(CREDIT_WALL_EVENT, onWall);
+
+    expect(walls).toEqual([body]);
+    expect(result.current.streamingText).toBe("That one needs more usage.");
+    expect(result.current.error).toBeNull();
   });
 });

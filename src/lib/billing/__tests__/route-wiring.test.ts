@@ -137,8 +137,11 @@ describe("every paid tool route gates and bills", () => {
   it("chat/route.ts is free to TALK to, but charges for the skills its agent dispatches", () => {
     // The two halves of this route pull in opposite directions and both matter:
     //
-    //   the TURN is free      — chat is the glue of the product; admission-pricing a sentence would
-    //                           make the thread hostile, so there is no gate on the conversation.
+    //   the TURN is free      — under `credits` (the default): chat is the glue of the product;
+    //                           admission-pricing a sentence would make the thread hostile, so no
+    //                           credit is charged for the conversation. Under `usd` (BILLING_METER,
+    //                           phase 2) the turn is gated by `chatGate` against the weekly dollar
+    //                           meter, like every skill.
     //   the SKILLS are not    — ideas/hooks/script hit the same paid engine as their own routes. For
     //                           months they ran here with no gate and no ledger row, so the identical
     //                           pack cost 1 credit from the skill pill and 0 from chat. That made
@@ -150,6 +153,9 @@ describe("every paid tool route gates and bills", () => {
 
     // No admission price on the conversation itself — a gate on a LITERAL action would be one.
     expect(src, "the chat turn itself must stay free").not.toMatch(/creditGate\(supabase, user, "/);
+    // …under credits. Under the weekly dollar meter (owner 2026-12-08, phase 2) the turn is metered through its
+    // own gate, which reads nothing under credits; an anonymous visitor is never gated.
+    expect(src, "the chat turn is admitted by the usd meter's gate").toMatch(/chatGate\(supabase, user, log\)/);
 
     // …but a dispatched skill goes through the same gate + till as its own dedicated route, priced
     // by the action the skill declares, so the two doors into the engine cannot drift apart.
