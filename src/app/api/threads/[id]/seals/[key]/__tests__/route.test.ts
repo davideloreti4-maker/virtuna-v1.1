@@ -15,6 +15,9 @@ const db = vi.hoisted(() => ({
   error: null as null | { message: string },
   from: [] as string[],
   eqs: [] as [string, unknown][],
+  messages: [] as unknown[],
+  messagesError: null as null | { message: string },
+  selects: [] as string[],
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -23,12 +26,16 @@ vi.mock("@/lib/supabase/server", () => ({
     from: (table: string) => {
       db.from.push(table);
       const query = {
-        select: () => query,
+        select: (columns: string) => {
+          db.selects.push(columns);
+          return query;
+        },
         eq: (column: string, value: unknown) => {
           db.eqs.push([column, value]);
           return query;
         },
         maybeSingle: async () => ({ data: db.row, error: db.error }),
+        order: async () => ({ data: db.messages, error: db.messagesError }),
       };
       return query;
     },
@@ -60,6 +67,9 @@ beforeEach(() => {
   db.error = null;
   db.from = [];
   db.eqs = [];
+  db.messages = [];
+  db.messagesError = null;
+  db.selects = [];
 });
 
 afterEach(() => {
@@ -117,7 +127,7 @@ describe("GET /api/threads/[id]/seals/[key]", () => {
     db.row = sealed({ [HOOK_1]: textSeal(HOOK_1_POPULATION), [HOOK_2]: textSeal(population(22)) });
     const res = await call(GET);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ text: HOOK_1, at: AT, population: HOOK_1_POPULATION, open: true });
+    expect(await res.json()).toEqual({ text: HOOK_1, at: AT, population: HOOK_1_POPULATION, open: true, source: null });
     const second = await call(GET, THREAD, KEY_2);
     expect((await second.json()).population.stopPct).toBe(22);
   });
@@ -162,6 +172,38 @@ describe("GET /api/threads/[id]/seals/[key]", () => {
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({ error: "Server error" });
       expect(log).toHaveBeenCalledWith("[threads/seals] thread read failed:", "connection reset");
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("the video the line was built on, read from the thread's own cards: `source`", async () => {
+    const GET = await load(true);
+    db.row = sealed({ [HOOK_1]: textSeal(HOOK_1_POPULATION) });
+    // What the narrow read returns: the assistant rows' bodies, one bare array and one object form.
+    db.messages = [{ body: [MEAL_PREP_HOOKS[1]!] }, { body: { kcGenVersion: 3, blocks: [...MEAL_PREP_HOOKS] } }];
+    const res = await call(GET);
+    expect(res.status).toBe(200);
+    expect((await res.json()).source).toMatchObject({ handle: "dij.arc", videoUrl: "/clips/dij-arc" });
+    expect(db.from).toEqual(["threads", "messages"]);
+    // The bodies of this thread's assistant rows only: no `select("*")` over the thread.
+    expect(db.selects).toEqual(["id, type, sim_seals", "body"]);
+    expect(db.eqs).toEqual(expect.arrayContaining([["thread_id", THREAD], ["role", "assistant"]]));
+  });
+
+  it("no card holds the line, or the read fails: source null, the result still there; the failure is logged, never sent", async () => {
+    const GET = await load(true);
+    db.row = sealed({ [HOOK_1]: textSeal(HOOK_1_POPULATION) });
+    expect((await (await call(GET)).json()).source).toBeNull();
+    db.messagesError = { message: "statement timeout" };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await call(GET);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.source).toBeNull();
+      expect(JSON.stringify(body)).not.toContain("statement timeout");
+      expect(log).toHaveBeenCalledWith("[threads/seals] source read failed:", "statement timeout");
     } finally {
       log.mockRestore();
     }

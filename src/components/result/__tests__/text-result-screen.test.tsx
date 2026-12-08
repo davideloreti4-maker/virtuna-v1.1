@@ -167,4 +167,15 @@ describe("TextResultScreen", () => {
     expect(await screen.findByText("Would stop, by group")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Script this one/ })).toBeNull();
   });
+
+  it("the seal's source: 'Built on @handle' on the first card", async () => {
+    answerInTurn({
+      [`/api/threads/${THREAD}/seals/${KEY}`]: [
+        [200, { text: HOOK, at: "2026-11-21T00:00:00.000Z", population: HOOK_1_POPULATION, open: true, source: MEAL_PREP_HOOKS[0]!.props.proof }],
+      ],
+      "/api/posted": [[200, { posted: null }]],
+    });
+    renderScreen();
+    expect(await screen.findByRole("link", { name: /^Built on @dij\.arc/ })).toHaveAttribute("href", "/clips/dij-arc");
+  });
 });

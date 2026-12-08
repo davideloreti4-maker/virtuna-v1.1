@@ -8,17 +8,20 @@
  * is quiet: the next send carries the choice anyway (`chosen`). `cancel` drops a flip still settling, unsent:
  * a Try again or Edit makes its own version current, and a flip saved after its new question would make the
  * older version current on reload.
+ *
+ * Each flip names the newest version the screen held when it was made (`newest`): the route refuses it once a
+ * newer version is stored (a Try again pressed while the flip was in flight, or one from another tab).
  */
 import { useCallback, useEffect, useRef } from "react";
 
 export const TURN_CHOICE_SETTLE_MS = 600;
 
 export function useTurnChoice(threadId: string | null): {
-  save: (chosen: string) => void;
+  save: (chosen: string, newest: string) => void;
   flush: () => void;
   cancel: () => void;
 } {
-  const pending = useRef<{ threadId: string; chosen: string } | null>(null);
+  const pending = useRef<{ threadId: string; chosen: string; newest: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cancel = useCallback(() => {
@@ -34,16 +37,16 @@ export function useTurnChoice(threadId: string | null): {
     void fetch(`/api/threads/${encodeURIComponent(p.threadId)}/turn-choice`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chosen: p.chosen }),
+      body: JSON.stringify({ chosen: p.chosen, newest: p.newest }),
       keepalive: true,
     }).catch(() => undefined);
   }, [cancel]);
 
   const save = useCallback(
-    (chosen: string) => {
+    (chosen: string, newest: string) => {
       if (!threadId) return;
       if (pending.current && pending.current.threadId !== threadId) flush();
-      pending.current = { threadId, chosen };
+      pending.current = { threadId, chosen, newest };
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = setTimeout(flush, TURN_CHOICE_SETTLE_MS);
     },
