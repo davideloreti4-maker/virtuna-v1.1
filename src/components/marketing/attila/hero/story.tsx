@@ -16,7 +16,7 @@ import app from "../platform/app.module.css";
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
 import { lineY, SCENE_LINE, SENTENCE } from "./film-data";
 import { PICS } from "./film-markup";
-import { CLIP, CURVE, SCENES } from "./film-script";
+import { CLIP, CURVE, NAMED, SCENES } from "./film-script";
 import { STORY_HOLD as HOLD } from "./story-script";
 import s from "./story.module.css";
 
@@ -84,6 +84,20 @@ export function Story() {
                 <span className={s.chip} data-story-readout="">
                   {HOLD.readout}
                 </span>
+              </div>
+              {/* the scenes under the line (the app's scene strip, as the film draws it): a tile per scene on the line's
+                  time axis, the named one washed in the app's coral */}
+              <div className={s.strip} aria-hidden="true">
+                {SCENES.map(([t0, t1], k) => (
+                  <span
+                    key={k}
+                    style={{ left: `${(t0 / CLIP) * 100}%`, width: `calc(${((t1 - t0) / CLIP) * 100}% - ${k < SCENES.length - 1 ? 3 : 0}px)` }}
+                    data-named={k === NAMED ? "" : undefined}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a scene's frame, 24 px tall */}
+                    <img src={PICS.scene(k)} alt="" loading="lazy" decoding="async" />
+                  </span>
+                ))}
               </div>
               <p className={s.times}>
                 <span>0:00</span>

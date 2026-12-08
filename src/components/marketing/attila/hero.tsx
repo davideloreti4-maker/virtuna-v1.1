@@ -16,7 +16,7 @@ import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
 import { Formats } from "./formats";
 import { SAMPLE } from "./sample";
-import { count, SCALE, spoken } from "./scale";
+import { count, spoken } from "./scale";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
@@ -190,16 +190,17 @@ function TikTokIcon() {
 }
 
 /**
- * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (back,
- * owner 2026-12-08: the audience ring, the twist in two tones, an arrow; it opens the window's caption), the headline (the dataset's live count in the
+ * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (owner
+ * 2026-12-08: a tiny retention line, "See who scrolls before you post", a cream arrow; it opens the simulation's
+ * section under the hero), the headline (the dataset's live count in the
  * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
- * creator's @ in the full tone, then steal and make it yours), the action (with "See how it works" beside it from 960 px)
- * then the strip of real viral posts (formats.tsx), then the app's window under its caption
- * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
+ * creator's @), the action (with "See how it works" beside it from 960 px), then the moving strip of real viral posts
+ * (formats.tsx). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
- * Under 960 px the window is the test story (hero/story.tsx, owner 2026-12-08): the app's result page plays her video to
- * 0:03, then Back to her chat, where she asks why and the answer ends on the fix; the main button stands under it, in
- * the band (band.tsx). From 960 px the window is the film below.
+ * Then the simulation, a section of its own (#clone, owner 2026-12-08): its headline and line, the app's window across
+ * the line into the ink, the example's label under it. Under 960 px the window is the test story (hero/story.tsx): the
+ * app's result page (its line, the scenes under it) plays her video to 0:03, then Back to her chat, where she asks why
+ * and the answer ends on the fix. From 960 px the window is the film below.
  *
  * The window is plain HTML: its sidebar and its result page for the example account, finished and at rest (460 of
  * 1,000 watched to the end, the Audience tab open). The server paints that whole screen, so the window is never empty:
@@ -212,36 +213,27 @@ function TikTokIcon() {
  * the button in the tab order; the film obeys it (hero-film.tsx).
  */
 /**
- * The pill's glyph: the Audience page's ring of viewers in miniature, two rings of dots, and the four that scrolled
- * away dimmed (a third leave by 0:03, as the window under the hero shows). Drawn once, on the server.
+ * The pill's glyph: the result page's retention line in miniature, flat, then the drop at the third second, then
+ * level again: what the simulation shows. Drawn, never said.
  */
-const RING = (() => {
-  const dot = (r: number, n: number, size: number, gone: (i: number) => boolean) =>
-    Array.from({ length: n }, (_, i) => {
-      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-      const cx = +(10 + r * Math.cos(a)).toFixed(2);
-      const cy = +(10 + r * Math.sin(a)).toFixed(2);
-      return <circle key={`${r}-${i}`} cx={cx} cy={cy} r={size} opacity={gone(i) ? 0.28 : 1} />;
-    });
-  return (
-    <svg viewBox="0 0 20 20" fill="currentColor">
-      {dot(7.6, 14, 1.15, (i) => i >= 2 && i <= 5)}
-      {dot(3.9, 7, 1.05, (i) => i === 2)}
-    </svg>
-  );
-})();
+const CURVE_GLYPH = (
+  <svg viewBox="0 0 20 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M1.5 3h4.2c1.2 0 1.6 5.6 3.4 6.4 1.5.7 5.4.6 9.4.6" />
+    <circle cx="18.5" cy="10" r="1.6" fill="currentColor" stroke="none" />
+  </svg>
+);
 
 export function Hero() {
   const w = WORDS.hero;
   return (
+    <>
     <section className={h.hero} aria-labelledby="attila-hero">
-      <HeroFilm />
       <a href="#clone" className={h.pill}>
         <span className={h.ring} aria-hidden="true">
-          {RING}
+          {CURVE_GLYPH}
         </span>
         <span className={h.pillW}>
-          {w.pill.lead} <b>{w.pill.who(count(SCALE.viewersPerTest))}</b>
+          <b>{w.pill.lead}</b> {w.pill.tail}
         </span>
         <span className={h.pillGo} aria-hidden="true">
           <svg viewBox="0 0 16 16">
@@ -273,9 +265,15 @@ export function Hero() {
             (owner 2026-12-08: "remove the review pill for now") */}
       </div>
       <Formats />
-      <p id="clone" className={h.clone}>
-        <b>{w.clone.title}</b> {w.clone.line}
-      </p>
+    </section>
+    {/* the simulation, a section of its own like the others (owner 2026-12-08: "move the simulation video and title
+        into a separate section … rather than directly connected to hero"); the pill opens it */}
+    <section id="clone" className={h.sim} aria-labelledby="attila-clone">
+      <HeroFilm />
+      <h2 id="attila-clone" className={cn(styles.h2, h.simH)}>
+        {w.clone.title}
+      </h2>
+      <p className={h.simL}>{w.clone.line}</p>
       <div className={h.hs} data-ink-half="">
         <PauseControl className={h.pzHero} />
         <div className={cn(h.stage, "fx-stage")} data-film-window="" role="img" aria-label={filmLabel()}>
@@ -292,7 +290,10 @@ export function Hero() {
           <StoryPlayer />
           <Story />
         </div>
+        {/* the example's label, on the ink under the window (it had a band of its own until 2026-12-08) */}
+        <p className={h.example}>{w.example}</p>
       </div>
     </section>
+    </>
   );
 }

@@ -11,7 +11,7 @@ import { Formats } from "../formats";
 import { handleOf } from "../ledger-data";
 import { FOUNDER, RATING, RESULTS, VOICES, type ResultEntry } from "../proof-data";
 import { mockAllowed, mockProofLive, shown } from "../proof-gate";
-import { Results, titleDays } from "../results";
+import { Results } from "../results";
 import { Trust } from "../trust";
 import { Voices } from "../voices";
 import { setPaused } from "../pause";
@@ -26,7 +26,7 @@ afterEach(() => {
 const MOCKS = [...RATING, ...RESULTS, ...VOICES, ...FOUNDER].filter((e) => e.mock);
 /** Every word of a mock entry a visitor could read: names, handles, quotes, results. */
 const mockWords = [
-  ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, e.after]),
+  ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, `${e.tested.views} views`]),
   ...VOICES.filter((e) => e.mock).flatMap((e) => [e.handle, e.quote, e.result]),
   ...FOUNDER.filter((e) => e.mock).flatMap((e) => [e.name, e.quote]),
   ...RATING.filter((e) => e.mock).map((e) => `${e.count} reviews`),
@@ -189,30 +189,26 @@ describe("the mock entries", () => {
 });
 
 describe("results", () => {
-  it("say the days in the title only when every card took that many", () => {
-    const at = (days: number) => ({ ...RESULTS[0]!, days });
-    expect(titleDays([at(30), at(30)])).toBe(30);
-    expect(titleDays([at(30), at(45)])).toBeNull();
-  });
-
-  it("draw one card per creator as a pair (VolumeReel's): before and after side by side, each dated, its figure large; then who", () => {
+  it("draw one card per creator as a pair (VolumeReel's): the video posted on a guess beside the one tested first, each its views, large; then who", () => {
     render(<Results allowMock />);
     const h2 = screen.getByRole("heading", { level: 2 });
-    expect(h2).toHaveTextContent(`${WORDS.results.title} ${WORDS.results.titleEnd(titleDays(RESULTS))}`);
+    // the angle (owner 2026-12-08): a few hundred views, then millions; the difference named, the test
+    expect(h2).toHaveTextContent("Same creator. Only one was tested first.");
     const cards = screen.getAllByRole("listitem", { name: new RegExp(`of ${RESULTS.length}$`) });
     expect(cards).toHaveLength(RESULTS.length);
     RESULTS.forEach((e, i) => {
       const card = cards[i]!;
       const panes = [...card.querySelectorAll("figure")];
-      // two tall cards, before then after, each its moment in a chip and its figure with what it measures
-      expect(panes.map((f) => f.getAttribute("data-when"))).toEqual(["before", "after"]);
-      expect(panes[0]!.querySelector("figcaption")).toHaveTextContent(`${WORDS.results.before} · ${e.beforeDate}`);
-      expect(panes[1]!.querySelector("figcaption")).toHaveTextContent(`${WORDS.results.after} · ${e.afterDate}`);
-      expect(panes[0]!.querySelector("p")!.textContent).toBe(`${e.before} ${e.measure}`);
-      expect(panes[1]!.querySelector("p")!.textContent).toBe(`${e.after} ${e.measure}`);
-      // a mock has no screenshot: a stand-in named as the profile at that moment
-      expect(within(card).getByRole("img", { name: WORDS.results.shot(e.handle, WORDS.results.after, e.afterDate) })).toBeInTheDocument();
-      // then who, once: the platform's mark, the name, the Example tag; the @ is on the cards
+      // two tall cards: which video in a chip, its views at the foot
+      expect(panes.map((f) => f.getAttribute("data-which"))).toEqual(["guessed", "tested"]);
+      expect(panes[0]!.querySelector("figcaption")).toHaveTextContent(WORDS.results.guessed);
+      expect(panes[1]!.querySelector("figcaption")).toHaveTextContent(WORDS.results.tested);
+      expect(panes[0]!.querySelector("p")!.textContent).toBe(`${e.guessed.views} ${WORDS.results.views}`);
+      expect(panes[1]!.querySelector("p")!.textContent).toBe(`${e.tested.views} ${WORDS.results.views}`);
+      // a mock has no footage: a drawn stand-in, named for a reader as the video it stands for
+      expect(within(card).getByRole("img", { name: WORDS.results.video(e.handle, WORDS.results.tested, e.tested.views) })).toBeInTheDocument();
+      expect(card.querySelector("img")).toBeNull();
+      // then who, once: the platform's mark, the name, the Example tag
       const who = card.lastElementChild!;
       expect(within(who as HTMLElement).getByText(e.name)).toBeInTheDocument();
       expect(within(who as HTMLElement).getByRole("img", { name: e.platform })).toBeInTheDocument();
@@ -220,6 +216,23 @@ describe("results", () => {
       // an example has no account to open: no link on a mock card (its url is "#")
       expect(within(card).queryByRole("link")).toBeNull();
     });
+  });
+
+  it("are a few hundred views beside millions, and every mock shows no face and no footage", () => {
+    for (const e of RESULTS) {
+      expect(e.guessed.views).toMatch(/^\d{2,3}$/);
+      expect(e.tested.views).toMatch(/^\d+(\.\d)?M$/);
+      if (e.mock) expect([e.face, e.guessed.poster, e.guessed.video, e.tested.poster, e.tested.video]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    }
+  });
+
+  it("draw a real entry's own posts and its account link", () => {
+    const real = { ...RESULTS[0]!, mock: undefined, guessed: { views: "212", poster: "/landing/real-a.webp" }, tested: { views: "1.8M", poster: "/landing/real-b.webp" }, url: "https://example.com/real" };
+    render(<Results entries={[real]} allowMock={false} />);
+    const imgs = [...document.querySelectorAll<HTMLImageElement>("#results figure img")];
+    expect(imgs.map((i) => i.getAttribute("src"))).toEqual(["/landing/real-a.webp", "/landing/real-b.webp"]);
+    for (const i of imgs) expect(i).toHaveAttribute("loading", "lazy");
+    expect(screen.getByRole("link", { name: /See the account/ })).toHaveAttribute("href", real.url);
   });
 });
 
@@ -374,13 +387,15 @@ describe("the moving strip under the hero's button: real posts, not proof", () =
     }
   });
 
-  it("stands under the hero's button, above the window's caption, in production as well", () => {
+  it("stands under the hero's button, last in the hero, in production as well", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("LANDING_MOCK_PROOF", "off");
     render(<AttilaLanding />);
     const strip = document.querySelector("[data-formats]")!;
     expect(strip.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
-    expect(strip.nextElementSibling!.id).toBe("clone");
+    // the hero ends on it; the simulation is a section of its own after it (owner 2026-12-08)
+    expect(strip.nextElementSibling).toBeNull();
+    expect(strip.closest("section")!.nextElementSibling!.id).toBe("clone");
     // each post once where readers see it (the loop's second copy is hidden)
     for (const c of COVERS) expect(document.querySelectorAll(`li:not([aria-hidden]) img[src="${c.img}"]`)).toHaveLength(1);
   });

@@ -20,16 +20,21 @@ const START = `Try Attila for ${TRIAL.price}`;
 afterEach(cleanup);
 
 describe("AttilaLanding", () => {
-  it("holds the phone window (the test story) beside the film, and the main button after the example's label", () => {
+  it("gives the simulation a section of its own after the hero: its headline, its line, the phone story beside the film, the example's label", () => {
     const { container } = render(<AttilaLanding />);
     const hero = container.querySelector('section[aria-labelledby="attila-hero"]')!;
-    expect(hero.querySelector("[data-story-window]")).not.toBeNull();
-    expect(hero.querySelector("[data-film-window]")).not.toBeNull();
-    const note = container.querySelector("#why p")!;
-    expect(note.textContent).toBe(WORDS.hero.example);
-    // one button in the hero (owner 2026-12-08): nothing under the window's label
-    expect(note.nextElementSibling).toBeNull();
-    expect(container.querySelector("#why a")).toBeNull();
+    // not in the hero any more (owner 2026-12-08: "a separate section same as the others")
+    expect(hero.querySelector("[data-story-window], [data-film-window]")).toBeNull();
+    const sim = hero.nextElementSibling!;
+    expect(sim.id).toBe("clone");
+    expect(within(sim as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent(WORDS.hero.clone.title);
+    expect(sim.textContent).toContain(WORDS.hero.clone.line);
+    expect(sim.querySelector("[data-story-window]")).not.toBeNull();
+    expect(sim.querySelector("[data-film-window]")).not.toBeNull();
+    // the example's label under the window, and no button in the section (its band went: 2026-12-08)
+    expect(within(sim as HTMLElement).getByText(WORDS.hero.example)).toBeInTheDocument();
+    expect(sim.querySelector("a")).toBeNull();
+    expect(container.querySelector("#why")).toBeNull();
   });
 
   it("leads with the pill, the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
@@ -41,18 +46,19 @@ describe("AttilaLanding", () => {
     // (compared as written: the matcher folds the no-break space that keeps "1M views" on one line)
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
     const hero = h1.closest("section")!;
-    // the pill over the headline, back (owner 2026-12-08: "make it way better"): the audience ring, the twist in two
-    // tones, an arrow; one tap to the window's caption. Its viewers are scale.ts's, the test's size, never typed.
-    const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.lead} ${WORDS.hero.pill.who(count(SCALE.viewersPerTest))}` });
-    expect(pill).toHaveAccessibleName("Test your video on 1,000 audience clones");
+    // the pill over the headline (owner 2026-12-08: "improve the copy and the design"): a tiny retention line, what you
+    // get in two tones, a cream arrow; one tap to the simulation's section
+    const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}` });
+    expect(pill).toHaveAccessibleName("See who scrolls before you post");
     expect(pill).toHaveAttribute("href", "#clone");
     expect(pill.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pill.querySelector("b")).toHaveTextContent("1,000 audience clones");
+    expect(pill.querySelector("b")).toHaveTextContent("See who scrolls");
     // the ring, the arrow and the light round the hairline are drawn, never said; the light's rx is an attribute too
     // (Safari before 17.4 ignores the CSS rx)
     for (const svg of pill.querySelectorAll("svg")) expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(pill.querySelector('rect[pathLength="100"]')).toHaveAttribute("rx", "16");
-    expect(hero.querySelector("#clone")).toHaveTextContent(WORDS.hero.clone.title);
+    // the pill opens the simulation's section, right after the hero
+    expect(hero.nextElementSibling!.id).toBe("clone");
     // the line: TikTok's icon, then the ledger's first row as counted, its creator's @ in the full tone (owner
     // 2026-12-07); it ends there (clean-UX pass 2026-12-08: "Stop guessing. Steal…" cut, the close says it)
     const story = LEDGER[0]!;
@@ -77,7 +83,7 @@ describe("AttilaLanding", () => {
     expect(hero.textContent).not.toMatch(/free|before you pay|no card/i);
     expect(hero.querySelector("[data-hero-figures]")).toBeNull();
     // the window's caption: what the visitor does with the clone (the dataset is the headline's)
-    expect(hero.textContent).toContain(WORDS.hero.clone.line);
+    expect(hero.nextElementSibling!.textContent).toContain(WORDS.hero.clone.line);
     // what Attila is: the footer says it beside the lockup
     expect(within(screen.getByRole("contentinfo")).getByText(WORDS.brand.line)).toBeInTheDocument();
     // no rating and no proof block while proof-data.ts holds only open slots
@@ -124,7 +130,7 @@ describe("AttilaLanding", () => {
   it("runs, under the hero band, results (proof first), the steal story, the 1,000 viewers, their videos, the offer, the founder, the questions, the close", () => {
     render(<AttilaLanding />);
     const ids = [...document.querySelectorAll("main section[id]")].map((s) => s.id);
-    expect(ids).toEqual(["why", "results", "steal", "viewers", "voices", "price", "founder", "questions"]);
+    expect(ids).toEqual(["clone", "results", "steal", "viewers", "voices", "price", "founder", "questions"]);
     // the two app windows, drawn empty by the server (their screens come in the browser when near) and labelled
     for (const w of document.querySelectorAll("[data-app-window]")) {
       expect(w).toHaveAttribute("role", "img");
@@ -152,9 +158,9 @@ describe("AttilaLanding", () => {
   it("is cut: no tour, no band cards, no logo wall, no method, no cost panels; nothing announced as coming; no vendor named", () => {
     render(<AttilaLanding />);
     for (const gone of ["platform", "method", "library", "proof", "receipts"]) expect(document.getElementById(gone)).toBeNull();
-    const band = document.getElementById("why")!;
-    expect(band.querySelector("[data-band], ul")).toBeNull();
-    expect(band.textContent).toBe(WORDS.hero.example);
+    // the band under the window is gone; its label stands under the window in the simulation's section
+    expect(document.getElementById("why")).toBeNull();
+    expect(document.querySelector("[data-band]")).toBeNull();
     expect(document.getElementById("price")!.querySelector("[class*=pieces], [class*=cost], .ax-screen")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Coming soon|OpenAI|Anthropic|DeepSeek|Placeholder|Edit the take|Keep score/);
     // what it cannot do is still said, where a visitor asks

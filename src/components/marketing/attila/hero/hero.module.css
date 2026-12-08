@@ -22,8 +22,8 @@
    a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
    button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
-/* the pill over the headline (back, owner 2026-12-08: "make it way better"): the audience ring in a round chip, the
-   twist in two tones (what you do in the quiet grey, the 1,000 clones in the full tone), an arrow in its own round
+/* the pill over the headline (owner 2026-12-08, "make it way better"): the result's retention line in a round chip,
+   the promise in two tones ("See who scrolls" in the full tone, "before you post" in the grey), the arrow in a cream
    chip that steps right on hover, and the light lapping its hairline (owner 2026-12-07). Matte: a faint fill, a 10%
    hairline, no accent (the count under it holds the accent), no glow. 32 tall: its padding round the 24 px chips. */
 .pill {
@@ -49,14 +49,15 @@
 .pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .ring,
 .pillGo { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.08); }
-.ring svg { width: 18px; height: 18px; color: var(--text); }
-.pillW { color: rgba(255, 255, 255, 0.6); }
+.ring svg { width: 16px; height: 12px; color: var(--text); }
+.pillW { padding-right: 2px; color: rgba(255, 255, 255, 0.6); }
 .pillW b { font-weight: 560; color: var(--text); }
-.pillGo { color: var(--text); transition: transform 0.18s ease, background-color 0.16s; }
+/* the arrow in the page's action colour: the one thing here that says "tap" */
+.pillGo { background: var(--action); color: var(--on-action); transition: transform 0.18s ease, background-color 0.16s; }
 .pillGo svg { width: 13px; height: 13px; }
 @media (hover: hover) {
   .pill:hover { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
-  .pill:hover .pillGo { transform: translateX(2px); background: rgba(255, 255, 255, 0.12); }
+  .pill:hover .pillGo { transform: translateX(2px); background: var(--action-hover); }
 }
 /* under 380 px: 12.5 px words and tighter gaps, so a 360 phone keeps room to spare for a fallback font or text scaling */
 @media (max-width: 379.98px) {
@@ -66,7 +67,7 @@
 @media (max-width: 359.98px) {
   .pill { gap: 5px; padding: 3px; font-size: 12px; }
   .ring, .pillGo { width: 22px; height: 22px; }
-  .ring svg { width: 16px; height: 16px; }
+  .ring svg { width: 14px; height: 10px; }
   .lap rect { rx: 13.5px; }
 }
 /* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once
@@ -146,13 +147,14 @@
 /* the window's name, over it. On a ~664-tall first screen it starts under the fold, the window with it: VolumeReel's
    first screen shows no picture (at 390 x 664 the caption's top is just under the fold; on a taller phone, 390 x 844
    or 357 x 780, the caption still shows) */
-.clone { max-width: 30em; margin: 96px auto 0; scroll-margin-top: 88px; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
-.clone b { display: block; margin-bottom: 2px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
-/* the trust line under the button (trust.tsx, owner 2026-12-08: proof in the first screen) takes its room out of the
-   caption's margin, so the window starts where it did */
-.go:has([data-trust]) + .clone { margin-top: 38px; }
-/* the strip of real posts under the button (formats.tsx) stands between them: the caption keeps its air under it */
-[data-formats] + .clone { margin-top: 44px; }
+/* the simulation's own section (owner 2026-12-08), on the page's rhythm: 96 over its headline on a phone, the line under
+   it, 24 to the window; the window still crosses into the ink band under it */
+.sim { --hg: var(--g); position: relative; padding: 96px var(--hg) 0; scroll-margin-top: 56px; }
+.sim > :not(.hs) { position: relative; z-index: 2; }
+.simH { max-width: 1120px; margin: 0 auto; }
+.simL { max-width: 1120px; margin: 6px auto 0; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: balance; }
+/* the example's label under the window, on the ink, right-aligned to the window's edge */
+.example { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; padding: 10px 0 20px; text-align: right; font-size: 12.5px; line-height: 18px; color: rgba(255, 255, 255, 0.4); }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
   .pill { margin-bottom: 32px; padding: 5px; font-size: 14px; line-height: 20px; }
@@ -167,10 +169,11 @@
   .go > a { width: auto; padding: 0 30px; }
   .demo { display: flex; }
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
-  .clone { margin-top: 56px; font-size: 17px; line-height: 25px; }
-  .go:has([data-trust]) + .clone { margin-top: 48px; }
-  [data-formats] + .clone { margin-top: 56px; }
-  .clone b { font-size: 26px; line-height: 32px; }
+  /* the simulation's section: 112 over its headline, the headline and its line centred over the wide window */
+  .sim { padding-top: 112px; }
+  .simH,
+  .simL { text-align: center; }
+  .simL { font-size: 18px; line-height: 27px; }
 }
 
 /* the window, across the line between the paper and the ink band */

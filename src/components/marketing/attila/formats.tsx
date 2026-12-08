@@ -26,8 +26,8 @@ function Tile({ c, copy }: { c: CoverRow; copy: boolean }) {
         aria-label={WORDS.formats.see(handle, views)}
         tabIndex={copy ? -1 : undefined}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- a 136 px still in the first screen: lazy, low priority */}
-        <img src={c.img} alt="" width={136} height={242} loading="lazy" decoding="async" fetchPriority="low" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- a 128 px still in the first screen: lazy, low priority */}
+        <img src={c.img} alt="" width={128} height={228} loading="lazy" decoding="async" fetchPriority="low" />
         {c.video && <video data-src={c.video} muted playsInline loop preload="none" aria-hidden="true" />}
         <span className={x.fmtW} aria-hidden="true">
           <b>

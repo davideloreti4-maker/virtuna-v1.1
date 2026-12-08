@@ -35,25 +35,24 @@ export type RatingEntry = {
  * profile screenshots are theirs, unedited (a mock draws a plain stand-in from the numbers); `stats` are up to two
  * more figures from their own analytics.
  */
+/** One of a creator's two videos: its views as counted, and its picture (real); a mock has none and draws a stand-in. */
+export type ResultVideo = { views: string; poster?: string; video?: string };
+
+/**
+ * One creator's two videos (owner 2026-12-08: "a video getting a couple hundred views and after Attila millions", as
+ * VolumeReel's "These reactions already went viral."): the one posted on a guess and the one tested first. A real entry
+ * brings both posts and the account; a mock shows no face and no footage.
+ */
 export type ResultEntry = {
   mock?: true;
   /** "Maya R." */
   name: string;
   handle: string;
   platform: Platform;
-  /** what the big figure counts: "Followers", "Views a video", "Earned a month" */
-  measure: string;
-  before: string;
-  after: string;
-  /** the dates of the two screenshots ("Sep 2"), and the days between them */
-  beforeDate: string;
-  afterDate: string;
-  days: number;
-  /** their profile, as screenshots (real); a mock has none and draws `profile` instead */
-  shots?: { before: string; after: string };
-  /** a mock's stand-in screenshots: the profile's counts (following, followers, likes), before and after */
-  profile?: { before: readonly [string, string, string]; after: readonly [string, string, string] };
-  stats: readonly { figure: string; label: string }[];
+  /** before Attila: posted on a guess */
+  guessed: ResultVideo;
+  /** with Attila: tested on their clones first */
+  tested: ResultVideo;
   /** the account, so the result can be checked */
   url: string;
   face?: string;
@@ -111,60 +110,9 @@ export const RATING: readonly RatingEntry[] = [
 ];
 
 export const RESULTS: readonly ResultEntry[] = [
-  {
-    mock: MOCK,
-    name: "Maya R.",
-    handle: "@maya-eats-cheap",
-    platform: "TikTok",
-    measure: "Followers",
-    before: "1,204",
-    after: "48.6K",
-    beforeDate: "Sep 2",
-    afterDate: "Oct 17",
-    days: 45,
-    profile: { before: ["212", "1,204", "9,810"], after: ["240", "48.6K", "1.9M"] },
-    stats: [
-      { figure: "2.3M", label: "views, one post" },
-      { figure: "$3,800", label: "first brand deal" },
-    ],
-    url: "#",
-  },
-  {
-    mock: MOCK,
-    name: "Jordan K.",
-    handle: "@jordan-lifts-daily",
-    platform: "Instagram",
-    measure: "Views a video",
-    before: "820",
-    after: "61K",
-    beforeDate: "Aug 4",
-    afterDate: "Sep 3",
-    days: 30,
-    profile: { before: ["96", "3,410", "41"], after: ["118", "22.7K", "64"] },
-    stats: [
-      { figure: "1.1M", label: "views, one Reel" },
-      { figure: "19.3K", label: "new followers" },
-    ],
-    url: "#",
-  },
-  {
-    mock: MOCK,
-    name: "Priya S.",
-    handle: "@priya-plans-trips",
-    platform: "TikTok",
-    measure: "Earned a month",
-    before: "$0",
-    after: "$5,100",
-    beforeDate: "Jul 1",
-    afterDate: "Aug 30",
-    days: 60,
-    profile: { before: ["301", "8,730", "112K"], after: ["322", "71.4K", "2.6M"] },
-    stats: [
-      { figure: "4.1M", label: "views, one post" },
-      { figure: "3", label: "brand deals" },
-    ],
-    url: "#",
-  },
+  { mock: MOCK, name: "Maya R.", handle: "@maya-eats-cheap", platform: "TikTok", guessed: { views: "214" }, tested: { views: "2.1M" }, url: "#" },
+  { mock: MOCK, name: "Jordan K.", handle: "@jordan-lifts-daily", platform: "Instagram", guessed: { views: "386" }, tested: { views: "1.4M" }, url: "#" },
+  { mock: MOCK, name: "Priya S.", handle: "@priya-plans-trips", platform: "TikTok", guessed: { views: "451" }, tested: { views: "3.2M" }, url: "#" },
 ];
 
 export const VOICES: readonly VoiceEntry[] = [

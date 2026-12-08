@@ -290,11 +290,12 @@ test.describe("first screen", () => {
         /* the hero's action on the first screen (a phone's in-app browser too; else the floating bar stands in) */
         await expect(page.locator('section[aria-labelledby="attila-hero"] a[data-start-main]')).toBeInViewport();
         /* desktop: the first screen is the hero's words, its action and the strip of real posts under it (VolumeReel's
-           first screen has no window either); the window starts just under it, within a quarter screen (owner 2026-12-07) */
+           first screen has no window either); the window is the next section's (owner 2026-12-08: the simulation in a
+           section of its own), within a screen and a half */
         if (s.name === "desktop") {
           await expect(page.locator("[data-formats]")).toBeInViewport();
           const top = await page.locator("[data-film-window]").evaluate((el) => el.getBoundingClientRect().top / innerHeight);
-          expect(top).toBeLessThan(1.25);
+          expect(top).toBeLessThan(1.5);
         }
         /* line counts: a layout that fails by wrapping is invisible to every other check here. Desktop: the headline in
            2 lines (owner spec, hero v2). Phone: the strip's heading in at most 2 lines. Height against the element's own
@@ -337,7 +338,7 @@ test.describe("first screen", () => {
         /* the pill over the headline, back (owner 2026-12-08): the twist, one tap to the window's caption */
         const pill = page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]');
         await expect(pill).toBeVisible();
-        await expect(pill).toHaveAccessibleName(`${WORDS.hero.pill.lead} ${WORDS.hero.pill.who(count(SCALE.viewersPerTest))}`);
+        await expect(pill).toHaveAccessibleName(`${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}`);
         /* the line: the first ledger row's creator by their @ (owner 2026-12-07) and its numbers; it ends there */
         const story = LEDGER[0]!;
         const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
@@ -377,10 +378,12 @@ test.describe("first screen", () => {
         });
         expect(centred).toBeLessThan(2);
 
-        const band = page.locator("#why");
-        await expect(band.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
-        /* the band under the window holds the example's label alone: no button, no cards, no logo wall */
-        await expect(band.locator("a, ul, [data-band], h2")).toHaveCount(0);
+        /* the simulation's own section: its headline, its line, the window, the example's label under it, no button */
+        const sim = page.locator("#clone");
+        await expect(sim.getByRole("heading", { level: 2 })).toHaveText(WORDS.hero.clone.title);
+        await expect(sim.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
+        await expect(sim.locator("a, ul, [data-band]")).toHaveCount(0);
+        await expect(page.locator("#why")).toHaveCount(0);
 
         const close = page.locator('section[aria-labelledby="attila-close"]');
         await expect(close.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.close.title} ${WORDS.close.titleEnd(priceWords().trialPrice).join(" ")}`);
@@ -399,7 +402,7 @@ test.describe("first screen", () => {
         expect(opened).toEqual(Array(5).fill(false));
 
         const order = await page.evaluate(() =>
-          ["h1", "#why", "#results", "#steal", "#viewers", "#voices", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
+          ["h1", "#clone", "#results", "#steal", "#viewers", "#voices", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
             (sel) => document.querySelector(sel)!.getBoundingClientRect().top,
           ),
         );
@@ -446,7 +449,7 @@ test.describe("first screen", () => {
 });
 
 /* a short first screen (owner 2026-12-07, Task 9: VolumeReel's air): the whole button on screen at 390 × 664 and at
-   360 × 640, and at 390 × 664 the caption (#clone), with the window under it, starts below the fold. Read from the boxes:
+   360 × 640, and at 390 × 664 the simulation's section (#clone), with the window, starts below the fold. Read from the boxes:
    toBeInViewport() passes on 1 px. The line under the headline is built from LEDGER[0], so a data change can undo this
    without anyone touching the hero. */
 test.describe("short first screen", () => {
@@ -1436,7 +1439,14 @@ test.describe("phone window (the test story)", () => {
             const b = n.getBoundingClientRect();
             return b.width > 0 && (b.left < r.left - 0.5 || b.right > r.right + 0.5);
           }).length;
-          return { h: r.height, text: s1.textContent ?? "", imgs: s1.querySelectorAll("img").length, out, scroll: document.documentElement.scrollWidth - innerWidth, back: el.querySelectorAll("[data-story-back]").length };
+          const moment = el.querySelector("[data-story-moment]")!.getBoundingClientRect();
+          return {
+            h: r.height, text: s1.textContent ?? "", imgs: s1.querySelectorAll("img").length, out, scroll: document.documentElement.scrollWidth - innerWidth,
+            back: el.querySelectorAll("[data-story-back]").length,
+            /* the scene strip under the line (owner 2026-12-08), and the last block still inside the window under it */
+            strip: s1.querySelectorAll("[data-story-plot] ~ div[aria-hidden] > span").length,
+            below: Math.round(moment.bottom - r.bottom),
+          };
         });
         /* no top bar (clean-UX pass 2026-12-08): the window opens on the page itself, 52 px shorter than with its band */
         expect(m.h).toBe(532);
@@ -1445,6 +1455,8 @@ test.describe("phone window (the test story)", () => {
         expect(m.imgs).toBeGreaterThanOrEqual(2);
         expect(m.out, "parts of the result page past the window's sides").toBe(0);
         expect(m.scroll, "sideways scroll").toBeLessThanOrEqual(0);
+        expect(m.strip, "a tile per scene under the line").toBe(7);
+        expect(m.below, "the moment's block inside the window").toBeLessThanOrEqual(0);
         expect(errors).toEqual([]);
       });
 
@@ -1480,8 +1492,8 @@ test.describe("phone window (the test story)", () => {
       expect(counts.find((c) => c !== "670")).toBe("995");
       expect(counts).not.toContain("1,000");
       expect(counts).toContain("670");
-      /* one button in the hero (owner 2026-12-08): none under the window, where the floating bar takes over */
-      await expect(page.locator("#why a")).toHaveCount(0);
+      /* one button in the hero (owner 2026-12-08): none in the simulation's section, where the floating bar takes over */
+      await expect(page.locator("#clone a")).toHaveCount(0);
     });
 
     test("never slides the chat in on an empty picture, even when the poster comes 5 s late", async ({ page }) => {

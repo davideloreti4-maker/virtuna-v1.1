@@ -40,9 +40,9 @@ export const WORDS = {
       line: (handle: string, followers: string, views: string) => `${handle} ${subAfter(followers, views)}`,
       after: subAfter,
     },
-    // the pill over the headline (back, owner 2026-12-08: "add back the pill … but make it way better"): the twist,
-    // one tap from the window that shows it. `who` takes the test's size, scale.ts viewersPerTest.
-    pill: { lead: "Test your video on", who: (viewers: string) => `${viewers} audience clones` },
+    // the pill over the headline (owner 2026-12-08, round 2 of "make it way better": better words): what a visitor
+    // gets, benefit first, in two tones; one tap opens the simulation's section. "See", not "know": it is a simulation.
+    pill: { lead: "See who scrolls", tail: "before you post" },
     // the icon's name for a screen reader
     platform: "TikTok",
     // the second button, beside the action (wide only): the app's story under the hero (section 1, #steal)
@@ -96,12 +96,16 @@ export const WORDS = {
   // Section: results (results.tsx). One card per creator; the entries are proof-data.ts's. The title says the days
   // when every card took the same number of them, and a span that is true of all of them when they differ.
   results: {
-    title: "Same account.",
-    titleEnd: (days: number | null) => (days === null ? "Weeks later." : `${days} days later.`),
-    before: "Before",
-    after: "After",
+    // owner 2026-12-08: a video with a few hundred views, then one with millions, as VolumeReel's "These reactions
+    // already went viral."; the difference named: the second was tested first
+    title: "Same creator.",
+    titleEnd: "Only one was tested first.",
+    guessed: "Posted on a guess",
+    tested: "Tested first",
+    views: "views",
     see: "See the account",
-    shot: (handle: string, when: string, date: string) => `${handle}’s profile ${when.toLowerCase()}, ${date}`,
+    /** a stand-in video's name for a reader: "@maya-eats-cheap’s video posted on a guess, 214 views" */
+    video: (handle: string, which: string, views: string) => `${handle}’s video ${which.toLowerCase()}, ${views} views`,
     cards: "Results",
     card: (i: number, n: number) => `${i} of ${n}`,
   },

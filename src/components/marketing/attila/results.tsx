@@ -1,62 +1,52 @@
 import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
-import { Face, initialsOf, MockTag, OUT, PlatformMark } from "./proof-parts";
+import { MockTag, OUT, PlatformMark } from "./proof-parts";
 import { RESULTS, type ResultEntry } from "./proof-data";
 import { shown } from "./proof-gate";
 import { ResultsDots } from "./results-dots";
 import x from "./sections.module.css";
 import { WORDS } from "./words";
 
-/** The days the title can say for every card: the one number when they all share it; otherwise none. */
-export function titleDays(list: readonly ResultEntry[]): number | null {
-  const days = new Set(list.map((e) => e.days));
-  return days.size === 1 ? [...days][0]! : null;
-}
-
 /**
- * One side of the pair (VolumeReel's "Viral post | VolumeReel" pair, owner 2026-12-08): a tall card, its moment in a
- * chip at the top ("Before · Sep 2"), the creator's own screenshot (real) or a plain stand-in drawn from the counts (a
- * mock: a face, the handle, a few empty tiles; no platform's look is copied), and at its foot the figure that changed,
- * large, with what it measures. The After card has the brighter edge.
+ * One of the pair (VolumeReel's "Viral post | VolumeReel" pair, owner 2026-12-08): a tall 9:16 card, which video it is
+ * in a chip at the top ("Posted on a guess", "Tested first"), the post's own picture (real) or a drawn stand-in (a
+ * mock: no face, no footage, a play mark and two caption bars), and at its foot its views, large. The tested one has
+ * the brighter edge and the full tone.
  */
-function Pane({ e, when }: { e: ResultEntry; when: "before" | "after" }) {
+function Pane({ e, which }: { e: ResultEntry; which: "guessed" | "tested" }) {
   const w = WORDS.results;
-  const after = when === "after";
-  const date = after ? e.afterDate : e.beforeDate;
-  const label = after ? w.after : w.before;
+  const v = e[which];
+  const label = which === "tested" ? w.tested : w.guessed;
+  const name = w.video(e.handle, label, v.views);
   return (
-    <figure className={x.pane} data-when={when}>
-      {e.shots ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the creator's own screenshot, shown as it is
-        <img className={x.paneShot} src={e.shots[when]} alt={w.shot(e.handle, label, date)} loading="lazy" decoding="async" fetchPriority="low" />
+    <figure className={x.pane} data-which={which}>
+      {v.poster ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the creator's own post, shown as it is
+        <img className={x.paneShot} src={v.poster} alt={name} loading="lazy" decoding="async" fetchPriority="low" />
       ) : (
-        <span className={x.paneArt} role="img" aria-label={w.shot(e.handle, label, date)}>
-          <Face initials={initialsOf(e.name)} size={40} />
-          <small>{e.handle}</small>
-          <span className={x.paneGrid} aria-hidden="true">
-            {[0, 1, 2, 3, 4, 5].map((k) => (
-              <i key={k} />
-            ))}
-          </span>
+        <span className={x.paneArt} role="img" aria-label={name}>
+          <i className={x.panePlay} />
+          <i className={x.paneBar} />
+          <i className={x.paneBar} />
         </span>
       )}
-      <figcaption className={x.paneT}>{`${label} · ${date}`}</figcaption>
+      <figcaption className={x.paneT}>{label}</figcaption>
       <p className={x.paneN}>
-        <b>{after ? e.after : e.before}</b> <span>{e.measure}</span>
+        <b>{v.views}</b> <span>{w.views}</span>
       </p>
     </figure>
   );
 }
 
-/** One creator: the pair, before and after, then who they are, in one line. */
+/** One creator: the pair, the guessed video then the tested one, then who they are, in one line. */
 function Card({ e, i, n }: { e: ResultEntry; i: number; n: number }) {
   const w = WORDS.results;
   return (
     <li className={x.rc} data-mock={e.mock ? "" : undefined} aria-label={w.card(i + 1, n)} data-result="">
       <div className={x.pair}>
-        <Pane e={e} when="before" />
-        <Pane e={e} when="after" />
+        <Pane e={e} which="guessed" />
+        <Pane e={e} which="tested" />
       </div>
       <div className={x.rwho}>
         <PlatformMark name={e.platform} className={x.pm} />
@@ -76,8 +66,9 @@ function Card({ e, i, n }: { e: ResultEntry; i: number; n: number }) {
 }
 
 /**
- * Results (owner 2026-12-08, after VolumeReel's "These reactions already went viral."): the headline centred, then per
- * creator the same account side by side, before and after, as two tall cards. On a phone the creators sit in a row you
+ * Results (owner 2026-12-08, after VolumeReel's "These reactions already went viral."): "Same creator. Only one was
+ * tested first.", centred, then per creator two of their videos side by side as two tall cards: the one posted on a
+ * guess (a few hundred views) and the one tested first (millions). On a phone the creators sit in a row you
  * swipe (swipe only, nothing moves by itself), the next peeking, dots under them saying where you are; from 1024 px
  * they stand side by side. Only entries a visitor may see (proof-gate.ts): with none, the section is not drawn.
  * `entries` and `allowMock` are for tests.
@@ -90,7 +81,7 @@ export function Results({ entries = RESULTS, allowMock }: { entries?: readonly R
     <section id="results" className={cn(x.psec, x.rsec, styles.ink)} data-ink="" aria-labelledby="attila-results">
       <div className={x.pIn}>
         <h2 id="attila-results" className={styles.h2}>
-          {w.title} <span className={styles.dim}>{w.titleEnd(titleDays(list))}</span>
+          {w.title} <span className={styles.dim}>{w.titleEnd}</span>
         </h2>
         <ol className={x.row} aria-label={w.cards} data-results="">
           {list.map((e, i) => (

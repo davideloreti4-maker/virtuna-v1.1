@@ -71,7 +71,7 @@
 }
 .row::-webkit-scrollbar { display: none; }
 .row > li { flex: none; scroll-snap-align: start; }
-.dots { display: flex; justify-content: center; gap: 10px; margin-top: 16px; }
+.dots { display: flex; justify-content: center; gap: 10px; margin-top: 12px; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); transition: background-color 0.2s ease; }
 .dots i[data-on] { background: var(--text); }
 @media (min-width: 1024px) {
@@ -104,20 +104,22 @@
 .rc { width: calc(100vw - 2 * var(--g) - 28px); max-width: 360px; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .pane { position: relative; aspect-ratio: 9 / 15; overflow: hidden; border-radius: 16px; background: #191919; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
-.pane[data-when="after"] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
-.paneShot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.paneArt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 46px 10px 0; }
-.paneArt small { max-width: 100%; overflow: hidden; font-size: 11px; line-height: 14px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; text-overflow: ellipsis; }
-.paneGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; width: 100%; margin-top: 8px; }
-.paneGrid i { aspect-ratio: 3 / 4; border-radius: 3px; background: rgba(255, 255, 255, 0.06); }
-/* the moment, in a chip at the top */
-.paneT { position: absolute; left: 8px; top: 8px; display: flex; height: 24px; align-items: center; padding: 0 9px; border-radius: 999px; background: rgba(20, 20, 19, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 11.5px; line-height: 1; font-weight: 600; color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pane[data-when="after"] .paneT { color: var(--text); }
-/* the figure that changed, large, at the foot */
-.paneN { position: absolute; left: 0; right: 0; bottom: 0; display: grid; padding: 36px 12px 12px; background: linear-gradient(to top, #191919 35%, rgba(25, 25, 25, 0) 100%); }
-.paneN b { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.03em; color: rgba(255, 255, 255, 0.45); font-variant-numeric: tabular-nums; }
-.pane[data-when="after"] .paneN b { color: var(--text); }
-.paneN span { font-size: 12px; line-height: 16px; color: var(--mute); }
+.pane[data-which="tested"] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
+.paneShot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* a mock's stand-in video: a soft wash, a play mark, two caption bars; no face, no footage */
+.paneArt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 22px 40%; background: linear-gradient(180deg, #232323 0%, #161616 100%); }
+.pane[data-which="tested"] .paneArt { background: linear-gradient(180deg, #2a2a2a 0%, #181818 100%); }
+.panePlay { width: 40px; height: 40px; margin-bottom: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 4.5v7l5.5-3.5z' fill='%23efefef'/%3E%3C/svg%3E") center / 18px no-repeat; }
+.paneBar { width: 100%; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); }
+.paneBar + .paneBar { width: 64%; }
+/* which video, in a chip at the top */
+.paneT { position: absolute; left: 8px; top: 8px; display: flex; height: 24px; align-items: center; padding: 0 9px; border-radius: 999px; background: rgba(20, 20, 19, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 11.5px; line-height: 1; font-weight: 600; color: rgba(255, 255, 255, 0.6); white-space: nowrap; }
+.pane[data-which="tested"] .paneT { color: var(--text); }
+/* its views, large, at the foot */
+.paneN { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: baseline; gap: 6px; padding: 40px 12px 12px; background: linear-gradient(to top, rgba(17, 17, 17, 0.92) 30%, rgba(17, 17, 17, 0) 100%); }
+.paneN b { font-size: 30px; line-height: 34px; font-weight: 600; letter-spacing: -0.03em; color: rgba(255, 255, 255, 0.5); font-variant-numeric: tabular-nums; }
+.pane[data-which="tested"] .paneN b { color: var(--text); }
+.paneN span { font-size: 13px; line-height: 18px; color: var(--mute); }
 /* who, in one line under the pair */
 .rwho { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
 .rwho > b { min-width: 0; overflow: hidden; font-size: 13.5px; line-height: 19px; font-weight: 560; white-space: nowrap; text-overflow: ellipsis; }
@@ -159,7 +161,7 @@
 .fstats b { display: block; font-size: 22px; line-height: 26px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .fstats span { display: block; font-size: 12px; line-height: 16px; color: var(--mute); }
 .fposts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px var(--g) 0; list-style: none; }
-.fposts li { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 12px; background: linear-gradient(180deg, #242424 0%, #161616 100%); box-shadow: var(--edge); }
+.fposts li { position: relative; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 12px; background: linear-gradient(180deg, #242424 0%, #161616 100%); box-shadow: var(--edge); }
 .fposts img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .fposts span { position: absolute; left: 8px; right: 8px; bottom: 8px; display: grid; }
 .fposts b { display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -235,7 +237,7 @@
 
 /* ── under the hero's button: formats that blew up, a row of real viral posts you swipe. Quiet: the line in the page's
    grey, covers with no frame, the views and the @ on each, the source line under them in the faint grey ── */
-.fmt { margin: 36px calc(-1 * var(--hg, var(--g))) 0; }
+.fmt { margin: 28px calc(-1 * var(--hg, var(--g))) 0; }
 /* over the strip: the library's views, counted (scale.ts), the figure in the full tone */
 .fmtT { padding: 0 var(--g); font-size: 15px; line-height: 21px; color: var(--mute); }
 .fmtT b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -258,7 +260,7 @@
 }
 .fmtView:focus-within .fmtRow,
 :global([data-paused]) .fmtRow { animation-play-state: paused; }
-.fmtRow a { position: relative; display: block; width: 136px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 14px; background: #1a1a1a; color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.fmtRow a { position: relative; display: block; width: 128px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 14px; background: #1a1a1a; color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .fmtRow a:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 .fmtRow img,
 .fmtRow video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }

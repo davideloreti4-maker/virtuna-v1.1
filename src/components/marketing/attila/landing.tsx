@@ -1,4 +1,3 @@
-import { Band } from "./band";
 import { Close } from "./close";
 import { FloatStart } from "./float-start";
 import { Footer } from "./footer";
@@ -34,7 +33,6 @@ export function AttilaLanding() {
       <Header />
       <main>
         <Hero />
-        <Band />
         <Results />
         <Steal />
         <Viewers />
