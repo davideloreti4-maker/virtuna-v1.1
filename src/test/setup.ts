@@ -13,6 +13,16 @@ import { expect, vi } from "vitest";
 import * as axeMatchers from "vitest-axe/matchers";
 expect.extend(axeMatchers);
 
+// The usage ledger's database is an I/O boundary: route suites mock the service client and must not
+// see `usage_costs` writes. cost-ledger.test.ts installs its own writers. Done lazily, when a test
+// first imports the ledger: a static import here would load keep-alive before a suite's own
+// `vi.mock("next/server")` and break it (route-test-card.test.ts).
+vi.mock("@/lib/billing/cost-ledger", async (importOriginal) => {
+  const ledger = await importOriginal<typeof import("@/lib/billing/cost-ledger")>();
+  ledger._setCostWriterForTest({ insert: async () => {}, markDelivered: async () => {} });
+  return ledger;
+});
+
 /**
  * `next/headers` — a DISARMED default cookie store for every test.
  *

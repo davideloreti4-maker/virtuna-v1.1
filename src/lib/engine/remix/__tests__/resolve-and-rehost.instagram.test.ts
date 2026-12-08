@@ -32,6 +32,8 @@ vi.mock("apify-client", () => {
       return {
         waitForFinish: async () => ({ id, defaultDatasetId: "ds-ig", status: "SUCCEEDED" }),
         abort: async () => ({ id, status: "ABORTED" }),
+        // The usage ledger reads each finished run's cost (apify-run.ts recordRunCost).
+        get: async () => ({ id, usageTotalUsd: 0 }),
       };
     }
     dataset() {

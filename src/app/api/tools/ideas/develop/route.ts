@@ -45,6 +45,7 @@ import { runHooksPipeline } from "@/lib/tools/runners/hooks-runner";
 import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { metered } from "@/lib/billing/usage-context";
 
 // ── Cap constants ─────────────────────────────────────────────────────────────
 // anchor is a full idea concept — allow more chars than a chat turn
@@ -52,7 +53,7 @@ const MAX_ANCHOR_LENGTH = 5000;
 
 // ── POST /api/tools/ideas/develop ────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (T-04-03) ───────────────────────────────────────────────
@@ -189,3 +190,6 @@ export async function POST(request: Request): Promise<Response> {
     ideaId: ideaId ?? null,
   });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

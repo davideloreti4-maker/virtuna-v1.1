@@ -25,6 +25,7 @@ vi.mock("apify-client", () => {
           return { defaultDatasetId: "ds-1", status: "SUCCEEDED" };
         },
         abort: async () => ({}),
+        get: async () => ({ usageTotalUsd: 0 }), // the cost read
       };
     }
     dataset() {

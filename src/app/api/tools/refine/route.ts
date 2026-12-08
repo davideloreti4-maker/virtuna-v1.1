@@ -58,6 +58,7 @@ import { withChatVoice } from "@/lib/tools/chat-voice";
 import { plainDashes } from "@/lib/tools/plain-dashes";
 import type { HookCardBlock, IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { metered } from "@/lib/billing/usage-context";
 
 // The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
 export const maxDuration = 300;
@@ -78,7 +79,7 @@ function sseHeaders(): HeadersInit {
 
 // ── POST /api/tools/refine ─────────────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (T-04-03 pattern) ───────────────────────────────────────
@@ -478,3 +479,6 @@ ${fenceUserContent(`Title: "${card.props.title}"`)}
 
 Write ONE short sentence confirming the refine: what changed in the new version. Be direct and specific — reference the actual title. Keep it under 25 words. Do not use bullet points.`;
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

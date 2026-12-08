@@ -1,6 +1,8 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { TRIAL } from "@/lib/pricing";
 import { AttilaLanding } from "../landing";
 import { WORDS } from "../words";
@@ -114,5 +116,50 @@ describe("FloatStart (the floating button on phones)", () => {
     expect(float).toHaveAttribute("inert");
     show();
     expect(float).not.toHaveAttribute("inert");
+  });
+});
+
+describe("FloatStart with the funnel on (the @ fields)", () => {
+  const EXPIRED = "expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+  afterEach(() => {
+    document.cookie = `funnel_v2=; ${EXPIRED}`;
+    document.body.innerHTML = "";
+  });
+
+  it("watches the @ fields that take the main buttons' place once the page runs, and hides while one is on screen", async () => {
+    // As on the site: the server cannot read the switch and renders the page's buttons; the page, hydrated in a browser
+    // with the funnel on, puts the hero's and the close's @ fields in their place.
+    const html = renderToString(<AttilaLanding />);
+    document.cookie = "funnel_v2=1; path=/";
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = html;
+    const root = await act(async () => hydrateRoot(host, <AttilaLanding />));
+    const float = host.querySelector("[data-float-start]")!;
+    const heroField = host.querySelector('form[data-handle-field="hero"]')!;
+    const closeField = host.querySelector('form[data-handle-field="close"]')!;
+    expect(heroField).not.toBeNull();
+    expect(closeField).not.toBeNull();
+    // the floating button's observer: the one watching the offer card
+    const obs = observers.find((o) => o.targets.some((t) => t.matches("[data-price-card]")))!;
+    expect(obs.targets).toContain(heroField);
+    expect(obs.targets).toContain(closeField);
+    // and nothing the page took away (the server's buttons the fields replaced)
+    expect(obs.targets.filter((t) => !t.isConnected)).toEqual([]);
+    const show = (...on: Element[]) =>
+      act(() =>
+        obs.cb(
+          obs.targets.map((t) => ({ target: t, isIntersecting: on.includes(t) }) as unknown as IntersectionObserverEntry),
+          {} as IntersectionObserver,
+        ),
+      );
+    show();
+    expect(float).not.toHaveAttribute("inert");
+    for (const field of [heroField, closeField]) {
+      show(field);
+      expect(float).toHaveAttribute("inert");
+      show();
+      expect(float).not.toHaveAttribute("inert");
+    }
+    act(() => root.unmount());
   });
 });

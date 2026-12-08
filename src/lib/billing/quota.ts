@@ -66,6 +66,8 @@ import {
 } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
 
+import { noteUsageUser } from "./usage-context";
+
 /**
  * WHO the meter is measuring — and `is_anonymous` is part of that identity, not an option
  * beside it.
@@ -546,6 +548,8 @@ export async function getCreditQuotaVerdict(
   cost: number = creditCost(action),
   now: Date = new Date()
 ): Promise<QuotaVerdict> {
+  // The usage ledger learns whose request this is and what it is for (usage-context.ts).
+  noteUsageUser(user.id, action);
   let tier: NumenTier = "free";
   let trial: TrialWindow = { trialStartedAt: null, trialEndsAt: null };
   let periodEnd: Date | null = null;

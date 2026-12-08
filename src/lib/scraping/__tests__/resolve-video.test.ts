@@ -32,7 +32,11 @@ vi.mock("apify-client", () => {
       };
     }
     run() {
-      return { waitForFinish: async () => mockState.actorCallResult, abort: async () => ({}) };
+      return {
+        waitForFinish: async () => mockState.actorCallResult,
+        abort: async () => ({}),
+        get: async () => ({ usageTotalUsd: 0 }), // the cost read
+      };
     }
     dataset(datasetId: string) {
       void datasetId;
@@ -72,6 +76,7 @@ vi.mock("apify-client", () => {
           return mockState.actorCallResult;
         },
         abort: async () => ({}),
+        get: async () => ({ usageTotalUsd: 0 }), // the cost read
       };
     }
     dataset(datasetId: string) {

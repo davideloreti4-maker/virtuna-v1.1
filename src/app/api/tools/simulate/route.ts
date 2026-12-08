@@ -37,11 +37,12 @@ import { getAudience } from "@/lib/audience/audience-repo";
 import { resolveTier } from "@/lib/audience/resolve-tier";
 import { runSimulate } from "@/lib/tools/runners/simulate-runner";
 import type { Audience } from "@/lib/audience/audience-types";
+import { metered } from "@/lib/billing/usage-context";
 
 /** Drafted-message cap (chars) — enforced server-side (T-05-16 / DoS). */
 const MAX_MESSAGE_LENGTH = 2000;
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (T-05-14) — BEFORE any DB read or Flash run ────────────────
@@ -134,3 +135,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "Simulate failed" }, { status: 500 });
   }
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

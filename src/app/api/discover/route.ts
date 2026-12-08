@@ -28,6 +28,7 @@ import { IngestError } from "@/lib/scraping/types";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
 import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { metered } from "@/lib/billing/usage-context";
 
 // Server-side input cap (independent of client). A handle or short niche phrase.
 const MAX_INPUT_LENGTH = 200;
@@ -49,7 +50,7 @@ type DiscoverResponseTile = ReceiptedOutlier & {
   source: string;
 };
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate — before any scrape/cache work ──────────────────────────
@@ -170,3 +171,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "scrape_failed", message }, { status: 502 });
   }
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

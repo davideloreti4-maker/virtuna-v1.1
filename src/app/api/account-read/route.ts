@@ -44,6 +44,7 @@ import { createRunRecorder } from "@/lib/run-steps/recorder";
 import { questionRunWriter } from "@/lib/run-steps/question-run";
 import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 import type { VideoPlatform } from "@/lib/platform/video-link";
+import { metered } from "@/lib/billing/usage-context";
 
 
 // Apify own-account scrape can take 1-3 minutes — allow max 300s (Pitfall 4 / P7 parity).
@@ -61,7 +62,7 @@ function sseHeaders(): HeadersInit {
 
 // ─── POST /api/account-read ──────────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (CR-01 / T-10-12) — before any scrape or DB read ──────────
@@ -370,3 +371,6 @@ export async function POST(request: Request): Promise<Response> {
 
   return new Response(stream, { headers: sseHeaders() });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

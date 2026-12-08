@@ -339,7 +339,8 @@ test.describe("first screen", () => {
         /* the pill over the headline, back (owner 2026-12-08): the twist, one tap to the window's caption */
         const pill = page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]');
         await expect(pill).toBeVisible();
-        await expect(pill).toHaveAccessibleName(`${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}`);
+        /* "to your video" shows from 480 px: a phone's pill says the first half */
+        await expect(pill).toHaveAccessibleName(s.name === "phone" ? WORDS.hero.pill.lead : `${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}`);
         /* the line: the first ledger row's creator by their @ (owner 2026-12-07) and its numbers; it ends there */
         const story = LEDGER[0]!;
         const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
