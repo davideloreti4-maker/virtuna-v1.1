@@ -14,6 +14,10 @@
  * way. The UI shows a customer their balance the moment they have a plan; the flag only decides
  * whether hitting the limit stops them.
  *
+ * Under `BILLING_METER=usd` the `usage` block is the percentage instead: exactly
+ * `{ percentUsed, resetsAt, enforced, inTrial }`, and nothing about dollars or credits (spec §4.5).
+ * The flag flips with phase 3's UI (owner, 2026-12-08), so today's credit UI never reads this shape.
+ *
  * `trialUsed` is here for one reason: every "Start for $1" CTA in the product needs to know
  * whether this account can still HAVE the dollar before it promises one. `/api/whop/checkout`
  * has always denied a second trial server-side; until this field existed the UI could not see
@@ -82,10 +86,18 @@ export async function GET() {
       toDate(row?.current_period_end)
     );
 
-    // The credit block only for a credit verdict; phase-2 plan Task 7 gives the dollar meter its own.
     const usage =
-      quota.meter === "credits"
+      quota.meter === "usd"
         ? {
+            /** 0–100, floored: 100 exactly when the next metered action is refused. Never dollars (spec §4.5). */
+            percentUsed: quota.percentUsed,
+            /** When this usage resets: next Monday 00:00 UTC, or the trial's end. Null with no plan. */
+            resetsAt: quota.resetsAt?.toISOString() ?? null,
+            /** Whether a refusal actually blocks right now (BILLING_ENFORCE_QUOTA, or an anonymous session). */
+            enforced: quota.enforced,
+            inTrial: quota.inTrial,
+          }
+        : {
             /** Credits spent in the window that applies. */
             used: quota.used,
             /** null = unlimited (Studio, outside a trial). */
@@ -99,8 +111,7 @@ export async function GET() {
             /** When this allowance resets — the renewal date, or the day the trial converts. */
             renewsAt: quota.renewsAt?.toISOString() ?? null,
             periodStart: quota.periodStart.toISOString(),
-          }
-        : null;
+          };
 
     if (!row) {
       return NextResponse.json({
