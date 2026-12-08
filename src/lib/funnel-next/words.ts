@@ -84,5 +84,6 @@ export const FUNNEL_WORDS = {
     running: "Playing it to the audience…",
     failed: "The Test didn't finish.",
     retry: "Try again",
+    upload: "Upload a video instead",
   },
 } as const;

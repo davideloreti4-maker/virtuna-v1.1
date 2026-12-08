@@ -243,6 +243,13 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
    *  the upload card (the analyze route may have removed the uploaded file). The kept thread stays. */
   const retryTest = useCallback(() => answer({ testStartedAt: undefined, testFailed: undefined }), [answer]);
 
+  /** Own path, a link Test that did not finish: the buyer chooses an upload instead. Kept as `latestUntestable` (the
+   *  upload path from then on, a reload included: the link is never sent again). */
+  const uploadInstead = useCallback(
+    () => answer({ testStartedAt: undefined, testFailed: undefined, latestUntestable: true }),
+    [answer],
+  );
+
   // The right page for the stage: an audience made → its page; none → the build page; out of the funnel → the
   // build page becomes today's /audience/new (an audience page just draws itself: a replace to the same page would
   // mount this flow again and loop).
@@ -448,7 +455,16 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
   // The Test runs on after the save; one the server failed (under the account card included) or past its time says
   // so, with Try again (one card for both: the failure's words land in its standing alert).
   else if (stage === "testing") card = <TestingCard isOwn={isOwn} failed={false} onRetry={retryTest} />;
-  else if (stage === "test-failed") card = <TestingCard isOwn={isOwn} failed onRetry={retryTest} />;
+  else if (stage === "test-failed")
+    card = (
+      <TestingCard
+        isOwn={isOwn}
+        failed
+        onRetry={retryTest}
+        // Only where Try again sends their latest post's link again; on an upload, Try again is the upload already.
+        onUpload={isOwn && !answers.latestUntestable && !missingLatest ? uploadInstead : undefined}
+      />
+    );
   // The reveal has no card: the page locks itself (below). Done has none: the result opens (above).
 
   // The backdrop is the build as it runs, never an outcome: the card says how it ended (a failed view's sentence and

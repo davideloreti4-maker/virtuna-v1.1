@@ -193,6 +193,7 @@ describe("a Test the server failed: said after the save, kept, Try again in the 
     render(<FunnelFlow facts={SAVED} place={place} />);
     expect(await screen.findByText(W.testing.failed)).toBeTruthy();
     expect(screen.getByRole("heading", { name: W.testing.title(true) })).toBeTruthy();
+    expect(screen.getByRole("button", { name: W.testing.upload })).toBeTruthy();
     expect(kept()).toMatchObject({ userId: USER, testFailed: true, testThreadId: THREAD });
     analyze = () => new Response("{}");
     fireEvent.click(screen.getByRole("button", { name: W.testing.retry }));
@@ -318,6 +319,8 @@ describe("own path: a latest post analyze cannot test (422)", () => {
     // the upload's Test fails too: Try again goes back to the upload, not to the link
     await pick();
     expect(await screen.findByText(W.testing.failed)).toBeTruthy();
+    // already the upload path: Try again is the upload, so no second button for it
+    expect(screen.queryByRole("button", { name: W.testing.upload })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: W.testing.retry }));
     expect(await screen.findByText(W.upload.latestUntestable)).toBeTruthy();
     // a reload: still the upload, still no link
@@ -345,6 +348,33 @@ describe("own path: a latest post analyze cannot test (422)", () => {
     expect(screen.queryByText(W.upload.latestUntestable)).toBeNull();
     expect(await screen.findByText(W.testing.running)).toBeTruthy();
   });
+  it("for now, again and again (Instagram's CDN refused, the cap): 'Upload a video instead' leaves the link for good, a reload included", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    analyze = () => unread("downloadFailed");
+    facts = SAVED;
+    render(<FunnelFlow facts={SAVED} place={place} />);
+    expect(await screen.findByText(W.testing.failed)).toBeTruthy();
+    expect(screen.getByRole("button", { name: W.testing.retry })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: W.testing.upload }));
+    expect(await screen.findByText(W.upload.latestUntestable)).toBeTruthy();
+    const title = screen.getByRole("heading", { name: W.upload.title });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(kept()).toMatchObject({ userId: USER, latestUntestable: true });
+    expect(kept().testFailed).toBeUndefined();
+    expect(kept().testStartedAt).toBeUndefined();
+    cleanup();
+    render(<FunnelFlow facts={SAVED} place={place} />);
+    expect(await screen.findByText(W.upload.latestUntestable)).toBeTruthy();
+    await settle();
+    expect(linksSent()).toBe(1);
+    expect(latestReads()).toBe(1);
+    // the upload path goes on: the upload, then its Test
+    analyze = () => new Response("{}");
+    await pick();
+    await waitFor(() => expect(tested()).toBe(2));
+    expect(bodies[1]).toMatchObject({ input_mode: "video_upload" });
+    expect(linksSent()).toBe(1);
+  });
 });
 
 describe("uploads", () => {
@@ -354,6 +384,8 @@ describe("uploads", () => {
     render(<FunnelFlow facts={SAVED} place={creatorPlace} />);
     expect(await screen.findByText(W.testing.failed)).toBeTruthy();
     expect(screen.getByRole("heading", { name: W.testing.title(false) })).toBeTruthy();
+    // the creator path's Test is already an upload: no second way to one
+    expect(screen.queryByRole("button", { name: W.testing.upload })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: W.testing.retry }));
     expect(await screen.findByText(W.upload.creatorLead("nia.tests"))).toBeTruthy();
     await settle();
