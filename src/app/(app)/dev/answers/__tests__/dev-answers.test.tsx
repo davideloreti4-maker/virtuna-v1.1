@@ -150,20 +150,22 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("This simulation isn't here.")).toBeInTheDocument();
   });
 
-  it("p6: hook 1 opened, simulated: the sheet over the pack, linking to the page", () => {
+  it("p6: hook 1 opened, tested: its video, the number, the groups, Full breakdown to the page; Copy and Save by the heading", () => {
     render(<DevAnswers state="p6" skin="light" frames={null} />);
     const hook1 = "I spent $40 on meal prep and it tasted like regret. Here is the $5 version that actually keeps me alive during finals.";
     const dialog = screen.getByRole("dialog", { name: hook1 });
-    expect(within(dialog).getByRole("link", { name: /^Open the result: / })).toHaveAttribute("href", "/dev/answers?state=p7");
-    expect(within(dialog).getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Full breakdown" })).toHaveAttribute("href", "/dev/answers?state=p7");
+    expect(dialog.querySelector('[data-part="audience-number"]')).toHaveTextContent("30% would stop to watch");
+    expect(within(dialog).getByText("Stop most")).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Built on" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Copy" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-pressed", "false");
     expect(within(dialog).getByRole("button", { name: "Script this one" })).toBeInTheDocument();
   });
 
-  it("p6b: the same hook not simulated: Simulate, no cost shown", () => {
+  it("p6b: the same hook not tested: Test on your audience, no cost shown", () => {
     render(<DevAnswers state="p6b" skin="light" frames={null} />);
-    expect(within(screen.getByRole("dialog")).getByRole("button", { name: /^Simulate: I spent \$40/ })).not.toHaveTextContent(/credit/i);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Test on your audience" })).not.toHaveTextContent(/credit/i);
   });
 
   it("p6i: an idea opened", () => {

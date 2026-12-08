@@ -31,6 +31,7 @@ import { nextFollowups } from "@/lib/thread-next/next-followups";
 import { sealHashOf } from "@/lib/thread-next/seal-hash";
 import type { WireSimSealMap } from "@/lib/onboarding/verdict-seal";
 import {
+  HOOK_1_POPULATION,
   IDEAS_4,
   IDEA_SHEET,
   MEAL_PREP_HOOKS,
@@ -556,28 +557,34 @@ describe("step 2: a pack row opens its details", () => {
     expect(within(dialog).getByRole("heading", { level: 2, name: HOOK_1 })).toBeInTheDocument();
     expect(within(dialog).getByText("Why it works")).toBeInTheDocument();
     expect(within(dialog).getByText("Sad grey food next to textbooks")).toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: /^Proven: @dij\.arc/ })).toHaveAttribute("target", "_blank");
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Built on" })).toBeInTheDocument();
+    expect(dialog.querySelector('[data-sheet="built-on"]')).toHaveAccessibleName(/^Built on @dij\.arc, 50× their followers · 21K views\. Opens the video/);
+    // Copy and Save beside the heading.
+    expect(dialog.querySelector('[data-sheet="heading-aside"]')).toContainElement(within(dialog).getByRole("button", { name: "Save" }));
     expect(within(dialog).queryByText("5/10 stop")).toBeNull();
     expect(within(dialog).queryByText("Mixed")).toBeNull();
   });
 
-  it("Simulate in the sheet runs the thread's one queue once (1 credit); the number lands and the link names the thread and the key", async () => {
+  it("Test on your audience runs the thread's one queue once (1 credit); the ring and 'Testing' while it runs; then the number, the groups and Full breakdown", async () => {
     renderTurn(hooksTurn(), { threadId: THREAD });
     const row = rowButton(HOOK_1);
     fireEvent.click(row);
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: /^Simulate: I spent \$40/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test on your audience" }));
     expect(reacts()).toHaveLength(1);
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: HOOK_1, kind: "hook" }));
-    expect(within(dialog).getByText("Simulating")).toBeInTheDocument();
+    expect(dialog.querySelector('[data-audience="running-ring"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-part="audience-status"]')).toHaveTextContent(/^Testing$/);
     // The row's own slot runs too: one queue.
     expect(within(row.closest("li")!).getByText("Testing")).toBeInTheDocument();
-    await act(async () => reacts()[0]!.resolve(reacted(30)));
-    const link = await within(dialog).findByRole("link", { name: /^Open the result: I spent \$40/ });
+    await act(async () =>
+      reacts()[0]!.resolve(json({ fraction: "3/10 stop", scrollQuote: "", personas: [], population: HOOK_1_POPULATION, slice: null })),
+    );
+    const link = await within(dialog).findByRole("link", { name: "Full breakdown" });
     expect(link).toHaveAttribute("href", `/simulation/hook/${THREAD}/${await sealHashOf(HOOK_1)}`);
-    // The name replaces the content, so the number is read as the link's description (fix round 1).
-    expect(link).toHaveAccessibleDescription("30% would stop to watch");
-    expect(within(dialog).getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(dialog.querySelector('[data-part="audience-number"]')).toHaveTextContent("30% would stop to watch");
+    expect(within(dialog).getByText("Savers")).toBeInTheDocument();
+    expect(within(dialog).getByText("Loyal followers")).toBeInTheDocument();
     expect(reacts()).toHaveLength(1);
   });
 
@@ -586,9 +593,9 @@ describe("step 2: a pack row opens its details", () => {
     renderTurn({ userTurn: "x", blocks: [runHeader("hooks"), hook(fresh)] }, { threadId: THREAD, seals: { [fresh]: seal(41) } });
     fireEvent.click(rowButton(fresh));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("would stop to watch")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("link", { name: /^Open the result/ })).toBeNull();
-    expect(await within(dialog).findByRole("link", { name: /^Open the result/ })).toHaveAttribute(
+    expect(dialog.querySelector('[data-part="audience-number"]')).toHaveTextContent("41% would stop to watch");
+    expect(within(dialog).queryByRole("link", { name: "Full breakdown" })).toBeNull();
+    expect(await within(dialog).findByRole("link", { name: "Full breakdown" })).toHaveAttribute(
       "href",
       `/simulation/hook/${THREAD}/${await sealHashOf(fresh)}`,
     );
@@ -600,7 +607,7 @@ describe("step 2: a pack row opens its details", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    expect(within(screen.getByRole("dialog")).queryByRole("link", { name: /^Open the result/ })).toBeNull();
+    expect(within(screen.getByRole("dialog")).queryByRole("link", { name: "Full breakdown" })).toBeNull();
   });
 
   it("Save keeps the row's own ref and the thread", async () => {
@@ -728,7 +735,7 @@ describe("step 2: a pack row opens its details", () => {
     expect(within(dialog).getByText("The take")).toBeInTheDocument();
     expect(within(dialog).getByText("Why it fits")).toBeInTheDocument();
     expect(within(dialog).getByText("Format")).toBeInTheDocument();
-    expect(await within(dialog).findByRole("link", { name: /^Open the result/ })).toHaveAttribute(
+    expect(await within(dialog).findByRole("link", { name: "Full breakdown" })).toHaveAttribute(
       "href",
       `/simulation/hook/${THREAD}/${await sealHashOf(title)}?as=idea`,
     );

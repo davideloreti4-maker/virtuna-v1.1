@@ -17,7 +17,7 @@ import { PackAnswer, packLastLand, type PackQueue, type PackRow } from "@/compon
 import { RemixAnswer } from "@/components/thread-next/remix-answer";
 import { RunStatus } from "@/components/thread-next/run-status";
 import { ScriptAnswer } from "@/components/thread-next/script-answer";
-import { CopyButton, QuietSaveButton, SaveButton } from "@/components/thread-next/sheet-actions";
+import { QuietCopyButton, QuietSaveButton } from "@/components/thread-next/sheet-actions";
 import { HookSheetBody, IdeaSheetBody, type SheetGauge } from "@/components/thread-next/sheet-body";
 import { StreamedAnswer } from "@/components/thread-next/streamed-text";
 import { NextUserTurn, type UserTurnVideo } from "@/components/thread-next/user-turn";
@@ -436,37 +436,46 @@ function DevLanding({ wait }: { wait: DevTurn }) {
   );
 }
 
-/** The sheet, open when the page opens; it holds its own state, so Escape, the scrim and the handle close it. */
+/** The sheet, open when the page opens; it holds its own state, so Escape, the scrim and the handle close it.
+ *  Copy and Save beside its heading, as the thread draws them (nothing is copied or saved here). */
 function DevSheet({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
-    <AnswerSheet open={open} onOpenChange={setOpen} title={title}>
+    <AnswerSheet
+      open={open}
+      onOpenChange={setOpen}
+      title={title}
+      headingAside={
+        <>
+          <QuietCopyButton copied={false} onCopy={noop} />
+          <QuietSaveButton saved={false} onToggle={noop} />
+        </>
+      }
+    >
       {children}
     </AnswerSheet>
   );
 }
 
-/** The sheet open over its pack (P6): presentational, so nothing is sent, copied or saved. Opens as it
+/** Hook 1's result as the sheet reads it once tested: the result page's own model (p7's numbers). */
+const HOOK_1_RESULT = textResultOf(HOOK_1_POPULATION)!;
+
+/** The sheet open over its pack: presentational, so nothing is sent, copied or saved. Opens as it
  *  mounts; /dev/gallery mounts it on a press. Null for a state with no sheet. */
 export function sheetOf(state: DevAnswersState): React.ReactNode {
-  const actions = (
-    <>
-      <CopyButton copied={false} onCopy={noop} />
-      <SaveButton saved={false} onToggle={noop} />
-    </>
-  );
   if (state === "p6" || state === "p6b") {
     const hook = MEAL_PREP_HOOKS[0]!.props;
     const gauge: SheetGauge = {
-      state: state === "p6" ? sealed(hook.hookLine) : empty,
+      state: state === "p6" ? { kind: "done", value: HOOK_1_RESULT.value } : empty,
       failed: false,
       text: hook.hookLine,
       href: state === "p6" ? RESULT_HREF : null,
       onSimulate: noop,
+      result: state === "p6" ? HOOK_1_RESULT : null,
     };
     return (
       <DevSheet title={hook.hookLine}>
-        <HookSheetBody hook={hook} gauge={gauge} actions={actions} onScript={noop} />
+        <HookSheetBody hook={hook} gauge={gauge} onScript={noop} />
       </DevSheet>
     );
   }
@@ -474,7 +483,7 @@ export function sheetOf(state: DevAnswersState): React.ReactNode {
     const idea = IDEA_SHEET_PROVEN.props;
     return (
       <DevSheet title={idea.title}>
-        <IdeaSheetBody idea={idea} gauge={{ state: empty, failed: false, text: idea.title, href: null, onSimulate: noop }} actions={actions} onScript={noop} onHooks={noop} />
+        <IdeaSheetBody idea={idea} gauge={{ state: empty, failed: false, text: idea.title, href: null, onSimulate: noop }} onScript={noop} onHooks={noop} />
       </DevSheet>
     );
   }
@@ -496,7 +505,7 @@ const isTextResultState =(state: DevAnswersState): state is DevTextResultState =
 export function DevTextResult({ state }: { state: DevTextResultState }) {
   const view: TextResultState =
     state === "p7"
-      ? { kind: "result", text: MEAL_PREP_HOOKS[0]!.props.hookLine, model: textResultOf(HOOK_1_POPULATION)! }
+      ? { kind: "result", text: MEAL_PREP_HOOKS[0]!.props.hookLine, model: HOOK_1_RESULT }
       : state === "p7l"
         ? { kind: "loading" }
         : { kind: "not-found" };
