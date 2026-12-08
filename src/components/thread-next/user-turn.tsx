@@ -1,12 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { useVideoMeta } from "@/hooks/use-video-meta";
+import { isLinkTurn, isVideoFileName } from "@/lib/thread-next/turn-text";
 import { cn } from "@/lib/utils";
 import { formatLength } from "@/lib/video-file";
 
-import { VideoIcon } from "./answer-icons";
+import { PencilIcon, VideoIcon } from "./answer-icons";
+
+export { isVideoFileName } from "@/lib/thread-next/turn-text";
 
 /**
  * Your message (new look, spec 2026-11-20 §4.4; reference
@@ -47,10 +52,6 @@ export function videoOfTurn(blocks: readonly unknown[]): UserTurnVideo | null {
   }
   return null;
 }
-
-/** A video file's name and nothing else ("take 3.mp4"): what a turn without words is stored as. */
-const FILE_NAME = /^[^\n/\\]{1,200}\.(mp4|mov|m4v|webm|mkv|avi|3gp)$/i;
-export const isVideoFileName = (text: string) => FILE_NAME.test(text.trim());
 
 /**
  * The tile. The still is optional: a stored frame address can expire (the card's schema says so),
@@ -104,48 +105,146 @@ function VideoTile({ posterUrl, durationLabel, alone = false }: UserTurnVideo & 
   );
 }
 
-/**
- * A turn whose text is a link (a Simulate run from a TikTok link): the bubble is the link, and no
- * tile, live or reloaded, so the turn reads the same before and after a reload. A file name never
- * holds a "/", so a file turn is never taken for one.
- */
-const LINK = /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}\/\S*$/i;
-const isLinkTurn = (text: string) => LINK.test(text.trim());
+/** The edit box's cap: the chat route's `MAX_MESSAGE_LENGTH`. */
+const EDIT_MAX = 2000;
 
 /**
  * The bubble and, when there is one, the video's tile above it. A tile needs a still or a length;
  * `fileTile` shows it before either is known (the live turn's staged file is a video already).
  * Never on a link turn. A turn whose text is only the video's file name is the tile alone.
+ *
+ * With `onEdit` (the thread's last turn, chat regenerate and edit §6.4): a quiet Edit beside the bubble, on
+ * its start side (owner ruling 2026-12-07), shown on hover and focus with a fine pointer and always with a
+ * coarse one; pressed, the bubble becomes a text box of its shape, with Cancel and Send.
  */
 export function NextUserTurn({
   text,
   video,
   fileTile = false,
+  onEdit,
 }: {
   text: string;
   video?: UserTurnVideo | null;
   fileTile?: boolean;
+  onEdit?: (text: string) => void;
 }) {
   const hasTile = !isLinkTurn(text) && (fileTile || (!!video && (!!video.posterUrl || !!video.durationLabel)));
   const tileOnly = hasTile && isVideoFileName(text);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(text);
+  // A turn that loses its edit (a question sent from the composer meanwhile, a Retry the rest on it) closes its
+  // box and forgets the draft: no box whose Send would do nothing, and none that reopens by itself later.
+  if (editing && !onEdit) {
+    setEditing(false);
+    setDraft(text);
+  }
+  const pencilRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  // The box grows with its words, as the bubble did.
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft, editing]);
+  // Opened: the caret at the end of the words.
+  useEffect(() => {
+    if (!editing) return;
+    const el = boxRef.current;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, [editing]);
+  const cancel = () => {
+    setEditing(false);
+    setDraft(text);
+    // The pencil is back on the next frame: the focus returns to it.
+    requestAnimationFrame(() => pencilRef.current?.focus());
+  };
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    setEditing(false);
+    onEdit?.(t);
+  };
   return (
     // `-mb-0.5`: the thread column spaces its parts 14 apart, 16 from md (ThreadShell); the label
     // sits 12 under the bubble, 14 from md, as the answer-system drawing has it (`.ax-msgs` and
     // `.desk .thread` gaps). `mt-3.5` (not on the first turn): a later question sits 16 further down
     // than that rhythm (`.ax-t2`), 28 under the answer above on a phone and 30 from md.
-    <div className="-mb-0.5 mt-3.5 flex flex-col items-end first:mt-0">
+    <div className="group/ask -mb-0.5 mt-3.5 flex flex-col items-end first:mt-0">
       <h2 className="sr-only">You</h2>
       {hasTile && <VideoTile posterUrl={video?.posterUrl} durationLabel={video?.durationLabel} alone={tileOnly} />}
-      {tileOnly ? (
+      {editing ? (
+        <div className="flex w-full flex-col items-end gap-2">
+          <textarea
+            ref={boxRef}
+            aria-label="Edit your message"
+            value={draft}
+            maxLength={EDIT_MAX}
+            rows={1}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // An input method's key: Esc closing its candidate list, or the Enter that ends a composition
+              // (Safari fires it not composing, as the composer's key, 229). As `editor-field.tsx`.
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === "Escape") {
+                e.preventDefault();
+                cancel();
+              } else if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            // The bubble's shape. 16 on the phone: iOS zooms the page into a field set smaller (as `fact-row.tsx`);
+            // the bubble's 15 from 768.
+            className="w-full resize-none rounded-3xl rounded-br-sm bg-surface-sunken px-[15px] pb-[11px] pt-2.5 text-title text-foreground outline-none md:text-ui"
+          />
+          <div className="flex gap-2">
+            <Button variant="quiet" size="sm" onClick={cancel}>
+              Cancel
+            </Button>
+            <Button variant="primary" size="sm" onClick={send} disabled={!draft.trim()}>
+              Send
+            </Button>
+          </div>
+        </div>
+      ) : tileOnly ? (
         // The file's name: in the turn for a screen reader, not painted.
         <p data-part="file-name" className="sr-only">
           {text}
         </p>
       ) : (
         // `break-words`: a pasted link is one unbroken word; without it the text ran out of the bubble
-        // and was cut at the screen's edge (seen on a real Remix turn, 2026-11-25).
-        <p className="max-w-[80%] whitespace-pre-wrap break-words text-pretty rounded-3xl rounded-br-sm bg-surface-sunken px-[15px] pb-[11px] pt-2.5 text-ui text-foreground">
+        // and was cut at the screen's edge (seen on a real Remix turn, 2026-11-25). `relative`: the Edit
+        // pencil is placed against the bubble.
+        <p className="relative max-w-[80%] whitespace-pre-wrap break-words text-pretty rounded-3xl rounded-br-sm bg-surface-sunken px-[15px] pb-[11px] pt-2.5 text-ui text-foreground">
           {text}
+          {onEdit ? (
+            // Beside the bubble, on its start side, in the room its 80% always leaves (owner ruling 2026-12-07,
+            // spec §6.4): out of the flow, so the turn's spacing is the same with or without it (it comes and goes
+            // with every send). `bottom-1`: centred on the last line (a one-line bubble's middle). 6 from the
+            // bubble, so `tap-44`'s 44 on touch stays off it. A wrapper places it (`tap-44` sets the button's own
+            // `position` on touch) and lets every press through; the pencil is inside the turn's box, so the
+            // pointer stays on the question on its way from the bubble to it. No text in it: the bubble's words
+            // are unchanged.
+            <span className="pointer-events-none absolute bottom-1 right-full mr-1.5 flex">
+              {/* From a fine pointer it waits for the question (hover or focus), hidden and not pressable while
+                  hidden; on touch it is always there (the library row menu's rule, row-menu-layer.tsx). */}
+              <IconButton
+                ref={pencilRef}
+                surface="quiet"
+                aria-label="Edit"
+                title="Edit"
+                onClick={() => {
+                  setDraft(text);
+                  setEditing(true);
+                }}
+                className="pointer-events-auto h-[34px] w-[34px] rounded-lg text-foreground-muted pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/ask:pointer-events-auto pointer-fine:group-hover/ask:opacity-100 pointer-fine:group-focus-within/ask:pointer-events-auto pointer-fine:group-focus-within/ask:opacity-100"
+              >
+                <PencilIcon aria-hidden />
+              </IconButton>
+            </span>
+          ) : null}
         </p>
       )}
     </div>

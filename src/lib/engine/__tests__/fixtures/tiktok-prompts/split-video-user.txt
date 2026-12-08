@@ -1,0 +1,3 @@
+Watch this TikTok video and return the JSON object as specified.
+Creator niche hint: fitness
+Content-type hint: tutorial

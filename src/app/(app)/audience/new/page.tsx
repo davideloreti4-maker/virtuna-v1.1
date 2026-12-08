@@ -14,8 +14,10 @@ import { FunnelRestore } from "@/components/funnel-next/funnel-restore";
 import { PageShell, SurfaceHeader } from "@/components/surfaces/surface-header";
 import { resolveUserAudience } from "@/lib/audience/resolve-user-audience";
 import { ownAudiences } from "@/lib/audience-next/audience-model";
-import { doorOf } from "@/lib/audience-next/build-request";
+import { defaultOwnPlatform, doorOf } from "@/lib/audience-next/build-request";
+import { listConnectedAccounts } from "@/lib/connected-accounts/connected-accounts-repo";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { createClient } from "@/lib/supabase/server";
 import { clientIpOf } from "@/lib/funnel-next/client-ip";
 import { FactsUnavailableError, loadServerFacts } from "@/lib/funnel-next/facts";
@@ -70,11 +72,13 @@ export default async function NewAudiencePage({
   // The new look's page: the old addresses keep choosing a row, and may bring the handle. A name repeated in
   // the address comes as an array whatever the type says: no handle then.
   if (NEW_LOOK_ENABLED) {
+    const [inUse, initialPlatform] = await Promise.all([audienceInUse(), ownPlatform()]);
     return (
       <NewAudienceNext
         initialDoor={doorOf(sp)}
         prefill={typeof sp.handle === "string" ? sp.handle : ""}
-        inUse={await audienceInUse()}
+        inUse={inUse}
+        initialPlatform={initialPlatform}
         guided={sp.guide === "1"}
       />
     );
@@ -119,5 +123,22 @@ async function audienceInUse(): Promise<boolean> {
     return ownAudiences([await resolveUserAudience(supabase, user.id)]).length > 0;
   } catch {
     return false;
+  }
+}
+
+/**
+ * The new look's page: where your own account's choice starts — the platform of your connected account (the
+ * primary first), else TikTok (spec 2026-12-07 §2-A). Signed out, or a read that fails: TikTok.
+ */
+async function ownPlatform(): Promise<VideoPlatform> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return "tiktok";
+    return defaultOwnPlatform(await listConnectedAccounts(supabase, user.id));
+  } catch {
+    return "tiktok";
   }
 }

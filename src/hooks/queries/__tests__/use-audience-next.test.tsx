@@ -740,6 +740,32 @@ describe("useAudienceBuild", () => {
       expect(readOnItsWay(buildRequestOf("describe", "nia.tests")!)).toBe(false);
     });
 
+    it("the same @name on TikTok and on Instagram are two reads: one on its way does not hold back the other", async () => {
+      const INSTAGRAM = buildRequestOf("own", "nia.tests", "instagram")!;
+      const tiktokStream = stream;
+      const tiktok = pageStarts(NIA);
+      await settle();
+      expect(readOnItsWay(NIA)).toBe(true);
+      expect(readOnItsWay(INSTAGRAM)).toBe(false);
+      tiktok.unmount();
+      stream = madeUpStream();
+      const instagram = pageStarts(INSTAGRAM);
+      expect(instagram.answered).toBe(true);
+      await settle();
+      expect(readOnItsWay(NIA)).toBe(true);
+      expect(readOnItsWay(INSTAGRAM)).toBe(true);
+      expect(sent.map((s) => (s.body as BuildRequest).platform)).toEqual(["tiktok", "instagram"]);
+      // Each is known as itself: a new page starting the Instagram read again is told no, and sends nothing.
+      instagram.unmount();
+      expect(pageStarts(INSTAGRAM).answered).toBe(false);
+      await settle();
+      expect(sent).toHaveLength(2);
+      // The TikTok read ends here (afterEach ends the Instagram one), so it is not left on its way.
+      tiktokStream.close();
+      await settle();
+      expect(readOnItsWay(NIA)).toBe(false);
+    });
+
     it.each([
       ["done, the stream closed", () => {
         stream.send("done", { audience: { id: MADE } });

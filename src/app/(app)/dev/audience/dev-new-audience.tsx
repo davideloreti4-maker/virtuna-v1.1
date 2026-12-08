@@ -9,6 +9,7 @@ import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import { buildRequestOf, type NewDoor } from "@/lib/audience-next/build-request";
 import { applyEvent, startBuild, type BuildState } from "@/lib/audience-next/build-state";
 import type { BuildEvent } from "@/lib/audience-next/build-stream";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 
 /**
  * A new audience on local state, for /dev/audience (`dev-audience.tsx` hands these states here): the form,
@@ -64,14 +65,17 @@ function readOf(state: DevNewAudienceState): { build: BuildState; slow: boolean 
 export function DevNewAudience({ state }: { state: DevNewAudienceState }) {
   const [door, setDoor] = useState<NewDoor>(state === "new-describe" ? "describe" : "own");
   const [handle, setHandle] = useState("");
+  const [platform, setPlatform] = useState<VideoPlatform>("tiktok");
   const [description, setDescription] = useState(state === "new-describe" ? DESCRIPTION : "");
   const read = readOf(state);
   return (
     <NewAudienceScreen
       door={door}
       field={door === "describe" ? description : handle}
+      platform={platform}
       onDoor={setDoor}
       onField={door === "describe" ? setDescription : setHandle}
+      onPlatform={setPlatform}
       onSubmit={noop}
       building={
         read ? (

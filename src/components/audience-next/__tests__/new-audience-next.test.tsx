@@ -22,6 +22,7 @@ import { SLOW_AFTER_MS } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS as S, fromVideos, newChatsUse, readCount, stillReading } from "@/lib/audience-next/audience-words";
 import { buildRequestOf, type NewDoor } from "@/lib/audience-next/build-request";
 import { SESSION_EXPIRED_EVENT } from "@/lib/auth/session-expired";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { useShellStore } from "@/stores/shell-store";
 
 import { NewAudienceNext } from "../new-audience-next";
@@ -106,12 +107,12 @@ afterEach(async () => {
   useShellStore.setState({ pushedTitle: "" });
 });
 
-function show(initialDoor: NewDoor = "own", prefill = "", inUse = false) {
+function show(initialDoor: NewDoor = "own", prefill = "", inUse = false, initialPlatform: VideoPlatform = "tiktok") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <NewAudienceNext initialDoor={initialDoor} prefill={prefill} inUse={inUse} />
+        <NewAudienceNext initialDoor={initialDoor} prefill={prefill} inUse={inUse} initialPlatform={initialPlatform} />
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -216,6 +217,25 @@ describe("NewAudienceNext: the form", () => {
     const { container } = show("own");
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("your own account on Instagram: the read is sent with platform instagram", async () => {
+    show("own", "", false, "instagram");
+    expect(screen.getByRole("button", { name: "Instagram" })).toHaveAttribute("aria-pressed", "true");
+    type("@Nia.Tests");
+    press();
+    await settle();
+    expect(calls.map((c) => c.key)).toEqual([CALIBRATE]);
+    expect(calls[0]!.body).toEqual(buildRequestOf("own", "nia.tests", "instagram"));
+  });
+
+  it("the chips change the platform the read is sent on", async () => {
+    show("own");
+    fireEvent.click(screen.getByRole("button", { name: "Instagram" }));
+    type("nia.tests");
+    press();
+    await settle();
+    expect(calls[0]!.body).toMatchObject({ platform: "instagram", handle: "nia.tests" });
   });
 });
 

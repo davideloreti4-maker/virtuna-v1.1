@@ -26,7 +26,7 @@ import { queryKeys } from "@/lib/queries/query-keys";
 import type { PredictionResult } from "@/lib/engine/types";
 import type { StageEvent } from "@/lib/engine/events";
 import { STREAM_TIMEOUT_ERROR } from "@/lib/engine/stream-errors";
-import { resolveRunError } from "@/lib/net/run-failure";
+import { isRunFailureCause, resolveRunError, RUN_FAILURE_SENTINEL } from "@/lib/net/run-failure";
 import { isCreditQuotaExceeded, type CreditQuotaExceeded } from "@/lib/billing/quota-error";
 import { reportSession401, SessionExpiredRefusal } from "@/lib/auth/session-expired";
 import { holdLetGo, reportLetGoRunEnded } from "@/lib/thread-next/let-go-runs";
@@ -62,10 +62,14 @@ export interface PartialStreamState {
 }
 
 export interface AnalysisStreamInput {
-  input_mode: "text" | "tiktok_url" | "video_upload";
+  input_mode: "text" | "tiktok_url" | "video_url" | "video_upload";
   content_text?: string;
   content_type: string;
   tiktok_url?: string;
+  /** A TikTok or Instagram video link (input_mode "video_url"). */
+  video_url?: string;
+  /** The platform an upload is watched on; the server ignores it for a link. */
+  platform?: "tiktok" | "instagram";
   video_storage_path?: string;
   society_id?: string;
   niche?: string;
@@ -296,8 +300,11 @@ export function useAnalysisStream(opts?: UseAnalysisStreamOptions): AnalysisStre
         queryClient.setQueryData(queryKeys.analysis.detail(completeId), data);
       }
     } else if (eventType === "error") {
-      const msg = (data as { error?: string }).error ?? "Unknown error";
-      setError(msg);
+      const body = data as { error?: string; cause?: unknown };
+      const msg = body.error ?? "Unknown error";
+      // A named cause (spec 2026-12-07 §4: a video link that could not be read) reaches the glass as
+      // its sentinel, so the failed turn draws that cause's copy (run-failure.ts) instead of a guess.
+      setError(isRunFailureCause(body.cause) ? RUN_FAILURE_SENTINEL[body.cause] : msg);
       setPhase("error");
     }
     // Unknown event types silently ignored (matches useAnalyze backward compat).

@@ -21,9 +21,10 @@ const INTENTS: ReadonlyArray<{ id: Intent["id"]; label: string; key: "share_pct"
  */
 export const STALLED_AFTER_MS = 360_000;
 
-/** Only an uploaded or linked video has a file the app can sign and play. */
+/** Only an uploaded or linked video (TikTok or Instagram) has a file the app can sign and play. */
 function videoPathOf(row: ResultRow): string | null {
-  const playable = row.input_mode === "video_upload" || row.input_mode === "tiktok_url";
+  const playable =
+    row.input_mode === "video_upload" || row.input_mode === "tiktok_url" || row.input_mode === "video_url";
   return playable && row.video_storage_path ? row.video_storage_path : null;
 }
 

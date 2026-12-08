@@ -30,12 +30,13 @@ import { createLogger } from "@/lib/logger";
 import type { StageEventCallback } from "../events";
 import { emitStageStart, emitStageEnd } from "../events";
 import {
-  STABLE_FOLD_SYSTEM_PROMPT,
+  foldSystemPrompt,
   buildFoldUserContent,
   FoldResponseSchema,
   coerceFoldResponse,
   type FoldResponse,
 } from "./fold-prompts";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import type { PersonaSlot } from "./persona-registry";
 import { combineFoldPlays, watchedThroughFinalScene, type FoldPlay } from "./fold-plays";
 import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "../qwen/client";
@@ -569,6 +570,8 @@ export async function runFold(
   audienceRepaint?: Record<string, string>,
   // The plays to make. Callers leave it out; the measuring script passes its own to compare plans.
   plays: FoldPlay[] = foldPlays(),
+  // The platform the viewers watch on (spec 2026-12-07 §2-D): names the feed in the system prompt.
+  platform: VideoPlatform = "tiktok",
 ): Promise<Wave3FoldOutcome> {
   const stageStart = emitStageStart(onStageEvent, "wave_3_fold", 4);
 
@@ -583,7 +586,7 @@ export async function runFold(
 
   // Built ONCE and shared: every play and every attempt sends the same request.
   const messages: FoldMessages = [
-    { role: "system", content: STABLE_FOLD_SYSTEM_PROMPT }, // byte-stable cache prefix (D-17)
+    { role: "system", content: foldSystemPrompt(platform) }, // byte-stable cache prefix per platform (D-17)
     { role: "user", content: buildFoldUserContent(slots, segments, verbatim, emotionArc, videoUrl, audienceRepaint) },
   ];
 

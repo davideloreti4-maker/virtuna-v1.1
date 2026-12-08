@@ -115,6 +115,23 @@ function makeBundle(videoCount = 3): ProfileBundle {
   };
 }
 
+/** An Instagram bundle as `scrapeInstagramBundle` returns it: reels by shortcode, no shares/saves, no hearts. */
+function makeIgBundle(): ProfileBundle {
+  const bundle = makeBundle(3);
+  return {
+    profile: { ...bundle.profile, heartCount: 0 },
+    videos: bundle.videos.map((v, i) => ({
+      ...v,
+      platformVideoId: `DgIg${i}xkF0`,
+      videoUrl: `https://www.instagram.com/reel/DgIg${i}xkF0/`,
+      shares: null,
+      saves: null,
+      isPinned: false,
+    })),
+    subCoverage: "none",
+  };
+}
+
 const SUCCESS_RESULT = {
   audience: {
     name: "@zachking",
@@ -302,6 +319,35 @@ describe("POST /api/audiences/calibrate — success path (SSE)", () => {
     expect(mockTouchSynced).toHaveBeenCalledWith(expect.anything(), "acct-1");
   });
 
+  it("account_posts is written BEFORE `done`: the latest post is readable when the client sees it", async () => {
+    // The funnel calls GET /api/account-posts/latest on `done`. The write takes real time (it re-hosts covers), so
+    // the posts upsert must have SETTLED before the done frame is enqueued, or that read finds no row.
+    const order: string[] = [];
+    mockCalibrate.mockImplementation(async (_input, deps) => {
+      deps?.onBundle?.(makeBundle(3));
+      return SUCCESS_RESULT;
+    });
+    mockUpsertPosts.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      order.push("posts-written");
+    });
+
+    const res = await callPOST(PERSONAL_BODY);
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+      if (text.includes("event: done") && !order.includes("done-received")) order.push("done-received");
+    }
+
+    expect(order).toEqual(["posts-written", "done-received"]);
+    // Pillar clustering stays after `done`: it is not what the latest-post read needs.
+    expect(mockCluster).toHaveBeenCalledWith(expect.anything(), "user-1", "acct-1");
+  });
+
   it("re-connecting a synced handle UPDATES the canonical audience — one connection, one audience", async () => {
     // The account already manifests as an audience. A second connect-door run must
     // re-calibrate THAT row, not strand a duplicate behind audienceForAccount.
@@ -355,6 +401,31 @@ describe("POST /api/audiences/calibrate — success path (SSE)", () => {
     const frames = await readSse(res);
 
     expect(frames.map((f) => f.event)).toContain("done");
+  });
+
+  it("an Instagram build connects the instagram account and archives its reels under it", async () => {
+    const igBundle = makeIgBundle();
+    mockGetOrCreateAccount.mockResolvedValue({ id: "acct-ig", platform: "instagram", handle: "zachking", is_primary: false });
+    mockCalibrate.mockImplementation(async (_input, deps) => {
+      deps?.onBundle?.(igBundle);
+      return { ...SUCCESS_RESULT, audience: { ...SUCCESS_RESULT.audience, platform: "instagram" } };
+    });
+
+    const frames = await readSse(await callPOST({ ...PERSONAL_BODY, platform: "instagram" }));
+
+    expect(frames.map((f) => f.event)).toContain("done");
+    expect(mockCalibrate.mock.calls[0]![0]).toMatchObject({ handle: "zachking", type: "personal", platform: "instagram" });
+    expect(mockGetOrCreateAccount).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ userId: "user-1", platform: "instagram", handle: "zachking" }),
+    );
+    const [, accountId, userId, platform, handle, videos] = mockUpsertPosts.mock.calls[0]!;
+    expect([accountId, userId, platform, handle]).toEqual(["acct-ig", "user-1", "instagram", "zachking"]);
+    expect(videos).toBe(igBundle.videos);
+    expect(mockUpsertSnapshot).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ accountId: "acct-ig", platform: "instagram" }),
+    );
   });
 });
 
@@ -453,14 +524,64 @@ describe("POST /api/audiences/calibrate — failure shapes", () => {
   it("platform_unsupported → error with retry:false and the domain's own message", async () => {
     mockCalibrate.mockResolvedValue({
       error: "platform_unsupported",
-      message: "Attila can only build an audience from a TikTok account right now.",
+      message: "YouTube can't be read into an audience yet.",
     });
-    const res = await callPOST({ ...PERSONAL_BODY, platform: "instagram" });
+    const res = await callPOST({ ...PERSONAL_BODY, platform: "youtube" });
     const frames = await readSse(res);
 
     const err = frames.find((f) => f.event === "error");
-    expect(err!.data.retry).toBe(false);
+    expect(err!.data).toEqual({ message: "YouTube can't be read into an audience yet.", retry: false });
     expect(String(err!.data.message)).not.toContain("check the handle");
+  });
+
+  it("platform_unsupported with no message of its own: words that name no one platform", async () => {
+    mockCalibrate.mockResolvedValue({ error: "platform_unsupported" });
+    const frames = await readSse(await callPOST({ ...PERSONAL_BODY, platform: "youtube" }));
+    expect(frames.at(-1)).toEqual({
+      event: "error",
+      data: { message: "That platform can't be read into an audience yet.", retry: false },
+    });
+  });
+
+  it("Instagram, nothing found (private or missing): names the account and the platform", async () => {
+    mockCalibrate.mockResolvedValue({ error: "scrape_failed", message: "[apify:not_found_or_private] no reels" });
+    const frames = await readSse(await callPOST({ ...PERSONAL_BODY, platform: "instagram" }));
+    // `unreadable`: the account itself could not be read (controller addition, agreed with the funnel
+    // session) — the one failure a client may treat differently from "try again".
+    expect(frames.at(-1)).toEqual({
+      event: "error",
+      data: { message: "We couldn't read @zachking on Instagram. Check the account is public.", retry: true, unreadable: true },
+    });
+  });
+
+  it("TikTok, nothing found: the words it always had", async () => {
+    mockCalibrate.mockResolvedValue({ error: "scrape_failed", message: "[apify:not_found_or_private] no posts" });
+    const frames = await readSse(await callPOST(PERSONAL_BODY));
+    expect(frames.at(-1)!.data.message).toBe("Calibration failed. Check the handle and try again.");
+    expect(frames.at(-1)!.data.unreadable).toBe(true);
+  });
+
+  it.each([
+    ["tiktok", "the usage cap", "[apify:quota] Monthly usage hard limit exceeded"],
+    ["instagram", "the usage cap", "[apify:quota] Monthly usage hard limit exceeded"],
+    ["instagram", "a failed run", "[apify:provider_unavailable] Apify run status FAILED"],
+    ["instagram", "a run out of time", "[apify:timed_out] no answer within 240s"],
+    ["tiktok", "an unclassified failure", "socket hang up"],
+  ])("%s, %s: { message, retry } only — never `unreadable`", async (platform, _name, message) => {
+    mockCalibrate.mockResolvedValue({ error: "scrape_failed", message });
+    const frames = await readSse(await callPOST({ ...PERSONAL_BODY, platform }));
+    const err = frames.at(-1)!;
+    expect(err.event).toBe("error");
+    expect(Object.keys(err.data).sort()).toEqual(["message", "retry"]);
+    expect(err.data.retry).toBe(true);
+  });
+
+  it("a synthesis failure read the account fine: never `unreadable`, whatever its message carries", async () => {
+    mockCalibrate.mockResolvedValue({ error: "synthesis_failed", message: "[apify:not_found_or_private] watch read nothing" });
+    const frames = await readSse(await callPOST({ ...PERSONAL_BODY, platform: "instagram" }));
+    const err = frames.at(-1)!;
+    expect(String(err.data.message)).toMatch(/^We read @zachking fine/);
+    expect(err.data).not.toHaveProperty("unreadable");
   });
 
   it("thin fallback → fallback event, no account, no posts", async () => {

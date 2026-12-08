@@ -63,7 +63,7 @@ import {
   type ChatTurnKind,
 } from '@/lib/tools/chat-followups';
 import { useOnWriteScriptHook } from '@/lib/hook-test-context';
-import type { BlockOrigin } from '@/components/app/home/rehydrate-thread';
+import type { BlockOrigin, RehydrateTurn } from '@/components/app/home/rehydrate-thread';
 import { videoOfTurn } from '@/components/thread-next/user-turn';
 import { ThreadTurnNext } from '@/components/thread-next/thread-turn-next';
 import { NEW_LOOK_ENABLED } from '@/lib/flags/new-look';
@@ -145,6 +145,8 @@ export interface LiveRun {
   cutOff?: boolean;
   onRetry?: () => void;
   onFindOutliers?: () => void;
+  /** A live Try again or Edit (chat regenerate and edit §6.6): how many versions the turn will have; drawn as `n / n`, disabled. */
+  versionCount?: number | null;
 }
 
 export interface ThreadTurnProps {
@@ -175,6 +177,17 @@ export interface ThreadTurnProps {
    * Default `false`: a turn drawn anywhere else offers none. `PersistedThreadStream` decides it.
    */
   offerResume?: boolean;
+  /** The turn's question row id (chat regenerate and edit). */
+  userMessageId?: string | null;
+  /** Every version of this turn, oldest first; absent for a turn of one. */
+  versions?: RehydrateTurn[];
+  /** The index in `versions` of the version given as this turn. */
+  versionIndex?: number;
+  /**
+   * New look: this turn may offer Try again and Edit, and its arrows choose (§6.2, §6.5): the thread's last
+   * turn with no run in flight. Default false. `PersistedThreadStream` decides it.
+   */
+  offerOps?: boolean;
 }
 
 /** Read the persisted run stamp off the turn, if it has one. */

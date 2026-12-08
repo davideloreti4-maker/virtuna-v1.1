@@ -61,7 +61,14 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
   getQwenClient: () => ({ chat: { completions: { create: model.create } } }),
 }));
 
-import { enrichSignature, type EnrichInput } from "../enrich-signature";
+import {
+  enrichSignature,
+  synthSystemFor,
+  watchSystemFor,
+  type EnrichInput,
+  type SynthPayload,
+} from "../enrich-signature";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 import type { VideoData } from "@/lib/scraping/types";
 
@@ -98,7 +105,7 @@ function makeVideo(i: number, mediaUrl: string | undefined = recordUrl(i)): Vide
   };
 }
 
-function makeInput(videos: VideoData[]): EnrichInput {
+function makeInput(videos: VideoData[], platform?: VideoPlatform): EnrichInput {
   return {
     handle: "testcreator",
     profile: {
@@ -115,6 +122,7 @@ function makeInput(videos: VideoData[]): EnrichInput {
     videos,
     subCoverage: "0/0",
     goalIntent: "grow",
+    ...(platform ? { platform } : {}),
   };
 }
 
@@ -311,5 +319,172 @@ describe("the SSRF allow-list still decides what is fetched", () => {
     expect(downloads).toHaveLength(0); // so no Authorization header ever reaches a non-Apify host
     expect(storage.uploads).toHaveLength(0);
     expect(watchedUrls()).toEqual([cdn]);
+  });
+});
+
+describe("an Instagram reel is watched from our own signed copy (spec 2026-12-07 §1.4)", () => {
+  const IG_A = "https://scontent-fco2-1.cdninstagram.com/v/t16/Dgh9RgKBJN2.mp4?oe=6B18B1F4";
+  const IG_B = "https://instagram.fflr2-1.fna.fbcdn.net/o1/v/t16/f2/m86/Dgcxpt0BzzT.mp4?oe=6B18B1F4";
+
+  it("downloads it server-side with NO token, re-hosts it, hands the model the signed copy, deletes the copy", async () => {
+    const sig = await enrichSignature(makeInput([makeVideo(0, IG_A), makeVideo(1, IG_B)], "instagram"), otherStages);
+
+    expect(downloads.map((d) => d.url).sort()).toEqual([IG_A, IG_B].sort());
+    expect(downloads.every((d) => d.authorization === null)).toBe(true); // the Apify token never reaches Meta
+    expect(storage.uploads).toHaveLength(2);
+    expect(storage.uploads.every((u) => u.bucket === "videos" && u.path.startsWith("calibrate-temp/"))).toBe(true);
+    for (const url of watchedUrls()) {
+      expect(url).toMatch(/^https:\/\/project\.supabase\.co\/storage\/v1\/object\/sign\/videos\/calibrate-temp\//);
+    }
+    expect([...storage.removed].sort()).toEqual(storage.uploads.map((u) => u.path).sort());
+    expect(JSON.stringify(model.create.mock.calls)).not.toContain(TOKEN);
+    expect(sig.provenance.videos_watched).toBe(2);
+  });
+
+  it("a CDN refusal watches nothing and stores nothing", async () => {
+    downloadResponse = () => new Response("", { status: 403 });
+    const sig = await enrichSignature(makeInput([makeVideo(0, IG_A)], "instagram"), otherStages);
+
+    expect(storage.uploads).toHaveLength(0);
+    expect(model.create).not.toHaveBeenCalled();
+    expect(sig.provenance.videos_watched).toBe(0);
+  });
+
+  it("names the platform to the watcher: an Instagram Reel; TikTok's prompt untouched", async () => {
+    await enrichSignature(makeInput([makeVideo(0, IG_A)], "instagram"), otherStages);
+    await enrichSignature(makeInput([makeVideo(1)]), otherStages);
+
+    const systems = model.create.mock.calls.map(
+      (call) => (call[0] as { messages: Array<{ content: unknown }> }).messages[0]!.content,
+    );
+    expect(systems).toEqual([watchSystemFor("instagram"), watchSystemFor("tiktok")]);
+  });
+});
+
+describe("Instagram's CDN is on the list as a labelled subdomain only", () => {
+  it("the bare domain, look-alikes and plain http are never fetched or watched", async () => {
+    await enrichSignature(
+      makeInput(
+        [
+          makeVideo(0, "https://cdninstagram.com/v.mp4"),
+          makeVideo(1, "https://fbcdn.net/v.mp4"),
+          makeVideo(2, "https://evilcdninstagram.com/v.mp4"),
+          makeVideo(3, "https://scontent.cdninstagram.com.evil.io/v.mp4"),
+          makeVideo(4, "http://scontent-fco2-1.cdninstagram.com/v.mp4"),
+        ],
+        "instagram",
+      ),
+      otherStages,
+    );
+    expect(downloads).toHaveLength(0);
+    expect(model.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("an Instagram reel's speech reaches the watch as a transcript (Task 31)", () => {
+  const IG = "https://scontent-fco2-1.cdninstagram.com/v/t16/Dgh9RgKBJN2.mp4?oe=6B18B1F4";
+  const AUDIO = "https://scontent-fco2-1.cdninstagram.com/o1/v/t2/Dgh9RgKBJN2.m4a?oe=6B18B1F4";
+
+  it("transcribes an Instagram reel with no subtitles and hands the text to the watch and the synthesis", async () => {
+    const transcribed: string[] = [];
+    const seen: Array<string | null | undefined> = [];
+    const payloads: SynthPayload[] = [];
+    const video = { ...makeVideo(0, IG), audioUrl: AUDIO, durationSeconds: 19 };
+    await enrichSignature(makeInput([video], "instagram"), {
+      ...otherStages,
+      transcribe: async (url: string) => { transcribed.push(url); return "Hey, hey, stop!"; },
+      watchVideo: async (_mp4: string, _ctx: string, transcript?: string | null) => { seen.push(transcript); return null; },
+      synthesize: async (payload: SynthPayload) => { payloads.push(payload); return makeSynth(); },
+    });
+    expect(transcribed).toEqual([AUDIO]);
+    expect(seen).toEqual(["Hey, hey, stop!"]);
+    expect(payloads[0]!.videos[0]!.subtitleText).toBe("Hey, hey, stop!");
+  });
+
+  it("never transcribes a TikTok video (subtitles stay the only route) nor a reel longer than three minutes", async () => {
+    const transcribed: string[] = [];
+    const transcribe = async (url: string) => { transcribed.push(url); return "x"; };
+    const tiktok = { ...makeVideo(0, "https://api.apify.com/v2/key-value-stores/s/records/a.mp4"), audioUrl: AUDIO };
+    await enrichSignature(makeInput([tiktok], "tiktok"), { ...otherStages, transcribe });
+    const long = { ...makeVideo(1, IG), audioUrl: AUDIO, durationSeconds: 181 };
+    await enrichSignature(makeInput([long], "instagram"), { ...otherStages, transcribe });
+    expect(transcribed).toEqual([]);
+  });
+
+  it("never transcribes a reel of unknown length (0 s): the three-minute cap cannot be checked", async () => {
+    const transcribed: string[] = [];
+    const transcribe = async (url: string) => { transcribed.push(url); return "x"; };
+    const unknown = { ...makeVideo(0, IG), audioUrl: AUDIO, durationSeconds: 0 };
+    await enrichSignature(makeInput([unknown], "instagram"), { ...otherStages, transcribe });
+    expect(transcribed).toEqual([]);
+  });
+
+  it.each([
+    ["the bare CDN domain", "https://cdninstagram.com/o1/v/t2/a.m4a"],
+    ["the bare fbcdn domain", "https://fbcdn.net/o1/v/t2/a.m4a"],
+    ["http, not https", "http://scontent-fco2-1.cdninstagram.com/o1/v/t2/a.m4a"],
+    ["a look-alike host", "https://scontent.cdninstagram.com.evil.io/a.m4a"],
+    ["a host that only ends in the name", "https://evilcdninstagram.com/a.m4a"],
+    ["another host altogether", "https://audio.example.com/a.m4a"],
+    ["not a URL", "not a url"],
+  ])("never sends %s to the transcriber", async (_name, audioUrl) => {
+    const transcribed: string[] = [];
+    const transcribe = async (url: string) => { transcribed.push(url); return "x"; };
+    await enrichSignature(makeInput([{ ...makeVideo(0, IG), audioUrl, durationSeconds: 19 }], "instagram"), {
+      ...otherStages,
+      transcribe,
+    });
+    expect(transcribed).toEqual([]);
+  });
+
+  it("transcribes from a labelled fbcdn subdomain too", async () => {
+    const transcribed: string[] = [];
+    const audio = "https://instagram.ffco2-1.fna.fbcdn.net/o1/v/t2/a.m4a?oe=1";
+    await enrichSignature(makeInput([{ ...makeVideo(0, IG), audioUrl: audio, durationSeconds: 19 }], "instagram"), {
+      ...otherStages,
+      transcribe: async (url: string) => { transcribed.push(url); return "x"; },
+    });
+    expect(transcribed).toEqual([audio]);
+  });
+
+  it("tells the watcher where the words came from: transcribed audio on Instagram, native subtitles on TikTok (unchanged)", async () => {
+    await enrichSignature(makeInput([{ ...makeVideo(0, IG), audioUrl: AUDIO }], "instagram"), {
+      ...otherStages,
+      transcribe: async () => "Hey, hey, stop!",
+    });
+    await enrichSignature(makeInput([makeVideo(1, IG)], "instagram"), otherStages);
+    await enrichSignature(makeInput([{ ...makeVideo(2), subtitleUrl: "https://www.tiktok.com/subs/2.vtt" }]), {
+      ...otherStages,
+      fetchSubtitle: async () => "native words",
+    });
+    await enrichSignature(makeInput([makeVideo(3)]), otherStages);
+
+    const texts = model.create.mock.calls.map((call) => {
+      const parts = (call[0] as { messages: Array<{ content: unknown }> }).messages[1]!.content as Array<{ type: string; text?: string }>;
+      return parts.find((p) => p.type === "text")!.text!;
+    });
+    expect(texts).toHaveLength(4);
+    expect(texts[0]).toContain("\nWhat is said (transcribed from the audio): Hey, hey, stop!\nAnalyze.");
+    expect(texts[1]).toContain("\nNo speech could be transcribed for this reel — judge \"audio\" as unknown, not as silence.\nAnalyze.");
+    expect(texts[2]).toContain("\nWhat is said (native subtitles): native words\nAnalyze.");
+    expect(texts[3]).toContain("\nNo subtitles were published for this post — judge \"audio\" as unknown, not as silence.\nAnalyze.");
+  });
+});
+
+describe("the synthesis is told which numbers the platform publishes (Task 31)", () => {
+  it("sends synthSystemFor(platform) as the system message: Instagram's names the null rates, TikTok's is unchanged", async () => {
+    model.create.mockImplementation(async () => ({
+      choices: [{ message: { content: JSON.stringify(makeSynth()) } }],
+      usage: { prompt_tokens: 10, completion_tokens: 10 },
+    }));
+    // The watch is not under test here: with it stubbed, the only model call is the real default synthesis.
+    const deps = { fetchSubtitle: async () => null, watchVideo: async () => null };
+    await enrichSignature(makeInput([makeVideo(0)], "instagram"), deps);
+    await enrichSignature(makeInput([makeVideo(1)]), deps);
+
+    const systems = model.create.mock.calls.map(
+      (call) => (call[0] as { messages: Array<{ content: unknown }> }).messages[0]!.content,
+    );
+    expect(systems).toEqual([synthSystemFor("instagram"), synthSystemFor("tiktok")]);
   });
 });

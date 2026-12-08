@@ -50,8 +50,8 @@ vi.mock("apify-client", () => {
 
 import {
   ApifyScrapingProvider,
+  apifyClientErrorKind,
   apifyFailureKind,
-  classifyApifyError,
   classifyApifyRun,
 } from "../apify-provider";
 import { IngestError } from "../types";
@@ -148,18 +148,18 @@ describe("classifyApifyRun — a finished `.call()` result", () => {
   });
 });
 
-describe("classifyApifyError — a thrown client error", () => {
+describe("apifyClientErrorKind — a thrown client error", () => {
   it("names the usage cap, in both shapes Apify refuses with", () => {
-    expect(classifyApifyError(HARD_LIMIT())).toBe("quota");
-    expect(classifyApifyError(NOT_ENOUGH_USAGE())).toBe("quota");
-    expect(classifyApifyError(apiError(402, "whatever", "Payment required"))).toBe("quota");
+    expect(apifyClientErrorKind(HARD_LIMIT())).toBe("quota");
+    expect(apifyClientErrorKind(NOT_ENOUGH_USAGE())).toBe("quota");
+    expect(apifyClientErrorKind(apiError(402, "whatever", "Payment required"))).toBe("quota");
   });
 
   it("calls everything else the provider being unavailable — never the creator's mistake", () => {
-    expect(classifyApifyError(apiError(500, "internal-server-error", "boom"))).toBe("provider_unavailable");
-    expect(classifyApifyError(apiError(401, "user-or-token-not-found", "bad token"))).toBe("provider_unavailable");
-    expect(classifyApifyError(new TypeError("fetch failed"))).toBe("provider_unavailable");
-    expect(classifyApifyError("not even an error")).toBe("provider_unavailable");
+    expect(apifyClientErrorKind(apiError(500, "internal-server-error", "boom"))).toBe("provider_unavailable");
+    expect(apifyClientErrorKind(apiError(401, "user-or-token-not-found", "bad token"))).toBe("provider_unavailable");
+    expect(apifyClientErrorKind(new TypeError("fetch failed"))).toBe("provider_unavailable");
+    expect(apifyClientErrorKind("not even an error")).toBe("provider_unavailable");
   });
 });
 
@@ -332,13 +332,24 @@ describe("a video pull stops passing a failed run off as an empty result", () =>
 describe("single-post pulls keep their IngestError kinds and gain the cause", () => {
   const POST = "https://www.tiktok.com/@realcreator/video/1";
 
-  it("a refused run is still `scrape_failed`, and now says it was the quota", async () => {
-    fake.clientError = NOT_ENOUGH_USAGE();
+  it("the usage cap is `upstream_limit` (spec 2026-12-07 §4), and still reads back as the quota", async () => {
+    for (const refusal of [NOT_ENOUGH_USAGE, HARD_LIMIT]) {
+      fake.clientError = refusal();
+      for (const run of [provider().resolveVideoUrl(POST), provider().scrapeSinglePostMetrics(POST)]) {
+        const { err, kind } = await kindOf(run);
+        expect(err).toBeInstanceOf(IngestError);
+        expect((err as IngestError).kind).toBe("upstream_limit");
+        expect(kind).toBe("quota");
+      }
+    }
+  });
+
+  it("any other refused run is still `scrape_failed`, and ours", async () => {
+    fake.clientError = apiError(502, "bad-gateway", "Bad Gateway");
     for (const run of [provider().resolveVideoUrl(POST), provider().scrapeSinglePostMetrics(POST)]) {
       const { err, kind } = await kindOf(run);
-      expect(err).toBeInstanceOf(IngestError);
       expect((err as IngestError).kind).toBe("scrape_failed");
-      expect(kind).toBe("quota");
+      expect(kind).toBe("provider_unavailable");
     }
   });
 

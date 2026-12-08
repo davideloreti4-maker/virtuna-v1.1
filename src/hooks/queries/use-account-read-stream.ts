@@ -231,6 +231,9 @@ export function useAccountReadStream(): UseAccountReadStreamReturn {
             // The route names a scrape TikTok refused or answered empty, so the turn can say so
             // rather than blame the handle (run-failure.ts, `accountScrape`).
             if (data.cause === "scrape_failed") throw Object.assign(new Error(msg), { accountScrapeFailed: true });
+            // The usage cap (spec 2026-12-07 §4): its own sentence, not the account read's
+            // "Try again in a few minutes" (run-failure.ts, `upstreamLimit`).
+            if (data.cause === "upstream_limit") throw Object.assign(new Error(msg), { upstreamLimit: true });
             throw new Error(msg);
           }
           // event: status is transient — the shaped skeleton is the surface, nothing to store.

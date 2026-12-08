@@ -116,16 +116,14 @@ describe("a failure that is ours is not blamed on the handle", () => {
   it.each([
     ["the monthly usage cap (403)", HARD_LIMIT],
     ["the pre-run usage reservation (402)", NOT_ENOUGH_USAGE],
-  ])("%s", async (_name, refusal) => {
+  ])("%s says the usage-cap sentence (spec 2026-12-07 §4)", async (_name, refusal) => {
     fake.clientError = refusal();
     const frame = await errorFrame(PERSONAL);
 
     expect(fake.started).toBe(1); // the real provider really was asked
-    expect(frame.message).not.toMatch(/check the handle/i);
-    expect(frame.message).toMatch(/on our side/i);
-    expect(frame.message).toMatch(/nothing was charged/i);
-    expect(frame.message).toMatch(/try again/i);
+    expect(frame.message).toBe("Attila can't read videos right now. Nothing was charged.");
     expect(frame.retry).toBe(true);
+    expect(frame).not.toHaveProperty("unreadable"); // the account was never asked about
   });
 
   it("a run that FAILED", async () => {
@@ -152,8 +150,7 @@ describe("a failure that is ours is not blamed on the handle", () => {
     const frame = await errorFrame(DESCRIBED);
 
     expect(frame.message).not.toMatch(/handle/i);
-    expect(frame.message).toMatch(/on our side/i);
-    expect(frame.message).toMatch(/nothing was charged/i);
+    expect(frame.message).toBe("Attila can't read videos right now. Nothing was charged.");
   });
 
   it("says it in plain words: no vendor name, no machine tag, no 'scrape'", async () => {
@@ -171,6 +168,31 @@ describe("an account that is not there is the one case that asks for the handle"
 
     expect(frame.message).toMatch(/check the handle/i);
     expect(frame.retry).toBe(true);
+    expect(frame.unreadable).toBe(true);
+  });
+});
+
+describe("Instagram, on the same real chain (spec 2026-12-07 §4)", () => {
+  const INSTAGRAM = { ...PERSONAL, platform: "instagram" };
+
+  it("a private or missing account: names the account and the platform, flagged unreadable", async () => {
+    // Both Instagram actors finish and return nothing: the profile read throws `not_found_or_private`.
+    fake.items = [];
+    const frame = await errorFrame(INSTAGRAM);
+
+    expect(fake.started).toBeGreaterThan(0);
+    expect(frame).toEqual({
+      message: "We couldn't read @zachking on Instagram. Check the account is public.",
+      retry: true,
+      unreadable: true,
+    });
+  });
+
+  it("the usage cap is ours, not the account's: the cap sentence, never unreadable", async () => {
+    fake.clientError = HARD_LIMIT();
+    const frame = await errorFrame(INSTAGRAM);
+
+    expect(frame).toEqual({ message: "Attila can't read videos right now. Nothing was charged.", retry: true });
   });
 });
 
