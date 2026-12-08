@@ -186,12 +186,15 @@ describe("StartLink and a session Supabase keeps in its cookie", () => {
 });
 
 describe("StartLink with the funnel on: the start is the hero's @ field", () => {
-  /** The page's start buttons outside the @ fields: the floating bar and the offer card (the header and sections 1
+  /** The page's start buttons outside the @ fields: the floating bar and each plan card's (the header and sections 1
       and 2 carry none since 2026-12-08). */
   function buttons(container: HTMLElement) {
+    const plan = (id: string) => within(container.querySelector<HTMLElement>(`[data-plan-card="${id}"]`)!).getByRole("link");
     return {
       float: container.querySelector<HTMLAnchorElement>("a[data-float-start]")!,
-      offer: within(container.querySelector<HTMLElement>("[data-offer-card]")!).getByRole("link"),
+      starter: plan("starter"),
+      pro: plan("pro"),
+      studio: plan("studio"),
     };
   }
 
@@ -222,7 +225,12 @@ describe("StartLink with the funnel on: the start is the hero's @ field", () => 
       expect(scroll.mock.calls[0]![0], where).toEqual({ behavior: "smooth", block: "center" });
       expect(document.activeElement, where).toBe(input);
     }
-    expect(starts()).toEqual([{ where: "float" }, { where: "plan", plan: "pro" }]);
+    expect(starts()).toEqual([
+      { where: "float" },
+      { where: "plan", plan: "starter" },
+      { where: "plan", plan: "pro" },
+      { where: "plan", plan: "studio" },
+    ]);
   });
 
   it("with reduced motion the field comes into view without the scroll's motion", () => {
@@ -265,8 +273,7 @@ describe("StartLink with the funnel on: a plan card's pick goes to the funnel's 
       atScroll = pick();
     });
     const { container } = render(<AttilaLanding />);
-    const card = container.querySelector<HTMLElement>("[data-offer-card]")!;
-    expect(within(card).getByRole("radio", { checked: true })).toHaveAttribute("data-row-plan", "pro");
+    const card = container.querySelector<HTMLElement>('[data-plan-card="pro"]')!;
     expect(fireEvent.click(within(card).getByRole("link"))).toBe(false);
     expect(atScroll).toEqual({ plan: "pro", annual: false });
     expect(pick()).toEqual({ plan: "pro", annual: false });
@@ -305,14 +312,14 @@ describe("StartLink with the funnel on: a plan card's pick goes to the funnel's 
     const others = [container.querySelector<HTMLAnchorElement>("a[data-float-start]")!];
     for (const a of others) fireEvent.click(a);
     expect(pick()).toBeNull();
-    fireEvent.click(within(container.querySelector<HTMLElement>("[data-offer-card]")!).getByRole("link"));
+    fireEvent.click(within(container.querySelector<HTMLElement>('[data-plan-card="pro"]')!).getByRole("link"));
     for (const a of others) fireEvent.click(a);
     expect(pick()).toEqual({ plan: "pro", annual: false });
   });
 
   it("with the funnel off the card's button keeps nothing itself: it goes to /start, which keeps the pick", () => {
     const { container } = render(<AttilaLanding />);
-    const go = within(container.querySelector<HTMLElement>("[data-offer-card]")!).getByRole("link");
+    const go = within(container.querySelector<HTMLElement>('[data-plan-card="pro"]')!).getByRole("link");
     expect(go).toHaveAttribute("href", "/start?plan=pro");
     go.addEventListener("click", (e) => e.preventDefault()); // the test does not leave the page
     fireEvent.click(go);

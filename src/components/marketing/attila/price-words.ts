@@ -69,7 +69,7 @@ export type PlanCard = {
   includedTitle: string; included: readonly string[];
 };
 
-/** The plan a phone shows first (its switcher's pick before anyone touches it): Pro, or the first card without Pro. */
+/** The plan the page leads with when pricing highlights none: Pro, or the first plan without Pro. */
 export function firstPick(ids: readonly string[]): string {
   return ids.includes("pro") ? "pro" : (ids[0] ?? "pro");
 }
@@ -92,7 +92,7 @@ export type PriceWords = {
   trialLine: string;
   /** The monthly plans pricing offers, cheapest first (Creator, Pro, Studio), then Yearly while pricing has ANNUAL. */
   plans: readonly PlanCard[];
-  /** The offer card (offer.tsx): the trial said first, then the monthly plans as rows to pick from. */
+  /** The offer (offer.tsx, offer-card.tsx): a card per monthly plan, each with its own $1 button, then what every plan includes. */
   card: OfferCardWords;
 };
 
@@ -103,18 +103,28 @@ export type PriceWords = {
  */
 export const USAGE_MULTIPLE: Readonly<Record<LandingPlanId, number>> = { starter: 1, pro: 5, studio: 20 };
 
-/** One plan row of the offer card: its name, "Best value" when pricing marks it, its price, its usage. */
-export type OfferRow = { id: LandingPlanId; name: string; badge: string | null; price: string; per: string; usage: string };
+/**
+ * One plan card of the offer (offer-card.tsx): its name, "Best value" when pricing marks it, who it is for, its monthly
+ * price, its usage, its button and the terms under it.
+ */
+export type OfferPlan = {
+  id: LandingPlanId; name: string; badge: string | null; who: string;
+  /** "$99", "/month" */
+  price: string; per: string;
+  /** "5× usage" */
+  usage: string;
+  /** "Start Pro for $1" */
+  action: string;
+  /** "$1 for 3 days, then $99/month. Cancel anytime." */
+  terms: string;
+  /** the plan pricing marks (Pro): the lit card and the filled button; the others are outlined */
+  lead: boolean;
+};
 export type OfferCardWords = {
-  /** "$1", "for 3 days" */
-  price: string; forDays: string;
-  /** what the dollar gets, a check each (the card puts the library's live count third) */
-  gets: readonly string[];
-  /** "After 3 days", over the plan rows */
-  pick: string;
-  rows: readonly OfferRow[];
-  /** the row picked before anyone touches it: Pro, or the first */
-  first: LandingPlanId;
+  /** the monthly plans pricing offers, cheapest first */
+  plans: readonly OfferPlan[];
+  /** "Every plan includes", then what, a check each */
+  includedTitle: string; included: readonly string[];
 };
 
 type SourcePlan = PricingSource["PLANS"][number];
@@ -254,16 +264,24 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
   const paidOnly = `Cancel before then and you’ve paid ${TRIAL.price}, nothing more.`;
 
   const cw2 = WORDS.offer.card;
-  const rows: OfferRow[] = shown.map((p) => ({
-    id: p.id, name: p.name, badge: p.badge ?? null, price: p.price, per: cw2.per,
-    usage: cw2.usage(USAGE_MULTIPLE[p.id]),
-  }));
+  /** the plan the page leads with: the one pricing highlights, else Pro, else the first */
+  const lead = shown.find((p) => p.highlighted)?.id ?? firstPick(shown.map((p) => p.id));
   const card: OfferCardWords = {
-    price: TRIAL.price, forDays: cw2.forDays(TRIAL.days),
-    gets: [cw2.audience(count(SCALE.viewersPerTest)), cw2.tests],
-    pick: cw2.pick(TRIAL.days),
-    rows,
-    first: (firstPick(rows.map((r) => r.id)) as LandingPlanId),
+    plans: shown.map((p) => ({
+      id: p.id, name: p.name, badge: p.badge ?? null, who: cw2.who[p.id],
+      price: p.price, per: cw2.per, usage: cw2.usage(USAGE_MULTIPLE[p.id]),
+      action: cw2.action(p.name, TRIAL.price),
+      terms: cw2.terms(TRIAL.price, TRIAL.days, p.price),
+      lead: p.id === lead,
+    })),
+    includedTitle: cw2.includedTitle,
+    included: [
+      cw2.audience(count(SCALE.viewersPerTest)),
+      cw2.scroll,
+      // the dataset in whole millions, rounded down ("10M+"), so the card never overstates the hero's live count
+      cw2.library(`${Math.floor(SCALE.dataset / 1e6)}M+`),
+      cw2.make,
+    ],
   };
 
   return {

@@ -356,16 +356,20 @@ test.describe("first screen", () => {
         async ({ page }) => {
           await open(page);
           await expectFunnel(page, f);
-          /* in page order: the hero's (the one action in the hero), the offer card's (the plan picked: Pro), the close's
-             (the action alone). Sections 1 and 2 carry none (owner 2026-12-08). Off: three links to /start. On: the hero's
-             and the close's are the funnel's fields (their submit buttons), and the offer's is a link to the hero's. */
+          /* in page order: the hero's (the one action in the hero), each plan card's (its own plan), the close's (the
+             action alone). Sections 1 and 2 carry none (owner 2026-12-08). Off: links to /start. On: the hero's and the
+             close's are the funnel's fields (their submit buttons), and the plan cards' are links to the hero's. */
           const main = await page
             .locator("[data-start-main]")
             .evaluateAll((els) => els.map((el) => (el instanceof HTMLButtonElement ? `${el.closest("form")!.getAttribute("data-handle-field")} field` : el.getAttribute("href"))));
-          expect(main).toEqual(f.on ? ["hero field", "#start", "close field"] : ["/start", "/start?plan=pro", "/start"]);
+          expect(main).toEqual(
+            f.on
+              ? ["hero field", "#start", "#start", "#start", "close field"]
+              : ["/start", "/start?plan=starter", "/start?plan=pro", "/start?plan=studio", "/start"],
+          );
           await expect(page.locator("form[data-handle-start]")).toHaveCount(0);
           if (!f.on) return;
-          /* the offer's button: the hero's field comes into view with the cursor in it */
+          /* a plan card's button: the hero's field comes into view with the cursor in it */
           await page.locator("[data-start-main]").nth(1).click();
           await expect(page.locator("#start input")).toBeFocused();
           await expect(page.locator("#start")).toBeInViewport({ ratio: 1 });
@@ -1098,43 +1102,64 @@ test.describe("pill", () => {
   }
 });
 
-/* ══ the offer (owner page sketch round 2): one card, the trial first, the plans as rows, one button ══ */
+/* ══ the offer (owner 2026-12-08: "the standard for SaaS"): a card per plan, each its own $1 button and terms ══ */
 
 test.describe("offer", () => {
   for (const s of SIZES) {
     test.describe(s.name, () => {
       atSize(s);
 
-      test("one card: $1 for 3 days, what it gets, the plans with their usage (1x 5x 20x), Pro picked, one button that follows the pick", async ({ page }) => {
+      test("a card per plan, cheapest first: who it is for, its price and usage (1x 5x 20x), its own $1 button, the terms under it; then what every plan includes", async ({ page }) => {
         const errors = await ready(page);
-        const card = page.locator("[data-offer-card]");
-        await card.scrollIntoViewIfNeeded();
+        const offer = page.locator("[data-offer-card]");
+        await offer.scrollIntoViewIfNeeded();
         await expect(page.locator("#attila-price")).toHaveText(`${priceWords().offerTitle} ${priceWords().offerTitleEnd}`);
-        /* the price, then straight to what it gets: no sentences under it (owner 2026-12-08) */
-        await expect(card.locator("p").first()).toHaveText("$1 for 3 days");
-        await expect(card.locator("[data-offer-then]")).toHaveCount(0);
-        await expect(card.locator("ul li")).toHaveCount(4);
-        await expect(card.getByRole("radio")).toHaveText([/Creator\s*1× usage/, /Pro\s*Best value\s*5× usage/, /Studio\s*20× usage/]);
-        await expect(card.getByRole("radio", { checked: true })).toContainText("Pro");
-        const go = card.getByRole("link", { name: priceWords().headerAction });
-        await expect(go).toHaveAttribute("href", "/start?plan=pro");
-        await card.getByRole("radio", { name: /Creator/ }).click();
-        await expect(go).toHaveAttribute("href", "/start?plan=starter");
+        const plans = priceWords().card.plans;
+        const cards = offer.locator("[data-plan-card]");
+        await expect(cards).toHaveCount(plans.length);
+        for (const [i, p] of plans.entries()) {
+          const c = cards.nth(i);
+          await expect(c).toHaveAttribute("data-plan-card", p.id);
+          await expect(c.getByRole("heading", { level: 3 })).toHaveText(p.badge ? `${p.name}${p.badge}` : p.name);
+          await expect(c).toContainText(p.who);
+          await expect(c).toContainText(`${p.price}${p.per}`);
+          await expect(c).toContainText(p.usage);
+          const go = c.getByRole("link", { name: p.action });
+          await expect(go).toHaveAttribute("href", `/start?plan=${p.id}`);
+          await expect(c.locator("p").last()).toHaveText(p.terms);
+        }
+        await expect(cards.nth(1)).toContainText(/Pro\s*Best value[\s\S]*5× usage/);
+        await expect(offer.getByRole("radio")).toHaveCount(0);
+        await expect(offer.getByRole("heading", { name: priceWords().card.includedTitle })).toBeVisible();
+        await expect(offer.locator("li:not([data-plan-card])")).toHaveText([...priceWords().card.included]);
         /* no test or credit amount anywhere on the page (owner 2026-12-08: the usage meter replaces them), no table */
         const text = await page.evaluate(() => document.body.innerText);
         expect(text).not.toMatch(/credits?\b|\d[\d,]* (video )?tests?\b|\d[\d,]* (of your )?videos tested|tested a (month|day)/i);
         await expect(page.locator("#price table, #price details")).toHaveCount(0);
-        /* nothing in the rows is cut */
-        const cut = await card.getByRole("radio").evaluateAll((rs) => rs.filter((r) => [...r.querySelectorAll("span")].some((s) => s.scrollWidth > s.clientWidth + 1)).length);
+        /* every card says who it is for and its terms on one line, and its button's words fit */
+        const wrapped = await cards.evaluateAll((cs) =>
+          cs.flatMap((c) =>
+            [...c.querySelectorAll("p")]
+              .filter((p) => p !== c.querySelectorAll("p")[1])
+              .filter((p) => p.getBoundingClientRect().height > parseFloat(getComputedStyle(p).lineHeight) + 1)
+              .map((p) => p.textContent),
+          ),
+        );
+        expect(wrapped).toEqual([]);
+        const cut = await offer.locator("a").evaluateAll((as) => as.filter((a) => a.scrollWidth > a.clientWidth + 1).length);
         expect(cut).toBe(0);
         if (s.name === "phone") {
-          /* headline and card fit one phone screen under the sticky header (390 x 764) */
+          /* the headline, Creator's card and the lit Pro card whole fit one phone screen under the sticky header (764) */
           const h = await page.evaluate(() => {
             const a = document.querySelector("#attila-price")!.getBoundingClientRect();
-            const b = document.querySelector("[data-offer-card]")!.getBoundingClientRect();
+            const b = document.querySelector('[data-plan-card="pro"]')!.getBoundingClientRect();
             return Math.round(b.bottom - a.top);
           });
           expect(h).toBeLessThanOrEqual(764 - 56);
+        } else {
+          /* from 1024 px the three cards stand side by side, the same height */
+          const boxes = await cards.evaluateAll((cs) => cs.map((c) => c.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.height)]));
+          expect(new Set(boxes.map((b) => b.join())).size).toBe(1);
         }
         expect(errors).toEqual([]);
       });
@@ -1210,10 +1235,11 @@ test.describe("app windows", () => {
     atSize(SIZES[0]);
     withFunnel(f);
 
-    // 7,000 at 393, the owner's budget (VolumeReel's 8.3 screens), with every proof section drawn (mock proof: a local
-    // build, and production while LANDING_MOCK_PROOF is not off). The funnel's field is the taller one (Dec 8: 7,034 on,
-    // 6,850 off), so funnel on is the page production ships and the one that must fit.
-    test("each window with its headline fits one in-app screen; the whole page stays within 7,000 px at 393", async ({ page }) => {
+    // 7,250 at 393: the owner's 7,000 (VolumeReel's 8.3 screens) plus the SaaS plan cards the owner chose over it on
+    // Dec 8 (a card per plan, each its own button and terms: 6,954 → 7,230 with the funnel on), with every proof section
+    // drawn (mock proof: a local build, and production while LANDING_MOCK_PROOF is not off). The funnel's field is the
+    // taller one, so funnel on is the page production ships and the one that must fit.
+    test("each window with its headline fits one in-app screen; the whole page stays within 7,250 px at 393", async ({ page }) => {
       await ready(page);
       await expectFunnel(page, f);
       await page.waitForLoadState("networkidle");
@@ -1235,7 +1261,7 @@ test.describe("app windows", () => {
         }),
       }));
       console.log(`phone, ${f.name}: the page ${m.page} px; window + headline ${m.fits.join(", ")} px`);
-      expect(m.page).toBeLessThanOrEqual(7000);
+      expect(m.page).toBeLessThanOrEqual(7250);
       for (const f of m.fits) expect(f).toBeLessThanOrEqual(764 - 56);
     });
   });

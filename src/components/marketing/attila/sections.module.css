@@ -198,54 +198,40 @@
   .fposts { margin: 0; }
 }
 
-/* ── the offer: one card, the trial first, the plans as rows ── */
+/* ── the offer: a card per plan (each its own $1 button and terms, offer-card.tsx), then what every plan includes ── */
 .osec { padding: 96px var(--g) 16px; scroll-margin-top: 56px; }
 .oIn { max-width: 480px; margin: 0 auto; }
-.offer { margin-top: 24px; padding: 20px; border-radius: 20px; background: var(--white); box-shadow: var(--edge); }
-.dollar { display: flex; align-items: center; gap: 14px; }
-.dollar > b { font-size: 64px; line-height: 64px; font-weight: 640; letter-spacing: -0.055em; }
-.dollar > span { font-size: 18px; line-height: 24px; font-weight: 560; letter-spacing: -0.014em; }
-/* what the dollar gets, a check each, between two hairlines */
-.gets { display: grid; gap: 6px; margin-top: 16px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); list-style: none; font-size: 15px; line-height: 21px; }
-.gets li { display: flex; align-items: flex-start; gap: 10px; }
+.offer { margin-top: 24px; }
+.plans { display: grid; gap: 10px; list-style: none; }
+.plan { display: flex; flex-direction: column; padding: 18px 18px 14px; border-radius: 20px; background: var(--white); box-shadow: var(--edge); }
+/* the plan pricing marks (Pro): a brighter ring and the filled button, no colour */
+.plan.lead { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.34); }
+.pName { display: flex; align-items: center; gap: 8px; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.012em; }
+.pName em { padding: 0 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); font-style: normal; font-size: 11.5px; line-height: 18px; font-weight: 560; letter-spacing: 0; }
+.pWho { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--mute); }
+/* the monthly price, and the plan's usage at the row's end */
+.pPrice { display: flex; align-items: baseline; gap: 4px; margin-top: 12px; }
+.pPrice b { font-size: 34px; line-height: 38px; font-weight: 640; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.pPrice span { font-size: 14px; line-height: 20px; color: var(--mute); }
+.pPrice strong { margin-left: auto; font-size: 15px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan .pGo { width: 100%; height: 48px; margin-top: 14px; }
+.pTerms { margin-top: 8px; font-size: 12.5px; line-height: 17px; color: var(--mute); text-align: center; }
+/* what every plan includes, once, under the cards */
+.incl { margin-top: 20px; padding: 0 4px; }
+.inclT { font-size: 13px; line-height: 18px; font-weight: 560; color: var(--mute); }
+.incl ul { display: grid; gap: 6px; margin-top: 10px; list-style: none; font-size: 15px; line-height: 21px; }
+.incl li { display: flex; align-items: flex-start; gap: 10px; }
 .check { flex: none; width: 16px; height: 16px; margin-top: 2.5px; }
-.num { font-variant-numeric: tabular-nums; }
-.pickT { margin-top: 16px; font-size: 13px; line-height: 18px; color: var(--mute); }
-.rows { display: grid; gap: 6px; margin-top: 8px; }
-.rowP {
-  display: flex;
-  width: 100%;
-  min-height: 52px;
-  align-items: center;
-  gap: 12px;
-  padding: 7px 14px 7px 12px;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-.rowP.picked { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
-.rowP:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.radio { flex: none; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.4); }
-.picked .radio { background: radial-gradient(circle, var(--text) 0 4px, transparent 4.5px); box-shadow: inset 0 0 0 1.5px var(--text); }
-.rowName { display: grid; flex: 1; min-width: 0; }
-.rowName b { display: flex; align-items: center; gap: 8px; font-size: 15.5px; line-height: 21px; font-weight: 560; }
-.rowName em { padding: 0 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); font-style: normal; font-size: 11.5px; line-height: 18px; font-weight: 560; }
-.rowName > span { overflow: hidden; font-size: 13px; line-height: 18px; color: var(--mute); white-space: nowrap; text-overflow: ellipsis; }
-.rowPrice { flex: none; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
-.rowPrice b { font-size: 17px; font-weight: 600; color: var(--text); }
-.offerGo { width: 100%; margin-top: 16px; }
 @media (min-width: 1024px) {
   .osec { padding-top: 112px; }
-  .oIn { max-width: 520px; }
+  .oIn { max-width: 1040px; }
   .oh { text-align: center; }
-  .offer { margin-top: 36px; padding: 28px; }
+  .offer { margin-top: 40px; }
+  .plans { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .plan { padding: 24px 24px 18px; }
+  .incl { display: grid; justify-items: center; margin-top: 32px; }
+  .inclT { text-align: center; }
+  .incl ul { grid-template-columns: repeat(2, auto); column-gap: 40px; row-gap: 8px; margin-top: 14px; }
 }
 
 /* ── the trust line under the hero's button: faces, five stars, the score and where it is read ── */
