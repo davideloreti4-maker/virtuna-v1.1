@@ -837,7 +837,9 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   .closeMark svg { width: 56px; }
   .close h2 { max-width: 12em; font-size: 84px; line-height: 0.98; letter-spacing: -0.04em; }
   .closeLine { margin-top: 24px; font-size: 19px; line-height: 28px; }
-  .closeGo { width: max-content; max-width: none; margin-top: 36px; padding: 0 34px; }
+  .closeGo { width: max-content; max-width: none; margin-top: 36px; }
+  /* the button alone (today): its own wider padding; the funnel's field (a form with .closeGo) keeps its own */
+  a.closeGo { padding: 0 34px; }
   .closeGo > a { width: auto; margin: 0 auto; padding: 0 34px; }
   .micro { font-size: 14px; }
 }
