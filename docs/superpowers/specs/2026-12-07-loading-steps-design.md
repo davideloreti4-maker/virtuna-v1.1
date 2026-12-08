@@ -292,3 +292,48 @@ in-memory `fakeMessagesDb` wherever a write must be read back):
 - tsc + full suite + `next build` before any push. A PR only after verification; merge only on the
   owner's word (merging deploys to production), then confirm the production build is Ready and aliased.
 - PR B follows.
+
+## 9. Revision 2026-12-08: the rail, and the proof as big as it fits
+
+After the live sample the owner ruled the list "not 100% right" and pointed at the OLD platform's rail
+(`thread/progress-checklist.tsx`: "the ones I was talking about the whole time") and at Claude's own
+loading states. This section replaces §1.1's icon column and §1.2's sizes; everything else stands.
+Sketched on `/dev/answers` (states w1–w7, wa, wap, wl, wc, wo, wf, wt; screens
+`.superpowers/sdd/2026-12-07-loading-steps/verify/rail/`), approved by the owner 2026-12-08.
+
+- **The rail.** One row per step on a hairline. A 7 px node per row: done = a filled grey dot; the
+  step being worked on = the coral dot (`--color-accent`, breathing; the one sanctioned live-presence
+  dot, so §0's "no accent on any part of the wait" now reads "coral on the live dot only"); not reached
+  yet = a hollow ring; stopped = a quiet cross. The leg under a done node is filled. When two steps work
+  at once (the account read), only the first wears coral and the clock; the other breathes as a ring.
+- **Words.** The step being worked on in the primary ink at 520, done steps in the secondary ink,
+  steps not reached yet in the muted ink. A search's question is a dim line UNDER its words (no colon).
+- **The clock (owner: "OK, clock counts").** The step being worked on carries the run's elapsed time
+  beside its words ("42s", then "4m 38s"), counted from the run's start (`startedAt`), so it survives a
+  reload. It replaces "about 20 s" / "taking longer".
+- **Before the first step:** a "Thinking" row on the rail (coral dot + clock), not the old
+  `RunStatus` line. With nothing working between steps, a wordless working row (coral dot + clock).
+- **Upcoming steps (owner: "yes, show the plan").** On a fixed pipeline (hooks, ideas, script, remix,
+  explore; the video test's in PR B) the steps not reached yet show dim from the moment the run is named,
+  projected client-side from the steps the server reported (`plannedSteps`, derive.ts): never sent,
+  never stored. A skipped step is removed, never left hollow (the find closing with no video drops the
+  pick; grounding off drops find and pick). Plain chat adds steps as they happen. A failed run plans
+  nothing.
+- **The proof, as big as it fits (owner: "the user sees as much of that proof as possible").**
+  - Several videos (the compared covers, an account's posts, a test's frames): one strip of 9:16
+    tiles, a sixth of the column each, at most 96 wide (50 on a 390 phone); more than six (frames)
+    share the row. Every slot the producer knows of is drawn up front (`evidence.slots`, new optional
+    wire field, ≤ 12) and filled as the pictures land; the rest are outlined.
+  - **All 6 compared covers (owner: "all 6").** `MAX_FIND_COVERS` 5 → 6 (gather-for-run.ts and
+    derive.ts); the find step goes out with `slots: 6` while it looks, replaced by the real covers.
+  - One video (the picked one, a remix's post): a cover 72 × 128 on a phone, 96 × 171 from `md`,
+    beside `@handle` (15/21, 520) and its one stat.
+  - One account: a 48 round avatar beside `@handle` and its stat.
+  - Pages: chips 32 tall; the site's own icon on a light 20 px tile (a dark icon stays visible), its
+    initial when the icon fails to load (live sample D5). A site whose `/favicon.ico` is blank (digiday)
+    still shows an empty tile: nothing on the client can tell a blank icon from a pale one.
+- **Folded and reopened (from Claude).** Folded: "Built on @handle · 4 steps ›" (unchanged). Open:
+  the line reads "Hide earlier steps ⌄", and the last step's node is a check disc (the only check on
+  the list). A failed list opens with the cross where it stopped.
+- **The fold waits for the run's real end** (live sample D3): a live list stays open until the
+  stream closes, never folding while a step can still come.
