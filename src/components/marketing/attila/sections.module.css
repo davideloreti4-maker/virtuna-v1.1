@@ -126,32 +126,32 @@
 .rwho .pm { width: 16px; height: 16px; }
 .rwho .see { margin-top: 0; }
 
-/* ── their own videos: 9:16, played in place on a tap ── */
-.vc { position: relative; width: min(220px, 58vw); aspect-ratio: 9 / 16; overflow: hidden; isolation: isolate; border-radius: 16px; background: #1a1a1a; box-shadow: var(--edge); }
-.poster,
-.vid { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
-.vid { opacity: 0; transition: opacity 0.2s ease; }
-.vid[data-on] { opacity: 1; }
-.vshade { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0) 100%); pointer-events: none; }
-.tap { position: absolute; z-index: 1; inset: 0; padding: 0; border: 0; background: transparent; color: #ffffff; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.tap:focus-visible { outline: 2px solid #ffffff; outline-offset: -4px; border-radius: 16px; }
-.play { position: absolute; left: 50%; top: 36%; display: grid; width: 52px; height: 52px; margin: -26px 0 0 -26px; place-items: center; border-radius: 50%; background: rgba(20, 20, 19, 0.62); opacity: 0; transition: opacity 0.2s ease; }
-.play[data-show] { opacity: 1; }
-.play svg { width: 22px; height: 22px; margin-left: 2px; }
-.sound { position: absolute; left: 10px; top: 46px; display: flex; height: 28px; align-items: center; gap: 6px; padding: 0 10px 0 8px; border-radius: 999px; background: rgba(20, 20, 19, 0.62); font-size: 12.5px; line-height: 1; font-weight: 560; }
-.sound svg { width: 15px; height: 15px; }
-.cue { position: absolute; z-index: 1; left: 12px; right: 12px; top: 50%; padding: 5px 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.72); color: #ffffff; text-align: center; font-size: 14px; line-height: 19px; font-weight: 560; pointer-events: none; }
-.vtop { position: absolute; z-index: 2; left: 10px; right: 10px; top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; }
-.vplat { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 999px; background: rgba(20, 20, 19, 0.62); color: #ffffff; font-size: 12.5px; line-height: 1; font-weight: 560; }
-.vplat svg { width: 14px; height: 14px; }
-.vwords { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 12px; color: #ffffff; pointer-events: none; }
-.vwords .see { margin-top: 4px; color: rgba(255, 255, 255, 0.78); pointer-events: auto; }
-.vres { display: inline-block; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.16); font-size: 13px; line-height: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.vwords blockquote { margin-top: 8px; font-size: 16px; line-height: 21px; font-weight: 560; letter-spacing: -0.012em; text-wrap: pretty; }
-.vwho { display: block; margin-top: 6px; overflow: hidden; font-size: 12.5px; line-height: 17px; color: rgba(255, 255, 255, 0.7); white-space: nowrap; text-overflow: ellipsis; }
+/* ── these formats are printing views (printing.tsx): the headline centred, the formats as tabs, the one picked
+   with its total and three of its posts, 9:16, three across ── */
+.prsec .pIn > h2 { text-align: center; }
+/* on a phone one row you swipe (VolumeReel's app chips), the next tab peeking; from 1024 px, centred */
+.prTabs { display: flex; gap: 8px; margin-top: 24px; padding: 0 var(--g); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding: 0 var(--g); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.prTabs::-webkit-scrollbar { display: none; }
+.prTab { display: grid; flex: none; min-height: 52px; align-content: center; padding: 6px 14px; border: 0; border-radius: 14px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s ease, box-shadow 0.15s ease; -webkit-tap-highlight-color: transparent; }
+.prTab b { font-size: 14.5px; line-height: 20px; font-weight: 560; }
+.prTab span { font-size: 12.5px; line-height: 17px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.prTab[aria-selected="true"] { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
+.prTab[aria-selected="true"] span { color: rgba(255, 255, 255, 0.72); }
+.prTab:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@media (hover: hover) {
+  .prTab:hover { background: rgba(255, 255, 255, 0.04); }
+}
+.prPanel { margin-top: 18px; padding: 0 var(--g); }
+.prTotal { text-align: center; font-size: 14px; line-height: 20px; color: var(--mute); }
+.prTotal b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.prPosts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 560px; margin: 12px auto 0; list-style: none; }
+.prPosts a { position: relative; display: block; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 14px; background: #1a1a1a; color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.prPosts a:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.prPosts img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 @media (min-width: 1024px) {
-  .vrow { grid-template-columns: repeat(auto-fill, 264px); }
-  .vrow > li { width: 264px; }
+  .prTabs { justify-content: center; margin-top: 40px; padding: 0; overflow: visible; }
+  .prPanel { padding: 0; }
+  .prPosts { gap: 16px; margin-top: 16px; }
 }
 
 /* ── the founder ── */

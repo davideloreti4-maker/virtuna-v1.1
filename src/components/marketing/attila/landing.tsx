@@ -12,8 +12,8 @@ import { PausedAttr } from "./pause-control";
 import { Questions } from "./questions";
 import { Results } from "./results";
 import { Steal } from "./steal/steal";
+import { Printing } from "./printing";
 import { Viewers } from "./viewers";
-import { Voices } from "./voices";
 
 /**
  * The Attila landing at / (new look), owner page sketch round 2 (2026-12-08). The hero (its trust line under the $1
@@ -36,7 +36,7 @@ export function AttilaLanding() {
         <Results />
         <Steal />
         <Viewers />
-        <Voices />
+        <Printing />
         <Offer />
         <Founder />
         <div className={styles.page}>

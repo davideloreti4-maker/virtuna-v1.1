@@ -1,6 +1,7 @@
 /**
- * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, creators' results, their own videos,
- * and the founder. (The strip of viral posts under the button is real library data, not proof: cover-row-data.ts.) When the owner sends the real material, replacing the entries below is the whole change.
+ * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, creators' results and the founder. (The
+ * strip of viral posts under the button and the formats section are real library data, not proof: cover-row-data.ts,
+ * printing-data.ts.) When the owner sends the real material, replacing the entries below is the whole change.
  *
  * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional, drawn with its visible "Example" tag
  * wherever it shows, production included while the switch in `proof-gate.ts` is on (owner 2026-12-08: "turn it on in
@@ -9,7 +10,7 @@
  *
  * Mock rules: no real person's name, face or numbers (a first name and an initial; initials in grey for a face), no real
  * review platform named, and every mock handle holds a hyphen, which neither a TikTok nor an Instagram handle can, so
- * none can be a real account. Mock pictures and videos are plain generated placeholders (`/landing/mock/`).
+ * none can be a real account. A mock has no picture or footage of anyone: the page draws a plain stand-in.
  *
  * Real entries: real people, with their OK to publish; numbers as their own analytics show them; a `url` a visitor can
  * open to check; a rating with the page it is read on. Nothing invented, rounded up or borrowed from another product.
@@ -58,30 +59,6 @@ export type ResultEntry = {
   face?: string;
 };
 
-/** A line of a creator's own caption, as their video shows it: from `at` to `end` seconds. */
-export type Cue = { at: number; end: number; text: string };
-
-/**
- * A creator's own 9:16 video about the result. It is fetched only when a visitor taps it, plays in place muted with
- * its captions, and a second tap turns the sound on. "See the post ↗" opens the original.
- */
-export type VoiceEntry = {
-  mock?: true;
-  handle: string;
-  platform: Platform;
-  /** "38K followers" */
-  followers: string;
-  /** the result in a few words, over the quote: "1.1M views", "$2,400 in a month" */
-  result: string;
-  /** one line, in their words */
-  quote: string;
-  video: string;
-  poster: string;
-  captions: readonly Cue[];
-  /** the post itself */
-  url: string;
-};
-
 /** The founder: a face, a name, two lines in their own words, three figures from their own accounts, three posts. */
 export type FounderEntry = {
   mock?: true;
@@ -115,56 +92,6 @@ export const RESULTS: readonly ResultEntry[] = [
   { mock: MOCK, name: "Priya S.", handle: "@priya-plans-trips", platform: "TikTok", guessed: { views: "451" }, tested: { views: "3.2M" }, url: "#" },
 ];
 
-export const VOICES: readonly VoiceEntry[] = [
-  {
-    mock: MOCK,
-    handle: "@sam-fixes-bikes",
-    platform: "TikTok",
-    followers: "38K followers",
-    result: "1.1M views",
-    quote: "I tested three openings. The one I almost cut got 1.1M.",
-    video: "/landing/mock/voice-1.mp4",
-    poster: "/landing/mock/voice-1.webp",
-    captions: [
-      { at: 0, end: 2.2, text: "I tested three openings on my viewers" },
-      { at: 2.2, end: 4.4, text: "the one I almost cut came out on top" },
-      { at: 4.4, end: 6, text: "1.1 million views" },
-    ],
-    url: "#",
-  },
-  {
-    mock: MOCK,
-    handle: "@lena-paints-small",
-    platform: "Instagram",
-    followers: "12K followers",
-    result: "$2,400 in a month",
-    quote: "My first month that paid rent. Every Reel tested first.",
-    video: "/landing/mock/voice-2.mp4",
-    poster: "/landing/mock/voice-2.webp",
-    captions: [
-      { at: 0, end: 2, text: "every Reel I post now, I test first" },
-      { at: 2, end: 4, text: "first month it paid my rent" },
-      { at: 4, end: 6, text: "$2,400" },
-    ],
-    url: "#",
-  },
-  {
-    mock: MOCK,
-    handle: "@theo-cooks-late",
-    platform: "TikTok",
-    followers: "9K followers",
-    result: "220 → 31K views a video",
-    quote: "I stole the format, made it mine, and it stuck.",
-    video: "/landing/mock/voice-3.mp4",
-    poster: "/landing/mock/voice-3.webp",
-    captions: [
-      { at: 0, end: 2, text: "I took a format that blew up" },
-      { at: 2, end: 4, text: "made it mine, tested the hook" },
-      { at: 4, end: 6, text: "now every video does 30K" },
-    ],
-    url: "#",
-  },
-];
 
 export const FOUNDER: readonly FounderEntry[] = [
   {

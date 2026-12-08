@@ -9,11 +9,10 @@ import { AttilaLanding } from "../landing";
 import { COVERS } from "../cover-row-data";
 import { Formats } from "../formats";
 import { handleOf } from "../ledger-data";
-import { FOUNDER, RATING, RESULTS, VOICES, type ResultEntry } from "../proof-data";
+import { FOUNDER, RATING, RESULTS, type ResultEntry } from "../proof-data";
 import { mockAllowed, mockProofLive, shown } from "../proof-gate";
 import { Results } from "../results";
 import { Trust } from "../trust";
-import { Voices } from "../voices";
 import { setPaused } from "../pause";
 import { SCALE, short } from "../scale";
 import { WORDS } from "../words";
@@ -23,11 +22,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const MOCKS = [...RATING, ...RESULTS, ...VOICES, ...FOUNDER].filter((e) => e.mock);
+const MOCKS = [...RATING, ...RESULTS, ...FOUNDER].filter((e) => e.mock);
 /** Every word of a mock entry a visitor could read: names, handles, quotes, results. */
 const mockWords = [
   ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, `${e.tested.views} views`]),
-  ...VOICES.filter((e) => e.mock).flatMap((e) => [e.handle, e.quote, e.result]),
   ...FOUNDER.filter((e) => e.mock).flatMap((e) => [e.name, e.quote]),
   ...RATING.filter((e) => e.mock).map((e) => `${e.count} reviews`),
 ];
@@ -58,7 +56,7 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     vi.stubEnv("LANDING_MOCK_PROOF", "");
     expect(mockAllowed()).toBe(true);
     const { container } = render(<AttilaLanding />);
-    for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
+    for (const id of ["results", "founder"]) expect(document.getElementById(id)).not.toBeNull();
     // the review pill is off the page for now (owner 2026-12-08), whatever the switch says
     expect(container.querySelector("[data-trust]")).toBeNull();
     // one mark per mock card, each with its tag in view, not hidden
@@ -79,7 +77,7 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(mockAllowed()).toBe(false);
     const { container } = render(<AttilaLanding />);
     expect(container.querySelector("[data-mock]")).toBeNull();
-    for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).toBeNull();
+    for (const id of ["results", "founder"]) expect(document.getElementById(id)).toBeNull();
     expect(container.querySelector("[data-trust]")).toBeNull();
     // the strip of real posts is real data, not proof: it stays, and nothing in it says mock
     expect(container.querySelector("[data-formats]")).not.toBeNull();
@@ -94,7 +92,7 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("LANDING_MOCK_PROOF", "off");
     const { container } = render(<AttilaLanding />);
-    for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
+    for (const id of ["results", "founder"]) expect(document.getElementById(id)).not.toBeNull();
     expect(container.querySelector("[data-trust]")).toBeNull();
     const marked = [...container.querySelectorAll("[data-mock]")];
     expect(marked.length).toBe(MOCKS.length - RATING.length);
@@ -120,7 +118,6 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     const { container } = render(
       <>
         <Results allowMock={false} />
-        <Voices allowMock={false} />
         <Founder allowMock={false} />
         <Trust allowMock={false} />
       </>,
@@ -167,24 +164,21 @@ describe("the mock entries", () => {
     }
     // no review site, store or brand anywhere in a mock's words (a creator's posting platform, TikTok or Instagram, is
     // the post's own place, not a review source)
-    const said = JSON.stringify([...RATING, ...RESULTS, ...VOICES, ...FOUNDER].filter((e) => e.mock));
+    const said = JSON.stringify([...RATING, ...RESULTS, ...FOUNDER].filter((e) => e.mock));
     expect(said).not.toMatch(/Trustpilot|Google|Whop|G2\b|Capterra|Product ?Hunt|Yelp|App ?Store|Play Store|Amazon|Reddit|Facebook|Shopify/i);
   });
 
   it("can be no real account: every mock handle holds a hyphen, which neither TikTok nor Instagram allows", () => {
-    const handles = [...RESULTS, ...VOICES].filter((e) => e.mock).map((e) => e.handle);
+    const handles = RESULTS.filter((e) => e.mock).map((e) => e.handle);
     handles.push(...FOUNDER.filter((e) => e.mock).flatMap((e) => e.posts.map((p) => p.handle)));
     for (const h of handles) expect(h).toMatch(/^@[a-z.]+(-[a-z.]+)+$/);
   });
 
-  it("show no face: initials in grey, generated placeholder media from /landing/mock/ only", () => {
+  it("show no face and no footage: initials in grey, a drawn stand-in for a video", () => {
     for (const e of RESULTS.filter((r) => r.mock)) expect(e.face).toBeUndefined();
     for (const e of RATING.filter((r) => r.mock)) for (const f of e.faces) expect(f.src).toBeUndefined();
     for (const e of FOUNDER.filter((r) => r.mock)) expect(e.photo).toBeUndefined();
-    for (const e of VOICES.filter((r) => r.mock)) {
-      expect(e.video).toMatch(/^\/landing\/mock\/[\w-]+\.mp4$/);
-      expect(e.poster).toMatch(/^\/landing\/mock\/[\w-]+\.webp$/);
-    }
+    for (const e of FOUNDER.filter((r) => r.mock)) for (const post of e.posts) expect(post.img).toBeUndefined();
   });
 });
 
@@ -233,56 +227,6 @@ describe("results", () => {
     expect(imgs.map((i) => i.getAttribute("src"))).toEqual(["/landing/real-a.webp", "/landing/real-b.webp"]);
     for (const i of imgs) expect(i).toHaveAttribute("loading", "lazy");
     expect(screen.getByRole("link", { name: /See the account/ })).toHaveAttribute("href", real.url);
-  });
-});
-
-describe("their own videos", () => {
-  it("fetch nothing before a tap: no source on the video, no preload; the poster is lazy", () => {
-    const { container } = render(<Voices allowMock />);
-    const videos = [...container.querySelectorAll("video")];
-    expect(videos).toHaveLength(VOICES.length);
-    for (const v of videos) {
-      expect(v.getAttribute("src")).toBeNull();
-      expect(v.querySelector("source")).toBeNull();
-      expect(v).toHaveAttribute("preload", "none");
-      expect(v).toHaveAttribute("playsinline");
-    }
-    for (const img of container.querySelectorAll("img")) {
-      expect(img).toHaveAttribute("loading", "lazy");
-      expect(img).toHaveAttribute("fetchpriority", "low");
-    }
-  });
-});
-
-describe("a tap on a creator's video", () => {
-  /* The media element is the browser's boundary (happy-dom plays nothing): play and pause are stubbed and fire the
-     events a browser would. Everything else is the real card. */
-  it("plays it right there, muted, on the first tap; turns the sound on with the second; pauses with the third", async () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
-      return Promise.resolve();
-    });
-    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) {
-      this.dispatchEvent(new Event("pause"));
-    });
-    render(<Voices allowMock />);
-    const e = VOICES[0]!;
-    const card = document.querySelectorAll<HTMLElement>("[data-voice]")[0]!;
-    const video = card.querySelector("video")!;
-    const tap = () => within(card).getByRole("button").click();
-    expect(within(card).getByRole("button")).toHaveAccessibleName(WORDS.voices.play(e.handle));
-    await act(async () => tap());
-    expect(video.getAttribute("src") ?? video.src).toContain(e.video);
-    expect(video.muted).toBe(true);
-    expect(play).toHaveBeenCalledTimes(1);
-    expect(within(card).getByRole("button")).toHaveAccessibleName(WORDS.voices.sound);
-    await act(async () => tap());
-    expect(video.muted).toBe(false);
-    expect(within(card).getByRole("button")).toHaveAttribute("aria-pressed", "true");
-    await act(async () => tap());
-    expect(pause).toHaveBeenCalled();
-    expect(within(card).getByRole("button")).toHaveAccessibleName(WORDS.voices.play(e.handle));
-    // the other cards fetched nothing
-    for (const other of [...document.querySelectorAll("[data-voice] video")].slice(1)) expect(other.getAttribute("src")).toBeNull();
   });
 });
 

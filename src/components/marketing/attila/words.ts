@@ -109,14 +109,14 @@ export const WORDS = {
     cards: "Results",
     card: (i: number, n: number) => `${i} of ${n}`,
   },
-  // Section: their own videos (voices.tsx). Each plays in place on a tap, muted with captions; a second tap, sound.
-  voices: {
-    title: "They tested first.",
-    titleEnd: "Then they posted.",
-    play: (handle: string) => `Play ${handle}’s video`,
-    sound: "Tap for sound",
-    soundOn: "Sound on",
-    see: "See the post",
+  // Creators are printing views (printing.tsx; owner 2026-12-08, in place of "Their videos"): VolumeReel's "Apps are
+  // printing views with reactions", from the library's own counts (printing-data.ts)
+  printing: {
+    title: "These formats are printing views.",
+    titleEnd: "Steal any of them.",
+    tabs: "Formats",
+    views: (n: string) => `${n} views`,
+    on: (posts: number) => `on ${posts} posts in the library`,
   },
   // The founder (founder.tsx): the entry is proof-data.ts's.
   founder: {

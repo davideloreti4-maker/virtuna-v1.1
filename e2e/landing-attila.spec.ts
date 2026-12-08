@@ -5,6 +5,7 @@ import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
 import { handleOf, LEDGER } from "../src/components/marketing/attila/ledger-data";
 import { COVERS } from "../src/components/marketing/attila/cover-row-data";
+import { FORMATS } from "../src/components/marketing/attila/printing-data";
 import { count, DATASET_TICK_MS, datasetAt, SCALE, short, spoken } from "../src/components/marketing/attila/scale";
 
 /*
@@ -403,7 +404,7 @@ test.describe("first screen", () => {
         expect(opened).toEqual(Array(5).fill(false));
 
         const order = await page.evaluate(() =>
-          ["h1", "#clone", "#results", "#steal", "#viewers", "#voices", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
+          ["h1", "#clone", "#results", "#steal", "#viewers", "#printing", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
             (sel) => document.querySelector(sel)!.getBoundingClientRect().top,
           ),
         );
@@ -1215,16 +1216,30 @@ test.describe("proof", () => {
       expect(errors).toEqual([]);
     });
 
-    test("their videos: nothing fetched before a tap; a tap sets the video's source and plays it muted, in place", async ({ page }) => {
+    test("the formats: a tab per format, one row you swipe inside the page; a tap shows that format's total and posts", async ({ page }) => {
       const errors = await ready(page);
-      const card = page.locator("[data-voice]").first();
-      await card.scrollIntoViewIfNeeded();
-      const video = card.locator("video");
-      expect(await video.getAttribute("src")).toBeNull();
-      await card.getByRole("button").click();
-      await expect(video).toHaveAttribute("src", /\/landing\/mock\/voice-1\.mp4$/);
-      expect(await video.evaluate((v) => (v as HTMLVideoElement).muted)).toBe(true);
-      expect(page.url()).toMatch(/\/$/);
+      const sec = page.locator("#printing");
+      await sec.scrollIntoViewIfNeeded();
+      await expect(sec.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.printing.title} ${WORDS.printing.titleEnd}`);
+      const tabs = sec.getByRole("tab");
+      await expect(tabs).toHaveCount(FORMATS.length);
+      await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+      /* the row scrolls inside itself; the page never scrolls sideways */
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393);
+      const panel = sec.getByRole("tabpanel");
+      await expect(panel.locator("p").first()).toHaveText(`${short(FORMATS[0]!.views)} views ${WORDS.printing.on(FORMATS[0]!.posts)}`);
+      await expect(panel.getByRole("link")).toHaveCount(3);
+      /* a tap on the last tab (scrolled into view first) */
+      await tabs.last().scrollIntoViewIfNeeded();
+      await tabs.last().click();
+      await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+      const last = FORMATS.at(-1)!;
+      await expect(sec.getByRole("tabpanel").locator("p").first()).toHaveText(`${short(last.views)} views ${WORDS.printing.on(last.posts)}`);
+      await expect(sec.getByRole("tabpanel").getByRole("link").first()).toHaveAttribute("href", last.top[0]!.url);
+      /* the covers it shows load (lazy, but on screen now) */
+      await expect
+        .poll(() => sec.getByRole("tabpanel").locator("img").evaluateAll((is) => is.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length), { timeout: 10_000 })
+        .toBe(3);
       expect(errors).toEqual([]);
     });
   });
