@@ -272,3 +272,22 @@ describe("a turn's steps (spec 2026-12-07 §1.3, §0.5)", () => {
     expect(turns[0]).not.toHaveProperty("steps");
   });
 });
+
+describe("orderedTurns with versions (chat regenerate and edit §6.1)", () => {
+  const q = (id: string, text: string, replaces?: string) => ({ id, role: "user", blocks: [{ type: "markdown", props: replaces ? { text, replaces } : { text } }] });
+  const a = (id: string, text: string) => ({ id, role: "assistant", blocks: [{ type: "markdown", props: { text } }] });
+
+  it("each turn names its question's row; a turn with versions carries them all and the current index", () => {
+    const v1 = [q("q1", "best time to post?"), a("a1", "Evenings.")];
+    const v2 = [q("q2", "best time to post?", "q1"), a("a2", "Mornings.")];
+    const turns = orderedTurns([q("q0", "x?"), a("a0", "X."), { ...v2[0]!, versions: { current: 1, members: [v1, v2] } }, v2[1]!]);
+    expect(turns.map((t) => t.userMessageId)).toEqual(["q0", "q2"]);
+    expect(turns[0]!.versions).toBeUndefined();
+    expect(turns[1]!.versionIndex).toBe(1);
+    expect(turns[1]!.versions!.map((v) => [v.userMessageId, v.userTurn, (v.blocks[0]!.props as { text: string }).text])).toEqual([
+      ["q1", "best time to post?", "Evenings."],
+      ["q2", "best time to post?", "Mornings."],
+    ]);
+    expect(turns[1]!.versions![0]!.blockOrigins).toEqual([{ messageId: "a1", index: 0 }]);
+  });
+});

@@ -49,7 +49,7 @@ export function computeChannelMetrics(videos: VideoData[]): {
 
   const metrics = videos.map((v) => ({
     outlierMultiplier: v.views / baseline,
-    engagementRate: v.views > 0 ? (v.likes + v.comments + v.shares) / v.views : 0,
+    engagementRate: v.views > 0 ? (v.likes + v.comments + (v.shares ?? 0)) / v.views : 0,
   }));
 
   return { baseline, metrics };

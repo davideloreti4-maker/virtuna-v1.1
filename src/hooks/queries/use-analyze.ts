@@ -36,10 +36,12 @@ export function useAnalyze() {
 
   const mutation = useMutation({
     mutationFn: async (input: {
-      input_mode: "text" | "tiktok_url" | "video_upload";
+      input_mode: "text" | "tiktok_url" | "video_url" | "video_upload";
       content_text?: string;
       content_type: string;
       tiktok_url?: string;
+      video_url?: string;
+      platform?: "tiktok" | "instagram";
       video_storage_path?: string;
       society_id?: string;
       niche?: string;

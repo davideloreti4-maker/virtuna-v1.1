@@ -15,6 +15,7 @@ import { shownState } from "@/lib/guide/guide-build-plan";
 import { AUDIENCE_HREF, CURRENT_AUDIENCE_HREF } from "@/lib/guide/guide-steps";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { takeFirstBuild } from "@/lib/onboarding/first-build";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 
 import { BuildingView } from "./building-view";
 import { NewAudienceScreen } from "./new-audience-screen";
@@ -87,11 +88,14 @@ export function NewAudienceNext({
   initialDoor,
   prefill,
   inUse,
+  initialPlatform = "tiktok",
   guided = false,
 }: {
   initialDoor: NewDoor;
   prefill: string;
   inUse: boolean;
+  /** Where your own account's choice starts: the platform of your connected account (the page reads it), else TikTok. */
+  initialPlatform?: VideoPlatform;
   guided?: boolean;
 }) {
   const router = useRouter();
@@ -149,6 +153,7 @@ export function NewAudienceNext({
 
   const [door, setDoor] = useState<NewDoor>(initialDoor);
   const [handle, setHandle] = useState(prefill);
+  const [platform, setPlatform] = useState<VideoPlatform>(initialPlatform);
   const [description, setDescription] = useState("");
   const fieldEl = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const attachField = useCallback((el: HTMLInputElement | HTMLTextAreaElement | null) => {
@@ -226,8 +231,10 @@ export function NewAudienceNext({
     <NewAudienceScreen
       door={door}
       field={field}
+      platform={platform}
       onDoor={setDoor}
       onField={setField}
+      onPlatform={setPlatform}
       onSubmit={submit}
       fieldRef={attachField}
       building={

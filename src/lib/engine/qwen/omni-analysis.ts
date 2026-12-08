@@ -21,6 +21,8 @@ import { normalizeSegmentsDetailed } from "./normalize-segments";
 import { stripModelOutput } from "../utils/strip";
 import { AUDIO_SPLIT_ENABLED, runModalitySplit } from "./split/run";
 import { audioMixViolation, blankAudioMix } from "./audio-mix";
+import { oneVideo, PLATFORM_FRAME } from "../platform-frame";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 
 const log = createLogger({ module: "engine.qwen.omni" });
 
@@ -39,6 +41,8 @@ export interface OmniAnalysisOptions {
   niche?:        string;
   content_type?: string;
   onEvent?:      StageEventCallback;
+  /** The platform the video is watched on (spec 2026-12-07 §2-D). Absent = TikTok, byte-identical. */
+  platform?:     VideoPlatform;
 }
 
 export interface OmniAnalysisOutput {
@@ -139,10 +143,10 @@ function detectCriticalFieldDrift(data: OmniAnalysisResult): string[] {
 // T3.4 (2026-06-07): the niche/content-type hints were interpolated INTO this system
 // prompt, busting the DashScope omni prefix-cache once per niche/content-type combo (the
 // system prefix is the cache key; any per-request variance = a fresh miss). They moved to
-// the VOLATILE user message (buildUserHints) so the system prefix is byte-stable across all
-// runs. `opts` is accepted (signature compat) but no longer read here.
-export function buildSystemPrompt(_opts: OmniAnalysisOptions = {}): string {
-  return `You are an expert TikTok content analyst operating as a pure PERCEPTION sensor. Watch the provided video and return a single JSON object describing WHAT YOU PERCEIVE — the objective sensor reading. You do NOT grade, score holistically, or give improvement advice; a separate expert judge interprets your perception. All scores are 0-10 unless noted otherwise and are PERCEPTUAL measurements (e.g. how loud/clear/fast), not quality verdicts.
+// the VOLATILE user message (buildUserHints). The one value read here is `opts.platform`: it
+// names the feed (TikTok / Instagram Reels), so the prefix is byte-stable PER PLATFORM.
+export function buildSystemPrompt(opts: OmniAnalysisOptions = {}): string {
+  return `You are an expert ${PLATFORM_FRAME[opts.platform ?? "tiktok"].feed} content analyst operating as a pure PERCEPTION sensor. Watch the provided video and return a single JSON object describing WHAT YOU PERCEIVE — the objective sensor reading. You do NOT grade, score holistically, or give improvement advice; a separate expert judge interprets your perception. All scores are 0-10 unless noted otherwise and are PERCEPTUAL measurements (e.g. how loud/clear/fast), not quality verdicts.
 
 IMPORTANT: cognitive_load uses INVERTED polarity — higher score means MORE cognitive load and WORSE viewer retention.
 
@@ -351,6 +355,7 @@ export async function analyzeVideoWithOmni(
     const split = await runModalitySplit(videoUrl, {
       niche: opts.niche,
       content_type: opts.content_type,
+      platform: opts.platform,
     });
     if (split) {
       log.info("omni analysis complete (modality split)", {
@@ -396,7 +401,7 @@ export async function analyzeVideoWithOmni(
                 } as never,
                 {
                   type: "text",
-                  text: `Analyze this TikTok video and return the JSON object as specified.${buildUserHints(opts)}`,
+                  text: `Analyze this ${oneVideo(opts.platform ?? "tiktok")} and return the JSON object as specified.${buildUserHints(opts)}`,
                 },
               ],
             },

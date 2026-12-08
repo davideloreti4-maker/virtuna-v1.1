@@ -30,7 +30,7 @@
  * Mirrors use-hooks-stream.ts: mount-guard + abort discipline.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type MutableRefObject } from 'react';
 import { reportCredit402 } from '@/lib/billing/credit-wall';
 import { reportSession401, SessionExpiredRefusal } from '@/lib/auth/session-expired';
 import { CUT_OFF_LINE, resolveRunError } from '@/lib/net/run-failure';
@@ -112,6 +112,16 @@ export interface UseChatStreamReturn {
   /** The cut-off turn this run continues (`start`'s `resumeOf`: "Retry the rest"), else null. */
   resumeOf: string | null;
   /**
+   * The question row of the version this run replaces (Try again or Edit, spec 2026-12-07-chat-regenerate-edit
+   * §6.6), else null. Cleared by the next start and by reset().
+   */
+  replaces: string | null;
+  /**
+   * The version of the thread's last turn on screen (§6.5), written by the composer: every start posts it as
+   * `chosen`, except a resume, which continues a turn as it stands. Null: none to name.
+   */
+  chosenRef: MutableRefObject<string | null>;
+  /**
    * The turn the route cut off and saved (its `error` frame, marked `resumable`), when this run ended
    * that way: its Retry continues that turn (`retry`). Null for any other ending (an error frame
    * without `resumable` included), and after `reset()`.
@@ -176,12 +186,14 @@ export interface UseChatStreamReturn {
    *   the cut-off turn this run continues (the ask is that turn's own). A resume the route refuses
    *   (409: already continued, not the latest cut-off turn) is quiet: no error, and the run ends as
    *   done, so the composer's fold reads the thread again and the stored turn decides what it shows.
+   *   `replaces` is Try again or Edit: the question row of the version this run replaces. A replacement the
+   *   route refuses (409: no longer the last turn) is quiet, as a resume is.
    */
   start: (
     ask: string,
     platform: string,
     skill?: string,
-    opts?: { anchor?: string; cards?: string[]; resumeOf?: string },
+    opts?: { anchor?: string; cards?: string[]; resumeOf?: string; replaces?: string },
   ) => Promise<void>;
   /**
    * The failed turn's Retry. A turn the route cut off (`cutOffTurnId`) is continued: its ask, skill and
@@ -267,6 +279,8 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
   const [isStopped, setIsStopped] = useState(false);
   const [turnId, setTurnId] = useState<string | null>(null);
   const [resumeOf, setResumeOf] = useState<string | null>(null);
+  const [replaces, setReplaces] = useState<string | null>(null);
+  const chosenRef = useRef<string | null>(null);
   const [cutOffTurnId, setCutOffTurnId] = useState<string | null>(null);
   const [runs, setRuns] = useState(0);
   const [coldStart, setColdStart] = useState(false);
@@ -327,6 +341,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     setColdStart(false);
     setTurnId(null);
     setResumeOf(null);
+    setReplaces(null);
     setCutOffTurnId(null);
     cutOffRef.current = null;
     textRef.current = '';
@@ -377,7 +392,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     ask: string,
     platform: string,
     skill?: string,
-    opts?: { anchor?: string; cards?: string[]; resumeOf?: string },
+    opts?: { anchor?: string; cards?: string[]; resumeOf?: string; replaces?: string },
   ) => {
     // Abort any prior in-flight stream
     abortRef.current?.abort();
@@ -399,6 +414,8 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     turnIdRef.current = runTurnId;
     cutOffRef.current = null;
     const resuming = opts?.resumeOf ?? null;
+    const replacing = opts?.replaces ?? null;
+    const chosen = resuming ? null : chosenRef.current;
     // Its turn's line stops offering Retry the rest from now: one tap, one resume.
     if (resuming) noteResumeSent(resuming);
 
@@ -416,6 +433,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     setColdStart(false);
     setTurnId(runTurnId);
     setResumeOf(resuming);
+    setReplaces(opts?.replaces ?? null);
     setCutOffTurnId(null);
     setIsStreaming(true);
     setRuns((r) => r + 1);
@@ -443,6 +461,8 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
           platform,
           turnId: runTurnId,
           ...(resuming ? { resumeOf: resuming } : {}),
+          ...(replacing ? { replaces: replacing } : {}),
+          ...(chosen ? { chosen } : {}),
           ...(skill ? { skill } : {}),
           ...(opts?.anchor ? { anchor: opts.anchor } : {}),
           ...(opts?.cards && opts.cards.length > 0 ? { cards: opts.cards } : {}),
@@ -450,10 +470,11 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
         signal: controller.signal,
       });
 
-      if (res.status === 409 && resuming) {
-        // Nothing to resume (already continued, not the latest cut-off turn, dispatch off): no
-        // error. Ended as done, so the fold reads the thread and the stored turn decides what it
-        // shows; its line already offers no Retry the rest (`noteResumeSent`, above).
+      if (res.status === 409 && (resuming || replacing)) {
+        // A refused resume or replacement. Nothing to resume (already continued, not the latest
+        // cut-off turn, dispatch off) or nothing to replace (no longer the last turn): no error.
+        // Ended as done, so the fold reads the thread and the stored turn decides what it shows;
+        // a resumed turn's line already offers no Retry the rest (`noteResumeSent`, above).
         if (ours()) setIsDone(true);
         return;
       }
@@ -691,8 +712,11 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     const cut = cutOffRef.current;
     // A cut-off turn is continued under its own ask, chip and riders: the route keeps the chip only
     // when no card had landed (a resume after cards finishes in words).
-    if (cut) await start(last[0], last[1], last[2], { ...last[3], resumeOf: cut });
-    else await start(...last);
+    if (cut) {
+      // A cut-off replacement is continued as the turn it made: its version already exists.
+      const { replaces: _replaced, ...riders } = last[3] ?? {};
+      await start(last[0], last[1], last[2], { ...riders, resumeOf: cut });
+    } else await start(...last);
   }, [start]);
 
   /**
@@ -723,6 +747,8 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     error,
     turnId,
     resumeOf,
+    replaces,
+    chosenRef,
     cutOffTurnId,
     isDone,
     isStopped,

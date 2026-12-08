@@ -40,7 +40,7 @@ import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
 import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
-import { webSourcesBlock } from "@/lib/tools/blocks";
+import { CARD_LINE_CAP, MAX_CARDS, webSourcesBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
 import { CREATIVE_THINKING_BUDGET, QWEN_CREATIVE_MODEL, creativeOn } from "@/lib/engine/qwen/creative";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
@@ -56,7 +56,7 @@ import {
   isSkillInputAction,
   type SkillCapability,
 } from "@/lib/tools/skill-capabilities";
-import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
+import { parseVideoLink } from "@/lib/platform/video-link";
 import type { BillableAction } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
 
@@ -123,8 +123,8 @@ const PREFILL_CAP = 2000;
  *
  * The URL shapes matter because a pasted link is exactly what a creator should not have to type
  * twice: `remix` is seeded with the link as pasted (Remix reads TikTok video links only — its route
- * refuses any other link before anything is spent), `test` takes only a TikTok
- * URL (the same TIKTOK_URL_PATTERN its field validates against, so client and loop can't disagree).
+ * refuses any other link before anything is spent), `test` takes a TikTok or Instagram video link
+ * (parseVideoLink, the parser its field validates with, so client and loop can't disagree).
  */
 function resolvePrefill(shape: SkillCapability["prefill"], raw: unknown): string | undefined {
   if (!shape) return undefined;
@@ -136,8 +136,10 @@ function resolvePrefill(shape: SkillCapability["prefill"], raw: unknown): string
       return value;
     case "url":
       return /^https?:\/\/\S+$/.test(value) ? value : undefined;
+    case "video-url":
+      return parseVideoLink(value) !== null ? value : undefined;
     case "tiktok-url":
-      return TIKTOK_URL_PATTERN.test(value) ? value : undefined;
+      return parseVideoLink(value)?.platform === "tiktok" ? value : undefined;
   }
 }
 
@@ -1056,9 +1058,8 @@ function createArtefactGuard(onToken: (delta: string) => void): ArtefactGuard {
  */
 const TOPIC_CAP = 2000;
 const ANCHOR_CAP = 5000;
-/** Stage B (B2): caps on the rewrite pack — mirrors the assembler's max of 6 fenced lines. */
-const MAX_CARDS = 6;
-const CARD_LINE_CAP = 500;
+// Stage B (B2): the caps on a rewrite pack, `MAX_CARDS` and `CARD_LINE_CAP`, live with the markdown block's
+// `chip` (blocks.ts), which stores a chip's pack on its question row under the same bounds.
 
 /**
  * Normalize a rewrite pack (model-written or route-forced): strings only, trimmed, capped in
@@ -1642,7 +1643,7 @@ export async function runChatAgentStream(
           continue;
         }
         shownInputFields.add(action);
-        // Prefill per the capability's declared shape (text / url / tiktok-url); a value that
+        // Prefill per the capability's declared shape (text / url / video-url / tiktok-url); a value that
         // doesn't match is dropped, and a non-prefillable field never takes one.
         const prefill = resolvePrefill(cap.prefill, rawValue);
         const fieldBlock = {

@@ -141,6 +141,7 @@ export async function insertMessage(
  * writer with the same id hits the primary key and gets `inserted: false` (Postgres 23505), so two
  * writers racing (a server finishing a run and a client sealing it) cannot both add the row. No
  * schema change: `messages.id` is a uuid the insert may name. Same write boundary as insertMessage.
+ * `touchThread: false` stores the row without moving the chat up the history list.
  */
 export async function insertMessageOnce(
   id: string,
@@ -149,6 +150,7 @@ export async function insertMessageOnce(
   blocks: unknown[],
   kcGenVersion?: string,
   extras?: MessageExtras,
+  opts: { touchThread?: boolean } = {},
 ): Promise<{ inserted: boolean; row: MessageRow | null }> {
   for (const raw of blocks) {
     const result = validateBlock(raw);
@@ -163,7 +165,11 @@ export async function insertMessageOnce(
   if (error || !data) {
     throw new Error(`insertMessageOnce: failed for thread_id=${threadId}: ${error?.message ?? "no data"}`);
   }
-  await supabase.from("threads").update({ updated_at: new Date().toISOString() }).eq("id", threadId);
+  // A row that is not a new message (a turn's version choice, chat regenerate and edit §5.3) leaves the
+  // chat where it is in the history list.
+  if (opts.touchThread !== false) {
+    await supabase.from("threads").update({ updated_at: new Date().toISOString() }).eq("id", threadId);
+  }
   return { inserted: true, row: data };
 }
 

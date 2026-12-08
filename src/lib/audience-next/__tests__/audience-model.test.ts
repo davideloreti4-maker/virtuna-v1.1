@@ -581,12 +581,20 @@ describe("the rest of the page", () => {
     expect(pageOf({ audience: A.described() }).removal).toEqual({ kind: "delete" });
   });
 
-  it("Read again: an account's audience with a handle on TikTok; the goal defaults to grow", () => {
-    expect(ownPage().readAgain).toEqual({ audienceId: A.uuid(1), handle: "nia.tests", type: "personal", goalIntent: "grow", name: "@nia.tests" });
+  it("Read again: an account's audience with a handle on TikTok or Instagram, on its own platform; the goal defaults to grow", () => {
+    expect(ownPage().readAgain).toEqual({
+      audienceId: A.uuid(1),
+      handle: "nia.tests",
+      platform: "tiktok",
+      type: "personal",
+      goalIntent: "grow",
+      name: "@nia.tests",
+    });
     expect(ownPage({ audience: A.own({ goal_intent: "sell" }) }).readAgain?.goalIntent).toBe("sell");
     expect(pageOf({ audience: A.other() }).readAgain).toEqual({
       audienceId: A.uuid(2),
       handle: "leo.makes",
+      platform: "tiktok",
       type: "target",
       goalIntent: "grow",
       name: "@leo.makes",
@@ -596,7 +604,16 @@ describe("the rest of the page", () => {
     expect(pageOf({ audience: handleless }).kind).toBe("own");
     expect(pageOf({ audience: handleless }).readAgain).toBeNull();
     const ig = A.account({ platform: "instagram" });
-    expect(pageOf({ audience: A.own({ platform: "instagram" }), accounts: [ig] }).readAgain).toBeNull();
+    expect(pageOf({ audience: A.own({ platform: "instagram" }), accounts: [ig] }).readAgain).toEqual({
+      audienceId: A.uuid(1),
+      handle: "nia.tests",
+      platform: "instagram",
+      type: "personal",
+      goalIntent: "grow",
+      name: "@nia.tests",
+    });
+    const yt = A.account({ platform: "youtube" });
+    expect(pageOf({ audience: A.own({ platform: "youtube" }), accounts: [yt] }).readAgain).toBeNull();
   });
 
   it("Read again: none for the creator's own audience with no account behind it (a read would connect the account they disconnected)", () => {
