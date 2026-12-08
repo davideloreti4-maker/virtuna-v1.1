@@ -28,7 +28,7 @@ describe("AttilaLanding", () => {
     // the headline as a reader hears it: the dataset's counted figure (scale.ts, the owner's), what it is, the goal
     expect(h1).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
     expect(count(SCALE.dataset)).toBe("10,283,914");
-    // (compared as written: the matcher folds the no-break space that keeps "1 million" on one line)
+    // (compared as written: the matcher folds the no-break space that keeps "1M views" on one line)
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
     const hero = h1.closest("section")!;
     // the pill over the headline: the twist, one tap from the window that shows it

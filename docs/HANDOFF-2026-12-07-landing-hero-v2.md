@@ -1,4 +1,10 @@
-# Handoff 2026-12-07: landing hero v2 (built, reviewed, not merged)
+# Handoff 2026-12-07: landing hero v2 (merged and live, #677)
+
+> **Update, 2026-12-07 evening:** hero v2 is on `main` and live. PR #677 merged as `fefc21a1c` after its own PR prep:
+> `origin/main` merged in, tsc, unit 318/318, `next build`, and the full landing e2e on a production build, 80/80.
+> Open items 1 (Task 9 follow-ups) and 3 (PR prep) are done. Open item 2 is built in PR #678: the headline steps down
+> to 34 px under 360 px and reads "to get your next post to 1M views." (owner); four lines at 357 and at 344. The text
+> below is the pre-merge handoff, kept as written.
 
 The owner rebuilt the attilalabs.com hero to convert like volumereel.com: brainstorm → spec → plan → 9 tasks, built by
 subagents with a review after each task. The hero is done and green. It is NOT on `main`; nothing has deployed. The owner
@@ -125,6 +131,37 @@ asked for a fresh session to continue the hero from here.
 7. **Deferred minors:** listed in the ledger, each triaged CAN-WAIT by the final review.
 8. **Then the rest of the page.** Everything under the hero gets rebuilt section by section with the owner (band →
    platform → ledger → proof → price → questions → close).
+
+## Funnel coordination (2026-12-07, evening; from the funnel session)
+
+- 🔴 **`origin/feat/funnel-v2` contains this whole branch.** At `b17510f9b` it includes `3d398f8d7` (Task 9) and
+  everything before it. If the funnel PR merges to `main` first, hero v2 deploys inside it.
+  - Hero v2 has not had its own PR prep: no merge of `origin/main`, and no production e2e after Task 9.
+  - The owner must decide the order: hero v2's own PR first, or ship them together.
+  - **Resolved (2026-12-07 evening):** hero v2 shipped first, on its own (#677, `fefc21a1c`). Those commits are now
+    ancestors of `main`, so the funnel PR no longer carries them. `git merge-tree` shows `origin/feat/funnel-v2` at
+    `b17510f9b` merging cleanly with `main` and with #678. Past hero v2, the funnel branch touches no hero file.
+- **`HandleField`** is built and reviewed on `feat/funnel-v2` (`42db0f51f`). It is not on main.
+  - **Import:** `import { HandleField } from "./handle-field";` inside `src/components/marketing/attila/`.
+  - **Props:** `{ variant: "ink" | "cream"; where: "hero" | "close"; className?: string; off?: ReactNode }`.
+  - **Hero:** `<HandleField variant="ink" where="hero" />` replaces `<StartLink variant="ink" />`.
+  - **Close:**
+    `<HandleField variant="cream" where="close" off={<HandleStart variant="cream" where="close" />} />` replaces
+    `<HandleStart …>`.
+  - **With `FUNNEL_V2` off** it renders `off`, which is our `StartLink` byte for byte. It reuses `ActionWords`, `.handle`,
+    `.handleField` and `.btn`, so the round 52/48 sizes apply.
+- **Owner decisions this raises:**
+  1. **Desktop hero ≥960 with the field.** `.go > :not(a) { grid-column: 1 / -1 }` makes the form span the row, so
+     "See how it works" sits alone, left-aligned, under the centred field. It needs a layout rule for the field case.
+     Phone looks right.
+  2. **The close's terms line** under the funnel reads "Free setup: 3 questions, about 2 minutes, no card." The
+     handle-first funnel asks 2. The funnel session suggests "Free setup: about 2 minutes, no card." (`buildPriceWords`
+     setup words, shared).
+  3. **The anonymous-session `StartLink` PR** (owner: separate small PR after the hero lands).
+     - If the `is_anonymous` check becomes asynchronous, start from "signed in" while the cookie is present, and switch
+       only once the session is confirmed anonymous. Otherwise every member-facing button flashes "Try Attila for $1".
+     - The same PR could send funnel visitors from the header and floating buttons to the field: while the funnel is
+       on, `/start` redirects to `/` and drops `?plan=`.
 
 ## How to look and verify
 
