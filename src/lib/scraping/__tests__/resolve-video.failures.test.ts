@@ -30,7 +30,11 @@ vi.mock("apify-client", () => {
       };
     }
     run() {
-      return { waitForFinish: async () => fMockState.actorCallResult, abort: async () => ({}) };
+      return {
+        waitForFinish: async () => fMockState.actorCallResult,
+        abort: async () => ({}),
+        get: async () => ({ usageTotalUsd: 0 }), // the cost read
+      };
     }
     dataset(datasetId: string) {
       void datasetId;

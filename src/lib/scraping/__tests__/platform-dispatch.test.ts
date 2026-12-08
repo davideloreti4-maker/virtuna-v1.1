@@ -30,6 +30,7 @@ vi.mock("apify-client", () => {
       return {
         waitForFinish: async () => ({ defaultDatasetId: `ds:${actorId}`, status: "SUCCEEDED" }),
         abort: async () => ({}),
+        get: async () => ({ usageTotalUsd: 0 }), // the cost read
       };
     }
     dataset(id: string) {
