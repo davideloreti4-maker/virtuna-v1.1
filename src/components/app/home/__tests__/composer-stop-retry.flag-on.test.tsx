@@ -36,6 +36,7 @@ vi.mock("@/lib/supabase/client", () => ({
 import { Composer } from "../composer";
 import { useBoardStore } from "@/stores/board-store";
 import { forgetRunsEndedHere } from "@/lib/thread-next/runs-ended-here";
+import { forgetLeftRuns } from "@/lib/thread-next/left-runs";
 import { forgetResumesSent } from "@/lib/thread-next/resumes-sent";
 import { StrictMode } from "react";
 import { ACCOUNT_READ_FULL, profileRead } from "@/components/thread-next/__tests__/fixtures/answers";
@@ -1104,7 +1105,7 @@ describe("a chat reopened while its run still goes on, on the server", () => {
   });
   const waiting = () => threadText().includes("Thinking");
 
-  it("shows the run's wait under the question, reads the chat again until the answer is in, then draws it once", async () => {
+  it('a question stored with no run on it (before runs were kept) waits on "Thinking", reads the chat again until the answer is in, then draws it once', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       threadFixture = { ...historyThread(), messages: [...historyThread().messages, asked(3_000)] };
@@ -1142,7 +1143,10 @@ describe("a chat reopened while its run still goes on, on the server", () => {
     }
   });
 
-  beforeEach(() => forgetRunsEndedHere());
+  beforeEach(() => {
+    forgetRunsEndedHere();
+    forgetLeftRuns();
+  });
 
   it("an old question with no answer shows no wait: the question alone, as before (the window is 2 min)", async () => {
     threadFixture = { ...historyThread(), messages: [...historyThread().messages, asked(2 * 60_000 + 5_000)] };
@@ -1295,6 +1299,193 @@ describe("a chat reopened while its run still goes on, on the server", () => {
       vi.useRealTimers();
     }
   });
+
+  // The run kept on the question row as it goes (spec 2026-12-07 §4, fix B).
+  const STEPS_SO_FAR = [
+    { id: "find", words: "Looked through proven videos", status: "done" },
+    { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } },
+    { id: "write", words: "Writing hooks on its shape", status: "active" },
+  ];
+  const STEPS_DONE = STEPS_SO_FAR.map((s) => (s.id === "write" ? { ...s, words: "Wrote hooks on its shape", status: "done" } : s));
+  const STEPS_FAILED = STEPS_SO_FAR.map((s) => (s.id === "write" ? { ...s, status: "failed" } : s));
+  const askedRun = (ago: number, run: Record<string, unknown> = {}) => ({
+    ...asked(ago),
+    run: { skill: "hooks", startedAt: new Date(Date.now() - ago).toISOString(), steps: STEPS_SO_FAR, ...run },
+  });
+  const stepRows = () => [...document.querySelectorAll<HTMLElement>('[data-part="run-step"]')];
+  /** The hooks route's stream, held open: `push` a frame, `end` it. */
+  function heldHooks() {
+    const held = { push: (_e: string, _d: unknown) => {}, end: () => {} };
+    streams["/api/tools/hooks"] = () => {
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          held.push = (event, data) => c.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          held.end = () => c.close();
+        },
+      });
+      return { ok: true, status: 200, body, json: async () => ({}) } as unknown as Response;
+    };
+    return held;
+  }
+
+  it("a question whose run is kept on it: the run's steps under it, followed at each read, then folded to one line above the answer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      threadFixture = { ...historyThread(), messages: [...historyThread().messages, askedRun(3_000)] };
+      await renderComposer();
+      await waitFor(() => expect(threadText()).toContain("Picked the video to build on"));
+      expect(waiting()).toBe(false);
+      expect(threadText()).toContain("about 20 s");
+      expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+
+      // The next read: the writing is done.
+      threadFixture = { ...historyThread(), messages: [...historyThread().messages, askedRun(6_000, { steps: STEPS_DONE })] };
+      await act(async () => {
+        vi.advanceTimersByTime(3_100);
+      });
+      await waitFor(() => expect(threadText()).toContain("Wrote hooks on its shape"));
+
+      // The route stores the answer with its steps; the next read brings it in, the steps folded.
+      threadFixture = {
+        ...historyThread(),
+        messages: [...historyThread().messages, askedRun(9_000, { steps: STEPS_DONE }), { ...msg("m2", "assistant", "Three hooks for busy students."), steps: STEPS_DONE }],
+      };
+      await act(async () => {
+        vi.advanceTimersByTime(3_100);
+      });
+      await waitFor(() => expect(threadText()).toContain("Three hooks for busy students."));
+      expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toHaveAttribute("aria-expanded", "false");
+      expect(threadText()).not.toContain("Wrote hooks on its shape");
+      expect(inField().queryByRole("button", { name: "Stop the run" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a run kept as failed (owner §0.5): no wait; the steps it reached, open, the cross where it stopped", async () => {
+    threadFixture = { ...historyThread(), messages: [...historyThread().messages, askedRun(3_000, { steps: STEPS_FAILED, ended: "failed" })] };
+    await renderComposer();
+    await settle();
+    expect(waiting()).toBe(false);
+    expect(stepRows().map((r) => r.dataset.status)).toEqual(["done", "done", "failed"]);
+    expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toHaveAttribute("aria-expanded", "true");
+    expect(inField().queryByRole("button", { name: "Stop the run" })).toBeNull();
+    expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+  });
+
+  it("a run that fails while the chat waits on it: the next read ends the wait and draws its steps with the cross", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      threadFixture = { ...historyThread(), messages: [...historyThread().messages, askedRun(3_000)] };
+      await renderComposer();
+      await waitFor(() => expect(threadText()).toContain("Writing hooks on its shape"));
+      threadFixture = { ...historyThread(), messages: [...historyThread().messages, askedRun(6_000, { steps: STEPS_FAILED, ended: "failed" })] };
+      await act(async () => {
+        vi.advanceTimersByTime(3_100);
+      });
+      await waitFor(() => expect(stepRows().map((r) => r.dataset.status)).toEqual(["done", "done", "failed"]));
+      expect(screen.queryByText("about 20 s")).toBeNull();
+      expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a Retry re-stamps the run: a question stored 3 min ago whose run began 5 s ago still waits, in its own words", async () => {
+    threadFixture = {
+      ...historyThread(),
+      messages: [...historyThread().messages, { ...asked(3 * 60_000), run: { skill: "hooks", startedAt: new Date(Date.now() - 5_000).toISOString(), steps: [] } }],
+    };
+    await renderComposer();
+    await waitFor(() => expect(threadText()).toContain("Writing hooks"));
+    expect(waiting()).toBe(false);
+  });
+
+  it("a video test reopened mid-run draws its running card, not \"Thinking\"", async () => {
+    threadFixture = {
+      ...historyThread(),
+      messages: [
+        ...historyThread().messages,
+        { ...askedWith("take.mp4", 60_000), run: { skill: "test", startedAt: new Date(Date.now() - 60_000).toISOString(), steps: [], analysisId: "an-1" } },
+      ],
+    };
+    await renderComposer();
+    expect(await screen.findByRole("link", { name: /Watch it run/ })).toBeInTheDocument();
+    expect(waiting()).toBe(false);
+  });
+
+  it("left for another chat mid-run and back in this tab: the steps it reached while away (fix A)", async () => {
+    const run = heldHooks();
+    await renderComposer();
+    await settle();
+    await ensurePicked("Hooks");
+    fireEvent.change(text(), { target: { value: "meal prep" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/hooks")).toHaveLength(1));
+    await act(async () => {
+      run.push("run-step", { id: "find", words: "Looking through proven videos", status: "active" });
+    });
+    await waitFor(() => expect(threadText()).toContain("Looking through proven videos"));
+
+    // Leave for another chat; the run goes on and reaches two more steps while away.
+    threadFixture = { threadId: "t2", messages: [msg("u9", "user", "another chat"), msg("m9", "assistant", "Another answer.")], simSeals: {} };
+    act(() => useBoardStore.getState().switchThread());
+    expect(await screen.findByText("Another answer.")).toBeInTheDocument();
+    await act(async () => {
+      run.push("run-step", { id: "find", words: "Looked through proven videos", status: "done" });
+      run.push("run-step", { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(threadText()).not.toContain("Picked the video to build on");
+
+    // Back: the question is stored with no answer yet, and no run on its row — only this tab holds the steps.
+    threadFixture = { ...historyThread(), messages: [...historyThread().messages, { ...msg("u2", "user", "meal prep"), created_at: new Date().toISOString() }] };
+    act(() => useBoardStore.getState().switchThread());
+    await waitFor(() => expect(threadText()).toContain("Picked the video to build on"));
+    expect(threadText()).toContain("Looked through proven videos");
+    expect(threadText()).not.toContain("Thinking");
+
+    await act(async () => {
+      run.end();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  });
+
+  it("left /home mid-run (the composer unmounts) and back: the steps it reached while away (fix A)", async () => {
+    const run = heldHooks();
+    const first = renderWithClient(<Composer />);
+    await waitFor(() => expect(requests("/api/threads/open").length).toBeGreaterThan(0));
+    await screen.findByTestId("next-field-dock");
+    await settle();
+    await ensurePicked("Hooks");
+    fireEvent.change(text(), { target: { value: "meal prep" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/hooks")).toHaveLength(1));
+    await act(async () => {
+      run.push("run-step", { id: "find", words: "Looking through proven videos", status: "active" });
+    });
+    await waitFor(() => expect(threadText()).toContain("Looking through proven videos"));
+
+    // Off /home: the composer unmounts; its run goes on and reaches two more steps.
+    first.unmount();
+    await act(async () => {
+      run.push("run-step", { id: "find", words: "Looked through proven videos", status: "done" });
+      run.push("run-step", { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    // Back on /home: a new composer reads the chat (the question stored, no answer, no run on its row).
+    threadFixture = { ...historyThread(), messages: [...historyThread().messages, { ...msg("u2", "user", "meal prep"), created_at: new Date().toISOString() }] };
+    await renderComposer();
+    await waitFor(() => expect(threadText()).toContain("Picked the video to build on"));
+    expect(threadText()).not.toContain("Thinking");
+
+    await act(async () => {
+      run.end();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  });
 });
 
 // Measured live (2026-12-07, a cold `next dev`, the e2e user): an ask sent 2 s after the field showed,
@@ -1366,3 +1557,69 @@ describe("a send made while the chat's history is still loading", () => {
   });
 });
 
+
+describe("the run's steps (spec 2026-12-07 §3)", () => {
+  /** A stream the test writes into: `push` a frame, `end` it. */
+  function heldStream() {
+    const encoder = new TextEncoder();
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c;
+      },
+    });
+    return {
+      response: { ok: true, status: 200, body, json: async () => ({}) } as unknown as Response,
+      push: (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
+      end: () => controller.close(),
+    };
+  }
+  const SEARCHING = { id: "tool:1:0", words: "Searching the web", status: "active", evidence: { query: "best time to post on TikTok" } };
+  const SEARCHED = { ...SEARCHING, words: "Searched the web", status: "done" };
+  const READ = { id: "tool:1:0:read", words: "Read these pages", status: "done", evidence: { pages: ["later.com"] } };
+
+  it("a chat that searches the web shows its steps as they come, then folds them to one line above the answer, and the reload keeps it", async () => {
+    const run = heldStream();
+    streams["/api/tools/chat"] = () => run.response;
+    await renderComposer();
+    fireEvent.change(text(), { target: { value: "when should I post this week?" } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    await settle();
+    expect(threadText()).toContain("Thinking");
+
+    // The live line first (chat step progress), then the checkpoint the recorder derived from it.
+    await act(async () => {
+      run.push("step", { id: "1:0", kind: "web", status: "active", detail: "best time to post on TikTok" });
+    });
+    await waitFor(() => expect(threadText()).toContain("Searching the web: best time to post on TikTok"));
+    await act(async () => {
+      run.push("run-step", SEARCHING);
+    });
+    await waitFor(() => expect(document.querySelectorAll('[data-part="run-step"]')).toHaveLength(1));
+    expect(threadText()).not.toContain("Thinking");
+
+    await act(async () => {
+      run.push("step", { id: "1:0", kind: "web", status: "done" });
+      run.push("run-step", SEARCHED);
+      run.push("run-step", READ);
+      run.push("token", { delta: "Weekday mornings." });
+    });
+    await waitFor(() => expect(threadText()).toContain("Weekday mornings."));
+    expect(screen.getByRole("button", { name: "Searched the web · 2 steps" })).toHaveAttribute("aria-expanded", "false");
+
+    // The route stores the answer with its steps; the fold reads them back.
+    threadFixture = {
+      ...historyThread(),
+      messages: [...historyThread().messages, msg("u2", "user", "when should I post this week?"), { ...msg("m2", "assistant", "Weekday mornings."), steps: [SEARCHED, READ] }],
+    };
+    await act(async () => {
+      run.push("done", {});
+      run.end();
+    });
+    await settle();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Searched the web · 2 steps" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Searched the web · 2 steps" }));
+    expect(threadText()).toContain("Read these pages");
+  });
+});

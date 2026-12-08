@@ -36,7 +36,7 @@
  *   useIdeasStream drives IdeasThreadView rendered above the composer when active.
  */
 
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 // CreditWallRefusal / isCreditWallRefusal went with `askAudience` (step 4) — it was the one
 // caller here that had to distinguish "refused" from "failed" to avoid recording a dead ask.
 import { reportCredit402 } from "@/lib/billing/credit-wall";
@@ -142,6 +142,9 @@ import { useShellStore } from "@/stores/shell-store";
 import { answerIsIn } from "@/lib/thread-next/answer-in";
 import { subscribeLetGoRunsEnded } from "@/lib/thread-next/let-go-runs";
 import { noteRunEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
+import { leaveRun, leftRunFor, subscribeLeftRuns, type LeftRunSink } from "@/lib/thread-next/left-runs";
+import { parseStoredRun, type RunStep, type StoredRun } from "@/lib/tools/run-steps";
+import type { LeftRunHandoff } from "@/hooks/queries/use-let-go-run";
 import { anySheetOpen, subscribeOpenSheets } from "@/lib/thread-next/open-sheets";
 import { cleanThreadTitle, isSimulationTurn } from "@/lib/threads/title";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
@@ -389,6 +392,13 @@ const REOPENED_WAIT_MS = 2 * 60_000;
 // simulation runs 1 to 4 min, and its route's limit is 300 s. This is that limit plus a margin.
 const REOPENED_SIM_WAIT_MS = 5 * 60_000;
 const REOPENED_POLL_MS = 3_000;
+/** A reopened run's skill, as stored on its question, in the thread's display namespace; anything else waits as a chat. */
+const TURN_KINDS: ReadonlySet<string> = new Set<ChatTurnKind>(["chat", "ideas", "hooks", "script", "remix", "explore", "account", "test", "predict", "profile", "read"]);
+function turnKindOf(skill: string | null | undefined): ChatTurnKind {
+  return skill && TURN_KINDS.has(skill) ? (skill as ChatTurnKind) : "chat";
+}
+/** No steps: one array, so a reopened wait without any does not draw a new one each render. */
+const NO_STEPS: readonly RunStep[] = [];
 // The new look's short placeholders: `@/components/thread-next/field-copy` (shared with /dev/field).
 
 // ── Evidence-drop affordance (D-07 / 05-UI-SPEC Surface 3) ───────────────────
@@ -939,23 +949,31 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // settles, never Home for a moment. The first load's `finally` clears it. Flag off: false, as before.
   const [rehydrating, setRehydrating] = useState(opensIntoThread);
 
+  // A run the creator leaves mid-way (a thread switch, or leaving /home) keeps writing its steps into
+  // this tab's left runs (`left-runs`), so its chat shows them again on return (spec 2026-12-07 §4,
+  // fix A). The stream hooks ask this as they let a run go; it names the chat the run was sent in, read
+  // when it is asked (set below). New look only: flag off, a run let go drops its frames as before.
+  const leaveRunRef = useRef<(handoff: LeftRunHandoff) => LeftRunSink | null>(() => null);
+  const onLeaveRun = useCallback((handoff: LeftRunHandoff) => leaveRunRef.current(handoff), []);
+  const streamOpts = useMemo(() => (NEW_LOOK_ENABLED ? { onLeave: onLeaveRun } : {}), [onLeaveRun]);
+
   // ── Ideas stream (Plan 04, Task 2) ────────────────────────────────────────
   // Provides SSE cards rendered above the composer in IdeasThreadView.
   // CRITICAL: ideas.start() NEVER arms pendingSealRef/stream.start (T-03-13).
-  const ideas = useIdeasStream();
+  const ideas = useIdeasStream(streamOpts);
   const ideasBlocks = ideas.toBlocks();
 
   // ── Hooks stream (Plan 04-03, Task 1 — D-09) ──────────────────────────────
   // Provides SSE hook-card blocks rendered above the composer in HooksThreadView.
   // CRITICAL: hooks.start() NEVER arms pendingSealRef/stream.start (T-03-13/T-04-13).
-  const hooks = useHooksStream();
+  const hooks = useHooksStream(streamOpts);
   const hooksBlocks = hooks.toBlocks();
 
   // ── Chat stream (Plan 05-03, Task 2 — D-05/D-08) ─────────────────────────
   // Provides SSE markdown turns rendered above the composer in ChatThreadView.
   // CRITICAL: chat.start() NEVER arms pendingSealRef/stream.start — chat send
   // NEVER navigates to /analyze (D-05, no silent auto-fire).
-  const chat = useChatStream();
+  const chat = useChatStream(streamOpts);
   const chatBlocks = chat.toBlocks();
 
   // ── Remix refresh channel (phase 5, Task 2) ───────────────────────────────
@@ -973,23 +991,23 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // ── Script stream (Plan 06-05 — D-09) ─────────────────────────────────────
   // Provides SSE script-card blocks rendered above the composer in ScriptThreadView.
   // CRITICAL: script.start() NEVER arms pendingSealRef/stream.start (T-03-13/T-06-20).
-  const script = useScriptStream();
+  const script = useScriptStream(streamOpts);
   const scriptBlocks = script.toBlocks();
 
   // ── Remix stream (Plan 06-05 — REMIX-01) ──────────────────────────────────
   // Provides SSE remix-card blocks rendered above the composer in RemixThreadView.
   // CRITICAL: remix.start() NEVER arms pendingSealRef/stream.start (T-03-13/T-06-20).
-  const remix = useRemixStream();
+  const remix = useRemixStream(streamOpts);
   const remixBlocks = remix.toBlocks();
 
   // ── Explore stream (Plan 11-07 — EXPLORE-01/02/04) ─────────────────────────
   // Provides the SSE outlier-grid block rendered above the composer in
   // ExploreThreadView. CRITICAL: explore.start() NEVER arms pendingSealRef/stream.start
   // (Pitfall 1 — Explore renders in-thread in /home, NEVER navigates to /analyze/[id]).
-  const explore = useExploreStream();
+  const explore = useExploreStream(streamOpts);
   const exploreBlocks = explore.toBlocks();
   // Account Read (A5) — one-tap self-Read.
-  const account = useAccountReadStream();
+  const account = useAccountReadStream(streamOpts);
   // Account content = streaming or a result block (does NOT flip on tool selection alone).
   const hasAccountContent = account.isStreaming || account.block !== null;
 
@@ -1027,9 +1045,11 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     await exploreRetry();
   }, [exploreRetry]);
   // The reopened chat's wait (see `REOPENED_WAIT_MS`): the chat it is for, the question's turn (taken
-  // out of history while it waits, so the live turn draws it once with the wait under it), and until
-  // when. A ref holds the same, for the handlers that end it (`endReopenedWait`, the poll).
-  type ReopenedWait = { threadId: string; turn: RehydrateTurn; until: number };
+  // out of history while it waits, so the live turn draws it once with the wait under it), until when,
+  // when its run began (the run kept on the question, else the question's own time), and that run as
+  // kept on the question row (new look; spec 2026-12-07 §4, fix B), refreshed by each read. A ref
+  // holds the same, for the handlers that end it (`endReopenedWait`, the poll).
+  type ReopenedWait = { threadId: string; turn: RehydrateTurn; until: number; startedAt: number; run: StoredRun | null };
   const [reopenedWait, setReopenedWaitState] = useState<ReopenedWait | null>(null);
   const reopenedWaitRef = useRef<ReopenedWait | null>(null);
   const setReopenedWait = useCallback((wait: ReopenedWait | null) => {
@@ -1044,24 +1064,32 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     setReopenedWait(null);
     setPersistedChatTurns((turns) => [...turns, wait.turn]);
   }, [setReopenedWait]);
+  // The reopened chat's run, while this tab still holds it (let go here, fix A): its steps are fresher
+  // than the question row's (fix B, read every few seconds), so they win.
+  const leftRun = useSyncExternalStore(subscribeLeftRuns, () => leftRunFor(reopenedWait?.threadId), () => null);
+  const reopenedRun = reopenedWait?.run ?? null;
+  const reopenedVideo =
+    reopenedWait && reopenedRun?.skill === "test" && reopenedRun.analysisId
+      ? { analysisId: reopenedRun.analysisId, startedAt: reopenedWait.startedAt }
+      : null;
   const { activeRun, isAnyStreaming, stopActive } = useActiveRun([
     { skill: "ideas", isStreaming: ideas.isStreaming, isDone: ideas.isDone, isClosed: ideas.isClosed, blocks: ideasBlocks,
-      stages: ideas.stages, evidence: ideas.evidence, followupText: ideas.followupText, warnings: ideas.warnings,
+      stages: ideas.stages, evidence: ideas.evidence, steps: ideas.steps, followupText: ideas.followupText, warnings: ideas.warnings,
       error: ideas.error, outliersAvailable: ideas.outliersAvailable, isStopped: ideas.isStopped, runs: ideas.runs,
       stop: ideas.stop, reset: ideas.reset, retry: ideas.retry },
     { skill: "hooks", isStreaming: hooks.isStreaming, isDone: hooks.isDone, isClosed: hooks.isClosed, blocks: hooksBlocks,
-      stages: hooks.stages, evidence: hooks.evidence, followupText: hooks.followupText, warnings: hooks.warnings,
+      stages: hooks.stages, evidence: hooks.evidence, steps: hooks.steps, followupText: hooks.followupText, warnings: hooks.warnings,
       error: hooks.error, outliersAvailable: hooks.outliersAvailable, isStopped: hooks.isStopped, runs: hooks.runs,
       stop: hooks.stop, reset: hooks.reset, retry: hooks.retry },
     { skill: "script", isStreaming: script.isStreaming, isDone: script.isDone, isClosed: script.isClosed, blocks: scriptBlocks,
-      stages: script.stages, evidence: script.evidence, followupText: script.followupText, warnings: script.warnings,
+      stages: script.stages, evidence: script.evidence, steps: script.steps, followupText: script.followupText, warnings: script.warnings,
       error: script.error, outliersAvailable: script.outliersAvailable, isStopped: script.isStopped, runs: script.runs,
       stop: script.stop, reset: script.reset, retry: script.retry },
     { skill: "remix", isStreaming: remix.isStreaming, isDone: remix.isDone, isClosed: remix.isClosed, blocks: remixBlocks,
-      stages: remix.stages, evidence: remix.evidence, followupText: remix.followupText, error: remix.error,
+      stages: remix.stages, evidence: remix.evidence, steps: remix.steps, followupText: remix.followupText, error: remix.error,
       isStopped: remix.isStopped, runs: remix.runs, stop: remix.stop, reset: remix.reset, retry: retryRemix },
     { skill: "explore", isStreaming: explore.isStreaming, isDone: explore.isDone, blocks: exploreBlocks,
-      stages: explore.stages, error: explore.error, isStopped: explore.isStopped, runs: explore.runs,
+      stages: explore.stages, steps: explore.steps, error: explore.error, isStopped: explore.isStopped, runs: explore.runs,
       stop: explore.stop, reset: explore.reset, retry: retryExplore },
     // The chat agent announces which skill it dispatched (the `dispatch` SSE frame) BEFORE the
     // first stage event. Naming it here is what gives an agent-routed run the SAME capsule label,
@@ -1075,7 +1103,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       blocks: [...chat.streamingBlocks, ...chatBlocks],
       // The dispatched runners' REAL warnings (Stage A) — the chat door used to be the one
       // stream that swallowed them.
-      stages: chat.stages, evidence: chat.evidence, warnings: chat.warnings,
+      stages: chat.stages, evidence: chat.evidence, steps: chat.steps, warnings: chat.warnings,
       error: chat.error, isStopped: chat.isStopped, runs: chat.runs, stop: chat.stop, reset: chat.reset, retry: chat.retry },
     // Account emits no stages and no card stream — one block, delivered on done. Its route stores
     // that block in the chat (`persist`), so it is done once the block is in and the stream has
@@ -1088,15 +1116,19 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       // The new look's wait says the read's two real phases and draws the profile and covers as they
       // land (loading audit 2026-12-05, L5). The legacy run box keeps its one row: flag off renders
       // as before.
-      ...(NEW_LOOK_ENABLED ? { stages: account.stages, evidence: account.evidence } : {}),
+      ...(NEW_LOOK_ENABLED ? { stages: account.stages, evidence: account.evidence, steps: account.steps } : {}),
       // It has a message of its own, so a read stopped before it landed keeps its turn, as a stopped
       // run of any other skill does.
       isStopped: account.isStopped, runs: account.runs,
       stop: account.stop, reset: account.reset, retry: retryAccountRead },
-    // A chat reopened while its run goes on, on the server: no stream of ours, its wait only. A chat
-    // turn not yet named, so its wait reads "Thinking" (nothing of the run is stored until it ends).
-    // It never holds the field (`waitOnly`): a send ends it and goes on.
-    { skill: "chat", stream: "reopened", isStreaming: reopenedWait !== null, waitOnly: true,
+    // A chat reopened while its run goes on, on the server: no stream of ours, its wait only. Named by
+    // the run kept on its question (new look), else a chat turn not yet named ("Thinking"); its steps
+    // from the left run in this tab, else from the question row. It never holds the field (`waitOnly`):
+    // a send ends it and goes on.
+    { skill: turnKindOf(leftRun?.skill ?? reopenedRun?.skill), stream: "reopened", isStreaming: reopenedWait !== null, waitOnly: true,
+      steps: leftRun?.steps ?? reopenedRun?.steps ?? NO_STEPS,
+      startedAt: leftRun?.startedAt ?? reopenedWait?.startedAt ?? null,
+      videoRun: reopenedVideo,
       stop: endReopenedWait, reset: () => setReopenedWait(null) },
   ]);
 
@@ -1293,6 +1325,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   useEffect(() => {
     lastUserTurnRef.current = lastUserTurn;
   }, [lastUserTurn]);
+  // What a run let go belongs to, read as it is let go: the open chat (a thread switch runs `detach`
+  // before the chat is cleared; an unmount reads the last chat it had) and the active run's kind.
+  const leavingSkill = activeRun?.skill ?? "chat";
+  useLayoutEffect(() => {
+    leaveRunRef.current = ({ steps, startedAt }) => {
+      const threadId = openThreadIdRef.current;
+      if (!threadId) return null;
+      return leaveRun({ threadId, skill: leavingSkill, startedAt, steps });
+    };
+  });
 
   // Final review (1): under the flag the staged video and the hook brief are a run's inputs, and
   // a run that sealed its card has used them: selecting Simulate again must not bring the clip
@@ -1720,12 +1762,17 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         // run this tab already saw end with no answer (stopped, or failed: `runs-ended-here`). A
         // stored time ahead of this clock counts as now.
         const turns = orderedTurns(messages);
-        const last = messages[messages.length - 1] as { role?: string; created_at?: string } | undefined;
-        const storedAt = last?.role === "user" ? Date.parse(last.created_at ?? "") : Number.NaN;
+        const last = messages[messages.length - 1] as { role?: string; created_at?: string; run?: unknown } | undefined;
+        // New look: the run the question names, kept on it as it ran (spec 2026-12-07 §4, fix B): its
+        // skill, its steps so far, when it began (a Retry re-stamps it), and whether it already failed (a
+        // failed run waits on nothing: `orderedTurns` gives its turn the steps it reached).
+        const storedRun = NEW_LOOK_ENABLED && last?.role === "user" ? parseStoredRun(last.run) : null;
+        const storedAt = last?.role === "user" ? Date.parse(storedRun?.startedAt ?? last.created_at ?? "") : Number.NaN;
         const askedAt = Math.min(storedAt, Date.now());
         const lastTurn = turns[turns.length - 1];
         const chatId = data.threadId ?? null;
-        const waitWindow = isSimulationTurn(lastTurn?.userTurn) ? REOPENED_SIM_WAIT_MS : REOPENED_WAIT_MS;
+        const waitWindow =
+          storedRun?.skill === "test" || isSimulationTurn(lastTurn?.userTurn) ? REOPENED_SIM_WAIT_MS : REOPENED_WAIT_MS;
         if (sentMeanwhile) {
           // The send's run is the live turn, so no wait for a reopened chat (a send ends that wait, and
           // its question goes into history). Its route may have stored its ask before this read: then
@@ -1741,11 +1788,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           lastTurn.blocks.length === 0 &&
           Number.isFinite(askedAt) &&
           Date.now() - askedAt < waitWindow &&
-          !runEndedHere(chatId, lastTurn.userTurn)
+          !runEndedHere(chatId, lastTurn.userTurn) &&
+          !storedRun?.ended
         ) {
           setPersistedChatTurns(turns.slice(0, -1));
           setLastUserTurnState(lastTurn.userTurn);
-          setReopenedWait({ threadId: chatId, turn: lastTurn, until: askedAt + waitWindow });
+          setReopenedWait({ threadId: chatId, turn: lastTurn, until: askedAt + waitWindow, startedAt: askedAt, run: storedRun });
         } else {
           setPersistedChatTurns(turns);
           setReopenedWait(null);
@@ -2146,7 +2194,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           const read = await readOpenThread();
           const wait = reopenedWaitRef.current;
           if (cancelled || !read || !wait || read.threadId !== wait.threadId) return;
-          if (read.messages[read.messages.length - 1]?.role === "user") return;
+          const lastRead = read.messages[read.messages.length - 1] as { role?: string; run?: unknown } | undefined;
+          if (lastRead?.role === "user") {
+            // Still the question: its run as kept so far (new look). A run kept as failed ends the wait as
+            // an answer does: the chat goes on screen, its last turn the steps it reached (owner §0.5).
+            const run = NEW_LOOK_ENABLED ? parseStoredRun(lastRead.run) : null;
+            if (!run?.ended) {
+              if (run) setReopenedWait({ ...wait, run });
+              return;
+            }
+          }
           applyChatThread(read.messages);
           setReopenedWait(null);
           void queryClient.invalidateQueries({ queryKey: queryKeys.threads.list() });
@@ -4245,6 +4302,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           isStreaming: activeRun.isStreaming,
           stages: activeRun.stages,
           evidence: activeRun.evidence,
+          steps: activeRun.steps,
+          startedAt: activeRun.startedAt,
+          videoRun: activeRun.videoRun,
           followupText: activeRun.followupText,
           warnings: activeRun.warnings,
           error: activeRun.error,
