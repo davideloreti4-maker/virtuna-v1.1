@@ -44,6 +44,10 @@ New, 2026-12-07 evening:
 12. When the first Test needs an upload (the creator path, or no testable latest post), "Save your account" comes
     first and the upload card only after the save (owner, 2026-12-08), so the $1 is never held hostage by a missing
     video. A testable latest post still runs its Test under the save card (ruling 7).
+13. The landing field asks for the @ only, no TikTok/Instagram pill (owner, 2026-12-08: "i dont want it seen there
+    make it after the user puts in the @ to be asked"). A first card asks "Is @x on TikTok or Instagram?" (two equal
+    answers) before "Is @x you?"; a pasted profile link names its platform and skips it. Supersedes the switch on the
+    field in screen 1 and in Task 13.
 6. The reveal shows the ring and its caption; the rest of the audience page is blurred; the Test of their latest post
    is the paid part.
 7. After paying, the Test runs while the account is saved.

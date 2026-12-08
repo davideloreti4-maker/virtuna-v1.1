@@ -574,16 +574,17 @@ describe("card 1: the platform, when the landing's field could not tell (owner 2
     await waitFor(() => expect(document.activeElement).toBe(card2));
     expect(posted).toEqual([]);
   });
-  it("its two answers are the is-it-you card's two buttons, drawn the same", async () => {
+  it("its two answers are equal, side by side, drawn as the lens card's two (neither site is the filled default)", async () => {
     bare();
     render(<FunnelFlow facts={FACTS} place={{ kind: "build" }} />);
     const tiktok = await screen.findByRole("button", { name: W.platform.tiktok });
     const instagram = screen.getByRole("button", { name: W.platform.instagram });
-    const drawn = [tiktok.className, instagram.className, tiktok.parentElement!.className];
+    expect(tiktok.className).toBe(instagram.className);
+    const drawn = [tiktok.className, tiktok.parentElement!.className];
     fireEvent.click(tiktok);
-    const yes = await screen.findByRole("button", { name: W.isItYou.yes });
-    const no = screen.getByRole("button", { name: W.isItYou.no });
-    expect(drawn).toEqual([yes.className, no.className, yes.parentElement!.className]);
+    fireEvent.click(await screen.findByRole("button", { name: W.isItYou.yes }));
+    const views = await screen.findByRole("button", { name: W.lens.views });
+    expect(drawn).toEqual([views.className, views.parentElement!.className]);
   });
   it("Instagram is kept, and the build carries it", async () => {
     bare();
