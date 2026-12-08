@@ -24,8 +24,9 @@
  *     await cleanup(); // unconditional delete of temp mp4
  *   }
  */
-import { createLogger } from "@/lib/logger";
+import { createLogger, errorCause } from "@/lib/logger";
 import { createServiceClient } from "@/lib/supabase/service";
+import { uploadRehost } from "@/lib/storage/rehost-upload";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
 import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import { IngestError } from "@/lib/scraping/types";
@@ -97,7 +98,12 @@ export async function resolveAndRehost(
   try {
     fetchResp = await fetchVideoMedia(resolved.mp4Url);
   } catch (err) {
-    log.warn("mp4_download_failed", { status: null, host: new URL(resolved.mp4Url).hostname, error: String(err) });
+    log.warn("mp4_download_failed", {
+      status: null,
+      host: new URL(resolved.mp4Url).hostname,
+      error: String(err),
+      cause: errorCause(err),
+    });
     throw new IngestError("download_failed", sourceUrl, err);
   }
   if (!fetchResp.ok) {
@@ -116,13 +122,8 @@ export async function resolveAndRehost(
   // Path uses the requestId so concurrent requests never collide.
   // NEVER sets video_storage_path — this is a derive-and-drop temp object.
   const rehostPath = `remix-temp/${requestId}.mp4`;
-  const { error: uploadError } = await supabase
-    .storage
-    .from("videos")
-    .upload(rehostPath, mp4Bytes, { contentType: "video/mp4", upsert: true });
-  if (uploadError) {
-    throw new Error(`re-host upload failed: ${uploadError.message}`);
-  }
+  // Retried once on a dropped connection; logs its own failures with the cause, size and time.
+  await uploadRehost(supabase.storage.from("videos"), rehostPath, mp4Bytes, "remix");
 
   // Step 4: Mint a short-lived signed URL (1 hour).
   // This is the URL safe to hand to analyzeVideoWithOmni (Supabase signed URL, no token).
