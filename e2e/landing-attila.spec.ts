@@ -151,18 +151,15 @@ const STORY_MAX_1024 = 800;
 /* ── the film's clock ──
    The film is one screen, the app's result page for the example account, and its loop is what that page does when its
    video plays (film-script.ts): rest, the video plays, the end, then round again. The panel stays on Audience, the
-   switch's first tab (the app's switch is Audience · Engagement; there is no Brain tab).
-   BEATS are moments on that clock, in seconds, for each layout. */
+   switch's first tab (the app's switch is Audience · Engagement; there is no Brain tab). The film shows from 960 px
+   (under it the hero's window is the test story).
+   BEATS are moments on that clock, in seconds. */
 
 const P0 = BEAT.rest;
-const BEATS = {
-  desktop: { rest: 0.6, playing: P0 + 2.6, groups: P0 + 3.6, end: FILM.desk.total - 0.5 },
-  phone: { rest: 0.6, playing: P0 + 2.6, groups: P0 + 3.6, end: FILM.phone.total - 0.5 },
-} as const;
-/** The loop's length for a size, and the layout the stylesheet shows there (the window's page inside the stage). */
-const LOOP = { desktop: FILM.desk.total, phone: FILM.phone.total } as const;
-const LAY = { desktop: ".hf-main.hf-d", phone: ".hf-main.hf-p" } as const;
-const sizeOf = (width: number) => (width >= 960 ? "desktop" : "phone");
+const BEATS = { rest: 0.6, playing: P0 + 2.6, groups: P0 + 3.6, end: FILM.total - 0.5 } as const;
+/** The loop's length, and the window's page inside the stage (its one layout, the app's wide window). */
+const LOOP = FILM.total;
+const LAY = ".hf-main.hf-d";
 
 /** The app's sentence for the named scene, from the curve: "A third leave by 0:03." */
 const SENTENCE = `${shareWord(1 - (CURVE[NAMED_END] ?? 0))} leave by ${tcode(NAMED_END)}.`;
@@ -276,14 +273,14 @@ const flatOf = (page: Page) =>
   });
 
 /**
- * What the film shows at one moment, read off the layout that is on screen: the beat, the count and its words, the
+ * What the film shows at one moment, read off the window's page: the beat, the count and its words, the
  * playhead's readout, the switch and its open tab, the ring and its rows, and whether everything that shows lies
  * inside the window (nothing cut by its edge).
  */
 const beatOf = (page: Page) =>
   page.evaluate(() => {
     const st = document.querySelector<HTMLElement>("[data-film-window]")!;
-    const B = [...st.querySelectorAll<HTMLElement>(".hf-main")].find((n) => getComputedStyle(n).display !== "none")!;
+    const B = st.querySelector<HTMLElement>(".hf-main")!;
     const $ = (s: string) => B.querySelector<HTMLElement>(s);
     const $$ = (s: string) => [...B.querySelectorAll<HTMLElement>(s)];
     const sr = st.getBoundingClientRect();
@@ -301,7 +298,6 @@ const beatOf = (page: Page) =>
     const v = B.querySelector("video");
     return {
       fx: st.dataset.fx,
-      layout: B.classList.contains("hf-d") ? "desktop" : "phone",
       playing: B.classList.contains("hf-play"),
       n: st.querySelector("[data-film-count]")?.textContent,
       words: $(".vf-w")?.textContent,
@@ -770,13 +766,13 @@ test.describe("hero film", () => {
       });
 
       test("the window is never empty: from its first frame it shows the finished result, 460 and the sentence; no dots round it", async ({ page }) => {
-        /* every frame from the start of the page: what the layout on screen shows, and whether the film's engine runs yet */
+        /* every frame from the start of the page: what the window's page shows, and whether the film's engine runs yet */
         await page.addInitScript(() => {
           const w = window as unknown as { __film: { n: string | null; said: boolean; pic: number; fx?: string; run: boolean }[] };
           w.__film = [];
           const tick = () => {
             const st = document.querySelector<HTMLElement>("[data-film-window]");
-            const B = st && [...st.querySelectorAll<HTMLElement>(".hf-main")].find((n) => getComputedStyle(n).display !== "none");
+            const B = st?.querySelector<HTMLElement>(".hf-main");
             const pic = B?.querySelector(".vf-pic");
             if (st && B && pic) {
               const sr = st.getBoundingClientRect();
@@ -818,7 +814,7 @@ test.describe("hero film", () => {
       test("the video tile is never empty: every frame the browser draws through a loop and a half holds a picture", async ({ page }) => {
         await ready(page);
         await page.locator("[data-film-window]").scrollIntoViewIfNeeded();
-        const box = (await page.locator(`${LAY[s.name]} .vf-tile`).boundingBox())!;
+        const box = (await page.locator(`${LAY} .vf-tile`).boundingBox())!;
         /* the browser's own screencast: each frame as it is composited (a frame arrives whenever the screen changes) */
         const cdp = await page.context().newCDPSession(page);
         const shots: string[] = [];
@@ -827,7 +823,7 @@ test.describe("hero film", () => {
           void cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
         });
         await cdp.send("Page.startScreencast", { format: "jpeg", quality: 60, everyNthFrame: 1 });
-        await page.waitForTimeout(LOOP[s.name] * 1500);
+        await page.waitForTimeout(LOOP * 1500);
         await cdp.send("Page.stopScreencast");
         /* the middle of the tile (clear of the control at its foot): an empty tile is one flat tone, its brightness spread near 0 */
         const crop = { x: box.x + box.width * 0.15, y: box.y + box.height * 0.15, w: box.width * 0.7, h: box.height * 0.6 };
@@ -871,8 +867,7 @@ test.describe("hero film", () => {
 
       test("every beat holds what it should, on one screen: nothing is cut by the window and the window never moves", async ({ page }) => {
         const { to, errors } = await holdFilm(page);
-        const wide = s.name === "desktop";
-        const at = BEATS[s.name];
+        const at = BEATS;
         const frame = await flatOf(page);
         const r = {} as Record<string, Awaited<ReturnType<typeof beatOf>>>;
         for (const [k, t] of Object.entries(at)) {
@@ -881,7 +876,6 @@ test.describe("hero film", () => {
           /* one window that never moves: flat, and in the same place at every beat */
           expect(await flatOf(page), `the window at "${k}"`).toEqual(frame);
           expect(r[k]!.cut, `nothing under the window's edge at "${k}"`).toBe(0);
-          expect(r[k]!.layout).toBe(s.name);
         }
         expect(frame.moved).toEqual([]);
         const { rest, playing: play, groups, end } = r as Record<"rest" | "playing" | "groups" | "end", Awaited<ReturnType<typeof beatOf>>>;
@@ -893,26 +887,20 @@ test.describe("hero film", () => {
         /* the video plays: the count falls 320 a second here (two frames either side of 798), the readout names 0:03 */
         expect(play, "playing").toMatchObject({ fx: "play", playing: true, words: "of 1,000 still watching", chip: "67% · 0:03", playhead: true, picture: 1, clip: true });
         expect(Math.abs(Number(play.n) - 798)).toBeLessThanOrEqual(12);
-        /* the control: gone on a phone while it plays, there as Pause on a wide window */
-        expect(play.mark).toBe(wide ? "pause" : "none");
+        /* the control: there as Pause while it plays */
+        expect(play.mark).toBe("pause");
         expect(groups.chip).toBe("55% · 0:07");
         /* the end: at rest again at once, exactly as it began */
         expect(end, "the end").toEqual({ ...rest, fx: "end", clip: false });
 
-        if (wide) {
-          /* the app's switch, Audience first, and it never changes tab */
-          for (const [k, b] of Object.entries(r)) expect(b, `the switch at "${k}"`).toMatchObject({ tabs: "Audience/Engagement", tab: 0 });
-          expect(rest, "Audience at rest").toMatchObject({ tab: 0, centre: "46 stayed", wedges: "wcwlccwlwc", heads: "Left/Stayed", ringIn: true, rowsIn: true });
-          expect(rest.rows).toEqual([...Array(4).fill("Left by 0:03"), "Left by 0:07", "Left by 0:17", ...Array(4).fill("To the end")]);
-          expect(rest.coral).toEqual(["Savers", "Fast scrollers", "Searchers", "From other niches"]);
-          expect(play, "Audience while it plays").toMatchObject({ tab: 0, centre: "67 watching · 0:03", wedges: "wwwwwwwwww", heads: "Left/Watching" });
-          expect(groups, "the four groups gone by 0:03").toMatchObject({ tab: 0, centre: "55 watching · 0:07", wedges: "wcwwccwwwc" });
-          expect(groups.rows).toEqual([...Array(4).fill("Left by 0:03"), ...Array(6).fill("Watching")]);
-        } else {
-          /* the phone's screen ends above the switch: no tabs, no ring */
-          expect(Object.keys(r)).toEqual(["rest", "playing", "groups", "end"]);
-          for (const b of Object.values(r)) expect(b).toMatchObject({ tabs: "", tab: -1, wedges: "", centre: "" });
-        }
+        /* the app's switch, Audience first, and it never changes tab */
+        for (const [k, b] of Object.entries(r)) expect(b, `the switch at "${k}"`).toMatchObject({ tabs: "Audience/Engagement", tab: 0 });
+        expect(rest, "Audience at rest").toMatchObject({ tab: 0, centre: "46 stayed", wedges: "wcwlccwlwc", heads: "Left/Stayed", ringIn: true, rowsIn: true });
+        expect(rest.rows).toEqual([...Array(4).fill("Left by 0:03"), "Left by 0:07", "Left by 0:17", ...Array(4).fill("To the end")]);
+        expect(rest.coral).toEqual(["Savers", "Fast scrollers", "Searchers", "From other niches"]);
+        expect(play, "Audience while it plays").toMatchObject({ tab: 0, centre: "67 watching · 0:03", wedges: "wwwwwwwwww", heads: "Left/Watching" });
+        expect(groups, "the four groups gone by 0:03").toMatchObject({ tab: 0, centre: "55 watching · 0:07", wedges: "wcwwccwwwc" });
+        expect(groups.rows).toEqual([...Array(4).fill("Left by 0:03"), ...Array(6).fill("Watching")]);
         expect(errors).toEqual([]);
       });
     });
@@ -944,7 +932,7 @@ test.describe("hero film", () => {
         const { to } = await holdFilm(page);
         const texts: string[] = [];
         /* through a whole loop and into the next, a step at a time */
-        for (let t = 0.25; t < LOOP[s.name] + 1; t += 0.25) {
+        for (let t = 0.25; t < LOOP + 1; t += 0.25) {
           await to(t);
           texts.push(await page.evaluate(() => document.querySelector<HTMLElement>("[data-film-window]")!.innerText));
         }
@@ -962,7 +950,7 @@ test.describe("hero film", () => {
         for (const words of [/credit/i, /Skip to/, /Message Attila/, /More skills/, /Good evening/, /Building your/, /Writing hooks/, /Would stop to watch/, /Open simulation/, /Fix the first/, /Brain/, /attention, not a scan/]) expect(all).not.toMatch(words);
         expect(r.parts).toBe(0);
         expect(r.fields).toBe(0);
-        expect(r.total).toBe(LOOP[s.name]);
+        expect(r.total).toBe(LOOP);
         expect(r.total).toBeGreaterThanOrEqual(6);
         expect(r.total).toBeLessThanOrEqual(8);
         expect(r.label).toMatch(/460 of 1,000/);
@@ -1042,63 +1030,6 @@ test.describe("hero film", () => {
     });
   });
 
-  /* the film's phone screen is drawn nowhere since 2026-12-08 (on phones the window is the test story, its own describe
-     at the end); these go with its layout in the next cleanup */
-  test.describe.skip("phone: the stage", () => {
-    atSize(SIZES[0]);
-
-    test("is the app's phone screen down to the sentence, whole, at most 560 tall: the band, the tile, the count, the line with its strip, the sentence row", async ({ page }) => {
-      await ready(page);
-      await page.waitForTimeout(300);
-      const m = await page.evaluate(() => {
-        const st = document.querySelector("[data-film-window]")!;
-        const sr = st.getBoundingClientRect();
-        const win = document.querySelector<HTMLElement>(".hf-win")!;
-        const k = win.getBoundingClientRect().width / win.offsetWidth;
-        const B = document.querySelector(".hf-main.hf-p")!;
-        const box = (sel: string) => {
-          const n = B.querySelector(sel);
-          if (!n) return null;
-          const r = n.getBoundingClientRect();
-          return r.height > 0 && r.top >= sr.top - 0.5 && r.bottom <= sr.bottom + 0.5 && r.left >= sr.left - 0.5 && r.right <= sr.right + 0.5;
-        };
-        const shown = [...B.querySelectorAll<HTMLElement>("*")].filter((n) => n.getBoundingClientRect().height > 0 && getComputedStyle(n).visibility === "visible");
-        return {
-          stage: [Math.round(sr.width), Math.round(sr.height)],
-          design: [win.offsetWidth, win.offsetHeight],
-          centred: Math.abs(sr.left + sr.width / 2 - innerWidth / 2) < 1,
-          wideHidden: getComputedStyle(document.querySelector(".hf-main.hf-d")!).display === "none" && getComputedStyle(document.querySelector(".hf-side")!).display === "none",
-          band: [box(".hf-band"), B.querySelector(".hf-band b")?.textContent, B.querySelectorAll(".hf-band .hf-btn").length],
-          parts: [".vf-tile", ".vf-ct", ".vf-curve", ".vf-sr", ".vf-tm", ".vf-mo", ".vf-mx b", ".vf-mx span + span"].map(box),
-          cut: shown.filter((n) => n.getBoundingClientRect().bottom > sr.bottom + 0.5 || n.getBoundingClientRect().right > sr.right + 0.5).length,
-          below: Math.round((sr.bottom - B.querySelector(".vf-mo")!.getBoundingClientRect().bottom) / k),
-          more: B.querySelectorAll(".vf-tabs, .hf-pn, .hf-ring").length,
-        };
-      });
-      expect(m).toMatchObject({
-        design: [393, 840], centred: true, wideHidden: true, band: [true, "Video · 0:29", 2], parts: Array(8).fill(true), cut: 0, more: 0,
-      });
-      expect(m.stage[1]).toBeLessThanOrEqual(560);
-      expect(m.stage[1]).toBeGreaterThanOrEqual(540);
-      expect(m.below).toBeGreaterThanOrEqual(8);
-    });
-
-    test("nothing inside it pans or scrolls while the film plays: only the playhead and its readout move", async ({ page }) => {
-      const { to } = await holdFilm(page);
-      const moved = new Set<string>();
-      for (let t = 0.2; t < LOOP.phone + 0.5; t += 0.2) {
-        await to(t);
-        for (const c of await page.evaluate(() => {
-          const st = document.querySelector<HTMLElement>("[data-film-window]")!;
-          return [...st.querySelectorAll<HTMLElement>("*")]
-            .filter((n) => (n.style.transform || n.scrollTop !== 0 || n.scrollLeft !== 0) && !n.matches(".hf-ph, .hf-chip"))
-            .map((n) => n.getAttribute("class") ?? n.tagName);
-        })) moved.add(c);
-      }
-      expect([...moved]).toEqual([]);
-    });
-  });
-
   for (const w of [1440]) { // 320, 393, 430: the film is not shown under 960 px since 2026-12-08 (the test story is)
     test.describe(`${w} wide`, () => {
       test.use({ viewport: { width: w, height: w > 900 ? 900 : 800 } });
@@ -1114,7 +1045,7 @@ test.describe("hero film", () => {
             };
           });
         const all = [await measure()];
-        for (const t of Object.values(BEATS[sizeOf(w)])) {
+        for (const t of Object.values(BEATS)) {
           await to(t);
           all.push(await measure());
         }
@@ -1151,9 +1082,10 @@ test.describe("without JavaScript", () => {
           return;
         }
         const st = page.locator("[data-film-window]");
-        const lay = st.locator(LAY[s.name]);
+        const lay = st.locator(LAY);
         await expect(lay).toBeVisible();
-        await expect(st.locator(LAY[s.name === "desktop" ? "phone" : "desktop"])).toBeHidden();
+        /* one layout: the film's phone screen is gone */
+        await expect(st.locator(".hf-main")).toHaveCount(1);
         await expect(lay.locator(".vf-n")).toHaveText("460");
         await expect(lay.locator(".vf-w")).toHaveText("of 1,000 watched to the end");
         await expect(lay.locator(".vf-mx b")).toHaveText(SENTENCE);
@@ -1939,7 +1871,7 @@ test.describe("reduced motion", () => {
         /* longer than the rest beat: a film that ran would be playing by now */
         await page.waitForTimeout(2600);
         const b = await frame();
-        expect(a).toMatchObject({ fx: "rest", layout: s.name, playing: false, n: "460", words: "of 1,000 watched to the end", chip: "", playhead: false, picture: 1, mark: "play", clip: null, cut: 0 });
+        expect(a).toMatchObject({ fx: "rest", playing: false, n: "460", words: "of 1,000 watched to the end", chip: "", playhead: false, picture: 1, mark: "play", clip: null, cut: 0 });
         if (s.name === "desktop") expect(a).toMatchObject({ tab: 0, centre: "46 stayed", wedges: "wcwlccwlwc", ringIn: true, rowsIn: true });
         expect(b.html, "nothing moves").toBe(a.html);
         expect((await flatOf(page)).moved).toEqual([]);

@@ -31,13 +31,12 @@ export function StoryPlayer() {
   const paused = usePaused();
   const storyRef = useRef<StoryHandle | null>(null);
   const wasOut = useRef(true);
-  /* the thread is drawn once the window comes near (or at once for reduced motion), and stays */
+  /* the thread is drawn once the window comes near (or at once for reduced motion), and stays. A latch set while
+     rendering, not in an effect: React renders again at once, before committing, so no extra commit runs first */
   const [chatOn, setChatOn] = useState(false);
+  if (!chatOn && (near || (reduced && thread))) setChatOn(true);
   const [chatIn, setChatIn] = useState(false);
   const onReady = useCallback(() => setChatIn(true), []);
-  useEffect(() => {
-    if (near || (reduced && thread)) setChatOn(true);
-  }, [near, reduced, thread]);
 
   useEffect(() => {
     const win = winRef.current;
