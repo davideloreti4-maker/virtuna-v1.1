@@ -49,8 +49,8 @@
  * a pack row never links (its tested number is a chip; the result is in its sheet, spec 2026-12-07
  * §2.1). A simulated text links to its result page (`resultLinkOf`) once the thread id
  * (`ThreadIdContext`) and its key (`useSealKeys`) are known: a script's opener as an opening line, a
- * remix hook as a hook. Every result link waits while any test in the thread is queued or running
- * (`busy`, owner 2026-12-08): leaving the thread drops them all.
+ * remix hook as a hook. Every text-result link waits while any test in the thread is queued or running
+ * (`busy`, owner 2026-12-08): leaving the thread drops them all. A video card's primaries do not (owner D1).
  */
 
 import { useContext, useEffect, useRef, useState } from "react";
