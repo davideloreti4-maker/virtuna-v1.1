@@ -68,11 +68,13 @@ export function Said({ children, edit = false }: { children: string; edit?: bool
     </div>
   );
 }
-export function SaidVideo() {
+/** Her video in the thread. `eager`: fetch the picture at once (the hero's story slides this screen in from the side,
+    where a lazy picture would wait until it is on screen); the tour leaves it lazy. */
+export function SaidVideo({ eager = false }: { eager?: boolean }) {
   return (
     <div className="ax-you">
       <div className="ax-tile" role="img" aria-label={`Video, ${timecode(CLIP)}`}>
-        <Image src={EXAMPLE_CLIP_POSTER} alt="" width={104} height={140} />
+        <Image src={EXAMPLE_CLIP_POSTER} alt="" width={104} height={140} loading={eager ? "eager" : "lazy"} />
         <span className="ax-num">{timecode(CLIP)}</span>
       </div>
     </div>
@@ -240,14 +242,14 @@ const MINI_CLIP = "attila-ax-mini";
 /**
  * The video card, done (thread-next/video-answer.tsx): the picture, the gauge, the still small line with the named
  * scene banded in coral and the clip's two ends under it, the sentence, and the one primary, "Open simulation".
- * `id` keeps two cards on one page apart (the line's clip path).
+ * `id` keeps two cards on one page apart (the line's clip path); `eager` fetches the picture at once (SaidVideo).
  */
-export function VideoCard({ id = MINI_CLIP }: { id?: string }) {
+export function VideoCard({ id = MINI_CLIP, eager = false }: { id?: string; eager?: boolean }) {
   return (
     <div className="ax-card">
       <div className="ax-vd">
         <span className="ax-th">
-          <Image src={EXAMPLE_CLIP_POSTER} alt="" width={240} height={427} sizes="120px" />
+          <Image src={EXAMPLE_CLIP_POSTER} alt="" width={240} height={427} sizes="120px" loading={eager ? "eager" : "lazy"} />
         </span>
         <BigGauge />
         <div className="ax-cv" aria-hidden="true">

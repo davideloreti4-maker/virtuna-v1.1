@@ -65,6 +65,100 @@ describe("the hero's window on phones", () => {
   });
 });
 
+/* The chat's pictures (her video's tile, the card's) come over the network; the browser's side of that boundary is
+   img.decode(), resolved or refused by hand here. Screen 2 must never slide in on an empty tile (owner: the window is
+   never empty), so the thread loads them at once and tells the player it is ready only once they are in. */
+describe("the chat's pictures, before the story may start", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  /* every decode() asked of a picture, by picture (next/image asks too, from its own load handler): a picture arrives
+     when all of them settle */
+  const holdDecode = () => {
+    const asked = new Map<HTMLImageElement, { resolve: () => void; reject: (e: Error) => void }[]>();
+    vi.spyOn(HTMLImageElement.prototype, "decode").mockImplementation(function (this: HTMLImageElement) {
+      return new Promise<void>((resolve, reject) => void asked.set(this, [...(asked.get(this) ?? []), { resolve, reject }]));
+    });
+    const pics = () => [...asked.keys()];
+    const arrive = (img: HTMLImageElement) => asked.get(img)!.forEach((p) => p.resolve());
+    const fail = (img: HTMLImageElement) => asked.get(img)!.forEach((p) => p.reject(new Error("EncodingError")));
+    return { pics, arrive, fail };
+  };
+
+  it("fetches them at once, not lazily: the thread is off to the side until it slides in, so a lazy picture would wait for it", () => {
+    const { container } = render(<StoryChat />);
+    const imgs = [...container.querySelectorAll("img")];
+    expect(imgs).toHaveLength(2);
+    for (const img of imgs) expect(img.getAttribute("loading")).toBe("eager");
+  });
+
+  it("says it is ready only once both pictures are decoded", async () => {
+    const d = holdDecode();
+    const onReady = vi.fn();
+    render(<StoryChat onReady={onReady} />);
+    await act(async () => {});
+    const [tile, card] = d.pics();
+    expect(d.pics()).toHaveLength(2);
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => d.arrive(tile!));
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => d.arrive(card!));
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on when a picture fails: a broken picture never holds the story", async () => {
+    const d = holdDecode();
+    const onReady = vi.fn();
+    render(<StoryChat onReady={onReady} />);
+    await act(async () => {});
+    const [tile, card] = d.pics();
+    await act(async () => {
+      d.arrive(tile!);
+      d.fail(card!);
+    });
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts anyway after 4 s when a picture never arrives, and only once", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const d = holdDecode();
+    const onReady = vi.fn();
+    render(<StoryChat onReady={onReady} />);
+    await act(async () => void vi.advanceTimersByTime(3900));
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => void vi.advanceTimersByTime(200));
+    expect(onReady).toHaveBeenCalledTimes(1);
+    /* the pictures arriving later change nothing */
+    await act(async () => d.pics().forEach(d.arrive));
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing once it is gone", async () => {
+    const d = holdDecode();
+    const onReady = vi.fn();
+    const { unmount } = render(<StoryChat onReady={onReady} />);
+    await act(async () => {});
+    const pics = d.pics();
+    unmount();
+    await act(async () => pics.forEach(d.arrive));
+    expect(onReady).not.toHaveBeenCalled();
+  });
+
+  it("leaves the tour's chat as it was: the shared parts' pictures stay lazy by default", async () => {
+    const { SaidVideo, VideoCard } = await import("../platform/panels/chat");
+    const { container } = render(
+      <>
+        <SaidVideo />
+        <VideoCard />
+      </>,
+    );
+    const imgs = [...container.querySelectorAll("img")];
+    expect(imgs).toHaveLength(2);
+    for (const img of imgs) expect(img.getAttribute("loading")).toBe("lazy");
+  });
+});
+
 describe("the phone window's engine", () => {
   let win: HTMLElement;
   beforeEach(() => {
