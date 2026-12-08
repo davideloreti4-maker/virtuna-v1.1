@@ -145,7 +145,7 @@ import { subscribeLetGoRunsEnded } from "@/lib/thread-next/let-go-runs";
 import { noteRunEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
 import { anySheetOpen, subscribeOpenSheets } from "@/lib/thread-next/open-sheets";
 import { TurnOpsContext, type TurnOps } from "@/lib/thread-next/turn-ops-context";
-import { chooseVersion, shownChoiceOf } from "@/lib/thread-next/turn-ops";
+import { chooseVersion, newestVersionOf, shownChoiceOf } from "@/lib/thread-next/turn-ops";
 import { cleanThreadTitle, isSimulationTurn } from "@/lib/threads/title";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import type { ThreadSummary } from "@/hooks/queries/use-threads";
@@ -289,7 +289,7 @@ const PLACEHOLDER_BY_TOOL: Record<ToolId, string> = {
   hooks: "A topic to write hooks for — or leave empty and I'll pick the angles…",
   chat: "Ask about your niche, your audience, or an idea you're weighing…",
   script: "A topic to script — or leave empty to carry in the hook you picked…",
-  remix: "Paste a TikTok URL — I'll decode why it worked, then rebuild it as yours…",
+  remix: "Paste a TikTok or Instagram URL — I'll decode why it worked, then rebuild it as yours…",
   explore: "A niche or competitor to scan — or leave empty and I'll pull your niche…",
   // Not-yet-shipped skills (P11/P16) — render as disabled rows in the selector,
   // so these placeholders are never actually reached (kept for the Record contract).
@@ -2607,12 +2607,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     },
     [chatStart, chatReset, platform, showSentTurn, sendOrHold, setLastUserTurn, cancelTurnChoice],
   );
+  // A flip names the newest version on screen: the route refuses it once a newer one is stored (a Try again
+  // pressed while it was in flight, or one from another tab), so that version's late rows stay in it.
   const chooseLastVersion = useCallback(
     (userMessageId: string) => {
+      const newest = newestVersionOf(persistedChatTurns);
+      if (!newest) return;
       setPersistedChatTurns((turns) => chooseVersion(turns, userMessageId));
-      saveTurnChoice(userMessageId);
+      saveTurnChoice(userMessageId, newest);
     },
-    [saveTurnChoice],
+    [saveTurnChoice, persistedChatTurns],
   );
   // A live Try again or Edit (§6.6) draws in place of the turn it replaces: that turn is not drawn while the
   // replacement owns the live slot (`persistedStreamTurns`, below). The fold (or a stopped replacement's
@@ -3188,7 +3192,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // Remix send NEVER navigates to /analyze.
     // URL is required (canSubmit gates on trimmedUrl.length > 0 for remix).
     if (tool === "remix") {
-      const url = trimmedUrl; // trending/competitor TikTok URL (required)
+      const url = trimmedUrl; // a TikTok or Instagram video link (required)
       captureUserTurn(url);
       setUrl(""); // clear input after send
       armFired();
@@ -3476,8 +3480,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // Taken on the first run and kept in the ref: React's development double effect (whose second run of the
   // open-chat load resets `activeTool`) must neither lose it nor run it twice, so the tool goes to the send
   // explicitly. The field gets the link first; the send goes in a later commit, once the field holds it (as
-  // the launch's auto-run above) and the open-chat load is not in the way. A video the engine cannot read
-  // (it fetches TikTok links only) runs nothing. Never from an address. Flag off: nothing.
+  // the launch's auto-run above) and the open-chat load is not in the way. A video of a platform Remix does not
+  // read (`REMIX_PLATFORMS`: TikTok and Instagram) runs nothing. Never from an address. Flag off: nothing.
   const remixFromRef = useRef<{ read: boolean; request: RemixFrom | null; sent: boolean }>({ read: false, request: null, sent: false });
   useEffect(() => {
     if (!NEW_LOOK_ENABLED) return;
@@ -4963,7 +4967,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                       : activeTool === "script"
                         ? "Script topic or leave empty to carry in a hook"
                         : activeTool === "remix"
-                          ? "Paste a TikTok URL to decode and remix"
+                          ? "Paste a TikTok or Instagram URL to decode and remix"
                           : hasSimulation
                             ? "Ask about this simulation"
                             : "Paste a TikTok or Instagram link"
@@ -5203,7 +5207,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             : activeTool === "script"
               ? "Script topic or leave empty to carry in a hook"
               : activeTool === "remix"
-                ? "Paste a TikTok URL to decode and remix"
+                ? "Paste a TikTok or Instagram URL to decode and remix"
                 // Explore and Your account had no name of their own and read the Test's link label.
                 : activeTool === "explore"
                   ? "A niche to explore"

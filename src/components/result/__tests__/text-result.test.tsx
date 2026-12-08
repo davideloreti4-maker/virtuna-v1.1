@@ -37,6 +37,7 @@ describe("TextResultView", () => {
     expect(onScript).toHaveBeenCalledTimes(1);
     expect(screen.getByText("1,000")).toBeInTheDocument();
     expect(screen.getByText("viewers")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Your audience" })).toBeInTheDocument();
     expect(screen.getByText("Each dot is a viewer. Solid ones would stop.")).toBeInTheDocument();
     const list = screen.getByRole("heading", { level: 2, name: "Would stop, by group" }).parentElement!;
     expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
@@ -98,7 +99,7 @@ describe("TextResultView", () => {
     expect(bar("saver")).toBe("100%");
     expect(bar("lurker")).toBe("52%");
     expect(bar("loyalist")).toBe("1%");
-    const caption = () => document.querySelector("[data-text-result='ring'] figcaption")!.textContent;
+    const caption = () => document.querySelector("[data-text-result='ring'] [data-part='ring-caption']")!.textContent;
     expect(caption()).toBe("Each dot is a viewer. Solid ones would stop.");
     fireEvent.click(screen.getByRole("button", { name: /^Loyal followers/ }));
     expect(caption()).toBe("Loyal followers · 18% of your audience");
@@ -157,20 +158,50 @@ describe("TextResultView", () => {
     expect(dimmed()).toBe(0);
   });
 
-  it("one column as drawn, two where the body has 920 of room; a result with no groups stays one column", () => {
-    const { unmount } = render(<TextResultView state={result} as="hook" />);
-    const column = document.querySelector("[data-text-result='hero']")!.parentElement!.parentElement!;
+  it("the first card, the ring, the groups, then the actions; two columns where the body has 920 of room, the groups beside the rest", () => {
+    const { unmount } = render(<TextResultView state={result} as="hook" onScript={vi.fn()} after={<p data-testid="after">Posted it?</p>} />);
+    const hero = document.querySelector<HTMLElement>("[data-text-result='hero']")!;
+    const column = hero.parentElement!;
     expect(column.className).toContain("max-w-[640px]");
     expect(column.className).toContain("@min-[920px]:grid-cols-[400px_minmax(0,1fr)]");
-    // The hero and the ring share the first column; the groups are the second.
-    expect(column.children).toHaveLength(2);
-    expect(column.children[0]!.querySelector("[data-text-result='ring']")).not.toBeNull();
-    expect(column.children[1]!.getAttribute("data-text-result")).toBe("groups");
+    expect(column.className).toContain("@min-[920px]:grid-rows-[auto_auto_1fr]");
+    expect([...column.children].map((c) => c.getAttribute("data-text-result"))).toEqual(["hero", "ring", "groups", "actions"]);
+    const groups = column.children[2]!;
+    expect(groups.className).toContain("@min-[920px]:col-start-2");
+    expect(groups.className).toContain("@min-[920px]:row-span-3");
+    const actions = column.children[3] as HTMLElement;
+    const script = within(actions).getByRole("button", { name: "Script this one" });
+    expect(script.compareDocumentPosition(screen.getByTestId("after")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(hero).queryByRole("button", { name: "Script this one" })).toBeNull();
+    // The ring's title and its caption above the ring.
+    const ring = column.children[1]!;
+    expect(ring.querySelector("figcaption")).toBe(ring.firstElementChild);
+    expect(ring.querySelector("figcaption")).toHaveTextContent("Your audienceEach dot is a viewer. Solid ones would stop.");
     expect(document.querySelector("[data-result-body]")!.className).toContain("@container");
     unmount();
 
     render(<TextResultView state={{ kind: "result", text: HOOK, model: textResultOf(population(25.8))! }} as="hook" />);
     expect(document.querySelector("[data-text-result='hero']")!.parentElement!.className).not.toContain("@min-[920px]");
+  });
+
+  it("the first card names the video the line was built on: a link out in a new tab, between the line and the number", () => {
+    const source = MEAL_PREP_HOOKS[0]!.props.proof!;
+    const { unmount } = render(<TextResultView state={{ ...result, source }} as="hook" />);
+    const hero = document.querySelector<HTMLElement>("[data-text-result='hero']")!;
+    const link = within(hero).getByRole("link", { name: /^Built on @dij\.arc/ });
+    expect(link).toHaveAttribute("href", "/clips/dij-arc");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveTextContent("(opens in a new tab)");
+    expect(screen.getByText(HOOK).compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(link.compareDocumentPosition(screen.getByRole("img", { name: "30% would stop to watch" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+    // No address: the words, no link; no source: nothing.
+    const { unmount: second } = render(<TextResultView state={{ ...result, source: { ...source, videoUrl: null } }} as="hook" />);
+    expect(document.querySelector("[data-text-result='built-on']")).toHaveTextContent(/^Built on @dij\.arc$/);
+    expect(screen.queryByRole("link", { name: /^Built on/ })).toBeNull();
+    second();
+    render(<TextResultView state={result} as="hook" />);
+    expect(document.querySelector("[data-text-result='built-on']")).toBeNull();
   });
 
   it("an opening line: titled so, and no primary (it is already a script)", () => {

@@ -5,6 +5,7 @@ import { Button } from '../button';
 import { Tile } from '../card';
 import { Chip } from '../chip';
 import { IconButton } from '../icon-button';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../sheet';
 
 describe('Chip', () => {
   it('is a button that reports whether it is selected', () => {
@@ -91,5 +92,38 @@ describe('Tile', () => {
   it('renders its children and takes extra classes', () => {
     render(<Tile className="mt-2">inner</Tile>);
     expect(screen.getByText('inner').className).toContain('mt-2');
+  });
+});
+
+// Final review V1: SheetContent's scrim takes classes only when asked (the new look's preview over the detail
+// sheet). Flag off, and every sheet that does not ask, renders exactly the scrim it rendered before.
+describe('Sheet: the scrim', () => {
+  const BEFORE =
+    'fixed inset-0 z-[var(--z-modal-backdrop)] bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 next:bg-scrim';
+  const scrim = () => document.querySelector('[data-slot="sheet-overlay"]')!;
+
+  it('not asked: the scrim as before, class for class', () => {
+    render(
+      <Sheet open>
+        <SheetContent side="bottom">
+          <SheetTitle>Sheet</SheetTitle>
+          <SheetDescription>Details.</SheetDescription>
+        </SheetContent>
+      </Sheet>,
+    );
+    expect(scrim().getAttribute('class')).toBe(BEFORE);
+  });
+
+  it('asked (overlayClassName): its classes win over the defaults they replace', () => {
+    render(
+      <Sheet open>
+        <SheetContent side="bottom" overlayClassName="z-[calc(var(--z-modal)+1)]">
+          <SheetTitle>Sheet</SheetTitle>
+          <SheetDescription>Details.</SheetDescription>
+        </SheetContent>
+      </Sheet>,
+    );
+    expect(scrim()).toHaveClass('z-[calc(var(--z-modal)+1)]');
+    expect(scrim()).not.toHaveClass('z-[var(--z-modal-backdrop)]');
   });
 });

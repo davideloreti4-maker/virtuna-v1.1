@@ -11,8 +11,9 @@ import type { SavedItemType } from "@/lib/shelf/shelf-repo";
 import { BookmarkIcon, CheckIcon, CopyIcon } from "./answer-icons";
 
 /**
- * Copy and Save in the details sheet (spec §3): round icon buttons, 44 (drawn 40, `.ax-qi`), on the
- * sunken tint. Save is a new-look button over today's saved-items hooks, with the same identity as
+ * The round Copy and Save (spec §3): icon buttons, 44 (drawn 40, `.ax-qi`), on the sunken tint. The
+ * details sheet drew them until its heading took the quiet pair below; only /dev/gallery draws them
+ * now. Save is a new-look button over today's saved-items hooks, with the same identity as
  * `SaveAffordance` (`src/components/thread/save-affordance.tsx:58-101`): the ref is the rendering
  * block's `${messageId}:${index}` (`BlockOriginContext`), the thread is `ThreadIdContext`. Saved: the
  * filled bookmark in ink (never the accent), and "Saved" announced. Copy announces "Copied".
@@ -48,10 +49,11 @@ export function SaveButton({ saved, onToggle }: { saved: boolean; onToggle?: () 
 }
 
 /**
- * The quiet pair for a card that has no sheet (the remix, the script, the account read): small icon
- * buttons with no fill until hovered, as the script header's Copy. Same names and states as the
- * sheet's round ones: "Copy" with "Copied" announced (a check for a moment), "Save" pressed when saved
- * (the filled bookmark in ink, never the accent) with "Saved" announced.
+ * The quiet pair: beside the details sheet's heading (`AnswerSheet`'s `headingAside`) and on a card
+ * (the remix, the script, the account read). Small icon buttons with no fill until hovered, as the
+ * script header's Copy. Same names and states as the round ones: "Copy" with "Copied" announced (a
+ * check for a moment), "Save" pressed when saved (the filled bookmark in ink, never the accent) with
+ * "Saved" announced.
  */
 const QUIET = "h-8 w-8";
 

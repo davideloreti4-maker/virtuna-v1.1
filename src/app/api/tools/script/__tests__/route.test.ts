@@ -26,6 +26,8 @@ vi.mock("@/lib/threads/messages", () => {
   const insertMessage = vi.fn();
   return {
     insertMessage,
+    // The thread's cards, read only when a line was carried (the line's own video).
+    loadMessages: vi.fn().mockResolvedValue([]),
     insertUserTurnUnlessRepeat: (threadId: string, block: unknown, kcGenVersion?: string) =>
       insertMessage(threadId, "user", [block], kcGenVersion),
   };
@@ -410,5 +412,120 @@ describe("POST /api/tools/script (SSE route)", () => {
       const svc = await runScript({ ask: "a script" }, []);
       expect(svc.update).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ─── One proven video per run (owner 2026-12-07) ─────────────────────────────
+
+/** The `source` frame's payload, read off the wire (null when the run sent none). */
+function sourceFrame(raw: string): unknown {
+  const frame = raw.split("\n\n").find((f) => f.startsWith("event: source\n"));
+  return frame ? JSON.parse(frame.slice(frame.indexOf("data: ") + 6)) : null;
+}
+
+const SOURCE_PROOF = {
+  handle: "study.with.nia",
+  videoUrl: "https://www.tiktok.com/@study.with.nia/video/1",
+  coverUrl: null,
+  hookTemplate: "I spent [amount] on [thing]",
+  archetype: "confession",
+  multiplier: 14,
+  views: 2_100_000,
+  baselineLabel: "vs followers",
+  fitLabel: "adjacent",
+  teardownId: "td-3",
+  spokenHook: "I spent $40 on meal prep.",
+};
+
+describe("POST /api/tools/script — a script keeps its hook's video", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  async function runScript(body: unknown, thread: unknown[] | Error) {
+    const { createClient } = await import("@/lib/supabase/server");
+    const { createServiceClient } = await import("@/lib/supabase/service");
+    const { runScriptPipeline } = await import("@/lib/tools/runners/script-runner");
+    const { createOpenThreadLazy } = await import("@/lib/threads/threads");
+    const { insertMessage, loadMessages } = await import("@/lib/threads/messages");
+
+    const db = {
+      from: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      update: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    };
+    (createClient as ReturnType<typeof vi.fn>).mockResolvedValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "u-src" } } }) },
+      ...db,
+    });
+    (createServiceClient as ReturnType<typeof vi.fn>).mockReturnValue(db);
+    (createOpenThreadLazy as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "thread-src" });
+    (insertMessage as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "msg-src" });
+    if (thread instanceof Error) (loadMessages as ReturnType<typeof vi.fn>).mockRejectedValue(thread);
+    else (loadMessages as ReturnType<typeof vi.fn>).mockResolvedValue(thread);
+    // The runner announces its source the way the real one does: through the route's callback.
+    (runScriptPipeline as ReturnType<typeof vi.fn>).mockImplementation(async (input: { onSource?: (p: unknown) => void }) => {
+      input.onSource?.(SOURCE_PROOF);
+      return { blocks: [makeScriptCard()], warnings: [] };
+    });
+
+    const { POST } = await import("@/app/api/tools/script/route");
+    const res = await POST(makeScriptRequest(body));
+    const raw = await res.text();
+    const input = (runScriptPipeline as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as Record<string, unknown> | undefined;
+    return { res, raw, input, loadMessages: loadMessages as ReturnType<typeof vi.fn> };
+  }
+
+  const hookTurn = {
+    role: "assistant",
+    blocks: [{ type: "hook-card", props: { hookLine: "I spent $40 on meal prep.", proof: SOURCE_PROOF } }],
+  };
+
+  it("runs on the video this thread's hook was built on, and streams the run's source", async () => {
+    const { res, raw, input, loadMessages } = await runScript({ anchor: "I spent $40 on meal prep.", platform: "tiktok" }, [hookTurn]);
+
+    expect(res.status).toBe(200);
+    expect(loadMessages).toHaveBeenCalledWith("thread-src");
+    expect(input!.sourceId).toBe("td-3");
+    expect(sourceFrame(raw)).toEqual(SOURCE_PROOF);
+  });
+
+  it("a script from an idea row (its seed hook carried) runs on that idea's video", async () => {
+    const ideaTurn = {
+      role: "assistant",
+      blocks: [
+        {
+          type: "idea-card",
+          props: {
+            title: "Cheap meals that last a week",
+            angle: "One shop, seven dinners",
+            seedHook: "I fed myself for a week on $20.",
+            proof: { ...SOURCE_PROOF, teardownId: "td-idea" },
+          },
+        },
+      ],
+    };
+    const { input } = await runScript({ anchor: "I fed myself for a week on $20.", platform: "tiktok" }, [ideaTurn]);
+    expect(input!.sourceId).toBe("td-idea");
+  });
+
+  it("nothing carried → no thread read and no pin; the run's own source still streams", async () => {
+    const { raw, input, loadMessages } = await runScript({ ask: "a script about meal prep", platform: "tiktok" }, [hookTurn]);
+
+    expect(loadMessages).not.toHaveBeenCalled();
+    expect(input!.sourceId).toBeNull();
+    expect(sourceFrame(raw)).toEqual(SOURCE_PROOF);
+  });
+
+  it("a failed thread read costs the pin, never the run", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { res, raw, input } = await runScript({ anchor: "I spent $40 on meal prep.", platform: "tiktok" }, new Error("db down"));
+
+    expect(res.status).toBe(200);
+    expect(input!.sourceId).toBeNull();
+    expect(raw).toContain("event: done");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("db down"));
+    warn.mockRestore();
   });
 });

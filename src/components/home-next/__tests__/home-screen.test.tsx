@@ -213,6 +213,15 @@ describe("HomeScreen — the skills as one card under the greeting, the dock the
     expect(screen.queryByRole("list", { name: "Starters" })).toBeNull();
   });
 
+  it.each([
+    ["test", "Simulate"],
+    ["remix", "Remix"],
+  ] as const)("%s's hint says a TikTok or Instagram link works (both routes read either)", (skill, name) => {
+    renderHome({ activeSkill: skill });
+    const guide = screen.getByRole("region", { name });
+    expect(within(guide).getByText("Or paste a TikTok or Instagram link below.")).toBeInTheDocument();
+  });
+
   it("the '/' list opens over the field, far from the card: it stays", () => {
     renderHome({ activeSkill: "hooks", slashOpen: true });
     expect(screen.getByRole("region", { name: "Hooks" })).toBeInTheDocument();

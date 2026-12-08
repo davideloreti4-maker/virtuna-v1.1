@@ -8,18 +8,18 @@ import type { AnswerPart } from "@/lib/thread-next/answer-parts";
 
 import type { GaugeState } from "./answer-gauge";
 import { AnswerSheet } from "./answer-sheet";
-import { CopyButton, SaveButton, useCopyText, useSaveToggle } from "./sheet-actions";
+import { QuietCopyButton, QuietSaveButton, useCopyText, useSaveToggle } from "./sheet-actions";
 import { HookSheetBody, IdeaSheetBody, type SheetGauge } from "./sheet-body";
 import { useTextSim } from "./text-sim";
 import { resultLinkOf, useSealKeys } from "./use-seal-keys";
 
 /**
  * A pack row's details sheet in the thread (thread answers step 2, spec §3): the presentational sheet
- * wired to the thread's one text-sim queue (Simulate = the row's own fire), the pack's own script call
- * for this row (`onScript`, the same the card's primary makes: "Script this one" closes the sheet, the
- * script lands at the bottom), the thread id and the text's key (the result-page link), and the row's
- * OWN block origin, so Save keeps that row's `${messageId}:${index}` (the pack's part carries only its
- * first item's).
+ * wired to the thread's one text-sim queue (Test = the row's own fire; the sheet's result reads the
+ * queue's `resultOf`), the pack's own script call for this row (`onScript`, the same the card's primary
+ * makes: "Script this one" closes the sheet, the script lands at the bottom), the thread id and the
+ * text's key (the result-page link), and the row's OWN block origin, so Save keeps that row's
+ * `${messageId}:${index}` (the pack's part carries only its first item's).
  */
 
 type Pack = Extract<AnswerPart, { kind: "hooks" | "ideas" }>;
@@ -82,6 +82,13 @@ function PackSheetInner({
   const copy = useCopyText(text);
   const save = useSaveToggle({ itemType: kind, title: text, snapshot: hook ?? idea ?? {} });
 
+  // Every row's text of this pack: while a batch for them runs, leaving for the result page would unmount
+  // the queue and stop the rows still waiting, so the sheet offers no "Full breakdown" until it ends (the
+  // rule the old row links kept with `queue ? null`).
+  const packTexts =
+    part.kind === "hooks" ? part.items.map((item) => item.block.props.hookLine) : part.items.map((item) => item.block.props.title);
+  const batch = sim?.progress(packTexts) ?? null;
+
   if (!hook && !idea) return null;
 
   const state = sim?.stateOf(text) ?? EMPTY;
@@ -89,13 +96,19 @@ function PackSheetInner({
     state,
     failed: sim?.failed(text) ?? false,
     text,
-    href: resultLinkOf(state, threadId, keys.get(text.trim()), kind),
+    href: batch ? null : resultLinkOf(state, threadId, keys.get(text.trim()), kind),
     onSimulate: sim ? () => sim.fire(text, kind) : undefined,
+    result: sim?.resultOf(text) ?? null,
+    // The running line. SEAM for the loading session ("Handoff to the loading session" in this plan): this
+    // line becomes `statusWords: activeStepWords(sim?.stepsOf(text) ?? null),` once the queue exposes
+    // steps; until then the block says "Testing" (running) or "Waiting" (queued).
+    statusWords: null,
   };
-  const actions = (
+  // Copy and Save, quiet, beside the heading (spec 2026-12-07 §2.2).
+  const aside = (
     <>
-      <CopyButton copied={copy.copied} onCopy={copy.copy} />
-      <SaveButton saved={save.saved} onToggle={save.toggle} />
+      <QuietCopyButton copied={copy.copied} onCopy={copy.copy} />
+      <QuietSaveButton saved={save.saved} onToggle={save.toggle} />
     </>
   );
   const scriptThis = onScript
@@ -112,11 +125,11 @@ function PackSheetInner({
     : undefined;
 
   return (
-    <AnswerSheet open={open} onOpenChange={onOpenChange} title={text} returnFocus={returnFocus}>
+    <AnswerSheet open={open} onOpenChange={onOpenChange} title={text} returnFocus={returnFocus} headingAside={aside}>
       {hook ? (
-        <HookSheetBody hook={hook} gauge={gauge} actions={actions} onScript={scriptThis} />
+        <HookSheetBody hook={hook} gauge={gauge} onScript={scriptThis} />
       ) : (
-        <IdeaSheetBody idea={idea!} gauge={gauge} actions={actions} onScript={scriptThis} onHooks={hooksFromThis} />
+        <IdeaSheetBody idea={idea!} gauge={gauge} onScript={scriptThis} onHooks={hooksFromThis} />
       )}
     </AnswerSheet>
   );

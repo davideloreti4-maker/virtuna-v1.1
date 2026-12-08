@@ -66,7 +66,7 @@ const COUNT_OF: Record<Piece["kind"], keyof ChatSummary["counts"]> = {
  * else holds none. Repeated from `unwrapBody` (`src/lib/threads/messages.ts`), which is not exported
  * and sits beside the database clients.
  */
-function blocksOf(body: unknown): readonly unknown[] {
+export function blocksOf(body: unknown): readonly unknown[] {
   if (Array.isArray(body)) return body;
   if (body && typeof body === "object" && Array.isArray((body as { blocks?: unknown }).blocks)) {
     return (body as { blocks: unknown[] }).blocks;

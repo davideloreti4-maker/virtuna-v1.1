@@ -3,7 +3,7 @@
 /**
  * The actions the new look dropped without a written decision, and their return: a remix's Copy, source
  * link and Save; a script's and an account read's Save; the account's video links; an idea sheet's
- * "Proven" and "Write hooks". Real cards, real sheet, real saved-items hooks; the stand-ins are the two
+ * "Built on" (was "Proven") and "Write hooks". Real cards, real sheet, real saved-items hooks; the stand-ins are the two
  * I/O edges: `fetch` (every call is recorded, none answered) and the clipboard.
  */
 
@@ -220,35 +220,30 @@ describe("a card's Save, outside any thread", () => {
 
 describe("an idea's sheet", () => {
   const gauge: SheetGauge = { state: { kind: "empty" }, failed: false, text: "t", href: null, onSimulate: vi.fn() };
-  const actions = <span />;
-
-  it("shows 'Proven' with the receipt's cover, handle, multiple and views, as a hook's sheet does", () => {
-    render(<IdeaSheetBody idea={IDEA_SHEET_PROVEN.props} gauge={gauge} actions={actions} />);
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Proven", "Topic", "The take", "Why it works", "Why it fits", "Format"]);
-    const link = screen.getByRole("link", { name: /^Proven: @study\.with\.nia, 8\.2× their followers · 412K views/ });
-    expect(link).toHaveAttribute("href", "/clips/study-with-nia");
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  it("shows 'Built on' with the receipt's cover, handle, multiple and views, as a hook's sheet does", () => {
+    render(<IdeaSheetBody idea={IDEA_SHEET_PROVEN.props} gauge={gauge} />);
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Built on", "Your audience", "Topic", "The take", "Why it works", "Why it fits", "Format"]);
+    expect(document.querySelector('[data-sheet="built-on"]')).toHaveAccessibleName(/^Built on @study\.with\.nia, 8\.2× their followers · 412K views\. Opens the video/);
   });
 
   it("a multiple against the niche is never shown: views only", () => {
     const niche = { ...IDEA_SHEET_PROVEN.props, proof: proof({ handle: "x", views: 412000, multiplier: 8.2, baselineLabel: "vs the niche" }) };
-    render(<IdeaSheetBody idea={niche} gauge={gauge} actions={actions} />);
+    render(<IdeaSheetBody idea={niche} gauge={gauge} />);
     expect(screen.getByText("412K views")).toBeInTheDocument();
     expect(screen.queryByText(/8\.2/)).toBeNull();
   });
 
-  it("an idea with no receipt has no 'Proven'", () => {
-    render(<IdeaSheetBody idea={IDEA_SHEET.props} gauge={gauge} actions={actions} />);
-    expect(screen.queryByText("Proven")).toBeNull();
+  it("an idea with no receipt has no 'Built on'", () => {
+    render(<IdeaSheetBody idea={IDEA_SHEET.props} gauge={gauge} />);
+    expect(screen.queryByText("Built on")).toBeNull();
   });
 
   it("'Write hooks' is a quiet button beside the primary; with no handler it is disabled", () => {
-    render(<IdeaSheetBody idea={IDEA_SHEET.props} gauge={gauge} actions={actions} />);
+    render(<IdeaSheetBody idea={IDEA_SHEET.props} gauge={gauge} />);
     expect(screen.getByRole("button", { name: "Write hooks" })).toBeDisabled();
     cleanup();
     const onHooks = vi.fn();
-    render(<IdeaSheetBody idea={IDEA_SHEET.props} gauge={gauge} actions={actions} onHooks={onHooks} />);
+    render(<IdeaSheetBody idea={IDEA_SHEET.props} gauge={gauge} onHooks={onHooks} />);
     fireEvent.click(screen.getByRole("button", { name: "Write hooks" }));
     expect(onHooks).toHaveBeenCalledTimes(1);
   });

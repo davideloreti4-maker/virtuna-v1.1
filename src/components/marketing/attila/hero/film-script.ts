@@ -3,14 +3,14 @@
  * (film-engine.ts draws it).
  *
  * Film v2 (2026-12-06): one screen and no scene changes. The window shows the app's result page (/simulation/[id]) for
- * the example account, finished and at rest from the first frame, and the loop is what that page does when its video
- * is played:
- *   wide  (from 960 px), 10 s:  rest 1.4 → the video plays 4.5 → the Brain tab 3.0 (the video runs on) → the end 1.1
- *   phone (under 960 px), 7 s:  rest 1.4 → the video plays 4.5 → the end 1.1
+ * the example account, in the app's wide window (the film shows from 960 px; under it the hero's window is the test
+ * story, story-script.ts), finished and at rest from the first frame, and the loop is what that page does when its video
+ * is played, 7 s: rest 1.4 → the video plays 4.5 → the end 1.1. The panels stay on Audience, the switch's first tab (the
+ * app's switch is Audience · Engagement since the owner folded the Brain page into Engagement, 2026-12-07; the film no
+ * longer opens a Brain tab).
  * "The end" is the page at rest again, as the app shows it when a video stops: 460 of 1,000 watched to the end, the
  * Audience tab. It runs straight into the next loop's rest, so the result stands still for 2.5 s between two plays.
- * Every state is a function of the film's clock (`frameAt`), so a paused film, a resize or a still shows exactly that
- * moment.
+ * Every state is a function of the film's clock (`frameAt`), so a paused film or a still shows exactly that moment.
  */
 import { SAMPLE } from "../sample";
 
@@ -27,38 +27,32 @@ export const NAMED_END = SCENES[NAMED]![1];
 
 /* ── the loop ── */
 
-/** The film's two layouts: the app's wide window (from 960 px) and its phone screen. */
-export type Layout = "desk" | "phone";
-export type BeatId = "rest" | "play" | "brain" | "end";
+export type BeatId = "rest" | "play" | "end";
 export type Beat = { readonly id: BeatId; readonly start: number; readonly end: number };
 
 /** How long each beat lasts, in seconds. */
-export const BEAT = { rest: 1.4, play: 4.5, brain: 3, end: 1.1 } as const;
+export const BEAT = { rest: 1.4, play: 4.5, end: 1.1 } as const;
 
 const line = (ids: readonly BeatId[]) => {
   let t = 0;
   const beats: Beat[] = ids.map((id) => ({ id, start: t, end: (t = Math.round((t + BEAT[id]) * 1000) / 1000) }));
   return { total: t, beats } as const;
 };
-/** The film's beats on its clock, in seconds, for each layout. The phone has no Brain beat: its stage ends above the tabs. */
-export const FILM: Record<Layout, { readonly total: number; readonly beats: readonly Beat[] }> = {
-  desk: line(["rest", "play", "brain", "end"]),
-  phone: line(["rest", "play", "end"]),
-};
+/** The film's beats on its clock, in seconds. */
+export const FILM: { readonly total: number; readonly beats: readonly Beat[] } = line(["rest", "play", "end"]);
 
-/** One moment of the film: its beat, where the video's playhead is (seconds; -1 = at rest), and whether Brain is open. */
-export type Frame = { readonly beat: BeatId; readonly vt: number; readonly brain: boolean };
+/** One moment of the film: its beat, and where the video's playhead is (seconds; -1 = at rest). */
+export type Frame = { readonly beat: BeatId; readonly vt: number };
 
 /** The film at `f` seconds on its clock (any number: the loop comes round). */
-export function frameAt(layout: Layout, f: number): Frame {
-  const { total, beats } = FILM[layout];
+export function frameAt(f: number): Frame {
+  const { total, beats } = FILM;
   /* a clock inside the loop is taken as it is (no rounding at a beat's edge); any other comes round */
   const t = f >= 0 && f < total ? f : ((f % total) + total) % total;
   const beat = beats.find((b) => t < b.end) ?? beats[0]!;
-  if (beat.id === "rest" || beat.id === "end") return { beat: beat.id, vt: -1, brain: false };
-  /* the video plays from 0:00 when the play beat starts, and runs on under the Brain tab */
-  const p0 = beats.find((b) => b.id === "play")?.start ?? 0;
-  return { beat: beat.id, vt: t - p0, brain: beat.id === "brain" };
+  if (beat.id !== "play") return { beat: beat.id, vt: -1 };
+  /* the video plays from 0:00 when the play beat starts */
+  return { beat: beat.id, vt: t - beat.start };
 }
 
 /* ── the app's timing curves: cubic-bezier(x1, y1, x2, y2) as a function of 0..1 ── */

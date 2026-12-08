@@ -184,7 +184,7 @@ const send = () => field().querySelector('button[type="submit"]') as HTMLButtonE
 const fieldBlock = () => field().parentElement!.parentElement!;
 const evidenceInput = () => document.querySelector('input[type="file"][accept*=".txt"]') as HTMLInputElement;
 /** The seeded remix card's gauge slot: on screen once the reloaded thread has drawn. */
-const remixSlot = () => screen.findByRole("button", { name: /^Simulate the hook: / });
+const remixSlot = () => screen.findByRole("button", { name: /^Test the hook: / });
 
 /** The composer on the open thread, once its content has loaded: the field docked under it.
  *  (While the load is out the page is already the thread's: the loading outline, with the field
@@ -562,7 +562,7 @@ describe("the phone's audience room under the flag", () => {
   // Thread answers step 1: the room is gone under the flag (Task 4: no `openRoomForCard`), and the
   // remix is the new card (Task 5), which has no room door at all. Its slot simulates the hook
   // through the thread's one queue: one `react`, and nothing opens the room.
-  it("the remix card's \"Simulate the hook\" fires `react` once and opens no room", async () => {
+  it("the remix card's \"Test the hook\" fires `react` once and opens no room", async () => {
     threadFixture = seededThread();
     await renderComposer();
     fireEvent.click(await remixSlot());
@@ -622,7 +622,7 @@ describe("a reloaded hooks thread under the new turn", () => {
     return held;
   }
 
-  const gauge = (hook: string) => screen.getByRole("button", { name: new RegExp(`^Simulate: ${hook.slice(0, 24).replace(/[$.]/g, "\\$&")}`) });
+  const gauge = (hook: string) => screen.getByRole("button", { name: new RegExp(`^Test: ${hook.slice(0, 24).replace(/[$.]/g, "\\$&")}`) });
   const settleQueue = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
   it("one card, no intro, receipt or outro; each gauge tap runs one `react`, one at a time, and shows its number", async () => {
@@ -630,7 +630,7 @@ describe("a reloaded hooks thread under the new turn", () => {
     threadFixture = hooksThread();
     await renderComposer();
     await screen.findByText(ASK, { selector: "p" });
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Simulate: / })).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3));
     expect(document.querySelectorAll('[data-answer="card"]')).toHaveLength(1);
     for (const gone of [/Pulled hooks/, /Ran your audience/, /#1 is your strongest/, /Write a script from/]) {
       expect(screen.queryByText(gone)).toBeNull();
@@ -811,7 +811,7 @@ describe("fix round 1: copy under the flag", () => {
     await renderComposer();
     for (const [name, placeholder] of [
       ["Script", "What the script is about"],
-      ["Remix", "Paste a TikTok link"],
+      ["Remix", "Paste a TikTok or Instagram link"],
       ["Hooks", "A topic for your hooks"],
     ] as const) {
       await pickSkill(name);
@@ -2108,7 +2108,7 @@ describe("task 6: nothing opens the room any more", () => {
     await waitFor(() => expect(simulatedGauge(30)).not.toBeNull());
     threadFixture = { ...mealPrepThread("@nia.tests"), threadId: "t2" };
     act(() => useBoardStore.getState().switchThread());
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Simulate: / })).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3));
     expect(simulatedGauge(30)).toBeNull();
   });
 });
@@ -2184,7 +2184,7 @@ describe("step 2: 'Script this one' from a result page lands in its thread", () 
     threadFixture = mealPrepThread();
     leave("00000000-0000-4000-8000-00000000dead", hook);
     await renderComposer();
-    await screen.findAllByRole("button", { name: /^Simulate: / });
+    await screen.findAllByRole("button", { name: /^Test: / });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -2197,7 +2197,7 @@ describe("step 2: 'Script this one' from a result page lands in its thread", () 
     threadFixture = thread;
     leave(thread.threadId, hook, Date.now() - 61_000);
     await renderComposer();
-    await screen.findAllByRole("button", { name: /^Simulate: / });
+    await screen.findAllByRole("button", { name: /^Test: / });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -2209,7 +2209,7 @@ describe("step 2: 'Script this one' from a result page lands in its thread", () 
     window.history.replaceState({}, "", `/home?scriptFrom=${encodeURIComponent(hook)}`);
     threadFixture = mealPrepThread();
     await renderComposer();
-    await screen.findAllByRole("button", { name: /^Simulate: / });
+    await screen.findAllByRole("button", { name: /^Test: / });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -3037,7 +3037,7 @@ const waitMs = (ms: number) =>
   });
 const stopButton = () => inField().queryByRole("button", { name: "Stop the run" });
 /** The live pack's rows, once its cards are drawn. */
-const liveRows = () => screen.getAllByRole("button", { name: /^Simulate: / });
+const liveRows = () => screen.getAllByRole("button", { name: /^Test: / });
 
 describe("thread feel (Task 4): the field shows Stop only until the answer is in (spec §4.6)", () => {
   it("a chat-dispatched run: Stop while it works and bills; once its cards are in, the send arrow, off, and Enter sends nothing; at rest once the stream closes", async () => {
@@ -3245,7 +3245,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     const live = liveTurn()!;
     expect(live.textContent).toContain(ASK);
     expect(live.textContent).toContain(HOOK_2);
-    expect(within(live).getAllByRole("button", { name: /^Simulate: / })).toHaveLength(3);
+    expect(within(live).getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
 
     // The closing words, the end of the stream, the fold (the thread read again).
     threadFixture = storedHooksTurn();
@@ -3394,7 +3394,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     expect(stopButton()).toBeEnabled();
     const live = liveTurn()!;
     expect(live.textContent).toContain(ASK);
-    expect(within(live).getAllByRole("button", { name: /^Simulate: / })).toHaveLength(3);
+    expect(within(live).getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
     // Enter in the field meanwhile sends nothing, and the held one stays held.
     fireEvent.change(text(), { target: { value: "and one more thing" } });
     fireEvent.keyDown(text(), { key: "Enter" });
@@ -3481,7 +3481,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     const live = liveTurn()!;
     expect(live.textContent).toContain(ASK);
     expect(live.textContent).toContain(HOOK_2);
-    expect(within(live).getAllByRole("button", { name: /^Simulate: / })).toHaveLength(3);
+    expect(within(live).getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
 
     // The closing line, the close, the fold (the thread read again).
     threadFixture = storedHooksTurn();

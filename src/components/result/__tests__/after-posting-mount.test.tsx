@@ -107,12 +107,12 @@ const askRow = () => document.querySelector<HTMLElement>("[data-posted-ask]");
 const afterCard = () => document.querySelector<HTMLElement>("[data-after-posting]");
 
 describe("the hook's page (/simulation/hook/[threadId]/[key])", () => {
-  it("asks for this piece's link, and puts the quiet row directly under the first block, before the ring", async () => {
+  it("asks for this piece's link, and puts the quiet row after the ring and the groups, under Script this one", async () => {
     renderText();
     await waitFor(() => expect(askRow()).not.toBeNull());
-    const hero = document.querySelector('[data-text-result="hero"]')!;
-    expect(hero.nextElementSibling).toBe(askRow());
-    expect(askRow()!.nextElementSibling).toBe(document.querySelector('[data-text-result="ring"]'));
+    const actions = document.querySelector('[data-text-result="actions"]')!;
+    expect(actions.contains(askRow())).toBe(true);
+    expect(actions.previousElementSibling).toBe(document.querySelector('[data-text-result="groups"]'));
     expect(postedAsks()).toEqual([`/api/posted?threadId=${THREAD}&key=${KEY}`]);
   });
 
@@ -120,7 +120,7 @@ describe("the hook's page (/simulation/hook/[threadId]/[key])", () => {
     answers.posted = posted();
     renderText();
     await waitFor(() => expect(afterCard()).not.toBeNull());
-    expect(document.querySelector('[data-text-result="hero"]')!.nextElementSibling).toBe(afterCard());
+    expect(document.querySelector('[data-text-result="actions"]')!.contains(afterCard())).toBe(true);
     expect(askRow()).toBeNull();
   });
 
@@ -130,7 +130,9 @@ describe("the hook's page (/simulation/hook/[threadId]/[key])", () => {
     renderText();
     await waitFor(() => expect(askRow()).not.toBeNull());
     expect(document.querySelector('[data-text-result="ring"]')).toBeNull();
-    expect(document.querySelector('[data-text-result="hero"]')!.nextElementSibling).toBe(askRow());
+    const actions = document.querySelector('[data-text-result="actions"]')!;
+    expect(document.querySelector('[data-text-result="hero"]')!.nextElementSibling).toBe(actions);
+    expect(actions.contains(askRow())).toBe(true);
   });
 
   it("while the result loads: nothing, and the link is not asked for", async () => {

@@ -135,6 +135,24 @@ describe("RemixCarousel", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: "Stop meal prepping on Sundays" })).toHaveFocus());
     });
 
+    it("an Instagram pick links out to Instagram, with Instagram's mark", () => {
+      const reel = "https://www.instagram.com/reel/DgkqUK1xkF0/";
+      render(
+        <RemixCarousel
+          drops={[{ contentId: "ig-1", videoUrl: reel, card: card({ id: "ig-1", spokenHook: "Stop meal prepping on Sundays", platform: "instagram", handle: "mealprep.daily", views: 880_000 }) }]}
+          status="ready"
+          onRemix={vi.fn()}
+        />,
+      );
+      const sheet = open("Stop meal prepping on Sundays");
+      const original = within(sheet).getByRole("link", { name: /Open on Instagram/ });
+      expect(original).toHaveAttribute("href", reel);
+      expect(within(sheet).queryByRole("link", { name: /Open on TikTok/ })).toBeNull();
+      // The creator's mark is Instagram's, not TikTok's.
+      expect(sheet.querySelector('[data-platform-logo="instagram"]')).not.toBeNull();
+      expect(sheet.querySelector('[data-platform-logo="tiktok"]')).toBeNull();
+    });
+
     it("a follower-measured drop with no link: its score against their followers, and no TikTok link", () => {
       render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
       const sheet = open("The grocery list that fed me for a week");
@@ -160,6 +178,12 @@ describe("RemixCarousel", () => {
       fireEvent.keyDown(sheet, { key: "Escape" });
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(onRemix).not.toHaveBeenCalled();
+    });
+
+    it("names the platform from the card: a TikTok card still says 'Open on TikTok'", () => {
+      render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+      const sheet = open("Stop meal prepping on Sundays");
+      expect(within(sheet).getByRole("link", { name: /^Open on TikTok/ })).toBeInTheDocument();
     });
 
     it("has no accessibility violations", async () => {

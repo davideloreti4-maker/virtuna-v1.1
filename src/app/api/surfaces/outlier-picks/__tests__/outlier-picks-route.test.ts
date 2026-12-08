@@ -24,7 +24,10 @@ vi.mock("@/lib/supabase/service", () => ({
       const chain = {
         select: () => chain,
         eq: (col: string, v: unknown) => (query.filters.push([col, v]), chain),
-        in: (col: string, v: unknown) => (query.filters.push([col, v]), Promise.resolve({ data: corpusRows, error: null })),
+        in: (col: string, v: unknown) => (
+          query.filters.push([col, v]),
+          Object.assign(Promise.resolve({ data: corpusRows, error: null }), chain)
+        ),
       };
       return chain;
     },
@@ -76,7 +79,7 @@ const READY = {
 };
 
 describe("GET /api/surfaces/outlier-picks", () => {
-  it("with the new look: today's picks from the TikTok rows the corpus serves, cacheable for an hour", async () => {
+  it("with the new look: today's picks from the TikTok and Instagram rows the corpus serves, cacheable for an hour", async () => {
     corpusRows = [READY];
     const { picks } = await load({ v8: false, newLook: true });
     const res = await picks();
@@ -107,7 +110,7 @@ describe("GET /api/surfaces/outlier-picks", () => {
       ],
     });
     expect(corpusQueries).toEqual([
-      { table: "outlier_teardowns", filters: [["platform", "tiktok"], ["status", ["extracted", "watched"]]] },
+      { table: "outlier_teardowns", filters: [["platform", ["tiktok", "instagram"]], ["status", ["extracted", "watched"]]] },
     ]);
   });
 
