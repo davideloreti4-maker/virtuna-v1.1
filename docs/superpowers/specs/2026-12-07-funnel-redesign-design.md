@@ -41,6 +41,9 @@ New, 2026-12-07 evening:
     a password account opened on a buyer's email would be confirmed at once.
 11. Restore moves a plan only for a session signed in by an email code, a magic link, or Google whose identity email
     matches; any other session gets 403 `{ error: "verify_email" }` (owner, 2026-12-07 night; built in `e9d281b08`).
+12. When the first Test needs an upload (the creator path, or no testable latest post), "Save your account" comes
+    first and the upload card only after the save (owner, 2026-12-08), so the $1 is never held hostage by a missing
+    video. A testable latest post still runs its Test under the save card (ruling 7).
 6. The reveal shows the ring and its caption; the rest of the audience page is blurred; the Test of their latest post
    is the paid part.
 7. After paying, the Test runs while the account is saved.
