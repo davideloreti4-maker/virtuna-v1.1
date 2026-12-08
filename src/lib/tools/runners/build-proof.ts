@@ -64,3 +64,14 @@ export function coerceSourceIndex(value: unknown): number {
     ? Math.trunc(value)
     : 0;
 }
+
+/**
+ * The run's ONE source as a receipt (owner 2026-12-07, one proven video per run): the same honesty
+ * rules as `buildProofFromSource` (no number under the bar, no basis without a number), plus the
+ * row id and its spoken opening. null only for a row with no handle, which `pickSource` never picks.
+ */
+export function sourceProof(ex: RetrievedExample): HookProof | null {
+  const base = buildProofFromSource(1, [ex]);
+  if (!base) return null;
+  return { ...base, teardownId: ex.teardownId, spokenHook: ex.spokenHook ?? null };
+}
