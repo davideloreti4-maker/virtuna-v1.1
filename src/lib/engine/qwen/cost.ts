@@ -62,6 +62,54 @@ const warnedUnknownModels = new Set<string>();
 const FALLBACK_INPUT_TOKENS  = 2000;
 const FALLBACK_OUTPUT_TOKENS = 800;
 
+/**
+ * Input rates that differ by MODALITY. DashScope bills qwen3.5-omni-flash's AUDIO input at $3.00/M
+ * against $0.40/M for text, image and video (list, 2026-11-25) — the flat table above cannot hold that.
+ * Read only by `usageToUsd` (the usage ledger); `calculateCost` keeps its one-rate behaviour.
+ */
+const AUDIO_INPUT_RATE: Record<string, number> = {
+  "qwen3.5-omni-flash": 3.0 / 1_000_000,
+};
+
+/** The rates for one call: the band its input falls in, else the flat row; undefined when unknown. */
+function ratesFor(model: string, inputTokens: number): { input: number; output: number } | undefined {
+  return TIERED_PRICING[model]?.find((t) => inputTokens <= t.maxInputTokens) ?? PRICING[model];
+}
+
+/** The `usage` object DashScope returns (OpenAI shape, plus the modality split on omni calls). */
+export interface QwenUsage {
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  prompt_tokens_details?: { audio_tokens?: number | null } | null;
+}
+
+export interface UsageCost {
+  usd: number;
+  inputTokens: number;
+  outputTokens: number;
+  audioInputTokens: number;
+  /** True when the tokens or the model's rate were guessed rather than reported. */
+  estimated: boolean;
+}
+
+/**
+ * One call's cost in US DOLLARS, for the usage ledger. Never throws. Missing usage falls back to the
+ * same token guesses `calculateCost` uses, and an unknown model to qwen3.6-flash's rate — both marked
+ * `estimated`, so the ledger can say how much of the spend was guessed.
+ */
+export function usageToUsd(model: string, usage: QwenUsage | null | undefined): UsageCost {
+  const reported = usage?.prompt_tokens != null && usage?.completion_tokens != null;
+  const inputTokens = usage?.prompt_tokens ?? FALLBACK_INPUT_TOKENS;
+  const outputTokens = usage?.completion_tokens ?? FALLBACK_OUTPUT_TOKENS;
+  const audioInputTokens = Math.min(usage?.prompt_tokens_details?.audio_tokens ?? 0, inputTokens);
+  const known = ratesFor(model, inputTokens);
+  const rates = known ?? PRICING["qwen3.6-flash"]!;
+  const audioRate = AUDIO_INPUT_RATE[model] ?? rates.input;
+  const usd =
+    (inputTokens - audioInputTokens) * rates.input + audioInputTokens * audioRate + outputTokens * rates.output;
+  return { usd, inputTokens, outputTokens, audioInputTokens, estimated: !reported || !known };
+}
+
 export function calculateCost(
   model: string,
   usage: { prompt_tokens?: number; completion_tokens?: number } | undefined,
@@ -71,8 +119,7 @@ export function calculateCost(
   // Banded models resolve FIRST — they are priced but absent from PRICING, so checking the flat
   // table alone would both mis-rate them and fire the unknown-model warning on the platform's
   // own default model.
-  const band = TIERED_PRICING[model]?.find((t) => input <= t.maxInputTokens);
-  const knownRates = band ?? PRICING[model];
+  const knownRates = ratesFor(model, input);
   if (!knownRates && !warnedUnknownModels.has(model)) {
     warnedUnknownModels.add(model);
     log.warn("Unknown Qwen model — using qwen3.6-flash pricing as safe default", { model });
