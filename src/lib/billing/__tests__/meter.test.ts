@@ -1,7 +1,17 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TRIAL_BUDGET_USD, WEEKLY_BUDGET_USD } from "../budgets";
-import { billingMeter, budgetFor, meterEnv, meterWindow, percentUsed, weekWindow } from "../meter";
+import {
+  billingMeter,
+  budgetFor,
+  meterEnv,
+  meterWindow,
+  percentUsed,
+  spentUsd,
+  usageVerdict,
+  weekWindow,
+} from "../meter";
 
 /**
  * The weekly meter's math (spec 2026-12-08 §3, §4.5; phase 2 plan Task 2). Pure: no database, no clock but
@@ -11,6 +21,12 @@ import { billingMeter, budgetFor, meterEnv, meterWindow, percentUsed, weekWindow
 const at = (iso: string) => new Date(iso);
 const NO_TRIAL = { trialStartedAt: null, trialEndsAt: null };
 
+// The budgets depend on these; never let the shell running the suite decide them. A test that needs another
+// value stubs it inside itself, which overrides this.
+beforeEach(() => {
+  vi.stubEnv("USAGE_BUDGET_OVERRIDE_USD", "");
+  vi.stubEnv("VERCEL_ENV", "");
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("weekWindow — Monday 00:00 UTC to the next Monday", () => {
@@ -159,5 +175,131 @@ describe("billingMeter and meterEnv", () => {
     vi.stubEnv("VERCEL_ENV", "");
     vi.stubEnv("USAGE_METER_ENV", "production");
     expect(meterEnv()).toBe("production");
+  });
+});
+
+/** The database, faked: an rpc that answers `usage_usd_since` and records what it was asked. */
+function rpcClient(answer: { data?: unknown; error?: { message: string } | null }) {
+  const rpc = vi.fn(async (_fn: string, _args: Record<string, unknown>) => ({ data: answer.data ?? null, error: answer.error ?? null }));
+  return { client: { rpc } as unknown as SupabaseClient, rpc };
+}
+
+describe("spentUsd — one aggregate in Postgres", () => {
+  it("asks usage_usd_since for the user, the window start and the env", async () => {
+    const { client, rpc } = rpcClient({ data: 1.85 });
+    await expect(spentUsd(client, "u1", at("2026-12-07T00:00:00Z"), "production")).resolves.toBe(1.85);
+    expect(rpc).toHaveBeenCalledWith("usage_usd_since", {
+      p_user_id: "u1",
+      p_since: "2026-12-07T00:00:00.000Z",
+      p_env: "production",
+    });
+  });
+  it("reads a numeric that arrives as a string", async () => {
+    const { client } = rpcClient({ data: "0.019700" });
+    await expect(spentUsd(client, "u1", at("2026-12-07T00:00:00Z"), "local")).resolves.toBeCloseTo(0.0197, 6);
+  });
+  it("defaults the env to the meter's own", async () => {
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("USAGE_METER_ENV", "");
+    const { client, rpc } = rpcClient({ data: 0 });
+    await spentUsd(client, "u1", at("2026-12-07T00:00:00Z"));
+    expect(rpc.mock.calls[0]![1]).toMatchObject({ p_env: "local" });
+  });
+  it("throws on a database error or a non-number, so the caller can fail open", async () => {
+    await expect(spentUsd(rpcClient({ error: { message: "function missing" } }).client, "u1", at("2026-12-07T00:00:00Z"), "local")).rejects.toThrow(/usage_usd_since/);
+    await expect(spentUsd(rpcClient({ data: "lots" }).client, "u1", at("2026-12-07T00:00:00Z"), "local")).rejects.toThrow();
+  });
+});
+
+describe("usageVerdict — allowed while spend is below the budget", () => {
+  const NOW = at("2026-12-09T15:00:00Z"); // Wednesday
+  const MONDAY = at("2026-12-07T00:00:00Z");
+  const NEXT_MONDAY = at("2026-12-14T00:00:00Z");
+  /** The ledger, faked: answers a fixed spend and records the window it was asked for. */
+  const ledger = (usd: number | Error) => {
+    const asked: Array<{ userId: string; since: Date }> = [];
+    const read = async (userId: string, since: Date) => {
+      asked.push({ userId, since });
+      if (usd instanceof Error) throw usd;
+      return usd;
+    };
+    return { read, asked };
+  };
+  const creator = { userId: "u1", tier: "starter" as const, inTrial: false, trial: NO_TRIAL, now: NOW, enforced: true };
+
+  it("Creator at $1.85 of $2.50: allowed, 74%, resets next Monday", async () => {
+    const { read, asked } = ledger(1.85);
+    expect(await usageVerdict(creator, read)).toEqual({
+      enforced: true,
+      allowed: true,
+      percentUsed: 74,
+      resetsAt: NEXT_MONDAY,
+      inTrial: false,
+      tier: "starter",
+      reason: null,
+      since: MONDAY,
+    });
+    expect(asked).toEqual([{ userId: "u1", since: MONDAY }]);
+  });
+  it("Creator at exactly $2.50: refused, 100%, the allowance wall", async () => {
+    const v = await usageVerdict(creator, ledger(2.5).read);
+    expect(v).toMatchObject({ allowed: false, percentUsed: 100, reason: "allowance" });
+  });
+  it("a single action may push past 100% — it was admitted below it", async () => {
+    expect(await usageVerdict(creator, ledger(2.49).read)).toMatchObject({ allowed: true, percentUsed: 99 });
+  });
+  it("the trial pool: $0.74 of $0.75 counted from the trial's start", async () => {
+    const trial = { trialStartedAt: at("2026-12-08T09:00:00Z"), trialEndsAt: at("2026-12-11T09:00:00Z") };
+    const { read, asked } = ledger(0.74);
+    const v = await usageVerdict({ ...creator, tier: "pro", inTrial: true, trial }, read);
+    expect(v).toMatchObject({ allowed: true, percentUsed: 98, inTrial: true, resetsAt: trial.trialEndsAt });
+    expect(asked[0]!.since).toEqual(trial.trialStartedAt);
+  });
+  it("no plan: refused without reading the ledger", async () => {
+    const { read, asked } = ledger(0);
+    const v = await usageVerdict({ ...creator, tier: "free" }, read);
+    expect(v).toMatchObject({ allowed: false, percentUsed: 100, reason: "allowance", resetsAt: null });
+    expect(asked).toEqual([]);
+  });
+  it("an upgrade lowers the percentage at once (same spend, Pro's budget)", async () => {
+    expect(await usageVerdict({ ...creator, tier: "pro" }, ledger(2.6).read)).toMatchObject({ allowed: true, percentUsed: 37 });
+  });
+  it("a downgrade can leave a user above 100% until Monday", async () => {
+    expect(await usageVerdict(creator, ledger(3).read)).toMatchObject({ allowed: false, percentUsed: 100 });
+  });
+  it("Studio has a weekly wall now, not a fair-use day", async () => {
+    expect(await usageVerdict({ ...creator, tier: "studio" }, ledger(35).read)).toMatchObject({ allowed: false, reason: "allowance" });
+  });
+  it("a converted trial's first week counts from the trial's end", async () => {
+    const trial = { trialStartedAt: at("2026-12-05T10:00:00Z"), trialEndsAt: at("2026-12-08T10:00:00Z") };
+    const { read, asked } = ledger(0.1);
+    await usageVerdict({ ...creator, trial }, read);
+    expect(asked[0]!.since).toEqual(trial.trialEndsAt);
+  });
+  it("fails OPEN when the ledger cannot be read, and says so in the log", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await usageVerdict(creator, ledger(new Error("conn lost")).read)).toMatchObject({ allowed: true, percentUsed: 0, reason: null });
+      expect(errors).toHaveBeenCalledOnce();
+      const line = String(errors.mock.calls[0]?.[0]);
+      expect(line).toContain("billing.meter");
+      expect(line).toContain("conn lost");
+    } finally {
+      errors.mockRestore();
+    }
+  });
+  it("the real reader fails open too when the service client cannot even be built", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await usageVerdict(creator)).toMatchObject({ allowed: true, percentUsed: 0, reason: null });
+      expect(errors).toHaveBeenCalledOnce();
+    } finally {
+      errors.mockRestore();
+    }
+  });
+  it("reports the caller's enforcement, honestly, either way", async () => {
+    expect(await usageVerdict({ ...creator, enforced: false }, ledger(9).read)).toMatchObject({ enforced: false, allowed: false });
   });
 });

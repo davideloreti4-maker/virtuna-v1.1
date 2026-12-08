@@ -7,6 +7,10 @@
  */
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { createLogger } from "@/lib/logger";
+import { createServiceClient } from "@/lib/supabase/service";
 import type { NumenTier } from "@/lib/whop/config";
 
 import { TRIAL_BUDGET_USD, WEEKLY_BUDGET_USD } from "./budgets";
@@ -96,4 +100,80 @@ export function meterWindow(input: { tier: NumenTier; inTrial: boolean; trial: T
 export function percentUsed(spentUsd: number, budgetUsd: number): number {
   if (budgetUsd <= 0 || spentUsd >= budgetUsd) return 100;
   return Math.max(0, Math.min(99, Math.floor((spentUsd / budgetUsd) * 100)));
+}
+
+const log = createLogger({ module: "billing.meter" });
+
+/** A user's delivered spend since an instant. The database is its only I/O, so tests swap it. */
+export type SpendReader = (userId: string, since: Date) => Promise<number>;
+
+/**
+ * Σ usd over the user's DELIVERED rows of this deployment's env since `since`: one aggregate in Postgres
+ * (`usage_usd_since`, service_role only). Throws on any error, so the verdict can fail open (spec rule 10).
+ */
+export async function spentUsd(
+  client: SupabaseClient,
+  userId: string,
+  since: Date,
+  env: string = meterEnv(),
+): Promise<number> {
+  const { data, error } = await client.rpc("usage_usd_since", {
+    p_user_id: userId,
+    p_since: since.toISOString(),
+    p_env: env,
+  });
+  if (error) throw new Error(`usage_usd_since failed: ${error.message}`);
+  const usd = typeof data === "number" ? data : Number(data ?? 0);
+  if (!Number.isFinite(usd)) throw new Error(`usage_usd_since returned ${String(data)}`);
+  return usd;
+}
+
+/** The real reader, through the SERVICE client: usage_costs has no user policy, and dollars never touch a user session. */
+export const readSpentFromLedger: SpendReader = (userId, since) =>
+  spentUsd(createServiceClient() as unknown as SupabaseClient, userId, since);
+
+export interface UsageVerdict {
+  /** Whether a refusal actually blocks. The caller decides (anonymous || BILLING_ENFORCE_QUOTA). */
+  enforced: boolean;
+  /** spent < budget. Cost-blind: an action starts below 100% and is debited when it finishes. */
+  allowed: boolean;
+  /** 0–100, floored. Never dollars. */
+  percentUsed: number;
+  resetsAt: Date | null;
+  inTrial: boolean;
+  tier: NumenTier;
+  reason: "allowance" | null;
+  /** Where this window's spend counts from. */
+  since: Date;
+}
+
+/**
+ * Can this user start a metered action now? Anonymous /go visitors never reach here: the demo and activation
+ * entitlements are decided before the meter (quota.ts), and an anonymous chat turn is never gated.
+ */
+export async function usageVerdict(
+  input: { userId: string; tier: NumenTier; inTrial: boolean; trial: TrialWindow; now: Date; enforced: boolean },
+  readSpent: SpendReader = readSpentFromLedger,
+): Promise<UsageVerdict> {
+  const window = meterWindow(input);
+  const base = {
+    enforced: input.enforced,
+    tier: input.tier,
+    inTrial: window.inTrial,
+    resetsAt: window.resetsAt,
+    since: window.since,
+  };
+  // No budget (lapsed or never paid): nothing to measure; every metered action reaches the wall (rule 7).
+  if (window.budgetUsd <= 0) return { ...base, allowed: false, percentUsed: 100, reason: "allowance" };
+
+  let spent: number;
+  try {
+    spent = await readSpent(input.userId, window.since);
+  } catch (error) {
+    // Fail OPEN (rule 10): a broken meter never blocks a paying customer.
+    log.error("meter read failed, failing open", { error: error instanceof Error ? error.message : String(error) });
+    return { ...base, allowed: true, percentUsed: 0, reason: null };
+  }
+  const allowed = spent < window.budgetUsd;
+  return { ...base, allowed, percentUsed: percentUsed(spent, window.budgetUsd), reason: allowed ? null : "allowance" };
 }
