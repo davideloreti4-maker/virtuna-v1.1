@@ -43,22 +43,22 @@ afterEach(() => {
 });
 
 const startIn = (section: Element | null) => section!.querySelector<HTMLAnchorElement>('a[href="/start"]')!;
-/** The hero's action: a plain link to /start, marked as a main button (start-link.tsx). */
+/** A section's action: a plain link to /start, marked as a main button (start-link.tsx). */
 const mainStartIn = (section: Element | null) => section!.querySelector<HTMLAnchorElement>("a[data-start-main]")!;
-/** The close's action: the button of the handle form (handle-start.tsx). */
-const formStartIn = (section: Element | null) =>
-  section!.querySelector<HTMLButtonElement>('form[action="/start"] button[type="submit"]')!;
 
 function page() {
   const { container } = render(<AttilaLanding />);
   const float = container.querySelector<HTMLAnchorElement>("[data-float-start]")!;
   const hero = mainStartIn(screen.getByRole("heading", { level: 1 }).closest("section"));
-  const close = formStartIn(screen.getByRole("heading", { name: WORDS.close.title }).closest("section"));
-  const cards = [...container.querySelectorAll("#price article")];
+  const close = mainStartIn(screen.getByRole("heading", { name: new RegExp(`^${WORDS.close.title}`) }).closest("section"));
+  const offer = container.querySelector("#price [data-price-card]")!;
   const film = container.querySelector("[data-film-window]")!;
   /** on phones the hero's window is the test story (hero/story.tsx), with the main button under it in the band */
   const story = container.querySelector("[data-story-window]")!;
   const underStory = container.querySelector("#why a[data-start-main]")!;
+  /** sections 1 and 2: the app's windows, each with its own button */
+  const steal = container.querySelector('[data-app-window="steal"]')!;
+  const viewers = container.querySelector('[data-app-window="viewers"]')!;
   const header = startIn(container.querySelector("header"));
   const obs = observers.find((o) => o.targets.includes(hero));
   /** The observer reports every target it watches; those in `on` are on screen. */
@@ -69,7 +69,7 @@ function page() {
         {} as IntersectionObserver,
       ),
     );
-  return { float, hero, close, cards, film, story, underStory, header, obs, show };
+  return { float, hero, close, offer, film, story, underStory, steal, viewers, header, obs, show };
 }
 
 describe("FloatStart (the floating button on phones)", () => {
@@ -81,13 +81,11 @@ describe("FloatStart (the floating button on phones)", () => {
     expect(float).not.toHaveAttribute("aria-hidden");
   });
 
-  it("watches every main button, the hero window and the price cards, and nothing else", () => {
-    const { obs, hero, close, cards, film, story, underStory, header, float } = page();
+  it("watches every main button, every app window (the hero's, sections 1 and 2) and the offer card, and nothing else", () => {
+    const { obs, hero, close, offer, film, story, underStory, steal, viewers, header, float } = page();
     expect(obs).toBeDefined();
-    expect(cards.length).toBeGreaterThanOrEqual(1);
-    for (const t of [hero, close, film, story, underStory, ...cards]) expect(obs!.targets).toContain(t);
+    for (const t of [hero, close, film, story, underStory, steal, viewers, offer]) expect(obs!.targets).toContain(t);
     expect(obs!.targets).not.toContain(header);
-    // (no panel holds a link or a button any more: the strategist panel's invented start link is gone)
     expect(obs!.targets).not.toContain(float);
   });
 
@@ -99,11 +97,11 @@ describe("FloatStart (the floating button on phones)", () => {
     expect(float).toHaveAttribute("inert");
   });
 
-  it("hides while a main button, the hero window or a price card is on screen", () => {
-    const { float, show, hero, close, film, story, underStory, cards } = page();
+  it("hides while a main button, an app window or the offer card is on screen (owner 2026-12-08: never over the windows)", () => {
+    const { float, show, hero, close, film, story, underStory, steal, viewers, offer } = page();
     show();
     expect(float).not.toHaveAttribute("inert");
-    for (const t of [hero, film, story, underStory, cards[0]!, close]) {
+    for (const t of [hero, film, story, underStory, steal, viewers, offer, close]) {
       show(t);
       expect(float).toHaveAttribute("inert");
       show();

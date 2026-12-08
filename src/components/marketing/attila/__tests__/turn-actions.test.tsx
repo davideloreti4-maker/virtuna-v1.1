@@ -3,10 +3,8 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import StoryChat from "../hero/story-chat";
-import { HOOKS_ASK, SCRIPT_ASK } from "../platform/panels/chat";
-import { RemixPanel } from "../platform/panels/remix";
-import { StrategistPanel } from "../platform/panels/strategist";
 import { ASK } from "../platform/panels/strategist-words";
+import StealScreens, { LINK } from "../steal/steal-screens";
 
 afterEach(cleanup);
 
@@ -22,11 +20,8 @@ const actionsOf = (part: Element) => [...part.querySelectorAll(".ax-ta > *")].ma
 const pencil = (part: Element) => part.querySelector(".ax-you > p > .ax-edit") !== null;
 
 describe("the last turn's actions, as the app draws them", () => {
-  it.each([
-    ["the tour's strategist", () => render(<StrategistPanel active={false} reduced />).container],
-    ["the hero's phone chat", () => render(<StoryChat />).container],
-  ])("%s: Copy then Try again under the answer, before the chips; the Edit pencil beside her question", (_, draw) => {
-    const c = draw();
+  it("the hero's phone chat: Copy then Try again under the answer, before the chips; the Edit pencil beside her question", () => {
+    const c = render(<StoryChat />).container;
     const ask = c.querySelector('.ax-part[data-k="ask"]')!;
     const answer = c.querySelector('.ax-part[data-k="answer"]')!;
     expect(actionsOf(answer)).toEqual(["ax-copy", "ax-retry"]);
@@ -36,25 +31,19 @@ describe("the last turn's actions, as the app draws them", () => {
     expect(ask.textContent).toBe(ASK);
   });
 
-  it("remix: nothing on the link's turn; Try again (no Copy: a run's closing line takes none) and the pencil on each typed turn", () => {
-    const c = render(<RemixPanel active={false} reduced />).container;
-    const k = (key: string) => c.querySelector(`.ax-part[data-k="${key}"]`)!;
-    expect(pencil(k("u0"))).toBe(false);
-    expect(actionsOf(k("m1"))).toEqual([]);
-    expect(pencil(k("u1"))).toBe(true);
-    expect(k("u1").textContent).toBe(SCRIPT_ASK);
-    expect(actionsOf(k("m2"))).toEqual(["ax-retry"]);
-    expect(pencil(k("u2"))).toBe(true);
-    expect(k("u2").textContent).toBe(HOOKS_ASK);
-    expect(actionsOf(k("m3"))).toEqual(["ax-retry"]);
+  it("section 1's remix chat: her link's turn takes no pencil, and the card that is landing no actions yet", () => {
+    const c = render(<StealScreens />).container;
+    const link = c.querySelector('[data-sx="link"]')!;
+    expect(link.textContent).toBe(LINK);
+    expect(pencil(link)).toBe(false);
+    expect(actionsOf(c.querySelector('[data-sx="card"]')!)).toEqual([]);
   });
 
   it("draws pictures, not controls: no button, no label, nothing to tab to", () => {
     const c = render(
       <>
-        <StrategistPanel active={false} reduced />
         <StoryChat />
-        <RemixPanel active={false} reduced />
+        <StealScreens />
       </>,
     ).container;
     for (const n of c.querySelectorAll(".ax-ta, .ax-ta *, .ax-edit, .ax-edit *")) {

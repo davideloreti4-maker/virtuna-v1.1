@@ -2,26 +2,30 @@ import { Band } from "./band";
 import { Close } from "./close";
 import { FloatStart } from "./float-start";
 import { Footer } from "./footer";
+import { Founder } from "./founder";
 import { GridAlign } from "./grid-align";
 import { Header } from "./header";
 import { Hero } from "./hero";
 import styles from "./landing.module.css";
 import { LandingView } from "./landing-view";
-import { Ledger } from "./ledger";
+import { Offer } from "./offer";
 import { PausedAttr } from "./pause-control";
-import { Platform } from "./platform/platform";
-import { Price } from "./price";
-import { Founder, Proof, Receipts } from "./proof";
 import { Questions } from "./questions";
+import { Results } from "./results";
+import { Steal } from "./steal/steal";
+import { Viewers } from "./viewers";
+import { Voices } from "./voices";
 
 /**
- * The Attila landing at / (new look). Paper, then the ink band under the hero's window (the library's counts, why
- * now), the platform, the ledger of real posts, the founder and the creators' results (each
- * only once it is real: proof-data.ts), the offer,
- * the questions, and the ink close with the footer. Every section is a server component;
- * the action links (start-link.tsx), the grid alignment, the `landing_view` beat (landing-view.tsx), the pause
- * (pause-control.tsx: the keyboard-only controls and `PausedAttr`, which marks this root while paused) and the floating
- * action on phones (float-start.tsx, last so it paints over the page) are the only client parts so far.
+ * The Attila landing at / (new look), owner page sketch round 2 (2026-12-08). The hero (its trust line under the $1
+ * button), the band under its window, then: creators' results (proof first, owner 2026-12-08: "further up"), the steal
+ * story in the app's own screens, who the 1,000 viewers are, creators' own videos, the offer, the founder, the questions
+ * and the close with the footer.
+ *
+ * All proof (results, videos, rating, founder) is proof-data.ts's and passes proof-gate.ts: production never draws a
+ * mock entry, and a proof section with no real entry is not on the page. Every section is a server component; the app
+ * windows' screens, the offer's plan rows, a video's tap, the results' dots, the action links, the grid alignment, the
+ * `landing_view` beat, the pause and the floating action on phones (last, so it paints over the page) run in the browser.
  */
 export function AttilaLanding() {
   return (
@@ -30,13 +34,13 @@ export function AttilaLanding() {
       <main>
         <Hero />
         <Band />
+        <Results />
+        <Steal />
+        <Viewers />
+        <Voices />
+        <Offer />
+        <Founder />
         <div className={styles.page}>
-          <Platform />
-          <Ledger />
-          <Founder />
-          <Proof />
-          <Receipts />
-          <Price />
           <Questions />
         </div>
         <Close />

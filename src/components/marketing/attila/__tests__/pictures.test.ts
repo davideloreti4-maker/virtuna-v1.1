@@ -16,11 +16,14 @@ const sources = readdirSync(SRC, { recursive: true, encoding: "utf8" })
   .map((f) => ({ f: f.split(/[\\/]/).join("/"), text: readFileSync(join(SRC, f), "utf8") }));
 
 /** The paths written out in full in the code. */
-const literal = sources.flatMap(({ text }) => [...text.matchAll(/["'`(](\/landing\/[\w.-]+\.\w+)/g)].map((m) => m[1]!));
+const literal = sources.flatMap(({ text }) => [...text.matchAll(/["'`(](\/landing\/[\w./-]+\.\w+)/g)].map((m) => m[1]!));
 /** The paths the code builds from data. */
 const built = [...SAMPLE.proven.map((p) => provenPic(p.img)), ...SCENES.map((_, k) => PICS.scene(k))];
 const asked = new Set([...literal, ...built]);
-const served = readdirSync(join(PUBLIC, "landing")).filter((f) => !f.startsWith("."));
+/* every file, the mock proof's own folder (landing/mock: proof-data.ts) included */
+const served = readdirSync(join(PUBLIC, "landing"), { recursive: true, encoding: "utf8" })
+  .map((f) => f.split(/[\\/]/).join("/"))
+  .filter((f) => !f.split("/").some((part) => part.startsWith(".")) && /\.\w+$/.test(f));
 
 describe("the landing's pictures", () => {
   it("finds every picture it asks for in public/landing", () => {

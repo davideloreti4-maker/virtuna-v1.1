@@ -105,7 +105,22 @@ export type PriceWords = {
   trialLine: string;
   /** The monthly plans pricing offers, cheapest first (Creator, Pro, Studio), then Yearly while pricing has ANNUAL. */
   plans: readonly PlanCard[];
+  /** The offer card (offer.tsx): the trial said first, then the monthly plans as rows to pick from. */
+  card: OfferCardWords;
   compare: { columns: readonly { id: PlanCard["id"]; name: string; price: string }[]; groups: readonly CompareGroup[] };
+};
+
+/** One plan row of the offer card: its name, "Best value" when pricing marks it, its price, what it gives, its terms. */
+export type OfferRow = { id: LandingPlanId; name: string; badge: string | null; price: string; per: string; allowance: string; then: string };
+export type OfferCardWords = {
+  /** "$1", "for 3 days", "5 video tests · 50 credits" */
+  price: string; forDays: string; inside: string;
+  /** what the dollar gets: the audience and the tests (the library's line is said with the live count, offer.tsx) */
+  gets: readonly string[];
+  pick: string;
+  rows: readonly OfferRow[];
+  /** the row picked before anyone touches it: Pro, or the first */
+  first: LandingPlanId;
 };
 
 type SourcePlan = PricingSource["PLANS"][number];
@@ -292,7 +307,22 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
     .join(", ");
   const paidOnly = `Cancel before then and you’ve paid ${TRIAL.price}, nothing more.`;
 
+  const cw2 = WORDS.offer.card;
+  const rows: OfferRow[] = shown.map((p) => ({
+    id: p.id, name: p.name, badge: p.badge ?? null, price: p.price, per: cw2.per,
+    allowance: p.creditsPerMonth === null ? cw2.unlimited(num(testsOf(perDay))) : cw2.perMonth(num(testsOf(p.creditsPerMonth))),
+    then: cw2.then(p.price, p.name, TRIAL.price),
+  }));
+  const card: OfferCardWords = {
+    price: TRIAL.price, forDays: cw2.forDays(TRIAL.days), inside: cw2.inside(num(trialTests), num(TRIAL.credits)),
+    gets: [cw2.audience(count(SCALE.viewersPerTest)), cw2.tests(num(trialTests))],
+    pick: cw2.pick(TRIAL.days),
+    rows,
+    first: (firstPick(rows.map((r) => r.id)) as LandingPlanId),
+  };
+
   return {
+    card,
     trialPrice: TRIAL.price, trialDays: TRIAL.days, trialCredits: TRIAL.credits, monthly,
     trialTests,
     headerAction,

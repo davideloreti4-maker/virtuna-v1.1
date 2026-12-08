@@ -1,71 +1,239 @@
 /**
- * The landing's proof: creators' results, the founder's own, and a rating.
+ * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, creators' results, their own videos,
+ * and the founder. When the owner sends the real material, replacing the entries below is the whole change.
  *
- * ONLY REAL ENTRIES REACH VISITORS. Every list below starts as open slots (`SLOT`): the layout is built and waiting,
- * and a slot is drawn only in a preview build (`NEXT_PUBLIC_PROOF_PREVIEW=true`), as a visibly empty card that says
- * what goes in it. Production draws the real entries and nothing else; a block with no real entry is not on the page.
- * So this file can merge at any time, and a result, a quote or a rating appears the day it is typed in here.
+ * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional, there so the layout can be judged
+ * on a preview. A mock is never shown as genuine to a visitor: `proof-gate.ts` drops every mock entry in production
+ * (`VERCEL_ENV === "production"`), and a section left with no entry is not on the page at all. Every mock card says
+ * "Mock" on it.
  *
- * To fill one: replace a `SLOT` with the entry. Real people only, with their permission, numbers as their own analytics
- * show them (say the usual result beside the best one), and a `url` a visitor can open to check. A rating needs its
- * source. Nothing here is ever invented, rounded up or borrowed from another product.
+ * Mock rules: no real person's name or face (first name and an initial; initials in grey for a face), and every mock
+ * handle holds a hyphen, which neither a TikTok nor an Instagram handle can, so none can be a real account. Mock
+ * pictures and videos are plain generated placeholders (`/landing/mock/`).
+ *
+ * Real entries: real people, with their OK to publish; numbers as their own analytics show them; a `url` a visitor can
+ * open to check; a rating with the page it is read on. Nothing invented, rounded up or borrowed from another product.
  */
-export const SLOT = { slot: true } as const;
-export type Slot = typeof SLOT;
 
-/** A creator's result: where their videos were, where they got to, in how long, and what they say about it. */
-export type ProofEntry = {
-  name: string;
-  handle: string;
-  platform: "TikTok" | "Instagram";
-  quote: string;
-  /** "200" → "2.1M", and what is counted ("views a video") */
-  before: string;
-  after: string;
-  measure: string;
-  photo: string;
-  /** "in 60 days" */
-  span?: string;
-  /** "184K followers" */
-  followers?: string;
-  /** the account or the post, so the result can be checked */
-  url?: string;
+export type Platform = "TikTok" | "Instagram";
+
+/** A rating, where it can be read: "4.9" from "312" reviews on "Whop". With `faces`: a few creators' pictures. */
+export type RatingEntry = {
+  mock?: true;
+  score: string;
+  count: string;
+  source: string;
+  /** the page the rating is read on; a mock has none */
+  url: string | null;
+  /** up to three small pictures of creators (with their OK); none: their initials in grey */
+  faces: readonly { initials: string; src?: string }[];
 };
-
-/** The founder: who built it, in their own words, with the numbers from their own accounts and businesses. */
-export type FounderEntry = {
-  name: string;
-  role: string;
-  photo: string;
-  lines: readonly string[];
-  stats: readonly { figure: string; label: string }[];
-  url?: string;
-};
-
-/** A rating, from where it can be read: "4.9", "1,240", "Trustpilot", the page it is on. */
-export type RatingEntry = { score: string; count: string; source: string; url: string };
-
-/** How many creators use it, as the accounts table counts them, with a few of their faces (with permission). */
-export type CrowdEntry = { count: string; faces: readonly string[] };
 
 /**
- * A receipt: a creator's own screenshot (their analytics, a message they sent), unedited, under the result it shows
- * in a few words ("First 1M views"). `who` is their handle and `url` the post or account, so it can be checked.
+ * A creator's result: one account, before and after. The big figure is `before` → `after` of `measure`; the two
+ * profile screenshots are theirs, unedited (a mock draws a plain stand-in from the numbers); `stats` are up to two
+ * more figures from their own analytics.
  */
-export type ReceiptEntry = { label: string; image: string; alt: string; who?: string; url?: string };
+export type ResultEntry = {
+  mock?: true;
+  /** "Maya R." */
+  name: string;
+  handle: string;
+  platform: Platform;
+  /** what the big figure counts: "Followers", "Views a video", "Earned a month" */
+  measure: string;
+  before: string;
+  after: string;
+  /** the dates of the two screenshots ("Sep 2"), and the days between them */
+  beforeDate: string;
+  afterDate: string;
+  days: number;
+  /** their profile, as screenshots (real); a mock has none and draws `profile` instead */
+  shots?: { before: string; after: string };
+  /** a mock's stand-in screenshots: the profile's counts (following, followers, likes), before and after */
+  profile?: { before: readonly [string, string, string]; after: readonly [string, string, string] };
+  stats: readonly { figure: string; label: string }[];
+  /** the account, so the result can be checked */
+  url: string;
+  face?: string;
+};
 
-export const PROOF: readonly (ProofEntry | Slot)[] = [SLOT, SLOT, SLOT, SLOT, SLOT, SLOT];
-export const FOUNDER: FounderEntry | Slot = SLOT;
-export const RATING: RatingEntry | Slot = SLOT;
-export const CROWD: CrowdEntry | Slot = SLOT;
-export const RECEIPTS: readonly (ReceiptEntry | Slot)[] = [SLOT, SLOT, SLOT, SLOT, SLOT, SLOT];
+/** A line of a creator's own caption, as their video shows it: from `at` to `end` seconds. */
+export type Cue = { at: number; end: number; text: string };
 
-export const isSlot = (x: unknown): x is Slot => typeof x === "object" && x !== null && "slot" in x;
+/**
+ * A creator's own 9:16 video about the result. It is fetched only when a visitor taps it, plays in place muted with
+ * its captions, and a second tap turns the sound on. "See the post ↗" opens the original.
+ */
+export type VoiceEntry = {
+  mock?: true;
+  handle: string;
+  platform: Platform;
+  /** "38K followers" */
+  followers: string;
+  /** the result in a few words, over the quote: "1.1M views", "$2,400 in a month" */
+  result: string;
+  /** one line, in their words */
+  quote: string;
+  video: string;
+  poster: string;
+  captions: readonly Cue[];
+  /** the post itself */
+  url: string;
+};
 
-/** True where open slots are drawn: a preview build only. Unset in production, so visitors never see a slot. */
-export const PROOF_PREVIEW = process.env.NEXT_PUBLIC_PROOF_PREVIEW === "true";
+/** The founder: a face, a name, two lines in their own words, three figures from their own accounts, three posts. */
+export type FounderEntry = {
+  mock?: true;
+  name: string;
+  role: string;
+  photo?: string;
+  initials: string;
+  quote: string;
+  stats: readonly { figure: string; label: string }[];
+  posts: readonly { views: string; handle: string; img?: string; url?: string }[];
+  /** when the figures were counted */
+  counted: string;
+};
 
-/** What is drawn from a list: its real entries, and in a preview its open slots too. */
-export function drawn<T>(list: readonly (T | Slot)[], preview: boolean = PROOF_PREVIEW): readonly (T | Slot)[] {
-  return preview ? list : list.filter((x) => !isSlot(x));
-}
+const MOCK = true as const;
+
+export const RATING: readonly RatingEntry[] = [
+  {
+    mock: MOCK,
+    score: "4.9",
+    count: "312",
+    source: "Whop",
+    url: null,
+    faces: [{ initials: "MR" }, { initials: "JK" }, { initials: "PS" }],
+  },
+];
+
+export const RESULTS: readonly ResultEntry[] = [
+  {
+    mock: MOCK,
+    name: "Maya R.",
+    handle: "@maya-eats-cheap",
+    platform: "TikTok",
+    measure: "Followers",
+    before: "1,204",
+    after: "48.6K",
+    beforeDate: "Sep 2",
+    afterDate: "Oct 17",
+    days: 45,
+    profile: { before: ["212", "1,204", "9,810"], after: ["240", "48.6K", "1.9M"] },
+    stats: [
+      { figure: "2.3M", label: "views, one post" },
+      { figure: "$3,800", label: "first brand deal" },
+    ],
+    url: "#",
+  },
+  {
+    mock: MOCK,
+    name: "Jordan K.",
+    handle: "@jordan-lifts-daily",
+    platform: "Instagram",
+    measure: "Views a video",
+    before: "820",
+    after: "61K",
+    beforeDate: "Aug 4",
+    afterDate: "Sep 3",
+    days: 30,
+    profile: { before: ["96", "3,410", "41"], after: ["118", "22.7K", "64"] },
+    stats: [
+      { figure: "1.1M", label: "views, one Reel" },
+      { figure: "19.3K", label: "new followers" },
+    ],
+    url: "#",
+  },
+  {
+    mock: MOCK,
+    name: "Priya S.",
+    handle: "@priya-plans-trips",
+    platform: "TikTok",
+    measure: "Earned a month",
+    before: "$0",
+    after: "$5,100",
+    beforeDate: "Jul 1",
+    afterDate: "Aug 30",
+    days: 60,
+    profile: { before: ["301", "8,730", "112K"], after: ["322", "71.4K", "2.6M"] },
+    stats: [
+      { figure: "4.1M", label: "views, one post" },
+      { figure: "3", label: "brand deals" },
+    ],
+    url: "#",
+  },
+];
+
+export const VOICES: readonly VoiceEntry[] = [
+  {
+    mock: MOCK,
+    handle: "@sam-fixes-bikes",
+    platform: "TikTok",
+    followers: "38K followers",
+    result: "1.1M views",
+    quote: "I tested three openings. The one I almost cut got 1.1M.",
+    video: "/landing/mock/voice-1.mp4",
+    poster: "/landing/mock/voice-1.webp",
+    captions: [
+      { at: 0, end: 2.2, text: "I tested three openings on my viewers" },
+      { at: 2.2, end: 4.4, text: "the one I almost cut came out on top" },
+      { at: 4.4, end: 6, text: "1.1 million views" },
+    ],
+    url: "#",
+  },
+  {
+    mock: MOCK,
+    handle: "@lena-paints-small",
+    platform: "Instagram",
+    followers: "12K followers",
+    result: "$2,400 in a month",
+    quote: "My first month that paid rent. Every Reel tested first.",
+    video: "/landing/mock/voice-2.mp4",
+    poster: "/landing/mock/voice-2.webp",
+    captions: [
+      { at: 0, end: 2, text: "every Reel I post now, I test first" },
+      { at: 2, end: 4, text: "first month it paid my rent" },
+      { at: 4, end: 6, text: "$2,400" },
+    ],
+    url: "#",
+  },
+  {
+    mock: MOCK,
+    handle: "@theo-cooks-late",
+    platform: "TikTok",
+    followers: "9K followers",
+    result: "220 → 31K views a video",
+    quote: "I stole the format, made it mine, and it stuck.",
+    video: "/landing/mock/voice-3.mp4",
+    poster: "/landing/mock/voice-3.webp",
+    captions: [
+      { at: 0, end: 2, text: "I took a format that blew up" },
+      { at: 2, end: 4, text: "made it mine, tested the hook" },
+      { at: 4, end: 6, text: "now every video does 30K" },
+    ],
+    url: "#",
+  },
+];
+
+export const FOUNDER: readonly FounderEntry[] = [
+  {
+    mock: MOCK,
+    name: "Alex M.",
+    role: "Founder, Attila",
+    initials: "AM",
+    quote: "I stole formats that worked, tested every hook, and grew my own accounts with it. Then I built Attila.",
+    stats: [
+      { figure: "2.1M", label: "followers on my accounts" },
+      { figure: "480M", label: "views on my videos" },
+      { figure: "$310K", label: "earned from them" },
+    ],
+    posts: [
+      { views: "12.4M", handle: "@alex-builds-things" },
+      { views: "8.1M", handle: "@alex-builds-things" },
+      { views: "5.6M", handle: "@alex-tries-it" },
+    ],
+    counted: "Dec 8, 2026",
+  },
+];

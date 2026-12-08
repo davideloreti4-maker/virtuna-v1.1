@@ -1,6 +1,6 @@
 // src/components/marketing/attila/words.ts
 /** The page's three anchors: the header's and the footer's. */
-const NAV = [{ label: "Platform", href: "#platform" }, { label: "Pricing", href: "#price" }, { label: "Questions", href: "#questions" }] as const;
+const NAV = [{ label: "Platform", href: "#steal" }, { label: "Pricing", href: "#price" }, { label: "Questions", href: "#questions" }] as const;
 
 /**
  * What Attila is, in one line: the category it names, not a rank in one ("#1", "best" and "first" are claims the page
@@ -47,7 +47,7 @@ export const WORDS = {
     },
     // the icon's name for a screen reader
     platform: "TikTok",
-    // the second button, beside the action: the tour of the app on this page
+    // the second button, beside the action (wide only): the app's story under the hero (section 1, #steal)
     demo: "See how it works",
     // the covers row under the line: real posts from the library (cover-row-data.ts), VolumeReel's app icons, and the
     // library's views as counted (`views` is scale.ts short(SCALE.views)), earned by the creators who made those videos
@@ -67,100 +67,55 @@ export const WORDS = {
   // The logo wall (band.tsx): the small word over each cell's name. Which cells there are, and which are live, is
   // logos.ts's (a model is on the page only while the code calls it).
   wall: { platform: "Made for", model: "Built on", company: "A product of" },
-  // The numbers strip (band.tsx): the figures are scale.ts's, these are their names and the line that dates them.
-  why: {
-    title: "Everyone else finds out after they post.",
-    // the band's two cards (band.tsx): each row's steps, the last one its verdict
-    rows: [
-      { label: "Everyone else", steps: ["Post", "Wait two days", "It flopped."] },
-      { label: "With Attila", steps: ["Test it on your 1,000 viewers", "Fix the first 3 seconds", "Post the one that hits."] },
-    ],
-    // inside the cards: the posted pill and the views line's ends, the left card's clock (and its name for screen
-    // readers), Attila's chip once it is done. What stands under the new opening is the app's own label, drawn by the
-    // app's part (platform/panels/chat.tsx): the page writes no sentence of its own there.
-    posted: "Posted",
-    views: "Views",
-    done: "Done",
-    hours: (h: number) => `${h} h`,
-    hoursLabel: "Hours since posting",
+  // The trust line under the hero's button (trust.tsx): a few creators' faces, five stars, the score and where it is
+  // read. Its entry is proof-data.ts's; `mock` marks an entry that is not real yet (never shown in production).
+  trust: {
+    stars: "5 stars",
+    line: (score: string, n: string, source: string) => `${score} · ${n} reviews on ${source}`,
+    mock: "Mock",
   },
-  platform: {
-    // in two tones: the test the visitor came for, then what it leads to
-    title: "Test the video.",
-    titleEnd: "Then make the next one.",
-    // The tour plays on one stage (platform.tsx): the test (the result, who the viewers are, asking why), then the next
-    // video (make it yours). Each line says only what its panel shows, and the panel shows only what the app has
-    // (owner 2026-12-06): the result names who leaves and when; hooks get their numbers when the creator simulates them.
-    chapters: [
-      { id: "scroll", title: "The second they scroll.", line: "Your video plays to your 1,000 viewers. You see which groups leave, and at which second." },
-      { id: "audience", title: "Your audience.", line: "1,000 simulated viewers in ten groups, built from your account." },
-      { id: "strategist", title: "Ask why they left.", line: "Attila answers from your results and tells you what to change." },
-      { id: "remix", title: "Make it yours.", line: "Pick a video that worked in your niche. Attila turns it into your own hook and script. Then test 5 hooks on your audience." },
-    ],
+  // Section 1 (steal/steal.tsx): the app's own screens, from a viral video to her own hook, tested. The window's words
+  // are the app's (steal-screens.tsx); these are the page's around it.
+  steal: {
+    title: "Steal what blew up.",
+    titleEnd: "Make it yours. Test it first.",
+    caption: "Example account and videos",
+    label:
+      "Attila on a phone, with an example account: Discover’s outliers, a video with 10 times its creator’s usual views, Remix this, then a new chat where the remix card gives her own hook. She tests the hook on her viewers: 64 of 100 would stop to watch.",
   },
-  // The ledger (ledger.tsx): real posts from the library. Its title is the first row's own numbers (ledger-data.ts).
-  ledger: {
-    title: (followers: string, views: string) => `${followers} followers. ${views} views.`,
-    /** the library's size, said once, here (scale.ts counts it; the hero's first line is the whole dataset) */
-    library: (videos: string, views: string) => `From a library of ${videos} viral videos with ${views} views between them.`,
-    cols: { hook: "Hook", followers: "Followers", views: "Views", times: "vs. followers" },
-    times: (n: string) => `${n}×`,
-    see: "See the post",
-    seeLabel: (hook: string) => `See the post that opens “${hook}”`,
-    note: (date: string) => `Public TikTok posts, counted ${date}. Their creators have no connection to Attila.`,
+  // Section 2 (viewers.tsx): the app's Audience page for the example account.
+  viewers: {
+    title: "Your 1,000 viewers.",
+    titleEnd: "From your account.",
+    caption: "Example account",
   },
-  // Creators' results (proof.tsx). The entries are proof-data.ts's; `slot` is what an open slot says it is waiting for
-  // (a preview build only: visitors never see a slot).
-  proof: {
-    label: "Results",
+  // Section: results (results.tsx). One card per creator; the entries are proof-data.ts's. The title says the days
+  // when every card took the same number of them, and a span that is true of all of them when they differ.
+  results: {
+    title: "Same account.",
+    titleEnd: (days: number | null) => (days === null ? "Weeks later." : `${days} days later.`),
+    before: "Before",
+    after: "After",
+    see: "See the account",
+    shot: (handle: string, when: string, date: string) => `${handle}’s profile ${when.toLowerCase()}, ${date}`,
+    note: "Their own profiles and dashboards, unedited.",
+    cards: "Results",
+    card: (i: number, n: number) => `${i} of ${n}`,
+  },
+  // Section: their own videos (voices.tsx). Each plays in place on a tap, muted with captions; a second tap, sound.
+  voices: {
     title: "They tested first.",
     titleEnd: "Then they posted.",
-    see: "See the account",
-    slot: {
-      tag: "Placeholder",
-      name: "Creator name",
-      handle: "@handle",
-      followers: "000K followers",
-      platform: "TikTok or Instagram",
-      before: "000",
-      after: "0.0M",
-      measure: "views a video",
-      span: "in how long",
-      quote: "One sentence from the creator, in their own words.",
-    },
-  },
-  // The founder (proof.tsx): the entry is proof-data.ts's; `slot` says what goes where.
-  founder: {
-    label: "Who built it",
-    slot: {
-      name: "Founder name",
-      role: "Founder, Attila",
-      lines: [
-        "One line in your own voice: what you built before this.",
-        "Two or three sentences: the accounts you grew, what they earned, and why you built Attila for other creators.",
-      ],
-      stats: [
-        { figure: "0.0M", label: "followers on own accounts" },
-        { figure: "000M", label: "views on own videos" },
-        { figure: "0", label: "businesses built on it" },
-      ],
-    },
-  },
-  // How many creators use it, over the rating (proof.tsx): the count is proof-data.ts's.
-  crowd: { line: (n: string) => `Used by ${n} creators`, slot: "Used by 000 creators" },
-  // Receipts (proof.tsx): creators' own screenshots, each under the result it shows.
-  receipts: {
-    label: "Receipts",
-    title: "Their screenshots.",
-    titleEnd: "Their own analytics, unedited.",
+    play: (handle: string) => `Play ${handle}’s video`,
+    sound: "Tap for sound",
+    soundOn: "Sound on",
     see: "See the post",
-    slot: { label: "000K views", alt: "A creator’s own screenshot goes here: their analytics, unedited." },
+    tap: "Tap to watch here, muted. Tap again for sound.",
   },
-  // The rating under the hero's action (proof.tsx): only with a source a visitor can open.
-  rating: {
-    stars: "5 stars",
-    line: (score: string, n: string, source: string) => `${score} from ${n} reviews on ${source}`,
-    slot: "0.0 from 000 reviews on a source visitors can open",
+  // The founder (founder.tsx): the entry is proof-data.ts's.
+  founder: {
+    title: "I tested it on my own accounts first.",
+    counted: (date: string) => `My own posts, counted ${date}.`,
   },
   offer: {
     /**
@@ -187,6 +142,24 @@ export const WORDS = {
     },
     /** the way out, as every line of terms ends */
     cancel: "Cancel anytime",
+    // The offer card (offer.tsx; owner page sketch round 2, Spotify's way of saying a trial): the dollar, its days and
+    // what it holds, what follows in one sentence, what you get, then the plan rows and one button. The prices and
+    // counts are pricing's (price-words.ts `card`).
+    card: {
+      forDays: (days: number) => `for ${days} days`,
+      inside: (tests: string, credits: string) => `${tests} video tests · ${credits} credits`,
+      then: (price: string, plan: string, trial: string) => `Then ${price} a month for ${plan}. Cancel before then and you’ve paid ${trial}, nothing more.`,
+      audience: (viewers: string) => `Your ${viewers} audience clones`,
+      tests: (n: string) => `${n} of your videos tested on them`,
+      library: "viral videos to steal from",
+      make: "Remixes, hooks and scripts",
+      pick: (days: number) => `After ${days} days, the plan you pick`,
+      /** a plan row's allowance: a count a month, or an unlimited plan's day */
+      perMonth: (n: string) => `${n} videos tested a month`,
+      unlimited: (perDay: string) => `Unlimited, up to ${perDay} a day`,
+      per: "/mo",
+      compare: "Compare every plan",
+    },
     // What the same help costs elsewhere (price.tsx Anchor, struck). The last fact has no price of its own: the row
     // says Attila's (`priceWords().costLast`, the trial offer).
     costTitle: "What the same help costs",
@@ -330,25 +303,30 @@ export const WORDS = {
   },
   questions: {
     title: "Questions",
-    // The six objections a creator arrives with, in the order they come up, answered plainly (questions.tsx puts the
-    // price's question, which is pricing's, after `first`, then the small-account one, whose numbers are the ledger's).
-    first: [
-      { q: "What happens when I tap Start?", a: "Three quick questions and your email. Attila builds your 1,000 viewers for free, in about two minutes. You pay when you test your first video." },
-      { q: "Can an AI really tell how my video will do?", a: "It can’t tell you how many views you’ll get. Nobody can. It shows the seconds where viewers like yours are likely to scroll, and why, so you can fix them before you post. Want to check it? Test a video you’ve already posted and compare it with your own analytics." },
-    ],
+    // Five, in the order a visitor asks (owner page sketch, round 2): what happens after the trial (pricing's: questions.tsx
+    // puts it first), whether it can be right, "stealing", a small account (its numbers are the ledger's), Instagram.
+    canItTell: {
+      q: "Can it really tell how my video will do?",
+      a: "It can’t tell you how many views you’ll get. Nobody can. It shows the seconds where viewers like yours are likely to scroll, and why, so you can fix them before you post. Test a video you’ve already posted and check it against your own analytics.",
+    },
+    stealing: {
+      q: "Is it really stealing?",
+      a: "You take the format: the hook’s shape, the beats, the edit. The words and the video are yours, made for your niche.",
+    },
     small: {
       q: "My account is small or new.",
-      a: (followers: string, views: string) => `Small is fine: Attila builds from whatever you’ve posted. No posts yet? It builds an audience for your niche instead. And small accounts do break out: one post in the library got ${views} views from an account with ${followers} followers.`,
+      a: (followers: string, views: string) => `Small is fine: Attila builds from whatever you’ve posted. And small accounts do break out: one post in the library got ${views} views from an account with ${followers} followers.`,
     },
-    items: [
-      { q: "Does it work for Instagram?", a: "Yes. The library and the tests work for Reels too. Your simulated viewers are built from a TikTok account today. No TikTok? Tell Attila what your videos are about and it builds an audience for your niche." },
-      { q: "What does it need from my account?", a: "Your handle. Attila reads your public videos and their numbers. It never asks for your password." },
-    ],
+    // the audience is still built from a TikTok account (Instagram parity PR 2 is not merged): say only what is true
+    instagram: {
+      q: "Does it work for Instagram?",
+      a: "Yes for Reels: the library has them, and you can test one from its link. Your 1,000 viewers are built from a TikTok account today.",
+    },
   },
-  // the close removes the last objection: what is free, how long it takes, what the first test costs (the price is pricing's)
+  // The close (close.tsx): three short lines, then the button alone (owner 2026-12-08: no field, no terms line).
   close: {
-    title: "Don’t find out after you post.",
-    line: (price: string) => `Your 1,000 viewers are free and ready in about two minutes. Your first test is ${price}.`,
+    title: "Stop guessing.",
+    titleEnd: (price: string) => ["Steal what works.", `Test it for ${price}.`] as const,
   },
   // the pause control's label while the page plays / while it is paused (pause-control.tsx)
   pause: { pause: "Pause animation", play: "Play animation" },
