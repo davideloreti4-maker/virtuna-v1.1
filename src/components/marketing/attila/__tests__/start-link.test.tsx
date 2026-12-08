@@ -36,6 +36,7 @@ describe("StartLink", () => {
     document.cookie = "sb-x-auth-token=1; path=/";
     render(<StartLink variant="cream" />);
     expect(screen.getByRole("link", { name: WORDS.action.open })).toHaveAttribute("href", "/home");
+    expect(screen.getByRole("link", { name: WORDS.action.open }).querySelector("b")).toBeNull();
     expect(screen.queryByRole("link", { name: START })).toBeNull();
   });
 
@@ -86,6 +87,23 @@ describe("StartLink", () => {
     a.addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(a);
     expect(seen).toEqual([]);
+  });
+
+  it("sets the price apart in its words and ends on an arrow; the header's has no arrow", () => {
+    render(<StartLink variant="ink" />);
+    const main = screen.getByRole("link", { name: START });
+    expect(main.querySelector("b")).toHaveTextContent(TRIAL.price);
+    expect(main.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    cleanup();
+    render(<StartLink variant="header" />);
+    const head = screen.getByRole("link", { name: START });
+    expect(head.querySelector("b")).toHaveTextContent(TRIAL.price);
+    expect(head.querySelector("svg")).toBeNull();
+  });
+
+  it("says a label without the price as it is", () => {
+    render(<StartLink variant="line" plan="starter" annual label="Get the year" />);
+    expect(screen.getByRole("link", { name: "Get the year" }).querySelector("b")).toBeNull();
   });
 
   it("is not fooled by the sign-in helper cookie, which exists before anyone is signed in", () => {

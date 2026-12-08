@@ -13,113 +13,176 @@
 .hero {
   --hg: var(--g);
   position: relative;
-  padding: 28px var(--hg) 0;
+  padding: 40px var(--hg) 0;
   text-align: center;
 }
-/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the headline, the proof story and
-   the proof row fill the first screen, and the floating action stands in for the button until the button is on screen. */
+/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the pill, the headline, the line,
+   the covers row and the button fill the first screen with VolumeReel's air (owner 2026-12-07, "way more stacked"); on
+   a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
+   button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
-/* the badge over the headline, where Sandcastles puts its trust line */
-.badge {
+/* the pill over the headline: the twist, announced, one tap from the window that shows it (owner 2026-12-07). Its
+   height is its padding round the New tag (20 + 2 x 4 = 28), not a fixed height, so a line that wrapped would show as
+   a taller pill instead of spilling out of it. The words carry it (round 2): full tone, 500, a touch tighter than the
+   body; the tag is quiet. */
+.pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  margin: 0 auto 16px;
-  padding: 5px 12px;
+  gap: 6px;
+  margin: 0 auto 28px;
+  padding: 4px 10px 4px 4px;
   border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04);
   font-size: 13px;
   line-height: 18px;
-  font-weight: 520;
-  letter-spacing: -0.005em;
+  font-weight: 500;
+  letter-spacing: -0.006em;
   color: var(--text);
+  text-decoration: none;
+  transition: box-shadow 0.16s;
+}
+.pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+/* the New tag, quiet (owner round 2: the solid cream blob outweighed the words): its words in the full tone on a faint
+   fill inside a 10% ring, no accent */
+.tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.chev { flex: none; width: 14px; height: 14px; color: var(--mute); transition: transform 0.16s; }
+@media (hover: hover) {
+  .pill:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+  .pill:hover .chev { transform: translateX(2px); }
+}
+/* the words are longer (round 2): under 380 px the pill steps down to 12.5 px, never less, and draws in its sides,
+   its gaps and the tag's sides (12 px in all), so it keeps room to spare at 360 for a fallback font or text scaling.
+   Its height, so the light's 13.5 px radius, is unchanged. */
+@media (max-width: 379.98px) {
+  .pill { gap: 4px; padding-inline: 4px 6px; font-size: 12.5px; }
+  .tag { padding-inline: 5px; }
+}
+/* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once
+   every 4 s at an even speed, on the straights and round the ends alike. An SVG rect traces the border 0.5 px in (its
+   corner radius half its height, so it is concentric with the pill's round ends); its length is normalised to 100
+   (pathLength), so a 9-long dash moved 100 along it is one lap whatever the pill's width. Never the accent (the counter
+   holds it); no glow, no blur. The 10% hairline (the box-shadow above) stays under it, so the edge is always there.
+   Reduced motion: no light, only the hairline. The page's pause control holds it. */
+.pill .lap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.lap rect {
+  x: 0.5px;
+  y: 0.5px;
+  width: calc(100% - 1px);
+  height: calc(100% - 1px);
+  rx: 13.5px;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  stroke-dasharray: 9 91;
+  animation: pillLap 4s linear infinite;
+}
+@keyframes pillLap {
+  to { stroke-dashoffset: -100; }
+}
+:global([data-paused]) .lap rect { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .pill .lap { display: none; }
 }
 .h1 {
   max-width: 11em;
   margin: 0 auto;
-  font-size: 40px;
+  font-size: 36px;
   line-height: 1.02;
-  font-weight: 600;
+  font-weight: 560;
   letter-spacing: -0.042em;
   color: var(--text);
   text-wrap: balance;
 }
 /* the headline's second tone: the goal, on its own line in the quiet grey (the count's own spans are not this) */
 .h1 > span { display: block; color: rgba(255, 255, 255, 0.42); }
+/* under 360 px the headline steps down to 34 (owner 2026-12-07): at 36 the owner's 357-wide phone broke it to five
+   lines; 34 keeps it to four down to 344. Nothing from 360 up changes. */
+@media (max-width: 359.98px) {
+  .h1 { font-size: 34px; }
+}
+/* VolumeReel's line runs 16 on 28; 27 keeps the air and the button on a 640-tall first screen */
 .sub {
   max-width: 34em;
-  margin: 16px auto 0;
+  margin: 28px auto 0;
   font-size: 16px;
-  line-height: 23px;
+  line-height: 27px;
   color: var(--mute);
   text-wrap: pretty;
 }
-/* the proof row: real posts' views as chips, the line naming them under (VolumeReel's row of app icons) */
-.posts { margin-top: 16px; }
-.posts ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.posts li {
+/* the post's creator, named in the muted line in the full tone (owner 2026-12-07); words, not a link */
+.who { font-weight: 500; color: var(--text); }
+/* TikTok's app icon, opening the line as VolumeReel's opens with Pingo AI's */
+.app {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 11px 0 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 620;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  color: var(--text);
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 5px;
+  background: #000;
+  vertical-align: -4px;
 }
-.posts li svg { width: 15px; height: 15px; color: var(--mute); }
-.posts p { margin-top: 8px; font-size: 12.5px; line-height: 17px; color: var(--mute); }
+.app svg { width: 13px; height: 13px; overflow: visible; }
+/* the covers row: real viral posts as overlapping squares (squares read as videos, circles as users), its words beside */
+.covers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 360px;
+  margin: 32px auto 0;
+  text-align: left;
+}
+.covers > span { display: flex; flex: none; }
+.covers img { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
+.covers img + img { margin-left: -12px; }
+.covers p { font-size: 14px; line-height: 19px; color: var(--mute); text-wrap: balance; }
 /* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
    goes on under it anyway); from 960 px the tour stands beside it */
-.go { display: grid; gap: 10px; max-width: 380px; margin: 22px auto 0; }
+.go { display: grid; gap: 10px; max-width: 380px; margin: 40px auto 0; }
 .go > a { width: 100%; }
 .demo { display: none; }
-/* under the action: no card, the dollar and what follows, the way out */
-.terms { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--mute); text-wrap: balance; }
-/* MinoAI's numbers strip: three figures, each with its name under it */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  max-width: 400px;
-  margin: 28px auto 0;
-  padding-top: 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-.stats li { display: grid; gap: 4px; align-content: start; }
-.stats b {
-  font-size: 24px;
-  line-height: 28px;
-  font-weight: 620;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-.stats span { font-size: 12px; line-height: 16px; color: var(--mute); text-wrap: balance; }
-/* the window's name, over it */
-.clone { max-width: 30em; margin: 32px auto 0; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
+/* the window's name, over it. On a ~664-tall first screen it starts under the fold, the window with it: VolumeReel's
+   first screen shows no picture (at 390 x 664 the caption's top is just under the fold; on a taller phone, 390 x 844
+   or 357 x 780, the caption still shows) */
+.clone { max-width: 30em; margin: 96px auto 0; scroll-margin-top: 88px; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
 .clone b { display: block; margin-bottom: 2px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
 @media (min-width: 960px) {
-  .hero { padding-top: 48px; }
-  .badge { margin-bottom: 22px; padding: 6px 14px; font-size: 14px; line-height: 20px; }
-  .h1 { max-width: 15em; font-size: 72px; line-height: 0.98; letter-spacing: -0.046em; }
-  .sub { max-width: 660px; margin-top: 22px; font-size: 19px; line-height: 28px; text-wrap: balance; }
-  .posts { margin-top: 20px; }
-  .posts ul { gap: 8px; }
+  .hero { padding-top: 64px; }
+  .pill { margin-bottom: 28px; padding-block: 5px; font-size: 14px; line-height: 20px; }
+  .lap rect { rx: 14.5px; }
+  .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
+  .sub { max-width: 660px; margin-top: 32px; font-size: 19px; line-height: 30px; text-wrap: balance; }
+  .covers { max-width: none; margin-top: 32px; }
+  .app { width: 22px; height: 22px; }
+  .app svg { width: 14px; height: 14px; }
   /* the two buttons side by side, the lines under them centred on the pair */
-  .go { grid-template-columns: auto auto; justify-content: center; gap: 12px; max-width: none; margin-top: 28px; }
+  .go { grid-template-columns: auto auto; justify-content: center; gap: 12px; max-width: none; margin-top: 40px; }
   .go > a { width: auto; padding: 0 30px; }
   .demo { display: flex; }
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
-  .terms { margin-top: 4px; font-size: 14px; }
-  .stats { max-width: 620px; gap: 24px; margin-top: 36px; padding-top: 24px; }
-  .stats b { font-size: 34px; line-height: 38px; }
-  .stats span { font-size: 13.5px; line-height: 18px; }
   .clone { margin-top: 56px; font-size: 17px; line-height: 25px; }
   .clone b { font-size: 26px; line-height: 32px; }
 }

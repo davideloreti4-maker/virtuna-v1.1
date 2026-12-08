@@ -4,6 +4,7 @@
  * bypassCache semantics. ASVS V4 user_id scoping (T-03-01 mitigation).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createHash } from "node:crypto";
 
 // Mock supabase service client — chain returns itself for all methods up to .maybeSingle
 const mockMaybeSingle = vi.fn();
@@ -201,12 +202,12 @@ describe("cache invalidation on engine version bump (CACHE-05, CACHE-06)", () =>
 // Phase 02-01 — mode field tests (RED: fail before GREEN implementation)
 // ---------------------------------------------------------------------------
 
+// Fixture computed from the code before the mode field existed — any future mode-leak into the score path will cause
+// this to diverge and fail. URL: https://www.tiktok.com/@creator/video/1234567890
+const EXPECTED_SCORE_HASH = "8a17705c413788d05d4a1f40db5c879d67b2175ad582b84010132b1fda88070a";
+
 describe("score-path-stability (D-14) — mode fold does NOT alter score hashes", () => {
   it("score-mode tiktok_url hash matches pre-change hardcoded fixture", () => {
-    // Fixture computed from CURRENT code (no mode field) — any future mode-leak
-    // into the score path will cause this to diverge and fail the test.
-    // URL: https://www.tiktok.com/@creator/video/1234567890
-    const EXPECTED_SCORE_HASH = "8a17705c413788d05d4a1f40db5c879d67b2175ad582b84010132b1fda88070a";
     const input = {
       input_mode: "tiktok_url",
       tiktok_url: "https://www.tiktok.com/@creator/video/1234567890",
@@ -266,5 +267,83 @@ describe("mode-distinctness (D-14) — remix hash differs from score hash for sa
       mode: "remix",
     } as AnalysisInput;
     expect(computeContentHash(scoreInput)).not.toBe(computeContentHash(remixInput));
+  });
+});
+
+describe("computeContentHash — video_url hashes the canonical link (spec 2026-12-07 §2-C)", () => {
+  const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+  it("every form of one reel hashes as its canonical link", () => {
+    const forms = [
+      "https://www.instagram.com/reel/DgkqUK1xkF0/",
+      "https://www.instagram.com/reels/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==",
+      "https://instagram.com/p/DgkqUK1xkF0/",
+      "  https://www.instagram.com/zachking/reel/DgkqUK1xkF0/  ",
+    ];
+    for (const video_url of forms) {
+      const input = { input_mode: "video_url", video_url, content_type: "video", mode: "score" } as AnalysisInput;
+      expect(computeContentHash(input), video_url).toBe(sha("https://www.instagram.com/reel/DgkqUK1xkF0/"));
+    }
+  });
+
+  it("a remix of the same reel hashes apart from its score", () => {
+    const base = { input_mode: "video_url", video_url: "https://www.instagram.com/reel/DgkqUK1xkF0/", content_type: "video" };
+    const score = computeContentHash({ ...base, mode: "score" } as AnalysisInput);
+    const remix = computeContentHash({ ...base, mode: "remix" } as AnalysisInput);
+    expect(remix).not.toBe(score);
+    expect(remix).toBe(sha("https://www.instagram.com/reel/DgkqUK1xkF0/::mode=remix"));
+  });
+
+  it("a TikTok link sent as video_url hashes as its canonical link: the same key a plain tiktok_url run of it had", () => {
+    const input = {
+      input_mode: "video_url",
+      video_url: "https://www.tiktok.com/@creator/video/1234567890?lang=en",
+      content_type: "video",
+      mode: "score",
+    } as AnalysisInput;
+    expect(computeContentHash(input)).toBe(EXPECTED_SCORE_HASH);
+  });
+
+  it("tiktok_url hashing is unchanged: the trimmed link as sent, never canonicalised", () => {
+    const sent = " https://www.tiktok.com/@creator/video/1234567890?lang=en ";
+    const input = { input_mode: "tiktok_url", tiktok_url: sent, content_type: "video", mode: "score" } as AnalysisInput;
+    expect(computeContentHash(input)).toBe(sha(sent.trim()));
+  });
+});
+
+describe("computeContentHash — an upload run as an Instagram Reel is keyed apart (spec 2026-12-07 §2-D)", () => {
+  const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+  const upload = (mode: "score" | "remix" = "score") =>
+    ({ input_mode: "video_upload", video_storage_path: "user-1/clip.mp4", content_type: "video", mode }) as AnalysisInput;
+
+  it("Instagram appends ::platform=instagram to the upload's key", () => {
+    expect(computeContentHash(upload(), undefined, "instagram")).toBe(sha("user-1/clip.mp4::platform=instagram"));
+  });
+
+  it("TikTok, and no platform at all, keep today's key byte for byte", () => {
+    expect(computeContentHash(upload(), undefined, "tiktok")).toBe(sha("user-1/clip.mp4"));
+    expect(computeContentHash(upload())).toBe(sha("user-1/clip.mp4"));
+  });
+
+  it("the remix segment still comes last", () => {
+    expect(computeContentHash(upload("remix"), undefined, "instagram")).toBe(
+      sha("user-1/clip.mp4::platform=instagram::mode=remix"),
+    );
+    expect(computeContentHash(upload("remix"), undefined, "tiktok")).toBe(sha("user-1/clip.mp4::mode=remix"));
+  });
+
+  it("a buffer-keyed upload takes the same suffix", () => {
+    const buf = Buffer.from("same-bytes");
+    const plain = createHash("sha256").update(buf).digest("hex");
+    const instagram = createHash("sha256").update(buf).update("::platform=instagram").digest("hex");
+    expect(computeContentHash(upload(), buf, "tiktok")).toBe(plain);
+    expect(computeContentHash(upload(), buf, "instagram")).toBe(instagram);
+  });
+
+  it("links and text ignore it: a link's platform is already in its URL, text is always TikTok", () => {
+    const reel = { input_mode: "video_url", video_url: "https://www.instagram.com/reel/DgkqUK1xkF0/", content_type: "video", mode: "score" } as AnalysisInput;
+    const text = { input_mode: "text", content_text: "hello world", content_type: "video", mode: "score" } as AnalysisInput;
+    expect(computeContentHash(reel, undefined, "instagram")).toBe(computeContentHash(reel));
+    expect(computeContentHash(text, undefined, "instagram")).toBe(computeContentHash(text));
   });
 });

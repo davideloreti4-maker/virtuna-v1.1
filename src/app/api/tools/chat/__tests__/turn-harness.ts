@@ -21,6 +21,10 @@ const shared = vi.hoisted(() => ({
   order: [] as string[],
   /** Called while the hooks skill runs (see `failRunWrite`, `holdRunWrite`). */
   onRun: null as (() => void) | null,
+  /** The args each hooks run was handed, in order (what the loop passes the engine: topic, anchor, cards). */
+  hookRuns: [] as unknown[],
+  /** The args each ideas run was handed, in order. */
+  ideaRuns: [] as unknown[],
   /** The next hooks run waits here before it returns (see `holdRun`). */
   runHold: null as { reached: () => void; gate: Promise<void> } | null,
   /** The next `threads` touch (the second half of a message write) waits here (see `holdRunWrite`). */
@@ -62,6 +66,8 @@ const shared = vi.hoisted(() => ({
   },
 }));
 export const ledger = shared.ledger;
+export const hookRuns = shared.hookRuns;
+export const ideaRuns = shared.ideaRuns;
 export const kept = shared.kept;
 export const order = shared.order;
 /** "resolved" once `p` has settled, "pending" while it still holds the function open. */
@@ -127,7 +133,8 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
   // The runner's engine is the I/O here: the skill keeps its real name, schema and price.
   const fakeHooks = {
     ...hooks,
-    run: async () => {
+    run: async (args: unknown) => {
+      shared.hookRuns.push(args);
       shared.onRun?.();
       const held = shared.runHold;
       if (held) {
@@ -141,7 +148,13 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
   // A second generator. It runs and bills like the hooks one, so a test can prove a run did NOT happen
   // by the ledger, not only by the tool list.
   const ideas = real.SKILL_TOOLS.find((s) => s.skillKey === "ideas")!;
-  const fakeIdeas = { ...ideas, run: async () => ({ blocks: [shared.IDEA_CARD], warnings: [] }) };
+  const fakeIdeas = {
+    ...ideas,
+    run: async (args: unknown) => {
+      shared.ideaRuns.push(args);
+      return { blocks: [shared.IDEA_CARD], warnings: [] };
+    },
+  };
   return { ...real, SKILL_TOOLS: [fakeHooks, fakeIdeas], FREE_SKILL_TOOLS: [] };
 });
 
@@ -180,6 +193,8 @@ beforeEach(() => {
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
   ledger.length = 0;
+  hookRuns.length = 0;
+  ideaRuns.length = 0;
   kept.length = 0;
   order.length = 0;
   qwen.rounds = [];
@@ -189,6 +204,7 @@ beforeEach(() => {
   shared.onRun = null;
   shared.runHold = null;
   shared.writeHold = null;
+  seededTurns = 0;
   __resetStopFlagsForTests();
   store = fakeMessagesDb();
   signedInAs = { id: "u1", is_anonymous: false };
@@ -339,6 +355,50 @@ export function seedCutOffTurn(turnId: string, t: { ask: string; delivered: stri
   );
   rows.push({ id: deriveRowId(turnId, "text"), thread_id: THREAD, role: "assistant", created_at: at(10), body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "markdown", props: { text: t.prose } }] } });
   rows.push({ id: deriveRowId(turnId, "status"), thread_id: THREAD, role: "assistant", created_at: at(11), body: { kcGenVersion: "gen.1.0.0", blocks: [turnStatusBlock("cut-off", turnId, t.delivered)] } });
+}
+
+/** How many finished turns and choices this test seeded: each sorts after the last, before every cut-off seed. */
+let seededTurns = 0;
+
+/**
+ * A finished turn already in the thread (chat regenerate and edit): its question row at `userId` (a uuid:
+ * a `replaces` naming it must validate), optionally naming the question it replaces and carrying the chip it
+ * was sent with, then each of `blocks`
+ * in a row of its own, then `answer` as its text row (none: a question with no answer).
+ */
+export function seedTurn(
+  userId: string,
+  t: { ask: string; answer?: string; replaces?: string; blocks?: unknown[]; chip?: { skill: string; anchor?: string; cards?: string[] } },
+): void {
+  seededTurns += 1;
+  const at = (i: number) => new Date(Date.UTC(2025, 11, 30, 0, seededTurns, i)).toISOString();
+  const rows = store.tables.messages!;
+  const body = (blocks: unknown[]) => ({ kcGenVersion: "gen.1.0.0", blocks });
+  rows.push({
+    id: userId,
+    thread_id: THREAD,
+    role: "user",
+    created_at: at(0),
+    body: body([{ type: "markdown", props: { text: t.ask, ...(t.replaces ? { replaces: t.replaces } : {}), ...(t.chip ? { chip: t.chip } : {}) } }]),
+  });
+  (t.blocks ?? []).forEach((b, i) =>
+    rows.push({ id: `${userId}-b${i}`, thread_id: THREAD, role: "assistant", created_at: at(1 + i), body: body([b]) }),
+  );
+  if (t.answer !== undefined) {
+    rows.push({ id: `${userId}-a`, thread_id: THREAD, role: "assistant", created_at: at(40), body: body([{ type: "markdown", props: { text: t.answer } }]) });
+  }
+}
+
+/** A version choice row naming `chosen`, after every seeded turn so far. */
+export function seedChoice(chosen: string): void {
+  seededTurns += 1;
+  store.tables.messages!.push({
+    id: `choice-${seededTurns}`,
+    thread_id: THREAD,
+    role: "assistant",
+    created_at: new Date(Date.UTC(2025, 11, 30, 0, seededTurns, 0)).toISOString(),
+    body: { kcGenVersion: "gen.1.0.0", blocks: [{ type: "turn-choice", props: { chosen } }] },
+  });
 }
 
 export { insertMessageOnce };

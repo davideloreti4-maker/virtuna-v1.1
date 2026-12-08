@@ -19,6 +19,7 @@ import type { AudienceSignature } from "../audience-types";
 import {
   calibrateFromScrape,
   THIN_MIN_VIDEOS,
+  type RevealData,
 } from "../calibration";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 
@@ -57,6 +58,34 @@ function makeVideos(count: number): VideoData[] {
 function makeBundle(followerCount: number, videoCount: number): ProfileBundle {
   const videos = makeVideos(videoCount);
   return { profile: makeProfile(followerCount), videos, subCoverage: `${videos.length}/${videos.length}` };
+}
+
+/** Reels as the Instagram remap writes them: no shares or saves (null, never 0), the real post time. */
+function makeIgVideos(count: number): VideoData[] {
+  return Array.from({ length: count }, (_, i) => ({
+    platformVideoId: `DgIg${String(i).padStart(3, "0")}`,
+    videoUrl: `https://www.instagram.com/reel/DgIg${String(i).padStart(3, "0")}/`,
+    caption: `Reel ${i}`,
+    views: 10_000,
+    likes: 100 * (count - i), // Reel 0 is the most liked
+    comments: 10,
+    shares: null,
+    saves: null,
+    hashtags: [],
+    durationSeconds: 20,
+    postedAt: new Date(Date.UTC(2026, 10, 1 + i)),
+    isPinned: false,
+    coverUrl: `https://scontent-fco2-1.cdninstagram.com/v/t51/DgIg${i}.jpg`,
+    mediaUrl: `https://scontent-fco2-1.cdninstagram.com/v/t16/DgIg${i}.mp4?oe=6B18B1F4`,
+  }));
+}
+
+function makeIgBundle(followerCount: number, videoCount: number): ProfileBundle {
+  return {
+    profile: { ...makeProfile(followerCount), heartCount: 0 }, // Instagram publishes no account-level likes
+    videos: makeIgVideos(videoCount),
+    subCoverage: "none",
+  };
 }
 
 function makeSignature(): AudienceSignature {
@@ -106,6 +135,8 @@ const BASE_INPUT = {
   name: "My Audience",
 };
 
+const IG_INPUT = { ...BASE_INPUT, platform: "instagram" as const };
+
 // ─── Tests ─────────────────────────────────────────────────────────────────────
 
 describe("THIN_MIN_VIDEOS", () => {
@@ -153,7 +184,7 @@ describe("calibrateFromScrape — success path (real signature)", () => {
   it("calls scrapeBundle (1-scrape collapse), not the legacy parallel pair", async () => {
     const deps = makeDeps();
     await calibrateFromScrape(BASE_INPUT, deps);
-    expect(deps.scrapeBundle).toHaveBeenCalledWith("testcreator", undefined, undefined);
+    expect(deps.scrapeBundle).toHaveBeenCalledWith("testcreator", undefined, undefined, { platform: "tiktok" });
     expect(deps.enrich).toHaveBeenCalledTimes(1);
   });
 });
@@ -208,7 +239,7 @@ describe("calibrateFromScrape — target path", () => {
       { ...BASE_INPUT, type: "target", handle: "refcreator", description: "productivity founders" },
       deps,
     );
-    expect(deps.scrapeBundle).toHaveBeenCalledWith("refcreator", undefined, undefined);
+    expect(deps.scrapeBundle).toHaveBeenCalledWith("refcreator", undefined, undefined, { platform: "tiktok" });
   });
 
   it("target with no handle runs a niche search from the description", async () => {
@@ -265,48 +296,202 @@ describe("calibrateFromScrape — onStage", () => {
   });
 });
 
-// ─── PLATFORM guard — the scrape stack is TikTok-only ──────────────────────────
+// ─── PLATFORM guard — YouTube has no post scraper ──────────────────────────────
 //
 // Live bug (2026-07-14): platform:"instagram" ran a TIKTOK scrape and returned HTTP 200 with a
 // full audience, a connected account marked `instagram`, and a snapshot carrying TikTok's
 // follower count. `platform` was written onto every row and passed to NOTHING. Because a handle
 // is not one identity across platforms, that builds a stranger's audience and calls it yours.
+// Since 2026-12-07 the platform reaches the scrape (Instagram reads Instagram); YouTube is refused.
 //
-// The load-bearing assertion in each test below is `scrapeBundle` NOT being called: an error
+// The load-bearing assertion in the refusal test is `scrapeBundle` NOT being called: an error
 // return alone would still pass if we scraped first and threw the result away.
 describe("calibrateFromScrape — platform guard", () => {
-  for (const platform of ["instagram", "youtube"] as const) {
-    it(`refuses ${platform} WITHOUT scraping — no Apify spend, no TikTok data`, async () => {
-      const deps = makeDeps();
+  it("refuses youtube WITHOUT scraping — no Apify spend, no TikTok data", async () => {
+    const deps = makeDeps();
 
-      const result = await calibrateFromScrape({ ...BASE_INPUT, platform }, deps);
+    const result = await calibrateFromScrape({ ...BASE_INPUT, platform: "youtube" }, deps);
 
-      expect(result).toMatchObject({ error: "platform_unsupported" });
-      // THE assertion: the TikTok scraper never ran.
-      expect(deps.scrapeBundle).not.toHaveBeenCalled();
-      expect(deps.scrapeNiche).not.toHaveBeenCalled();
-      expect(deps.enrich).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ error: "platform_unsupported" });
+    // THE assertion: nothing was scraped.
+    expect(deps.scrapeBundle).not.toHaveBeenCalled();
+    expect(deps.scrapeNiche).not.toHaveBeenCalled();
+    expect(deps.enrich).not.toHaveBeenCalled();
+  });
+
+  it("says the spec's YouTube words (§2-A) — never \"check the handle\", never \"only TikTok\"", async () => {
+    const result = await calibrateFromScrape({ ...BASE_INPUT, platform: "youtube" }, makeDeps());
+    expect(result).toEqual({
+      error: "platform_unsupported",
+      message: "YouTube can't be read into an audience yet.",
     });
-
-    it(`tells the user the truth about ${platform} — never "check the handle"`, async () => {
-      const result = await calibrateFromScrape({ ...BASE_INPUT, platform }, makeDeps());
-      const { message } = result as { message: string };
-      expect(message).toMatch(/TikTok/);
-      expect(message).not.toMatch(/check the handle/i);
-    });
-  }
+  });
 
   it("still calibrates TikTok — the guard does not break the path that works", async () => {
     const deps = makeDeps();
     const result = await calibrateFromScrape({ ...BASE_INPUT, platform: "tiktok" }, deps);
     expect("audience" in result).toBe(true);
-    expect(deps.scrapeBundle).toHaveBeenCalledWith("testcreator", undefined, undefined);
+    expect(deps.scrapeBundle).toHaveBeenCalledWith("testcreator", undefined, undefined, { platform: "tiktok" });
   });
 
   it("still allows `custom` — the DESCRIBED path claims no platform provenance", async () => {
     const deps = makeDeps();
     const result = await calibrateFromScrape({ ...BASE_INPUT, platform: "custom" }, deps);
     expect("error" in result).toBe(false);
+  });
+});
+
+describe("calibrateFromScrape — Instagram (spec 2026-12-07 §2-A)", () => {
+  it("reads the handle ON INSTAGRAM and labels the audience instagram", async () => {
+    const deps = makeDeps({ scrapeBundle: vi.fn(async () => makeIgBundle(50_000, 11)) });
+
+    const result = await calibrateFromScrape(IG_INPUT, deps);
+
+    expect(deps.scrapeBundle).toHaveBeenCalledWith("testcreator", undefined, undefined, { platform: "instagram" });
+    expect(deps.scrapeNiche).not.toHaveBeenCalled();
+    expect(deps.enrich).toHaveBeenCalledTimes(1);
+    const { audience } = result as {
+      audience: { platform: string; type: string; calibration: { source: string; handle: string } };
+    };
+    expect(audience.platform).toBe("instagram");
+    expect(audience.type).toBe("personal");
+    expect(audience.calibration).toMatchObject({ source: "scrape", handle: "testcreator" });
+  });
+
+  it("hands the raw Instagram bundle to persistence (onBundle), as TikTok's is", async () => {
+    const onBundle = vi.fn();
+    const bundle = makeIgBundle(50_000, 11);
+    await calibrateFromScrape(IG_INPUT, makeDeps({ scrapeBundle: vi.fn(async () => bundle), onBundle }));
+    expect(onBundle).toHaveBeenCalledWith(bundle);
+  });
+
+  it("a THIN Instagram account falls back to General and NEVER runs the TikTok niche search", async () => {
+    const onBundle = vi.fn();
+    const deps = makeDeps({
+      scrapeBundle: vi.fn(async () => makeIgBundle(0, THIN_MIN_VIDEOS - 1)),
+      scrapeNiche: vi.fn(async () => makeVideos(20)), // rich: a TikTok account would build from these
+      onBundle,
+    });
+
+    const result = await calibrateFromScrape(IG_INPUT, deps);
+
+    expect(result).toEqual({ fallback: "general", reason: "thin" });
+    expect(deps.scrapeNiche).not.toHaveBeenCalled();
+    expect(deps.enrich).not.toHaveBeenCalled();
+    expect(onBundle).not.toHaveBeenCalled();
+  });
+
+  it("an Instagram scrape that throws is scrape_failed, carrying the error's own text", async () => {
+    const deps = makeDeps({
+      scrapeBundle: vi.fn(async () => {
+        throw new Error("[apify:not_found_or_private] no reels for testcreator");
+      }),
+    });
+    expect(await calibrateFromScrape(IG_INPUT, deps)).toEqual({
+      error: "scrape_failed",
+      message: "[apify:not_found_or_private] no reels for testcreator",
+    });
+  });
+
+  it("`custom` with a handle is still read on TikTok", async () => {
+    const deps = makeDeps();
+    await calibrateFromScrape({ ...BASE_INPUT, platform: "custom" }, deps);
+    expect(deps.scrapeBundle).toHaveBeenCalledWith("testcreator", undefined, undefined, { platform: "tiktok" });
+  });
+
+  // The funnel builds ANOTHER creator's audience with type "target" + platform "instagram" + their
+  // handle. That handle is read on Instagram too — the same bundle, the same platform label.
+  it("a TARGET with an Instagram handle reads that account ON INSTAGRAM", async () => {
+    const deps = makeDeps({ scrapeBundle: vi.fn(async () => makeIgBundle(50_000, 11)) });
+
+    const result = await calibrateFromScrape(
+      { ...IG_INPUT, type: "target", handle: "refcreator", description: "productivity founders" },
+      deps,
+    );
+
+    expect(deps.scrapeBundle).toHaveBeenCalledWith("refcreator", undefined, undefined, { platform: "instagram" });
+    expect(deps.scrapeNiche).not.toHaveBeenCalled();
+    expect(deps.enrich).toHaveBeenCalledTimes(1);
+    const { audience } = result as {
+      audience: { platform: string; type: string; calibration: { source: string } };
+    };
+    expect(audience.platform).toBe("instagram");
+    expect(audience.type).toBe("target");
+    expect(audience.calibration).toMatchObject({ source: "scrape" });
+  });
+
+  it("tells enrichment the platform it read (Instagram's watch names a Reel)", async () => {
+    const ig = makeDeps({ scrapeBundle: vi.fn(async () => makeIgBundle(50_000, 11)) });
+    await calibrateFromScrape(IG_INPUT, ig);
+    expect(ig.enrich).toHaveBeenCalledWith(expect.objectContaining({ platform: "instagram" }), expect.anything());
+
+    const tiktok = makeDeps();
+    await calibrateFromScrape(BASE_INPUT, tiktok);
+    expect(tiktok.enrich).toHaveBeenCalledWith(expect.objectContaining({ platform: "tiktok" }), expect.anything());
+  });
+});
+
+// The reel actor takes any string, and a pasted link would reach its single-reel mode — so an
+// Instagram handle is reduced to the bare account name before anything is scraped.
+describe("calibrateFromScrape — Instagram handle normalisation", () => {
+  for (const raw of ["@ZachKing", "zachking", "instagram.com/zachking", "https://www.instagram.com/zachking/"]) {
+    it(`reads ${JSON.stringify(raw)} as the account "zachking"`, async () => {
+      const deps = makeDeps({ scrapeBundle: vi.fn(async () => makeIgBundle(50_000, 11)) });
+
+      await calibrateFromScrape({ ...IG_INPUT, handle: raw }, deps);
+
+      expect(deps.scrapeBundle).toHaveBeenCalledWith("zachking", undefined, undefined, { platform: "instagram" });
+    });
+  }
+
+  for (const raw of [
+    "zach king", // not a handle at all
+    "https://www.instagram.com/reel/DgIg000/", // a reel link — the actor's single-reel mode
+    "https://www.tiktok.com/@zachking", // a TikTok account — a stranger on Instagram
+  ]) {
+    it(`refuses ${JSON.stringify(raw)} as scrape_failed WITHOUT scraping`, async () => {
+      const onStage = vi.fn();
+      const deps = makeDeps({ onStage });
+
+      const result = await calibrateFromScrape({ ...IG_INPUT, handle: raw }, deps);
+
+      expect(result).toEqual({
+        error: "scrape_failed",
+        message: "[apify:not_found_or_private] not an Instagram handle",
+      });
+      expect(deps.scrapeBundle).not.toHaveBeenCalled();
+      expect(deps.scrapeNiche).not.toHaveBeenCalled();
+      expect(deps.enrich).not.toHaveBeenCalled();
+      expect(onStage).not.toHaveBeenCalled();
+    });
+  }
+
+  // With no handle the only path left is the niche search — TikTok's discover actor — which would
+  // build an "Instagram" audience from strangers' TikToks. Refused before any spend, as base did.
+  it("refuses an Instagram build with NO handle as platform_unsupported WITHOUT any spend", async () => {
+    const onStage = vi.fn();
+    const deps = makeDeps({ onStage });
+
+    const result = await calibrateFromScrape(
+      { ...IG_INPUT, handle: undefined, type: "target", description: "small business productivity tools" },
+      deps,
+    );
+
+    expect(result).toEqual({
+      error: "platform_unsupported",
+      message:
+        "An Instagram audience is read from an Instagram handle. Add the handle, or describe the audience instead.",
+    });
+    expect(deps.scrapeNiche).not.toHaveBeenCalled();
+    expect(deps.scrapeBundle).not.toHaveBeenCalled();
+    expect(deps.enrich).not.toHaveBeenCalled();
+    expect(onStage).not.toHaveBeenCalled();
+  });
+
+  it("leaves a TikTok handle exactly as given — today's handling", async () => {
+    const deps = makeDeps();
+    await calibrateFromScrape({ ...BASE_INPUT, handle: "@TestCreator" }, deps);
+    expect(deps.scrapeBundle).toHaveBeenCalledWith("@TestCreator", undefined, undefined, { platform: "tiktok" });
   });
 });
 
@@ -391,5 +576,32 @@ describe("calibrateFromScrape — onBundle (one scrape feeds persistence too)", 
     await calibrateFromScrape(BASE_INPUT, deps);
 
     expect(onBundle).not.toHaveBeenCalled();
+  });
+});
+
+describe("calibrateFromScrape — the reveal draws no rate a platform does not publish", () => {
+  it("Instagram: top reels by likes + comments per view; saveRate and shareRate null", async () => {
+    const result = await calibrateFromScrape(IG_INPUT, makeDeps({ scrapeBundle: vi.fn(async () => makeIgBundle(50_000, 11)) }));
+    const { reveal } = result as { reveal: RevealData };
+
+    expect(reveal.posts.map((p) => p.caption)).toEqual(["Reel 0", "Reel 1", "Reel 2", "Reel 3", "Reel 4", "Reel 5"]);
+    expect(reveal.posts[0]).toEqual({ plays: 10_000, saveRate: null, shareRate: null, caption: "Reel 0" });
+    expect(reveal.posts.every((p) => p.saveRate === null && p.shareRate === null)).toBe(true);
+  });
+
+  it("Instagram: the ranking is by likes + comments per view, not the order the scrape returned", async () => {
+    // makeIgBundle lists Reel 0 (most liked) first, so a tie-at-0 stable sort would pass the test above.
+    const reversed = { ...makeIgBundle(50_000, 11), videos: makeIgVideos(11).reverse() };
+    const result = await calibrateFromScrape(IG_INPUT, makeDeps({ scrapeBundle: vi.fn(async () => reversed) }));
+    const { reveal } = result as { reveal: RevealData };
+
+    expect(reveal.posts.map((p) => p.caption)).toEqual(["Reel 0", "Reel 1", "Reel 2", "Reel 3", "Reel 4", "Reel 5"]);
+  });
+
+  it("TikTok: unchanged — the top post by (saves + shares) per view, with both rates", async () => {
+    const result = await calibrateFromScrape(BASE_INPUT, makeDeps());
+    const { reveal } = result as { reveal: RevealData };
+    // makeVideos(15): vid_14 has views 2400, saves 17, shares 19 → 0.71% / 0.79%.
+    expect(reveal.posts[0]).toEqual({ plays: 2400, saveRate: 0.71, shareRate: 0.79, caption: "Video caption 14 #content #creator" });
   });
 });

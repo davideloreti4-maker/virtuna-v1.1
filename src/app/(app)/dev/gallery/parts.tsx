@@ -21,6 +21,7 @@ import { MoreSheet, SKILL_MENU, type Lens } from "@/components/thread-next/more-
 import { EvidenceRow, RunStatus } from "@/components/thread-next/run-status";
 import { CopyButton, QuietCopyButton, QuietSaveButton, SaveButton } from "@/components/thread-next/sheet-actions";
 import { StreamedAnswer } from "@/components/thread-next/streamed-text";
+import { TurnActions } from "@/components/thread-next/turn-actions";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
@@ -576,7 +577,12 @@ export function GalleryPart({ part }: { part: PartId }) {
     case "edit-gone":
       return <EditPart which="gone" />;
     case "streamed-answer":
-      return <StreamedAnswer text={PROSE} live={false} copyText={PROSE} />;
+      return (
+        <>
+          <StreamedAnswer text={PROSE} live={false} />
+          <TurnActions copyText={PROSE} />
+        </>
+      );
     case "streamed-live":
       return <StreamingPart />;
     case "field-rest":

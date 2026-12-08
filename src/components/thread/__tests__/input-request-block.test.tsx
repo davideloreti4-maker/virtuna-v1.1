@@ -11,7 +11,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import type { InputRequestBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
-import { RUN_FAILURE_SENTINEL, runErrorCopy } from "@/lib/net/run-failure";
+import { RUN_FAILURE_SENTINEL, runErrorCopy, UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 
 // ── Mutable mock state per stream hook (flip fields, then render) ─────────────────
 const remixState = { start: vi.fn(async () => {}), isStreaming: false, error: null as string | null, isDone: false, stages: [] as unknown[] };
@@ -304,26 +304,66 @@ describe("Account field (kind: none — a confirm button)", () => {
     // The run button is still available.
     expect(screen.getByText("Read my account →")).toBeTruthy();
   });
+
+  // The stream hook names the usage cap (the route's `cause: "upstream_limit"`) and a scrape TikTok
+  // refused (`scrape_failed`) as sentinels (run-failure.ts). Printed raw they put
+  // "maven:run-failure/…" in front of the creator; they must read as the cause's own copy.
+  it("the usage cap, as the stream hook names it, says the spec sentence (2026-12-07 §4)", () => {
+    accountState.error = RUN_FAILURE_SENTINEL.upstreamLimit;
+    renderField(ACCOUNT);
+    const shown = screen.getByRole("alert").textContent ?? "";
+    expect(shown).not.toMatch(/maven:/);
+    expect(shown).toBe(UPSTREAM_LIMIT_MESSAGE);
+  });
+
+  it("a named failure cause reads as its copy, never as the sentinel", () => {
+    accountState.error = RUN_FAILURE_SENTINEL.accountScrape;
+    renderField(ACCOUNT);
+    const copy = runErrorCopy(RUN_FAILURE_SENTINEL.accountScrape, "account");
+    const shown = screen.getByRole("alert").textContent ?? "";
+    expect(shown).not.toMatch(/maven:/);
+    expect(shown).toBe(`${copy.headline} ${copy.body}`);
+  });
+
+  it("a failure nobody named shows the route's own sentence as written", () => {
+    accountState.error = "We couldn't load your posts right now. That's on our side, and nothing was charged. Try again in a few minutes.";
+    renderField(ACCOUNT);
+    expect(screen.getByRole("alert").textContent).toBe(accountState.error);
+  });
 });
 
-describe("Test field (kind: upload — a video file OR a TikTok URL)", () => {
+describe("Test field (kind: upload — a video file OR a TikTok or Instagram link)", () => {
   it("renders the video drop, a URL field, and the Test CTA", () => {
     renderField(TEST);
     expect(screen.getByText("Test it →")).toBeTruthy();
     expect(screen.getByPlaceholderText("https://tiktok.com/…")).toBeTruthy();
   });
 
-  it("a TikTok URL submit runs the full analyze pipeline with tiktok_url mode", () => {
+  it("a TikTok link submit runs the full analyze pipeline as a video link", () => {
     renderField(TEST);
     fireEvent.change(screen.getByPlaceholderText("https://tiktok.com/…"), {
       target: { value: "https://tiktok.com/@x/video/1" },
     });
     fireEvent.click(screen.getByText("Test it →"));
     expect(analysisState.start).toHaveBeenCalledWith({
-      input_mode: "tiktok_url",
+      input_mode: "video_url",
       content_type: "video",
-      tiktok_url: "https://tiktok.com/@x/video/1",
+      video_url: "https://tiktok.com/@x/video/1",
       run_nonce: expect.any(String), // the run's own nonce: one card per run
+    });
+  });
+
+  it("an Instagram reel link submit runs the full analyze pipeline as a video link", () => {
+    renderField(TEST);
+    fireEvent.change(screen.getByPlaceholderText("https://tiktok.com/…"), {
+      target: { value: "https://www.instagram.com/reel/DgkqUK1xkF0/" },
+    });
+    fireEvent.click(screen.getByText("Test it →"));
+    expect(analysisState.start).toHaveBeenCalledWith({
+      input_mode: "video_url",
+      content_type: "video",
+      video_url: "https://www.instagram.com/reel/DgkqUK1xkF0/",
+      run_nonce: expect.any(String),
     });
   });
 
@@ -336,11 +376,24 @@ describe("Test field (kind: upload — a video file OR a TikTok URL)", () => {
     expect(analysisState.start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Test it →"));
     expect(analysisState.start).toHaveBeenCalledWith({
-      input_mode: "tiktok_url",
+      input_mode: "video_url",
       content_type: "video",
-      tiktok_url: "https://tiktok.com/@x/video/7",
+      video_url: "https://tiktok.com/@x/video/7",
       run_nonce: expect.any(String), // the run's own nonce: one card per run
     });
+  });
+
+  it("an Instagram reel prefill arrives valid: no error, and the Test CTA is enabled on first render", () => {
+    // The chat loop seeds Instagram links too (resolvePrefill → parseVideoLink); the field must
+    // accept on first render what the loop accepted, or the seeded link greets the creator with
+    // an error and a dead button.
+    renderField({ ...TEST, props: { ...TEST.props, prefill: "https://www.instagram.com/reel/DgkqUK1xkF0/" } });
+    expect((screen.getByPlaceholderText("https://tiktok.com/…") as HTMLInputElement).value).toBe(
+      "https://www.instagram.com/reel/DgkqUK1xkF0/",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByText("Test it →").closest("button") as HTMLButtonElement).disabled).toBe(false);
+    expect(analysisState.start).not.toHaveBeenCalled();
   });
 
   it("an invalid URL and no file runs nothing (the CTA stays disabled)", () => {
@@ -350,7 +403,7 @@ describe("Test field (kind: upload — a video file OR a TikTok URL)", () => {
     });
     fireEvent.click(screen.getByText("Test it →"));
     expect(analysisState.start).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert").textContent).toMatch(/tiktok video url/i);
+    expect(screen.getByRole("alert").textContent).toBe("Paste a TikTok or Instagram video link.");
   });
 
   it("on analysis complete it builds the in-thread card and reloads once", async () => {
@@ -378,6 +431,14 @@ describe("Test field (kind: upload — a video file OR a TikTok URL)", () => {
     await waitFor(() => expect(screen.getByText("See the full breakdown →")).toBeTruthy());
     expect(onComplete).not.toHaveBeenCalled();
     expect((screen.getByText("See the full breakdown →") as HTMLAnchorElement).getAttribute("href")).toBe("/analyze/an-2");
+  });
+
+  it("a run that ended on an unreadable link shows the cause's words, never the sentinel", () => {
+    analysisState.phase = "error";
+    analysisState.error = RUN_FAILURE_SENTINEL.reelIsPhoto;
+    renderField(TEST);
+    expect(screen.getByRole("alert").textContent).toBe("That post is a photo. Paste a reel link. Nothing was charged.");
+    expect(document.body.textContent).not.toContain("maven:run-failure");
   });
 });
 

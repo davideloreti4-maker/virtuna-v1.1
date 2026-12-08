@@ -10,8 +10,8 @@
  * still says what this file refuses to become.) It reuses the validated sub-parts only:
  *   - VideoUpload (bare) for the `+` upload (its existing MP4/MOV + 200MB
  *     validation is the trust-boundary-adjacent UX check; the server re-validates).
- *   - A TikTok-only client URL check (D-21) mirroring the server regex at
- *     /api/analyze (route L465). Client = fast UX reject; server = trust boundary.
+ *   - A TikTok-or-Instagram client link check (D-21, `parseVideoLink`) shared with the
+ *     server at /api/analyze. Client = fast UX reject; server = trust boundary.
  *   - The proven submit -> create -> navigate loop lifted from Board.tsx
  *     (L300-345) — the home is NOT the Konva board, so this replicates that
  *     flow instead of importing Board.
@@ -89,6 +89,7 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/components/ui/toast";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOnline } from "@/hooks/use-online";
+import { useTurnChoice } from "@/hooks/use-turn-choice";
 import { createClient } from "@/lib/supabase/client";
 import {
   ComposerControls,
@@ -143,6 +144,8 @@ import { answerIsIn } from "@/lib/thread-next/answer-in";
 import { subscribeLetGoRunsEnded } from "@/lib/thread-next/let-go-runs";
 import { noteRunEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
 import { anySheetOpen, subscribeOpenSheets } from "@/lib/thread-next/open-sheets";
+import { TurnOpsContext, type TurnOps } from "@/lib/thread-next/turn-ops-context";
+import { chooseVersion, newestVersionOf, shownChoiceOf } from "@/lib/thread-next/turn-ops";
 import { cleanThreadTitle, isSimulationTurn } from "@/lib/threads/title";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import type { ThreadSummary } from "@/hooks/queries/use-threads";
@@ -205,12 +208,10 @@ import { detectRefineIntent } from "@/lib/tools/refine";
 // gates the two client behaviours the stage adds: card CTAs entering the agent loop instead of a
 // pinned one-shot (B1), and chips carrying their pack as data (B2).
 import { ONE_BRAIN_ENABLED } from "@/lib/tools/one-brain-flag";
-// TikTok-only client check (D-21, WR-01). The pattern is the SHARED trust-
-// boundary regex (src/lib/tiktok-url.ts) imported by BOTH the composer and the
-// server /api/analyze route, so the fast UX reject can never drift from the
-// server check. ContentForm's SOCIAL_URL_PATTERN ALSO allows Instagram — the
-// slim composer must NOT (TikTok-only for v1).
-import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
+// Video link client check (D-21, WR-01): a TikTok or Instagram video link (spec 2026-12-07 §2-C).
+// parseVideoLink is the SHARED parser imported by BOTH the composer and the server /api/analyze
+// route, so the fast UX reject can never drift from the server check.
+import { parseVideoLink } from "@/lib/platform/video-link";
 import { track } from "@/lib/analytics/funnel-events";
 import { consumePendingUpload } from "@/lib/onboarding/pending-upload";
 import type { Verb } from "@/lib/room-contract/types";
@@ -246,10 +247,10 @@ const ReadingLimitDialog = dynamic(
   { ssr: false }
 );
 
-const PLACEHOLDER_EMPTY = "Paste a TikTok link or drop a video…";
+const PLACEHOLDER_EMPTY = "Paste a TikTok or Instagram link or drop a video…";
 const PLACEHOLDER_ACTIVE = "Ask about this simulation…";
-const ERROR_NON_TIKTOK =
-  "Attila reads TikTok videos for now. Paste a TikTok link or upload the file.";
+const ERROR_NOT_A_VIDEO_LINK =
+  "Paste a TikTok or Instagram video link, or upload the file.";
 // WR-04 — Test upload pre-flight failures. These branches return BEFORE stream.start,
 // so stream.phase never owns the error; without these the button just went dead-quiet.
 const ERROR_SESSION_EXPIRED =
@@ -385,6 +386,10 @@ const REOPENED_WAIT_MS = 2 * 60_000;
 // simulation runs 1 to 4 min, and its route's limit is 300 s. This is that limit plus a margin.
 const REOPENED_SIM_WAIT_MS = 5 * 60_000;
 const REOPENED_POLL_MS = 3_000;
+// A chat run that ended stopped or cut off is read into history (final review 2026-12-08): at most this many
+// reads, this far apart, until one names its turn. A Stop's rows land a moment after the abort.
+const ENDED_EARLY_READS = 3;
+const ENDED_EARLY_READ_GAP_MS = 1_500;
 // The new look's short placeholders: `@/components/thread-next/field-copy` (shared with /dev/field).
 
 // ── Evidence-drop affordance (D-07 / 05-UI-SPEC Surface 3) ───────────────────
@@ -1419,15 +1424,15 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     onRehydratingChange?.(rehydrating);
   }, [rehydrating, onRehydratingChange]);
 
-  // URL validity: empty is "neutral" (no error, just disabled); non-empty +
-  // non-TikTok shows the D-21 reject; a valid TikTok URL enables submit.
+  // URL validity: empty is "neutral" (no error, just disabled); non-empty + not a TikTok or
+  // Instagram video link shows the D-21 reject; a valid link enables submit.
   const trimmedUrl = url.trim();
   const hasUrl = trimmedUrl.length > 0;
-  const isValidTikTok = hasUrl && TIKTOK_URL_PATTERN.test(trimmedUrl);
-  const showUrlError = hasUrl && !isValidTikTok && activeTool === "test";
+  const isValidVideoLink = hasUrl && parseVideoLink(trimmedUrl) !== null;
+  const showUrlError = hasUrl && !isValidVideoLink && activeTool === "test";
 
   // Submit is enabled:
-  //  - Test tool: valid TikTok URL OR staged upload, not mid-submit.
+  //  - Test tool: valid TikTok or Instagram video link OR staged upload, not mid-submit.
   //  - Idea tool: always (empty = Auto; typed = seeded). Not mid-submit/streaming.
   //  - Hooks tool: always (empty = Auto/anchored; typed = seeded — D-09).
   //    VALIDATION: server independently caps ask length (WARNING-5, T-03-15).
@@ -1468,7 +1473,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                     // Edit (the editor's door): a video and nothing else; a link is not a take.
                     : activeTool === "edit"
                       ? file !== null && !submitting
-                      : (isValidTikTok || file !== null) && !submitting;
+                      : (isValidVideoLink || file !== null) && !submitting;
 
   // ── Open-thread rehydration (Task 3 — D-14/THREAD-07) ─────────────────────
   // On mount, fetch the user's open-thread messages from GET /api/threads/open
@@ -2374,9 +2379,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // nothing new leaves the stopped turn on screen. Before paint, so the ask is never drawn twice.
   // A stopped "Retry the rest" (turn durability §4.5) stores no ask: its words join the cut-off turn
   // already in history. It is in once a read brings the row the route saves for its Stop, named by
-  // the resume's own turn id (`historyNamesTurn`); the ask is not looked for.
+  // the resume's own turn id (`historyNamesTurn`); the ask is not looked for. A stopped Try again or Edit
+  // goes by the same rule (below).
   const stoppedTailReset = activeRun?.isStopped ? activeRun.reset : null;
-  const stoppedResumeTurn = activeRun?.stream === "chat" && chat.resumeOf ? chat.turnId : null;
+  // …and a stopped Try again or Edit (chat regenerate and edit §6.6): it adds no turn and its words can equal
+  // the version it replaces, so it is in once a read brings the row its Stop saved, named by its turn id.
+  const stoppedResumeTurn = activeRun?.stream === "chat" && (chat.resumeOf || chat.replaces) ? chat.turnId : null;
   const stoppedSinceRef = useRef<{ turns: number; ask: string | null; turnId: string | null } | null>(null);
   useLayoutEffect(() => {
     if (!stoppedTailReset) {
@@ -2406,6 +2414,36 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   useLayoutEffect(() => {
     if (cutOffTail && historyNamesTurn(persistedChatTurns, cutOffTail)) chatReset();
   }, [cutOffTail, persistedChatTurns, chatReset]);
+
+  // New look (final review 2026-12-08): a chat run that ended stopped or cut off is read into history. No
+  // fold reads the thread for it, so its turn stayed live (no Try again, no Edit) until some later read. A
+  // read goes on screen only once it names the turn (`historyNamesTurn`), and the two tails above then hand
+  // the turn over. A Stop's rows are saved a moment after the abort, so a read that does not name it yet is
+  // made again: `ENDED_EARLY_READS` in all, `ENDED_EARLY_READ_GAP_MS` apart. A thread switch or a new send
+  // ends the reads (the run's state goes with it). Flag off: nothing.
+  const endedEarlyTurn =
+    NEW_LOOK_ENABLED && activeRun?.stream === "chat" && !activeRun.isStreaming && (chat.isStopped || chat.cutOffTurnId !== null)
+      ? (chat.cutOffTurnId ?? chat.turnId)
+      : null;
+  useEffect(() => {
+    if (!endedEarlyTurn) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const read = async (n: number) => {
+      const messages = await readChatThread();
+      if (cancelled) return;
+      if (messages && historyNamesTurn(orderedTurns(messages), endedEarlyTurn)) {
+        applyChatThread(messages);
+        return;
+      }
+      if (n < ENDED_EARLY_READS) timer = setTimeout(() => void read(n + 1), ENDED_EARLY_READ_GAP_MS);
+    };
+    void read(1);
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [endedEarlyTurn, readChatThread, applyChatThread]);
 
   // NOTE (2026-07-29): the "late follow-up → one more reload" effect that lived here is GONE, and
   // deliberately so. It existed because the fold above fired on `done` and therefore always reloaded
@@ -2541,6 +2579,64 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     [chat, platform, showSentTurn, sendOrHold, setLastUserTurn],
   );
 
+  // ── Try again, Edit and the version arrows (spec 2026-12-07-chat-regenerate-edit §6.3–§6.6) ──
+  // A replacement is a chat send naming the version it replaces (`replaces`): the turn re-runs in place,
+  // held like a chip while the last stream closes. `versionCount` is the arrows' n while it runs (one more
+  // than the turn has, or as many when it answers a failed version in place).
+  // A flip of the last turn's arrows: drawn at once, saved once flips settle (`useTurnChoice`), and named by
+  // every chat send meanwhile (`chat.chosenRef`, kept below). Every send from the field saves a flip still
+  // settling first (`flushTurnChoice`), so a row it stores with no question of its own (a Read, a refine)
+  // lands in the version on screen.
+  const { save: saveTurnChoice, cancel: cancelTurnChoice, flush: flushTurnChoice } = useTurnChoice(openThreadId);
+  const [replaceVersionCount, setReplaceVersionCount] = useState<number | null>(null);
+  const { start: chatStart } = chat;
+  const replaceLastTurn = useCallback(
+    (replaces: string, ask: string, versionCount: number, skill?: string) => {
+      const t = ask.trim();
+      if (!t) return;
+      sendOrHold(() => {
+        // A flip still settling is dropped: the replacement makes its own version current, and a flip
+        // saved after its new question would make the older version current on reload.
+        cancelTurnChoice();
+        showSentTurn();
+        setLastUserTurn(t);
+        setReplaceVersionCount(versionCount);
+        chatReset();
+        void chatStart(t, platform, skill, { replaces });
+      });
+    },
+    [chatStart, chatReset, platform, showSentTurn, sendOrHold, setLastUserTurn, cancelTurnChoice],
+  );
+  // A flip names the newest version on screen: the route refuses it once a newer one is stored (a Try again
+  // pressed while it was in flight, or one from another tab), so that version's late rows stay in it.
+  const chooseLastVersion = useCallback(
+    (userMessageId: string) => {
+      const newest = newestVersionOf(persistedChatTurns);
+      if (!newest) return;
+      setPersistedChatTurns((turns) => chooseVersion(turns, userMessageId));
+      saveTurnChoice(userMessageId, newest);
+    },
+    [saveTurnChoice, persistedChatTurns],
+  );
+  // A live Try again or Edit (§6.6) draws in place of the turn it replaces: that turn is not drawn while the
+  // replacement owns the live slot (`persistedStreamTurns`, below). The fold (or a stopped replacement's
+  // reset) brings it back, on its new version.
+  const replacingId = activeRun?.stream === "chat" ? chat.replaces : null;
+  const lastPersisted = persistedChatTurns[persistedChatTurns.length - 1];
+  const replacingLast =
+    !!replacingId && !!lastPersisted && (lastPersisted.versions ?? [lastPersisted]).some((v) => v.userMessageId === replacingId);
+  // A stopped or cut-off replacement in the live slot: the route has stored its version, the newest and so
+  // the current one, but no read has brought it yet, so the turns still show the version it replaced.
+  const replacementStored = replacingLast && (!!activeRun?.isStopped || chat.cutOffTurnId !== null);
+  // The version of the last turn on screen, for every chat send (`chosen`). Before paint, so no send reads
+  // a stale one. None while a stored replacement holds the live slot: naming the version it replaced would
+  // make that one current again under the next question. A replacement that never reached the route (a
+  // failed request) leaves the shown version named, a flip it cancelled included.
+  const chosenRef = chat.chosenRef;
+  useLayoutEffect(() => {
+    chosenRef.current = replacementStored ? null : shownChoiceOf(persistedChatTurns);
+  }, [persistedChatTurns, chosenRef, replacementStored]);
+
   // Stage a dropped/selected evidence file. Unsupported types (.docx/.pdf — D-09)
   // set the inline muted reject; never a blocking modal. Server re-validates (T-05-18).
   const acceptEvidenceFile = useCallback((f: File) => {
@@ -2559,6 +2655,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // block is persisted to the open thread — reloadProfileThread surfaces it.
   const handleProfileSubmit = useCallback(async () => {
     if (!evidenceFile || profiling) return;
+    flushTurnChoice();
     const kind = classifyEvidence(evidenceFile);
     if (kind === null) {
       setEvidenceError(EVIDENCE_UNSUPPORTED);
@@ -2643,7 +2740,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     } finally {
       setProfiling(false);
     }
-  }, [evidenceFile, profiling, reloadProfileThread]);
+  }, [evidenceFile, profiling, reloadProfileThread, flushTurnChoice]);
 
   // The profile-read card owns its own "Simulate a message →" CTA, which POSTs to
   // /api/tools/simulate and persists the reaction-distribution to the SAME open thread
@@ -2817,7 +2914,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   }, [account, ensureThreadForSend, hintThreadTitle, setLastUserTurn]);
 
   // ── Submit -> create (lifted/adapted from Board.tsx handleContentSubmit) ──
-  // Slim: only the TikTok-URL and video-upload paths for Test; Ideas pipeline for Idea.
+  // Slim: only the video-link and video-upload paths for Test; Ideas pipeline for Idea.
   // CRITICAL: Idea path NEVER sets pendingSealRef or calls stream.start (T-03-13).
   //
   // `toolOverride` exists for ONE reason: the one-shot. A retry fires long after `activeTool`
@@ -2830,6 +2927,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // Null for every other send, which then goes exactly as before.
   const remixBriefRef = useRef<{ url: string; brief: string } | null>(null);
   const handleSubmit = useCallback(async (toolOverride?: ToolId) => {
+    flushTurnChoice();
     const tool = toolOverride ?? activeTool;
 
     // The editor (plan 2026-11-24-editor-screens-a, Task 16): a staged video sent with Edit goes to its own page. No run and no
@@ -2879,7 +2977,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
 
     // THE ONE-SHOT (Lane 2 step 5). Called at the exact point a branch DISPATCHES a run —
     // never at the top, because a branch that bails (the General-verb audience gate, an
-    // expired session, a failed upload, a non-TikTok URL) must leave the arm intact so the
+    // expired session, a failed upload, a text that is not a video link) must leave the arm intact so the
     // creator can just press send again rather than re-arming from the grid.
     //
     // Two writes, and they are not the same fact: `runningTool` remembers what is on screen
@@ -3250,6 +3348,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             input_mode: "video_upload",
             content_type: "video",
             video_storage_path: path,
+            // The run platform (spec 2026-12-07 §2-D): only Instagram is sent; otherwise the server
+            // keeps the tested audience's platform (TikTok for anything but Instagram).
+            ...(platform === "instagram" ? { platform: "instagram" as const } : {}),
             ...runTags(),
           })
           .catch(() => {
@@ -3272,7 +3373,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       return;
     }
 
-    if (!isValidTikTok) return;
+    if (!isValidVideoLink) return;
     captureUserTurn(trimmedUrl); // A3 optimistic echo (drives testSubmitTurn)
     setSubmitError(null);
     setSubmitting(true);
@@ -3289,9 +3390,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       armFired();
       await stream
         .start({
-          input_mode: "tiktok_url",
+          input_mode: "video_url",
           content_type: "video",
-          tiktok_url: trimmedUrl,
+          video_url: trimmedUrl,
           ...runTags(),
         })
         .catch(() => {
@@ -3301,7 +3402,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       setSubmitting(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTool, file, editOpen, testBrief, isValidTikTok, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread]);
+  }, [activeTool, file, editOpen, testBrief, isValidVideoLink, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread, flushTurnChoice]);
 
   // ── Seam 4 — the launch-seed inlet (THE-CONTRACT.md §3) ────────────────────────
   // A surface (the start page's embedded composer) hands a composed intent off as a
@@ -3343,7 +3444,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     }
 
     // Runnable from a text seed? Make (hooks/idea/script) runs even empty (Auto mode). Ask
-    // (chat) needs a thought. Test runs headless from a valid TikTok URL — OR from a file the
+    // (chat) needs a thought. Test runs headless from a valid TikTok or Instagram link — OR from a file the
     // surface staged for us (above). Without a staged file an upload still degrades to
     // pre-fill, which stays the safe fallback for every surface that can't stage one.
     const runnable =
@@ -3352,7 +3453,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         : tool === "chat"
           ? !!seedParam?.trim()
           : tool === "test"
-            ? (!!seedParam && TIKTOK_URL_PATTERN.test(seedParam.trim())) || !!stagedUpload
+            ? (!!seedParam && parseVideoLink(seedParam.trim()) !== null) || !!stagedUpload
             : false;
     if (runParam && runnable) setPendingAutoRun(true);
 
@@ -3662,7 +3763,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // inert tiles. Those handlers now come from OutlierGridActionsContext (provided at the thread
   // root), so Explore renders in the one stream like every other skill and NOTHING is filtered:
   // the flat indices the stream anchors and the ledger scores are the same array, by construction.
-  const persistedStreamTurns = persistedChatTurns;
+  // A live Try again or Edit leaves out the turn it replaces (`replacingLast`, §6.6).
+  const persistedStreamTurns = replacingLast ? persistedChatTurns.slice(0, -1) : persistedChatTurns;
   const persistedFlatBlocks = persistedStreamTurns.flatMap((t) => t.blocks);
   // The live tail's cards — whichever run owns the thread's last turn. Keyed on the RUN, never on a
   // chip: the room reacts to what is on screen, and what is on screen is now always the active run.
@@ -3834,8 +3936,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           .start(
             {
               ...(storagePath
-                ? { input_mode: "video_upload" as const, content_type: "video", video_storage_path: storagePath }
-                : { input_mode: "tiktok_url" as const, content_type: "video", tiktok_url: url }),
+                ? {
+                    input_mode: "video_upload" as const,
+                    content_type: "video",
+                    video_storage_path: storagePath,
+                    ...(platform === "instagram" ? { platform: "instagram" as const } : {}),
+                  }
+                : { input_mode: "video_url" as const, content_type: "video", video_url: url }),
               ...runTags(),
             },
           )
@@ -3846,7 +3953,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         setSubmitting(false);
       }
     },
-    [ensureThreadForSend, stream, setLastUserTurn],
+    [ensureThreadForSend, stream, setLastUserTurn, platform],
   );
 
   // ── The funnel-return inlet (ONBOARDING-FUNNEL-DESIGN.md §0b②) ─────────────
@@ -4234,6 +4341,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           step: activeRun.stream === "chat" ? chat.step : null,
           // The chat route cut it off (turn durability §4.5): the cut-off line and Retry the rest.
           cutOff: liveCutOff,
+          // A live Try again or Edit: its arrows at n / n, disabled (§6.6).
+          versionCount: replacingId ? replaceVersionCount : null,
           onRetry: retryActiveRun,
           onFindOutliers: activeRun.outliersAvailable ? findOutliersActiveRun : undefined,
         },
@@ -4279,6 +4388,21 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     stream.analysisId !== cardedId;
   const testSubmitPending =
     (runningTool === "test" || testUploading) && (submitting || testAnalyzing || carding || testCardDue);
+  // The thread's Try again, Edit and version choice (§6.3–§6.5), for the turn renderer. Busy (every arrow
+  // disabled) while any run is live: the video's, and the field's own sends (an evidence read) included.
+  // Flag off: none.
+  const turnOps = useMemo<TurnOps | null>(
+    () =>
+      NEW_LOOK_ENABLED
+        ? {
+            tryAgain: ({ userMessageId, ask, skill, versionCount }) => replaceLastTurn(userMessageId, ask, versionCount, skill),
+            edit: ({ userMessageId, text, versionCount }) => replaceLastTurn(userMessageId, text, versionCount),
+            choose: chooseLastVersion,
+            busy: isAnyStreaming || testSubmitPending || submitting || profiling,
+          }
+        : null,
+    [replaceLastTurn, chooseLastVersion, isAnyStreaming, testSubmitPending, submitting, profiling],
+  );
   // New look: the video this turn sent, as a tile above the bubble (plan 2026-11-20, Task 4). Only
   // while `file` is still that video: the upload path echoes `file.name` as the turn
   // (captureUserTurn), so the names match. A clip staged after the send (or a link run) never
@@ -4468,6 +4592,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // that was never the problem. So a named cause overrules it; an unnamed failure keeps it.
   const testRunCause = runFailureCauseOf(stream.error);
   const testRunCauseCopy = runErrorCopy(stream.error, "test");
+  // A photo stays a photo: a retry would start another paid reel run and fail the same way. The copy says what to do
+  // instead (paste a reel or video link), so that turn offers no retry.
+  const testRunCannotSucceed = testRunCause === "reelIsPhoto" || testRunCause === "postIsPhoto";
   const testFailedTurn = testRunFailed
     ? // The sent video only, as on testSubmitTurn above (`testTurnVideo`).
       videoTurn(
@@ -4496,8 +4623,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // The retry SURVIVES a named cause — the run is still free to repeat, and removing the
           // button would strand a user whose session or connection comes back a second later. Only
           // its label changes, to name the precondition ("Retry after signing in") rather than
-          // inviting a tap that earns the same 401 forever.
-          onRetry={testRunStillAlive ? undefined : () => void handleSubmit("test")}
+          // inviting a tap that earns the same 401 forever. The one exception is a photo
+          // (`testRunCannotSucceed`): no retry can ever read it.
+          onRetry={testRunStillAlive || testRunCannotSucceed ? undefined : () => void handleSubmit("test")}
           retryLabel={testRunCause ? testRunCauseCopy.retryLabel : "Retry the video test"}
         />,
       )
@@ -4528,6 +4656,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
      <SimulateVideoContext.Provider value={simulateVideoInRoom}>
      <InThreadInputContext.Provider value={inThreadInputValue}>
       <FollowupContext.Provider value={sendChatFollowup}>
+      <TurnOpsContext.Provider value={turnOps}>
        {/* Card-CTA contexts lifted to the thread root (thread-unification Phase 1): any card rendered
            through MessageBlocks — persisted stream OR live view — keeps its "Test full →" / "Write the
            script →" / "Develop into hooks →" / "Develop this →" action. The callbacks already exist in
@@ -4578,6 +4707,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
          </HookWriteScriptContext.Provider>
         </HookTestContext.Provider>
        </PlatformContext.Provider>
+      </TurnOpsContext.Provider>
       </FollowupContext.Provider>
      </InThreadInputContext.Provider>
     </SimulateVideoContext.Provider>
@@ -4840,7 +4970,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                           ? "Paste a TikTok URL to decode and remix"
                           : hasSimulation
                             ? "Ask about this simulation"
-                            : "Paste a TikTok link"
+                            : "Paste a TikTok or Instagram link"
               }
               aria-invalid={showUrlError || undefined}
               className={cn(
@@ -5000,10 +5130,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           </div>
         </div>
 
-        {/* Errors — non-TikTok URL (D-21), Test tool only. Upload-type errors are surfaced by VideoUpload. */}
+        {/* Errors — not a TikTok or Instagram video link (D-21), Test tool only. Upload-type errors are surfaced by VideoUpload. */}
         {showUrlError && (
           <p className="mt-2 px-1 text-sm text-error" role="alert">
-            {ERROR_NON_TIKTOK}
+            {ERROR_NOT_A_VIDEO_LINK}
           </p>
         )}
 
@@ -5078,7 +5208,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
               ? "Script topic or leave empty to carry in a hook"
               : activeTool === "remix"
                 ? "Paste a TikTok URL to decode and remix"
-                // Explore and Your account had no name of their own and read "Paste a TikTok link".
+                // Explore and Your account had no name of their own and read the Test's link label.
                 : activeTool === "explore"
                   ? "A niche to explore"
                   : activeTool === "account"
@@ -5087,7 +5217,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                       ? "Add a video to edit"
                     : hasSimulation
                   ? "Ask about this simulation"
-                  : "Paste a TikTok link";
+                  : "Paste a TikTok or Instagram link";
     // "Stop the run" is the field's own name for the disc while a run streams.
     const sendLabel = evidenceFile ? "Read this evidence" : activeTool === "test" ? "Send to simulate" : activeTool === "edit" ? "Send to edit" : activeTool === "idea" ? "Generate ideas" : activeTool === "hooks" ? "Generate hooks" : activeTool === "chat" ? "Send message" : activeTool === "script" ? "Generate script" : activeTool === "remix" ? "Remix video" : activeTool === "explore" ? "Run Explore" : activeTool === "account" ? "Read my account" : "Simulate";
     // The field's toolbar (rebuild 2026-11-26): the audience the next run reads for, and the picked
@@ -5108,7 +5238,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           : null,
     };
     // With a video staged the text is not the link to read (the file wins, `handleSubmit`), so a
-    // non-TikTok text is no error there.
+    // text that is not a video link is no error there.
     const urlError = showUrlError && !file;
     // A video send that never started (a refused upload, an expired session) spent nothing: say so,
     // by the field only. The shared sentences stay as they are (the legacy box shows them too).
@@ -5202,7 +5332,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
               setEvidenceError(null);
             }}
             onDropFile={stageEvidence}
-            errors={[urlError ? ERROR_NON_TIKTOK : null, submitErrorShown]}
+            errors={[urlError ? ERROR_NOT_A_VIDEO_LINK : null, submitErrorShown]}
             // The evidence's reject and run error stay quiet, as the legacy box shows them (D-09).
             notes={[evidenceError]}
             invalid={urlError}

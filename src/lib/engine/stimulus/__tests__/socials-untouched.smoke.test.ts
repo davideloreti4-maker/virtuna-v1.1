@@ -6,7 +6,8 @@
  * the two guarantees that matter for D-02 / T-04-01-02:
  *   1. `normalizeInput` still returns a `ContentPayload`-shaped object for a text
  *      `AnalysisInput` (the Socials normalization is byte-untouched).
- *   2. `SOCIALS_PACK.stimulusTypes` still deep-equals the original three kinds —
+ *   2. `SOCIALS_PACK.stimulusTypes` deep-equals the original three kinds plus the
+ *      `video_url` link mode (2026-12-07) —
  *      Socials does NOT gain `file_text` / `image` (those live on the future
  *      General pack; the `StimulusType` *type* widened, the Socials *list* did not).
  *
@@ -49,10 +50,11 @@ describe("D-02: Socials path untouched by the General input adapter", () => {
     expect(payload).toHaveProperty("society_id");
   });
 
-  it("SOCIALS_PACK.stimulusTypes is unchanged — Socials does NOT gain file_text/image", () => {
+  it("SOCIALS_PACK.stimulusTypes are the four input modes — Socials does NOT gain file_text/image", () => {
     expect([...SOCIALS_PACK.stimulusTypes]).toEqual([
       "text",
       "tiktok_url",
+      "video_url", // the link mode added 2026-12-07 for Instagram parity (TikTok or Instagram link)
       "video_upload",
     ]);
     expect(SOCIALS_PACK.stimulusTypes).not.toContain("file_text");

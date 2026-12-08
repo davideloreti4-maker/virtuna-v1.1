@@ -30,8 +30,8 @@ export type Database = {
           platform: string
           post_id: string
           posted_at: string | null
-          saves: number
-          shares: number
+          saves: number | null
+          shares: number | null
           updated_at: string
           user_id: string
           views: number
@@ -51,8 +51,8 @@ export type Database = {
           platform?: string
           post_id: string
           posted_at?: string | null
-          saves?: number
-          shares?: number
+          saves?: number | null
+          shares?: number | null
           updated_at?: string
           user_id: string
           views?: number
@@ -72,8 +72,8 @@ export type Database = {
           platform?: string
           post_id?: string
           posted_at?: string | null
-          saves?: number
-          shares?: number
+          saves?: number | null
+          shares?: number | null
           updated_at?: string
           user_id?: string
           views?: number

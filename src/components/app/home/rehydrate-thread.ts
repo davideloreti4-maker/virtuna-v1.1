@@ -29,6 +29,11 @@ export interface RehydrateMessage {
   id?: string;
   role?: string;
   blocks?: RehydrateBlock[];
+  /**
+   * Chat regenerate and edit (§6.1): on the current question of a turn with more than one version, every
+   * version's rows (oldest first) and the current one's index, as `GET /api/threads/open` sends them.
+   */
+  versions?: { current: number; members: RehydrateMessage[][] };
 }
 
 /** Where a rendered block came from — the seam that lets a save name its own origin. */
@@ -97,6 +102,12 @@ export interface RehydrateTurn {
    * user message (unusual). Read from the first markdown block of the user message.
    */
   userTurn: string | null;
+  /** The turn's question row id (`messages.id`), or null (no question, or a hand-built turn). */
+  userMessageId?: string | null;
+  /** Every version of this turn, oldest first (chat regenerate and edit); absent for a turn of one. */
+  versions?: RehydrateTurn[];
+  /** The index in `versions` of the version this turn is. */
+  versionIndex?: number;
   /** Assistant/tool blocks produced in this turn, in message order (cards + co-pilot line interleaved). */
   blocks: RehydrateBlock[];
   /**
@@ -130,15 +141,21 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
         | undefined;
       current = {
         userTurn: typeof props?.text === "string" ? props.text : null,
+        userMessageId: m.id ?? null,
         blocks: [],
         blockOrigins: [],
       };
+      // A turn with versions (chat regenerate and edit §6.1): each version is built as a turn of its own.
+      if (m.versions && m.versions.members.length > 1) {
+        current.versions = m.versions.members.map((rows) => orderedTurns(rows)[0]!).filter(Boolean);
+        current.versionIndex = m.versions.current;
+      }
       turns.push(current);
     } else {
       if (!current) {
         // A leading assistant block with no preceding user message — open an anonymous turn so its
         // blocks are not dropped (the view renders no user bubble for a null userTurn).
-        current = { userTurn: null, blocks: [], blockOrigins: [] };
+        current = { userTurn: null, userMessageId: null, blocks: [], blockOrigins: [] };
         turns.push(current);
       }
       const blocks = m.blocks ?? [];

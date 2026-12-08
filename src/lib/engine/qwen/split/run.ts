@@ -42,8 +42,10 @@ import {
 } from "./schemas";
 import {
   buildAudioLegSystemPrompt, buildCoherenceUserMessage, buildSplitUserHints,
-  buildVideoLegSystemPrompt, COHERENCE_SYSTEM_PROMPT,
+  buildVideoLegSystemPrompt, coherenceSystemPrompt,
 } from "./prompts";
+import { oneVideo, PLATFORM_FRAME } from "../../platform-frame";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { mergeModalityLegs, renderAudioSummary, renderVisualSummary, type MergeDiagnostics } from "./merge";
 
 const log = createLogger({ module: "engine.qwen.split.run" });
@@ -164,16 +166,18 @@ async function callLeg<T>(args: LegCallArgs<T>): Promise<{ data: T; cost_cents: 
 export interface SplitOptions {
   niche?: string;
   content_type?: string;
+  /** The platform the video is watched on (spec 2026-12-07 §2-D). Absent = TikTok, byte-identical. */
+  platform?: VideoPlatform;
 }
 
 function runVideoLeg(videoUrl: string, opts: SplitOptions) {
   return callLeg<VideoLegResult>({
     label: "video",
     model: QWEN_REASONING_MODEL,
-    systemPrompt: buildVideoLegSystemPrompt(),
+    systemPrompt: buildVideoLegSystemPrompt(opts.platform),
     userContent: [
       { type: "video_url", video_url: { url: videoUrl } },
-      { type: "text", text: `Watch this TikTok video and return the JSON object as specified.${buildSplitUserHints(opts)}` },
+      { type: "text", text: `Watch this ${oneVideo(opts.platform ?? "tiktok")} and return the JSON object as specified.${buildSplitUserHints(opts)}` },
     ],
     schema: VideoLegZodSchema,
     maxTokens: LEG_MAX_TOKENS,
@@ -185,11 +189,11 @@ function runAudioLeg(audioUrl: string, opts: SplitOptions, initialHint = "") {
   return callLeg<AudioLegResult>({
     label: "audio",
     model: QWEN_OMNI_MODEL,
-    systemPrompt: buildAudioLegSystemPrompt(),
+    systemPrompt: buildAudioLegSystemPrompt(opts.platform),
     userContent: [
       // The shape the spike proved on qwen3.5-omni-flash: `input_audio` carrying a signed URL.
       { type: "input_audio", input_audio: { data: audioUrl, format: "mp3" } },
-      { type: "text", text: `Listen to this TikTok audio track and return the JSON object as specified.${buildSplitUserHints(opts)}` },
+      { type: "text", text: `Listen to this ${PLATFORM_FRAME[opts.platform ?? "tiktok"].video} audio track and return the JSON object as specified.${buildSplitUserHints(opts)}` },
     ],
     schema: AudioLegZodSchema,
     maxTokens: LEG_MAX_TOKENS,
@@ -198,11 +202,11 @@ function runAudioLeg(audioUrl: string, opts: SplitOptions, initialHint = "") {
   });
 }
 
-function runCoherence(video: VideoLegResult, audio: AudioLegResult) {
+function runCoherence(video: VideoLegResult, audio: AudioLegResult, platform: VideoPlatform | undefined) {
   return callLeg({
     label: "coherence",
     model: QWEN_REASONING_MODEL,
-    systemPrompt: COHERENCE_SYSTEM_PROMPT,
+    systemPrompt: coherenceSystemPrompt(platform),
     userContent: buildCoherenceUserMessage(renderVisualSummary(video), renderAudioSummary(audio)),
     schema: CoherenceZodSchema,
     maxTokens: COHERENCE_MAX_TOKENS,
@@ -329,7 +333,7 @@ export async function runModalitySplit(
     const legs_ms = Date.now() - tLegs;
 
     // ---- the one field neither leg can produce
-    const coherenceOut = await runCoherence(videoOut.data, audio);
+    const coherenceOut = await runCoherence(videoOut.data, audio, opts.platform);
     if (!coherenceOut) {
       // Deliberate: visual_audio_coherence is a REQUIRED, user-visible hook modality
       // (reading-panels.tsx renders it). Rather than null it out or invent a midpoint, the

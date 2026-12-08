@@ -40,7 +40,7 @@ export function TurnStatusLine({
 /**
  * The cut-off line itself, shared by the saved turn (`TurnStatusLine`) and the live run the route has
  * just cut off (the turn's own Retry, `ThreadTurnNext`), so the two read the same. Its button is the
- * turn's quiet action, as Copy under an answer is (`AnswerActions`): the muted ink, no fill until
+ * turn's quiet action, as Copy under an answer is (`TurnActions`): the muted ink, no fill until
  * hovered.
  */
 export function CutOffLine({ onRetry }: { onRetry?: () => void }) {

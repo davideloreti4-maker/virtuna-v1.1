@@ -37,6 +37,8 @@ import { kcStamp } from "@/lib/kc/kc-stamp";
 import type { AccountReadBlock } from "@/lib/tools/blocks";
 import { ACCOUNT_READ_ASK } from "@/lib/threads/account-read-ask";
 import { apifyFailureKind } from "@/lib/scraping/apify-provider";
+import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 
 
 // Apify own-account scrape can take 1-3 minutes — allow max 300s (Pitfall 4 / P7 parity).
@@ -110,6 +112,7 @@ export async function POST(request: Request): Promise<Response> {
   // personal audience (P7), NEVER from arbitrary request input. No personal audience
   // / no handle → there is nothing to read yet → honest thin fallback (SELF-02).
   let ownHandle: string | null = null;
+  let ownPlatform: VideoPlatform = "tiktok";
   let personalAudienceId: string | null = null;
   try {
     const audiences = await listAudiences(supabase);
@@ -118,6 +121,8 @@ export async function POST(request: Request): Promise<Response> {
     );
     if (personal) {
       ownHandle = personal.calibration?.handle ?? null;
+      // Read on the platform the audience was built from: an Instagram build reads Instagram (spec 2026-12-07 §2-A).
+      ownPlatform = personal.platform === "instagram" ? "instagram" : "tiktok";
       personalAudienceId = personal.id;
     }
   } catch {
@@ -167,6 +172,7 @@ export async function POST(request: Request): Promise<Response> {
 
         const result = await generateAccountRead(ownHandle, user.id, {
           reconciliations,
+          platform: ownPlatform,
           // 4a — the ~30s of Promise.all held the avatar, the follower count and 30 covers behind
           // one static line. Both halves now report as they land, in the same idiom as the five
           // skill routes.
@@ -176,16 +182,23 @@ export async function POST(request: Request): Promise<Response> {
 
         // ── Scrape failure — generic copy, never echo the handle (T-10-13) ──────
         // The handle is the creator's own (from their audience), so it is not blamed: what failed is
-        // TikTok loading the posts (a blocked or empty scrape). `cause` lets the client say so.
+        // the platform (TikTok or Instagram) loading the posts (a blocked or empty scrape). `cause`
+        // lets the client say so.
         //
-        // `scrape_failed` means what the client says for it: TikTok answered with nothing. A usage
-        // cap, a failed run and a run that did not finish in time are OURS, not TikTok's and not
-        // the account's, so they are sent under their own cause with their own words.
+        // `scrape_failed` means what the client says for it: the platform answered with nothing. A
+        // usage cap, a failed run and a run that did not finish in time are OURS, not the platform's
+        // and not the account's, so they are sent under their own cause with their own words.
         // `generateAccountRead` keeps only the error's text; the kind is read back from it.
         // Nothing was charged on either path: the bill is the last line before `done`.
         if ("error" in result) {
           const kind = apifyFailureKind(result.message);
-          if (kind === "quota" || kind === "provider_unavailable" || kind === "timed_out") {
+          if (kind === "quota") {
+            // The usage cap (spec 2026-12-07 §4): nothing ran, nothing was charged. Its own cause, so
+            // the stream hook names it (`upstreamLimit`) and the Home turn draws this sentence too.
+            send("error", { message: UPSTREAM_LIMIT_MESSAGE, cause: "upstream_limit", retry: true });
+            return;
+          }
+          if (kind === "provider_unavailable" || kind === "timed_out") {
             send("error", {
               message:
                 "We couldn't load your posts right now. That's on our side, and nothing was charged. Try again in a few minutes.",

@@ -42,15 +42,23 @@
  * row, no paid skill bound once any card landed (words only; a cut-off before any card binds as usual),
  * a note to the model, and a `resumed` marker row whose derived id refuses a second resume (409, as
  * does any turn but the latest unresumed cut-off).
+ *
+ * REGENERATE AND EDIT (spec 2026-12-07-chat-regenerate-edit-design.md §5.1): `replaces: <question row id>`
+ * re-runs the thread's last turn as a new version (Try again: its own ask, its skill pinned by the client;
+ * Edit: new words). The new question names the one it replaces; the model replays the thread's current
+ * path without that turn, on a fresh seed. `chosen: <question row id>` is the version of the last turn on
+ * screen when a send was made: written as a `turn-choice` row when the thread does not hold it yet.
  */
 
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy, getOpenThread, setThreadTitleIfEmpty } from "@/lib/threads/threads";
-import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages } from "@/lib/threads/messages";
+import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages, type HydratedMessage } from "@/lib/threads/messages";
 import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
 import { deriveRowId, parseTurnId } from "@/lib/threads/turn-ids";
+import { planReplacement, resolveVersions, withoutGroup, type ReplacePlan } from "@/lib/threads/turn-versions";
+import { TRY_AGAIN_PINS } from "@/lib/thread-next/turn-ops";
 import { TurnControl } from "@/lib/tools/turn-control";
 import { TurnRecord } from "@/lib/tools/turn-record";
 import { keepAlive } from "@/lib/server/keep-alive";
@@ -61,7 +69,7 @@ import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
 import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
 import { FREE_SKILL_TOOLS } from "@/lib/tools/skill-dispatch";
-import { turnStatusBlock, type TurnStatusBlock } from "@/lib/tools/blocks";
+import { turnChoiceBlock, turnStatusBlock, type MarkdownBlock, type TurnStatusBlock } from "@/lib/tools/blocks";
 import { guessSkill } from "@/lib/tools/pre-router";
 import { detectRepeatAsk, isRepeatAskPinEnabled } from "@/lib/tools/repeat-ask";
 import { detectGuessPin, isGuessPinEnabled } from "@/lib/tools/guess-pin";
@@ -94,6 +102,30 @@ const log = createLogger({ module: "tools.chat" });
  * the screen; it is logged with the turnId instead.
  */
 const CUT_OFF_MESSAGE = "The answer was cut off.";
+
+/**
+ * A replacement's seed (spec 2026-12-07-chat-regenerate-edit §5.1 step 6): never the chat's fixed one, so a
+ * Try again at temperature 0.3 is not a near-copy of the answer it replaces.
+ */
+function freshSeed(): number {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0]! % 2_147_483_647;
+  return n === CHAT_SEED ? n + 1 : n;
+}
+
+type Chip = NonNullable<MarkdownBlock["props"]["chip"]>;
+
+/** The chip a stored question row was sent with (final review 2026-12-08), or undefined. */
+function chipOf(row: HydratedMessage | undefined): Chip | undefined {
+  if (row?.role !== "user") return undefined;
+  const block = row.blocks.find((b): b is MarkdownBlock => b.type === "markdown");
+  return block?.props.chip;
+}
+
+/** What a question row stores of the chip it was sent with: its skill, and each rider only when present. */
+function chipRider(skill: string | undefined, anchor: string | undefined, cards: string[] | undefined): { chip?: Chip } {
+  if (!skill) return {};
+  return { chip: { skill, ...(anchor ? { anchor } : {}), ...(cards ? { cards } : {}) } };
+}
 
 /** What the turn's race resolves with when it ended early while the loop was still working (I1). */
 const ENDED_EARLY: unique symbol = Symbol("ended early");
@@ -401,6 +433,8 @@ async function handlePost(request: Request): Promise<Response> {
     cards?: unknown;
     turnId?: unknown;
     resumeOf?: unknown;
+    replaces?: unknown;
+    chosen?: unknown;
   } = {};
   try {
     body = await request.json();
@@ -420,6 +454,12 @@ async function handlePost(request: Request): Promise<Response> {
   // requests ignore it (they never write a cut-off turn). A resume keeps its chip and Stage B riders
   // (2c, 2d) only while nothing was delivered; see (6c).
   const resumeOf = personaGrounding == null ? parseTurnId(body.resumeOf) : null;
+  // Chat regenerate and edit (§5.1): the question of the version a Try again or an Edit replaces, and the
+  // version of the last turn on screen when this send was made. Open chat only, as `resumeOf`. A
+  // replacement makes its own version current and a resume continues a turn as it stands: neither reads
+  // `chosen`.
+  const replaces = personaGrounding == null ? parseTurnId(body.replaces) : null;
+  const chosen = personaGrounding == null && !replaces && !resumeOf ? parseTurnId(body.chosen) : null;
 
   // ── (2c) The generator a tapped follow-up chip declared (chat-followups.ts `skill`) ──
   // A chip is a command the creator issued under cards that already fix the subject; its sentence
@@ -470,6 +510,11 @@ async function handlePost(request: Request): Promise<Response> {
   if (resumeOf && (resumeOf === turnId || !isChatAgentDispatchEnabled())) {
     return Response.json({ error: "nothing to resume" }, { status: 409 });
   }
+  // A replacement with a resume, or with dispatch off (only the agent path stores versions), is refused
+  // before anything is written.
+  if (replaces && (resumeOf || !isChatAgentDispatchEnabled())) {
+    return Response.json({ error: "nothing to replace" }, { status: 409 });
+  }
 
   // ── (3) Load creator profile (cold-start safe — D-08) ────────────────────
   const { data: rawProfileRow } = await supabase
@@ -503,30 +548,42 @@ async function handlePost(request: Request): Promise<Response> {
   // Open chat → prior `markdown` turns. Persona-grounded chat (P9 / D-03) → prior
   // `persona-chat-turn` turns SCOPED to this archetype (the sub-thread). Either way the
   // running context rides assembleBundle's fenced anchor.
-  const hydratedMessages = openThread ? await loadMessages(openThread.id) : [];
-  const priorTurns = personaGrounding
-    ? openThread
-      ? hydratedMessages
-          .flatMap((msg) =>
-            msg.blocks
-              .filter(
-                (b): b is { type: "persona-chat-turn"; props: { archetype: string; role: "user" | "assistant"; text: string } } =>
-                  b.type === "persona-chat-turn" &&
-                  (b as { props: { archetype?: unknown } }).props.archetype === personaGrounding.archetype,
-              )
-              .map((b) => ({
-                role: (b as { props: { role: "user" | "assistant" } }).props.role,
-                text: (b as { props: { text: string } }).props.text,
-              })),
-          )
-          .slice(-MAX_PRIOR_TURNS)
-      : // Meet-ephemeral (no thread): the drawer carries its own in-session transcript so the
-        // persona keeps context across turns — validated + capped, same fenced anchor as DB turns.
-        parseClientPriorTurns(body.priorTurns)
-    : // Open chat — markdown turns, each dispatching turn carrying the runs it announced (see
-      // openChatPriorTurns for why the runs travel with it).
-      openChatPriorTurns(hydratedMessages);
+  const loadedMessages = openThread ? await loadMessages(openThread.id) : [];
 
+  // ── (5b) Versions (spec 2026-12-07-chat-regenerate-edit §5.1, steps 1–3) ──
+  // A replacement must name a version of the thread's newest question; anything else is a stale screen.
+  const replacePlan: ReplacePlan | null = replaces && openThread ? planReplacement(loadedMessages, replaces, rawAsk) : null;
+  if (replaces && (!replacePlan || replacePlan.kind === "refuse")) {
+    return Response.json({ error: "nothing to replace" }, { status: 409 });
+  }
+  // A Try again of a chip's question (its own words) is re-run as the chip asked (final review 2026-12-08):
+  // its skill when the body names none, its riders when the body carries none (Stage B, flag on). The
+  // body's own values win. An Edit (new words) takes nothing back.
+  const replacedRow = replacePlan ? loadedMessages.find((m) => m.id === replaces) : undefined;
+  const replacedAsk = (replacedRow?.blocks.find((b): b is MarkdownBlock => b.type === "markdown")?.props.text ?? "").trim();
+  const storedChip = replacedRow && replacedAsk === rawAsk ? chipOf(replacedRow) : undefined;
+  const askedSkill = chipSkill ?? (storedChip && TRY_AGAIN_PINS.has(storedChip.skill) ? storedChip.skill : undefined);
+  // The riders are the chip's own skill's pack and line: taken back only when the send pins that skill. A Try
+  // again pinning another one (the client names the turn's last run header's) runs it without them.
+  const riders = ONE_BRAIN && askedSkill && storedChip?.skill === askedSkill ? storedChip : undefined;
+  const askedAnchor = chipAnchor ?? riders?.anchor;
+  const askedCards = chipCards ?? riders?.cards;
+  // The version on screen when this send was made: a choice the thread does not hold yet is written first,
+  // so the model and the next reload continue from what the creator saw. A stale one is ignored.
+  let hydratedMessages: HydratedMessage[] = loadedMessages;
+  if (openThread && chosen) {
+    const { last } = resolveVersions(loadedMessages);
+    const at = last ? last.members.findIndex((m) => m.userRowId === chosen) : -1;
+    if (last && at >= 0 && at !== last.current) {
+      const id = deriveRowId(turnId, "choice");
+      const blocks = [turnChoiceBlock(chosen)];
+      await insertMessageOnce(id, openThread.id, "assistant", blocks, kcStamp().kcGenVersion, { touchThread: false });
+      hydratedMessages = [
+        ...loadedMessages,
+        { id, thread_id: openThread.id, role: "assistant", blocks: blocks as HydratedMessage["blocks"], created_at: new Date().toISOString() },
+      ];
+    }
+  }
   // ── (6b) Retry the rest (spec §4.5) ──
   // Only the thread's LATEST cut-off turn that no `resumed` marker names yet; anything else is 409 (an
   // older turn, a turn that was not cut off, another thread's, or one already resumed). And only while
@@ -547,6 +604,21 @@ async function handlePost(request: Request): Promise<Response> {
     if (!openThread || latestCut?.props.turnId !== resumeOf || askedSince) {
       return Response.json({ error: "nothing to resume" }, { status: 409 });
     }
+    // The version the creator is continuing is made current first (final review 2026-12-08): a flip saved
+    // since the cut-off would otherwise put the marker and the continuation in another version, and the
+    // model would continue the wrong answer. Applied to the rows before anything reads them, as `chosen`.
+    const cutRowId = hydratedMessages[cutAt]!.id;
+    for (const group of resolveVersions(hydratedMessages).groups) {
+      const at = group.members.findIndex((m) => m.rows.some((r) => r.id === cutRowId));
+      if (at < 0 || at === group.current) continue;
+      const id = deriveRowId(turnId, "choice");
+      const blocks = [turnChoiceBlock(group.members[at]!.userRowId)];
+      await insertMessageOnce(id, openThread.id, "assistant", blocks, kcStamp().kcGenVersion, { touchThread: false });
+      hydratedMessages = [
+        ...hydratedMessages,
+        { id, thread_id: openThread.id, role: "assistant", blocks: blocks as HydratedMessage["blocks"], created_at: new Date().toISOString() },
+      ];
+    }
     // The marker is the guard: a second resume of this turn, even one racing this one, hits the same id.
     const { inserted } = await insertMessageOnce(
       deriveRowId(resumeOf, "resumed"),
@@ -559,14 +631,41 @@ async function handlePost(request: Request): Promise<Response> {
     deliveredSkills = latestCut.props.deliveredSkills ?? [];
   }
 
+  // What the model replays: the current path. A replacement leaves its whole turn out, so the new version
+  // is answered as if its question were asked for the first time.
+  const versions = resolveVersions(hydratedMessages);
+  const pathMessages = replacePlan && versions.last ? withoutGroup(versions.rows, versions.last) : versions.rows;
+  const priorTurns = personaGrounding
+    ? openThread
+      ? hydratedMessages
+          .flatMap((msg) =>
+            msg.blocks
+              .filter(
+                (b): b is { type: "persona-chat-turn"; props: { archetype: string; role: "user" | "assistant"; text: string } } =>
+                  b.type === "persona-chat-turn" &&
+                  (b as { props: { archetype?: unknown } }).props.archetype === personaGrounding.archetype,
+              )
+              .map((b) => ({
+                role: (b as { props: { role: "user" | "assistant" } }).props.role,
+                text: (b as { props: { text: string } }).props.text,
+              })),
+          )
+          .slice(-MAX_PRIOR_TURNS)
+      : // Meet-ephemeral (no thread): the drawer carries its own in-session transcript so the
+        // persona keeps context across turns — validated + capped, same fenced anchor as DB turns.
+        parseClientPriorTurns(body.priorTurns)
+    : // Open chat — markdown turns, each dispatching turn carrying the runs it announced (see
+      // openChatPriorTurns for why the runs travel with it). The current path (§5.1 step 3).
+      openChatPriorTurns(pathMessages);
+
   // ── (6c) The chip on a resume ──
   // A chip turn cut off before any card is retried as the chip asked: its sentence is subject-less on
   // its own, so without the pin the model may push back instead of running. Once cards landed the
   // resume finishes in words only (§4.5), so the pin and its riders go.
   const keepChip = !resumeOf || deliveredSkills.length === 0;
-  const rawSkill = keepChip ? chipSkill : undefined;
-  const rawAnchor = keepChip ? chipAnchor : undefined;
-  const rawCards = keepChip ? chipCards : undefined;
+  const rawSkill = keepChip ? askedSkill : undefined;
+  const rawAnchor = keepChip ? askedAnchor : undefined;
+  const rawCards = keepChip ? askedCards : undefined;
 
   // ── (7) Persist the USER turn first (mirrors grounded-chat route ordering) ──
   // Persona-grounded → persist as a `persona-chat-turn` block (the sub-thread, D-03);
@@ -574,13 +673,29 @@ async function handlePost(request: Request): Promise<Response> {
   // Meet-ephemeral (no thread) → nothing to persist. A resume writes none: its ask is already the
   // cut-off turn's, in the thread, and the thread already has its title.
   if (openThread && !resumeOf) {
-    const userBlock = personaGrounding
-      ? { type: "persona-chat-turn", props: { archetype: personaGrounding.archetype, role: "user", text: rawAsk } }
-      : { type: "markdown", props: { text: rawAsk } };
-    // Not stored again when it is already the thread's last message (a Retry of a failed run).
-    await insertUserTurnUnlessRepeat(openThread.id, userBlock, kcStamp().kcGenVersion);
-    // First typed question titles the thread (write-once; best-effort).
-    await setThreadTitleIfEmpty(user.id, openThread.id, rawAsk);
+    if (replacePlan) {
+      // A new version's question names the version it replaces, at an id derived from the turn (a request
+      // handled twice writes one row). Answered in place, or a retried replacement: its question is stored.
+      // The thread already has its title.
+      if (replacePlan.kind === "new") {
+        await insertMessageOnce(
+          deriveRowId(turnId, "user"),
+          openThread.id,
+          "user",
+          [{ type: "markdown", props: { text: rawAsk, replaces, ...chipRider(rawSkill, rawAnchor, rawCards) } }],
+          kcStamp().kcGenVersion,
+        );
+      }
+    } else {
+      const userBlock = personaGrounding
+        ? { type: "persona-chat-turn", props: { archetype: personaGrounding.archetype, role: "user", text: rawAsk } }
+        : { type: "markdown", props: { text: rawAsk, ...chipRider(rawSkill, rawAnchor, rawCards) } };
+      // Not stored again when it is already the thread's last message (a Retry of a failed run). A chip's
+      // question carries the chip (final review 2026-12-08), so a Try again of it can re-run it as asked.
+      await insertUserTurnUnlessRepeat(openThread.id, userBlock, kcStamp().kcGenVersion);
+      // First typed question titles the thread (write-once; best-effort).
+      await setThreadTitleIfEmpty(user.id, openThread.id, rawAsk);
+    }
   }
 
   // ── (8) SSE stream: emit meta → run pipeline → emit tokens → persist assistant turn ──
@@ -855,8 +970,9 @@ async function handlePost(request: Request): Promise<Response> {
                   // hooks pipeline, so its wait shows the same proven outliers the skill route's does.
                   onEvidence: (evidence) => fromLoop("evidence", evidence),
                   // One proven video per run (owner 2026-12-07): a script or hooks run on a carried
-                  // line stays on the video that line was built on, read from this thread's cards.
-                  anchorSourceId: (anchor) => sourceIdForAnchor(hydratedMessages, anchor),
+                  // line stays on the video that line was built on, read from the cards on the thread's
+                  // current path (the versions on screen), so a hidden version never names the source.
+                  anchorSourceId: (anchor) => sourceIdForAnchor(pathMessages, anchor),
                   // The run's source, through `fromLoop` like every loop frame: never after Stop.
                   onSource: (proof) => fromLoop("source", proof),
                 },
@@ -905,7 +1021,7 @@ async function handlePost(request: Request): Promise<Response> {
                 // (chat-model.ts) so a route test can fake the Qwen client at the boundary. A sealed
                 // visitor binds no generator, which is exactly the loop's `unbound`.
                 model: chatModel(isSealedVisitor(user)),
-                seed: CHAT_SEED,
+                seed: replacePlan ? freshSeed() : CHAT_SEED,
                 streamComplete: qwenStreamComplete,
                 // The SAME fact, stated to the loop rather than left to be inferred from the line
                 // above. The artefact guard used to arm itself from "no generators are bound", which

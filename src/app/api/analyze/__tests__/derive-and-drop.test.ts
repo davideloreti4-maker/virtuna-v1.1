@@ -397,14 +397,15 @@ describe("Derive-and-drop assertions (Plan 03 INGEST-01)", () => {
   /**
    * Assertion 4 (reading-ux S1 — failure still cleans up):
    * If the re-host signed-URL step fails AFTER upload (with a userId), persistedVideoPath
-   * never gets set, so video_storage_path is null and the orphaned upload is dropped.
+   * never gets set: the run ends (spec 2026-12-07 §4) and the orphaned upload is dropped.
    */
-  it("DD-04: re-host signed-URL failure with userId drops the orphan and surfaces null", async () => {
+  it("DD-04: re-host signed-URL failure ends the run (spec 2026-12-07 §4) and drops the orphan", async () => {
     mockCreateSignedUrl.mockResolvedValueOnce({ data: null, error: { message: "sign failed" } });
-    const result = await runPredictionPipeline(tiktokInput, { userId: "user-dd" });
+    await expect(runPredictionPipeline(tiktokInput, { userId: "user-dd" })).rejects.toMatchObject({
+      name: "LinkReadError",
+      kind: null,
+    });
 
-    // Re-host did not fully succeed → nothing surfaced
-    expect(result.video_storage_path).toBeNull();
     // The orphaned upload (owner-prefixed path) is cleaned up
     expect(mockStorageRemove).toHaveBeenCalledTimes(1);
     const [paths] = mockStorageRemove.mock.calls[0] as [string[]];

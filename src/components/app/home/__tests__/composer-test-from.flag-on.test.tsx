@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * "Test on my viewers" from a video's page lands on a new chat (new look): the page leaves the video's
- * TikTok link in module memory (`leaveTestFrom`) and opens a new chat; Home's composer takes it once on
+ * TikTok or Instagram link in module memory (`leaveTestFrom`) and opens a new chat; Home's composer takes it once on
  * that blank chat and runs its own Test on the link, as if the creator had picked Test, pasted the link and
  * pressed send: ONE request to `/api/analyze`, as a link run. Under React's StrictMode too (`next dev`),
  * whose second run of the mount effects must neither lose the taken request nor run it twice.
@@ -117,8 +117,18 @@ describe("a Test left by a video's page, on a blank new chat", () => {
     await waitFor(() => expect(testRequests()).toHaveLength(1));
     await settle(150);
     expect(testRequests()).toHaveLength(1);
-    expect(testRequests()[0]!.body).toMatchObject({ input_mode: "tiktok_url", content_type: "video", tiktok_url: LINK });
+    expect(testRequests()[0]!.body).toMatchObject({ input_mode: "video_url", content_type: "video", video_url: LINK });
     expect(takeTestFrom()).toBeNull();
+  });
+
+  it("an Instagram reel left by its page runs ONE Test, as a video link", async () => {
+    const reel = "https://www.instagram.com/reel/DgkqUK1xkF0/";
+    leaveTestFrom({ url: reel, platform: "instagram" });
+    await land(<Composer />);
+    await waitFor(() => expect(testRequests()).toHaveLength(1));
+    await settle(150);
+    expect(testRequests()).toHaveLength(1);
+    expect(testRequests()[0]!.body).toMatchObject({ input_mode: "video_url", content_type: "video", video_url: reel });
   });
 
   it("once the Test's card is in, the link is gone from the field and a further send runs no second Test", async () => {

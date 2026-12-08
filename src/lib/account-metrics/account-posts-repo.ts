@@ -123,8 +123,10 @@ export async function upsertAccountPosts(
     views: v.views ?? 0,
     likes: v.likes ?? 0,
     comments: v.comments ?? 0,
-    shares: v.shares ?? 0,
-    saves: v.saves ?? 0,
+    // Instagram publishes no shares or saves: stored as null (migration M1 dropped NOT NULL), never as a 0 that
+    // reads "nobody shared it". TikTok always has numbers, stored as before.
+    shares: v.shares === null ? null : (v.shares ?? 0),
+    saves: v.saves === null ? null : (v.saves ?? 0),
     hashtags: v.hashtags ?? [],
     is_pinned: v.isPinned ?? false,
     updated_at: now,

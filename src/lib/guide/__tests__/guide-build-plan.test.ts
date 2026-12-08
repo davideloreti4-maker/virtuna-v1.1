@@ -54,6 +54,12 @@ describe("helpers", () => {
     expect(requestKey(own)).not.toBe(requestKey(words));
     expect(requestKey(own)).toBe(requestKey(buildRequestOf("own", "@Nia.Cooks")!));
   });
+  it("the same @name on TikTok and on Instagram are two reads; the TikTok key is as before", () => {
+    const instagram = buildRequestOf("own", "nia.cooks", "instagram")!;
+    expect(requestKey(own)).toBe("handle:nia.cooks");
+    expect(requestKey(instagram)).toBe("handle:instagram:nia.cooks");
+    expect(requestKey(instagram)).not.toBe(requestKey(own));
+  });
   it("a failed state is shown as running while the plan moves on", () => {
     const failed = { ...startBuild(own), phase: "failed" as const, sentence: "x" };
     expect(shownState(failed).phase).toBe("running");

@@ -4,7 +4,7 @@
  *
  * Only the I/O is faked: the database (an in-memory `audiences` table behind the supabase-js call
  * shape), Storage (the `avatars` bucket), the image download (`fetch`) and the paid scrape + model
- * (`calibrateFromScrape`). The route, the audience repository, `rehostCreatorAvatar` and the rehost
+ * (`calibrateFromScrape`). The route, the audience repository, `rehostAccountAvatar` and the rehost
  * core all run for real, so the stored URL is the one production would store.
  */
 
@@ -256,5 +256,56 @@ describe("POST /api/audiences/calibrate — another creator's picture", () => {
     const [audience] = [...db.rows.values()];
     expect(audience?.source_account_id).toBe(account?.id);
     expect(audience?.avatar_url ?? null).toBeNull();
+  });
+
+  it("another creator on Instagram: our copy under account/instagram/<handle>", async () => {
+    const igPicture = "https://scontent-fco2-1.cdninstagram.com/v/t51.2885-19/zachking.jpg?oe=6B18B1F4";
+    const read = readOf("zachking", igPicture);
+    mockCalibrate.mockResolvedValue({ ...read, audience: { ...read.audience, platform: "instagram" } });
+
+    const frames = await post({ ...OTHER, platform: "instagram" });
+
+    expect(fetchMock).toHaveBeenCalledWith(igPicture, expect.anything());
+    expect(storage.uploads).toEqual([{ bucket: "avatars", path: "account/instagram/zachking.jpg", contentType: "image/jpeg" }]);
+    const [row] = [...db.rows.values()];
+    expect(row?.avatar_url).toBe(`${STORAGE}/avatars/account/instagram/zachking.jpg`);
+    expect(frames.some((f) => f.event === "done")).toBe(true);
+  });
+
+  it("an own Instagram account's picture goes on its instagram connected account", async () => {
+    const igPicture = "https://scontent-fco2-1.cdninstagram.com/v/t51.2885-19/zachking.jpg?oe=6B18B1F4";
+    const read = readOf("zachking", igPicture);
+    mockCalibrate.mockResolvedValue({ ...read, audience: { ...read.audience, type: "personal", platform: "instagram" } });
+
+    const frames = await post({ ...OTHER, type: "personal", platform: "instagram" });
+
+    expect(frames.some((f) => f.event === "done")).toBe(true);
+    const [account] = [...db.tableOf("connected_accounts").values()];
+    expect(account).toMatchObject({
+      platform: "instagram",
+      handle: "zachking",
+      avatar_url: `${STORAGE}/avatars/account/instagram/zachking.jpg`,
+    });
+  });
+
+  it("another creator on Instagram, end to end: calibration gets the request as sent, the stream completes, the picture is ours", async () => {
+    // An Instagram handle may carry a dot (TikTok's rarely do): the storage key keeps it.
+    const igPicture = "https://scontent-fco2-1.cdninstagram.com/v/t51.2885-19/khaby.jpg?oe=6B18B1F4";
+    const read = readOf("khaby.lame", igPicture);
+    mockCalibrate.mockResolvedValue({ ...read, audience: { ...read.audience, platform: "instagram" } });
+
+    const body = { handle: "khaby.lame", type: "target", platform: "instagram", goalIntent: "grow", name: "@khaby.lame" };
+    const frames = await post(body);
+
+    expect(mockCalibrate).toHaveBeenCalledTimes(1);
+    expect(mockCalibrate.mock.calls[0]![0]).toEqual({ ...body, description: undefined });
+    expect(frames.at(-1)?.event).toBe("done");
+    expect(frames.some((f) => f.event === "error")).toBe(false);
+    expect(storage.uploads).toEqual([{ bucket: "avatars", path: "account/instagram/khaby.lame.jpg", contentType: "image/jpeg" }]);
+    const ours = `${STORAGE}/avatars/account/instagram/khaby.lame.jpg`;
+    expect([...db.rows.values()][0]?.avatar_url).toBe(ours);
+    expect((frames.at(-1)?.data.audience as Record<string, unknown>).avatar_url).toBe(ours);
+    // Another creator's account is never connected as the creator's own.
+    expect(db.tableOf("connected_accounts").size).toBe(0);
   });
 });
