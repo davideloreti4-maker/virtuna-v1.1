@@ -16,7 +16,7 @@ import { PackAnswer, packLastLand, type PackQueue, type PackRow } from "@/compon
 import { RemixAnswer } from "@/components/thread-next/remix-answer";
 import { RunSteps, StepsLine, useRunClock } from "@/components/thread-next/run-steps";
 import { ScriptAnswer } from "@/components/thread-next/script-answer";
-import { CopyButton, QuietSaveButton, SaveButton } from "@/components/thread-next/sheet-actions";
+import { QuietCopyButton, QuietSaveButton } from "@/components/thread-next/sheet-actions";
 import { HookSheetBody, IdeaSheetBody, type SheetGauge } from "@/components/thread-next/sheet-body";
 import { StreamedAnswer } from "@/components/thread-next/streamed-text";
 import { NextUserTurn, type UserTurnVideo } from "@/components/thread-next/user-turn";
@@ -30,11 +30,15 @@ import {
   IDEAS_4,
   IDEA_SHEET_PROVEN,
   MEAL_PREP_HOOKS,
+  ONE_SOURCE_HOOKS,
+  ONE_SOURCE_IDEAS,
   REMIX_CAMERA,
   REMIX_DECODED,
   REMIX_FILMED,
+  RUN_SOURCE,
   SCRIPT_AI,
   SCRIPT_FILMED,
+  SCRIPT_ONE_SOURCE,
   SCRIPT_PLANNED,
   SEALS_DONE,
   COMPOSED_CLOSING,
@@ -51,7 +55,7 @@ import { resultHref } from "@/lib/result/href";
 import { textResultOf } from "@/lib/result/text-result";
 import type { ResultRow, ResultState } from "@/lib/result/types";
 import { videoStateOf } from "@/lib/result/video-model";
-import type { HookCardBlock, HookProof } from "@/lib/tools/blocks";
+import type { HookCardBlock, HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ChatTurnKind } from "@/lib/tools/chat-followups";
 import type { RunStep } from "@/lib/tools/run-steps";
 import { fallbackOf } from "@/lib/thread-next/fallback-lines";
@@ -105,6 +109,16 @@ export type DevAnswersState =
   | "p6"
   | "p6b"
   | "p6i"
+  | "s3"
+  | "s4"
+  | "s5"
+  | "s5f"
+  | "s12"
+  | "s6"
+  | "p6r"
+  | "p6f"
+  | "s10"
+  | "s10r"
   | "w1"
   | "w2"
   | "w3"
@@ -127,11 +141,11 @@ const sealed = (key: string): GaugeState => {
   return value === null ? empty : { kind: "done", value };
 };
 
-/** The result page a simulated text opens here (the drawing's P7): a row's gauge and the sheet's link. */
+/** The result page a tested text opens here (the drawing's P7): the sheet's link. */
 const RESULT_HREF = "/dev/answers?state=p7";
 
 /** The pack's rows as the thread builds them: a hook's proven video through the real `rowProofOf`, its
- *  rank and plain reason for the line under the pack (Attila's pick). */
+ *  rank and plain reason for the line under the pack (Attila's pick). No row links: its result is in its sheet. */
 const hookRows = (states: (key: string, i: number) => GaugeState, blocks: readonly HookCardBlock[] = MEAL_PREP_HOOKS): PackRow[] =>
   blocks.map((b, i) => {
     const state = states(b.props.hookLine, i);
@@ -139,7 +153,6 @@ const hookRows = (states: (key: string, i: number) => GaugeState, blocks: readon
       key: b.props.hookLine,
       text: b.props.hookLine,
       state,
-      href: state.kind === "done" ? RESULT_HREF : null,
       proof: rowProofOf(b.props.proof),
       rank: b.props.rank,
       why: b.props.why,
@@ -159,8 +172,8 @@ const PROOF_KINDS: readonly HookCardBlock[] = [
 /** p3n: the same hooks as a pack written before the plain reasons: no `why` on any block. */
 const NO_REASONS: readonly HookCardBlock[] = MEAL_PREP_HOOKS.map(({ type, props: { why: _why, ...props } }) => ({ type, props }));
 
-const ideaRows = (): PackRow[] =>
-  IDEAS_4.map((b) => ({ key: b.props.title, text: b.props.title, sub: b.props.angle || b.props.take || null, state: empty }));
+const ideaRows = (blocks: readonly IdeaCardBlock[] = IDEAS_4): PackRow[] =>
+  blocks.map((b) => ({ key: b.props.title, text: b.props.title, sub: b.props.angle || b.props.take || null, state: empty }));
 
 /** The recorded run, its scenes given `<base>/<index>.jpg` when the page has a frames base. */
 function recordedRow(frames: string | null): ResultRow {
@@ -175,7 +188,7 @@ function recordedRow(frames: string | null): ResultRow {
   };
 }
 
-/** The opening simulated: a seal's number, read the real way. */
+/** The opening tested: a seal's number, read the real way. */
 const OPENING_DONE: GaugeState = { kind: "done", value: stopNumberOf({ population: population(41) }) ?? 0 };
 
 const MORE_REMIXES = [
@@ -201,11 +214,11 @@ const HOOKS_ASK = "3 hooks for a video about meal prep for busy students";
 const noop = () => {};
 const emptyHook = () => ({ state: empty, onSimulate: noop });
 
-function packTurn(ask: string, kind: "hook" | "idea", rows: PackRow[], queue: PackQueue | null, chips: ChatTurnKind | null): DevTurn {
+function packTurn(ask: string, kind: "hook" | "idea", rows: PackRow[], queue: PackQueue | null, chips: ChatTurnKind | null, source: HookProof | null = null): DevTurn {
   return {
     ask,
-    // `onOpen`: the rows as the thread draws them since step 2, each one button with its chevron.
-    answer: <PackAnswer kind={kind} rows={rows} queue={queue} onSimulate={noop} onSimulateAll={noop} onScript={noop} onOpen={noop} />,
+    // `onOpen`: the rows as the thread draws them, each one button; `source`: the run's one video, when it has one.
+    answer: <PackAnswer kind={kind} rows={rows} queue={queue} source={source} onSimulate={noop} onSimulateAll={noop} onScript={noop} onOpen={noop} />,
     sentence: <PackSentence kind={kind} rows={rows} />,
     chips,
   };
@@ -368,6 +381,52 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p12":
     case "p6i":
       return packTurn("4 ideas for next week", "idea", ideaRows(), null, "ideas");
+    // One proven video per run (spec 2026-12-07 §2.1): the strip on top, the header on its shape, the
+    // status slot through its states. s6, p6r and p6f open a sheet over the same pack.
+    case "s3":
+    case "s6":
+      return packTurn(HOOKS_ASK, "hook", hookRows(() => empty, ONE_SOURCE_HOOKS), null, "hooks", RUN_SOURCE);
+    case "p6r":
+      return packTurn(HOOKS_ASK, "hook", hookRows((_, i) => (i === 0 ? { kind: "running" } : empty), ONE_SOURCE_HOOKS), { done: 0, total: 1 }, null, RUN_SOURCE);
+    case "p6f":
+      return packTurn(
+        HOOKS_ASK,
+        "hook",
+        hookRows(() => empty, ONE_SOURCE_HOOKS).map((r, i) => (i === 0 ? { ...r, failed: true } : r)),
+        null,
+        "hooks",
+        RUN_SOURCE,
+      );
+    case "s4":
+      return packTurn(
+        HOOKS_ASK,
+        "hook",
+        hookRows((key, i) => (i === 0 ? sealed(key) : i === 1 ? { kind: "running" } : { kind: "waiting" }), ONE_SOURCE_HOOKS),
+        { done: 1, total: 3 },
+        null,
+        RUN_SOURCE,
+      );
+    case "s5":
+      return packTurn(HOOKS_ASK, "hook", hookRows(sealed, ONE_SOURCE_HOOKS), null, "hooks", RUN_SOURCE);
+    case "s5f":
+      return packTurn(
+        HOOKS_ASK,
+        "hook",
+        hookRows((key, i) => (i === 1 ? empty : sealed(key)), ONE_SOURCE_HOOKS).map((r, i) => (i === 1 ? { ...r, failed: true } : r)),
+        null,
+        "hooks",
+        RUN_SOURCE,
+      );
+    case "s12":
+      return packTurn("4 ideas for next week", "idea", ideaRows(ONE_SOURCE_IDEAS), null, "ideas", RUN_SOURCE);
+    // The script on the run's video (spec §2.4): the compact strip, and its opening's test.
+    case "s10":
+    case "s10r":
+      return {
+        ask: "Script an AI simulation video",
+        answer: <ScriptAnswer block={SCRIPT_ONE_SOURCE} opener={{ state: state === "s10" ? empty : { kind: "running" }, onSimulate: noop }} onAddTake={noop} />,
+        chips: "script",
+      };
     case "p8":
       return {
         ask: "Simulate this",
@@ -531,37 +590,46 @@ function DevLanding({ wait }: { wait: DevTurn }) {
   );
 }
 
-/** The sheet, open when the page opens; it holds its own state, so Escape, the scrim and the handle close it. */
+/** The sheet, open when the page opens; it holds its own state, so Escape, the scrim and the handle close it.
+ *  Copy and Save beside its heading, as the thread draws them (nothing is copied or saved here). */
 function DevSheet({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
-    <AnswerSheet open={open} onOpenChange={setOpen} title={title}>
+    <AnswerSheet
+      open={open}
+      onOpenChange={setOpen}
+      title={title}
+      headingAside={
+        <>
+          <QuietCopyButton copied={false} onCopy={noop} />
+          <QuietSaveButton saved={false} onToggle={noop} />
+        </>
+      }
+    >
       {children}
     </AnswerSheet>
   );
 }
 
-/** The sheet open over its pack (P6): presentational, so nothing is sent, copied or saved. Opens as it
+/** Hook 1's result as the sheet reads it once tested: the result page's own model (p7's numbers). */
+const HOOK_1_RESULT = textResultOf(HOOK_1_POPULATION)!;
+
+/** The sheet open over its pack: presentational, so nothing is sent, copied or saved. Opens as it
  *  mounts; /dev/gallery mounts it on a press. Null for a state with no sheet. */
 export function sheetOf(state: DevAnswersState): React.ReactNode {
-  const actions = (
-    <>
-      <CopyButton copied={false} onCopy={noop} />
-      <SaveButton saved={false} onToggle={noop} />
-    </>
-  );
   if (state === "p6" || state === "p6b") {
     const hook = MEAL_PREP_HOOKS[0]!.props;
     const gauge: SheetGauge = {
-      state: state === "p6" ? sealed(hook.hookLine) : empty,
+      state: state === "p6" ? { kind: "done", value: HOOK_1_RESULT.value } : empty,
       failed: false,
       text: hook.hookLine,
       href: state === "p6" ? RESULT_HREF : null,
       onSimulate: noop,
+      result: state === "p6" ? HOOK_1_RESULT : null,
     };
     return (
       <DevSheet title={hook.hookLine}>
-        <HookSheetBody hook={hook} gauge={gauge} actions={actions} onScript={noop} />
+        <HookSheetBody hook={hook} gauge={gauge} onScript={noop} />
       </DevSheet>
     );
   }
@@ -569,7 +637,24 @@ export function sheetOf(state: DevAnswersState): React.ReactNode {
     const idea = IDEA_SHEET_PROVEN.props;
     return (
       <DevSheet title={idea.title}>
-        <IdeaSheetBody idea={idea} gauge={{ state: empty, failed: false, text: idea.title, href: null, onSimulate: noop }} actions={actions} onScript={noop} onHooks={noop} />
+        <IdeaSheetBody idea={idea} gauge={{ state: empty, failed: false, text: idea.title, href: null, onSimulate: noop }} onScript={noop} onHooks={noop} />
+      </DevSheet>
+    );
+  }
+  // The sheet on the run's video: not tested (their opening under Built on), running, failed.
+  if (state === "s6" || state === "p6r" || state === "p6f") {
+    const hook = ONE_SOURCE_HOOKS[0]!.props;
+    const gauge: SheetGauge = {
+      state: state === "p6r" ? { kind: "running" } : empty,
+      failed: state === "p6f",
+      text: hook.hookLine,
+      href: null,
+      onSimulate: noop,
+      result: null,
+    };
+    return (
+      <DevSheet title={hook.hookLine}>
+        <HookSheetBody hook={hook} gauge={gauge} onScript={noop} />
       </DevSheet>
     );
   }
@@ -591,7 +676,7 @@ const isTextResultState =(state: DevAnswersState): state is DevTextResultState =
 export function DevTextResult({ state }: { state: DevTextResultState }) {
   const view: TextResultState =
     state === "p7"
-      ? { kind: "result", text: MEAL_PREP_HOOKS[0]!.props.hookLine, model: textResultOf(HOOK_1_POPULATION)! }
+      ? { kind: "result", text: MEAL_PREP_HOOKS[0]!.props.hookLine, model: HOOK_1_RESULT, source: MEAL_PREP_HOOKS[0]!.props.proof ?? null }
       : state === "p7l"
         ? { kind: "loading" }
         : { kind: "not-found" };

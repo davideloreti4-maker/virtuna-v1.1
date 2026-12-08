@@ -29,30 +29,26 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
     // No cost anywhere (owner 2026-11-27): not in the header, not on the primary.
     expect(screen.queryByText(/credit/i)).toBeNull();
-    expect(screen.getByRole("button", { name: "Simulate all 3" })).not.toHaveTextContent(/credit/i);
+    expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).not.toHaveTextContent(/credit/i);
     expect(screen.getByRole("button", { name: "Follow up: More hooks" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
   });
 
   it("p4: the queue at 2 of 3", () => {
     render(<DevAnswers state="p4" skin="light" frames={null} />);
-    expect(screen.getByText("2 of 3")).toBeInTheDocument();
-    // Hook 1 landed: its gauge links to the result page, its number the link's description.
-    expect(screen.getByRole("link", { name: /^Open the result: I spent \$40/ })).toHaveAccessibleDescription("30% would stop to watch");
-    expect(screen.getByRole("img", { name: "Simulating" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Simulate all/ })).toBeNull();
+    expect(screen.getByText("Testing 2 of 3")).toBeInTheDocument();
+    // Hook 1 landed: its number as a chip, never a link (the result is in its sheet): the pack card holds no link.
+    expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(within(document.querySelector<HTMLElement>('[data-answer="card"]')!).queryAllByRole("link")).toHaveLength(0);
+    expect(document.querySelector('[data-gauge="running"]')).toHaveTextContent("Testing");
+    expect(screen.queryByRole("button", { name: /Test all/ })).toBeNull();
   });
 
   it("p5: the seals' numbers, Best on hook 3, the sentence", () => {
     render(<DevAnswers state="p5" skin="light" frames={null} />);
-    // Each simulated row's gauge links to the result page (as the sheet's link does here), its number
-    // the link's description.
-    const links = screen.getAllByRole("link", { name: /^Open the result: / });
-    expect(links).toHaveLength(3);
-    for (const [i, n] of [30, 22, 45].entries()) {
-      expect(links[i]).toHaveAccessibleDescription(`${n}% would stop to watch`);
-      expect(links[i]).toHaveAttribute("href", "/dev/answers?state=p7");
-    }
+    for (const n of [30, 22, 45]) expect(screen.getByRole("img", { name: `${n}% would stop to watch` })).toBeInTheDocument();
+    // The pack card holds no link.
+    expect(within(document.querySelector<HTMLElement>('[data-answer="card"]')!).queryAllByRole("link")).toHaveLength(0);
     expect(screen.getByText("Best")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Script the best" })).not.toHaveTextContent(/credit/i);
     expect(screen.getByText("Hook 3 leads by 15 points.")).toBeInTheDocument();
@@ -63,7 +59,7 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("4 ideas for next week")).toBeInTheDocument();
     expect(screen.getByText("4 ideas")).toBeInTheDocument();
     expect(screen.getByText("Short sessions stick better.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Simulate all 4" })).not.toHaveTextContent(/credit/i);
+    expect(screen.getByRole("button", { name: "Test all 4 on your audience" })).not.toHaveTextContent(/credit/i);
   });
 
   it("p8: the video run, uploading done, the clock and 'Watch it run'", () => {
@@ -95,7 +91,7 @@ describe("/dev/answers states", () => {
     render(<DevAnswers state="p10" skin="light" frames={null} />);
     expect(screen.getByText("Script an AI simulation video")).toBeInTheDocument();
     expect(screen.getByText("0:24")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Simulate the opening: / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Test the opening: / })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add your take" })).toBeInTheDocument();
   });
 
@@ -145,6 +141,7 @@ describe("/dev/answers states", () => {
     expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Would stop, by group" })).toBeInTheDocument();
     expect(screen.getByText("Silent viewers")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Built on @dij\.arc/ })).toHaveAttribute("href", "/clips/dij-arc");
   });
 
   it("p7l: loading; p7n: not here", () => {
@@ -155,20 +152,22 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("This simulation isn't here.")).toBeInTheDocument();
   });
 
-  it("p6: hook 1 opened, simulated: the sheet over the pack, linking to the page", () => {
+  it("p6: hook 1 opened, tested: its video, the number, the groups, Full breakdown to the page; Copy and Save by the heading", () => {
     render(<DevAnswers state="p6" skin="light" frames={null} />);
     const hook1 = "I spent $40 on meal prep and it tasted like regret. Here is the $5 version that actually keeps me alive during finals.";
     const dialog = screen.getByRole("dialog", { name: hook1 });
-    expect(within(dialog).getByRole("link", { name: /^Open the result: / })).toHaveAttribute("href", "/dev/answers?state=p7");
-    expect(within(dialog).getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Full breakdown" })).toHaveAttribute("href", "/dev/answers?state=p7");
+    expect(dialog.querySelector('[data-part="audience-number"]')).toHaveTextContent("30% would stop to watch");
+    expect(within(dialog).getByText("Stop most")).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Built on" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Copy" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-pressed", "false");
     expect(within(dialog).getByRole("button", { name: "Script this one" })).toBeInTheDocument();
   });
 
-  it("p6b: the same hook not simulated: Simulate, no cost shown", () => {
+  it("p6b: the same hook not tested: Test on your audience, no cost shown", () => {
     render(<DevAnswers state="p6b" skin="light" frames={null} />);
-    expect(within(screen.getByRole("dialog")).getByRole("button", { name: /^Simulate: I spent \$40/ })).not.toHaveTextContent(/credit/i);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Test on your audience" })).not.toHaveTextContent(/credit/i);
   });
 
   it("p6i: an idea opened", () => {
@@ -475,14 +474,15 @@ describe("/dev/answers: the wait (the rail, spec §9)", () => {
       expect(screen.getByText("3 hooks")).toBeInTheDocument();
       const rows = [...group.querySelectorAll<HTMLElement>("li")];
       expect(rows.map((r) => r.style.getPropertyValue("--i"))).toEqual(["0", "1", "2"]);
-      expect(screen.getByRole("button", { name: /Simulate all 3/ }).closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
+      expect(screen.getByRole("button", { name: /^Test all 3/ }).closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
       expect(screen.getByTestId("followup-row").closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("6");
       // Attila's pick comes in after the button and before the chips.
       expect(document.querySelector<HTMLElement>('[data-part="pack-pick"]')!.style.getPropertyValue("--i")).toBe("4");
       fireEvent.click(line);
       expect(screen.getByRole("button", { name: "Hide earlier steps" })).toHaveAttribute("aria-expanded", "true");
       expect(wordsOf()).toEqual(["Looked through proven videos", "Picked the video to build on", "Wrote hooks on its shape"]);
-      fireEvent.click(screen.getByRole("button", { name: /Simulate all 3/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Test all 3/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Follow up: More hooks" }));
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
@@ -556,5 +556,95 @@ describe("/dev/answers: Attila's pick", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Everyone has wasted money on food, so you want the cheap fix.")).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "More" })).toBeNull();
+  });
+});
+
+// One proven video per run (spec 2026-12-07 §2), for looking at: nothing is sent.
+describe("/dev/answers: one proven video per run", () => {
+  const strip = () => screen.getByRole("button", { name: "Built on @mealprep.daily" });
+
+  it("s3: the strip on top, '3 hooks on its shape', a Test pill on each row, no row line", () => {
+    render(<DevAnswers state="s3" skin="dark" frames={null} />);
+    expect(strip()).toBeInTheDocument();
+    expect(screen.getByText("3 hooks on its shape")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
+    expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).toBeInTheDocument();
+  });
+
+  it("s4: 'Testing 2 of 3'; hook 1's number, hook 2 testing over its bar, hook 3 waiting", () => {
+    render(<DevAnswers state="s4" skin="dark" frames={null} />);
+    expect(screen.getByText("Testing 2 of 3")).toBeInTheDocument();
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[0]!).getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
+    expect(within(rows[1]!).getByText("Testing")).toBeInTheDocument();
+    expect(within(rows[2]!).getByText("Waiting")).toBeInTheDocument();
+  });
+
+  it("s5: every number, Best on hook 3, 'Script the best'", () => {
+    render(<DevAnswers state="s5" skin="dark" frames={null} />);
+    expect(within(screen.getAllByRole("listitem")[2]!).getByText("Best")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Script the best" })).toBeInTheDocument();
+  });
+
+  it("s5f: hook 2 couldn't test, its pill again; 'Test the rest'", () => {
+    render(<DevAnswers state="s5f" skin="dark" frames={null} />);
+    const row = screen.getAllByRole("listitem")[1]!;
+    expect(within(row).getByText("Couldn't test")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: /^Test: / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Test the rest" })).toBeInTheDocument();
+  });
+
+  it("s12: four ideas in its format", () => {
+    render(<DevAnswers state="s12" skin="dark" frames={null} />);
+    expect(screen.getByText("4 ideas in its format")).toBeInTheDocument();
+    expect(strip()).toBeInTheDocument();
+  });
+
+  it("s6: the sheet on the run's video: Built on with their opening, then Test on your audience", () => {
+    render(<DevAnswers state="s6" skin="dark" frames={null} />);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector('[data-part="their-opening"]')).toHaveTextContent("Their opening: “Stop meal prepping on Sundays. Do this instead.”");
+    expect(within(dialog).getByRole("button", { name: "Test on your audience" })).toBeInTheDocument();
+  });
+
+  it("p6r: the sheet while it runs: the ring and 'Testing'", () => {
+    render(<DevAnswers state="p6r" skin="dark" frames={null} />);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector('[data-audience="running-ring"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-part="audience-status"]')).toHaveTextContent(/^Testing$/);
+  });
+
+  it("p6f: 'Couldn't test' and the button again", () => {
+    render(<DevAnswers state="p6f" skin="dark" frames={null} />);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Test on your audience" })).toHaveAccessibleDescription("Couldn't test");
+  });
+
+  it("s10: the script's compact strip and 'Test the opening'; s10r: the opening testing", () => {
+    const { unmount } = render(<DevAnswers state="s10" skin="dark" frames={null} />);
+    // The ask a script run starts from, as p10's (final review F3; "Write the script for hook 1." was not one).
+    expect(screen.getByText("Script an AI simulation video")).toBeInTheDocument();
+    expect(screen.queryByText("Write the script for hook 1.")).toBeNull();
+    expect(strip().querySelector('[data-part="cover"]')).toHaveClass("h-11", "w-8");
+    expect(screen.getByRole("button", { name: /^Test the opening: / })).toBeInTheDocument();
+    unmount();
+    render(<DevAnswers state="s10r" skin="dark" frames={null} />);
+    expect(screen.getByText("Script an AI simulation video")).toBeInTheDocument();
+    expect(document.querySelector('[data-part="opening-test"]')).toHaveTextContent("Testing");
+  });
+
+  // RUN_SOURCE's address is a path on this site (Task 1 ruling), so its platform reads as unknown:
+  // the preview's link is "Open the original", never "Open on TikTok".
+  it("the strip's preview opens here and nothing is fetched", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      render(<DevAnswers state="s3" skin="dark" frames={null} />);
+      fireEvent.click(strip());
+      expect(within(screen.getByRole("dialog")).getByRole("link", { name: /Open the original/ })).toBeInTheDocument();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -4,7 +4,7 @@ import * as React from "react";
 import { useId, useState } from "react";
 import { ArrowUpRight } from "@phosphor-icons/react";
 
-import { PlatformLogo } from "@/components/brand/platform-logo";
+import { PlatformLogo, platformIdOf } from "@/components/brand/platform-logo";
 import { CARD_BOX, CoverImage, VideoCardFace, VideoCardOutline, cardDescribedBy } from "@/components/discover-next/video-card";
 import { AnswerSheet } from "@/components/thread-next/answer-sheet";
 import { ChevronIcon, LoopIcon } from "@/components/thread-next/field-icons";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { badgeOf, cardName, handleOf, lineOf, shownViews } from "@/lib/discover-next/card";
 import type { CardVideo } from "@/lib/discover-next/hub-data";
 import { basisOf, viewsLabel } from "@/lib/multiple-words";
+import { platformLabel } from "@/lib/platforms";
 
 import { SectionHead } from "./section-head";
 
@@ -215,31 +216,41 @@ function DropCard<T extends RemixDrop>({
  * A video's preview (owner 2026-12-05): the look's own sheet (`AnswerSheet`: a bottom sheet on a phone,
  * a dialog from md up), named by the spoken line in quotes. The still at the height of a phone screen
  * beside its numbers (the views; the score and what it is measured against) and its creator, the
- * original on TikTok as a link (a new tab, said), then Remix: the same handoff as the card's (it arms
- * the field with the link; nothing runs until the creator sends, and the line under it says so).
+ * original as a link (a new tab, said) named for its platform, then — given `onRemix` — Remix: the same
+ * handoff as the card's (it arms the field with the link; nothing runs until the creator sends, and the
+ * line under it says so). Also the skills' source strip's preview (spec 2026-12-07 §2.1), with no Remix:
+ * a run's source is already remixed.
  */
-function RemixPreview<T extends RemixDrop>({
+export function RemixPreview<T extends RemixDrop>({
   drop,
   open,
   onOpenChange,
   returnFocus,
-  remixing,
+  remixing = false,
   onRemix,
+  nested = false,
 }: {
   drop: T;
   open: boolean;
   onOpenChange(open: boolean): void;
   returnFocus: HTMLElement | null;
-  remixing: boolean;
-  onRemix(drop: T): void;
+  /** Opened from inside another sheet (the detail sheet's "Built on"): it stands a layer above it. */
+  nested?: boolean;
+  /** Its Remix is in flight. */
+  remixing?: boolean;
+  /** Remix this video. None: no Remix button and no line under it. */
+  onRemix?(drop: T): void;
 }) {
   const { card } = drop;
   const line = lineOf(card);
   const views = shownViews(card.views);
   const score = badgeOf(card);
   const handle = handleOf(card.handle);
+  // Read as Remix's gate reads it (`remixOffered`: trimmed, any case), so a card Home may remix
+  // always names its platform.
+  const platform = platformIdOf(card.platform?.trim().toLowerCase());
   return (
-    <AnswerSheet open={open} onOpenChange={onOpenChange} title={line ? `\u201C${line}\u201D` : cardName(card)} returnFocus={returnFocus}>
+    <AnswerSheet open={open} onOpenChange={onOpenChange} title={line ? `\u201C${line}\u201D` : cardName(card)} returnFocus={returnFocus} nested={nested}>
       <div data-part="remix-preview" className="mt-4 flex gap-4">
         <span className="relative block aspect-[9/16] w-[124px] shrink-0 overflow-hidden rounded-xl bg-surface-sunken after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:shadow-[inset_0_0_0_1px_var(--color-border)]">
           <CoverImage src={card.coverUrl} />
@@ -263,7 +274,7 @@ function RemixPreview<T extends RemixDrop>({
               <div className="flex flex-col">
                 <dt className="order-2 text-label text-foreground-secondary">creator</dt>
                 <dd className="flex min-w-0 items-center gap-1.5 text-ui font-[560] text-foreground">
-                  <PlatformLogo platform="tiktok" size={14} />
+                  {platform && <PlatformLogo platform={platform} size={14} />}
                   <span className="truncate">@{handle}</span>
                 </dd>
               </div>
@@ -276,26 +287,30 @@ function RemixPreview<T extends RemixDrop>({
               rel="noopener noreferrer"
               className="tap-44 mt-auto inline-flex items-center gap-1 self-start pt-3 text-meta font-[560] text-foreground-secondary transition-colors duration-150 hover:text-foreground"
             >
-              Open on TikTok
+              {platform ? `Open on ${platformLabel(platform)}` : "Open the original"}
               <ArrowUpRight size={13} weight="bold" aria-hidden />
               <span className="sr-only">(opens in a new tab)</span>
             </a>
           )}
         </div>
       </div>
-      <Button
-        type="button"
-        variant="primary"
-        size="lg"
-        aria-busy={remixing || undefined}
-        disabled={remixing}
-        onClick={() => onRemix(drop)}
-        className="mt-6 w-full gap-2"
-      >
-        <LoopIcon size={18} aria-hidden />
-        {remixing ? "Opening…" : "Remix this video"}
-      </Button>
-      <p className="mt-2.5 text-center text-label text-foreground-secondary">Its structure, your subject. Nothing runs until you send.</p>
+      {onRemix && (
+        <>
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            aria-busy={remixing || undefined}
+            disabled={remixing}
+            onClick={() => onRemix(drop)}
+            className="mt-6 w-full gap-2"
+          >
+            <LoopIcon size={18} aria-hidden />
+            {remixing ? "Opening…" : "Remix this video"}
+          </Button>
+          <p className="mt-2.5 text-center text-label text-foreground-secondary">Its structure, your subject. Nothing runs until you send.</p>
+        </>
+      )}
     </AnswerSheet>
   );
 }

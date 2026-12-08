@@ -29,7 +29,7 @@ import { QuietCopyButton, useCopyText } from "./sheet-actions";
  *   there is none or it fails to load), "@handle", and "{multiplier}× {basis} · {views} views"
  *   (the basis read from the stored label, never printed as stored: `basisOf`)
  *   when the receipt carries a multiplier, else "{views} views". Handles are stored without "@".
- * - The adapted hook in quotes as the headline; under it the slot "Simulate the hook" (no cost shown)
+ * - The adapted hook in quotes as the headline; under it the slot "Test the hook" (no cost shown; owner 2026-12-07, label only)
  *   (`GaugeSlot`, the text `adaptedHook`).
  * - The borrowed format as up to four numbered steps (`formatSteps`) on grey discs: two columns
  *   while every step is a short label, one column on a phone when any is longer (review
@@ -69,11 +69,11 @@ export function proofStats(proof: HookProof): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-/** The proven video's cover, 40 by 56: its small copy first, then the original (`useCoverSource`), then the empty box. */
-export function ProofCover({ src }: { src: string | null }) {
+/** The proven video's cover, 40 by 56 (32 by 44 `compact`, the script card's strip): its small copy first, then the original (`useCoverSource`), then the empty box. */
+export function ProofCover({ src, compact = false }: { src: string | null; compact?: boolean }) {
   const cover = useCoverSource(src, { thumb: true });
   return (
-    <span data-part="cover" className="relative block h-14 w-10 shrink-0 overflow-hidden rounded-md bg-surface-sunken">
+    <span data-part="cover" className={cn("relative block shrink-0 overflow-hidden rounded-md bg-surface-sunken", compact ? "h-11 w-8" : "h-14 w-10")}>
       {cover.src && (
         // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
         <img src={cover.src} alt="" onError={cover.onError} className="block size-full object-cover" />
@@ -352,7 +352,7 @@ export function RemixAnswer({
       <div className="land" style={landStyle(land.slot)}>
         <GaugeSlot
           state={hook.state}
-          label="Simulate the hook"
+          label="Test the hook"
           text={adaptedHook}
           onSimulate={hook.onSimulate}
           href={hook.href ?? null}

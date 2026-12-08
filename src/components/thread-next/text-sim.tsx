@@ -39,6 +39,7 @@ import { sealKey, type SimSeal } from "@/lib/threads/sim-seals";
 import type { WireSimSealMap } from "@/lib/onboarding/verdict-seal";
 import { stopNumberOf } from "@/lib/thread-next/stop-number";
 import { applyStepFrame, type RunStep } from "@/lib/tools/run-steps";
+import { textResultOf, type TextResultModel } from "@/lib/result/text-result";
 import type { GaugeState } from "./answer-gauge";
 
 /** The legacy descriptor kinds (`ambient-descriptors.ts` `KIND_BY_BLOCK_TYPE`). */
@@ -66,6 +67,12 @@ export interface TextSimApi {
    * null for a text that is not running. For the detail sheet's gauge (its status words).
    */
   stepsOf(text: string): readonly RunStep[] | null;
+  /**
+   * The per-group result of a text with a number (spec 2026-12-07 §2.2): `textResultOf` of its seal's
+   * population, the result page's own model, so the detail sheet and the page cannot read one result two
+   * ways. Null without a number (no seal, none usable, a sealed wire seal).
+   */
+  resultOf(text: string): TextResultModel | null;
 }
 
 // ─── The queue (pure) ────────────────────────────────────────────────────────
@@ -304,6 +311,10 @@ export function TextSimProvider({
   const inflightRef = useRef<AbortController | null>(null);
   // The steps of the run in flight, by its key (spec 2026-12-07 §5); null when none runs.
   const [runSteps, setRunSteps] = useState<{ key: string; steps: RunStep[] } | null>(null);
+  // `resultOf`'s models, one per seal object: the sheet's ring memoises its layout on the model and a
+  // batch's ticks re-render the sheet, so an unchanged seal gives back the same model (a new seal is a
+  // new object, so it gets a new one).
+  const resultsRef = useRef(new WeakMap<object, TextResultModel | null>());
 
   useLayoutEffect(() => {
     sealsRef.current = seals;
@@ -381,6 +392,14 @@ export function TextSimProvider({
       stepsOf(text) {
         const key = sealKey(text);
         return runSteps && runSteps.key === key ? runSteps.steps : null;
+      },
+      resultOf(text) {
+        const key = sealKey(text);
+        if (numberOf(key) === null) return null;
+        const seal = seals[key] as { population?: unknown };
+        const cache = resultsRef.current;
+        if (!cache.has(seal)) cache.set(seal, textResultOf(seal.population));
+        return cache.get(seal) ?? null;
       },
     };
   }, [seals, sim, fire, fireAll, runSteps]);

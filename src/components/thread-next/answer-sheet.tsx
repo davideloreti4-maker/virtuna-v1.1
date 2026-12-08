@@ -8,6 +8,7 @@ import { reportSheetOpen } from "@/lib/thread-next/open-sheets";
 import { cn } from "@/lib/utils";
 
 import { PROSE, keepHyphens } from "./answer-card";
+import { NO_RING } from "./use-focus-hold";
 
 /**
  * The details sheet's shell (thread answers step 2, spec §3 "Where"; drawing P6, `.sheet`, `.grab`,
@@ -20,14 +21,12 @@ import { PROSE, keepHyphens } from "./answer-card";
  * thread.
  */
 
-const HEADING = "text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground";
 /**
  * The heading takes focus when the sheet opens (so the first control, sometimes a paid one, does not),
- * and is not a control: it shows no focus ring. Inline, because the app-wide `:focus-visible` outline in
- * globals.css is unlayered and beats an `outline-none` utility (seen as a box round the title for a
- * keyboard user, 2026-11-23).
+ * and is not a control: it shows no focus ring (`NO_RING`; seen as a box round the title for a keyboard
+ * user, 2026-11-23).
  */
-const NO_RING: React.CSSProperties = { outline: "none" };
+const HEADING = "text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground";
 
 /** How long after it opens the sheet takes no click (the double-tap's second tap). */
 export const SETTLE_MS = 320;
@@ -43,6 +42,14 @@ export const settleClock = { now: (): number => performance.now() };
  * a control, and there is no Escape key. Out of sight until the keyboard reaches it; then a small
  * pill at the sheet's top corner.
  */
+/**
+ * A sheet opened from inside another one (the detail sheet's "Built on" preview on a phone, final review
+ * V1): its scrim above the sheet under it (which it dims, so the two read as two layers, not one sheet
+ * continuing) and its content above its scrim. Every other sheet keeps --z-modal-backdrop / --z-modal.
+ */
+const NESTED_SCRIM = "z-[calc(var(--z-modal)+1)]";
+const NESTED_LAYER = "z-[calc(var(--z-modal)+2)]";
+
 const CLOSE =
   "sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-4 focus-visible:top-4 focus-visible:z-[1] focus-visible:rounded-lg focus-visible:bg-surface-sunken focus-visible:px-3 focus-visible:py-1.5 focus-visible:text-meta focus-visible:font-[560] focus-visible:text-foreground";
 
@@ -61,20 +68,36 @@ function subscribeWide(onChange: () => void) {
 const wideNow = () => window.matchMedia(WIDE).matches;
 const wideOnServer = () => false;
 
+/**
+ * Whether the page is a desk (768 and up), from the store the sheet itself reads: the sheet's answer to
+ * "dialog or bottom sheet", and what a part inside it asks before it opens a page in a new tab rather
+ * than in the app (the detail sheet's "Built on", spec 2026-12-07 §2.2). False on the server.
+ */
+export function useWide(): boolean {
+  return useSyncExternalStore(subscribeWide, wideNow, wideOnServer);
+}
+
 export function AnswerSheet({
   open,
   onOpenChange,
   title,
   returnFocus = null,
+  headingAside,
+  nested = false,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   returnFocus?: HTMLElement | null;
+  /** Opened from inside another sheet: it stands a layer above that one (`NESTED_SCRIM`, `NESTED_LAYER`). */
+  nested?: boolean;
+  /** Quiet actions beside the heading (the detail sheet's Copy and Save, spec 2026-12-07 §2.2), after it
+   *  in the tab order. None: the heading as before. */
+  headingAside?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const wide = useSyncExternalStore(subscribeWide, wideNow, wideOnServer);
+  const wide = useWide();
   // While open, the page knows (`open-sheets.ts`): the thread's fold waits, so the turn this sheet
   // was opened from is not replaced under it. In a layout effect, so it is told in the commit that
   // opens or closes the sheet, before any effect of the composer reads it.
@@ -98,13 +121,32 @@ export function AnswerSheet({
     returnFocus?.focus({ preventScroll: true });
   };
 
+  const aside = headingAside ? (
+    <div data-sheet="heading-aside" className="-mr-1.5 flex shrink-0 items-center gap-0.5">
+      {headingAside}
+    </div>
+  ) : null;
+  /** The heading alone, or the heading with its quiet actions at its right. */
+  const headingRow = (node: React.ReactNode) =>
+    aside ? (
+      <div className="flex items-start gap-2">
+        {node}
+        {aside}
+      </div>
+    ) : (
+      node
+    );
+
   if (wide) {
     return (
       <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             data-sheet="scrim"
-            className="fixed inset-0 z-[var(--z-modal-backdrop)] bg-scrim motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0"
+            className={cn(
+              "fixed inset-0 z-[var(--z-modal-backdrop)] bg-scrim motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0",
+              nested && NESTED_SCRIM,
+            )}
           />
           <DialogPrimitive.Content
             data-sheet="dialog"
@@ -112,11 +154,16 @@ export function AnswerSheet({
             onOpenAutoFocus={onOpenAutoFocus}
             onCloseAutoFocus={onCloseAutoFocus}
             onClickCapture={dropEarlyClick}
-            className="fixed left-1/2 top-1/2 z-[var(--z-modal)] max-h-[calc(100dvh-48px)] w-[560px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-4xl bg-float p-6 text-foreground shadow-[var(--shadow-float)] motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95"
+            className={cn(
+              "fixed left-1/2 top-1/2 z-[var(--z-modal)] max-h-[calc(100dvh-48px)] w-[560px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-4xl bg-float p-6 text-foreground shadow-[var(--shadow-float)] motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95",
+              nested && NESTED_LAYER,
+            )}
           >
-            <DialogPrimitive.Title ref={heading} tabIndex={-1} style={NO_RING} className={cn(HEADING, PROSE, "px-0.5")}>
-              {keepHyphens(title)}
-            </DialogPrimitive.Title>
+            {headingRow(
+              <DialogPrimitive.Title ref={heading} tabIndex={-1} style={NO_RING} className={cn(HEADING, PROSE, "px-0.5", aside && "min-w-0 flex-1")}>
+                {keepHyphens(title)}
+              </DialogPrimitive.Title>,
+            )}
             {children}
             <DialogPrimitive.Close className={CLOSE}>Close</DialogPrimitive.Close>
           </DialogPrimitive.Content>
@@ -136,11 +183,14 @@ export function AnswerSheet({
         onCloseAutoFocus={onCloseAutoFocus}
         onClickCapture={dropEarlyClick}
         onHandleDismiss={() => onOpenChange(false)}
-        className="max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-5 pb-[max(34px,env(safe-area-inset-bottom))] pt-0"
+        overlayClassName={nested ? NESTED_SCRIM : undefined}
+        className={cn("max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-5 pb-[max(34px,env(safe-area-inset-bottom))] pt-0", nested && NESTED_LAYER)}
       >
-        <SheetTitle ref={heading} tabIndex={-1} style={NO_RING} className={cn(HEADING, PROSE, "mt-px px-0.5")}>
-          {keepHyphens(title)}
-        </SheetTitle>
+        {headingRow(
+          <SheetTitle ref={heading} tabIndex={-1} style={NO_RING} className={cn(HEADING, PROSE, "mt-px px-0.5", aside && "min-w-0 flex-1")}>
+            {keepHyphens(title)}
+          </SheetTitle>,
+        )}
         {children}
         <SheetClose className={CLOSE}>Close</SheetClose>
       </SheetContent>
