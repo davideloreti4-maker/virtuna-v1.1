@@ -6,17 +6,17 @@ import { usePaused } from "./pause";
 import { usePrefersReducedMotion } from "./use-in-view";
 
 /**
- * The strip's clips (formats.tsx): nothing is fetched until the page has loaded (the headline stays the largest
+ * Clips that play while on screen, inside `root` (formats.tsx's strip, remixers.tsx's pairs): nothing is fetched until the page has loaded (the headline stays the largest
  * paint, and the clips never compete with it on a slow phone). Then each clip gets its source when it comes near the
  * screen, plays muted while it is on screen and pauses when it leaves. Under the page's pause or reduced motion none
  * plays: the stills stay. A phone that refuses to autoplay (low-power mode) keeps the still too.
  */
-export function StripClips() {
+export function StripClips({ root: selector = "[data-formats]" }: { root?: string } = {}) {
   const paused = usePaused();
   const reduce = usePrefersReducedMotion();
 
   useEffect(() => {
-    const root = document.querySelector("[data-formats]");
+    const root = document.querySelector(selector);
     if (!root) return;
     const clips = [...root.querySelectorAll<HTMLVideoElement>("video[data-src]")];
     if (paused || reduce || typeof IntersectionObserver === "undefined") {
@@ -51,7 +51,7 @@ export function StripClips() {
       window.removeEventListener("load", watch);
       io.disconnect();
     };
-  }, [paused, reduce]);
+  }, [paused, reduce, selector]);
 
   return null;
 }

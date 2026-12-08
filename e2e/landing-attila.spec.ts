@@ -5,7 +5,7 @@ import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
 import { handleOf, LEDGER } from "../src/components/marketing/attila/ledger-data";
 import { COVERS } from "../src/components/marketing/attila/cover-row-data";
-import { FORMATS } from "../src/components/marketing/attila/printing-data";
+import { REMIXERS } from "../src/components/marketing/attila/remixers-data";
 import { count, DATASET_TICK_MS, datasetAt, SCALE, short, spoken } from "../src/components/marketing/attila/scale";
 
 /*
@@ -57,7 +57,7 @@ async function ready(page: Page) {
 /**
  * Requests that failed or answered 400+. Three cancellations by the browser are not failures, and are the only exceptions:
  * - Chromium cancels the example clip once it has its metadata (preload="metadata"): net::ERR_ABORTED on creator.mp4.
- * - A strip clip (formats.tsx, /landing/fv<n>.mp4) is fetched in ranges; the browser cancels a range when the clip
+ * - A strip or remixers clip (/landing/fv<n>.mp4, /landing/remix/*.mp4) is fetched in ranges; the browser cancels a range when the clip
  *   pauses off screen or has what it needs: net::ERR_ABORTED on it. A missing clip still fails (a 404 is in `bad`).
  * - Next's router cancels its own link prefetch (an `_rsc` request with `Next-Router-Prefetch: 1`) after the server
  *   has answered it 200: net::ERR_ABORTED on, for example, the header's /login link.
@@ -76,7 +76,7 @@ function failures(page: Page) {
       const why = r.failure()?.errorText ?? "";
       if (why === "net::ERR_ABORTED") {
         if (new URL(r.url()).pathname === "/landing/creator.mp4") continue;
-        if (/^\/landing\/fv\d\.mp4$/.test(new URL(r.url()).pathname)) continue;
+        if (/^\/landing\/(fv\d|remix\/[a-z]+-[or])\.mp4$/.test(new URL(r.url()).pathname)) continue;
         if (r.headers()["next-router-prefetch"] === "1" && (await r.response())?.status() === 200) continue;
       }
       out.push(`${why} ${r.url()}`);
@@ -404,7 +404,7 @@ test.describe("first screen", () => {
         expect(opened).toEqual(Array(5).fill(false));
 
         const order = await page.evaluate(() =>
-          ["h1", "#clone", "#results", "#steal", "#viewers", "#printing", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
+          ["h1", "#clone", "#results", "#steal", "#viewers", "#remixers", "#price", "#founder", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
             (sel) => document.querySelector(sel)!.getBoundingClientRect().top,
           ),
         );
@@ -1216,30 +1216,32 @@ test.describe("proof", () => {
       expect(errors).toEqual([]);
     });
 
-    test("the formats: a tab per format, one row you swipe inside the page; a tap shows that format's total and posts", async ({ page }) => {
+    test("the remixers: a tab per creator in one row you swipe; the picked one's viral post and remix play side by side, the others fetch nothing", async ({ page }) => {
       const errors = await ready(page);
-      const sec = page.locator("#printing");
+      await page.waitForLoadState("load");
+      const sec = page.locator("#remixers");
       await sec.scrollIntoViewIfNeeded();
-      await expect(sec.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.printing.title} ${WORDS.printing.titleEnd}`);
+      await expect(sec.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.remixers.title} ${WORDS.remixers.titleEnd}`);
       const tabs = sec.getByRole("tab");
-      await expect(tabs).toHaveCount(FORMATS.length);
+      await expect(tabs).toHaveCount(REMIXERS.length);
       await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
       /* the row scrolls inside itself; the page never scrolls sideways */
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393);
-      const panel = sec.getByRole("tabpanel");
-      await expect(panel.locator("p").first()).toHaveText(`${short(FORMATS[0]!.views)} views ${WORDS.printing.on(FORMATS[0]!.posts)}`);
-      await expect(panel.getByRole("link")).toHaveCount(3);
-      /* a tap on the last tab (scrolled into view first) */
-      await tabs.last().scrollIntoViewIfNeeded();
-      await tabs.last().click();
-      await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
-      const last = FORMATS.at(-1)!;
-      await expect(sec.getByRole("tabpanel").locator("p").first()).toHaveText(`${short(last.views)} views ${WORDS.printing.on(last.posts)}`);
-      await expect(sec.getByRole("tabpanel").getByRole("link").first()).toHaveAttribute("href", last.top[0]!.url);
-      /* the covers it shows load (lazy, but on screen now) */
-      await expect
-        .poll(() => sec.getByRole("tabpanel").locator("img").evaluateAll((is) => is.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length), { timeout: 10_000 })
-        .toBe(3);
+      const playing = () =>
+        sec.locator('[role="tabpanel"]:not([hidden]) video').evaluateAll((vs) => vs.filter((v) => (v as HTMLVideoElement).getAttribute("src") && !(v as HTMLVideoElement).paused).length);
+      /* the pair on screen: both clips play, muted */
+      await expect.poll(playing, { timeout: 15_000 }).toBe(2);
+      expect(await sec.locator('[role="tabpanel"]:not([hidden]) video').evaluateAll((vs) => vs.every((v) => (v as HTMLVideoElement).muted))).toBe(true);
+      /* the hidden pairs fetched nothing */
+      expect(await sec.locator('[role="tabpanel"][hidden] video').evaluateAll((vs) => vs.filter((v) => v.getAttribute("src")).length)).toBe(0);
+      /* a tap on the second creator: their pair plays, the links open their posts */
+      await tabs.nth(1).click();
+      const second = REMIXERS[1]!;
+      const panel = sec.locator('[role="tabpanel"]:not([hidden])');
+      await expect(panel.getByRole("link")).toHaveCount(2);
+      await expect(panel.getByRole("link").first()).toHaveAttribute("href", second.original.url);
+      await expect(panel.getByRole("link").last()).toHaveAttribute("href", second.remix.url);
+      await expect.poll(playing, { timeout: 15_000 }).toBe(2);
       expect(errors).toEqual([]);
     });
   });

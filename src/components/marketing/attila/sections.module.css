@@ -126,11 +126,11 @@
 .rwho .pm { width: 16px; height: 16px; }
 .rwho .see { margin-top: 0; }
 
-/* ── these formats are printing views (printing.tsx): the headline centred, the formats as tabs, the one picked
-   with its total and three of its posts, 9:16, three across ── */
+/* ── creators printing views by remixing (remixers.tsx): the headline centred, the creators as tabs, the one picked
+   with their pair ── */
 .prsec .pIn > h2 { text-align: center; }
 /* on a phone one row you swipe (VolumeReel's app chips), the next tab peeking; from 1024 px, centred */
-.prTabs { display: flex; gap: 8px; margin-top: 24px; padding: 0 var(--g); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding: 0 var(--g); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.prTabs { display: flex; gap: 8px; margin-top: 20px; padding: 0 var(--g); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding: 0 var(--g); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .prTabs::-webkit-scrollbar { display: none; }
 .prTab { display: grid; flex: none; min-height: 52px; align-content: center; padding: 6px 14px; border: 0; border-radius: 14px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s ease, box-shadow 0.15s ease; -webkit-tap-highlight-color: transparent; }
 .prTab b { font-size: 14.5px; line-height: 20px; font-weight: 560; }
@@ -141,17 +141,21 @@
 @media (hover: hover) {
   .prTab:hover { background: rgba(255, 255, 255, 0.04); }
 }
-.prPanel { margin-top: 18px; padding: 0 var(--g); }
-.prTotal { text-align: center; font-size: 14px; line-height: 20px; color: var(--mute); }
-.prTotal b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-.prPosts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 560px; margin: 12px auto 0; list-style: none; }
-.prPosts a { position: relative; display: block; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 14px; background: #1a1a1a; color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.prPosts a:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
-.prPosts img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+/* the pair (VolumeReel's "Viral post | remake"): the viral post beside the creator's remake, 9:16, both playing; the
+   remake has the brighter edge */
+.rmPanel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 520px; margin: 14px auto 0; padding: 0 var(--g); }
+.rmSide { position: relative; display: block; aspect-ratio: 9 / 15; overflow: hidden; border-radius: 16px; background: #1a1a1a; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.rmSide[data-which="remix"] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
+.rmSide:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.rmSide img,
+.rmSide video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.rmSide video { opacity: 0; transition: opacity 0.3s ease; }
+.rmSide video[data-on] { opacity: 1; }
+.rmChip { position: absolute; z-index: 1; left: 8px; top: 8px; max-width: calc(100% - 16px); overflow: hidden; padding: 5px 9px; border-radius: 999px; background: rgba(20, 20, 19, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 11.5px; line-height: 14px; font-weight: 600; color: rgba(255, 255, 255, 0.72); white-space: nowrap; text-overflow: ellipsis; }
+.rmSide[data-which="remix"] .rmChip { color: var(--text); }
 @media (min-width: 1024px) {
   .prTabs { justify-content: center; margin-top: 40px; padding: 0; overflow: visible; }
-  .prPanel { padding: 0; }
-  .prPosts { gap: 16px; margin-top: 16px; }
+  .rmPanel { gap: 16px; margin-top: 24px; padding: 0; }
 }
 
 /* ── the founder ── */

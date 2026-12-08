@@ -109,14 +109,17 @@ export const WORDS = {
     cards: "Results",
     card: (i: number, n: number) => `${i} of ${n}`,
   },
-  // Creators are printing views (printing.tsx; owner 2026-12-08, in place of "Their videos"): VolumeReel's "Apps are
-  // printing views with reactions", from the library's own counts (printing-data.ts)
-  printing: {
-    title: "These formats are printing views.",
-    titleEnd: "Steal any of them.",
-    tabs: "Formats",
-    views: (n: string) => `${n} views`,
-    on: (posts: number) => `on ${posts} posts in the library`,
+  // Creators printing views by remixing (remixers.tsx; owner 2026-12-08: "These creators are printing views,
+  // remixing viral videos", VolumeReel's viral post beside its remake). Their own public posts (remixers-data.ts).
+  remixers: {
+    title: "These creators are printing views.",
+    titleEnd: "Remixing viral videos.",
+    tabs: "Creators",
+    followers: (n: string) => `${n} followers`,
+    original: "Viral post",
+    remix: (name: string) => `${name}’s remix`,
+    /** a side's name for a reader: "@natures_food’s viral post, 6.8M plays, on TikTok" */
+    see: (handle: string, label: string, plays: string) => `${handle}: ${label.toLowerCase()}, ${plays} plays, on TikTok`,
   },
   // The founder (founder.tsx): the entry is proof-data.ts's.
   founder: {

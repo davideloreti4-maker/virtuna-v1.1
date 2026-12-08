@@ -1,0 +1,115 @@
+"use client";
+
+import { useRef, useState, type KeyboardEvent } from "react";
+
+import { cn } from "@/lib/utils";
+
+import styles from "./landing.module.css";
+import { handleOf } from "./ledger-data";
+import { REMIXERS, type RemixClip } from "./remixers-data";
+import { short } from "./scale";
+import x from "./sections.module.css";
+import { StripClips } from "./strip-clips";
+import { WORDS } from "./words";
+
+const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/** The eye before a count of plays. */
+const EYE = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" strokeWidth="2" />
+    <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="2" />
+  </svg>
+);
+
+/** One side of the pair: the post's clip over its still, which side it is in a chip, its plays and its @, opening it. */
+function Side({ clip, label, which }: { clip: RemixClip; label: string; which: "original" | "remix" }) {
+  const handle = handleOf(clip);
+  const plays = short(clip.plays);
+  return (
+    <a className={x.rmSide} data-which={which} href={clip.url} target="_blank" rel="noopener noreferrer nofollow" aria-label={WORDS.remixers.see(handle, label, plays)}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the clip's first frame, lazy, far below the first screen */}
+      <img src={clip.img} alt="" width={160} height={284} loading="lazy" decoding="async" fetchPriority="low" />
+      <video data-src={clip.video} muted playsInline loop preload="none" aria-hidden="true" />
+      <span className={x.rmChip} aria-hidden="true">
+        {label}
+      </span>
+      <span className={x.fmtW} aria-hidden="true">
+        <b>
+          {EYE}
+          {plays}
+        </b>
+        <small>{handle}</small>
+      </span>
+    </a>
+  );
+}
+
+/**
+ * Creators printing views by remixing (owner 2026-12-08: "remixing viral videos is working for all kind of creators";
+ * VolumeReel's "Viral post | remake" pair, with the videos playing). The headline, then creators as tabs, each with
+ * their followers; under the one picked, the viral post they remade beside their remake, both playing muted while on
+ * screen (strip-clips.tsx), each its plays and its @, opening the post. Real public posts (remixers-data.ts), drawn
+ * everywhere; nobody here is shown as a user of Attila. The tabs are a tab list (arrow keys); the server draws every
+ * pair, the others hidden, and a hidden pair fetches nothing.
+ */
+export function Remixers() {
+  const w = WORDS.remixers;
+  const [on, setOn] = useState(0);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const onKey = (i: number) => (e: KeyboardEvent<HTMLButtonElement>) => {
+    const d = STEP[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const next = (i + d + REMIXERS.length) % REMIXERS.length;
+    setOn(next);
+    tabs.current[next]?.focus();
+  };
+
+  return (
+    <section id="remixers" className={cn(x.psec, x.prsec)} aria-labelledby="attila-remixers" data-remixers="">
+      <div className={x.pIn}>
+        <h2 id="attila-remixers" className={styles.h2}>
+          {w.title} <span className={styles.dim}>{w.titleEnd}</span>
+        </h2>
+        <div className={x.prTabs} role="tablist" aria-label={w.tabs}>
+          {REMIXERS.map((r, i) => (
+            <button
+              key={r.id}
+              ref={(el) => {
+                tabs.current[i] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`attila-rm-${r.id}`}
+              aria-selected={i === on}
+              aria-controls={`attila-rm-${r.id}-pair`}
+              tabIndex={i === on ? 0 : -1}
+              className={x.prTab}
+              onClick={() => setOn(i)}
+              onKeyDown={onKey(i)}
+            >
+              <b>{r.name}</b> <span>{w.followers(short(r.followers))}</span>
+            </button>
+          ))}
+        </div>
+        {REMIXERS.map((r, i) => (
+          <div
+            key={r.id}
+            id={`attila-rm-${r.id}-pair`}
+            role="tabpanel"
+            aria-labelledby={`attila-rm-${r.id}`}
+            hidden={i !== on}
+            className={x.rmPanel}
+            data-remixer={r.id}
+          >
+            <Side clip={r.original} label={w.original} which="original" />
+            <Side clip={r.remix} label={w.remix(r.name)} which="remix" />
+          </div>
+        ))}
+      </div>
+      <StripClips root="[data-remixers]" />
+    </section>
+  );
+}

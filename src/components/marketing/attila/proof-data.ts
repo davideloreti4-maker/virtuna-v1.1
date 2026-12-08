@@ -1,7 +1,7 @@
 /**
  * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, creators' results and the founder. (The
- * strip of viral posts under the button and the formats section are real library data, not proof: cover-row-data.ts,
- * printing-data.ts.) When the owner sends the real material, replacing the entries below is the whole change.
+ * strip of viral posts under the button and the remixers section are real public posts, not proof: cover-row-data.ts,
+ * remixers-data.ts.) When the owner sends the real material, replacing the entries below is the whole change.
  *
  * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional, drawn with its visible "Example" tag
  * wherever it shows, production included while the switch in `proof-gate.ts` is on (owner 2026-12-08: "turn it on in

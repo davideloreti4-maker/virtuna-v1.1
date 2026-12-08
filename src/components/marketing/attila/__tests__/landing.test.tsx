@@ -10,7 +10,7 @@ import { AttilaLanding } from "../landing";
 import styles from "../landing.module.css";
 import { handleOf, LEDGER, SMALLEST } from "../ledger-data";
 import { priceWords } from "../price-words";
-import { FORMATS } from "../printing-data";
+import { REMIXERS } from "../remixers-data";
 import { Questions } from "../questions";
 import { count, SCALE, spoken } from "../scale";
 import { WORDS } from "../words";
@@ -128,10 +128,10 @@ describe("AttilaLanding", () => {
     for (const { href } of WORDS.header.nav) expect(container.querySelector(href)).not.toBeNull();
   });
 
-  it("runs, under the hero, the simulation, results (proof first), the steal story, the 1,000 viewers, the formats, the offer, the founder, the questions, the close", () => {
+  it("runs, under the hero, the simulation, results (proof first), the steal story, the 1,000 viewers, the remixers, the offer, the founder, the questions, the close", () => {
     render(<AttilaLanding />);
     const ids = [...document.querySelectorAll("main section[id]")].map((s) => s.id);
-    expect(ids).toEqual(["clone", "results", "steal", "viewers", "printing", "price", "founder", "questions"]);
+    expect(ids).toEqual(["clone", "results", "steal", "viewers", "remixers", "price", "founder", "questions"]);
     // the two app windows, drawn empty by the server (their screens come in the browser when near) and labelled
     for (const w of document.querySelectorAll("[data-app-window]")) {
       expect(w).toHaveAttribute("role", "img");
@@ -141,17 +141,17 @@ describe("AttilaLanding", () => {
     expect([...document.querySelectorAll("[data-app-window]")].map((w) => w.getAttribute("data-app-window"))).toEqual(["steal", "viewers"]);
   });
 
-  it("names real creators only where their own post stands: the hero's line (the ledger's first row), the strip and the formats", () => {
+  it("names real creators only where their own post stands: the hero's line (the ledger's first row), the strip and the remixers", () => {
     render(<AttilaLanding />);
     // the strip (owner 2026-12-08, "with @ and views"): each post's creator once, beside the post, read from its link
     const strip = document.querySelector<HTMLElement>("[data-formats]")!;
     // (the loop's second copy, hidden from readers, repeats them)
     const seen = [...strip.querySelectorAll("li:not([aria-hidden])")].map((li) => li.textContent).join(" ");
     for (const c of COVERS) expect(seen.split(handleOf(c))).toHaveLength(2);
-    // the formats section (owner 2026-12-08): each post's creator beside it, read from its link; none of the strip's
-    const fmt = document.getElementById("printing")!;
-    for (const f of FORMATS) for (const p of f.top) expect(fmt.textContent!.split(handleOf(p))).toHaveLength(2);
-    // outside the strip and the formats, only the hero's line names anyone: the ledger's first row, once (owner 2026-12-07)
+    // the remixers (owner 2026-12-08): each post's creator beside it, read from its link
+    const fmt = document.getElementById("remixers")!;
+    for (const r of REMIXERS) for (const p of [r.original, r.remix]) expect(fmt.textContent!.split(handleOf(p))).toHaveLength(2);
+    // outside the strip and the remixers, only the hero's line names anyone: the ledger's first row, once (owner 2026-12-07)
     const outside = document.body.textContent!.replace(strip.textContent!, "").replace(fmt.textContent!, "");
     expect(outside.split(handleOf(LEDGER[0]!).slice(1))).toHaveLength(2);
     expect(document.querySelector("section[aria-labelledby='attila-hero'] p")!.textContent).toContain(handleOf(LEDGER[0]!));

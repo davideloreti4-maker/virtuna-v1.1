@@ -10,9 +10,9 @@ import { LandingView } from "./landing-view";
 import { Offer } from "./offer";
 import { PausedAttr } from "./pause-control";
 import { Questions } from "./questions";
+import { Remixers } from "./remixers";
 import { Results } from "./results";
 import { Steal } from "./steal/steal";
-import { Printing } from "./printing";
 import { Viewers } from "./viewers";
 
 /**
@@ -36,7 +36,7 @@ export function AttilaLanding() {
         <Results />
         <Steal />
         <Viewers />
-        <Printing />
+        <Remixers />
         <Offer />
         <Founder />
         <div className={styles.page}>
