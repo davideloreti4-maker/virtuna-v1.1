@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { USUAL_S, fieldWaitWords, outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
+import { fieldWaitWords, outlineOf, statusWords } from "@/lib/thread-next/run-status";
 
 const active = (name: string) => ({ name, status: "active" });
 const done = (name: string) => ({ name, status: "done" });
@@ -66,27 +66,6 @@ describe("statusWords: the thread feel §4.2 table", () => {
   });
 });
 
-describe("usualNote", () => {
-  it("the usual lengths, round on purpose", () => {
-    expect(USUAL_S).toEqual({ hooks: 20, ideas: 30, script: 30 });
-  });
-
-  it("\"about 20 s\" for hooks up to twice that, then \"taking longer\"", () => {
-    expect(usualNote("hooks", 0)).toBe("about 20 s");
-    expect(usualNote("hooks", 40)).toBe("about 20 s");
-    expect(usualNote("hooks", 41)).toBe("taking longer");
-  });
-
-  it("\"about 30 s\" for ideas and a script", () => {
-    expect(usualNote("ideas", 12)).toBe("about 30 s");
-    expect(usualNote("script", 60)).toBe("about 30 s");
-    expect(usualNote("script", 61)).toBe("taking longer");
-  });
-
-  it.each(["remix", "explore", "account", "chat"])("nothing for %s", (skill) => {
-    expect(usualNote(skill, 5)).toBeNull();
-  });
-});
 
 describe("outlineOf", () => {
   it.each([

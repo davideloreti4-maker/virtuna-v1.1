@@ -72,7 +72,7 @@ import type { HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
 // path it moves to the fired simulation. Only the RunnerPinContext type is still referenced (the
 // accepted-but-unused `pin` input, kept so the route call site is unchanged).
 import type { RunnerPinContext } from "./predicted-pin";
-import { gatherCorpusForRun } from "@/lib/grounding/gather-for-run";
+import { gatherCorpusForRun, type FindReport } from "@/lib/grounding/gather-for-run";
 import type { RunEvidence } from "@/lib/tools/evidence";
 import { buildProofFromSource, coerceSourceIndex, sourceProof } from "./build-proof";
 import { createSourceDiversityCap, trimExamplesToBundle } from "./output-guards";
@@ -299,6 +299,8 @@ export interface IdeasPipelineInput {
   onEvidence?: (evidence: RunEvidence) => void;
   /** The run's source as a receipt, sent only once the cards carry it — the route's `source` SSE frame. */
   onSource?: (proof: HookProof) => void;
+  /** The find step's pictures (loading steps spec §2.2): the route hands them to its step recorder only. */
+  onFind?: (find: FindReport) => void;
 }
 
 // ─── Output type ─────────────────────────────────────────────────────────────
@@ -568,6 +570,7 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
     allowScrape: input.allowScrape,
     onStage: input.onStage,
     onEvidence: input.onEvidence,
+    onFind: input.onFind,
     warnings: allWarnings,
     // Grounding-as-remix: when ON, the corpus is a fitted+dosed belief↔reality brief, not the raw
     // slice. The briefer re-points proven tensions at THIS creator, so hand it their profile.

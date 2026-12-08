@@ -63,16 +63,17 @@ export function CoverImage({
   lazy?: boolean;
   thumb?: boolean;
 }): React.JSX.Element {
-  const cover = useCoverSource(src, { thumb });
-  if (!cover.src) return <span data-part="tile" aria-hidden className="absolute inset-0 bg-surface-sunken" />;
+  const { src: shown, onError, readEarlyError } = useCoverSource(src, { thumb });
+  if (!shown) return <span data-part="tile" aria-hidden className="absolute inset-0 bg-surface-sunken" />;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a cover address (stored, or the platform's own; it can expire): next/image has nothing to optimise
     <img
-      src={cover.src}
+      src={shown}
       alt=""
       loading={lazy ? "lazy" : undefined}
       decoding="async"
-      onError={cover.onError}
+      onError={onError}
+      ref={readEarlyError}
       className={cn("absolute inset-0 size-full object-cover", COVER_HOVER)}
     />
   );

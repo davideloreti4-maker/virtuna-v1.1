@@ -177,6 +177,102 @@ describe("blockRefId", () => {
   });
 });
 
+describe("a turn's steps (spec 2026-12-07 §1.3, §0.5)", () => {
+  const md = (text: string) => ({ type: "markdown", props: { text } });
+  const steps = [{ id: "tool:1:0", words: "Searched the web", status: "done" }];
+  const failedSteps = [
+    { id: "find", words: "Looked through proven videos", status: "done" },
+    { id: "write", words: "Writing hooks on its shape", status: "failed" },
+  ];
+
+  it("come from the turn's first answer that stored them; a turn without any has none", () => {
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("when should I post?")] },
+      { id: "a1", role: "assistant", blocks: [md("Mornings.")], steps },
+      { id: "a2", role: "assistant", blocks: [md("Want a plan?")], steps: [{ id: "x", words: "Other", status: "done" }] },
+      { id: "u2", role: "user", blocks: [md("thanks")] },
+      { id: "a3", role: "assistant", blocks: [md("Any time.")] },
+    ]);
+    expect(turns[0]!.steps).toEqual(steps);
+    expect(turns[1]).not.toHaveProperty("steps");
+  });
+
+  it("a run kept as failed on its question, with no answer: the steps it reached, the cross where it stopped", () => {
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("3 hooks on meal prep")], run: { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: failedSteps, ended: "failed" } },
+    ]);
+    expect(turns[0]!.blocks).toEqual([]);
+    expect(turns[0]!.steps).toEqual(failedSteps);
+  });
+
+  it("a run still going (not ended), or one whose answer came after all, never shows the question's own list", () => {
+    const going = orderedTurns([{ id: "u1", role: "user", blocks: [md("q")], run: { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: failedSteps } }]);
+    expect(going[0]).not.toHaveProperty("steps");
+    const answered = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")], run: { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: failedSteps, ended: "failed" } },
+      { id: "a1", role: "assistant", blocks: [md("Here.")], steps },
+    ]);
+    expect(answered[0]!.steps).toEqual(steps);
+  });
+
+  it("an answer that stored no steps still means the run was answered: no question list; a later unanswered failure keeps its own", () => {
+    const failed = { skill: "hooks", startedAt: "2026-12-07T10:00:00.000Z", steps: failedSteps, ended: "failed" };
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")], run: failed },
+      { id: "a1", role: "assistant", blocks: [md("Here.")] },
+      { id: "u2", role: "user", blocks: [md("again")], run: failed },
+    ]);
+    expect(turns[0]).not.toHaveProperty("steps");
+    expect(turns[1]!.steps).toEqual(failedSteps);
+  });
+
+  // Final review (A4): a cut-off chat turn's status row stores the list closed with its cross; "Retry the
+  // rest" resumes the turn and its answer stores its own list. The resumed answer's list is the turn's.
+  it("a cut-off turn resumed: the resumed answer's steps replace the status row's crossed list", () => {
+    const status = (s: string) => ({ type: "turn-status", props: { status: s, turnId: "6f1c1a52-6a52-4d36-9d5b-0b0f3c1c2a11" } });
+    const crossed = [{ id: "tool:1:0", words: "Searching the web", status: "failed", evidence: { query: "best time to post" } }];
+    const resumed = [
+      { id: "tool:1:0", words: "Searched the web", status: "done", evidence: { query: "best time to post" } },
+      { id: "tool:1:0:read", words: "Read these pages", status: "done", evidence: { pages: ["later.com"] } },
+    ];
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("when should I post?")] },
+      { id: "a1", role: "assistant", blocks: [md("Let me check."), status("cut-off")], steps: crossed },
+      { id: "a2", role: "assistant", blocks: [md("Mornings."), status("resumed")], steps: resumed },
+    ]);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.steps).toEqual(resumed);
+  });
+
+  it("a first list with no failed step still wins over a later answer's", () => {
+    const later = [{ id: "x", words: "Other", status: "done" }];
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")] },
+      { id: "a1", role: "assistant", blocks: [md("a")], steps },
+      { id: "a2", role: "assistant", blocks: [md("b")], steps: later },
+    ]);
+    expect(turns[0]!.steps).toEqual(steps);
+  });
+
+  it("a crossed list followed by an answer that stored none keeps the crossed list", () => {
+    const crossed = [{ id: "tool:1:0", words: "Searching the web", status: "failed" }];
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")] },
+      { id: "a1", role: "assistant", blocks: [md("a")], steps: crossed },
+      { id: "a2", role: "assistant", blocks: [md("b")] },
+    ]);
+    expect(turns[0]!.steps).toEqual(crossed);
+  });
+
+  it("malformed stored steps or runs are dropped, never thrown", () => {
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")], run: "nope" },
+      { id: "a1", role: "assistant", blocks: [md("a")], steps: "nope" },
+    ]);
+    expect(turns[0]).not.toHaveProperty("steps");
+  });
+});
+
 describe("orderedTurns with versions (chat regenerate and edit §6.1)", () => {
   const q = (id: string, text: string, replaces?: string) => ({ id, role: "user", blocks: [{ type: "markdown", props: replaces ? { text, replaces } : { text } }] });
   const a = (id: string, text: string) => ({ id, role: "assistant", blocks: [{ type: "markdown", props: { text } }] });

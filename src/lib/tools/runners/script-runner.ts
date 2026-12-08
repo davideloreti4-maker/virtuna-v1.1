@@ -60,7 +60,7 @@ import type { HookProof, ScriptCardBlock } from "@/lib/tools/blocks";
 // it moves to the fired simulation. Only the RunnerPinContext type is still referenced (the
 // accepted-but-unused `pin` input, kept so the route call site is unchanged).
 import type { RunnerPinContext } from "./predicted-pin";
-import { gatherCorpusForRun } from "@/lib/grounding/gather-for-run";
+import { gatherCorpusForRun, type FindReport } from "@/lib/grounding/gather-for-run";
 import type { RunEvidence } from "@/lib/tools/evidence";
 import { buildProofFromSource, coerceSourceIndex, sourceProof } from "./build-proof";
 import { buildAdaptProfile } from "./adapt-profile";
@@ -300,6 +300,8 @@ export interface ScriptPipelineInput {
   sourceId?: string | null;
   /** The run's source as a receipt, sent only once the cards carry it — the route's `source` SSE frame. */
   onSource?: (proof: HookProof) => void;
+  /** The find step's pictures (loading steps spec §2.2): the route hands them to its step recorder only. */
+  onFind?: (find: FindReport) => void;
 }
 
 // ─── Output type ─────────────────────────────────────────────────────────────
@@ -632,6 +634,7 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
     allowScrape: input.allowScrape,
     onStage: input.onStage,
     onEvidence: input.onEvidence,
+    onFind: input.onFind,
     warnings: allWarnings,
     // Grounding-as-remix: when ON, the corpus is a fitted+dosed beat-arc brief, not the raw slice.
     // The briefer maps proven rhythms onto THIS creator's subject, so hand it their profile.

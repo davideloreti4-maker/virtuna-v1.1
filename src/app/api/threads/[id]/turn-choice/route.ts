@@ -58,7 +58,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   if (at === last.current) return Response.json({ ok: true, written: false });
 
-  await insertMessageOnce(crypto.randomUUID(), threadId, "assistant", [turnChoiceBlock(chosen)], kcStamp().kcGenVersion, {
+  await insertMessageOnce(crypto.randomUUID(), threadId, "assistant", [turnChoiceBlock(chosen)], kcStamp().kcGenVersion, undefined, {
     touchThread: false,
   });
   return Response.json({ ok: true, written: true });

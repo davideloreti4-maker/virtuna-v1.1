@@ -101,7 +101,7 @@
 .app :global([data-g="running"] .ax-g-ring) { opacity: 1; animation: ax-spin 2.4s linear infinite; }
 .app :global([data-g="done"] .ax-g-v), .app :global([data-g="done"] .ax-g-n) { opacity: 1; }
 @keyframes ax-spin { to { transform: rotate(360deg); } }
-/* the slot under a hook or a script's opening (GaugeSlot): the outlined button, or the gauge and its words */
+/* the slot under a hook or a script's opening (panels/chat.tsx Slot, SlotDone; the app's is thread-next/test-status.tsx): the outlined button, or the gauge and its words */
 .app :global(.ax-slot) { display: inline-flex; align-items: center; gap: 9px; height: 40px; font-size: 13px; font-weight: 510; letter-spacing: 0; }
 .app :global(.ax-slot[data-g="empty"]) { padding: 0 14px 0 5px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(239, 239, 239, 0.16); }
 

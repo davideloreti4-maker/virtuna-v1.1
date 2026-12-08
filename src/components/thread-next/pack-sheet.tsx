@@ -5,6 +5,7 @@ import { useContext } from "react";
 import type { BlockOrigin } from "@/components/app/home/rehydrate-thread";
 import { BlockOriginContext, ThreadIdContext } from "@/lib/save-provenance-context";
 import type { AnswerPart } from "@/lib/thread-next/answer-parts";
+import { activeStepWords } from "@/lib/tools/run-steps";
 
 import type { GaugeState } from "./answer-gauge";
 import { AnswerSheet } from "./answer-sheet";
@@ -82,13 +83,6 @@ function PackSheetInner({
   const copy = useCopyText(text);
   const save = useSaveToggle({ itemType: kind, title: text, snapshot: hook ?? idea ?? {} });
 
-  // Every row's text of this pack: while a batch for them runs, leaving for the result page would unmount
-  // the queue and stop the rows still waiting, so the sheet offers no "Full breakdown" until it ends (the
-  // rule the old row links kept with `queue ? null`).
-  const packTexts =
-    part.kind === "hooks" ? part.items.map((item) => item.block.props.hookLine) : part.items.map((item) => item.block.props.title);
-  const batch = sim?.progress(packTexts) ?? null;
-
   if (!hook && !idea) return null;
 
   const state = sim?.stateOf(text) ?? EMPTY;
@@ -96,13 +90,15 @@ function PackSheetInner({
     state,
     failed: sim?.failed(text) ?? false,
     text,
-    href: batch ? null : resultLinkOf(state, threadId, keys.get(text.trim()), kind),
+    // While any test in the thread is queued or running (this pack's batch or any other), leaving for the
+    // result page would unmount the queue and drop every test still waiting, so the sheet offers no "Full
+    // breakdown" until the queue is idle (`busy`; owner 2026-12-08, every result link in the thread).
+    href: sim?.busy ? null : resultLinkOf(state, threadId, keys.get(text.trim()), kind),
     onSimulate: sim ? () => sim.fire(text, kind) : undefined,
     result: sim?.resultOf(text) ?? null,
-    // The running line. SEAM for the loading session ("Handoff to the loading session" in this plan): this
-    // line becomes `statusWords: activeStepWords(sim?.stepsOf(text) ?? null),` once the queue exposes
-    // steps; until then the block says "Testing" (running) or "Waiting" (queued).
-    statusWords: null,
+    // The running line: the step the test is on as the react route streams it (loading steps spec 2026-12-07
+    // §5, the seam this plan left for it); "Testing" until the first step lands, "Waiting" while queued.
+    statusWords: activeStepWords(sim?.stepsOf(text) ?? null),
   };
   // Copy and Save, quiet, beside the heading (spec 2026-12-07 §2.2).
   const aside = (

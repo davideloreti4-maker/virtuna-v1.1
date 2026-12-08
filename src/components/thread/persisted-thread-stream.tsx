@@ -177,6 +177,7 @@ export function PersistedThreadStream({
             userTurn={turn.userTurn}
             blocks={turn.blocks}
             blockOrigins={turn.blockOrigins}
+            steps={turn.steps}
             showFollowups={chipsOn(i)}
             offerResume={resumeOn(i)}
             userMessageId={turn.userMessageId ?? null}

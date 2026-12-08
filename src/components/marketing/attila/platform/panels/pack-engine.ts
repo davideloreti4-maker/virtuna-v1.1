@@ -1,17 +1,21 @@
 /**
  * Moves a hook pack (chat.tsx `HooksCard`) through the states the app's card has (thread-next/pack-answer.tsx):
- * not simulated ("5 hooks", empty gauges, "Simulate all 5"), then, once "Simulate all" is pressed, each row in turn
- * (the one being simulated turns its small ring, the ones after it wait dimmed, the progress line says "2 of 5"), a
- * score landing counts up from 0 in 700 ms as it does in the app (answer-gauge.tsx `useCountUp`), and at the end every
- * number, "out of 100", "Best" under the leader and "Script the best".
+ * not tested ("5 hooks", empty gauges, "Test all 5 on your audience"), then, once "Test all" is pressed, each row in
+ * turn (the one being tested turns its small ring, the ones after it wait dimmed, the progress line says "Testing 2 of
+ * 5"), a score landing counts up from 0 in 700 ms, and at the end every number, "out of 100", "Best" under the leader
+ * and "Script the best".
  *
- * `packAt(ms)` is the pack that many milliseconds after the press (before it: not simulated), so a pause holds exactly
+ * `packAt(ms)` is the pack that many milliseconds after the press (before it: not tested), so a pause holds exactly
  * that moment; `packOf(root)` writes a state into the markup. Nothing here scores a hook by itself: the caller says
- * when "Simulate all" is pressed.
+ * when "Test all" is pressed.
  */
 import { changes } from "../panel-kit";
 
-/** One hook's simulation, as the panel plays it (ms): the turn of each row. */
+/** The progress line's words, as the app's pack says them (pack-answer.tsx `ProgressLine`): "Testing 2 of 5", and
+ *  "Testing" alone for one. */
+export const testingOf = (k: number, n: number) => (n > 1 ? `Testing ${k} of ${n}` : "Testing");
+
+/** One hook's test, as the panel plays it (ms): the turn of each row. */
 export const ROW_MS = 900;
 /** A landing score counts up for this long (answer-gauge.tsx `COUNT_MS`). */
 const COUNT_MS = 700;
@@ -31,7 +35,7 @@ export type PackState = {
 export const packEnd = (n: number) => n * ROW_MS;
 export const packSettled = (n: number) => packEnd(n) + COUNT_MS;
 
-/** The pack `ms` after "Simulate all" was pressed; before the press (`ms < 0`) it is not simulated. */
+/** The pack `ms` after "Test all" was pressed; before the press (`ms < 0`) it is not tested. */
 export function packAt(ms: number, scores: readonly number[]): PackState {
   const n = scores.length;
   if (ms < 0) return { hk: "unscored", rows: scores.map(() => "empty"), nums: scores.map(() => 0), done: 0 };
@@ -43,7 +47,7 @@ export function packAt(ms: number, scores: readonly number[]): PackState {
     done,
   };
 }
-/** The pack as the server draws it: every row simulated, at rest. */
+/** The pack as the server draws it: every row tested, at rest. */
 export const packDone = (scores: readonly number[]): PackState => ({ hk: "scored", rows: scores.map(() => "done"), nums: [...scores], done: scores.length });
 
 /** The parts of a pack the player writes. Null when the markup is not there. */
@@ -70,7 +74,7 @@ export function packOf(root: ParentNode, scores: readonly number[]) {
       });
       /* the run in flight counts half, as the app's progress line does */
       w.put("bar", Math.max(0, Math.min(1, (s.done + 0.5) / n)).toFixed(3), (v) => (bar.style.transform = `scaleX(${v})`));
-      w.put("of", `${Math.min(s.done + 1, n)} of ${n}`, (v) => (of.textContent = v));
+      w.put("of", testingOf(Math.min(s.done + 1, n), n), (v) => (of.textContent = v));
     },
     forget: () => w.forget(),
   };

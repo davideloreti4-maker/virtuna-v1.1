@@ -45,7 +45,7 @@ describe("section 1's window: the app's own screens, from a viral video to her o
     for (const step of SAMPLE.remix.steps) expect(card.textContent).toContain(step);
     const slot = card.querySelector(".ax-slot")!;
     expect(slot.getAttribute("data-g")).toBe("empty");
-    expect(slot.querySelector("[data-slot-label]")!.textContent).toBe(LABELS.simulateHook);
+    expect(slot.querySelector("[data-slot-label]")!.textContent).toBe(LABELS.testHook);
     expect(slot.querySelector(".ax-g-v")!.getAttribute("stroke-dasharray")).toBe(`${SCORE} 100`);
     expect(SCORE).toBe(64);
   });
