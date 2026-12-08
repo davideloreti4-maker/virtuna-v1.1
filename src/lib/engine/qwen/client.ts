@@ -1,5 +1,9 @@
 import OpenAI from "openai";
 
+import { recordQwenUsage } from "@/lib/billing/cost-ledger";
+
+import { meteredFetch } from "./metered-fetch";
+
 export const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 
 let client: OpenAI | null = null;
@@ -12,7 +16,13 @@ export function getQwenClient(): OpenAI {
     // deepseek). The SDK default (2) stacks on top of those manual loops → up to 6 HTTP
     // attempts on a single Omni call. Make the app the sole retry authority: predictable
     // latency tail + cost. (Audit A2.)
-    client = new OpenAI({ apiKey, baseURL: DASHSCOPE_ENDPOINT, maxRetries: 0 });
+    // fetch: every call through this client lands in the usage ledger (metered-fetch.ts).
+    client = new OpenAI({
+      apiKey,
+      baseURL: DASHSCOPE_ENDPOINT,
+      maxRetries: 0,
+      fetch: meteredFetch({ onUsage: recordQwenUsage }),
+    });
   }
   return client;
 }

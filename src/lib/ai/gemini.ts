@@ -17,6 +17,8 @@ import { buildViralPrompt, buildHashtagGapPrompt } from "./prompts";
 import { stripModelOutput } from "../engine/utils/strip";
 import { QWEN_REASONING_MODEL } from "../engine/qwen/client";
 import type { QwenParams } from "../engine/qwen/creative";
+import { recordQwenUsage } from "../billing/cost-ledger";
+import { meteredFetch } from "../engine/qwen/metered-fetch";
 
 const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 // Single source of truth — was a divergent `?? "qwen3.6-plus"` literal that drifted
@@ -29,7 +31,7 @@ function getClient(): OpenAI {
   if (!client) {
     const apiKey = process.env.DASHSCOPE_API_KEY;
     if (!apiKey) throw new Error("Missing DASHSCOPE_API_KEY environment variable");
-    client = new OpenAI({ apiKey, baseURL: DASHSCOPE_ENDPOINT });
+    client = new OpenAI({ apiKey, baseURL: DASHSCOPE_ENDPOINT, fetch: meteredFetch({ onUsage: recordQwenUsage }) });
   }
   return client;
 }
