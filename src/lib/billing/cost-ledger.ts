@@ -51,6 +51,8 @@ export interface CostRow {
   usd: number;
   estimated: boolean;
   delivered: boolean;
+  /** Which deployment wrote the row: Vercel's `production` / `preview` / `development`, or `local`. */
+  env: string;
 }
 
 export interface CostLedgerWriter {
@@ -73,6 +75,8 @@ export function buildCostRow(entry: CostEntry, tag: UsageTag): CostRow {
     usd: Math.max(0, Math.round(entry.usd * 1_000_000) / 1_000_000),
     estimated: entry.estimated,
     delivered: tag.delivered,
+    // Dev and prod share one database: a user's spend counts production rows only.
+    env: process.env.VERCEL_ENV ?? "local",
   };
 }
 

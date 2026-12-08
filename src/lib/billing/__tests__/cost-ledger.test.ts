@@ -3,7 +3,7 @@
  * writer records inserts and deliveries in order. The scope, the row building and the delivery
  * ordering all run for real.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   _setCostWriterForTest,
   buildCostRow,
@@ -44,10 +44,15 @@ const call = {
   estimated: false,
 };
 
-afterEach(() => _setCostWriterForTest(null));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  // Back to the shared setup's no-op writer (src/test/setup.ts), never the real database one.
+  _setCostWriterForTest({ insert: async () => {}, markDelivered: async () => {} });
+});
 
 describe("cost ledger", () => {
   it("builds an unattributed row outside any request", () => {
+    vi.stubEnv("VERCEL_ENV", undefined); // off Vercel
     expect(buildCostRow(call, OUTSIDE)).toEqual({
       user_id: null,
       action: "unattributed",
@@ -61,7 +66,13 @@ describe("cost ledger", () => {
       usd: 0.000195,
       estimated: false,
       delivered: false,
+      env: "local",
     });
+  });
+
+  it("tags a row with the Vercel environment that wrote it (dev and prod share one database)", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect(buildCostRow(call, OUTSIDE).env).toBe("production");
   });
 
   it("writes a call's row under the request's user and action", async () => {

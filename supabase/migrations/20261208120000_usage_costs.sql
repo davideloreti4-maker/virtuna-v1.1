@@ -3,6 +3,8 @@
 -- Phase 1 (shadow): written, never read by any gate. Phase 2's weekly meter sums `usd` over
 -- `delivered` rows. Service-role writes only: no user policy, so a user can neither read nor mint rows.
 -- Apply through the SQL editor (or MCP apply_migration) — never `supabase db push` (ledger drift).
+-- `env`: the deployment that wrote the row (VERCEL_ENV: production / preview / development; 'local' off
+-- Vercel). Dev and prod share this database, so a user's spend sums `env = 'production'` rows only.
 
 create table if not exists public.usage_costs (
   id                 bigint generated always as identity primary key,
@@ -18,6 +20,7 @@ create table if not exists public.usage_costs (
   usd                numeric(12, 6) not null check (usd >= 0),
   estimated          boolean not null default false,
   delivered          boolean not null default false,
+  env                text not null default 'local',
   created_at         timestamptz not null default now()
 );
 

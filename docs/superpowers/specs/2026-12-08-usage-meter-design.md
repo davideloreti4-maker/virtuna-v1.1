@@ -166,6 +166,7 @@ create table public.usage_costs (
   usd                numeric(12,6) not null check (usd >= 0),
   estimated          boolean not null default false,
   delivered          boolean not null default false,
+  env                text not null default 'local',  -- VERCEL_ENV of the writer: production / preview / development; 'local' off Vercel
   created_at         timestamptz not null default now()
 );
 create index usage_costs_user_time on public.usage_costs (user_id, created_at) where delivered;
@@ -174,7 +175,9 @@ alter table public.usage_costs enable row level security;  -- service-role write
 ```
 
 One row per call. Writes are best-effort and never fatal, like `recordUsage`. Apply via the SQL
-editor, not `supabase db push` (ledger drift).
+editor, not `supabase db push` (ledger drift). Dev and prod share this database, so every row says
+which environment wrote it (`env`, owner ruling 2026-12-08); only `production` rows are ever a user's
+spend.
 
 `reading_events` stays: it still records **which** action was delivered, and the demo, activation and
 free-build entitlements count runs there. Its `credits` column becomes historical.
@@ -185,7 +188,7 @@ Pure functions plus one query.
 
 - `weekWindow(now) → { start, end }` (Monday 00:00 UTC).
 - `budgetFor({ tier, inTrial }) → usd` from `budgets.ts`.
-- `spentUsd(userId, since)` = `sum(usd) where delivered and created_at >= since`.
+- `spentUsd(userId, since)` = `sum(usd) where delivered and env = 'production' and created_at >= since`.
 - `usageVerdict(user, now) → { enforced, allowed, percentUsed, resetsAt, inTrial, tier, reason }`.
   `allowed = spent < budget`. `percentUsed = min(100, round(spent / budget × 100))`; budget 0 →
   100.
