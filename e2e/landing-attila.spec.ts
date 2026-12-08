@@ -54,8 +54,10 @@ async function ready(page: Page) {
 }
 
 /**
- * Requests that failed or answered 400+. Two cancellations by the browser are not failures, and are the only exceptions:
+ * Requests that failed or answered 400+. Three cancellations by the browser are not failures, and are the only exceptions:
  * - Chromium cancels the example clip once it has its metadata (preload="metadata"): net::ERR_ABORTED on creator.mp4.
+ * - A strip clip (formats.tsx, /landing/fv<n>.mp4) is fetched in ranges; the browser cancels a range when the clip
+ *   pauses off screen or has what it needs: net::ERR_ABORTED on it. A missing clip still fails (a 404 is in `bad`).
  * - Next's router cancels its own link prefetch (an `_rsc` request with `Next-Router-Prefetch: 1`) after the server
  *   has answered it 200: net::ERR_ABORTED on, for example, the header's /login link.
  * Call the returned function to read the list.
@@ -73,6 +75,7 @@ function failures(page: Page) {
       const why = r.failure()?.errorText ?? "";
       if (why === "net::ERR_ABORTED") {
         if (new URL(r.url()).pathname === "/landing/creator.mp4") continue;
+        if (/^\/landing\/fv\d\.mp4$/.test(new URL(r.url()).pathname)) continue;
         if (r.headers()["next-router-prefetch"] === "1" && (await r.response())?.status() === 200) continue;
       }
       out.push(`${why} ${r.url()}`);
@@ -1053,6 +1056,100 @@ test.describe("offer", () => {
       });
     });
   }
+});
+
+/* ══ the app windows under the hero (sections 1 and 2): drawn in the browser when near, played in view ══ */
+
+const windowOf = (page: Page, name: "steal" | "viewers") => page.locator(`[data-app-window="${name}"]`);
+const toWindow = (page: Page, name: "steal" | "viewers") =>
+  page.evaluate((n) => {
+    const r = document.querySelector(`[data-app-window="${n}"]`)!.getBoundingClientRect();
+    scrollBy({ top: r.top - 120, behavior: "instant" });
+  }, name);
+
+test.describe("app windows", () => {
+  for (const s of SIZES) {
+    test.describe(s.name, () => {
+      atSize(s);
+
+      test("the server draws them empty; a screen before they come into view the app's screens come in", async ({ page }) => {
+        const errors = await ready(page);
+        for (const n of ["steal", "viewers"] as const) {
+          await expect(windowOf(page, n)).toHaveAttribute("role", "img");
+          expect(await windowOf(page, n).evaluate((w) => w.children.length), `${n} at first paint`).toBe(0);
+        }
+        await toWindow(page, "steal");
+        await expect(windowOf(page, "steal").locator('[data-sx="disc"]')).toBeAttached();
+        await toWindow(page, "viewers");
+        await expect(windowOf(page, "viewers").locator(".ax-aud")).toBeAttached();
+        expect(errors).toEqual([]);
+      });
+
+      test("section 1 plays Discover → the video → Remix → the chat, and the hook's test lands on 64 would stop to watch", async ({ page }) => {
+        const errors = await ready(page);
+        await toWindow(page, "steal");
+        const win = windowOf(page, "steal");
+        await expect(win.locator('[data-sx="sheet"]')).toHaveCSS("transform", /matrix\(1, 0, 0, 1, 0, 0\)/, { timeout: 8000 });
+        const slot = win.locator('[data-sx="card"] .ax-slot');
+        await expect(slot).toHaveAttribute("data-g", "done", { timeout: 14000 });
+        await expect(slot).toContainText("64");
+        await expect(slot).toContainText("would stop to watch");
+        /* off screen it stops */
+        await scrollTop(page, 0);
+        const t = await win.locator('[data-sx="all"]').evaluate((n) => (n as HTMLElement).style.cssText);
+        await page.waitForTimeout(1500);
+        expect(await win.locator('[data-sx="all"]').evaluate((n) => (n as HTMLElement).style.cssText)).toBe(t);
+        expect(errors).toEqual([]);
+      });
+
+      test("section 2: the ring of 1,000, Fast scrollers' sheet up, then Who they are; the ring's count stands clear of the sheet", async ({ page }) => {
+        const errors = await ready(page);
+        await toWindow(page, "viewers");
+        const aud = windowOf(page, "viewers").locator(".ax-aud");
+        await expect(aud).toHaveAttribute("data-sheet", "open", { timeout: 6000 });
+        await page.waitForTimeout(500);
+        const clear = await aud.evaluate((root) => {
+          const sheet = root.querySelector(".ax-sheet")!.getBoundingClientRect();
+          const centre = root.querySelector(".ax-rc .b")!.getBoundingClientRect();
+          return Math.round(sheet.top - centre.bottom);
+        });
+        expect(clear, "the count and the group's name end above the sheet").toBeGreaterThanOrEqual(0);
+        await expect(aud).toHaveAttribute("data-sheet", "closed", { timeout: 8000 });
+        await expect(aud.locator(".ax-all")).toHaveText("All 10");
+        expect(errors).toEqual([]);
+      });
+    });
+  }
+
+  test.describe("phone: one screen each, and the height", () => {
+    atSize(SIZES[0]);
+
+    // 7,000 at 393, the owner's budget (VolumeReel's 8.3 screens). With every proof section drawn (a preview: mock proof)
+    test("each window with its headline fits one in-app screen; the whole page stays within 7,000 px at 393", async ({ page }) => {
+      await ready(page);
+      await page.waitForLoadState("networkidle");
+      for (let y = 0; y < 40; y++) {
+        const end = await page.evaluate(() => {
+          scrollBy({ top: innerHeight, behavior: "instant" });
+          return Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight;
+        });
+        await page.waitForTimeout(100);
+        if (end) break;
+      }
+      await page.waitForLoadState("networkidle");
+      const m = await page.evaluate(() => ({
+        page: document.documentElement.scrollHeight,
+        fits: ["steal", "viewers"].map((n) => {
+          const h = document.querySelector(`#attila-${n}`)!.getBoundingClientRect();
+          const w = document.querySelector(`[data-app-window="${n}"]`)!.getBoundingClientRect();
+          return Math.round(w.bottom - h.top);
+        }),
+      }));
+      console.log(`phone: the page ${m.page} px; window + headline ${m.fits.join(", ")} px`);
+      expect(m.page).toBeLessThanOrEqual(7000);
+      for (const f of m.fits) expect(f).toBeLessThanOrEqual(764 - 56);
+    });
+  });
 });
 
 /* ══ the proof (proof-data.ts; mock entries on a preview build, none in production) ══ */

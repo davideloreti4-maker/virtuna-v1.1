@@ -255,7 +255,10 @@ export function Hero() {
         </svg>
       </a>
       <h1 id="attila-hero" className={h.h1}>
-        <DatasetCount /> {w.title} <span>{w.titleEnd}</span>
+        {/* the grey half starts its own line with a break, not as a block: the whole headline stays one block of text,
+            so it is the page's largest paint (a block span is scored apart, and half the headline lost to the strip) */}
+        <DatasetCount /> {w.title} <br />
+        <span>{w.titleEnd}</span>
       </h1>
       <p className={h.sub}>
         <TikTokIcon />

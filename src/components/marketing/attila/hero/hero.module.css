@@ -105,8 +105,10 @@
   color: var(--text);
   text-wrap: balance;
 }
-/* the headline's second tone: the goal, on its own line in the quiet grey (the count's own spans are not this) */
-.h1 > span { display: block; color: rgba(255, 255, 255, 0.42); }
+/* the headline's second tone: the goal, in the quiet grey, on its own line by the <br> before it (hero.tsx). Inline,
+   not a block, so the browser scores the headline as one block of text, its largest paint (the count's own spans are
+   not this) */
+.h1 > span { color: rgba(255, 255, 255, 0.42); }
 /* under 360 px the headline steps down to 34 (owner 2026-12-07): at 36 the owner's 357-wide phone broke it to five
    lines; 34 keeps it to four down to 344. Nothing from 360 up changes. */
 @media (max-width: 359.98px) {
