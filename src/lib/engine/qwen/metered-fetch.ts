@@ -5,15 +5,17 @@
  * JSON response: `usage` is read off a clone; the caller's response is untouched.
  * Streamed response: until 2026-12-08 no call in the repo asked a stream for usage, so ten streaming
  * call sites reported nothing. This adds `stream_options.include_usage` and reads the LAST usage seen
- * in the SSE events. The extra usage-only chunk it causes (`choices: []`) is REMOVED from what the
- * caller sees when we added the flag, so code reading `chunk.choices[0]` never meets an empty chunk.
+ * in the SSE events. The extra usage-only chunk it causes (`choices: []`, or no `choices` key at all) is
+ * REMOVED from what the caller sees when we added the flag, so code reading `chunk.choices[0]` never
+ * meets an empty chunk.
  * A stream that ends, fails or is cancelled without a usage event still reports once, with no usage
  * (the ledger writes it `estimated`).
  *
  * Embeddings (`/embeddings`, grounding/embedder.ts): one JSON reply; its input tokens are read off a
  * clone and reported with zero output tokens, under the request's model.
  *
- * A refused call (non-2xx) is not billed by the provider and reports nothing.
+ * A refused call (non-2xx) is not billed by the provider and reports nothing. A 400 to a stream we
+ * added `include_usage` to is sent again once without it (fail open), and reported without usage.
  */
 import type { QwenUsage } from "./cost";
 
@@ -68,14 +70,17 @@ export function meterSseStream(
       .map((line) => line.slice(5).trimStart())
       .join("\n");
     if (!data || data === "[DONE]") return event;
-    let parsed: { usage?: QwenUsage | null; choices?: unknown[] };
+    // `null` is valid JSON (`data: null`): it is passed on as it came.
+    type SseEvent = { usage?: QwenUsage | null; choices?: unknown } | null;
+    let parsed: SseEvent;
     try {
-      parsed = JSON.parse(data) as { usage?: QwenUsage | null; choices?: unknown[] };
+      parsed = JSON.parse(data) as SseEvent;
     } catch {
       return event;
     }
-    if (parsed.usage) usage = parsed.usage;
-    if (strip && parsed.usage && Array.isArray(parsed.choices) && parsed.choices.length === 0) return null;
+    if (parsed?.usage) usage = parsed.usage;
+    // A usage chunk with no choices to read: `choices: []`, or no `choices` key at all.
+    if (strip && parsed?.usage && (!Array.isArray(parsed.choices) || parsed.choices.length === 0)) return null;
     return event;
   };
 
@@ -164,15 +169,24 @@ export function meteredFetch({ base = fetch, onUsage }: MeteredFetchOptions): ty
       : init;
 
     const res = await base(input, sent);
+    if (injected && res.status === 400) {
+      // FAIL OPEN: a model that refuses the option we added must not fail the caller's call. Sent
+      // again exactly as the caller wrote it, once; that call reports no usage (an estimated row).
+      void res.body?.cancel().catch(() => {});
+      const retried = await base(input, init);
+      if (retried.ok) sink(model, undefined);
+      return retried;
+    }
     if (!res.ok) return res;
 
     if (!streaming) {
+      // Priced under the REQUEST's model, as streams are: a reply may name a dated snapshot, which the
+      // rate table does not know (it would fall back, and lose the omni audio rate).
       res
         .clone()
         .json()
         .then(
-          (json: { model?: unknown; usage?: QwenUsage }) =>
-            sink(typeof json?.model === "string" ? json.model : model, json?.usage ?? undefined),
+          (json: { usage?: QwenUsage }) => sink(model, json?.usage ?? undefined),
           () => sink(model, undefined),
         );
       return res;
