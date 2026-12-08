@@ -7,8 +7,13 @@
  * SSE event names (UI-SPEC §Calibration flow):
  *   event: status  — { message: string } — staged copy: "Reading your followers…" / "Building your audience profile…"
  *   event: fallback — { reason: 'thin', message: string } — honest notice (D-06 / warning-toned)
- *   event: error    — { message: string } — scrape/network failure + retry affordance signal
+ *   event: error    — { message: string, retry: boolean, unreadable?: true } — scrape/network failure + retry
+ *                     affordance signal; `unreadable` only when the account itself could not be read (missing or
+ *                     private: `not_found_or_private`), on either platform
  *   event: done     — { audience: Audience } — persisted audience on success
+ *
+ * account_posts is written before `done`; read /api/account-posts/latest after `done`. (Pillar clustering, which
+ * reads those posts, still runs after `done`.)
  *
  * Security (STRIDE T-07-01 – T-07-04):
  *  - Auth-first: getUser() before any DB read (CR-01 / T-07-03)
@@ -22,7 +27,8 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { persistAccountAvatar, rehostCreatorAvatar } from "@/lib/connected-accounts/account-media";
+import { persistAccountAvatar } from "@/lib/connected-accounts/account-media";
+import { rehostAccountAvatar } from "@/lib/scraping/rehost-cover";
 import {
   calibrateFromScrape,
   type CalibrationStage,
@@ -42,6 +48,7 @@ import {
 } from "@/lib/connected-accounts/connected-accounts-repo";
 import type { ProfileBundle } from "@/lib/scraping/types";
 import { apifyFailureKind, type ApifyFailureKind } from "@/lib/scraping/apify-provider";
+import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 import { createLogger } from "@/lib/logger";
 import { freeBuildRefusal } from "@/lib/billing/free-build";
 import { fillProfileFromBuild } from "@/lib/guide/profile-from-build";
@@ -92,12 +99,18 @@ const STAGE_COPY_DESCRIBED: Record<CalibrationStage, string> = {
  * "Nothing was charged" is true on every path here: a build costs no credits, and a failed read
  * makes no audience, so the one free build is still theirs (lib/billing/free-build.ts).
  */
-function loadFailureMessage(kind: ApifyFailureKind | null, hasHandle: boolean): string {
-  if (!hasHandle) {
+function loadFailureMessage(kind: ApifyFailureKind | null, handle: string | undefined, platform: string): string {
+  // The usage cap (spec 2026-12-07 §4): nothing ran, and it is no one's handle.
+  if (kind === "quota") return UPSTREAM_LIMIT_MESSAGE;
+  if (!handle) {
     return "Attila couldn't load videos for this niche right now. That's on our side, and nothing was charged. Try again in a few minutes.";
   }
   if (kind === "not_found_or_private") {
-    return "Calibration failed. Check the handle and try again.";
+    // Instagram's words name the account and the platform (spec 2026-12-07 §4): a private account is the
+    // common cause there, and a creator may have typed their TikTok handle under Instagram.
+    return platform === "instagram"
+      ? `We couldn't read @${handle} on Instagram. Check the account is public.`
+      : "Calibration failed. Check the handle and try again.";
   }
   return "Attila couldn't load this account's videos right now. That's on our side, not your handle, and nothing was charged. Try again in a few minutes.";
 }
@@ -133,10 +146,13 @@ function sseHeaders(): HeadersInit {
   };
 }
 
-/** Our storage copy of a scraped TikTok picture, or null. Never throws (a missing service key included). */
-async function rehostedPicture(rawUrl: string, tiktokHandle: string): Promise<string | null> {
+/**
+ * Our storage copy of a scraped account picture, under `account/<platform>/<handle>` (the object an own account
+ * with that handle would use), or null. Never throws (a missing service key included).
+ */
+async function rehostedPicture(rawUrl: string, platform: "tiktok" | "instagram", handle: string): Promise<string | null> {
   try {
-    return await rehostCreatorAvatar(createServiceClient(), rawUrl, tiktokHandle);
+    return await rehostAccountAvatar(createServiceClient(), rawUrl, platform, handle);
   } catch (e) {
     log.warn("audience avatar rehost failed", { err: e instanceof Error ? e.message : String(e) });
     return null;
@@ -200,8 +216,8 @@ export async function POST(request: Request): Promise<Response> {
         // ── Staged status, driven by the pipeline itself (not guessed) ────
         // The stages are emitted by calibrateFromScrape/enrichSignature as each phase BEGINS —
         // the route awaits one opaque promise and cannot see those boundaries from out here.
-        // The raw bundle from the ONE scrape — persistence (posts archive → pillars)
-        // reads this after `done` instead of running a second Apify scrape (P4).
+        // The raw bundle from the ONE scrape — persistence (posts archive before `done`, pillars after)
+        // reads this instead of running a second Apify scrape (P4).
         // Holder object: TS doesn't track assignments made inside the callback.
         const captured: { bundle: ProfileBundle | null } = { bundle: null };
 
@@ -236,9 +252,8 @@ export async function POST(request: Request): Promise<Response> {
           // loop that can never succeed. Carry the domain's own message and do NOT offer retry.
           if (calibrationResult.error === "platform_unsupported") {
             send("error", {
-              message:
-                calibrationResult.message ??
-                "Attila can only build an audience from a TikTok account right now.",
+              // Calibration always sends its own words; this is only a fallback, so it names no platform.
+              message: calibrationResult.message ?? "That platform can't be read into an audience yet.",
               retry: false,
             });
             return;
@@ -257,8 +272,12 @@ export async function POST(request: Request): Promise<Response> {
           send("error", {
             message: synthesisFailed
               ? `We read @${handle ?? name} fine — building the audience from it is what failed. Nothing is wrong with the handle; try again.`
-              : loadFailureMessage(kind, Boolean(handle)),
+              : loadFailureMessage(kind, handle, platform),
             retry: true,
+            // The account itself could not be read (missing or private), on either platform: the one failure a
+            // client may answer with something other than "try again". A synthesis failure read the account
+            // fine, so it never carries the flag, whatever its message holds.
+            ...(!synthesisFailed && kind === "not_found_or_private" ? { unreadable: true } : {}),
           });
           return;
         }
@@ -308,13 +327,15 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         // Another creator's handle has no connected account to keep its picture on, so the audience keeps it
-        // (spec 2026-12-06 §7): our copy under `account/tiktok/<handle>`, the object an own account with that
-        // handle would use. Rehosted while the row is written below, stored after it in a write of its own.
-        // A thin read's profile is made up and carries no picture, so it never gets one.
+        // (spec 2026-12-06 §7): our copy under `account/<platform>/<handle>`, the object an own account with that
+        // handle would use — TikTok or Instagram (spec 2026-12-07 §2-A). Rehosted while the row is written
+        // below, stored after it in a write of its own. A thin read's profile is made up and carries no
+        // picture, so it never gets one.
         const pictureHandle = reveal?.profile?.handle || handle;
+        const picturePlatform = platform === "tiktok" || platform === "instagram" ? platform : null;
         const otherPicture =
-          !connectedAccount && platform === "tiktok" && reveal?.profile?.avatarUrl && pictureHandle
-            ? rehostedPicture(reveal.profile.avatarUrl, pictureHandle)
+          !connectedAccount && picturePlatform && reveal?.profile?.avatarUrl && pictureHandle
+            ? rehostedPicture(reveal.profile.avatarUrl, picturePlatform, pictureHandle)
             : null;
 
         // user_id is injected from session inside the repo (CR-01).
@@ -378,6 +399,27 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
 
+        // One-scrape unification (P4): archive the SAME videos the calibration just watched as account_posts (the
+        // SOURCE zone's proof-of-scrape, the pillar input and the funnel's latest post). account_posts is written
+        // before `done`; read /api/account-posts/latest after `done`. Best-effort: a failed write is logged and never
+        // costs the creator the audience (the daily cron converges it).
+        let postsArchived = false;
+        if (connectedAccount && captured.bundle) {
+          try {
+            await upsertAccountPosts(
+              supabase,
+              connectedAccount.id,
+              user.id,
+              connectedAccount.platform,
+              connectedAccount.handle,
+              captured.bundle.videos,
+            );
+            postsArchived = true;
+          } catch (e) {
+            log.warn("posts archive failed", { err: e instanceof Error ? e.message : String(e) });
+          }
+        }
+
         // Land the final phase before the run settles. Without this the last row would sit
         // `active` forever — nothing else fires after `synthesizing` begins.
         send("stage", {
@@ -428,25 +470,15 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
 
-        // One-scrape unification (P4): archive the SAME videos the calibration just
-        // watched as account_posts (the SOURCE zone's proof-of-scrape + the pillar
-        // input), then cluster pillars so the detail page is lit at creation instead
-        // of waiting a day for the refresh cron. Both best-effort, both post-`done` —
-        // the audience is already delivered; this work must never cost the creator it.
-        if (connectedAccount && captured.bundle) {
+        // Cluster pillars from the posts archived above, so the detail page is lit at creation instead of waiting a
+        // day for the refresh cron. Best-effort and post-`done`: the audience is already delivered; this work must
+        // never cost the creator it.
+        if (connectedAccount && postsArchived) {
           try {
-            await upsertAccountPosts(
-              supabase,
-              connectedAccount.id,
-              user.id,
-              connectedAccount.platform,
-              connectedAccount.handle,
-              captured.bundle.videos,
-            );
             await clusterPillarsForAccount(supabase, user.id, connectedAccount.id);
           } catch (e) {
-            /* posts archive + pillars are best-effort — the daily cron converges them */
-            log.warn("posts archive / pillar cluster failed", { err: e instanceof Error ? e.message : String(e) });
+            /* pillars are best-effort — the daily cron converges them */
+            log.warn("pillar cluster failed", { err: e instanceof Error ? e.message : String(e) });
           }
         }
       } catch (err) {

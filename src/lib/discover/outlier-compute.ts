@@ -76,8 +76,8 @@ export function rankOutliers(
     .sort(
       (a, b) =>
         b.rankKey - a.rankKey || // D-06 primary
-        b.saves / (b.views || 1) - a.saves / (a.views || 1) || // saves/views tiebreak
-        b.shares / (b.views || 1) - a.shares / (a.views || 1), // shares/views tiebreak
+        (b.saves ?? 0) / (b.views || 1) - (a.saves ?? 0) / (a.views || 1) || // saves/views tiebreak
+        (b.shares ?? 0) / (b.views || 1) - (a.shares ?? 0) / (a.views || 1), // shares/views tiebreak
     );
 }
 

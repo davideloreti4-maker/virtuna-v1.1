@@ -80,6 +80,9 @@ export function readStartedId(stream: ReadableStream<Uint8Array>): Promise<strin
   });
 }
 
+/** The file an Instagram link run re-hosts to (pipeline.ts: `${ownerId}/${platform}-${requestId}.mp4`). */
+const INSTAGRAM_RUN_FILE = /\/instagram-[^/]+\.mp4$/;
+
 /**
  * Start a new simulation of a stored video. Resolves with the new run's id.
  *
@@ -87,10 +90,14 @@ export function readStartedId(stream: ReadableStream<Uint8Array>): Promise<strin
  * the allowance is spent; in both cases the app-wide notice has already been raised.
  */
 export async function startVideoSimulation(videoPath: string): Promise<string> {
+  // An Instagram link run keeps its file at `<uid>/instagram-<id>.mp4` (the pipeline's re-host): re-run it as an
+  // Instagram Reel, or it would fall back to TikTok's prompts and cache key. Every other path sends the body it
+  // always sent, byte for byte.
+  const platform = INSTAGRAM_RUN_FILE.test(videoPath) ? { platform: "instagram" as const } : {};
   const response = await fetch("/api/analyze?bypass_cache=true", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ input_mode: "video_upload", content_type: "video", video_storage_path: videoPath }),
+    body: JSON.stringify({ input_mode: "video_upload", content_type: "video", video_storage_path: videoPath, ...platform }),
   });
   // A paid request, so two refusals are not failures and must not be reported as one:
   // a dead session (the app-wide sign-in notice) and a spent allowance (the credit wall).

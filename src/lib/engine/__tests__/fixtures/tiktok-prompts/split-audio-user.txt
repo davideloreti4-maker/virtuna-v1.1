@@ -1,0 +1,3 @@
+Listen to this TikTok audio track and return the JSON object as specified.
+Creator niche hint: fitness
+Content-type hint: tutorial

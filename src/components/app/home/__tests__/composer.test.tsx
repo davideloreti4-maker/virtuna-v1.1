@@ -1,13 +1,13 @@
 /** @vitest-environment happy-dom */
 /**
- * Composer — TikTok URL validation + upload mount (SHELL-02/03, D-21).
+ * Composer — video link validation + upload mount (SHELL-02/03, D-21, spec 2026-12-07 §2-C).
  *
  * London-style: useAnalysisStream, useProfile, next/navigation, and the
  * motion/viewport hooks are mocked so the test drives the composer's pure
  * UX behavior deterministically.
- *  - A TikTok URL (tiktok.com / vm.tiktok.com) enables the submit control.
- *  - A non-TikTok URL (youtube / instagram) shows the exact D-21 copy and
- *    keeps submit disabled.
+ *  - A TikTok or Instagram video link (tiktok.com / vm.tiktok.com / instagram.com/reel)
+ *    enables the submit control and runs as a `video_url` link.
+ *  - Any other URL (youtube) shows the exact D-21 copy and keeps submit disabled.
  *  - The `+` control mounts VideoUpload (its hidden "Upload video file" input).
  *
  * Written first (Task 1) — RED until the slim composer (Task 2) lands.
@@ -105,7 +105,7 @@ import { HORIZONTAL_ENABLED } from '@/lib/flags/horizontal';
 import { AMBIENT_V2_ENABLED } from '@/lib/flags/ambient-v2';
 import { ACTIVE_THREAD_COOKIE, NEW_THREAD_SENTINEL } from '@/lib/threads/active-thread-cookie';
 
-const D21 = 'Attila reads TikTok videos for now';
+const D21 = 'Paste a TikTok or Instagram video link, or upload the file.';
 
 // ── General-verb (07-04) test scaffolding ────────────────────────────────────
 // A General-mode audience (non-UUID id so handleSelectAudience skips the thread PATCH).
@@ -168,7 +168,7 @@ function selectSkillBySlash(command: string) {
 
 function urlInput(): HTMLInputElement {
   // The single URL/text input — match by its empty-state placeholder.
-  return screen.getByPlaceholderText(/paste a tiktok link/i) as HTMLInputElement;
+  return screen.getByPlaceholderText(/paste a tiktok or instagram link/i) as HTMLInputElement;
 }
 
 function submitButton(): HTMLButtonElement {
@@ -192,7 +192,7 @@ beforeEach(() => {
  * real creator. Arming it here is not test scaffolding; it is the test finally doing what
  * the user does.
  */
-describe('Composer — TikTok URL validation (D-21)', () => {
+describe('Composer — video link validation (D-21, spec 2026-12-07 §2-C)', () => {
   it('enables submit when a tiktok.com URL is pasted', () => {
     renderWithClient(<Composer />);
     selectSkillBySlash('test');
@@ -209,7 +209,7 @@ describe('Composer — TikTok URL validation (D-21)', () => {
     expect(submitButton()).not.toBeDisabled();
   });
 
-  it('rejects a non-TikTok URL with the exact D-21 copy and keeps submit disabled', () => {
+  it('rejects a YouTube link with the TikTok-or-Instagram copy and keeps submit disabled', () => {
     renderWithClient(<Composer />);
     selectSkillBySlash('test');
     fireEvent.change(urlInput(), {
@@ -219,14 +219,19 @@ describe('Composer — TikTok URL validation (D-21)', () => {
     expect(submitButton()).toBeDisabled();
   });
 
-  it('rejects an Instagram URL (TikTok-only — ContentForm allowed IG, the slim composer must not)', () => {
+  it('accepts an Instagram reel link and runs it as a video link', async () => {
     renderWithClient(<Composer />);
     selectSkillBySlash('test');
-    fireEvent.change(urlInput(), {
-      target: { value: 'https://www.instagram.com/reel/abc/' },
-    });
-    expect(screen.getByText(new RegExp(D21, 'i'))).toBeInTheDocument();
-    expect(submitButton()).toBeDisabled();
+    const reel = 'https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==';
+    fireEvent.change(urlInput(), { target: { value: reel } });
+    expect(screen.queryByText(D21)).toBeNull();
+    expect(submitButton()).not.toBeDisabled();
+    fireEvent.click(submitButton());
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith(
+        expect.objectContaining({ input_mode: 'video_url', content_type: 'video', video_url: reel }),
+      ),
+    );
   });
 
   it('does not fire stream.start while the URL is invalid', () => {

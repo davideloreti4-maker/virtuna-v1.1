@@ -10,7 +10,8 @@ import {
   type TrendEnrichment,
   type VerbatimPayload,
 } from "./types";
-import { APOLLO_SYSTEM_PROMPT, PRESENT_SECTIONS } from "./apollo-core";
+import { apolloSystemPrompt, PRESENT_SECTIONS } from "./apollo-core";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { getQwenClient, QWEN_APOLLO_MODEL, QWEN_SEED } from "./qwen/client";
 import { calculateCost } from "./qwen/cost";
 import { stripModelOutput } from "./utils/strip";
@@ -497,6 +498,8 @@ export interface DeepSeekInput {
    * text/tiktok_url mode → reason runs text-only (byte-identical to the pre-video path).
    */
   videoUrl?: string | null;
+  /** The platform the video is watched on (spec 2026-12-07 §2-D). Absent = TikTok, byte-identical. */
+  platform?: VideoPlatform;
 }
 
 /**
@@ -552,7 +555,7 @@ export async function reasonWithDeepSeek(
         {
           model: DEEPSEEK_MODEL,
           messages: [
-            { role: "system", content: APOLLO_SYSTEM_PROMPT }, // byte-stable knowledge core
+            { role: "system", content: apolloSystemPrompt(context.platform) }, // byte-stable per platform
             { role: "user",   content: userContent as never },  // verbatim + sensor signals (+ video) here ONLY
           ],
           response_format: { type: "json_object" },

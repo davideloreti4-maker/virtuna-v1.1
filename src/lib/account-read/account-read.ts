@@ -29,7 +29,8 @@
  */
 
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
-import type { ProfileData, VideoData } from "@/lib/scraping/types";
+import type { ProfileBundle, ProfileData, ScrapePartial, VideoData } from "@/lib/scraping/types";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import { getFollowerTier } from "@/lib/engine/corpus/follower-tier";
 import { CRAFT_DISPOSITIONS } from "@/lib/flywheel/reconcile";
 import type { Reconciliation } from "@/lib/flywheel/reconciliation-repo";
@@ -62,6 +63,8 @@ export const TRACK_RECORD_MIN_ROWS = 3;
 const TOP_HOOKS = 3;
 /** A short-form video is ≤ this many seconds (the format-mix split point). */
 const SHORT_FORM_MAX_SECONDS = 30;
+/** The reels an Instagram read pulls: 20 reels (the bundle's 10–20 clamp), ~$0.055. */
+const INSTAGRAM_READ_POSTS = 20;
 
 // ─── Result types ────────────────────────────────────────────────────────────
 
@@ -165,6 +168,11 @@ export interface AccountReadDeps {
   onEvidence?: (evidence: RunEvidence) => void;
   /** Real phase boundaries for the loading spine. Optional, same as onEvidence. */
   onStage?: (name: string, status: 'active' | 'done') => void;
+  /**
+   * The platform the creator's own account is on: their personal audience's (the route reads it). Instagram is
+   * read with ONE reel bundle (`scrapeProfileBundle`, profile + reels); TikTok keeps its two scrapes. Absent: TikTok.
+   */
+  platform?: VideoPlatform;
 }
 
 /** Re-exported so server callers keep one import; the names live in a client-safe module. */
@@ -233,6 +241,13 @@ function buildAccountPostFrames(videos: VideoData[]): RunEvidence | null {
 export interface AccountScrapeProvider {
   scrapeProfile(handle: string): Promise<ProfileData>;
   scrapeVideos(handle: string, limit?: number): Promise<VideoData[]>;
+  /** The Instagram read (`AccountReadDeps.platform`). Optional so a TikTok-only provider stays valid. */
+  scrapeProfileBundle?(
+    handle: string,
+    limit?: number,
+    onPartial?: ScrapePartial,
+    opts?: { platform?: VideoPlatform },
+  ): Promise<ProfileBundle>;
 }
 
 // ─── Deterministic extractors ────────────────────────────────────────────────
@@ -388,6 +403,38 @@ function computeTrackRecord(reconciliations: Reconciliation[]): TrackRecord | nu
   return { withinPct, lastN: lastN.length };
 }
 
+/**
+ * The Instagram read: ONE reel bundle (Part A's `scrapeInstagramBundle`, the profile and reel actors in parallel)
+ * instead of TikTok's two scrapes. The profile row closes the moment the bundle reports the profile; the posts row
+ * when the reels are in. Evidence is emitted as for TikTok, each payload tagged with its own row.
+ */
+async function readInstagram(
+  provider: AccountScrapeProvider,
+  handle: string,
+  deps: AccountReadDeps,
+): Promise<[ProfileData, VideoData[]]> {
+  if (!provider.scrapeProfileBundle) throw new Error("this provider cannot read Instagram (no scrapeProfileBundle)");
+  let profileShown = false;
+  const showProfile = (p: ProfileData) => {
+    if (profileShown) return;
+    profileShown = true;
+    deps.onStage?.(ACCOUNT_READ_PLAN[0]!, 'done');
+    emitEvidenceSafely(deps, () => withStep(buildProfileFrame(p), ACCOUNT_READ_PLAN[0]!));
+  };
+  const bundle = await provider.scrapeProfileBundle(
+    handle,
+    INSTAGRAM_READ_POSTS,
+    ({ profile: p }) => {
+      if (p) showProfile(p);
+    },
+    { platform: "instagram" },
+  );
+  showProfile(bundle.profile);
+  deps.onStage?.(ACCOUNT_READ_PLAN[1]!, 'done');
+  emitEvidenceSafely(deps, () => withStep(buildAccountPostFrames(bundle.videos), ACCOUNT_READ_PLAN[1]!));
+  return [bundle.profile, bundle.videos];
+}
+
 // ─── Main ────────────────────────────────────────────────────────────────────
 
 /**
@@ -435,25 +482,29 @@ export async function generateAccountRead(
     deps.onStage?.(ACCOUNT_READ_PLAN[0]!, 'active');
     deps.onStage?.(ACCOUNT_READ_PLAN[1]!, 'active');
 
-    const profileP = provider.scrapeProfile(handle).then((p) => {
-      // The phase boundary is a fact about the PIPELINE and must not depend on whether there is
-      // something pretty to show: an account with no avatar and no handle produces no evidence,
-      // and gating the transition on it left the spine stuck on step 1 for the whole run.
-      deps.onStage?.(ACCOUNT_READ_PLAN[0]!, 'done');
-      // The FIRST producer of kind:'profile' — the rail has always supported the avatar disc and
-      // nothing emitted one until now. Tagged with its row: with two rows live, "hangs off the
-      // active row" would put it on whichever is first in the plan rather than the one it is of.
-      emitEvidenceSafely(deps, () => withStep(buildProfileFrame(p), ACCOUNT_READ_PLAN[0]!));
-      return p;
-    });
+    if (deps.platform === "instagram") {
+      [profile, videos] = await readInstagram(provider, handle, deps);
+    } else {
+      const profileP = provider.scrapeProfile(handle).then((p) => {
+        // The phase boundary is a fact about the PIPELINE and must not depend on whether there is
+        // something pretty to show: an account with no avatar and no handle produces no evidence,
+        // and gating the transition on it left the spine stuck on step 1 for the whole run.
+        deps.onStage?.(ACCOUNT_READ_PLAN[0]!, 'done');
+        // The FIRST producer of kind:'profile' — the rail has always supported the avatar disc and
+        // nothing emitted one until now. Tagged with its row: with two rows live, "hangs off the
+        // active row" would put it on whichever is first in the plan rather than the one it is of.
+        emitEvidenceSafely(deps, () => withStep(buildProfileFrame(p), ACCOUNT_READ_PLAN[0]!));
+        return p;
+      });
 
-    const videosP = provider.scrapeVideos(handle, 30).then((v) => {
-      deps.onStage?.(ACCOUNT_READ_PLAN[1]!, 'done');
-      emitEvidenceSafely(deps, () => withStep(buildAccountPostFrames(v), ACCOUNT_READ_PLAN[1]!));
-      return v;
-    });
+      const videosP = provider.scrapeVideos(handle, 30).then((v) => {
+        deps.onStage?.(ACCOUNT_READ_PLAN[1]!, 'done');
+        emitEvidenceSafely(deps, () => withStep(buildAccountPostFrames(v), ACCOUNT_READ_PLAN[1]!));
+        return v;
+      });
 
-    [profile, videos] = await Promise.all([profileP, videosP]);
+      [profile, videos] = await Promise.all([profileP, videosP]);
+    }
   } catch (err) {
     // Scrape failure is distinct from thin-data (P7 D-06 / UI-SPEC).
     return {

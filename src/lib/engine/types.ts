@@ -9,6 +9,7 @@ import {
 import type { EmotionArcPoint } from "./qwen/schemas";
 import type { OptimalPostWindow } from "./optimal-post";
 import { ARCHETYPES } from "./wave3/persona-registry";
+import { parseVideoLink } from "@/lib/platform/video-link";
 
 // Phase 5 D-13 — re-export segment types so downstream consumers (aggregator, merge,
 // route handlers) have ONE import surface (`@/lib/engine/types`) instead of two.
@@ -180,14 +181,22 @@ export interface FeatureVector {
 
 export const AnalysisInputSchema = z
   .object({
-    // Input mode discriminator
-    input_mode: z.enum(["text", "tiktok_url", "video_upload"]),
+    // Input mode discriminator. `video_url` is a TikTok OR Instagram video link (spec 2026-12-07
+    // §2-C); `tiktok_url` stays for older clients and runs the same branch.
+    input_mode: z.enum(["text", "tiktok_url", "video_url", "video_upload"]),
 
     // Text content (required for text mode, optional for URL/video as caption)
     content_text: z.string().max(10000).optional(),
 
     // TikTok URL (required for tiktok_url mode)
     tiktok_url: z.string().url().optional(),
+
+    // TikTok or Instagram video link (required for video_url mode; must parse — parseVideoLink).
+    video_url: z.string().url().optional(),
+
+    // The platform an UPLOAD is watched on. Ignored for a link (the link's own platform wins) and
+    // for text (TikTok). Absent: the tested audience's platform when it is Instagram, else TikTok.
+    platform: z.enum(["tiktok", "instagram"]).optional(),
 
     // Video upload reference (required for video_upload mode — Supabase Storage path)
     video_storage_path: z.string().optional(),
@@ -213,10 +222,15 @@ export const AnalysisInputSchema = z
     (data) => {
       if (data.input_mode === "text") return !!data.content_text;
       if (data.input_mode === "tiktok_url") return !!data.tiktok_url;
+      if (data.input_mode === "video_url") return !!data.video_url;
       if (data.input_mode === "video_upload") return !!data.video_storage_path;
       return false;
     },
     { message: "Required field missing for selected input_mode" }
+  )
+  .refine(
+    (data) => data.input_mode !== "video_url" || !data.video_url || parseVideoLink(data.video_url) !== null,
+    { message: "Paste a TikTok or Instagram video link." }
   )
   .refine(
     (data) => !(data.mode === "remix" && data.input_mode === "text"),
@@ -232,9 +246,9 @@ export type AnalysisInput = z.infer<typeof AnalysisInputSchema>;
 export interface ContentPayload {
   content_text: string; // Always present (extracted from video/URL or user input)
   content_type: string;
-  input_mode: "text" | "tiktok_url" | "video_upload";
-  video_url: string | null; // ONLY populated for tiktok_url mode (the actual TikTok URL). null for text + video_upload modes. NEVER aliased to a Supabase storage key (Phase 4 GAP-04-01 fix — Option A).
-  video_storage_path: string | null; // Phase 4 gap-closure: Supabase Storage object key for video_upload mode (e.g., "user-abc/video.mp4"). null for text + tiktok_url modes.
+  input_mode: AnalysisInput["input_mode"];
+  video_url: string | null; // ONLY populated for the link modes (tiktok_url / video_url: the TikTok or Instagram link as sent). null for text + video_upload modes. NEVER aliased to a Supabase storage key (Phase 4 GAP-04-01 fix — Option A).
+  video_storage_path: string | null; // Phase 4 gap-closure: Supabase Storage object key for video_upload mode (e.g., "user-abc/video.mp4"). null for text + the link modes.
   hashtags: string[]; // Extracted from content_text
   duration_hint: number | null; // Seconds, from URL metadata or user input
   niche: string | null;
@@ -461,7 +475,7 @@ export interface PredictionResult {
   engine_version: string;
   gemini_model: string;
   deepseek_model: string | null;
-  input_mode: "text" | "tiktok_url" | "video_upload";
+  input_mode: AnalysisInput["input_mode"];
   has_video: boolean;
 
   /** Phase 3 — provenance flags surfaced from aggregator availability. */

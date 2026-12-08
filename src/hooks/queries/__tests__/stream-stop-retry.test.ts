@@ -24,7 +24,7 @@ import { useScriptStream } from '@/hooks/queries/use-script-stream';
 import { useRemixStream } from '@/hooks/queries/use-remix-stream';
 import { useExploreStream } from '@/hooks/queries/use-explore-stream';
 import { useAccountReadStream } from '@/hooks/queries/use-account-read-stream';
-import { RUN_FAILURE_SENTINEL } from '@/lib/net/run-failure';
+import { RUN_FAILURE_SENTINEL, runErrorCopy, UPSTREAM_LIMIT_MESSAGE } from '@/lib/net/run-failure';
 import { subscribeLetGoRunsEnded } from '@/lib/thread-next/let-go-runs';
 
 type Call = { url: string; init?: RequestInit };
@@ -314,6 +314,19 @@ describe('account stream: the route names a scrape failure', () => {
       await result.current.start({ persist: true });
     });
     expect(result.current.error).toBe(RUN_FAILURE_SENTINEL.accountScrape);
+  });
+
+  // Spec 2026-12-07 §4: the usage cap says its own sentence on the Home account turn too. Unnamed,
+  // the turn fell back to the account read's copy ("…Try again in a few minutes").
+  it('an error frame with cause upstream_limit is the usage cap, and the turn says the spec sentence', async () => {
+    answering(`event: error\ndata: ${JSON.stringify({ message: UPSTREAM_LIMIT_MESSAGE, cause: 'upstream_limit', retry: true })}\n\n`);
+    const { result } = renderHook(() => useAccountReadStream());
+    await act(async () => {
+      await result.current.start({ persist: true });
+    });
+    expect(result.current.error).toBe(RUN_FAILURE_SENTINEL.upstreamLimit);
+    const copy = runErrorCopy(result.current.error, 'account');
+    expect(`${copy.headline} ${copy.body}`).toBe(UPSTREAM_LIMIT_MESSAGE);
   });
 
   it('an error frame with no cause keeps its own message', async () => {

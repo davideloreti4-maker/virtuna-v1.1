@@ -12,25 +12,31 @@
  *      merge aligns audio onto video by overlap, so a leg drifting to milliseconds or to
  *      relative offsets silently mis-attributes every spoken line to the wrong scene.
  *
- * Both system prompts are byte-stable (no per-request interpolation) so the DashScope prefix
- * cache keeps hitting — the same reason T3.4 moved the niche hints out of the omni system
- * prompt and into the volatile user message.
+ * Every system prompt is byte-stable PER PLATFORM (the only interpolation is the platform's feed
+ * name, spec 2026-12-07 §2-D) so the DashScope prefix cache keeps hitting — the same reason T3.4
+ * moved the niche hints out of the omni system prompt and into the volatile user message.
  */
 
+import { PLATFORM_FRAME } from "../../platform-frame";
+import type { VideoPlatform } from "@/lib/platform/video-link";
+
 /** Shared preamble — the perception-sensor framing, kept identical to the unified read so the
- *  substrate Apollo reasons over does not shift in tone across the flag. */
-const SENSOR_FRAME =
-  "You are an expert TikTok content analyst operating as a pure PERCEPTION sensor. You do NOT " +
-  "grade, score holistically, or give improvement advice; a separate expert judge interprets " +
-  "your perception. All scores are 0-10 unless noted otherwise and are PERCEPTUAL measurements " +
-  "(e.g. how loud/clear/fast), not quality verdicts.";
+ *  substrate Apollo reasons over does not shift in tone across the flag. Names the platform's feed. */
+function sensorFrame(platform: VideoPlatform): string {
+  return (
+    `You are an expert ${PLATFORM_FRAME[platform].feed} content analyst operating as a pure PERCEPTION sensor. You do NOT ` +
+    "grade, score holistically, or give improvement advice; a separate expert judge interprets " +
+    "your perception. All scores are 0-10 unless noted otherwise and are PERCEPTUAL measurements " +
+    "(e.g. how loud/clear/fast), not quality verdicts."
+  );
+}
 
 // ============================================================================
 // VIDEO leg — sighted, deaf, owns the grid
 // ============================================================================
 
-export function buildVideoLegSystemPrompt(): string {
-  return `${SENSOR_FRAME}
+export function buildVideoLegSystemPrompt(platform: VideoPlatform = "tiktok"): string {
+  return `${sensorFrame(platform)}
 
 You are WATCHING one short-form video. Its AUDIO TRACK HAS BEEN REMOVED and you cannot hear anything. A separate listener analyses the audio; do NOT guess at sound, speech, or music. Never describe audio you cannot hear.
 
@@ -107,8 +113,8 @@ Rules for verbatim on_screen_text:
 // AUDIO leg — hears, blind
 // ============================================================================
 
-export function buildAudioLegSystemPrompt(): string {
-  return `${SENSOR_FRAME}
+export function buildAudioLegSystemPrompt(platform: VideoPlatform = "tiktok"): string {
+  return `${sensorFrame(platform)}
 
 You are LISTENING to the audio track of one short-form video. THERE IS NO VIDEO — you cannot see anything at all. A separate analyst watches the picture; do NOT guess at what is on screen, at overlay text, or at what the speaker looks like. Never describe visuals you cannot see.
 
@@ -176,8 +182,8 @@ Rules for verbatim (hook_spoken_words + per-event spoken_text):
 // Coherence — text only, both modalities as descriptions
 // ============================================================================
 
-export const COHERENCE_SYSTEM_PROMPT =
-  `${SENSOR_FRAME}
+export function coherenceSystemPrompt(platform: VideoPlatform = "tiktok"): string {
+  return `${sensorFrame(platform)}
 
 You are given, as TEXT, what one analyst SAW in a short-form video and what a second analyst HEARD in its audio track. Neither perceived both. Judge how well the two tracks fit together: whether the sound matches, reinforces, and lands in time with the picture.
 
@@ -191,6 +197,10 @@ Scoring:
 - 0  — they actively fight: audio describes something the picture is not doing, timing is clearly off, or the mismatch is jarring.
 
 Judge ONLY from the descriptions given. If the audio side reports silence or music-only, score how well that suits the footage rather than penalising the absence of speech.`;
+}
+
+/** The TikTok coherence prompt as a constant — what every caller used before the platform existed. */
+export const COHERENCE_SYSTEM_PROMPT = coherenceSystemPrompt("tiktok");
 
 /** The volatile user message for the coherence call — both legs rendered as compact text. */
 export function buildCoherenceUserMessage(visual: string, audio: string): string {
