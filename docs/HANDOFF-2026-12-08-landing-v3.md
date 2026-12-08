@@ -45,7 +45,27 @@ Same commands as `docs/HANDOFF-2026-12-08-landing-hero-b12.md`. New:
   signed-out look.
 - A turbopack dev server with a 1.5 GB heap crashed on this page; 3 GB held.
 
+## Clean-UX pass (2026-12-08, branch `claude/landing-clean-ux`)
+
+Owner: "price cards are still old … remove the top bar in the animations … too much going on, users don't really
+understand, stuff seems squeezed together. volumereel.com and sandcastles ai as reference."
+
+- **No top bar in any window:** the hero story (both screens, 584 → 532 px), the steal window (Discover's header, the
+  video's band, the chat's band) and the desktop film (`hf-tb`). Each opens on the app's page itself.
+- **Offer card:** the dollar and what it holds, "After 3 days" and the three plan rows (Pro picked, Best value), one
+  $1 button, the terms in one line under it. The checklist went. "Compare plans" folds `price/plan-table.tsx`: price,
+  videos tested, credits, support, one column per plan, then a line for what every plan has and one for what credits
+  buy. The old ~1,600 px tick table, its phone switcher and its builder (`priceWords().compare`) are deleted.
+- **Cut:** the hero pill; the hero line's "Stop guessing. Steal what already works…" (the close says it); the results
+  stats row and note; the videos' tap note and the platform word on their chip; the founder's posts and counted note;
+  the "See the account / post" links on mock cards (their url was `#`; a real entry keeps its link).
+- **Rhythm** (measured at 390 in WebKit: VolumeReel 144 px above every headline, Sandcastles ~105 between sections,
+  16–32 headline → content): 112 px between sections on a phone (96 over, 16 under; was 56), 24 px headline → visual.
+- `/pricing` is not rebuilt here: it carries the trial-eligibility logic (a signed-in account with a spent trial sees
+  the monthly price on the button) that the landing card does not know.
+
 ## Follow-ups
 
-- `/pricing`: rebuild from the same card (second PR, only after this one is green).
+- `/pricing`: rebuild from the same card, with its eligibility logic (second PR).
+- `landing.module.css` holds ~26 classes no part uses (old proof, ledger, wall, rating layouts): dead on `main` too.
 - Real proof material from the owner (see the PR's mock-slot list).
