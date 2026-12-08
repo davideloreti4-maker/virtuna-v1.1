@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { AudienceRing } from "@/components/result/audience-ring";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { ringDots, type RingLayout, type WedgeLook } from "@/lib/result/ring-layout";
 import { stopExtremes, sweepOrdered, textRingLooks, type TextGroup, type TextResultModel } from "@/lib/result/text-result";
 
-import type { GaugeState } from "./answer-gauge";
+import { stopWords, type GaugeState } from "./answer-gauge";
 import { ChevronIcon } from "./field-icons";
 
 /**
@@ -27,6 +27,10 @@ import { ChevronIcon } from "./field-icons";
  * - done: "29% would stop to watch", the same ring lit by group as the result page's (`textRingLooks`),
  *   the two groups that stop most and the one that stops least (`stopExtremes`), and "Full breakdown ›"
  *   to the result page once its address is known (never a dead link).
+ *
+ * The sheet is a modal, so the card's own live region, outside it, may not be heard there: the block says
+ * what lands itself (`audience-news`: the number, or "Couldn't test"). Pressing "Test on your audience"
+ * takes the button away with it, so focus moves to the block, never out of the sheet's content.
  *
  * Ink and greys only: the ring's gone dots are pale, never coral.
  */
@@ -59,6 +63,8 @@ function motionAllowed(): boolean {
  */
 function RunningRing({ moving }: { moving: boolean }) {
   const layout = runningRingLayout();
+  // Read once, on its first render. Safe from a hydration mismatch only because the block lives in the
+  // sheet, whose content Radix portals after mount: it is never drawn on the server (pinned by a test).
   const [still] = useState(() => !motionAllowed());
   const animate = moving && !still;
   const [step, setStep] = useState(0);
@@ -116,6 +122,47 @@ function Extremes({ model }: { model: TextResultModel }) {
   );
 }
 
+/** The block's status as its live region compares it: its number, a failure, or the state it is in. */
+function statusOf(state: GaugeState, failed: boolean): string {
+  if (state.kind === "done") return `done:${Math.round(state.value)}`;
+  if (failed) return "failed";
+  return state.kind;
+}
+
+/**
+ * What changed, in words: the number that landed, or "Couldn't test"; "" when a new test starts (the region
+ * is cleared, so the same words can be said again); null when there is nothing to say (the queue moving on,
+ * waiting → running, is not news).
+ */
+function newsOf(was: string, is: string): string | null {
+  if (is.startsWith("done:")) return stopWords(Number(is.slice("done:".length)));
+  if (is === "failed") return "Couldn't test";
+  const busy = (s: string) => s === "waiting" || s === "running";
+  return busy(is) && !busy(was) ? "" : null;
+}
+
+/**
+ * The block's live words: compared with the last render's (state kept, not an effect: React's "adjust state
+ * when a prop changes", as the pack card's), so the first render, tested or not, says nothing.
+ */
+function useLandedNews(state: GaugeState, failed: boolean): string {
+  const signature = statusOf(state, failed);
+  const [last, setLast] = useState(signature);
+  const [news, setNews] = useState("");
+  if (signature !== last) {
+    setLast(signature);
+    const said = newsOf(last, signature);
+    if (said !== null) setNews(said);
+  }
+  return news;
+}
+
+/**
+ * The heading's rule: the block takes focus as a place, not a control, so it shows no ring. Inline, because
+ * the app-wide `:focus-visible` outline in globals.css is unlayered and beats an `outline-none` utility.
+ */
+const NO_RING: React.CSSProperties = { outline: "none" };
+
 export function SheetAudience({
   state,
   failed,
@@ -138,6 +185,25 @@ export function SheetAudience({
 }) {
   const headingId = useId();
   const failedId = useId();
+  const blockRef = useRef<HTMLElement>(null);
+  const news = useLandedNews(state, failed);
+
+  // "Test on your audience" leaves as the test starts, and focus would fall out of the sheet's content with
+  // it: once the button is gone, the block takes focus. Only for a test started here, and only once the
+  // queue took it (a refused test keeps its button, and focus on it).
+  const focusOnStart = useRef(false);
+  const startTest = onTest
+    ? () => {
+        focusOnStart.current = true;
+        onTest();
+      }
+    : undefined;
+  useLayoutEffect(() => {
+    if (!focusOnStart.current || state.kind === "empty") return;
+    focusOnStart.current = false;
+    const block = blockRef.current;
+    if (block && !block.contains(document.activeElement)) block.focus({ preventScroll: true });
+  }, [state.kind]);
 
   let body: React.ReactNode;
   if (state.kind === "done") {
@@ -190,7 +256,7 @@ export function SheetAudience({
           className="w-full"
           aria-describedby={failed ? failedId : undefined}
           disabled={!onTest}
-          onClick={onTest}
+          onClick={startTest}
         >
           Test on your audience
         </Button>
@@ -199,11 +265,23 @@ export function SheetAudience({
   }
 
   return (
-    <section data-sheet="audience" aria-labelledby={headingId} className="border-t border-border px-0.5 py-3">
+    <section
+      ref={blockRef}
+      data-sheet="audience"
+      aria-labelledby={headingId}
+      tabIndex={-1}
+      style={NO_RING}
+      className="border-t border-border px-0.5 py-3"
+    >
       <h3 id={headingId} className="text-meta font-[620] text-foreground-secondary">
         Your audience
       </h3>
       {body}
+      {/* Mounted in every state, so a change is heard. The running line above says only "Waiting",
+          "Testing" or the run's words, never the result, so the number is said once. */}
+      <p aria-live="polite" aria-atomic="true" data-part="audience-news" className="sr-only">
+        {news}
+      </p>
     </section>
   );
 }

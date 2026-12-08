@@ -588,6 +588,29 @@ describe("step 2: a pack row opens its details", () => {
     expect(reacts()).toHaveLength(1);
   });
 
+  // Controller amendment E (Task 7a): the pressed button leaves with the test, so focus must not fall
+  // out of the dialog's content; and the result is said inside the dialog, where a screen reader is.
+  it("Test on your audience: focus stays in Your audience while it runs and once it lands; the sheet says the number itself", async () => {
+    renderTurn(hooksTurn(), { threadId: THREAD });
+    fireEvent.click(rowButton(HOOK_1));
+    const dialog = screen.getByRole("dialog");
+    const audience = within(dialog).getByRole("region", { name: "Your audience" });
+    const news = audience.querySelector('[data-part="audience-news"]')!;
+    expect(news).toHaveAttribute("aria-live", "polite");
+    expect(news).toHaveTextContent(/^$/);
+    const button = within(audience).getByRole("button", { name: "Test on your audience" });
+    button.focus();
+    fireEvent.click(button);
+    expect(audience).toContainElement(document.activeElement as HTMLElement);
+    await act(async () =>
+      reacts()[0]!.resolve(json({ fraction: "3/10 stop", scrollQuote: "", personas: [], population: HOOK_1_POPULATION, slice: null })),
+    );
+    await within(dialog).findByRole("link", { name: "Full breakdown" });
+    expect(audience).toContainElement(document.activeElement as HTMLElement);
+    expect(dialog).toContainElement(news as HTMLElement);
+    expect(news).toHaveTextContent(/^30% would stop to watch$/);
+  });
+
   it("no dead link: a simulated text's link appears only once its key is known", async () => {
     const fresh = "A hook no other test hashes, for the link's first tick.";
     renderTurn({ userTurn: "x", blocks: [runHeader("hooks"), hook(fresh)] }, { threadId: THREAD, seals: { [fresh]: seal(41) } });
