@@ -59,6 +59,9 @@ Also found:
 
 ## Decisions for the owner (asked with this plan)
 
+**Owner answers, 2026-12-08:** plan approved; **D1 = yes** (Task 5 runs, Instagram in Home's row); **D2 = drop** (Task 6 is
+skipped; the finding goes in the spec, Task 7 Step 7); the paid check is approved, ONE run (Task 7 Step 6).
+
 - **D1 — Home's daily remix row takes Instagram reels too?** Recommended: yes (Task 5). No: Task 5 is skipped and the
   route keeps `.eq("platform", "tiktok")`; only its comment changes (Task 5, "If D1 = no").
 - **D2 — Thread the run's platform into the Test card's fix search, though it changes no output today?** Recommended:
