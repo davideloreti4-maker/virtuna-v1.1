@@ -289,7 +289,7 @@ const PLACEHOLDER_BY_TOOL: Record<ToolId, string> = {
   hooks: "A topic to write hooks for — or leave empty and I'll pick the angles…",
   chat: "Ask about your niche, your audience, or an idea you're weighing…",
   script: "A topic to script — or leave empty to carry in the hook you picked…",
-  remix: "Paste a TikTok URL — I'll decode why it worked, then rebuild it as yours…",
+  remix: "Paste a TikTok or Instagram URL — I'll decode why it worked, then rebuild it as yours…",
   explore: "A niche or competitor to scan — or leave empty and I'll pull your niche…",
   // Not-yet-shipped skills (P11/P16) — render as disabled rows in the selector,
   // so these placeholders are never actually reached (kept for the Record contract).
@@ -4963,7 +4963,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                       : activeTool === "script"
                         ? "Script topic or leave empty to carry in a hook"
                         : activeTool === "remix"
-                          ? "Paste a TikTok URL to decode and remix"
+                          ? "Paste a TikTok or Instagram URL to decode and remix"
                           : hasSimulation
                             ? "Ask about this simulation"
                             : "Paste a TikTok or Instagram link"
@@ -5203,7 +5203,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             : activeTool === "script"
               ? "Script topic or leave empty to carry in a hook"
               : activeTool === "remix"
-                ? "Paste a TikTok URL to decode and remix"
+                ? "Paste a TikTok or Instagram URL to decode and remix"
                 // Explore and Your account had no name of their own and read the Test's link label.
                 : activeTool === "explore"
                   ? "A niche to explore"
