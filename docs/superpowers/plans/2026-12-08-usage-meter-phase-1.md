@@ -1310,6 +1310,68 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ---
 
+### Task 4b: Meter the three DashScope calls that bypass the metered client (owner-approved 2026-12-08)
+
+Three DashScope calls do not go through `meteredFetch`'s chat-completions path, so phase 1 would not log
+them. This task makes each one write its cost to the usage ledger, and extends the guard so a new raw
+DashScope caller cannot slip past. Everything stays best-effort: metering never throws into, delays, or
+changes what the caller gets.
+
+**Files:**
+- Modify: `src/lib/engine/qwen/transcribe.ts` (speech-to-text, raw `fetch` to `/chat/completions` with `QWEN_ASR_MODEL`)
+- Modify: `src/lib/tools/web-tool.ts` (web search, raw `fetch` to `RESPONSES_URL`, model `QWEN_CREATIVE_MODEL`)
+- Modify: `src/lib/engine/qwen/metered-fetch.ts` (record `/embeddings` responses; `src/lib/grounding/embedder.ts` already uses the metered client)
+- Modify: `src/lib/billing/__tests__/metered-wiring.test.ts` (new guard case)
+- Tests: `src/lib/engine/qwen/__tests__/transcribe.test.ts`, `src/lib/tools/__tests__/web-tool.test.ts`, `src/lib/engine/qwen/__tests__/metered-fetch.test.ts` (add cases; keep every existing case passing)
+
+**Interfaces (already on the branch):**
+- `recordCost(entry: CostEntry): void` and `recordQwenUsage(model: string, usage: QwenUsage | null | undefined): void` from `@/lib/billing/cost-ledger` (never throw).
+- `CostEntry = { provider: "qwen" | "apify"; model: string; providerRef?; inputTokens?; outputTokens?; audioInputTokens?; usd: number; estimated: boolean }`.
+- `_setCostWriterForTest(writer)` swaps the ledger's database writer. The shared setup (`src/test/setup.ts`) installs a no-op writer per file. In tests that install a memory writer, restore the no-op afterwards exactly as `src/lib/billing/__tests__/usage-attribution.test.ts:48` does: `afterEach(() => _setCostWriterForTest({ insert: async () => {}, markDelivered: async () => {} }))`.
+
+**Requirements**
+
+1. **Speech-to-text (`transcribe.ts`).** On a successful response (the same success path that logs `"asr ok"`), call
+   `recordCost({ provider: "qwen", model: QWEN_ASR_MODEL, usd: seconds === null ? 0 : seconds * USD_PER_SECOND, estimated: seconds === null })`,
+   using the file's existing `seconds` and `USD_PER_SECOND` (0.000035). No tokens. A refused or failed call records nothing.
+2. **Web search (`web-tool.ts`).** After `res.ok` and the JSON is read, record the call whether or not an answer was extracted
+   (the provider billed it): map the Responses API usage `{ input_tokens, output_tokens }` to
+   `{ prompt_tokens: input_tokens, completion_tokens: output_tokens }` and call `recordQwenUsage(QWEN_CREATIVE_MODEL, mapped)`;
+   when the reply has no usage object, call `recordQwenUsage(QWEN_CREATIVE_MODEL, undefined)` (written `estimated`).
+   Read the usage defensively (`reply` is `unknown`; non-number fields → treat as missing). A non-OK response or a thrown
+   fetch records nothing. Add a one-line comment that DashScope's per-search fee, if any, is not modelled.
+3. **Embeddings (`metered-fetch.ts`).** For a request whose URL ends with `/embeddings` and whose body is a JSON string,
+   on an OK response read the JSON `usage` from a clone (as the non-stream chat path does) and call the sink with
+   `(model, { prompt_tokens: usage.prompt_tokens, completion_tokens: 0 })`; missing usage → `(model, undefined)`.
+   `model` is the request body's `model`. Non-OK → nothing. Do not change the chat-completions behaviour at all.
+   (The embedding model has no rate in `cost.ts`, so its rows come out `estimated` at the fallback rate — accepted; do not add a rate.)
+4. **Guard (`metered-wiring.test.ts`).** Add one case inside `describe("metering guard", ...)`:
+   every non-test source file under `src/` that contains `process.env.DASHSCOPE_API_KEY` must also contain
+   `fetch: meteredFetch(` or `recordCost(` or `recordQwenUsage(`. (Today that set is `lib/engine/qwen/client.ts`,
+   `lib/ai/deepseek.ts`, `lib/ai/gemini.ts`, `lib/engine/qwen/transcribe.ts`, `lib/tools/web-tool.ts`.)
+   Confirm it fails before your changes to transcribe/web-tool and passes after.
+
+**Tests (TDD: write each failing case first, see it fail, then implement)**
+- `transcribe.test.ts`: follow the file's existing way of faking the network (the provider is the I/O boundary). With a memory
+  cost writer installed: a success with `usage.seconds: 12` → one row `{ provider: "qwen", model: <QWEN_ASR_MODEL>, usd: 12 * 0.000035, estimated: false }`;
+  a success with no `seconds` → one row `{ usd: 0, estimated: true }`; an HTTP error → no row.
+- `web-tool.test.ts`: use its existing `deps.fetch` injection. A Responses reply with `usage: { input_tokens: 1000, output_tokens: 200 }`
+  → one row for `QWEN_CREATIVE_MODEL` with `input_tokens: 1000, output_tokens: 200, estimated: false`; a reply without usage → one row
+  `estimated: true`; a 500 → no row; the returned `WebResult` is unchanged in every case.
+- `metered-fetch.test.ts`: extend the local server to answer `POST /v1/embeddings` with
+  `{ object: "list", data: [{ object: "embedding", index: 0, embedding: [0.1, 0.2] }], model, usage: { prompt_tokens: 40, total_tokens: 40 } }`;
+  calling `client.embeddings.create({ model: "text-embedding-v4", input: ["hi"] })` through the metered SDK client returns the
+  vectors unchanged and the sink sees `{ model: "text-embedding-v4", usage: { prompt_tokens: 40, completion_tokens: 0 } }`.
+- Wait for the ledger write the way the existing ledger tests do (a short `settle()` or `vi.waitFor`), never a long sleep.
+
+**Commands**
+- Tests: `NODE_OPTIONS=--no-experimental-webstorage node node_modules/vitest/vitest.mjs run src/lib/engine/qwen src/lib/tools src/lib/billing src/lib/grounding`
+  (compare against the branch: the only known pre-existing failure anywhere is `src/app/api/edit/__tests__/agent-route.test.ts` "400s a change with no edit").
+- Types: `node node_modules/typescript/bin/tsc --noEmit`
+- Commit: `feat(billing): meter speech-to-text, web search and embeddings in the usage ledger` + blank line + `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+
+---
+
 ### Task 5: Attribute calls to users and actions, and guard it
 
 **Files:**
