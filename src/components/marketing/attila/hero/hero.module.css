@@ -163,9 +163,11 @@
 .sim { --hg: var(--g); position: relative; padding: 96px var(--hg) 0; scroll-margin-top: 56px; }
 .sim > :not(.hs) { position: relative; z-index: 2; }
 .simH { max-width: 1120px; margin: 0 auto; }
-.simL { max-width: 1120px; margin: 6px auto 0; font-size: 16px; line-height: 23px; color: var(--mute); text-wrap: balance; }
-/* the example's label under the window, on the ink, right-aligned to the window's edge */
-.example { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; padding: 10px 0 20px; text-align: right; font-size: 12.5px; line-height: 18px; color: rgba(255, 255, 255, 0.4); }
+/* its grey half on a line of its own, as every section's headline (sections.module.css .psec h2 > span) */
+.simH > span { display: block; }
+/* the example's label under the window, on the ink, right-aligned to the window's edge; 12 under it (20 until Dec 8, for
+   the page's 7,000 px on a phone), the black runs on into the Results band */
+.example { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; padding: 10px 0 12px; text-align: right; font-size: 12.5px; line-height: 18px; color: rgba(255, 255, 255, 0.4); }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
   .pill { margin-bottom: 32px; padding: 5px; font-size: 14px; line-height: 20px; }
@@ -187,9 +189,7 @@
   :global(html[data-funnel]) .go:has(> a[href="/start"]) > .demo { grid-column: 1 / -1; justify-self: center; }
   /* the simulation's section: 112 over its headline, the headline and its line centred over the wide window */
   .sim { padding-top: 112px; }
-  .simH,
-  .simL { text-align: center; }
-  .simL { font-size: 18px; line-height: 27px; }
+  .simH { text-align: center; }
 }
 
 /* the window, across the line between the paper and the ink band */

@@ -50,10 +50,11 @@ export const WORDS = {
     // the second button, beside the action (wide only): the app's story under the hero (section 1, #steal)
     demo: "See how it works",
     // over the app's window: what it shows, and what the visitor does with it, before posting (owner 2026-12-08; the
-    // dataset is the headline's)
+    // dataset is the headline's). One headline in two tones, as every other section's (owner 2026-12-08: "match the
+    // other sections"): the line that stood under it is its grey half
     clone: {
       title: "Your audience, cloned.",
-      line: "Test your video on them before you post.",
+      titleEnd: "Test your video on them before you post.",
     },
     example: "Example account",
   },

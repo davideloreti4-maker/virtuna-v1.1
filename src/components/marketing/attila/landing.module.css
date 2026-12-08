@@ -676,7 +676,8 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
 
 /* ── questions: the heading at the left, an accordion with hairlines; each row ends in a round toggle (prototype
    d10/bottom .pl): a plus at rest, a cross on the light action's disc when open ── */
-.qaList { margin-top: 28px; border-bottom: 1px solid var(--line); }
+/* 20 under the heading (28 until Dec 8, for the page's 7,000 px on a phone) */
+.qaList { margin-top: 20px; border-bottom: 1px solid var(--line); }
 .qaList details { border-top: 1px solid var(--line); }
 .qaList summary {
   display: grid;

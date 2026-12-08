@@ -264,9 +264,8 @@ export function Hero() {
     <section id="clone" className={h.sim} aria-labelledby="attila-clone">
       <HeroFilm />
       <h2 id="attila-clone" className={cn(styles.h2, h.simH)}>
-        {w.clone.title}
+        {w.clone.title} <span className={styles.dim}>{w.clone.titleEnd}</span>
       </h2>
-      <p className={h.simL}>{w.clone.line}</p>
       <div className={h.hs} data-ink-half="">
         <PauseControl className={h.pzHero} />
         <div className={cn(h.stage, "fx-stage")} data-film-window="" role="img" aria-label={filmLabel()}>

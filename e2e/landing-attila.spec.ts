@@ -89,7 +89,7 @@ async function ready(page: Page) {
 /**
  * Requests that failed or answered 400+. Three cancellations by the browser are not failures, and are the only exceptions:
  * - Chromium cancels the example clip once it has its metadata (preload="metadata"): net::ERR_ABORTED on creator.mp4.
- * - A strip, remixers or results clip (/landing/fv<n>.mp4, /landing/remix/*.mp4, /landing/results/*.mp4) is fetched in ranges; the browser cancels a range when the clip
+ * - A strip, remixers or mock clip (/landing/fv<n>.mp4, /landing/remix/*.mp4, /landing/mock/*.mp4) is fetched in ranges; the browser cancels a range when the clip
  *   pauses off screen or has what it needs: net::ERR_ABORTED on it. A missing clip still fails (a 404 is in `bad`).
  * - Next's router cancels its own link prefetch (an `_rsc` request with `Next-Router-Prefetch: 1`) after the server
  *   has answered it 200: net::ERR_ABORTED on, for example, the header's /login link.
@@ -108,7 +108,7 @@ function failures(page: Page) {
       const why = r.failure()?.errorText ?? "";
       if (why === "net::ERR_ABORTED") {
         if (new URL(r.url()).pathname === "/landing/creator.mp4") continue;
-        if (/^\/landing\/(fv\d|remix\/[a-z]+-[or]|results\/r\d-[gt])\.mp4$/.test(new URL(r.url()).pathname)) continue;
+        if (/^\/landing\/(fv\d|remix\/[a-z]+-[or]|mock\/(r\d-[gt]|f\d))\.mp4$/.test(new URL(r.url()).pathname)) continue;
         if (r.headers()["next-router-prefetch"] === "1" && (await r.response())?.status() === 200) continue;
       }
       out.push(`${why} ${r.url()}`);
@@ -444,9 +444,10 @@ test.describe("first screen", () => {
         }, f.on);
         expect(centred).toBeLessThan(2);
 
-        /* the simulation's own section: its headline, its line, the window, the example's label under it, no button */
+        /* the simulation's own section: its headline in two tones (the caption its grey half, as every section's), the
+           window, the example's label under it, no button */
         const sim = page.locator("#clone");
-        await expect(sim.getByRole("heading", { level: 2 })).toHaveText(WORDS.hero.clone.title);
+        await expect(sim.getByRole("heading", { level: 2 })).toHaveText(`${WORDS.hero.clone.title} ${WORDS.hero.clone.titleEnd}`);
         await expect(sim.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
         /* no button and no list of its own: what the window holds is the app's (its chat has lists) */
         expect(await sim.evaluate((el) => [...el.querySelectorAll("a, ul, [data-band]")].filter((n) => !n.closest("[data-story-window], [data-film-window]")).length)).toBe(0);
