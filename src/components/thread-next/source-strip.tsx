@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { PROSE } from "./answer-card";
 import { ChevronIcon } from "./field-icons";
 import { quoted } from "./film-sheet";
-import { ProofCover } from "./remix-answer";
+import { ProofCover } from "./proof-cover";
 
 /**
  * The source strip (spec 2026-12-07 §2.1, §2.4): the one proven video a run was built on, at the top of

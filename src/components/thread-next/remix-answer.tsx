@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { BackIcon } from "@/components/shell/icons";
-import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { basisOf, isNicheBasis, timesLabel, viewsLabel } from "@/lib/multiple-words";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
@@ -19,6 +18,7 @@ import { RemixFilmSheet, quoted } from "./film-sheet";
 import { ChevronIcon, DocIcon } from "./field-icons";
 import { ExternalIcon } from "./answer-icons";
 import { useLandedNews } from "./landed-news";
+import { ProofCover } from "./proof-cover";
 import { QuietCopyButton, useCopyText } from "./sheet-actions";
 import { sourceStatsOf } from "./source-strip";
 import { TestStatus } from "./test-status";
@@ -78,19 +78,6 @@ export function proofStats(proof: HookProof): string | null {
   }
   if (typeof proof.views === "number" && Number.isFinite(proof.views)) parts.push(`${viewsLabel(proof.views)} views`);
   return parts.length > 0 ? parts.join(" · ") : null;
-}
-
-/** The proven video's cover, 40 by 56 (32 by 44 `compact`, the script card's strip): its small copy first, then the original (`useCoverSource`), then the empty box. */
-export function ProofCover({ src, compact = false }: { src: string | null; compact?: boolean }) {
-  const { src: shown, onError, readEarlyError } = useCoverSource(src, { thumb: true });
-  return (
-    <span data-part="cover" className={cn("relative block shrink-0 overflow-hidden rounded-md bg-surface-sunken", compact ? "h-11 w-8" : "h-14 w-10")}>
-      {shown && (
-        // eslint-disable-next-line @next/next/no-img-element -- a stored cover address (it can expire); next/image has nothing to optimise
-        <img src={shown} alt="" onError={onError} ref={readEarlyError} className="block size-full object-cover" />
-      )}
-    </span>
-  );
 }
 
 /**
