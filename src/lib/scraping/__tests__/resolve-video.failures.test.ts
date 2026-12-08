@@ -21,13 +21,16 @@ vi.mock("apify-client", () => {
     actor(actorId: string) {
       void actorId;
       return {
-        call: async (input: unknown, opts: unknown) => {
+        start: async (input: unknown, opts: unknown) => {
           void input;
           void opts;
           if (fMockState.actorCallShouldThrow) throw fMockState.actorCallError;
-          return fMockState.actorCallResult;
+          return { id: "run-1", status: "READY" };
         },
       };
+    }
+    run() {
+      return { waitForFinish: async () => fMockState.actorCallResult, abort: async () => ({}) };
     }
     dataset(datasetId: string) {
       void datasetId;

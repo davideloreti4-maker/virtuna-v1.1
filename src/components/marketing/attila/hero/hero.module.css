@@ -6,8 +6,9 @@
  * Inside it the class names are plain (global) names under the module's .stage, so film-markup.ts can write them as
  * strings and film-engine.ts can find them. Everything is drawn in the app's design px, with the app's dark tokens,
  * sizes and radii (src/app/globals.css, the "next" look; src/components/result/**; src/components/shell/**), and
- * scaled as one piece to the stage's width. Two layouts stand in the markup: the wide window, 1292 x 1004, from 960 px;
- * the phone's screen, 393 x 840, under it. --fx-w / --fx-h hold those sizes (film-data.ts `WIN` holds the same).
+ * scaled as one piece to the stage's width. One layout stands in the markup, the app's wide window, 1292 x 1004, shown
+ * from 960 px (under it the hero's window is the test story, story.module.css). --fx-w / --fx-h hold that size
+ * (film-data.ts `WIN` holds the same).
  */
 
 .hero {
@@ -16,94 +17,11 @@
   padding: 40px var(--hg) 0;
   text-align: center;
 }
-/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the pill, the headline, the line,
-   the covers row and the button fill the first screen with VolumeReel's air (owner 2026-12-07, "way more stacked"); on
+/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the headline, the line
+   and the button (the strip of real posts under it, formats.tsx) fill the first screen with VolumeReel's air (owner 2026-12-07, "way more stacked"); on
    a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
    button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
-/* the pill over the headline: the twist, announced, one tap from the window that shows it (owner 2026-12-07). Its
-   height is its padding round the New tag (20 + 2 x 4 = 28), not a fixed height, so a line that wrapped would show as
-   a taller pill instead of spilling out of it. The words carry it (round 2): full tone, 500, a touch tighter than the
-   body; the tag is quiet. */
-.pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 auto 28px;
-  padding: 4px 10px 4px 4px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  letter-spacing: -0.006em;
-  color: var(--text);
-  text-decoration: none;
-  transition: box-shadow 0.16s;
-}
-.pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-/* the New tag, quiet (owner round 2: the solid cream blob outweighed the words): its words in the full tone on a faint
-   fill inside a 10% ring, no accent */
-.tag {
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  color: var(--text);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-.chev { flex: none; width: 14px; height: 14px; color: var(--mute); transition: transform 0.16s; }
-@media (hover: hover) {
-  .pill:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
-  .pill:hover .chev { transform: translateX(2px); }
-}
-/* the words are longer (round 2): under 380 px the pill steps down to 12.5 px, never less, and draws in its sides,
-   its gaps and the tag's sides (12 px in all), so it keeps room to spare at 360 for a fallback font or text scaling.
-   Its height, so the light's 13.5 px radius, is unchanged. */
-@media (max-width: 379.98px) {
-  .pill { gap: 4px; padding-inline: 4px 6px; font-size: 12.5px; }
-  .tag { padding-inline: 5px; }
-}
-/* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once
-   every 4 s at an even speed, on the straights and round the ends alike. An SVG rect traces the border 0.5 px in (its
-   corner radius half its height, so it is concentric with the pill's round ends); its length is normalised to 100
-   (pathLength), so a 9-long dash moved 100 along it is one lap whatever the pill's width. Never the accent (the counter
-   holds it); no glow, no blur. The 10% hairline (the box-shadow above) stays under it, so the edge is always there.
-   Reduced motion: no light, only the hairline. The page's pause control holds it. */
-.pill .lap {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.lap rect {
-  x: 0.5px;
-  y: 0.5px;
-  width: calc(100% - 1px);
-  height: calc(100% - 1px);
-  rx: 13.5px;
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-  stroke-linecap: round;
-  stroke-dasharray: 9 91;
-  animation: pillLap 4s linear infinite;
-}
-@keyframes pillLap {
-  to { stroke-dashoffset: -100; }
-}
-:global([data-paused]) .lap rect { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) {
-  .pill .lap { display: none; }
-}
 .h1 {
   max-width: 11em;
   margin: 0 auto;
@@ -145,20 +63,6 @@
   vertical-align: -4px;
 }
 .app svg { width: 13px; height: 13px; overflow: visible; }
-/* the covers row: real viral posts as overlapping squares (squares read as videos, circles as users), its words beside */
-.covers {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  max-width: 360px;
-  margin: 32px auto 0;
-  text-align: left;
-}
-.covers > span { display: flex; flex: none; }
-.covers img { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
-.covers img + img { margin-left: -12px; }
-.covers p { font-size: 14px; line-height: 19px; color: var(--mute); text-wrap: balance; }
 /* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
    goes on under it anyway); from 960 px the tour stands beside it */
 .go { display: grid; gap: 10px; max-width: 380px; margin: 40px auto 0; }
@@ -169,13 +73,15 @@
    or 357 x 780, the caption still shows) */
 .clone { max-width: 30em; margin: 96px auto 0; scroll-margin-top: 88px; font-size: 15px; line-height: 22px; color: var(--mute); text-wrap: balance; }
 .clone b { display: block; margin-bottom: 2px; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
+/* the trust line under the button (trust.tsx, owner 2026-12-08: proof in the first screen) takes its room out of the
+   caption's margin, so the window starts where it did */
+.go:has([data-trust]) + .clone { margin-top: 38px; }
+/* the strip of real posts under the button (formats.tsx) stands between them: the caption keeps its air under it */
+[data-formats] + .clone { margin-top: 44px; }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
-  .pill { margin-bottom: 28px; padding-block: 5px; font-size: 14px; line-height: 20px; }
-  .lap rect { rx: 14.5px; }
   .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
   .sub { max-width: 660px; margin-top: 32px; font-size: 19px; line-height: 30px; text-wrap: balance; }
-  .covers { max-width: none; margin-top: 32px; }
   .app { width: 22px; height: 22px; }
   .app svg { width: 14px; height: 14px; }
   /* the two buttons side by side, the lines under them centred on the pair */
@@ -184,6 +90,8 @@
   .demo { display: flex; }
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
   .clone { margin-top: 56px; font-size: 17px; line-height: 25px; }
+  .go:has([data-trust]) + .clone { margin-top: 48px; }
+  [data-formats] + .clone { margin-top: 56px; }
   .clone b { font-size: 26px; line-height: 32px; }
 }
 
@@ -204,9 +112,10 @@
   background-position: var(--dx, 0) var(--dy, 0);
 }
 .stage {
-  /* the window's design size: the app's phone screen down to the sentence row */
-  --fx-w: 393;
-  --fx-h: 840;
+  /* the window's design size: the app's wide window, whole. 1292 is the narrowest window with the result's grid at its
+     full 980 */
+  --fx-w: 1292;
+  --fx-h: 1004;
   /* The app inside the window is drawn in its dark look (owner 2026-12-05), a step lighter than the page around it.
      Values are the app's dark tokens (globals.css, :root[data-look="next"][data-theme="dark"]). */
   --fx-ground: #191919; /* --color-background */
@@ -229,21 +138,19 @@
   --fx-ctl: 0 0 0 1px var(--fx-line);
   /* the app's default easing for its own short fades (Tailwind's transition default) */
   --fx-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  /* the stages behind the brain (brain-panel.tsx, porcelain-dark: surface-elevated 60% in surface) and behind the ring
-     (result/stage.ts: 55%), and the brain's legend */
-  --fx-brain-stage: radial-gradient(80% 70% at 50% 42%, #292929 0%, #1f1f1f 100%);
+  /* the stage behind the ring (result/stage.ts: 55%) */
   --fx-ring-stage: radial-gradient(80% 70% at 50% 42%, #282828 0%, #1f1f1f 100%);
-  --fx-legend: linear-gradient(90deg, rgba(255, 255, 255, 0.1), rgb(255 226 208), rgb(250 132 108));
   position: relative;
   z-index: 2;
   display: flow-root;
-  /* a phone's screen is tall: the stage is at most 560 high, so the page under it is not a wall */
-  width: 100%;
-  max-width: calc(560px * var(--fx-w) / var(--fx-h));
+  /* drawn 1000 wide (owner 2026-12-07, was 1180): the page gets shorter; the app's 13 px running text stays at 10 px on
+     screen */
+  width: 1000px;
+  max-width: 100%;
   margin: 0 auto;
-  border-radius: 24px;
+  border-radius: 16px;
   background: var(--fx-ground);
-  box-shadow: 0 40px 70px -36px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 70px 120px -50px rgba(0, 0, 0, 0.6);
   text-align: left;
 }
 /* the frame's hairline ring, drawn over the window's content (dark: no lit top edge) */
@@ -258,18 +165,12 @@
 }
 /* the stage's shape: the window's own, so nothing in it is cut and nothing under it moves while the film plays */
 .body { position: relative; aspect-ratio: var(--fx-w) / var(--fx-h); }
+/* under 960 px the window is the test story (story.tsx, owner 2026-12-08); the film shows from 960 */
+@media (max-width: 959.98px) {
+  .stage { display: none; }
+}
 @media (min-width: 960px) {
   .hs { margin-top: 32px; }
-  .stage {
-    /* the app's wide window, whole: 1292 is the narrowest window with the result's grid at its full 980. Drawn 1000
-       wide (owner 2026-12-07, was 1180): the page gets shorter; the app's 13 px running text stays at 10 px on screen */
-    --fx-w: 1292;
-    --fx-h: 1004;
-    width: 1000px;
-    max-width: 100%;
-    border-radius: 16px;
-    box-shadow: 0 70px 120px -50px rgba(0, 0, 0, 0.6);
-  }
 }
 /* the pause control's spot when it has keyboard focus (landing.module.css .pz): on a phone just under the window's
    bottom-left corner; from 960 px at the right edge of the 44 px between the button and the window */
@@ -290,14 +191,16 @@
   -webkit-user-select: none;
   user-select: none;
 }
-/* scaled to the stage's width: tan(atan2(a, b)) is a / b as a plain number */
+/* scaled to the stage's width: --fx-s is the stage's width over the window's design width, measured by hero-film.tsx
+   (a ResizeObserver). Until 2026-12-08 CSS did it with trigonometry (the tangent of atan2 over 100cqw); WebKit computed
+   that as -1.18 on an iPhone and 0.04 on a Mac, so Safari drew the window empty. The fallback is the wide window's at its full 1000 px. */
 .stage :global(.hf-win) {
   position: absolute;
   left: 0;
   top: 0;
   width: calc(var(--fx-w) * 1px);
   height: calc(var(--fx-h) * 1px);
-  transform: scale(tan(atan2(100cqw, calc(var(--fx-w) * 1px))));
+  transform: scale(var(--fx-s, 0.774));
   transform-origin: 0 0;
   /* the app's running text: 15 / 21 at weight 400 (dark), figures tabular only where the app sets them */
   font-family: inherit;
@@ -312,14 +215,7 @@
 .stage :global(.hf-win svg) { display: block; }
 .stage :global(.hf-win :where(p)) { margin: 0; }
 .stage :global(.hf-win img) { display: block; }
-.stage :global(.hf-main) { position: absolute; inset: 0; }
-.stage :global(.hf-d),
-.stage :global(.hf-side) { display: none; }
-@media (min-width: 960px) {
-  .stage :global(.hf-d) { display: block; left: 248px; }
-  .stage :global(.hf-p) { display: none; }
-  .stage :global(.hf-side) { display: flex; }
-}
+.stage :global(.hf-main) { position: absolute; inset: 0; left: 248px; }
 
 /* ── the sidebar (shell/side-nav.tsx): 248 wide, its own tone edged by a hairline; 12 above, 8 at the sides and under;
    rows 34 tall, 2 apart, 14 px, the text at full strength; no row lit on a result page ── */
@@ -330,6 +226,7 @@
   bottom: 0;
   width: 248px;
   box-sizing: border-box;
+  display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 12px 8px 8px;
@@ -391,59 +288,42 @@
 
 /* ── the result page (src/components/result/**) ── */
 /* an icon button (ui/icon-button.tsx): 38, radius 8, the surface and its hairline, an 18 px glyph */
-.stage :global(.hf-btn) { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 8px; background: var(--fx-card); box-shadow: var(--fx-ctl); }
-.stage :global(.hf-btn svg) { width: 18px; height: 18px; }
-/* wide: the header row (result-header.tsx), 68 tall, 12 from the content's edge: Back, then the title 10 after it.
+/* the header row (result-header.tsx), 68 tall, 12 from the content's edge: Back, then the title 10 after it.
    The title is an <h1> there, so the app's own tracking for headings applies (-0.02em). */
-.stage :global(.hf-tb) { height: 68px; display: flex; align-items: center; gap: 10px; padding: 0 32px 0 12px; }
-.stage :global(.hf-tb b),
-.stage :global(.hf-band b) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 22.4px; font-weight: 560; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-/* phone: the shell's band (next-shell.tsx, pushed-header.tsx), 46 tall, 16 at the sides: Back, the title centred, New chat */
-.stage :global(.hf-band) { height: 46px; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; column-gap: 8px; align-items: center; padding: 0 16px; }
-.stage :global(.hf-band b) { text-align: center; letter-spacing: -0.014em; }
-.stage :global(.hf-band .hf-btn:last-child) { justify-self: end; }
 
 /* a card (ui/card.tsx): the surface, radius 16, its hairline */
 .stage :global(.vf-card) { position: relative; box-sizing: border-box; border-radius: 16px; background: var(--fx-card); box-shadow: var(--fx-rest); }
-/* wide (first-block.tsx WideFrame): 32 at the sides and above; the tile's column 372 and the right one 588, 20 apart;
-   the right column's parts 16 apart */
+/* first-block.tsx WideFrame: 32 at the sides and above; the tile's column 372 and the right one 588, 20 apart; the
+   right column's parts 16 apart */
 .stage :global(.vf-d) { display: grid; grid-template-columns: 372px 588px; column-gap: 20px; align-items: start; margin: 0 32px; padding-top: 32px; }
 .stage :global(.vf-right),
 .stage :global(.vf-rest) { display: flex; flex-direction: column; gap: 16px; }
 .stage :global(.vf-sc) { display: flex; align-items: center; min-height: 158px; padding: 22px 30px 22px 22px; }
 .stage :global(.vf-lc) { padding: 32px 24px 14px; }
-/* phone (FirstCard): 16 at the sides, the first card 9 under the band; the sentence 18 under the card */
-.stage :global(.vf-p) { padding: 9px 16px 0; }
-.stage :global(.vf-fc) { padding: 20px 14px 12px; }
-.stage :global(.vf-tb) { width: clamp(140px, 53%, 200px); margin: 0 auto; }
-.stage :global(.vf-lb) { margin-top: 14px; padding-top: 30px; border-top: 1px solid var(--fx-line); }
-.stage :global(.vf-mt) { margin-top: 18px; }
 
 /* the tile (player.tsx): 9:16; the clip's first frame and the play mark. The picture is always painted and nothing
    ever hides it: the engine lays the clip over it and shows the clip (its opacity, inline) only while it stands on the
    frame the film wants, so the tile is never empty, whatever the clip is doing. While the video plays (.hf-play) the
-   mark goes on a phone; on a wide window it stays, as Pause. Its backdrop-filter is inline (film-markup.ts). */
+   mark stays, as Pause. Its backdrop-filter is inline (film-markup.ts). */
 .stage :global(.vf-tile) {
   position: relative;
   aspect-ratio: 9 / 16;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--fx-sunk);
-  box-shadow: 0 0 0 1px var(--fx-line), 0 10px 22px -10px var(--fx-scrim);
+  box-shadow: 0 0 0 1px var(--fx-line), 0 18px 40px -20px var(--fx-scrim);
 }
-.stage :global(.vf-d .vf-tile) { border-radius: 16px; box-shadow: 0 0 0 1px var(--fx-line), 0 18px 40px -20px var(--fx-scrim); }
 .stage :global(.vf-tile > video),
 .stage :global(.vf-tile > img) { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
 .stage :global(.vf-tile > video) { opacity: 0; }
-/* wide only: the shade under the control, so it reads on a light frame */
-.stage :global(.vf-d .vf-shade) { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(to top, var(--fx-scrim), rgba(0, 0, 0, 0)); }
+/* the shade under the control, so it reads on a light frame */
+.stage :global(.vf-shade) { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(to top, var(--fx-scrim), rgba(0, 0, 0, 0)); }
 .stage :global(.vf-pm) {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
+  left: 20px;
+  bottom: 18px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -451,17 +331,13 @@
   background: rgba(255, 255, 255, 0.25);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
 }
-.stage :global(.vf-pm svg) { width: 16px; height: 16px; }
+.stage :global(.vf-pm svg) { width: 15px; height: 15px; }
 .stage :global(.vf-gp) { translate: 1px 0; }
 .stage :global(.vf-pm .vf-gs) { display: none; }
-.stage :global(.vf-d .vf-pm) { left: 20px; top: auto; bottom: 18px; width: 44px; height: 44px; margin: 0; }
-.stage :global(.vf-d .vf-pm svg) { width: 15px; height: 15px; }
-.stage :global(.hf-p.hf-play .vf-pm) { opacity: 0; }
-.stage :global(.hf-d.hf-play .vf-pm .vf-gp) { display: none; }
-.stage :global(.hf-d.hf-play .vf-pm .vf-gs) { display: block; }
+.stage :global(.hf-play .vf-pm .vf-gp) { display: none; }
+.stage :global(.hf-play .vf-pm .vf-gs) { display: block; }
 /* the count under the tile (viewer-count.tsx): the number (30, bold) and its words on one baseline, centred */
-.stage :global(.vf-un) { margin-top: 16px; min-height: 34px; display: flex; align-items: center; justify-content: center; }
-.stage :global(.vf-d .vf-un) { margin-top: 18px; }
+.stage :global(.vf-un) { margin-top: 18px; min-height: 34px; display: flex; align-items: center; justify-content: center; }
 .stage :global(.vf-ct) { display: flex; align-items: baseline; justify-content: center; column-gap: 8px; white-space: nowrap; }
 .stage :global(.vf-n) { font-size: 30px; line-height: 25px; font-weight: 620; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .stage :global(.vf-w) { color: var(--fx-ink2); }
@@ -550,8 +426,8 @@
 }
 .stage :global(.vf-mx span + span) { -webkit-line-clamp: 3; }
 
-/* Brain · Engagement · Audience (panel-switch.tsx): a 4 px track (radius 10), three equal segments (38 tall, radius
-   8); the chosen one is the raised surface with the control's hairline */
+/* Audience · Engagement (panel-switch.tsx): a 4 px track (radius 10), two equal segments (38 tall, radius 8); the
+   chosen one is the raised surface with the control's hairline */
 .stage :global(.vf-tabs) { display: flex; padding: 4px; border-radius: 10px; background: var(--fx-sunk); }
 .stage :global(.vf-tabs span) {
   flex: 1;
@@ -598,68 +474,6 @@
 .stage :global(.vf-rows li.l em) { color: var(--fx-ink2); }
 .stage :global(.vf-rows li.c em) { color: var(--fx-below-text); }
 .stage :global(.vf-rows p) { padding-top: 8px; font-size: 12px; color: var(--fx-ink2); }
-
-/* Brain (brain-panel.tsx, a panel 520 wide and up): the brain's card and the signals' card side by side, 1 : 1.28, 16
-   apart; the caption 10 under both */
-.stage :global(.hf-br) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 16px; }
-.stage :global(.hf-cap) { margin-top: 10px; padding: 0 4px; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--fx-ink2); }
-.stage :global(.hf-bs) { position: relative; overflow: hidden; background: var(--fx-brain-stage); }
-/* the app's render at 2x, on a transparent ground over the stage, centred in the card's height, with the shadow it
-   casts in dark (brain-panel.tsx CAST, porcelain-dark: the scrim at 83%) */
-.stage :global(.hf-bs .hf-bi) {
-  position: absolute;
-  filter: drop-shadow(0 26px 24px rgba(0, 0, 0, 0.5));
-  left: 50%;
-  top: calc(50% - 83px);
-  width: 251px;
-  height: 192px;
-  max-width: none;
-  margin-left: -125.5px;
-  object-fit: fill;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent),
-    linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 26px), transparent);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent),
-    linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 26px), transparent);
-  mask-composite: intersect;
-}
-.stage :global(.hf-bs .hf-bl) { opacity: 0; }
-.stage :global(.hf-bc) { position: absolute; left: 18px; top: 16px; font-size: 13px; line-height: 21px; font-weight: 500; letter-spacing: 0; color: var(--fx-ink2); font-variant-numeric: tabular-nums; }
-.stage :global(.hf-lg) {
-  position: absolute;
-  right: 18px;
-  top: 17px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  line-height: 21px;
-  letter-spacing: 0;
-  color: var(--fx-ink2);
-}
-.stage :global(.hf-lg i) { width: 44px; height: 5px; border-radius: 3px; background: var(--fx-legend); }
-.stage :global(.hf-sg) { padding: 16px 22px 10px; }
-.stage :global(.hf-sg > p) { font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--fx-ink2); font-variant-numeric: tabular-nums; }
-.stage :global(.hf-sg > div) { margin-top: 4px; }
-.stage :global(.hf-sr) { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
-.stage :global(.hf-sr + .hf-sr) { border-top: 1px solid var(--fx-line); }
-.stage :global(.hf-sn) { flex: none; width: 96px; }
-.stage :global(.hf-sn b) { display: block; font-weight: 500; }
-.stage :global(.hf-sn span) { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--fx-ink2); }
-.stage :global(.hf-sr svg) { flex: none; overflow: visible; }
-.stage :global(.hf-sw) {
-  flex: none;
-  width: 74px;
-  margin-left: auto;
-  text-align: right;
-  white-space: nowrap;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--fx-ink2);
-}
-.stage :global(.hf-mk) { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .stage *,

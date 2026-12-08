@@ -28,10 +28,17 @@ vi.mock("apify-client", () => {
   class ApifyClient {
     actor(actorId: string) {
       return {
-        call: async (input: Record<string, unknown>) => {
+        start: async (input: Record<string, unknown>) => {
           fakeApify.calls.push({ actorId, input });
-          return { defaultDatasetId: `ds:${actorId}`, status: "SUCCEEDED" };
+          return { id: `run:${actorId}`, status: "READY" };
         },
+      };
+    }
+    run(runId: string) {
+      const actorId = runId.replace(/^run:/, "");
+      return {
+        waitForFinish: async () => ({ defaultDatasetId: `ds:${actorId}`, status: "SUCCEEDED" }),
+        abort: async () => ({}),
       };
     }
     dataset(id: string) {

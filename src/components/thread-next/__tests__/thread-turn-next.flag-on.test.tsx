@@ -1525,7 +1525,7 @@ describe("while a run is live", () => {
   // search and a link Remix cannot read are named by their stream hooks, and read as what they are.
   it.each([
     ["explore", RUN_FAILURE_SENTINEL.noResults, "No standout videos found.", /Nothing was charged\./],
-    ["remix", RUN_FAILURE_SENTINEL.unsupportedLink, "Remix works with TikTok links for now.", /Paste a TikTok video link\./],
+    ["remix", RUN_FAILURE_SENTINEL.unsupportedLink, "Remix works with TikTok and Instagram links.", /Paste a TikTok or Instagram video link\./],
   ] as const)("a %s run whose route named the cause reads that cause, not the generic copy", (skill, error, headline, body) => {
     renderTurn({ userTurn: ASK, blocks: [], live: { skill, isStreaming: false, stages: [], error, onRetry: vi.fn() } });
     const alert = screen.getByRole("alert");

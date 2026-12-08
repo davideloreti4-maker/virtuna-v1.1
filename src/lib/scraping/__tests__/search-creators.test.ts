@@ -9,11 +9,14 @@ vi.mock("apify-client", () => {
   class ApifyClient {
     actor() {
       return {
-        call: async (input: unknown) => {
+        start: async (input: unknown) => {
           mockState.lastInput = input;
-          return { defaultDatasetId: "ds-1" };
+          return { id: "run-1", status: "READY" };
         },
       };
+    }
+    run() {
+      return { waitForFinish: async () => ({ defaultDatasetId: "ds-1" }), abort: async () => ({}) };
     }
     dataset() {
       return { listItems: async () => mockState.listItemsResult };

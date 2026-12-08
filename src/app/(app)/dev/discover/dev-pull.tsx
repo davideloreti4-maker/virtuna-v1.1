@@ -36,7 +36,7 @@ const TILES: PullTile[] = MULTIPLES.map((multiplier, i) => {
   const line = i === 5 ? "" : (from.spokenHook ?? "");
   return {
     platformVideoId: `dev-p${String(i + 1).padStart(2, "0")}`,
-    videoUrl: `https://videos.example/kai.wanders/${i + 1}`,
+    videoUrl: `https://www.tiktok.com/@kai.wanders/video/7310000000000000${String(i + 1).padStart(3, "0")}`,
     caption: `${line} ${TAGS[i % TAGS.length]}`.trim(),
     views: Math.round(from.views * 0.8),
     likes: Math.round(from.views * 0.06),

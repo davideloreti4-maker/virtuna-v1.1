@@ -23,7 +23,11 @@ const storage = vi.hoisted(() => ({
   uploads: [] as Array<{ bucket: string; path: string; bytes: number }>,
   signed: [] as Array<{ path: string; ttl: number }>,
   removed: [] as string[],
-  uploadError: null as null | { message: string },
+  uploadError: null as null | { message: string; status?: number },
+  /** Upload calls, failed ones included. */
+  attempts: 0,
+  /** How many of the next upload calls lose their connection (storage-js's shape for a request with no answer). */
+  dropNext: 0,
   signError: null as null | { message: string },
 }));
 
@@ -32,6 +36,18 @@ vi.mock("@/lib/supabase/service", () => ({
     storage: {
       from: (bucket: string) => ({
         upload: async (path: string, body: ArrayBuffer) => {
+          storage.attempts++;
+          if (storage.dropNext > 0) {
+            storage.dropNext--;
+            // supabase-js storage: no HTTP answer → StorageUnknownError, undici's error kept as `originalError`.
+            const fetchFailed = new TypeError("fetch failed", {
+              cause: Object.assign(new Error("write EPIPE"), { code: "EPIPE" }),
+            });
+            return {
+              data: null,
+              error: Object.assign(new Error("fetch failed"), { name: "StorageUnknownError", originalError: fetchFailed }),
+            };
+          }
           if (storage.uploadError) return { data: null, error: storage.uploadError };
           storage.uploads.push({ bucket, path, bytes: body.byteLength });
           return { data: { path }, error: null };
@@ -181,6 +197,8 @@ beforeEach(() => {
   storage.signed.length = 0;
   storage.removed.length = 0;
   storage.uploadError = null;
+  storage.attempts = 0;
+  storage.dropNext = 0;
   storage.signError = null;
   downloads.length = 0;
   downloadResponse = () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 });
@@ -339,6 +357,39 @@ describe("an Instagram reel is watched from our own signed copy (spec 2026-12-07
     expect([...storage.removed].sort()).toEqual(storage.uploads.map((u) => u.path).sort());
     expect(JSON.stringify(model.create.mock.calls)).not.toContain(TOKEN);
     expect(sig.provenance.videos_watched).toBe(2);
+  });
+
+  it("an upload whose connection drops is retried once, and the reel is still watched (2026-12-07: 2 of 5 lost here)", async () => {
+    storage.dropNext = 1;
+    const sig = await enrichSignature(makeInput([makeVideo(0, IG_A), makeVideo(1, IG_B)], "instagram"), otherStages);
+
+    expect(storage.attempts).toBe(3);
+    expect(storage.uploads).toHaveLength(2);
+    expect([...storage.removed].sort()).toEqual(storage.uploads.map((u) => u.path).sort());
+    expect(sig.provenance.videos_watched).toBe(2);
+  });
+
+  it("a second drop costs that reel only, and the log names undici's cause, not just 'fetch failed'", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    storage.dropNext = 2;
+    const sig = await enrichSignature(makeInput([makeVideo(0, IG_A)], "instagram"), otherStages);
+
+    expect(storage.attempts).toBe(2);
+    expect(model.create).not.toHaveBeenCalled();
+    expect(sig.provenance.videos_watched).toBe(0);
+    const line = warn.mock.calls.map((c) => String(c[0])).find((l) => l.includes("bake watch not run"));
+    expect(line).toContain("write EPIPE [EPIPE]");
+    expect(line).toContain('"host":"scontent-fco2-1.cdninstagram.com"');
+    expect(line).not.toContain("oe=6B18B1F4");
+    warn.mockRestore();
+  });
+
+  it("an answer from storage (the 50 MiB cap) is not retried", async () => {
+    storage.uploadError = { message: "The object exceeded the maximum allowed size", status: 400 };
+    const sig = await enrichSignature(makeInput([makeVideo(0, IG_A)], "instagram"), otherStages);
+
+    expect(storage.attempts).toBe(1);
+    expect(sig.provenance.videos_watched).toBe(0);
   });
 
   it("a CDN refusal watches nothing and stores nothing", async () => {

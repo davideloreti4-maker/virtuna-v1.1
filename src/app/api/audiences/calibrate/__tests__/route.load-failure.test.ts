@@ -27,22 +27,17 @@ vi.mock("apify-client", () => {
   class ApifyClient {
     actor() {
       return {
-        // Calibration with a handle uses the progressive pull (`start` + polling)…
+        // Every pull starts a run: calibration with a handle then polls it (`get`), the niche
+        // search (no handle) waits for it (`waitForFinish`).
         start: async () => {
           fake.started += 1;
           if (fake.clientError) throw fake.clientError;
           return { id: "run-1", defaultDatasetId: "ds-1", status: "RUNNING" };
         },
-        // …and the niche search (no handle) uses the blocking `call`.
-        call: async () => {
-          fake.started += 1;
-          if (fake.clientError) throw fake.clientError;
-          return fake.run;
-        },
       };
     }
     run() {
-      return { get: async () => fake.run };
+      return { get: async () => fake.run, waitForFinish: async () => fake.run, abort: async () => ({}) };
     }
     dataset() {
       return { listItems: async () => ({ items: fake.items }) };
@@ -167,6 +162,33 @@ describe("an account that is not there is the one case that asks for the handle"
     expect(frame.message).toMatch(/check the handle/i);
     expect(frame.retry).toBe(true);
     expect(frame.unreadable).toBe(true);
+  });
+});
+
+describe("TikTok, a handle that does not exist, on the same real chain (measured 2026-12-08)", () => {
+  // The profile actor's run SUCCEEDS and writes ONE error item for a missing account (run
+  // jWa65cznh3Hb6bRYz). Parsed as a profile, it became a ZodError with no kind, and this route
+  // answered "That's on our side, not your handle" with no `unreadable`.
+  const MISSING = { ...PERSONAL, handle: "attila.nohandle.0812", name: "@attila.nohandle.0812" };
+  const NOT_FOUND_ITEM = {
+    error: "This profile/hashtag does not exist.",
+    errorCode: "NOT_FOUND",
+    url: "https://www.tiktok.com/@attila.nohandle.0812",
+    input: "attila.nohandle.0812",
+  };
+
+  it("asks for the handle and flags the account unreadable, never 'on our side'", async () => {
+    vi.useFakeTimers();
+    fake.run = { defaultDatasetId: "ds-1", status: "SUCCEEDED" };
+    fake.items = [NOT_FOUND_ITEM];
+    const frame = await errorFrame(MISSING, 3_100);
+
+    expect(fake.started).toBe(1); // the real provider really was asked
+    expect(frame).toEqual({
+      message: "Calibration failed. Check the handle and try again.",
+      retry: true,
+      unreadable: true,
+    });
   });
 });
 

@@ -33,6 +33,7 @@ import {
   scrapeInstagramPostMetrics,
 } from "./instagram";
 import { PRIVATE_IP_PATTERNS, isAllowedMp4Host } from "./media-hosts";
+import { RUN_TIMEOUT_MARGIN_SECS, abortRun, isRunOver, runActor, startRun } from "./apify-run";
 
 // Moved to instagram.ts (2026-12-07); re-exported for multiplatform-remap.test.ts and any other importer.
 export { remapInstagramProfile } from "./instagram";
@@ -211,6 +212,17 @@ export function remapClockworksVideo(item: unknown): VideoData | null {
 }
 
 /**
+ * An item the actor wrote INSTEAD of a result: a missing account comes back as a run that
+ * SUCCEEDED with one `{ error, errorCode: "NOT_FOUND", url, input }` item (measured 2026-12-08,
+ * run jWa65cznh3Hb6bRYz), not as an empty dataset. Never parse one as a profile.
+ */
+function isErrorItem(item: unknown): boolean {
+  if (!item || typeof item !== "object") return false;
+  const i = item as { error?: unknown; errorCode?: unknown };
+  return i.error !== undefined || i.errorCode !== undefined;
+}
+
+/**
  * Remap one clockworks profile item onto ProfileData. clockworks/tiktok-profile-scraper
  * returns video-level items with profile data nested under `authorMeta`.
  */
@@ -289,6 +301,9 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    * keeps waiting for the run. A progressive nicety must never be able to fail a calibration
    * the user is paying for — the worst case degrades to exactly the old behaviour, everything
    * arriving at the end.
+   *
+   * A run still going at the deadline is aborted before the method returns: nobody reads what
+   * it would write next (apify-run.ts).
    */
   private async runWithPartials(
     actorId: string,
@@ -297,12 +312,10 @@ export class ApifyScrapingProvider implements ScrapingProvider {
     { waitSecs = 240, pollMs = 3_000 }: { waitSecs?: number; pollMs?: number } = {},
   ) {
     // A run the platform refuses to start (the usage cap) throws HERE, before any polling.
-    const started = await this.client
-      .actor(actorId)
-      .start(input)
-      .catch((cause: unknown): never => {
-        throw asApifyRunError(cause);
-      });
+    const started = await startRun(this.client, actorId, input, {
+      timeoutSecs: waitSecs + RUN_TIMEOUT_MARGIN_SECS,
+      ctx: actorId,
+    });
     const runClient = this.client.run(started.id);
     const deadline = Date.now() + waitSecs * 1_000;
 
@@ -333,8 +346,17 @@ export class ApifyScrapingProvider implements ScrapingProvider {
       }
       if (Date.now() > deadline) {
         // Match `.call({ waitSecs })`: stop waiting and hand back whatever the run is now, so
-        // the caller's own "no items" guard produces the normal error.
-        return (await runClient.get()) ?? started;
+        // the caller's own "no items" guard produces the normal error. A run still going is
+        // aborted first, even when this last read fails.
+        let now = started;
+        try {
+          now = (await runClient.get()) ?? started;
+        } finally {
+          if (!isRunOver(now.status)) {
+            await abortRun(this.client, started.id, { ctx: actorId, reason: "wait_ended" });
+          }
+        }
+        return now;
       }
     }
   }
@@ -355,16 +377,13 @@ export class ApifyScrapingProvider implements ScrapingProvider {
   }
 
   /**
-   * `.call()` with its refusals typed. A run the platform would not start (the usage cap) or
-   * could not reach throws here; `asApifyRunError` says which, instead of leaving the caller a
-   * bare client error to print as a bad handle.
+   * `.call()` with its refusals typed, and no run left behind. A run the platform would not start
+   * (the usage cap) or could not reach throws here; `asApifyRunError` says which, instead of
+   * leaving the caller a bare client error to print as a bad handle. A run still going when the
+   * wait ends is aborted before this returns (apify-run.ts); the caller reads what it wrote.
    */
   private async callActor(actorId: string, input: Record<string, unknown>, waitSecs: number) {
-    try {
-      return await this.client.actor(actorId).call(input, { waitSecs });
-    } catch (cause) {
-      throw asApifyRunError(cause);
-    }
+    return runActor(this.client, actorId, input, { waitSecs, ctx: actorId });
   }
 
   async scrapeProfile(handle: string): Promise<ProfileData> {
@@ -374,7 +393,7 @@ export class ApifyScrapingProvider implements ScrapingProvider {
       60,
     );
 
-    const { items } = await this.listRunItems(run, "scrape");
+    const items = (await this.listRunItems(run, "scrape")).items.filter((item) => !isErrorItem(item));
 
     if (!items.length) {
       throw nothingUsable(run, `No profile data returned for handle: ${handle}`);
@@ -498,11 +517,14 @@ export class ApifyScrapingProvider implements ScrapingProvider {
 
     // Remap inside the provider: the caller wants the account and its posts, not clockworks'
     // wire shape. `items[0]` carries the profile on this actor, so the FIRST poll that returns
-    // anything is the one that puts an avatar on screen.
+    // anything is the one that puts an avatar on screen. A missing account's error item is not
+    // anything: dropped here, it shows nothing, and the final read below says "not found".
     const emitPartial = onPartial
       ? (raw: unknown[]) => {
-          const profile = raw.length ? remapClockworksProfile(raw[0]) : null;
-          const videos = raw
+          const usable = raw.filter((item) => !isErrorItem(item));
+          if (!usable.length) return;
+          const profile = remapClockworksProfile(usable[0]);
+          const videos = usable
             .map((item) => remapClockworksVideo(item))
             .filter((v): v is VideoData => v !== null);
           onPartial({ profile, videos });
@@ -513,7 +535,7 @@ export class ApifyScrapingProvider implements ScrapingProvider {
       ? await this.runWithPartials(DISCOVER_PROFILE_ACTOR, input, emitPartial)
       : await this.callActor(DISCOVER_PROFILE_ACTOR, input, 240);
 
-    const { items } = await this.listRunItems(run, "scrape");
+    const items = (await this.listRunItems(run, "scrape")).items.filter((item) => !isErrorItem(item));
 
     if (!items.length) {
       throw nothingUsable(run, `No profile data returned for handle: ${handle}`);

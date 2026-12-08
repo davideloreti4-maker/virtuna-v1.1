@@ -28,18 +28,32 @@ const ONE_REEL: unknown[] = probe.run2_single_reel.items;
 
 type ActorAnswer = { items?: unknown[]; run?: Record<string, unknown>; error?: unknown; hang?: boolean };
 
-/** A stand-in Apify client: each actor answers as told; the dataset id names the actor. */
+/**
+ * A stand-in Apify client: each actor answers as told; the run and dataset ids name the actor. A call
+ * records the start's input and the wait it was given (`waitSecs`), as `.call()` once took them.
+ */
 function fakeApify(answers: Record<string, ActorAnswer>) {
   const calls: Array<{ actorId: string; input: Record<string, unknown>; options: unknown }> = [];
+  const actorOf = (runId: string) => runId.replace(/^run:/, "");
   const client = {
     actor: (actorId: string) => ({
-      call: (input: Record<string, unknown>, options: unknown) => {
-        calls.push({ actorId, input, options });
+      start: (input: Record<string, unknown>) => {
+        const a = answers[actorId] ?? {};
+        if (a.error) return Promise.reject(a.error);
+        calls.push({ actorId, input, options: undefined });
+        return Promise.resolve({ id: `run:${actorId}`, status: "READY" });
+      },
+    }),
+    run: (runId: string) => ({
+      waitForFinish: (options: { waitSecs?: number }) => {
+        const actorId = actorOf(runId);
+        const call = calls.find((c) => c.actorId === actorId && c.options === undefined);
+        if (call) call.options = options;
         const a = answers[actorId] ?? {};
         if (a.hang) return new Promise(() => {});
-        if (a.error) return Promise.reject(a.error);
         return Promise.resolve(a.run ?? { defaultDatasetId: `ds:${actorId}`, status: "SUCCEEDED" });
       },
+      abort: async () => ({ id: runId, status: "ABORTED" }),
     }),
     dataset: (id: string) => ({
       listItems: async () => ({ items: answers[id.replace(/^ds:/, "")]?.items ?? [] }),

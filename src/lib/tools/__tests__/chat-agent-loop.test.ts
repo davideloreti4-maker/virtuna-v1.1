@@ -598,22 +598,37 @@ describe("runChatAgentStream [tools]", () => {
     expect(REQUEST_INPUT_TOOL.function.description).toContain("a real video FILE or a TikTok or Instagram video link");
   });
 
-  it("request_input(remix) carries a pasted link through as the field's prefill", async () => {
+  it("the request_input tool tells the model Remix reads TikTok and Instagram links", () => {
+    expect(REQUEST_INPUT_TOOL.function.description).toContain("Remix reads TikTok and Instagram video links (not YouTube)");
+  });
+
+  it("request_input(remix) carries a pasted Instagram reel through as the field's prefill", async () => {
     const stream = mockStream([
       [
         toolName(0, "c1", "request_input"),
-        toolArgs(0, '{"action": "remix", "value": "https://www.instagram.com/reel/xyz/"}'),
+        toolArgs(0, '{"action": "remix", "value": "https://www.instagram.com/reel/DgkqUK1xkF0/"}'),
       ],
       [textChunk("Adapting that one.")],
     ]);
 
     const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
 
-    // Remix takes any public video link — its route classifies it, so the loop only checks http(s).
+    // Remix's field takes what its route reads: a TikTok or Instagram video link (parseVideoLink).
     expect(res.uiBlocks[0]).toMatchObject({
       type: "input-request",
-      props: { kind: "link", action: "remix", prefill: "https://www.instagram.com/reel/xyz/" },
+      props: { kind: "link", action: "remix", prefill: "https://www.instagram.com/reel/DgkqUK1xkF0/" },
     });
+  });
+
+  it("request_input(remix) DROPS a link its route would refuse (YouTube)", async () => {
+    const stream = mockStream([
+      [toolName(0, "c1", "request_input"), toolArgs(0, '{"action": "remix", "value": "https://www.youtube.com/shorts/dQw4w9WgXcQ"}')],
+      [textChunk("Paste the link.")],
+    ]);
+
+    const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
+
+    expect((res.uiBlocks[0] as { props: { prefill?: string } }).props.prefill).toBeUndefined();
   });
 
   it("request_input(remix) DROPS a prefill that is not a URL", async () => {
