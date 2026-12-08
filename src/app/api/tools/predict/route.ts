@@ -40,11 +40,12 @@ import { normalizeStimulus } from "@/lib/engine/stimulus/normalize";
 import { getAudience } from "@/lib/audience/audience-repo";
 import { runPredict, readSubjectKind } from "@/lib/tools/runners/predict-runner";
 import type { Audience } from "@/lib/audience/audience-types";
+import { metered } from "@/lib/billing/usage-context";
 
 /** Scenario cap (chars) — enforced server-side (T-06-16 / DoS). */
 const MAX_MESSAGE_LENGTH = 2000;
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (T-06-14) — BEFORE any DB read or Flash run ────────────────
@@ -148,3 +149,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "Predict failed" }, { status: 500 });
   }
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

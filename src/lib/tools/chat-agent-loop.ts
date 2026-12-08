@@ -60,6 +60,7 @@ import { parseVideoLink } from "@/lib/platform/video-link";
 import { summaryNote } from "@/lib/threads/thread-summary";
 import type { BillableAction } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
+import { withUsageAction } from "@/lib/billing/usage-context";
 
 // ─── In-thread input affordance (request_input) ──────────────────────────────
 // A free, non-paid tool: instead of guessing a value (a URL, a concept, a niche) or answering in
@@ -1934,7 +1935,10 @@ export async function runChatAgentStream(
         // Announce the dispatch BEFORE the run: the client's capsule labels itself + seeds the
         // skill's stage plan off this, ahead of the first onStage event (~seconds later).
         input.onDispatch?.(skill.skillKey);
-        const { blocks, warnings } = await skill.run(args, skillContextFor());
+        // Its model calls are tagged with the skill, not with `chat` (usage-context.ts).
+        const { blocks, warnings } = await withUsageAction(skill.billable ?? skill.skillKey, () =>
+          skill.run(args, skillContextFor()),
+        );
         // Stop arrived while the run worked (rule 2): it is cancelled, so nothing of it is written,
         // billed or shown. Its own model calls already finished; that cost is ours (spec §4.4, v1).
         // The flag is read here as well as watched: where the platform never reports the disconnect,

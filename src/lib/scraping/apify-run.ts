@@ -20,7 +20,10 @@
  */
 import type { ActorRun, ApifyClient, RunClient, StreamedLog } from "apify-client";
 
+import { recordCost } from "@/lib/billing/cost-ledger";
+import { trackUsageWrite } from "@/lib/billing/usage-context";
 import { createLogger } from "@/lib/logger";
+import { keepAlive } from "@/lib/server/keep-alive";
 import { asApifyRunError } from "./apify-errors";
 
 const log = createLogger({ module: "apify-run" });
@@ -29,6 +32,8 @@ const log = createLogger({ module: "apify-run" });
 export const RUN_TIMEOUT_MARGIN_SECS = 60;
 /** How long an abort may take before the caller moves on (the request is left to finish alone). */
 export const ABORT_WAIT_MS = 10_000;
+/** How long a run's cost read may take before the run is written at $0, estimated (a delivery waits on it). */
+export const COST_READ_WAIT_MS = 10_000;
 
 /** Statuses after which a run does no more work and charges nothing more. */
 const OVER = new Set(["SUCCEEDED", "FAILED", "TIMING-OUT", "TIMED-OUT", "ABORTING", "ABORTED"]);
@@ -155,6 +160,45 @@ export type RunActorOptions = {
 };
 
 /**
+ * Write a finished (or aborted) run's cost to the usage ledger. Apify keeps its own total per run
+ * (`usageTotalUsd`); a run that reports none, or whose read fails or takes longer than
+ * COST_READ_WAIT_MS, is written at $0 marked `estimated`, so the report can say how often that
+ * happens. Best effort: never throws, never delays the caller (kept alive past the response), and
+ * tracked, insert included, so a delivery waits for the row to be stored; the read never holds it
+ * past COST_READ_WAIT_MS.
+ */
+export function recordRunCost(client: ApifyClient, runId: string, actorId: string): void {
+  const write = (async () => {
+    let usd: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const slow = new Promise<never>((_, reject) => {
+        const why = new Error(`no answer within ${COST_READ_WAIT_MS / 1_000}s`);
+        timer = setTimeout(() => reject(why), COST_READ_WAIT_MS);
+      });
+      usd = (await Promise.race([client.run(runId).get(), slow]))?.usageTotalUsd;
+    } catch (err) {
+      log.warn("apify_run_cost_read_failed", {
+        runId,
+        ctx: actorId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    await recordCost({
+      provider: "apify",
+      model: actorId,
+      providerRef: runId,
+      usd: typeof usd === "number" ? usd : 0,
+      estimated: typeof usd !== "number",
+    });
+  })();
+  trackUsageWrite(write);
+  keepAlive(write);
+}
+
+/**
  * What `.call(input, { waitSecs })` did — start, stream the log, wait up to `waitSecs`, resolve with
  * the run in whatever state it is then — except that a run still unfinished when this returns or
  * throws is aborted first. The returned run is the one the wait saw (a run aborted because the wait
@@ -191,6 +235,7 @@ export async function runActor(
     throw asApifyRunError(cause);
   } finally {
     if (!isRunOver(last.status)) await abortRun(client, started.id, { ctx, reason });
+    recordRunCost(client, started.id, actorId);
     // Never awaited: `stop()` waits for the log's next line, which a stalled run never writes.
     void logging.then((streamed) => streamed?.stop()).catch(() => {});
   }

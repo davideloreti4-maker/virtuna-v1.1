@@ -65,6 +65,7 @@ import { goalIntentToLens, parseIntentLens } from "@/lib/audience/intent-lens";
 import type { IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import { resolveAllowScrape } from "@/lib/grounding/scrape-default";
+import { metered } from "@/lib/billing/usage-context";
 import { createRunRecorder } from "@/lib/run-steps/recorder";
 import { questionRunWriter } from "@/lib/run-steps/question-run";
 
@@ -86,7 +87,7 @@ function sseHeaders(): HeadersInit {
 
 // ── POST /api/tools/ideas ──────────────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (T-03-07) ───────────────────────────────────────────────
@@ -411,3 +412,6 @@ export async function POST(request: Request): Promise<Response> {
 
   return new Response(stream, { headers: sseHeaders() });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

@@ -54,6 +54,7 @@ function fakeApify(answers: Record<string, ActorAnswer>) {
         return Promise.resolve(a.run ?? { defaultDatasetId: `ds:${actorId}`, status: "SUCCEEDED" });
       },
       abort: async () => ({ id: runId, status: "ABORTED" }),
+      get: async () => ({ id: runId, usageTotalUsd: 0 }), // the cost read
     }),
     dataset: (id: string) => ({
       listItems: async () => ({ items: answers[id.replace(/^ds:/, "")]?.items ?? [] }),

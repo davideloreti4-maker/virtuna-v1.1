@@ -60,6 +60,7 @@ import {
 } from "@/lib/audience/population";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import type { FlashPersona } from "@/lib/engine/flash/flash-schema";
+import { metered } from "@/lib/billing/usage-context";
 import { REACT_PHASES } from "@/lib/run-steps/derive";
 import { createRunRecorder } from "@/lib/run-steps/recorder";
 
@@ -188,7 +189,7 @@ function reactionStream(run: (send: Send) => Promise<ReactionOutcome>): Response
 
 // ── POST /api/tools/react ───────────────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (CR-01) — before any DB read ─────────────────────────────
@@ -610,3 +611,6 @@ async function runReaction(
   await billUsage({ userId, action: "react", tier });
   return { status: 200, body: { fraction, scrollQuote, personas, population, slice } };
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

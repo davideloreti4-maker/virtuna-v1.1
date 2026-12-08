@@ -16,7 +16,11 @@ vi.mock("apify-client", () => {
       };
     }
     run() {
-      return { waitForFinish: async () => ({ defaultDatasetId: "ds-1" }), abort: async () => ({}) };
+      return {
+        waitForFinish: async () => ({ defaultDatasetId: "ds-1" }),
+        abort: async () => ({}),
+        get: async () => ({ usageTotalUsd: 0 }), // the cost read
+      };
     }
     dataset() {
       return { listItems: async () => mockState.listItemsResult };

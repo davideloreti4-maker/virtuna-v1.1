@@ -43,6 +43,7 @@ import { runDecode, omniOutputToStructuralInput } from "@/lib/engine/remix/decod
 import type { DecodeResult } from "@/lib/engine/remix/decode-types";
 import { ownsVideoPath } from "@/lib/storage/own-video-path";
 import { removeOrphanUpload } from "./upload-cleanup";
+import { metered } from "@/lib/billing/usage-context";
 
 /**
  * Phase 3 — Vercel Fluid Compute route config.
@@ -371,7 +372,7 @@ const DAILY_LIMITS: Record<string, number> = {
  * INFRA-01: Rate limiting by subscription tier
  * INFRA-04: Input validation (video link, content length, video path)
  */
-export async function POST(request: Request) {
+async function handlePost(request: Request) {
   const requestId = nanoid(12);
   const log = createLogger({ requestId, module: "analyze" });
 
@@ -1414,3 +1415,6 @@ export async function POST(request: Request) {
     return Response.json({ error: "Internal server error" }, { status: 500 });
   }
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

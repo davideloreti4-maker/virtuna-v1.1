@@ -34,6 +34,7 @@ import { normalizeStimulus } from "@/lib/engine/stimulus/normalize";
 import { sanitizeStoragePath } from "@/lib/audience/profile-bake";
 import { runProfile } from "@/lib/tools/runners/profile-runner";
 import type { StimulusInput } from "@/lib/engine/stimulus/types";
+import { metered } from "@/lib/billing/usage-context";
 
 /** Text-evidence cap (chars) — enforced server-side (AR-04-02 / DoS, T-05-12). */
 const MAX_EVIDENCE_LENGTH = 8000;
@@ -65,7 +66,7 @@ function fileFromBody(file: unknown): File | null {
 // evidence", composer.tsx). Not exported: a route file may only export its handlers and config.
 const PROFILE_READ_ASK = "Read this evidence";
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (T-05-09) — BEFORE any DB/LLM ──────────────────────────────
@@ -211,3 +212,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "Profile failed" }, { status: 500 });
   }
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);
