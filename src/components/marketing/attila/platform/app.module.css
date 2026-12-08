@@ -273,23 +273,16 @@
 .app:global([data-moving] .ax-ph), .app:global([data-moving] .ax-read) { opacity: 1; }
 .app :global(.ax-end) { position: absolute; right: 9px; font-size: 12px; line-height: 14px; font-weight: 580; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .app :global(.ax-times) { display: flex; height: 21px; justify-content: space-between; margin-top: 4px; font-size: 12px; line-height: 21px; letter-spacing: 0; color: var(--a-fg3); font-variant-numeric: tabular-nums; }
-.app :global(.ax-tabs3) { display: flex; flex: none; margin-top: 12px; padding: 4px; border-radius: 10px; background: var(--a-sunk); }
+.app :global(.ax-tabs) { display: flex; flex: none; margin-top: 12px; padding: 4px; border-radius: 10px; background: var(--a-sunk); }
 /* a narrow frame has no room for all of it. There the Audience panel is drawn scrolled on to its rows, under the
-   pinned player (the switch and the ring are further up the page); the Brain panel is drawn from its first card down
-   (the player and the switch are above the frame), so its four signals are whole */
-.app:global(.ax-res > .ax-tabs3), .app:global(.ax-res.br > .ax-cp) { display: none; }
-.app:global(.ax-res.br) { padding-top: 12px; }
+   pinned player (the switch and the ring are further up the page) */
+.app:global(.ax-res > .ax-tabs) { display: none; }
 @container (min-width: 600px) {
-  .app:global(.ax-res > .ax-tabs3), .app:global(.ax-res.br > .ax-cp) { display: flex; }
-  .app:global(.ax-res.br) { padding-top: 9px; }
+  .app:global(.ax-res > .ax-tabs) { display: flex; }
 }
-.app :global(.ax-tabs3 span) { display: flex; flex: 1; min-width: 0; height: 36px; align-items: center; justify-content: center; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--a-fg2); }
-.app :global(.ax-tabs3 span.on) { background: var(--a-float); box-shadow: 0 0 0 1px var(--a-line); color: var(--a-fg); }
+.app :global(.ax-tabs span) { display: flex; flex: 1; min-width: 0; height: 36px; align-items: center; justify-content: center; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--a-fg2); }
+.app :global(.ax-tabs span.on) { background: var(--a-float); box-shadow: 0 0 0 1px var(--a-line); color: var(--a-fg); }
 .app :global(.ax-panel) { margin-top: 10px; container-type: inline-size; }
-.app:global(.ax-res.br > .ax-panel) { margin-top: 0; }
-@container (min-width: 600px) {
-  .app:global(.ax-res.br > .ax-panel) { margin-top: 10px; }
-}
 .app :global(.ax-cap) { padding: 0 4px; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--a-fg2); }
 
 /* ── the Audience panel of a result (result/audience-panel.tsx, audience-ring.tsx): the ring, then Left and Stayed ── */

@@ -70,7 +70,7 @@ describe("finished panels under reduced motion", () => {
       </>,
     );
     const said = `${container.textContent} ${[...container.querySelectorAll("[aria-label]")].map((n) => n.getAttribute("aria-label")).join(" ")}`;
-    for (const gone of ["Stays for", "Scrolls when", "Simulate the new opening", "Message Attila", "of every 100 viewers", "Tested again", "Remix this for me", "× usual", "Find proven"]) {
+    for (const gone of ["Stays for", "Scrolls when", "Simulate the new opening", "Message Attila", "of every 100 viewers", "Tested again", "Remix this for me", "× usual", "Find proven", "Brain"]) {
       expect(said, gone).not.toContain(gone);
     }
     /* no name and no brand mark above an answer (the app dropped them on 2026-12-04) */

@@ -118,15 +118,13 @@ export function Moment() {
   );
 }
 
-/** Brain · Engagement · Audience, one selected (panel-switch.tsx). */
-export function Tabs({ on }: { on: "Brain" | "Audience" }) {
+/** Audience · Engagement, Audience chosen (result/panel-switch.tsx: Audience first; the Brain page folded into
+    Engagement, owner 2026-12-07). */
+export function Tabs() {
   return (
-    <div className="ax-tabs3">
-      {["Brain", "Engagement", "Audience"].map((label) => (
-        <span key={label} className={label === on ? "on" : undefined}>
-          {label}
-        </span>
-      ))}
+    <div className="ax-tabs">
+      <span className="on">Audience</span>
+      <span>Engagement</span>
     </div>
   );
 }

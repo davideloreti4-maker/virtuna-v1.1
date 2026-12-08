@@ -553,8 +553,8 @@
 }
 .stage :global(.vf-mx span + span) { -webkit-line-clamp: 3; }
 
-/* Brain · Engagement · Audience (panel-switch.tsx): a 4 px track (radius 10), three equal segments (38 tall, radius
-   8); the chosen one is the raised surface with the control's hairline */
+/* Audience · Engagement (panel-switch.tsx): a 4 px track (radius 10), two equal segments (38 tall, radius 8); the
+   chosen one is the raised surface with the control's hairline */
 .stage :global(.vf-tabs) { display: flex; padding: 4px; border-radius: 10px; background: var(--fx-sunk); }
 .stage :global(.vf-tabs span) {
   flex: 1;
