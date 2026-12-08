@@ -80,7 +80,9 @@ export function buildCostRow(entry: CostEntry, tag: UsageTag): CostRow {
     usd: Math.max(0, Math.round(entry.usd * 1_000_000) / 1_000_000),
     estimated: entry.estimated,
     delivered: tag.delivered,
-    // Dev and prod share one database: a user's spend counts production rows only.
+    // Dev and prod share one database. Production's meter counts production rows; any other deployment's meter
+    // counts its own env's rows (owner, D2 2026-12-08), so a local or preview test never reads or moves a
+    // customer's meter.
     env: deploymentEnv(),
   };
 }

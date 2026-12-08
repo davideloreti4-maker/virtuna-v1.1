@@ -10,9 +10,9 @@
  * are returned now.
  *
  * The `usage` block is the honest quota verdict whether or not enforcement is on:
- * `usage.enforced` says whether we would actually BLOCK, while `used` / `limit` are true either
- * way. The UI shows a customer their balance the moment they have a plan; the flag only decides
- * whether hitting the limit stops them.
+ * `usage.enforced` says whether we would actually BLOCK. Under the credit meter (the default),
+ * `used` / `limit` are true either way. The UI shows a customer their balance the moment they
+ * have a plan; the flag only decides whether hitting the limit stops them.
  *
  * Under `BILLING_METER=usd` the `usage` block is the percentage instead: exactly
  * `{ percentUsed, resetsAt, enforced, inTrial }`, and nothing about dollars or credits (spec §4.5).
@@ -66,8 +66,8 @@ export async function GET() {
 
     const tier: NumenTier = (row?.virtuna_tier as NumenTier) ?? "free";
     // Cost 0: this is a BALANCE readout, not an admission check — "where do they stand",
-    // not "can they afford action X". (For Studio this also means `used` reports TODAY's
-    // fair-use spend, since unlimited has no monthly window to report.)
+    // not "can they afford action X". (Under the credit meter, for Studio this also means `used`
+    // reports TODAY's fair-use spend, since unlimited has no monthly window to report.)
     //
     // Priced as the DEMO action so an anonymous /go visitor reads back their actual standing:
     // "the free Test is still available" or "it's been used". Any other action would report the

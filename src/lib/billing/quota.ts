@@ -202,8 +202,12 @@ interface VerdictCommon {
    */
   isDemo: boolean;
   /**
-   * When the window being counted began — the trial's start, or the billing anchor (under the
-   * dollar meter, the week's Monday or the trial's end when it ended this week).
+   * When the window being counted began — the trial's start, or the billing anchor.
+   *
+   * Under the dollar meter, a metered verdict's `periodStart` is where spend counts from: this
+   * week's Monday, the trial's start, or the trial's end in the first paid week. An entitlement
+   * verdict (the demo, activation) or a failed tier read keeps the credit billing anchor. It is
+   * never sent to the client under usd.
    */
   periodStart: Date;
 }

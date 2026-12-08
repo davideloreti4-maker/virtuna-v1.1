@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase/service", () => ({
 }));
 
 import { chatGate, creditGate, quotaRefusalBody, quotaRefusalMessage } from "../credit-gate";
-import type { UsdQuotaVerdict } from "../quota";
+import type { CreditQuotaVerdict, UsdQuotaVerdict } from "../quota";
 import { isCreditQuotaExceeded } from "../quota-error";
 
 /** The wall under BILLING_METER=usd: the same 402 slug, a percentage and a reset instant, never dollars or credits. */
@@ -87,6 +87,31 @@ describe("the usd 402 body", () => {
     expect(new Set(sentences).size).toBe(walls.length);
     expect(sentences[1]).toBe("You've used your trial's usage. Your plan's weekly usage starts when the trial converts.");
     expect(sentences[2]).toBe("Start a plan — the $1 trial unlocks every skill for 3 days.");
+  });
+  it("a credit verdict's body is exactly the credit shape: no meter, percentUsed or resetsAt leaks in", () => {
+    const credit: CreditQuotaVerdict = {
+      meter: "credits",
+      enforced: true,
+      allowed: false,
+      tier: "starter",
+      used: 500,
+      limit: 500,
+      inTrial: false,
+      reason: "allowance",
+      isDemo: false,
+      periodStart: new Date("2026-12-01T00:00:00Z"),
+      renewsAt: new Date("2027-01-01T00:00:00Z"),
+    };
+    expect(quotaRefusalBody(credit, 10)).toEqual({
+      error: "credit_quota_exceeded",
+      message: "You've used all 500 credits on your plan this month.",
+      tier: "starter",
+      inTrial: false,
+      reason: "allowance",
+      used: 500,
+      limit: 500,
+      cost: 10,
+    });
   });
 });
 

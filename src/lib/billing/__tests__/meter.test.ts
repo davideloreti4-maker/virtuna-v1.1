@@ -8,6 +8,7 @@ import {
   meterEnv,
   meterWindow,
   percentUsed,
+  readSpentFromLedger,
   spentUsd,
   usageVerdict,
   weekWindow,
@@ -298,6 +299,15 @@ describe("usageVerdict — allowed while spend is below the budget", () => {
     } finally {
       errors.mockRestore();
     }
+  });
+  it("the real reader rejects, and never throws at the call, when the service client cannot be built", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    let pending: Promise<number> | undefined;
+    expect(() => {
+      pending = readSpentFromLedger("u1", MONDAY);
+    }).not.toThrow();
+    await expect(pending).rejects.toThrow();
   });
   it("reports the caller's enforcement, honestly, either way", async () => {
     expect(await usageVerdict({ ...creator, enforced: false }, ledger(9).read)).toMatchObject({ enforced: false, allowed: false });

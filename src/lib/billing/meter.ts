@@ -128,8 +128,11 @@ export async function spentUsd(
   return usd;
 }
 
-/** The real reader, through the SERVICE client: usage_costs has no user policy, and dollars never touch a user session. */
-export const readSpentFromLedger: SpendReader = (userId, since) =>
+/**
+ * The real reader, through the SERVICE client: usage_costs has no user policy, and dollars never touch a user session.
+ * Async so a client that cannot be built (no service key) is a rejected promise, never a throw at the call.
+ */
+export const readSpentFromLedger: SpendReader = async (userId, since) =>
   spentUsd(createServiceClient() as unknown as SupabaseClient, userId, since);
 
 export interface UsageVerdict {

@@ -52,7 +52,10 @@ beforeEach(() => {
   service.spend = 0;
   service.calls = [];
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("the flag", () => {
   it("default credits: a credits verdict, and the dollar ledger is never read", async () => {
@@ -98,9 +101,12 @@ describe("under usd, a paying user is measured in dollars and sees a percentage"
     service.spend = 9;
     expect(await checkCreditQuota(userClient(), U1, "starter", "hooks", 1, NO_TRIAL, NOW)).toMatchObject({ enforced: false, allowed: false });
   });
-  it("fails OPEN when the ledger read errors", async () => {
+  it("fails OPEN when the ledger read errors, and says so in the log", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     service.spend = "boom";
     expect(await checkCreditQuota(userClient(), U1, "starter", "hooks", 1, NO_TRIAL, NOW)).toMatchObject({ allowed: true, percentUsed: 0 });
+    expect(errors).toHaveBeenCalledOnce();
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining("meter read failed"));
   });
   it("the trial pool: $0.75 from the trial's start", async () => {
     const trial = { trialStartedAt: new Date("2026-12-08T09:00:00Z"), trialEndsAt: new Date("2026-12-11T09:00:00Z") };
@@ -147,7 +153,11 @@ describe("getCreditQuotaVerdict under usd", () => {
     expect(v).toMatchObject({ meter: "usd", allowed: true, percentUsed: 20 });
   });
   it("a failed tier read fails open for a user and closed for an anonymous visitor, in the usd shape", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await getCreditQuotaVerdict(userClient({ throwOnRow: true }), U1, "hooks", 1, NOW)).toMatchObject({ meter: "usd", allowed: true });
+    expect(errors).toHaveBeenLastCalledWith(expect.stringContaining("tier lookup failed — failing open"), expect.any(Error));
     expect(await getCreditQuotaVerdict(userClient({ throwOnRow: true }), ANON, "score", 10, NOW)).toMatchObject({ meter: "usd", allowed: false, reason: "demo_used" });
+    expect(errors).toHaveBeenLastCalledWith(expect.stringContaining("tier lookup failed — failing CLOSED (anonymous)"), expect.any(Error));
+    expect(errors).toHaveBeenCalledTimes(2);
   });
 });
