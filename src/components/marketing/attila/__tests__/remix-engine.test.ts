@@ -45,7 +45,9 @@ describe("make it yours: one exchange in the app's chat", () => {
 
   it("says Test where the app does (owner 2026-12-08): no Simulate on a text test, drawn or read", () => {
     expect(root.textContent).not.toMatch(/simulat/i);
-    expect(root.getAttribute("aria-label")).toContain("She tests all five on her viewers");
+    expect(root.getAttribute("aria-label")).toBe(
+      "A chat in the app: Nia remixes a video that got ten times its creator’s average views. She gets her own hook and the format in four steps, then the script, then five hooks. She tests all five on her viewers: 64, 52, 41, 38 and 33 out of 100 would stop to watch.",
+    );
     expect(root.getAttribute("aria-label")).not.toMatch(/simulat/i);
   });
 

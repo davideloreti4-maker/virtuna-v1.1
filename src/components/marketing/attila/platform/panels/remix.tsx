@@ -12,7 +12,7 @@ import { CHIPS, Field, HOOKS_ASK, HooksCard, Part, RemixCard, Said, SCRIPT_ASK, 
 import { createRemix, LINK } from "./remix-engine";
 
 const SOURCE = SAMPLE.proven[0]!;
-const LABEL = `A chat in the app: ${NAME} remixes a video that got ${countWord(SOURCE.times)} times its creator’s average views. She gets her own hook and the format in four steps, then the script, then five hooks. She tests all five on her viewers:${listOf(SAMPLE.hooks.map((h) => String(h.score)))} out of 100 would stop to watch.`;
+const LABEL = `A chat in the app: ${NAME} remixes a video that got ${countWord(SOURCE.times)} times its creator’s average views. She gets her own hook and the format in four steps, then the script, then five hooks. She tests all five on her viewers: ${listOf(SAMPLE.hooks.map((h) => String(h.score)))} out of 100 would stop to watch.`;
 
 /* The markup at the end of the exchange (also the final frame). React renders it once; the player moves it. Every field
    the player writes is one text node, so what it writes back on destroy is exactly this. */
