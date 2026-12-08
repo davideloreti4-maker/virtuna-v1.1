@@ -463,11 +463,8 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
               {FUNNEL_WORDS.buildFailed.retry}
             </Button>
           )}
-          {buildFailed && (
-            <Button variant="secondary" size="lg" onClick={otherHandle}>
-              {FUNNEL_WORDS.buildFailed.otherHandle}
-            </Button>
-          )}
+          {/* No "Use a different handle" here: it would take an unsaved paid buyer to the landing, away from the
+              save (ruling 12). Once they have saved, the build-failed card offers it. */}
         </div>
       </div>
     );

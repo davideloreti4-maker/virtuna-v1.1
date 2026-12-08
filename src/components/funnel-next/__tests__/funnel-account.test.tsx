@@ -164,18 +164,19 @@ describe("after paying first: the build runs under 'Save your account'", () => {
     // The focus is back on the card, not parked on the dialog.
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: a.title }));
   });
-  it("'Use a different handle' under the save: the payment kept, the landing; with the new handle the save still comes first", async () => {
+  it("under the save, a failed paid build offers Try again only: no way to the landing before the save; a new handle from the landing still saves first", async () => {
     const paidAt = Date.now() - RESUME_BUILD_MS - 120_000;
     keep({ paidAt, buildStartedAt: Date.now() - RESUME_BUILD_MS - 60_000 });
     render(<FunnelFlow facts={BUYER} place={{ kind: "build" }} />);
     await waitFor(() => expect(failure().textContent).toBe(W.buildFailed.lead));
-    // both ways on, under the save
+    // Under the save: Try again, and nothing that leaves it (an unsaved paid buyer always reaches the save, ruling 12).
     expect(screen.getByRole("button", { name: W.buildFailed.retry })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: W.buildFailed.otherHandle }));
-    expect(kept()).toEqual({ userId: USER, paidAt });
-    expect(goTo).toHaveBeenCalledWith("/");
+    expect(screen.queryByRole("button", { name: W.buildFailed.otherHandle })).toBeNull();
+    expect(screen.getByRole("heading", { name: a.title })).toBeTruthy();
+    expect(goTo).not.toHaveBeenCalled();
     expect(posted).toEqual([]);
-    // Back from the landing with another handle (its field keeps the payment): "Save your account" first, nothing built.
+    // A buyer who reached the landing another way and typed another handle (its field keeps the payment):
+    // "Save your account" first, nothing built.
     cleanup();
     localStorage.setItem(FUNNEL_ANSWERS_KEY, JSON.stringify({ userId: USER, handle: "other.one", platform: "tiktok", paidAt }));
     render(<FunnelFlow facts={BUYER} place={{ kind: "build" }} />);
