@@ -67,7 +67,7 @@ const CARD_BLOCK_TOOL: Record<string, string> = {
  * used when its run reaches the model as a record. A tool name in a record would read as a door
  * the agent opened, which is the one thing a record must never claim.
  */
-const RUN_RECORD_NAME: Record<string, string> = {
+export const RUN_RECORD_NAME: Record<string, string> = {
   generate_ideas: "ideas",
   generate_hooks: "hooks",
   write_script: "script",
@@ -126,7 +126,7 @@ function runRecordLine(run: PendingRun): string {
  * turns. If multi-block markdown messages are ever introduced, carry the role on the BLOCK before
  * relying on this anchor.
  */
-export function openChatPriorTurns(hydratedMessages: HydratedMessage[]): ChatAgentPriorTurn[] {
+export function openChatPriorTurnsAll(hydratedMessages: HydratedMessage[]): ChatAgentPriorTurn[] {
   const turns: ChatAgentPriorTurn[] = [];
   // Cards seen since the last text turn — the runs the NEXT assistant text turn is announcing, if
   // it is the agent's stamped line; otherwise they become records (see `recordRuns`).
@@ -263,5 +263,15 @@ export function openChatPriorTurns(hydratedMessages: HydratedMessage[]): ChatAge
   recordRuns();
   flushRecords();
 
-  return turns.slice(-MAX_PRIOR_TURNS);
+  return turns;
+}
+
+/**
+ * The prior turns as the agent path replayed them before the rolling summary (and still does with
+ * CHAT_THREAD_SUMMARY off, and for every caller that is not the chat route's window): the last
+ * MAX_PRIOR_TURNS entries, older ones silently dropped. With the summary on, the route builds its window
+ * from `openChatPriorTurnsAll` instead (thread-summary.ts `windowFor`).
+ */
+export function openChatPriorTurns(hydratedMessages: HydratedMessage[]): ChatAgentPriorTurn[] {
+  return openChatPriorTurnsAll(hydratedMessages).slice(-MAX_PRIOR_TURNS);
 }
