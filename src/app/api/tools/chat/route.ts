@@ -55,8 +55,10 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy, getOpenThread, setThreadTitleIfEmpty } from "@/lib/threads/threads";
 import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages, type HydratedMessage } from "@/lib/threads/messages";
+import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
 import { deriveRowId, parseTurnId } from "@/lib/threads/turn-ids";
 import { planReplacement, resolveVersions, withoutGroup, type ReplacePlan } from "@/lib/threads/turn-versions";
+import { TRY_AGAIN_PINS } from "@/lib/thread-next/turn-ops";
 import { TurnControl } from "@/lib/tools/turn-control";
 import { TurnRecord } from "@/lib/tools/turn-record";
 import { keepAlive } from "@/lib/server/keep-alive";
@@ -109,9 +111,6 @@ function freshSeed(): number {
   const n = crypto.getRandomValues(new Uint32Array(1))[0]! % 2_147_483_647;
   return n === CHAT_SEED ? n + 1 : n;
 }
-
-/** The skills a Try again may pin (spec §5.1 step 5): the generators a chip pins. */
-const TRY_AGAIN_PINS = ["hooks", "ideas", "script"];
 
 type Chip = NonNullable<MarkdownBlock["props"]["chip"]>;
 
@@ -563,9 +562,12 @@ async function handlePost(request: Request): Promise<Response> {
   const replacedRow = replacePlan ? loadedMessages.find((m) => m.id === replaces) : undefined;
   const replacedAsk = (replacedRow?.blocks.find((b): b is MarkdownBlock => b.type === "markdown")?.props.text ?? "").trim();
   const storedChip = replacedRow && replacedAsk === rawAsk ? chipOf(replacedRow) : undefined;
-  const askedSkill = chipSkill ?? (storedChip && TRY_AGAIN_PINS.includes(storedChip.skill) ? storedChip.skill : undefined);
-  const askedAnchor = chipAnchor ?? (ONE_BRAIN && askedSkill ? storedChip?.anchor : undefined);
-  const askedCards = chipCards ?? (ONE_BRAIN && askedSkill ? storedChip?.cards : undefined);
+  const askedSkill = chipSkill ?? (storedChip && TRY_AGAIN_PINS.has(storedChip.skill) ? storedChip.skill : undefined);
+  // The riders are the chip's own skill's pack and line: taken back only when the send pins that skill. A Try
+  // again pinning another one (the client names the turn's last run header's) runs it without them.
+  const riders = ONE_BRAIN && askedSkill && storedChip?.skill === askedSkill ? storedChip : undefined;
+  const askedAnchor = chipAnchor ?? riders?.anchor;
+  const askedCards = chipCards ?? riders?.cards;
   // The version on screen when this send was made: a choice the thread does not hold yet is written first,
   // so the model and the next reload continue from what the creator saw. A stale one is ignored.
   let hydratedMessages: HydratedMessage[] = loadedMessages;
@@ -967,6 +969,12 @@ async function handlePost(request: Request): Promise<Response> {
                   // …and the artifacts those phases touched. An agent-dispatched hooks run IS the
                   // hooks pipeline, so its wait shows the same proven outliers the skill route's does.
                   onEvidence: (evidence) => fromLoop("evidence", evidence),
+                  // One proven video per run (owner 2026-12-07): a script or hooks run on a carried
+                  // line stays on the video that line was built on, read from the cards on the thread's
+                  // current path (the versions on screen), so a hidden version never names the source.
+                  anchorSourceId: (anchor) => sourceIdForAnchor(pathMessages, anchor),
+                  // The run's source, through `fromLoop` like every loop frame: never after Stop.
+                  onSource: (proof) => fromLoop("source", proof),
                 },
                 // The record sees every frame, so an early exit saves what the creator saw. Nothing is
                 // recorded or sent once the turn has ended early (`fromLoop`): an unbound turn can still

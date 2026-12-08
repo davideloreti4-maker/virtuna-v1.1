@@ -138,7 +138,11 @@ In order, after `loadMessages` (`route.ts:505`):
 5. **The skill pin.** A Try again names the version's skill when its current rows hold a `run-header` for
    `hooks`, `ideas` or `script` (the last one, `stampedSkillOf`): the client sends it as `skill`, the chip's
    field, so the route pins round 1 exactly as for a chip (`route.ts:828-834`), gates and bills it. An Edit
-   sends no skill. A `read` turn is re-run unpinned.
+   sends no skill. A `read` turn is re-run unpinned. The pinnable list (`TRY_AGAIN_PINS`,
+   `src/lib/thread-next/turn-ops.ts`) is one constant for the client and the route. A chip's question stores
+   its skill and riders (`anchor`, `cards`); a Try again in its own words takes the skill back when the body
+   names none, and the riders only when the pinned skill is the chip's own (#680 follow-up): pinned to another
+   skill, it runs without them.
 6. **A fresh seed.** A replace-mode turn passes a random seed (0 to 2³¹−1) instead of `CHAT_SEED`, so a
    Try again at temperature 0.3 (`chat-agent-loop.ts:1347`) is not a near-copy. The live sample (§10.2)
    checks that two answers differ.
@@ -149,10 +153,13 @@ version once a later version's question is stored.
 
 ### 5.2 `POST /api/threads/[id]/turn-choice` (new)
 
-Body `{ chosen: uuid }`. Auth, the CSRF guard, the thread named in the path, which must be the creator's
-(not the open-chat pointer: a flip saved as the creator leaves the chat must land in that chat, and the
-pointer has already moved). `chosen` must be a member of that thread's last group (`resolveVersions`), else
-409; already current → 200 with nothing written.
+Body `{ chosen: uuid, newest: uuid }`, both required (400). Auth, the CSRF guard, the thread named in the
+path, which must be the creator's (not the open-chat pointer: a flip saved as the creator leaves the chat must
+land in that chat, and the pointer has already moved). `chosen` must be a member of that thread's last group
+(`resolveVersions`), else 409. `newest` is the group's newest member as the screen held it when the flip was
+made; a newer member stored since → 409 (#680 follow-up): a Try again pressed while the flip was in flight,
+or one from another tab, would otherwise have its late rows filed under the flipped version for good. Already
+current → 200 with nothing written.
 Writes one `turn-choice` row through `insertMessageOnce` with `touchThread: false` (§5.3): a flip is not a new
 message and does not move the chat up the history list.
 
@@ -290,6 +297,7 @@ continues it (`resumeOf`) without `replaces`.
 | `src/components/thread-next/thread-turn-next.tsx`, `src/components/thread/thread-turn.tsx`, `persisted-thread-stream.tsx` | versions, the shown version, the row, the turn ops context |
 | `src/hooks/queries/use-chat-stream.ts` | `replaces`, `chosenRef` (§6.7) |
 | `src/components/app/home/composer.tsx` | the ops context (Try again, Edit, choose), the live replacement and its handover (§6.5, §6.6) |
+| `src/lib/library/library-page.ts` | the Library row counts each turn's current version only (#680 follow-up) |
 
 ## 9. Not in scope
 

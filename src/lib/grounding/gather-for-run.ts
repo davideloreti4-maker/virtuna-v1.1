@@ -61,6 +61,8 @@ import type { RetrievedExample } from "@/lib/grounding/types";
 import { buildVideoEvidence, evidenceMetric, type RunEvidence } from "@/lib/tools/evidence";
 import { formatCount } from "@/lib/account-metrics/account-metrics";
 import { MIN_OUTLIER_MULTIPLIER } from "@/lib/grounding/outlier-gate";
+import { pickSource } from "@/lib/grounding/pick-source";
+import { fetchTeardownExample } from "@/lib/grounding/fetch-source";
 
 /** The stage name shown on the thread loading spine while gathering (shared by all skills). */
 export const GROUNDING_STAGE_NAME = "Finding proven outliers";
@@ -114,6 +116,15 @@ export interface GatherCorpusInput {
   adapt?: boolean;
   /** Creator context the adapt stage re-voices the proven structures toward. */
   adaptProfile?: AdaptProfile;
+  /**
+   * One proven video per run (owner 2026-12-07). Pick ONE source from the rows (`pickSource`); when
+   * none qualifies, the nearest proven row with no similarity floor; build the corpus on it alone.
+   * The adapt briefer is skipped: its dosage may answer "none" for a lone source, and the
+   * single-source header already carries the remix instruction.
+   */
+  single?: boolean;
+  /** A source chosen upstream (a script from a hook keeps the hook's video). Single mode only. */
+  pinnedSourceId?: string | null;
 }
 
 /** Platforms whose teardowns live in the corpus and can be retrieved. */
@@ -164,6 +175,8 @@ export interface GatherCorpusResult {
    * saw the madlib. The lexical guard therefore binds ONLY when `adapted` is false.
    */
   adapted: boolean;
+  /** Single mode: the ONE row every item of the run is built on. Absent otherwise. */
+  source?: RetrievedExample | null;
 }
 
 /** Injectable pipeline fns (tests swap these; prod uses the real modules). */
@@ -175,6 +188,8 @@ export interface GatherCorpusDeps {
   distill?: typeof distillSearchQuery;
   /** C3: per-beat transcript read for the script briefer (id → per-section sentences). */
   transcripts?: (ids: string[]) => Promise<Map<string, string[][]>>;
+  /** Single mode: a pinned source by row id (prod: `fetchTeardownExample`). */
+  fetchById?: (id: string) => Promise<RetrievedExample | null>;
 }
 
 /**
@@ -339,12 +354,14 @@ export async function gatherCorpusForRun(
   // degrades internally and cannot reject; this guards an injected one, and keeps the module's
   // degrade-never-blocks contract enforced HERE rather than borrowed from the callee.
   let query = rawQuery;
-  try {
-    query = await distill(rawQuery);
-  } catch (err) {
-    console.warn(
-      `[grounding] distill failed (using the raw ask): ${err instanceof Error ? err.message : String(err)}`,
-    );
+  if (!(input.single && input.pinnedSourceId)) {
+    try {
+      query = await distill(rawQuery);
+    } catch (err) {
+      console.warn(
+        `[grounding] distill failed (using the raw ask): ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
   if (query !== rawQuery) {
     console.info(`[grounding] distilled query "${query}" from ${rawQuery.length}-char ask`);
@@ -353,6 +370,42 @@ export async function gatherCorpusForRun(
   const retrieve = deps.retrieve ?? retrieveCachedExamples;
   const gather = deps.gather ?? gatherAndExtract;
   const adapt = deps.adapt ?? adaptCorpusBlock;
+  const fetchById = deps.fetchById ?? fetchTeardownExample;
+
+  /**
+   * One source, one corpus. Its warrant is the row's curation (or, for a freshly scraped row, its
+   * extraction) — never one cosine: a lone row cannot clear a topical bar meant for a batch.
+   */
+  const settleSingle = (picked: RetrievedExample, scrapeAvailable: boolean, axis: WarrantAxis): GatherCorpusResult => {
+    const { corpus, used } = buildCorpusBlock([picked], input.skill, { single: true });
+    const { warrant, grounded } = assessWarrant(axis === "provenance" ? "provenance" : "structural", used);
+    // The rail says "proven" of ONE video only when that video cleared the outlier bar. A lone pick
+    // under it (a modest row, a curated exemplar with no number) still grounds the run, but the
+    // headline names it as what it is: a real video matched to the subject (the topical wording).
+    const proven =
+      typeof picked.multiplier === "number" &&
+      Number.isFinite(picked.multiplier) &&
+      picked.multiplier >= MIN_OUTLIER_MULTIPLIER;
+    if (grounded) emitEvidence(input.onEvidence, proven ? warrant : "topical", used);
+    // The source is only RETURNED here. The runners announce it (the `source` frame) after assembly,
+    // from the receipt the cards carry: at pick time the assembler may still shed the corpus.
+    console.info(`[grounding] one source for "${query}": td=${picked.teardownId} @${picked.handle}`);
+    return { corpus, examples: used, scrapeAvailable, warrant, grounded, adapted: false, source: picked };
+  };
+
+  /** Nothing in this run's own rows can be opened: the nearest proven row, no similarity floor. */
+  const nearestProven = async (): Promise<RetrievedExample | null> => {
+    try {
+      const wide = await retrieve(
+        { query, platform: input.platform, skill: input.skill, niche: input.niche },
+        { config: { ...resolveRetrieveConfig(input.skill), minSimilarity: 0, minRows: 1 } },
+      );
+      return pickSource(wide.examples);
+    } catch (err) {
+      console.warn(`[grounding] one-source fallback failed: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  };
 
   /**
    * Turn the retrieved exemplars into the `{ corpus, examples }` result the runner consumes.
@@ -379,6 +432,12 @@ export async function gatherCorpusForRun(
      */
     axis: WarrantAxis = cacheAxis,
   ): Promise<GatherCorpusResult> => {
+    if (input.single) {
+      const own = pickSource(examples);
+      if (own) return settleSingle(own, scrapeAvailable, axis);
+      const near = await nearestProven();
+      if (near) return settleSingle(near, scrapeAvailable, "structural");
+    }
     // Assessed on the rows the model is actually SHOWN (`used`), never on the wider input list —
     // a row we retrieved and then dropped cannot warrant anything the model could not read.
     const settle = (
@@ -423,6 +482,15 @@ export async function gatherCorpusForRun(
   const liveFirst = input.allowScrape === true && SCRAPABLE_PLATFORMS.has(input.platform);
 
   try {
+    if (input.single && input.pinnedSourceId) {
+      try {
+        const pinned = await fetchById(input.pinnedSourceId);
+        if (pinned?.handle && pinned.videoUrl) return settleSingle(pinned, false, "structural");
+        console.info(`[grounding] pinned source ${input.pinnedSourceId} not usable — retrieving`);
+      } catch (err) {
+        console.warn(`[grounding] pinned source read failed (retrieving): ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
     /**
      * 0. LIVE FIRST, when the spend is authorized. A hit here is what the user asked and paid for,
      *    so the cache does not get to answer over it. Only an empty or failed scrape falls through
@@ -518,6 +586,10 @@ export async function gatherCorpusForRun(
       console.info(
         `[grounding] no cached teardowns for "${query}" on ${input.platform} and ${why} — degrading to ungrounded`,
       );
+      if (input.single) {
+        const near = await nearestProven();
+        if (near) return settleSingle(near, scrapeAvailable, "structural");
+      }
       return { ...none, scrapeAvailable };
     }
 
@@ -537,8 +609,21 @@ export async function gatherCorpusForRun(
     }
     // Nothing anywhere. A FAILED scrape is a fact the user should hear (it is why the run is
     // ungrounded); an EMPTY one is the same outcome the free path would have produced, silently.
-    if (liveFailure) throw liveFailure;
+    if (liveFailure) {
+      // One proven video per run (spec §1.1): never left without a source while the corpus has rows.
+      // A failed paid scrape (Apify capped) must not leave the run with less than the free path on
+      // the same topic, which grounds on the nearest proven row below. The creator still hears that
+      // the scrape failed, in words true of a run that IS grounded.
+      const near = input.single ? await nearestProven() : null;
+      if (!near) throw liveFailure;
+      input.warnings.push(`live scrape failed (grounded on one library video instead): ${liveFailure.message}`);
+      return settleSingle(near, false, "structural");
+    }
     console.info(`[grounding] live scrape and cache both empty for "${query}" — degrading to ungrounded`);
+    if (input.single) {
+      const near = await nearestProven();
+      if (near) return settleSingle(near, false, "structural");
+    }
     return none;
   } catch (err) {
     input.warnings.push(
