@@ -33,7 +33,7 @@ import {
   scrapeInstagramPostMetrics,
 } from "./instagram";
 import { PRIVATE_IP_PATTERNS, isAllowedMp4Host } from "./media-hosts";
-import { RUN_TIMEOUT_MARGIN_SECS, abortRun, isRunOver, runActor, startRun } from "./apify-run";
+import { RUN_TIMEOUT_MARGIN_SECS, abortRun, isRunOver, recordRunCost, runActor, startRun } from "./apify-run";
 
 // Moved to instagram.ts (2026-12-07); re-exported for multiplatform-remap.test.ts and any other importer.
 export { remapInstagramProfile } from "./instagram";
@@ -320,44 +320,48 @@ export class ApifyScrapingProvider implements ScrapingProvider {
     const deadline = Date.now() + waitSecs * 1_000;
 
     let seen = 0;
-    for (;;) {
-      await new Promise((r) => setTimeout(r, pollMs));
+    try {
+      for (;;) {
+        await new Promise((r) => setTimeout(r, pollMs));
 
-      let status: string | undefined;
-      try {
-        const info = await runClient.get();
-        status = info?.status;
-
-        // Emit only what is NEW, so a caller can append rather than diff.
-        const datasetId = info?.defaultDatasetId;
-        if (datasetId) {
-          const { items } = await this.client.dataset(datasetId).listItems({ offset: seen });
-          if (items.length) {
-            seen += items.length;
-            onPartial(items);
-          }
-        }
-      } catch {
-        // Swallowed on purpose — see the note above. Keep waiting for the run.
-      }
-
-      if (status && status !== "READY" && status !== "RUNNING") {
-        return (await runClient.get()) ?? started;
-      }
-      if (Date.now() > deadline) {
-        // Match `.call({ waitSecs })`: stop waiting and hand back whatever the run is now, so
-        // the caller's own "no items" guard produces the normal error. A run still going is
-        // aborted first, even when this last read fails.
-        let now = started;
+        let status: string | undefined;
         try {
-          now = (await runClient.get()) ?? started;
-        } finally {
-          if (!isRunOver(now.status)) {
-            await abortRun(this.client, started.id, { ctx: actorId, reason: "wait_ended" });
+          const info = await runClient.get();
+          status = info?.status;
+
+          // Emit only what is NEW, so a caller can append rather than diff.
+          const datasetId = info?.defaultDatasetId;
+          if (datasetId) {
+            const { items } = await this.client.dataset(datasetId).listItems({ offset: seen });
+            if (items.length) {
+              seen += items.length;
+              onPartial(items);
+            }
           }
+        } catch {
+          // Swallowed on purpose — see the note above. Keep waiting for the run.
         }
-        return now;
+
+        if (status && status !== "READY" && status !== "RUNNING") {
+          return (await runClient.get()) ?? started;
+        }
+        if (Date.now() > deadline) {
+          // Match `.call({ waitSecs })`: stop waiting and hand back whatever the run is now, so
+          // the caller's own "no items" guard produces the normal error. A run still going is
+          // aborted first, even when this last read fails.
+          let now = started;
+          try {
+            now = (await runClient.get()) ?? started;
+          } finally {
+            if (!isRunOver(now.status)) {
+              await abortRun(this.client, started.id, { ctx: actorId, reason: "wait_ended" });
+            }
+          }
+          return now;
+        }
       }
+    } finally {
+      recordRunCost(this.client, started.id, actorId);
     }
   }
 

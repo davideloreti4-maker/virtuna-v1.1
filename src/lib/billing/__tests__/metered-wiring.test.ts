@@ -79,4 +79,11 @@ describe("metering guard", () => {
     const unmetered = callers.filter((f) => !/fetch: meteredFetch\(|recordCost\(|recordQwenUsage\(/.test(read(join(SRC, f))));
     expect(unmetered).toEqual([]);
   });
+
+  it("Apify runs start only in the metered run helper or allowlisted offline paths", () => {
+    // scrape-trending: an unscheduled cron, kept off on purpose (cost control). corpus: offline jobs.
+    const ALLOWED = ["lib/scraping/apify-run.ts", "app/api/cron/scrape-trending/route.ts"];
+    const starters = sourceFiles(SRC).filter((f) => /\.actor\([^)]*\)\s*\.(start|call)\(/.test(read(join(SRC, f))));
+    expect(starters.filter((f) => !ALLOWED.includes(f) && !f.startsWith("lib/engine/corpus/"))).toEqual([]);
+  });
 });

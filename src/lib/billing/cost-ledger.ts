@@ -128,8 +128,12 @@ export function _setCostWriterForTest(next: CostLedgerWriter | null): void {
   writer = next;
 }
 
-/** Write one call's cost. Never throws, never awaited by the caller. */
-export function recordCost(entry: CostEntry): void {
+/**
+ * Write one call's cost. Never throws, and the returned write never rejects. Callers do not await it;
+ * one that records after an await of its own (recordRunCost) awaits it inside its own tracked write,
+ * so a delivery waiting on that write also waits for the row to be stored.
+ */
+export function recordCost(entry: CostEntry): Promise<void> {
   const row = buildCostRow(entry, currentUsageTag());
   const write = activeWriter()
     .insert(row)
@@ -143,6 +147,7 @@ export function recordCost(entry: CostEntry): void {
     });
   trackUsageWrite(write);
   keepAlive(write);
+  return write;
 }
 
 /** The metering fetch's sink for DashScope calls (metered-fetch.ts). */

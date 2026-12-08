@@ -20,7 +20,10 @@
  */
 import type { ActorRun, ApifyClient, RunClient, StreamedLog } from "apify-client";
 
+import { recordCost } from "@/lib/billing/cost-ledger";
+import { trackUsageWrite } from "@/lib/billing/usage-context";
 import { createLogger } from "@/lib/logger";
+import { keepAlive } from "@/lib/server/keep-alive";
 import { asApifyRunError } from "./apify-errors";
 
 const log = createLogger({ module: "apify-run" });
@@ -155,6 +158,33 @@ export type RunActorOptions = {
 };
 
 /**
+ * Write a finished (or aborted) run's cost to the usage ledger. Apify keeps its own total per run
+ * (`usageTotalUsd`); a run that reports none, or whose read fails, is written at $0 marked
+ * `estimated`, so the report can say how often that happens. Best effort: never throws, never delays
+ * the caller (kept alive past the response), and tracked, insert included, so a delivery waits for
+ * the row to be stored.
+ */
+export function recordRunCost(client: ApifyClient, runId: string, actorId: string): void {
+  const write = (async () => {
+    let usd: number | undefined;
+    try {
+      usd = (await client.run(runId).get())?.usageTotalUsd;
+    } catch {
+      usd = undefined;
+    }
+    await recordCost({
+      provider: "apify",
+      model: actorId,
+      providerRef: runId,
+      usd: typeof usd === "number" ? usd : 0,
+      estimated: typeof usd !== "number",
+    });
+  })();
+  trackUsageWrite(write);
+  keepAlive(write);
+}
+
+/**
  * What `.call(input, { waitSecs })` did — start, stream the log, wait up to `waitSecs`, resolve with
  * the run in whatever state it is then — except that a run still unfinished when this returns or
  * throws is aborted first. The returned run is the one the wait saw (a run aborted because the wait
@@ -191,6 +221,7 @@ export async function runActor(
     throw asApifyRunError(cause);
   } finally {
     if (!isRunOver(last.status)) await abortRun(client, started.id, { ctx, reason });
+    recordRunCost(client, started.id, actorId);
     // Never awaited: `stop()` waits for the log's next line, which a stalled run never writes.
     void logging.then((streamed) => streamed?.stop()).catch(() => {});
   }
