@@ -57,6 +57,7 @@ import { createOpenThreadLazy, getOpenThread, setThreadTitleIfEmpty } from "@/li
 import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages, type HydratedMessage } from "@/lib/threads/messages";
 import { deriveRowId, parseTurnId } from "@/lib/threads/turn-ids";
 import { planReplacement, resolveVersions, withoutGroup, type ReplacePlan } from "@/lib/threads/turn-versions";
+import { TRY_AGAIN_PINS } from "@/lib/thread-next/turn-ops";
 import { TurnControl } from "@/lib/tools/turn-control";
 import { TurnRecord } from "@/lib/tools/turn-record";
 import { keepAlive } from "@/lib/server/keep-alive";
@@ -109,9 +110,6 @@ function freshSeed(): number {
   const n = crypto.getRandomValues(new Uint32Array(1))[0]! % 2_147_483_647;
   return n === CHAT_SEED ? n + 1 : n;
 }
-
-/** The skills a Try again may pin (spec §5.1 step 5): the generators a chip pins. */
-const TRY_AGAIN_PINS = ["hooks", "ideas", "script"];
 
 type Chip = NonNullable<MarkdownBlock["props"]["chip"]>;
 
@@ -563,9 +561,12 @@ async function handlePost(request: Request): Promise<Response> {
   const replacedRow = replacePlan ? loadedMessages.find((m) => m.id === replaces) : undefined;
   const replacedAsk = (replacedRow?.blocks.find((b): b is MarkdownBlock => b.type === "markdown")?.props.text ?? "").trim();
   const storedChip = replacedRow && replacedAsk === rawAsk ? chipOf(replacedRow) : undefined;
-  const askedSkill = chipSkill ?? (storedChip && TRY_AGAIN_PINS.includes(storedChip.skill) ? storedChip.skill : undefined);
-  const askedAnchor = chipAnchor ?? (ONE_BRAIN && askedSkill ? storedChip?.anchor : undefined);
-  const askedCards = chipCards ?? (ONE_BRAIN && askedSkill ? storedChip?.cards : undefined);
+  const askedSkill = chipSkill ?? (storedChip && TRY_AGAIN_PINS.has(storedChip.skill) ? storedChip.skill : undefined);
+  // The riders are the chip's own skill's pack and line: taken back only when the send pins that skill. A Try
+  // again pinning another one (the client names the turn's last run header's) runs it without them.
+  const riders = ONE_BRAIN && askedSkill && storedChip?.skill === askedSkill ? storedChip : undefined;
+  const askedAnchor = chipAnchor ?? riders?.anchor;
+  const askedCards = chipCards ?? riders?.cards;
   // The version on screen when this send was made: a choice the thread does not hold yet is written first,
   // so the model and the next reload continue from what the creator saw. A stale one is ignored.
   let hydratedMessages: HydratedMessage[] = loadedMessages;
