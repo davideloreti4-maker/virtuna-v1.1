@@ -7,6 +7,9 @@
  *
  * Rules: real rows only, numbers as counted (never rounded up), no creator's name or handle in the page's words (the
  * link is the source), and nobody is shown as a user of Attila. Replace a row whose post is taken down.
+ * One exception, by owner ruling 2026-12-07: the hero's line under the headline names `LEDGER[0]`'s handle (handleOf),
+ * read from its link, never typed. The ledger section itself still names nobody, and the hero never presents that
+ * creator as a user of Attila.
  */
 export type LedgerRow = { hook: string; followers: number; views: number; url: string };
 
@@ -23,6 +26,9 @@ export const LEDGER: readonly LedgerRow[] = [
   { hook: "Here’s my week of meal preps for four shifts at the hospital.", followers: 31_700, views: 347_900, url: "https://www.tiktok.com/@kikisamsel/video/7680657948288339213" },
   { hook: "You want a raise? Never walk in and ask for a raise. Ask this question instead.", followers: 86_300, views: 776_200, url: "https://www.tiktok.com/@nickjayala/video/7672818534749179167" },
 ];
+
+/** The post's creator as "@handle": the link's first path segment (https://www.tiktok.com/@paula.eatss/video/… → "@paula.eatss"). */
+export const handleOf = (row: LedgerRow): string => `@${new URL(row.url).pathname.split("/")[1]!.replace(/^@/, "")}`;
 
 /** Views per follower, rounded down. */
 export const timesOf = (row: LedgerRow) => Math.floor(row.views / row.followers);

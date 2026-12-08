@@ -23,15 +23,28 @@ function client(): Redis | null {
   // request that hangs without erroring would stall it for good. Each request gets a fresh 1 s
   // abort (a function, so the client calls it per request); an abort is final, never retried, and
   // lands in the catches below.
-  redis =
-    url && token
-      ? new Redis({
-          url,
-          token,
-          retry: { retries: 1, backoff: () => 50 },
-          signal: () => AbortSignal.timeout(1000),
-        })
-      : null;
+  if (!url || !token) {
+    redis = null;
+    return redis;
+  }
+  try {
+    redis = new Redis({
+      url,
+      token,
+      retry: { retries: 1, backoff: () => 50 },
+      signal: () => AbortSignal.timeout(1000),
+    });
+  } catch (err) {
+    // The client validates the values when it is built: a malformed one (a URL saved with literal
+    // quotes took the chat route to 500 on 2026-12-07) throws here, outside every catch below.
+    // Treat it as an unset store, which production answers with "unknown", and say so once.
+    console.error(
+      "[stop-flags] UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN rejected by the Upstash client — " +
+        "treated as not set. Re-enter both values.",
+      err,
+    );
+    redis = null;
+  }
   return redis;
 }
 

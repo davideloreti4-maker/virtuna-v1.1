@@ -42,6 +42,10 @@ export type {
 
 // ─── Markdown block ───────────────────────────────────────────────────────────
 
+/** Stage B (B2): caps on a rewrite pack (a chip's `cards`) — mirrors the assembler's max of 6 fenced lines. */
+export const MAX_CARDS = 6;
+export const CARD_LINE_CAP = 500;
+
 export const MarkdownBlockSchema = z.object({
   type: z.literal("markdown"),
   props: z.object({
@@ -51,6 +55,20 @@ export const MarkdownBlockSchema = z.object({
     // render as ONE ordered stream in the chat view. Optional + non-strict-safe: absent on every
     // existing block and every flag-off write, so rehydration of old threads is byte-identical.
     origin: z.string().optional(),
+    // Chat regenerate and edit (spec 2026-12-07-chat-regenerate-edit §4.1): on a user row only, the
+    // `messages.id` of the question this one replaces (a Try again or an Edit). Declared, or the
+    // rehydration re-parse would strip it.
+    replaces: z.string().uuid().optional(),
+    // On a user row only (final review 2026-12-08): the chip this question was sent with, its skill and
+    // Stage B riders as the chat route took them, so a Try again of it (same words) re-runs the chip
+    // as it was asked. Absent on a typed question and on every older row.
+    chip: z
+      .object({
+        skill: z.string().max(32),
+        anchor: z.string().max(5000).optional(),
+        cards: z.array(z.string().max(CARD_LINE_CAP)).max(MAX_CARDS).optional(),
+      })
+      .optional(),
   }),
 });
 
@@ -1103,6 +1121,24 @@ export function turnStatusBlock(
     type: "turn-status",
     props: { status, turnId, ...(deliveredSkills ? { deliveredSkills } : {}) },
   };
+}
+
+/**
+ * Which version of a turn the creator chose (spec 2026-12-07-chat-regenerate-edit §4.2): the user row id
+ * of the chosen version's question, in an assistant row of its own. Read only by the version resolver
+ * (`src/lib/threads/turn-versions.ts`); never drawn, never replayed.
+ */
+export const TurnChoiceBlockSchema = z.object({
+  type: z.literal("turn-choice"),
+  props: z.object({
+    chosen: z.string().uuid(),
+  }),
+});
+
+export type TurnChoiceBlock = z.infer<typeof TurnChoiceBlockSchema>;
+
+export function turnChoiceBlock(chosen: string): TurnChoiceBlock {
+  return { type: "turn-choice", props: { chosen } };
 }
 
 /**

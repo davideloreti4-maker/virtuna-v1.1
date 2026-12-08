@@ -139,6 +139,9 @@ export function PersistedThreadStream({
   // A live turn or the video turn after the history is that newer question or that run.
   const resumeOn = (i: number | 'live') =>
     !tail && (i === 'live' ? true : !liveTurn && i === persistedTurns.length - 1);
+  // Try again and Edit (chat regenerate and edit §6.2) on the thread's last turn only, and not while a run is
+  // in flight or the video turn follows the history: the rule of Retry the rest.
+  const opsOn = (i: number) => !liveTurn && !tail && i === persistedTurns.length - 1;
 
   // New look: the turn's element (see TURN). `place` is its place in the thread: the persisted
   // turns, then the live one, then the tail; the last of them takes the room once a turn was sent.
@@ -176,6 +179,10 @@ export function PersistedThreadStream({
             blockOrigins={turn.blockOrigins}
             showFollowups={chipsOn(i)}
             offerResume={resumeOn(i)}
+            userMessageId={turn.userMessageId ?? null}
+            versions={turn.versions}
+            versionIndex={turn.versionIndex}
+            offerOps={opsOn(i)}
             ambientBaseIndex={
               ambientBaseIndex === undefined ? undefined : ambientBaseIndex + turnBaseIndex(i)
             }

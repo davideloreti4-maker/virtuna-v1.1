@@ -3,6 +3,7 @@
 import { useSyncExternalStore, type ComponentPropsWithoutRef } from "react";
 
 import { track } from "@/lib/analytics/funnel-events";
+import { TRIAL } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
 import styles from "./landing.module.css";
@@ -39,6 +40,35 @@ type StartLinkProps = {
 } & Omit<ComponentPropsWithoutRef<"a">, "href" | "children">;
 
 /**
+ * An action's words with the price set apart (VolumeReel's "for **$99**") and the arrow after them. The words stay one
+ * string (price-words.ts); the price is found in them, so a label without it ("Get the year", "Open Attila") is said as
+ * it is. The arrow is drawn, never said: the button's name is its words.
+ */
+export function ActionWords({ words, arrow = true }: { words: string; arrow?: boolean }) {
+  const at = words.lastIndexOf(TRIAL.price);
+  return (
+    <>
+      <span>
+        {at < 0 ? (
+          words
+        ) : (
+          <>
+            {words.slice(0, at)}
+            <b className={styles.price}>{TRIAL.price}</b>
+            {words.slice(at + TRIAL.price.length)}
+          </>
+        )}
+      </span>
+      {arrow ? (
+        <svg className={styles.arrow} viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : null}
+    </>
+  );
+}
+
+/**
  * The page's one action, in the price's words ("Start for $1"): a plain link to /start, so it works before any script
  * has loaded. Once the page runs, a visitor who is already signed in gets "Open Attila" to the app instead (the server
  * always renders /start). The hero and the close put a handle field beside it (handle-start.tsx).
@@ -68,7 +98,7 @@ export function StartLink({ className, variant, plan, annual, label, onClick, ..
       data-start-main={main ? "" : undefined}
       onClick={count}
     >
-      {words}
+      <ActionWords words={words} arrow={variant !== "header"} />
     </a>
   );
 }

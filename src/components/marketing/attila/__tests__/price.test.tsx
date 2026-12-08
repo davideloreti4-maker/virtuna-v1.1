@@ -183,7 +183,7 @@ describe("price", () => {
     expect(screen.getByText(w.underCards)).toBeInTheDocument();
     for (const card of cardsOf()) {
       expect(card.textContent).not.toContain(w.trialLine);
-      expect(card.textContent).not.toMatch(/days for|\d+ days/); // the trial's length is the hero's and the questions'
+      expect(card.textContent).not.toMatch(/days for|\d+ days/); // the trial's length is the questions'
     }
   });
 
