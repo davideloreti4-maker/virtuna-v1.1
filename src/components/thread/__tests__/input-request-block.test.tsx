@@ -145,9 +145,9 @@ describe("Remix field (kind: link)", () => {
     expect(screen.getByText("Adapt it →")).toBeTruthy();
   });
 
-  // The remix route refuses a link that is not TikTok before spending anything, and the stream
-  // hook hands its `error` code to this field. A public Instagram or YouTube link must read as
-  // what it is (not supported yet), never as "check it's a public video URL".
+  // The remix route refuses a link that is not a TikTok or Instagram video before spending
+  // anything, and the stream hook hands its `error` code to this field. A YouTube link must read
+  // as what it is (not read yet), never as "check it's a public video URL".
   it("the route's refusal of a link Remix cannot read shows its own sentence, and the field stays to retry", () => {
     const onComplete = vi.fn();
     remixState.error = "unsupported_link";
