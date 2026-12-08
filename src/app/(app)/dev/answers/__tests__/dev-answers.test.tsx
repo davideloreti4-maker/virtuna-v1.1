@@ -140,6 +140,7 @@ describe("/dev/answers states", () => {
     expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Would stop, by group" })).toBeInTheDocument();
     expect(screen.getByText("Silent viewers")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Built on @dij\.arc/ })).toHaveAttribute("href", "/clips/dij-arc");
   });
 
   it("p7l: loading; p7n: not here", () => {

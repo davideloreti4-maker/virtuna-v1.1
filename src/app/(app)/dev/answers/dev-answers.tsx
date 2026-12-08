@@ -505,7 +505,7 @@ const isTextResultState =(state: DevAnswersState): state is DevTextResultState =
 export function DevTextResult({ state }: { state: DevTextResultState }) {
   const view: TextResultState =
     state === "p7"
-      ? { kind: "result", text: MEAL_PREP_HOOKS[0]!.props.hookLine, model: HOOK_1_RESULT }
+      ? { kind: "result", text: MEAL_PREP_HOOKS[0]!.props.hookLine, model: HOOK_1_RESULT, source: MEAL_PREP_HOOKS[0]!.props.proof ?? null }
       : state === "p7l"
         ? { kind: "loading" }
         : { kind: "not-found" };
