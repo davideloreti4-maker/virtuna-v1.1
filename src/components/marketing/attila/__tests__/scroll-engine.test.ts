@@ -49,7 +49,9 @@ describe("the second they scroll: her video's result in the app, playing", () =>
   it("draws the app's parts and none of the invented ones", () => {
     /* the small player, the switch with Audience chosen, the ring with a wedge per group, the two lists */
     expect(root.querySelector("[data-cp] .ax-plot svg")).not.toBeNull();
-    expect([...root.querySelectorAll(".ax-tabs3 span")].map((t) => `${t.textContent}${t.classList.contains("on") ? "*" : ""}`)).toEqual(["Brain", "Engagement", "Audience*"]);
+    /* the app's switch (result/panel-switch.tsx): Audience first and chosen, then Engagement; no Brain (folded into
+       Engagement, owner 2026-12-07) */
+    expect([...root.querySelectorAll(".ax-tabs span")].map((t) => `${t.textContent}${t.classList.contains("on") ? "*" : ""}`)).toEqual(["Audience*", "Engagement"]);
     expect(root.querySelectorAll("[data-wedge]")).toHaveLength(10);
     expect([...root.querySelectorAll(".ax-rowsc .ax-rh")].map((h) => h.textContent)).toEqual(["Left", "Stayed"]);
     /* labels inside a drawing of the app are not headings of the page */

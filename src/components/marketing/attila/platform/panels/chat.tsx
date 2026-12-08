@@ -9,7 +9,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 
 import { AudienceIcon, PlusIcon } from "@/components/shell/icons";
-import { CopyIcon, ExpandIcon, ExternalIcon, FilmIcon, UploadIcon } from "@/components/thread-next/answer-icons";
+import { CopyIcon, ExpandIcon, ExternalIcon, FilmIcon, PencilIcon, RetryIcon, UploadIcon } from "@/components/thread-next/answer-icons";
 import { ChevronIcon, DocIcon, SendIcon, SkillsIcon } from "@/components/thread-next/field-icons";
 import { leadOf, leadSentence } from "@/lib/thread-next/pack-lead";
 import { pickLine } from "@/lib/thread-next/pick-line";
@@ -47,11 +47,24 @@ export function Part({ k, children, className }: { k: string; children: ReactNod
   );
 }
 
-/** A message of hers, at the column's end edge (thread-next/user-turn.tsx): the bubble, or her video's tile alone. */
-export function Said({ children }: { children: string }) {
+/**
+ * A message of hers, at the column's end edge (thread-next/user-turn.tsx): the bubble, or her video's tile alone.
+ * `edit`: the question of a turn the app lets her edit (the thread's last, typed, the chat's own blocks:
+ * lib/thread-next/turn-ops.ts `isReplaceable`) carries the Edit pencil beside the bubble, on its start side. The app
+ * shows it once the answer has ended, always on touch and on hover with a mouse; here it shows on touch screens while
+ * the answer under it is the latest one (app.module.css `.ax-edit`).
+ */
+export function Said({ children, edit = false }: { children: string; edit?: boolean }) {
   return (
     <div className="ax-you ax-land">
-      <p>{children}</p>
+      <p>
+        {children}
+        {edit && (
+          <span className="ax-edit">
+            <PencilIcon aria-hidden />
+          </span>
+        )}
+      </p>
     </div>
   );
 }
@@ -444,11 +457,24 @@ export function Chips({ labels }: { labels: readonly string[] }) {
   );
 }
 
-/** What stands under the latest answer only: its next-step chips, then the chat's mark at rest (thread-turn-next.tsx). */
-export function Tail({ chips, copy = false, last = false }: { chips: readonly string[]; copy?: boolean; last?: boolean }) {
+/**
+ * What stands under the latest answer only (thread-turn-next.tsx): its quiet actions (`copy`: a plain answer's Copy;
+ * `retry`: Try again, on a turn the app lets her try again), its next-step chips, then the chat's mark at rest.
+ */
+export function Tail({
+  chips,
+  copy = false,
+  retry = false,
+  last = false,
+}: {
+  chips: readonly string[];
+  copy?: boolean;
+  retry?: boolean;
+  last?: boolean;
+}) {
   return (
     <div className="ax-tail ax-turn" hidden={!last}>
-      {copy && <CopyAction />}
+      {(copy || retry) && <TurnActions copy={copy} retry={retry} />}
       <Chips labels={chips} />
       <Mark />
     </div>
@@ -474,12 +500,22 @@ export function Mark() {
   );
 }
 
-/** The quiet Copy under an ended plain answer (thread-next/streamed-text.tsx `AnswerActions`). */
-export function CopyAction() {
+/** A turn's quiet actions, Copy · Try again (thread-next/turn-actions.tsx `TurnActions`): 34 targets in the muted ink,
+    8 to the left so the first glyph lines up with the text, 4 up; each glyph at 18 (ui/icon-button.tsx). */
+function TurnActions({ copy = false, retry = false }: { copy?: boolean; retry?: boolean }) {
   return (
-    <span className="ax-copy ax-land">
-      <CopyIcon aria-hidden />
-    </span>
+    <div className="ax-ta ax-land">
+      {copy && (
+        <span className="ax-copy">
+          <CopyIcon aria-hidden />
+        </span>
+      )}
+      {retry && (
+        <span className="ax-retry">
+          <RetryIcon aria-hidden />
+        </span>
+      )}
+    </div>
   );
 }
 

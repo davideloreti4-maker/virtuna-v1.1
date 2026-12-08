@@ -33,21 +33,21 @@ const Markup = memo(function Markup({ rootRef }: { rootRef: RefObject<HTMLDivEle
               </div>
             </Part>
             <Part k="u1">
-              <Said>{SCRIPT_ASK}</Said>
+              <Said edit>{SCRIPT_ASK}</Said>
             </Part>
             <Part k="m2">
               <div className="ax-turn">
                 <ScriptCard />
-                <Tail chips={CHIPS.script} />
+                <Tail chips={CHIPS.script} retry />
               </div>
             </Part>
             <Part k="u2">
-              <Said>{HOOKS_ASK}</Said>
+              <Said edit>{HOOKS_ASK}</Said>
             </Part>
             <Part k="m3">
               <div className="ax-turn">
                 <HooksCard hooks={SAMPLE.hooks} />
-                <Tail chips={CHIPS.hooks} last />
+                <Tail chips={CHIPS.hooks} retry last />
               </div>
             </Part>
           </div>
