@@ -82,6 +82,13 @@ function PackSheetInner({
   const copy = useCopyText(text);
   const save = useSaveToggle({ itemType: kind, title: text, snapshot: hook ?? idea ?? {} });
 
+  // Every row's text of this pack: while a batch for them runs, leaving for the result page would unmount
+  // the queue and stop the rows still waiting, so the sheet offers no "Full breakdown" until it ends (the
+  // rule the old row links kept with `queue ? null`).
+  const packTexts =
+    part.kind === "hooks" ? part.items.map((item) => item.block.props.hookLine) : part.items.map((item) => item.block.props.title);
+  const batch = sim?.progress(packTexts) ?? null;
+
   if (!hook && !idea) return null;
 
   const state = sim?.stateOf(text) ?? EMPTY;
@@ -89,7 +96,7 @@ function PackSheetInner({
     state,
     failed: sim?.failed(text) ?? false,
     text,
-    href: resultLinkOf(state, threadId, keys.get(text.trim()), kind),
+    href: batch ? null : resultLinkOf(state, threadId, keys.get(text.trim()), kind),
     onSimulate: sim ? () => sim.fire(text, kind) : undefined,
     result: sim?.resultOf(text) ?? null,
     // The running line. SEAM for the loading session ("Handoff to the loading session" in this plan): this

@@ -782,6 +782,27 @@ describe("step 2: a pack row opens its details", () => {
       `/simulation/hook/${THREAD}/${await sealHashOf(adapted)}`,
     );
   });
+
+  it("while the pack's batch runs, a tested row's sheet shows its number but no Full breakdown (leaving would stop the rows still waiting); it links once the batch ends", async () => {
+    renderTurn(hooksTurn(), { threadId: THREAD });
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    await settle();
+    await act(async () => reacts()[0]!.resolve(reacted(30)));
+    await waitFor(() => expect(reacts()).toHaveLength(2));
+    fireEvent.click(rowButton(HOOK_1));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector('[data-part="audience-number"]')).toHaveTextContent("30% would stop to watch");
+    // Its key has had time to resolve; the batch still runs.
+    await settle();
+    expect(within(dialog).queryByRole("link", { name: "Full breakdown" })).toBeNull();
+    await act(async () => reacts()[1]!.resolve(reacted(22)));
+    await waitFor(() => expect(reacts()).toHaveLength(3));
+    await act(async () => reacts()[2]!.resolve(reacted(45)));
+    expect(await within(dialog).findByRole("link", { name: "Full breakdown" })).toHaveAttribute(
+      "href",
+      `/simulation/hook/${THREAD}/${await sealHashOf(HOOK_1)}`,
+    );
+  });
 });
 
 describe("a video turn", () => {
