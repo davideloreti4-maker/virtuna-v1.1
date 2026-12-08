@@ -54,12 +54,17 @@ describe("isPickable", () => {
     expect(isPickable(row())).toBe(true);
   });
 
+  it("an Instagram reel with the same bar (spec 2026-12-07 §3 PR2: Remix reads Instagram)", () => {
+    expect(isPickable(row({ platform: "instagram", video_url: "https://www.instagram.com/reel/DgkqUK1xkF0/" }))).toBe(true);
+  });
+
   it("a spoken line that merely mentions 'none' or holds brackets later is still a hook", () => {
     expect(isPickable(row({ spoken_hook: "None of my friends believed this (until now)" }))).toBe(true);
   });
 
   it.each<[string, Partial<SharedMatchRow>]>([
-    ["Instagram (Remix fetches TikTok only)", { platform: "instagram", video_url: "https://www.instagram.com/reel/x" }],
+    ["an Instagram row whose reel link has no valid shortcode", { platform: "instagram", video_url: "https://www.instagram.com/reel/x" }],
+    ["a YouTube row", { platform: "youtube", video_url: "https://www.youtube.com/shorts/dQw4w9WgXcQ" }],
     ["no link to remix", { video_url: null }],
     ["a template but no spoken hook", { spoken_hook: "  " }],
     ["a receipt of 3× or less", { outlier_multiplier: 3 }],

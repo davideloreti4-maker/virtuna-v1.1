@@ -155,9 +155,9 @@ function isEmptyResult(err: unknown): boolean {
 }
 
 /**
- * Remix refused a link that is not TikTok (the route's 400, `REMIX_UNSUPPORTED_LINK` in
- * lib/tools/skill-capabilities.ts), before anything ran. Flagged by the stream hook. It is about
- * what was pasted, and nothing of ours failed.
+ * Remix refused a link that is not a TikTok or Instagram video (the route's 400,
+ * `REMIX_UNSUPPORTED_LINK` in lib/tools/skill-capabilities.ts), before anything ran. Flagged by the
+ * stream hook. It is about what was pasted, and nothing of ours failed.
  */
 function isUnsupportedLink(err: unknown): boolean {
   return !!err && typeof err === "object" && (err as { unsupportedLink?: unknown }).unsupportedLink === true;
@@ -270,13 +270,13 @@ const CAUSE_COPY: Record<RunFailureCause, Copy> = {
     body: "Nothing in that search beat its creator’s usual numbers. Nothing was charged. Try a different search.",
     retryLabel: "Search again",
   },
-  // Remix's refusal of a link that is not TikTok. Headline and body are the route's own sentence
-  // (`REMIX_UNSUPPORTED_LINK.message`), split at its full stop: the turn draws copy, never a raw
-  // message, and without this cause it drew "The generation or SIM-1 pass dropped out" for a run
-  // that never started. `run-failure.test.ts` holds the two to the route's constant.
+  // Remix's refusal of a link that is not a TikTok or Instagram video. Headline and body are the
+  // route's own sentence (`REMIX_UNSUPPORTED_LINK.message`), split at its full stop: the turn draws
+  // copy, never a raw message, and without this cause it drew "The generation or SIM-1 pass dropped
+  // out" for a run that never started. `run-failure.test.ts` holds the two to the route's constant.
   unsupportedLink: {
-    headline: "Remix works with TikTok links for now.",
-    body: "Paste a TikTok video link. Nothing was charged.",
+    headline: "Remix works with TikTok and Instagram links.",
+    body: "Paste a TikTok or Instagram video link. Nothing was charged.",
     retryLabel: "Retry",
   },
   // The usage cap (spec 2026-12-07 §4): Apify refused to start the run, so nothing ran. Ours, and

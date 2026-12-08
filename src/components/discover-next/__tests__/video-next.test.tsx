@@ -150,7 +150,8 @@ function renderVideo(props: React.ComponentProps<typeof VideoNext>) {
 const saveButton = () => screen.getByRole("button", { name: "Save" });
 const mainButton = () => screen.queryByRole("button", { name: "Remix this" });
 const REMIX_TITLE = "What do you want to make from this?";
-const REMIX_LIMIT = "Remix works with TikTok videos for now.";
+const REMIX_LIMIT = "Remix works with TikTok and Instagram videos for now.";
+const IG_REEL = "https://www.instagram.com/reel/DgkqUK1xkF0/";
 
 const realHistoryLength = Object.getOwnPropertyDescriptor(window.history, "length");
 const setHistoryLength = (value: number) => Object.defineProperty(window.history, "length", { configurable: true, get: () => value });
@@ -507,8 +508,8 @@ describe("VideoNext — Remix", () => {
     expect(takeRemixFrom()).toEqual({ url: VIDEO_URL, platform: "tiktok", brief: null });
   });
 
-  it("a platform Remix does not work on (Instagram, YouTube: the engine reads TikTok links only; another): one quiet line in its place, no button; Save and the watch link stay", () => {
-    for (const platform of ["instagram", "youtube", "vimeo"]) {
+  it("a platform Remix does not read (YouTube, another): one quiet line in its place, no button; Save and the watch link stay", () => {
+    for (const platform of ["youtube", "vimeo"]) {
       const view = renderVideo({ video: { ...VIDEO, platform } });
       expect(mainButton(), platform).toBeNull();
       expect(screen.getByText(REMIX_LIMIT), platform).toBeInTheDocument();
@@ -516,6 +517,20 @@ describe("VideoNext — Remix", () => {
       expect(screen.getByRole("link", { name: /^Watch/ }), platform).toBeInTheDocument();
       view.unmount();
     }
+  });
+
+  it("an Instagram reel: the button, and no line (spec 2026-12-07 §3 PR2)", () => {
+    renderVideo({ video: { ...VIDEO, platform: "instagram", videoUrl: IG_REEL } });
+    expect(mainButton()).toBeInTheDocument();
+    expect(screen.queryByText(REMIX_LIMIT)).toBeNull();
+  });
+
+  it("an Instagram reel's Remix leaves the reel, its platform and the brief for a new chat", async () => {
+    renderVideo({ video: { ...VIDEO, platform: "instagram", videoUrl: IG_REEL } });
+    await openRemix();
+    fireEvent.click(screen.getByRole("button", { name: "Remix" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/home"));
+    expect(takeRemixFrom()).toEqual({ url: IG_REEL, platform: "instagram", brief: null });
   });
 
   it("a TikTok video: the button, and no line", () => {
@@ -549,14 +564,24 @@ describe("VideoNext — the two actions", () => {
     expect(test.parentElement!.textContent).not.toMatch(/credit|\d|\$|€/i);
   });
 
-  it("a link Test cannot read (not TikTok's own): Remix alone, the ink button as before", () => {
+  it("a link neither can read (not a TikTok video link): no Test, no Remix, and no line", () => {
     renderVideo({ video: { ...VIDEO, videoUrl: "https://videos.example/nia.cooks/1" } });
     expect(testButton()).toBeNull();
-    expect(isInk(mainButton()!)).toBe(true);
+    expect(mainButton()).toBeNull();
+    expect(screen.queryByText(REMIX_LIMIT)).toBeNull();
   });
 
-  it("another platform: no Test either", () => {
-    renderVideo({ video: { ...VIDEO, platform: "instagram", videoUrl: "https://www.instagram.com/reel/abc/" } });
+  it("an Instagram reel: Test on my viewers first, the ink button, and Remix this second", () => {
+    renderVideo({ video: { ...VIDEO, platform: "instagram", videoUrl: IG_REEL } });
+    const test = testButton()!;
+    const remix = mainButton()!;
+    expect(test.compareDocumentPosition(remix) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(isInk(test)).toBe(true);
+    expect(isInk(remix)).toBe(false);
+  });
+
+  it("YouTube: neither action", () => {
+    renderVideo({ video: { ...VIDEO, platform: "youtube", videoUrl: "https://www.youtube.com/shorts/dQw4w9WgXcQ" } });
     expect(testButton()).toBeNull();
     expect(mainButton()).toBeNull();
   });

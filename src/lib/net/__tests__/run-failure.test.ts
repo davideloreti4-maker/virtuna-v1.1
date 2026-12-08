@@ -303,9 +303,10 @@ describe("an empty search result is its own cause", () => {
 });
 
 /**
- * Remix reads TikTok links only, and its route refuses any other link before anything runs (a 400
- * carrying `REMIX_UNSUPPORTED_LINK`). The turn draws copy by cause and never a raw message, so
- * without a cause of its own that refusal read "The generation or SIM-1 pass dropped out".
+ * Remix reads TikTok and Instagram video links, and its route refuses any other link before
+ * anything runs (a 400 carrying `REMIX_UNSUPPORTED_LINK`). The turn draws copy by cause and never a
+ * raw message, so without a cause of its own that refusal read "The generation or SIM-1 pass
+ * dropped out".
  */
 describe("a link Remix cannot read is its own cause", () => {
   const refused = () => Object.assign(new Error(REMIX_UNSUPPORTED_LINK.message), { unsupportedLink: true });

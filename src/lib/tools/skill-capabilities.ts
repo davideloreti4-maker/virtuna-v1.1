@@ -66,16 +66,15 @@ export interface SkillCapability {
    * prefill never spends money on its own.
    *
    *   "text"       — free text (a niche, a concept). Trimmed + capped; nothing else to check.
-   *   "url"        — any http(s) URL. Remix's field is seeded with the link as pasted. Remix
-   *                  itself reads TikTok video links only: its route refuses any other link,
-   *                  with a plain reason, before anything is spent (REMIX_UNSUPPORTED_LINK).
-   *   "video-url"  — a TikTok or Instagram video link (parseVideoLink): what /test's field accepts.
+   *   "url"        — any http(s) URL. Still accepted as a shape; no capability declares it now (Remix
+   *                  took it while its route was wider than any shape; it now reads "video-url").
+   *   "video-url"  — a TikTok or Instagram video link (parseVideoLink): what /test's field accepts and
+   *                  what Remix's route reads.
    *   "tiktok-url" — a TikTok video link only. Still accepted as a shape; no capability declares it now.
    *
    * The shape is CHECKED at the loop's tool-arg boundary (chat-agent-loop.ts): a value that does
    * not match is DROPPED and the field renders empty, so the model can never seed a field with a
-   * value we already know that field will reject. (Remix's "url" is looser than its route: a
-   * non-TikTok link can still be seeded, and costs a tap and the refusal above, never a run.)
+   * value we already know that field will reject. (Remix's field takes exactly what its route reads.)
    */
   prefill?: "text" | "url" | "video-url" | "tiktok-url";
   /** One line telling the MODEL when to request this input — fed verbatim into the tool description. */
@@ -84,29 +83,30 @@ export interface SkillCapability {
 
 /**
  * What /api/tools/remix/run answers (400) for a link Remix cannot read. Remix fetches its source
- * with the TikTok scraper whatever link it is handed, so an Instagram or YouTube link used to
- * spend a rationed run and come back with nothing. The route now refuses it before any spend,
- * and the in-thread field shows this same sentence (input-request-block.tsx) — one copy, so the
- * two cannot drift.
+ * with the scraper of the link's own platform, TikTok or Instagram (spec 2026-12-07 §3 PR2); any
+ * other link (YouTube, a profile, a TikTok photo page) used to spend a rationed run and come back
+ * with nothing. The route refuses it before any spend, and the in-thread field shows this same
+ * sentence (input-request-block.tsx) — one copy, so the two cannot drift.
  */
 export const REMIX_UNSUPPORTED_LINK = {
   error: "unsupported_link",
-  message: "Remix works with TikTok links for now. Paste a TikTok video link.",
+  message: "Remix works with TikTok and Instagram links. Paste a TikTok or Instagram video link.",
 } as const;
 
 export const SKILL_CAPABILITIES: Record<SkillInputAction, SkillCapability> = {
   remix: {
     kind: "link",
-    label: "Paste a TikTok video link and I'll adapt it for your audience.",
+    label: "Paste a TikTok or Instagram video link and I'll adapt it for your audience.",
     cardAction: "Adapt a video →",
     placeholder: "https://…",
     // A creator who PASTED a link and asked to remix it should not have to paste it again — the
-    // field opens holding the URL they already gave, one tap from running.
-    prefill: "url",
+    // field opens holding the link they already gave, one tap from running. Only a link the route
+    // reads (parseVideoLink): anything else is dropped and the field asks.
+    prefill: "video-url",
     when:
       "the creator wants to REMIX / adapt / recreate a specific trending or competitor video. " +
-      "Remix reads TikTok video links only (not Instagram, not YouTube) — " +
-      "pass the TikTok link as `value` when they already gave one, otherwise omit it and the field asks",
+      "Remix reads TikTok and Instagram video links (not YouTube) — " +
+      "pass the link as `value` when they already gave one, otherwise omit it and the field asks",
   },
   account: {
     kind: "none",

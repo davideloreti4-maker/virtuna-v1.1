@@ -122,9 +122,8 @@ const PREFILL_CAP = 2000;
  * field would visibly reject.
  *
  * The URL shapes matter because a pasted link is exactly what a creator should not have to type
- * twice: `remix` is seeded with the link as pasted (Remix reads TikTok video links only — its route
- * refuses any other link before anything is spent), `test` takes a TikTok or Instagram video link
- * (parseVideoLink, the parser its field validates with, so client and loop can't disagree).
+ * twice: `remix` and `test` are seeded with a TikTok or Instagram video link only (parseVideoLink, the
+ * parser both routes gate with, so client, loop and route can't disagree).
  */
 function resolvePrefill(shape: SkillCapability["prefill"], raw: unknown): string | undefined {
   if (!shape) return undefined;

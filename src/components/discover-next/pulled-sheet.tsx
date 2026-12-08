@@ -23,8 +23,9 @@ import { CoverImage } from "./video-card";
  * the cover, the multiple's words, "18.4M views · 1.2M likes · 3.4K comments", then "Remix this · 10
  * credits", Save, and "Watch on TikTok". Presentational: the container holds Save and Remix.
  *
- * - Remix is offered only with a web address to hand the engine (`remixOffered`); the container closes
- *   this sheet and asks what to make (`RemixSheet`). While a run starts it waits.
+ * - Remix is offered only on a TikTok or Instagram video with its own platform's link, which the remix
+ *   route reads (`remixOffered`); the container closes this sheet and asks what to make (`RemixSheet`).
+ *   While a run starts it waits.
  * - Save marks it (pressed); not a choice while the saved list is first read.
  * - Past 100, the quiet line says the number is shaky, as a library video's page does.
  */
