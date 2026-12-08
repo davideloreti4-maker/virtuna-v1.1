@@ -148,13 +148,13 @@ describe("Remix field (kind: link)", () => {
   // The remix route refuses a link that is not TikTok before spending anything, and the stream
   // hook hands its `error` code to this field. A public Instagram or YouTube link must read as
   // what it is (not supported yet), never as "check it's a public video URL".
-  it("the route's non-TikTok refusal shows its own sentence, and the field stays to retry", () => {
+  it("the route's refusal of a link Remix cannot read shows its own sentence, and the field stays to retry", () => {
     const onComplete = vi.fn();
     remixState.error = "unsupported_link";
     renderField(REMIX, onComplete);
     expect(onComplete).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toBe(
-      "Remix works with TikTok links for now. Paste a TikTok video link.",
+      "Remix works with TikTok and Instagram links. Paste a TikTok or Instagram video link.",
     );
     expect(screen.getByRole("alert").textContent).not.toMatch(/public video URL/i);
     expect(screen.getByText("Adapt it →")).toBeTruthy();
@@ -170,7 +170,7 @@ describe("Remix field (kind: link)", () => {
     const shown = screen.getByRole("alert").textContent ?? "";
     expect(shown).not.toMatch(/maven:/);
     expect(shown).toBe(`${copy.headline} ${copy.body}`);
-    expect(shown).toContain("Remix works with TikTok links for now. Paste a TikTok video link.");
+    expect(shown).toContain("Remix works with TikTok and Instagram links. Paste a TikTok or Instagram video link.");
     expect(screen.getByText("Adapt it →")).toBeTruthy();
   });
 });

@@ -170,21 +170,3 @@ export function parseHandle(raw: string | null | undefined, platform?: VideoPlat
   }
   return null;
 }
-
-/**
- * True when `url` is an http(s) link on TikTok itself: tiktok.com or any subdomain of it (www, vm,
- * vt, m), whatever the path. Wider than `parseVideoLink` on purpose: a profile or photo link on a
- * TikTok host counts here. Use it to tell "not a TikTok link" apart from "a TikTok link";
- * `parseVideoLink` stays the format gate of /api/analyze.
- */
-export function isTikTokHost(url: string): boolean {
-  let host: string;
-  try {
-    const u = new URL(url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
-    host = u.hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  return host === "tiktok.com" || host.endsWith(".tiktok.com");
-}

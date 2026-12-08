@@ -368,8 +368,8 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
 
 /**
  * Map the remix SSE error codes to a plain sentence the creator can act on. A NAMED cause arrives
- * from the stream hook as a sentinel string (lib/net/run-failure.ts): the non-TikTok refusal,
- * offline, signed out. It reads as that cause's copy, as in the Explore field below.
+ * from the stream hook as a sentinel string (lib/net/run-failure.ts): the refusal of a link Remix
+ * cannot read, offline, signed out. It reads as that cause's copy, as in the Explore field below.
  */
 function remixErrorCopy(error: string): string {
   if (runFailureCauseOf(error)) {
@@ -377,8 +377,8 @@ function remixErrorCopy(error: string): string {
     return `${copy.headline} ${copy.body}`;
   }
   switch (error) {
-    // The route's refusal of a link that is not TikTok (nothing was spent). A public Instagram
-    // or YouTube link is not a link we "couldn't open" — it is one Remix does not read yet.
+    // The route's refusal of a link that is not a TikTok or Instagram video (nothing was spent). A
+    // YouTube link is not a link we "couldn't open" — it is one Remix does not read yet.
     case REMIX_UNSUPPORTED_LINK.error:
       return REMIX_UNSUPPORTED_LINK.message;
     case 'resolve_failed':
