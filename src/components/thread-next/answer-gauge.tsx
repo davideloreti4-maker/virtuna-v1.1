@@ -6,9 +6,6 @@ import { useId, useLayoutEffect, useState } from "react";
 import { circles } from "@/components/result/audience-ring";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { ringDots, type RingLayout } from "@/lib/result/ring-layout";
-import { cn } from "@/lib/utils";
-
-import { ChevronIcon } from "./field-icons";
 
 /**
  * The small gauge (spec §3 rule 4; drawing `.scratch/next-look/part3/answers/answers.html`, `mg()`
@@ -18,16 +15,16 @@ import { ChevronIcon } from "./field-icons";
  * - empty: the track and the pulse glyph. Not simulated; a tap simulates (no cost shown, owner 2026-11-27). The one state
  *   that is a control, named after the text it simulates.
  * - waiting: the track alone, dimmed. Queued behind another run; not a control.
- * - running: the audience ring in small, half lit (`rl(s, 52)`), turning slowly. Not with reduced
- *   motion: then it stands still.
+ * - running: the audience ring in small, half lit (`rl(s, 52)`), turning slowly, named "Testing" (the
+ *   thread's word for a text test, owner 2026-12-07). Not with reduced motion: then it stands still.
  * - done: the ink arc and the number, "would stop to watch". With its result page (`href`, step 2) it
  *   is ONE link around the same picture, named "Open the result: <text>" and described by the number
  *   (the name replaces the content, so the number is read as the description). Without one, not a
  *   control. A score that lands while the creator watches draws and counts up (`useCountUp`). This
- *   gauge's link keeps that old name until a Library/Home sweep; the thread's links (the remix slot
- *   below, the script's opening in `test-status.tsx`) say their number first (final review F2).
+ *   gauge's link keeps that old name until a Library/Home sweep; the thread's links (the script's
+ *   opening and the remix hook, both `test-status.tsx`) say their number first (final review F2).
  *
- * Geometry as drawn, for any size (46 in a pack row, 30 in a script or remix slot): a 270° arc
+ * Geometry as drawn, for any size (46 by default; Library draws its own): a 270° arc
  * from 135°, stroke 9.8% of the size, 1.5 inside the box; no tick (no "usual"). The track is
  * `--color-gauge-track`, stronger than the result page's `--color-track` so a thin arc still reads
  * as a gauge (drawing review 2026-11-21). The number is drawn in the SVG (its sizes sit outside
@@ -185,12 +182,11 @@ function motionAllowed(): boolean {
  *
  * The previous kind is kept in state and compared while rendering (React's way to remember a prop),
  * not in a ref read during render, so the render stays pure and the first frame drawn done is
- * already the count's start. `before` seeds it for a gauge mounted new at the moment its score
- * lands (`shownBefore`, from `GaugeSlot`). `progress` is the share of the count drawn, 1 at rest;
- * `drawing` ends with the count.
+ * already the count's start. `progress` is the share of the count drawn, 1 at rest; `drawing` ends
+ * with the count.
  */
-function useCountUp(kind: GaugeState["kind"], before: GaugeState["kind"] = kind): { drawing: boolean; progress: number } {
-  const [seen, setSeen] = useState(before);
+function useCountUp(kind: GaugeState["kind"]): { drawing: boolean; progress: number } {
+  const [seen, setSeen] = useState(kind);
   const [drawing, setDrawing] = useState(false);
   const [progress, setProgress] = useState(1);
   if (kind !== seen) {
@@ -226,7 +222,6 @@ export function SmallGauge({
   onSimulate,
   href,
   words,
-  shownBefore,
 }: {
   state: GaugeState;
   size?: number;
@@ -238,18 +233,14 @@ export function SmallGauge({
   /** A done gauge's number in words, when it measures something other than a text's stop
    *  ("38% watch to the end" for a video, in Library). Default: `stopWords(value)`. */
   words?: string;
-  /** What its slot showed before this render, for a gauge mounted new as its score lands (a slot's
-   *  link is a new element): mounted done after running or waiting, it counts up as if it had been
-   *  there. Default: its own kind, so a gauge mounted done is at rest. */
-  shownBefore?: GaugeState["kind"];
 }) {
   const numberId = useId();
-  const count = useCountUp(state.kind, shownBefore);
+  const count = useCountUp(state.kind);
   const box = { width: size, height: size };
 
   if (state.kind === "running") {
     return (
-      <span role="img" aria-label="Simulating" data-gauge="running" className="relative block shrink-0" style={box}>
+      <span role="img" aria-label="Testing" data-gauge="running" className="relative block shrink-0" style={box}>
         <RunningRing size={size} />
       </span>
     );
@@ -354,120 +345,5 @@ export function EmptyArt({ size }: { size: number }) {
       </svg>
       <PulseGlyph size={size >= 40 ? 15 : 12} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
     </>
-  );
-}
-
-// ─── The slot: a 30 gauge with its caption ───────────────────────────────────
-
-/**
- * What a slot's gauge showed before this render, handed to the gauge (`shownBefore`). A slot that
- * gets its result page with its score swaps its row for a link, a new element, so the gauge inside
- * is mounted new at the very moment the score lands and would start at rest: React cannot move a
- * mounted gauge into the new link. Kept in state and compared while rendering, as `useCountUp` does.
- * A page that arrives after the score (the kind unchanged) hands over the kind itself, so the score
- * is not counted twice.
- */
-function useShownBefore(kind: GaugeState["kind"], linked: boolean): GaugeState["kind"] {
-  const [last, setLast] = useState({ kind, linked, before: kind });
-  if (last.kind !== kind || last.linked !== linked) {
-    setLast({ kind, linked, before: last.kind !== kind ? last.kind : kind });
-  }
-  return last.before;
-}
-
-/** The slot's caption in each state that is not a control. */
-const SLOT_CAPTION: Record<Exclude<GaugeState["kind"], "empty">, string> = {
-  running: "Simulating",
-  waiting: "Waiting",
-  done: "would stop to watch",
-};
-
-/**
- * One line of a card that can be tested (spec §4.3, §4.4; drawing `.ax-slot`): the remix hook
- * ("Test the hook"). The script's opening is no longer a slot: it is a `TestStatus` (`test-status.tsx`).
- *
- * - empty: ONE button, the whole slot (the drawing's hit area is the slot, `.ax-hit`): the empty
- *   gauge at 30, and the label (no price, owner 2026-11-27). Named
- *   "<label>: <the text it simulates>" (cut to 60 characters, as the gauge is), the price as its
- *   description.
- * - running / waiting / done: the small gauge at 30 (the ring, the dimmed track, the number) and
- *   "Simulating", "Waiting" or "would stop to watch". Not a control, except (step 2) a tested slot
- *   with its result page (`href`): then ONE link, "would stop to watch" and a chevron, named
- *   "41% would stop to watch: open the result for <the text>" with no description: the name starts
- *   with what the link shows (WCAG 2.5.3), the thread's one result-link name, as the script's opening
- *   (`TestStatus`; final review F2). No `href` (its key not known yet): the words alone, never a dead
- *   link. A score that lands while watched counts up here too, link or not (`useShownBefore`).
- *
- * Geometry as drawn: 40 tall, 9 between the gauge and the text, 13 / 570 (drawn 13.5), the price
- * 500 in the muted ink. Margins are the caller's (`className`).
- */
-export function GaugeSlot({
-  state,
-  label,
-  text,
-  onSimulate,
-  href,
-  className,
-}: {
-  state: GaugeState;
-  /** "Test the hook". */
-  label: string;
-  /** The text the slot simulates. */
-  text: string;
-  onSimulate?: () => void;
-  /** A simulated slot's result page (step 2): the caption becomes a link. */
-  href?: string | null;
-  className?: string;
-}) {
-  const shownBefore = useShownBefore(state.kind, state.kind === "done" && !!href);
-  const row = "flex h-10 items-center gap-[9px] text-meta font-[570] text-foreground";
-
-  if (state.kind !== "empty") {
-    if (state.kind === "done" && href) {
-      return (
-        <Link
-          href={href}
-          data-slot="done"
-          aria-label={`${stopWords(state.value)}: open the result for ${clipName(text)}`}
-          className={cn(row, "tap-44 -mx-1.5 rounded-xl px-1.5", className)}
-        >
-          <SmallGauge state={state} size={30} label={text} shownBefore={shownBefore} />
-          <span>{SLOT_CAPTION.done}</span>
-          <ChevronIcon size={14} strokeWidth={2.1} aria-hidden className="-ml-1 shrink-0 text-foreground-muted" />
-        </Link>
-      );
-    }
-    return (
-      <div data-slot={state.kind} className={cn(row, className)}>
-        <SmallGauge state={state} size={30} label={text} shownBefore={shownBefore} />
-        <span>{SLOT_CAPTION[state.kind]}</span>
-      </div>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      data-slot="empty"
-      aria-label={`${label}: ${clipName(text)}`}
-      disabled={!onSimulate}
-      onClick={onSimulate}
-      // An outlined button with the next-step chips' outline (the ink at 16%, inside): the control that
-      // spends a credit read as a caption when it was a ring and a line of text (critic 2026-11-23).
-      // The gauge sits 5 in; radius 8 since 2026-11-26 (was a pill); as wide as its words.
-      className={cn(
-        row,
-        "tap-44 group w-fit cursor-pointer rounded-lg pl-[5px] pr-3.5 text-left inset-ring inset-ring-foreground/16 transition-colors duration-150 hover:bg-surface-sunken disabled:cursor-default disabled:hover:bg-transparent",
-        className,
-      )}
-    >
-      <span
-        aria-hidden
-        className="relative block size-[30px] shrink-0 text-foreground-muted transition-colors duration-150 group-hover:text-foreground group-disabled:text-foreground-muted"
-      >
-        <EmptyArt size={30} />
-      </span>
-      <span>{label}</span>
-    </button>
   );
 }

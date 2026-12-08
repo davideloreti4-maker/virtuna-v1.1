@@ -13,12 +13,15 @@ import { formatSteps } from "@/lib/thread-next/remix-steps";
 import { cn } from "@/lib/utils";
 
 import { AnswerCard, AnswerPrimary, PROSE, keepHyphens } from "./answer-card";
-import { GaugeSlot, type GaugeState } from "./answer-gauge";
+import type { GaugeState } from "./answer-gauge";
 import { WithFilmButton } from "./film-button";
 import { RemixFilmSheet, quoted } from "./film-sheet";
 import { ChevronIcon, DocIcon } from "./field-icons";
 import { ExternalIcon } from "./answer-icons";
 import { QuietCopyButton, useCopyText } from "./sheet-actions";
+import { sourceStatsOf } from "./source-strip";
+import { TestStatus } from "./test-status";
+import { NO_RING, useFocusHold } from "./use-focus-hold";
 
 /**
  * The remix card (spec §4.4; drawing `.scratch/next-look/part3/answers/answers.html`, `axRemix`,
@@ -26,11 +29,16 @@ import { QuietCopyButton, useCopyText } from "./sheet-actions";
  * run of remix blocks, with a pager when there are several.
  *
  * - The source row: the cover (`proof.coverUrl`, else the card's `coverUrl`; a plain tile when
- *   there is none or it fails to load), "@handle", and "{multiplier}× {basis} · {views} views"
- *   (the basis read from the stored label, never printed as stored: `basisOf`)
- *   when the receipt carries a multiplier, else "{views} views". Handles are stored without "@".
- * - The adapted hook in quotes as the headline; under it the slot "Test the hook" (no cost shown; owner 2026-12-07, label only)
- *   (`GaugeSlot`, the text `adaptedHook`).
+ *   there is none or it fails to load), "@handle", and its stats as the source strip prints them
+ *   (`sourceStatsOf`: "{multiplier}× {basis} · {views} views", the multiplier only from 3× and
+ *   "100×+" from 100, never against the niche, the basis never printed as stored; no "0 views").
+ *   Handles are stored without "@".
+ * - The adapted hook in quotes as the headline; under it its test (`TestStatus`, the text
+ *   `adaptedHook`; owner 2026-12-08), the same slot as the script's opening: the pill "Test the hook"
+ *   (no cost shown), "Waiting", "Testing" over its bar, then the number as a chip and "would stop to
+ *   watch" (one link to its result page when it is given one); after a failure "Couldn't test" and the
+ *   pill again. The pill leaves as its test starts: focus goes to the slot's box, which stays
+ *   (`useFocusHold`, final review F1; no ring: a place, not a control).
  * - The borrowed format as up to four numbered steps (`formatSteps`) on grey discs: two columns
  *   while every step is a short label, one column on a phone when any is longer (review
  *   2026-11-23: real step names wrapped and left the grid ragged).
@@ -159,7 +167,7 @@ function SourceRow({
     <SourceRowView
       cover={proof.coverUrl ?? coverUrl}
       handle={handle}
-      stats={proofStats(proof)}
+      stats={sourceStatsOf(proof)}
       href={outboundUrl(proof.videoUrl)}
       className={className}
       style={style}
@@ -310,8 +318,8 @@ export function RemixAnswer({
   loadBeats = readBlueprint,
 }: {
   items: RemixCardBlock[];
-  /** The adapted hook's gauge: its state, what a tap on the empty slot does, and its result page (step 2). */
-  hookOf: (adaptedHook: string) => { state: GaugeState; onSimulate?: () => void; href?: string | null };
+  /** The adapted hook's test: its state, whether its last run failed, what a tap on the pill does, and its result page (step 2). */
+  hookOf: (adaptedHook: string) => { state: GaugeState; failed?: boolean; onSimulate?: () => void; href?: string | null };
   onScript?: (adaptedHook: string) => void;
   /** The quiet Save of a page (`CardSave`, type "remix"), beside its Copy; none: no Save is drawn. */
   save?: (item: RemixCardBlock, index: number) => React.ReactNode;
@@ -321,6 +329,9 @@ export function RemixAnswer({
   const [page, setPage] = useState(0);
   // What each read that answered found, by blueprint and variant (`readKey`): kept for the life of the card.
   const [reads, setReads] = useState<Readonly<Record<string, readonly RemixBeatRow[]>>>({});
+  // The hook's box takes focus when the pressed pill leaves with its test.
+  const hold = useFocusHold();
+  const hookBox = useRef<HTMLDivElement>(null);
   const index = Math.max(0, Math.min(page, items.length - 1));
   const item = items[index];
   if (!item) return null;
@@ -328,6 +339,13 @@ export function RemixAnswer({
   const { adaptedHook, formatBorrowed, proof, coverUrl } = item.props;
   const source = hasSource(item.props);
   const hook = hookOf(adaptedHook);
+  const onSimulate = hook.onSimulate;
+  const testHook = onSimulate
+    ? () => {
+        hold(() => hookBox.current);
+        onSimulate();
+      }
+    : undefined;
   const steps = formatSteps(formatBorrowed);
   const paged = items.length > 1;
   const land = remixLands(item, paged);
@@ -347,16 +365,23 @@ export function RemixAnswer({
       >
         {keepHyphens(quoted(adaptedHook))}
       </p>
-      {/* One element whatever the slot is (a button, its gauge, its link), so its number is not
-          landed again; a plain block, so the slot's own margin stays. */}
-      <div className="land" style={landStyle(land.slot)}>
-        <GaugeSlot
+      {/* One element whatever the slot is (the pill, Waiting, Testing, the number, its link), so its
+          number is not landed again; 40 tall in every state, so the steps below never jump. */}
+      <div
+        ref={hookBox}
+        data-part="hook-test"
+        tabIndex={-1}
+        className="land mt-0.5 flex h-10 items-center"
+        style={{ ...landStyle(land.slot), ...NO_RING }}
+      >
+        <TestStatus
+          variant="slot"
           state={hook.state}
-          label="Test the hook"
+          failed={hook.failed ?? false}
           text={adaptedHook}
-          onSimulate={hook.onSimulate}
+          label="Test the hook"
+          onTest={testHook}
           href={hook.href ?? null}
-          className="mt-0.5"
         />
       </div>
       {steps.length > 0 && (
