@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
+import { useState } from "react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
@@ -53,6 +54,18 @@ describe("RemixAnswer — one remix", () => {
     render(<RemixAnswer items={[r]} hookOf={empty} />);
     expect(screen.getByText(line)).toBeInTheDocument();
     expect(screen.queryByText(/usual|median|typical|vs /i)).toBeNull();
+  });
+
+  // Owner 2026-12-08 (Q4): the source row prints its stats the way the source strip does (`sourceStatsOf`).
+  it.each([
+    ["under 3×: no multiple, the views alone", { multiplier: 2.4, views: 154_000 }, "154K views"],
+    ["from 100×: '100×+'", { multiplier: 250, views: 3_600_000 }, "100×+ their average · 3.6M views"],
+    ["a stored 0 is no count: the multiple alone, never '0 views'", { multiplier: 12, views: 0 }, "12× their average"],
+  ])("its stats the source strip's way, %s", (_, numbers, expected) => {
+    const r = remix("A hook", { proof: proof({ handle: "lacapture", baselineLabel: "their average", ...numbers }) });
+    render(<RemixAnswer items={[r]} hookOf={empty} />);
+    expect(screen.getByText(expected)).toBeInTheDocument();
+    expect(screen.queryByText(/0 views/)).toBeNull();
   });
 
   it("without a multiplier the views alone", () => {
@@ -144,6 +157,191 @@ describe("RemixAnswer — one remix", () => {
     const link = screen.getByRole("link", { name: `33% would stop to watch: open the result for ${REMIX_CAMERA.props.adaptedHook}` });
     expect(link).toHaveAttribute("href", "/simulation/hook/t/k");
     expect(link).not.toHaveAccessibleDescription();
+  });
+});
+
+// Owner 2026-12-08 (Q4): the hook's test is the script's opening slot (`TestStatus`, variant "slot"):
+// the pill, Waiting, Testing over its bar, the number, "Couldn't test" before the pill after a failure.
+describe("RemixAnswer — the hook's test, the script's slot", () => {
+  const HOOK = REMIX_CAMERA.props.adaptedHook;
+  const slot = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="hook-test"]')!;
+
+  it("not tested: the pill 'Test the hook', named after the hook, as the script's 'Test the opening'", () => {
+    const onSimulate = vi.fn();
+    const { container } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "empty" }, onSimulate })} />);
+    const pill = within(slot(container)).getByRole("button", { name: `Test the hook: ${HOOK}` });
+    expect(pill).toHaveAttribute("data-gauge", "empty");
+    expect(pill).toHaveTextContent(/^Test the hook$/);
+    expect(pill).not.toHaveAccessibleDescription();
+    fireEvent.click(pill);
+    expect(onSimulate).toHaveBeenCalledTimes(1);
+  });
+
+  it("queued: 'Waiting', not a control", () => {
+    const { container } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "waiting" } })} />);
+    expect(slot(container)).toHaveTextContent(/^Waiting$/);
+    expect(slot(container).querySelector('[data-gauge="waiting"]')).not.toBeNull();
+    expect(within(slot(container)).queryByRole("button")).toBeNull();
+  });
+
+  it("running: 'Testing' over its bar, never 'Simulating', not a control", () => {
+    const { container } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "running" } })} />);
+    expect(slot(container)).toHaveTextContent(/^Testing$/);
+    expect(slot(container).querySelector('[data-gauge="running"] [data-part="test-bar"]')).not.toBeNull();
+    expect(within(slot(container)).queryByRole("button")).toBeNull();
+    expect(container.textContent).not.toMatch(/Simulat/);
+    expect(container.querySelector('[aria-label*="Simulat"]')).toBeNull();
+  });
+
+  it("done, no page (its key not known, or a test in the thread still waits): the number chip and 'would stop to watch', no link", () => {
+    const { container } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "done", value: 41 }, href: null })} />);
+    const chip = within(slot(container)).getByRole("img", { name: "41% would stop to watch" });
+    expect(chip).toHaveAttribute("data-gauge", "done");
+    expect(chip).toHaveAttribute("data-value", "41");
+    expect(chip).toHaveTextContent(/^41%$/);
+    expect(slot(container)).toHaveTextContent(/^41%would stop to watch$/);
+    expect(within(slot(container)).queryByRole("link")).toBeNull();
+  });
+
+  it("done with its page: ONE link, the chip and its words, named number first; the probe's attributes on the chip", () => {
+    const { container } = render(
+      <RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "done", value: 41 }, href: "/simulation/hook/t/k" })} />,
+    );
+    const link = within(slot(container)).getByRole("link", { name: `41% would stop to watch: open the result for ${HOOK}` });
+    expect(link).toHaveAttribute("href", "/simulation/hook/t/k");
+    expect(link).toHaveTextContent("would stop to watch");
+    expect(link.querySelector('[data-gauge="done"][data-value="41"]')).not.toBeNull();
+  });
+
+  it("failed: 'Couldn't test' before the pill, describing it", () => {
+    const { container } = render(
+      <RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state: { kind: "empty" }, failed: true, onSimulate: () => {} })} />,
+    );
+    const pill = within(slot(container)).getByRole("button", { name: `Test the hook: ${HOOK}` });
+    expect(pill).toHaveAccessibleDescription("Couldn't test");
+    expect(slot(container).textContent).toBe("Couldn't testTest the hook");
+  });
+
+  it("without a handler the pill is drawn disabled", () => {
+    const { container } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
+    expect(within(slot(container)).getByRole("button", { name: `Test the hook: ${HOOK}` })).toBeDisabled();
+  });
+
+  it("40 tall in every state, so the steps below never jump", () => {
+    const { container, rerender } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
+    const box = slot(container);
+    expect(box.className.split(/\s+/)).toEqual(expect.arrayContaining(["h-10", "flex", "items-center"]));
+    for (const state of [{ kind: "waiting" }, { kind: "running" }, { kind: "done", value: 41 }] as GaugeState[]) {
+      rerender(<RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state })} />);
+      expect(slot(container)).toBe(box);
+    }
+  });
+
+  // Final review F1, as the script's opening: the pill leaves as its test starts; focus goes to the box.
+  it("the pressed pill leaves with its test: focus goes to the slot's box, never the page", () => {
+    function Live() {
+      const [state, setState] = useState<GaugeState>({ kind: "empty" });
+      return <RemixAnswer items={[REMIX_CAMERA]} hookOf={() => ({ state, onSimulate: () => setState({ kind: "running" }) })} />;
+    }
+    const { container } = render(<Live />);
+    const pill = within(slot(container)).getByRole("button", { name: /^Test the hook: / });
+    pill.focus();
+    fireEvent.click(pill);
+    expect(pill.isConnected).toBe(false);
+    expect(document.activeElement).toBe(slot(container));
+    expect(slot(container)).toHaveAttribute("tabindex", "-1");
+  });
+});
+
+// As the script's opening says its own (`useLandedNews`): what lands in the hook's slot is said once, in the
+// card's own polite region; a page flip is not news.
+describe("RemixAnswer — the hook's news", () => {
+  const news = () => document.querySelectorAll<HTMLElement>('[data-part="hook-news"]');
+  const draw = (hook: { state: GaugeState; failed?: boolean; href?: string | null }, items = [REMIX_CAMERA]) => (
+    <RemixAnswer items={items} hookOf={() => hook} />
+  );
+
+  it("one polite, atomic, visually hidden region in every state, one per card even with a pager", () => {
+    const { rerender, container } = render(draw({ state: { kind: "empty" } }));
+    for (const hook of [
+      { state: { kind: "empty" } as GaugeState },
+      { state: { kind: "waiting" } as GaugeState },
+      { state: { kind: "running" } as GaugeState },
+      { state: { kind: "done", value: 41 } as GaugeState },
+      { state: { kind: "done", value: 41 } as GaugeState, href: "/simulation/hook/t/k" },
+      { state: { kind: "empty" } as GaugeState, failed: true },
+    ]) {
+      rerender(draw(hook));
+      expect(container.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+      expect(news()).toHaveLength(1);
+      expect(news()[0]).toHaveAttribute("aria-live", "polite");
+      expect(news()[0]).toHaveAttribute("aria-atomic", "true");
+      expect(news()[0]).toHaveClass("sr-only");
+    }
+    rerender(draw({ state: { kind: "empty" } }, THREE));
+    expect(container.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+  });
+
+  it("silent on its first render, even with a number already there (or a failure)", () => {
+    render(draw({ state: { kind: "done", value: 41 } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    cleanup();
+    render(draw({ state: { kind: "empty" }, failed: true }));
+    expect(news()[0]).toBeEmptyDOMElement();
+  });
+
+  it("a result landing: 'The hook: 41% would stop to watch'; the queue moving on and its page arriving say nothing more", () => {
+    const { rerender } = render(draw({ state: { kind: "empty" } }));
+    rerender(draw({ state: { kind: "waiting" } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    rerender(draw({ state: { kind: "running" } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    rerender(draw({ state: { kind: "done", value: 41 } }));
+    expect(news()[0]).toHaveTextContent(/^The hook: 41% would stop to watch$/);
+    rerender(draw({ state: { kind: "done", value: 41 }, href: "/simulation/hook/t/k" }));
+    expect(news()[0]).toHaveTextContent(/^The hook: 41% would stop to watch$/);
+  });
+
+  it("a failure: 'The hook: couldn't test', as the script's opening says it", () => {
+    const { rerender } = render(draw({ state: { kind: "running" } }));
+    rerender(draw({ state: { kind: "empty" }, failed: true }));
+    expect(news()[0]).toHaveTextContent(/^The hook: couldn't test$/);
+  });
+
+  it("a page flip says nothing: the next page's region starts from its own state, tested or not", () => {
+    // Page 2's hook is tested already; pages 1 and 3 are not.
+    const tested = THREE[1]!.props.adaptedHook;
+    const hookOf = (text: string): { state: GaugeState } => ({ state: text === tested ? { kind: "done", value: 52 } : { kind: "empty" } });
+    render(<RemixAnswer items={THREE} hookOf={hookOf} />);
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByRole("img", { name: "52% would stop to watch" })).toBeInTheDocument();
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(news()[0]).toBeEmptyDOMElement();
+  });
+
+  it("news on one page is not carried to the next: a flip clears it", () => {
+    function Live() {
+      const [state, setState] = useState<GaugeState>({ kind: "running" });
+      return (
+        <>
+          <button type="button" onClick={() => setState({ kind: "done", value: 41 })}>
+            land
+          </button>
+          <RemixAnswer items={THREE} hookOf={(text) => ({ state: text === THREE[0]!.props.adaptedHook ? state : { kind: "empty" } })} />
+        </>
+      );
+    }
+    render(<Live />);
+    fireEvent.click(screen.getByRole("button", { name: "land" }));
+    expect(news()[0]).toHaveTextContent(/^The hook: 41% would stop to watch$/);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(news()[0]).toBeEmptyDOMElement();
   });
 });
 

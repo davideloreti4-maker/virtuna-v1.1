@@ -3,7 +3,7 @@
  * round 2, 2026-12-08). Discover's Outliers (discover-next/discover-screen.tsx) scrolls to its second row; she taps the
  * $40 video; its page slides in (video-screen.tsx); "Remix this"; the sheet "What do you want to make from this?"
  * (remix-sheet.tsx) takes her brief; "Remix" opens a new chat with the video's link (video-next.tsx leaveRemixFrom);
- * the remix card lands (thread-next/remix-answer.tsx); she taps "Simulate the hook", it runs, and the gauge fills to 64
+ * the remix card lands (thread-next/remix-answer.tsx); she taps "Test the hook", it runs, and the gauge fills to 64
  * "would stop to watch" (sample.ts hooks[0]). The view then closes in on the card, so 64 reads on a phone.
  *
  * `stealAt(t)` is everything the window shows at `t` seconds into the loop; the engine (steal-engine.ts) writes it to

@@ -951,7 +951,7 @@ describe("LibraryScreen — order", () => {
       screen.getByRole("button", { name: "Search" }),
       screen.getByRole("group", { name: "Filter" }),
       screen.getByRole("button", { name: "Hook formats, the $400 test" }),
-      screen.getByRole("link", { name: "Open the result: Hook formats, the $400 test" }),
+      screen.getByRole("link", { name: "66% would stop to watch: open the result for Hook formats, the $400 test" }),
       screen.getByRole("button", { name: "More: Hook formats, the $400 test" }),
       screen.getByRole("button", { name: "Remix: the $100,000 challenge" }),
     ];

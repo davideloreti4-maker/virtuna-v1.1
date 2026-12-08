@@ -84,7 +84,7 @@ export function createSteal(win: HTMLElement): WindowEngine {
     }
     slot!.style.transform = v.slotPress ? `scale(${PRESS})` : "";
     slot!.setAttribute("data-g", v.gauge);
-    const words = v.gauge === "done" ? LABELS.wouldStop : LABELS.simulateHook;
+    const words = v.gauge === "done" ? LABELS.wouldStop : LABELS.testHook;
     if (label!.textContent !== words) label!.textContent = words;
     arc!.setAttribute("stroke-dasharray", `${v.value} 100`);
     if (num!.textContent !== String(v.value)) num!.textContent = String(v.value);

@@ -648,3 +648,40 @@ describe("/dev/answers: one proven video per run", () => {
     }
   });
 });
+
+// The remix hook's test in the script's slot (owner 2026-12-08), past p11's pill, for looking at: nothing is sent.
+describe("/dev/answers: the remix hook's test", () => {
+  const slot = () => document.querySelector<HTMLElement>('[data-part="hook-test"]')!;
+  const HOOK = /^33% would stop to watch: open the result for I’m gonna show/;
+
+  it("s11w: 'Waiting', not a control", () => {
+    render(<DevAnswers state="s11w" skin="dark" frames={null} />);
+    expect(screen.getByText("Remix @lacapture’s video")).toBeInTheDocument();
+    expect(slot()).toHaveTextContent(/^Waiting$/);
+    expect(within(slot()).queryByRole("button")).toBeNull();
+  });
+
+  it("s11r: 'Testing' over its bar, never 'Simulating'", () => {
+    const { container } = render(<DevAnswers state="s11r" skin="dark" frames={null} />);
+    expect(slot()).toHaveTextContent(/^Testing$/);
+    expect(slot().querySelector('[data-part="test-bar"]')).not.toBeNull();
+    expect(container.querySelector('[data-answer="card"]')!.textContent).not.toMatch(/Simulat/);
+  });
+
+  it("s11d: its number, one link to its page here, named number first", () => {
+    render(<DevAnswers state="s11d" skin="dark" frames={null} />);
+    expect(within(slot()).getByRole("link", { name: HOOK })).toHaveAttribute("href", "/dev/answers?state=p7");
+    expect(within(slot()).getByRole("img", { name: "33% would stop to watch" })).toBeInTheDocument();
+  });
+
+  it("s11n: its number without a link (a test elsewhere in the thread still waits)", () => {
+    render(<DevAnswers state="s11n" skin="dark" frames={null} />);
+    expect(within(slot()).getByRole("img", { name: "33% would stop to watch" })).toBeInTheDocument();
+    expect(within(slot()).queryByRole("link")).toBeNull();
+  });
+
+  it("s11f: 'Couldn't test' and the pill again", () => {
+    render(<DevAnswers state="s11f" skin="dark" frames={null} />);
+    expect(within(slot()).getByRole("button", { name: /^Test the hook: / })).toHaveAccessibleDescription("Couldn't test");
+  });
+});

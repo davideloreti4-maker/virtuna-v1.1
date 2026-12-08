@@ -119,6 +119,11 @@ export type DevAnswersState =
   | "p6f"
   | "s10"
   | "s10r"
+  | "s11w"
+  | "s11r"
+  | "s11d"
+  | "s11n"
+  | "s11f"
   | "w1"
   | "w2"
   | "w3"
@@ -213,6 +218,18 @@ const HOOKS_ASK = "3 hooks for a video about meal prep for busy students";
 
 const noop = () => {};
 const emptyHook = () => ({ state: empty, onSimulate: noop });
+
+type RemixHookState = "s11w" | "s11r" | "s11d" | "s11n" | "s11f";
+/** The remix hook's test in each state (s11w to s11f), as the thread hands it to the card: waiting, testing,
+ *  its number with its result page, its number without one (a test elsewhere in the thread still waits), and
+ *  couldn't test. The number is a seal's, read the real way. */
+const REMIX_HOOK_TESTS: Record<RemixHookState, { state: GaugeState; failed?: boolean; onSimulate?: () => void; href?: string | null }> = {
+  s11w: { state: { kind: "waiting" } },
+  s11r: { state: { kind: "running" } },
+  s11d: { state: { kind: "done", value: stopNumberOf({ population: population(33) }) ?? 0 }, href: RESULT_HREF },
+  s11n: { state: { kind: "done", value: stopNumberOf({ population: population(33) }) ?? 0 }, href: null },
+  s11f: { state: empty, failed: true, onSimulate: noop },
+};
 
 function packTurn(ask: string, kind: "hook" | "idea", rows: PackRow[], queue: PackQueue | null, chips: ChatTurnKind | null, source: HookProof | null = null): DevTurn {
   return {
@@ -476,6 +493,18 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
       return {
         ask: "Remix @creator_one’s video",
         answer: <RemixAnswer items={[state === "p11c" ? REMIX_FILMED : REMIX_DECODED]} hookOf={emptyHook} onScript={noop} loadBeats={readFixedBeats} />,
+        chips: "remix",
+      };
+    // The remix hook's test in the script's slot (owner 2026-12-08, Q4), past p11's pill: waiting, testing, the
+    // number with its page, the number without one (Q2: a test elsewhere in the thread still waits), failed.
+    case "s11w":
+    case "s11r":
+    case "s11d":
+    case "s11n":
+    case "s11f":
+      return {
+        ask: "Remix @lacapture’s video",
+        answer: <RemixAnswer items={[REMIX_CAMERA]} hookOf={() => REMIX_HOOK_TESTS[state]} onScript={noop} />,
         chips: "remix",
       };
     // The fallback card's look, drawn on a composed card's lines (in a thread a composed card has its own

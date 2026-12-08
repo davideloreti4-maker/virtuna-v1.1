@@ -73,6 +73,13 @@ export interface TextSimApi {
    * ways. Null without a number (no seal, none usable, a sealed wire seal).
    */
   resultOf(text: string): TextResultModel | null;
+  /**
+   * True while any text in this provider is queued or running. Leaving the thread unmounts the provider,
+   * which aborts the run in flight and drops every queued test, so every text-result link in the thread
+   * waits on it (owner 2026-12-08: not only a pack's own batch, any test). A video card's own primaries do
+   * not (owner D1, 2026-12-08: a video's page is not a text test).
+   */
+  busy: boolean;
 }
 
 // ─── The queue (pure) ────────────────────────────────────────────────────────
@@ -401,6 +408,7 @@ export function TextSimProvider({
         if (!cache.has(seal)) cache.set(seal, textResultOf(seal.population));
         return cache.get(seal) ?? null;
       },
+      busy: sim.running !== null || sim.queue.length > 0,
     };
   }, [seals, sim, fire, fireAll, runSteps]);
 
