@@ -145,12 +145,13 @@ export function Gauge({ size = 46, value, ring = false }: { size?: number; value
 }
 
 /** One line of a card that can be simulated, not simulated yet (answer-gauge.tsx `GaugeSlot`, empty): one outlined
-    button, the empty gauge at 30 and its label. */
-export function Slot({ label }: { label: string }) {
+    button, the empty gauge at 30 and its label. With `value`, the gauge also holds its running ring and the number it
+    ends on, so a player can take it through running to done by writing `data-g` (and the label's words). */
+export function Slot({ label, value }: { label: string; value?: number }) {
   return (
     <span className="ax-slot" data-g="empty">
-      <Gauge size={30} />
-      {label}
+      <Gauge size={30} value={value} ring={value !== undefined} />
+      <span data-slot-label="">{label}</span>
     </span>
   );
 }
@@ -283,8 +284,9 @@ export const SOURCE_STATS = `${timesLabel(SOURCE.times)} their average · ${view
 /**
  * The remix card (thread-next/remix-answer.tsx): the source row, HER adapted hook in quotes as the headline, the slot
  * "Simulate the hook", the borrowed format as numbered steps, "Script it" with "How to film it", then Copy and Save.
+ * `hook`: the number the hook's simulation ends on, for a player that runs it (steal/steal-engine.ts).
  */
-export function RemixCard() {
+export function RemixCard({ hook }: { hook?: number } = {}) {
   return (
     <div className="ax-card ax-rx">
       <div className="ax-src ax-land ax-l0">
@@ -297,7 +299,7 @@ export function RemixCard() {
       </div>
       <p className="ax-hl ax-land ax-l1">{`“${SAMPLE.remix.hook}”`}</p>
       <div className="ax-land ax-l2">
-        <Slot label={LABELS.simulateHook} />
+        <Slot label={LABELS.simulateHook} value={hook} />
       </div>
       <ol className="ax-steps ax-land ax-l3">
         {SAMPLE.remix.steps.map((step, i) => (

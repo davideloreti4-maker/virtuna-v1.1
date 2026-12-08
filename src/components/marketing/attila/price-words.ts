@@ -1,7 +1,7 @@
 // src/components/marketing/attila/price-words.ts
 import * as pricing from "@/lib/pricing";
 
-import { count, SCALE, short } from "./scale";
+import { count, SCALE } from "./scale";
 import { WORDS } from "./words";
 
 /**
@@ -85,27 +85,33 @@ export type CompareCell = string | boolean;
 export type CompareRow = { label: string; cells: readonly CompareCell[] } | { label: string; all: string };
 export type CompareGroup = { title: string; rows: readonly CompareRow[] };
 
-/** One line of what the dollar buys: the thing, and the short note beside it. */
-export type StackRow = { what: string; note: string };
-
 export type PriceWords = {
   trialPrice: string; trialDays: number; trialCredits: number; monthly: string;
   /** How many videos the trial's credits test: the offer is said in these ("Test 5 videos for $1."). */
   trialTests: number;
-  headerAction: string; offerTitle: string; underClose: string; underCards: string;
-  /** The line under the close's action: the free part first, then the dollar, what follows, the way out. */
-  actionTerms: string;
-  /** The hero's shorter line under its action, for a phone's first screen: the same facts in three beats. */
-  heroTerms: string;
-  /** What the dollar gets, above the cards: the trial's own contents. */
-  stack: { title: string; rows: readonly StackRow[] };
+  headerAction: string; offerTitle: string;
   reminder: { title: string; line: string } | null;
   costLast: string; afterTrialQuestion: string; afterTrialAnswer: string;
   /** The trial terms, said once above the cards. */
   trialLine: string;
   /** The monthly plans pricing offers, cheapest first (Creator, Pro, Studio), then Yearly while pricing has ANNUAL. */
   plans: readonly PlanCard[];
+  /** The offer card (offer.tsx): the trial said first, then the monthly plans as rows to pick from. */
+  card: OfferCardWords;
   compare: { columns: readonly { id: PlanCard["id"]; name: string; price: string }[]; groups: readonly CompareGroup[] };
+};
+
+/** One plan row of the offer card: its name, "Best value" when pricing marks it, its price, what it gives, its terms. */
+export type OfferRow = { id: LandingPlanId; name: string; badge: string | null; price: string; per: string; allowance: string; then: string };
+export type OfferCardWords = {
+  /** "$1", "for 3 days", "5 video tests · 50 credits" */
+  price: string; forDays: string; inside: string;
+  /** what the dollar gets: the audience and the tests (the library's line is said with the live count, offer.tsx) */
+  gets: readonly string[];
+  pick: string;
+  rows: readonly OfferRow[];
+  /** the row picked before anyone touches it: Pro, or the first */
+  first: LandingPlanId;
 };
 
 type SourcePlan = PricingSource["PLANS"][number];
@@ -126,7 +132,7 @@ const MIX_TENTHS = { tests: 6, remixes: 3 } as const;
 /** Every word on the landing that carries a price, a trial term or a credit count, from `src` alone. */
 export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIVE }: { seatsLive?: boolean } = {}): PriceWords {
   const { TRIAL, CREDIT_COSTS, ANNUAL, UNLIMITED_DAILY_CREDIT_CEILING: perDay } = src;
-  const { plans: pw, compare: cw, stack: sw, cancel, setup } = WORDS.offer;
+  const { plans: pw, compare: cw, cancel } = WORDS.offer;
 
   const creator = src.PLANS.find((p) => p.id === "starter");
   if (!creator) throw new Error("pricing: the Creator plan (id starter) is missing");
@@ -284,35 +290,33 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
     },
   ];
 
-  // the free part first (words.ts `offer.setup`), then the dollar: a visitor's first money fact is "free"
-  const actionTerms = `${setup} ${TRIAL.price} at your first test: ${trialTests} tests over ${TRIAL.days} days, then ${monthly} a month. ${cancel}.`;
   /** the monthly plans as the answer after the trial lists them: "$49 a month for Creator, $99 for Pro" */
   const planPrices = (shown.length ? shown : [creator])
     .map((p, i) => (i === 0 ? `${p.price} ${pw.per} for ${p.name}` : `${p.price} for ${p.name}`))
     .join(", ");
   const paidOnly = `Cancel before then and you’ve paid ${TRIAL.price}, nothing more.`;
 
+  const cw2 = WORDS.offer.card;
+  const rows: OfferRow[] = shown.map((p) => ({
+    id: p.id, name: p.name, badge: p.badge ?? null, price: p.price, per: cw2.per,
+    allowance: p.creditsPerMonth === null ? cw2.unlimited(num(testsOf(perDay))) : cw2.perMonth(num(testsOf(p.creditsPerMonth))),
+    then: cw2.then(p.price, p.name, TRIAL.price),
+  }));
+  const card: OfferCardWords = {
+    price: TRIAL.price, forDays: cw2.forDays(TRIAL.days), inside: cw2.inside(num(trialTests), num(TRIAL.credits)),
+    gets: [cw2.audience(count(SCALE.viewersPerTest)), cw2.tests(num(trialTests))],
+    pick: cw2.pick(TRIAL.days),
+    rows,
+    first: (firstPick(rows.map((r) => r.id)) as LandingPlanId),
+  };
+
   return {
+    card,
     trialPrice: TRIAL.price, trialDays: TRIAL.days, trialCredits: TRIAL.credits, monthly,
     trialTests,
     headerAction,
     offerTitle: `Test ${trialTests} videos for ${TRIAL.price}.`,
-    actionTerms,
-    // three beats a phone reads at a glance: no card, the dollar and what follows, the way out
-    heroTerms: `${WORDS.offer.noCard} · ${TRIAL.price} for ${TRIAL.days} days, then ${monthly} a month · ${cancel}`,
-    underClose: actionTerms,
-    underCards: `Setting up is free: your audience is built before you pay. The ${TRIAL.price} starts with your first test.`,
     trialLine: `${TRIAL.price} gets you ${TRIAL.days} days and ${num(TRIAL.credits)} credits, enough to test ${trialTests} videos. After that, the plan you picked below. Cancel before the ${TRIAL.days} days end and you’ve paid ${TRIAL.price}, nothing more.`,
-    stack: {
-      title: sw.title(TRIAL.price),
-      rows: [
-        { what: sw.audience(count(SCALE.viewersPerTest)), note: sw.audienceNote },
-        { what: sw.tests(num(trialTests)), note: sw.testsNote },
-        { what: sw.library(count(SCALE.videos)), note: sw.libraryNote(short(SCALE.views)) },
-        { what: sw.make, note: sw.makeNote(num(TRIAL.credits)) },
-        { what: sw.strategist, note: sw.strategistNote },
-      ],
-    },
 
     plans: cards,
     compare: { columns: columns.map(({ id, name, price }) => ({ id, name, price })), groups },
