@@ -26,13 +26,16 @@ const NO_TRIAL = { trialStartedAt: null, trialEndsAt: null };
 const U1 = { id: "u1" };
 const ANON = { id: "anon-1", is_anonymous: true };
 
+const ROW_ERROR = { code: "08006", message: "conn lost", details: null, hint: null };
+
 /** The user's own client: a subscription row, the ledger's delivered-run count, and the audiences table. */
-function userClient(opts: { row?: Record<string, unknown> | null; priorRuns?: number; calibrated?: boolean; throwOnRow?: boolean } = {}) {
+function userClient(opts: { row?: Record<string, unknown> | null; priorRuns?: number; calibrated?: boolean; rowError?: boolean } = {}) {
   const from = vi.fn((table: string) => {
     const b: Record<string, unknown> = {};
     for (const m of ["select", "eq", "not", "gte", "limit"]) b[m] = () => b;
     b.maybeSingle = async () => {
-      if (table === "user_subscriptions" && opts.throwOnRow) throw new Error("conn lost");
+      // supabase-js RESOLVES a failed read; it never throws. A throwing fake reaches the catch with or without the error check.
+      if (table === "user_subscriptions" && opts.rowError) return { data: null, error: ROW_ERROR };
       if (table === "audiences") return { data: opts.calibrated ? { id: "aud-1" } : null, error: null };
       return { data: opts.row ?? null, error: null };
     };
@@ -154,10 +157,10 @@ describe("getCreditQuotaVerdict under usd", () => {
   });
   it("a failed tier read fails open for a user and closed for an anonymous visitor, in the usd shape", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await getCreditQuotaVerdict(userClient({ throwOnRow: true }), U1, "hooks", 1, NOW)).toMatchObject({ meter: "usd", allowed: true });
-    expect(errors).toHaveBeenLastCalledWith(expect.stringContaining("tier lookup failed — failing open"), expect.any(Error));
-    expect(await getCreditQuotaVerdict(userClient({ throwOnRow: true }), ANON, "score", 10, NOW)).toMatchObject({ meter: "usd", allowed: false, reason: "demo_used" });
-    expect(errors).toHaveBeenLastCalledWith(expect.stringContaining("tier lookup failed — failing CLOSED (anonymous)"), expect.any(Error));
+    expect(await getCreditQuotaVerdict(userClient({ rowError: true }), U1, "hooks", 1, NOW)).toMatchObject({ meter: "usd", allowed: true });
+    expect(errors).toHaveBeenLastCalledWith(expect.stringContaining("tier lookup failed — failing open"), ROW_ERROR);
+    expect(await getCreditQuotaVerdict(userClient({ rowError: true }), ANON, "score", 10, NOW)).toMatchObject({ meter: "usd", allowed: false, reason: "demo_used" });
+    expect(errors).toHaveBeenLastCalledWith(expect.stringContaining("tier lookup failed — failing CLOSED (anonymous)"), ROW_ERROR);
     expect(errors).toHaveBeenCalledTimes(2);
   });
 });
