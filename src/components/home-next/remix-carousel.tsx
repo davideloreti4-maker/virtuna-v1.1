@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { badgeOf, cardName, handleOf, lineOf, shownViews } from "@/lib/discover-next/card";
 import type { CardVideo } from "@/lib/discover-next/hub-data";
 import { basisOf, viewsLabel } from "@/lib/multiple-words";
+import { PLATFORM_LABEL, type VideoPlatform } from "@/lib/platform/video-link";
 
 import { SectionHead } from "./section-head";
 
@@ -38,7 +39,7 @@ import { SectionHead } from "./section-head";
  * width: on a 390 phone two cards and the edge of a third.
  *
  * A tap on the card opens its preview in the app (a bottom sheet on a phone, a dialog from md up): the
- * line whole, the still, its numbers and its creator, Remix, and the original on TikTok as a link.
+ * line whole, the still, its numbers and its creator, Remix, and the original on its platform as a link.
  *
  * While the picks load: four outlines in the same place, so nothing moves when they land. Loaded and
  * empty (or failed): nothing, and no space.
@@ -215,8 +216,9 @@ function DropCard<T extends RemixDrop>({
  * A video's preview (owner 2026-12-05): the look's own sheet (`AnswerSheet`: a bottom sheet on a phone,
  * a dialog from md up), named by the spoken line in quotes. The still at the height of a phone screen
  * beside its numbers (the views; the score and what it is measured against) and its creator, the
- * original on TikTok as a link (a new tab, said), then Remix: the same handoff as the card's (it arms
- * the field with the link; nothing runs until the creator sends, and the line under it says so).
+ * original on TikTok or Instagram as a link (a new tab, said), then Remix: the same handoff as the
+ * card's (it arms the field with the link; nothing runs until the creator sends, and the line under it
+ * says so).
  */
 function RemixPreview<T extends RemixDrop>({
   drop,
@@ -238,6 +240,8 @@ function RemixPreview<T extends RemixDrop>({
   const views = shownViews(card.views);
   const score = badgeOf(card);
   const handle = handleOf(card.handle);
+  // The pick's own platform (the row reads TikTok and Instagram): its mark and where its link goes.
+  const source: VideoPlatform = (card.platform ?? "").trim().toLowerCase() === "instagram" ? "instagram" : "tiktok";
   return (
     <AnswerSheet open={open} onOpenChange={onOpenChange} title={line ? `\u201C${line}\u201D` : cardName(card)} returnFocus={returnFocus}>
       <div data-part="remix-preview" className="mt-4 flex gap-4">
@@ -263,7 +267,7 @@ function RemixPreview<T extends RemixDrop>({
               <div className="flex flex-col">
                 <dt className="order-2 text-label text-foreground-secondary">creator</dt>
                 <dd className="flex min-w-0 items-center gap-1.5 text-ui font-[560] text-foreground">
-                  <PlatformLogo platform="tiktok" size={14} />
+                  <PlatformLogo platform={source} size={14} />
                   <span className="truncate">@{handle}</span>
                 </dd>
               </div>
@@ -276,7 +280,7 @@ function RemixPreview<T extends RemixDrop>({
               rel="noopener noreferrer"
               className="tap-44 mt-auto inline-flex items-center gap-1 self-start pt-3 text-meta font-[560] text-foreground-secondary transition-colors duration-150 hover:text-foreground"
             >
-              Open on TikTok
+              Open on {PLATFORM_LABEL[source]}
               <ArrowUpRight size={13} weight="bold" aria-hidden />
               <span className="sr-only">(opens in a new tab)</span>
             </a>
