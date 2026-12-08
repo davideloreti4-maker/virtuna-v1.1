@@ -24,6 +24,18 @@ beforeEach(() => {
   resolveUserAudience.mockClear();
 });
 
+let connected: Array<{ platform: string; is_primary: boolean }>;
+let connectedFails: boolean;
+const listConnectedAccounts = vi.fn(async () => {
+  if (connectedFails) throw new Error("connection reset");
+  return connected;
+});
+beforeEach(() => {
+  connected = [];
+  connectedFails = false;
+  listConnectedAccounts.mockClear();
+});
+
 vi.setConfig({ testTimeout: 60_000 });
 
 async function load(flag: boolean) {
@@ -31,6 +43,10 @@ async function load(flag: boolean) {
   vi.doMock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: flag }));
   vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }) }));
   vi.doMock("@/lib/audience/resolve-user-audience", () => ({ resolveUserAudience }));
+  vi.doMock("@/lib/connected-accounts/connected-accounts-repo", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/connected-accounts/connected-accounts-repo")>()),
+    listConnectedAccounts,
+  }));
   const page = await import("../page");
   return {
     Page: page.default,
@@ -46,12 +62,20 @@ afterEach(() => {
   vi.doUnmock("@/lib/flags/new-look");
   vi.doUnmock("@/lib/supabase/server");
   vi.doUnmock("@/lib/audience/resolve-user-audience");
+  vi.doUnmock("@/lib/connected-accounts/connected-accounts-repo");
   vi.resetModules();
 });
 
 type Params = { door?: string; source?: string; handle?: string; mode?: string };
 const search = (params: Params = {}) => ({ searchParams: Promise.resolve(params) });
-type Element = ReactElement<{ initialDoor?: unknown; prefill?: unknown; prefillHandle?: unknown; inUse?: unknown; children?: ReactNode }>;
+type Element = ReactElement<{
+  initialDoor?: unknown;
+  prefill?: unknown;
+  prefillHandle?: unknown;
+  inUse?: unknown;
+  initialPlatform?: unknown;
+  children?: ReactNode;
+}>;
 
 /** Every element under `node`, depth first (the old page's tree is plain elements). */
 function elementsIn(node: ReactNode): Element[] {
@@ -84,6 +108,7 @@ describe("/audience/new, flag off: as before", () => {
     const { Page } = await load(false);
     await Page(search());
     expect(resolveUserAudience).not.toHaveBeenCalled();
+    expect(listConnectedAccounts).not.toHaveBeenCalled();
   });
 
   it("keeps its title", async () => {
@@ -155,6 +180,32 @@ describe("/audience/new, flag on: the new page", () => {
     given();
     const { Page } = await load(true);
     expect(((await Page(search())) as Element).props).toMatchObject({ inUse: false });
+  });
+
+  it.each([
+    [[], "tiktok"],
+    [[{ platform: "instagram", is_primary: true }], "instagram"],
+    [[{ platform: "tiktok", is_primary: true }, { platform: "instagram", is_primary: false }], "tiktok"],
+    [[{ platform: "youtube", is_primary: true }, { platform: "instagram", is_primary: false }], "instagram"],
+  ] as const)("connected %j: your own account starts on %s", async (accounts, platform) => {
+    connected = accounts.map((a) => ({ ...a }));
+    const { Page } = await load(true);
+    expect(((await Page(search())) as Element).props).toMatchObject({ initialPlatform: platform });
+    expect(listConnectedAccounts).toHaveBeenCalledWith(expect.anything(), "u-1");
+  });
+
+  it.each([
+    ["signed out", () => {
+      user = null;
+    }],
+    ["the read fails", () => {
+      connectedFails = true;
+    }],
+  ] as const)("%s: TikTok", async (_case, given) => {
+    connected = [{ platform: "instagram", is_primary: true }];
+    given();
+    const { Page } = await load(true);
+    expect(((await Page(search())) as Element).props).toMatchObject({ initialPlatform: "tiktok" });
   });
 
   it("keeps the same title", async () => {

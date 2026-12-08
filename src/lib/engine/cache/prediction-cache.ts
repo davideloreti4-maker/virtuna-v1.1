@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { createLogger } from "@/lib/logger";
 import { ENGINE_VERSION } from "@/lib/engine/version";
 import type { AnalysisInput, PredictionResult, SignalAvailability } from "@/lib/engine/types";
+import { parseVideoLink, type VideoPlatform } from "@/lib/platform/video-link";
 
 const log = createLogger({ module: "prediction-cache" });
 
@@ -23,12 +24,18 @@ export function cacheKey(contentHash: string, userId: string): string {
 
 /**
  * Deterministic SHA-256 of the input. Per CONTEXT D-10:
- * - video_upload mode → hash of buffer bytes
- * - tiktok_url mode → hash of trimmed URL string
+ * - video_upload mode → hash of buffer bytes (or the storage path); `::platform=instagram` when the run
+ *   reads it as an Instagram Reel (spec 2026-12-07 §2-D) — TikTok uploads keep their keys
+ * - tiktok_url mode → hash of trimmed URL string (unchanged: older rows keep their keys)
+ * - video_url mode → hash of the link's canonical URL (parseVideoLink), so `/reels/`, `/p/`, `?igsh=`
+ *   and a username prefix of one reel are one cache entry (spec 2026-12-07 §2-C)
  * - text mode → hash of trimmed content_text
  * Uses node:crypto built-in (zero deps, hardware-accelerated per RESEARCH standard stack).
+ *
+ * `runPlatform` is the run's platform (resolveRunPlatform); only an upload reads it — a link's platform
+ * is already in its URL, and text is always TikTok.
  */
-export function computeContentHash(input: AnalysisInput, videoBuffer?: Buffer): string {
+export function computeContentHash(input: AnalysisInput, videoBuffer?: Buffer, runPlatform?: VideoPlatform): string {
   const h = createHash("sha256");
   if (input.input_mode === "video_upload") {
     if (videoBuffer) {
@@ -37,12 +44,22 @@ export function computeContentHash(input: AnalysisInput, videoBuffer?: Buffer): 
       // No buffer in new signed-URL path — hash the storage path instead.
       h.update(input.video_storage_path.trim());
     }
+    // The same file read as an Instagram Reel is a different Reading: keyed apart. Nothing is
+    // appended for TikTok, so every existing upload key stays byte-identical.
+    if (runPlatform === "instagram") h.update("::platform=instagram");
     // D-14: fold mode segment ONLY for remix so score hashes stay byte-identical (strategy 5a).
     if (input.mode === "remix") h.update("::mode=remix");
     return h.digest("hex");
   }
   if (input.input_mode === "tiktok_url" && input.tiktok_url) {
     h.update(input.tiktok_url.trim());
+    // D-14: fold mode segment ONLY for remix so score hashes stay byte-identical (strategy 5a).
+    if (input.mode === "remix") h.update("::mode=remix");
+    return h.digest("hex");
+  }
+  if (input.input_mode === "video_url" && input.video_url) {
+    const link = input.video_url.trim();
+    h.update(parseVideoLink(link)?.canonicalUrl ?? link);
     // D-14: fold mode segment ONLY for remix so score hashes stay byte-identical (strategy 5a).
     if (input.mode === "remix") h.update("::mode=remix");
     return h.digest("hex");

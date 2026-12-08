@@ -2,7 +2,7 @@
  * Remix and "Test on my viewers": where each is offered. Pure.
  */
 
-import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
+import { parseVideoLink } from "@/lib/platform/video-link";
 
 import { webAddress } from "./video-words";
 
@@ -19,9 +19,11 @@ export function remixOffered(platform: string | null | undefined, videoUrl: stri
   return REMIX_PLATFORMS.has((platform ?? "").trim().toLowerCase()) && webAddress(videoUrl) !== null;
 }
 
-/** "Test on my viewers" (funnel spec 3.3): a TikTok video whose link the Test's link mode reads. */
+/** "Test on my viewers" (funnel spec 3.3): a TikTok or Instagram video whose link the Test's link mode
+ *  reads, of the video's own platform (spec 2026-12-07 §2-C). Remix stays TikTok-only (REMIX_PLATFORMS). */
 export function testOffered(platform: string | null | undefined, videoUrl: string | null | undefined): boolean {
-  return (platform ?? "").trim().toLowerCase() === "tiktok" && TIKTOK_URL_PATTERN.test((videoUrl ?? "").trim());
+  const link = parseVideoLink((videoUrl ?? "").trim());
+  return link !== null && link.platform === (platform ?? "").trim().toLowerCase();
 }
 
 /** The longest brief the Remix sheet takes: the Remix dialog's `MAX_BRIEF` (a client module this

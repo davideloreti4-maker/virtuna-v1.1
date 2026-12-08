@@ -68,3 +68,54 @@ describe("AnalysisInputSchema — mode field", () => {
     expect(result.mode).toBe("remix");
   });
 });
+
+describe("AnalysisInputSchema — video_url (spec 2026-12-07 §2-C)", () => {
+  const REEL = "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==";
+
+  it("accepts an Instagram reel link", () => {
+    const result = AnalysisInputSchema.parse({ input_mode: "video_url", video_url: REEL, content_type: "video" });
+    expect(result.input_mode).toBe("video_url");
+    expect(result.video_url).toBe(REEL);
+  });
+
+  it("accepts a TikTok video link", () => {
+    const result = AnalysisInputSchema.parse({
+      input_mode: "video_url",
+      video_url: "https://www.tiktok.com/@creator/video/1234567890",
+      content_type: "video",
+    });
+    expect(result.input_mode).toBe("video_url");
+  });
+
+  it("refuses video_url mode with no link", () => {
+    expect(() => AnalysisInputSchema.parse({ input_mode: "video_url", content_type: "video" })).toThrow(
+      "Required field missing for selected input_mode",
+    );
+  });
+
+  it("refuses a link that is not TikTok or Instagram", () => {
+    expect(() =>
+      AnalysisInputSchema.parse({
+        input_mode: "video_url",
+        video_url: "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+        content_type: "video",
+      }),
+    ).toThrow("Paste a TikTok or Instagram video link.");
+  });
+
+  it("still accepts tiktok_url from older clients", () => {
+    const result = AnalysisInputSchema.parse({
+      input_mode: "tiktok_url",
+      tiktok_url: "https://www.tiktok.com/@creator/video/1234567890",
+      content_type: "video",
+    });
+    expect(result.input_mode).toBe("tiktok_url");
+  });
+
+  it("takes an optional platform of tiktok or instagram, nothing else", () => {
+    const upload = { input_mode: "video_upload", video_storage_path: "user-abc/clip.mp4", content_type: "video" };
+    expect(AnalysisInputSchema.parse({ ...upload, platform: "instagram" }).platform).toBe("instagram");
+    expect(AnalysisInputSchema.parse(upload).platform).toBeUndefined();
+    expect(() => AnalysisInputSchema.parse({ ...upload, platform: "youtube" })).toThrow();
+  });
+});

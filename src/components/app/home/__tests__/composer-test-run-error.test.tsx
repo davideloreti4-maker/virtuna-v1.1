@@ -186,7 +186,7 @@ describe("the Test run's failure turn", () => {
     // The video pipeline is what re-runs, on the same URL.
     await waitFor(() => expect(streamStart).toHaveBeenCalledTimes(1));
     expect(streamStart).toHaveBeenCalledWith(
-      expect.objectContaining({ input_mode: 'tiktok_url', tiktok_url: TIKTOK_URL }),
+      expect.objectContaining({ input_mode: 'video_url', video_url: TIKTOK_URL }),
     );
     // …and emphatically NOT the chat route, which is what the disarmed composer would send.
     expect(

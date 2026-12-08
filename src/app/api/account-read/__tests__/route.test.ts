@@ -299,7 +299,22 @@ describe("POST /api/account-read — a failure that is ours says so", () => {
     return JSON.parse(frame.split("\n").find((l) => l.startsWith("data: "))!.slice(6)) as Record<string, unknown>;
   };
 
-  it.each(["quota", "provider_unavailable", "timed_out"] as const)("%s", async (kind) => {
+  it("quota: the usage-cap sentence under its own cause (spec 2026-12-07 §4), not `scrape_failed`", async () => {
+    mockGenerate.mockResolvedValue({
+      error: "scrape_failed",
+      message: new ApifyRunError("quota", "Monthly usage hard limit exceeded").message,
+    });
+    const data = await errorData();
+
+    expect(data.message).toBe("Attila can't read videos right now. Nothing was charged.");
+    // Its own cause, so the stream hook can name it (`upstreamLimit`) and every surface draws the
+    // spec's sentence, not the account read's "Try again in a few minutes".
+    expect(data.cause).toBe("upstream_limit");
+    expect(data.retry).toBe(true);
+    expect(mockBillUsage).not.toHaveBeenCalled();
+  });
+
+  it.each(["provider_unavailable", "timed_out"] as const)("%s", async (kind) => {
     mockGenerate.mockResolvedValue({
       error: "scrape_failed",
       message: new ApifyRunError(kind, "Monthly usage hard limit exceeded").message,
@@ -310,7 +325,7 @@ describe("POST /api/account-read — a failure that is ours says so", () => {
     expect(String(data.message)).toMatch(/nothing was charged/i);
     expect(String(data.message)).toMatch(/try again/i);
     expect(String(data.message)).not.toMatch(/handle|apify|\[|scrape|track/i);
-    // Not `scrape_failed`: the client reads that as "TikTok didn't let us load your posts".
+    // Not `scrape_failed`: the client reads that as "We couldn’t load your posts".
     expect(data.cause).toBe("source_unavailable");
     expect(data.retry).toBe(true);
     expect(mockBillUsage).not.toHaveBeenCalled();
@@ -348,5 +363,19 @@ describe("POST /api/account-read — never a message with no read under it", () 
     mockGenerate.mockResolvedValue({ ...SUCCESS_READ, profile: null });
     await drain(await POST(persistReq()));
     expect(mockInsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/account-read — the account is read on its own platform (spec 2026-12-07 §2-A)", () => {
+  it("a personal audience with no platform on file is read on TikTok", async () => {
+    await drain(await POST(req()));
+    expect(mockGenerate.mock.calls[0]![2]).toMatchObject({ platform: "tiktok" });
+  });
+
+  it("an Instagram personal audience is read on Instagram", async () => {
+    mockListAudiences.mockResolvedValue([{ ...PERSONAL_AUDIENCE, platform: "instagram" }]);
+    await drain(await POST(req()));
+    expect(mockGenerate.mock.calls[0]![0]).toBe("zachking");
+    expect(mockGenerate.mock.calls[0]![2]).toMatchObject({ platform: "instagram" });
   });
 });

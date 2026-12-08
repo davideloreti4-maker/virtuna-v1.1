@@ -29,7 +29,7 @@ import { buildThreadLaunchHref } from "@/lib/room-contract/thread-launch";
 import type { Verb } from "@/lib/room-contract/types";
 import { ensureAnonymousSession } from "@/lib/auth/anonymous";
 import { stagePendingUpload, clearPendingUpload } from "@/lib/onboarding/pending-upload";
-import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
+import { parseVideoLink } from "@/lib/platform/video-link";
 
 /** Mirrors `VideoUpload`'s client-side checks so the hero rejects at the same boundary the
  *  thread would — a fast UX reject only; /api/analyze re-validates as the trust boundary. */
@@ -95,11 +95,11 @@ export function HeroEntry() {
   };
 
   const onLaunch = (input: string, launchVerb: Verb) => {
-    // A Test run needs a real TikTok URL to run headless — mirrors the server regex at
-    // /api/analyze and the thread's own check, so the visitor learns here rather than after
-    // a navigation. Every other verb takes free text.
-    if (launchVerb === "Test" && !TIKTOK_URL_PATTERN.test(input.trim())) {
-      setError("That doesn't look like a TikTok link. Paste a TikTok URL, or drop the video file.");
+    // A Test run needs a real TikTok or Instagram video link to run headless — the same parser
+    // /api/analyze and the thread check with, so the visitor learns here rather than after a
+    // navigation. Every other verb takes free text.
+    if (launchVerb === "Test" && parseVideoLink(input.trim()) === null) {
+      setError("Paste a TikTok or Instagram video link.");
       return;
     }
     void launch(input, launchVerb);

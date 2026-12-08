@@ -16,7 +16,34 @@
  *  - determinism: same input → same patterns
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// The Apify client is the network boundary: stood in for so ONE case below can run the real provider and the real
+// instagram.ts and read the actor input it sends. Every other case hands generateAccountRead its own provider.
+const fakeApify = vi.hoisted(() => ({
+  items: {} as Record<string, unknown[]>,
+  calls: [] as Array<{ actorId: string; input: Record<string, unknown> }>,
+}));
+vi.mock("apify-client", () => {
+  class ApifyClient {
+    actor(actorId: string) {
+      return {
+        call: async (input: Record<string, unknown>) => {
+          fakeApify.calls.push({ actorId, input });
+          return { defaultDatasetId: `ds:${actorId}`, status: "SUCCEEDED" };
+        },
+      };
+    }
+    dataset(id: string) {
+      return { listItems: async () => ({ items: fakeApify.items[id.replace(/^ds:/, "")] ?? [] }) };
+    }
+  }
+  return { ApifyClient };
+});
+
+import probe from "@/lib/scraping/__tests__/fixtures/instagram-reels.json";
+import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
+import { IG_PROFILE_ACTOR, IG_REEL_ACTOR } from "@/lib/scraping/instagram";
 import {
   generateAccountRead,
   ACCOUNT_READ_PLAN,
@@ -24,7 +51,8 @@ import {
   TRACK_RECORD_MIN_ROWS,
   type AccountReadResult,
 } from "../account-read";
-import type { ProfileData, VideoData } from "@/lib/scraping/types";
+import type { ProfileBundle, ProfileData, VideoData } from "@/lib/scraping/types";
+import type { VideoPlatform } from "@/lib/platform/video-link";
 import type { Reconciliation } from "@/lib/flywheel/reconciliation-repo";
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -451,5 +479,152 @@ describe("generateAccountRead — the two scrapes race and either can win", () =
 
     expect(posts?.step).toBe(ACCOUNT_READ_PLAN[1]);
     expect(profile?.step).toBe(ACCOUNT_READ_PLAN[0]);
+  });
+});
+
+// ─── Instagram (spec 2026-12-07 §2-A) ────────────────────────────────────────
+
+const IG_PROFILE = makeProfile({
+  handle: "zachking",
+  displayName: "Zach King",
+  avatarUrl: "https://scontent-fco2-1.cdninstagram.com/v/t51.2885-19/zachking.jpg",
+  followerCount: 34_000_000,
+  heartCount: 0,
+});
+
+function makeReels(n: number): VideoData[] {
+  return Array.from({ length: n }, (_, i) =>
+    makeVideo({
+      platformVideoId: `DgReel${String(i).padStart(3, "0")}`,
+      videoUrl: `https://www.instagram.com/reel/DgReel${String(i).padStart(3, "0")}/`,
+      caption: i % 2 === 0 ? "How I made this trick" : "Is it too soon for Christmas?",
+      views: 1_000_000 + i * 10_000,
+      shares: null,
+      saves: null,
+      durationSeconds: i % 2 === 0 ? 19 : 41,
+      coverUrl: `https://scontent-fco2-1.cdninstagram.com/v/t51/DgReel${i}.jpg`,
+    }),
+  );
+}
+
+/** A provider whose TikTok scrapes refuse to run: an Instagram read must use the bundle alone. */
+function makeInstagramProvider(opts: { profile?: ProfileData; videos?: VideoData[]; throws?: boolean } = {}) {
+  const bundleCalls: Array<{ handle: string; limit?: number; opts?: { platform?: VideoPlatform } }> = [];
+  const provider = {
+    async scrapeProfile(): Promise<ProfileData> {
+      throw new Error("the TikTok profile scrape ran for an Instagram account");
+    },
+    async scrapeVideos(): Promise<VideoData[]> {
+      throw new Error("the TikTok video scrape ran for an Instagram account");
+    },
+    async scrapeProfileBundle(
+      handle: string,
+      limit?: number,
+      onPartial?: (p: { profile: ProfileData | null; videos: VideoData[] }) => void,
+      o?: { platform?: VideoPlatform },
+    ): Promise<ProfileBundle> {
+      bundleCalls.push({ handle, limit, opts: o });
+      if (opts.throws) throw new Error("[apify:not_found_or_private] no reels");
+      const profile = opts.profile ?? IG_PROFILE;
+      onPartial?.({ profile, videos: [] });
+      return { profile, videos: opts.videos ?? makeReels(12), subCoverage: "none" };
+    },
+  };
+  return { provider, bundleCalls };
+}
+
+describe("generateAccountRead — an Instagram account", () => {
+  it("is read with ONE bundle of 20 reels on Instagram, never TikTok's two scrapes", async () => {
+    const { provider, bundleCalls } = makeInstagramProvider();
+    const result = await generateAccountRead("zachking", "u1", { ...RICH_DEPS(), platform: "instagram" }, provider);
+
+    expect(bundleCalls).toEqual([{ handle: "zachking", limit: 20, opts: { platform: "instagram" } }]);
+    expect("patterns" in result).toBe(true);
+    const read = result as Extract<AccountReadResult, { patterns: unknown }>;
+    expect(read.profile).toMatchObject({ handle: "zachking", displayName: "Zach King", followerCount: 34_000_000 });
+    expect(read.analyzedVideos).toHaveLength(12);
+    expect(read.analyzedVideos.every((v) => v.videoUrl.startsWith("https://www.instagram.com/reel/"))).toBe(true);
+    expect(read.patterns.recurringHooks.length).toBeGreaterThan(0);
+  });
+
+  it("through the REAL provider: the reel actor is asked for 20 reels, pinned skipped, and no TikTok actor runs", async () => {
+    fakeApify.calls.length = 0;
+    fakeApify.items = {
+      [IG_PROFILE_ACTOR]: [
+        {
+          username: "zachking",
+          fullName: "Zach King",
+          biography: "",
+          verified: true,
+          private: false,
+          followersCount: 34_000_000,
+          followsCount: 91,
+          postsCount: 4200,
+          profilePicUrl: "https://scontent.cdninstagram.com/pic.jpg",
+        },
+      ],
+      [IG_REEL_ACTOR]: probe.run1_profile.items,
+    };
+
+    await generateAccountRead(
+      "zachking",
+      "u1",
+      { ...RICH_DEPS(), platform: "instagram" },
+      new ApifyScrapingProvider("apify_api_test_token"),
+    );
+
+    const reel = fakeApify.calls.filter((c) => c.actorId === IG_REEL_ACTOR);
+    expect(reel).toEqual([
+      { actorId: IG_REEL_ACTOR, input: { username: ["zachking"], resultsLimit: 20, skipPinnedPosts: true } },
+    ]);
+    expect(fakeApify.calls.map((c) => c.actorId).sort()).toEqual([IG_PROFILE_ACTOR, IG_REEL_ACTOR].sort());
+    expect(fakeApify.calls.some((c) => c.actorId.startsWith("clockworks/"))).toBe(false);
+  });
+
+  it("closes the profile row when the profile lands, then the posts row", async () => {
+    const { provider } = makeInstagramProvider();
+    const stages: string[] = [];
+    const evidence: Array<{ step?: string }> = [];
+    await generateAccountRead(
+      "zachking",
+      "u1",
+      {
+        ...RICH_DEPS(),
+        platform: "instagram",
+        onStage: (name, status) => stages.push(`${name}:${status}`),
+        onEvidence: (e) => evidence.push(e as { step?: string }),
+      },
+      provider,
+    );
+    const [profileRow, postsRow] = ACCOUNT_READ_PLAN;
+    expect(stages).toEqual([`${profileRow}:active`, `${postsRow}:active`, `${profileRow}:done`, `${postsRow}:done`]);
+    expect(evidence.map((e) => e.step)).toEqual([profileRow, postsRow]);
+  });
+
+  it("a thin Instagram account is thin (P7 rule)", async () => {
+    const { provider } = makeInstagramProvider({ profile: makeProfile({ followerCount: 0 }), videos: makeReels(3) });
+    expect(await generateAccountRead("zachking", "u1", { ...RICH_DEPS(), platform: "instagram" }, provider)).toEqual({
+      fallback: "thin",
+    });
+  });
+
+  it("an Instagram read that fails is scrape_failed, with the error's own words", async () => {
+    const { provider } = makeInstagramProvider({ throws: true });
+    expect(await generateAccountRead("zachking", "u1", { ...RICH_DEPS(), platform: "instagram" }, provider)).toEqual({
+      error: "scrape_failed",
+      message: "[apify:not_found_or_private] no reels",
+    });
+  });
+
+  it("no platform: TikTok's two scrapes, and the bundle never runs", async () => {
+    const tiktok = makeProvider({ profile: makeProfile(), videos: makeRichVideos() });
+    const provider = {
+      ...tiktok,
+      async scrapeProfileBundle(): Promise<ProfileBundle> {
+        throw new Error("the bundle ran for a TikTok account");
+      },
+    };
+    const result = await generateAccountRead("creator", "u1", RICH_DEPS(), provider);
+    expect("patterns" in result).toBe(true);
   });
 });

@@ -74,6 +74,36 @@ describe("startVideoSimulation", () => {
     });
   });
 
+  it("an Instagram run's file (`<uid>/instagram-<id>.mp4`) re-runs as an Instagram Reel", async () => {
+    const fetchMock = vi.fn(async () => new Response(sse([STARTED]).stream, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await startVideoSimulation("user-1/instagram-req-1.mp4");
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      input_mode: "video_upload",
+      content_type: "video",
+      video_storage_path: "user-1/instagram-req-1.mp4",
+      platform: "instagram",
+    });
+  });
+
+  it.each(["user-1/tiktok-req-1.mp4", "user-1/clip.mp4", "user-1/instagram/clip.mp4", "user-1/my-instagram-clip.mp4"])(
+    "%s: the body is byte-for-byte what it always was (no platform)",
+    async (path) => {
+      const fetchMock = vi.fn(async () => new Response(sse([STARTED]).stream, { status: 200 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await startVideoSimulation(path);
+
+      const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(init.body).toBe(
+        JSON.stringify({ input_mode: "video_upload", content_type: "video", video_storage_path: path }),
+      );
+    },
+  );
+
   it("rejects when the server refuses (a credit wall, an error)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "no credits" }), { status: 402 })));
     await expect(startVideoSimulation("user-1/clip.mp4")).rejects.toThrow(/402/);

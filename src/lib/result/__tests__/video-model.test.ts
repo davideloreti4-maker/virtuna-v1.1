@@ -375,6 +375,7 @@ describe("videoStateOf: the one object the page renders from", () => {
     };
     expect(path({ input_mode: "video_upload", video_storage_path: "u1/a.mp4" })).toBe("u1/a.mp4");
     expect(path({ input_mode: "tiktok_url", video_storage_path: "u1/b.mp4" })).toBe("u1/b.mp4");
+    expect(path({ input_mode: "video_url", video_storage_path: "u1/instagram-r1.mp4" })).toBe("u1/instagram-r1.mp4");
     expect(path({ input_mode: "text", video_storage_path: "u1/c.mp4" })).toBeNull();
     expect(path({ input_mode: "video_upload", video_storage_path: null })).toBeNull();
   });
