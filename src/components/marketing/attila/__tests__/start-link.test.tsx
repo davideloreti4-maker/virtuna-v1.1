@@ -27,8 +27,8 @@ describe("StartLink", () => {
     expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
   });
 
-  it("says the same words in the header", () => {
-    render(<StartLink variant="header" />);
+  it("says the same words on the floating button", () => {
+    render(<StartLink variant="float" />);
     expect(screen.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
   });
 
@@ -42,7 +42,7 @@ describe("StartLink", () => {
 
   it("knows a session kept in chunks (the auth cookie split as .0, .1)", () => {
     document.cookie = "sb-x-auth-token.0=1; path=/";
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="float" />);
     expect(screen.getByRole("link", { name: WORDS.action.open })).toHaveAttribute("href", "/home");
   });
 
@@ -64,7 +64,7 @@ describe("StartLink", () => {
   });
 
   it("counts a visitor's click as landing_start, saying which button and the plan a card names", () => {
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="ink" />);
     render(<StartLink variant="float" />);
     render(<StartLink variant="cream" plan="pro" label="Pro" />);
     render(<StartLink variant="line" plan="starter" annual label="Year" />);
@@ -73,7 +73,7 @@ describe("StartLink", () => {
       fireEvent.click(a);
     }
     expect(seen).toEqual([
-      { event: "landing_start", payload: { where: "header" } },
+      { event: "landing_start", payload: { where: "main" } },
       { event: "landing_start", payload: { where: "float" } },
       { event: "landing_start", payload: { where: "plan", plan: "pro" } },
       { event: "landing_start", payload: { where: "plan", plan: "starter", cycle: "annual" } },
@@ -82,23 +82,18 @@ describe("StartLink", () => {
 
   it("does not count a signed-in visitor opening the app", () => {
     document.cookie = "sb-x-auth-token=1; path=/";
-    render(<StartLink variant="header" />);
+    render(<StartLink variant="float" />);
     const a = screen.getByRole("link", { name: WORDS.action.open });
     a.addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(a);
     expect(seen).toEqual([]);
   });
 
-  it("sets the price apart in its words and ends on an arrow; the header's has no arrow", () => {
+  it("sets the price apart in its words and ends on an arrow", () => {
     render(<StartLink variant="ink" />);
     const main = screen.getByRole("link", { name: START });
     expect(main.querySelector("b")).toHaveTextContent(TRIAL.price);
     expect(main.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    cleanup();
-    render(<StartLink variant="header" />);
-    const head = screen.getByRole("link", { name: START });
-    expect(head.querySelector("b")).toHaveTextContent(TRIAL.price);
-    expect(head.querySelector("svg")).toBeNull();
   });
 
   it("says a label without the price as it is", () => {

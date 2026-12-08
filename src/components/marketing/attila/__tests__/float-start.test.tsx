@@ -84,7 +84,8 @@ describe("FloatStart (the floating button on phones)", () => {
     const { obs, hero, close, offer, film, story, steal, viewers, header, float } = page();
     expect(obs).toBeDefined();
     for (const t of [hero, close, film, story, steal, viewers, offer]) expect(obs!.targets).toContain(t);
-    expect(obs!.targets).not.toContain(header);
+    // the header has no action button (owner 2026-12-08): nothing there to watch
+    expect(header).toBeNull();
     expect(obs!.targets).not.toContain(float);
   });
 

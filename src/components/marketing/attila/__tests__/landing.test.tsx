@@ -32,7 +32,7 @@ describe("AttilaLanding", () => {
     expect(container.querySelector("#why a")).toBeNull();
   });
 
-  it("leads with the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
+  it("leads with the pill, the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
     render(<AttilaLanding />);
     const h1 = screen.getByRole("heading", { level: 1 });
     // the headline as a reader hears it: the dataset's counted figure (scale.ts, the owner's), what it is, the goal
@@ -41,9 +41,17 @@ describe("AttilaLanding", () => {
     // (compared as written: the matcher folds the no-break space that keeps "1M views" on one line)
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
     const hero = h1.closest("section")!;
-    // no pill over the headline (clean-UX pass, owner 2026-12-08: "too much going on"): the headline opens the hero
-    expect(hero.querySelector('a[href="#clone"]')).toBeNull();
-    expect(hero.textContent).not.toContain("audience clones");
+    // the pill over the headline, back (owner 2026-12-08: "make it way better"): the audience ring, the twist in two
+    // tones, an arrow; one tap to the window's caption. Its viewers are scale.ts's, the test's size, never typed.
+    const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.lead} ${WORDS.hero.pill.who(count(SCALE.viewersPerTest))}` });
+    expect(pill).toHaveAccessibleName("Test your video on 1,000 audience clones");
+    expect(pill).toHaveAttribute("href", "#clone");
+    expect(pill.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pill.querySelector("b")).toHaveTextContent("1,000 audience clones");
+    // the ring, the arrow and the light round the hairline are drawn, never said; the light's rx is an attribute too
+    // (Safari before 17.4 ignores the CSS rx)
+    for (const svg of pill.querySelectorAll("svg")) expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(pill.querySelector('rect[pathLength="100"]')).toHaveAttribute("rx", "16");
     expect(hero.querySelector("#clone")).toHaveTextContent(WORDS.hero.clone.title);
     // the line: TikTok's icon, then the ledger's first row as counted, its creator's @ in the full tone (owner
     // 2026-12-07); it ends there (clean-UX pass 2026-12-08: "Stop guessing. Steal…" cut, the close says it)
@@ -62,7 +70,8 @@ describe("AttilaLanding", () => {
     expect(who.closest("a")).toBeNull();
     // the old covers row is gone: its six posts are the strip under the button (formats.tsx), shown once
     expect(hero.querySelector("[data-covers]")).toBeNull();
-    expect(hero.querySelectorAll(`img[src="${COVERS[0]!.img}"]`)).toHaveLength(1);
+    // (the moving strip holds the posts twice for its loop; the second copy is hidden from readers)
+    expect(hero.querySelectorAll(`li:not([aria-hidden]) img[src="${COVERS[0]!.img}"]`)).toHaveLength(1);
     // gone (owner 2026-12-07): the views chips, the terms line under the button, the three figures
     expect(hero.textContent).not.toContain("Views on real posts in the library");
     expect(hero.textContent).not.toMatch(/free|before you pay|no card/i);
@@ -101,8 +110,8 @@ describe("AttilaLanding", () => {
     expect(closeLinks[0]).toHaveAttribute("href", "/start");
     // the close says three short lines and nothing under its button
     expect(close.textContent).toBe(`${WORDS.close.title} ${WORDS.close.titleEnd(TRIAL.price).join(" ")}${START}`);
-    const header = within(screen.getByRole("banner"));
-    expect(header.getByRole("link", { name: START })).toHaveAttribute("href", "/start");
+    // the header has no action (owner 2026-12-08: "remove the try attila button from top nav")
+    expect(screen.getByRole("banner").querySelector('a[href^="/start"]')).toBeNull();
     // the offer: one button, for the plan picked (Pro first)
     expect(within(document.querySelector("[data-offer-card]")!).getByRole("link")).toHaveAttribute("href", "/start?plan=pro");
   });
@@ -129,7 +138,9 @@ describe("AttilaLanding", () => {
     render(<AttilaLanding />);
     // the strip (owner 2026-12-08, "with @ and views"): each post's creator once, beside the post, read from its link
     const strip = document.querySelector<HTMLElement>("[data-formats]")!;
-    for (const c of COVERS) expect(strip.textContent!.split(handleOf(c))).toHaveLength(2);
+    // (the loop's second copy, hidden from readers, repeats them)
+    const seen = [...strip.querySelectorAll("li:not([aria-hidden])")].map((li) => li.textContent).join(" ");
+    for (const c of COVERS) expect(seen.split(handleOf(c))).toHaveLength(2);
     // outside the strip, only the hero's line names anyone: the ledger's first row, once (owner 2026-12-07)
     const outside = document.body.textContent!.replace(strip.textContent!, "");
     expect(outside.split(handleOf(LEDGER[0]!).slice(1))).toHaveLength(2);

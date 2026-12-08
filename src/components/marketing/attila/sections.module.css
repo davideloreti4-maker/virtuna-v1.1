@@ -99,22 +99,30 @@
 }
 .out { width: 14px; height: 14px; }
 
-/* ── a result: before → after for one account ── */
-.rc { width: calc(100vw - 2 * var(--g) - 28px); max-width: 340px; padding: 16px; border-radius: 16px; background: var(--white); box-shadow: var(--edge); }
-.measure { margin-top: 16px; font-size: 13px; line-height: 18px; color: var(--mute); }
-.big { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
-.big > span { font-size: 24px; line-height: 30px; font-weight: 500; letter-spacing: -0.02em; color: rgba(255, 255, 255, 0.4); }
-.big svg { flex: none; align-self: center; width: 18px; height: 18px; color: rgba(255, 255, 255, 0.4); }
-.big b { min-width: 0; font-size: 44px; line-height: 48px; font-weight: 600; letter-spacing: -0.04em; }
-.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-.shots figcaption { margin-bottom: 6px; font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.4); font-variant-numeric: tabular-nums; }
-.shots figcaption.on { font-weight: 560; color: var(--text); }
-.shot { display: block; width: 100%; height: 112px; border-radius: 10px; object-fit: cover; object-position: top; background: #111111; box-shadow: inset 0 0 0 1px var(--line); }
-.shotArt { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px 8px; }
-.shotN { font-size: 15px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.shotGrid { display: grid; flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; width: 100%; }
-.shotGrid i { border-radius: 2px; background: rgba(255, 255, 255, 0.06); }
-.rc .see { margin-top: 12px; }
+/* ── a result: one account, before and after, as a pair of tall cards (VolumeReel's "Viral post | VolumeReel") ── */
+.rsec .pIn > h2 { text-align: center; }
+.rc { width: calc(100vw - 2 * var(--g) - 28px); max-width: 360px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pane { position: relative; aspect-ratio: 9 / 15; overflow: hidden; border-radius: 16px; background: #191919; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.pane[data-when="after"] { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34); }
+.paneShot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.paneArt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 46px 10px 0; }
+.paneArt small { max-width: 100%; overflow: hidden; font-size: 11px; line-height: 14px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; text-overflow: ellipsis; }
+.paneGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; width: 100%; margin-top: 8px; }
+.paneGrid i { aspect-ratio: 3 / 4; border-radius: 3px; background: rgba(255, 255, 255, 0.06); }
+/* the moment, in a chip at the top */
+.paneT { position: absolute; left: 8px; top: 8px; display: flex; height: 24px; align-items: center; padding: 0 9px; border-radius: 999px; background: rgba(20, 20, 19, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); font-size: 11.5px; line-height: 1; font-weight: 600; color: rgba(255, 255, 255, 0.6); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pane[data-when="after"] .paneT { color: var(--text); }
+/* the figure that changed, large, at the foot */
+.paneN { position: absolute; left: 0; right: 0; bottom: 0; display: grid; padding: 36px 12px 12px; background: linear-gradient(to top, #191919 35%, rgba(25, 25, 25, 0) 100%); }
+.paneN b { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.03em; color: rgba(255, 255, 255, 0.45); font-variant-numeric: tabular-nums; }
+.pane[data-when="after"] .paneN b { color: var(--text); }
+.paneN span { font-size: 12px; line-height: 16px; color: var(--mute); }
+/* who, in one line under the pair */
+.rwho { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+.rwho > b { min-width: 0; overflow: hidden; font-size: 13.5px; line-height: 19px; font-weight: 560; white-space: nowrap; text-overflow: ellipsis; }
+.rwho .pm { width: 16px; height: 16px; }
+.rwho .see { margin-top: 0; }
 
 /* ── their own videos: 9:16, played in place on a tap ── */
 .vc { position: relative; width: min(220px, 58vw); aspect-ratio: 9 / 16; overflow: hidden; isolation: isolate; border-radius: 16px; background: #1a1a1a; box-shadow: var(--edge); }
@@ -150,9 +158,18 @@
 .fstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); list-style: none; }
 .fstats b { display: block; font-size: 22px; line-height: 26px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .fstats span { display: block; font-size: 12px; line-height: 16px; color: var(--mute); }
+.fposts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px var(--g) 0; list-style: none; }
+.fposts li { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 12px; background: linear-gradient(180deg, #242424 0%, #161616 100%); box-shadow: var(--edge); }
+.fposts img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fposts span { position: absolute; left: 8px; right: 8px; bottom: 8px; display: grid; }
+.fposts b { display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fposts b svg { width: 14px; height: 14px; }
+.fposts small { overflow: hidden; font-size: 11px; line-height: 15px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; text-overflow: ellipsis; }
 @media (min-width: 1024px) {
   .fIn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 48px; row-gap: 16px; align-items: start; }
-  .fCard { margin: 0; }
+  .fIn > h2 { grid-row: 1 / span 2; }
+  .fCard,
+  .fposts { margin: 0; }
 }
 
 /* ── the offer: one card, the trial first, the plans as rows ── */
@@ -161,12 +178,13 @@
 .offer { margin-top: 24px; padding: 20px; border-radius: 20px; background: var(--white); box-shadow: var(--edge); }
 .dollar { display: flex; align-items: center; gap: 14px; }
 .dollar > b { font-size: 64px; line-height: 64px; font-weight: 640; letter-spacing: -0.055em; }
-.dollar > span { display: grid; }
-.dollar > span b { font-size: 18px; line-height: 24px; font-weight: 560; letter-spacing: -0.014em; }
-.dollar > span span { font-size: 14px; line-height: 20px; color: var(--mute); font-variant-numeric: tabular-nums; }
-/* the terms in one line, under the button: what follows for the plan picked, and the way out */
-.then { margin-top: 10px; text-align: center; font-size: 13px; line-height: 18px; color: rgba(255, 255, 255, 0.4); text-wrap: balance; }
-.pickT { margin-top: 20px; font-size: 13px; line-height: 18px; color: var(--mute); }
+.dollar > span { font-size: 18px; line-height: 24px; font-weight: 560; letter-spacing: -0.014em; }
+/* what the dollar gets, a check each, between two hairlines */
+.gets { display: grid; gap: 6px; margin-top: 16px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); list-style: none; font-size: 15px; line-height: 21px; }
+.gets li { display: flex; align-items: flex-start; gap: 10px; }
+.check { flex: none; width: 16px; height: 16px; margin-top: 2.5px; }
+.num { font-variant-numeric: tabular-nums; }
+.pickT { margin-top: 16px; font-size: 13px; line-height: 18px; color: var(--mute); }
 .rows { display: grid; gap: 6px; margin-top: 8px; }
 .rowP {
   display: flex;
@@ -197,27 +215,11 @@
 .rowPrice { flex: none; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
 .rowPrice b { font-size: 17px; font-weight: 600; color: var(--text); }
 .offerGo { width: 100%; margin-top: 16px; }
-/* the plans compared (price/plan-table.tsx): only what differs, a column per plan, Pro's column in the full tone */
-.ptab { margin-top: 8px; }
-.ptab table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13.5px; line-height: 19px; font-variant-numeric: tabular-nums; }
-.ptab th,
-.ptab td { padding: 11px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
-.ptab thead th { padding-top: 4px; font-size: 13px; font-weight: 560; color: var(--mute); }
-.ptab thead th[data-col="pro"] { color: var(--text); }
-.ptab tbody th { width: 28%; color: var(--mute); }
-.ptab td[data-col="pro"] { color: var(--text); }
-.ptab td { color: rgba(255, 255, 255, 0.72); }
-.ptab p { margin-top: 12px; font-size: 13px; line-height: 19px; color: rgba(255, 255, 255, 0.5); text-wrap: pretty; }
-.ptab p + p { margin-top: 6px; }
-.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; border: 0; clip: rect(0 0 0 0); white-space: nowrap; }
-.more { margin-top: 12px; }
-.more > summary { justify-content: center; }
 @media (min-width: 1024px) {
   .osec { padding-top: 112px; }
   .oIn { max-width: 520px; }
   .oh { text-align: center; }
   .offer { margin-top: 36px; padding: 28px; }
-  .more { max-width: 1120px; }
 }
 
 /* ── the trust line under the hero's button: faces, five stars, the score and where it is read ── */
@@ -234,32 +236,51 @@
 /* ── under the hero's button: formats that blew up, a row of real viral posts you swipe. Quiet: the line in the page's
    grey, covers with no frame, the views and the @ on each, the source line under them in the faint grey ── */
 .fmt { margin: 36px calc(-1 * var(--hg, var(--g))) 0; }
-.fmtT { padding: 0 var(--g); font-size: 13.5px; line-height: 19px; color: var(--mute); }
-.fmtRow {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 0 var(--g);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scroll-padding: 0 var(--g);
-  scrollbar-width: none;
-  list-style: none;
-  -webkit-overflow-scrolling: touch;
+/* over the strip: the library's views, counted (scale.ts), the figure in the full tone */
+.fmtT { padding: 0 var(--g); font-size: 15px; line-height: 21px; color: var(--mute); }
+.fmtT b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+/* the strip moves on its own (owner 2026-12-08): the track holds the posts twice and slides one copy's width, so it
+   never ends. Each tile carries its own 12 px space on its right (not a gap), so both copies are the same width and
+   the loop has no seam. The edges fade. */
+.fmtView {
+  margin-top: 14px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
 }
-.fmtRow::-webkit-scrollbar { display: none; }
-.fmtRow li { flex: none; scroll-snap-align: start; }
-.fmtRow a { position: relative; display: block; width: 104px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: #1a1a1a; color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.fmtRow a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.fmtRow img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
-.fmtW { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 1px; padding: 28px 8px 7px; background: linear-gradient(to top, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0) 100%); text-align: left; }
-.fmtW b { display: flex; align-items: center; gap: 4px; font-size: 14px; line-height: 18px; font-weight: 640; font-variant-numeric: tabular-nums; }
-.fmtW b svg { flex: none; width: 13px; height: 13px; }
-.fmtW small { overflow: hidden; font-size: 10.5px; line-height: 14px; color: rgba(255, 255, 255, 0.72); white-space: nowrap; text-overflow: ellipsis; }
-.fmtN { max-width: 34em; margin: 10px auto 0; padding: 0 var(--g); font-size: 12px; line-height: 17px; color: rgba(255, 255, 255, 0.4); text-wrap: balance; }
+.fmtRow { display: flex; width: max-content; list-style: none; animation: fmtRun 36s linear infinite; will-change: transform; }
+.fmtRow li { flex: none; padding-right: 12px; }
+@keyframes fmtRun {
+  to { transform: translateX(-50%); }
+}
+@media (hover: hover) {
+  .fmtView:hover .fmtRow { animation-play-state: paused; }
+}
+.fmtView:focus-within .fmtRow,
+:global([data-paused]) .fmtRow { animation-play-state: paused; }
+.fmtRow a { position: relative; display: block; width: 136px; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 14px; background: #1a1a1a; color: #ffffff; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.fmtRow a:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.fmtRow img,
+.fmtRow video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+/* a clip shows over its still once it plays */
+.fmtRow video { opacity: 0; transition: opacity 0.3s ease; }
+.fmtRow video[data-on] { opacity: 1; }
+.fmtW { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; display: grid; gap: 1px; padding: 32px 10px 9px; background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0) 100%); text-align: left; }
+.fmtW b { display: flex; align-items: center; gap: 4px; font-size: 15px; line-height: 19px; font-weight: 640; font-variant-numeric: tabular-nums; }
+.fmtW b svg { flex: none; width: 14px; height: 14px; }
+.fmtW small { overflow: hidden; font-size: 11.5px; line-height: 15px; color: rgba(255, 255, 255, 0.75); white-space: nowrap; text-overflow: ellipsis; }
+/* reduced motion: no slide, no second copy; a strip you swipe */
+@media (prefers-reduced-motion: reduce) {
+  .fmtView { overflow-x: auto; scrollbar-width: none; -webkit-mask-image: none; mask-image: none; padding: 0 var(--g); }
+  .fmtView::-webkit-scrollbar { display: none; }
+  .fmtRow { animation: none; }
+  .fmtRow li[aria-hidden] { display: none; }
+}
 @media (min-width: 960px) {
   .fmt { margin-top: 48px; }
-  .fmtRow { justify-content: center; overflow: visible; gap: 12px; }
-  .fmtRow a { width: 120px; }
+  .fmtT { font-size: 16px; }
+  .fmtView { margin-top: 18px; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 120px, #000 calc(100% - 120px), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 120px, #000 calc(100% - 120px), transparent 100%); }
+  .fmtRow { animation-duration: 44s; }
+  .fmtRow li { padding-right: 16px; }
+  .fmtRow a { width: 168px; border-radius: 16px; }
 }

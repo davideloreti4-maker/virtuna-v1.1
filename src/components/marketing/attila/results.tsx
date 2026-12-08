@@ -15,77 +15,71 @@ export function titleDays(list: readonly ResultEntry[]): number | null {
 }
 
 /**
- * A profile screenshot: the creator's own (real), or a plain stand-in drawn from the counts (a mock): a face, the
- * follower count, a few empty tiles. No platform's look is copied.
+ * One side of the pair (VolumeReel's "Viral post | VolumeReel" pair, owner 2026-12-08): a tall card, its moment in a
+ * chip at the top ("Before · Sep 2"), the creator's own screenshot (real) or a plain stand-in drawn from the counts (a
+ * mock: a face, the handle, a few empty tiles; no platform's look is copied), and at its foot the figure that changed,
+ * large, with what it measures. The After card has the brighter edge.
  */
-function Shot({ e, when }: { e: ResultEntry; when: "before" | "after" }) {
+function Pane({ e, when }: { e: ResultEntry; when: "before" | "after" }) {
   const w = WORDS.results;
-  const date = when === "before" ? e.beforeDate : e.afterDate;
-  const name = w.shot(e.handle, when === "before" ? w.before : w.after, date);
-  if (e.shots) {
-    // eslint-disable-next-line @next/next/no-img-element -- the creator's own screenshot, shown as it is
-    return <img className={x.shot} src={e.shots[when]} alt={name} loading="lazy" decoding="async" fetchPriority="low" />;
-  }
-  const followers = e.profile?.[when][1] ?? "";
+  const after = when === "after";
+  const date = after ? e.afterDate : e.beforeDate;
+  const label = after ? w.after : w.before;
   return (
-    <span className={cn(x.shot, x.shotArt)} role="img" aria-label={name}>
-      <Face initials={initialsOf(e.name)} size={26} />
-      <b className={x.shotN}>{followers}</b>
-      <span className={x.shotGrid} aria-hidden="true">
-        {[0, 1, 2, 3, 4, 5].map((k) => (
-          <i key={k} />
-        ))}
-      </span>
-    </span>
+    <figure className={x.pane} data-when={when}>
+      {e.shots ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the creator's own screenshot, shown as it is
+        <img className={x.paneShot} src={e.shots[when]} alt={w.shot(e.handle, label, date)} loading="lazy" decoding="async" fetchPriority="low" />
+      ) : (
+        <span className={x.paneArt} role="img" aria-label={w.shot(e.handle, label, date)}>
+          <Face initials={initialsOf(e.name)} size={40} />
+          <small>{e.handle}</small>
+          <span className={x.paneGrid} aria-hidden="true">
+            {[0, 1, 2, 3, 4, 5].map((k) => (
+              <i key={k} />
+            ))}
+          </span>
+        </span>
+      )}
+      <figcaption className={x.paneT}>{`${label} · ${date}`}</figcaption>
+      <p className={x.paneN}>
+        <b>{after ? e.after : e.before}</b> <span>{e.measure}</span>
+      </p>
+    </figure>
   );
 }
 
-/** One creator, before and after: who, the change in one big figure, their two screenshots, the link (a real one only). */
+/** One creator: the pair, before and after, then who they are, in one line. */
 function Card({ e, i, n }: { e: ResultEntry; i: number; n: number }) {
   const w = WORDS.results;
   return (
     <li className={x.rc} data-mock={e.mock ? "" : undefined} aria-label={w.card(i + 1, n)} data-result="">
-      <div className={x.who}>
-        <Face src={e.face} initials={initialsOf(e.name)} size={40} />
-        <span>
-          <b>{e.name}</b> <span>{e.handle}</span>
-        </span>
-        {e.mock && <MockTag />}
+      <div className={x.pair}>
+        <Pane e={e} when="before" />
+        <Pane e={e} when="after" />
+      </div>
+      <div className={x.rwho}>
         <PlatformMark name={e.platform} className={x.pm} />
+        {/* the name alone: the @ is on both cards above */}
+        <b>{e.name}</b>
+        {e.mock && <MockTag />}
+        {/* a mock has no account to open (its url is "#"): no dead link on an example (clean-UX pass 2026-12-08) */}
+        {!e.mock && (
+          <a className={x.see} href={e.url} target="_blank" rel="noopener noreferrer nofollow">
+            {w.see}
+            {OUT}
+          </a>
+        )}
       </div>
-      <p className={x.measure}>{e.measure}</p>
-      <p className={x.big}>
-        <span>{e.before}</span>{" "}
-        <svg viewBox="0 0 16 16" role="img" aria-label="to">
-          <path d="M3 8h9.5M8.5 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>{" "}
-        <b>{e.after}</b>
-      </p>
-      <div className={x.shots}>
-        <figure>
-          <figcaption>{`${w.before} · ${e.beforeDate}`}</figcaption>
-          <Shot e={e} when="before" />
-        </figure>
-        <figure>
-          <figcaption className={x.on}>{`${w.after} · ${e.afterDate}`}</figcaption>
-          <Shot e={e} when="after" />
-        </figure>
-      </div>
-      {/* a mock has no account to open (its url is "#"): no dead link on an example (clean-UX pass 2026-12-08) */}
-      {!e.mock && (
-        <a className={x.see} href={e.url} target="_blank" rel="noopener noreferrer nofollow">
-          {w.see}
-          {OUT}
-        </a>
-      )}
     </li>
   );
 }
 
 /**
- * Results: one card per creator, the same account before and after. On a phone they sit in a row you swipe (owner
- * 2026-12-08: swipe only, nothing moves by itself), the next card peeking, dots under them saying where you are; from
- * 1024 px they stand side by side. Only entries a visitor may see (proof-gate.ts): with none, the section is not drawn.
+ * Results (owner 2026-12-08, after VolumeReel's "These reactions already went viral."): the headline centred, then per
+ * creator the same account side by side, before and after, as two tall cards. On a phone the creators sit in a row you
+ * swipe (swipe only, nothing moves by itself), the next peeking, dots under them saying where you are; from 1024 px
+ * they stand side by side. Only entries a visitor may see (proof-gate.ts): with none, the section is not drawn.
  * `entries` and `allowMock` are for tests.
  */
 export function Results({ entries = RESULTS, allowMock }: { entries?: readonly ResultEntry[]; allowMock?: boolean } = {}) {
@@ -93,7 +87,7 @@ export function Results({ entries = RESULTS, allowMock }: { entries?: readonly R
   if (list.length === 0) return null;
   const w = WORDS.results;
   return (
-    <section id="results" className={cn(x.psec, styles.ink)} data-ink="" aria-labelledby="attila-results">
+    <section id="results" className={cn(x.psec, x.rsec, styles.ink)} data-ink="" aria-labelledby="attila-results">
       <div className={x.pIn}>
         <h2 id="attila-results" className={styles.h2}>
           {w.title} <span className={styles.dim}>{w.titleEnd(titleDays(list))}</span>

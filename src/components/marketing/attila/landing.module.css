@@ -188,18 +188,8 @@
 .creamBtn { background: var(--action); color: var(--on-action); }
 /* the yearly card's button: outlined (prototype d10/bottom .pl-btn.line) */
 .lineBtn { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.22); }
-.headerBtn {
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--action);
-  color: var(--on-action);
-  font-size: 14px;
-  line-height: 20px;
-  letter-spacing: -0.01em;
-}
 @media (hover: hover) {
-  .inkBtn:hover, .headerBtn:hover, .creamBtn:hover { background: var(--action-hover); }
+  .inkBtn:hover, .creamBtn:hover { background: var(--action-hover); }
   .lineBtn:hover { background: var(--sunk); }
 }
 

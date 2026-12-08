@@ -83,7 +83,9 @@ export type PriceWords = {
   trialPrice: string; trialDays: number; trialCredits: number; monthly: string;
   /** How many videos the trial's credits test: the offer is said in these ("Test 5 videos for $1."). */
   trialTests: number;
-  headerAction: string; offerTitle: string;
+  headerAction: string;
+  /** the offer's headline (owner 2026-12-08: no counts in it), its second half in the quiet grey */
+  offerTitle: string; offerTitleEnd: string;
   reminder: { title: string; line: string } | null;
   costLast: string; afterTrialQuestion: string; afterTrialAnswer: string;
   /** The trial terms, said once above the cards. */
@@ -94,20 +96,25 @@ export type PriceWords = {
   card: OfferCardWords;
 };
 
-/** One plan row of the offer card: its name, "Best value" when pricing marks it, its price, what it gives, its terms. */
-export type OfferRow = { id: LandingPlanId; name: string; badge: string | null; price: string; per: string; allowance: string; then: string };
+/**
+ * The plans' usage, as multiples of Creator's (owner 2026-12-08: "usage based same as the claude subscriptions 1x 5x
+ * 20x"). The page says only these multiples, never tests or credits; the weekly budgets behind them are the usage-meter
+ * session's (docs/superpowers/specs/2026-12-08-usage-meter-design.md), server-only, and must give what this says.
+ */
+export const USAGE_MULTIPLE: Readonly<Record<LandingPlanId, number>> = { starter: 1, pro: 5, studio: 20 };
+
+/** One plan row of the offer card: its name, "Best value" when pricing marks it, its price, its usage. */
+export type OfferRow = { id: LandingPlanId; name: string; badge: string | null; price: string; per: string; usage: string };
 export type OfferCardWords = {
-  /** "$1", "for 3 days", "5 video tests · 50 credits" */
-  price: string; forDays: string; inside: string;
+  /** "$1", "for 3 days" */
+  price: string; forDays: string;
+  /** what the dollar gets, a check each (the card puts the library's live count third) */
+  gets: readonly string[];
+  /** "After 3 days", over the plan rows */
   pick: string;
   rows: readonly OfferRow[];
   /** the row picked before anyone touches it: Pro, or the first */
   first: LandingPlanId;
-  /** the plans compared, folded under the card: a column per plan, a row per thing that differs */
-  table: { columns: readonly { id: LandingPlanId; name: string }[]; rows: readonly { label: string; cells: readonly string[] }[] };
-  /** what every plan has, and what credits buy: a line each under the table */
-  every: string;
-  costs: string;
 };
 
 type SourcePlan = PricingSource["PLANS"][number];
@@ -249,26 +256,14 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
   const cw2 = WORDS.offer.card;
   const rows: OfferRow[] = shown.map((p) => ({
     id: p.id, name: p.name, badge: p.badge ?? null, price: p.price, per: cw2.per,
-    allowance: p.creditsPerMonth === null ? cw2.unlimited(num(testsOf(perDay))) : cw2.perMonth(num(testsOf(p.creditsPerMonth))),
-    then: cw2.then(p.price, p.name),
+    usage: cw2.usage(USAGE_MULTIPLE[p.id]),
   }));
-  const tw = cw2.table;
   const card: OfferCardWords = {
-    price: TRIAL.price, forDays: cw2.forDays(TRIAL.days), inside: cw2.inside(num(trialTests), num(TRIAL.credits)),
+    price: TRIAL.price, forDays: cw2.forDays(TRIAL.days),
+    gets: [cw2.audience(count(SCALE.viewersPerTest)), cw2.tests],
     pick: cw2.pick(TRIAL.days),
     rows,
     first: (firstPick(rows.map((r) => r.id)) as LandingPlanId),
-    table: {
-      columns: shown.map((p) => ({ id: p.id, name: p.name })),
-      rows: [
-        { label: tw.price, cells: shown.map((p) => `${p.price}${cw2.per}`) },
-        { label: tw.tests, cells: shown.map((p) => (p.creditsPerMonth === null ? tw.aDay(num(testsOf(perDay))) : tw.aMonth(num(testsOf(p.creditsPerMonth))))) },
-        { label: tw.credits, cells: shown.map((p) => (p.creditsPerMonth === null ? tw.unlimited : tw.aMonth(num(p.creditsPerMonth)))) },
-        { label: tw.support, cells: shown.map((p) => tw.supportLevel[p.id]) },
-      ],
-    },
-    every: cw2.every(count(SCALE.viewersPerTest)),
-    costs: cw2.costs(CREDIT_COSTS.score, CREDIT_COSTS.remix, CREDIT_COSTS.script, CREDIT_COSTS.hooks),
   };
 
   return {
@@ -276,7 +271,8 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
     trialPrice: TRIAL.price, trialDays: TRIAL.days, trialCredits: TRIAL.credits, monthly,
     trialTests,
     headerAction,
-    offerTitle: `Test ${trialTests} videos for ${TRIAL.price}.`,
+    offerTitle: WORDS.offer.title,
+    offerTitleEnd: WORDS.offer.titleEnd(TRIAL.price),
     trialLine: `${TRIAL.price} gets you ${TRIAL.days} days and ${num(TRIAL.credits)} credits, enough to test ${trialTests} videos. After that, the plan you picked below. Cancel before the ${TRIAL.days} days end and you’ve paid ${TRIAL.price}, nothing more.`,
 
     plans: cards,

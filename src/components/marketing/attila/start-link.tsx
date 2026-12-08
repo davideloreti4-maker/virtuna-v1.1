@@ -26,7 +26,6 @@ const VARIANT = {
   cream: styles.creamBtn,
   /** The yearly card's outlined button. */
   line: styles.lineBtn,
-  header: styles.headerBtn,
   float: cn(styles.inkBtn, styles.float),
 } as const;
 const stay = () => () => {};
@@ -78,7 +77,7 @@ export function ActionWords({ words, arrow = true }: { words: string; arrow?: bo
  *
  * The page's main buttons (ink: the hero, the paper plan cards; cream: the ink plan card, the close) carry
  * `data-start-main`; the floating button (float-start.tsx) hides while one is on screen (and over every plan card,
- * `data-price-card`). The header's button and the floating one itself do not count.
+ * `data-price-card`). The floating one itself does not count.
  */
 export function StartLink({ className, variant, plan, annual, label, onClick, ...rest }: StartLinkProps) {
   const signedIn = useSyncExternalStore(stay, () => hasSessionCookie(document.cookie), () => false);
@@ -98,7 +97,7 @@ export function StartLink({ className, variant, plan, annual, label, onClick, ..
       data-start-main={main ? "" : undefined}
       onClick={count}
     >
-      <ActionWords words={words} arrow={variant !== "header"} />
+      <ActionWords words={words} />
     </a>
   );
 }

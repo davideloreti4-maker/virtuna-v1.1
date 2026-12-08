@@ -4,7 +4,7 @@ import { BEAT, CURVE, FILM, NAMED_END, shareWord, tcode } from "../src/component
 import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
 import { handleOf, LEDGER } from "../src/components/marketing/attila/ledger-data";
-import { COVERS, COVERS_COUNTED } from "../src/components/marketing/attila/cover-row-data";
+import { COVERS } from "../src/components/marketing/attila/cover-row-data";
 import { count, DATASET_TICK_MS, datasetAt, SCALE, short, spoken } from "../src/components/marketing/attila/scale";
 
 /*
@@ -326,12 +326,15 @@ test.describe("first screen", () => {
           else await expect(link).toBeHidden();
         }
         await expect(header.getByRole("link", { name: WORDS.header.signIn, exact: true })).toBeVisible();
-        await expect(header.getByRole("link", { name: /^Try Attila for \S+$/ })).toHaveAttribute("href", "/start");
+        /* no action in the header (owner 2026-12-08: "remove the try attila button from top nav") */
+        await expect(header.locator('a[href^="/start"]')).toHaveCount(0);
 
         /* the headline as a reader hears it: the dataset's count, what it is, the goal */
         await expect(page.getByRole("heading", { level: 1 })).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-        /* no pill over the headline (clean-UX pass 2026-12-08) */
-        await expect(page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]')).toHaveCount(0);
+        /* the pill over the headline, back (owner 2026-12-08): the twist, one tap to the window's caption */
+        const pill = page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]');
+        await expect(pill).toBeVisible();
+        await expect(pill).toHaveAccessibleName(`${WORDS.hero.pill.lead} ${WORDS.hero.pill.who(count(SCALE.viewersPerTest))}`);
         /* the line: the first ledger row's creator by their @ (owner 2026-12-07) and its numbers; it ends there */
         const story = LEDGER[0]!;
         const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
@@ -339,16 +342,16 @@ test.describe("first screen", () => {
         await expect(sub).toHaveText(line);
         await expect(sub).toHaveText(/ views\.$/);
         await expect(sub.getByText(handleOf(story), { exact: true })).toBeVisible();
-        /* the strip of real posts under the button: its heading, the six posts (each its views and its creator's @, read
-           from the post's link) and the line that says their creators have no connection to Attila */
+        /* the strip of real posts under the button: the library's counted views over it, the six posts (each its views and
+           its creator's @, read from the post's link), and nothing under it (owner 2026-12-08) */
         const strip = page.locator("[data-formats]");
-        await expect(strip.locator("p").first()).toHaveText(WORDS.formats.title);
+        await expect(strip.locator("p").first()).toHaveText(`${short(SCALE.views)} ${WORDS.formats.title}`);
         await expect(strip.getByRole("link")).toHaveCount(COVERS.length);
         for (const [i, c] of COVERS.entries()) {
           await expect(strip.getByRole("link").nth(i)).toHaveAttribute("href", c.url);
           await expect(strip.getByRole("link").nth(i)).toContainText(handleOf(c));
         }
-        await expect(strip.locator("p").last()).toHaveText(WORDS.formats.note(COVERS_COUNTED));
+        await expect(strip.locator("p")).toHaveCount(1);
         /* the hero's action: one plain link to /start (no field in a phone's first screen), the tour beside it */
         const heroSection = page.locator('section[aria-labelledby="attila-hero"]');
         await expect(heroSection.locator("form")).toHaveCount(0);
@@ -982,6 +985,32 @@ test.describe("pause", () => {
   }
 });
 
+/* the pill over the headline (back, owner 2026-12-08): one line at a phone's common widths, room to spare in the gutters */
+test.describe("pill", () => {
+  for (const width of [360, 375, 390]) {
+    test.describe(`${width} wide`, () => {
+      test.use({ viewport: { width, height: 740 }, deviceScaleFactor: 2 });
+      test("stands on one line, inside the page", async ({ page }) => {
+        await open(page);
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        const pill = page.locator('section[aria-labelledby="attila-hero"] a[href="#clone"]');
+        const box = (await pill.boundingBox())!;
+        /* one line: its height is its 24 px chips and 4 px padding */
+        expect(box.height).toBeLessThanOrEqual(33);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        const room = await page.locator('section[aria-labelledby="attila-hero"]').evaluate((sec) => {
+          const cs = getComputedStyle(sec);
+          return sec.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        });
+        /* room to spare for a fallback font or a phone's text scaling */
+        expect(room - box.width).toBeGreaterThanOrEqual(8);
+      });
+    });
+  }
+});
+
 /* ══ the offer (owner page sketch round 2): one card, the trial first, the plans as rows, one button ══ */
 
 test.describe("offer", () => {
@@ -989,35 +1018,28 @@ test.describe("offer", () => {
     test.describe(s.name, () => {
       atSize(s);
 
-      test("one card: $1 for 3 days first, Pro picked, a pick moves the line and the button, every plan compared one tap away", async ({ page }) => {
+      test("one card: $1 for 3 days, what it gets, the plans with their usage (1x 5x 20x), Pro picked, one button that follows the pick", async ({ page }) => {
         const errors = await ready(page);
         const card = page.locator("[data-offer-card]");
         await card.scrollIntoViewIfNeeded();
-        await expect(page.locator("#attila-price")).toHaveText(priceWords().offerTitle);
-        await expect(card).toContainText("$1 for 3 days");
-        await expect(card.locator("[data-offer-then]")).toHaveText(priceWords().card.rows.find((r) => r.id === "pro")!.then);
+        await expect(page.locator("#attila-price")).toHaveText(`${priceWords().offerTitle} ${priceWords().offerTitleEnd}`);
+        /* the price, then straight to what it gets: no sentences under it (owner 2026-12-08) */
+        await expect(card.locator("p").first()).toHaveText("$1 for 3 days");
+        await expect(card.locator("[data-offer-then]")).toHaveCount(0);
+        await expect(card.locator("ul li")).toHaveCount(4);
+        await expect(card.getByRole("radio")).toHaveText([/Creator\s*1× usage/, /Pro\s*Best value\s*5× usage/, /Studio\s*20× usage/]);
         await expect(card.getByRole("radio", { checked: true })).toContainText("Pro");
         const go = card.getByRole("link", { name: priceWords().headerAction });
         await expect(go).toHaveAttribute("href", "/start?plan=pro");
         await card.getByRole("radio", { name: /Creator/ }).click();
-        await expect(card.locator("[data-offer-then]")).toHaveText(priceWords().card.rows.find((r) => r.id === "starter")!.then);
         await expect(go).toHaveAttribute("href", "/start?plan=starter");
-        /* no checklist on the card (clean-UX pass 2026-12-08): the dollar, the rows, one button, the terms */
-        await expect(card.locator("ul, ol")).toHaveCount(0);
-        /* the plans compared, folded, open on one tap: every plan side by side, even on a phone, nothing cut */
-        const table = page.getByRole("table", { name: WORDS.offer.card.table.title });
-        await expect(table).toBeHidden();
-        await page.locator("#price details > summary").click();
-        await expect(table).toBeVisible();
-        await expect(table.locator("thead th[data-col]")).toHaveText(["Creator", "Pro", "Studio"]);
-        const over = await table.evaluate((t) => {
-          const box = t.closest("[data-offer-card], details")!.getBoundingClientRect();
-          return [...t.querySelectorAll("th, td")].filter((c) => {
-            const r = c.getBoundingClientRect();
-            return r.left < box.left - 0.5 || r.right > box.right + 0.5 || c.scrollWidth > c.clientWidth + 1;
-          }).length;
-        });
-        expect(over).toBe(0);
+        /* no test or credit amount anywhere on the page (owner 2026-12-08: the usage meter replaces them), no table */
+        const text = await page.evaluate(() => document.body.innerText);
+        expect(text).not.toMatch(/credits?\b|\d[\d,]* (video )?tests?\b|\d[\d,]* (of your )?videos tested|tested a (month|day)/i);
+        await expect(page.locator("#price table, #price details")).toHaveCount(0);
+        /* nothing in the rows is cut */
+        const cut = await card.getByRole("radio").evaluateAll((rs) => rs.filter((r) => [...r.querySelectorAll("span")].some((s) => s.scrollWidth > s.clientWidth + 1)).length);
+        expect(cut).toBe(0);
         if (s.name === "phone") {
           /* headline and card fit one phone screen under the sticky header (390 x 764) */
           const h = await page.evaluate(() => {
@@ -1033,100 +1055,6 @@ test.describe("offer", () => {
   }
 });
 
-/* ══ the app windows under the hero (sections 1 and 2): drawn in the browser when near, played in view ══ */
-
-const windowOf = (page: Page, name: "steal" | "viewers") => page.locator(`[data-app-window="${name}"]`);
-const toWindow = (page: Page, name: "steal" | "viewers") =>
-  page.evaluate((n) => {
-    const r = document.querySelector(`[data-app-window="${n}"]`)!.getBoundingClientRect();
-    scrollBy({ top: r.top - 120, behavior: "instant" });
-  }, name);
-
-test.describe("app windows", () => {
-  for (const s of SIZES) {
-    test.describe(s.name, () => {
-      atSize(s);
-
-      test("the server draws them empty; a screen before they come into view the app's screens come in", async ({ page }) => {
-        const errors = await ready(page);
-        for (const n of ["steal", "viewers"] as const) {
-          await expect(windowOf(page, n)).toHaveAttribute("role", "img");
-          expect(await windowOf(page, n).evaluate((w) => w.children.length), `${n} at first paint`).toBe(0);
-        }
-        await toWindow(page, "steal");
-        await expect(windowOf(page, "steal").locator('[data-sx="disc"]')).toBeAttached();
-        await toWindow(page, "viewers");
-        await expect(windowOf(page, "viewers").locator(".ax-aud")).toBeAttached();
-        expect(errors).toEqual([]);
-      });
-
-      test("section 1 plays Discover → the video → Remix → the chat, and the hook's test lands on 64 would stop to watch", async ({ page }) => {
-        const errors = await ready(page);
-        await toWindow(page, "steal");
-        const win = windowOf(page, "steal");
-        await expect(win.locator('[data-sx="sheet"]')).toHaveCSS("transform", /matrix\(1, 0, 0, 1, 0, 0\)/, { timeout: 8000 });
-        const slot = win.locator('[data-sx="card"] .ax-slot');
-        await expect(slot).toHaveAttribute("data-g", "done", { timeout: 14000 });
-        await expect(slot).toContainText("64");
-        await expect(slot).toContainText("would stop to watch");
-        /* off screen it stops */
-        await scrollTop(page, 0);
-        const t = await win.locator('[data-sx="all"]').evaluate((n) => (n as HTMLElement).style.cssText);
-        await page.waitForTimeout(1500);
-        expect(await win.locator('[data-sx="all"]').evaluate((n) => (n as HTMLElement).style.cssText)).toBe(t);
-        expect(errors).toEqual([]);
-      });
-
-      test("section 2: the ring of 1,000, Fast scrollers' sheet up, then Who they are; the ring's count stands clear of the sheet", async ({ page }) => {
-        const errors = await ready(page);
-        await toWindow(page, "viewers");
-        const aud = windowOf(page, "viewers").locator(".ax-aud");
-        await expect(aud).toHaveAttribute("data-sheet", "open", { timeout: 6000 });
-        await page.waitForTimeout(500);
-        const clear = await aud.evaluate((root) => {
-          const sheet = root.querySelector(".ax-sheet")!.getBoundingClientRect();
-          const centre = root.querySelector(".ax-rc .b")!.getBoundingClientRect();
-          return Math.round(sheet.top - centre.bottom);
-        });
-        expect(clear, "the count and the group's name end above the sheet").toBeGreaterThanOrEqual(0);
-        await expect(aud).toHaveAttribute("data-sheet", "closed", { timeout: 8000 });
-        await expect(aud.locator(".ax-all")).toHaveText("All 10");
-        expect(errors).toEqual([]);
-      });
-    });
-  }
-
-  test.describe("phone: one screen each, and the height", () => {
-    atSize(SIZES[0]);
-
-    // 7,000 at 393, the owner's budget (VolumeReel's 8.3 screens). With every proof section drawn (a preview: mock proof)
-    test("each window with its headline fits one in-app screen; the whole page stays within 7,000 px at 393", async ({ page }) => {
-      await ready(page);
-      await page.waitForLoadState("networkidle");
-      for (let y = 0; y < 40; y++) {
-        const end = await page.evaluate(() => {
-          scrollBy({ top: innerHeight, behavior: "instant" });
-          return Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight;
-        });
-        await page.waitForTimeout(100);
-        if (end) break;
-      }
-      await page.waitForLoadState("networkidle");
-      const m = await page.evaluate(() => ({
-        page: document.documentElement.scrollHeight,
-        fits: ["steal", "viewers"].map((n) => {
-          const h = document.querySelector(`#attila-${n}`)!.getBoundingClientRect();
-          const w = document.querySelector(`[data-app-window="${n}"]`)!.getBoundingClientRect();
-          return Math.round(w.bottom - h.top);
-        }),
-      }));
-      console.log(`phone: the page ${m.page} px; window + headline ${m.fits.join(", ")} px`);
-      expect(m.page).toBeLessThanOrEqual(7000);
-      for (const f of m.fits) expect(f).toBeLessThanOrEqual(764 - 56);
-    });
-  });
-});
-
 /* ══ the proof (proof-data.ts; mock entries on a preview build, none in production) ══ */
 
 test.describe("proof", () => {
@@ -1137,13 +1065,32 @@ test.describe("proof", () => {
       await ready(page);
       /* the review pill is off the page for now (owner 2026-12-08) */
       await expect(page.locator("[data-trust]")).toHaveCount(0);
-      /* under the button, in the first screen: the strip of real posts that blew up, a row you swipe, covers lazy */
+      /* under the button, in the first screen: the strip of real posts, moving on its own, stills lazy */
       const strip = page.locator("[data-formats]");
-      await expect(strip.getByText(WORDS.formats.title)).toBeInViewport();
+      await expect(strip.locator("p").first()).toBeInViewport();
       expect(await strip.locator("img").evaluateAll((is) => is.every((i) => i.getAttribute("loading") === "lazy" && i.getAttribute("fetchpriority") === "low"))).toBe(true);
       const row = strip.locator("ul");
-      expect(await row.evaluate((r) => r.scrollWidth > r.clientWidth)).toBe(true);
+      const at = () => row.evaluate((r) => r.getBoundingClientRect().left);
+      const x0 = await at();
+      await page.waitForTimeout(1200);
+      expect(await at(), "the strip moves by itself").toBeLessThan(x0 - 10);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393);
+    });
+
+    test("the strip's clips: none before the page has loaded, then the ones on screen play muted, in place", async ({ page }) => {
+      const errors = await ready(page);
+      await page.waitForLoadState("load");
+      const strip = page.locator("[data-formats]");
+      await strip.scrollIntoViewIfNeeded();
+      /* a clip on screen gets its source and plays (WebKit plays muted inline video without a tap) */
+      await expect
+        .poll(() => strip.locator("video").evaluateAll((vs) => vs.filter((v) => (v as HTMLVideoElement).getAttribute("src") && !(v as HTMLVideoElement).paused).length), { timeout: 15_000 })
+        .toBeGreaterThan(0);
+      const playing = await strip.locator("video").evaluateAll((vs) =>
+        vs.filter((v) => !(v as HTMLVideoElement).paused).map((v) => ({ muted: (v as HTMLVideoElement).muted, inline: v.hasAttribute("playsinline") })),
+      );
+      for (const v of playing) expect(v).toEqual({ muted: true, inline: true });
+      expect(errors).toEqual([]);
     });
 
     test("results: a row you swipe (nothing moves by itself), the next card peeking, the dots following", async ({ page }) => {

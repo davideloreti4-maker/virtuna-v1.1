@@ -16,7 +16,7 @@ import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
 import { Formats } from "./formats";
 import { SAMPLE } from "./sample";
-import { count, spoken } from "./scale";
+import { count, SCALE, spoken } from "./scale";
 import { StartLink } from "./start-link";
 import { WORDS } from "./words";
 
@@ -190,8 +190,8 @@ function TikTokIcon() {
 }
 
 /**
- * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers; the pill over
- * the headline went in the clean-UX pass, owner 2026-12-08: "too much going on"): the headline (the dataset's live count in the
+ * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (back,
+ * owner 2026-12-08: the audience ring, the twist in two tones, an arrow; it opens the window's caption), the headline (the dataset's live count in the
  * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
  * creator's @ in the full tone, then steal and make it yours), the action (with "See how it works" beside it from 960 px)
  * then the strip of real viral posts (formats.tsx), then the app's window under its caption
@@ -211,11 +211,49 @@ function TikTokIcon() {
  * flat and still. `[data-ink-half]` aligns the ink half. The pause control (keyboard only) sits beside the window, after
  * the button in the tab order; the film obeys it (hero-film.tsx).
  */
+/**
+ * The pill's glyph: the Audience page's ring of viewers in miniature, two rings of dots, and the four that scrolled
+ * away dimmed (a third leave by 0:03, as the window under the hero shows). Drawn once, on the server.
+ */
+const RING = (() => {
+  const dot = (r: number, n: number, size: number, gone: (i: number) => boolean) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+      const cx = +(10 + r * Math.cos(a)).toFixed(2);
+      const cy = +(10 + r * Math.sin(a)).toFixed(2);
+      return <circle key={`${r}-${i}`} cx={cx} cy={cy} r={size} opacity={gone(i) ? 0.28 : 1} />;
+    });
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor">
+      {dot(7.6, 14, 1.15, (i) => i >= 2 && i <= 5)}
+      {dot(3.9, 7, 1.05, (i) => i === 2)}
+    </svg>
+  );
+})();
+
 export function Hero() {
   const w = WORDS.hero;
   return (
     <section className={h.hero} aria-labelledby="attila-hero">
       <HeroFilm />
+      <a href="#clone" className={h.pill}>
+        <span className={h.ring} aria-hidden="true">
+          {RING}
+        </span>
+        <span className={h.pillW}>
+          {w.pill.lead} <b>{w.pill.who(count(SCALE.viewersPerTest))}</b>
+        </span>
+        <span className={h.pillGo} aria-hidden="true">
+          <svg viewBox="0 0 16 16">
+            <path d="M3.5 8h8.5M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        {/* the light round the hairline: one dash laps this rect at an even speed (hero.module.css .lap). The rx
+            attribute is for Safari before 17.4, which ignores the CSS rx; the CSS wins elsewhere. */}
+        <svg className={h.lap} aria-hidden="true">
+          <rect rx={16} pathLength={100} />
+        </svg>
+      </a>
       <h1 id="attila-hero" className={h.h1}>
         <DatasetCount /> {w.title} <span>{w.titleEnd}</span>
       </h1>

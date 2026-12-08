@@ -5,7 +5,7 @@ import { axe } from "vitest-axe";
 
 import { Offer } from "../offer";
 import { buildPriceWords, priceWords, type PricingSource } from "../price-words";
-import { WORDS } from "../words";
+import { datasetAt, SCALE } from "../scale";
 
 afterEach(cleanup);
 
@@ -35,52 +35,60 @@ const rows = () => within(card()).getByRole("radiogroup");
 const picked = () => within(rows()).getByRole("radio", { checked: true });
 const section = () => document.getElementById("price")!;
 
-describe("the offer (owner page sketch round 2): one card, the trial first", () => {
-  it("says what the dollar tests, then $1 for 3 days with what it holds, and no list of features on the card", () => {
+describe("the offer (owner 2026-12-08): the earlier card, usage tiers, no test or credit amounts", () => {
+  it("leads with the promise and the price, no counts: 'Know before you post.' then 'Start for $1.' in the grey", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Test 5 videos for $1.");
-    const c = card();
-    expect(said(c.querySelector("p"))).toBe("$1 for 3 days 5 video tests · 50 credits");
-    // clean-UX pass (owner 2026-12-08): the checklist went; the card is the dollar, the plan rows, one button, the terms
-    expect(c.querySelector("ul, ol")).toBeNull();
-    expect(said(c)).not.toMatch(/viral videos to steal|audience clones/);
+    const h2 = screen.getByRole("heading", { level: 2 });
+    expect(said(h2)).toBe("Know before you post. Start for $1.");
+    expect(h2.querySelector("span")).toHaveTextContent("Start for $1.");
   });
 
-  it("puts the terms in one line under the one button: what follows for the plan picked, and the way out", () => {
+  it("says $1 for 3 days and nothing under it, then what the dollar gets, a check each, the library's live count third", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
     const c = card();
-    const then = c.querySelector("[data-offer-then]")!;
-    expect(then).toHaveTextContent("Then $99 a month for Pro. Cancel anytime.");
-    const go = within(c).getByRole("link");
-    expect(go.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const dollar = c.querySelector("p")!;
+    expect(said(dollar)).toBe("$1 for 3 days");
+    // no sentences under the price (owner 2026-12-08): the checklist follows it
+    expect(dollar.nextElementSibling!.tagName).toBe("UL");
+    const gets = [...c.querySelectorAll("ul li")].map(said);
+    expect([gets[0], gets[1], gets[3]]).toEqual(["Your 1,000 audience clones", "Your videos tested on them", "Remixes, hooks and scripts"]);
+    // the dataset as the hero's counter states it (scale.ts datasetAt): the figure now, never under the counted one
+    const n = Number(/^([\d,]+) viral videos to steal from$/.exec(gets[2]!)![1]!.replace(/,/g, ""));
+    expect(n).toBeGreaterThanOrEqual(SCALE.dataset);
+    expect(n).toBe(datasetAt(Date.now()));
   });
 
-  it("holds the plans as rows, Pro picked first with Best value, each with what it gives and its price, then one $1 button", () => {
+  it("holds the plans as rows, each with its usage as a multiple (1x, 5x, 20x) and its price, Pro picked with Best value, then one $1 button", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
     expect(within(card()).getByText("After 3 days")).toBeInTheDocument();
-    const radios = within(rows()).getAllByRole("radio");
-    expect(radios.map(said)).toEqual([
-      "Creator 50 videos tested a month $49/mo",
-      "Pro Best value 150 videos tested a month $99/mo",
-      "Studio Unlimited, up to 30 a day $499/mo",
+    expect(within(rows()).getAllByRole("radio").map(said)).toEqual([
+      "Creator 1× usage $49/mo",
+      "Pro Best value 5× usage $99/mo",
+      "Studio 20× usage $499/mo",
     ]);
     expect(picked()).toHaveTextContent("Pro");
     expect(section()).toHaveAttribute("data-plan", "pro");
-    const go = within(card()).getAllByRole("link");
+    const go = within(section()).getAllByRole("link");
     expect(go).toHaveLength(1);
     expect(go[0]).toHaveTextContent("Try Attila for $1");
     expect(go[0]).toHaveAttribute("href", "/start?plan=pro");
     expect(go[0]).toHaveAttribute("data-start-main");
+    // the button is the card's last thing: no terms line under it
+    expect(card().lastElementChild).toBe(go[0]);
   });
 
-  it("follows the pick: the line after the dollar and the button name the plan picked", () => {
+  it("says no test or credit amount anywhere (owner 2026-12-08: the usage meter replaces them)", () => {
+    render(<Offer words={buildPriceWords(MAIN)} />);
+    expect(section().textContent).not.toMatch(/credit|\d[\d,]* (video )?tests?\b|\d[\d,]* (of your )?videos tested|tested a (month|day)/i);
+    expect(section().querySelector("details, table, [data-offer-then]")).toBeNull();
+  });
+
+  it("follows the pick: the button starts the plan picked", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
     fireEvent.click(within(rows()).getByRole("radio", { name: /Creator/ }));
     expect(picked()).toHaveTextContent("Creator");
-    expect(card().querySelector("[data-offer-then]")).toHaveTextContent("Then $49 a month for Creator.");
     expect(within(card()).getByRole("link")).toHaveAttribute("href", "/start?plan=starter");
     fireEvent.click(within(rows()).getByRole("radio", { name: /Studio/ }));
-    expect(card().querySelector("[data-offer-then]")).toHaveTextContent("Then $499 a month for Studio.");
     expect(within(card()).getByRole("link")).toHaveAttribute("href", "/start?plan=studio");
   });
 
@@ -96,16 +104,16 @@ describe("the offer (owner page sketch round 2): one card, the trial first", () 
     expect(document.activeElement).toBe(within(rows()).getByRole("radio", { name: /Creator/ }));
   });
 
-  it("draws every price and count from pricing: other numbers in, other numbers out", () => {
+  it("draws every price, plan and day from pricing: other numbers in, other numbers out", () => {
     render(<Offer words={buildPriceWords(ODD)} />);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Test 12 videos for $2.");
-    expect(said(card().querySelector("p"))).toBe("$2 for 14 days 12 video tests · 250 credits");
+    expect(said(screen.getByRole("heading", { level: 2 }))).toBe("Know before you post. Start for $2.");
+    expect(said(card().querySelector("p"))).toBe("$2 for 14 days");
+    expect(within(card()).getByText("After 14 days")).toBeInTheDocument();
     expect(within(rows()).getAllByRole("radio").map(said)).toEqual([
-      "Solo 35 videos tested a month $50/mo",
-      "Max Top 140 videos tested a month $120/mo",
-      "Team Unlimited, up to 22 a day $600/mo",
+      "Solo 1× usage $50/mo",
+      "Max Top 5× usage $120/mo",
+      "Team 20× usage $600/mo",
     ]);
-    expect(card().querySelector("[data-offer-then]")).toHaveTextContent("Then $120 a month for Max.");
   });
 
   it("has no ladder, no strike-through, no countdown, no guarantee", () => {
@@ -114,39 +122,6 @@ describe("the offer (owner page sketch round 2): one card, the trial first", () 
     expect(section().querySelector("s, del")).toBeNull();
     expect(text).not.toMatch(/spots left|sold|ends in|hurry|guarantee|refund/i);
     expect(text).toContain(priceWords().offerTitle);
-  });
-
-  it("folds the plans compared under the card, one tap away: only what differs, a column per plan, from pricing", () => {
-    render(<Offer words={buildPriceWords(MAIN)} />);
-    const table = screen.getByRole("table", { name: WORDS.offer.card.table.title });
-    const fold = table.closest("details")!;
-    expect(fold.open).toBe(false);
-    expect(fold.querySelector("summary")).toHaveTextContent(WORDS.offer.card.compare);
-    expect(fold.contains(card())).toBe(false);
-    expect(card().compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(table).getAllByRole("columnheader").map(said)).toEqual(["Plan", "Creator", "Pro", "Studio"]);
-    const body = within(table).getAllByRole("row").slice(1).map((r) => [...r.children].map(said));
-    expect(body).toEqual([
-      ["Price", "$49/mo", "$99/mo", "$499/mo"],
-      ["Videos tested", "50/mo", "150/mo", "30/day"],
-      ["Credits", "500/mo", "1,500/mo", "Unlimited"],
-      ["Support", "Standard", "Priority", "Dedicated"],
-    ]);
-    // what every plan shares, in one line; what credits buy, in another (no rows of identical ticks)
-    expect(fold.textContent).toContain("Every plan: your 1,000 viewers, video tests, remixes, hooks, scripts and strategist chat.");
-    // each cost on one line: a no-break space between a thing and its number, so a number never starts a line alone
-    expect(fold.textContent).toContain("Credits: a\u00a0test\u00a010 · a\u00a0remix\u00a010 · a\u00a0script\u00a02 · hooks\u00a01. Chat uses none.");
-    // one $1 button on the section, the card's
-    expect(within(section()).getAllByRole("link")).toHaveLength(1);
-  });
-
-  it("draws the table's figures from pricing too: other numbers in, other numbers out", () => {
-    render(<Offer words={buildPriceWords(ODD)} />);
-    const table = screen.getByRole("table", { name: WORDS.offer.card.table.title });
-    const body = within(table).getAllByRole("row").slice(1).map((r) => [...r.children].map(said));
-    expect(body[0]).toEqual(["Price", "$50/mo", "$120/mo", "$600/mo"]);
-    expect(body[2]).toEqual(["Credits", "700/mo", "2,800/mo", "Unlimited"]);
-    expect(table.closest("details")!.textContent!.replace(/\u00a0/g, " ")).toContain("Credits: a test 20 · a remix 15 · a script 3 · hooks 2.");
   });
 
   it("has no accessibility violations", async () => {

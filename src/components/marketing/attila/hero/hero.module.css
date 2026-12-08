@@ -22,6 +22,79 @@
    a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
    button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
+/* the pill over the headline (back, owner 2026-12-08: "make it way better"): the audience ring in a round chip, the
+   twist in two tones (what you do in the quiet grey, the 1,000 clones in the full tone), an arrow in its own round
+   chip that steps right on hover, and the light lapping its hairline (owner 2026-12-07). Matte: a faint fill, a 10%
+   hairline, no accent (the count under it holds the accent), no glow. 32 tall: its padding round the 24 px chips. */
+.pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 28px;
+  padding: 4px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: box-shadow 0.16s, background-color 0.16s;
+  -webkit-tap-highlight-color: transparent;
+}
+.pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.ring,
+.pillGo { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.08); }
+.ring svg { width: 18px; height: 18px; color: var(--text); }
+.pillW { color: rgba(255, 255, 255, 0.6); }
+.pillW b { font-weight: 560; color: var(--text); }
+.pillGo { color: var(--text); transition: transform 0.18s ease, background-color 0.16s; }
+.pillGo svg { width: 13px; height: 13px; }
+@media (hover: hover) {
+  .pill:hover { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+  .pill:hover .pillGo { transform: translateX(2px); background: rgba(255, 255, 255, 0.12); }
+}
+/* under 380 px: 12.5 px words and tighter gaps, so a 360 phone keeps room to spare for a fallback font or text scaling */
+@media (max-width: 379.98px) {
+  .pill { gap: 6px; font-size: 12.5px; }
+}
+/* under 360 (the owner's 357 phone, 344 at the least): 12 px words and 22 px chips, still one line */
+@media (max-width: 359.98px) {
+  .pill { gap: 5px; padding: 3px; font-size: 12px; }
+  .ring, .pillGo { width: 22px; height: 22px; }
+  .ring svg { width: 16px; height: 16px; }
+  .lap rect { rx: 13.5px; }
+}
+/* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once
+   every 4 s at an even speed. An SVG rect traces the border 0.5 px in, its corner radius half the pill's height; its
+   length is normalised to 100 (pathLength), so a 9-long dash moved 100 along it is one lap whatever the pill's width.
+   Never the accent; no glow, no blur. Reduced motion: no light, only the hairline. The page's pause control holds it. */
+.pill .lap { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.lap rect {
+  x: 0.5px;
+  y: 0.5px;
+  width: calc(100% - 1px);
+  height: calc(100% - 1px);
+  rx: 15.5px;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  stroke-dasharray: 9 91;
+  animation: pillLap 4s linear infinite;
+}
+@keyframes pillLap {
+  to { stroke-dashoffset: -100; }
+}
+:global([data-paused]) .lap rect { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .pill .lap { display: none; }
+}
 .h1 {
   max-width: 11em;
   margin: 0 auto;
@@ -80,6 +153,9 @@
 [data-formats] + .clone { margin-top: 44px; }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
+  .pill { margin-bottom: 32px; padding: 5px; font-size: 14px; line-height: 20px; }
+  .ring, .pillGo { width: 26px; height: 26px; }
+  .lap rect { rx: 17.5px; }
   .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
   .sub { max-width: 660px; margin-top: 32px; font-size: 19px; line-height: 30px; text-wrap: balance; }
   .app { width: 22px; height: 22px; }

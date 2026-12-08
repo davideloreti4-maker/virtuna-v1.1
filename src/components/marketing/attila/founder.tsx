@@ -9,7 +9,7 @@ import { WORDS } from "./words";
 
 /**
  * The founder (owner 2026-12-08: the section stays): "I tested it on my own accounts first.", a face and a name, two
- * lines in their own words, three figures from their own accounts (their posts went in the clean-UX pass, 2026-12-08). Only an entry
+ * lines in their own words, three figures from their own accounts, then three of their posts. Only an entry
  * a visitor may see (proof-gate.ts): with none, the section is not drawn. `entries` and `allowMock` are for tests.
  */
 export function Founder({ entries = FOUNDER, allowMock }: { entries?: readonly FounderEntry[]; allowMock?: boolean } = {}) {
@@ -39,6 +39,27 @@ export function Founder({ entries = FOUNDER, allowMock }: { entries?: readonly F
             ))}
           </ul>
         </figure>
+        {/* their posts, back (owner 2026-12-08: "bring back the post grid on founder"): three covers, each with its views */}
+        <ul className={x.fposts}>
+          {e.posts.map((post, i) => (
+            <li key={`${post.handle}-${i}`}>
+              {post.img && (
+                // eslint-disable-next-line @next/next/no-img-element -- the founder's own post's cover; lazy
+                <img src={post.img} alt="" loading="lazy" decoding="async" fetchPriority="low" />
+              )}
+              <span>
+                <b>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                    <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                  </svg>
+                  {post.views}
+                </b>{" "}
+                <small>{post.handle}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
