@@ -2,8 +2,11 @@
    close both centre their action, so the switch and the line under the field stand centred too. */
 .wrap { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgb(255 255 255 / 0.06); align-self: center; }
-.switch button { height: 32px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; color: inherit; opacity: 0.6; }
-.switch button[aria-pressed="true"] { background: rgb(255 255 255 / 0.1); opacity: 1; }
+/* the switch's options are native radios (visually hidden) drawn by their span */
+.switch label { position: relative; cursor: pointer; }
+.switch span { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 600; opacity: 0.6; }
+.switch input:checked + span { background: rgb(255 255 255 / 0.1); opacity: 1; }
+.switch input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 2px; }
 .line { font-size: 14px; line-height: 20px; opacity: 0.75; }
 /* the status line is always there (a live region must exist before its words); empty, it takes no row or gap */
 .line:empty { position: absolute; }

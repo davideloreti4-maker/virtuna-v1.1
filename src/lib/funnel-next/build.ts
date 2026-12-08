@@ -45,14 +45,13 @@ export type FunnelBuildOutcome =
 export interface FunnelBuildListener {
   state(s: BuildState): void;
   evidence(e: FunnelEvidence): void;
-  /** The `done` frame was read: the audience exists (the route still stores the account's posts until it closes). */
+  /** The `done` frame was read: the audience exists, and its account's posts are stored (the route writes them first). */
   made(audienceId: string): void;
 }
 
-/** The building view's request: it reads only the handle and the step names. `BuildRequest` is TikTok-only until
- *  Instagram parity PR1 widens it (Task 17 passes the platform through). */
+/** The building view's request: it reads only the handle and the step names. */
 function shownRequest(r: FunnelBuildRequest): BuildRequest {
-  return { handle: r.handle, type: r.type, platform: "tiktok", goalIntent: r.goalIntent, name: r.name };
+  return { handle: r.handle, type: r.type, platform: r.platform, goalIntent: r.goalIntent, name: r.name };
 }
 
 /** The read's last state when no word came from the server (it may still be reading): failed, marked lost. */

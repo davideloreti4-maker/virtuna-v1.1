@@ -55,6 +55,8 @@ let state: ServerFacts;
 let planOn: boolean;
 let stateReads: number;
 let planReads: number;
+let tests: number;
+const LATEST = "https://www.tiktok.com/@nia.tests/video/7310000000000000000";
 const posted: unknown[] = [];
 
 beforeEach(() => {
@@ -62,6 +64,7 @@ beforeEach(() => {
   planOn = false;
   stateReads = 0;
   planReads = 0;
+  tests = 0;
   posted.length = 0;
   localStorage.clear();
   keep({ userId: USER, handle: "nia.tests", platform: "tiktok", isOwn: true, lens: "grow", audienceId: AUD, buildStartedAt: Date.now() - 90_000 });
@@ -80,6 +83,15 @@ beforeEach(() => {
       posted.push(JSON.parse(String(init?.body)));
       // The stream closes with no word (a lost connection): the build may still run on the server.
       return new Response("", { headers: { "Content-Type": "text/event-stream" } });
+    }
+    // The first Test, once the plan is on a saved account (the own path): the latest post is there, and the Test is
+    // still running (its answer would read the facts again).
+    if (url.startsWith("/api/account-posts/latest")) return new Response(JSON.stringify({ url: LATEST, coverUrl: null, postedAt: null }));
+    if (url === "/api/threads/new") return new Response(JSON.stringify({ threadId: "th1" }));
+    if (url === "/api/threads/th1") return new Response("{}");
+    if (url === "/api/analyze") {
+      tests += 1;
+      return new Promise<Response>(() => {});
     }
     return new Response("{}", { status: 404 });
   });
@@ -164,7 +176,7 @@ describe("after paying", () => {
     expect(screen.getByRole("dialog").getAttribute("data-funnel-card")).toBe("unlocking");
     expect(screen.getByText("the audience, unlocked").closest("[inert]")).not.toBeNull();
   });
-  it("the plan lands: the facts are read again and the page unlocks", async () => {
+  it("the plan lands: the facts are read again, the page unlocks, and the first Test runs", async () => {
     planOn = true;
     state = { ...FACTS, hasPlan: true, anonymous: false };
     window.history.replaceState(null, "", `/audience/${AUD}?funnel=paid&status=succeeded`);
@@ -172,7 +184,10 @@ describe("after paying", () => {
     expect(await screen.findByText(W.unlocking.title)).toBeTruthy();
     expect(await screen.findByText("the audience, unlocked", {}, { timeout: 3_000 })).toBeTruthy();
     await waitFor(() => expect(screen.queryByText(W.unlocking.title)).toBeNull());
-    expect(screen.getByText("the audience, unlocked").closest("[inert]")).toBeNull();
+    // Saved already (signed in): no account card; the Test's card over the unlocked page until the result.
+    expect(await screen.findByRole("heading", { name: W.testing.title(true) })).toBeTruthy();
+    await waitFor(() => expect(tests).toBe(1));
+    expect(screen.queryByRole("button", { name: lockedAction(true) })).toBeNull();
     expect(planReads).toBe(1);
     expect(stateReads).toBe(1);
   });
@@ -213,11 +228,11 @@ describe("after paying", () => {
     await vi.advanceTimersByTimeAsync(2 * PLAN_WAIT.totalMs);
     expect(planReads).toBe(reads);
   });
-  it("a signed-in buyer with the plan sees the audience unlocked (no price, no card) before the Test", async () => {
+  it("a signed-in buyer with the plan sees the audience unlocked (no price) under the Test's card", async () => {
     keep({ ...kept(), paidAt: Date.now() - 60_000 });
     render(<FunnelFlow facts={{ ...FACTS, anonymous: false, hasPlan: true }} place={place} />);
     expect(await screen.findByText("the audience, unlocked")).toBeTruthy();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((await screen.findByRole("dialog")).getAttribute("data-funnel-card")).toBe("testing");
     expect(screen.queryByRole("button", { name: lockedAction(true) })).toBeNull();
   });
 });

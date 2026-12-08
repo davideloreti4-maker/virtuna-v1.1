@@ -181,12 +181,25 @@ describe("HandleField with the funnel on", () => {
     expect(goTo).not.toHaveBeenCalled();
     expect(localStorage.getItem(FUNNEL_ANSWERS_KEY)).toBeNull();
   });
-  it("Instagram is hidden until parity: no switch, and an Instagram link is not taken", async () => {
+  it("the switch: TikTok first; a pasted Instagram link picks Instagram", async () => {
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
     render(<HandleField variant="ink" where="hero" />);
-    expect(screen.queryByRole("button", { name: w.instagram })).toBeNull();
-    type("https://www.instagram.com/zachking/");
+    const radio = (name: string) => screen.getByRole("radio", { name }) as HTMLInputElement;
+    expect(screen.getByRole("radiogroup", { name: w.platform })).toBeTruthy();
+    expect(radio(w.tiktok).checked).toBe(true);
+    fireEvent.change(screen.getByLabelText(w.label), { target: { value: "https://www.instagram.com/zachking/" } });
+    expect(radio(w.instagram).checked).toBe(true);
+    expect(radio(w.tiktok).checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: w.go }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(FUNNEL_ANSWERS_KEY)!)).toMatchObject({ handle: "zachking", platform: "instagram" }));
+  });
+  it("the switch picked by hand: a bare handle takes Instagram", async () => {
+    vi.mocked(ensureAnonymousSession).mockResolvedValue({ ok: true, userId: USER, created: true });
+    render(<HandleField variant="ink" where="hero" />);
+    fireEvent.click(screen.getByRole("radio", { name: w.instagram }));
+    type("@Nia.Tests");
     fireEvent.click(button());
-    expect(await screen.findByText(w.invalid)).toBeTruthy();
+    await waitFor(() => expect(kept()).toEqual({ userId: USER, handle: "nia.tests", platform: "instagram" }));
   });
   it("'Already paid? Sign in' sits under the field", () => {
     render(<HandleField variant="ink" where="hero" />);

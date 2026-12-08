@@ -41,6 +41,7 @@ const AUD = "0b7d6a52-55a3-4f53-a3c1-8b3cf3e1f0aa";
 const W = FUNNEL_WORDS;
 const a = W.account;
 const POLL_MS = 5_000;
+const LATEST = "https://www.tiktok.com/@nia.tests/video/7310000000000000000";
 /** An anonymous buyer: the plan is on the anonymous user (the webhook landed), nothing built yet (pay-first). */
 const BUYER: ServerFacts = { userId: USER, anonymous: true, hasPlan: true, audience: null, latestResult: null, freeBuild: "free" };
 const SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
@@ -89,6 +90,12 @@ beforeEach(() => {
       stateReads += 1;
       return state(init);
     }
+    // The first Test runs under the save once the audience is made (the own path): the latest post is there, and the
+    // Test is still running (its answer would read the facts again).
+    if (url.startsWith("/api/account-posts/latest")) return new Response(JSON.stringify({ url: LATEST, coverUrl: null, postedAt: null }));
+    if (url === "/api/threads/new") return new Response(JSON.stringify({ threadId: "th1" }));
+    if (url === "/api/threads/th1") return new Response("{}");
+    if (url === "/api/analyze") return new Promise<Response>(() => {});
     return new Response("{}", { status: 404 });
   });
 });
@@ -222,7 +229,7 @@ describe("the save done", () => {
     fireEvent.click(screen.getByRole("button", { name: a.save }));
   };
 
-  it("the email code keeps the user id; the facts are read again, and signed in the card leaves", async () => {
+  it("the email code keeps the user id; the facts are read again, and signed in the card leaves for the Test's", async () => {
     made();
     auth.updateUser.mockResolvedValue(PENDING);
     auth.verifyOtp.mockResolvedValue({ error: null });
@@ -233,8 +240,10 @@ describe("the save done", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { name: a.title })).toBeNull());
     expect(auth.verifyOtp).toHaveBeenCalledWith({ email: "buyer@example.com", token: "123456", type: "email_change" });
     expect(stateReads).toBe(1);
-    expect(screen.getByText("the audience, unlocked").closest("[inert]")).toBeNull();
-    expect(kept()).toMatchObject({ userId: USER, audienceId: AUD });
+    // The Test started under the save runs on: its card, over the page unlocked (no lock), until the result.
+    expect(screen.getByRole("heading", { name: W.testing.title(true) })).toBeTruthy();
+    expect(screen.getByText("the audience, unlocked").closest("[inert]")).not.toBeNull();
+    expect(kept()).toMatchObject({ userId: USER, audienceId: AUD, testStartedAt: expect.any(Number) });
   });
   it("a result ready before the save: still the save first (the result opens after it)", async () => {
     made();

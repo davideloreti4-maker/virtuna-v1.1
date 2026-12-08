@@ -36,6 +36,10 @@ describe("readHandle with the platform switch", () => {
   it("text around a link is not a handle (no link is dug out of a sentence)", () => {
     expect(readHandle("check tiktok.com/foryou", "tiktok")).toBeNull();
   });
+  it("a line break inside a link is not dropped into a handle (the app's parseHandle rule)", () => {
+    expectNotAProfile("instagram.com/zach\nking");
+    expectNotAProfile("https://www.tik\ntok.com/@zachking");
+  });
 });
 
 describe("TikTok links: a profile only on tiktok.com, www. and m., with the path /@handle", () => {

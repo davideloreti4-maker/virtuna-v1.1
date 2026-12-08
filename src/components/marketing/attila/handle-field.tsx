@@ -127,7 +127,7 @@ export function __resetHandleField(): void {
 /**
  * The funnel's field (spec 2026-12-07 handle-first, §1 screen 1), owned by the funnel and placed by the landing
  * session in the hero and the close as a drop-in for `StartLink`. Funnel off or not previewed: `off`, else
- * today's `StartLink`. On: the platform switch (TikTok first; Instagram once parity ships; a pasted profile link
+ * today's `StartLink`. On: the platform switch (TikTok first, then Instagram; a pasted profile link
  * sets it), "@yourhandle", "Build my audience, free", "Already paid? Sign in". A member with a plan gets
  * "Open Attila"; a visitor without a plan who already started goes back to their card. The anonymous session is
  * made on submit only (crawlers and prefetching mint nobody). The field's type is 16.5 px (`.handleField`):
@@ -263,11 +263,20 @@ function Field({ variant, where, className }: { variant: "ink" | "cream"; where:
   return (
     <form className={cn(f.wrap, className)} onSubmit={(e) => void submit(e)} data-handle-field={where} noValidate>
       {INSTAGRAM_IN_FUNNEL && (
-        <div className={f.switch} role="group" aria-label={w.platform}>
+        // One of two: native radios (the arrow keys move the choice, one tab stop), drawn as the pill.
+        <div className={f.switch} role="radiogroup" aria-label={w.platform}>
           {(["tiktok", "instagram"] as const).map((p) => (
-            <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(p)}>
-              {p === "tiktok" ? w.tiktok : w.instagram}
-            </button>
+            <label key={p}>
+              <input
+                type="radio"
+                name={`${id}-platform`}
+                value={p}
+                checked={platform === p}
+                onChange={() => setPlatform(p)}
+                className={styles.vh}
+              />
+              <span>{p === "tiktok" ? w.tiktok : w.instagram}</span>
+            </label>
           ))}
         </div>
       )}
