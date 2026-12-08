@@ -485,7 +485,7 @@ describe("the script", () => {
 
   it("the opening simulates as a script, and its number is looked up by the same text", async () => {
     const { unmount } = renderTurn({ userTurn: "Script an AI simulation video", blocks: [runHeader("script"), SCRIPT_AI] });
-    fireEvent.click(screen.getByRole("button", { name: /^Simulate the opening: I fed 10 million/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Test the opening: I fed 10 million/ }));
     await settle();
     expect(reacts()).toHaveLength(1);
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: OPENER, kind: "script" }));
@@ -499,7 +499,7 @@ describe("the script", () => {
   it("with no seed, the opening is the first beat (fired and looked up alike)", async () => {
     const s = script(undefined, { openingBeatSeed: "" });
     renderTurn({ userTurn: "a script", blocks: [s] });
-    fireEvent.click(screen.getByRole("button", { name: "Simulate the opening: Here is the fastest lunch I make." }));
+    fireEvent.click(screen.getByRole("button", { name: "Test the opening: Here is the fastest lunch I make." }));
     await settle();
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: "Here is the fastest lunch I make.", kind: "script" }));
   });
@@ -511,6 +511,34 @@ describe("the script", () => {
     expect(testScript).toHaveBeenCalledWith(OPENER, scriptBrief(SCRIPT_AI.props.beats));
     expect(testScript.mock.calls[0]![1]).toMatch(/^\[Hook\] I fed 10 million viral videos .* \/ \[Setup\] It watched my draft/);
     expect(screen.getAllByRole("button", { name: /^Follow up: / }).map((b) => b.textContent)).toEqual(["Make it punchier", "Different angle"]);
+  });
+
+  it("a failed opening says so and offers the pill again (the queue's own failure)", async () => {
+    renderTurn({ userTurn: "Script an AI simulation video", blocks: [runHeader("script"), SCRIPT_AI] });
+    fireEvent.click(screen.getByRole("button", { name: /^Test the opening: I fed 10 million/ }));
+    await settle();
+    await act(async () => reacts()[0]!.resolve(new Response("{}", { status: 500 })));
+    const pill = await screen.findByRole("button", { name: /^Test the opening: I fed 10 million/ });
+    expect(pill).toHaveAccessibleDescription("Couldn't test");
+  });
+
+  // Controller amendment G (2), through the thread's real queue: the card's one polite region says the
+  // failure, is cleared by the retry, then says the number that lands.
+  it("the card says what lands under its opening: a failure, then the retry's number", async () => {
+    const { container } = renderTurn({ userTurn: "Script an AI simulation video", blocks: [runHeader("script"), SCRIPT_AI] });
+    const news = () => cards(container)[0]!.querySelectorAll('[aria-live="polite"]');
+    expect(news()).toHaveLength(1);
+    expect(news()[0]).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: /^Test the opening: I fed 10 million/ }));
+    await settle();
+    expect(news()[0]).toBeEmptyDOMElement();
+    await act(async () => reacts()[0]!.resolve(new Response("{}", { status: 500 })));
+    await waitFor(() => expect(news()[0]).toHaveTextContent(/^The opening: couldn't test$/));
+    fireEvent.click(screen.getByRole("button", { name: /^Test the opening: I fed 10 million/ }));
+    await settle();
+    expect(news()[0]).toBeEmptyDOMElement();
+    await act(async () => reacts()[1]!.resolve(reacted(41)));
+    await waitFor(() => expect(news()[0]).toHaveTextContent(/^The opening: 41% would stop to watch$/));
   });
 });
 
@@ -525,7 +553,7 @@ describe("the remix", () => {
     expect(cards(container)).toHaveLength(1);
     expect(screen.getByRole("region", { name: "Remix 1 of 3" })).toBeInTheDocument();
     const hookText = REMIX_CAMERA.props.adaptedHook;
-    fireEvent.click(screen.getByRole("button", { name: `Simulate the hook: ${hookText}` }));
+    fireEvent.click(screen.getByRole("button", { name: `Test the hook: ${hookText}` }));
     await settle();
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: hookText, kind: "remix" }));
     fireEvent.click(screen.getByRole("button", { name: "Script it" }));
@@ -773,7 +801,7 @@ describe("step 2: a pack row opens its details", () => {
       { userTurn: "both", blocks: [runHeader("script"), SCRIPT_AI, REMIX_CAMERA] },
       { threadId: THREAD, seals: { [opener]: seal(41), [adapted]: seal(33) } },
     );
-    expect(await screen.findByRole("link", { name: /^Open the result: I fed 10 million/ })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: /^41% would stop to watch: open the result for I fed 10 million/ })).toHaveAttribute(
       "href",
       `/simulation/hook/${THREAD}/${await sealHashOf(opener)}?as=opening`,
     );

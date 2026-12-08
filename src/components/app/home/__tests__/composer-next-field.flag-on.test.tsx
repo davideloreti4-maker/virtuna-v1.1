@@ -159,7 +159,7 @@ const send = () => field().querySelector('button[type="submit"]') as HTMLButtonE
 const fieldBlock = () => field().parentElement!.parentElement!;
 const evidenceInput = () => document.querySelector('input[type="file"][accept*=".txt"]') as HTMLInputElement;
 /** The seeded remix card's gauge slot: on screen once the reloaded thread has drawn. */
-const remixSlot = () => screen.findByRole("button", { name: /^Simulate the hook: / });
+const remixSlot = () => screen.findByRole("button", { name: /^Test the hook: / });
 
 /** The composer on the open thread, once its content has loaded: the field docked under it.
  *  (While the load is out the page is already the thread's: the loading outline, with the field
@@ -537,7 +537,7 @@ describe("the phone's audience room under the flag", () => {
   // Thread answers step 1: the room is gone under the flag (Task 4: no `openRoomForCard`), and the
   // remix is the new card (Task 5), which has no room door at all. Its slot simulates the hook
   // through the thread's one queue: one `react`, and nothing opens the room.
-  it("the remix card's \"Simulate the hook\" fires `react` once and opens no room", async () => {
+  it("the remix card's \"Test the hook\" fires `react` once and opens no room", async () => {
     threadFixture = seededThread();
     await renderComposer();
     fireEvent.click(await remixSlot());

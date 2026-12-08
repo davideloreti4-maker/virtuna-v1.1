@@ -81,8 +81,12 @@ function renderTurn(blocks: unknown[], seals: SimSealMap, threadId: string | nul
   );
 }
 
+// A remix hook's link is still "Open the result: …"; a script's opening says its number first (WCAG 2.5.3,
+// controller ruling 2026-12-07): "41% would stop to watch: open the result for …".
 const resultHrefs = () =>
-  screen.queryAllByRole("link", { name: /^Open the result: / }).map((a) => a.getAttribute("href"));
+  screen
+    .queryAllByRole("link", { name: (name) => /^Open the result: /.test(name) || /^\d+% would stop to watch: open the result for /.test(name) })
+    .map((a) => a.getAttribute("href"));
 
 /** Every kind of card the thread draws a gauge on, with the edge cases of each key rule. */
 const TURNS: Array<[string, unknown[]]> = [

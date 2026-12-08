@@ -14,7 +14,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import type { GaugeState } from "../answer-gauge";
 import { ScriptAnswer, scriptMeta, scriptText } from "../script-answer";
-import { IDEA_SHEET_PROVEN, SCRIPT_AI, SCRIPT_FILMED, SCRIPT_PLANNED, script } from "./fixtures/answers";
+import { IDEA_SHEET_PROVEN, SCRIPT_AI, SCRIPT_FILMED, SCRIPT_ONE_SOURCE, SCRIPT_PLANNED, script } from "./fixtures/answers";
 
 afterEach(cleanup);
 
@@ -55,31 +55,66 @@ describe("ScriptAnswer", () => {
     expect(screen.queryByText("0:03")).toBeNull();
   });
 
-  it("the opening's slot: 'Simulate the opening', no cost shown, named after the opening, calls onSimulate", () => {
+  it("the opening's test: a labelled pill 'Test the opening', no cost shown, named after the opening, calls onSimulate", () => {
     const onSimulate = vi.fn();
     render(<ScriptAnswer block={SCRIPT_AI} opener={{ state: empty, onSimulate }} />);
-    const slot = screen.getByRole("button", { name: /^Simulate the opening: I fed 10 million viral videos/ });
-    expect(slot).toHaveTextContent("Simulate the opening");
-    expect(slot).not.toHaveTextContent(/credit/i);
-    expect(slot).not.toHaveAccessibleDescription();
-    // The slot sits under the opening beat.
-    expect(beats()[0]!.contains(slot)).toBe(true);
-    fireEvent.click(slot);
+    const pill = screen.getByRole("button", { name: /^Test the opening: I fed 10 million viral videos/ });
+    expect(pill).toHaveTextContent(/^Test the opening$/);
+    expect(pill).not.toHaveTextContent(/credit/i);
+    expect(pill).not.toHaveAccessibleDescription();
+    // Under the opening beat.
+    expect(beats()[0]!.contains(pill)).toBe(true);
+    fireEvent.click(pill);
     expect(onSimulate).toHaveBeenCalledTimes(1);
   });
 
-  it("the opening simulated: the gauge with its number and 'would stop to watch', no price", () => {
+  it("the opening tested: its number as a chip and 'would stop to watch'", () => {
     render(<ScriptAnswer block={SCRIPT_AI} opener={{ state: { kind: "done", value: 41 } }} />);
-    expect(screen.getByRole("img", { name: "41% would stop to watch" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "41% would stop to watch" })).toHaveTextContent(/^41%$/);
     expect(screen.getByText("would stop to watch")).toBeInTheDocument();
-    expect(screen.queryByText("Simulate the opening")).toBeNull();
-    expect(screen.queryByText(/credit/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Test the opening/ })).toBeNull();
   });
 
-  it("the opening running: the small ring and 'Simulating'", () => {
-    render(<ScriptAnswer block={SCRIPT_AI} opener={{ state: { kind: "running" } }} />);
-    expect(screen.getAllByRole("img", { name: "Simulating" }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: /Simulate the opening/ })).toBeNull();
+  it("the opening waiting, then testing: 'Waiting', then 'Testing' over the thin bar; no control", () => {
+    const { rerender } = render(<ScriptAnswer block={SCRIPT_AI} opener={{ state: { kind: "waiting" } }} />);
+    expect(beats()[0]!).toHaveTextContent("Waiting");
+    rerender(<ScriptAnswer block={SCRIPT_AI} opener={{ state: { kind: "running" } }} />);
+    expect(within(beats()[0]!).getByText("Testing")).toBeInTheDocument();
+    expect(beats()[0]!.querySelector('[data-part="test-bar"]')).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^Test the opening/ })).toBeNull();
+  });
+
+  it("the opening failed: 'Couldn't test' and the pill again, which it describes", () => {
+    const onSimulate = vi.fn();
+    render(<ScriptAnswer block={SCRIPT_AI} opener={{ state: empty, failed: true, onSimulate }} />);
+    const pill = screen.getByRole("button", { name: /^Test the opening: / });
+    expect(pill).toHaveAccessibleDescription("Couldn't test");
+    fireEvent.click(pill);
+    expect(onSimulate).toHaveBeenCalledTimes(1);
+  });
+
+  // Controller amendment G (3): one box under the opening beat whatever its state, so the beat below
+  // never jumps. Structure only; the drawn height is measured in the browser pass (Task 12).
+  it("the opening's test keeps one 40-tall box across pill, Waiting, Testing, the number and its link, and a failure", () => {
+    const box = () => beats()[0]!.querySelector<HTMLElement>('[data-part="opening-test"]')!;
+    const { rerender } = render(<ScriptAnswer block={SCRIPT_AI} opener={{ state: empty, onSimulate: () => {} }} />);
+    const first = box();
+    const states: Array<[string, React.ComponentProps<typeof ScriptAnswer>["opener"]]> = [
+      ["pill", { state: empty, onSimulate: () => {} }],
+      ["waiting", { state: { kind: "waiting" } }],
+      ["testing", { state: { kind: "running" } }],
+      ["number", { state: { kind: "done", value: 41 } }],
+      ["number, linked", { state: { kind: "done", value: 41 }, href: "/simulation/hook/t/k?as=opening" }],
+      ["failed", { state: empty, failed: true, onSimulate: () => {} }],
+    ];
+    for (const [name, opener] of states) {
+      rerender(<ScriptAnswer block={SCRIPT_AI} opener={opener} />);
+      // The same element every time, a fixed 40 with its content centred in it, 4 under.
+      expect(box(), name).toBe(first);
+      expect(box(), name).toHaveClass("flex", "h-10", "items-center", "mb-1");
+      expect(box().className, name).not.toMatch(/(^|\s)(min-h|max-h|h-auto)/);
+      expect(box().children, name).toHaveLength(1);
+    }
   });
 
   it("Copy takes the whole script as plain text, a blank line between beats, no times; a check and 'Copied' for a moment", async () => {
@@ -134,7 +169,78 @@ describe("ScriptAnswer", () => {
 
   it("a simulated opening with its page links there (step 2)", () => {
     render(<ScriptAnswer block={SCRIPT_AI} opener={{ state: { kind: "done", value: 41 }, href: "/simulation/hook/t/k?as=opening" }} />);
-    expect(screen.getByRole("link", { name: /^Open the result: / })).toHaveAttribute("href", "/simulation/hook/t/k?as=opening");
+    // Named by the words it shows first (WCAG 2.5.3, controller ruling 2026-12-07); nothing describes it.
+    const link = screen.getByRole("link", { name: /^41% would stop to watch: open the result for I fed 10 million/ });
+    expect(link).toHaveAttribute("href", "/simulation/hook/t/k?as=opening");
+    expect(link).not.toHaveAccessibleDescription();
+  });
+});
+
+// Controller amendment G (2): the card says what lands under its opening, in ONE polite region of its
+// own, mounted in every state; never what was already there when the card was drawn.
+describe("ScriptAnswer — the opening's news", () => {
+  const news = () => document.querySelectorAll<HTMLElement>('[data-part="opening-news"]');
+  const draw = (opener: React.ComponentProps<typeof ScriptAnswer>["opener"]) => <ScriptAnswer block={SCRIPT_AI} opener={opener} />;
+
+  it("one polite, atomic, visually hidden region in every state", () => {
+    const { rerender, container } = render(draw({ state: empty }));
+    for (const opener of [
+      { state: empty },
+      { state: { kind: "waiting" } as GaugeState },
+      { state: { kind: "running" } as GaugeState },
+      { state: { kind: "done", value: 41 } as GaugeState },
+      { state: { kind: "done", value: 41 } as GaugeState, href: "/simulation/hook/t/k?as=opening" },
+      { state: empty, failed: true },
+    ]) {
+      rerender(draw(opener));
+      expect(container.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+      expect(news()).toHaveLength(1);
+      expect(news()[0]).toHaveAttribute("aria-live", "polite");
+      expect(news()[0]).toHaveAttribute("aria-atomic", "true");
+      expect(news()[0]).toHaveClass("sr-only");
+    }
+  });
+
+  it("silent on its first render, even with a number already there (or a failure)", () => {
+    render(draw({ state: { kind: "done", value: 41 } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    cleanup();
+    render(draw({ state: empty, failed: true }));
+    expect(news()[0]).toBeEmptyDOMElement();
+  });
+
+  it("a result landing: 'The opening: 41% would stop to watch'; the queue moving on says nothing", () => {
+    const { rerender } = render(draw({ state: empty }));
+    rerender(draw({ state: { kind: "waiting" } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    rerender(draw({ state: { kind: "running" } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    rerender(draw({ state: { kind: "done", value: 41 } }));
+    expect(news()[0]).toHaveTextContent(/^The opening: 41% would stop to watch$/);
+    // Its result page arriving changes nothing it says.
+    rerender(draw({ state: { kind: "done", value: 41 }, href: "/simulation/hook/t/k?as=opening" }));
+    expect(news()[0]).toHaveTextContent(/^The opening: 41% would stop to watch$/);
+  });
+
+  it("a failure: 'The opening: couldn't test'", () => {
+    const { rerender } = render(draw({ state: { kind: "running" } }));
+    rerender(draw({ state: empty, failed: true }));
+    expect(news()[0]).toHaveTextContent(/^The opening: couldn't test$/);
+  });
+
+  it("a failure, then a retry: cleared as it starts, so the same words are said again; then its number", () => {
+    const { rerender } = render(draw({ state: { kind: "running" } }));
+    rerender(draw({ state: empty, failed: true }));
+    expect(news()[0]).toHaveTextContent(/^The opening: couldn't test$/);
+    rerender(draw({ state: { kind: "waiting" } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    rerender(draw({ state: { kind: "running" } }));
+    rerender(draw({ state: empty, failed: true }));
+    expect(news()[0]).toHaveTextContent(/^The opening: couldn't test$/);
+    rerender(draw({ state: { kind: "running" } }));
+    expect(news()[0]).toBeEmptyDOMElement();
+    rerender(draw({ state: { kind: "done", value: 38 } }));
+    expect(news()[0]).toHaveTextContent(/^The opening: 38% would stop to watch$/);
   });
 });
 
@@ -212,9 +318,20 @@ describe("ScriptAnswer — what it is and why each beat works", () => {
     expect(bare.container.querySelector('[data-part="script-meta"]')).toBeNull();
   });
 
-  it("the video it is built on, as a hook's row shows it", () => {
-    const { container } = draw(script(undefined, { proof: IDEA_SHEET_PROVEN.props.proof }));
-    expect(container.querySelector('[data-part="script-proof"]')).toHaveTextContent("Built on @study.with.nia · 412K views");
+  it("the video it is built on: the compact strip under the meta, ONE button that opens the preview", () => {
+    const { container } = draw(script(undefined, { format: "Talking head", topic: "Studying", proof: IDEA_SHEET_PROVEN.props.proof }));
+    const meta = container.querySelector<HTMLElement>('[data-part="script-meta"]')!;
+    expect(meta).toHaveTextContent("Talking head · Studying");
+    const strip = within(meta).getByRole("button", { name: "Built on @study.with.nia" });
+    expect(strip).toHaveAttribute("aria-haspopup", "dialog");
+    expect(strip.querySelector('[data-part="cover"]')).toHaveClass("h-11", "w-8");
+    expect(strip).toHaveTextContent("@study.with.nia · 8.2× their followers · 412K views");
+    expect(container.querySelector('[data-part="script-proof"]')).toBeNull();
+  });
+
+  it("on the run's video: their opening in quotes on the strip's second line", () => {
+    draw(SCRIPT_ONE_SOURCE);
+    expect(screen.getByRole("button", { name: "Built on @mealprep.daily" })).toHaveTextContent("“Stop meal prepping on Sundays. Do this instead.”");
   });
 
   it("each beat's reason is shut by default and opens in place, under its words", () => {

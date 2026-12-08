@@ -272,6 +272,7 @@ function ScriptPart({ block }: { block: ScriptCardBlock }) {
       block={block}
       opener={{
         state,
+        failed: sim && opener ? sim.failed(opener) : false,
         onSimulate: sim && opener ? () => sim.fire(opener, "script") : undefined,
         href: resultLinkOf(state, threadId, keys.get(opener.trim()), "opening"),
       }}

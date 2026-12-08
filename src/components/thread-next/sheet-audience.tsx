@@ -9,8 +9,9 @@ import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { ringDots, type RingLayout, type WedgeLook } from "@/lib/result/ring-layout";
 import { stopExtremes, sweepOrdered, textRingLooks, type TextGroup, type TextResultModel } from "@/lib/result/text-result";
 
-import { stopWords, type GaugeState } from "./answer-gauge";
+import type { GaugeState } from "./answer-gauge";
 import { ChevronIcon } from "./field-icons";
+import { useLandedNews } from "./landed-news";
 
 /**
  * "Your audience" in the detail sheet (spec 2026-12-07 §2.2; owner 2026-12-07: a test's result lives in
@@ -120,41 +121,6 @@ function Extremes({ model }: { model: TextResultModel }) {
       )}
     </dl>
   );
-}
-
-/** The block's status as its live region compares it: its number, a failure, or the state it is in. */
-function statusOf(state: GaugeState, failed: boolean): string {
-  if (state.kind === "done") return `done:${Math.round(state.value)}`;
-  if (failed) return "failed";
-  return state.kind;
-}
-
-/**
- * What changed, in words: the number that landed, or "Couldn't test"; "" when a new test starts (the region
- * is cleared, so the same words can be said again); null when there is nothing to say (the queue moving on,
- * waiting → running, is not news).
- */
-function newsOf(was: string, is: string): string | null {
-  if (is.startsWith("done:")) return stopWords(Number(is.slice("done:".length)));
-  if (is === "failed") return "Couldn't test";
-  const busy = (s: string) => s === "waiting" || s === "running";
-  return busy(is) && !busy(was) ? "" : null;
-}
-
-/**
- * The block's live words: compared with the last render's (state kept, not an effect: React's "adjust state
- * when a prop changes", as the pack card's), so the first render, tested or not, says nothing.
- */
-function useLandedNews(state: GaugeState, failed: boolean): string {
-  const signature = statusOf(state, failed);
-  const [last, setLast] = useState(signature);
-  const [news, setNews] = useState("");
-  if (signature !== last) {
-    setLast(signature);
-    const said = newsOf(last, signature);
-    if (said !== null) setNews(said);
-  }
-  return news;
 }
 
 /**

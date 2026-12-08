@@ -90,7 +90,7 @@ describe("/dev/answers states", () => {
     render(<DevAnswers state="p10" skin="light" frames={null} />);
     expect(screen.getByText("Script an AI simulation video")).toBeInTheDocument();
     expect(screen.getByText("0:24")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Simulate the opening: / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Test the opening: / })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add your take" })).toBeInTheDocument();
   });
 
