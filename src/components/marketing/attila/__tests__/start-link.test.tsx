@@ -1,12 +1,25 @@
 /** @vitest-environment happy-dom */
 import { createBrowserClient } from "@supabase/ssr";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { FunnelCheckout } from "@/components/funnel-next/funnel-checkout";
 import { setFunnelSink } from "@/lib/analytics/funnel-events";
+import { PICKED_PLAN_KEY, readPickedPlan } from "@/lib/paywall/picked-plan";
 import { TRIAL } from "@/lib/pricing";
+import { HandleField } from "../handle-field";
 import { AttilaLanding } from "../landing";
 import { StartLink } from "../start-link";
 import { WORDS } from "../words";
+
+/* Whop's SDK, at its module boundary (a frame on whop.com this test cannot run), as checkout-modal.test.tsx fakes it;
+   the funnel's checkout and its call to /api/whop/checkout are real. */
+vi.mock("@whop/elements", () => ({ loadWhop: () => Promise.resolve({}) }));
+vi.mock("@whop/elements-react", () => ({
+  WhopElements: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Checkout: () => null,
+  CheckoutElement: () => null,
+}));
 
 /** The page's one action says the price, on every button. */
 const START = `Try Attila for ${TRIAL.price}`;
@@ -28,7 +41,11 @@ afterEach(() => {
   for (const name of ["sb-x-auth-token", "sb-x-auth-token.0", "sb-x-auth-token-code-verifier", "funnel_v2", ...SESSION_COOKIES]) {
     document.cookie = `${name}=; ${EXPIRED}`;
   }
+  localStorage.removeItem(PICKED_PLAN_KEY);
 });
+
+/** The plan pick the funnel's checkout reads (lib/paywall/picked-plan.ts, the store /start writes). */
+const pick = () => readPickedPlan(localStorage);
 
 const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
@@ -243,5 +260,69 @@ describe("StartLink with the funnel on: the start is the hero's @ field", () => 
     open.addEventListener("click", (e) => e.preventDefault()); // the test does not leave the page
     fireEvent.click(open);
     expect(starts()).toEqual([]);
+  });
+});
+
+describe("StartLink with the funnel on: a plan card's pick goes to the funnel's checkout", () => {
+  it("the Pro card's button keeps Pro, as /start would, before it brings the field into view; the checkout then charges Pro", async () => {
+    document.cookie = "funnel_v2=1; path=/";
+    let atScroll: ReturnType<typeof pick> | undefined;
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {
+      atScroll = pick();
+    });
+    const { container } = render(<AttilaLanding />);
+    const card = container.querySelector<HTMLElement>("[data-offer-card]")!;
+    expect(within(card).getByRole("radio", { checked: true })).toHaveAttribute("data-row-plan", "pro");
+    expect(fireEvent.click(within(card).getByRole("link"))).toBe(false);
+    expect(atScroll).toEqual({ plan: "pro", annual: false });
+    expect(pick()).toEqual({ plan: "pro", annual: false });
+    expect(document.activeElement).toBe(container.querySelector("form#start input"));
+    cleanup();
+
+    // the funnel's checkout, opened later on its card: it asks Whop's route for the plan picked (the network answered here)
+    const asked: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (String(url) === "/api/whop/checkout") asked.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ checkoutConfigId: "ch_test", trialApplied: true }), { headers: { "content-type": "application/json" } });
+    });
+    render(<FunnelCheckout audienceId={null} onClose={() => {}} onPaid={() => {}} />);
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toMatchObject({ planId: "pro", trial: true, funnel: "v2" });
+  });
+
+  it("a yearly card's button keeps the year too", () => {
+    document.cookie = "funnel_v2=1; path=/";
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    render(
+      <>
+        <HandleField variant="ink" where="hero" />
+        <StartLink variant="line" plan="starter" annual label="Get the year" />
+      </>,
+    );
+    expect(fireEvent.click(screen.getByRole("link", { name: "Get the year" }))).toBe(false);
+    expect(pick()).toEqual({ plan: "starter", annual: true });
+    expect(document.activeElement).toBe(screen.getByLabelText(/handle/i));
+  });
+
+  it("the header's, the floating and section 1's buttons keep nothing, so they never overwrite a card's pick", () => {
+    document.cookie = "funnel_v2=1; path=/";
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const { container } = render(<AttilaLanding />);
+    const header = within(container.querySelector("header")!).getByRole("link", { name: START });
+    const others = [header, container.querySelector<HTMLAnchorElement>("a[data-float-start]")!, container.querySelector<HTMLAnchorElement>("#steal a[data-start-main]")!];
+    for (const a of others) fireEvent.click(a);
+    expect(pick()).toBeNull();
+    fireEvent.click(within(container.querySelector<HTMLElement>("[data-offer-card]")!).getByRole("link"));
+    for (const a of others) fireEvent.click(a);
+    expect(pick()).toEqual({ plan: "pro", annual: false });
+  });
+
+  it("with the funnel off the card's button keeps nothing itself: it goes to /start, which keeps the pick", () => {
+    const { container } = render(<AttilaLanding />);
+    const go = within(container.querySelector<HTMLElement>("[data-offer-card]")!).getByRole("link");
+    expect(go).toHaveAttribute("href", "/start?plan=pro");
+    go.addEventListener("click", (e) => e.preventDefault()); // the test does not leave the page
+    fireEvent.click(go);
+    expect(pick()).toBeNull();
   });
 });

@@ -5,6 +5,8 @@ import { useSyncExternalStore, type ComponentPropsWithoutRef } from "react";
 
 import { track } from "@/lib/analytics/funnel-events";
 import { useFunnelOn } from "@/lib/funnel-next/use-funnel-on";
+import { browserStorage } from "@/lib/onboarding/browser-storage";
+import { writePickedPlan } from "@/lib/paywall/picked-plan";
 import { TRIAL } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
@@ -137,7 +139,9 @@ export function ActionWords({ words, arrow = true }: { words: string; arrow?: bo
  *
  * Signed in means as a real user: an anonymous session (a funnel visitor's) is a visitor. With the funnel on, /start
  * only sends a visitor back here, so a visitor's button leads to the hero's @ field instead (`#start`): the page brings
- * it into view and puts the cursor in it, in the same words. A plan card's pick is not carried into the funnel.
+ * it into view and puts the cursor in it, in the same words. A plan card's button first keeps its pick where /start
+ * keeps it (lib/paywall/picked-plan.ts), which the funnel's checkout reads; the other buttons keep none, so they never
+ * overwrite a card's pick.
  */
 export function StartLink({ className, variant, plan, annual, label, onClick, ...rest }: StartLinkProps) {
   const signedIn = useSyncExternalStore(stay, signedInNow, () => false);
@@ -147,7 +151,9 @@ export function StartLink({ className, variant, plan, annual, label, onClick, ..
     onClick?.(e);
     if (signedIn) return;
     track("landing_start", { where: plan ? "plan" : variant === "ink" || variant === "cream" || variant === "line" ? "main" : variant, ...(plan ? { plan } : {}), ...(annual ? { cycle: "annual" } : {}) });
-    if (toStart && toField()) e.preventDefault();
+    if (!toStart) return;
+    if (plan) writePickedPlan(browserStorage("local"), { plan, annual: annual === true });
+    if (toField()) e.preventDefault();
   };
   const words = signedIn ? WORDS.action.open : (label ?? priceWords().headerAction);
   const main = variant === "ink" || variant === "cream" || variant === "line";
