@@ -189,9 +189,9 @@ function PageChip({ domain }: { domain: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <span data-part="step-page" className="inline-flex h-8 min-w-0 items-center gap-2 rounded-lg bg-surface-sunken pl-1.5 pr-2.5 text-meta leading-[18px] text-foreground-secondary">
-      <span aria-hidden="true" data-part="step-page-icon" className="grid size-5 shrink-0 place-items-center overflow-hidden rounded-[5px] bg-foreground">
+      <span aria-hidden="true" data-part="step-page-icon" className="grid size-5 shrink-0 place-items-center overflow-hidden rounded-xs bg-foreground">
         {failed ? (
-          <span className="text-[11px] font-[600] uppercase leading-none text-background">{domain[0]}</span>
+          <span className="text-micro font-[600] uppercase leading-none text-background">{domain[0]}</span>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element -- the site's own icon (no third-party favicon service: the domains a creator searched stay theirs)
           <img
