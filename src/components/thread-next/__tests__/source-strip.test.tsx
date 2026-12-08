@@ -92,7 +92,8 @@ describe("SourceStrip", () => {
     render(<SourceStrip proof={RUN_SOURCE} compact />);
     const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
     const handle = within(strip).getByText("@mealprep.daily");
-    const stats = within(strip).getByText("14× their followers · 2.1M views");
+    const stats = strip.querySelector<HTMLElement>('[data-part="source-stats"]')!;
+    expect(stats.textContent).toBe("14× their followers · 2.1M views");
     expect(handle).toHaveClass("min-w-0", "truncate");
     expect(handle).not.toContainElement(stats);
     // No element between the stats and the strip cuts them or holds them to one line.
@@ -106,6 +107,44 @@ describe("SourceStrip", () => {
     expect(row).toContainElement(stats);
     // The opening: one line, cut at its end.
     expect(strip.querySelector('[data-part="source-opening"]')).toHaveClass("truncate");
+  });
+
+  // Parked from the final review (V2): on the narrowest phones the stats, on a line of their own, still
+  // broke inside a part ("2.1M" / "views"). Each part is now whole, and the line breaks only between them.
+  it("compact: each part of the stats is whole; the line breaks only between parts, never with a dot at its start", () => {
+    render(<SourceStrip proof={RUN_SOURCE} compact />);
+    const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+    const stats = strip.querySelector<HTMLElement>('[data-part="source-stats"]')!;
+    const parts = [...stats.querySelectorAll<HTMLElement>('[data-part="stats-part"]')];
+    // One element a part, each held to one line, and nothing else holds text.
+    expect(parts.map((p) => p.textContent)).toEqual(["14× their followers", " · 2.1M views"]);
+    for (const part of parts) expect(part).toHaveClass("whitespace-nowrap");
+    expect([...stats.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)).toEqual([]);
+    // The one break opportunity: a <wbr> between the parts (no space outside a part to break at).
+    expect([...stats.children].map((c) => c.tagName)).toEqual(["SPAN", "WBR", "SPAN"]);
+    // A later part leads with its " · " in a 12 wide box; the first part's box is empty and unread. The
+    // parts stand 12 left inside a clip, so the dot of a part that starts a line is cut off.
+    const lead = (p: HTMLElement) => p.firstElementChild as HTMLElement;
+    expect(lead(parts[0]!)).toHaveClass("inline-block", "w-3");
+    expect(lead(parts[0]!)).toHaveAttribute("aria-hidden");
+    expect(lead(parts[0]!).textContent).toBe("");
+    expect(lead(parts[1]!)).toHaveClass("inline-block", "w-3", "whitespace-pre");
+    expect(lead(parts[1]!).textContent).toBe(" · ");
+    expect(stats).toHaveClass("-ml-3", "block");
+    expect(stats.parentElement).toHaveClass("block", "overflow-hidden");
+    // Read once, as written: the description is the whole line, the same as before the split.
+    expect(stats.textContent).toBe(sourceStatsOf(RUN_SOURCE));
+    expect(strip).toHaveAccessibleDescription(`14× their followers · 2.1M views ${OPENING}`);
+    expect(strip.getAttribute("aria-describedby")!.split(" ")[0]).toBe(stats.id);
+  });
+
+  it("compact: one part (views only) is one whole part with no dot", () => {
+    render(<SourceStrip proof={{ ...RUN_SOURCE, multiplier: 2 }} compact />);
+    const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+    const stats = strip.querySelector<HTMLElement>('[data-part="source-stats"]')!;
+    expect([...stats.querySelectorAll('[data-part="stats-part"]')].map((p) => p.textContent)).toEqual(["2.1M views"]);
+    expect(stats.querySelector("wbr")).toBeNull();
+    expect(strip).toHaveAccessibleDescription(`2.1M views ${OPENING}`);
   });
 
   it("no stats and no opening: the handle alone, nothing described", () => {
