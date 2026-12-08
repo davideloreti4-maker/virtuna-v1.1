@@ -94,11 +94,15 @@ describe("cost ledger", () => {
     await metered(async () => {
       noteUsageUser("u1", "chat");
       recordCost(call); // chat
-      await withUsageAction("hooks", async () => recordCost(call));
+      await withUsageAction("hooks", async () => {
+        recordCost(call); // left pending: the delivery below must wait for it
+      });
       // Delivered inside its own scope. From the chat scope it would mark chat's rows too (next test).
       await withUsageAction("hooks", () => markDelivered("hooks"));
       recordCost(call); // chat, after the hooks delivery
-      await withUsageAction("hooks", async () => recordCost(call)); // hooks, after its delivery
+      await withUsageAction("hooks", async () => {
+        recordCost(call); // hooks, after its delivery
+      });
     })();
     await settle();
     expect(events.slice(0, 3)).toEqual(["insert:chat", "insert:hooks", "deliver:hooks"]);
@@ -112,7 +116,9 @@ describe("cost ledger", () => {
     await metered(async () => {
       noteUsageUser("u1", "score");
       recordCost(call); // score
-      await withUsageAction("remix", async () => recordCost(call));
+      await withUsageAction("remix", async () => {
+        recordCost(call); // left pending: the delivery below must wait for it
+      });
       await markDelivered("remix");
       recordCost(call); // score, after the delivery
     })();

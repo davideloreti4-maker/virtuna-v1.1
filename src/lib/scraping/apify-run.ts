@@ -32,6 +32,8 @@ const log = createLogger({ module: "apify-run" });
 export const RUN_TIMEOUT_MARGIN_SECS = 60;
 /** How long an abort may take before the caller moves on (the request is left to finish alone). */
 export const ABORT_WAIT_MS = 10_000;
+/** How long a run's cost read may take before the run is written at $0, estimated (a delivery waits on it). */
+export const COST_READ_WAIT_MS = 10_000;
 
 /** Statuses after which a run does no more work and charges nothing more. */
 const OVER = new Set(["SUCCEEDED", "FAILED", "TIMING-OUT", "TIMED-OUT", "ABORTING", "ABORTED"]);
@@ -159,18 +161,30 @@ export type RunActorOptions = {
 
 /**
  * Write a finished (or aborted) run's cost to the usage ledger. Apify keeps its own total per run
- * (`usageTotalUsd`); a run that reports none, or whose read fails, is written at $0 marked
- * `estimated`, so the report can say how often that happens. Best effort: never throws, never delays
- * the caller (kept alive past the response), and tracked, insert included, so a delivery waits for
- * the row to be stored.
+ * (`usageTotalUsd`); a run that reports none, or whose read fails or takes longer than
+ * COST_READ_WAIT_MS, is written at $0 marked `estimated`, so the report can say how often that
+ * happens. Best effort: never throws, never delays the caller (kept alive past the response), and
+ * tracked, insert included, so a delivery waits for the row to be stored; the read never holds it
+ * past COST_READ_WAIT_MS.
  */
 export function recordRunCost(client: ApifyClient, runId: string, actorId: string): void {
   const write = (async () => {
     let usd: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      usd = (await client.run(runId).get())?.usageTotalUsd;
-    } catch {
-      usd = undefined;
+      const slow = new Promise<never>((_, reject) => {
+        const why = new Error(`no answer within ${COST_READ_WAIT_MS / 1_000}s`);
+        timer = setTimeout(() => reject(why), COST_READ_WAIT_MS);
+      });
+      usd = (await Promise.race([client.run(runId).get(), slow]))?.usageTotalUsd;
+    } catch (err) {
+      log.warn("apify_run_cost_read_failed", {
+        runId,
+        ctx: actorId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      clearTimeout(timer);
     }
     await recordCost({
       provider: "apify",

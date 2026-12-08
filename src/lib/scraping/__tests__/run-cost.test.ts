@@ -10,7 +10,7 @@ import { _setCostWriterForTest, markDelivered, type CostLedgerWriter, type CostR
 import { metered, noteUsageUser } from "@/lib/billing/usage-context";
 
 import { ApifyScrapingProvider } from "../apify-provider";
-import { recordRunCost, runActor } from "../apify-run";
+import { COST_READ_WAIT_MS, recordRunCost, runActor } from "../apify-run";
 
 // The provider builds its own client: hand it the stub the test sets.
 const apify = vi.hoisted(() => ({ client: null as unknown }));
@@ -95,7 +95,8 @@ describe("recordRunCost", () => {
     expect(rows[0]).toMatchObject({ usd: 0, estimated: true, action: "unattributed" });
   });
 
-  it("writes $0, estimated, and throws nothing when the read fails", async () => {
+  it("writes $0, estimated, logs, and throws nothing when the read fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { writer, rows } = memoryWriter();
     _setCostWriterForTest(writer);
     expect(() =>
@@ -109,6 +110,31 @@ describe("recordRunCost", () => {
     ).not.toThrow();
     await settle();
     expect(rows[0]).toMatchObject({ usd: 0, estimated: true, provider_ref: "run3" });
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/apify_run_cost_read_failed.*apify down/));
+  });
+
+  it("a cost read that never answers: $0, estimated, after COST_READ_WAIT_MS, and the delivery does not hang", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { writer, rows } = memoryWriter();
+    _setCostWriterForTest(writer);
+    vi.useFakeTimers();
+    let delivered = false;
+    const request = metered(async () => {
+      noteUsageUser("u1", "account");
+      recordRunCost(clientWith(() => new Promise(() => {})), "run5", "apify/x");
+      await markDelivered("account");
+      delivered = true;
+    })();
+
+    await vi.advanceTimersByTimeAsync(COST_READ_WAIT_MS - 1);
+    expect(delivered).toBe(false);
+    expect(rows).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await request;
+    expect(delivered).toBe(true);
+    expect(rows).toEqual([expect.objectContaining({ provider_ref: "run5", usd: 0, estimated: true, delivered: true })]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("apify_run_cost_read_failed"));
   });
 
   it("a delivery made while the cost is still being read finishes only once the row is stored, delivered", async () => {
