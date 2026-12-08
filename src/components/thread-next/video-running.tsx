@@ -12,6 +12,7 @@ import { AnswerCard, AnswerPrimary } from "./answer-card";
 import { PlayIcon } from "./answer-icons";
 import { compactArc } from "@/components/result/gauge";
 
+import { useTextSim } from "./text-sim";
 import { GAUGE_SIZE, VideoThumb } from "./video-answer";
 
 /**
@@ -34,7 +35,10 @@ import { GAUGE_SIZE, VideoThumb } from "./video-answer";
  * - Desktop: the run's words beside the dial, where the done card's sentence lands; phone: under it.
  * - The thumbnail has a band of light passing down it while the run works.
  * - The one primary "Watch it run" (play icon, free, the arrow) opens the run's page once the run
- *   has an id; before that there is none.
+ *   has an id; before that there is none. While any text test in the thread is queued or running
+ *   (`useTextSim().busy`) it is drawn without its link, disabled: leaving would drop every test still
+ *   waiting (owner 2026-12-08, every result link in the thread waits; applied to the video's primary
+ *   too, a call for the owner to confirm).
  *
  * No percentage and no stage: the stream carries none the card could name (seam map §2.5).
  *
@@ -147,6 +151,8 @@ export function VideoRunning({
   if (analysisId && runStart === null) setRunStart(now);
   const runElapsedS = runStart === null ? 0 : (now - runStart) / 1000;
   const still = usePrefersReducedMotion();
+  // Leaving for the page while a text test waits would drop it: no link until the queue is idle.
+  const busy = useTextSim()?.busy ?? false;
   const phase: DialPhase = !analysisId ? "uploading" : runElapsedS >= FACE_S ? "over" : "running";
   const lit = phase === "uploading" ? 0 : Math.min(DOTS, Math.floor((runElapsedS / FACE_S) * DOTS));
 
@@ -182,7 +188,7 @@ export function VideoRunning({
           <AnswerPrimary
             icon={<PlayIcon size={20} aria-hidden className="shrink-0" />}
             label="Watch it run"
-            href={resultHref(analysisId)}
+            href={busy ? undefined : resultHref(analysisId)}
             trailingArrow
           />
         </div>

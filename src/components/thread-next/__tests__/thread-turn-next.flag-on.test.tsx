@@ -19,6 +19,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { ThreadTurn, type ThreadTurnProps } from "@/components/thread/thread-turn";
 import { TextSimProvider } from "../text-sim";
+import { VideoRunning } from "../video-running";
 import { reactRequestBody } from "@/components/app/home/v8/fire-sim";
 import { FollowupContext, type FollowupHandler } from "@/lib/followup-context";
 import { HookWriteScriptContext, type OnWriteScriptFn } from "@/lib/hook-test-context";
@@ -559,6 +560,26 @@ describe("the remix", () => {
     fireEvent.click(screen.getByRole("button", { name: "Script it" }));
     expect(writeScript).toHaveBeenCalledWith(hookText, "");
   });
+
+  // Owner 2026-12-08 (Q4): the hook's slot is the script's: Testing while it runs, then after the queue's own
+  // failure "Couldn't test" and the pill again, then the retry's number.
+  it("its test runs as the script's opening does: Testing, a failure says so and offers the pill again, the retry lands its number", async () => {
+    const { container } = renderTurn({ userTurn: "Remix @lacapture’s video", blocks: [runHeader("remix"), REMIX_CAMERA] });
+    const box = () => container.querySelector<HTMLElement>('[data-part="hook-test"]')!;
+    fireEvent.click(screen.getByRole("button", { name: /^Test the hook: I’m gonna show/ }));
+    await settle();
+    expect(box()).toHaveTextContent(/^Testing$/);
+    expect(container.textContent).not.toMatch(/Simulat/);
+    await act(async () => reacts()[0]!.resolve(new Response("{}", { status: 500 })));
+    const pill = await screen.findByRole("button", { name: /^Test the hook: I’m gonna show/ });
+    expect(pill).toHaveAccessibleDescription("Couldn't test");
+    fireEvent.click(pill);
+    await settle();
+    expect(reacts()).toHaveLength(2);
+    await act(async () => reacts()[1]!.resolve(reacted(52)));
+    expect(await within(box()).findByRole("img", { name: "52% would stop to watch" })).toHaveAttribute("data-value", "52");
+    expect(box()).not.toHaveTextContent("Couldn't test");
+  });
 });
 
 // Final review F1, through the thread's real queue: a press that starts a test takes its control away
@@ -892,6 +913,145 @@ describe("a video turn", () => {
     expect(screen.getByRole("link", { name: "Open simulation" })).toHaveAttribute("href", "/simulation/an-1");
     expect(screen.getByRole("img", { name: "Video, 0:29" })).toBeInTheDocument();
     expect(screen.queryByText(/Tested against your audience|Testing your video/)).toBeNull();
+  });
+});
+
+// Owner 2026-12-08 (Q2): leaving the thread unmounts its one queue and drops every test still waiting, so
+// every result link in the thread waits while ANY test is queued or running, not only its own pack's batch.
+// Several turns in one provider, as the composer draws a thread.
+describe("every result link waits while any test in the thread is queued or running", () => {
+  const THREAD = "00000000-0000-4000-8000-0000000000bb";
+  const seal = (n: number) => ({ pct: 70, band: null, at: "2026-11-22T00:00:00Z", population: population(n) });
+  const OPENER = SCRIPT_AI.props.openingBeatSeed!;
+  const ADAPTED = REMIX_CAMERA.props.adaptedHook;
+  const OPENING_LINK = /^41% would stop to watch: open the result for I fed 10 million/;
+  const HOOK_LINK = /^33% would stop to watch: open the result for I’m gonna show/;
+  const rowButton = (text: string) => screen.getByRole("button", { name: (name) => name.startsWith(`Open: ${text.slice(0, 30)}`) });
+
+  /** Turns (and any other part of the thread) in ONE provider, with the composer's contexts. */
+  function renderThread(node: React.ReactNode, opts: Opts = {}) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <ThreadIdContext.Provider value={opts.threadId ?? null}>
+          <Seals initial={opts.seals ?? {}}>{node}</Seals>
+        </ThreadIdContext.Provider>
+      </QueryClientProvider>,
+    );
+  }
+
+  /** Answer every `react` the queue asks for, one at a time, until it has asked `n` in all. */
+  async function drain(n: number, pct = 30) {
+    for (let i = 0; i < n; i++) {
+      await waitFor(() => expect(reacts()).toHaveLength(i + 1));
+      await act(async () => reacts()[i]!.resolve(reacted(pct)));
+    }
+  }
+
+  it("a pack's test in one turn: the tested script opening and remix hook in ANOTHER turn draw their number without a link; once the queue drains the links are back", async () => {
+    renderThread(
+      <>
+        <ThreadTurn userTurn="3 hooks" blocks={[runHeader("hooks"), ...MEAL_PREP_HOOKS]} />
+        <ThreadTurn userTurn="both" blocks={[runHeader("script"), SCRIPT_AI, REMIX_CAMERA]} />
+      </>,
+      { threadId: THREAD, seals: { [OPENER]: seal(41), [ADAPTED]: seal(33) } },
+    );
+    // Idle: both link to their pages.
+    expect(await screen.findByRole("link", { name: OPENING_LINK })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: HOOK_LINK })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    await settle();
+    // One running, two waiting: no link, the number and its words still drawn (TestStatus's unlinked chip).
+    expect(screen.queryByRole("link", { name: OPENING_LINK })).toBeNull();
+    expect(screen.queryByRole("link", { name: HOOK_LINK })).toBeNull();
+    expect(screen.getByRole("img", { name: "41% would stop to watch" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "33% would stop to watch" })).toBeInTheDocument();
+    expect(document.querySelector('[data-part="opening-test"]')).toHaveTextContent(/^41%would stop to watch$/);
+    expect(document.querySelector('[data-part="hook-test"]')).toHaveTextContent(/^33%would stop to watch$/);
+
+    await act(async () => reacts()[0]!.resolve(reacted(30)));
+    await waitFor(() => expect(reacts()).toHaveLength(2));
+    await act(async () => reacts()[1]!.resolve(reacted(22)));
+    await waitFor(() => expect(reacts()).toHaveLength(3));
+    // The last one runs, nothing waits behind it: still busy, still no link.
+    await settle();
+    expect(screen.queryByRole("link", { name: OPENING_LINK })).toBeNull();
+    expect(screen.queryByRole("link", { name: HOOK_LINK })).toBeNull();
+
+    await act(async () => reacts()[2]!.resolve(reacted(45)));
+    expect(await screen.findByRole("link", { name: OPENING_LINK })).toHaveAttribute(
+      "href",
+      `/simulation/hook/${THREAD}/${await sealHashOf(OPENER)}?as=opening`,
+    );
+    expect(screen.getByRole("link", { name: HOOK_LINK })).toHaveAttribute("href", `/simulation/hook/${THREAD}/${await sealHashOf(ADAPTED)}`);
+  });
+
+  it("Full breakdown: hidden while an unrelated text in another turn runs or waits (not this pack's batch), back once the queue is idle", async () => {
+    const HOOK_1 = MEAL_PREP_HOOKS[0]!.props.hookLine;
+    renderThread(
+      <>
+        <ThreadTurn userTurn="3 hooks" blocks={[runHeader("hooks"), ...MEAL_PREP_HOOKS]} />
+        <ThreadTurn userTurn="both" blocks={[runHeader("script"), SCRIPT_AI, REMIX_CAMERA]} />
+      </>,
+      { threadId: THREAD, seals: { [HOOK_1]: seal(30) } },
+    );
+    // Idle: a tested row's sheet links its page.
+    fireEvent.click(rowButton(HOOK_1));
+    let dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findByRole("link", { name: "Full breakdown" })).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Another turn's texts: the opening runs, the remix hook waits behind it. None of this pack's rows.
+    fireEvent.click(screen.getByRole("button", { name: /^Test the opening: / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Test the hook: / }));
+    await settle();
+    expect(reacts().map((c) => c.body?.text)).toEqual([OPENER]);
+
+    fireEvent.click(rowButton(HOOK_1));
+    dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector('[data-part="audience-number"]')).toHaveTextContent("30% would stop to watch");
+    await settle();
+    expect(within(dialog).queryByRole("link", { name: "Full breakdown" })).toBeNull();
+
+    await act(async () => reacts()[0]!.resolve(reacted(41)));
+    await waitFor(() => expect(reacts()).toHaveLength(2));
+    await settle();
+    // The remix hook runs now: still busy.
+    expect(within(dialog).queryByRole("link", { name: "Full breakdown" })).toBeNull();
+
+    await act(async () => reacts()[1]!.resolve(reacted(33)));
+    expect(await within(dialog).findByRole("link", { name: "Full breakdown" })).toHaveAttribute(
+      "href",
+      `/simulation/hook/${THREAD}/${await sealHashOf(HOOK_1)}`,
+    );
+  });
+
+  // A decision for the owner (task A report): the video's own primary is a result link in the thread too, so
+  // it waits the same way; drawn disabled while it waits, so the card keeps its shape.
+  it("the video card's 'Open simulation' and the running card's 'Watch it run' wait too: disabled while a text test waits, links again after", async () => {
+    renderThread(
+      <>
+        <ThreadTurn userTurn="3 hooks" blocks={[runHeader("hooks"), ...MEAL_PREP_HOOKS]} />
+        <ThreadTurn userTurn="take.mp4" blocks={[runHeader("test"), video("an-1")]} />
+        <VideoRunning file={null} analysisId="an-2" />
+      </>,
+      { threadId: THREAD },
+    );
+    expect(screen.getByRole("link", { name: "Open simulation" })).toHaveAttribute("href", "/simulation/an-1");
+    expect(screen.getByRole("link", { name: /^Watch it run/ })).toHaveAttribute("href", "/simulation/an-2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    await settle();
+    expect(screen.queryByRole("link", { name: "Open simulation" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open simulation" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: /^Watch it run/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Watch it run/ })).toBeDisabled();
+
+    await drain(3);
+    expect(await screen.findByRole("link", { name: "Open simulation" })).toHaveAttribute("href", "/simulation/an-1");
+    expect(screen.getByRole("link", { name: /^Watch it run/ })).toHaveAttribute("href", "/simulation/an-2");
   });
 });
 

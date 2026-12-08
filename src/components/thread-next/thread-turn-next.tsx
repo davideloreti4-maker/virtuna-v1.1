@@ -49,7 +49,8 @@
  * a pack row never links (its tested number is a chip; the result is in its sheet, spec 2026-12-07
  * §2.1). A simulated text links to its result page (`resultLinkOf`) once the thread id
  * (`ThreadIdContext`) and its key (`useSealKeys`) are known: a script's opener as an opening line, a
- * remix hook as a hook.
+ * remix hook as a hook. Every result link waits while any test in the thread is queued or running
+ * (`busy`, owner 2026-12-08): leaving the thread drops them all.
  */
 
 import { useContext, useEffect, useRef, useState } from "react";
@@ -280,7 +281,8 @@ function ScriptPart({ block }: { block: ScriptCardBlock }) {
         state,
         failed: sim && opener ? sim.failed(opener) : false,
         onSimulate: sim && opener ? () => sim.fire(opener, "script") : undefined,
-        href: resultLinkOf(state, threadId, keys.get(opener.trim()), "opening"),
+        // No link while any test in the thread waits: leaving would drop them all (`busy`).
+        href: sim?.busy ? null : resultLinkOf(state, threadId, keys.get(opener.trim()), "opening"),
       }}
       onAddTake={testScript ? () => testScript(opener, scriptBrief(beats)) : undefined}
       save={<CardSave itemType="script" title={block.props.openingBeatSeed || beats[0]?.content || "Script"} snapshot={block.props} />}
@@ -301,8 +303,10 @@ function RemixPart({ part, origins }: { part: Extract<AnswerPart, { kind: "remix
         const state = sim?.stateOf(hook) ?? EMPTY;
         return {
           state,
+          failed: sim ? sim.failed(hook) : false,
           onSimulate: sim ? () => sim.fire(hook, "remix") : undefined,
-          href: resultLinkOf(state, threadId, keys.get(hook.trim()), "hook"),
+          // No link while any test in the thread waits: leaving would drop them all (`busy`).
+          href: sim?.busy ? null : resultLinkOf(state, threadId, keys.get(hook.trim()), "hook"),
         };
       }}
       onScript={writeScript ? (hook) => writeScript(hook, "") : undefined}

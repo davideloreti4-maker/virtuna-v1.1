@@ -104,6 +104,7 @@ function Rows({ texts, kind = "hook" }: { texts: readonly string[]; kind?: TextK
         })}
       </ul>
       <p data-testid="progress">{q ? `${q.done}/${q.total}` : "none"}</p>
+      <p data-testid="busy">{sim.busy ? "busy" : "idle"}</p>
       <button type="button" onClick={() => sim.fireAll(texts.map((text) => ({ text, kind })))}>
         all
       </button>
@@ -146,6 +147,7 @@ function Harness({
 
 const row = (i: number) => screen.getByTestId(`row-${i}`).textContent;
 const progress = () => screen.getByTestId("progress").textContent;
+const busy = () => screen.getByTestId("busy").textContent;
 const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 /** Let any stray continuation run, so "no second request" is not a timing accident. */
@@ -444,6 +446,64 @@ describe("failures", () => {
     expect(row(0)).toBe("running");
     await answer(1, json(200, ok(30)));
     await waitFor(() => expect(row(0)).toBe("done:30"));
+  });
+});
+
+// Owner 2026-12-08: every result link in the thread waits while any test is queued or running, because
+// leaving the thread unmounts the provider and drops them all. `busy` is what the links read.
+describe("busy: any text queued or running in the provider", () => {
+  it("false while idle; true from the tap, while one runs and the others wait; false once the queue has drained", async () => {
+    render(<Harness texts={[A, B]} />);
+    expect(busy()).toBe("idle");
+    tap("all");
+    expect(busy()).toBe("busy");
+    await settle();
+    expect([row(0), row(1)]).toEqual(["running", "waiting"]);
+    expect(busy()).toBe("busy");
+
+    await answer(0, json(200, ok(30)));
+    await waitFor(() => expect(row(1)).toBe("running"));
+    expect(row(0)).toBe("done:30");
+    expect(busy()).toBe("busy");
+
+    await answer(1, json(200, ok(22)));
+    await waitFor(() => expect(row(1)).toBe("done:22"));
+    expect(busy()).toBe("idle");
+  });
+
+  it("a failure that lets the queue go on keeps it busy until the rest have run", async () => {
+    render(<Harness texts={[A, B]} />);
+    tap("all");
+    await settle();
+    await answer(0, json(500, {}));
+    await waitFor(() => expect(row(1)).toBe("running"));
+    expect(row(0)).toBe("empty failed");
+    expect(busy()).toBe("busy");
+    await answer(1, json(200, ok(22)));
+    await waitFor(() => expect(busy()).toBe("idle"));
+  });
+
+  it("false after a stop that drops the queue (the 402 wall)", async () => {
+    render(<Harness texts={[A, B, C]} />);
+    tap("all");
+    await settle();
+    expect(busy()).toBe("busy");
+    await answer(0, json(402, { error: "credit_quota_exceeded" }));
+    await waitFor(() => expect(row(0)).toBe("empty failed"));
+    expect([row(1), row(2)]).toEqual(["empty", "empty"]);
+    expect(busy()).toBe("idle");
+    await settle();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("false after a stop that drops the queue (a billed 200 with no number)", async () => {
+    render(<Harness texts={[A, B]} />);
+    tap("all");
+    await settle();
+    await answer(0, json(200, ok(null)));
+    await waitFor(() => expect(row(0)).toBe("empty failed"));
+    expect(row(1)).toBe("empty");
+    expect(busy()).toBe("idle");
   });
 });
 
