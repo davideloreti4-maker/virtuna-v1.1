@@ -833,6 +833,9 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   .closeGo { width: max-content; max-width: none; margin-top: 36px; }
   /* the button alone (today): its own wider padding; the funnel's field (a form with .closeGo) keeps its own */
   a.closeGo { padding: 0 34px; }
+  /* the funnel's field: its own `.wrap` (width 100%) loads later at the same weight, so the form says max-content
+     itself; measured 541 px at 1440, the hero's width, centred (was 1120 px, the band's full width) */
+  form.closeGo { width: max-content; }
   .closeGo > a { width: auto; margin: 0 auto; padding: 0 34px; }
   .micro { font-size: 14px; }
 }

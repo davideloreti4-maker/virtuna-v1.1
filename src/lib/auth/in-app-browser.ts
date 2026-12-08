@@ -39,9 +39,10 @@ const IN_APP_PATTERNS: readonly RegExp[] = [
   // matching `trill` inside a longer word.
   /\btrill/i,
   /TTWebView/i,
-  // Meta — Instagram, Facebook, Messenger
+  // Meta — Instagram, Facebook, Messenger, Threads (`Barcelona`, the Threads app's UA name)
   /Instagram/i,
   /FBAN|FBAV|FB_IAB|FBIOS|FB4A/i,
+  /\bBarcelona\b/i,
   // Other social sources that show up in link-in-bio traffic
   /Snapchat/i,
   /LinkedInApp/i,

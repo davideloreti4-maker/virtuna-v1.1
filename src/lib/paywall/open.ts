@@ -67,13 +67,20 @@ export const PLAN_WAIT = { firstMs: 700, grow: 1.5, maxStepMs: 4_000, totalMs: 2
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** True once the plan or the trial shows; false when the time is up, or when `wanted` says nobody waits. */
-async function planLanded(wanted: () => boolean): Promise<boolean> {
+/** One fresh read: true when the plan or the trial shows now, false without it or when it cannot be read. */
+export async function planShows(): Promise<boolean> {
+  return (await readPlan(true))?.entitled === true;
+}
+
+/** After a payment, the plan the webhook writes: true once the plan or the trial shows; false when the time is up
+ *  (`PLAN_WAIT.totalMs`), or when `wanted` says nobody waits (no read after that). The wall's replay and the funnel's
+ *  "Unlocking your trial…" wait on it. */
+export async function waitForPlan(wanted: () => boolean): Promise<boolean> {
   const deadline = Date.now() + PLAN_WAIT.totalMs;
   let step: number = PLAN_WAIT.firstMs;
   while (wanted() && Date.now() < deadline) {
     await sleep(Math.min(step, deadline - Date.now()));
-    if (wanted() && (await readPlan(true))?.entitled) return true;
+    if (wanted() && (await planShows())) return true;
     step = Math.min(step * PLAN_WAIT.grow, PLAN_WAIT.maxStepMs);
   }
   return false;
@@ -103,7 +110,7 @@ export function paywallPaid(wall: CreditQuotaExceeded, close?: () => void): Prom
   const mine = kept;
   if (!mine || mine.wall !== wall) return null;
   return (mine.paid ??= (async () => {
-    const landed = await planLanded(() => kept === mine);
+    const landed = await waitForPlan(() => kept === mine);
     if (kept !== mine) return "closed";
     kept = null;
     if (!landed) return "activating";

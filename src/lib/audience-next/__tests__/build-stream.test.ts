@@ -74,6 +74,8 @@ const RUN_EVENTS: BuildEvent[] = [
   {
     type: "evidence",
     handle: "nia.tests",
+    name: "Nia",
+    followers: 48_200,
     picture: "https://cdn.example.test/nia.jpg",
     covers: ["https://cdn.example.test/1.jpg", "https://cdn.example.test/4.jpg"],
     count: 5,
@@ -121,9 +123,9 @@ describe("readBuildStream: the events", () => {
       streamOf([frame("error", { message: SYNTHESIS, retry: true }), frame("error", { retry: true }), frame("error", { message: "   " })]),
     );
     expect(events).toEqual([
-      { type: "error", message: SYNTHESIS },
-      { type: "error", message: null },
-      { type: "error", message: null },
+      { type: "error", message: SYNTHESIS, unreadable: false },
+      { type: "error", message: null, unreadable: false },
+      { type: "error", message: null, unreadable: false },
     ]);
   });
 
@@ -175,7 +177,7 @@ describe("readBuildStream: frames cut the ways a network cuts them", () => {
     const dash = enc.encode(text.slice(0, text.indexOf("—"))).length; // the dash's first byte
     for (const cut of [dash + 1, dash + 2]) {
       const events = await eventsOf(streamOf([bytes.slice(0, cut), bytes.slice(cut)]));
-      expect(events).toEqual([{ type: "error", message: SYNTHESIS }]);
+      expect(events).toEqual([{ type: "error", message: SYNTHESIS, unreadable: false }]);
     }
   });
 

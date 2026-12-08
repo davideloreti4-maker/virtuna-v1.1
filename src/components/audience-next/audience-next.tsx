@@ -24,6 +24,7 @@ import { AudienceMenu } from "./audience-menu";
 import { AudienceScreen, type AudienceScreenState } from "./audience-screen";
 import { BuildingView } from "./building-view";
 import { GroupSheet, useGroupSheet } from "./group-sheet";
+import type { PageLock } from "./locked-card";
 import { ReadAgainSheet } from "./read-again-sheet";
 
 /**
@@ -65,6 +66,7 @@ import { ReadAgainSheet } from "./read-again-sheet";
  *   fresh read has none). Which audience new chats use does not change.
  * - An expired session (a 401): the app's session dialog says so, and no refusal toast is added.
  * - A failed read: Try again reads the page again.
+ * - Locked (`locked`, the funnel's reveal): the screen draws its lock; no More and no Read again from here.
  */
 
 const S = AUDIENCE_STRINGS;
@@ -104,7 +106,7 @@ const readAgainButton = () =>
   document.querySelector<HTMLElement>('[data-block="identity"] [data-part="read-again"]') ??
   document.querySelector<HTMLElement>(`[data-block="identity"] button[aria-label^="${S.more}: "]`);
 
-export function AudienceNext({ read }: { read: AudienceNextRead }) {
+export function AudienceNext({ read, locked = null }: { read: AudienceNextRead; locked?: PageLock | null }) {
   const router = useRouter();
   const { toast } = useToast();
   const setDefault = useSetDefaultAudience();
@@ -340,14 +342,15 @@ export function AudienceNext({ read }: { read: AudienceNextRead }) {
           if (page?.ideasPrompt) void launch("ideas", ideasHref(page.ideasPrompt));
         }}
         onRetry={() => router.refresh()}
-        onReadAgain={page?.readAgain ? onReadAgain : undefined}
+        onReadAgain={!locked && page?.readAgain ? onReadAgain : undefined}
         // More's Use for new chats has no busy state on the page.
         busy={busy === "default" ? null : busy}
         building={building}
         // A place's way into the drawer; a pushed page has the shell's Back there instead.
         opener={read.pushed ? undefined : <MenuButton variant="picture" />}
+        locked={locked}
         menu={
-          slotted ? (
+          slotted && !locked ? (
             <AudienceMenu
               name={slotted.name}
               removal={slotted.removal}

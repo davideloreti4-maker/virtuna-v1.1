@@ -885,3 +885,143 @@ describe("AudienceScreen: axe", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+describe("locked: the funnel's reveal (spec 2026-12-07 handle-first, §1 screen 5)", () => {
+  const PAYMENT_FAILED = "The payment didn't go through. Nothing was charged.";
+  const lock = (over: Partial<{ action: string; notice: string | null }> = {}) => ({
+    action: "Your latest post, played to them — $1",
+    notice: null,
+    onUnlock: vi.fn(),
+    ...over,
+  });
+
+  it("the ring, its caption and the identity stay sharp; the figures, groups, texts and videos are blurred inline and inert", () => {
+    showing(OWN, { locked: lock() });
+    for (const name of ["ring", "identity"]) {
+      expect(block(name)!.style.filter).toBe("");
+      expect(block(name)!.hasAttribute("inert")).toBe(false);
+    }
+    expect(block("ring")!.querySelector('[data-part="caption"]')!.textContent).toBe(splitFirst(OWN.summary)!.first);
+    for (const name of ["figures", "groups", "texts", "videos"]) {
+      const el = block(name)!;
+      // Inline, never a class: the build's CSS pipeline strips filter effects from classes.
+      expect(el.style.filter).toBe("blur(8px)");
+      expect(el.className).not.toMatch(/blur/);
+      expect(el.hasAttribute("inert")).toBe(true);
+      expect(el.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("a creator's audience, locked, is titled \"@creator's audience\" (the page's heading and the phone's pushed header)", () => {
+    const other = DEV_PAGES.other.page;
+    expect(other.kind).toBe("other");
+    const title = `@${other.handle}'s audience`;
+    for (const locked of [lock(), "pending" as const]) {
+      showing(other, { locked, pushed: true });
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+      expect(useShellStore.getState().pushedTitle).toBe(title);
+      cleanup();
+    }
+    // unlocked: its name, as always
+    showing(other, { locked: null, pushed: true });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(other.name);
+    expect(useShellStore.getState().pushedTitle).toBe(other.name);
+  });
+  it("their own audience, locked, keeps its name as the title", () => {
+    showing(OWN, { locked: lock(), pushed: true });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(OWN.name);
+    expect(useShellStore.getState().pushedTitle).toBe(OWN.name);
+  });
+  it("one locked card under the ring opens the checkout; no main buttons, no More, no Read again", () => {
+    const l = lock();
+    showing(OWN, { locked: l, menu: <button type="button">More</button>, onReadAgain: vi.fn() });
+    expect(block("actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read again" })).toBeNull();
+    const ring = within(block("ring")!);
+    expect(ring.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(ring.getByRole("button", { name: l.action }));
+    expect(l.onUnlock).toHaveBeenCalledTimes(1);
+    // Under the ring and its caption, in the same card.
+    const card = block("ring")!.querySelector("[data-locked-card]")!;
+    const caption = block("ring")!.querySelector('[data-part="caption"]')!;
+    expect(caption.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the locked card's action takes the focus as it mounts, a primary button, never an accent", () => {
+    const l = lock();
+    showing(OWN, { locked: l });
+    const unlock = screen.getByRole("button", { name: l.action });
+    expect(document.activeElement).toBe(unlock);
+    expect(hasClasses(unlock, "bg-action", "text-action-foreground")).toBe(true);
+    expect(unlock.className).not.toMatch(/accent|coral/);
+  });
+
+  it("a wedge opens no sheet while locked (the groups are what the dollar unlocks)", () => {
+    const onPickGroup = vi.fn();
+    showing(OWN, { locked: lock(), onPickGroup });
+    fireEvent.click(document.querySelector(`[data-wedge-area="${OWN.groups[0]!.group}"]`)!);
+    expect(onPickGroup).not.toHaveBeenCalled();
+  });
+
+  it("a payment that did not go through: one sentence on the card, in a live region that was there before it", async () => {
+    showing(OWN, { locked: lock({ notice: PAYMENT_FAILED }) });
+    const region = block("ring")!.querySelector('[data-locked-card] [role="status"]')!;
+    expect(region.textContent).toBe("");
+    expect(await within(block("ring")!).findByText(PAYMENT_FAILED)).toBe(region);
+    expect(screen.getAllByText(PAYMENT_FAILED)).toHaveLength(1);
+  });
+
+  it("no notice: the live region is there, empty and unseen", () => {
+    showing(OWN, { locked: lock() });
+    const region = block("ring")!.querySelector('[data-locked-card] [role="status"]')!;
+    expect(region.textContent).toBe("");
+    expect(region.className).toBe("sr-only");
+  });
+
+  it("the creator path's words and a page with few parts: the lock blurs only what is drawn", () => {
+    const l = lock({ action: "Test your first video on them — $1" });
+    showing(DEV_PAGES.other.page, { locked: l });
+    expect(within(block("ring")!).getByRole("button", { name: l.action })).toBeTruthy();
+    for (const el of document.querySelectorAll<HTMLElement>("[data-block]")) {
+      const blurred = ["figures", "groups", "texts", "videos"].includes(el.getAttribute("data-block")!);
+      expect(el.style.filter).toBe(blurred ? "blur(8px)" : "");
+    }
+  });
+
+  it("pending (the server's first frame for a funnel visitor): blurred and inert from the first byte, no card yet", () => {
+    showing(OWN, { locked: "pending", menu: <button type="button">More</button>, onReadAgain: vi.fn() });
+    for (const name of ["figures", "groups", "texts", "videos"]) {
+      expect(block(name)!.style.filter).toBe("blur(8px)");
+      expect(block(name)!.hasAttribute("inert")).toBe(true);
+    }
+    expect(block("ring")!.style.filter).toBe("");
+    expect(block("ring")!.querySelector("[data-locked-card]")).toBeNull();
+    expect(within(block("ring")!).queryAllByRole("button")).toHaveLength(0);
+    expect(block("actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read again" })).toBeNull();
+  });
+
+  it("the page drawn again with a new lock of the same kind (the flow's every render): the ring is not drawn again", () => {
+    const l = lock();
+    const p = props({ state: { kind: "audience", page: OWN }, locked: l });
+    const { rerender } = render(<AudienceScreen {...p} />);
+    const wedge = document.querySelector(`[data-wedge-area="${OWN.groups[0]!.group}"]`)!;
+    // React keeps a node's current props on it: a new object means its component rendered again.
+    const propsOf = (el: Element) => (el as unknown as Record<string, unknown>)[Object.keys(el).find((k) => k.startsWith("__reactProps$"))!];
+    const before = propsOf(wedge);
+    rerender(<AudienceScreen {...p} locked={{ ...l }} />);
+    expect(propsOf(wedge)).toBe(before);
+    // Unlocking is a change the ring does take (a wedge opens its sheet again).
+    rerender(<AudienceScreen {...p} locked={null} />);
+    expect(propsOf(wedge)).not.toBe(before);
+  });
+
+  it("axe finds nothing on the locked page", async () => {
+    const { container } = showing(OWN, { locked: lock({ notice: PAYMENT_FAILED }) });
+    await within(block("ring")!).findByText(PAYMENT_FAILED);
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
