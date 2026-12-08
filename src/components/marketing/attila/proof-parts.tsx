@@ -38,7 +38,7 @@ export const initialsOf = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
-/** The mark on a mock entry, so nobody on a preview mistakes it for a real one (production never draws a mock). */
+/** The mark on a mock entry ("Example"), so nobody mistakes it for a real one: drawn on every mock, in every environment. */
 export function MockTag({ className }: { className?: string }) {
   return <i className={cn(x.mock, className)}>{WORDS.trust.mock}</i>;
 }

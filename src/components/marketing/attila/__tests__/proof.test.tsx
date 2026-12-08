@@ -52,7 +52,7 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(mockAllowed(undefined, false)).toBe(true);
   });
 
-  it("production with the switch on (today): every mock is drawn, and every one carries its visible MOCK tag", () => {
+  it("production with the switch on (today, until launch): every mock is drawn, and every one carries its visible Example tag", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("LANDING_MOCK_PROOF", "");
     expect(mockAllowed()).toBe(true);
@@ -83,11 +83,12 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(container.querySelector("[data-formats]")).not.toBeNull();
     const text = container.textContent!;
     for (const w of mockWords) expect(text, w).not.toContain(w);
-    expect(text).not.toMatch(/\bMock\b/i);
+    // no mark either ("Example account" under the app windows is the example account's own label, not a mark)
+    expect([...container.querySelectorAll("i")].filter((i) => i.textContent === WORDS.trust.mock)).toEqual([]);
     expect(container.innerHTML).not.toContain("/landing/mock/");
   });
 
-  it("on a preview and in a local build, draws every mock, each one marked Mock, whatever the switch says", () => {
+  it("on a preview and in a local build, draws every mock, each one marked Example, whatever the switch says", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("LANDING_MOCK_PROOF", "off");
     const { container } = render(<AttilaLanding />);
@@ -139,6 +140,24 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
 });
 
 describe("the mock entries", () => {
+  it("carry the mark 'Example', a word a visitor reads as not real", () => {
+    expect(WORDS.trust.mock).toBe("Example");
+  });
+
+  it("name no real person and no real review platform: first names and an initial, no source beside the mock rating", () => {
+    const people = [...RESULTS, ...FOUNDER].filter((e) => e.mock).map((e) => e.name);
+    for (const n of people) expect(n, n).toMatch(/^[A-Z][a-z]+ [A-Z]\.$/);
+    for (const r of RATING.filter((e) => e.mock)) {
+      expect(r.source).toBeUndefined();
+      expect(r.url).toBeNull();
+      for (const f of r.faces) expect(f.initials).toMatch(/^[A-Z]{2}$/);
+    }
+    // no review site, store or brand anywhere in a mock's words (a creator's posting platform, TikTok or Instagram, is
+    // the post's own place, not a review source)
+    const said = JSON.stringify([...RATING, ...RESULTS, ...VOICES, ...FOUNDER].filter((e) => e.mock));
+    expect(said).not.toMatch(/Trustpilot|Google|Whop|G2\b|Capterra|Product ?Hunt|Yelp|App ?Store|Play Store|Amazon|Reddit|Facebook|Shopify/i);
+  });
+
   it("can be no real account: every mock handle holds a hyphen, which neither TikTok nor Instagram allows", () => {
     const handles = [...RESULTS, ...VOICES].filter((e) => e.mock).map((e) => e.handle);
     handles.push(...FOUNDER.filter((e) => e.mock).flatMap((e) => e.posts.map((p) => p.handle)));
@@ -255,7 +274,7 @@ describe("formats that blew up (the strip under the hero's button): real posts, 
     for (const c of COVERS) expect(Number(short(c.views).replace("M", "")) * 1e6).toBeLessThanOrEqual(c.views);
     // where they come from, and that their creators are not Attila's users
     expect(screen.getByText(WORDS.formats.note(COVERS_COUNTED))).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/\bMock\b|remix method|using Attila/i);
+    expect(document.body.textContent).not.toMatch(/\bMock\b|\bExample\b|remix method|using Attila/i);
   });
 
   it("loads every cover lazily, at low priority, small: the headline stays the largest paint", () => {

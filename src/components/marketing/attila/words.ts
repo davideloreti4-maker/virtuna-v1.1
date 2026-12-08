@@ -64,11 +64,12 @@ export const WORDS = {
   // logos.ts's (a model is on the page only while the code calls it).
   wall: { platform: "Made for", model: "Built on", company: "A product of" },
   // The trust line under the hero's button (trust.tsx): a few creators' faces, five stars, the score and where it is
-  // read. Its entry is proof-data.ts's; `mock` marks an entry that is not real yet (never shown in production).
+  // read. Its entry is proof-data.ts's; `mock` is the mark every entry that is not real yet carries, wherever it shows.
   trust: {
     stars: "5 stars",
-    line: (score: string, n: string, source: string) => `${score} · ${n} reviews on ${source}`,
-    mock: "Mock",
+    line: (score: string, n: string, source?: string) => `${score} · ${n} reviews${source ? ` on ${source}` : ""}`,
+    // the visible mark on every mock entry, in every environment (owner 2026-12-08: "Example")
+    mock: "Example",
   },
   // The strip under the hero's button (formats.tsx; owner 2026-12-08): real viral posts from the library, each with its
   // views and its creator's @ (read from its link). A true heading: these creators are not shown as Attila's users, and

@@ -81,9 +81,11 @@ describe("WORDS", () => {
     // the results' title says a number of days only when every card took that many
     expect(WORDS.results.titleEnd(45)).toBe("45 days later.");
     expect(WORDS.results.titleEnd(null)).toBe("Weeks later.");
-    expect(WORDS.trust.line("4.9", "312", "Whop")).toBe("4.9 · 312 reviews on Whop");
-    // a mock entry says so on a preview
-    expect(WORDS.trust.mock).toBe("Mock");
+    expect(WORDS.trust.line("4.9", "312", "Trustpilot")).toBe("4.9 · 312 reviews on Trustpilot");
+    // a mock rating names no source (no real review platform beside a made-up figure)
+    expect(WORDS.trust.line("4.9", "312")).toBe("4.9 · 312 reviews");
+    // a mock entry says so, in every environment (owner 2026-12-08)
+    expect(WORDS.trust.mock).toBe("Example");
   });
   it("sells nothing the app cannot do for everyone today", () => {
     expect(text).not.toMatch(/Edit the take|Keep score|learns your account/i);

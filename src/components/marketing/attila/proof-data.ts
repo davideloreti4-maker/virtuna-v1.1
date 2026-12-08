@@ -2,14 +2,14 @@
  * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, creators' results, their own videos,
  * and the founder. (The strip of viral posts under the button is real library data, not proof: cover-row-data.ts.) When the owner sends the real material, replacing the entries below is the whole change.
  *
- * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional. Each one is drawn with its visible
- * MOCK tag wherever it shows, production included while the switch in `proof-gate.ts` is on (owner 2026-12-08: "ship
- * with mock"; not launched to real users). Switched off, production draws no mock, and a section left with no entry is
- * not on the page at all.
+ * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional, drawn with its visible "Example" tag
+ * wherever it shows, production included while the switch in `proof-gate.ts` is on (owner 2026-12-08: "turn it on in
+ * production", not launched to real users). At launch, `LANDING_MOCK_PROOF=off` takes every mock off the live page; a
+ * section left with no entry is then not on the page at all.
  *
- * Mock rules: no real person's name or face (first name and an initial; initials in grey for a face), and every mock
- * handle holds a hyphen, which neither a TikTok nor an Instagram handle can, so none can be a real account. Mock
- * pictures and videos are plain generated placeholders (`/landing/mock/`).
+ * Mock rules: no real person's name, face or numbers (a first name and an initial; initials in grey for a face), no real
+ * review platform named, and every mock handle holds a hyphen, which neither a TikTok nor an Instagram handle can, so
+ * none can be a real account. Mock pictures and videos are plain generated placeholders (`/landing/mock/`).
  *
  * Real entries: real people, with their OK to publish; numbers as their own analytics show them; a `url` a visitor can
  * open to check; a rating with the page it is read on. Nothing invented, rounded up or borrowed from another product.
@@ -17,12 +17,13 @@
 
 export type Platform = "TikTok" | "Instagram";
 
-/** A rating, where it can be read: "4.9" from "312" reviews on "Whop". With `faces`: a few creators' pictures. */
+/** A rating, where it can be read: "4.9" from "312" reviews on the page that holds them (`source`, with its `url`).
+    With `faces`: a few creators' pictures. A mock names no source: no real review platform is ever named beside it. */
 export type RatingEntry = {
   mock?: true;
   score: string;
   count: string;
-  source: string;
+  source?: string;
   /** the page the rating is read on; a mock has none */
   url: string | null;
   /** up to three small pictures of creators (with their OK); none: their initials in grey */
@@ -103,7 +104,6 @@ export const RATING: readonly RatingEntry[] = [
     mock: MOCK,
     score: "4.9",
     count: "312",
-    source: "Whop",
     url: null,
     faces: [{ initials: "MR" }, { initials: "JK" }, { initials: "PS" }],
   },
