@@ -29,6 +29,7 @@ import type { Audience } from "@/lib/audience/audience-types";
 import type { BillableAction } from "@/lib/pricing";
 import { runIdeasPipeline } from "@/lib/tools/runners/ideas-runner";
 import { runHooksPipeline } from "@/lib/tools/runners/hooks-runner";
+import { HOOK_COUNT, IDEA_COUNT } from "@/lib/tools/runners/run-caps";
 import { runScriptPipeline } from "@/lib/tools/runners/script-runner";
 import { runTwoAudienceRead } from "@/lib/engine/flash/two-audience-read";
 import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
@@ -137,6 +138,12 @@ export interface SkillTool {
   billable?: BillableAction;
   /** Which arg the model MUST supply for this skill to run (defaults to "topic" — the generator shape). */
   primaryArg?: "topic" | "draft";
+  /**
+   * The most cards ONE run makes when given a `count` (the runner's own clamp), for skills with a
+   * count slot. The loop tells the model this as the reason when a creator asks for more: told only
+   * "one run made 4", the model invented "one got cut for being too generic" (live, 2026-12-08).
+   */
+  maxCount?: number;
   /** OpenAI/DashScope tool schema the model sees. */
   schema: Record<string, unknown>;
   /** Adapter: model args + shared context → block-cards for the thread. */
@@ -224,6 +231,7 @@ export const SKILL_TOOLS: SkillTool[] = [
     name: "generate_ideas",
     skillKey: "ideas",
     billable: "ideas",
+    maxCount: IDEA_COUNT,
     schema: skillSchema(
       "generate_ideas",
       "Generate content IDEAS (angles/concepts) for a topic. Use when the creator asks for ideas, " +
@@ -254,6 +262,7 @@ export const SKILL_TOOLS: SkillTool[] = [
     name: "generate_hooks",
     skillKey: "hooks",
     billable: "hooks",
+    maxCount: HOOK_COUNT,
     schema: skillSchema(
       "generate_hooks",
       "Generate scroll-stopping HOOK lines (opening lines) for a topic or a chosen idea. Use when the " +

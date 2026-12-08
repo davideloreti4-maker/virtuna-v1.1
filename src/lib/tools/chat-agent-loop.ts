@@ -1099,6 +1099,24 @@ function askedCount(count: number | undefined): number | null {
   return n >= 1 ? n : null;
 }
 
+/**
+ * What the model is told when a run made fewer cards than the creator asked for. The reason is
+ * stated only when it is known to be true: the ask passed what one run makes (`maxCount`). Live,
+ * 2026-12-08, told only "one run made 4", the model closed with "one got cut for being too
+ * generic", a cut that never happened. Any other shortfall carries no reason, and the model is told
+ * to give none.
+ */
+function shortfallNote(asked: number, made: number, maxCount: number | undefined): string {
+  const atCap = maxCount !== undefined && asked > maxCount && made === maxCount;
+  const why = atCap
+    ? `one run makes at most ${maxCount}, so nothing was cut; say that, and give no other reason`
+    : "give no reason for the difference";
+  return (
+    `the creator asked for ${asked}; this run made ${made}. Say plainly that ${made} of the ${asked} came, ` +
+    `never that ${asked} did; ${why}; and do NOT run it again to make up the rest`
+  );
+}
+
 // ─── The loop ────────────────────────────────────────────────────────────────
 
 /**
@@ -2011,13 +2029,7 @@ export async function runChatAgentStream(
             // make up the fifth). Stated so the closing line can be honest about the count; the
             // already-ran refusal above is what stops the second run.
             ...(asked !== null && blocks.length < asked
-              ? {
-                  asked_for: asked,
-                  shortfall:
-                    `the creator asked for ${asked}; one run made ${blocks.length}. Say plainly that ` +
-                    `${blocks.length} of the ${asked} came, never that ${asked} did, and do NOT run it again ` +
-                    "to make up the rest",
-                }
+              ? { asked_for: asked, shortfall: shortfallNote(asked, blocks.length, skill.maxCount) }
               : {}),
             // Omitted, never `[]`: an empty list is a claim, and the wrong one. With nothing
             // describable the result is byte-identical to what shipped before.

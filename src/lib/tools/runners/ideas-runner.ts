@@ -90,20 +90,9 @@ import {
   bindTarget,
   type TargetUnitCopy,
 } from "./target-assignment";
+import { IDEA_COUNT } from "./run-caps";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-/**
- * Generate-and-rate (S3′): generate exactly IDEA_COUNT ideas, batch-rate ALL, RANK them,
- * and KEEP them all — no Weak cut, no over-gen buffer, no top-N trim. Generation count ==
- * display count (the user always gets a full shelf). The slice at the run's count is a safety
- * bound only (model occasionally over-emits).
- *
- * Also the most ONE run makes: a creator's smaller count ("3 ideas") is honored, a bigger one is
- * clamped here, and the chat loop tells the model the shortfall instead of letting it pay for a
- * second run (chat-agent-loop.ts, `ranSubjects`).
- */
-const IDEA_COUNT = 4;
 
 /** Generation call timeout (mirrors hooks-runner; ideas generate is heavier). */
 const GENERATE_TIMEOUT_MS = 300_000;

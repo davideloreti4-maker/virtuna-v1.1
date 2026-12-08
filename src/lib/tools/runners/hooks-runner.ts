@@ -90,16 +90,9 @@ import {
   isJudgeEnabled,
   judgeThesisInversion,
 } from "./checkable-judge";
+import { HOOK_COUNT } from "./run-caps";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-/**
- * Generate-and-rate (S3′): generate exactly HOOK_COUNT hooks, batch-rate ALL by the audience,
- * RANK them, and KEEP them all — no Weak cut, no over-gen buffer, no top-N trim. Generation
- * count == display count, so the user always gets a full shelf (never the old "waited 1min,
- * got 0–2"). The slice at HOOK_COUNT below is a safety bound only (model occasionally over-emits).
- */
-const HOOK_COUNT = 5;
 
 /** Generation call timeout (mirrors ideas-runner). */
 const GENERATE_TIMEOUT_MS = 300_000;

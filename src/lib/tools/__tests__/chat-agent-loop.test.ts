@@ -41,9 +41,13 @@ function mockStream(rounds: StreamChunk[][]): StreamingChatComplete {
   }) as unknown as StreamingChatComplete;
 }
 
-function mkSkill(name: string, opts: { paid?: boolean; primaryArg?: "topic" | "draft"; run?: SkillTool["run"]; skillKey?: string } = {}): SkillTool {
+function mkSkill(
+  name: string,
+  opts: { paid?: boolean; primaryArg?: "topic" | "draft"; run?: SkillTool["run"]; skillKey?: string; maxCount?: number } = {},
+): SkillTool {
   return {
     name,
+    ...(opts.maxCount !== undefined ? { maxCount: opts.maxCount } : {}),
     // Display key (the run-capsule seam) — mirrors the real registry's mapping shape.
     skillKey: opts.skillKey ?? name.replace(/^generate_|^write_/, ""),
     // `paid` in the fixture opts means "declares a price" — the real registry names WHICH price.
@@ -599,8 +603,11 @@ describe("runChatAgentStream [tools]", () => {
       expect(res.skillRuns).toHaveLength(1);
     });
 
-    it("tells the model how many came when the creator asked for more than one run makes", async () => {
-      const ideas = mkSkill("generate_ideas", { run: fourCards() });
+    // Live, PR #688 check (qwen4-max, 2026-12-08): told only "one run made 4", the model closed one
+    // of two turns with "Four of the five landed, one got cut for being too generic." Nothing was cut:
+    // one run makes 4. The result now names the real reason, and forbids any other.
+    it("tells the model how many came, and the true reason, when the creator asked past one run's max", async () => {
+      const ideas = mkSkill("generate_ideas", { run: fourCards(), maxCount: 4 });
       const { stream, toolResults } = recorded([
         [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"morning routines","count":5}')],
         [textChunk("Four ideas are up.")],
@@ -612,7 +619,29 @@ describe("runChatAgentStream [tools]", () => {
       expect(result.produced).toBe("4 card(s)");
       expect(result.asked_for).toBe(5);
       expect(result.shortfall).toContain("4 of the 5");
+      expect(result.shortfall).toContain("one run makes at most 4");
+      expect(result.shortfall).toContain("nothing was cut");
       expect(result.shortfall).toContain("do NOT run it again");
+    });
+
+    it("a run short of its own max names no reason it was not given (and never claims a cut)", async () => {
+      const threeCards = vi.fn(async () => ({
+        blocks: Array.from({ length: 3 }, (_, i) => ({ type: "idea-card", props: { title: `t${i}` } })),
+        warnings: [],
+      }));
+      const ideas = mkSkill("generate_ideas", { run: threeCards, maxCount: 4 });
+      const { stream, toolResults } = recorded([
+        [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic":"morning routines","count":4}')],
+        [textChunk("ok")],
+      ]);
+
+      await runChatAgentStream(baseInput(), DEPS(stream, { skills: [ideas] }));
+
+      const shortfall = toolResults()[0]!.shortfall as string;
+      expect(shortfall).toContain("3 of the 4");
+      expect(shortfall).not.toContain("at most");
+      expect(shortfall).toContain("give no reason");
+      expect(shortfall).toContain("do NOT run it again");
     });
 
     it("says nothing about a shortfall when the run made what was asked", async () => {

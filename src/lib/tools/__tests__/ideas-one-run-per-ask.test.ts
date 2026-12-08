@@ -126,6 +126,8 @@ describe("'Give me 5 video ideas…' through the chat agent", () => {
     const [first, second] = chat.toolResults();
     expect(first).toMatchObject({ produced: "4 card(s)", asked_for: 5 });
     expect(first.shortfall).toContain("4 of the 5");
+    // The real reason, from the runner's own cap: the live check caught an invented one.
+    expect(first.shortfall).toContain("one run makes at most 4");
     expect(second.error).toContain("already ran in this answer");
   });
 
