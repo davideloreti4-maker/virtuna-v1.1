@@ -164,8 +164,9 @@ testimonials), but not on this laptop.
 
 ## Follow-ups (not started)
 
-- **Remove the film's dead phone layout.** Nothing renders it under 960 any more. It is referenced in ~50 film tests,
-  and its e2e describe is skipped.
+- ~~**Remove the film's dead phone layout.**~~ — done on `chore/hero-film-drop-phone` (2026-12-08): the film has one
+  layout (`FILM`, `frameAt(f)`, `WIN`/`PLOT` single), no width switch in the engine, the skipped e2e describe deleted.
+  Hero markup 36,878 → 30,180 chars; the desktop film's computed styles are identical old vs new.
 - **The tour's chapters now repeat the hero's story.** Decide whether the tour changes.
 - ~~Check the landing's chat tail against the app after chat piece 3~~ — done in this PR (see "Where it stands").
 - **The anonymous-session StartLink PR.**

@@ -10,16 +10,15 @@ import { CLIP, CURVE, NAMED_END, NCOUNT, sceneEnd, shareWord, tcode } from "./fi
 /**
  * The window, in the app's own px, scaled as one piece to the stage's width (hero.module.css holds the same numbers).
  *
- * Wide: 1292 x 1004. 1292 is the narrowest window whose result grid is at its full 980 (sidebar 248 + 32 + 980 + 32),
- * so the columns are the app's 372 and 588, the line's plot is 540 and the ring is drawn at full size. 1004 is the whole
- * page at that width: the header row (68), 32, the right column down to the foot of the Audience panel, and 32 under it.
- * Phone: 393 x 840, the app's phone screen down to the foot of the sentence row: the header band (46), the first card,
- * the sentence, and 16 under it.
+ * The app's wide window, 1292 x 1004. 1292 is the narrowest window whose result grid is at its full 980 (sidebar 248 +
+ * 32 + 980 + 32), so the columns are the app's 372 and 588, the line's plot is 540 and the ring is drawn at full size.
+ * 1004 is the whole page at that width: the header row (68), 32, the right column down to the foot of the Audience
+ * panel, and 32 under it.
  */
-export const WIN = { desk: { w: 1292, h: 1004 }, phone: { w: 393, h: 840 } } as const;
+export const WIN = { w: 1292, h: 1004 } as const;
 
-/** The line's plot and the strip under it (first-block.tsx: PLOT_PX, WIDE_LINE_FALLBACK, PHONE_LINE_FALLBACK, stripHeight). */
-export const PLOT = { desk: { w: 540, h: 104, strip: 46 }, phone: { w: 333, h: 100, strip: 38 } } as const;
+/** The line's plot and the strip under it (first-block.tsx: PLOT_PX, WIDE_LINE_FALLBACK, stripHeight). */
+export const PLOT = { w: 540, h: 104, strip: 46 } as const;
 /** The line's y for a share still watching (curve.tsx `lineY`): 4 from the top at 100%, 4 from the bottom at 0%. */
 export const lineY = (pct: number, H: number) => 4 + (1 - pct / 100) * (H - 8);
 
