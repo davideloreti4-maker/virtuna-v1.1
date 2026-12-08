@@ -672,6 +672,35 @@ describe("step 2: a pack row opens its details", () => {
     expect(reacts()).toHaveLength(1);
   });
 
+  // The seam #681 left for the loading work (pack-sheet.tsx `statusWords`): the sheet's running line says the
+  // test's live step as the react route streams it (spec 2026-12-07 §5), "Testing" until the first one.
+  it("Test on your audience, streamed: the running line says the step the test is on, then the number lands", async () => {
+    renderTurn(hooksTurn(), { threadId: THREAD });
+    fireEvent.click(rowButton(HOOK_1));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test on your audience" }));
+    const status = () => dialog.querySelector('[data-part="audience-status"]');
+    expect(status()).toHaveTextContent(/^Testing$/);
+    const encoder = new TextEncoder();
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+    const push = (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+    await act(async () => reacts()[0]!.resolve(new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } })));
+    await act(async () => push("run-step", { id: "build", words: "Building your audience", status: "active" }));
+    await waitFor(() => expect(status()).toHaveTextContent(/^Building your audience$/));
+    await act(async () => {
+      push("run-step", { id: "build", words: "Built your audience", status: "done" });
+      push("run-step", { id: "watch", words: "Your viewers are watching", status: "active" });
+    });
+    await waitFor(() => expect(status()).toHaveTextContent(/^Your viewers are watching$/));
+    await act(async () => {
+      push("done", { fraction: "3/10 stop", scrollQuote: "", personas: [], population: HOOK_1_POPULATION, slice: null });
+      controller.close();
+    });
+    await waitFor(() => expect(dialog.querySelector('[data-part="audience-number"]')).toHaveTextContent("30% would stop to watch"));
+    expect(reacts()).toHaveLength(1);
+  });
+
   // Controller amendment E (Task 7a): the pressed button leaves with the test, so focus must not fall
   // out of the dialog's content; and the result is said inside the dialog, where a screen reader is.
   it("Test on your audience: focus stays in Your audience while it runs and once it lands; the sheet says the number itself", async () => {
