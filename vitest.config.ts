@@ -1,5 +1,12 @@
 import { defineConfig } from "vitest/config";
 
+// Node 25 ships its own Web Storage globals, on by default. Vitest does not overwrite a global that
+// already exists, so Node's `localStorage` (no methods without --localstorage-file) shadows
+// happy-dom's. Turn it off in the workers. Older Node exits on a flag it does not know, hence the check.
+const execArgv = process.allowedNodeEnvironmentFlags.has("--experimental-webstorage")
+  ? ["--no-experimental-webstorage"]
+  : [];
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -15,6 +22,7 @@ export default defineConfig({
     },
   },
   test: {
+    execArgv,
     globals: true,
     // Default environment is `node` for fast pure-module tests. Component / hook
     // test files opt in to `happy-dom` via the `/** @vitest-environment happy-dom *\/`
