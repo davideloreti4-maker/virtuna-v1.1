@@ -141,6 +141,26 @@ describe("PackAnswer — hooks", () => {
     expect(screen.getByRole("progressbar", { name: "Testing" })).toHaveAttribute("aria-valuetext", "Testing 2 of 3");
   });
 
+  // Final review V3: the progress line (pt-3 + one 21 line) was 23 px shorter than the 50 px primary on a
+  // phone (35 on a desk, where the primary's margin is 20), so the card shrank as a batch began and grew
+  // back as it ended. One footer slot now: the same margin, and a box as tall as the primary, the bar centred.
+  it("the footer keeps one height through a batch: the primary's margin, and the progress line in a box as tall as the primary", () => {
+    const { rerender } = render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulateAll={() => {}} />);
+    const footRow = () => document.querySelector<HTMLElement>('[data-part="pack-foot"]')!.firstElementChild as HTMLElement;
+    const margin = footRow().className;
+    const height = /\bnext:h-\[(\d+px)\]/.exec(primary(/^Test all 3/).className)?.[1];
+    expect(height).toBe("50px");
+    rerender(<PackAnswer kind="hook" rows={hookRows([{ kind: "running" }, { kind: "waiting" }, { kind: "waiting" }])} queue={{ done: 0, total: 3 }} />);
+    expect(footRow().className).toBe(margin);
+    const box = screen.getByRole("progressbar", { name: "Testing" }).parentElement!;
+    expect(box.parentElement).toBe(footRow());
+    expect(box).toHaveClass(`min-h-[${height}]`, "items-center");
+    expect(box.className).not.toMatch(/(^|\s)(pt|pb|py|mt|mb|my)-/);
+    rerender(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onScript={() => {}} />);
+    expect(footRow().className).toBe(margin);
+    expect(within(footRow()).getByRole("button", { name: "Script the best" })).toBeInTheDocument();
+  });
+
   it("one test alone: the line says 'Testing', not '1 of 1'", () => {
     render(<PackAnswer kind="hook" rows={hookRows([{ kind: "running" }, empty, empty])} queue={{ done: 0, total: 1 }} />);
     expect(screen.getByRole("progressbar", { name: "Testing" })).toHaveAttribute("aria-valuetext", "Testing");

@@ -39,8 +39,9 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
  *   its state moves from the pill to Waiting, Testing and the number. The row's number sits with its text
  *   (aligned with the first line), and the two are centred against the slot.
  * - The footer, full width at every size: "Test all N on your audience" (N not tested) or "Test the
- *   rest"; while a queue runs, "Testing 2 of 5" over the progress bar ("Testing" for one); once every row
- *   has a number, "Script the best" or "Script hook K" / "Script idea K". A row running or waiting outside
+ *   rest"; while a queue runs, "Testing 2 of 5" over the progress bar ("Testing" for one), in a box as
+ *   tall as the primary, so the card does not jump; once every row has a number, "Script the best" or
+ *   "Script hook K" / "Script idea K". A row running or waiting outside
  *   a queue leaves the card without a primary until it lands.
  * - One polite live region for the card says a result as it lands ("Hook 2: 41% would stop to watch") and
  *   a test that failed ("Hook 2: couldn't test"); never what was already there when the card was drawn.
@@ -154,6 +155,11 @@ function useLandedNews(kind: "hook" | "idea", rows: readonly PackRow[]): string 
   return news;
 }
 
+/**
+ * The progress line in the primary's place: in the same footer row, in a box as tall as the primary (the
+ * primary's next-look height, button.tsx `lg`), the bar and its words centred in it, so the card keeps one
+ * height as a batch begins and ends (final review V3).
+ */
 function ProgressLine({ queue }: { queue: PackQueue }) {
   const total = Math.max(1, queue.total);
   const current = Math.min(queue.done + 1, total);
@@ -162,7 +168,7 @@ function ProgressLine({ queue }: { queue: PackQueue }) {
   // One test alone says what it does; a batch counts.
   const text = total > 1 ? `Testing ${current} of ${total}` : "Testing";
   return (
-    <div className="flex items-center gap-3 px-0.5 pb-0.5 pt-3">
+    <div className="flex min-h-[50px] items-center gap-3 px-0.5">
       <div
         role="progressbar"
         aria-label="Testing"
@@ -305,7 +311,11 @@ export function PackAnswer({
 
   let footer: React.ReactNode = null;
   if (queue) {
-    footer = <ProgressLine queue={queue} />;
+    footer = (
+      <AnswerFoot>
+        <ProgressLine queue={queue} />
+      </AnswerFoot>
+    );
   } else if (emptyRows > 0) {
     footer = (
       <AnswerFoot>
