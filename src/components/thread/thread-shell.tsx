@@ -85,6 +85,7 @@ export function ThreadUserTurn({
   video,
   videoFile,
   legacyLook = false,
+  onEdit,
 }: {
   text: string;
   /** New look only: the turn's video (a reloaded turn's card), as a tile above the bubble. */
@@ -93,9 +94,15 @@ export function ThreadUserTurn({
   videoFile?: File | null;
   /** Keep the legacy bubble under the new look (the offer page's sample thread, spec §9). */
   legacyLook?: boolean;
+  /** New look only: the thread's last question can be edited (chat regenerate and edit). */
+  onEdit?: (text: string) => void;
 }) {
   if (NEW_LOOK_ENABLED && !legacyLook) {
-    return videoFile ? <NextUserTurnFromFile text={text} file={videoFile} /> : <NextUserTurn text={text} video={video} />;
+    return videoFile ? (
+      <NextUserTurnFromFile text={text} file={videoFile} />
+    ) : (
+      <NextUserTurn text={text} video={video} onEdit={onEdit} />
+    );
   }
   return (
     <div className="flex justify-end">

@@ -41,6 +41,9 @@ import { ComposedCardRenderer } from '@/components/thread/composed-card-block';
 import { EditBlockRenderer } from '@/components/thread/edit-block';
 import { UnsupportedBlock } from './unsupported-block';
 
+// A version choice (chat regenerate and edit) is never drawn: the version resolver reads it.
+const TurnChoiceBlockRenderer = () => null;
+
 // Component map: same keys as BLOCK_REGISTRY (TypeScript enforces completeness).
 // Inline here to avoid the .ts/.tsx module resolution ambiguity with block-registry.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,6 +53,7 @@ const BLOCK_COMPONENTS: Record<BlockType, React.ComponentType<{ block: any }>> =
   // so the ambient ledger's positional card ids stay aligned. See run-header-block.tsx.
   'run-header': RunHeaderBlockRenderer,
   "turn-status": TurnStatusBlockRenderer,
+  "turn-choice": TurnChoiceBlockRenderer,
   "web-sources": WebSourcesBlockRenderer,
   band: BandBlockRenderer,
   personas: PersonasBlockRenderer,

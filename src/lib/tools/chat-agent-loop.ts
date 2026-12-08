@@ -40,7 +40,7 @@ import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
 import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
-import { webSourcesBlock } from "@/lib/tools/blocks";
+import { CARD_LINE_CAP, MAX_CARDS, webSourcesBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
 import { CREATIVE_THINKING_BUDGET, QWEN_CREATIVE_MODEL, creativeOn } from "@/lib/engine/qwen/creative";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
@@ -1049,9 +1049,8 @@ function createArtefactGuard(onToken: (delta: string) => void): ArtefactGuard {
  */
 const TOPIC_CAP = 2000;
 const ANCHOR_CAP = 5000;
-/** Stage B (B2): caps on the rewrite pack — mirrors the assembler's max of 6 fenced lines. */
-const MAX_CARDS = 6;
-const CARD_LINE_CAP = 500;
+// Stage B (B2): the caps on a rewrite pack, `MAX_CARDS` and `CARD_LINE_CAP`, live with the markdown block's
+// `chip` (blocks.ts), which stores a chip's pack on its question row under the same bounds.
 
 /**
  * Normalize a rewrite pack (model-written or route-forced): strings only, trimmed, capped in

@@ -21,6 +21,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getOpenThread } from "@/lib/threads/threads";
 import { loadMessages } from "@/lib/threads/messages";
+import { withInlineVersions } from "@/lib/threads/turn-versions";
 import { readSimSeals } from "@/lib/threads/sim-seals";
 import { isSealedVisitor, sealSimSeals } from "@/lib/onboarding/verdict-seal";
 
@@ -63,5 +64,7 @@ export async function GET(_request: Request): Promise<Response> {
   // the Test card block IS the free half.
   const wireSeals = isSealedVisitor(user) ? sealSimSeals(simSeals) : simSeals;
 
-  return Response.json({ threadId: openThread.id, messages, simSeals: wireSeals });
+  // Chat regenerate and edit (§6.1): the current path, each turn with more than one version carrying them all on
+  // its current question, so every reader of `messages` sees one version per turn.
+  return Response.json({ threadId: openThread.id, messages: withInlineVersions(messages), simSeals: wireSeals });
 }
