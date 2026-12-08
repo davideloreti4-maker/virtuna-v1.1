@@ -71,7 +71,7 @@ export const SOCIALS_PACK: DomainPack = {
   calibration: SOCIALS_CALIBRATION,
 
   // The stimulus axis = the input_mode enum (orthogonal to the pack key).
-  stimulusTypes: ["text", "tiktok_url", "video_upload"] as const,
+  stimulusTypes: ["text", "tiktok_url", "video_url", "video_upload"] as const,
 
   // The shape `scoring.run` returns — PredictionResult; `requiredKeys` enumerates
   // the top-level keys the D-03 smoke (Plan 04) asserts present.

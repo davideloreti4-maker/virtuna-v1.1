@@ -11,7 +11,7 @@ interface TestHistoryItemProps {
   isActive: boolean;
   onClick: () => void;
   onDelete: () => void;
-  inputMode?: string;      // "text" | "tiktok_url" | "video_upload"
+  inputMode?: string;      // "text" | "tiktok_url" | "video_url" | "video_upload"
   thumbnailUrl?: string;    // video thumbnail URL if available
 }
 

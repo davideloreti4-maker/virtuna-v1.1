@@ -23,6 +23,8 @@ const shared = vi.hoisted(() => ({
   onRun: null as (() => void) | null,
   /** The args each hooks run was handed, in order (what the loop passes the engine: topic, anchor, cards). */
   hookRuns: [] as unknown[],
+  /** The args each ideas run was handed, in order. */
+  ideaRuns: [] as unknown[],
   /** The next hooks run waits here before it returns (see `holdRun`). */
   runHold: null as { reached: () => void; gate: Promise<void> } | null,
   /** The next `threads` touch (the second half of a message write) waits here (see `holdRunWrite`). */
@@ -65,6 +67,7 @@ const shared = vi.hoisted(() => ({
 }));
 export const ledger = shared.ledger;
 export const hookRuns = shared.hookRuns;
+export const ideaRuns = shared.ideaRuns;
 export const kept = shared.kept;
 export const order = shared.order;
 /** "resolved" once `p` has settled, "pending" while it still holds the function open. */
@@ -145,7 +148,13 @@ vi.mock("@/lib/tools/skill-dispatch", async (importOriginal) => {
   // A second generator. It runs and bills like the hooks one, so a test can prove a run did NOT happen
   // by the ledger, not only by the tool list.
   const ideas = real.SKILL_TOOLS.find((s) => s.skillKey === "ideas")!;
-  const fakeIdeas = { ...ideas, run: async () => ({ blocks: [shared.IDEA_CARD], warnings: [] }) };
+  const fakeIdeas = {
+    ...ideas,
+    run: async (args: unknown) => {
+      shared.ideaRuns.push(args);
+      return { blocks: [shared.IDEA_CARD], warnings: [] };
+    },
+  };
   return { ...real, SKILL_TOOLS: [fakeHooks, fakeIdeas], FREE_SKILL_TOOLS: [] };
 });
 
@@ -185,6 +194,7 @@ beforeEach(() => {
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
   ledger.length = 0;
   hookRuns.length = 0;
+  ideaRuns.length = 0;
   kept.length = 0;
   order.length = 0;
   qwen.rounds = [];

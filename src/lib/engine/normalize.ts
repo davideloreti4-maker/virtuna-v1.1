@@ -1,3 +1,4 @@
+import { videoLinkOf } from "@/lib/platform/video-link";
 import type { AnalysisInput, ContentPayload } from "./types";
 
 /**
@@ -31,7 +32,7 @@ function extractDurationHint(text: string): number | null {
  * Normalize AnalysisInput into ContentPayload for pipeline consumption.
  *
  * For text mode: uses content_text directly. Both video_url and video_storage_path are null.
- * For tiktok_url mode: content_text is caption/script (optional), video_url set to TikTok URL.
+ * For the link modes (tiktok_url / video_url): content_text is caption/script (optional), video_url set to the link.
  *   Actual video extraction happens in pipeline via Apify (Phase 5).
  * For video_upload mode: content_text is caption (optional), video_storage_path carries the
  *   Supabase Storage object key. video_url is explicitly null (Phase 4 GAP-04-01 fix — Option A).
@@ -47,12 +48,13 @@ export function normalizeInput(input: AnalysisInput): ContentPayload {
     content_type: input.content_type,
     input_mode: input.input_mode,
     // Phase 4 GAP-04-01 fix (Option A — eliminate alias at source):
-    //   - tiktok_url mode: input.tiktok_url (proper URL — used by Apify scrape, etc.)
+    //   - video_url / tiktok_url mode: the link (proper URL — used by Apify scrape, etc.)
     //   - video_upload mode: null (the detector reads video_storage_path explicitly; aliasing
     //     the storage key into video_url is what caused fetch(payload.video_url) to throw
     //     TypeError in production)
     //   - text mode: null
-    video_url: input.tiktok_url ?? null,
+    //   Picked by input_mode (videoLinkOf): a foreign field beside the mode's own is never read.
+    video_url: videoLinkOf(input) ?? null,
     // NEW Phase 4 gap-closure: explicit field for the storage key. The Wave 0
     // content-type detector reads THIS field (not video_url) to call
     // supabase.storage.from("videos").download(...) — fixes GAP-04-01.

@@ -7,7 +7,14 @@ import { describe, expect, it } from "vitest";
 
 import { DEV_PAGES } from "@/app/(app)/dev/audience/fixtures";
 
-import { buildRequestOf, doorOf, nameFromDescription, readAgainRequestOf } from "../build-request";
+import {
+  buildRequestOf,
+  defaultOwnPlatform,
+  doorOf,
+  nameFromDescription,
+  ownPlatformOf,
+  readAgainRequestOf,
+} from "../build-request";
 
 describe("doorOf: the old addresses keep choosing a row", () => {
   it.each([
@@ -75,6 +82,73 @@ describe("buildRequestOf: a handle", () => {
   });
 });
 
+describe("buildRequestOf: your own account on Instagram (spec 2026-12-07 §2-A)", () => {
+  it("personal, instagram, grow, named by the handle", () => {
+    expect(buildRequestOf("own", "@Nia.Tests", "instagram")).toEqual({
+      handle: "nia.tests",
+      type: "personal",
+      platform: "instagram",
+      goalIntent: "grow",
+      name: "@nia.tests",
+    });
+  });
+
+  it("Instagram's own rule: 1 to 30 of a-z 0-9 . _", () => {
+    expect(buildRequestOf("own", "a".repeat(30), "instagram")).toMatchObject({ handle: "a".repeat(30) });
+    expect(buildRequestOf("own", "a".repeat(31), "instagram")).toBeNull();
+    expect(buildRequestOf("own", "nia-tests", "instagram")).toBeNull();
+    expect(buildRequestOf("own", "", "instagram")).toBeNull();
+  });
+
+  it("a pasted instagram.com link reads on Instagram whatever is chosen", () => {
+    expect(buildRequestOf("own", "https://www.instagram.com/nia.tests/", "tiktok")).toMatchObject({
+      handle: "nia.tests",
+      platform: "instagram",
+    });
+  });
+
+  it("a pasted tiktok.com link reads on TikTok whatever is chosen", () => {
+    expect(buildRequestOf("own", "https://www.tiktok.com/@nia.tests", "instagram")).toMatchObject({
+      handle: "nia.tests",
+      platform: "tiktok",
+    });
+  });
+
+  it("TikTok, chosen or by default, is exactly as before", () => {
+    expect(buildRequestOf("own", "@Nia.Tests", "tiktok")).toEqual(buildRequestOf("own", "@Nia.Tests"));
+    expect(buildRequestOf("own", "a".repeat(50), "tiktok")).toMatchObject({ handle: "a".repeat(50), platform: "tiktok" });
+  });
+
+  it("another creator stays TikTok in this release, whatever is chosen", () => {
+    expect(buildRequestOf("other", "leo.makes", "instagram")).toEqual(buildRequestOf("other", "leo.makes"));
+    expect(buildRequestOf("other", "leo.makes", "instagram")).toMatchObject({ platform: "tiktok" });
+  });
+});
+
+describe("ownPlatformOf", () => {
+  it.each([
+    ["", "tiktok", "tiktok"],
+    ["@nia.tests", "instagram", "instagram"],
+    ["nia.tests", "tiktok", "tiktok"],
+    ["https://www.instagram.com/nia.tests/", "tiktok", "instagram"],
+    ["https://www.tiktok.com/@nia.tests", "instagram", "tiktok"],
+  ] as const)("%j with %s chosen → %s", (field, chosen, platform) => {
+    expect(ownPlatformOf(field, chosen)).toBe(platform);
+  });
+});
+
+describe("defaultOwnPlatform: where your own account's choice starts", () => {
+  it.each([
+    [[], "tiktok"],
+    [[{ platform: "instagram" }], "instagram"],
+    [[{ platform: "tiktok" }, { platform: "instagram" }], "tiktok"],
+    [[{ platform: "youtube" }, { platform: "instagram" }], "instagram"],
+    [[{ platform: "youtube" }], "tiktok"],
+  ] as const)("%j → %s", (accounts, platform) => {
+    expect(defaultOwnPlatform(accounts)).toBe(platform);
+  });
+});
+
 describe("buildRequestOf: a description", () => {
   it("target, custom, grow; the text's spaces collapsed; named from the text", () => {
     expect(buildRequestOf("describe", "  Busy parents\n who   meal-prep  ")).toEqual({
@@ -118,6 +192,19 @@ describe("readAgainRequestOf", () => {
   it("another creator's audience stays a target", () => {
     const readAgain = DEV_PAGES.other.page.readAgain!;
     expect(readAgainRequestOf(readAgain)).toMatchObject({ type: "target", handle: "leo.makes", audienceId: readAgain.audienceId });
+  });
+
+  it("an Instagram audience is read again on Instagram", () => {
+    expect(
+      readAgainRequestOf({
+        audienceId: "00000000-0000-4000-8000-000000000001",
+        handle: "nia.tests",
+        platform: "instagram",
+        type: "personal",
+        goalIntent: "grow",
+        name: "@nia.tests",
+      }),
+    ).toMatchObject({ platform: "instagram", handle: "nia.tests", audienceId: "00000000-0000-4000-8000-000000000001" });
   });
 });
 

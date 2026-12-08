@@ -26,7 +26,7 @@
 
 import { useCallback, useState } from "react";
 import { VideoUpload } from "@/components/app/video-upload";
-import { TIKTOK_URL_PATTERN } from "@/lib/tiktok-url";
+import { parseVideoLink } from "@/lib/platform/video-link";
 import { TONE } from "./AmbientDetail";
 import type { BroughtStimulus, IntakeOption, SimulateData } from "./AmbientSimulate";
 
@@ -246,9 +246,9 @@ function IntakeDoor({ opt, index, onPick }: { opt: IntakeOption; index: number; 
  *
  * The file/link halves are the SHIPPED path, reused not rebuilt: `VideoUpload` (bare) is the
  * same drop zone `input-request-block` and the composer mount, and the link is validated with
- * `TIKTOK_URL_PATTERN` — the one regex the /api/analyze trust boundary uses, so a URL this step
- * accepts is a URL the server accepts (they drifted once, case-sensitivity, and the client
- * enabled a submit the server then 400'd).
+ * `parseVideoLink` — the one parser the /api/analyze trust boundary uses (TikTok or Instagram), so
+ * a link this step accepts is a link the server accepts (they drifted once, case-sensitivity, and
+ * the client enabled a submit the server then 400'd).
  *
  * FILE AND LINK ARE EXCLUSIVE — they are two different `input_mode`s and a stimulus carrying
  * both has no honest answer. Three things enforce it, and they MASK each other: selecting a file
@@ -282,7 +282,7 @@ export function CollectStep({
 
   const trimmedUrl = url.trim();
   const trimmedDraft = draft.trim();
-  const validUrl = trimmedUrl.length > 0 && TIKTOK_URL_PATTERN.test(trimmedUrl);
+  const validUrl = trimmedUrl.length > 0 && parseVideoLink(trimmedUrl) !== null;
   const urlError = trimmedUrl.length > 0 && !validUrl;
   const ready = isVideo ? !!file || validUrl : trimmedDraft.length > 0;
 
@@ -342,8 +342,8 @@ export function CollectStep({
                       submit();
                     }
                   }}
-                  placeholder="https://tiktok.com/…"
-                  aria-label="Paste a TikTok link"
+                  placeholder="https://…"
+                  aria-label="Paste a TikTok or Instagram link"
                   className="w-full rounded-[10px] px-3.5 py-[11px] text-[14px] outline-none transition-colors placeholder:text-[rgba(236,231,222,0.38)]"
                   style={{ background: "#1a1a19", border: `1px solid ${TONE.border}`, color: TONE.cream }}
                   onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(255,255,255,.14)")}
@@ -373,7 +373,7 @@ export function CollectStep({
 
         {urlError && !file ? (
           <div className="mt-3 text-[12px]" style={{ color: TONE.faint }}>
-            That doesn&apos;t look like a TikTok video URL.
+            Paste a TikTok or Instagram video link.
           </div>
         ) : null}
 

@@ -88,14 +88,15 @@ describe("hubDataOf", () => {
     expect(hub.videos.map((v) => v.id)).toEqual(["b", "a", "c"]);
   });
 
-  it("each card says whether its page offers the Test: a TikTok video with a TikTok link, and no other", () => {
+  it("each card says whether its page offers the Test: a TikTok or Instagram video with its own link (spec 2026-12-07 §2-C), and no other", () => {
     const videos = [
-      corpusVideo("a"),
-      corpusVideo("b", { platform: "instagram", videoUrl: "https://www.instagram.com/reel/b" }),
+      corpusVideo("a", { videoUrl: "https://www.tiktok.com/@jay.makes/video/7300000000000000001" }),
+      corpusVideo("b", { platform: "instagram", videoUrl: "https://www.instagram.com/reel/DgkqUK1xkF0/" }),
       corpusVideo("c", { videoUrl: null }),
+      corpusVideo("d", { platform: "youtube", videoUrl: "https://www.youtube.com/shorts/dQw4w9WgXcQ" }),
     ];
-    const hub = hubDataOf(corpusOf(videos, ["a", "b", "c"]));
-    expect(hub.videos.map((v) => [v.id, v.testable])).toEqual([["a", true], ["b", false], ["c", false]]);
+    const hub = hubDataOf(corpusOf(videos, ["a", "b", "c", "d"]));
+    expect(hub.videos.map((v) => [v.id, v.testable])).toEqual([["a", true], ["b", true], ["c", false], ["d", false]]);
   });
 
   it("a feed id with no video, or whose video is not proven, is dropped", () => {

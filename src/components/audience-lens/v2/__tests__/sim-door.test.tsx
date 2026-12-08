@@ -400,7 +400,7 @@ describe("SimulateDoorHost routing", () => {
     const props = mountHost();
 
     fireEvent.click(screen.getByText("Test a real video"));
-    fireEvent.change(screen.getByLabelText("Paste a TikTok link"), {
+    fireEvent.change(screen.getByLabelText("Paste a TikTok or Instagram link"), {
       target: { value: "https://tiktok.com/@me/video/123" },
     });
     fireEvent.click(screen.getByText("Continue →"));

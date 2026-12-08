@@ -810,7 +810,7 @@ describe("the account read is stored in the chat, as a run's answer is", () => {
     await renderComposer();
     await readFromField();
     expect(await screen.findByText("Couldn’t read your account just now.")).toBeInTheDocument();
-    expect(screen.getByText(/TikTok didn’t let us load your posts this time/)).toBeInTheDocument();
+    expect(screen.getByText(/We couldn’t load your posts this time/)).toBeInTheDocument();
     expect(threadText()).not.toMatch(/check the handle/i);
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });

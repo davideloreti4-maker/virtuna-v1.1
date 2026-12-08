@@ -19,7 +19,8 @@
  *
  * Replaces the constant `deriveAudienceProfile` (F1) + static `repaintPersonas`.
  *
- * Cost (P.8): ~$0.05-0.15 per audience, ONE-TIME. Native subs free; AI-transcribe NEVER.
+ * Cost (P.8): ~$0.05-0.15 per audience, ONE-TIME. Native subs free. AI-transcribe ONLY for an Instagram reel,
+ * which has no subtitles (qwen3-asr-flash, ~$0.01 per build, owner 2026-12-07); never for a TikTok post.
  *
  * Testability: all I/O (mp4 resolve, watch, VTT fetch, text synthesis) is injectable
  * via `deps` so unit tests run with zero network/LLM. Defaults wire to the real stack.
@@ -38,6 +39,7 @@ import {
   QWEN_SEED,
 } from "@/lib/engine/qwen/client";
 import { calculateCost } from "@/lib/engine/qwen/cost";
+import { transcribeAudio, MAX_ASR_SECONDS } from "@/lib/engine/qwen/transcribe";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import {
   isRenormalisable,
@@ -48,6 +50,8 @@ import {
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
 import { TEMPERATURE_DISPOSITION } from "./temperature-disposition";
 import type { ProfileData, VideoData } from "@/lib/scraping/types";
+import type { VideoPlatform } from "@/lib/platform/video-link";
+import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import type {
   AudienceSignature,
   GoalIntent,
@@ -113,6 +117,14 @@ Return ONLY JSON, concrete, no preamble:
 ("audio" = how they speak, judged ONLY from the supplied transcript: "no speech" if the video
 carries none, "unknown" if no transcript was supplied. NEVER guess music, sound effects or tone
 of voice from the picture.)`;
+
+/**
+ * Call A's system prompt for the platform the posts came from. TikTok's is WATCH_SYSTEM byte for byte (the
+ * cache prefix, D-17; a test pins it); Instagram's names a Reel and changes nothing else (spec 2026-12-07 §2-A).
+ */
+export function watchSystemFor(platform: VideoPlatform): string {
+  return platform === "instagram" ? WATCH_SYSTEM.replace("ONE TikTok", "ONE Instagram Reel") : WATCH_SYSTEM;
+}
 
 // ─── Synthesis (Call B) output — LLM returns everything except provenance ────────
 
@@ -243,12 +255,42 @@ temperature_mix sums to 1.0. persona_weights sums to 1.0. EXACTLY 10 personas, s
 FIXED ARCHETYPES (archetype | temperature | disposition | weight-slot):
  tough_crowd|cold|skeptic|fyp · lurker|cold|lurker|fyp · high_engager|warm|connector|fyp · saver|warm|collector|fyp · sharer|warm|connector|fyp · purposeful_viewer|warm|scanner|niche · niche_deep_buyer|hot|converter|niche · niche_deep_scout|hot|skeptic|niche · loyalist|hot|connector|loyalist · cross_niche_curiosity|cold|scanner|cross_niche`;
 
+/** Appended to Instagram's synthesis prompt: its payload carries null save/share rates (see `SynthPayload`). */
+const SYNTH_INSTAGRAM_LINE =
+  "On Instagram, saves and shares are not published (they are null in the data): read engagement from likes and " +
+  "comments per view instead, and never treat a null rate as zero.";
+
+/**
+ * Call B's system prompt for the platform the posts came from. TikTok's is SYNTH_SYSTEM byte for byte (the cache
+ * prefix, D-17; a test pins it). Instagram's appends one line, because SYNTH_SYSTEM says to derive the audience
+ * "from the engagement RATIOS" and an Instagram reel publishes no save or share rate.
+ */
+export function synthSystemFor(platform: VideoPlatform): string {
+  return platform === "instagram" ? `${SYNTH_SYSTEM}\n${SYNTH_INSTAGRAM_LINE}` : SYNTH_SYSTEM;
+}
+
 // ─── Engagement scoring + selection ──────────────────────────────────────────────
 
-/** Engagement weight = saveRate + shareRate (the §P.13 "top performers" lever). */
-function engagementScore(v: VideoData): number {
+/**
+ * Engagement weight for ranking a creator's posts: saveRate + shareRate (the §P.13 "top performers" lever).
+ * Instagram publishes neither (null, never 0), so a post without them is ranked on what it does publish:
+ * (likes + comments) per view. One account is one platform, so one formula ranks a whole list. Exported:
+ * the reveal ranks with it too (calibration.ts).
+ */
+export function engagementScore(v: VideoData): number {
   const plays = v.views > 0 ? v.views : 1;
+  if (v.saves === null || v.shares === null) return (v.likes + v.comments) / plays;
   return (v.saves + v.shares) / plays;
+}
+
+/** The engagement line each watched post carries. TikTok's is unchanged; a post without saves/shares names what it has. */
+export function watchContext(v: VideoData): string {
+  const plays = v.views > 0 ? v.views : 1;
+  const pct = (n: number) => ((n / plays) * 100).toFixed(2);
+  if (v.saves === null || v.shares === null) {
+    return `Engagement: plays=${v.views} likes=${v.likes} comments=${v.comments} (likeRate ${pct(v.likes)}%, commentRate ${pct(v.comments)}%).`;
+  }
+  return `Engagement: plays=${v.views} saves=${v.saves} shares=${v.shares} (saveRate ${pct(v.saves)}%, shareRate ${pct(v.shares)}%).`;
 }
 
 /** Top N videos by engagement (N in [MIN_WATCH, MAX_WATCH], clamped to available). */
@@ -295,16 +337,31 @@ export interface EnrichDeps {
    * must never be made fetchable by putting the Apify token on the URL: the default re-hosts it
    * first (see `withWatchableUrl`).
    *
-   * `transcript` is the post's native subtitles when TikTok published any. The watcher is
-   * SIGHTED BUT DEAF, so this is the only route by which anything spoken reaches it — the same
-   * arrangement the fold runs (video item + the words as text). Absent ⇒ the watch is visual
-   * only, which is honest and is the normal case for a silent visual creator.
+   * `transcript` is the post's native subtitles when TikTok published any, or, for an Instagram
+   * reel, its audio track transcribed (`transcribe`). The watcher is SIGHTED BUT DEAF, so this is
+   * the only route by which anything spoken reaches it — the same arrangement the fold runs (video
+   * item + the words as text). Absent ⇒ the watch is visual only, which is honest and is the
+   * normal case for a silent visual creator.
    */
-  watchVideo?: (mp4Url: string, ctx: string, transcript?: string | null) => Promise<WatchNote | null>;
+  watchVideo?: (
+    mp4Url: string,
+    ctx: string,
+    transcript?: string | null,
+    /** Names the video to the watcher (`watchSystemFor`). Absent: TikTok. */
+    platform?: VideoPlatform,
+  ) => Promise<WatchNote | null>;
   /** Fetch a subtitle URL → plain text (default: real no-auth fetch + VTT strip). */
   fetchSubtitle?: (url: string) => Promise<string | null>;
-  /** Synthesize the signature from the payload → validated SynthSchema shape. */
-  synthesize?: (payload: SynthPayload) => Promise<z.infer<typeof SynthSchema>>;
+  /**
+   * Speech-to-text on a post's audio track → plain text (default: `transcribeAudio`, qwen3-asr-flash). Used only
+   * for an Instagram reel, which has no subtitles (owner 2026-12-07); a TikTok post never reaches it.
+   */
+  transcribe?: (audioUrl: string) => Promise<string | null>;
+  /**
+   * Synthesize the signature from the payload → validated SynthSchema shape. `platform` picks the system
+   * prompt (`synthSystemFor`). Absent: TikTok.
+   */
+  synthesize?: (payload: SynthPayload, platform?: VideoPlatform) => Promise<z.infer<typeof SynthSchema>>;
   /** Fired as each phase STARTS, so a 2-minute run can report what it is actually doing. */
   onStage?: (stage: EnrichStage) => void;
 }
@@ -315,13 +372,16 @@ export interface EnrichInput {
   videos: VideoData[];
   subCoverage: string;
   goalIntent: GoalIntent;
+  /** The platform the account was read on: names the video to the watcher, and says which totals exist. Absent: TikTok. */
+  platform?: VideoPlatform;
 }
 
 export interface SynthPayload {
   handle: string;
   accountStats: {
     fans: number;
-    heart: number;
+    /** The account's total likes; null on Instagram, which publishes none (its profile remap writes 0). */
+    heart: number | null;
     video: number;
     verified: boolean;
     bio: string;
@@ -331,12 +391,14 @@ export interface SynthPayload {
     play: number;
     like: number;
     comment: number;
-    share: number;
-    save: number;
-    saveRate: number;
-    shareRate: number;
+    /** share/save and their rates: null where the platform publishes none (Instagram) — "not published", never "0". */
+    share: number | null;
+    save: number | null;
+    saveRate: number | null;
+    shareRate: number | null;
     dur: number;
     caption: string;
+    /** The post's spoken words: TikTok's native subtitles, or an Instagram reel's transcribed audio. */
     subtitleText?: string;
   }>;
   watchNotes: WatchNote[];
@@ -345,11 +407,43 @@ export interface SynthPayload {
 
 // ─── mp4 URL prep (SSRF allowlist) + the token-free hand-off to the model ─────────
 
-/** Hosts a scraped mp4 may live on (Apify KV record or TikTok CDN fallback). */
-const MP4_HOST_SUFFIXES = [".apify.com", ".apifyusercontent.com", ".tiktokcdn.com", ".tiktokcdn-us.com"];
+/** Hosts a scraped mp4 may live on: an Apify KV record, TikTok's CDN, or Instagram's (the reel scraper's `videoUrl`). */
+const MP4_HOST_SUFFIXES = [
+  ".apify.com",
+  ".apifyusercontent.com",
+  ".tiktokcdn.com",
+  ".tiktokcdn-us.com",
+  ".cdninstagram.com",
+  ".fbcdn.net",
+];
 
-/** The hosts whose records are PRIVATE: readable only with the Apify token. */
-const APIFY_API_HOST = /(^|\.)apify\.com$/;
+/** Instagram's CDNs count only as a labelled subdomain (`scontent-fco2-1.cdninstagram.com`), never the bare domain (spec 2026-12-07 §1.4). */
+const LABELLED_ONLY = new Set([".cdninstagram.com", ".fbcdn.net"]);
+
+/**
+ * An Instagram reel's audio track the transcriber may be handed: https on a labelled subdomain of Instagram's CDN
+ * (`scontent-fco2-1.cdninstagram.com`, `instagram.ffco2-1.fna.fbcdn.net`), never the bare domain, never another host.
+ * The same LABELLED_ONLY rule as the watch's `prepareWatchUrl`.
+ */
+function isInstagramAudioUrl(audioUrl: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(audioUrl);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:") return false;
+  const host = u.hostname.toLowerCase();
+  return [...LABELLED_ONLY].some((s) => host.endsWith(s));
+}
+
+/**
+ * The hosts whose files are downloaded here and handed to the model as a short-lived signed copy of our own:
+ * Apify's records (PRIVATE, readable only with the token) and Instagram's CDN (signed links that expire in
+ * ~1.5 days, from a CDN the model provider may not be able to reach). Only a request to Apify carries the
+ * token (`fetchVideoMedia`).
+ */
+const REHOSTED_HOST = /(^|\.)apify\.com$|\.cdninstagram\.com$|\.fbcdn\.net$/;
 
 /**
  * Validate a scraped `mediaUrl`. Returns null for non-HTTPS / non-allowlisted hosts (SSRF guard)
@@ -369,21 +463,21 @@ export function prepareWatchUrl(mediaUrl: string): string | null {
   }
   if (u.protocol !== "https:") return null;
   const host = u.hostname;
-  const allowed = MP4_HOST_SUFFIXES.some((s) => host === s.slice(1) || host.endsWith(s));
+  const allowed = MP4_HOST_SUFFIXES.some((s) => host.endsWith(s) || (host === s.slice(1) && !LABELLED_ONLY.has(s)));
   if (!allowed) return null;
   return u.toString();
 }
 
-/** Download one private bundle mp4 SERVER-SIDE. The token rides in a header and goes to Apify only. */
+/**
+ * Download one bundle mp4 SERVER-SIDE through `fetchVideoMedia`, which puts the Apify token on a request to Apify
+ * only, so an Instagram CDN file is fetched with no credential at all (spec 2026-12-07 §1.4). The 30s ceiling
+ * aborts the request itself (`signal`, passed through by `fetchVideoMedia`).
+ */
 async function downloadBundleMp4(mediaUrl: string): Promise<ArrayBuffer> {
-  const token = process.env.APIFY_TOKEN;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), WATCH_MEDIA_FETCH_TIMEOUT_MS);
   try {
-    const res = await fetch(mediaUrl, {
-      ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
-      signal: controller.signal,
-    });
+    const res = await fetchVideoMedia(mediaUrl, { signal: controller.signal });
     if (!res.ok) throw new Error(`mp4 download failed: HTTP ${res.status}`);
     if (Number(res.headers.get("content-length") ?? "0") > WATCH_MEDIA_MAX_BYTES) {
       throw new Error("mp4 download refused: over the size cap");
@@ -401,21 +495,19 @@ async function downloadBundleMp4(mediaUrl: string): Promise<ArrayBuffer> {
 /**
  * Run `watch` against a URL the model provider may be given.
  *
- * A private Apify record is downloaded here with the token, re-hosted to the private `videos`
- * bucket at a temp path, and handed over as a short-lived signed URL — the arrangement
- * engine/pipeline.ts ("tiktok_url Omni branch") and engine/remix/resolve-and-rehost.ts already run,
- * for the reason the pipeline states: the token on the URL "leaks a full-access Apify token to
- * DashScope". Derive-and-drop: the temp copy is removed in `finally`, whether the upload, the
- * signing or the watch itself failed.
+ * A private Apify record, or an Instagram CDN file, is downloaded here (`downloadBundleMp4`: the token goes
+ * to Apify only), re-hosted to the private `videos` bucket at a temp path, and handed over as a short-lived
+ * signed URL — the arrangement engine/pipeline.ts and engine/remix/resolve-and-rehost.ts already run, for the
+ * reason the pipeline states: the token on the URL "leaks a full-access Apify token to DashScope".
+ * Derive-and-drop: the temp copy is removed in `finally`, whether the upload, the signing or the watch failed.
  *
- * Anything else on the allow-list (a public CDN file) carries no credential and passes straight
- * through, so the token is never sent to a host that is not Apify.
+ * A TikTok CDN file carries no credential and passes straight through.
  */
 async function withWatchableUrl<T>(mediaUrl: string, watch: (url: string) => Promise<T>): Promise<T> {
   // The allow-list is checked HERE as well as by the caller: this is now the code that fetches.
   const safeUrl = prepareWatchUrl(mediaUrl);
   if (!safeUrl) throw new Error("mp4 host is not on the allow-list");
-  if (!APIFY_API_HOST.test(new URL(safeUrl).hostname)) return watch(safeUrl);
+  if (!REHOSTED_HOST.test(new URL(safeUrl).hostname)) return watch(safeUrl);
 
   const bytes = await downloadBundleMp4(safeUrl);
   const bucket = createServiceClient().storage.from("videos");
@@ -447,9 +539,10 @@ async function defaultWatchVideo(
   mp4Url: string,
   ctx: string,
   transcript?: string | null,
+  platform: VideoPlatform = "tiktok",
 ): Promise<WatchNote | null> {
   try {
-    return await withWatchableUrl(mp4Url, (url) => watchHostedVideo(url, ctx, transcript));
+    return await withWatchableUrl(mp4Url, (url) => watchHostedVideo(url, ctx, transcript, platform));
   } catch (err) {
     // A failed download / re-host costs this one post, like any other failed watch.
     log.warn("bake watch not run", { error: String(err) });
@@ -461,22 +554,29 @@ async function defaultWatchVideo(
 async function watchHostedVideo(
   mp4Url: string,
   ctx: string,
-  transcript?: string | null,
+  transcript: string | null | undefined,
+  platform: VideoPlatform,
 ): Promise<WatchNote | null> {
   const ai = getQwenClient();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), OMNI_TIMEOUT_MS);
-  // The watcher is deaf, so anything spoken has to arrive as text. Native subtitles come free
-  // with the same bundle scrape that produced this mp4 — no extra call, no transcription.
+  // The watcher is deaf, so anything spoken has to arrive as text. On TikTok, native subtitles come
+  // free with the same bundle scrape that produced this mp4 — no extra call, no transcription. On
+  // Instagram, which publishes none, the text was transcribed from the reel's audio track. TikTok's
+  // lines are byte-identical to what they were.
   const spoken = transcript?.trim()
-    ? `\nWhat is said (native subtitles): ${transcript.trim()}`
-    : `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`;
+    ? platform === "instagram"
+      ? `\nWhat is said (transcribed from the audio): ${transcript.trim()}`
+      : `\nWhat is said (native subtitles): ${transcript.trim()}`
+    : platform === "instagram"
+      ? `\nNo speech could be transcribed for this reel — judge "audio" as unknown, not as silence.`
+      : `\nNo subtitles were published for this post — judge "audio" as unknown, not as silence.`;
   try {
     const completion = await ai.chat.completions.create(
       {
         model: QWEN_WATCH_MODEL,
         messages: [
-          { role: "system", content: WATCH_SYSTEM },
+          { role: "system", content: watchSystemFor(platform) },
           {
             role: "user",
             content: [
@@ -565,7 +665,10 @@ const SYNTH_RETRY_NUDGE =
   "EXACTLY 1.0, and `audience.persona_weights` + `audience.temperature_mix` must each sum to " +
   "EXACTLY 1.0. `personas` and `persona_weights` go INSIDE the `audience` object, never at the top level.";
 
-async function defaultSynthesize(payload: SynthPayload): Promise<z.infer<typeof SynthSchema>> {
+async function defaultSynthesize(
+  payload: SynthPayload,
+  platform: VideoPlatform = "tiktok",
+): Promise<z.infer<typeof SynthSchema>> {
   const ai = getQwenClient();
   // One retry (2 attempts). Before this the call was single-shot: any malformed response — an
   // arithmetic slip, a truncation, a flattened key — threw straight through to calibration.ts,
@@ -580,7 +683,7 @@ async function defaultSynthesize(payload: SynthPayload): Promise<z.infer<typeof 
         {
           model: QWEN_CALIBRATE_MODEL, // CALIBRATE: bake-once — D-01: greedy temp:0, thinking-mode OFF
           messages: [
-            { role: "system", content: SYNTH_SYSTEM }, // byte-stable prefix (D-17 cache)
+            { role: "system", content: synthSystemFor(platform) }, // byte-stable prefix per platform (D-17 cache)
             {
               role: "user",
               content: attempt === 0 ? JSON.stringify(payload) : JSON.stringify(payload) + SYNTH_RETRY_NUDGE,
@@ -633,9 +736,10 @@ export async function enrichSignature(
   input: EnrichInput,
   deps: EnrichDeps = {},
 ): Promise<AudienceSignature> {
-  const { handle, profile, videos, subCoverage, goalIntent } = input;
+  const { handle, profile, videos, subCoverage, goalIntent, platform = "tiktok" } = input;
   const watchVideo = deps.watchVideo ?? defaultWatchVideo;
   const fetchSubtitle = deps.fetchSubtitle ?? defaultFetchSubtitle;
+  const transcribe = deps.transcribe ?? (async (u: string) => (await transcribeAudio(u))?.text ?? null);
   const synthesize = deps.synthesize ?? defaultSynthesize;
   const onStage = deps.onStage;
 
@@ -664,6 +768,31 @@ export async function enrichSignature(
     }),
   );
 
+  // ── Instagram: no subtitles exist, so the audio track is transcribed (owner 2026-12-07) ──
+  // Same map, same consumers (the watch and the synthesis payload): the text takes the slot TikTok's native
+  // subtitles fill. Only for an Instagram run, only for a reel with an audio track and no transcript yet, and only
+  // up to MAX_ASR_SECONDS (a reel of unknown length, 0, is skipped: the cap cannot be checked), and only from
+  // Instagram's own CDN (`isInstagramAudioUrl`). A failure is null → the reel is watched visually, as a TikTok post
+  // with no subtitles is.
+  if (platform === "instagram") {
+    const asrTargets = top
+      .filter(
+        (v) =>
+          v.audioUrl &&
+          isInstagramAudioUrl(v.audioUrl) &&
+          !transcripts.has(v.platformVideoId) &&
+          v.durationSeconds > 0 &&
+          v.durationSeconds <= MAX_ASR_SECONDS,
+      )
+      .slice(0, MAX_TRANSCRIPTS);
+    await Promise.all(
+      asrTargets.map(async (v) => {
+        const text = v.audioUrl ? await transcribe(v.audioUrl) : null;
+        if (text) transcripts.set(v.platformVideoId, text);
+      }),
+    );
+  }
+
   // ── Watch the top videos from the bundle mp4, parallel, fail→null ──
   // `mediaUrl` is the downloaded Apify KV record from the single bundle scrape; prepareWatchUrl
   // SSRF-checks it and the watch re-hosts it, so no Apify credential ever travels with the URL.
@@ -674,9 +803,8 @@ export async function enrichSignature(
         try {
           const mp4 = v.mediaUrl ? prepareWatchUrl(v.mediaUrl) : null;
           if (!mp4) return null;
-          const plays = v.views > 0 ? v.views : 1;
-          const ctx = `Engagement: plays=${v.views} saves=${v.saves} shares=${v.shares} (saveRate ${((v.saves / plays) * 100).toFixed(2)}%, shareRate ${((v.shares / plays) * 100).toFixed(2)}%).`;
-          return await watchVideo(mp4, ctx, transcripts.get(v.platformVideoId) ?? null);
+          const ctx = watchContext(v);
+          return await watchVideo(mp4, ctx, transcripts.get(v.platformVideoId) ?? null, platform);
         } catch (err) {
           log.warn("watch pipeline failed for video", { id: v.platformVideoId, error: String(err) });
           return null;
@@ -690,7 +818,7 @@ export async function enrichSignature(
     handle,
     accountStats: {
       fans: profile.followerCount,
-      heart: profile.heartCount,
+      heart: platform === "instagram" ? null : profile.heartCount,
       video: profile.videoCount,
       verified: profile.verified,
       bio: profile.bio,
@@ -701,10 +829,11 @@ export async function enrichSignature(
         play: v.views,
         like: v.likes,
         comment: v.comments,
+        // Instagram publishes neither: null tells the model "not published", where 0 would say "nobody did".
         share: v.shares,
         save: v.saves,
-        saveRate: Number(((v.saves / plays) * 100).toFixed(3)),
-        shareRate: Number(((v.shares / plays) * 100).toFixed(3)),
+        saveRate: v.saves === null ? null : Number(((v.saves / plays) * 100).toFixed(3)),
+        shareRate: v.shares === null ? null : Number(((v.shares / plays) * 100).toFixed(3)),
         dur: v.durationSeconds,
         caption: v.caption,
         ...(transcripts.has(v.platformVideoId)
@@ -717,7 +846,7 @@ export async function enrichSignature(
   };
 
   onStage?.("synthesizing");
-  const synth = await synthesize(payload);
+  const synth = await synthesize(payload, platform);
 
   // ── Engine-fill temperature/disposition from the canonical map (engine truth) ─────
   const personas: SignaturePersona[] = synth.audience.personas.map((p) => {

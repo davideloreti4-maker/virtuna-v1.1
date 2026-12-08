@@ -1,6 +1,6 @@
 /**
  * turn-ops.ts — Try again, Edit and the version arrows, as data (spec 2026-12-07-chat-regenerate-edit §6.2,
- * §6.5). Pure: the turn renderer and the composer both read it.
+ * §6.5). Pure: the turn renderer and the composer both read it, and the chat route its pins.
  */
 import type { RehydrateTurn } from "@/components/app/home/rehydrate-thread";
 import { isLinkTurn, isVideoFileName } from "@/lib/thread-next/turn-text";
@@ -34,8 +34,11 @@ export function isReplaceable(turn: { userTurn?: string | null; userMessageId?: 
   });
 }
 
-/** The skills a Try again may pin (§5.1 step 5): the generators a chip pins. */
-const PINNABLE: ReadonlySet<string> = new Set(["hooks", "ideas", "script"]);
+/**
+ * The skills a Try again may pin (§5.1 step 5): the generators a chip pins. One list for the client (the skill
+ * a Try again names) and the chat route (the skill it takes back from a chip's stored question).
+ */
+export const TRY_AGAIN_PINS: ReadonlySet<string> = new Set(["hooks", "ideas", "script"]);
 
 /** The skill a Try again pins: the turn's last run header's, when it is one the chat pins. */
 export function tryAgainSkillOf(blocks: readonly unknown[]): string | undefined {
@@ -44,7 +47,7 @@ export function tryAgainSkillOf(blocks: readonly unknown[]): string | undefined 
     const b = raw as { type?: unknown; props?: { skill?: unknown } } | null;
     if (b?.type === "run-header" && typeof b.props?.skill === "string") skill = b.props.skill;
   }
-  return skill && PINNABLE.has(skill) ? skill : undefined;
+  return skill && TRY_AGAIN_PINS.has(skill) ? skill : undefined;
 }
 
 /**
@@ -64,4 +67,13 @@ export function shownChoiceOf(turns: readonly RehydrateTurn[]): string | null {
   const last = turns[turns.length - 1];
   if (!last?.versions || last.versionIndex === undefined) return null;
   return last.versions[last.versionIndex]?.userMessageId ?? null;
+}
+
+/**
+ * The newest version of the last turn, whichever is shown, whenever that turn has versions: what a flip names as
+ * the newest the screen held (the route refuses the flip once a newer one is stored).
+ */
+export function newestVersionOf(turns: readonly RehydrateTurn[]): string | null {
+  const versions = turns[turns.length - 1]?.versions;
+  return versions?.[versions.length - 1]?.userMessageId ?? null;
 }

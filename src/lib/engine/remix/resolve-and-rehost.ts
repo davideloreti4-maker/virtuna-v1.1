@@ -24,7 +24,7 @@
 import { createLogger } from "@/lib/logger";
 import { createServiceClient } from "@/lib/supabase/service";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
-import { fetchApifyMedia } from "@/lib/scraping/fetch-apify-media";
+import { fetchVideoMedia } from "@/lib/scraping/fetch-video-media";
 import { IngestError } from "@/lib/scraping/types";
 
 const log = createLogger({ module: "engine.remix.resolve-and-rehost" });
@@ -84,11 +84,22 @@ export async function resolveAndRehost(
   // Step 2: Download mp4 bytes SERVER-SIDE with the Apify token.
   // T-03-01: Token is ONLY used for this server-side fetch.
   // The token NEVER appears in the signedUrl returned from this function.
-  // The token rides in a header: the record URL carries its own `?signature=` (fetch-apify-media.ts).
-  const fetchResp = await fetchApifyMedia(resolved.mp4Url);
+  // The token rides in a header and goes to Apify hosts only (fetch-video-media.ts).
+  // A download that THROWS (DNS, TLS, reset, abort) is download_failed too: the post was found, its
+  // file would not come. Logged like a refusal (status null), host only, never the signed query.
+  let fetchResp: Response;
+  try {
+    fetchResp = await fetchVideoMedia(resolved.mp4Url);
+  } catch (err) {
+    log.warn("mp4_download_failed", { status: null, host: new URL(resolved.mp4Url).hostname, error: String(err) });
+    throw new IngestError("download_failed", tiktokUrl, err);
+  }
   if (!fetchResp.ok) {
+    // The post was found; its file would not download (spec 2026-12-07 §4). Logged with the status:
+    // a 403 from Instagram's CDN on Vercel is the risk the first prod Instagram Test checks.
+    log.warn("mp4_download_failed", { status: fetchResp.status, host: new URL(resolved.mp4Url).hostname });
     throw new IngestError(
-      "scrape_failed",
+      "download_failed",
       tiktokUrl,
       new Error(`mp4 download failed: HTTP ${fetchResp.status}`),
     );

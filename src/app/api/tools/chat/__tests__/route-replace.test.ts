@@ -5,7 +5,7 @@
  * faked (turn-harness.ts).
  */
 import { describe, expect, it } from "vitest";
-import { HOOK_CARD, callRound, db, hookRuns, ledger, lastRequest, post, readAll, requestAt, script, seedChoice, seedTurn, textRound } from "./turn-harness";
+import { HOOK_CARD, callRound, db, hookRuns, ideaRuns, ledger, lastRequest, post, readAll, requestAt, script, seedChoice, seedTurn, textRound } from "./turn-harness";
 import { deriveRowId } from "@/lib/threads/turn-ids";
 import { setThreadTitleIfEmpty } from "@/lib/threads/threads";
 import { QWEN_SEED } from "@/lib/engine/qwen/client";
@@ -248,6 +248,25 @@ describe("a chip's riders ride on its question row (final review 2026-12-08)", (
     script([callRound("generate_hooks", { topic: "night shift" }), textRound("Tighter again.")]);
     await readAll(await post({ ask: PUNCH, turnId: T1, replaces: Q1, skill: "hooks", cards: ["Only this one."] }));
     expect((hookRuns[0] as { cards?: string[] }).cards).toEqual(["Only this one."]);
+  });
+
+  // #680 follow-up: the riders are the pack and line of the chip's own skill. A Try again that pins another
+  // skill (the client names the turn's last run header's) runs it without them, and its question keeps none.
+  it("a Try again pinning another skill than the chip's takes none of the chip's riders back", async () => {
+    seedTurn(Q1, {
+      ask: PUNCH,
+      chip: { skill: "hooks", anchor: "The 2am cafeteria", cards: PACK },
+      blocks: [{ type: "run-header", props: { skill: "ideas" } }],
+      answer: "Ideas instead.",
+    });
+    script([callRound("generate_ideas", { topic: "night shift" }), textRound("Fresh ideas.")]);
+    await readAll(await post({ ask: PUNCH, turnId: T1, replaces: Q1, skill: "ideas" }));
+    expect(JSON.stringify(requestAt(0).tool_choice)).toContain("generate_ideas");
+    expect(ideaRuns).toHaveLength(1);
+    expect((ideaRuns[0] as { cards?: string[] }).cards).toBeUndefined();
+    expect(hookRuns).toEqual([]);
+    expect(ledger).toEqual([{ action: "ideas" }]);
+    expect(blocksOf(rowById(deriveRowId(T1, "user")))[0]!.props).toEqual({ text: PUNCH, replaces: Q1, chip: { skill: "ideas" } });
   });
 
   it("an Edit (new words) of a chip question takes nothing back: no pin, no run, no chip stored", async () => {

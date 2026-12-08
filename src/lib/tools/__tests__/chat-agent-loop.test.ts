@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  REQUEST_INPUT_TOOL,
   runChatAgentStream,
   type StreamChunk,
   type StreamingChatComplete,
@@ -565,6 +566,36 @@ describe("runChatAgentStream [tools]", () => {
       type: "input-request",
       props: { kind: "upload", action: "test", prefill: "https://www.tiktok.com/@a/video/123" },
     });
+  });
+
+  it("request_input(test) carries a pasted Instagram reel link through as the field's prefill", async () => {
+    const reel = "https://www.instagram.com/reel/DgkqUK1xkF0/";
+    const stream = mockStream([
+      [toolName(0, "c1", "request_input"), toolArgs(0, `{"action": "test", "value": "${reel}"}`)],
+      [textChunk("Testing that one.")],
+    ]);
+
+    const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
+
+    expect(res.uiBlocks[0]).toMatchObject({
+      type: "input-request",
+      props: { kind: "upload", action: "test", prefill: reel },
+    });
+  });
+
+  it("request_input(test) DROPS a YouTube link (the field would reject it)", async () => {
+    const stream = mockStream([
+      [toolName(0, "c1", "request_input"), toolArgs(0, '{"action": "test", "value": "https://www.youtube.com/shorts/dQw4w9WgXcQ"}')],
+      [textChunk("Drop the video.")],
+    ]);
+
+    const res = await runChatAgentStream(baseInput(), DEPS(stream, { skills: [mkSkill("generate_ideas")] }));
+
+    expect((res.uiBlocks[0] as { props: { prefill?: string } }).props.prefill).toBeUndefined();
+  });
+
+  it("the request_input tool tells the model the Test takes a TikTok or Instagram link", () => {
+    expect(REQUEST_INPUT_TOOL.function.description).toContain("a real video FILE or a TikTok or Instagram video link");
   });
 
   it("request_input(remix) carries a pasted link through as the field's prefill", async () => {
