@@ -94,6 +94,11 @@ describe("the chat's pictures, before the story may start", () => {
     for (const img of imgs) expect(img.getAttribute("loading")).toBe("eager");
   });
 
+  it("fetches them first: at Low priority the 12 kB poster waited for the 599 kB clip to finish (attilalabs.com, 2026-12-08)", () => {
+    const { container } = render(<StoryChat />);
+    for (const img of container.querySelectorAll("img")) expect(img.getAttribute("fetchpriority")).toBe("high");
+  });
+
   it("says it is ready only once both pictures are decoded", async () => {
     const d = holdDecode();
     const onReady = vi.fn();
@@ -156,7 +161,10 @@ describe("the chat's pictures, before the story may start", () => {
     );
     const imgs = [...container.querySelectorAll("img")];
     expect(imgs).toHaveLength(2);
-    for (const img of imgs) expect(img.getAttribute("loading")).toBe("lazy");
+    for (const img of imgs) {
+      expect(img.getAttribute("loading")).toBe("lazy");
+      expect(img.hasAttribute("fetchpriority")).toBe(false);
+    }
   });
 });
 
