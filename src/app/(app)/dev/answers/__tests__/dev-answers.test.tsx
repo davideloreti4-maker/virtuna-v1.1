@@ -135,6 +135,14 @@ describe("/dev/answers states", () => {
     expect(screen.getByRole("button", { name: "Show all" })).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("p16c: one video, one reading: the remix card and the comparison both say '154K views'", () => {
+    render(<DevAnswers state="p16c" skin="dark" frames={null} />);
+    expect(screen.getByRole("link", { name: "Watch the original: @lacapture, 154K views. Opens in a new tab" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "@lacapture, 154K views. Opens the video in a new tab" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "@ethantianyiqi, 100×+ their followers · 26.2M views. Opens the video in a new tab" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/2\.4×|2594|\b0 views/);
+  });
+
   it("p7: the hook's result page from the drawing's numbers", () => {
     render(<DevAnswers state="p7" skin="light" frames={null} />);
     expect(screen.getByRole("heading", { level: 1, name: "Hook" })).toBeInTheDocument();

@@ -67,6 +67,29 @@ describe("composedCardOf", () => {
     expect(none.sections.map((s) => s.kind)).toEqual(["note"]);
   });
 
+  // D4 (owner 2026-12-08): a figure reads as the source strip reads the same video (`sourceFiguresOf`).
+  it("a figure is the strip's: a multiple only from 3x, '100×+' from 100, never the lifetime average; views only above zero", () => {
+    const statsOf = (p: Parameters<typeof proof>[0]) =>
+      composedCardOf(composedBrief({ receipts: { "row-a": proof(p) } }).props).sections.find((s) => s.kind === "stats") ?? null;
+    expect(statsOf({ handle: "dij.arc", multiplier: 2.4, baselineLabel: "their followers", views: 21000 })).toEqual({
+      kind: "stats",
+      stats: [{ value: "21K", label: "Views" }],
+    });
+    expect(statsOf({ handle: "dij.arc", multiplier: 2594, baselineLabel: "their followers", views: 21000 })).toEqual({
+      kind: "stats",
+      stats: [
+        { value: "100×+", label: "Above their usual" },
+        { value: "21K", label: "Views" },
+      ],
+    });
+    expect(statsOf({ handle: "dij.arc", multiplier: 3, baselineLabel: "their followers", views: 0 })).toEqual({
+      kind: "stats",
+      stats: [{ value: "3×", label: "Above their usual" }],
+    });
+    // Nothing printable: the row is left out, not drawn empty.
+    expect(statsOf({ handle: "dij.arc", multiplier: 50, baselineLabel: "vs their lifetime average", views: 0 })).toBeNull();
+  });
+
   it("the drawer's slots are the card's more, in the model's order, its receipts resolved", () => {
     expect(composedCardOf(composedBrief().props).more.map((s) => s.kind)).toEqual(["note", "label_values"]);
     const withProof = composedCardOf(

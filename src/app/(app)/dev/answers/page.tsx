@@ -55,7 +55,9 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  *   shows their no-picture state too)
  * - The chat's composed card (owner 2026-12-06): p16 a real comparison (receipts, reason, two columns,
  *   a note) with its closing line under it · p16b a brief with figures, beats, rows, a quote, tags and
- *   a drawer behind "Show all"
+ *   a drawer behind "Show all" · p16c one video, one reading (D4, owner 2026-12-08): a remix card and a
+ *   comparison on the same 2.4× video both say "154K views"; a receipt past 100× says "100×+", one with
+ *   0 views no count
  * - The wait (spec 2026-12-07 §3): w1 the line "Thinking" before any step · w2 hooks, the first step ·
  *   w3 hooks found, picked (its cover) and writing on its shape · w4 the script on its beats · w5 the
  *   remix's post as its chip, its decode's frames filling in · w5p the same playing (chip while the video is
@@ -72,7 +74,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w5p", "w5f", "w5o", "w6", "wa", "wap", "wl", "w7", "wc", "wo", "wf", "wt"];
+const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "p16c", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w5p", "w5f", "w5o", "w6", "wa", "wap", "wl", "w7", "wc", "wo", "wf", "wt"];
 const SKINS: readonly DevAnswersSkin[] = ["light", "dark"];
 /** The remix hook's test (owner 2026-12-08). */
 const REMIX_HOOK_STATES: readonly DevAnswersState[] = ["s11w", "s11r", "s11d", "s11n", "s11f"];
