@@ -70,15 +70,35 @@ const defaultComplete: FoldComplete = async (system, user, signal) => {
     } as never,
     { signal },
   );
-  return (completion as { choices?: Array<{ message?: { content?: string | null } }> }).choices?.[0]?.message?.content ?? "";
+  const { choices, usage } = completion as {
+    choices?: Array<{ message?: { content?: string | null }; finish_reason?: string | null }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  // How the call ended ("length" = cut at max_tokens) and what it cost, for the live sample (spec §10.2).
+  log.info("thread summary: model answered", {
+    model: QWEN_UTILITY_MODEL,
+    finishReason: choices?.[0]?.finish_reason ?? null,
+    promptTokens: usage?.prompt_tokens ?? null,
+    completionTokens: usage?.completion_tokens ?? null,
+  });
+  return choices?.[0]?.message?.content ?? "";
 };
 
-/** The summary as written, without a <think> block, trimmed, clipped to the table's CHECK. */
+/**
+ * The summary as written, without a <think> block, trimmed, clipped to the table's CHECK. Clipped on code
+ * points, as the CHECK's `char_length` counts: a clip on UTF-16 units can split a surrogate pair, and
+ * PostgREST refuses the lone half.
+ */
 function cleanSummary(raw: string): string {
   const t = raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-  return t.length > SUMMARY_MAX_CHARS ? t.slice(0, SUMMARY_MAX_CHARS) : t;
+  return Array.from(t).slice(0, SUMMARY_MAX_CHARS).join("");
 }
 
+/**
+ * Folds the oldest whole turns of `threadId`'s current version path when the tail is past FOLD_AT_ENTRIES.
+ * Reads and writes with the service client (bypasses RLS): the caller must already have proved the thread
+ * is the creator's.
+ */
 export async function foldThreadSummary(threadId: string, deps: FoldDeps = {}): Promise<FoldResult> {
   const loadRows = deps.loadRows ?? ((id: string) => loadMessages(id, createServiceClient()));
   const readSummaries = deps.readSummaries ?? ((id: string) => fetchThreadSummaries(createServiceClient(), id));

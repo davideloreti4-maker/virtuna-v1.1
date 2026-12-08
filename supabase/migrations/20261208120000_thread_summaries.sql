@@ -30,3 +30,9 @@ create policy thread_summaries_select_own on public.thread_summaries
   for select to authenticated
   using (exists (select 1 from public.threads
     where threads.id = thread_summaries.thread_id and threads.user_id = (select auth.uid())));
+
+-- Grants narrowed to what is used (as 20261120130000_edit_takes_jobs_grants.sql): nothing for anon, SELECT
+-- only for authenticated (RLS above still decides which rows). The service role bypasses both.
+REVOKE ALL ON TABLE public.thread_summaries FROM anon;
+REVOKE ALL ON TABLE public.thread_summaries FROM authenticated;
+GRANT SELECT ON TABLE public.thread_summaries TO authenticated;

@@ -554,7 +554,10 @@ async function handlePost(request: Request): Promise<Response> {
   // Chat piece 4, the rolling summary (spec 2026-12-08-chat-rolling-summary-design.md §4): the open chat's
   // agent path reads the thread's newest summaries beside its rows. Persona, meet and the non-agent path
   // never do (§4.5). A failed read is "no summary" (readThreadSummaries never throws).
-  const summaryOn = !!openThread && personaGrounding == null && isChatAgentDispatchEnabled() && isThreadSummaryEnabled();
+  // `agentPath` is also what picks the agent loop at (8a): one predicate, so a summary window exists only on
+  // the path that reads it, by construction.
+  const agentPath = isChatAgentDispatchEnabled() && personaGrounding == null;
+  const summaryOn = !!openThread && agentPath && isThreadSummaryEnabled();
   const [loadedMessages, summaryRows] = await Promise.all([
     openThread ? loadMessages(openThread.id) : Promise.resolve([] as HydratedMessage[]),
     summaryOn && openThread ? readThreadSummaries(supabase, openThread.id) : Promise.resolve([]),
@@ -819,7 +822,7 @@ async function handlePost(request: Request): Promise<Response> {
           // meta frame LEADS the stream — Plan 05-03 gates the one-time nudge on this (D-08)
           send("meta", { coldStart, turnId });
 
-          if (isChatAgentDispatchEnabled() && personaGrounding == null) {
+          if (agentPath) {
             dispatched = true;
 
             // ── (8a-0) Stage B (B3): the predispatch frame — fills the router's ~4.8s dead zone ──
