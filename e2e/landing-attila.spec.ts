@@ -1759,7 +1759,7 @@ test.describe("panels", () => {
         expect(await playing(page)).toEqual([]);
       });
 
-      test("make it yours: the exchange plays, and the hooks get their numbers only after Simulate all 5", async ({ page }) => {
+      test("make it yours: the exchange plays, and the hooks get their numbers only after Test all 5", async ({ page }) => {
         await ready(page);
         await page.waitForLoadState("networkidle");
         await toPanel(page, 3);

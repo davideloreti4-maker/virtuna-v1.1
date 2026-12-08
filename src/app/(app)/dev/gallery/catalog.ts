@@ -360,7 +360,7 @@ const KIT: GallerySection[] = [
     label: "Gauges",
     code: "SmallGauge",
     exhibits: [
-      part("gauges", "Small gauge", "Empty (Simulate), waiting, running, done."),
+      part("gauges", "Small gauge", "Empty (Test), waiting, running, done."),
     ],
   },
   {

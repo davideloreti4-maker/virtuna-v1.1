@@ -179,8 +179,9 @@ function Comparison() {
             </Step>
             <Step k={2} title={us.steps[1]}>
               <div className="bd-vis bd-v-fix">
-                {/* the new opening, simulated, as a card in the app shows a simulated line: the text, then the small
-                    gauge with its number and "would stop to watch" (thread-next/answer-gauge.tsx GaugeSlot) */}
+                {/* the new opening, tested, as a card in the app shows a tested line: the text, then the small
+                    gauge with its number and "would stop to watch" (platform/panels/chat.tsx SlotDone: the landing's
+                    drawing of the app's slot, thread-next/test-status.tsx) */}
                 <div className={cn(app.app, "bd-hk")} role="img" aria-label={`${BEST.text} ${BEST.score}% would stop to watch.`}>
                   <p className="bd-q">{BEST.text}</p>
                   <SlotDone value={BEST.score} className="bd-slot" />

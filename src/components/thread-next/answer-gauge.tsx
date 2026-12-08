@@ -12,8 +12,8 @@ import { ringDots, type RingLayout } from "@/lib/result/ring-layout";
  * as `axG`, `axG0`, `axGw` and `axGrun`): the product's signature on everything that can be
  * simulated as text. Four states:
  *
- * - empty: the track and the pulse glyph. Not simulated; a tap simulates (no cost shown, owner 2026-11-27). The one state
- *   that is a control, named after the text it simulates.
+ * - empty: the track and the pulse glyph. Not tested; a tap tests it (no cost shown, owner 2026-11-27). The one state
+ *   that is a control, named "Test: <text>", as the thread's Test pills (owner 2026-12-08: Test, not Simulate).
  * - waiting: the track alone, dimmed. Queued behind another run; not a control.
  * - running: the audience ring in small, half lit (`rl(s, 52)`), turning slowly, named "Testing" (the
  *   thread's word for a text test, owner 2026-12-07). Not with reduced motion: then it stands still.
@@ -234,7 +234,7 @@ export function SmallGauge({
 }: {
   state: GaugeState;
   size?: number;
-  /** The text the gauge simulates: it names the empty gauge's button (and a done gauge's link). */
+  /** The text the gauge tests: it names the empty gauge's button, "Test: …" (and a done gauge's link). */
   label: string;
   onSimulate?: () => void;
   /** A simulated gauge's result page (step 2): the gauge becomes a link to it. */
@@ -330,7 +330,7 @@ export function SmallGauge({
     <button
       type="button"
       data-gauge="empty"
-      aria-label={`Simulate: ${clipName(label)}`}
+      aria-label={`Test: ${clipName(label)}`}
       disabled={!onSimulate}
       onClick={onSimulate}
       className="tap-44 pointer-events-auto relative block shrink-0 cursor-pointer rounded-full text-foreground-muted transition-[color,scale] duration-150 hover:text-foreground motion-safe:active:scale-[0.96] disabled:cursor-default disabled:hover:text-foreground-muted"

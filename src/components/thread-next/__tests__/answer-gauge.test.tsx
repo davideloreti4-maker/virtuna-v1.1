@@ -2,7 +2,7 @@
 
 /**
  * SmallGauge — the gauge every text answer carries (spec §3 rule 4), rendered for real. Its four
- * states: empty (a button that simulates), waiting (the dimmed track), running (the dotted ring)
+ * states: empty (a button that tests), waiting (the dimmed track), running (the dotted ring)
  * and done (the ink arc and the number). Only the empty one is a control.
  */
 
@@ -18,26 +18,27 @@ afterEach(cleanup);
 const HOOK = "I spent $40 on meal prep and it tasted like regret. Here is the $5 version that actually keeps me alive during finals.";
 
 describe("SmallGauge", () => {
-  it("empty: a button named after the text it simulates, cut to 60 characters", () => {
+  it("empty: a button named after the text it tests, 'Test: …' as the thread's pills, cut to 60 characters", () => {
     const onSimulate = vi.fn();
     render(<SmallGauge state={{ kind: "empty" }} label={HOOK} onSimulate={onSimulate} />);
     const button = screen.getByRole("button");
     const name = button.getAttribute("aria-label") ?? "";
-    expect(name.startsWith("Simulate: I spent $40 on meal prep")).toBe(true);
-    expect(name.slice("Simulate: ".length).length).toBeLessThanOrEqual(60);
+    expect(name.startsWith("Test: I spent $40 on meal prep")).toBe(true);
+    expect(name.slice("Test: ".length).length).toBeLessThanOrEqual(60);
     expect(name.endsWith("…")).toBe(true);
+    expect(name).not.toMatch(/Simulat/);
     fireEvent.click(button);
     expect(onSimulate).toHaveBeenCalledTimes(1);
   });
 
   it("empty with a short text: the whole text, no ellipsis", () => {
     render(<SmallGauge state={{ kind: "empty" }} label="Rest Is Part of the Work" onSimulate={() => {}} />);
-    expect(screen.getByRole("button", { name: "Simulate: Rest Is Part of the Work" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Test: Rest Is Part of the Work" })).toBeEnabled();
   });
 
   it("empty without a handler: the button is there and disabled", () => {
     render(<SmallGauge state={{ kind: "empty" }} label="A hook" />);
-    expect(screen.getByRole("button", { name: "Simulate: A hook" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Test: A hook" })).toBeDisabled();
   });
 
   it("done: the number, named as the share that would stop, and no button", () => {
