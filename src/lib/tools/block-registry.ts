@@ -17,6 +17,7 @@ import {
   MarkdownBlockSchema,
   RunHeaderBlockSchema,
   TurnStatusBlockSchema,
+  TurnChoiceBlockSchema,
   BandBlockSchema,
   PersonasBlockSchema,
   IdeaCardBlockSchema,
@@ -48,6 +49,8 @@ export const BLOCK_REGISTRY = {
   "run-header": { schema: RunHeaderBlockSchema as z.ZodType },
   // How a turn ended when it did not simply finish: stopped, cut off, or resumed (turn durability).
   "turn-status": { schema: TurnStatusBlockSchema as z.ZodType },
+  // Which version of a turn the creator chose (chat regenerate and edit): read by the version resolver only.
+  "turn-choice": { schema: TurnChoiceBlockSchema as z.ZodType },
   // The links a web answer came from (step progress): drawn under the answer in the new look only.
   "web-sources": { schema: WebSourcesBlockSchema as z.ZodType },
   band: { schema: BandBlockSchema as z.ZodType },

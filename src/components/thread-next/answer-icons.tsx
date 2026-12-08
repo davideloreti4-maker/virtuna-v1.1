@@ -3,8 +3,9 @@ import type { ShellIcon, ShellIconProps } from "@/components/shell/icons";
 /**
  * The answer cards' own glyphs, which neither the shell's set nor the field's has: upload ("Add
  * your take"), play ("Watch it run"), expand ("Open simulation"), video (a tile with no picture),
- * film ("How to film it"), and the details sheet's copy, bookmark (Save) and external (a proof's
- * video). Same drawing rules as `field-icons.tsx` (24×24 viewBox, `currentColor`, round caps and
+ * film ("How to film it"), the details sheet's copy, bookmark (Save) and external (a proof's
+ * video), and the turn's action row's retry ("Try again"), pencil ("Edit") and the version arrows'
+ * chevrons left and right. Same drawing rules as `field-icons.tsx` (24×24 viewBox, `currentColor`, round caps and
  * joins, sized with `size`). The paths and stroke weights are the drawing's
  * (`.scratch/next-look/part3/answers/answers.html`, `I`; the film's from the step 2 film,
  * `.scratch/next-look/part11/thread-ux/proto/index.html`, `IC.film`).
@@ -96,5 +97,35 @@ export const ExternalIcon: ShellIcon = (props) => (
 export const CheckIcon: ShellIcon = (props) => (
   <Glyph strokeWidth={2} {...props}>
     <path d="M5 12.5 10 17.5 19 7.5" />
+  </Glyph>
+);
+
+/** Try again: an arrow turning back on itself. */
+export const RetryIcon: ShellIcon = (props) => (
+  <Glyph {...props}>
+    <path d="M3 12a9 9 0 1 0 3-6.7" />
+    <path d="M3 4v5h5" />
+  </Glyph>
+);
+
+/** Edit: a pencil. */
+export const PencilIcon: ShellIcon = (props) => (
+  <Glyph {...props}>
+    <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+    <path d="M13.5 6.5l4 4" />
+  </Glyph>
+);
+
+/** The previous version. */
+export const ChevronLeftIcon: ShellIcon = (props) => (
+  <Glyph {...props}>
+    <path d="M15 6l-6 6 6 6" />
+  </Glyph>
+);
+
+/** The next version. */
+export const ChevronRightIcon: ShellIcon = (props) => (
+  <Glyph {...props}>
+    <path d="M9 6l6 6-6 6" />
   </Glyph>
 );
