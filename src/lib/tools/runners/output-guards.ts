@@ -113,6 +113,17 @@ export function templateInstantiated(template: string | null | undefined, line: 
   return false;
 }
 
+/**
+ * How many of a run-source pack's lines instantiate the source's madlib, as `remix k/n` — a log
+ * READOUT for the `[attribution]` line, never a gate. A source with no madlib has nothing to count
+ * (`templateInstantiated` would pass every line), so it says so rather than claiming n/n.
+ */
+export function remixReadout(template: string | null | undefined, lines: string[]): string {
+  if (!template || !template.trim()) return "remix n/a (no madlib)";
+  const hits = lines.filter((line) => templateInstantiated(template, line)).length;
+  return `remix ${hits}/${lines.length}`;
+}
+
 // ─── N-4 · requested count ───────────────────────────────────────────────────
 
 /** Pipeline max — mirrors hooks-runner HOOK_COUNT (a cost rail, not a quality bar). */

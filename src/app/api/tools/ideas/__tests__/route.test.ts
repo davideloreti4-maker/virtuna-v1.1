@@ -433,3 +433,45 @@ describe("POST /api/tools/ideas/develop (chain-anchor route)", () => {
     expect(blockText.toLowerCase()).toContain("hook");
   });
 });
+
+// ─── One proven video per run (owner 2026-12-07) ─────────────────────────────
+
+describe("POST /api/tools/ideas — the run streams its source", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("forwards the runner's source as a `source` frame", async () => {
+    const { createClient } = await import("@/lib/supabase/server");
+    const { createServiceClient } = await import("@/lib/supabase/service");
+    const { runIdeasPipeline } = await import("@/lib/tools/runners/ideas-runner");
+    const { createOpenThreadLazy } = await import("@/lib/threads/threads");
+    const { insertMessage } = await import("@/lib/threads/messages");
+
+    const proof = { handle: "study.with.nia", videoUrl: null, coverUrl: null, hookTemplate: null, archetype: null, multiplier: 14, views: null, baselineLabel: "vs followers", fitLabel: "adjacent", teardownId: "td-9" };
+    const db = {
+      from: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      update: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    };
+    (createClient as ReturnType<typeof vi.fn>).mockResolvedValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "u-src" } } }) },
+      ...db,
+    });
+    (createServiceClient as ReturnType<typeof vi.fn>).mockReturnValue(db);
+    (createOpenThreadLazy as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "thread-src" });
+    (insertMessage as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "msg-src" });
+    (runIdeasPipeline as ReturnType<typeof vi.fn>).mockImplementation(async (input: { onSource?: (p: unknown) => void }) => {
+      input.onSource?.(proof);
+      return { blocks: [makeIdeaCard(1)], warnings: [], seedHookPath: "structured" };
+    });
+
+    const { POST } = await import("@/app/api/tools/ideas/route");
+    const raw = await (await POST(makeRequest({ ask: "ideas", platform: "tiktok" }))).text();
+
+    const frame = raw.split("\n\n").find((f) => f.startsWith("event: source\n"));
+    expect(frame).toBeDefined();
+    expect(JSON.parse(frame!.slice(frame!.indexOf("data: ") + 6))).toEqual(proof);
+  });
+});

@@ -33,6 +33,7 @@ import { runScriptPipeline } from "@/lib/tools/runners/script-runner";
 import { runTwoAudienceRead } from "@/lib/engine/flash/two-audience-read";
 import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import type { RunEvidence } from "@/lib/tools/evidence";
+import type { HookProof } from "@/lib/tools/blocks";
 import { isScrapeDefaultEnabled } from "@/lib/grounding/scrape-default";
 
 /**
@@ -68,6 +69,10 @@ export interface SkillRunContext {
    * into the engine would be the one wait that stayed blind.
    */
   onEvidence?: (evidence: RunEvidence) => void;
+  /** Which proven video a carried line was built on (`sourceIdForAnchor` over the thread). */
+  anchorSourceId?: (anchor: string) => string | null;
+  /** The run's source as a receipt (the route wires it to SSE `source`). */
+  onSource?: (proof: HookProof) => void;
   /**
    * THE CONVERSATION (2026-08-10) — what the creator has said in this thread.
    *
@@ -235,6 +240,7 @@ export const SKILL_TOOLS: SkillTool[] = [
         audience: ctx.audience,
         onStage: ctx.onStage,
         onEvidence: ctx.onEvidence,
+        onSource: ctx.onSource,
         allowScrape: chatDispatchAllowsScrape(),
       });
       return { blocks: r.blocks, warnings: r.warnings };
@@ -263,6 +269,8 @@ export const SKILL_TOOLS: SkillTool[] = [
         audience: ctx.audience,
         onStage: ctx.onStage,
         onEvidence: ctx.onEvidence,
+        sourceId: args.anchor ? (ctx.anchorSourceId?.(args.anchor) ?? null) : null,
+        onSource: ctx.onSource,
         allowScrape: chatDispatchAllowsScrape(),
       });
       return { blocks: r.blocks, warnings: r.warnings };
@@ -289,6 +297,8 @@ export const SKILL_TOOLS: SkillTool[] = [
         audience: ctx.audience,
         onStage: ctx.onStage,
         onEvidence: ctx.onEvidence,
+        sourceId: args.anchor ? (ctx.anchorSourceId?.(args.anchor) ?? null) : null,
+        onSource: ctx.onSource,
         allowScrape: chatDispatchAllowsScrape(),
       });
       return { blocks: r.blocks, warnings: r.warnings };

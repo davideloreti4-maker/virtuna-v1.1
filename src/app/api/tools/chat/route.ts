@@ -55,6 +55,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { createOpenThreadLazy, getOpenThread, setThreadTitleIfEmpty } from "@/lib/threads/threads";
 import { insertMessage, insertMessageOnce, insertUserTurnUnlessRepeat, loadMessages, type HydratedMessage } from "@/lib/threads/messages";
+import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
 import { deriveRowId, parseTurnId } from "@/lib/threads/turn-ids";
 import { planReplacement, resolveVersions, withoutGroup, type ReplacePlan } from "@/lib/threads/turn-versions";
 import { TRY_AGAIN_PINS } from "@/lib/thread-next/turn-ops";
@@ -968,6 +969,12 @@ async function handlePost(request: Request): Promise<Response> {
                   // …and the artifacts those phases touched. An agent-dispatched hooks run IS the
                   // hooks pipeline, so its wait shows the same proven outliers the skill route's does.
                   onEvidence: (evidence) => fromLoop("evidence", evidence),
+                  // One proven video per run (owner 2026-12-07): a script or hooks run on a carried
+                  // line stays on the video that line was built on, read from the cards on the thread's
+                  // current path (the versions on screen), so a hidden version never names the source.
+                  anchorSourceId: (anchor) => sourceIdForAnchor(pathMessages, anchor),
+                  // The run's source, through `fromLoop` like every loop frame: never after Stop.
+                  onSource: (proof) => fromLoop("source", proof),
                 },
                 // The record sees every frame, so an early exit saves what the creator saw. Nothing is
                 // recorded or sent once the turn has ended early (`fromLoop`): an unbound turn can still
