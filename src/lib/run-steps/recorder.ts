@@ -41,6 +41,12 @@ export interface RunRecorder {
    */
   found: (find: { carried: boolean; items: EvidenceItem[] }) => void;
   /**
+   * A video's own frames for the step of `stage` (the remix's decode): its slots, then the frames stored
+   * so far (derive.ts `frames`). Sent as that step's `run-step` only — never as a frame of its own (never
+   * `evidence`), so the old look's rail does not change. Behind the live gate.
+   */
+  frames: (stage: string, frames: { items: EvidenceItem[]; slots: number }) => void;
+  /**
    * A dispatched skill's run ended with its result (`ok`) or without it: it threw, or a generator made no
    * card (the chat loop's `onSkillEnd`). Behind the live gate.
    */
@@ -208,6 +214,9 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
     send,
     found: (find) => {
       if (isLive()) apply({ type: "find", carried: find?.carried === true, items: Array.isArray(find?.items) ? find.items : [] });
+    },
+    frames: (stage, frames) => {
+      if (isLive()) apply({ type: "frames", stage, items: Array.isArray(frames?.items) ? frames.items : [], slots: frames?.slots ?? 0 });
     },
     skillEnd: (skill, ok) => {
       if (isLive()) apply({ type: "skill-end", skill, ok });

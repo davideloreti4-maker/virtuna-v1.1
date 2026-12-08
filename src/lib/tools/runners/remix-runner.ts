@@ -36,7 +36,7 @@
  */
 
 import { nanoid } from "nanoid";
-import { resolveAndRehost } from "@/lib/engine/remix/resolve-and-rehost";
+import { resolveAndRehost, type ResolvedPost } from "@/lib/engine/remix/resolve-and-rehost";
 import { buildVideoEvidence, evidenceMetric, type RunEvidence } from "@/lib/tools/evidence";
 import { formatCount } from "@/lib/account-metrics/account-metrics";
 import { analyzeVideoWithOmni } from "@/lib/engine/qwen/omni-analysis";
@@ -48,6 +48,7 @@ import { buildBlueprint } from "@/lib/engine/remix/blueprint";
 import type { SourceBlueprint } from "@/lib/engine/remix/blueprint";
 import { generateAdaptConcepts } from "@/lib/engine/remix/adapt";
 import { extractBeatFrames } from "@/lib/remix/beat-frames";
+import { startSourceFrames, type SourceFrames, type WaitFrames } from "@/lib/remix/source-frames";
 import { cutBeatClips, uploadBeatClips } from "@/lib/remix/beat-clips";
 import type { CutResult } from "@/lib/remix/beat-clips";
 // New Qwen call system (2026-07-22): the persona SIM is GONE from the remix path (fan-out from
@@ -111,7 +112,8 @@ export interface RemixPipelineInput {
    */
   onStage?: (name: string, status: "active" | "done") => void;
   /**
-   * EVIDENCE callback — fired once, the moment the resolve step hands back the post we fetched.
+   * EVIDENCE callback — fired once, the moment the actor hands back the post (inside Resolving,
+   * before the mp4 is downloaded and re-hosted).
    *
    * Remix is the run with the longest evidence-rich head start in the product: the source's cover,
    * @handle and view count are in hand within seconds, and the two model calls that follow
@@ -120,6 +122,13 @@ export interface RemixPipelineInput {
    * handle nor a cover — there is nothing honest to show.
    */
   onEvidence?: (evidence: RunEvidence) => void;
+  /**
+   * The source's own frames for a step, as they are stored (source-frames.ts, owner 2026-12-08): the
+   * decode step's empty slots the moment it starts, then each frame as it lands. Wired to the recorder's
+   * `frames` — the new look's steps only, never an `evidence` frame. Fires only when the scrape gave the
+   * video's length (the pass needs it before the decode has measured it).
+   */
+  onFrames?: (stage: string, frames: WaitFrames) => void;
 }
 
 export interface RemixPipelineResult {
@@ -238,40 +247,29 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
   let sourceHandle: string | undefined;
   let sourceViews: number | undefined;
   let sourcePostUrl: string | undefined;
+  // The video's length as the scrape measured it: what lets the frame pass start with the decode.
+  let sourceDurationS = 0;
 
-  // ── STAGE: Resolving (real boundary — pull + rehost the source video) ──
-  input.onStage?.("Resolving", "active");
-  try {
-    const resolved = await resolveAndRehost(url, requestId);
-    signedUrl = resolved.signedUrl;
-    cleanup = resolved.cleanup;
-    sourceCoverUrl = resolved.coverUrl;
-    sourceHandle = resolved.handle;
-    sourceViews = resolved.views;
-    sourcePostUrl = resolved.sourceUrl;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    allWarnings.push(`Resolve failed: ${msg}`);
-    return { blocks: [], warnings: allWarnings, blueprint: null, error: "resolve_failed" };
-  }
-  input.onStage?.("Resolving", "done");
-
-  // The post we just fetched, handed to the loading spine. A remix run holds this evidence ~50s
-  // before it holds a card; showing it is what turns "Decoding" from a word into a visible fact.
-  // Wrapped: an evidence emit that throws must not lose a resolve we already paid for.
-  if (input.onEvidence) {
+  // The post the actor returned, handed to the loading spine the moment it is in hand: BEFORE our own
+  // download and re-host of the mp4, which can take as long as the scrape (live run 2026-12-08: actor
+  // done at +42 s, the chip at ~+80 s when it waited for the re-host). A remix run then holds this
+  // evidence for the rest of its wait; showing it is what turns "Getting the video" and "Decoding"
+  // from words into a visible fact. A post whose file then fails to download was still found.
+  // Wrapped: an evidence emit that throws must not lose a resolve we are paying for.
+  const showPost = (post: ResolvedPost) => {
+    if (!input.onEvidence) return;
     try {
       const evidence = buildVideoEvidence(
         () => "Reworking this video",
         [
           {
-            handle: sourceHandle ?? null,
-            image: sourceCoverUrl ?? null,
-            href: sourcePostUrl ?? null,
+            handle: post.handle ?? null,
+            image: post.coverUrl ?? null,
+            href: post.sourceUrl ?? null,
             // No multiplier exists here and none is invented: the creator pasted this link, so
             // nothing measured it against a baseline (the same reason the remix card's receipt
             // passes fitLabel: null). Views are what the scrape actually returned.
-            metric: evidenceMetric({ views: sourceViews ?? null, formatCount }),
+            metric: evidenceMetric({ views: post.views ?? null, formatCount }),
           },
         ],
       );
@@ -279,7 +277,25 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
     } catch {
       /* evidence is an enhancement — never fail the run for it */
     }
+  };
+
+  // ── STAGE: Resolving (real boundary — pull + rehost the source video) ──
+  input.onStage?.("Resolving", "active");
+  try {
+    const resolved = await resolveAndRehost(url, requestId, { onPost: showPost });
+    signedUrl = resolved.signedUrl;
+    cleanup = resolved.cleanup;
+    sourceCoverUrl = resolved.coverUrl;
+    sourceHandle = resolved.handle;
+    sourceViews = resolved.views;
+    sourcePostUrl = resolved.sourceUrl;
+    sourceDurationS = resolved.durationSeconds ?? 0;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    allWarnings.push(`Resolve failed: ${msg}`);
+    return { blocks: [], warnings: allWarnings, blueprint: null, error: "resolve_failed" };
   }
+  input.onStage?.("Resolving", "done");
 
   // Declared out here because the `finally` awaits it: the beat-frame job reads `signedUrl`, so
   // it has to be joined before `cleanup()` drops the object it reads.
@@ -287,12 +303,31 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
   // Phase 4: the clip cut reads `signedUrl` too, so it is joined in the same finally. Its
   // UPLOAD, though, happens on the success path only — see (d) below and beat-clips.ts.
   let cutPromise: Promise<CutResult> | null = null;
+  // The frame pass started with the decode (source-frames.ts); null when the scrape gave no length, and
+  // the frames then come after the decode as before (`extractBeatFrames`).
+  let sourceFrames: SourceFrames | null = null;
+  // The run handed back cards: the frames stay (the sheet and the stored wait show them). Otherwise the
+  // early frames are removed in the finally — the `filmstrips` bucket is never reaped.
+  let delivered = false;
 
   // cleanup is now available — wrap all subsequent work in try/finally
   try {
     // ── STEP 2: PERCEIVE — analyzeVideoWithOmni (perception only, NOT Max scoring — D-05a) ──
     // ── STAGE: Decoding (real boundary — perceive + decode what made it work) ──
     input.onStage?.("Decoding", "active");
+    // Minted HERE, before the decode, rather than at block-assembly time (where it used to live): the
+    // frames are stored under this id as their prefix, and their pass now starts with the decode. The
+    // ROUTE still owns the row write — this only needs the id to exist early.
+    const blueprintId = nanoid(12);
+    // ── THE DECODE STEP'S FRAMES — the sheet's frame pass, started with the decode (owner 2026-12-08) ──
+    // The scrub frames need only the video's length, which the scrape gave: the step draws its slots at
+    // once and fills while omni reads (~90 s live), instead of showing nothing until the decode is done.
+    // Not awaited here; joined in the `finally` before `cleanup()` (the pass reads `signedUrl`).
+    if (sourceDurationS > 0) {
+      sourceFrames = startSourceFrames(signedUrl, blueprintId, sourceDurationS, (frames) => {
+        input.onFrames?.("Decoding", frames);
+      });
+    }
     const omni = await analyzeVideoWithOmni(signedUrl, { platform: sourcePlatform });
 
     // ── STEP 3: DECODE ───────────────────────────────────────────────────────────
@@ -323,11 +358,6 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
     const blueprint = buildBlueprint(structural);
     const hasBeats = blueprint.beats.length > 0;
 
-    // Minted HERE rather than at block-assembly time (where it used to live): phase 3 writes the
-    // beat frames under this id as their storage prefix, and that write starts before the adapt
-    // call. The ROUTE still owns the row write — this only needs the id to exist early.
-    const blueprintId = nanoid(12);
-
     // ── PHASE 3: BEAT FRAMES — start now, await before cleanup ────────────────────
     // Deliberately NOT awaited here. `signedUrl` stays alive until this function's `finally`, and
     // the adapt call below takes ~50s — so extraction runs inside a window the creator is already
@@ -338,8 +368,11 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
     // cells over a very likely invented duration), so its timestamps point at nothing. Frames cut
     // from them would be real pixels under fabricated times — the one thing worse than no frames,
     // and the exact reason RemixBeats refuses to print that sheet.
-    framesPromise =
-      hasBeats && blueprint.from_fixed_buckets !== true
+    // With the pass already run (`sourceFrames`), the beat frames are picked from it: no second read.
+    const realBeats = hasBeats && blueprint.from_fixed_buckets !== true;
+    framesPromise = sourceFrames
+      ? sourceFrames.finish(realBeats ? blueprint.beats : null)
+      : realBeats
         ? extractBeatFrames(signedUrl, blueprintId, blueprint.beats, blueprint.duration_s)
         : null;
 
@@ -546,6 +579,7 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
         ? await uploadBeatClips(blueprintId, cut.files)
         : [];
 
+    delivered = blocks.length > 0;
     return {
       blocks,
       warnings: allWarnings,
@@ -569,7 +603,10 @@ export async function runRemixPipeline(input: RemixPipelineInput): Promise<Remix
     // Awaited here rather than at its call site so it overlaps the adapt call, and `.catch` so a
     // frame failure can never stop `cleanup()` — the derive-and-drop invariant outranks it.
     // `extractBeatFrames` carries its own budget, so this cannot wait indefinitely.
-    if (framesPromise) await framesPromise.catch(() => {});
+    // The early pass (`sourceFrames`): a run with no cards removes what it stored (`discard` joins the
+    // pass and any beat uploads first); a delivered run keeps them, joined through `framesPromise`.
+    if (sourceFrames && !delivered) await sourceFrames.discard().catch(() => {});
+    else if (framesPromise) await framesPromise.catch(() => {});
 
     // Phase 4: join the cut (it reads `signedUrl` — budget-capped, so this cannot wait
     // indefinitely) and drop its temp dir. Runs on EVERY path; dispose is idempotent, so the
