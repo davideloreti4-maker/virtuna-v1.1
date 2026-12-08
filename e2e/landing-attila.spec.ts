@@ -382,7 +382,8 @@ test.describe("first screen", () => {
         const sim = page.locator("#clone");
         await expect(sim.getByRole("heading", { level: 2 })).toHaveText(WORDS.hero.clone.title);
         await expect(sim.getByText(WORDS.hero.example, { exact: true })).toBeVisible();
-        await expect(sim.locator("a, ul, [data-band]")).toHaveCount(0);
+        /* no button and no list of its own: what the window holds is the app's (its chat has lists) */
+        expect(await sim.evaluate((el) => [...el.querySelectorAll("a, ul, [data-band]")].filter((n) => !n.closest("[data-story-window], [data-film-window]")).length)).toBe(0);
         await expect(page.locator("#why")).toHaveCount(0);
 
         const close = page.locator('section[aria-labelledby="attila-close"]');
@@ -932,7 +933,8 @@ test.describe("pause", () => {
         const errors = await ready(page);
         const clock = () => page.locator(WIN(s)).getAttribute("data-t");
         const root = page.locator('[data-landing="attila"]');
-        const hero = page.locator('section[aria-labelledby="attila-hero"]');
+        /* the control stands with the window, in the simulation's own section (owner 2026-12-08) */
+        const hero = page.locator("#clone");
 
         /* with the mouse only: over the window, a click on the paper, a scroll; no control on screen anywhere */
         expect((await pauseControls(page)).n, "the hero's: the one control pauses the whole page").toBe(1);
@@ -954,7 +956,7 @@ test.describe("pause", () => {
         const onHeroPause = () =>
           page.evaluate(() => {
             const a = document.activeElement;
-            return !!a?.closest('section[aria-labelledby="attila-hero"]') && a?.getAttribute("aria-label") === "Pause animation";
+            return !!a?.closest("#clone") && a?.getAttribute("aria-label") === "Pause animation";
           });
         while (!(await onHeroPause()) && n < 40) {
           await page.keyboard.press("Tab");
