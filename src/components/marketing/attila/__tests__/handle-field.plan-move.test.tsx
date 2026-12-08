@@ -25,10 +25,10 @@ afterEach(() => {
 });
 
 describe("HandleField with the plan move on", () => {
-  it("'Already paid? Sign in' signs in back to the restore page", () => {
+  it("'Sign in' signs in back to the restore page", () => {
     document.cookie = "funnel_v2=1; path=/";
     render(<HandleField variant="ink" where="hero" />);
-    expect(screen.getByRole("link", { name: FUNNEL_WORDS.field.alreadyPaid }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: FUNNEL_WORDS.field.signIn }).getAttribute("href")).toBe(
       `/login?next=${encodeURIComponent("/audience/new?funnel=restore")}`,
     );
   });

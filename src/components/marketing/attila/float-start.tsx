@@ -8,8 +8,9 @@ import { StartLink } from "./start-link";
 
 /** What the floating button never sits on: a main button, the funnel's @ field (the whole form: the field, its button
     and the sign-in line under them), an app window (the hero's: the film, on phones the test story; sections 1 and 2's:
-    `[data-app-window]`) and the offer card (a number). */
-export const BLOCKERS = "[data-start-main], form[data-handle-field], [data-film-window], [data-story-window], [data-app-window], [data-price-card]";
+    `[data-app-window]`), the offer card (a number) and the footer (the page's end needs no room kept for the bar: the
+    close's action stands just over it on any phone screen, so the bar is away there already). */
+export const BLOCKERS = "[data-start-main], form[data-handle-field], [data-film-window], [data-story-window], [data-app-window], [data-price-card], footer";
 /**
  * The action bar on phones (the page's action across its width, landing.module.css .float): shown whenever none of
  * BLOCKERS is on screen, from the first screen on (owner 2026-12-07: the traffic is TikTok's and Instagram's, and on a

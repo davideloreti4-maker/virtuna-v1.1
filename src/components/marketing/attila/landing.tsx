@@ -1,4 +1,5 @@
 import { Close } from "./close";
+import { FieldRoom } from "./field-room";
 import { FloatStart } from "./float-start";
 import { Footer } from "./footer";
 import { Founder } from "./founder";
@@ -30,6 +31,8 @@ import { Viewers } from "./viewers";
 export function AttilaLanding() {
   return (
     <div data-landing="attila" className={styles.root}>
+      {/* first: marks <html> while the funnel is on, before the hero is drawn (field-room.tsx) */}
+      <FieldRoom />
       <Header />
       <main>
         <Hero />

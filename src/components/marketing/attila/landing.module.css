@@ -683,7 +683,8 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   grid-template-columns: minmax(0, 1fr) 30px;
   gap: 16px;
   align-items: center;
-  padding: 18px 0;
+  /* 14, not 18 (Dec 8): the page's 7,000 px on a phone with the funnel's taller field; a row still stands 58 tall (its 30 px toggle) */
+  padding: 14px 0;
   list-style: none;
   cursor: pointer;
   font-size: 17px;
@@ -823,8 +824,9 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
   gap: 24px;
   max-width: 1120px;
   margin: 0 auto;
-  /* on phones the floating action (float-start.tsx) needs the room under the © line */
-  padding: 32px 0 120px;
+  /* no room kept for the floating action under the © line: the footer is one of its blockers (float-start.tsx), so it
+     never sits here (it kept 120 px until Dec 8) */
+  padding: 32px 0 calc(32px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--ink-line);
 }
 .ft .logo { width: max-content; color: var(--cream); }

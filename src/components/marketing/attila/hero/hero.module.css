@@ -149,6 +149,12 @@
 .go { display: grid; gap: 10px; max-width: 380px; margin: 40px auto 0; }
 .go > a { width: 100%; }
 .demo { display: none; }
+/* The funnel's field before the page runs (field-room.tsx marks <html> when its cookie says on). The server draws today's
+   button; here it stands unseen at the field's own height until the field takes its place, so nothing under it moves.
+   The field: the @ field 52, 10, its button 52, 10, Sign in 20 (landing.module.css .handle, handle-field.module.css);
+   from 960 px the field and its button one 48 row, 10, Sign in 20, the tour under them. A member's "Open Attila" (to
+   /home) is never hidden. */
+:global(html[data-funnel]) .go > a[href="/start"] { height: 144px; visibility: hidden; }
 /* the window's name, over it. On a ~664-tall first screen it starts under the fold, the window with it: VolumeReel's
    first screen shows no picture (at 390 x 664 the caption's top is just under the fold; on a taller phone, 390 x 844
    or 357 x 780, the caption still shows) */
@@ -177,6 +183,8 @@
   /* the funnel's handle field (a form, so it spans the row above) takes the button's place: the way down to the story
      then sits alone under it, centred, not in the first column */
   .go:has(> form[data-handle-field]) > .demo { grid-column: 1 / -1; justify-self: center; }
+  :global(html[data-funnel]) .go > a[href="/start"] { grid-column: 1 / -1; height: 78px; }
+  :global(html[data-funnel]) .go:has(> a[href="/start"]) > .demo { grid-column: 1 / -1; justify-self: center; }
   /* the simulation's section: 112 over its headline, the headline and its line centred over the wide window */
   .sim { padding-top: 112px; }
   .simH,

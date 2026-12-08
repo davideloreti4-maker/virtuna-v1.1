@@ -36,13 +36,14 @@ export type RatingEntry = {
  * profile screenshots are theirs, unedited (a mock draws a plain stand-in from the numbers); `stats` are up to two
  * more figures from their own analytics.
  */
-/** One of a creator's two videos: its views as counted, and its picture (real); a mock has none and draws a stand-in. */
+/** One of a creator's two videos: its views as counted, its picture and its clip (real; a mock's are a drawn loop, no
+ *  face and no footage, under /landing/mock/). With no picture the pane draws a stand-in. */
 export type ResultVideo = { views: string; poster?: string; video?: string };
 
 /**
  * One creator's two videos (owner 2026-12-08: "a video getting a couple hundred views and after Attila millions", as
  * VolumeReel's "These reactions already went viral."): the one posted on a guess and the one tested first. A real entry
- * brings both posts and the account; a mock shows no face and no footage.
+ * brings both posts and the account; a mock shows no face and no footage (its clips are drawn loops of light).
  */
 export type ResultEntry = {
   mock?: true;
@@ -86,10 +87,11 @@ export const RATING: readonly RatingEntry[] = [
   },
 ];
 
+/* A mock pane's picture and clip: a drawn loop of light and its first frame (scripts/landing-mock-result-loops.mjs). */
 export const RESULTS: readonly ResultEntry[] = [
-  { mock: MOCK, name: "Maya R.", handle: "@maya-eats-cheap", platform: "TikTok", guessed: { views: "214" }, tested: { views: "2.1M" }, url: "#" },
-  { mock: MOCK, name: "Jordan K.", handle: "@jordan-lifts-daily", platform: "Instagram", guessed: { views: "386" }, tested: { views: "1.4M" }, url: "#" },
-  { mock: MOCK, name: "Priya S.", handle: "@priya-plans-trips", platform: "TikTok", guessed: { views: "451" }, tested: { views: "3.2M" }, url: "#" },
+  { mock: MOCK, name: "Maya R.", handle: "@maya-eats-cheap", platform: "TikTok", guessed: { views: "214", poster: "/landing/mock/r1-g.webp", video: "/landing/mock/r1-g.mp4" }, tested: { views: "2.1M", poster: "/landing/mock/r1-t.webp", video: "/landing/mock/r1-t.mp4" }, url: "#" },
+  { mock: MOCK, name: "Jordan K.", handle: "@jordan-lifts-daily", platform: "Instagram", guessed: { views: "386", poster: "/landing/mock/r2-g.webp", video: "/landing/mock/r2-g.mp4" }, tested: { views: "1.4M", poster: "/landing/mock/r2-t.webp", video: "/landing/mock/r2-t.mp4" }, url: "#" },
+  { mock: MOCK, name: "Priya S.", handle: "@priya-plans-trips", platform: "TikTok", guessed: { views: "451", poster: "/landing/mock/r3-g.webp", video: "/landing/mock/r3-g.mp4" }, tested: { views: "3.2M", poster: "/landing/mock/r3-t.webp", video: "/landing/mock/r3-t.mp4" }, url: "#" },
 ];
 
 
