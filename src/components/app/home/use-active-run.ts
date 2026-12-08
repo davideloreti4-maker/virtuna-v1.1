@@ -123,9 +123,11 @@ export interface RunCandidate {
    */
   runs?: number;
   /**
-   * A wait with no request of ours behind it (a chat reopened while its run goes on, on the server).
-   * It may hold the tail, but it never holds the field: it is not "streaming" to the composer's
-   * one-run-at-a-time gate, and Stop does not reach it.
+   * A wait with no request of ours behind it that nothing here can stop (a chat reopened while a run
+   * the server cannot be told to stop goes on: a skill called directly, a video test). It may hold the
+   * tail, but it never holds the field: it is not "streaming" to the composer's one-run-at-a-time gate,
+   * and Stop does not reach it. A reopened chat turn the server CAN stop (by its turn id; live sample D2)
+   * is not wait-only: it holds the field as a live run does, and its `stop` tells the server.
    */
   waitOnly?: boolean;
   stop: () => void;

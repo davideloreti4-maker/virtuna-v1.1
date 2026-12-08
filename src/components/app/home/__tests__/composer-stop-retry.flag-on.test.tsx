@@ -35,12 +35,12 @@ vi.mock("@/lib/supabase/client", () => ({
 
 import { Composer } from "../composer";
 import { useBoardStore } from "@/stores/board-store";
-import { forgetRunsEndedHere } from "@/lib/thread-next/runs-ended-here";
+import { forgetRunsEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
 import { forgetLeftRuns, leaveRun } from "@/lib/thread-next/left-runs";
 import type { RunStep } from "@/lib/tools/run-steps";
 import { forgetResumesSent } from "@/lib/thread-next/resumes-sent";
 import { StrictMode } from "react";
-import { ACCOUNT_READ_FULL, profileRead } from "@/components/thread-next/__tests__/fixtures/answers";
+import { ACCOUNT_READ_FULL, IDEAS_4, hook, md, profileRead, runHeader, video } from "@/components/thread-next/__tests__/fixtures/answers";
 
 // ── the network ──────────────────────────────────────────────────────────────
 type Call = { url: string; init?: RequestInit };
@@ -1314,6 +1314,12 @@ describe("a chat reopened while its run still goes on, on the server", () => {
     run: { skill: "hooks", startedAt: new Date(Date.now() - ago).toISOString(), steps: STEPS_SO_FAR, ...run },
   });
   const stepRows = () => [...document.querySelectorAll<HTMLElement>('[data-part="run-step"]')];
+  /** The run's clock beside its working step (spec §9: "42s", counted from the run's own start), or null. */
+  const stepNote = () => document.querySelector('[data-part="step-note"]')?.textContent ?? null;
+  /** The working row's words before the first step (spec §9: "Thinking" on a run with a plan), or null. */
+  const workingWords = () => document.querySelector('[data-part="run-working"] [data-part="step-words"]')?.textContent ?? null;
+  /** The run's plan, dim, before its steps are reached (spec §9). */
+  const plannedText = () => [...document.querySelectorAll('[data-part="run-step-planned"]')].map((r) => r.textContent ?? "").join(" | ");
   /** The hooks route's stream, held open: `push` a frame, `end` it. */
   function heldHooks() {
     const held = { push: (_e: string, _d: unknown) => {}, end: () => {} };
@@ -1337,7 +1343,7 @@ describe("a chat reopened while its run still goes on, on the server", () => {
       await renderComposer();
       await waitFor(() => expect(threadText()).toContain("Picked the video to build on"));
       expect(waiting()).toBe(false);
-      expect(threadText()).toContain("about 20 s");
+      expect(stepNote()).toMatch(/^\d+s$/);
       expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
 
       // The next read: the writing is done.
@@ -1347,10 +1353,11 @@ describe("a chat reopened while its run still goes on, on the server", () => {
       });
       await waitFor(() => expect(threadText()).toContain("Wrote hooks on its shape"));
 
-      // The route stores the answer with its steps; the next read brings it in, the steps folded.
+      // The route stores the answer with its steps, then marks the run done; the next read brings it in, the
+      // steps folded.
       threadFixture = {
         ...historyThread(),
-        messages: [...historyThread().messages, askedRun(9_000, { steps: STEPS_DONE }), { ...msg("m2", "assistant", "Three hooks for busy students."), steps: STEPS_DONE }],
+        messages: [...historyThread().messages, askedRun(9_000, { steps: STEPS_DONE, ended: "done" }), { ...msg("m2", "assistant", "Three hooks for busy students."), steps: STEPS_DONE }],
       };
       await act(async () => {
         vi.advanceTimersByTime(3_100);
@@ -1370,7 +1377,7 @@ describe("a chat reopened while its run still goes on, on the server", () => {
     await settle();
     expect(waiting()).toBe(false);
     expect(stepRows().map((r) => r.dataset.status)).toEqual(["done", "done", "failed"]);
-    expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Hide earlier steps" })).toHaveAttribute("aria-expanded", "true");
     expect(inField().queryByRole("button", { name: "Stop the run" })).toBeNull();
     expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
   });
@@ -1386,7 +1393,7 @@ describe("a chat reopened while its run still goes on, on the server", () => {
         vi.advanceTimersByTime(3_100);
       });
       await waitFor(() => expect(stepRows().map((r) => r.dataset.status)).toEqual(["done", "done", "failed"]));
-      expect(screen.queryByText("about 20 s")).toBeNull();
+      expect(stepNote()).toBeNull();
       expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
     } finally {
       vi.useRealTimers();
@@ -1399,13 +1406,14 @@ describe("a chat reopened while its run still goes on, on the server", () => {
       messages: [...historyThread().messages, { ...asked(3 * 60_000), run: { skill: "hooks", startedAt: new Date(Date.now() - 5_000).toISOString(), steps: [] } }],
     };
     await renderComposer();
-    await waitFor(() => expect(threadText()).toContain("Writing hooks"));
-    expect(waiting()).toBe(false);
+    // The wait (its working row, before the first step) under the hooks run's own plan, not an unnamed chat's.
+    await waitFor(() => expect(workingWords()).toBe("Thinking"));
+    expect(plannedText()).toContain("Writing hooks");
   });
 
-  // Final review (C11): "about 20 s" for a run 0 s or 3 s old cannot tell the run's own start from the
-  // moment the wait was drawn. A run 45 s old (past twice the usual 20 s) can: "taking longer" at once.
-  it("a stored run that began 45 s ago says \"taking longer\" on its first render (its own start, not the question's or the reload's)", async () => {
+  // Final review (C11): a clock for a run 0 s or 3 s old cannot tell the run's own start from the moment
+  // the wait was drawn. A run 45 s old can: its clock reads 45 s at once (spec §9, the clock).
+  it("a stored run that began 45 s ago shows 45 s on its first render (its own start, not the question's or the reload's)", async () => {
     // The question is 3 min old (a Retry re-stamped the run): only the run's own start puts it inside the window.
     threadFixture = {
       ...historyThread(),
@@ -1413,19 +1421,17 @@ describe("a chat reopened while its run still goes on, on the server", () => {
     };
     await renderComposer();
     await waitFor(() => expect(threadText()).toContain("Writing hooks on its shape"));
-    expect(threadText()).toContain("taking longer");
-    expect(threadText()).not.toContain("about 20 s");
+    expect(stepNote()).toMatch(/^4\ds$/);
   });
 
-  it("a left run that began 45 s ago says \"taking longer\" on its first render (the left run's start, not the question's)", async () => {
+  it("a left run that began 45 s ago shows 45 s on its first render (the left run's start, not the question's)", async () => {
     // This tab holds the run (let go 45 s into it); the question row was stored just now, with no run on it.
     const sink = leaveRun({ threadId: "t1", skill: "hooks", startedAt: Date.now() - 45_000, steps: STEPS_SO_FAR as RunStep[] });
     try {
       threadFixture = { ...historyThread(), messages: [...historyThread().messages, asked(0)] };
       await renderComposer();
       await waitFor(() => expect(threadText()).toContain("Writing hooks on its shape"));
-      expect(threadText()).toContain("taking longer");
-      expect(threadText()).not.toContain("about 20 s");
+      expect(stepNote()).toMatch(/^4\ds$/);
     } finally {
       sink.end();
     }
@@ -1564,7 +1570,7 @@ describe("a chat reopened while its run still goes on, on the server", () => {
       expect(threadText()).not.toContain("Looking through proven videos");
       expect(threadText()).not.toContain("Thinking");
 
-      // The answer is stored: the next read brings it in, its steps folded above it.
+      // The answer is stored and the run marked done: the next read brings it in, its steps folded above it.
       const done = [
         { id: "find", words: "Looked through proven videos", status: "done" },
         { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } },
@@ -1572,7 +1578,7 @@ describe("a chat reopened while its run still goes on, on the server", () => {
       ];
       threadFixture = {
         ...historyThread(),
-        messages: [...historyThread().messages, question, { ...msg("m2", "assistant", "Three hooks for busy students."), steps: done }],
+        messages: [...historyThread().messages, { ...question, run: { ...question.run, steps: done, ended: "done" } }, { ...msg("m2", "assistant", "Three hooks for busy students."), steps: done }],
       };
       await act(async () => {
         vi.advanceTimersByTime(3_100);
@@ -1580,6 +1586,341 @@ describe("a chat reopened while its run still goes on, on the server", () => {
       await waitFor(() => expect(threadText()).toContain("Three hooks for busy students."));
       expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toHaveAttribute("aria-expanded", "false");
       expect(inField().queryByRole("button", { name: "Stop the run" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// Live sample 2026-12-08 (rootcause D1, D2). A chat turn stores one row per run it dispatched (its cards),
+// then its words, and its steps go on the LAST row; the question's run says `ended: "done"` once every
+// row is stored. The reopened wait used to start only on a question with nothing after it and to end at
+// the first answer row: the list vanished with the first cards, and the later rows never came in. It had
+// no Stop either. Now, on a question whose stored run has not ended, it waits past its answer rows, draws
+// the cards stored so far under the open list, and a chat turn (its `turnId` kept on the question) can
+// be stopped from it.
+describe("a reopened run that stores several rows (live sample D1, D2)", () => {
+  const ASK = "ideas about studying";
+  const TURN = "5b0c3a7e-2d4f-4e1a-9b8c-7d6e5f4a3b2c";
+  const STEPS_SO_FAR = [
+    { id: "find", words: "Looked through proven videos", status: "done" },
+    { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } },
+    { id: "write", words: "Writing ideas in its format", status: "active" },
+  ];
+  const STEPS_DONE = STEPS_SO_FAR.map((s) => (s.id === "write" ? { ...s, words: "Wrote ideas in its format", status: "done" } : s));
+  const TITLES = IDEAS_4.map((b) => b.props.title);
+  const question = (ago: number, run: Record<string, unknown> | null = {}) => ({
+    id: "u2",
+    thread_id: "t1",
+    role: "user" as const,
+    blocks: [{ type: "markdown", props: { text: ASK } }],
+    created_at: new Date(Date.now() - ago).toISOString(),
+    ...(run ? { run: { skill: "ideas", startedAt: new Date(Date.now() - ago).toISOString(), steps: STEPS_SO_FAR, turnId: TURN, ...run } } : {}),
+  });
+  const row = (id: string, blocks: unknown[], extra: Record<string, unknown> = {}) => ({ id, thread_id: "t1", role: "assistant" as const, blocks, created_at: at, ...extra });
+  /** The chat's first ideas run, stored: its stamp and two cards. */
+  const firstCards = () => row("m2", [runHeader("ideas"), ...IDEAS_4.slice(0, 2)]);
+  /** A second ideas run in the same turn (t3 ran ideas twice). */
+  const secondCards = () => row("m3", [runHeader("ideas"), ...IDEAS_4.slice(2)]);
+  /** The chat's words, the turn's last row: its steps on it. */
+  const words = () => row("m4", [md("The second one is the one to film.", "chat-agent")], { steps: STEPS_DONE });
+  const thread = (...rows: unknown[]) => ({ ...historyThread(), messages: [...historyThread().messages, ...rows] });
+  const stepRows = () => [...document.querySelectorAll<HTMLElement>('[data-part="run-step"]')];
+  const statuses = () => stepRows().map((r) => r.dataset.status);
+  const drawn = (t: string) => threadText().split(t).length - 1;
+  const stopButton = () => inField().queryByRole("button", { name: "Stop the run" });
+  const folded = () => screen.queryByRole("button", { name: "Built on @nia.makes · 3 steps" });
+  const nextRead = async () => {
+    const reads = requests("/api/threads/open").length;
+    await act(async () => {
+      vi.advanceTimersByTime(3_100);
+    });
+    await waitFor(() => expect(requests("/api/threads/open").length).toBeGreaterThan(reads));
+    await settle();
+  };
+
+  beforeEach(() => {
+    forgetRunsEndedHere();
+    forgetLeftRuns();
+  });
+
+  it("an answer row stored while its run goes on: the chat waits on it, the stored cards under the open list", async () => {
+    threadFixture = thread(question(60_000), firstCards());
+    await renderComposer();
+    await waitFor(() => expect(statuses()).toEqual(["done", "done", "active"]));
+    expect(drawn(TITLES[0]!)).toBe(1);
+    expect(drawn(TITLES[1]!)).toBe(1);
+    expect(folded()).toBeNull();
+    expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+    expect(screen.getAllByText("first ask", { selector: "p" })).toHaveLength(1);
+  });
+
+  it("reads on until the run says it is done: each read brings its steps and the rows stored so far, then it folds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      threadFixture = thread(question(60_000), firstCards());
+      await renderComposer();
+      await waitFor(() => expect(statuses()).toEqual(["done", "done", "active"]));
+
+      // A second run's cards are stored.
+      threadFixture = thread(question(63_000), firstCards(), secondCards());
+      await nextRead();
+      await waitFor(() => expect(drawn(TITLES[3]!)).toBe(1));
+      expect(drawn(TITLES[0]!)).toBe(1);
+      expect(statuses()).toEqual(["done", "done", "active"]);
+
+      // The words are stored, the run not marked done yet: still the live turn, its list still open.
+      threadFixture = thread(question(66_000, { steps: STEPS_DONE }), firstCards(), secondCards(), words());
+      await nextRead();
+      await waitFor(() => expect(statuses()).toEqual(["done", "done", "done"]));
+      expect(folded()).toBeNull();
+      expect(drawn(TITLES[0]!)).toBe(1);
+      expect(drawn(TITLES[3]!)).toBe(1);
+
+      // Done: the thread goes on screen as stored, the list folded to its line above the answer.
+      threadFixture = thread(question(69_000, { steps: STEPS_DONE, ended: "done" }), firstCards(), secondCards(), words());
+      await nextRead();
+      await waitFor(() => expect(folded()).toHaveAttribute("aria-expanded", "false"));
+      expect(stepRows()).toHaveLength(0);
+      for (const title of TITLES) expect(drawn(title)).toBe(1);
+      expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+      expect(stopButton()).toBeNull();
+
+      // Once in, the chat is not read again.
+      const after = requests("/api/threads/open").length;
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(requests("/api/threads/open").length).toBe(after);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a newer question in a read ends the wait: the thread goes on screen as read", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      threadFixture = thread(question(60_000), firstCards());
+      await renderComposer();
+      await waitFor(() => expect(statuses()).toEqual(["done", "done", "active"]));
+
+      // Asked again on another device: a newer question, answered.
+      threadFixture = thread(question(63_000), firstCards(), { ...msg("u3", "user", "and one more"), created_at: new Date().toISOString() }, msg("m5", "assistant", "One more answer."));
+      await nextRead();
+      await waitFor(() => expect(threadText()).toContain("One more answer."));
+      expect(statuses()).not.toContain("active");
+      expect(drawn(TITLES[0]!)).toBe(1);
+      expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+      expect(screen.getAllByText("and one more", { selector: "p" })).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a stored run waits for 5 min, answer rows or not (it ends itself; the window is the safety net)", async () => {
+    threadFixture = thread(question(4 * 60_000), firstCards());
+    await renderComposer();
+    await waitFor(() => expect(statuses()).toEqual(["done", "done", "active"]));
+  });
+
+  it("a stored run past 5 min does not wait: the rows as stored", async () => {
+    threadFixture = thread(question(5 * 60_000 + 5_000), firstCards());
+    await renderComposer();
+    await waitFor(() => expect(drawn(TITLES[0]!)).toBe(1));
+    await settle();
+    expect(stepRows()).toHaveLength(0);
+    expect(stopButton()).toBeNull();
+  });
+
+  it("no run on the question (the legacy rule): an answer after it means no wait", async () => {
+    threadFixture = thread(question(3_000, null), firstCards());
+    await renderComposer();
+    await waitFor(() => expect(drawn(TITLES[0]!)).toBe(1));
+    await settle();
+    expect(threadText()).not.toContain("Thinking");
+    expect(stepRows()).toHaveLength(0);
+    expect(stopButton()).toBeNull();
+  });
+
+  it("a video test (its route never marks it done) waits only until its card is stored", async () => {
+    threadFixture = thread(
+      { ...question(60_000, { skill: "test", steps: [], analysisId: "an-1", turnId: undefined }), blocks: [{ type: "markdown", props: { text: "take.mp4" } }] },
+      row("m2", [video("an-1")]),
+    );
+    await renderComposer();
+    await settle();
+    expect(screen.queryByRole("link", { name: /Watch it run/ })).toBeNull();
+    expect(threadText()).not.toContain("Thinking");
+    expect(stopButton()).toBeNull();
+  });
+
+  it("a chat turn reopened mid-run holds the field (D2): Stop, and a send waits as during any live run", async () => {
+    threadFixture = thread(question(30_000));
+    await renderComposer();
+    await waitFor(() => expect(statuses()).toEqual(["done", "done", "active"]));
+    expect(stopButton()).not.toBeNull();
+    fireEvent.change(text(), { target: { value: "and one more thing" } });
+    fireEvent.keyDown(text(), { key: "Enter" });
+    await settle();
+    expect(requests("/api/tools/chat")).toHaveLength(0);
+    expect(stopButton()).not.toBeNull();
+  });
+
+  it("Stop on it tells the server by its turn id, crosses the working step, and reads on until the server stores the end", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      threadFixture = thread(question(30_000), firstCards());
+      await renderComposer();
+      await waitFor(() => expect(statuses()).toEqual(["done", "done", "active"]));
+
+      fireEvent.click(stopButton()!);
+      await waitFor(() => expect(stops).toHaveLength(1));
+      expect(bodyOf(stops[0]!)).toEqual({ turnId: TURN });
+      await waitFor(() => expect(stopButton()).toBeNull());
+      expect(statuses()).toEqual(["done", "done", "failed"]);
+      expect(drawn(TITLES[0]!)).toBe(1);
+      expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+      expect(runEndedHere("t1", ASK)).toBe(true);
+
+      // The server has not stored the end yet: the stopped turn stays as it is.
+      await nextRead();
+      expect(statuses()).toEqual(["done", "done", "failed"]);
+      expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+
+      // It has: the turn as stored, with its stopped row; drawn once, and the chat is not read again.
+      const stoppedSteps = STEPS_SO_FAR.map((s) => (s.status === "active" ? { ...s, status: "failed" } : s));
+      threadFixture = thread(
+        question(36_000, { steps: stoppedSteps, ended: "failed" }),
+        firstCards(),
+        row("s2", [{ type: "turn-status", props: { status: "stopped", turnId: TURN } }], { steps: stoppedSteps }),
+      );
+      await nextRead();
+      // In history now: no live region; its steps open, the cross where it stopped.
+      await waitFor(() => expect(document.querySelector('[data-part="run-live"]')).toBeNull());
+      expect(statuses()).toEqual(["done", "done", "failed"]);
+      expect(threadText()).toContain("Stopped");
+      expect(drawn(TITLES[0]!)).toBe(1);
+      expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+      expect(send()).toHaveAttribute("aria-label", "Send message");
+      const after = requests("/api/threads/open").length;
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(requests("/api/threads/open").length).toBe(after);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Stop on it, and the server never stores the end: after a few reads the turn goes into history as stored", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      threadFixture = thread(question(30_000), firstCards());
+      await renderComposer();
+      await waitFor(() => expect(statuses()).toEqual(["done", "done", "active"]));
+      fireEvent.click(stopButton()!);
+      await waitFor(() => expect(stopButton()).toBeNull());
+
+      // Four reads find it still going: the stopped turn stays. The fifth gives up on the end.
+      for (let i = 0; i < 4; i += 1) await nextRead();
+      expect(statuses()).toEqual(["done", "done", "failed"]);
+      await nextRead();
+      await waitFor(() => expect(stepRows()).toHaveLength(0));
+      expect(drawn(TITLES[0]!)).toBe(1);
+      expect(screen.getAllByText(ASK, { selector: "p" })).toHaveLength(1);
+      const after = requests("/api/threads/open").length;
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(requests("/api/threads/open").length).toBe(after);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a run with no turn id (a skill called directly: the server cannot stop it) never holds the field", async () => {
+    threadFixture = thread(question(30_000, { skill: "hooks", turnId: undefined }));
+    await renderComposer();
+    await waitFor(() => expect(statuses()).toEqual(["done", "done", "active"]));
+    expect(stopButton()).toBeNull();
+    expect(send()).toHaveAttribute("aria-label", "Send message");
+  });
+
+  it("left in-app mid-run, its first answer row stored while away, then back: the left run's steps over the stored cards, on to the end (fix A)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const HOOK = "Nobody tells you the freezer aisle is the cheapest protein";
+      const held = { push: (_e: string, _d: unknown) => {}, end: () => {} };
+      streams["/api/tools/hooks"] = () => {
+        const encoder = new TextEncoder();
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            held.push = (event, data) => c.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+            held.end = () => c.close();
+          },
+        });
+        return { ok: true, status: 200, body, json: async () => ({}) } as unknown as Response;
+      };
+      await renderComposer();
+      await settle();
+      await ensurePicked("Hooks");
+      fireEvent.change(text(), { target: { value: "meal prep" } });
+      fireEvent.click(send());
+      await waitFor(() => expect(requests("/api/tools/hooks")).toHaveLength(1));
+      await act(async () => {
+        held.push("run-step", { id: "find", words: "Looking through proven videos", status: "active" });
+      });
+      await waitFor(() => expect(threadText()).toContain("Looking through proven videos"));
+
+      // Leave for another chat; the run reaches two more steps while away, and stores its cards.
+      threadFixture = { threadId: "t2", messages: [msg("u9", "user", "another chat"), msg("m9", "assistant", "Another answer.")], simSeals: {} };
+      act(() => useBoardStore.getState().switchThread());
+      expect(await screen.findByText("Another answer.")).toBeInTheDocument();
+      await act(async () => {
+        held.push("run-step", { id: "find", words: "Looked through proven videos", status: "done" });
+        held.push("run-step", { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } });
+        held.push("run-step", { id: "write", words: "Writing hooks on its shape", status: "active" });
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      // Back: the question row keeps an older copy of the run; its cards row is stored, its closing line not yet.
+      const hooksQuestion = (ago: number, run: Record<string, unknown> = {}) => ({
+        ...msg("u2", "user", "meal prep"),
+        created_at: new Date(Date.now() - ago).toISOString(),
+        run: { skill: "hooks", startedAt: new Date(Date.now() - ago).toISOString(), steps: [{ id: "find", words: "Looking through proven videos", status: "active" }], ...run },
+      });
+      const cards = row("m2", [runHeader("hooks"), hook(HOOK)]);
+      threadFixture = thread(hooksQuestion(20_000), cards);
+      act(() => useBoardStore.getState().switchThread());
+      await waitFor(() => expect(threadText()).toContain("Picked the video to build on"));
+      expect(drawn(HOOK)).toBe(1);
+      expect(statuses()).toEqual(["done", "done", "active"]);
+      expect(threadText()).not.toContain("Looking through proven videos");
+      expect(threadText()).not.toContain("Thinking");
+
+      // Its request ends (the left run goes); the read it forces finds the run not marked done yet.
+      const reads = requests("/api/threads/open").length;
+      await act(async () => {
+        held.end();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      await waitFor(() => expect(requests("/api/threads/open").length).toBeGreaterThan(reads));
+      await settle();
+      expect(threadText()).toContain("Picked the video to build on");
+      expect(threadText()).not.toContain("Looking through proven videos");
+      expect(drawn(HOOK)).toBe(1);
+
+      // Done: the closing line and the steps stored; the list folds above the answer.
+      const done = [
+        { id: "find", words: "Looked through proven videos", status: "done" },
+        { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", metric: "2.1M views" } } },
+        { id: "write", words: "Wrote hooks on its shape", status: "done" },
+      ];
+      threadFixture = thread(hooksQuestion(26_000, { steps: done, ended: "done" }), cards, row("m3", [md("The first one is the strongest.")], { steps: done }));
+      await nextRead();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Built on @nia.makes · 3 steps" })).toHaveAttribute("aria-expanded", "false"));
+      expect(drawn(HOOK)).toBe(1);
+      expect(screen.getAllByText("meal prep", { selector: "p" })).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
@@ -1704,7 +2045,9 @@ describe("the run's steps (spec 2026-12-07 §3)", () => {
       run.push("token", { delta: "Weekday mornings." });
     });
     await waitFor(() => expect(threadText()).toContain("Weekday mornings."));
-    expect(screen.getByRole("button", { name: "Searched the web · 2 steps" })).toHaveAttribute("aria-expanded", "false");
+    // The stream is still open: the list stays open above the words (spec §9, live sample D3).
+    expect(document.querySelectorAll('[data-part="run-step"]')).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Searched the web · 2 steps" })).toBeNull();
 
     // The route stores the answer with its steps; the fold reads them back.
     threadFixture = {

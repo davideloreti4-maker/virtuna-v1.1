@@ -35,6 +35,19 @@ export interface RehydrateMessage {
   steps?: unknown;
   /** A question's run (`body.run`, spec 2026-12-07 §4), unparsed off the wire. */
   run?: unknown;
+  /** When the row was stored (ISO), as GET /api/threads/open returns it. */
+  created_at?: string;
+}
+
+/**
+ * The chat's last question (its latest `user` row) and where it sits in `messages`, or null when it has
+ * none. A chat turn stores several answer rows after its question (one per run it dispatched, then its
+ * words), so the last question is not always the last message: the reopened wait reads its run here.
+ */
+export function lastQuestionOf<M extends RehydrateMessage>(messages: readonly M[]): { index: number; message: M } | null {
+  const index = messages.findLastIndex((m) => m.role === "user");
+  const message = messages[index];
+  return message ? { index, message } : null;
 }
 
 /** Where a rendered block came from — the seam that lets a save name its own origin. */
@@ -149,7 +162,7 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
         blockOrigins: [],
       };
       const run = parseStoredRun(m.run);
-      if (run?.ended && run.steps.length > 0) failedRuns.set(current, run.steps);
+      if (run?.ended === "failed" && run.steps.length > 0) failedRuns.set(current, run.steps);
       turns.push(current);
     } else {
       if (!current) {

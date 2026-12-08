@@ -39,6 +39,7 @@ import type { MarkdownBlock } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
 import { parseRunEvidence, type RunEvidence } from '@/lib/tools/evidence';
 import { useLetGoRun, type StreamHookOptions } from '@/hooks/queries/use-let-go-run';
+import { tellChatStop } from '@/hooks/queries/tell-chat-stop';
 import type { RunStep } from '@/lib/tools/run-steps';
 import { NEW_LOOK_ENABLED } from '@/lib/flags/new-look';
 import { RESULT_TYPES } from '@/lib/thread-next/answer-parts';
@@ -355,11 +356,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     let bound: ReturnType<typeof setTimeout> | undefined;
     const told = stoppedTurn
       ? Promise.race([
-          fetch('/api/tools/chat/stop', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ turnId: stoppedTurn }),
-          }).catch(() => undefined),
+          tellChatStop(stoppedTurn),
           new Promise<void>((resolve) => {
             bound = setTimeout(resolve, STOP_TELL_MS);
           }),

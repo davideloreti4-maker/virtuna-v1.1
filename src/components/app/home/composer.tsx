@@ -140,6 +140,8 @@ import { takeTestFrom, type TestFrom } from "@/lib/thread-next/test-from";
 import { REMIX_PLATFORMS } from "@/lib/discover-next/remix";
 import { useShellStore } from "@/stores/shell-store";
 import { answerIsIn } from "@/lib/thread-next/answer-in";
+import { hasResultCard } from "@/lib/thread-next/answer-parts";
+import { tellChatStop } from "@/hooks/queries/tell-chat-stop";
 import { subscribeLetGoRunsEnded } from "@/lib/thread-next/let-go-runs";
 import { noteRunEndedHere, runEndedHere } from "@/lib/thread-next/runs-ended-here";
 import { leaveRun, leftRunFor, subscribeLeftRuns, type LeftRun, type LeftRunSink } from "@/lib/thread-next/left-runs";
@@ -176,16 +178,16 @@ import { PersistedThreadStream, type LiveTurn } from "@/components/thread/persis
 import { useActiveRun } from "@/components/app/home/use-active-run";
 import type { ChatTurnKind } from "@/lib/tools/chat-followups";
 import { useOutlierGridActions } from "@/components/app/home/use-outlier-grid-actions";
-import { isChatAgentThread, orderedAssistantBlocks, orderedTurns } from "@/components/app/home/rehydrate-thread";
+import { isChatAgentThread, lastQuestionOf, orderedAssistantBlocks, orderedTurns } from "@/components/app/home/rehydrate-thread";
 import { ThreadIdContext } from "@/lib/save-provenance-context";
-import type { RehydrateTurn } from "@/components/app/home/rehydrate-thread";
+import type { RehydrateMessage, RehydrateTurn } from "@/components/app/home/rehydrate-thread";
 import { useScriptStream } from "@/hooks/queries/use-script-stream";
 import { useRemixStream } from "@/hooks/queries/use-remix-stream";
 import { useExploreStream } from "@/hooks/queries/use-explore-stream";
 import { useAccountReadStream } from "@/hooks/queries/use-account-read-stream";
 import { ThreadLoadingSkeleton } from "@/components/thread/thread-loading";
 import { ThreadShell, ThreadAssistantTurn, ThreadUserTurn } from "@/components/thread/thread-shell";
-import { ProgressChecklist } from "@/components/thread/progress-checklist";
+import { ProgressChecklist, type StageState } from "@/components/thread/progress-checklist";
 import { SKILL_RUN_META } from "@/components/thread/run-capsule";
 import { useTestRunStages } from "@/components/thread/use-test-run-stages";
 import { useTestRunEvidence } from "@/components/thread/use-test-run-evidence";
@@ -387,11 +389,95 @@ function historyNamesTurn(turns: readonly RehydrateTurn[], turnId: string): bool
 // back): its last stored message is the question, with no answer yet. For this long after the
 // question was stored the run may still be going, so the chat shows the run's wait and is read
 // again every `REOPENED_POLL_MS` until the answer is stored; past it, the question alone, as before.
+// This is the legacy rule: a question with no run kept on it (flag off, or a row from before runs
+// were kept), which can only tell the run is over by a message after it.
 const REOPENED_WAIT_MS = 2 * 60_000;
 // A simulation's turn (a dropped video's name, or a video link: `isSimulationTurn`) waits longer: a
 // simulation runs 1 to 4 min, and its route's limit is 300 s. This is that limit plus a margin.
+// New look (live sample D1, 2026-12-08): a question whose run is kept on it waits this long too, from
+// the run's own start. Such a run says when it is over (`ended`), so the window is only the safety net
+// for a run whose end is never stored: a chat turn took 133 s live, and its soft deadline is 270 s.
 const REOPENED_SIM_WAIT_MS = 5 * 60_000;
 const REOPENED_POLL_MS = 3_000;
+// After a Stop from a reopened chat turn (live sample D2), the reads that wait for the server to store
+// the turn's end (its stop flag is read every 2 s, then the turn saves what it delivered) before the
+// turn goes into history as read.
+const REOPENED_STOP_READS = 5;
+/**
+ * The reopened chat's wait (see `REOPENED_WAIT_MS`): the chat it is for, the question's turn (taken out
+ * of history while it waits, so the live turn draws it once with the wait under it) with the answer rows
+ * stored so far, until when, when its run began (the run kept on the question, else the question's own
+ * time), and that run as kept on the question row (new look; spec 2026-12-07 §4, fix B), refreshed by
+ * each read. `id` names the wait across those reads; `questionId` is the question's row, so a read can
+ * tell a newer question from it. `stopped` counts the reads since this tab stopped its turn (D2), or is
+ * null.
+ */
+type ReopenedWait = {
+  id: number;
+  threadId: string;
+  questionId: string | null;
+  turn: RehydrateTurn;
+  until: number;
+  startedAt: number;
+  run: StoredRun | null;
+  stopped: number | null;
+};
+let reopenedWaitIds = 0;
+/**
+ * Does this run go on past its first answer row, and say when it is over (`ended: "done"`)? Every run kept
+ * on a question does but the video test's: its route keeps no steps and never stores its end, so its
+ * wait ends at its card, as the legacy rule's does.
+ */
+function waitsPastAnswers(run: StoredRun | null): run is StoredRun {
+  return run !== null && run.skill !== "test";
+}
+/**
+ * The wait after a read of its own chat: the same wait when nothing changed, a refreshed one while its
+ * run goes on, or null when it is over (the read then goes on screen):
+ * - a newer question than the wait's: over;
+ * - new look, a run kept on the question (live sample D1): over once it has `ended` (done, or failed),
+ *   else its steps and the turn's rows so far, read again, however many rows are stored;
+ * - else (the legacy rule): over at the first message after the question.
+ * After a Stop from here, over too once `REOPENED_STOP_READS` reads have not brought the end.
+ */
+function reopenedWaitAfterRead(wait: ReopenedWait, messages: RehydrateMessage[], now: number): ReopenedWait | null {
+  // Flag off, exactly as before: on while the chat's last message is a question.
+  if (!NEW_LOOK_ENABLED) return messages[messages.length - 1]?.role === "user" ? wait : null;
+  const question = lastQuestionOf(messages);
+  if (!question) return null;
+  // By its row; a row read without an id (never, from GET /api/threads/open) by its words.
+  const same =
+    wait.questionId !== null && question.message.id !== undefined
+      ? question.message.id === wait.questionId
+      : questionTextOf(question.message) === wait.turn.userTurn;
+  if (!same) return null;
+  const run = parseStoredRun(question.message.run);
+  if (run?.ended) return null;
+  const stopped = wait.stopped === null ? null : wait.stopped + 1;
+  if (stopped !== null && stopped >= REOPENED_STOP_READS) return null;
+  if (waitsPastAnswers(run)) {
+    const turns = orderedTurns(messages);
+    // When the kept run began, as this clock reads it (a stored time ahead of it counts as now).
+    const startedAt = Math.min(Date.parse(run.startedAt), now);
+    return {
+      ...wait,
+      run,
+      turn: turns[turns.length - 1] ?? wait.turn,
+      startedAt,
+      // A wait begun by the legacy rule (the run not kept yet when the chat opened) gets the kept run's window.
+      until: Math.max(wait.until, startedAt + REOPENED_SIM_WAIT_MS),
+      stopped,
+    };
+  }
+  if (question.index < messages.length - 1) return null;
+  if (!run && stopped === null) return wait;
+  return { ...wait, ...(run ? { run } : {}), stopped };
+}
+/** A question row's words, as `orderedTurns` reads them. */
+function questionTextOf(message: RehydrateMessage): string | null {
+  const text = (message.blocks ?? []).find((b) => b.type === "markdown")?.props as { text?: unknown } | undefined;
+  return typeof text?.text === "string" ? text.text : null;
+}
 /** A reopened run's skill, as stored on its question, in the thread's display namespace; anything else waits as a chat. */
 const TURN_KINDS: ReadonlySet<string> = new Set<ChatTurnKind>(["chat", "ideas", "hooks", "script", "remix", "explore", "account", "test", "predict", "profile", "read"]);
 function turnKindOf(skill: string | null | undefined): ChatTurnKind {
@@ -399,6 +485,12 @@ function turnKindOf(skill: string | null | undefined): ChatTurnKind {
 }
 /** No steps: one array, so a reopened wait without any does not draw a new one each render. */
 const NO_STEPS: readonly RunStep[] = [];
+/**
+ * A reopened run whose result cards are stored (live sample D1): its cards are in, as a live run's are once
+ * every stage it reported is done (`answerIsIn`), though the run goes on. A reopened run has no stages of
+ * its own to report; this one says only that, and names nothing the turn draws.
+ */
+const REOPENED_CARDS_IN: StageState[] = [{ name: "stored", status: "done" }];
 // The new look's short placeholders: `@/components/thread-next/field-copy` (shared with /dev/field).
 
 // ── Evidence-drop affordance (D-07 / 05-UI-SPEC Surface 3) ───────────────────
@@ -1044,44 +1136,62 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     if (q?.skill === "explore") storeUserTurn(q.text, "explore", true);
     await exploreRetry();
   }, [exploreRetry]);
-  // The reopened chat's wait (see `REOPENED_WAIT_MS`): the chat it is for, the question's turn (taken
-  // out of history while it waits, so the live turn draws it once with the wait under it), until when,
-  // when its run began (the run kept on the question, else the question's own time), and that run as
-  // kept on the question row (new look; spec 2026-12-07 §4, fix B), refreshed by each read. A ref
-  // holds the same, for the handlers that end it (`endReopenedWait`, the poll).
-  type ReopenedWait = { threadId: string; turn: RehydrateTurn; until: number; startedAt: number; run: StoredRun | null };
+  // The reopened chat's wait (`ReopenedWait`). A ref holds the same, for the handlers that end it
+  // (`endReopenedWait`, the poll).
   const [reopenedWait, setReopenedWaitState] = useState<ReopenedWait | null>(null);
   const reopenedWaitRef = useRef<ReopenedWait | null>(null);
   const setReopenedWait = useCallback((wait: ReopenedWait | null) => {
     reopenedWaitRef.current = wait;
     setReopenedWaitState(wait);
   }, []);
-  // The limit, or a send: the question goes back into history, alone. Read from the ref and set
-  // apart, so no state update runs another (StrictMode runs an updater twice).
+  // The limit, or a send: the question goes back into history, with what was stored after it so far.
+  // Read from the ref and set apart, so no state update runs another (StrictMode runs an updater twice).
   const endReopenedWait = useCallback(() => {
     const wait = reopenedWaitRef.current;
     if (!wait) return;
     setReopenedWait(null);
     setPersistedChatTurns((turns) => [...turns, wait.turn]);
   }, [setReopenedWait]);
+  // Stop on a reopened chat turn (live sample D2): the server is told by the turn's id (it stops the turn
+  // whether or not this tab holds its request), and the wait stops at once, as a live Stop does: the
+  // thread crosses the working steps, the run is noted as ended here (so coming back shows no wait for
+  // it), and the chat is read on until the server has stored the turn's end (`REOPENED_STOP_READS`).
+  const stopReopenedRun = useCallback(() => {
+    const wait = reopenedWaitRef.current;
+    const turnId = wait?.run?.turnId;
+    if (!wait || !turnId || wait.stopped !== null) return;
+    setReopenedWait({ ...wait, stopped: 0 });
+    if (wait.turn.userTurn?.trim()) noteRunEndedHere(wait.threadId, wait.turn.userTurn);
+    void tellChatStop(turnId);
+  }, [setReopenedWait]);
   // The reopened chat's run, while this tab still holds it (let go here, fix A): its steps are fresher
   // than the question row's (fix B, read every few seconds), so they win.
   const liveLeftRun = useSyncExternalStore(subscribeLeftRuns, () => leftRunFor(reopenedWait?.threadId), () => null);
   // Its request ends before the read it forces brings the answer in: the left run goes at once, and the
   // wait would fall back to the question row's older steps (or "Thinking"). So the wait keeps the last
-  // left run it drew, for its own question, until it ends (state, adjusted as it is drawn).
-  const [heldLeftRun, setHeldLeftRun] = useState<{ turn: RehydrateTurn; run: LeftRun } | null>(null);
-  if (liveLeftRun && reopenedWait && (heldLeftRun?.run !== liveLeftRun || heldLeftRun.turn !== reopenedWait.turn)) {
-    setHeldLeftRun({ turn: reopenedWait.turn, run: liveLeftRun });
+  // left run it drew, for its own wait (by its id: each read refreshes the wait's turn), until it ends
+  // (state, adjusted as it is drawn).
+  const [heldLeftRun, setHeldLeftRun] = useState<{ waitId: number; run: LeftRun } | null>(null);
+  if (liveLeftRun && reopenedWait && (heldLeftRun?.run !== liveLeftRun || heldLeftRun.waitId !== reopenedWait.id)) {
+    setHeldLeftRun({ waitId: reopenedWait.id, run: liveLeftRun });
   } else if (!reopenedWait && heldLeftRun) {
     setHeldLeftRun(null);
   }
-  const leftRun = liveLeftRun ?? (heldLeftRun && heldLeftRun.turn === reopenedWait?.turn ? heldLeftRun.run : null);
+  const leftRun = liveLeftRun ?? (heldLeftRun && heldLeftRun.waitId === reopenedWait?.id ? heldLeftRun.run : null);
   const reopenedRun = reopenedWait?.run ?? null;
   const reopenedVideo =
     reopenedWait && reopenedRun?.skill === "test" && reopenedRun.analysisId
       ? { analysisId: reopenedRun.analysisId, startedAt: reopenedWait.startedAt }
       : null;
+  // A chat turn reopened mid-run (its `turnId` kept on the question; new look) can be stopped from here, so
+  // its wait holds the field as a live run does (live sample D2): Stop shows and a send waits. Any other
+  // run's (a skill called directly, a video test) cannot be stopped on the server: its wait never holds it.
+  const reopenedStopped = reopenedWait !== null && reopenedWait.stopped !== null;
+  const reopenedHoldsField = NEW_LOOK_ENABLED && reopenedWait !== null && !reopenedStopped && !!reopenedRun?.turnId;
+  // The rows its turn stored so far (a chat turn stores one per run it dispatched, then its words; live
+  // sample D1), drawn under its open list; their cards in once stored.
+  const reopenedBlocks = reopenedWait?.turn.blocks;
+  const reopenedStages = reopenedBlocks && hasResultCard(reopenedBlocks) ? REOPENED_CARDS_IN : undefined;
   const { activeRun, isAnyStreaming, stopActive } = useActiveRun([
     { skill: "ideas", isStreaming: ideas.isStreaming, isDone: ideas.isDone, isClosed: ideas.isClosed, blocks: ideasBlocks,
       stages: ideas.stages, evidence: ideas.evidence, steps: ideas.steps, followupText: ideas.followupText, warnings: ideas.warnings,
@@ -1133,13 +1243,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       stop: account.stop, reset: account.reset, retry: retryAccountRead },
     // A chat reopened while its run goes on, on the server: no stream of ours, its wait only. Named by
     // the run kept on its question (new look), else a chat turn not yet named ("Thinking"); its steps
-    // from the left run in this tab, else from the question row. It never holds the field (`waitOnly`):
-    // a send ends it and goes on.
-    { skill: turnKindOf(leftRun?.skill ?? reopenedRun?.skill), stream: "reopened", isStreaming: reopenedWait !== null, waitOnly: true,
+    // from the left run in this tab, else from the question row; the rows its turn stored so far. Streaming
+    // until the run is over (the wait ends) or stopped here. It holds the field only when its turn can be
+    // stopped (`reopenedHoldsField`); else (`waitOnly`) a send ends it and goes on.
+    { skill: turnKindOf(leftRun?.skill ?? reopenedRun?.skill), stream: "reopened",
+      isStreaming: reopenedWait !== null && !reopenedStopped, waitOnly: !reopenedHoldsField, isStopped: reopenedStopped,
+      blocks: reopenedBlocks, stages: reopenedStages,
       steps: leftRun?.steps ?? reopenedRun?.steps ?? NO_STEPS,
       startedAt: leftRun?.startedAt ?? reopenedWait?.startedAt ?? null,
       videoRun: reopenedVideo,
-      stop: endReopenedWait, reset: () => setReopenedWait(null) },
+      stop: reopenedHoldsField ? stopReopenedRun : endReopenedWait, reset: () => setReopenedWait(null) },
   ]);
 
   /**
@@ -1771,18 +1884,28 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         // with the run's wait under it, until the answer is stored (`REOPENED_WAIT_MS`). Not for a
         // run this tab already saw end with no answer (stopped, or failed: `runs-ended-here`). A
         // stored time ahead of this clock counts as now.
+        // New look, a question whose run is kept on it (live sample D1): until that run says it is over
+        // (`ended`), however many answer rows it has stored (a chat turn stores one per run it
+        // dispatched, then its words), from the run's own start (`REOPENED_SIM_WAIT_MS`). Its turn then
+        // carries the rows stored so far. The legacy rule (flag off, or no run kept): only while the
+        // question is the chat's last message.
         const turns = orderedTurns(messages);
-        const last = messages[messages.length - 1] as { role?: string; created_at?: string; run?: unknown } | undefined;
+        const question = lastQuestionOf(messages as RehydrateMessage[]);
+        const questionLast = question !== null && question.index === messages.length - 1;
         // New look: the run the question names, kept on it as it ran (spec 2026-12-07 §4, fix B): its
-        // skill, its steps so far, when it began (a Retry re-stamps it), and whether it already failed (a
-        // failed run waits on nothing: `orderedTurns` gives its turn the steps it reached).
-        const storedRun = NEW_LOOK_ENABLED && last?.role === "user" ? parseStoredRun(last.run) : null;
-        const storedAt = last?.role === "user" ? Date.parse(storedRun?.startedAt ?? last.created_at ?? "") : Number.NaN;
+        // skill, its steps so far, when it began (a Retry re-stamps it), and whether it is over (an ended
+        // run waits on nothing: `orderedTurns` gives a failed one's turn the steps it reached).
+        const storedRun = NEW_LOOK_ENABLED && question ? parseStoredRun(question.message.run) : null;
+        const pastAnswers = waitsPastAnswers(storedRun);
+        const storedAt =
+          question && (questionLast || pastAnswers)
+            ? Date.parse(storedRun?.startedAt ?? question.message.created_at ?? "")
+            : Number.NaN;
         const askedAt = Math.min(storedAt, Date.now());
         const lastTurn = turns[turns.length - 1];
         const chatId = data.threadId ?? null;
         const waitWindow =
-          storedRun?.skill === "test" || isSimulationTurn(lastTurn?.userTurn) ? REOPENED_SIM_WAIT_MS : REOPENED_WAIT_MS;
+          storedRun !== null || isSimulationTurn(lastTurn?.userTurn) ? REOPENED_SIM_WAIT_MS : REOPENED_WAIT_MS;
         if (sentMeanwhile) {
           // The send's run is the live turn, so no wait for a reopened chat (a send ends that wait, and
           // its question goes into history). Its route may have stored its ask before this read: then
@@ -1794,8 +1917,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           setReopenedWait(null);
         } else if (
           chatId &&
+          question &&
           lastTurn?.userTurn &&
-          lastTurn.blocks.length === 0 &&
+          (pastAnswers || lastTurn.blocks.length === 0) &&
           Number.isFinite(askedAt) &&
           Date.now() - askedAt < waitWindow &&
           !runEndedHere(chatId, lastTurn.userTurn) &&
@@ -1803,7 +1927,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         ) {
           setPersistedChatTurns(turns.slice(0, -1));
           setLastUserTurnState(lastTurn.userTurn);
-          setReopenedWait({ threadId: chatId, turn: lastTurn, until: askedAt + waitWindow, startedAt: askedAt, run: storedRun });
+          setReopenedWait({
+            id: (reopenedWaitIds += 1),
+            threadId: chatId,
+            questionId: question.message.id ?? null,
+            turn: lastTurn,
+            until: askedAt + waitWindow,
+            startedAt: askedAt,
+            run: storedRun,
+            stopped: null,
+          });
         } else {
           setPersistedChatTurns(turns);
           setReopenedWait(null);
@@ -2184,9 +2317,11 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
 
   // The reopened chat's wait (see `REOPENED_WAIT_MS`): the chat is read again every few seconds (not
   // while a read is out, nor while the page is hidden), and at once when a run let go here ends (it may
-  // be this chat's). Once a message follows the question (the run's answer, stored) in THIS chat (a
-  // read can name another, if the pointer moved), it goes on screen as a fold puts a run in history,
-  // and the wait ends. At the limit, the question alone. A thread switch ends it (reset).
+  // be this chat's). Each read of THIS chat (a read can name another, if the pointer moved) refreshes the
+  // wait, or ends it (`reopenedWaitAfterRead`): a run kept on the question is over once it says so
+  // (`ended`), else at the first message after the question. Over, the read goes on screen as a fold puts
+  // a run in history. At the limit, the question and what was stored after it. A thread switch ends it
+  // (reset).
   const reopenedUntil = reopenedWait?.until ?? null;
   useEffect(() => {
     if (reopenedUntil === null) return;
@@ -2204,15 +2339,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           const read = await readOpenThread();
           const wait = reopenedWaitRef.current;
           if (cancelled || !read || !wait || read.threadId !== wait.threadId) return;
-          const lastRead = read.messages[read.messages.length - 1] as { role?: string; run?: unknown } | undefined;
-          if (lastRead?.role === "user") {
-            // Still the question: its run as kept so far (new look). A run kept as failed ends the wait as
-            // an answer does: the chat goes on screen, its last turn the steps it reached (owner §0.5).
-            const run = NEW_LOOK_ENABLED ? parseStoredRun(lastRead.run) : null;
-            if (!run?.ended) {
-              if (run) setReopenedWait({ ...wait, run });
-              return;
-            }
+          // Still going: its run and the rows stored so far (new look). A run kept as failed ends the wait as
+          // an answer does: the chat goes on screen, its last turn the steps it reached (owner §0.5).
+          const next = reopenedWaitAfterRead(wait, read.messages as RehydrateMessage[], Date.now());
+          if (next) {
+            if (next !== wait) setReopenedWait(next);
+            return;
           }
           applyChatThread(read.messages);
           setReopenedWait(null);
@@ -2231,11 +2363,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     };
   }, [reopenedUntil, readOpenThread, applyChatThread, endReopenedWait, setReopenedWait, queryClient]);
 
-  // A send ends the wait and goes on (the field is never held by it): the question goes back into
-  // history before the new run's turn takes the live slot. Before paint, so it is never missing.
+  // A send ends the wait and goes on: the question goes back into history before the new run's turn
+  // takes the live slot. Before paint, so it is never missing. A run of ours, not the wait itself: a
+  // reopened chat turn's wait holds the field (`reopenedHoldsField`), and a send from the field then
+  // waits, but a run started another way (a card's own button) still ends it. Flag off the wait never
+  // holds the field, so this is `isAnyStreaming`, as before.
+  const ownRunStreaming =
+    ideas.isStreaming || hooks.isStreaming || script.isStreaming || remix.isStreaming || explore.isStreaming || chat.isStreaming || account.isStreaming;
   useLayoutEffect(() => {
-    if (isAnyStreaming && reopenedWaitRef.current) endReopenedWait();
-  }, [isAnyStreaming, endReopenedWait]);
+    if (ownRunStreaming && reopenedWaitRef.current) endReopenedWait();
+  }, [ownRunStreaming, endReopenedWait]);
 
   // A run that ends here with no answer (stopped, or failed) is noted for its chat, so coming back to
   // that chat shows no wait for it (`runs-ended-here`).
@@ -2515,8 +2652,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   //   landed is laid out first.
   // - the field: Stop only until the answer is in; then, while the stream is still open, its send
   //   arrow, off until the stream closes (Enter stays blocked on `isAnyStreaming`).
-  // Flag off: never.
-  const answerIn = NEW_LOOK_ENABLED && activeRun !== null && answerIsIn(activeRun);
+  // Flag off: never. Nor for a reopened run: the cards it stored are in, but the run goes on (a chat
+  // turn's next run, its words), and only its end, read off its question, says its answer is; the wait
+  // then ends and the turn is in history. Until then a turn that can be stopped keeps Stop.
+  const answerIn = NEW_LOOK_ENABLED && activeRun !== null && activeRun.stream !== "reopened" && answerIsIn(activeRun);
   const answerInRef = useRef(false);
   useEffect(() => {
     const was = answerInRef.current;
