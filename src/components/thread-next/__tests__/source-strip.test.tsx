@@ -116,20 +116,19 @@ describe("SourceStrip", () => {
     const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
     const stats = strip.querySelector<HTMLElement>('[data-part="source-stats"]')!;
     const parts = [...stats.querySelectorAll<HTMLElement>('[data-part="stats-part"]')];
-    // One element a part, each held to one line, and nothing else holds text.
+    // One element a part, each an unbroken inline-block (a line breaks around it, not inside it, while it
+    // fits a line), and nothing else holds text.
     expect(parts.map((p) => p.textContent)).toEqual(["14× their followers", " · 2.1M views"]);
-    for (const part of parts) expect(part).toHaveClass("whitespace-nowrap");
+    for (const part of parts) expect(part).toHaveClass("relative", "inline-block", "pl-3");
     expect([...stats.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)).toEqual([]);
     // The one break opportunity: a <wbr> between the parts (no space outside a part to break at).
     expect([...stats.children].map((c) => c.tagName)).toEqual(["SPAN", "WBR", "SPAN"]);
-    // A later part leads with its " · " in a 12 wide box; the first part's box is empty and unread. The
+    // A later part carries its " · " in its own 12 left padding; the first part's padding holds none. The
     // parts stand 12 left inside a clip, so the dot of a part that starts a line is cut off.
-    const lead = (p: HTMLElement) => p.firstElementChild as HTMLElement;
-    expect(lead(parts[0]!)).toHaveClass("inline-block", "w-3");
-    expect(lead(parts[0]!)).toHaveAttribute("aria-hidden");
-    expect(lead(parts[0]!).textContent).toBe("");
-    expect(lead(parts[1]!)).toHaveClass("inline-block", "w-3", "whitespace-pre");
-    expect(lead(parts[1]!).textContent).toBe(" · ");
+    expect(parts[0]!.children).toHaveLength(0);
+    const dot = parts[1]!.firstElementChild as HTMLElement;
+    expect(dot).toHaveClass("absolute", "left-0", "w-3", "text-center");
+    expect(dot.textContent).toBe(" · ");
     expect(stats).toHaveClass("-ml-3", "block");
     expect(stats.parentElement).toHaveClass("block", "overflow-hidden");
     // Read once, as written: the description is the whole line, the same as before the split.

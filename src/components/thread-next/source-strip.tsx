@@ -99,21 +99,19 @@ export function SourceStrip({ proof, compact = false, className }: { proof: Hook
                       {" · "}
                     </span>
                     {/* The stats the same way, one level in, on the narrowest phones: each part whole
-                        ("2.1M views" never splits), the line broken only between parts (`wbr`), and each
-                        later part led by its " · " in a 12 wide box, standing 12 left inside this clip,
-                        so a part that starts a line has its dot cut off. Its text is the line as
-                        written, read once: "14× their followers · 2.1M views". */}
+                        ("2.1M views" never splits), the line broken only between parts (`wbr`). Each
+                        part is an inline-block carrying its " · " in its own left padding, and the parts
+                        stand 12 left inside this clip, so a part that starts a line has its dot cut off.
+                        An inline-block, not a nowrap run: a part wider than a whole line (narrower than
+                        any phone draws it) breaks inside itself rather than being cut. Its text is the
+                        line as written, read once: "14× their followers · 2.1M views". */}
                     <span className="block overflow-hidden">
                       <span id={statsId} data-part="source-stats" className="-ml-3 block">
                         {statParts.map((part, i) => (
                           <Fragment key={i}>
                             {i > 0 && <wbr />}
-                            <span data-part="stats-part" className="whitespace-nowrap">
-                              {i > 0 ? (
-                                <span className="inline-block w-3 whitespace-pre text-center">{" · "}</span>
-                              ) : (
-                                <span aria-hidden className="inline-block w-3" />
-                              )}
+                            <span data-part="stats-part" className="relative inline-block pl-3">
+                              {i > 0 && <span className="absolute left-0 w-3 text-center">{" · "}</span>}
                               {part}
                             </span>
                           </Fragment>
