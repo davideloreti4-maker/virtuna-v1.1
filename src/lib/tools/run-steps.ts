@@ -84,8 +84,12 @@ export const MAX_STEPS = 24;
  * floor there.)
  */
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/i;
-/** `localhost` (RFC 6761), mDNS `.local`, the private-use `.internal` and `home.arpa` (RFC 8375). */
-const PRIVATE_NAME = /(?:^|\.)(?:localhost|local|internal|home\.arpa)$/i;
+/**
+ * `localhost` (RFC 6761), mDNS `.local`, the private-use `.internal` and `home.arpa` (RFC 8375), and the
+ * undelegated names home and office networks use (`.lan`, `.home`, `.corp`, `.localdomain`, `.intranet`,
+ * `.private`).
+ */
+const PRIVATE_NAME = /(?:^|\.)(?:localhost|local|internal|home\.arpa|lan|home|corp|localdomain|intranet|private)$/i;
 
 /** A page a step may draw as a chip (and fetch the icon of): a public site's bare host name. */
 export function isPageDomain(value: unknown): value is string {

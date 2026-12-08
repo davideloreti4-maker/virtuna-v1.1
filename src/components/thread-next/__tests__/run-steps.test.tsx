@@ -56,6 +56,17 @@ describe("RunSteps", () => {
     expect(rows()[2]).toHaveTextContent(/^Now: Writing hooks on its shape/);
   });
 
+  // Final review (B8): the region reads only what changed, so a step whose status flips would be read as
+  // its changed text alone ("Done"). Each step row is atomic: it is read whole, "Done: <words>".
+  it("each step row is read whole when it changes (atomic), while the list reads only what changed", () => {
+    const { rerender } = render(<RunSteps steps={[FOUND, WRITING]} note="about 20 s" />);
+    expect(screen.getByRole("status")).toHaveAttribute("aria-atomic", "false");
+    expect(rows().map((r) => r.getAttribute("aria-atomic"))).toEqual(["true", "true"]);
+    rerender(<RunSteps steps={[FOUND, { ...WRITING, words: "Wrote hooks on its shape", status: "done" }]} />);
+    expect(rows()[1]).toHaveAttribute("aria-atomic", "true");
+    expect(rows()[1]).toHaveTextContent(/^Done: Wrote hooks on its shape$/);
+  });
+
   it("the usual length on the step being worked on only", () => {
     render(<RunSteps steps={[FOUND, WRITING]} note="about 20 s" />);
     expect(rows()[0]!.querySelector('[data-part="step-note"]')).toBeNull();

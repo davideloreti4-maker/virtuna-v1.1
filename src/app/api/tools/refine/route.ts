@@ -208,7 +208,8 @@ export async function POST(request: Request): Promise<Response> {
         }
       };
       // Every frame goes out as before; its one stage also becomes its step, live only: a refine is a tap
-      // on a card and holds no question row. It rewrites one card, so it says so (decision 20).
+      // on a card and holds no question row, and its card's row stores no steps (else the chat's latest
+      // turn would fold to "Rewrote the hook · 1 step"). It rewrites one card, so it says so (decision 20).
       const recorder = createRunRecorder({ skill: skill === "hooks" ? "refine:hooks" : "refine:ideas", send: sendFrame });
       const send = recorder.send;
 
@@ -350,7 +351,6 @@ export async function POST(request: Request): Promise<Response> {
             "assistant",
             [topBlock],
             kcStamp().kcGenVersion,
-            recorder.forAnswer(),
           );
 
           // ── DONE (S2): emit BEFORE the one-line chat note ───────────────

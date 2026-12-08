@@ -182,7 +182,9 @@ function StepEvidenceRow({ evidence }: { evidence: StepEvidence | undefined }) {
 function StepRow({ step, note }: { step: RunStep; note: string | null }) {
   const query = step.evidence?.query;
   return (
-    <li data-part="run-step" data-status={step.status} className="flex min-w-0 items-start gap-2.5">
+    // Atomic: the list reads only what changed, so a status flip would be read as "Done" alone; the row is
+    // read whole, "Done: <words>".
+    <li data-part="run-step" data-status={step.status} aria-atomic="true" className="flex min-w-0 items-start gap-2.5">
       <StepIcon status={step.status} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 items-start justify-between gap-3">

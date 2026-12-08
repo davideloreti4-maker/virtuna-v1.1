@@ -29,6 +29,7 @@
  */
 
 import { z } from "zod";
+import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase/server";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { csrfGuard } from "@/lib/http/csrf-guard";
@@ -165,7 +166,9 @@ function reactionStream(run: (send: Send) => Promise<ReactionOutcome>): Response
         else recorder.send("error", { ...out.body, status: out.status });
       } catch (err) {
         // A throw the route did not answer itself: on the JSON path Next logs it as a 500 with its
-        // stack; here nothing would, so say it, then answer it the same way (500, not the route's 502).
+        // stack (and Sentry's request hook sees it); here nothing would, so report it, say it, then
+        // answer it the same way (500, not the route's 502).
+        Sentry.captureException(err, { tags: { route: "api.tools.react" } });
         log.error("react stream failed", {
           err: err instanceof Error ? err.message : String(err),
           ...(err instanceof Error && err.stack ? { stack: err.stack } : {}),

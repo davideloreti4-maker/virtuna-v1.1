@@ -1,8 +1,9 @@
 /**
  * POST /api/tools/refine reports its one stage as its step (spec 2026-12-07 §3.3), in a one-card
  * rewrite's words (decision 20): "Rewriting the hook", never "Writing hooks". Live only: a refine is a
- * tap on a card and holds no question row, so nothing is kept on a question; the new card's row takes
- * the finished step. A refine that makes no card ends with its step crossed, as a run with no result does.
+ * tap on a card and holds no question row, so nothing is kept on a question, and the new card's row
+ * stores no steps either (final review B5: else the chat's latest turn would draw "Rewrote the hook ·
+ * 1 step"). A refine that makes no card ends with its step crossed, as a run with no result does.
  *
  * The route, the recorder, the deriver and the message helpers are real; the database is the in-memory
  * store. The hooks and ideas runners are stubbed (the route, not the runner, reports the stage), and the
@@ -101,7 +102,7 @@ beforeEach(() => {
 });
 
 describe("POST /api/tools/refine — its one step, live only", () => {
-  it("a hook: 'Rewriting the hook', then 'Rewrote the hook' on the new card's row; no question row is written", async () => {
+  it("a hook: 'Rewriting the hook', then 'Rewrote the hook', live only: the new card's row stores no steps, and no question row is written", async () => {
     (runHooksPipeline as Mock).mockResolvedValue({ blocks: [hookCard], warnings: [] });
 
     const raw = await refine("hooks");
@@ -118,7 +119,7 @@ describe("POST /api/tools/refine — its one step, live only", () => {
     expect(frames(raw, "done")).toEqual([{ count: 1 }]);
     const rows = await loadMessages(THREAD);
     expect(rows.map((r) => r.role)).toEqual(["assistant"]);
-    expect(rows[0]!.steps).toEqual([{ id: "write", words: "Rewrote the hook", status: "done" }]);
+    expect(rows[0]).not.toHaveProperty("steps");
     expect(db.userRows(THREAD)).toEqual([]);
   });
 

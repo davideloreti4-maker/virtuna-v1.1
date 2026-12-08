@@ -71,6 +71,8 @@ describe("parseRunStep", () => {
         "127.0.0.1", "192.168.1.1", "10.0.0.1", "169.254.169.254", "0x7f.0.0.1", "1.2.3.4.5", "2130706433",
         "[::1]", "::1", "localhost", "LOCALHOST", "nas.localhost", "app.LocalHost", "printer.local", "db.internal",
         "router.home.arpa", "a.b", "example.c0m", "-bad.com", "bad-.com", "late r.com", "later.com.",
+        // The names home and office networks use (final review B6).
+        "nas.lan", "NAS.LAN", "router.home", "dc.corp", "box.localdomain", "wiki.intranet", "files.private",
       ]),
     ).toEqual([]);
     expect(pagesOf(["later.com", "Sprout-Social.co.uk", "news.ycombinator.com", "a1.io", "example.xn--p1ai"])).toEqual([
@@ -81,6 +83,8 @@ describe("parseRunStep", () => {
       // An internationalised TLD as a URL's host carries it (.рф).
       "example.xn--p1ai",
     ]);
+    // A private-use word anywhere but the end is a public name.
+    expect(pagesOf(["lan.com", "home.example.org", "corp.private-equity.com"])).toEqual(["lan.com", "home.example.org", "corp.private-equity.com"]);
   });
 
   it("an evidence with nothing drawable is no evidence", () => {

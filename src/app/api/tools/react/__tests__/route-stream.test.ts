@@ -12,7 +12,10 @@ vi.mock("@/lib/engine/flash/run-flash-text-mode", () => ({ runFlashTextMode: vi.
 vi.mock("@/lib/tools/runners/predicted-pin", () => ({ pinPredictedSignature: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/audience/characterize-content", () => ({ characterizeContent: vi.fn() }));
 vi.mock("@/lib/threads/messages", () => ({ insertMessage: vi.fn().mockResolvedValue(undefined) }));
+// The error reporter is an I/O edge: its real client would send to Sentry.
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
 
+import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase/server";
 import { createOpenThreadLazy } from "@/lib/threads/threads";
 import { runFlashTextMode } from "@/lib/engine/flash/run-flash-text-mode";
@@ -101,11 +104,15 @@ describe("POST /api/tools/react — the stream", () => {
     ]);
   });
 
-  it("an unexpected throw mid-stream is logged with its stack, crosses the working step, and sends a 500 error frame", async () => {
-    (createOpenThreadLazy as Mock).mockRejectedValue(new Error("thread lookup down"));
+  it("an unexpected throw mid-stream is logged with its stack, reported to Sentry, crosses the working step, and sends a 500 error frame", async () => {
+    const thrown = new Error("thread lookup down");
+    (createOpenThreadLazy as Mock).mockRejectedValue(thrown);
+    (Sentry.captureException as Mock).mockClear();
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const frames = framesOf(await (await POST(request("text/event-stream"))).text());
+      expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+      expect(Sentry.captureException).toHaveBeenCalledWith(thrown, { tags: { route: "api.tools.react" } });
       const line = logged.mock.calls.map((c) => String(c[0])).find((l) => l.includes("react stream failed"));
       expect(line).toBeDefined();
       expect(line).toContain("thread lookup down");
