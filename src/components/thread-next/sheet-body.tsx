@@ -8,7 +8,7 @@ import type { HookCardBlock, HookProof, IdeaCardBlock } from "@/lib/tools/blocks
 import { foldLead } from "@/lib/thread-next/first-sentence";
 import { outboundUrl } from "@/lib/thread-next/outbound-url";
 import { usableWhy } from "@/lib/thread-next/pick-line";
-import { dropOfProof } from "@/lib/thread-next/run-source";
+import { dropOfProof, sourceStatsOf } from "@/lib/thread-next/run-source";
 import { cn } from "@/lib/utils";
 
 import { AnswerPrimary, PROSE, keepHyphens } from "./answer-card";
@@ -19,7 +19,7 @@ import { ChevronIcon, DocIcon, PenIcon } from "./field-icons";
 import { MoreButton, useFold } from "./fold-more";
 import { ProofCover } from "./proof-cover";
 import { FLUSH_BOX, SheetAudience } from "./sheet-audience";
-import { sourceStatsOf, theirOpening } from "./source-strip";
+import { theirOpening } from "./source-strip";
 
 /**
  * The detail sheet's bodies (skills UI, spec 2026-12-07 §2.2). Under the sheet's large line (its heading,

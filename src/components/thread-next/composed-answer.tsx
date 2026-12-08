@@ -6,6 +6,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { composedCardOf, type Section } from "@/lib/thread-next/composed-card";
 import { outboundUrl } from "@/lib/thread-next/outbound-url";
+import { sourceStatsOf } from "@/lib/thread-next/run-source";
 import type { ComposedCardBlock } from "@/lib/tools/composed-card-schema";
 import type { HookProof } from "@/lib/tools/proof-schema";
 import { cn, stripWrappingQuotes } from "@/lib/utils";
@@ -13,7 +14,6 @@ import { cn, stripWrappingQuotes } from "@/lib/utils";
 import { AnswerCard, CardHeader, PROSE, keepHyphens } from "./answer-card";
 import { CheckIcon, CopyIcon, ExternalIcon } from "./answer-icons";
 import { ShowAllToggle } from "./fallback-answer";
-import { proofStats } from "./remix-answer";
 import { useCopyText } from "./sheet-actions";
 
 /**
@@ -24,7 +24,9 @@ import { useCopyText } from "./sheet-actions";
  * - The header: the recipe's word ("Comparison") and Copy, which takes the title.
  * - The title: the deliverable, 16 / 21 at 640.
  * - The receipts: one row per real video, the cover 30 by 40, "@handle" over its numbers; a link to
- *   the video (a new tab) when it has one. As the account card's video rows.
+ *   the video (a new tab) when it has one. As the account card's video rows. The numbers are the
+ *   source strip's line (`sourceStatsOf`; owner 2026-12-08, D4): one video reads one way in a thread,
+ *   the multiplier only from 3× ("100×+" from 100), no "0 views".
  * - The reason: one line in the secondary ink.
  * - The sections, each under a hairline as the account card's groups are: comparison columns (side by
  *   side from md, stacked on a phone), beats, a timeline, bullets, label and value rows, a quote,
@@ -42,11 +44,11 @@ const GROUP = "border-t border-border px-0.5 pb-3 pt-[11px]";
 /** Text, in the ink. */
 const TEXT = "text-pretty text-ui leading-[21px] text-foreground";
 
-/** One real video: its cover, "@handle" and its numbers; a link to it when it has an address. */
+/** One real video: its cover, "@handle" and its numbers (`sourceStatsOf`); a link to it when it has an address. */
 function ProofLine({ proof }: { proof: HookProof }) {
   const { src: shown, onError, readEarlyError } = useCoverSource(proof.coverUrl, { thumb: true });
   const handle = proof.handle.trim().replace(/^@+/, "");
-  const stats = proofStats(proof);
+  const stats = sourceStatsOf(proof);
   const href = outboundUrl(proof.videoUrl);
   const body = (
     <>

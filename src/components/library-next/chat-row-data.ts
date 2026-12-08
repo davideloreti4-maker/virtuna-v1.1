@@ -23,7 +23,7 @@ export function titleOf(chat: LibraryChat): string {
 
 const STAGE_WORD: Record<LibraryStage, ChatRowData["stageWord"]> = {
   draft: "Draft",
-  simulated: "Simulated",
+  simulated: "Tested",
   posted: POSTED_STRINGS.stage,
   chat: null,
 };

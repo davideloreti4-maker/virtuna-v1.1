@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rowProofOf } from "@/lib/thread-next/row-proof";
+import { sourceFiguresOf } from "@/lib/thread-next/run-source";
 import { viewsLabel } from "@/lib/multiple-words";
 import { proof } from "@/components/thread-next/__tests__/fixtures/answers";
 
@@ -26,6 +27,18 @@ describe("rowProofOf", () => {
   it("without views: '@handle' alone", () => {
     expect(rowProofOf(proof({ handle: "creator_one", views: null }))?.line).toBe("@creator_one");
     expect(rowProofOf(proof({ handle: "creator_one", views: Number.NaN }))?.line).toBe("@creator_one");
+  });
+
+  // D4 (owner 2026-12-08): the strip's rule; a corpus row with no count is stored as 0.
+  it("a stored 0 views is no count: '@handle' alone, never '0 views'", () => {
+    expect(rowProofOf(proof({ handle: "creator_one", views: 0 }))?.line).toBe("@creator_one");
+    expect(rowProofOf(proof({ handle: "creator_one", views: 0, multiplier: 14, baselineLabel: "vs followers" }))?.line).toBe("@creator_one");
+  });
+
+  it("the views are the strip's figure for the same video; the multiple stays in its sheet", () => {
+    const video = proof({ handle: "creator_one", views: 2_100_000, multiplier: 14, baselineLabel: "vs followers" });
+    expect(rowProofOf(video)?.line).toBe(`@creator_one · ${sourceFiguresOf(video).views} views`);
+    expect(rowProofOf(video)?.line).toBe("@creator_one · 2.1M views");
   });
 
   it("without a cover: cover null (the words alone)", () => {

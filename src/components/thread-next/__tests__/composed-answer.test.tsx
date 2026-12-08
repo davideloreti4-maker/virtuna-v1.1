@@ -14,8 +14,10 @@ import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
+import type { GaugeState } from "../answer-gauge";
 import { ComposedAnswer } from "../composed-answer";
-import { composed, composedBrief, composedComparison } from "./fixtures/answers";
+import { RemixAnswer } from "../remix-answer";
+import { composed, composedBrief, composedComparison, proof, remix } from "./fixtures/answers";
 
 afterEach(cleanup);
 
@@ -117,5 +119,55 @@ describe("the file", () => {
   it("takes no accent and no legacy shadow utility", () => {
     expect(src).not.toMatch(/(text|bg|border|fill|stroke|ring|outline)-(accent|coral|signal)|#ff6363/i);
     expect(src).not.toMatch(/\bshadow-(float|rest|button)\b/);
+  });
+});
+
+// D4 (owner 2026-12-08): one video, one reading. Before, a receipt printed its own `proofStats`, so the
+// same video read "154K views" on the remix card and "2.4× their average · 154K views" on a composed
+// receipt in the same thread.
+describe("ComposedAnswer, one video one reading (D4)", () => {
+  const empty = (): { state: GaugeState } => ({ state: { kind: "empty" } });
+  const receiptLine = (handle: string) => {
+    const row = parts("composed-proof").find((el) => el.textContent?.startsWith(`@${handle}`));
+    return row?.textContent?.slice(`@${handle}`.length) ?? null;
+  };
+
+  it("a 2.4x video reads the same on the remix card's source row and on a composed receipt in one thread", () => {
+    const video = proof({ handle: "lacapture", videoUrl: "/clips/lac", multiplier: 2.4, baselineLabel: "vs their usual views", views: 154_000 });
+    render(
+      <div>
+        <RemixAnswer items={[remix("I ate on $20 a week for a month", { proof: video })]} hookOf={empty} />
+        <ComposedAnswer block={composedComparison({ receipts: { "row-a": video } })} />
+      </div>,
+    );
+    const source = document.querySelector<HTMLElement>('[data-part="source-link"]')!;
+    expect(source).toHaveTextContent("@lacapture154K views");
+    expect(receiptLine("lacapture")).toBe("154K views");
+    expect(parts("composed-proof")[0]).toHaveAccessibleName("@lacapture, 154K views. Opens the video in a new tab");
+    expect(document.body.textContent).not.toMatch(/2\.4×/);
+  });
+
+  it("a receipt past 100x says '100×+', as the strip and the preview do; never the raw multiple", () => {
+    render(<ComposedAnswer block={composedComparison({ receipts: { "row-a": proof({ handle: "a", multiplier: 2594, baselineLabel: "vs followers", views: 21_000 }) } })} />);
+    expect(receiptLine("a")).toBe("100×+ their followers · 21K views");
+    expect(document.body.textContent).not.toMatch(/2594/);
+  });
+
+  it("a stored 0 views is no count, and a lifetime-average multiple is never printed", () => {
+    render(
+      <ComposedAnswer
+        block={composedComparison({
+          receipts: {
+            "row-a": proof({ handle: "a", multiplier: 12, baselineLabel: "vs followers", views: 0 }),
+            "row-b": proof({ handle: "b", multiplier: 194.9, baselineLabel: "vs their lifetime average", views: 32_000 }),
+            "row-c": proof({ handle: "c", multiplier: null, views: 0 }),
+          },
+        })}
+      />,
+    );
+    expect(receiptLine("a")).toBe("12× their followers");
+    expect(receiptLine("b")).toBe("32K views");
+    expect(receiptLine("c")).toBe("");
+    expect(document.body.textContent).not.toMatch(/\b0 views|195×|194\.9×/);
   });
 });

@@ -138,16 +138,16 @@ describe("AudienceSheet on the phone", () => {
     expect(p.onLensChange).toHaveBeenCalledWith("youtube");
     // Final fix A6: every audience row above already names a platform (where it was modelled), so
     // the heading says what the control is for, not "Platform", which read as a filter.
-    expect(within(dialog()).getByRole("heading", { level: 3, name: "Simulating for" })).toBeInTheDocument();
+    expect(within(dialog()).getByRole("heading", { level: 3, name: "Testing for" })).toBeInTheDocument();
     expect(within(dialog()).queryByRole("heading", { name: "Platform" })).toBeNull();
   });
 
   it("shows the quiet note under the platform, and none without one", () => {
-    const { unmount } = render(<AudienceSheet {...props({ note: "Simulating for TikTok" })} />);
-    expect(within(dialog()).getByText("Simulating for TikTok")).toBeInTheDocument();
+    const { unmount } = render(<AudienceSheet {...props({ note: "Testing for TikTok" })} />);
+    expect(within(dialog()).getByText("Testing for TikTok")).toBeInTheDocument();
     unmount();
     render(<AudienceSheet {...props({ note: null })} />);
-    expect(within(dialog()).queryByText("Simulating for TikTok")).toBeNull();
+    expect(within(dialog()).queryByText("Testing for TikTok")).toBeNull();
     expect(dialog().querySelector("p")).toBeNull();
   });
 

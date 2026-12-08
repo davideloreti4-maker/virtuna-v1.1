@@ -31,7 +31,7 @@ export function postedLine(posted: Posted): PostedLine {
 }
 
 /**
- * "3 hooks · simulated 2h ago" | "3 hooks · simulated" (a simulation with no usable time) |
+ * "3 hooks · tested 2h ago" | "3 hooks · tested" (a test with no usable time) |
  * "Script · 2h ago" (the chat's last message) | "Script" (no time at all) | "Chat · Oct 24".
  * A posted chat, as the table from 768 draws it (its column "After posting" carries the numbers,
  * ruling 30): "3 hooks · posted 4d ago", "Video · posted Nov 12", "3 hooks · posted" (no known post
@@ -46,7 +46,10 @@ export function rowLine(summary: RowLineSummary, updatedAt: string): string {
   }
   if (summary.sim) {
     const when = whenLabel(summary.sim.at);
-    return when ? `${inside} · simulated ${when}` : `${inside} · simulated`;
+    // "tested" (D5, owner 2026-12-08: Test for Simulate), for every piece, a video's too, so the line
+    // says what Library's filter and column say (one word for one stage). The video tool's own button
+    // keeps "Simulate".
+    return when ? `${inside} · tested ${when}` : `${inside} · tested`;
   }
   const when = whenLabel(updatedAt);
   return when ? `${inside} · ${when}` : inside;

@@ -3,7 +3,8 @@
 /**
  * TextSimProvider — the thread's one place that runs text simulations (`POST /api/tools/react`,
  * 1 credit each). The provider is real; the network is the only stand-in (a `fetch` stub whose
- * every call waits until the test answers it, so "one at a time" is observable).
+ * every call waits until the test answers it, so "one at a time" is observable; like a browser's
+ * fetch, it rejects with an AbortError when its signal aborts before it has answered).
  *
  * The harness holds the seal map the way the composer does (`setPersistedSimSeals((m) => ({ ...m,
  * [key]: seal }))`), so a result travels the real loop: provider → onSealed → seals → stateOf.
@@ -19,7 +20,7 @@ import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 import type { SimSeal } from "@/lib/threads/sim-seals";
 import type { WireSimSealMap } from "@/lib/onboarding/verdict-seal";
 import type { TextResultModel } from "@/lib/result/text-result";
-import { TextSimProvider, useTextSim, type TextKind } from "../text-sim";
+import { TEXT_TEST_TIMEOUT_MS, TextSimProvider, useTextSim, type TextKind } from "../text-sim";
 import { population, segmentsPopulation } from "./fixtures/answers";
 
 // ─── The network stand-in ────────────────────────────────────────────────────
@@ -43,6 +44,7 @@ beforeEach(() => {
     vi.fn(
       (url: string, init?: RequestInit) =>
         new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")), { once: true });
           calls.push({
             url,
             method: init?.method,
@@ -151,6 +153,13 @@ const row = (i: number) => screen.getByTestId(`row-${i}`).textContent;
 const progress = () => screen.getByTestId("progress").textContent;
 const busy = () => screen.getByTestId("busy").textContent;
 const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+/** Move the clock on by `ms` (under `vi.useFakeTimers`), letting what it sets off run. */
+async function pass(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
 
 /** Let any stray continuation run, so "no second request" is not a timing accident. */
 async function settle() {
@@ -509,6 +518,80 @@ describe("busy: any text queued or running in the provider", () => {
   });
 });
 
+// Follow-up to #691: a stalled request held every text-result link in the thread (they wait on
+// `busy`) until the platform cut it. Past `TEXT_TEST_TIMEOUT_MS` it fails as a network error does.
+describe("a request that stays open past the time limit", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("is aborted at the limit and fails ('Couldn't test'); the queue goes on, and busy clears once it drains", async () => {
+    render(<Harness texts={[A, B]} />);
+    tap("all");
+    await settle();
+    expect(calls).toHaveLength(1);
+    // A second short of the limit (the clock also moves with the test's own real time): still running.
+    await pass(TEXT_TEST_TIMEOUT_MS - 1000);
+    expect(calls[0]!.signal?.aborted).toBe(false);
+    expect([row(0), row(1)]).toEqual(["running", "waiting"]);
+    expect(busy()).toBe("busy");
+    await pass(1000);
+    expect(calls[0]!.signal?.aborted).toBe(true);
+    await waitFor(() => expect(row(0)).toBe("empty failed"));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(row(1)).toBe("running");
+    expect(busy()).toBe("busy");
+    await answer(1, json(200, ok(45)));
+    await waitFor(() => expect(row(1)).toBe("done:45"));
+    expect(busy()).toBe("idle");
+    expect(progress()).toBe("none");
+  });
+
+  it("is counted per request, from its own start: the next one gets the whole limit; an answered one is never cut after", async () => {
+    render(<Harness texts={[A, B]} />);
+    tap("all");
+    await settle();
+    await pass(60_000);
+    await answer(0, json(200, ok(30)));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    // 150 s after the batch began, 89 s after B's own start: B still runs.
+    await pass(TEXT_TEST_TIMEOUT_MS - 1000);
+    expect(calls[1]!.signal?.aborted).toBe(false);
+    expect(row(1)).toBe("running");
+    await pass(1000);
+    await waitFor(() => expect(row(1)).toBe("empty failed"));
+    expect(row(0)).toBe("done:30");
+    expect(calls[0]!.signal?.aborted).toBe(false);
+    expect(busy()).toBe("idle");
+  });
+
+  it("a JSON body cut by the limit is a failure, not a billed answer with no number: nothing is dropped", async () => {
+    render(<Harness texts={[A, B]} />);
+    tap("all");
+    await settle();
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    const stalled = new Response(
+      new ReadableStream<Uint8Array>({
+        start(c) {
+          body = c;
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+    // As a browser's fetch does: an abort errors the body being read.
+    calls[0]!.signal?.addEventListener("abort", () => body.error(new DOMException("The operation was aborted.", "AbortError")));
+    await answer(0, stalled);
+    await pass(TEXT_TEST_TIMEOUT_MS);
+    await waitFor(() => expect(row(0)).toBe("empty failed"));
+    // A "stop" (a billed 200 with no number) would have dropped B.
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(row(1)).toBe("running");
+  });
+});
+
 describe("the state lives in the provider", () => {
   it("survives the turn's remount (live → persisted swap): the run in flight lands on the new turn", async () => {
     const { rerender } = render(<Harness texts={[A, B]} childKey="live" />);
@@ -538,6 +621,30 @@ describe("the state lives in the provider", () => {
   });
 });
 
+/** A streamed answer the test writes frame by frame. */
+function sse() {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  return {
+    response: new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
+    push: (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
+    end: () => controller.close(),
+    /** The connection resets: the next read rejects. (A no-op once the reader has cancelled.) */
+    reset: () => {
+      try {
+        controller.error(new Error("connection reset"));
+      } catch {
+        /* already cancelled */
+      }
+    },
+  };
+}
+
 // ─── A run that streams (spec 2026-12-07 §5) ──────────────────────────────
 
 describe("a run that streams its phases", () => {
@@ -562,28 +669,6 @@ describe("a run that streams its phases", () => {
         <StepRows text={text} />
       </TextSimProvider>
     );
-  }
-  function sse() {
-    const encoder = new TextEncoder();
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({
-      start(c) {
-        controller = c;
-      },
-    });
-    return {
-      response: new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
-      push: (event: string, data: unknown) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
-      end: () => controller.close(),
-      /** The connection resets: the next read rejects. (A no-op once the reader has cancelled.) */
-      reset: () => {
-        try {
-          controller.error(new Error("connection reset"));
-        } catch {
-          /* already cancelled */
-        }
-      },
-    };
   }
   const steps = () => screen.getByTestId("steps").textContent;
   const state = () => screen.getByTestId("state").textContent;
@@ -656,6 +741,33 @@ describe("a run that streams its phases", () => {
     await waitFor(() => expect(calls).toHaveLength(1));
     await answer(0, json(200, ok(45)));
     await waitFor(() => expect(state()).toBe("done"));
+  });
+
+  describe("at the time limit", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("a stream that stalls mid-run fails at the limit: no steps left, nothing sealed", async () => {
+      render(<StreamHarness text={A} />);
+      tap("fire");
+      await waitFor(() => expect(calls).toHaveLength(1));
+      const s = sse();
+      await answer(0, s.response);
+      await act(async () => {
+        s.push("run-step", { id: "watch", words: "Your viewers are watching", status: "active" });
+      });
+      await waitFor(() => expect(steps()).toBe("active:Your viewers are watching"));
+      // The stub's body does not error on an abort the way a browser's does: the provider cancels it itself.
+      await pass(TEXT_TEST_TIMEOUT_MS);
+      await waitFor(() => expect(screen.getByTestId("failed").textContent).toBe("true"));
+      expect(calls[0]!.signal?.aborted).toBe(true);
+      expect(state()).toBe("empty");
+      expect(steps()).toBe("none");
+    });
   });
 });
 

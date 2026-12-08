@@ -221,7 +221,7 @@ describe("the fixed strings", () => {
     expect(POSTED_STRINGS).toEqual({
       stage: "Posted",
       column: "After posting",
-      emptyFilter: "Nothing posted yet. Add a posted video's link to a piece you simulated.",
+      emptyFilter: "Nothing posted yet. Add a posted video's link to a piece you tested.",
       addItem: "Add posted link",
       removeItem: "Remove posted link",
       removeConfirm: "Remove the posted link?",

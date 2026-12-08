@@ -30,6 +30,16 @@ export function isNicheBasis(label: string | null | undefined): boolean {
   return /\bniche\b/i.test(label ?? "");
 }
 
+/**
+ * Is this multiple measured against the creator's lifetime average likes (`author-baseline.ts`'s
+ * "vs their lifetime average")? That basis is measured broken (0.0× on a 32K-view post, 194.9× on a
+ * weak back catalogue; 2026-08-11) and likes-based where every other basis is views, so it is never
+ * printed either: views only. `basisOf` alone would call it "their average".
+ */
+export function isLifetimeBasis(label: string | null | undefined): boolean {
+  return /\blifetime\b/i.test(label ?? "");
+}
+
 /** "5.2×" under ten, "40×" from ten: a decimal on a two-digit multiplier says nothing ("40.2×"). */
 export function timesLabel(m: number): string {
   return `${m >= 10 ? Math.round(m) : Number(m.toFixed(1))}×`;

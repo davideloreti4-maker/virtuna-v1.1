@@ -102,6 +102,7 @@ export type DevAnswersState =
   | "p15"
   | "p16"
   | "p16b"
+  | "p16c"
   | "d3"
   | "p7"
   | "p7l"
@@ -221,6 +222,9 @@ const HOOKS_ASK = "3 hooks for a video about meal prep for busy students";
 
 const noop = () => {};
 const emptyHook = () => ({ state: empty, onSimulate: noop });
+
+/** p16c's video (D4): 2.4× their average, under the 3× bar, so every surface prints its views alone. */
+const D4_VIDEO = proof({ handle: "lacapture", videoUrl: "/clips/lacapture", multiplier: 2.4, baselineLabel: "vs their usual views", views: 154_000 });
 
 type RemixHookState = "s11w" | "s11r" | "s11d" | "s11n" | "s11f";
 /** The remix hook's test in each state (s11w to s11f), as the thread hands it to the card: waiting, testing,
@@ -555,6 +559,28 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
       };
     case "p16b":
       return { ask: "Give me a brief for this week", answer: <ComposedAnswer block={composedBrief()} />, chips: null };
+    // One video, one reading (D4, owner 2026-12-08): a remix card and a composed comparison on the same
+    // 2.4× video in one turn both say "154K views" (the 2.4× is under the 3× bar); the comparison's other
+    // receipts: one past 100× ("100×+"), one with a stored 0 views (no count).
+    case "p16c":
+      return {
+        ask: "Remix @lacapture’s video, then compare it with two others",
+        answer: (
+          <div className="flex flex-col gap-4">
+            <RemixAnswer items={[remix("I ate on $20 a week for a month", { proof: D4_VIDEO })]} hookOf={emptyHook} onScript={noop} />
+            <ComposedAnswer
+              block={composedComparison({
+                receipts: {
+                  "row-a": D4_VIDEO,
+                  "row-b": proof({ handle: "ethantianyiqi", videoUrl: "/clips/ethan", multiplier: 2594, baselineLabel: "vs followers", views: 26156711 }),
+                  "row-c": proof({ handle: "renshawjay", multiplier: 12, baselineLabel: "vs their usual views", views: 0 }),
+                },
+              })}
+            />
+          </div>
+        ),
+        chips: null,
+      };
     // The account read's own card (thread depth, second part §3): everything; no fix, covers or picture.
     case "p14":
     case "p15":

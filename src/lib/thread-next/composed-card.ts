@@ -23,10 +23,11 @@
  * Pure: no React.
  */
 
-import { isNicheBasis, timesLabel, viewsLabel } from "@/lib/multiple-words";
 import type { ComposedCardBlock, Slot, SlotKind } from "@/lib/tools/composed-card-schema";
 import type { HookProof } from "@/lib/tools/proof-schema";
 import { stripWrappingQuotes } from "@/lib/utils";
+
+import { sourceFiguresOf } from "./run-source";
 
 /** The old card's body order (`SPINE_RANK` in composed-card-block.tsx); a test pins the two equal. */
 export const SECTION_ORDER: Record<SlotKind, number> = {
@@ -69,13 +70,14 @@ export interface ComposedCard {
 }
 
 /**
- * A figure from its receipt, in the words the receipt rows use (`proofStats`), so one figure reads one
- * way on the card. A multiple against the niche is never shown (owner 2026-12-04, `isNicheBasis`).
+ * A figure from its receipt, in the words the receipt rows use (`sourceFiguresOf`, the source strip's
+ * figures; owner 2026-12-08, D4), so one figure reads one way on the card and in the thread: a multiple
+ * only from 3× ("100×+" from 100), never against the niche nor the lifetime average (owner 2026-12-04);
+ * views only above zero.
  */
 function figureOf(metric: "multiplier" | "views", proof: HookProof): string | null {
-  if (metric === "views") return typeof proof.views === "number" && Number.isFinite(proof.views) ? viewsLabel(proof.views) : null;
-  const m = proof.multiplier;
-  return typeof m === "number" && Number.isFinite(m) && !isNicheBasis(proof.baselineLabel) ? timesLabel(m) : null;
+  const { score, views } = sourceFiguresOf(proof);
+  return metric === "views" ? views : score;
 }
 
 function sectionOf(slot: Slot, receipts: ReadonlyMap<string, HookProof>): Section | null {

@@ -13,8 +13,10 @@ import { useState } from "react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
+import { sourceStatsOf } from "@/lib/thread-next/run-source";
+
 import type { GaugeState } from "../answer-gauge";
-import { RemixAnswer, proofStats } from "../remix-answer";
+import { RemixAnswer } from "../remix-answer";
 import { BLUEPRINT_ANSWER, REMIX_CAMERA, REMIX_DECODED, REMIX_FILMED, proof, remix } from "./fixtures/answers";
 
 afterEach(cleanup);
@@ -738,19 +740,20 @@ describe("RemixAnswer — How to film it", () => {
   });
 });
 
-// The proof's stats line, shared by a hook's sheet, the remix card and the composed card. Owner
-// 2026-12-04: a multiple against the niche (the batch a video was scraped with) is never printed.
-describe("proofStats", () => {
+// The proof's stats line, shared by a hook's sheet, the remix card and the composed card (`sourceStatsOf`;
+// D4, owner 2026-12-08: the composed card's own `proofStats` is gone). Owner 2026-12-04: a multiple
+// against the niche (the batch a video was scraped with) is never printed.
+describe("sourceStatsOf, the remix card's line", () => {
   it("names the basis it can: their average, their followers", () => {
-    expect(proofStats(proof({ handle: "a", multiplier: 10, views: 154_000, baselineLabel: "vs their usual views" }))).toBe("10× their average · 154K views");
-    expect(proofStats(proof({ handle: "a", multiplier: 73.77, views: 3_600_000, baselineLabel: "vs followers" }))).toBe("74× their followers · 3.6M views");
+    expect(sourceStatsOf(proof({ handle: "a", multiplier: 10, views: 154_000, baselineLabel: "vs their usual views" }))).toBe("10× their average · 154K views");
+    expect(sourceStatsOf(proof({ handle: "a", multiplier: 73.77, views: 3_600_000, baselineLabel: "vs followers" }))).toBe("74× their followers · 3.6M views");
   });
 
   it("a niche baseline: views only", () => {
-    expect(proofStats(proof({ handle: "a", multiplier: 2594, views: 21_000, baselineLabel: "vs niche" }))).toBe("21K views");
+    expect(sourceStatsOf(proof({ handle: "a", multiplier: 2594, views: 21_000, baselineLabel: "vs niche" }))).toBe("21K views");
   });
 
   it("a niche baseline and no views: nothing", () => {
-    expect(proofStats(proof({ handle: "a", multiplier: 12, views: null, baselineLabel: "vs niche" }))).toBeNull();
+    expect(sourceStatsOf(proof({ handle: "a", multiplier: 12, views: null, baselineLabel: "vs niche" }))).toBeNull();
   });
 });

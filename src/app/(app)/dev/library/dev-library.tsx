@@ -43,9 +43,9 @@ const CHATS: ChatRowData[] = [
     id: "dev-1",
     title: "Hook formats, the $400 test",
     pinned: true,
-    line: "3 hooks · simulated 2h ago",
+    line: "3 hooks · tested 2h ago",
     lead: "hooks",
-    stageWord: "Simulated",
+    stageWord: "Tested",
     frame: null,
     still: null,
     gauge: { number: 66, describes: "66% would stop to watch", href: TEXT_RESULT },
@@ -54,9 +54,9 @@ const CHATS: ChatRowData[] = [
     id: "dev-2",
     title: "Reacting to my first video",
     pinned: false,
-    line: "Video · simulated 5h ago",
+    line: "Video · tested 5h ago",
     lead: "video",
-    stageWord: "Simulated",
+    stageWord: "Tested",
     frame: FRAME,
     still: null,
     gauge: { number: 38, describes: "38% watch to the end", href: VIDEO_RESULT },
@@ -76,9 +76,9 @@ const CHATS: ChatRowData[] = [
     id: "dev-4",
     title: "Morning routine, no cuts",
     pinned: false,
-    line: "Script · simulated 2d ago",
+    line: "Script · tested 2d ago",
     lead: "script",
-    stageWord: "Simulated",
+    stageWord: "Tested",
     frame: null,
     still: null,
     gauge: { number: 63, describes: "63% would stop to watch", href: TEXT_RESULT },
@@ -87,9 +87,9 @@ const CHATS: ChatRowData[] = [
     id: "dev-5",
     title: fallbackTitle("video"),
     pinned: false,
-    line: "Video · simulated 3d ago",
+    line: "Video · tested 3d ago",
     lead: "video",
-    stageWord: "Simulated",
+    stageWord: "Tested",
     frame: null,
     still: null,
     gauge: { number: 47, describes: "47% watch to the end", href: VIDEO_RESULT },
@@ -137,9 +137,9 @@ const OLDER: ChatRowData[] = [
     id: "dev-11",
     title: "Night routine voiceover",
     pinned: false,
-    line: "Script · simulated Oct 3",
+    line: "Script · tested Oct 3",
     lead: "script",
-    stageWord: "Simulated",
+    stageWord: "Tested",
     frame: null,
     still: null,
     gauge: { number: 52, describes: "52% would stop to watch", href: TEXT_RESULT },
@@ -198,7 +198,7 @@ export function DevLibrary({ state, query: startQuery }: { state: DevLibraryStat
   const words = query.trim().toLowerCase();
   const shown = chats.filter(
     (chat) =>
-      (filter === "all" || (filter === "drafts" && chat.stageWord === "Draft") || (filter === "simulated" && chat.stageWord === "Simulated")) &&
+      (filter === "all" || (filter === "drafts" && chat.stageWord === "Draft") || (filter === "simulated" && chat.stageWord === "Tested")) &&
       (words === "" || chat.title.toLowerCase().includes(words)),
   );
 

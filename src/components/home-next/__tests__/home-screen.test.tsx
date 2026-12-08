@@ -317,7 +317,7 @@ describe("HomeScreen — Recent", () => {
       id: "t9",
       title: "Hook formats, the $400 test",
       when: null,
-      summary: { tile: { lead: "hooks", frame: null, still: null }, line: "3 hooks · simulated 2h ago", gauge: null },
+      summary: { tile: { lead: "hooks", frame: null, still: null }, line: "3 hooks · tested 2h ago", gauge: null },
     };
     renderHome({ recent: [RECENT[0]!, summed] });
     const plain = screen.getByRole("button", { name: "Meal prep for busy students" });
@@ -359,7 +359,7 @@ describe("HomeScreen — Recent from Library's summary (Library plan, Task 7)", 
       when: null,
       summary: {
         tile: { lead: "hooks", frame: null, still: null },
-        line: "3 hooks · simulated 2h ago",
+        line: "3 hooks · tested 2h ago",
         gauge: { number: 66, describes: "66% would stop to watch", href: "/simulation/hook/t1/k1" },
       },
     },
@@ -369,7 +369,7 @@ describe("HomeScreen — Recent from Library's summary (Library plan, Task 7)", 
       when: null,
       summary: {
         tile: { lead: "video", frame: "/frames/0.jpg", still: null },
-        line: "Video · simulated 5h ago",
+        line: "Video · tested 5h ago",
         gauge: { number: 38, describes: "38% watch to the end", href: "/simulation/a1" },
       },
     },
@@ -386,8 +386,8 @@ describe("HomeScreen — Recent from Library's summary (Library plan, Task 7)", 
   it("a row is one button named by the title and described by its line", () => {
     const p = renderHome({ recent: SUMMED });
     const row = rowOf("Meal prep for busy students");
-    expect(row).toHaveAccessibleDescription("3 hooks · simulated 2h ago");
-    expect(row).toHaveTextContent("3 hooks · simulated 2h ago");
+    expect(row).toHaveAccessibleDescription("3 hooks · tested 2h ago");
+    expect(row).toHaveTextContent("3 hooks · tested 2h ago");
     // No time at the right: the line carries it.
     expect(row).not.toHaveTextContent(/ago.*ago/);
     fireEvent.click(row);
