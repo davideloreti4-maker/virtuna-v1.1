@@ -4,6 +4,7 @@ import { memo, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { AnswerPrimary, PROSE, keepHyphens } from "@/components/thread-next/answer-card";
+import { ExternalIcon } from "@/components/thread-next/answer-icons";
 import { DocIcon } from "@/components/thread-next/field-icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -19,6 +20,8 @@ import {
   type TextResultAs,
   type TextResultModel,
 } from "@/lib/result/text-result";
+import { outboundUrl } from "@/lib/thread-next/outbound-url";
+import type { HookProof } from "@/lib/tools/blocks";
 import { cn } from "@/lib/utils";
 
 import { AudienceRing } from "./audience-ring";
@@ -30,9 +33,11 @@ import { usePushedTitle } from "./use-pushed-title";
 
 /**
  * The result page of a text simulation (thread answers step 2, spec §4; drawing P7, `axResult`), from
- * props: the text, the number ("would stop to watch"), "Script this one" (not on an opening line), the
- * ring of 1,000 lit by group, the ten groups. No Share (nothing can be shared yet). A number with no
- * known group: the first card only. Loading: the three cards as quiet blocks; not found: one line and Back.
+ * props, in this order (spec 2026-12-07 §2.3): the line, "Built on @handle" (the video it was built
+ * on), the number ("would stop to watch"); the ring of 1,000 lit by group under its title and caption;
+ * the ten groups; then "Script this one" (not on an opening line) and the posted row. No Share (nothing
+ * can be shared yet). A number with no known group: the first card only. Loading: the three cards as
+ * quiet blocks; not found: one line and Back.
  *
  * The ring and the list are one picture and its key (review 2026-11-23: ten wedges with no way to
  * tell which is whose). A group can be looked at from either: a row is a button, a wedge is a tap
@@ -47,11 +52,15 @@ import { usePushedTitle } from "./use-pushed-title";
 export type TextResultState =
   | { kind: "loading" }
   | { kind: "not-found" }
-  | { kind: "result"; text: string; model: TextResultModel };
+  | { kind: "result"; text: string; model: TextResultModel; source?: HookProof | null };
 
 /** The column: 640 as drawn; 920 in two columns where the page's body has that much room. */
 const COLUMN = "mx-auto w-full max-w-[640px]";
-const TWO_COLUMNS = "@min-[920px]:grid @min-[920px]:max-w-[920px] @min-[920px]:grid-cols-[400px_minmax(0,1fr)] @min-[920px]:items-start";
+const TWO_COLUMNS =
+  "@min-[920px]:grid @min-[920px]:max-w-[920px] @min-[920px]:grid-cols-[400px_minmax(0,1fr)] @min-[920px]:grid-rows-[auto_auto_1fr] @min-[920px]:items-start";
+/** In two columns the groups take the second, beside the first card, the ring and the actions; the rest the first. */
+const GROUPS_PLACE = "@min-[920px]:col-start-2 @min-[920px]:row-span-3 @min-[920px]:row-start-1";
+const LEFT = "@min-[920px]:col-start-1";
 
 /** While the seal loads: the result's three cards at their heights, each with a shimmering box where
  *  its first thing will be (the text's lines and the gauge, the ring, the groups' rows), so the page
@@ -216,15 +225,45 @@ function GroupRow({
   );
 }
 
+/** "Built on @handle" under the line (spec 2026-12-07 §2.3): the video it was built on, a link out in a new tab when it has an address. */
+function BuiltOnLine({ source }: { source: HookProof }) {
+  const handle = source.handle.trim().replace(/^@+/, "");
+  if (!handle) return null;
+  const href = outboundUrl(source.videoUrl);
+  const look = "mt-2 inline-flex items-center gap-1 text-meta font-[560] text-foreground-secondary";
+  if (!href) {
+    return (
+      <p data-text-result="built-on" className={look}>
+        Built on @{handle}
+      </p>
+    );
+  }
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-text-result="built-on"
+      className={cn(look, "tap-44 transition-colors duration-150 hover:text-foreground")}
+    >
+      Built on @{handle}
+      <ExternalIcon size={13} aria-hidden className="shrink-0" />
+      <span className="sr-only">(opens in a new tab)</span>
+    </a>
+  );
+}
+
 function Result({
   text,
   model,
+  source,
   scriptable,
   onScript,
   after,
 }: {
   text: string;
   model: TextResultModel;
+  source: HookProof | null;
   scriptable: boolean;
   onScript?: () => void;
   after?: React.ReactNode;
@@ -255,52 +294,52 @@ function Result({
     const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     figure.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
   };
+  // The first card (spec 2026-12-07 §2.3): the line, the video it was built on, the number.
   const hero = (
-    <Card data-text-result="hero" className="px-5 pb-3.5 pt-5">
+    <Card data-text-result="hero" className={cn("px-5 pb-5 pt-5", LEFT)}>
       <p className={cn("text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground", PROSE)}>{keepHyphens(text)}</p>
+      {source && <BuiltOnLine source={source} />}
       {/* The thread's stronger track, as drawn (the drawing's answers re-value `--track` for every gauge). */}
       <div className="mt-4 flex justify-center border-t border-border pt-[18px] [--color-track:var(--color-gauge-track)]">
         <Gauge headline={{ value: model.value, label: "would stop to watch" }} size={148} lines={["would stop", "to watch"]} />
       </div>
-      {scriptable && (
-        <div className="mt-1.5">
-          <AnswerPrimary
-            icon={<DocIcon size={20} aria-hidden className="shrink-0" />}
-            label="Script this one"
-            onClick={onScript}
-          />
-        </div>
-      )}
     </Card>
   );
+  // The picture before the actions: "Script this one", then the posted row ("Posted it?").
+  const actions =
+    scriptable || after ? (
+      <div data-text-result="actions" className={cn("flex flex-col gap-3", LEFT)}>
+        {scriptable && <AnswerPrimary icon={<DocIcon size={20} aria-hidden className="shrink-0" />} label="Script this one" onClick={onScript} />}
+        {after}
+      </div>
+    ) : null;
   if (!grouped)
     return (
       <div className={cn(COLUMN, "flex flex-col gap-3")}>
         {hero}
-        {after}
+        {actions}
       </div>
     );
   return (
     <div className={cn(COLUMN, TWO_COLUMNS, "flex flex-col gap-3")}>
-      <div className="flex min-w-0 flex-col gap-3">
-        {hero}
-        {after}
-        <figure
-          ref={ring}
-          data-text-result="ring"
-          className={cn("m-0 flex flex-col items-center gap-1.5 overflow-hidden rounded-3xl pb-4 pt-3.5 shadow-[var(--shadow-rest)]", STAGE)}
-        >
-          <TextRing model={model} looking={looking} />
-          {/* With a group looked at, the other groups' solid dots are stepped back, so the general
-              caption would be false: it names the group's place in the audience instead. "Solid", not
-              "dark" (2026-12-04): a stopping dot is drawn in the foreground ink, which is light on the
-              dark theme, so "dark" was false there. */}
-          <figcaption className="px-4 text-center text-meta text-foreground-secondary tabular-nums">
+      {hero}
+      <figure
+        ref={ring}
+        data-text-result="ring"
+        className={cn("m-0 flex flex-col items-center gap-2.5 overflow-hidden rounded-3xl pb-4 pt-3.5 shadow-[var(--shadow-rest)]", STAGE, LEFT)}
+      >
+        {/* The ring's title, its caption under it (spec §2.3). With a group looked at, the other groups'
+            solid dots are stepped back, so the general caption would be false: it names the group's place
+            in the audience instead. "Solid", not "dark": a stopping dot is the foreground ink. */}
+        <figcaption className="flex flex-col items-center gap-0.5 px-4 text-center">
+          <h2 className="text-meta font-[540] leading-[21px] text-foreground-secondary">Your audience</h2>
+          <p data-part="ring-caption" className="text-meta text-foreground-secondary tabular-nums">
             {focused ? `${focused.name} · ${focused.share}% of your audience` : "Each dot is a viewer. Solid ones would stop."}
-          </figcaption>
-        </figure>
-      </div>
-      <Card data-text-result="groups" className="px-[18px] pb-1.5 pt-1">
+          </p>
+        </figcaption>
+        <TextRing model={model} looking={looking} />
+      </figure>
+      <Card data-text-result="groups" className={cn("px-[18px] pb-1.5 pt-1", GROUPS_PLACE)}>
         <div>
           <h2 className="px-0.5 pb-2 pt-2.5 text-meta font-[540] leading-[21px] text-foreground-secondary">Would stop, by group</h2>
           {/* One hairline under the header; between rows the bars' tracks are the dividers. */}
@@ -311,6 +350,7 @@ function Result({
           </ul>
         </div>
       </Card>
+      {actions}
     </div>
   );
 }
@@ -324,7 +364,7 @@ export function TextResultView({
   state: TextResultState;
   as: TextResultAs;
   onScript?: () => void;
-  /** What stands directly under the first card of a result ("After posting"); the screen supplies it. */
+  /** The posted row ("Posted it?") or its card: under "Script this one", after the picture (spec 2026-12-07 §2.3); the screen supplies it. */
   after?: React.ReactNode;
 }) {
   const title = TEXT_RESULT_TITLE[as];
@@ -338,6 +378,7 @@ export function TextResultView({
       <Result
         text={state.text}
         model={state.model}
+        source={state.source ?? null}
         scriptable={as !== "opening" && onScript !== undefined}
         onScript={onScript}
         after={after}

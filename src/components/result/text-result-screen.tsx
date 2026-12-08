@@ -21,7 +21,7 @@ export function TextResultScreen({ threadId, sealKey, as }: { threadId: string; 
     notFound || (seal && !model)
       ? { kind: "not-found" }
       : seal && model
-        ? { kind: "result", text: seal.text, model }
+        ? { kind: "result", text: seal.text, model, source: seal.source ?? null }
         : { kind: "loading" };
   // An archived thread cannot take a new turn (the cookie steers to open threads): no button there.
   const onScript =

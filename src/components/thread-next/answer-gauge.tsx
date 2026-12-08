@@ -23,7 +23,9 @@ import { ChevronIcon } from "./field-icons";
  * - done: the ink arc and the number, "would stop to watch". With its result page (`href`, step 2) it
  *   is ONE link around the same picture, named "Open the result: <text>" and described by the number
  *   (the name replaces the content, so the number is read as the description). Without one, not a
- *   control. A score that lands while the creator watches draws and counts up (`useCountUp`).
+ *   control. A score that lands while the creator watches draws and counts up (`useCountUp`). This
+ *   gauge's link keeps that old name until a Library/Home sweep; the thread's links (the remix slot
+ *   below, the script's opening in `test-status.tsx`) say their number first (final review F2).
  *
  * Geometry as drawn, for any size (46 in a pack row, 30 in a script or remix slot): a 270° arc
  * from 135°, stroke 9.8% of the size, 1.5 inside the box; no tick (no "usual"). The track is
@@ -71,7 +73,7 @@ function measures(size: number) {
   return { stroke, m, d: arcPath(m, r, 135, 405) };
 }
 
-/** The pulse glyph (the drawing's `I.sims`), 24 viewBox. Also the "Simulate all" icon. */
+/** The pulse glyph (the drawing's `I.sims`), 24 viewBox. Also the "Test all" icon. */
 export function PulseGlyph({ size = 20, className }: { size?: number; className?: string }) {
   return (
     <svg
@@ -381,19 +383,20 @@ const SLOT_CAPTION: Record<Exclude<GaugeState["kind"], "empty">, string> = {
 };
 
 /**
- * One line of a card that can be simulated (spec §4.3, §4.4; drawing `.ax-slot`): the script's
- * opening ("Simulate the opening") and the remix hook ("Simulate the hook").
+ * One line of a card that can be tested (spec §4.3, §4.4; drawing `.ax-slot`): the remix hook
+ * ("Test the hook"). The script's opening is no longer a slot: it is a `TestStatus` (`test-status.tsx`).
  *
  * - empty: ONE button, the whole slot (the drawing's hit area is the slot, `.ax-hit`): the empty
  *   gauge at 30, and the label (no price, owner 2026-11-27). Named
  *   "<label>: <the text it simulates>" (cut to 60 characters, as the gauge is), the price as its
  *   description.
  * - running / waiting / done: the small gauge at 30 (the ring, the dimmed track, the number) and
- *   "Simulating", "Waiting" or "would stop to watch". Not a control, except (step 2) a simulated slot
+ *   "Simulating", "Waiting" or "would stop to watch". Not a control, except (step 2) a tested slot
  *   with its result page (`href`): then ONE link, "would stop to watch" and a chevron, named
- *   "Open the result: <the text>" and described by the number. No `href` (its key not known yet): the
- *   words alone, never a dead link. A score that lands while watched counts up here too, link or not
- *   (`useShownBefore`).
+ *   "41% would stop to watch: open the result for <the text>" with no description: the name starts
+ *   with what the link shows (WCAG 2.5.3), the thread's one result-link name, as the script's opening
+ *   (`TestStatus`; final review F2). No `href` (its key not known yet): the words alone, never a dead
+ *   link. A score that lands while watched counts up here too, link or not (`useShownBefore`).
  *
  * Geometry as drawn: 40 tall, 9 between the gauge and the text, 13 / 570 (drawn 13.5), the price
  * 500 in the muted ink. Margins are the caller's (`className`).
@@ -407,7 +410,7 @@ export function GaugeSlot({
   className,
 }: {
   state: GaugeState;
-  /** "Simulate the opening", "Simulate the hook". */
+  /** "Test the hook". */
   label: string;
   /** The text the slot simulates. */
   text: string;
@@ -416,7 +419,6 @@ export function GaugeSlot({
   href?: string | null;
   className?: string;
 }) {
-  const numberId = useId();
   const shownBefore = useShownBefore(state.kind, state.kind === "done" && !!href);
   const row = "flex h-10 items-center gap-[9px] text-meta font-[570] text-foreground";
 
@@ -426,16 +428,12 @@ export function GaugeSlot({
         <Link
           href={href}
           data-slot="done"
-          aria-label={`Open the result: ${clipName(text)}`}
-          aria-describedby={numberId}
+          aria-label={`${stopWords(state.value)}: open the result for ${clipName(text)}`}
           className={cn(row, "tap-44 -mx-1.5 rounded-xl px-1.5", className)}
         >
           <SmallGauge state={state} size={30} label={text} shownBefore={shownBefore} />
           <span>{SLOT_CAPTION.done}</span>
           <ChevronIcon size={14} strokeWidth={2.1} aria-hidden className="-ml-1 shrink-0 text-foreground-muted" />
-          <span id={numberId} className="sr-only">
-            {stopWords(state.value)}
-          </span>
         </Link>
       );
     }

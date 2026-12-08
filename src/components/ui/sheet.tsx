@@ -100,16 +100,20 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   onHandleDismiss,
+  overlayClassName,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
   /** New look, bottom sheet: a tap on the grab handle, or a pull down from it, dismisses. */
   onHandleDismiss?: () => void
+  /** Classes for this sheet's scrim (new look: a sheet opened over another one stands a layer above it).
+   *  None: the scrim exactly as before. */
+  overlayClassName?: string
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={overlayClassName} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         data-side={side}

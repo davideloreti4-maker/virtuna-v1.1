@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { PopulationAggregate } from "@/lib/audience/population";
 import { reportSession401 } from "@/lib/auth/session-expired";
+import type { HookProof } from "@/lib/tools/blocks";
 
 /** The endpoint's body (`GET /api/threads/[id]/seals/[key]`). */
 export interface TextSeal {
@@ -12,6 +13,8 @@ export interface TextSeal {
   population: PopulationAggregate;
   /** The thread is open: only then can "Script this one" run in it (archived → no button). */
   open: boolean;
+  /** The video the line was built on (spec 2026-12-07 §2.3), from the thread's own cards; null when none holds it. Absent from an older server. */
+  source?: HookProof | null;
 }
 
 /** Not there, or not the viewer's: the endpoint says 404 for both. Asked once, never again. */
