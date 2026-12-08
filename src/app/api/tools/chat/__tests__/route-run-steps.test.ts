@@ -88,7 +88,8 @@ describe("chat turn steps", () => {
     const run = (question().body as { run: { skill: string; steps: unknown[]; ended?: string } }).run;
     expect(run.skill).toBe("hooks");
     expect(run.steps).toHaveLength(3);
-    expect(run.ended).toBeUndefined();
+    // Every row of the turn is stored: the run is over (live sample D1).
+    expect(run.ended).toBe("done");
   });
 
   it("a hooks turn's find report: the compared covers ride the find step through the turn's gate, never an evidence frame; the views ride the chip", async () => {

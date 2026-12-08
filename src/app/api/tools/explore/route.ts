@@ -479,6 +479,9 @@ export async function POST(request: Request): Promise<Response> {
           kcStamp().kcGenVersion,
           recorder.forAnswer(),
         );
+        // Its one answer row is stored: the question's run ends `done`, so a reopened wait stops here (live
+        // sample D1). A failed store throws to the `error` below, which ends it `failed`.
+        recorder.end();
 
         // BILL — on delivery only, priced by what actually ran: a cache hit is a cheap
         // explore (1), a live pull is a scrape (5). Gated at the cheap price above — an

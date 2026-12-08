@@ -654,6 +654,8 @@ async function handlePost(request: Request): Promise<Response> {
         send,
         live: () => control.reason() === null,
         persist: questionRunWriter(question),
+        // On the question from its first write: a reloaded tab stops the turn with it (live sample D2).
+        turnId,
       });
       const fromLoop = recorder.send;
 
@@ -1102,6 +1104,10 @@ async function handlePost(request: Request): Promise<Response> {
             }
           }
 
+          // Every row of the turn is stored (its runs' rows, its blocks, its words): the question's run ends
+          // `done`, so a reopened wait stops here, not at the turn's first row (live sample D1). Reached only
+          // on the done path; an early end (`endEarly`, `close`) has already ended it `failed`.
+          recorder.end();
           send("done", {});
         } catch (err) {
           if (dispatched) {

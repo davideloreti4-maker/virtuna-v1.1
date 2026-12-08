@@ -1780,7 +1780,9 @@ export async function runChatAgentStream(
         webCalls++;
         steps.detail(call.step, stepDetail(stepKindOf(call.name) ?? "web", parsed));
         const result = await web(call.name as WebToolName, parsed);
-        steps.done(call.step);
+        // A lookup that ran and failed (timed out, a page that would not load) is crossed, never ✓ done (D6).
+        if (result.ok) steps.done(call.step);
+        else steps.fail(call.step);
         toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
         // The links the answer came from, under it (step progress §4.4): saved like the library's Sources card.
         // Only a block the registry takes: the save re-validates every block, and one it refuses would lose

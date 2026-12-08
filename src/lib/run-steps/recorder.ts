@@ -11,7 +11,8 @@
  * the find step looked through (the grounding seam's `onFind`), through `found` — sent only as that step's
  * `run-step`, never as a frame of its own. As the steps change the run is kept on its question row (`persist`,
  * question-run.ts) so a reload or another device reads it; the answer's stored row takes the finished
- * list (`forAnswer`), or, when the turn ends early, the list closed with its crosses (`close`).
+ * list (`forAnswer`), or, when the turn ends early, the list closed with its crosses (`close`). Once every
+ * answer row is stored the question's run is marked over (`end`), so a reopened wait knows to stop.
  *
  * The frame is `run-step`, never `step`: `step` is the chat step progress's live line (chat-steps.ts,
  * `{ id, kind, detail?, status }`), which this file reads and never re-sends.
@@ -63,6 +64,16 @@ export interface RunRecorder {
    */
   close: () => { steps: RunStep[] } | undefined;
   /**
+   * The run is over and its answer rows are stored (live sample D1, 2026-12-08): a reopened wait reads the
+   * question row, and a chat turn stores several answer rows over time, so the first one is not the end.
+   * Marks the stored run `ended: "done"` — unless it already ended `failed`, which stands — and keeps it
+   * (the same coalesced chain as the steps, so it never lands before a step write still out). Call it
+   * AFTER the last answer row is inserted, before `flush`: a `done` that lands before the last row would
+   * stop the reopened wait before that row arrives. Once; a second call writes nothing. Sends no frame.
+   * Works whatever the live gate says (like `close`): the rows are stored, whoever is reading.
+   */
+  end: () => void;
+  /**
    * Resolves once the last progress write has landed, or after `FLUSH_CAP_MS`, whichever comes first (a
    * hung write must not hold the stream open). Await it before closing the stream.
    */
@@ -77,6 +88,11 @@ export interface RunRecorderInput {
   persist?: (run: StoredRun) => Promise<void>;
   /** The route's gate: false once the run must reach no one (the chat's Stop). Absent: always live. */
   live?: () => boolean;
+  /**
+   * A chat turn's id, kept on its question's run (`StoredRun.turnId`) from the first write, so a reloaded
+   * tab can stop the turn on the server (`/api/tools/chat/stop`, live sample D2). Absent: none stored.
+   */
+  turnId?: string;
   /** Injected in tests. */
   now?: () => Date;
 }
@@ -111,7 +127,13 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
   let chain: Promise<void> = Promise.resolve();
   let queued = false;
   let warnedPending = false;
-  const snapshot = (): StoredRun => ({ skill: state.skill, startedAt, steps: state.steps, ...(ended ? { ended } : {}) });
+  const snapshot = (): StoredRun => ({
+    skill: state.skill,
+    startedAt,
+    steps: state.steps,
+    ...(ended ? { ended } : {}),
+    ...(input.turnId ? { turnId: input.turnId } : {}),
+  });
   const persist = () => {
     const write = input.persist;
     if (!write || queued) return;
@@ -200,6 +222,11 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
       ended = "failed";
       apply({ type: "fail" }, true);
       return takeForRow();
+    },
+    end: () => {
+      if (ended) return;
+      ended = "done";
+      persist();
     },
     flush: () => {
       let timer: ReturnType<typeof setTimeout> | undefined;

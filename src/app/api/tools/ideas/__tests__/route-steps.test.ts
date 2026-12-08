@@ -175,7 +175,8 @@ describe("POST /api/tools/ideas — its steps, through the real runner", () => {
     expect((answer[4] as { steps: Array<{ id: string }> }).steps.map((s) => s.id)).toEqual(["find", "source", "write"]);
     const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { skill: string; ended?: string } };
     expect(stored.run.skill).toBe("ideas");
-    expect(stored.run.ended).toBeUndefined();
+    // Its answer rows are stored: the run is over (live sample D1).
+    expect(stored.run.ended).toBe("done");
   });
 
   it("the writer returns no idea (no card, no error frame): its last step gets the cross, live and stored, and the run is ended", async () => {

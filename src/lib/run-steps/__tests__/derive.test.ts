@@ -93,8 +93,8 @@ describe("grounded skills (hooks, ideas, script), in the runners' real order", (
     });
   });
 
-  it("the compared covers: safe video covers only, trimmed, at most five, in the order they came", () => {
-    const covers = ["a", "b", "c", "d", "e", "f"].map((n) => ({ kind: "video" as const, image: ` https://cdn.example/${n}.jpg ` }));
+  it("the compared covers: safe video covers only, trimmed, at most six (owner 2026-12-08), in the order they came", () => {
+    const covers = ["a", "b", "c", "d", "e", "f", "g"].map((n) => ({ kind: "video" as const, image: ` https://cdn.example/${n}.jpg ` }));
     const { state } = run("hooks", [
       stage(GROUNDING_STAGE, "active"),
       found(false, [
@@ -104,7 +104,7 @@ describe("grounded skills (hooks, ideas, script), in the runners' real order", (
         ...covers,
       ]),
     ]);
-    expect(state.steps[0]!.evidence!.items).toEqual(["a", "b", "c", "d", "e"].map((n) => ({ kind: "video", image: `https://cdn.example/${n}.jpg` })));
+    expect(state.steps[0]!.evidence!.items).toEqual(["a", "b", "c", "d", "e", "f"].map((n) => ({ kind: "video", image: `https://cdn.example/${n}.jpg` })));
   });
 
   it("a find report with no usable cover is the find step with no pictures", () => {

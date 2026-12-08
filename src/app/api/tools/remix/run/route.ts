@@ -368,6 +368,9 @@ export async function POST(request: Request): Promise<Response> {
               kcStamp().kcGenVersion,
               recorder.forAnswer(),
             );
+            // Its one answer row is stored: the question's run ends `done`, so a reopened wait stops here (live
+            // sample D1). A row that failed to store claims no end: the wait falls back to its window.
+            recorder.end();
           } catch (persistErr) {
             // Non-fatal: log the failure but don't block delivery
             Sentry.captureException(persistErr, { tags: { route: "api.tools.remix.run" } });

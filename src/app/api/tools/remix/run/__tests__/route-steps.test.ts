@@ -113,7 +113,7 @@ describe("POST /api/tools/remix/run — its steps, kept on the question the clie
     expect(frames(raw, "done")).toEqual([{ count: 1 }]);
     const [question, answer] = await loadMessages(THREAD);
     expect(question!.run!.steps.map((s) => s.status)).toEqual(["done", "done", "done"]);
-    expect(question!.run!.ended).toBeUndefined();
+    expect(question!.run!.ended).toBe("done");
     expect(answer!.steps!.map((s) => s.words)).toEqual(["Got the video", "Worked out why it worked", "Reworked it for your audience"]);
   });
 
@@ -133,7 +133,7 @@ describe("POST /api/tools/remix/run — its steps, kept on the question the clie
 });
 
 describe("POST /api/tools/remix/run — a failed run's Retry keeps its steps on the same question", () => {
-  it("failed remix question → Retry → the same row gets a new start, no `ended`, and the Retry's steps land on it", async () => {
+  it("failed remix question → Retry → the same row gets a new start, no `ended`, and the Retry's steps land on it, ending `done`", async () => {
     // The send: the question, named for its run; the run fails at the resolve.
     (runRemixPipeline as Mock).mockImplementation(runner("resolve_failed"));
     await userTurn({ text: LINK, skill: "remix" });
@@ -154,7 +154,7 @@ describe("POST /api/tools/remix/run — a failed run's Retry keeps its steps on 
     const [question, answer] = rows;
     expect(question!.id).toBe(stored!.id);
     expect(Date.parse(question!.run!.startedAt)).toBeGreaterThan(Date.parse(stored!.run!.startedAt));
-    expect(question!.run!.ended).toBeUndefined();
+    expect(question!.run!.ended).toBe("done");
     expect(question!.run!.steps.map((s) => [s.id, s.status])).toEqual([
       ["get", "done"],
       ["decode", "done"],

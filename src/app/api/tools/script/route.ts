@@ -409,6 +409,11 @@ export async function POST(request: Request): Promise<Response> {
             // Follow-up failure is non-fatal — don't error the whole run
           }
         }
+
+        // The run is over, its answer rows all stored (the cards, then the closing line): the question's run
+        // ends `done`, so a reopened wait stops here and not at the first row (live sample D1). A run that made
+        // nothing already ended `failed`, which stands.
+        recorder.end();
       } catch (err) {
         send("error", {
           message: err instanceof Error ? err.message : "Script generation failed",

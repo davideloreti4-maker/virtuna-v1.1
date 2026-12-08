@@ -340,8 +340,11 @@ function emitEvidence(
   }
 }
 
-/** At most this many covers on the find step. */
-const MAX_FIND_COVERS = 5;
+/**
+ * At most this many covers on the find step: all six the pick compares (owner 2026-12-08). The same cap
+ * as run-steps/derive.ts, whose find step draws this many slots while it looks (derive-slots.test.ts).
+ */
+const MAX_FIND_COVERS = 6;
 
 /** Report the find step's pictures. Degrade-safe: a listener that throws never touches the run. */
 function reportFind(onFind: ((find: FindReport) => void) | undefined, carried: boolean, rows: readonly RetrievedExample[]): void {

@@ -39,6 +39,12 @@ export interface StepEvidence {
   query?: string;
   /** Pages read, by bare domain ("lidl.de"), drawn with their icons. */
   pages?: string[];
+  /**
+   * How many pictures the step fills, when its producer knows it before they land (the find step's
+   * compared videos, a video test's frames): the ones not in yet are drawn as empty slots (owner
+   * 2026-12-08, the old Test filmstrip). Never a count in words.
+   */
+  slots?: number;
 }
 
 export interface RunStep {
@@ -57,10 +63,17 @@ export interface StoredRun {
   /** ISO time the run began: the reopened wait's window and its "about N s" count from it. */
   startedAt: string;
   steps: RunStep[];
-  /** The run ended without an answer. */
-  ended?: "failed";
+  /**
+   * The run is over: `failed`, it ended without an answer; `done`, its answer rows are all stored (a chat
+   * turn stores one row per dispatched run, then its words, so the first answer row is not the end).
+   * A reopened wait waits until this is set (or its window passes). Absent: still running, or a row
+   * written before `done` existed.
+   */
+  ended?: "failed" | "done";
   /** A video simulation's run, once it has one: its running card on return. */
   analysisId?: string;
+  /** A chat turn's id: a reopened wait stops the turn on the server with it (`/api/tools/chat/stop`). */
+  turnId?: string;
 }
 
 const MAX_ID = 64;
@@ -70,6 +83,8 @@ const MAX_HANDLE = 64;
 /** A stat longer than this is not a stat: dropped, never clipped into a different number. */
 const MAX_METRIC = 40;
 const MAX_PAGES = 5;
+/** A strip of more slots than this is not a step's pictures (a video test cuts at most a dozen frames). */
+export const MAX_SLOTS = 12;
 /** A run reports a handful of steps; a list past this is a runaway producer, not a run. */
 export const MAX_STEPS = 24;
 /**
@@ -129,11 +144,13 @@ function parseEvidence(raw: unknown): StepEvidence | null {
     .map((p) => p.trim().toLowerCase())
     .filter((p, i, all) => all.indexOf(p) === i)
     .slice(0, MAX_PAGES);
+  const slots = typeof r.slots === "number" && Number.isInteger(r.slots) && r.slots > 0 && r.slots <= MAX_SLOTS ? r.slots : null;
   const evidence: StepEvidence = {
     ...(items.length > 0 ? { items } : {}),
     ...(source ? { source } : {}),
     ...(query ? { query } : {}),
     ...(pages.length > 0 ? { pages } : {}),
+    ...(slots ? { slots } : {}),
   };
   return Object.keys(evidence).length > 0 ? evidence : null;
 }
@@ -178,12 +195,14 @@ export function parseStoredRun(raw: unknown): StoredRun | null {
   const startedAt = typeof r.startedAt === "string" && Number.isFinite(Date.parse(r.startedAt)) ? r.startedAt : null;
   if (!skill || !startedAt) return null;
   const analysisId = cleanText(r.analysisId, MAX_ID);
+  const turnId = cleanText(r.turnId, MAX_ID);
   return {
     skill,
     startedAt,
     steps: parseRunSteps(r.steps),
-    ...(r.ended === "failed" ? { ended: "failed" as const } : {}),
+    ...(r.ended === "failed" || r.ended === "done" ? { ended: r.ended } : {}),
     ...(analysisId ? { analysisId } : {}),
+    ...(turnId ? { turnId } : {}),
   };
 }
 

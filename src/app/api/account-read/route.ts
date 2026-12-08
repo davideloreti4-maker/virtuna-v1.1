@@ -285,6 +285,9 @@ export async function POST(request: Request): Promise<Response> {
             try {
               await insertMessage(targetThreadId!, "assistant", readBlocks, kcStamp().kcGenVersion, recorder.forAnswer());
               question = null; // answered: nothing to take back
+              // The read is stored under it: the question's run ends `done`, so a reopened wait stops here (live
+              // sample D1). A read that failed to store takes its question back out instead, and ends nothing.
+              recorder.end();
               await setThreadTitleIfEmpty(user.id, targetThreadId!, ACCOUNT_READ_ASK);
             } catch {
               /* non-fatal — the streamed block still reaches the client */

@@ -28,7 +28,7 @@
  * Pure: no I/O.
  */
 
-import { formatCount } from "@/lib/account-metrics/account-metrics";
+import { viewsLabel } from "@/lib/multiple-words";
 import type { StepFrame, StepKind } from "@/lib/tools/chat-steps";
 import { isSafeEvidenceUrl, normalizeHandle, type EvidenceItem, type RunEvidence } from "@/lib/tools/evidence";
 import type { RunStep, StepEvidence } from "@/lib/tools/run-steps";
@@ -112,8 +112,12 @@ const FIND_CARRIED: Words = ["Finding the video it was built on", "Found the vid
  * live in the chip (`evidence.source`), never in the words (decision 3).
  */
 const SOURCE = { picked: "Picked the video to build on", carried: "Building on the same video" } as const;
-/** Covers on the find step: a row of pictures says they were looked through, and no more. */
-const MAX_FIND_COVERS = 5;
+/**
+ * Covers on the find step: a row of pictures says they were looked through, and no more. All six the pick
+ * compares (owner 2026-12-08); the same cap as gather-for-run.ts (derive-slots.test.ts keeps them equal).
+ * While the step looks, it goes out with this many empty slots (`evidence.slots`), replaced by the covers.
+ */
+export const MAX_FIND_COVERS = 6;
 
 /** The writing step of each grounded skill: on the picked video, or plain when there is none. */
 const WRITE: Readonly<Record<string, { plain: Words; onSource: Words }>> = {
@@ -156,9 +160,10 @@ const DISPATCH_STEP: Readonly<Record<string, Words>> = {
 };
 
 /**
- * The chat's own work, by its step kind (chat-steps.ts). Its step frames carry no failure (a lookup
- * that failed still ends `done`), so a checkpoint says what was done, never that it succeeded: "Searched
- * the web", not "Found …". The model's argument (the frame's `detail`) is the evidence.
+ * The chat's own work, by its step kind (chat-steps.ts). A web or page lookup that ran and failed ends
+ * `done` with `failed: true` (live sample D6) and is crossed in its working words; any other done step says
+ * what was done, never that it succeeded: "Searched the web", not "Found …". The model's argument (the
+ * frame's `detail`) is the evidence.
  *
  * A step frame is NOT proof the call ran: the tracker starts a step when the tool's name streams in and
  * ends every one it started, so a library search the governor refuses, a web lookup past the turn's cap
@@ -176,6 +181,9 @@ const TOOL_WORDS: Readonly<Record<StepKind, Words>> = {
 /** No count (owner 2026-08-05, §3.3a.1): the pages are drawn as chips beside it. */
 const READ_PAGES = "Read these pages";
 
+/** The source step before it lands, on a run that looks through proven videos (it has no working form). */
+const PICK_PENDING = "Picking the video to build on";
+
 /** Every word a step can be given from the tables (derive.test.ts holds them to the honesty rules). */
 export const STEP_WORDS: readonly string[] = [
   ...Object.values(FIND),
@@ -186,7 +194,68 @@ export const STEP_WORDS: readonly string[] = [
   ...Object.values(DISPATCH_STEP).flatMap((w) => [...w]),
   ...Object.values(TOOL_WORDS).flatMap((w) => [...w]),
   READ_PAGES,
+  PICK_PENDING,
 ];
+
+/** A step not reached yet: drawn dim after the run's real steps. Never sent, never stored. */
+export interface PlannedStep {
+  id: string;
+  words: string;
+}
+
+/** The fixed pipelines whose stages speak (remix, explore), in their real order. */
+const FIXED_ORDER: Readonly<Record<string, readonly string[]>> = {
+  remix: ["Resolving", "Decoding", "Adapting"],
+  explore: ["Pulling outliers", "Scoring for your audience"],
+};
+
+/** The prefix of the run in progress: the latest dispatch's ("2:"), or none. The chat's own steps are not a run's. */
+function currentPrefix(steps: readonly RunStep[]): string {
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const id = steps[i]!.id;
+    if (id.startsWith("tool:")) continue;
+    return /^\d+:/.exec(id)?.[0] ?? "";
+  }
+  return "";
+}
+
+/**
+ * The steps a run has not reached yet, on a skill whose pipeline is fixed (owner 2026-12-08: hooks, ideas,
+ * script, remix, explore; the video test's in PR B). Drawn dim after its real steps, so the creator sees
+ * where the run is. Projected from what the server reported, never from a guess at what it will do:
+ *
+ * - hooks / ideas / script: find → the pick → the writing. No step yet: all three. The find closed with
+ *   no video ("No proven video to build on"): the pick is skipped, so it is removed, never left hollow, and
+ *   the writing is plain. Grounding off: the writing arrives first, and nothing is left to plan.
+ * - remix: get → decode → adapt; explore: find → check. Each stage after the last one reported.
+ * - A run with a failed step plans nothing: it stopped there. Any other run (a chat turn, an account read
+ *   whose two phases race, a refine, a dispatched read) adds its steps as they happen.
+ */
+export function plannedSteps(skill: string, steps: readonly RunStep[]): PlannedStep[] {
+  const prefix = currentPrefix(steps);
+  const run = steps.filter((s) => !s.id.startsWith("tool:") && (prefix ? s.id.startsWith(prefix) : !/^\d+:/.test(s.id)));
+  if (run.some((s) => s.status === "failed")) return [];
+  const has = (id: string) => run.find((s) => s.id === `${prefix}${id}`);
+
+  const write = WRITE[skill];
+  if (write) {
+    if (has("write")) return [];
+    if (has("source")) return [{ id: `${prefix}write`, words: write.onSource[0] }];
+    const writing: PlannedStep = { id: `${prefix}write`, words: write.plain[0] };
+    const find = has("find");
+    if (find?.words === FIND.none) return [writing];
+    const carried = find?.words === FIND_CARRIED[0] || find?.words === FIND_CARRIED[1];
+    const pick: PlannedStep = { id: `${prefix}source`, words: carried ? SOURCE.carried : PICK_PENDING };
+    return find ? [pick, writing] : [{ id: `${prefix}find`, words: FIND.active }, pick, writing];
+  }
+
+  const order = FIXED_ORDER[skill];
+  const table = STAGES[skill];
+  if (!order || !table) return [];
+  const entries = order.map((name) => table[name]!);
+  const last = entries.findLastIndex((e) => has(e.id));
+  return entries.slice(last + 1).map((e) => ({ id: `${prefix}${e.id}`, words: e.words[0] }));
+}
 
 /**
  * A run's finished step → the words it showed while it worked (spec §3.3a.4, owner's honesty rule): a step
@@ -217,11 +286,22 @@ type Derived = { state: StepsState; changed: RunStep[] };
 const nothing = (state: StepsState): Derived => ({ state, changed: [] });
 const tense = (words: Words, status: "active" | "done") => (status === "active" ? words[0] : words[1]);
 
+/**
+ * A step's empty slots stand for pictures still to land: a step that stopped working (done, crossed) gets
+ * no more, so it draws only the pictures it has (spec §9).
+ */
+function settled(evidence: StepEvidence | undefined, status: RunStep["status"]): StepEvidence | undefined {
+  if (!evidence || status === "active" || evidence.slots === undefined) return evidence;
+  const rest: StepEvidence = { ...evidence };
+  delete rest.slots;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 /** Put a step in (new: at the end; known: in place), keeping the evidence it had unless it brings its own. */
 function put(state: StepsState, step: RunStep): Derived {
   const i = state.steps.findIndex((s) => s.id === step.id);
   const before: StepEvidence | undefined = i === -1 ? undefined : state.steps[i]!.evidence;
-  const evidence = before && step.evidence ? { ...before, ...step.evidence } : (step.evidence ?? before);
+  const evidence = settled(before && step.evidence ? { ...before, ...step.evidence } : (step.evidence ?? before), step.status);
   const next: RunStep = { id: step.id, words: step.words, status: step.status, ...(evidence ? { evidence } : {}) };
   const steps = i === -1 ? [...state.steps, next] : state.steps.map((s, j) => (j === i ? next : s));
   return { state: { ...state, steps }, changed: [next] };
@@ -264,8 +344,11 @@ function fromStage(state: StepsState, name: string, status: "active" | "done"): 
   const write = WRITE[skill];
   if (write) {
     if (name === GROUNDING_STAGE) {
-      // Lit: the find step works. Ended: nothing yet — the source is announced after assembly.
-      return status === "active" ? put(state, { id: `${prefix}find`, words: FIND.active, status: "active" }) : nothing(state);
+      // Lit: the find step works, its empty slots drawn up front (the covers replace them, `fromFind`).
+      // Ended: nothing yet — the source is announced after assembly.
+      return status === "active"
+        ? put(state, { id: `${prefix}find`, words: FIND.active, status: "active", evidence: { slots: MAX_FIND_COVERS } })
+        : nothing(state);
     }
     if (name === "Generating") {
       let out = nothing(state);
@@ -301,8 +384,9 @@ function fromSource(state: StepsState, e: Extract<StepEvent, { type: "source" }>
   // The find step, if this run lit one, is done now (its covers kept): its video is picked. Never invented.
   const doneWords = state.carried ? FIND_CARRIED[1] : FIND.done;
   const found = workingFind(state) ? put(sourced, { id: `${state.prefix}find`, words: doneWords, status: "done" }) : nothing(sourced);
-  // The one number a step carries: the picked video's own views, in its chip (decision 3).
-  const metric = typeof e.views === "number" && Number.isFinite(e.views) && e.views > 0 ? `${formatCount(e.views)} views` : null;
+  // The one number a step carries: the picked video's own views, in its chip (decision 3). Said as the
+  // hook cards say the same video's views (`viewsLabel`: "477K", never "477.2K" beside a card's "477K").
+  const metric = typeof e.views === "number" && Number.isFinite(e.views) && e.views > 0 ? `${viewsLabel(e.views)} views` : null;
   return andPut(found, {
     id: `${state.prefix}source`,
     words: state.carried ? SOURCE.carried : SOURCE.picked,
@@ -320,9 +404,9 @@ function fromSource(state: StepsState, e: Extract<StepEvent, { type: "source" }>
 
 /**
  * What the find step looked through (decision 24), while the current run's find step still works: it is
- * replaced whole — a later report (the seam's fallback, or a carried pin that failed and retrieved)
- * replaces an earlier one. Pictures only: a compared row's handle, stat and link are not what this step
- * claims. A carried run says so, with no covers: it looked nothing through.
+ * replaced whole — its empty slots too, and a later report (the seam's fallback, or a carried pin that
+ * failed and retrieved) replaces an earlier one. Pictures only: a compared row's handle, stat and link are
+ * not what this step claims. A carried run says so, with no covers and no slots: it looked nothing through.
  */
 function fromFind(state: StepsState, e: Extract<StepEvent, { type: "find" }>): Derived {
   const step = workingFind(state);
@@ -358,6 +442,9 @@ function fromChatStep(state: StepsState, frame: StepFrame): Derived {
   // The model's own argument: a library query or web question is the step's query; a page's site its chip.
   const evidence: StepEvidence | undefined = !detail ? undefined : frame.kind === "page" ? { pages: [detail] } : { query: detail };
   const next = frame.kind === "web" || frame.kind === "page" ? { ...state, lastLookup: { id, kind: frame.kind } } : state;
+  // A lookup that ran and failed (its `done` frame marked, live sample D6): crossed in its working words, its
+  // argument kept — "Searching the web", never "Searched the web" over a search that found nothing.
+  if (frame.failed) return put(next, { id, words: TOOL_WORDS[frame.kind][0], status: "failed", ...(evidence ? { evidence } : {}) });
   return put(next, { id, words: tense(TOOL_WORDS[frame.kind], frame.status), status: frame.status, ...(evidence ? { evidence } : {}) });
 }
 

@@ -46,7 +46,7 @@ const base = { enabled: true, skill: "hooks" as const, platform: "tiktok", query
 const noDistill = { distill: async (q: string) => q };
 
 describe("gatherCorpusForRun — onFind", () => {
-  it("reports the compared rows' covers once, before the pick, pictures only, at most five, unsafe covers skipped", async () => {
+  it("reports the compared rows' covers once, before the pick, pictures only, at most six (owner 2026-12-08), unsafe covers skipped", async () => {
     const order: string[] = [];
     const reports: FindReport[] = [];
     const rows = [
@@ -57,6 +57,7 @@ describe("gatherCorpusForRun — onFind", () => {
       example("e"),
       example("f"),
       example("g"),
+      example("h"),
     ];
     const retrieve: Retrieve = async () => ({ examples: rows, enough: true, stats });
     const r = await gatherCorpusForRun(
@@ -75,7 +76,7 @@ describe("gatherCorpusForRun — onFind", () => {
     expect(reports).toEqual([
       {
         carried: false,
-        items: ["a", "c", "d", "e", "f"].map((id) => ({ kind: "video", image: `https://cdn.example/${id}.jpg` })),
+        items: ["a", "c", "d", "e", "f", "g"].map((id) => ({ kind: "video", image: `https://cdn.example/${id}.jpg` })),
       },
     ]);
     // Before the pick's own evidence: the compared rows are what the find step looked through.

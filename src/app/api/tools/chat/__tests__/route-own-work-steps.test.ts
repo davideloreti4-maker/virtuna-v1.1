@@ -133,7 +133,7 @@ describe("a dispatched run's end, through the route", () => {
     expect(stepsOf(sse).find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
     expect(storedSteps(deriveRowId(TURN, "text")).find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
     expect(questionRun().steps.find((s) => s.id === "source")!.evidence!.source).toEqual(chip);
-    // The turn answered (in words): its run is not ended failed, only the dispatched run is crossed.
-    expect(questionRun().ended).toBeUndefined();
+    // The turn answered (in words): its run ends done, not failed; only the dispatched run is crossed.
+    expect(questionRun().ended).toBe("done");
   });
 });

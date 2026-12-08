@@ -117,7 +117,7 @@ describe("POST /api/tools/explore — its steps, kept on the question the client
       ["find", "done"],
       ["check", "done"],
     ]);
-    expect(question!.run!.ended).toBeUndefined();
+    expect(question!.run!.ended).toBe("done");
     expect(answer!.steps!.map((s) => s.words)).toEqual(["Found videos", "Checked them against your audience"]);
   });
 
@@ -161,7 +161,7 @@ describe("POST /api/tools/explore — its steps, kept on the question the client
 });
 
 describe("POST /api/tools/explore — a Retry keeps its steps on the same question", () => {
-  it("failed, then Retry: the question row starts again (new start, not ended) and takes the Retry's steps; one question, one answer", async () => {
+  it("failed, then Retry: the question row starts again (new start, not ended) and takes the Retry's steps, ending `done`; one question, one answer", async () => {
     // The composer's send: the question, named for its run, then the run (which finds nothing).
     await userTurn({ text: "app promo", skill: "explore" });
     const [stored] = await loadMessages(THREAD);
@@ -188,7 +188,7 @@ describe("POST /api/tools/explore — a Retry keeps its steps on the same questi
     const [question, answer] = rows;
     expect(question!.id).toBe(stored!.id);
     expect(question!.run).toMatchObject({ skill: "explore", startedAt: restarted!.run!.startedAt });
-    expect(question!.run!.ended).toBeUndefined();
+    expect(question!.run!.ended).toBe("done");
     expect(question!.run!.steps.map((s) => [s.id, s.status])).toEqual([
       ["find", "done"],
       ["check", "done"],

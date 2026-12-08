@@ -155,7 +155,8 @@ describe("new look: the read's question is stored at the start", () => {
       ["profile", "done", "Found your profile"],
       ["posts", "done", "Read your recent posts"],
     ]);
-    expect(question!.run!.ended).toBeUndefined();
+    // The read is stored under it: the run is over (live sample D1).
+    expect(question!.run!.ended).toBe("done");
     expect(answer!.role).toBe("assistant");
     expect(answer!.blocks.map((b) => b.type)).toEqual(["run-header", "account-read"]);
     expect(answer!.steps!.map((s) => s.id)).toEqual(["profile", "posts"]);

@@ -175,7 +175,8 @@ describe("POST /api/tools/script — its steps, through the real runner", () => 
     expect((answer[4] as { steps: Array<{ id: string }> }).steps.map((s) => s.id)).toEqual(["find", "source", "write"]);
     const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { skill: string; ended?: string } };
     expect(stored.run.skill).toBe("script");
-    expect(stored.run.ended).toBeUndefined();
+    // Its answer rows are stored: the run is over (live sample D1).
+    expect(stored.run.ended).toBe("done");
   });
 
   it("the writer fails and the runner swallows it (no card, no error frame): the write step is crossed live and stored, and the run is ended", async () => {
@@ -239,8 +240,10 @@ describe("POST /api/tools/script — its steps, through the real runner", () => 
       ["write", "active", "Writing your script on its beats"],
       ["write", "done", "Wrote your script on its beats"],
     ]);
-    // A carried run looked nothing through: no row of covers; the video and its views in the chip.
-    expect(steps.slice(0, 3).every((s) => s.evidence === undefined)).toBe(true);
+    // A carried run looked nothing through: no row of covers; the video and its views in the chip. The find
+    // step is lit with its empty slots, and the seam says it is carried in the same tick: no slot after that.
+    expect(steps[0]!.evidence).toEqual({ slots: 6 });
+    expect(steps.slice(1, 3).every((s) => s.evidence === undefined)).toBe(true);
     expect((steps[3]!.evidence as { source: { handle: string; metric?: string } }).source).toMatchObject({ handle: "nia.makes", metric: "2.1M views" });
     const stored = db.tables.messages!.find((m) => m.id === "q-1")!.body as { run: { steps: Array<{ id: string; words: string; evidence?: { source?: unknown } }> } };
     expect(stored.run.steps.find((s) => s.id === "source")).toMatchObject({

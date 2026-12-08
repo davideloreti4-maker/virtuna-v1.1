@@ -24,7 +24,8 @@ describe("createRunRecorder", () => {
     recorder.send("stage", { name: "Finding proven outliers", status: "active" });
     recorder.send("content", { blocks: [] });
     expect(frames.map(([event]) => event)).toEqual(["status", "stage", "run-step", "content"]);
-    expect(frames[2]![1]).toEqual({ id: "find", words: "Looking through proven videos", status: "active" });
+    // Its empty slots go out with it (owner 2026-12-08): the compared covers fill them.
+    expect(frames[2]![1]).toEqual({ id: "find", words: "Looking through proven videos", status: "active", evidence: { slots: 6 } });
   });
 
   it("the source frame (a HookProof) closes the find step and becomes the picked step, with its cover and its views in the chip", () => {
@@ -33,7 +34,8 @@ describe("createRunRecorder", () => {
     recorder.send("stage", { name: "Finding proven outliers", status: "done" });
     recorder.send("source", { handle: "nia.makes", coverUrl: "https://cdn.example/c.jpg", videoUrl: null, views: 2_100_000, multiplier: 14 });
     expect(steps()).toEqual([
-      { id: "find", words: "Looking through proven videos", status: "active" },
+      { id: "find", words: "Looking through proven videos", status: "active", evidence: { slots: 6 } },
+      // Done: no empty slot beside a finished step.
       { id: "find", words: "Looked through proven videos", status: "done" },
       { id: "source", words: "Picked the video to build on", status: "done", evidence: { source: { handle: "nia.makes", image: "https://cdn.example/c.jpg", metric: "2.1M views" } } },
     ]);
