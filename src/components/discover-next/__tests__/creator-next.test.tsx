@@ -65,7 +65,7 @@ const TOP: PulledVideo = {
   captioned: true,
   likes: 4_200,
   comments: 310,
-  videoUrl: "https://videos.example/jay.makes/1",
+  videoUrl: "https://www.tiktok.com/@jay.makes/video/7300000000000000001",
   posted: "Posted 12 Jul",
 };
 const SECOND: PulledVideo = {
@@ -77,7 +77,7 @@ const SECOND: PulledVideo = {
   multiplier: 1.5,
   proven: false,
   beat: true,
-  videoUrl: "https://videos.example/jay.makes/2",
+  videoUrl: "https://www.tiktok.com/@jay.makes/video/7300000000000000002",
 };
 
 const FIGURES: Figure[] = [

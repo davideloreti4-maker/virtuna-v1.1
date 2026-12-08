@@ -1,0 +1,64 @@
+/*
+ * Section 1's window (steal-screens.tsx): four of the app's screens at 1:1 on a phone, as the app draws them dark
+ * (discover-next/discover-screen.tsx, video-card.tsx, cover-look.ts, video-screen.tsx, remix-sheet.tsx; the chat is the
+ * tour's own parts under app.module.css's .app). Sizes are the app's: Tailwind classes read as px. The screens' start
+ * positions are here; steal-engine.ts moves them with transforms only.
+ */
+
+.fade { position: absolute; inset: 0; }
+.screen { position: absolute; inset: 0; overflow: hidden; background: #191919; will-change: transform; }
+.screen[data-sx="video"],
+.screen[data-sx="chat"] { transform: translateX(100%); }
+.scroll { will-change: transform; }
+
+/* the three tabs, underlined (discover-tabs.tsx) */
+.tabs { display: flex; gap: 24px; margin-top: 4px; padding: 0 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); font-size: 15px; font-weight: 560; }
+.tabs span { position: relative; display: flex; height: 44px; align-items: center; color: rgba(255, 255, 255, 0.57); }
+.tabs span[data-on] { color: #efefef; }
+.tabs span[data-on]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: #efefef; }
+/* the search, with Filter at its end */
+.search { display: flex; height: 44px; align-items: center; gap: 10px; margin: 12px 16px 0; padding: 0 12px 0 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.57); }
+.search svg { flex: none; width: 18px; height: 18px; }
+.search span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 22px; color: rgba(255, 255, 255, 0.4); }
+/* the grid: two across, 2 by 3 cards */
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 16px 16px; }
+.card { position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 16px; background: #262626; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); transition: transform 0.15s ease; }
+.card img,
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.shade { position: absolute; left: 0; right: 0; bottom: 0; height: 58%; background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.62) 50%, rgba(0, 0, 0, 0) 100%); }
+.badge { position: absolute; left: 8px; top: 8px; display: flex; height: 26px; align-items: center; gap: 4px; padding: 0 10px 0 8px; border-radius: 999px; background: rgba(20, 20, 19, 0.62); color: #ffffff; font-size: 12px; font-weight: 640; font-variant-numeric: tabular-nums; }
+.foot { position: absolute; left: 11px; right: 11px; bottom: 10px; display: flex; flex-direction: column; gap: 3px; color: #ffffff; }
+.foot b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 1.22; font-weight: 640; }
+.foot > span { display: flex; min-width: 0; font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.74); white-space: pre; font-variant-numeric: tabular-nums; }
+.by { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* the video's page: its cover, its two buttons on it, its words; the actions docked at the foot */
+.vpage { height: 100%; padding: 12px 16px 0; will-change: transform; }
+.cover { position: relative; height: 408px; overflow: hidden; border-radius: 24px; background: #262626; }
+.cover img { object-position: 50% 12%; }
+.cbtns { position: absolute; right: 12px; top: 12px; display: flex; gap: 8px; }
+.cbtns span { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 50%; background: rgba(20, 20, 19, 0.62); color: #ffffff; }
+.cbtns svg { width: 18px; height: 18px; }
+.cwords { position: absolute; left: 16px; right: 16px; bottom: 16px; color: #ffffff; }
+.cwords b { display: block; margin-top: 6px; font-size: 18px; line-height: 22px; font-weight: 640; letter-spacing: -0.012em; }
+.cwords > span:last-child { display: block; margin-top: 6px; font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.74); }
+.times { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 640; }
+.dock { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 14px; background: #191919; box-shadow: 0 -16px 16px -4px #191919; }
+.primary { display: flex; height: 48px; align-items: center; justify-content: center; border-radius: 12px; background: #efefef; color: #191919; font-size: 15px; font-weight: 560; transition: transform 0.15s ease; }
+.second { display: flex; height: 48px; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); font-size: 15px; font-weight: 560; transition: background-color 0.15s ease, transform 0.15s ease; }
+.second svg { width: 17px; height: 17px; }
+.second[data-press] { background: rgba(255, 255, 255, 0.12); transform: scale(0.97); }
+
+/* the sheet over the page (sheet-shell.tsx): the grab, the question, the field, Remix */
+.scrim { position: absolute; inset: 0; background: #000000; opacity: 0; pointer-events: none; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 16px 16px; border-radius: 20px 20px 0 0; background: #262626; transform: translateY(110%); will-change: transform; }
+.grab { display: block; width: 36px; height: 4px; margin: 0 auto; border-radius: 4px; background: rgba(255, 255, 255, 0.2); }
+.ask { margin-top: 16px; font-size: 16px; line-height: 22px; font-weight: 560; letter-spacing: -0.01em; }
+.field { height: 66px; margin-top: 14px; padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); font-size: 16px; line-height: 22px; }
+.field i { display: inline-block; width: 1.5px; height: 18px; margin-left: 1px; vertical-align: -3px; background: #efefef; opacity: 0; }
+.sheet .primary { margin-top: 12px; }
+
+/* the chat: the band, the thread, the field; the view closes in on the card at the end */
+.zoom { position: absolute; inset: 0; display: flex; flex-direction: column; will-change: transform; }
+.zoom > :global(.ax-thread) { flex: 1; min-height: 0; height: auto; }
+.zoom :global(.ax-slot) { transition: transform 0.15s ease; }

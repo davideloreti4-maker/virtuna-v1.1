@@ -39,7 +39,7 @@ import { SectionHead } from "./section-head";
  * width: on a 390 phone two cards and the edge of a third.
  *
  * A tap on the card opens its preview in the app (a bottom sheet on a phone, a dialog from md up): the
- * line whole, the still, its numbers and its creator, Remix, and the original on TikTok as a link.
+ * line whole, the still, its numbers and its creator, Remix, and the original on its platform as a link.
  *
  * While the picks load: four outlines in the same place, so nothing moves when they land. Loaded and
  * empty (or failed): nothing, and no space.

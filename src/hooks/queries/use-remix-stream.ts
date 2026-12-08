@@ -299,8 +299,9 @@ export function useRemixStream(streamOpts: StreamHookOptions = {}): UseRemixStre
           throw new CreditWallRefusal(err.message);
         }
         const refusal = err as { error?: string; message?: string };
-        // The route's refusal of a link that is not TikTok, before anything ran: named, so the turn
-        // reads that sentence and not "the generation dropped out" (run-failure.ts, `unsupportedLink`).
+        // The route's refusal of a link that is not a TikTok or Instagram video, before anything ran:
+        // named, so the turn reads that sentence and not "the generation dropped out" (run-failure.ts,
+        // `unsupportedLink`).
         if (refusal.error === REMIX_UNSUPPORTED_LINK.error) {
           throw Object.assign(new Error(refusal.message ?? REMIX_UNSUPPORTED_LINK.message), { unsupportedLink: true });
         }

@@ -8,8 +8,9 @@
 import { describe, expect, it } from "vitest";
 
 import { NEXT_PLACEHOLDER_BY_TOOL } from "@/components/thread-next/field-copy";
-import { AUDIENCE_RING as APP_AUDIENCE_RING } from "@/lib/audience-next/audience-model";
-import { AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
+import { AUDIENCE_RING as APP_AUDIENCE_RING, GROUPS_FIRST } from "@/lib/audience-next/audience-model";
+import { allGroups, AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
+import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
 import { timesLabel as appTimes, viewsLabel as appViews } from "@/lib/multiple-words";
 import { COUNT_WORDS as APP_COUNT_WORDS, countAt as appCountAt, OF_VIEWERS as APP_OF_VIEWERS } from "@/lib/result/count";
 import { HEAVY_PCT, sceneEndShareAt as appSceneEnd, watchingAt as appWatchingAt } from "@/lib/result/curve";
@@ -51,11 +52,10 @@ import {
   viewsLabel,
   watchingAt,
 } from "../platform/panel-kit";
-import { OPEN, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
+import { OPEN, ROWS_FIRST, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
 import { CHIPS, HOOKS_ASK, LABELS, packWords, REPLY, SCRIPT_ASK, SOURCE_STATS } from "../platform/panels/chat";
-import { CAPTION, headingAt, LEFT } from "../platform/panels/scroll-engine";
 import { SAMPLE } from "../sample";
-import { WORDS } from "../words";
+import { APP as STEAL_APP } from "../steal/steal-screens";
 
 /* the example account as the app's own model of a run (lib/result/types.ts `Audience`): one viewer per group, as heavy
    as its share, leaving in the scene that ends at its `goneBy` */
@@ -129,8 +129,6 @@ describe("the example account, run through the app's own rules", () => {
     expect(ROWS_STAYED.map((g) => g.name)).toEqual(stayed.map((r) => r.name));
     expect(absent).toEqual([]);
     expect(IN_APP_ORDER.map((g) => g.name)).toEqual(groupsAt(audience, verdict, 0).map((r) => r.name));
-    expect([LEFT, headingAt(false), headingAt(true)]).toEqual(["Left", "Watching", "Stayed"]);
-    expect(CAPTION).toBe("One simulated viewer per group.");
   });
 
   it("lays the ring out with the app's own function: a dot a viewer, a wedge a group", () => {
@@ -178,6 +176,7 @@ describe("the words inside the panels are the app's own", () => {
       shareOf: shareOf("your"),
       judge: S.judge,
       seen: seenIn("your"),
+      all: allGroups,
     });
     expect(sheetOf(OPEN).count).toBe(groupCount(BY_SHARE[OPEN]!.share * 10));
   });
@@ -211,9 +210,24 @@ describe("the words inside the panels are the app's own", () => {
   });
 
   it("none of the invented words is left in what the panels say", () => {
-    const said = JSON.stringify([WORDS_APP, LABELS, CHIPS, REPLY, SCRIPT_ASK, HOOKS_ASK, SOURCE_STATS, WORDS.platform, WORDS.why]);
+    const said = JSON.stringify([WORDS_APP, LABELS, CHIPS, REPLY, SCRIPT_ASK, HOOKS_ASK, SOURCE_STATS, STEAL_APP]);
     for (const gone of ["Stays for", "Scrolls when", "usual”", "× usual", "Simulate the new opening", "Message Attila", "of every 100 viewers", "Tested again", "Remix this for me"]) {
       expect(said, gone).not.toContain(gone);
     }
+  });
+
+  it("section 1's window says what the app's Discover, video page and remix sheet say (lib/discover-next/discover-words.ts)", () => {
+    const D = DISCOVER_STRINGS;
+    expect(STEAL_APP.tabs).toEqual([D.tabs.videos, D.tabs.collections, D.tabs.watchlist]);
+    expect(STEAL_APP.search).toBe(D.placeholders.videos);
+    expect(STEAL_APP.test).toBe(D.video.test);
+    expect(STEAL_APP.remix).toBe(D.video.remix);
+    expect(STEAL_APP.sheet).toBe(D.remixSheet.title);
+    expect(STEAL_APP.go).toBe(D.remixSheet.button);
+    // the multiple's words on the video's page are the remix card's (the app writes both from one basis)
+    expect(SOURCE_STATS.startsWith(`10× ${STEAL_APP.their}`)).toBe(true);
+    // the groups card's last row (audience-next/groups-card.tsx: GROUPS_FIRST rows, then "All 10")
+    expect(ROWS_FIRST).toBe(GROUPS_FIRST);
+    expect(WORDS_APP.all(10)).toBe(allGroups(10));
   });
 });

@@ -3,10 +3,10 @@
  * Audience tab open. Pure: data in, strings out. hero.tsx writes them into the window on the server, so the first frame
  * is the whole result before any script; film-engine.ts then moves the same nodes (it never rebuilds them).
  *
- * Drawn the way the app draws it, in its design px and its dark look: result-header, first-block (WideFrame / FirstCard /
- * LineFrame), player, viewer-count, moment, curve, scene-strip, panel-switch, audience-panel + audience-ring,
- * brain-panel (src/components/result/**), and on a phone the shell's pushed header (shell/pushed-header.tsx).
- * Two layouts: `d` = the app's wide window (the page whole), else its phone screen down to the sentence row.
+ * Drawn the way the app draws it, in its design px and its dark look: result-header, first-block (WideFrame /
+ * LineFrame), player, viewer-count, moment, curve, scene-strip, panel-switch, audience-panel + audience-ring
+ * (src/components/result/**). One layout: the app's wide window, the page whole (the film shows from 960 px; under it
+ * the hero's window is the test story, story.tsx).
  */
 import { EXAMPLE_CLIP, EXAMPLE_CLIP_FIRST, EXAMPLE_CLIP_MOMENT } from "../sample";
 import {
@@ -15,17 +15,12 @@ import {
   LEFT,
   lineY,
   lookOf,
-  momentLine,
   PLOT,
-  restWord,
   SCENE_LINE,
   SENTENCE,
-  SIG,
-  SIG_W,
   SPOKEN,
   STAYED,
   stayedWord,
-  TITLE,
   wordOf,
   type RingGroup,
 } from "./film-data";
@@ -40,29 +35,19 @@ export const PICS = {
   scene: (k: number) => `/landing/vf-s${k}.webp`,
   /** the named scene's frame (0:02) */
   moment: EXAMPLE_CLIP_MOMENT,
-  /** the app's 3D brain in its dark porcelain look, at rest and at 0:07, on a transparent ground (the stage is CSS) */
-  brainRest: "/landing/hf-brain-rest.webp",
-  brainLit: "/landing/hf-brain-at7.webp",
 } as const;
 /** The files' own sizes, written on each <img> (every box below also fixes its size in hero.module.css). */
 const WH = {
   poster: 'width="432" height="768"',
   scene: 'width="144" height="256"',
   moment: 'width="360" height="640"',
-  brain: 'width="502" height="384"',
 } as const;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const f1 = (n: number) => n.toFixed(1);
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
 
-/* ── the app's glyphs: the shell's line icons (shell/icons.tsx: 24 x 24, stroke 1.75) and the player's filled marks ── */
-const ic = (d: string) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const I = {
-  back: '<path d="m14.5 6-6 6 6 6"/>',
-  compose: '<path d="M12 5H7.5A2.5 2.5 0 0 0 5 7.5v9A2.5 2.5 0 0 0 7.5 19h9a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M17.7 4.3a1.8 1.8 0 0 1 2.5 2.5L12.5 14.5l-3.2.7.7-3.2z"/>',
-} as const;
+/* ── the app's glyphs: the player's filled marks ── */
 const glyph = (cls: string, d: string) => `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${d}</svg>`;
 const PLAY = '<path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l11-6.8a.6.6 0 0 0 0-1L8.9 4.7a.6.6 0 0 0-.9.5z"/>';
 const PAUSE = '<rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/>';
@@ -126,8 +111,8 @@ const lineFrame = (id: string, { w, h, strip }: { w: number; h: number; strip: n
   `<div class="vf-ss">${stripHtml(w, strip)}</div><div class="vf-tm"><span>${tcode(0)}</span><span>${tcode(CLIP)}</span></div></div>`;
 /* the tile (player.tsx): the clip's first frame and the play mark. The picture stays painted for good: the engine lays
    the clip over it and shows the clip only while it holds the frame the film wants, so the tile is never empty. While
-   it plays, on a wide window, the mark stays as Pause. backdrop-filter is written inline: the CSS pipeline here drops
-   it from stylesheets. */
+   it plays the mark stays, as Pause. backdrop-filter is written inline: the CSS pipeline here drops it from
+   stylesheets. */
 const tile = () =>
   `<div class="vf-tile"><img class="vf-pic" src="${PICS.poster}" ${WH.poster} alt=""><span class="vf-shade"></span>` +
   `<span class="vf-pm" style="-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)">${glyph("vf-gp", PLAY)}${glyph("vf-gs", PAUSE)}</span></div>`;
@@ -139,8 +124,8 @@ const under = () =>
 const moment = () =>
   `<div class="vf-mo"><span class="vf-mf"><img src="${PICS.moment}" ${WH.moment} alt=""><span>${glyph("vf-gp", PLAY)}</span></span>` +
   `<span class="vf-mx"><b>${esc(SENTENCE)}</b><span>${esc(SCENE_LINE)}</span><span>“${esc(SPOKEN)}”</span></span></div>`;
-/* Brain · Engagement · Audience (panel-switch.tsx) */
-const tabs = () => '<div class="vf-tabs"><span>Brain</span><span>Engagement</span><span class="on">Audience</span></div>';
+/* Audience · Engagement (panel-switch.tsx: Audience first; the Brain page folded into Engagement, owner 2026-12-07) */
+const tabs = () => '<div class="vf-tabs"><span class="on">Audience</span><span>Engagement</span></div>';
 
 /* ── Audience (audience-panel.tsx, side by side: the ring's card and the rows' card, 1 : 1.15) ── */
 
@@ -228,68 +213,12 @@ const rowsHtml = () => `<h4>Left</h4><ul>${LEFT.map(row).join("")}</ul><h4>${sta
 const audience = () =>
   `<div class="vf-au"><div class="vf-card vf-rc">${ringSvg(GROUPS, 56, 124)}</div><div class="vf-card vf-rows"><div class="hf-rows">${rowsHtml()}</div><p>One simulated viewer per group.</p></div></div>`;
 
-/* ── Brain (brain-panel.tsx): the brain's card (the app's render: the rest still, and the one at 0:07 lighting up over it
-   as that moment arrives), and the signals' card: the moment the rows are read at, four signals, each its curve against
-   its resting level (dashed), ink up to the playhead, a coral line at the playhead while the video plays, a dot, and a
-   word. ── */
-/* a monotone cubic through the points (no overshoot between the seconds) */
-function mono(xs: number[], ys: number[]) {
-  const n = xs.length;
-  const d: number[] = [];
-  const m: number[] = [];
-  for (let i = 0; i < n - 1; i++) d[i] = (ys[i + 1]! - ys[i]!) / (xs[i + 1]! - xs[i]!);
-  m[0] = d[0]!;
-  m[n - 1] = d[n - 2]!;
-  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1]! * d[i]! <= 0 ? 0 : (d[i - 1]! + d[i]!) / 2;
-  for (let i = 0; i < n - 1; i++) {
-    if (d[i] === 0) {
-      m[i] = m[i + 1] = 0;
-      continue;
-    }
-    const a = m[i]! / d[i]!;
-    const b = m[i + 1]! / d[i]!;
-    const h = Math.hypot(a, b);
-    if (h > 3) {
-      m[i] = (3 * a * d[i]!) / h;
-      m[i + 1] = (3 * b * d[i]!) / h;
-    }
-  }
-  let p = `M${f1(xs[0]!)} ${f1(ys[0]!)}`;
-  for (let i = 0; i < n - 1; i++) {
-    const h = (xs[i + 1]! - xs[i]!) / 3;
-    p += `C${f1(xs[i]! + h)} ${f1(ys[i]! + m[i]! * h)} ${f1(xs[i + 1]! - h)} ${f1(ys[i + 1]! - m[i + 1]! * h)} ${f1(xs[i + 1]!)} ${f1(ys[i + 1]!)}`;
-  }
-  return p;
-}
-const IX = Array.from({ length: CLIP + 1 }, (_, k) => k);
-const sigSvg = (id: string, k: number, W: number) => {
-  const [, , ry, v] = SIG[k]!;
-  const x = (s: number) => (s / CLIP) * W;
-  const d = mono(IX.map(x), v.map((u) => ry - u / 2));
-  return (
-    `<svg width="${W}" height="34" viewBox="0 0 ${W} 34"><defs><path id="${id}l" d="${d}"/><clipPath id="${id}c"><rect class="hf-sc" x="-3" y="-6" width="${W + 3}" height="46"/></clipPath></defs>` +
-    `<path d="M0 ${ry}H${W}" stroke="var(--fx-ink3)" stroke-width="1.25" stroke-dasharray="2 4"/><use href="#${id}l" fill="none" stroke="var(--fx-ink3)" stroke-width="1.5" stroke-linecap="round"/>` +
-    `<use href="#${id}l" fill="none" stroke="var(--fx-ink)" stroke-width="2.25" stroke-linecap="round" clip-path="url(#${id}c)"/><path class="hf-mk" d="M0 0V34" stroke="var(--fx-below)" stroke-width="2"/>` +
-    `<circle class="hf-sd" cx="${W}" cy="${ry - v[CLIP]! / 2}" r="4" fill="var(--fx-ink)" stroke="var(--fx-card)" stroke-width="2"/></svg>`
-  );
-};
-const brainPanel = (id: string) =>
-  `<div class="hf-br"><div class="vf-card hf-bs"><img class="hf-bi" src="${PICS.brainRest}" ${WH.brain} alt="" loading="lazy" decoding="async"><img class="hf-bi hf-bl" src="${PICS.brainLit}" ${WH.brain} alt="" loading="lazy" decoding="async">` +
-  `<span class="hf-bc"></span><span class="hf-lg"><span>calm</span><i></i><span>active</span></span></div>` +
-  `<div class="vf-card hf-sg"><p>${momentLine(CLIP)}</p><div>${SIG.map(([n, m, , v], k) => `<div class="hf-sr"><span class="hf-sn"><b>${n}</b><span>${m}</span></span>${sigSvg(`${id}s${k}`, k, SIG_W)}<span class="hf-sw">${restWord(v[CLIP]!)}</span></div>`).join("")}</div></div></div>` +
-  '<p class="hf-cap">A model of attention, not a scan.</p>';
-/* the switch's panels, one shown at a time: k is the tab (0 Brain, 2 Audience) */
-const panels = (id: string) =>
-  `<div class="hf-pans"><div class="hf-pn" data-k="0">${brainPanel(id)}</div><div class="hf-pn on" data-k="2">${audience()}</div></div>`;
+/* the switch's panel: Audience, its first tab (the film never changes tab) */
+const panels = () => `<div class="hf-pans"><div class="hf-pn on" data-k="0">${audience()}</div></div>`;
 
-/* ── the screen ──
-   Wide (result-page.tsx + WideFrame): the header row (Back, the title); the tile and the count at the left; at the right
-   the sentence's card, the line's card, the switch and the panel.
-   Phone (the shell's band + PhoneResult): Back, the title, New chat; the first card (the tile, the count, the line); the
-   sentence 18 under it. The switch and the panels come under that on a real phone, below this stage. */
-export const resultHtml = (d: boolean) =>
-  d
-    ? `<div class="hf-tb"><span class="hf-btn">${ic(I.back)}</span><b>${TITLE}</b></div><div class="vf vf-d"><div class="vf-left">${tile()}${under()}</div><div class="vf-right"><div class="vf-card vf-sc">${moment()}</div>` +
-      `<div class="vf-card vf-lc">${lineFrame("hfd", PLOT.desk)}</div><div class="vf-rest">${tabs()}${panels("hfd")}</div></div></div>`
-    : `<div class="hf-band"><span class="hf-btn">${ic(I.back)}</span><b>${TITLE}</b><span class="hf-btn">${ic(I.compose)}</span></div><div class="vf vf-p"><div class="vf-card vf-fc"><div class="vf-tb">${tile()}</div>${under()}<div class="vf-lb">${lineFrame("hfp", PLOT.phone)}</div></div>` +
-      `<div class="vf-mt">${moment()}</div></div>`;
+/* ── the screen (result-page.tsx + WideFrame) ──
+   No header row (owner 2026-12-08: no top bar in the animations); the tile and the count at the left; at the right the sentence's card, the line's
+   card, the switch and the panel. */
+export const resultHtml = () =>
+  `<div class="vf vf-d"><div class="vf-left">${tile()}${under()}</div><div class="vf-right"><div class="vf-card vf-sc">${moment()}</div>` +
+  `<div class="vf-card vf-lc">${lineFrame("hfd", PLOT)}</div><div class="vf-rest">${tabs()}${panels()}</div></div></div>`;

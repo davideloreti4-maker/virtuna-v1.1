@@ -7,8 +7,8 @@
  * with the composer's own platform, and the brief the creator wrote in Discover's sheet when there is one. Under React's StrictMode too (`next dev`), whose second run of the
  * mount effects must neither lose the taken request nor run it twice.
  *
- * Never from an address. Nothing left: nothing sent. A video of a platform the engine cannot read
- * (it fetches the source with the TikTok scraper): nothing sent.
+ * Never from an address. Nothing left: nothing sent. A video of a platform Remix does not read
+ * (`REMIX_PLATFORMS`: TikTok and Instagram): nothing sent.
  *
  * The real composer. Stand-ins only for what cannot run here: the network (`fetch`), the router, the
  * storage client, and the flags (on, as the dev server runs).
@@ -154,8 +154,20 @@ describe("a remix left by Discover, on a blank new chat", () => {
     expect(remixRequests()).toEqual([]);
   });
 
-  it("a video of a platform the engine cannot read (an Instagram link): taken, nothing sent", async () => {
-    leaveRemixFrom({ url: "https://www.instagram.com/reel/abc/", platform: "instagram" });
+  it("an Instagram reel left by Discover: ONE remix request with the reel's link (spec 2026-12-07 §3 PR2)", async () => {
+    const reel = "https://www.instagram.com/reel/DgkqUK1xkF0/";
+    leaveRemixFrom({ url: reel, platform: "instagram" });
+    await land(<Composer />);
+    await waitFor(() => expect(remixRequests()).toHaveLength(1));
+    await settle(150);
+    expect(remixRequests()).toHaveLength(1);
+    // The source is the reel; `platform` stays the composer's run target, as for a TikTok remix.
+    expect(remixRequests()[0]!.body).toMatchObject({ url: reel, platform: "tiktok" });
+    expect(takeRemixFrom()).toBeNull();
+  });
+
+  it("a video of a platform Remix does not read (a YouTube link): taken, nothing sent", async () => {
+    leaveRemixFrom({ url: "https://www.youtube.com/shorts/dQw4w9WgXcQ", platform: "youtube" });
     await land(<Composer />);
     await settle(150);
     expect(remixRequests()).toEqual([]);

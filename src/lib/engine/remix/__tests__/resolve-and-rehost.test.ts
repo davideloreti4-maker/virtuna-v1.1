@@ -12,7 +12,13 @@ const uploads = vi.hoisted(() => [] as string[]);
 vi.mock("apify-client", () => {
   class ApifyClient {
     actor() {
-      return { call: async () => ({ defaultDatasetId: "ds-1", status: "SUCCEEDED" }) };
+      return { start: async () => ({ id: "run-1", status: "READY" }) };
+    }
+    run() {
+      return {
+        waitForFinish: async () => ({ defaultDatasetId: "ds-1", status: "SUCCEEDED" }),
+        abort: async () => ({}),
+      };
     }
     dataset() {
       return {
@@ -83,8 +89,13 @@ describe("resolveAndRehost — the download step", () => {
     expect(uploads).toEqual([]);
   });
 
-  it("a download that THROWS is download_failed, logged with the host only, and nothing is uploaded", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+  it("a download that THROWS is download_failed, logged with the host and undici's cause, and nothing is uploaded", async () => {
+    // undici's shape: a bare "fetch failed", the reason under `cause`.
+    const timeout = Object.assign(
+      new Error("Connect Timeout Error (attempted address: api.apify.com:443, timeout: 10000ms)"),
+      { name: "ConnectTimeoutError", code: "UND_ERR_CONNECT_TIMEOUT" },
+    );
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed", { cause: timeout }));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const err = await resolveAndRehost(POST, "req-3").then(
       () => null,
@@ -102,6 +113,9 @@ describe("resolveAndRehost — the download step", () => {
     expect(line).toContain('"host":"api.apify.com"');
     expect(line).toContain('"status":null');
     expect(line).toContain('"error":"TypeError: fetch failed"');
+    expect(line).toContain(
+      '"cause":"ConnectTimeoutError: Connect Timeout Error (attempted address: api.apify.com:443, timeout: 10000ms) [UND_ERR_CONNECT_TIMEOUT]"',
+    );
     expect(line).not.toContain("signature=abc");
   });
 

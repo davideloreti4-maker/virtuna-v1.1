@@ -460,7 +460,7 @@ describe("/dev/discover", () => {
     expect(within(sheet).getByRole("button", { name: "Remix this" })).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Watch on TikTok, opens in a new tab" })).toHaveAttribute(
       "href",
-      expect.stringMatching(/^https:\/\/videos\.example\//),
+      expect.stringMatching(/^https:\/\/www\.tiktok\.com\/@jay\.makes\/video\/\d+$/),
     );
     // Save marks here only.
     const save = within(sheet).getByRole("button", { name: "Save" });

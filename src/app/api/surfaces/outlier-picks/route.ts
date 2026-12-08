@@ -7,6 +7,7 @@
  */
 
 import { createClient } from "@/lib/supabase/server";
+import { REMIX_PLATFORMS } from "@/lib/discover-next/remix";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { getCorpusClient, type SharedMatchRow } from "@/lib/grounding/corpus";
 import { utcDayIndex } from "@/lib/surfaces/drop-select";
@@ -27,12 +28,12 @@ export async function GET(): Promise<Response> {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // The rows the corpus reads serve (`match_shared_teardowns`: extracted or watched), TikTok only —
-  // the one platform Remix can fetch.
+  // The rows the corpus reads serve (`match_shared_teardowns`: extracted or watched), of every platform
+  // Remix reads (TikTok and Instagram, spec 2026-12-07 §3 PR2).
   const { data, error } = await getCorpusClient()
     .from("outlier_teardowns")
     .select(PICK_COLUMNS)
-    .eq("platform", "tiktok")
+    .in("platform", [...REMIX_PLATFORMS])
     .in("status", ["extracted", "watched"]);
   if (error) {
     console.error("[outlier-picks] corpus read failed:", error.message);

@@ -50,7 +50,7 @@ import { requireSocialsAudience } from "@/lib/audience/require-socials-audience"
 import { goalIntentToLens } from "@/lib/audience/intent-lens";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
-import { isTikTokHost } from "@/lib/platform/video-link";
+import { parseVideoLink } from "@/lib/platform/video-link";
 import { REMIX_UNSUPPORTED_LINK } from "@/lib/tools/skill-capabilities";
 import { z } from "zod";
 import type { Audience } from "@/lib/audience/audience-types";
@@ -63,8 +63,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 // ── Request schema (Zod body validation — T-04-06) ───────────────────────────
-// url: must be a non-empty string here; the route then requires a TikTok link (step 4b) before
-//      anything runs (SSRF validation is inside resolveAndRehost)
+// url: must be a non-empty string here; the route then requires a TikTok or Instagram video link
+//      (step 4b) before anything runs (SSRF validation is inside resolveAndRehost)
 // platform: optional, defaults to tiktok — the run's TARGET platform, never the source's
 
 const RemixRunRequestSchema = z.object({
@@ -137,18 +137,21 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { url: rawUrl, platform, intent: bodyIntent, brief } = parsed.data;
-  const tiktokUrl = rawUrl.trim();
-
-  // ── (4b) TikTok links only — refused BEFORE anything is spent ────────────────
-  // The source is fetched with the TikTok scraper whatever link it is handed (resolveAndRehost),
-  // so a public Instagram or YouTube link spent a rationed Apify run to come back with nothing.
-  // A plain 400 here costs nothing: no profile read, no thread, no run, no bill. `platform` is
-  // the run's TARGET (the audience's grounding), not the source's, so it cannot stand in for
-  // this check. A HOST check, wider than /api/analyze's format gate: the app's own short links
-  // (vt.tiktok.com, m.tiktok.com) resolved before this gate existed and must keep resolving.
-  if (!isTikTokHost(tiktokUrl)) {
+  // ── (4b) TikTok and Instagram video links only — refused BEFORE anything is spent ────────
+  // The source is fetched by the scraper of the link's own platform (resolveAndRehost → the
+  // dispatching resolveVideoUrl: TikTok → clockworks, Instagram → the reel actor). Anything else
+  // (YouTube, a profile, a TikTok photo page, text) would spend a rationed Apify run to come back
+  // with nothing, so it gets a plain 400 here: no profile read, no thread, no run, no bill. The same
+  // parser as /api/analyze's gate (parseVideoLink), so the two cannot drift; it keeps the app's
+  // own short links (vm./vt./m.tiktok.com, /t/) and reads an Instagram share link as its reel.
+  // `platform` is the run's TARGET (the audience's grounding), not the source's, so it cannot
+  // stand in for this check.
+  const sourceLink = parseVideoLink(rawUrl);
+  if (!sourceLink) {
     return Response.json(REMIX_UNSUPPORTED_LINK, { status: 400 });
   }
+  // The link handed to the scraper: https, no query (an Instagram link is always /reel/{code}/).
+  const sourceUrl = sourceLink.canonicalUrl;
 
   // ── (5) user_id from session only (CR-01) ────────────────────────────────────
   // Never trust user id from the request body — always from the auth session.
@@ -220,7 +223,7 @@ export async function POST(request: Request): Promise<Response> {
         // timing instead of all four flashing active at once + a burst of dones at the end
         // (D-02: real boundaries, no fake timers).
         const result = await runRemixPipeline({
-          url: tiktokUrl,
+          url: sourceUrl,
           platform,
           profileRow,
           requestId,
