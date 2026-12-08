@@ -32,7 +32,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { creditCost, type BillableAction } from "@/lib/pricing";
+import { keepAlive } from "@/lib/server/keep-alive";
 import type { NumenTier } from "@/lib/whop/config";
+
+import { markDelivered } from "./cost-ledger";
 
 /** Postgres: relation does not exist / column does not exist. */
 const UNDEFINED_TABLE = "42P01";
@@ -93,6 +96,11 @@ export async function recordUsage(
     billed,
     credits,
   };
+
+  // The usage ledger: this request's cost rows for `action` now count (cost-ledger.ts). Not awaited —
+  // it waits for the request's pending cost writes, and a delivered result never waits on our
+  // accounting — but kept alive past the response.
+  keepAlive(markDelivered(action));
 
   try {
     const { error } = await service.from("reading_events").insert(row);

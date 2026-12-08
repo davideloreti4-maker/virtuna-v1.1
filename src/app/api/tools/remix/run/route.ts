@@ -54,6 +54,7 @@ import { z } from "zod";
 import type { Audience } from "@/lib/audience/audience-types";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import type { RemixCardBlock } from "@/lib/tools/blocks";
+import { metered } from "@/lib/billing/usage-context";
 
 // ── Route config (Pitfall 4 — resolve+decode+adapt is heavy; copy from adapt/route.ts) ──
 export const runtime = "nodejs";
@@ -92,7 +93,7 @@ function sseHeaders(): HeadersInit {
 
 // ── POST /api/tools/remix/run ─────────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const requestId = nanoid(12);
   const log = createLogger({ requestId, module: "api.tools.remix.run" });
 
@@ -396,3 +397,6 @@ export async function POST(request: Request): Promise<Response> {
 
   return new Response(stream, { headers: sseHeaders() });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

@@ -58,6 +58,7 @@ import type { ScriptCardBlock } from "@/lib/tools/blocks";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import { resolveAllowScrape } from "@/lib/grounding/scrape-default";
 import { sourceIdForAnchor } from "@/lib/grounding/anchor-source";
+import { metered } from "@/lib/billing/usage-context";
 
 // The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
 export const maxDuration = 300;
@@ -78,7 +79,7 @@ function sseHeaders(): HeadersInit {
 
 // ── POST /api/tools/script ────────────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (T-06-06): before ANY DB read or LLM work ──────────────
@@ -409,3 +410,6 @@ export async function POST(request: Request): Promise<Response> {
 
   return new Response(stream, { headers: sseHeaders() });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

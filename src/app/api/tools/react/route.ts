@@ -57,6 +57,7 @@ import {
 } from "@/lib/audience/population";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import type { FlashPersona } from "@/lib/engine/flash/flash-schema";
+import { metered } from "@/lib/billing/usage-context";
 
 const log = createLogger({ module: "tools.react" });
 
@@ -127,7 +128,7 @@ function selectLeadScrollQuote(personas: FlashPersona[]): string {
 
 // ── POST /api/tools/react ───────────────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (CR-01) — before any DB read ─────────────────────────────
@@ -517,3 +518,6 @@ export async function POST(request: Request): Promise<Response> {
   await billUsage({ userId: user.id, action: "react", tier: creditVerdict.tier });
   return Response.json({ fraction, scrollQuote, personas, population, slice });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

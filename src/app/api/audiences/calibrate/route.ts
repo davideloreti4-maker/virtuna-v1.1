@@ -52,6 +52,7 @@ import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 import { createLogger } from "@/lib/logger";
 import { freeBuildRefusal } from "@/lib/billing/free-build";
 import { fillProfileFromBuild } from "@/lib/guide/profile-from-build";
+import { metered, noteUsageUser } from "@/lib/billing/usage-context";
 
 const log = createLogger({ module: "audience.calibrate" });
 
@@ -161,7 +162,7 @@ async function rehostedPicture(rawUrl: string, platform: "tiktok" | "instagram",
 
 // ─── POST /api/audiences/calibrate ────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (CR-01 / T-07-03) ──────────────────────────────────────
@@ -172,6 +173,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!user) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
+  // The free audience build is outside the meter but still logged against the user (spec rule 8).
+  noteUsageUser(user.id, "calibrate");
 
   // ── (2) Parse + validate body ─────────────────────────────────────────────
   let body: unknown;
@@ -501,3 +504,6 @@ export async function POST(request: Request): Promise<Response> {
 
   return new Response(stream, { headers: sseHeaders() });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

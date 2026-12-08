@@ -71,6 +71,7 @@ import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import { listTrackedAccounts } from "@/lib/tracked-accounts/tracked-accounts-repo";
 import { OutlierGridBlockSchema, type OutlierGridBlock } from "@/lib/tools/blocks";
 import type { Audience } from "@/lib/audience/audience-types";
+import { metered } from "@/lib/billing/usage-context";
 
 // ── Server-side caps (independent of client) ────────────────────────────────────
 const MAX_INPUT_LENGTH = 200; // a handle or short niche phrase (mirrors /api/discover)
@@ -188,7 +189,7 @@ function buildBlockFromRanked(
 
 // ── POST /api/tools/explore ──────────────────────────────────────────────────────
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate — before any scrape/cache work (CR-01) ──────────────────
@@ -499,3 +500,6 @@ export async function POST(request: Request): Promise<Response> {
 
   return new Response(stream, { headers: sseHeaders() });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

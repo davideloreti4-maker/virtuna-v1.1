@@ -91,6 +91,8 @@ import { csrfGuard } from "@/lib/http/csrf-guard";
 import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { ARCHETYPES, type Archetype } from "@/lib/engine/wave3/persona-registry";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { metered, noteUsageUser } from "@/lib/billing/usage-context";
+import { markDelivered } from "@/lib/billing/cost-ledger";
 
 // The writing calls think first on qwen4-max (creative.ts): about a minute a run, more in a chat turn.
 export const maxDuration = 300;
@@ -389,17 +391,17 @@ export async function GET(request: Request): Promise<Response> {
  * every way out: by then a stream's own work is registered (`keepAlive(work)` runs while the stream is
  * constructed, before the handler returns), so the cover passes from one to the other with no gap.
  */
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   let release!: () => void;
   keepAlive(new Promise<void>((resolve) => (release = resolve)));
   try {
-    return await handlePost(request);
+    return await handleChatTurn(request);
   } finally {
     release();
   }
 }
 
-async function handlePost(request: Request): Promise<Response> {
+async function handleChatTurn(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate — before any DB read ───────────────────────────────────
@@ -409,6 +411,8 @@ async function handlePost(request: Request): Promise<Response> {
   if (!user) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
+  // Plain chat passes no gate, so it names itself to the usage ledger here.
+  noteUsageUser(user.id, "chat");
 
   // ── Layer 2 mock short-circuit (dev only) — skip (no fixture stream yet), no engine call ──
   const mock = await maybeMockSkillRun("chat", user.id);
@@ -1176,6 +1180,8 @@ async function handlePost(request: Request): Promise<Response> {
             }
           }
 
+          // The turn answered: its own model calls count (a dispatched skill marks its own, on billing).
+          keepAlive(markDelivered("chat"));
           send("done", {});
         } catch (err) {
           if (dispatched) {
@@ -1204,3 +1210,6 @@ async function handlePost(request: Request): Promise<Response> {
 
   return new Response(stream, { headers: sseHeaders() });
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);

@@ -47,10 +47,11 @@ import { csrfGuard } from "@/lib/http/csrf-guard";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
 import { rateLimitGuard } from "@/lib/http/rate-limit";
 import type { Audience } from "@/lib/audience/audience-types";
+import { metered } from "@/lib/billing/usage-context";
 
 const MAX_CONCEPT_LENGTH = 2000; // chars — WARNING-5: enforced server-side
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const supabase = await createClient();
 
   // ── (1) Auth gate (T-03-07) — BEFORE any DB read or Flash run ────────────────
@@ -216,3 +217,6 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 }
+
+/** Every model call and scrape this request makes lands in the usage ledger (usage-context.ts). */
+export const POST = metered(handlePost);
