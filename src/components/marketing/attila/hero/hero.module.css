@@ -229,11 +229,8 @@
   --fx-ctl: 0 0 0 1px var(--fx-line);
   /* the app's default easing for its own short fades (Tailwind's transition default) */
   --fx-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  /* the stages behind the brain (brain-panel.tsx, porcelain-dark: surface-elevated 60% in surface) and behind the ring
-     (result/stage.ts: 55%), and the brain's legend */
-  --fx-brain-stage: radial-gradient(80% 70% at 50% 42%, #292929 0%, #1f1f1f 100%);
+  /* the stage behind the ring (result/stage.ts: 55%) */
   --fx-ring-stage: radial-gradient(80% 70% at 50% 42%, #282828 0%, #1f1f1f 100%);
-  --fx-legend: linear-gradient(90deg, rgba(255, 255, 255, 0.1), rgb(255 226 208), rgb(250 132 108));
   position: relative;
   z-index: 2;
   display: flow-root;
@@ -604,68 +601,6 @@
 .stage :global(.vf-rows li.l em) { color: var(--fx-ink2); }
 .stage :global(.vf-rows li.c em) { color: var(--fx-below-text); }
 .stage :global(.vf-rows p) { padding-top: 8px; font-size: 12px; color: var(--fx-ink2); }
-
-/* Brain (brain-panel.tsx, a panel 520 wide and up): the brain's card and the signals' card side by side, 1 : 1.28, 16
-   apart; the caption 10 under both */
-.stage :global(.hf-br) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 16px; }
-.stage :global(.hf-cap) { margin-top: 10px; padding: 0 4px; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--fx-ink2); }
-.stage :global(.hf-bs) { position: relative; overflow: hidden; background: var(--fx-brain-stage); }
-/* the app's render at 2x, on a transparent ground over the stage, centred in the card's height, with the shadow it
-   casts in dark (brain-panel.tsx CAST, porcelain-dark: the scrim at 83%) */
-.stage :global(.hf-bs .hf-bi) {
-  position: absolute;
-  filter: drop-shadow(0 26px 24px rgba(0, 0, 0, 0.5));
-  left: 50%;
-  top: calc(50% - 83px);
-  width: 251px;
-  height: 192px;
-  max-width: none;
-  margin-left: -125.5px;
-  object-fit: fill;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent),
-    linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 26px), transparent);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent),
-    linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 26px), transparent);
-  mask-composite: intersect;
-}
-.stage :global(.hf-bs .hf-bl) { opacity: 0; }
-.stage :global(.hf-bc) { position: absolute; left: 18px; top: 16px; font-size: 13px; line-height: 21px; font-weight: 500; letter-spacing: 0; color: var(--fx-ink2); font-variant-numeric: tabular-nums; }
-.stage :global(.hf-lg) {
-  position: absolute;
-  right: 18px;
-  top: 17px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  line-height: 21px;
-  letter-spacing: 0;
-  color: var(--fx-ink2);
-}
-.stage :global(.hf-lg i) { width: 44px; height: 5px; border-radius: 3px; background: var(--fx-legend); }
-.stage :global(.hf-sg) { padding: 16px 22px 10px; }
-.stage :global(.hf-sg > p) { font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--fx-ink2); font-variant-numeric: tabular-nums; }
-.stage :global(.hf-sg > div) { margin-top: 4px; }
-.stage :global(.hf-sr) { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
-.stage :global(.hf-sr + .hf-sr) { border-top: 1px solid var(--fx-line); }
-.stage :global(.hf-sn) { flex: none; width: 96px; }
-.stage :global(.hf-sn b) { display: block; font-weight: 500; }
-.stage :global(.hf-sn span) { display: block; font-size: 12px; line-height: 16px; letter-spacing: 0; color: var(--fx-ink2); }
-.stage :global(.hf-sr svg) { flex: none; overflow: visible; }
-.stage :global(.hf-sw) {
-  flex: none;
-  width: 74px;
-  margin-left: auto;
-  text-align: right;
-  white-space: nowrap;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--fx-ink2);
-}
-.stage :global(.hf-mk) { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .stage *,

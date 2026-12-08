@@ -2,16 +2,16 @@
  * The hero film's player. The window and its whole screen are the server's markup (hero.tsx writes film-markup.ts's
  * strings), finished and at rest; this builds nothing and never rewrites a tree. It moves that screen the way the app's
  * result page moves while its video plays, from one clock on requestAnimationFrame (film-script.ts `frameAt`):
- * the playhead along the line and the readout over it, the count under the video, the ring's groups and their rows, the
- * Brain tab's signals. Every write is a text node, an attribute or a transform, made only when its value changes, and
+ * the playhead along the line and the readout over it, the count under the video, the ring's groups and their rows.
+ * Every write is a text node, an attribute or a transform, made only when its value changes, and
  * every state is a function of the clock: a pause, a resize or the final frame shows exactly that moment.
  *
  * Two layouts stand in the markup, the app's wide window and its phone screen; the stylesheet shows one (from 960 px the
  * wide one) and scales it to the stage. The engine drives the one that shows, and puts the clip in its tile.
  */
 import { EXAMPLE_CLIP, EXAMPLE_CLIP_FIRST } from "../sample";
-import { centreAt, GROUPS, LEFT, level, lineY, lookOf, momentLine, restWord, SIG, STAYED, stayedWord, wordOf } from "./film-data";
-import { c01, CLIP, countAt, countWords, CURVE, FILM, fmt, frameAt, INOUT, sceneEnd, tcode, type Frame, type Layout } from "./film-script";
+import { centreAt, GROUPS, LEFT, lineY, lookOf, STAYED, stayedWord, wordOf } from "./film-data";
+import { CLIP, countAt, countWords, CURVE, FILM, fmt, frameAt, sceneEnd, tcode, type Frame, type Layout } from "./film-script";
 
 export type Film = {
   play(): void;
@@ -23,7 +23,7 @@ export type Film = {
 
 /** From this window width the wide layout shows (hero.module.css holds the same number). */
 const WIDE = 960;
-const REST: Frame = { beat: "rest", vt: -1, brain: false };
+const REST: Frame = { beat: "rest", vt: -1 };
 /** The clip's own events that say it has a frame for where it stands: its data arrived, a seek landed, it runs. */
 const CLIP_EVENTS = ["loadeddata", "seeked", "playing"] as const;
 /** The rows in the order the panel lists them. */
@@ -56,18 +56,6 @@ function grab(B: HTMLElement) {
     ph: q<SVGElement>(".hf-ph", B),
     dt: q<SVGElement>(".vf-dt", B),
     chip: q(".hf-chip", B),
-    tabs: qa(".vf-tabs span", B),
-    pn: qa(".hf-pn", B),
-    lit: B.querySelector<HTMLElement>(".hf-bl"),
-    bat: B.querySelector<HTMLElement>(".hf-bc"),
-    mline: B.querySelector<HTMLElement>(".hf-sg > p"),
-    sig: qa(".hf-sr", B).map((r) => ({
-      clip: q<SVGElement>(".hf-sc", r),
-      mk: q<SVGElement>(".hf-mk", r),
-      dot: q<SVGElement>(".hf-sd", r),
-      word: q(".hf-sw", r),
-      W: Number(q<SVGElement>("svg", r).getAttribute("width")),
-    })),
     wedge: qa<SVGElement>(".hf-ring [data-g]", B),
     rv: B.querySelector<SVGElement>(".hf-rv"),
     rlb: B.querySelector<SVGElement>(".hf-rlb"),
@@ -116,29 +104,6 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
     }
   };
 
-  /* Brain at vt seconds into the video (-1: at rest, the clip's end); the rows read on quarter seconds, as the app's do */
-  const brain = (e: Els, vt: number) => {
-    if (!e.lit) return;
-    const on = vt >= 0;
-    const tq = on ? Math.floor(vt * 4) / 4 : CLIP;
-    /* the render at 0:07 comes up over the rest as that moment arrives */
-    put("lit", (on ? INOUT(c01((vt - 4.6) / 2.4)) : 0).toFixed(3), (v) => (e.lit!.style.opacity = v));
-    put("bat", on ? `At ${tcode(tq)}` : "", (v) => text(e.bat!, v));
-    put("ml", momentLine(tq), (v) => text(e.mline!, v));
-    put("sq", on ? tq : -1, () =>
-      e.sig.forEach((r, k) => {
-        const px = (tq / CLIP) * r.W;
-        const lv = level(k, tq);
-        r.clip.setAttribute("width", f1(px + 3));
-        r.mk.style.opacity = on ? "1" : "0";
-        r.mk.setAttribute("transform", `translate(${f1(px)} 0)`);
-        r.dot.setAttribute("cx", f1(px));
-        r.dot.setAttribute("cy", f1(SIG[k]![2] - lv / 2));
-        text(r.word, restWord(lv));
-      }),
-    );
-  };
-
   /* the ring and the rows at vt seconds into the video (-1: at rest): they change when the playhead enters a scene */
   const audience = (e: Els, vt: number) => {
     if (!e.rv) return;
@@ -175,15 +140,8 @@ export function createFilm(root: HTMLElement, opts: { reduced: boolean }): Film 
       text(e.chip, s < 0 ? "" : `${Math.round(v * 100)}% · ${tcode(end)}`);
       e.chip.style.transform = `translateX(${f1(Math.max(34, Math.min(e.PW - 34, x)))}px) translateX(-50%)`;
     });
-    /* the switch: Audience, and Brain for its beat. The chosen panel replaces the other at once, as in the app. */
-    const tab = fr.brain ? 0 : 2;
-    put("tab", tab, (v) => {
-      e.tabs.forEach((nd, k) => nd.classList.toggle("on", k === v));
-      e.pn.forEach((p) => p.classList.toggle("on", Number(p.dataset.k) === v));
-    });
-    /* a panel that is not shown stays at rest, so the one that comes in shows its moment at once */
-    brain(e, tab === 0 ? vt : -1);
-    audience(e, tab === 2 ? vt : -1);
+    /* the panel under the switch: Audience, its ring and rows moving with the video */
+    audience(e, vt);
     put("fx", fr.beat, (v) => (stage.dataset.fx = v));
   };
 

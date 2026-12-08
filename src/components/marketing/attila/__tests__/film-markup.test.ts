@@ -46,9 +46,10 @@ describe("the server's frame", () => {
   });
 
   it("opens the wide window on the Audience tab: the ring at 46% stayed, ten groups, a thousand dots, Left and Stayed", () => {
-    expect(texts(wide, ".vf-tabs span")).toEqual(["Brain", "Engagement", "Audience"]);
+    /* the app's switch (result/panel-switch.tsx): Audience first, then Engagement */
+    expect(texts(wide, ".vf-tabs span")).toEqual(["Audience", "Engagement"]);
     expect(texts(wide, ".vf-tabs .on")).toEqual(["Audience"]);
-    expect([...wide.querySelectorAll(".hf-pn.on")].map((n) => n.getAttribute("data-k"))).toEqual(["2"]);
+    expect([...wide.querySelectorAll(".hf-pn.on")].map((n) => n.getAttribute("data-k"))).toEqual(["0"]);
     expect(`${wide.querySelector(".hf-rv")!.textContent}% ${wide.querySelector(".hf-rlb")!.textContent}`).toBe("46% stayed");
 
     const wedges = [...wide.querySelectorAll(".hf-ring [data-g]")];
@@ -70,12 +71,12 @@ describe("the server's frame", () => {
     expect(texts(wide, ".hf-rows li.w em")).toEqual(Array(4).fill("To the end"));
   });
 
-  it("keeps the Brain panel behind its tab: the app's four signals and its caption", () => {
-    const brain = wide.querySelector('.hf-pn[data-k="0"]')!;
-    expect(brain.classList.contains("on")).toBe(false);
-    expect(texts(brain, ".hf-sn b")).toEqual(["Eyes", "Focus", "Feeling", "Wandering"]);
-    expect(brain.querySelector(".hf-cap")!.textContent).toBe("A model of attention, not a scan.");
-    expect(brain.querySelector(".hf-sg > p")!.textContent).toBe("At 0:29 · the dashed line is at rest");
+  it("has no Brain: the app folded that page into Engagement (owner 2026-12-07), so no tab, panel, render or signal", () => {
+    expect(wide.querySelectorAll(".hf-pn")).toHaveLength(1);
+    expect(wide.querySelector(".hf-br, .hf-bs, .hf-sg, .hf-sr, .hf-cap")).toBeNull();
+    for (const html of [wide.outerHTML, phone.outerHTML]) {
+      expect(html).not.toMatch(/Brain|hf-brain|attention, not a scan/);
+    }
   });
 
   it("draws the phone's first screen only: the band, the first card, the sentence; no switch, no panels", () => {

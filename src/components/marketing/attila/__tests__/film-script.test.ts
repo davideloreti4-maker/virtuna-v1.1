@@ -4,13 +4,11 @@ import * as script from "../hero/film-script";
 import { BEAT, countAt, countWords, FILM, frameAt, LAND, NCOUNT, shareWord, tcode } from "../hero/film-script";
 
 describe("the film's loop", () => {
-  it("is one screen: rest, the video plays, Brain, the end, about 10 s on a wide window", () => {
-    expect(FILM.desk.beats.map((b) => b.id)).toEqual(["rest", "play", "brain", "end"]);
-    expect(FILM.desk.total).toBeGreaterThanOrEqual(9);
-    expect(FILM.desk.total).toBeLessThanOrEqual(11);
-    expect(FILM.desk.total).toBe(10);
+  it("is one screen on a wide window: rest, the video plays, the end, 7 s, and no Brain beat (the app has no Brain tab)", () => {
+    expect(FILM.desk.beats.map((b) => b.id)).toEqual(["rest", "play", "end"]);
+    expect(FILM.desk.total).toBe(7);
   });
-  it("is rest, play, the end on a phone, about 7 s, with no Brain beat", () => {
+  it("is rest, play, the end on a phone, about 7 s", () => {
     expect(FILM.phone.beats.map((b) => b.id)).toEqual(["rest", "play", "end"]);
     expect(FILM.phone.total).toBeGreaterThanOrEqual(6);
     expect(FILM.phone.total).toBeLessThanOrEqual(8);
@@ -33,33 +31,27 @@ describe("the film's loop", () => {
 describe("frameAt", () => {
   const P0 = BEAT.rest;
   it("opens at rest: the playhead at the clip's end, Audience open", () => {
-    expect(frameAt("desk", 0)).toEqual({ beat: "rest", vt: -1, brain: false });
-    expect(frameAt("phone", 1.39)).toEqual({ beat: "rest", vt: -1, brain: false });
+    expect(frameAt("desk", 0)).toEqual({ beat: "rest", vt: -1 });
+    expect(frameAt("phone", 1.39)).toEqual({ beat: "rest", vt: -1 });
   });
   it("plays the video from 0:00 when the play beat starts", () => {
-    expect(frameAt("desk", P0)).toEqual({ beat: "play", vt: 0, brain: false });
+    expect(frameAt("desk", P0)).toEqual({ beat: "play", vt: 0 });
     const mid = frameAt("phone", P0 + 2.6);
     expect(mid.beat).toBe("play");
     expect(mid.vt).toBeCloseTo(2.6);
   });
-  it("opens Brain on a wide window only, with the video running on under it", () => {
-    const at = P0 + BEAT.play + 1;
-    const desk = frameAt("desk", at);
-    expect(desk).toMatchObject({ beat: "brain", brain: true });
-    expect(desk.vt).toBeCloseTo(BEAT.play + 1);
-    /* the same clock on a phone: the video has stopped, the page is at rest */
-    expect(frameAt("phone", at)).toEqual({ beat: "end", vt: -1, brain: false });
-    for (let f = 0; f < FILM.phone.total; f += 0.05) expect(frameAt("phone", f).brain).toBe(false);
+  it("stops the video when the play beat ends: the page at rest again, on both layouts", () => {
+    const at = P0 + BEAT.play + 0.5;
+    expect(frameAt("desk", at)).toEqual({ beat: "end", vt: -1 });
+    expect(frameAt("phone", at)).toEqual({ beat: "end", vt: -1 });
   });
   it("ends at rest, exactly as it opened", () => {
-    const { vt, brain } = frameAt("desk", FILM.desk.total - 0.5);
-    expect({ vt, brain }).toEqual({ vt: -1, brain: false });
-    expect(frameAt("desk", FILM.desk.total - 0.5).beat).toBe("end");
+    expect(frameAt("desk", FILM.desk.total - 0.5)).toEqual({ beat: "end", vt: -1 });
   });
   it("comes round: any clock value is a moment of the loop", () => {
     expect(frameAt("desk", FILM.desk.total + 0.5)).toEqual(frameAt("desk", 0.5));
     const later = frameAt("phone", 3 * FILM.phone.total + P0 + 1);
-    expect(later).toMatchObject({ beat: "play", brain: false });
+    expect(later).toMatchObject({ beat: "play" });
     expect(later.vt).toBeCloseTo(1);
     expect(frameAt("desk", -0.5)).toEqual(frameAt("desk", FILM.desk.total - 0.5));
   });

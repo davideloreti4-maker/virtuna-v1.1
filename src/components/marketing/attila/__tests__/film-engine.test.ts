@@ -29,7 +29,8 @@ afterEach(() => {
 });
 
 const P0 = BEAT.rest;
-const BR = BEAT.rest + BEAT.play;
+/** the stop: the end beat starts, the video has stopped */
+const STOP = BEAT.rest + BEAT.play;
 const lay = (l: "d" | "p") => stage.querySelector<HTMLElement>(`.hf-main.hf-${l}`)!;
 const $ = (s: string, root: ParentNode = lay("d")) => root.querySelector<HTMLElement>(s)!;
 const $$ = (s: string, root: ParentNode = lay("d")) => [...root.querySelectorAll<HTMLElement>(s)];
@@ -58,7 +59,7 @@ describe("createFilm", () => {
     expect(shown(lay("p"))).toBe(before.p);
     expect(stage.querySelector(".hf-side")!.outerHTML).toBe(before.side);
     expect(stage.dataset.fx).toBe("rest");
-    expect(stage.dataset.total).toBe("10.00");
+    expect(stage.dataset.total).toBe("7.00");
     expect(count()).toBe("460");
     expect($(".vf-w").textContent).toBe("of 1,000 watched to the end");
     expect($(".vf-tabs .on").textContent).toBe("Audience");
@@ -110,26 +111,17 @@ describe("createFilm", () => {
     film.destroy();
   });
 
-  it("opens the Brain tab on a wide window, lit as 0:07 arrives, the video still running", () => {
+  it("keeps the Audience tab open the whole loop, as the app's switch does: no Brain beat, the tab never changes", () => {
     const film = createFilm(stage, { reduced: false });
     film.play();
-    to(BR - 0.1);
-    expect($(".vf-tabs .on").textContent).toBe("Audience");
-    to(BR + 0.1);
-    expect(stage.dataset.fx).toBe("brain");
-    expect($(".vf-tabs .on").textContent).toBe("Brain");
-    expect($$(".hf-pn.on").map((n) => n.dataset.k)).toEqual(["0"]);
-    expect($(".hf-bc").textContent).toBe("At 0:05");
-    expect(Number($(".hf-bl").style.opacity)).toBeLessThan(0.05);
-    expect(lay("d").classList.contains("hf-play")).toBe(true);
-
-    to(P0 + 7.05);
-    expect($(".hf-sg > p").textContent).toBe("At 0:07 · the dashed line is at rest");
-    expect(Number($(".hf-bl").style.opacity)).toBeGreaterThan(0.95);
-    expect($$(".hf-sw").map((n) => n.textContent)).toEqual(["above rest", "above rest", "above rest", "below rest"]);
-    /* the count goes on under the tab */
-    expect(Number(count())).toBeGreaterThan(540);
-    expect(Number(count())).toBeLessThan(560);
+    const beats = new Set<string | undefined>();
+    for (let t = 0; t < FILM.desk.total; t += 0.25) {
+      to(t);
+      beats.add(stage.dataset.fx);
+      expect($(".vf-tabs .on").textContent).toBe("Audience");
+      expect($$(".hf-pn.on").map((n) => n.dataset.k)).toEqual(["0"]);
+    }
+    expect([...beats].sort()).toEqual(["end", "play", "rest"]);
     film.destroy();
   });
 
@@ -139,7 +131,7 @@ describe("createFilm", () => {
     film.play();
     const stop = FILM.desk.beats.at(-1)!.start;
     to(stop - 0.05);
-    expect(stage.dataset.fx).toBe("brain");
+    expect(stage.dataset.fx).toBe("play");
     /* every frame from the stop on: 460 watched to the end, never a number on its way down */
     const seen = new Set<string | null>();
     for (let i = 0; i < 60; i++) {
@@ -420,7 +412,7 @@ describe("createFilm", () => {
     expect(stage.innerHTML).toBe(all);
 
     setWidth(1280);
-    expect(stage.dataset.total).toBe("10.00");
+    expect(stage.dataset.total).toBe("7.00");
     expect(shown(lay("p"))).toBe(rest.p);
     film.destroy();
   });
@@ -429,7 +421,7 @@ describe("createFilm", () => {
     const film = createFilm(stage, { reduced: false });
     const win = stage.querySelector<HTMLElement>(".hf-win")!;
     film.play();
-    /* the first loop puts the readout's and the brain corner's first words in; from the second on, nothing is added */
+    /* the first loop puts the readout's first words in; from the second on, nothing is added */
     to(FILM.desk.total);
     const records: MutationRecord[] = [];
     const mo = new MutationObserver((r) => void records.push(...r));
@@ -461,7 +453,7 @@ describe("createFilm", () => {
     const rest = { d: shown(lay("d")), p: shown(lay("p")) };
     const film = createFilm(stage, { reduced: false });
     film.play();
-    to(BR + 1);
+    to(STOP + 0.5);
     film.destroy();
     expect(shown(lay("d"))).toBe(rest.d);
     expect(shown(lay("p"))).toBe(rest.p);
