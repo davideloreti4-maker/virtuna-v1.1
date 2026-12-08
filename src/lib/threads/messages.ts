@@ -22,6 +22,7 @@
  * messages.body is `Json` in the generated type (jsonb column); role is `string`.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
 import { validateBlock } from "@/lib/tools/block-registry";
@@ -286,8 +287,10 @@ function unwrapBody(body: unknown): unknown[] {
  * Uses the RLS-scoped session client — the DB enforces ownership via the
  * messages_select_own policy (EXISTS subquery on threads).
  */
-export async function loadMessages(threadId: string): Promise<HydratedMessage[]> {
-  const supabase = await createClient();
+export async function loadMessages(threadId: string, client?: SupabaseClient<Database>): Promise<HydratedMessage[]> {
+  // The session client (RLS) unless the caller passes one: the rolling summary's background fold passes the
+  // service client, for a thread the chat route already proved is the creator's.
+  const supabase = client ?? (await createClient());
 
   const { data, error } = await supabase
     .from("messages")
