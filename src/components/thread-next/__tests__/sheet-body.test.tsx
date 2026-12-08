@@ -5,12 +5,12 @@
  * matchMedia (the sheet's width) and the settle clock.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { textResultOf } from "@/lib/result/text-result";
-import { settleClock } from "../answer-sheet";
+import { AnswerSheet, settleClock } from "../answer-sheet";
 import { HookSheetBody, IdeaSheetBody, type SheetGauge } from "../sheet-body";
 import { HOOK_1_POPULATION, IDEA_SHEET, MEAL_PREP_HOOKS, RUN_SOURCE, hook, proof } from "./fixtures/answers";
 
@@ -53,6 +53,20 @@ const gauge = (over: Partial<SheetGauge> = {}): SheetGauge => ({
   ...over,
 });
 const h3s = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+
+/** An element's stacking order, read off its `z-[…]` class with the tokens' values (globals.css: backdrop 300, modal 400). */
+function zOf(el: Element): number {
+  const raw = [...el.classList].find((c) => c.startsWith("z-["));
+  if (!raw) throw new Error(`no z-[…] class on ${el.outerHTML.slice(0, 80)}`);
+  const expr = raw
+    .slice(3, -1)
+    .replace(/var\(--z-modal-backdrop\)/g, "300")
+    .replace(/var\(--z-modal\)/g, "400")
+    .replace(/^calc\((.*)\)$/, "$1");
+  const m = /^(\d+)(?:([+-])(\d+))?$/.exec(expr);
+  if (!m) throw new Error(`cannot read ${raw}`);
+  return Number(m[1]) + (m[2] ? (m[2] === "+" ? 1 : -1) * Number(m[3]) : 0);
+}
 
 describe("HookSheetBody", () => {
   it("built on, your audience, visual, why it works, then the one primary", () => {
@@ -189,6 +203,38 @@ describe("Built on (spec 2026-12-07 §2.2)", () => {
     const preview = screen.getByRole("dialog", { name: "“Stop meal prepping on Sundays. Do this instead.”" });
     expect(within(preview).getByRole("link", { name: /Open on TikTok/ })).toHaveAttribute("href", TIKTOK_RUN_SOURCE.videoUrl);
     expect(within(preview).queryByRole("button", { name: /Remix/ })).toBeNull();
+  });
+
+  // Final review V1: on a phone the preview is a second bottom sheet over the detail sheet. Every sheet's scrim
+  // sat at --z-modal-backdrop and its content at --z-modal, so the preview's scrim painted UNDER the detail
+  // sheet: nothing was dimmed and the two read as one sheet. The nested one now stands a layer above.
+  it("on a phone the preview opens as a layer over the detail sheet: its scrim above the sheet, its content above its scrim", async () => {
+    vi.restoreAllMocks();
+    viewport(false);
+    render(
+      <AnswerSheet open onOpenChange={() => {}} title={HOOK.hookLine}>
+        <HookSheetBody hook={{ ...HOOK, proof: TIKTOK_RUN_SOURCE }} gauge={gauge()} />
+      </AnswerSheet>,
+    );
+    const sheet = screen.getByRole("dialog", { name: HOOK.hookLine });
+    const built = within(sheet).getByRole("button", { name: /^Built on @mealprep\.daily/ });
+    fireEvent.click(built);
+    const preview = screen.getByRole("dialog", { name: "“Stop meal prepping on Sundays. Do this instead.”" });
+    const scrims = [...document.querySelectorAll<HTMLElement>('[data-slot="sheet-overlay"]')];
+    expect(scrims).toHaveLength(2);
+    const [sheetScrim, previewScrim] = scrims as [HTMLElement, HTMLElement];
+    // The detail sheet as before.
+    expect(zOf(sheetScrim)).toBe(300);
+    expect(zOf(sheet)).toBe(400);
+    // The preview: its scrim dims the detail sheet, its content stands on its scrim.
+    expect(zOf(previewScrim)).toBeGreaterThan(zOf(sheet));
+    expect(zOf(preview)).toBeGreaterThan(zOf(previewScrim));
+    // Escape closes the preview alone; focus goes back to Built on, in the sheet still open.
+    fireEvent.keyDown(preview, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "“Stop meal prepping on Sundays. Do this instead.”" })).toBeNull());
+    expect(sheet).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: HOOK.hookLine })).toBe(sheet);
+    expect(document.activeElement).toBe(built);
   });
 
   it("their opening, in their words: shown only when the source carries one", () => {

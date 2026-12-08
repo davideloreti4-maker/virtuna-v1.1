@@ -42,6 +42,14 @@ export const settleClock = { now: (): number => performance.now() };
  * a control, and there is no Escape key. Out of sight until the keyboard reaches it; then a small
  * pill at the sheet's top corner.
  */
+/**
+ * A sheet opened from inside another one (the detail sheet's "Built on" preview on a phone, final review
+ * V1): its scrim above the sheet under it (which it dims, so the two read as two layers, not one sheet
+ * continuing) and its content above its scrim. Every other sheet keeps --z-modal-backdrop / --z-modal.
+ */
+const NESTED_SCRIM = "z-[calc(var(--z-modal)+1)]";
+const NESTED_LAYER = "z-[calc(var(--z-modal)+2)]";
+
 const CLOSE =
   "sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-4 focus-visible:top-4 focus-visible:z-[1] focus-visible:rounded-lg focus-visible:bg-surface-sunken focus-visible:px-3 focus-visible:py-1.5 focus-visible:text-meta focus-visible:font-[560] focus-visible:text-foreground";
 
@@ -75,12 +83,15 @@ export function AnswerSheet({
   title,
   returnFocus = null,
   headingAside,
+  nested = false,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   returnFocus?: HTMLElement | null;
+  /** Opened from inside another sheet: it stands a layer above that one (`NESTED_SCRIM`, `NESTED_LAYER`). */
+  nested?: boolean;
   /** Quiet actions beside the heading (the detail sheet's Copy and Save, spec 2026-12-07 §2.2), after it
    *  in the tab order. None: the heading as before. */
   headingAside?: React.ReactNode;
@@ -132,7 +143,10 @@ export function AnswerSheet({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             data-sheet="scrim"
-            className="fixed inset-0 z-[var(--z-modal-backdrop)] bg-scrim motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0"
+            className={cn(
+              "fixed inset-0 z-[var(--z-modal-backdrop)] bg-scrim motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0",
+              nested && NESTED_SCRIM,
+            )}
           />
           <DialogPrimitive.Content
             data-sheet="dialog"
@@ -140,7 +154,10 @@ export function AnswerSheet({
             onOpenAutoFocus={onOpenAutoFocus}
             onCloseAutoFocus={onCloseAutoFocus}
             onClickCapture={dropEarlyClick}
-            className="fixed left-1/2 top-1/2 z-[var(--z-modal)] max-h-[calc(100dvh-48px)] w-[560px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-4xl bg-float p-6 text-foreground shadow-[var(--shadow-float)] motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95"
+            className={cn(
+              "fixed left-1/2 top-1/2 z-[var(--z-modal)] max-h-[calc(100dvh-48px)] w-[560px] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-4xl bg-float p-6 text-foreground shadow-[var(--shadow-float)] motion-safe:duration-200 motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:zoom-in-95",
+              nested && NESTED_LAYER,
+            )}
           >
             {headingRow(
               <DialogPrimitive.Title ref={heading} tabIndex={-1} style={NO_RING} className={cn(HEADING, PROSE, "px-0.5", aside && "min-w-0 flex-1")}>
@@ -166,7 +183,8 @@ export function AnswerSheet({
         onCloseAutoFocus={onCloseAutoFocus}
         onClickCapture={dropEarlyClick}
         onHandleDismiss={() => onOpenChange(false)}
-        className="max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-5 pb-[max(34px,env(safe-area-inset-bottom))] pt-0"
+        overlayClassName={nested ? NESTED_SCRIM : undefined}
+        className={cn("max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-5 pb-[max(34px,env(safe-area-inset-bottom))] pt-0", nested && NESTED_LAYER)}
       >
         {headingRow(
           <SheetTitle ref={heading} tabIndex={-1} style={NO_RING} className={cn(HEADING, PROSE, "mt-px px-0.5", aside && "min-w-0 flex-1")}>

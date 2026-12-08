@@ -149,12 +149,14 @@ function BuiltOn({ proof }: { proof: HookProof }) {
           {body}
         </button>
       )}
+      {/* Over the detail sheet: a layer above it, which it dims (final review V1). */}
       {preview && (
         <RemixPreview
           drop={dropOfProof(proof)}
           open={preview.open}
           onOpenChange={(open) => setPreview((p) => (p ? { ...p, open } : p))}
           returnFocus={preview.from}
+          nested
         />
       )}
     </SheetSection>

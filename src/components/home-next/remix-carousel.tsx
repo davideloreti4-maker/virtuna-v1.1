@@ -228,11 +228,14 @@ export function RemixPreview<T extends RemixDrop>({
   returnFocus,
   remixing = false,
   onRemix,
+  nested = false,
 }: {
   drop: T;
   open: boolean;
   onOpenChange(open: boolean): void;
   returnFocus: HTMLElement | null;
+  /** Opened from inside another sheet (the detail sheet's "Built on"): it stands a layer above it. */
+  nested?: boolean;
   /** Its Remix is in flight. */
   remixing?: boolean;
   /** Remix this video. None: no Remix button and no line under it. */
@@ -247,7 +250,7 @@ export function RemixPreview<T extends RemixDrop>({
   // always names its platform.
   const platform = platformIdOf(card.platform?.trim().toLowerCase());
   return (
-    <AnswerSheet open={open} onOpenChange={onOpenChange} title={line ? `\u201C${line}\u201D` : cardName(card)} returnFocus={returnFocus}>
+    <AnswerSheet open={open} onOpenChange={onOpenChange} title={line ? `\u201C${line}\u201D` : cardName(card)} returnFocus={returnFocus} nested={nested}>
       <div data-part="remix-preview" className="mt-4 flex gap-4">
         <span className="relative block aspect-[9/16] w-[124px] shrink-0 overflow-hidden rounded-xl bg-surface-sunken after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:shadow-[inset_0_0_0_1px_var(--color-border)]">
           <CoverImage src={card.coverUrl} />
