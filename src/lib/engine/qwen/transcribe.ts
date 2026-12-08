@@ -57,16 +57,17 @@ export async function transcribeAudio(
       choices?: Array<{ message?: { content?: unknown; annotations?: Array<{ language?: unknown }> } }>;
       usage?: { seconds?: unknown };
     };
+    const rawSeconds = json.usage?.seconds;
+    const seconds = typeof rawSeconds === "number" ? rawSeconds : null;
+    // A raw fetch, not the metered client: its cost is written to the usage ledger here, for every answered
+    // call, an empty transcript included (a silent or music-only reel is still billed its seconds).
+    recordCost({ provider: "qwen", model: QWEN_ASR_MODEL, usd: seconds === null ? 0 : seconds * USD_PER_SECOND, estimated: seconds === null });
     const message = json.choices?.[0]?.message;
     const text = typeof message?.content === "string" ? message.content.trim() : "";
     if (!text) return null;
     const rawLanguage = message?.annotations?.[0]?.language;
     const language = typeof rawLanguage === "string" ? rawLanguage : null;
-    const rawSeconds = json.usage?.seconds;
-    const seconds = typeof rawSeconds === "number" ? rawSeconds : null;
     log.info("asr ok", { model: QWEN_ASR_MODEL, seconds, cost_cents: seconds === null ? null : seconds * USD_PER_SECOND * 100 });
-    // A raw fetch, not the metered client: its cost is written to the usage ledger here.
-    recordCost({ provider: "qwen", model: QWEN_ASR_MODEL, usd: seconds === null ? 0 : seconds * USD_PER_SECOND, estimated: seconds === null });
     return { text, language, seconds };
   } catch (err) {
     log.warn("asr threw", { error: err instanceof Error ? err.message : String(err) });

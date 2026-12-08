@@ -98,6 +98,14 @@ describe("transcribeAudio", () => {
     expect(rows[0]).toMatchObject({ provider: "qwen", model: QWEN_ASR_MODEL, usd: 0, estimated: true });
   });
 
+  it("writes a billed reply with an empty transcript (a silent or music-only reel), and still returns null", async () => {
+    const rows = ledgerRows();
+    stubFetch(() => new Response(JSON.stringify({ choices: [{ message: { content: "  " } }], usage: { seconds: 5 } }), { status: 200 }));
+    expect(await transcribeAudio(AUDIO)).toBeNull();
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]).toMatchObject({ provider: "qwen", model: QWEN_ASR_MODEL, usd: expect.closeTo(5 * 0.000035, 9), estimated: false });
+  });
+
   it("writes nothing for a call the provider refused", async () => {
     const rows = ledgerRows();
     stubFetch(() => new Response("{}", { status: 400 }));
