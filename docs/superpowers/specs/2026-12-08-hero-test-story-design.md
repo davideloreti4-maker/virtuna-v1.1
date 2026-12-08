@@ -24,19 +24,20 @@ Caption over the window (`#clone`, unchanged place and spacing):
   model trained on 10 million viral videos."; the hero headline already carries the dataset). Same words from 960 px.
 
 The window: one rounded window (radius 20, `#191919`, the 10% hairline), full width inside the hero's gutters,
-**584 px tall**, the app at 1:1 (no scaling). Two real screens of the app, in turn, on an 11.6 s loop:
+**584 px tall**, the app at 1:1 (no scaling). Two real screens of the app, in turn, on an 11.2 s loop (retimed 2026-12-08 by the owner: the result page holds 1.2 s longer on 670, the finished chat stands 2.6 s instead of 4.2 s; `story-script.ts` is the source):
 
 | s | Screen | What happens |
 |---|---|---|
 | 1.5–3.0 | Result page (`/simulation/[id]`, phone) | Her video plays from 0:01.5 (revised 2026-12-08, §8). "N of 1,000 still watching" falls 995 → 990 → 670; the playhead and its readout ("70% · 0:03") move; the 0:02–0:03 band lights; "A third leave by 0:03." lights at 0:02. The video holds at exactly 0:03 (670: a third gone). |
-| 3.2–3.55 | Result page | Back (‹) is pressed. |
-| 3.5–3.9 | → Chat | The app's back move: the page slides right, the thread slides in from the left. |
-| 4.1–4.8 | Chat ("My last video") | Her question types into the field: "Why did they scroll at 0:03?"; send is pressed. |
-| 4.8–5.0 | Chat | Her bubble lands. |
-| 5.2–6.7 | Chat | The answer types out: "A third left before any food was on screen. You say hello first, and Fast scrollers don't wait." then **"Open on the finished meals, and say hello after."** |
-| 6.8–7.1 | Chat | The next-step chips: Give me ideas · Write hooks · Draft a script. |
-| 7.1–11.0 | Chat | Holds. |
-| 11.0–11.6 | | Fades out, and in again on the result page at 0:01.5. |
+| 3.0–4.4 | Result page | Holds on 670 (time to read it). |
+| 4.4–4.75 | Result page | Back (‹) is pressed. |
+| 4.7–5.1 | → Chat | The app's back move: the page slides right, the thread slides in from the left. |
+| 5.3–6.0 | Chat ("My last video") | Her question types into the field: "Why did they scroll at 0:03?"; send is pressed. |
+| 6.0–6.2 | Chat | Her bubble lands. |
+| 6.4–7.9 | Chat | The answer types out: "A third left before any food was on screen. You say hello first, and Fast scrollers don't wait." then **"Open on the finished meals, and say hello after."** |
+| 8.0–8.3 | Chat | The next-step chips: Give me ideas · Write hooks · Draft a script. |
+| 8.3–10.6 | Chat | Holds. |
+| 10.6–11.2 | | Fades out, and in again on the result page at 0:01.5. |
 
 **Screen 1, the result page:** the band (‹ · "Video · 0:29" · compose), then the first card: her video (120 × 213,
 radius 12), the count (30 px number, 15 px words), the line (70 tall, the named scene banded, the playhead and its

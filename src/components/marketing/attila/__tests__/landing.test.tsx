@@ -28,8 +28,8 @@ describe("AttilaLanding", () => {
     expect(hero.querySelector("[data-story-window], [data-film-window]")).toBeNull();
     const sim = hero.nextElementSibling!;
     expect(sim.id).toBe("clone");
-    expect(within(sim as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent(WORDS.hero.clone.title);
-    expect(sim.textContent).toContain(WORDS.hero.clone.line);
+    // one headline in two tones, as every section's: the caption is its grey half
+    expect(within(sim as HTMLElement).getByRole("heading", { level: 2 })).toHaveTextContent(`${WORDS.hero.clone.title} ${WORDS.hero.clone.titleEnd}`);
     expect(sim.querySelector("[data-story-window]")).not.toBeNull();
     expect(sim.querySelector("[data-film-window]")).not.toBeNull();
     // the example's label under the window, and no button in the section (its band went: 2026-12-08)
@@ -84,7 +84,7 @@ describe("AttilaLanding", () => {
     expect(hero.textContent).not.toMatch(/free|before you pay|no card/i);
     expect(hero.querySelector("[data-hero-figures]")).toBeNull();
     // the window's caption: what the visitor does with the clone (the dataset is the headline's)
-    expect(hero.nextElementSibling!.textContent).toContain(WORDS.hero.clone.line);
+    expect(hero.nextElementSibling!.textContent).toContain(WORDS.hero.clone.titleEnd);
     // what Attila is: the footer says it beside the lockup
     expect(within(screen.getByRole("contentinfo")).getByText(WORDS.brand.line)).toBeInTheDocument();
     // no rating and no proof block while proof-data.ts holds only open slots

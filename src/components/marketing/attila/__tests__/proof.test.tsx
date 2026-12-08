@@ -174,11 +174,15 @@ describe("the mock entries", () => {
     for (const h of handles) expect(h).toMatch(/^@[a-z.]+(-[a-z.]+)+$/);
   });
 
-  it("show no face and no footage: initials in grey, a drawn stand-in for a video", () => {
+  it("show no face: initials in grey; their videos are faceless stock clips with their first frame (/landing/mock/)", () => {
     for (const e of RESULTS.filter((r) => r.mock)) expect(e.face).toBeUndefined();
     for (const e of RATING.filter((r) => r.mock)) for (const f of e.faces) expect(f.src).toBeUndefined();
     for (const e of FOUNDER.filter((r) => r.mock)) expect(e.photo).toBeUndefined();
-    for (const e of FOUNDER.filter((r) => r.mock)) for (const post of e.posts) expect(post.img).toBeUndefined();
+    for (const e of FOUNDER.filter((r) => r.mock))
+      for (const post of e.posts) {
+        expect(post.img).toMatch(/^\/landing\/mock\/f\d\.webp$/);
+        expect(post.video).toBe(post.img!.replace(/\.webp$/, ".mp4"));
+      }
   });
 });
 
@@ -199,8 +203,8 @@ describe("results", () => {
       expect(panes[1]!.querySelector("figcaption")).toHaveTextContent(WORDS.results.tested);
       expect(panes[0]!.querySelector("p")!.textContent).toBe(`${e.guessed.views} ${WORDS.results.views}`);
       expect(panes[1]!.querySelector("p")!.textContent).toBe(`${e.tested.views} ${WORDS.results.views}`);
-      // a mock has no real footage (owner 2026-12-08: mock videos, faceless): each pane's picture and clip are a drawn
-      // loop, the picture named for a reader as the video it stands for, the clip unsaid and waiting for the page to load
+      // a mock's videos are faceless stock clips (owner 2026-12-08: mock videos): each pane's picture and clip, the
+      // picture named for a reader as the video it stands for, the clip unsaid and waiting for the page to load
       expect(within(card).getByRole("img", { name: WORDS.results.video(e.handle, WORDS.results.guessed, e.guessed.views) })).toBeInTheDocument();
       expect(within(card).getByRole("img", { name: WORDS.results.video(e.handle, WORDS.results.tested, e.tested.views) })).toBeInTheDocument();
       const media = [...card.querySelectorAll("img, video")].map((m) => m.getAttribute("src") ?? m.getAttribute("data-src"));
@@ -219,7 +223,7 @@ describe("results", () => {
     });
   });
 
-  it("are a few hundred views beside millions, and every mock shows no face and no real footage: its pictures and clips are the drawn loops", () => {
+  it("are a few hundred views beside millions, and every mock shows no face: its pictures and clips are faceless stock clips", () => {
     for (const e of RESULTS) {
       expect(e.guessed.views).toMatch(/^\d{2,3}$/);
       expect(e.tested.views).toMatch(/^\d+(\.\d)?M$/);

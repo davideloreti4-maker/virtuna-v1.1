@@ -19,13 +19,13 @@
   - Clips load after `load` and play only on screen (`strip-clips.tsx`).
 
 ### Simulation, its own section (`#clone`, in `hero.tsx`)
-- "Your audience, cloned." and its line, then the story (phone) or film (desktop) window, then the "Example account" label under it.
+- "Your audience, cloned." with its grey half "Test your video on them before you post." (one two-tone headline like every section's, owner Dec 8), then the story (phone) or film (desktop) window, then the "Example account" label under it.
 - The story's result page has the scene strip under its curve; the app's chat card keeps none, as in the app.
 
 ### Results (`results.tsx`)
 - "Same creator. Only one was tested first."
 - Per creator: "Posted on a guess · 214" beside "Tested first · 2.1M".
-- Mocks are tagged Example. Each pane plays a drawn loop of soft light (`public/landing/mock/r{1,2,3}-{g,t}`, ~10 KB each, made by `scripts/landing-mock-result-loops.mjs`): no face, no footage, no real post (owner, Dec 8: "add mock videos", faceless). The band has 64 px of black under its dots on a phone (owner: "more space on the black background under the section").
+- Mocks are tagged Example. Each pane plays a faceless stock clip (Pexels, free licence; `public/landing/mock/r{1,2,3}-{g,t}`, 40–140 KB each, cut by `scripts/landing-mock-clips.mjs`, sources listed there): no one in view, no real creator under the fake names (owner, Dec 8: "add mock videos", then "I want to see what it looks like"). The founder's three post tiles play the same kind (`f1`–`f3`). The band has 64 px of black under its dots on a phone (owner: "more space on the black background under the section").
 
 ### Steal and Viewers windows
 - No button of their own (owner). Viewers now sits on the page's grey (no ink band).
@@ -48,9 +48,10 @@
 - **Header:** no "Try Attila" button.
 
 ## Budgets and gates
-- **Page height at 393:** funnel on **6,954 px**, off 6,770 (budget 7,000; e2e checks both). Production runs the funnel on, and its field is 92 px taller than the button in the hero and again in the close: before the fit (PR after #697) the live page was 7,034. Paid for by the footer's dead 120 px reserve for the floating bar (the footer is now one of the bar's blockers, so the bar never sits there) and question rows 18 → 14 px padding.
+- **Page height at 393:** funnel on **6,969 px**, off 6,785 (after the two-tone simulation headline, +43, paid by the strip heading 28 → 16, the example label 20 → 12 under, the questions list 28 → 20 over; before that round 6,954 / 6,770) (budget 7,000; e2e checks both). Production runs the funnel on, and its field is 92 px taller than the button in the hero and again in the close: before the fit (PR after #697) the live page was 7,034. Paid for by the footer's dead 120 px reserve for the floating bar (the footer is now one of the bar's blockers, so the bar never sits there) and question rows 18 → 14 px padding.
 - **Funnel field before the page runs:** the page is prerendered, so the server draws the plain button and the field replaces it after hydration. `field-room.tsx` marks `<html data-funnel>` from the cookie before the first paint, and the hero keeps the field's room (`hero.module.css`), so nothing under it moves. Before: CLS 0.0545 on the slow phone with the funnel on; the old e2e never saw it.
 - **Field words (owner, Dec 8):** the button says "Clone my audience free", the line under it "Sign in" (`FUNNEL_WORDS.field`, the funnel's file).
+- **Phone simulation loop (owner, Dec 8):** 11.2 s. The result page holds on 670 for 1.4 s before Back (was 0.2 s); the finished chat stands 2.6 s before the fade (was 4.2 s). `story-script.ts` `STORY`.
 - **LCP:** about 1.7–1.85 s on the slow-phone profile, h1 every time. A playing autoplay clip is an LCP candidate in Chromium, and any tile larger than the headline's LCP area takes the LCP.
 - **Run:**
   - units: `NODE_OPTIONS=--no-experimental-webstorage node node_modules/vitest/vitest.mjs run src/components/marketing src/app/__tests__`
@@ -61,4 +62,4 @@
 ## Open questions for the owner
 1. Mino Lee: a specific remix of his, with its original, to show him.
 2. The 5× / 20× usage tiers vs the meter's budgets.
-3. Real before/after videos for the Results pairs (drawn loops of light today, tagged Example).
+3. Real before/after videos for the Results pairs and the founder's posts (faceless stock clips today, tagged Example).
