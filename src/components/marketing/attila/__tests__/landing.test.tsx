@@ -83,10 +83,10 @@ describe("AttilaLanding", () => {
     expect(within(screen.getByRole("contentinfo")).getByText(WORDS.brand.line)).toBeInTheDocument();
     // no rating and no proof block while proof-data.ts holds only open slots
     expect(hero.textContent).not.toMatch(/Placeholder/);
-    // the first proof stands right under the button (owner 2026-12-08: proof in the first screen); in a preview it is the
-    // mock rating, marked (proof.test.tsx: production draws none until it is real)
-    const trust = hero.querySelector("[data-trust]")!;
-    expect(trust.previousElementSibling!.matches("a[data-start-main]") || trust.previousElementSibling!.matches("a")).toBe(true);
+    // no review pill under the button for now (owner 2026-12-08: "remove the review pill for now"); the strip of real
+    // posts follows the button
+    expect(hero.querySelector("[data-trust]")).toBeNull();
+    expect(hero.querySelector("[data-formats]")!.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
   });
 
   it("starts from every section with the same plain link: the hero, sections 1 and 2, the offer (its plan), the close (the button alone)", () => {

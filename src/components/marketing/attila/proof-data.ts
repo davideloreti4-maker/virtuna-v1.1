@@ -99,6 +99,7 @@ export type FounderEntry = {
 
 const MOCK = true as const;
 
+/** Not drawn for now (owner 2026-12-08: "remove the review pill for now"): kept so a real rating can take its place. */
 export const RATING: readonly RatingEntry[] = [
   {
     mock: MOCK,

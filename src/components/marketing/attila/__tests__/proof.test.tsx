@@ -58,10 +58,11 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(mockAllowed()).toBe(true);
     const { container } = render(<AttilaLanding />);
     for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
-    expect(container.querySelector("[data-trust]")).not.toBeNull();
+    // the review pill is off the page for now (owner 2026-12-08), whatever the switch says
+    expect(container.querySelector("[data-trust]")).toBeNull();
     // one mark per mock card, each with its tag in view, not hidden
     const marked = [...container.querySelectorAll<HTMLElement>("[data-mock]")];
-    expect(marked.length).toBe(MOCKS.length);
+    expect(marked.length).toBe(MOCKS.length - RATING.length);
     for (const m of marked) {
       const tag = within(m).getByText(WORDS.trust.mock);
       expect(tag.closest("[aria-hidden='true'], [hidden]")).toBeNull();
@@ -93,9 +94,9 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     vi.stubEnv("LANDING_MOCK_PROOF", "off");
     const { container } = render(<AttilaLanding />);
     for (const id of ["results", "voices", "founder"]) expect(document.getElementById(id)).not.toBeNull();
-    expect(container.querySelector("[data-trust]")).not.toBeNull();
+    expect(container.querySelector("[data-trust]")).toBeNull();
     const marked = [...container.querySelectorAll("[data-mock]")];
-    expect(marked.length).toBe(MOCKS.length);
+    expect(marked.length).toBe(MOCKS.length - RATING.length);
     for (const m of marked) expect(within(m as HTMLElement).getByText(WORDS.trust.mock)).toBeInTheDocument();
     vi.stubEnv("VERCEL_ENV", "");
     expect(mockAllowed()).toBe(true);
@@ -136,6 +137,14 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
       for (const line of text.split("\n").filter((l) => /from "\.{1,2}\/proof-data"/.test(l))) expect(line, f).toMatch(/^import type /);
     }
     expect(readFileSync(join(dir, "proof-gate.ts"), "utf8").startsWith('import "server-only";')).toBe(true);
+  });
+});
+
+describe("the review pill (trust.tsx), off the page for now", () => {
+  it("still draws its entry, marked Example, where it is placed: ready to return with a real rating", () => {
+    const { container } = render(<Trust allowMock />);
+    expect(container.querySelector("[data-trust][data-mock]")).not.toBeNull();
+    expect(within(container).getByText(WORDS.trust.mock)).toBeInTheDocument();
   });
 });
 

@@ -15,7 +15,6 @@ import styles from "./landing.module.css";
 import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
 import { Formats } from "./formats";
-import { Trust } from "./trust";
 import { SAMPLE } from "./sample";
 import { count, SCALE, spoken } from "./scale";
 import { StartLink } from "./start-link";
@@ -195,7 +194,7 @@ function TikTokIcon() {
  * twist, one tap from the window, a light travelling round its hairline), the headline (the dataset's live count in the
  * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
  * creator's @ in the full tone, then steal and make it yours), the action (with "See how it works" beside it from 960 px)
- * and the trust line under it, the strip of real viral posts (formats.tsx), then the app's window under its caption
+ * then the strip of real viral posts (formats.tsx), then the app's window under its caption
  * (#clone). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
  * Under 960 px the window is the test story (hero/story.tsx, owner 2026-12-08): the app's result page plays her video to
@@ -240,7 +239,8 @@ export function Hero() {
         <a href="#steal" className={cn(styles.btn, styles.lineBtn, h.demo)}>
           {w.demo}
         </a>
-        <Trust />
+        {/* the review pill (trust.tsx, its entry in proof-data.ts RATING) is off the page until there are real numbers
+            (owner 2026-12-08: "remove the review pill for now") */}
       </div>
       <Formats />
       <p id="clone" className={h.clone}>

@@ -1169,18 +1169,11 @@ test.describe("proof", () => {
   test.describe("phone", () => {
     atSize(SIZES[0]);
 
-    test("the trust line stands under the hero's button in the first screen", async ({ page }) => {
+    test("no review pill; the strip of real posts stands under the hero's button in the first screen", async ({ page }) => {
       await ready(page);
-      const trust = page.locator('section[aria-labelledby="attila-hero"] [data-trust]');
-      await expect(trust).toBeInViewport();
-      const gap = await page.evaluate(() => {
-        const b = document.querySelector('section[aria-labelledby="attila-hero"] a[data-start-main]')!.getBoundingClientRect();
-        const t = document.querySelector("[data-trust]")!.getBoundingClientRect();
-        return Math.round(t.top - b.bottom);
-      });
-      expect(gap).toBeGreaterThanOrEqual(0);
-      expect(gap).toBeLessThanOrEqual(32);
-      /* under it, still in the first screen: the strip of real posts that blew up, a row you swipe, covers lazy */
+      /* the review pill is off the page for now (owner 2026-12-08) */
+      await expect(page.locator("[data-trust]")).toHaveCount(0);
+      /* under the button, in the first screen: the strip of real posts that blew up, a row you swipe, covers lazy */
       const strip = page.locator("[data-formats]");
       await expect(strip.getByText(WORDS.formats.title)).toBeInViewport();
       expect(await strip.locator("img").evaluateAll((is) => is.every((i) => i.getAttribute("loading") === "lazy" && i.getAttribute("fetchpriority") === "low"))).toBe(true);
