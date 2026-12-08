@@ -21,7 +21,7 @@ describe("priceWords", () => {
     // the offer is said as what the trial's credits buy: videos tested
     const tests = Math.floor(TRIAL.credits / pricing.CREDIT_COSTS.score);
     expect(w.trialTests).toBe(tests);
-    expect(w.headerAction).toBe(`Try Attila for ${TRIAL.price}`);
+    expect(w.headerAction).toBe(`Try for ${TRIAL.price}`);
     // the offer's headline names no count (owner 2026-12-08): the promise, then the price
     expect(w.offerTitle).toBe("Know before you post.");
     expect(w.offerTitleEnd).toBe(`Start for ${TRIAL.price}.`);
@@ -141,28 +141,36 @@ describe("plan cards", () => {
     expect(w.plans.map((p) => p.includedTitle)).toEqual(["What’s included", "Everything in Creator, plus:", "Everything in Pro, plus:"]);
   });
 
-  it("the offer's plan cards: who each is for, its price, its usage, its own $1 button and terms; no test or credit amount", () => {
+  it("the offer's plan cards: who each is for, its price, its own short $1 button and terms, its list led by its usage", () => {
     const w = buildPriceWords(MAIN);
-    // usage as a multiple of Creator's, as Claude's plans say theirs (owner 2026-12-08: 1x 5x 20x)
-    expect(w.card.plans.map((p) => [p.name, p.badge, p.who, p.price, p.per, p.usage, p.action, p.terms, p.lead])).toEqual([
-      ["Creator", null, "For creators posting a few times a week", "$49", "/month", "1× usage", "Start Creator for $1", "$1 for 3 days, then $49/month. Cancel anytime.", false],
-      ["Pro", "Best value", "For creators who post every day", "$99", "/month", "5× usage", "Start Pro for $1", "$1 for 3 days, then $99/month. Cancel anytime.", true],
-      ["Studio", null, "For agencies running several accounts", "$499", "/month", "20× usage", "Start Studio for $1", "$1 for 3 days, then $499/month. Cancel anytime.", false],
+    // the buttons short, the price's words (owner 2026-12-08: "Try for $1"); "Cancel anytime" inside, the renewal under
+    expect(w.card.pick).toBe("Plans");
+    expect(w.card.plans.map((p) => [p.name, p.badge, p.who, p.price, p.per, p.action, p.sub, p.terms, p.lead])).toEqual([
+      ["Creator", null, "For creators posting a few times a week", "$49", "/month", "Try Creator for $1", "Cancel anytime", "$1 for 3 days, then $49/month", false],
+      ["Pro", "Best value", "For creators who post every day", "$99", "/month", "Try Pro for $1", "Cancel anytime", "$1 for 3 days, then $99/month", true],
+      ["Studio", null, "For agencies running several accounts", "$499", "/month", "Try Studio for $1", "Cancel anytime", "$1 for 3 days, then $499/month", false],
     ]);
+    // usage as a multiple of Creator's, as Claude's plans say theirs (owner 2026-12-08: 1x 5x 20x), the list's first line
     expect(USAGE_MULTIPLE).toEqual({ starter: 1, pro: 5, studio: 20 });
-    expect(w.card.includedTitle).toBe("Every plan includes");
-    expect(w.card.included).toEqual([
+    expect(w.card.plans.map((p) => p.usage)).toEqual([
+      { figure: "1×", what: "usage" },
+      { figure: "5×", what: "more usage than Creator" },
+      { figure: "20×", what: "more usage than Creator" },
+    ]);
+    // then what every plan has, then the plan's own support as pricing lists it
+    const every = [
       `Your ${count(SCALE.viewersPerTest)} viewers, built from your account`,
       "See where they scroll away, before you post",
       `${Math.floor(SCALE.dataset / 1e6)}M+ viral videos to steal from`,
       "Remixes, hooks and scripts",
-    ]);
+    ];
+    expect(w.card.plans.map((p) => p.gets)).toEqual([every, [...every, "Priority support"], [...every, "Dedicated support"]]);
     expect(JSON.stringify(w.card)).not.toMatch(/credit|\d[\d,]* (video )?tests?\b|tested a (month|day)/i);
     const odd = buildPriceWords(ODD).card;
-    expect(odd.plans.map((p) => [p.usage, p.action, p.terms])).toEqual([
-      ["1× usage", "Start Solo for $2", "$2 for 14 days, then $50/month. Cancel anytime."],
-      ["5× usage", "Start Max for $2", "$2 for 14 days, then $120/month. Cancel anytime."],
-      ["20× usage", "Start Team for $2", "$2 for 14 days, then $600/month. Cancel anytime."],
+    expect(odd.plans.map((p) => [p.usage.figure, p.usage.what, p.action, p.terms])).toEqual([
+      ["1×", "usage", "Try Solo for $2", "$2 for 14 days, then $50/month"],
+      ["5×", "more usage than Solo", "Try Max for $2", "$2 for 14 days, then $120/month"],
+      ["20×", "more usage than Solo", "Try Team for $2", "$2 for 14 days, then $600/month"],
     ]);
   });
 
@@ -178,7 +186,7 @@ describe("plan cards", () => {
     expect(c).toMatchObject({
       id: "starter", name: "Creator", badge: null, saving: null, tagline: "For creators posting a few times a week.",
       price: "$49", per: "a month", struck: null, billing: "Billed monthly, after your $1 trial", billingAmount: null,
-      action: "Try Attila for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false,
+      action: "Try for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false,
       terms: "$1 today, then $49 a month. Cancel anytime.",
       includedTitle: "What’s included",
     });
@@ -218,7 +226,7 @@ describe("plan cards", () => {
     expect(s).toMatchObject({
       id: "studio", name: "Studio", badge: null, ink: false, tagline: "For agencies and creators running several accounts.",
       price: "$499", per: "a month", billing: "Billed monthly, after your $1 trial",
-      action: "Try Attila for $1", plan: "studio", annual: false, href: "/start?plan=studio",
+      action: "Try for $1", plan: "studio", annual: false, href: "/start?plan=studio",
       terms: "$1 today, then $499 a month. Cancel anytime.",
       includedTitle: "Everything in Pro, plus:",
     });
@@ -251,7 +259,7 @@ describe("plan cards", () => {
     expect(w.offerTitleEnd).toBe("Start for $2.");
     expect(w.afterTrialAnswer).toBe("The plan you picked starts: $50 a month for Solo, $120 for Max, $600 for Team. Cancel before then and you’ve paid $2, nothing more.");
 
-    expect(c).toMatchObject({ name: "Solo", action: "Try Attila for $2", billing: "Billed monthly, after your $2 trial", terms: "$2 today, then $50 a month. Cancel anytime." });
+    expect(c).toMatchObject({ name: "Solo", action: "Try for $2", billing: "Billed monthly, after your $2 trial", terms: "$2 today, then $50 a month. Cancel anytime." });
     expect(c!.allowance).toEqual({
       figure: "35", unit: "videos tested a month",
       credits: "700 credits a month. Spend them on tests, remixes, scripts and hooks.",
@@ -318,7 +326,7 @@ describe("plan cards", () => {
     );
     expect(w.offerTitleEnd).toBe("Start for $1.");
     expect(w.afterTrialAnswer).toBe("The plan you picked starts: $49 a month for Creator, $99 for Pro. Cancel before then and you’ve paid $1, nothing more.");
-    expect(c).toMatchObject({ price: "$49", per: "a month", billing: "Billed monthly, after your $1 trial", billingAmount: null, action: "Try Attila for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false, includedTitle: "What’s included" });
+    expect(c).toMatchObject({ price: "$49", per: "a month", billing: "Billed monthly, after your $1 trial", billingAmount: null, action: "Try for $1", plan: "starter", annual: false, href: "/start?plan=starter", ink: false, includedTitle: "What’s included" });
     expect(p).toMatchObject({ badge: "Best value", ink: true, plan: "pro", annual: false, href: "/start?plan=pro", includedTitle: "Everything in Creator, plus:" });
     expect(y).toMatchObject({
       name: "Yearly", saving: "Save $189", tagline: "The Creator plan, paid once a year.", price: "$33", per: "a month",
@@ -371,7 +379,7 @@ describe("the offer's plan cards across sources", () => {
   it("builds every card for a source whose only plans have no credit count: nothing throws", () => {
     const unlimited = PLANS.map((p) => ({ ...p, creditsPerMonth: null }));
     const w = buildPriceWords({ ...MAIN, PLANS: unlimited, ANNUAL: BILLING.ANNUAL });
-    expect(w.card.plans.map((p) => p.usage)).toEqual(["1× usage", "5× usage", "20× usage"]);
+    expect(w.card.plans.map((p) => p.usage.figure)).toEqual(["1×", "5×", "20×"]);
     expect(w.plans.map((p) => p.allowance.figure)).toEqual(Array(4).fill("Unlimited"));
     // an unlimited plan after an unlimited one has no count to compare with
     expect(w.plans[1]!.included).toEqual(["No monthly limit: up to 30 videos tested a day", "Priority support"]);
@@ -381,9 +389,9 @@ describe("the offer's plan cards across sources", () => {
 
   it("after billing: Creator and Pro cards, Studio absent", () => {
     const w = buildPriceWords(BILLING);
-    expect(w.card.plans.map((p) => [p.id, p.price, p.usage, p.lead])).toEqual([
-      ["starter", "$49", "1× usage", false],
-      ["pro", "$99", "5× usage", true],
+    expect(w.card.plans.map((p) => [p.id, p.price, p.usage.figure, p.lead])).toEqual([
+      ["starter", "$49", "1×", false],
+      ["pro", "$99", "5×", true],
     ]);
   });
 });

@@ -18,7 +18,7 @@ import { Hero } from "@/components/marketing/attila/hero";
 import styles from "@/components/marketing/attila/landing.module.css";
 import { TRIAL } from "@/lib/pricing";
 
-const START = `Try Attila for ${TRIAL.price}`;
+const START = `Try for ${TRIAL.price}`;
 // happy-dom keeps a cookie set with `max-age=0`: expire it instead.
 const EXPIRED = "expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
 

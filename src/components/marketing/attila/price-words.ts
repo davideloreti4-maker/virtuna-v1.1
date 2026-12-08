@@ -92,7 +92,7 @@ export type PriceWords = {
   trialLine: string;
   /** The monthly plans pricing offers, cheapest first (Creator, Pro, Studio), then Yearly while pricing has ANNUAL. */
   plans: readonly PlanCard[];
-  /** The offer (offer.tsx, offer-card.tsx): a card per monthly plan, each with its own $1 button, then what every plan includes. */
+  /** The offer (offer.tsx, offer-card.tsx): pills over a card per monthly plan, each with its own $1 button and list. */
   card: OfferCardWords;
 };
 
@@ -104,27 +104,29 @@ export type PriceWords = {
 export const USAGE_MULTIPLE: Readonly<Record<LandingPlanId, number>> = { starter: 1, pro: 5, studio: 20 };
 
 /**
- * One plan card of the offer (offer-card.tsx): its name, "Best value" when pricing marks it, who it is for, its monthly
- * price, its usage, its button and the terms under it.
+ * One plan card of the offer (offer-card.tsx, Opus Clip's card): its name, "Best value" when pricing marks it, who it is
+ * for, its monthly price, its button and the terms under it, then what it gets, its usage first.
  */
 export type OfferPlan = {
   id: LandingPlanId; name: string; badge: string | null; who: string;
   /** "$99", "/month" */
   price: string; per: string;
-  /** "5× usage" */
-  usage: string;
-  /** "Start Pro for $1" */
-  action: string;
-  /** "$1 for 3 days, then $99/month. Cancel anytime." */
+  /** "Try Pro for $1", and under it, inside the button, "Cancel anytime" */
+  action: string; sub: string;
+  /** under the button: "$1 for 3 days, then $99/month" */
   terms: string;
-  /** the plan pricing marks (Pro): the lit card and the filled button; the others are outlined */
+  /** the list's first line, its figure in bold: "5×", "more usage than Creator" */
+  usage: { figure: string; what: string };
+  /** the rest of the list, a check each: what every plan has, then the plan's own support */
+  gets: readonly string[];
+  /** the plan pricing marks (Pro): the card the pills start on, lit by its ring */
   lead: boolean;
 };
 export type OfferCardWords = {
+  /** the pills' name for a screen reader ("Plans") */
+  pick: string;
   /** the monthly plans pricing offers, cheapest first */
   plans: readonly OfferPlan[];
-  /** "Every plan includes", then what, a check each */
-  includedTitle: string; included: readonly string[];
 };
 
 type SourcePlan = PricingSource["PLANS"][number];
@@ -152,7 +154,7 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
   const monthly = creator.price;
   /** how many videos a pool of credits tests */
   const testsOf = (credits: number) => Math.floor(credits / CREDIT_COSTS.score);
-  const headerAction = `Try Attila for ${TRIAL.price}`;
+  const headerAction = `Try for ${TRIAL.price}`;
   const trialTests = testsOf(TRIAL.credits);
 
   const offered = new Set((src.OFFERED_PLANS ?? src.PLANS).map((p) => p.id));
@@ -266,22 +268,27 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
   const cw2 = WORDS.offer.card;
   /** the plan the page leads with: the one pricing highlights, else Pro, else the first */
   const lead = shown.find((p) => p.highlighted)?.id ?? firstPick(shown.map((p) => p.id));
+  /** what every plan has, after its usage: the 1,000 viewers, the scroll-away, the library, the making */
+  const everyCard = [
+    cw2.audience(count(SCALE.viewersPerTest)),
+    cw2.scroll,
+    // the dataset in whole millions, rounded down ("10M+"), so the card never overstates the hero's live count
+    cw2.library(`${Math.floor(SCALE.dataset / 1e6)}M+`),
+    cw2.make,
+  ];
+  /** a plan's own support, as pricing lists it: Pro's priority, Studio's dedicated */
+  const support: Partial<Record<LandingPlanId, string>> = { pro: pw.prioritySupport, studio: pw.dedicatedSupport };
   const card: OfferCardWords = {
+    pick: cw2.pick,
     plans: shown.map((p) => ({
       id: p.id, name: p.name, badge: p.badge ?? null, who: cw2.who[p.id],
-      price: p.price, per: cw2.per, usage: cw2.usage(USAGE_MULTIPLE[p.id]),
-      action: cw2.action(p.name, TRIAL.price),
+      price: p.price, per: cw2.per,
+      action: cw2.action(p.name, TRIAL.price), sub: cw2.sub,
       terms: cw2.terms(TRIAL.price, TRIAL.days, p.price),
+      usage: { figure: `${USAGE_MULTIPLE[p.id]}×`, what: cw2.usage(USAGE_MULTIPLE[p.id], creator.name) },
+      gets: [...everyCard, support[p.id]].filter((g): g is string => g !== undefined),
       lead: p.id === lead,
     })),
-    includedTitle: cw2.includedTitle,
-    included: [
-      cw2.audience(count(SCALE.viewersPerTest)),
-      cw2.scroll,
-      // the dataset in whole millions, rounded down ("10M+"), so the card never overstates the hero's live count
-      cw2.library(`${Math.floor(SCALE.dataset / 1e6)}M+`),
-      cw2.make,
-    ],
   };
 
   return {

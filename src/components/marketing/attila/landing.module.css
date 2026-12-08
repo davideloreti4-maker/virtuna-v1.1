@@ -176,6 +176,13 @@
 @media (min-width: 960px) {
   .btn { height: 48px; }
 }
+/* two lines (a plan card's, Opus Clip's): the words, then a smaller line under them inside the button */
+.btnTwo { flex-direction: column; gap: 0; height: 58px; }
+.btnLine { display: flex; align-items: center; gap: 8px; }
+.btnSub { font-size: 12.5px; line-height: 16px; font-weight: 500; letter-spacing: 0; opacity: 0.6; }
+@media (min-width: 960px) {
+  .btnTwo { height: 56px; }
+}
 /* the price, set apart in the words, and the arrow after them (start-link.tsx ActionWords) */
 .price { font-weight: 650; }
 .arrow { flex: none; width: 16px; height: 16px; margin-right: -4px; transition: transform 0.16s; }

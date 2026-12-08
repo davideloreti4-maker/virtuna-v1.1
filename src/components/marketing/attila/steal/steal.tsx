@@ -7,14 +7,15 @@ import x from "../sections.module.css";
 import { WORDS } from "../words";
 
 /**
- * A section built round one of the app's windows: the headline in two tones, the window (drawn empty by the server,
- * its screens drawn and played in the browser: app-window.tsx) and its caption. No button of its own (owner
+ * A section built round one of the app's windows: the headline in two tones and the window (drawn empty by the server,
+ * its screens drawn and played in the browser: app-window.tsx); no "Example account" under it (owner 2026-12-08:
+ * removed). No button of its own (owner
  * 2026-12-08: "remove the cta button on steal what blew up and your 1000 viewers"). On a phone the window and its
  * headline fit one screen; from 1024 px the headline stands left of the window, centred on it.
  */
 export function WindowSection({
-  id, which, title, titleEnd, caption, label, ink = false,
-}: { id: string; which: WindowName; title: string; titleEnd: string; caption: string; label: string; ink?: boolean }) {
+  id, which, title, titleEnd, label, ink = false,
+}: { id: string; which: WindowName; title: string; titleEnd: string; label: string; ink?: boolean }) {
   return (
     <section id={id} className={cn(x.wsec, ink && styles.ink)} data-ink={ink ? "" : undefined} aria-labelledby={`attila-${id}`}>
       <div className={x.wIn}>
@@ -24,7 +25,6 @@ export function WindowSection({
         <div className={x.wFig}>
           <AppWindowPlayer which={which} />
           <div className={cn(app.app, x.win)} data-app-window={which} role="img" aria-label={label} />
-          <p className={x.cap}>{caption}</p>
         </div>
       </div>
     </section>
@@ -34,5 +34,5 @@ export function WindowSection({
 /** Section 1: steal a video that blew up, make it yours, test it, in the app's own screens. */
 export function Steal() {
   const w = WORDS.steal;
-  return <WindowSection id="steal" which="steal" title={w.title} titleEnd={w.titleEnd} caption={w.caption} label={w.label} />;
+  return <WindowSection id="steal" which="steal" title={w.title} titleEnd={w.titleEnd} label={w.label} />;
 }

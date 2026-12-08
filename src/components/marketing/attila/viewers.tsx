@@ -12,5 +12,5 @@ function label() {
 /** Section 2: who the 1,000 are, on the app's Audience page; one group's sheet comes up in its own words. */
 export function Viewers() {
   const w = WORDS.viewers;
-  return <WindowSection id="viewers" which="viewers" title={w.title} titleEnd={w.titleEnd} caption={w.caption} label={label()} />;
+  return <WindowSection id="viewers" which="viewers" title={w.title} titleEnd={w.titleEnd} label={label()} />;
 }

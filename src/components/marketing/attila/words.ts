@@ -19,7 +19,7 @@ export const WORDS = {
     description: "Attila turns your account into 1,000 simulated viewers in about two minutes. Play them your video, see who scrolls, when and why, and fix it first.",
   },
   header: { nav: NAV, signIn: "Sign in", home: "Attila home", navLabel: "Main" },
-  // The page's one action says the price ("Try Attila for $1": priceWords().headerAction). Signed in, it opens the app.
+  // The page's one action says the price ("Try for $1": priceWords().headerAction; owner 2026-12-08: short). Signed in, it opens the app.
   action: { open: "Open Attila" },
   /**
    * The hero (owner 2026-12-07, v2): the announcement pill, the dataset's live count and the word "steal" in the full
@@ -56,7 +56,6 @@ export const WORDS = {
       title: "Your audience, cloned.",
       titleEnd: "Test your video on them before you post.",
     },
-    example: "Example account",
   },
   // The handle field beside the action (handle-start.tsx). It is optional: an empty field starts the same setup.
   // The audience is built from a TikTok account today, so the field says TikTok where a visitor can see it.
@@ -86,7 +85,6 @@ export const WORDS = {
   steal: {
     title: "Steal what blew up.",
     titleEnd: "Make it yours. Test it first.",
-    caption: "Example account and videos",
     label:
       "Attila on a phone, with an example account: Discover’s outliers, a video with 10 times its creator’s usual views, Remix this, then a new chat where the remix card gives her own hook. She tests the hook on her viewers: 64 of 100 would stop to watch.",
   },
@@ -94,7 +92,6 @@ export const WORDS = {
   viewers: {
     title: "Your 1,000 viewers.",
     titleEnd: "From your account.",
-    caption: "Example account",
   },
   // Section: results (results.tsx). One card per creator; the entries are proof-data.ts's. The title says the days
   // when every card took the same number of them, and a span that is true of all of them when they differ.
@@ -146,20 +143,26 @@ export const WORDS = {
     // Instagram traffic): one card per plan, stacked on a phone, each with who it is for, its monthly price, its usage,
     // its own $1 button and its terms under it; then what every plan includes. No test or credit amounts anywhere.
     card: {
+      /** the plan switcher's name for a screen reader: the pills over the cards on a phone (offer-card.tsx) */
+      pick: "Plans",
       /** who each plan is for, by its id in pricing: one line on a phone's card */
       who: {
         starter: "For creators posting a few times a week",
         pro: "For creators who post every day",
         studio: "For agencies running several accounts",
       },
-      /** a plan's usage, as a multiple of Creator's (price-words.ts USAGE_MULTIPLE), as Claude's plans say theirs */
-      usage: (multiple: number) => `${multiple}× usage`,
       per: "/month",
-      /** a card's button: its plan and the trial's price ("Start Pro for $1") */
-      action: (plan: string, trial: string) => `Start ${plan} for ${trial}`,
-      /** under a card's button: what is paid today, what after the trial, the way out */
-      terms: (trial: string, days: number, price: string) => `${trial} for ${days} days, then ${price}/month. Cancel anytime.`,
-      includedTitle: "Every plan includes",
+      /** a card's button: short, its plan and the trial's price (owner 2026-12-08: "Try for $1") */
+      action: (plan: string, trial: string) => `Try ${plan} for ${trial}`,
+      /** inside the button, under its words (Opus Clip's "No credit card required"): the way out */
+      sub: "Cancel anytime",
+      /** under the button: what is paid today, then what after the trial */
+      terms: (trial: string, days: number, price: string) => `${trial} for ${days} days, then ${price}/month`,
+      /**
+       * The list's first line after its figure in bold: the plan's usage as a multiple of Creator's (price-words.ts
+       * USAGE_MULTIPLE), Claude's way ("5x more usage than Pro"). Creator's own is just "usage".
+       */
+      usage: (multiple: number, base: string) => (multiple === 1 ? "usage" : `more usage than ${base}`),
       audience: (viewers: string) => `Your ${viewers} viewers, built from your account`,
       scroll: "See where they scroll away, before you post",
       library: (videos: string) => `${videos} viral videos to steal from`,

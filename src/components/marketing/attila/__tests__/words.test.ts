@@ -69,7 +69,11 @@ describe("WORDS", () => {
     expect(`${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}`).toBe("Simulate how your audience reacts to your video");
     // the offer's headline and rows say no counts of tests or credits (owner 2026-12-08)
     expect(`${WORDS.offer.title} ${WORDS.offer.titleEnd("$1")}`).toBe("Know before you post. Start for $1.");
-    expect(WORDS.offer.card.usage(5)).toBe("5× usage");
+    // a plan's usage after its bold figure, Claude's way ("5x more usage than Pro"); the base plan's own is just "usage"
+    expect(WORDS.offer.card.usage(5, "Creator")).toBe("more usage than Creator");
+    expect(WORDS.offer.card.usage(1, "Creator")).toBe("usage");
+    // the buttons are short and say the price (owner 2026-12-08: "Try for $1")
+    expect(WORDS.offer.card.action("Pro", "$1")).toBe("Try Pro for $1");
     // never views "for creators": that would claim Attila produced them. The hero's every word, its functions' too
     // (JSON.stringify drops functions, so each is called with stand-in figures and its words checked as well)
     expect(heroWords().join(" ")).not.toMatch(/for creators/i);
