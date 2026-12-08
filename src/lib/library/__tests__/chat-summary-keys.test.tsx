@@ -7,15 +7,16 @@
  * (`thread-turn-next.tsx`: `rowOf` for a pack row, `openerOf` for a script, `RemixPart` for a remix
  * hook) and are not exported. This renders the REAL thread turn with every seal stored under the key
  * `piecesOf` computes for its card. Each card must then show that seal's number and link to the same
- * result page the Library would build (`textResultHref(thread, sealHashOf(key), as)`). A rule that
- * drifts on either side fails here.
+ * result page the Library would build (`textResultHref(thread, sealHashOf(key), as)`). A script's
+ * opening and a remix hook link from the card; a hook or idea row does not (its number is a chip), so its
+ * link is read from the row's details sheet ("Full breakdown"). A rule that drifts on either side fails here.
  *
  * Real components and providers throughout (the turn, the cards, `TextSimProvider` holding the seal
  * map as the composer does). The one stand-in is `fetch`, which nothing here should call.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ThreadTurnNext } from "@/components/thread-next/thread-turn-next";
@@ -88,6 +89,25 @@ const resultHrefs = () =>
     .queryAllByRole("link", { name: (name) => /^Open the result: /.test(name) || /^\d+% would stop to watch: open the result for /.test(name) })
     .map((a) => a.getAttribute("href"));
 
+/**
+ * A hook or idea row's result link, from its details sheet (skills UI Task 4a: the row's number is a chip,
+ * not a link). Each row in turn: open it, wait for "Full breakdown" (its key is hashed async), read the
+ * href, close with Escape. No batch runs here, so the sheet does not withhold the link (Task 7b).
+ */
+async function sheetHrefs(): Promise<Array<string | null>> {
+  const hrefs: Array<string | null> = [];
+  const rows = screen.queryAllByRole("button", { name: /^Open: / });
+  for (const row of rows) {
+    fireEvent.click(row);
+    const dialog = await screen.findByRole("dialog");
+    const link = await within(dialog).findByRole("link", { name: "Full breakdown" });
+    hrefs.push(link.getAttribute("href"));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }
+  return hrefs;
+}
+
 /** Every kind of card the thread draws a gauge on, with the edge cases of each key rule. */
 const TURNS: Array<[string, unknown[]]> = [
   ["a hook pack (one line padded with spaces)", [runHeader("hooks"), ...MEAL_PREP_HOOKS, hook("   A padded hook line.  ", { rank: 4 })]],
@@ -127,8 +147,12 @@ describe("the Library finds a card's seal under the key the thread looks up", ()
       const pieces = piecesOf([blocks]) as TextPiece[];
       const expected = await Promise.all(pieces.map(async (p) => textResultHref(THREAD, await sealHashOf(p.key), p.as)));
       renderTurn(blocks, sealsAtKeys(pieces), THREAD);
-      await waitFor(() => expect(resultHrefs()).toHaveLength(pieces.length));
-      expect([...resultHrefs()].sort()).toEqual([...expected].sort());
+      // Both sources on every turn: a pack's rows link from their sheets, a script's opening and a remix
+      // hook from the card. Neither is chosen by `piecesOf`, so a drifted piece kind cannot skip one.
+      const fromSheets = await sheetHrefs();
+      const all = () => [...fromSheets, ...resultHrefs()];
+      await waitFor(() => expect(all()).toHaveLength(pieces.length));
+      expect(all().sort()).toEqual([...expected].sort());
     });
   }
 });
