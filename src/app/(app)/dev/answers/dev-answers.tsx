@@ -7,7 +7,6 @@ import { AccountAnswer } from "@/components/thread-next/account-answer";
 import { ComposedAnswer } from "@/components/thread-next/composed-answer";
 import { NextAssistantTurn } from "@/components/thread-next/assistant-label";
 import type { GaugeState } from "@/components/thread-next/answer-gauge";
-import { AnswerOutline } from "@/components/thread-next/answer-outline";
 import { AnswerSheet } from "@/components/thread-next/answer-sheet";
 import { PackSentence } from "@/components/thread-next/answer-sentence";
 import { FallbackAnswer } from "@/components/thread-next/fallback-answer";
@@ -15,7 +14,7 @@ import { FollowupChips } from "@/components/thread-next/followup-chips";
 import { LandingGroup } from "@/components/thread-next/landing-group";
 import { PackAnswer, packLastLand, type PackQueue, type PackRow } from "@/components/thread-next/pack-answer";
 import { RemixAnswer } from "@/components/thread-next/remix-answer";
-import { RunStatus } from "@/components/thread-next/run-status";
+import { RunSteps, StepsLine, useRunClock } from "@/components/thread-next/run-steps";
 import { ScriptAnswer } from "@/components/thread-next/script-answer";
 import { QuietCopyButton, QuietSaveButton } from "@/components/thread-next/sheet-actions";
 import { HookSheetBody, IdeaSheetBody, type SheetGauge } from "@/components/thread-next/sheet-body";
@@ -58,12 +57,11 @@ import type { ResultRow, ResultState } from "@/lib/result/types";
 import { videoStateOf } from "@/lib/result/video-model";
 import type { HookCardBlock, HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ChatTurnKind } from "@/lib/tools/chat-followups";
-import type { RunEvidence } from "@/lib/tools/evidence";
+import type { RunStep } from "@/lib/tools/run-steps";
 import { fallbackOf } from "@/lib/thread-next/fallback-lines";
 import { landStyle } from "@/lib/thread-next/landing";
 import { nextFollowups } from "@/lib/thread-next/next-followups";
 import { rowProofOf } from "@/lib/thread-next/row-proof";
-import { outlineOf, statusWords, usualNote } from "@/lib/thread-next/run-status";
 import { stopNumberOf } from "@/lib/thread-next/stop-number";
 import { paintTheme, readThemeChoice } from "@/lib/theme/theme";
 
@@ -75,10 +73,10 @@ import { paintTheme, readThemeChoice } from "@/lib/theme/theme";
  * recorded run `middle` through the real `videoStateOf`, the model `/simulation/[id]` renders. Every
  * handler does nothing, so the controls look as they do in a thread; nothing is sent.
  *
- * The wait (thread feel §4.2, §4.3): the line and the outlines are the real `RunStatus` and
- * `AnswerOutline`, their words from the real `statusWords` and `usualNote` (the note as it reads at
- * the start of a run). `wl` plays a landing: w3's outline, then the p3 pack in its place inside the
- * real `LandingGroup`, its rows one after another (the page's key replays it on a reload).
+ * The wait (spec 2026-12-07 §3, §9): the real `RunSteps` rail on step fixtures written as the server sends
+ * them, the run's clock from 41 s in (the real `useRunClock`), a fixed pipeline's next steps dim (the real
+ * `plannedSteps`); before the first step "Thinking". No outline. w2, wap and wt play their pictures landing. `wl` plays a landing: w3's steps, then the p3 pack in its place inside
+ * the real `LandingGroup`, its steps folded to one line above it (`StepsLine`); `wc` is an answered chat.
  */
 
 export type DevAnswersState =
@@ -127,9 +125,14 @@ export type DevAnswersState =
   | "w4"
   | "w5"
   | "w6"
+  | "w7"
   | "wa"
   | "wap"
-  | "wl";
+  | "wl"
+  | "wc"
+  | "wo"
+  | "wf"
+  | "wt";
 export type DevAnswersSkin = "light" | "dark";
 
 const empty: GaugeState = { kind: "empty" };
@@ -221,49 +224,115 @@ function packTurn(ask: string, kind: "hook" | "idea", rows: PackRow[], queue: Pa
   };
 }
 
-const done = (name: string) => ({ name, status: "done" });
-const active = (name: string) => ({ name, status: "active" });
+/** A made-up 9:16 cover. */
+const cover = (id: number) => `https://picsum.photos/id/${id}/180/320`;
 
-/** A grounded run's evidence: three videos without pictures (their covers are plain tiles) and the
- *  topical headline, as `evidenceHeadline` writes it. */
-const GROUNDED: RunEvidence = {
-  headline: "Reading 3 real videos matched to this subject",
-  items: [1, 2, 3].map((n) => ({ kind: "video" as const, label: `creator_${n}`, metric: `${n * 7}K views` })),
-};
+/** The videos the one-source pick compared, as the find step carries them (derive.ts `fromFind`): pictures
+ *  only, every one the pick compared (at most six), kept once the step is done (made up). */
+const COMPARED = [1011, 1012, 1015, 1016, 1018, 1019].map((id) => ({ kind: "video" as const, image: cover(id) }));
 
-/** The post a remix run fetched (made up). */
-const FETCHED_POST: RunEvidence = {
-  headline: "Reworking this video",
-  items: [{ kind: "video", image: "/covers/c9.jpg", label: "creator_one", metric: "154K views" }],
+/** A grounded hooks run's steps as the server sends them (spec 2026-12-07 §1.1; a made-up creator). */
+const FIND_WORKING: RunStep = { id: "find", words: "Looking through proven videos", status: "active", evidence: { slots: 6 } };
+const FIND_DONE: RunStep = { id: "find", words: "Looked through proven videos", status: "done", evidence: { items: COMPARED } };
+const PICKED: RunStep = {
+  id: "source",
+  words: "Picked the video to build on",
+  status: "done",
+  evidence: { source: { handle: "study.with.nia", image: cover(1062), href: "/clips/study-with-nia", metric: "2.1M views" } },
 };
+const W3_STEPS: RunStep[] = [FIND_DONE, PICKED, { id: "write", words: "Writing hooks on its shape", status: "active" }];
+const W3_DONE: RunStep[] = [FIND_DONE, PICKED, { id: "write", words: "Wrote hooks on its shape", status: "done" }];
+/**
+ * A script from a hook is carried (script route's anchor pin): it looks nothing through, so its find step
+ * has no covers, and it builds on the video the hook was built on — the same chip (derive.ts, carried).
+ */
+const W4_STEPS: RunStep[] = [
+  { id: "find", words: "Found the video it was built on", status: "done" },
+  { ...PICKED, words: "Building on the same video" },
+  { id: "write", words: "Writing your script on its beats", status: "active" },
+];
+/** The post a remix run fetched (made up), on its step. */
+const W5_STEPS: RunStep[] = [
+  {
+    id: "get",
+    words: "Got the video",
+    status: "done",
+    evidence: { items: [{ kind: "video", image: cover(1025), label: "creator_one", metric: "154K views", href: "/clips/creator-one" }] },
+  },
+  { id: "decode", words: "Working out why it worked", status: "active" },
+];
+const W6_STEPS: RunStep[] = [{ id: "find", words: "Finding videos", status: "active" }];
+/** A chat that searched the web (made-up query and pages). */
+const WEB_DONE: RunStep[] = [
+  { id: "tool:1:0", words: "Searched the web", status: "done", evidence: { query: "best time to post on TikTok this week" } },
+  { id: "tool:1:0:read", words: "Read these pages", status: "done", evidence: { pages: ["later.com", "sproutsocial.com", "buffer.com", "digiday.com"] } },
+];
+const W7_STEPS: RunStep[] = [...WEB_DONE, { id: "tool:2:0", words: "Looking through proven videos", status: "active", evidence: { query: "posting time" } }];
+const WEB_ANSWER = "Weekday mornings did best for creators your size this month. Try Tuesday first, then compare.";
+/** An account read's two phases, as the stream sends them (made up). */
+const WA_STEPS: RunStep[] = [
+  { id: "profile", words: "Finding your profile", status: "active" },
+  { id: "posts", words: "Reading your recent posts", status: "active" },
+];
+const PROFILE_DONE: RunStep = {
+  id: "profile",
+  words: "Found your profile",
+  status: "done",
+  evidence: { items: [{ kind: "profile", image: "https://picsum.photos/id/64/96/96", label: "nia.makes", metric: "48K followers" }] },
+};
+const POSTS_DONE: RunStep = {
+  id: "posts",
+  words: "Read your recent posts",
+  status: "done",
+  evidence: { items: [0, 1, 2, 3, 4, 5].map((idx) => ({ kind: "frame" as const, image: cover(30 + idx), idx })) },
+};
+/** A hooks run that stopped while writing, as a reload draws it (the cross where it stopped). */
+const WF_STEPS: RunStep[] = [FIND_DONE, PICKED, { id: "write", words: "Writing hooks on its shape", status: "failed" }];
+/**
+ * PR B's shape, drawn now so the rail is built for it (owner 2026-12-08): a video test's post, then its
+ * frames filling a strip whose slots come from the extractor's plan, as the old Test filmstrip did.
+ */
+const WT_POST: RunStep = {
+  id: "get",
+  words: "Got your video",
+  status: "done",
+  evidence: { items: [{ kind: "video", image: cover(1074), label: "nia.makes", metric: "12.4K views", href: "/clips/nia-makes" }] },
+};
+const wtFrames = (n: number): RunStep => ({
+  id: "watch",
+  words: "Watching it frame by frame",
+  status: "active",
+  evidence: { slots: 9, items: Array.from({ length: n }, (_, idx) => ({ kind: "frame" as const, image: cover(100 + idx * 3), idx })) },
+});
 
-/** An account read's evidence as the stream sends it: the profile first, then the recent posts (made up). */
-const ACCOUNT_PROFILE: RunEvidence = {
-  headline: "Your profile",
-  items: [{ kind: "profile", image: "https://picsum.photos/id/64/96/96", label: "nia.makes", metric: "48K followers" }],
-};
-const ACCOUNT_POSTS: RunEvidence = {
-  headline: "Your recent posts",
-  items: [0, 1, 2, 3, 4, 5].map((idx) => ({ kind: "frame" as const, image: `https://picsum.photos/id/${30 + idx}/60/80`, idx })),
-};
+/** The wait of a run, as the turn draws it: its steps on the rail, the run's clock on the one being worked on. */
+function DevWait({ skill, steps, startedAt }: { skill: string; steps: RunStep[]; startedAt: number }) {
+  const clock = useRunClock(startedAt);
+  return <RunSteps steps={steps} plan={skill} note={clock} working={steps.length === 0 ? "Thinking" : null} />;
+}
 
-/** The account wait with the profile's evidence, then (after a moment) the posts', as the stream sends them in turn. */
-function AccountWaitPreview() {
-  const [evidence, setEvidence] = useState<RunEvidence>(ACCOUNT_PROFILE);
+/** Steps that change over time as a stream sends them: each entry after its delay (ms from mount). */
+function DevPlayback({ skill, frames, startedAt }: { skill: string; frames: readonly (readonly [number, RunStep[]])[]; startedAt: number }) {
+  const [at, setAt] = useState(0);
   useEffect(() => {
-    const timer = setTimeout(() => setEvidence(ACCOUNT_POSTS), 600);
-    return () => clearTimeout(timer);
-  }, []);
-  return <>{waitOf("account", [active("Finding your profile"), active("Reading your recent posts")], evidence)}</>;
+    const timers = frames.map(([ms], i) => setTimeout(() => setAt(i), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [frames]);
+  return <DevWait skill={skill} steps={frames[at]![1]} startedAt={startedAt} />;
 }
 
-/** The wait of a run, as the turn draws it: its outline with the line as its header, or the line alone. */
-function waitOf(skill: string, stages: { name: string; status: string }[], evidence: RunEvidence | null): React.ReactNode {
-  const words = statusWords(skill, stages);
-  const note = usualNote(skill, 0);
-  const outline = outlineOf(skill);
-  return outline ? <AnswerOutline kind={outline} words={words} note={note} evidence={evidence} /> : <RunStatus words={words} note={note} />;
-}
+/** w2: the find step working, its six slots empty, then the compared covers landing in them. */
+const W2_FRAMES: readonly (readonly [number, RunStep[]])[] = [
+  [0, [FIND_WORKING]],
+  [1_400, [{ ...FIND_WORKING, evidence: { slots: 6, items: COMPARED } }]],
+];
+/** wap: the profile found (its picture), then the posts read after a moment. */
+const WAP_FRAMES: readonly (readonly [number, RunStep[]])[] = [
+  [0, [PROFILE_DONE, WA_STEPS[1]!]],
+  [900, [PROFILE_DONE, POSTS_DONE]],
+];
+/** wt: frames landing one after another into their slots. */
+const WT_FRAMES: readonly (readonly [number, RunStep[]])[] = [0, 1, 2, 3, 4, 5].map((n) => [n * 700, [WT_POST, wtFrames(n)]] as const);
 
 /** How long p11c's read takes, so its two ghost rows can be seen. */
 const BEATS_READ_MS = 900;
@@ -440,24 +509,45 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
         chips: "account",
       };
     case "w1":
-      return { ask: "What should I post this week?", answer: waitOf("chat", [], null), chips: null };
+      return { ask: "What should I post this week?", answer: <DevWait skill="chat" steps={[]} startedAt={ctx.startedAt} />, chips: null };
     case "w2":
-      return { ask: HOOKS_ASK, answer: waitOf("hooks", [], null), chips: null };
+      return { ask: HOOKS_ASK, answer: <DevPlayback skill="hooks" frames={W2_FRAMES} startedAt={ctx.startedAt} />, chips: null };
     case "w3":
     case "wl":
-      return { ask: HOOKS_ASK, answer: waitOf("hooks", [done("Finding proven outliers")], GROUNDED), chips: null };
+      return { ask: HOOKS_ASK, answer: <DevWait skill="hooks" steps={W3_STEPS} startedAt={ctx.startedAt} />, chips: null };
     case "w4":
-      return { ask: "Write the script for hook 2.", answer: waitOf("script", [active("Generating")], null), chips: null };
+      return { ask: "Write the script for hook 2.", answer: <DevWait skill="script" steps={W4_STEPS} startedAt={ctx.startedAt} />, chips: null };
     case "w5":
-      return { ask: "Remix this video", answer: waitOf("remix", [done("Resolving"), active("Decoding")], FETCHED_POST), chips: null };
+      return { ask: "Remix this video", answer: <DevWait skill="remix" steps={W5_STEPS} startedAt={ctx.startedAt} />, chips: null };
     case "w6":
-      return { ask: "Find outliers in my niche", answer: waitOf("explore", [], null), chips: null };
+      return { ask: "Find outliers in my niche", answer: <DevWait skill="explore" steps={W6_STEPS} startedAt={ctx.startedAt} />, chips: null };
+    case "w7":
+      return { ask: "When should I post on TikTok this week?", answer: <DevWait skill="chat" steps={W7_STEPS} startedAt={ctx.startedAt} />, chips: null };
+    case "wc":
+    case "wo":
+      // wo: the same answered chat, its steps opened ("Hide earlier steps", the check on the last).
+      return {
+        ask: "When should I post on TikTok this week?",
+        answer: (
+          <>
+            <StepsLine steps={WEB_DONE} defaultOpen={state === "wo"} />
+            <StreamedAnswer text={WEB_ANSWER} live={false} />
+          </>
+        ),
+        chips: "chat",
+      };
+    case "wf":
+      // A hooks run that stopped while writing, reopened later: its steps open, the cross where it stopped.
+      return { ask: HOOKS_ASK, answer: <StepsLine steps={WF_STEPS} defaultOpen />, chips: null };
+    case "wt":
+      // PR B's shape: a video test's frames filling their slots.
+      return { ask: "Test this video", answer: <DevPlayback skill="test" frames={WT_FRAMES} startedAt={ctx.startedAt} />, chips: null };
     case "wa":
-      // The account read's outline (loading audit L5): its first phase, the profile not in yet.
-      return { ask: "Read my account", answer: waitOf("account", [active("Finding your profile")], null), chips: null };
+      // The account read's two phases, both running, the profile not in yet.
+      return { ask: "Read my account", answer: <DevWait skill="account" steps={WA_STEPS} startedAt={ctx.startedAt} />, chips: null };
     case "wap":
-      // Both phases running; the profile drawn (the outline keeps it once seen), the posts read.
-      return { ask: "Read my account", answer: <AccountWaitPreview />, chips: null };
+      // The profile found (its picture), then the posts read after a moment.
+      return { ask: "Read my account", answer: <DevPlayback skill="account" frames={WAP_FRAMES} startedAt={ctx.startedAt} />, chips: null };
     case "p7":
     case "p7l":
     case "p7n":
@@ -466,8 +556,9 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
 }
 
 /**
- * wl: w3's wait, then after `LANDING_AFTER_MS` the p3 pack in its place, landing as a live turn's
- * does: inside `LandingGroup` from 0 ms, the rows one after another, the button, the chips 3 after.
+ * wl: w3's steps, then after `LANDING_AFTER_MS` the p3 pack in its place, landing as a live turn's
+ * does, its steps folded to one line above it: inside `LandingGroup` from 0 ms, the rows one after
+ * another, the button, the chips 3 after.
  */
 function DevLanding({ wait }: { wait: DevTurn }) {
   const [landed, setLanded] = useState(false);
@@ -481,13 +572,16 @@ function DevLanding({ wait }: { wait: DevTurn }) {
       <NextUserTurn text={wait.ask} />
       <NextAssistantTurn>
         {landed ? (
-          <LandingGroup sinceMs={0}>
-            {pack.answer}
-            {pack.sentence}
-            <div className="land -mt-0.5" style={landStyle(packLastLand(MEAL_PREP_HOOKS.length) + 3)}>
-              <FollowupChips followups={nextFollowups("hooks")} onPick={noop} />
-            </div>
-          </LandingGroup>
+          <>
+            <StepsLine steps={W3_DONE} />
+            <LandingGroup sinceMs={0}>
+              {pack.answer}
+              {pack.sentence}
+              <div className="land -mt-0.5" style={landStyle(packLastLand(MEAL_PREP_HOOKS.length) + 3)}>
+                <FollowupChips followups={nextFollowups("hooks")} onPick={noop} />
+              </div>
+            </LandingGroup>
+          </>
         ) : (
           wait.answer
         )}

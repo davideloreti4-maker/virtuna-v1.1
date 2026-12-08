@@ -13,7 +13,9 @@
  *
  * Honesty / moat posture (the failure modes this route must NOT hit):
  *   - Pitfall 1: NEVER reuse /api/tools/chat (it streams MARKDOWN, not a stop/scroll reaction).
- *     This route returns JSON { fraction, scrollQuote } — no streaming, no markdown, no event-stream.
+ *     This route returns JSON { fraction, scrollQuote } — or, when the caller asks with
+ *     `Accept: text/event-stream`, the same body as the last frame of a stream of its phases
+ *     (spec 2026-12-07 §5). Never markdown.
  *   - Pitfall 2: build the niche panel via buildReactionPanel (resolveNicheKey path) so a typed
  *     thought in a real niche returns a DISCRIMINATING band — not the niche-blind "all Mixed" miss.
  *
@@ -27,6 +29,7 @@
  */
 
 import { z } from "zod";
+import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase/server";
 import { maybeMockSkillRun } from "@/lib/tools/mock/mock-sse";
 import { csrfGuard } from "@/lib/http/csrf-guard";
@@ -57,6 +60,8 @@ import {
 } from "@/lib/audience/population";
 import type { ProfileRow } from "@/lib/kc/profile-role-map";
 import type { FlashPersona } from "@/lib/engine/flash/flash-schema";
+import { REACT_PHASES } from "@/lib/run-steps/derive";
+import { createRunRecorder } from "@/lib/run-steps/recorder";
 
 const log = createLogger({ module: "tools.react" });
 
@@ -123,6 +128,62 @@ function selectLeadScrollQuote(personas: FlashPersona[]): string {
   const stopper = personas.find((p) => p.verdict === "stop");
   if (stopper) return stopper.quote;
   return personas[0]?.quote ?? "";
+}
+
+// ── The stream (spec 2026-12-07 §5) ─────────────────────────────────────────────
+
+type ReactBody = z.infer<typeof ReactBodySchema>;
+type Send = (event: string, data: unknown) => void;
+/** The reaction's answer: the 200 body every caller has always read, or the honest 502. */
+type ReactionOutcome =
+  | { status: 200; body: Record<string, unknown> }
+  | { status: 502; body: { error: "reaction_failed" } };
+
+const sseHeaders = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" } as const;
+
+/**
+ * The reaction as a stream (spec 2026-12-07 §5): its phases as `run-step` frames (and `stage` frames, the
+ * recorder's), then `done` carrying exactly the body the JSON answer carries, so the text-sim queue seals
+ * the same way; a failure is an `error` frame `{ error, status }` (502: the reaction failed, as the JSON
+ * answer says; 500: an unexpected throw, logged, as Next answers it on the JSON path). Steps are live only: a text
+ * simulation stores no message of its own.
+ */
+function reactionStream(run: (send: Send) => Promise<ReactionOutcome>): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const sendFrame: Send = (event, data) => {
+        try {
+          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        } catch {
+          /* stream cancelled — drop frame */
+        }
+      };
+      const recorder = createRunRecorder({ skill: "react", send: sendFrame });
+      try {
+        const out = await run(recorder.send);
+        if (out.status === 200) sendFrame("done", out.body);
+        else recorder.send("error", { ...out.body, status: out.status });
+      } catch (err) {
+        // A throw the route did not answer itself: on the JSON path Next logs it as a 500 with its
+        // stack (and Sentry's request hook sees it); here nothing would, so report it, say it, then
+        // answer it the same way (500, not the route's 502).
+        Sentry.captureException(err, { tags: { route: "api.tools.react" } });
+        log.error("react stream failed", {
+          err: err instanceof Error ? err.message : String(err),
+          ...(err instanceof Error && err.stack ? { stack: err.stack } : {}),
+        });
+        recorder.send("error", { error: "reaction_failed", status: 500 });
+      } finally {
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      }
+    },
+  });
+  return new Response(stream, { headers: sseHeaders });
 }
 
 // ── POST /api/tools/react ───────────────────────────────────────────────────────
@@ -192,6 +253,32 @@ export async function POST(request: Request): Promise<Response> {
       { status: 400 },
     );
   }
+
+  // Asked for a stream (the text-sim queue, spec 2026-12-07 §5): the phases as steps, then the same
+  // body. Every other caller (the legacy door, onboarding) keeps the JSON it has always read.
+  const wantsStream = (request.headers.get("accept") ?? "").includes("text/event-stream");
+  const run = (send: Send) => runReaction(supabase, user.id, creditVerdict.tier, parsed.data, send);
+  if (wantsStream) return reactionStream(run);
+  const out = await run(() => {});
+  return out.status === 200 ? Response.json(out.body) : Response.json(out.body, { status: out.status });
+}
+
+// ── The reaction ────────────────────────────────────────────────────────────────
+
+/**
+ * The reaction itself, sections (3) to (8) — moved out of POST unchanged, so the JSON answer and the
+ * stream share it. `send` reports the three real phases as stages (REACT_PHASES); the JSON answer
+ * passes a no-op. Below POST on purpose: POST's credit gate reads before this bill in the source, as
+ * the billing guard (`billing/__tests__/route-wiring`) requires; a function declaration is hoisted, so
+ * the order changes nothing at runtime.
+ */
+async function runReaction(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  tier: Parameters<typeof billUsage>[0]["tier"],
+  input: ReactBody,
+  send: Send,
+): Promise<ReactionOutcome> {
   const {
     text,
     framing,
@@ -204,22 +291,23 @@ export async function POST(request: Request): Promise<Response> {
     scene,
     segment,
     segmentLabel,
-  } = parsed.data;
+  } = input;
+  send("stage", { name: REACT_PHASES.build, status: "active" });
 
   // ── (3) Load creator profile (cold-start safe — null profile is valid) ─────
   // Same select the ideas route uses; the runtime shape matches ProfileRow.
   const { data: rawProfileRow } = await supabase
     .from("creator_profiles")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .maybeSingle();
   const profileRow = rawProfileRow as unknown as ProfileRow | null;
 
   // ── (4) Resolve the active audience SERVER-SIDE (CR-01 — never from the body) ─
   // Read active_audience_id off the user's open thread, then resolve under the session.
   // NULL = General default; a missing id or load failure degrades to General (never blocks).
-  const openThread = await createOpenThreadLazy(user.id);
-  const audience = await resolveThreadAudience(supabase, openThread, user.id);
+  const openThread = await createOpenThreadLazy(userId);
+  const audience = await resolveThreadAudience(supabase, openThread, userId);
 
   // ── (5) Build the niche panel + audience repaint (shared helper — Task 1) ───
   // The SAME construction ideas-runner / hooks-runner use, so the typed thought
@@ -294,6 +382,8 @@ export async function POST(request: Request): Promise<Response> {
   // "Reading the room…" for the one ~8-17s call. On failure → honest 502 (the client
   // renders the retry copy, never error-red). The concurrent characterize already has a
   // .catch, so a flash short-circuit here leaves no unhandled rejection.
+  send("stage", { name: REACT_PHASES.build, status: "done" });
+  send("stage", { name: REACT_PHASES.watch, status: "active" });
   let personas: FlashPersona[];
   try {
     const { result } = await runFlashTextMode(
@@ -307,8 +397,10 @@ export async function POST(request: Request): Promise<Response> {
     );
     personas = result.personas;
   } catch {
-    return Response.json({ error: "reaction_failed" }, { status: 502 });
+    return { status: 502, body: { error: "reaction_failed" } };
   }
+  send("stage", { name: REACT_PHASES.watch, status: "done" });
+  send("stage", { name: REACT_PHASES.count, status: "active" });
 
   // ── (7) Aggregate → { fraction, scrollQuote } (the exact shape the client feeds
   //         to cardScrollQuoteReactions → spotlight + Lens) ─────────────────────
@@ -386,6 +478,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     return { archetype: segment, honored: true, stopPct: seg.stopPct, total: seg.total };
   })();
+  send("stage", { name: REACT_PHASES.count, status: "done" });
 
   // ── (7b″) THE ＋ DOOR'S CARD — what makes a brought stimulus land as a row (opt-in) ─────────
   //
@@ -514,6 +607,6 @@ export async function POST(request: Request): Promise<Response> {
   // here, so nothing that reaches this line can be un-delivered. A run whose SLICE could not
   // be honoured still bills: the room read ran, the engine was paid for, and the response
   // carries the real personas + population — the slice is one field of it, not the product.
-  await billUsage({ userId: user.id, action: "react", tier: creditVerdict.tier });
-  return Response.json({ fraction, scrollQuote, personas, population, slice });
+  await billUsage({ userId, action: "react", tier });
+  return { status: 200, body: { fraction, scrollQuote, personas, population, slice } };
 }
