@@ -2,10 +2,10 @@
  * Make it yours: one exchange in the app's chat, every step a state the app has.
  *
  * The thread opens on her turn, the proven video's link (the Remix skill takes a pasted link; Home's row and the
- * video's page hand the same link to it). The remix card lands: the source, HER adapted hook, "Simulate the hook", the
+ * video's page hand the same link to it). The remix card lands: the source, HER adapted hook, "Test the hook", the
  * format's four steps, "Script it". She presses "Script it", which sends "Write the script from this hook." as her
- * turn, and the script card lands. She presses the chip "Hooks for this", and five hooks land NOT simulated ("5 hooks",
- * an empty gauge on every row, "Simulate all 5"). She presses "Simulate all 5": the rows are simulated one after
+ * turn, and the script card lands. She presses the chip "Hooks for this", and five hooks land NOT tested ("5 hooks",
+ * an empty gauge on every row, "Test all 5 on your audience"). She presses it: the rows are tested one after
  * another, and only then do the numbers, "Best" and "Script the best" stand. Then it holds; played again after the
  * chapter was left, it starts again.
  *
@@ -104,7 +104,7 @@ export function createRemix(root: HTMLElement): PanelEngine {
   const clock = rafClock((dt) => {
     t += dt;
     draw(stateAt(t));
-    if (t >= END) clock.stop(); /* it holds: the hooks, simulated */
+    if (t >= END) clock.stop(); /* it holds: the hooks, tested */
   });
 
   /* made, it waits at the start: her link, nothing answered yet */

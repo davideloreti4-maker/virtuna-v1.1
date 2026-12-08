@@ -5,9 +5,17 @@
  * the app's own rules (its line, its sentence, its rows, its counts, its ring). When the app changes a word or a rule,
  * this file fails, and the landing changes with it. Nothing here is mocked: these are the app's real modules.
  */
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { proof, remix, script } from "@/components/thread-next/__tests__/fixtures/answers";
+import type { GaugeState } from "@/components/thread-next/answer-gauge";
 import { NEXT_PLACEHOLDER_BY_TOOL } from "@/components/thread-next/field-copy";
+import { PackAnswer } from "@/components/thread-next/pack-answer";
+import { RemixAnswer } from "@/components/thread-next/remix-answer";
+import { ScriptAnswer } from "@/components/thread-next/script-answer";
+import { sourceStatsOf } from "@/components/thread-next/source-strip";
 import { AUDIENCE_RING as APP_AUDIENCE_RING } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
 import { timesLabel as appTimes, viewsLabel as appViews } from "@/lib/multiple-words";
@@ -192,21 +200,50 @@ describe("the words inside the panels are the app's own", () => {
     expect(SCRIPT_ASK).toBe("Write the script from this hook."); // app/home/composer.tsx handleWriteScript
   });
 
-  it("the hook pack: counted while not simulated, measured once it is, by the app's own rules", () => {
+  it("the hook pack: counted while not tested, measured once it is, by the app's own rules", () => {
     const w = packWords(SAMPLE.hooks);
     const lead = leadOf(SAMPLE.hooks.map((h) => h.score));
-    expect(w).toMatchObject({ count: "5 hooks", all: "Simulate all 5", best: 0, script: "Script the best" });
+    expect(w).toMatchObject({ count: "5 hooks", all: "Test all 5 on your audience", best: 0, script: "Script the best" });
     expect(w.lead).toBe(leadSentence("hook", lead));
     expect(w.lead).toBe("Hook 1 leads by 12 points.");
     expect(w.pick).toBe(pickLine([{ rank: 1, why: SAMPLE.pick, text: SAMPLE.hooks[0]!.text, simulated: false }, { rank: 2, simulated: false }]));
     expect(w.pick).toBe(`Attila would post hook 1. ${SAMPLE.pick}`);
-    expect(w.of(2)).toBe("2 of 5");
+    expect(w.of(2)).toBe("Testing 2 of 5");
+    expect(packWords(SAMPLE.hooks.slice(0, 1)).of(1)).toBe("Testing");
     expect(LABELS).toMatchObject({ packDone: "Would stop to watch", outOf: "out of 100", best: "Best", wouldStop: "would stop to watch" });
-    expect(packWords(SAMPLE.hooks.slice(0, 3))).toMatchObject({ count: "3 hooks", all: "Simulate all 3", best: 0 });
+    expect(packWords(SAMPLE.hooks.slice(0, 3))).toMatchObject({ count: "3 hooks", all: "Test all 3 on your audience", best: 0 });
+  });
+
+  /* Owner 2026-12-08: the landing says Test where the app does. The app's cards are drawn here, as the server draws
+     them, and the panels' words are read off what they draw: the pack's footer and its progress line, the script's
+     and the remix card's pill. */
+  it("the test words are what the app's own cards draw (pack-answer.tsx, script-answer.tsx, remix-answer.tsx)", () => {
+    const drawn = (el: ReactElement) =>
+      renderToStaticMarkup(el)
+        .split(/<[^>]*>/)
+        .map((t) => t.trim())
+        .filter(Boolean);
+    const w = packWords(SAMPLE.hooks);
+    const row = (h: (typeof SAMPLE.hooks)[number], state: GaugeState) => ({ key: h.text, text: h.text, state });
+    const untested = SAMPLE.hooks.map((h) => row(h, { kind: "empty" }));
+    expect(drawn(createElement(PackAnswer, { kind: "hook", rows: untested, queue: null, onSimulateAll: () => {} }))).toContain(w.all);
+    const second = SAMPLE.hooks.map((h, i) => row(h, i === 0 ? { kind: "done", value: h.score } : i === 1 ? { kind: "running" } : { kind: "waiting" }));
+    expect(drawn(createElement(PackAnswer, { kind: "hook", rows: second, queue: { done: 1, total: 5 } }))).toContain(w.of(2));
+    const alone = [row(SAMPLE.hooks[0]!, { kind: "running" })];
+    expect(drawn(createElement(PackAnswer, { kind: "hook", rows: alone, queue: { done: 0, total: 1 } }))).toContain(packWords(SAMPLE.hooks.slice(0, 1)).of(1));
+    const opener = { state: { kind: "empty" } as const, onSimulate: () => {} };
+    expect(drawn(createElement(ScriptAnswer, { block: script(undefined, { openingBeatSeed: SAMPLE.remix.hook }), opener }))).toContain(LABELS.testOpening);
+    const hookOf = () => ({ state: { kind: "empty" } as const, onSimulate: () => {} });
+    expect(drawn(createElement(RemixAnswer, { items: [remix(SAMPLE.remix.hook)], hookOf }))).toContain(LABELS.testHook);
+    // Not a word the app's text tests say any more.
+    expect(JSON.stringify([LABELS, w, packWords(SAMPLE.hooks.slice(0, 1))])).not.toMatch(/Simulat/);
   });
 
   it("the remix card's line under the source: the multiple against their average, then the views", () => {
     expect(SOURCE_STATS).toBe("10× their average · 154K views");
+    // The remix card prints the strip's line (`sourceStatsOf`), off the same video.
+    const source = SAMPLE.proven[0]!;
+    expect(SOURCE_STATS).toBe(sourceStatsOf(proof({ handle: source.by, multiplier: source.times, baselineLabel: "vs their average", views: source.views })));
     expect(statusWords("remix", [])).toBe("Reworking the video"); // the app's run words exist; the panel shows no wait
   });
 

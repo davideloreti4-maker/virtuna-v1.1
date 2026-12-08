@@ -35,12 +35,18 @@ const pressed = () => [...root.querySelectorAll(".press")].map((el) => el.textCo
 const SCORES = SAMPLE.hooks.map((h) => h.score);
 
 describe("make it yours: one exchange in the app's chat", () => {
-  it("is served at its end: her link, the remix, the script, five hooks simulated", () => {
+  it("is served at its end: her link, the remix, the script, five hooks tested", () => {
     expect(shown()).toEqual(["u0", "m1", "u1", "m2", "u2", "m3"]);
     expect(landed()).toEqual(shown());
     expect(tails()).toEqual(["m3"]); // the chips and the mark stand under the latest answer only
     expect(pack()).toMatchObject({ state: "scored", rows: Array(5).fill("done"), nums: SCORES });
     expect([part("u0"), part("u1"), part("u2")].map((p) => p.textContent)).toEqual([LINK, SCRIPT_ASK, HOOKS_ASK]);
+  });
+
+  it("says Test where the app does (owner 2026-12-08): no Simulate on a text test, drawn or read", () => {
+    expect(root.textContent).not.toMatch(/simulat/i);
+    expect(root.getAttribute("aria-label")).toContain("She tests all five on her viewers");
+    expect(root.getAttribute("aria-label")).not.toMatch(/simulat/i);
   });
 
   it("starts the way the app does: the proven video's link as her turn, never a typed ask", () => {
@@ -53,7 +59,7 @@ describe("make it yours: one exchange in the app's chat", () => {
     expect(card.querySelector(".ax-src")!.textContent).toBe("@tenbuck-kitchen10× their average · 154K views");
     expect(card.querySelector(".ax-hl")!.textContent).toBe(`“${SAMPLE.remix.hook}”`);
     expect(card.querySelector(".ax-hl")!.textContent).not.toContain(SAMPLE.remix.source);
-    expect(card.querySelector(".ax-slot")!.textContent).toBe("Simulate the hook");
+    expect(card.querySelector(".ax-slot")!.textContent).toBe("Test the hook");
     expect(card.querySelector(".ax-slot")!.getAttribute("data-g")).toBe("empty");
     expect([...card.querySelectorAll(".ax-steps li")].map((li) => li.textContent)).toEqual(SAMPLE.remix.steps.map((s, i) => `${i + 1}${s}`));
     expect(card.querySelector(".ax-go")!.textContent).toBe("Script it");
@@ -72,7 +78,7 @@ describe("make it yours: one exchange in the app's chat", () => {
       "0:50 Call to action",
     ]);
     expect(card.querySelector(".ax-beat .ax-bx")!.textContent).toBe(SAMPLE.remix.hook);
-    expect(card.querySelector(".ax-slot")!.textContent).toBe("Simulate the opening");
+    expect(card.querySelector(".ax-slot")!.textContent).toBe("Test the opening");
     expect(card.querySelector(".ax-pri")!.textContent).toBe("Add your take");
     expect(card.querySelector(".ax-quiet")!.textContent).toBe("How to film it");
   });
@@ -86,7 +92,7 @@ describe("make it yours: one exchange in the app's chat", () => {
     ]);
     expect(card.querySelectorAll(".ax-best")).toHaveLength(1);
     expect(card.querySelector(".ax-row .ax-best")!.textContent).toBe("Best");
-    expect([...card.querySelectorAll(".ax-pri")].map((p) => p.textContent)).toEqual(["Simulate all 5", "Script the best"]);
+    expect([...card.querySelectorAll(".ax-pri")].map((p) => p.textContent)).toEqual(["Test all 5 on your audience", "Script the best"]);
     expect([...card.querySelectorAll(".ax-line span")].map((n) => n.textContent)).toEqual([`Attila would post hook 1. ${SAMPLE.pick}`, "Hook 1 leads by 12 points."]);
     expect(root.querySelector(".ax-field p")!.textContent).toBe("Reply…");
     expect(root.querySelector(".ax-bar2")!.textContent).toBe(`SkillsAudience: ${SAMPLE.creator.handle}`);
@@ -95,7 +101,7 @@ describe("make it yours: one exchange in the app's chat", () => {
     expect(root.textContent).not.toMatch(/Message Attila|of every 100 viewers|usual/);
   });
 
-  it("waits at the start once made: her link, nothing answered, the hooks not simulated", () => {
+  it("waits at the start once made: her link, nothing answered, the hooks not tested", () => {
     const r = createRemix(root);
     expect(shown()).toEqual(["u0"]);
     expect(pack()).toMatchObject({ state: "unscored", rows: Array(5).fill("empty") });
@@ -124,7 +130,7 @@ describe("make it yours: one exchange in the app's chat", () => {
     r.destroy();
   });
 
-  it("lands the hooks NOT simulated, and scores nothing until Simulate all 5 is pressed", () => {
+  it("lands the hooks NOT tested, and scores nothing until Test all 5 on your audience is pressed", () => {
     const r = createRemix(root);
     r.play();
     vi.advanceTimersByTime(AT.hooksCard + 100);
@@ -133,19 +139,19 @@ describe("make it yours: one exchange in the app's chat", () => {
     vi.advanceTimersByTime(AT.all - AT.hooksCard - 400);
     expect(pack()).toMatchObject({ state: "unscored", rows: Array(5).fill("empty") });
     vi.advanceTimersByTime(200);
-    expect(pressed()).toEqual(["Simulate all 5"]);
+    expect(pressed()).toEqual(["Test all 5 on your audience"]);
     expect(pack().state).toBe("unscored");
     r.destroy();
   });
 
-  it("simulates them one after another once it is pressed, then holds the measured card", () => {
+  it("tests them one after another once it is pressed, then holds the measured card", () => {
     const r = createRemix(root);
     r.play();
     vi.advanceTimersByTime(AT.all + 100);
-    expect(pack()).toMatchObject({ state: "running", rows: ["running", "waiting", "waiting", "waiting", "waiting"], of: "1 of 5" });
+    expect(pack()).toMatchObject({ state: "running", rows: ["running", "waiting", "waiting", "waiting", "waiting"], of: "Testing 1 of 5" });
     vi.advanceTimersByTime(ROW_MS + 200);
     const mid = pack();
-    expect(mid).toMatchObject({ state: "running", rows: ["done", "running", "waiting", "waiting", "waiting"], of: "2 of 5" });
+    expect(mid).toMatchObject({ state: "running", rows: ["done", "running", "waiting", "waiting", "waiting"], of: "Testing 2 of 5" });
     expect(mid.nums[0]).toBeGreaterThan(0); // the landing score counts up from 0
     expect(mid.nums[0]).toBeLessThan(SCORES[0]!);
     vi.advanceTimersByTime(END - AT.all - ROW_MS - 300 + 100);
