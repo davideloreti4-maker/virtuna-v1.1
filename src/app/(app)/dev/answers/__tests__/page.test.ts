@@ -67,4 +67,12 @@ describe("/dev/answers", () => {
     expect(await thrown(() => Page(search({ state: "nope" })))).toMatch(/NEXT_HTTP_ERROR_FALLBACK;404/);
     expect(await thrown(() => Page(search({ state: "p3", skin: "sepia" })))).toMatch(/NEXT_HTTP_ERROR_FALLBACK;404/);
   });
+
+  // The remix hook's test (owner 2026-12-08): its own list, beside the states above.
+  it.each(["s11w", "s11r", "s11d", "s11n", "s11f"])("with the flag on renders the remix hook's state %s", async (state) => {
+    const Page = await load(true);
+    const element = await Page(search({ state }));
+    expect(isValidElement(element)).toBe(true);
+    expect(propsOf(element)).toMatchObject({ state, skin: "light" });
+  });
 });
