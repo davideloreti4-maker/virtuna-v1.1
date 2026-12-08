@@ -58,7 +58,8 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  *   a drawer behind "Show all"
  * - The wait (spec 2026-12-07 §3): w1 the line "Thinking" before any step · w2 hooks, the first step ·
  *   w3 hooks found, picked (its cover) and writing on its shape · w4 the script on its beats · w5 the
- *   remix's post on its step · w6 explore's first step · w7 a chat that searched the web · wa / wap the
+ *   remix's post as its chip, its decode's frames filling in · w5p the same playing (chip while the video is
+ *   fetched, then the six slots, then the frames) · w5f / w5o the answered remix, folded / opened · w6 explore's first step · w7 a chat that searched the web · wa / wap the
  *   account read's phases, then its picture · wl w3, then after 2,500 ms the p3 pack lands with its steps
  *   folded to one line (a reload plays it again) · wc an answered chat, its steps folded above it
  * - skin: paints that theme on <html> for this page without storing it
@@ -71,7 +72,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w6", "wa", "wap", "wl", "w7", "wc", "wo", "wf", "wt"];
+const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12", "p8", "p9", "p9b", "p10", "p10b", "p10c", "p10p", "p11", "p11b", "p11c", "p11d", "p13", "p14", "p15", "p16", "p16b", "d3", "p7", "p7l", "p7n", "p6", "p6b", "p6i", "s3", "s4", "s5", "s5f", "s12", "s6", "p6r", "p6f", "s10", "s10r", "w1", "w2", "w3", "w4", "w5", "w5p", "w5f", "w5o", "w6", "wa", "wap", "wl", "w7", "wc", "wo", "wf", "wt"];
 const SKINS: readonly DevAnswersSkin[] = ["light", "dark"];
 /** The remix hook's test (owner 2026-12-08). */
 const REMIX_HOOK_STATES: readonly DevAnswersState[] = ["s11w", "s11r", "s11d", "s11n", "s11f"];

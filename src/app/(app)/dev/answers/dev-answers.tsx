@@ -129,6 +129,9 @@ export type DevAnswersState =
   | "w3"
   | "w4"
   | "w5"
+  | "w5p"
+  | "w5f"
+  | "w5o"
   | "w6"
   | "w7"
   | "wa"
@@ -268,15 +271,38 @@ const W4_STEPS: RunStep[] = [
   { ...PICKED, words: "Building on the same video" },
   { id: "write", words: "Writing your script on its beats", status: "active" },
 ];
-/** The post a remix run fetched (made up), on its step. */
-const W5_STEPS: RunStep[] = [
-  {
-    id: "get",
-    words: "Got the video",
-    status: "done",
-    evidence: { items: [{ kind: "video", image: cover(1025), label: "creator_one", metric: "154K views", href: "/clips/creator-one" }] },
-  },
-  { id: "decode", words: "Working out why it worked", status: "active" },
+/**
+ * A remix run (made up), as the server sends it since 2026-12-08: the post it fetched is the run's source,
+ * a chip on its get step from the moment the scrape returns (while the video is still being fetched); the
+ * decode step draws six slots as it starts and its frames fill them as each is stored (source-frames.ts).
+ * The same video as REMIX_FILMED's receipt, so the answered fixtures read as one run.
+ */
+const REMIX_POST = { handle: "creator_one", image: cover(1025), href: "/clips/creator-one", metric: "854K views" };
+const REMIX_FRAMES = [0, 1, 2, 3, 4, 5].map((idx) => ({ kind: "frame" as const, image: cover(201 + idx * 7), idx }));
+const remixGet = (status: "active" | "done"): RunStep => ({
+  id: "get",
+  words: status === "active" ? "Getting the video" : "Got the video",
+  status,
+  evidence: { source: REMIX_POST },
+});
+const remixDecode = (frames: number): RunStep => ({
+  id: "decode",
+  words: "Working out why it worked",
+  status: "active",
+  evidence: { slots: 6, ...(frames > 0 ? { items: REMIX_FRAMES.slice(0, frames) } : {}) },
+});
+const W5_STEPS: RunStep[] = [remixGet("done"), remixDecode(3)];
+/** w5p: the chip while the video is fetched, then the decode's six slots, then a frame every 600 ms. */
+const W5P_FRAMES: readonly (readonly [number, RunStep[]])[] = [
+  [0, [remixGet("active")]],
+  [1_400, [remixGet("done"), remixDecode(0)]],
+  ...[1, 2, 3, 4, 5, 6].map((n) => [1_400 + n * 600, [remixGet("done"), remixDecode(n)]] as const),
+];
+/** w5f / w5o: the answered remix's stored steps (a done step keeps its frames, not its slots). */
+const W5_DONE: RunStep[] = [
+  remixGet("done"),
+  { id: "decode", words: "Worked out why it worked", status: "done", evidence: { items: REMIX_FRAMES } },
+  { id: "adapt", words: "Reworked it for your audience", status: "done" },
 ];
 const W6_STEPS: RunStep[] = [{ id: "find", words: "Finding videos", status: "active" }];
 /** A chat that searched the web (made-up query and pages). */
@@ -548,6 +574,21 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
       return { ask: "Write the script for hook 2.", answer: <DevWait skill="script" steps={W4_STEPS} startedAt={ctx.startedAt} />, chips: null };
     case "w5":
       return { ask: "Remix this video", answer: <DevWait skill="remix" steps={W5_STEPS} startedAt={ctx.startedAt} />, chips: null };
+    case "w5p":
+      return { ask: "Remix this video", answer: <DevPlayback skill="remix" frames={W5P_FRAMES} startedAt={ctx.startedAt} />, chips: null };
+    case "w5f":
+    case "w5o":
+      // The answered remix, its steps folded above its card ("Built on @creator_one · 3 steps"); w5o opens them.
+      return {
+        ask: "Remix this video",
+        answer: (
+          <>
+            <StepsLine steps={W5_DONE} defaultOpen={state === "w5o"} />
+            <RemixAnswer items={[REMIX_FILMED]} hookOf={emptyHook} onScript={noop} />
+          </>
+        ),
+        chips: "remix",
+      };
     case "w6":
       return { ask: "Find outliers in my niche", answer: <DevWait skill="explore" steps={W6_STEPS} startedAt={ctx.startedAt} />, chips: null };
     case "w7":
