@@ -118,8 +118,9 @@ function AudienceBody({
 
       {/* A heading one level under the sheet's title (the sheet's and the popover's are h2). Not
           "Platform": every row above already names one (where it was modelled), so that read as
-          a filter on the list. This is the platform the next run is simulated for. */}
-      <h3 className="mx-1 mb-1 mt-3.5 text-meta font-[560] text-foreground-secondary">Simulating for</h3>
+          a filter on the list. This is the platform the next run is tested for ("Testing for": Test for
+          Simulate, owner 2026-12-08, D5). */}
+      <h3 className="mx-1 mb-1 mt-3.5 text-meta font-[560] text-foreground-secondary">Testing for</h3>
       <LensControl lens={lens} onLensChange={onLensChange} />
       {note && <p className="mx-1 mt-2 text-meta text-foreground-secondary">{note}</p>}
     </>

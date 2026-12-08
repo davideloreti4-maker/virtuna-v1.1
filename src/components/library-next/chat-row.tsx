@@ -22,7 +22,7 @@ export { fallbackTitle, rowLine } from "./row-line";
  * desktop table, `Dk.lib`):
  *
  *   phone   [tile] Title, two lines at most        (46 gauge)
- *                  3 hooks · simulated 2h ago
+ *                  3 hooks · tested 2h ago
  *   desk    [tile] | Title / its line | gauge  would stop to watch | After posting   (`TABLE_GRID`)
  *
  * - ONE button, named by the title and described by the line (and "Pinned," first for a pinned
@@ -35,13 +35,13 @@ export { fallbackTitle, rowLine } from "./row-line";
  *   is a link named by its number first, as every result link is ("66% would stop to watch: open the
  *   result for <title>", `resultLinkName`); without one, a picture of the number, and a tap on it opens
  *   the row.
- * - The stage word ("Draft", "Simulated", "Posted") is not drawn: the line says it, on the phone and the
+ * - The stage word ("Draft", "Tested", "Posted") is not drawn: the line says it, on the phone and the
  *   table alike (the table's Stage column went 2026-12-05). The chips filter by it.
  * - After posting (plan 2026-11-24-after-posting, ruling 30): a posted chat's line by width. On a phone
  *   "Posted 4d ago · 31K views", the numbers one unbroken piece, and the mark "1.8× your usual" on its
  *   own line under it, in its tone's colour (green above, coral below, the line's own ink around), with
  *   no separator before it (`PostedPhoneLine`, Home's too). From 768 the column "After posting" has the
- *   numbers and the mark, so the line is what the row said before with "posted" for "simulated"
+ *   numbers and the mark, so the line is what the row said before with "posted" for "tested"
  *   ("3 hooks · posted 4d ago"). Each fact is heard once: the line on a phone, the line and the column
  *   on a desk. Nothing else in the row changes colour, and the gauge stays what Attila said.
  * - `menu`: the row's More control (`RowMenu`, handed in by the container); never inside the button,
@@ -79,11 +79,11 @@ export interface ChatRowData {
   id: string;
   title: string;
   pinned: boolean;
-  /** "3 hooks · simulated 2h ago" (`rowLine`); a posted chat's "3 hooks · posted 4d ago", the table's
+  /** "3 hooks · tested 2h ago" (`rowLine`); a posted chat's "3 hooks · posted 4d ago", the table's
    *  line from 768 (the phone's is `posted.phone`). */
   line: string;
   lead: PieceKind;
-  stageWord: "Draft" | "Simulated" | "Posted" | null;
+  stageWord: "Draft" | "Tested" | "Posted" | null;
   /** A stored frame of the chat's video. */
   frame: string | null;
   /** The stored path of the chat's own video: its first frame, when there is no `frame`. */
@@ -104,8 +104,8 @@ export interface ChatRowData {
  * says what it measures beside it ("would stop to watch").
  *
  * No Stage column (2026-12-05, the open point of spec 2026-11-23 §11): the row's line already says it
- * ("simulated 1d ago", "posted 4d ago"; a draft is the row with things made and no gauge), as the phone has
- * always said it, and a "Simulated" word beside a "Simulated" head read twice. Its room went to the gauge's
+ * ("tested 1d ago", "posted 4d ago"; a draft is the row with things made and no gauge), as the phone has
+ * always said it, and a "Tested" word beside a "Tested" head read twice. Its room went to the gauge's
  * words, so the title keeps the width it had: 446 at 1440.
  */
 const TABLE_TIGHT = "md:@max-[720px]:gap-x-3";
@@ -226,9 +226,9 @@ const TONE: Record<RowMark["tone"], string | undefined> = {
   around: undefined,
 };
 
-/** The quiet line ("3 hooks · simulated 2h ago"): on a phone in pieces that wrap only between them
+/** The quiet line ("3 hooks · tested 2h ago"): on a phone in pieces that wrap only between them
  *  (`QuietLine`), so the "when" at its end is never the part cut off; from 768 (the table) one line,
- *  cut. Measured 2026-12-05 at 360: one cut line made a row with a gauge read "2 scripts · simulated
+ *  cut. Measured 2026-12-05 at 360: one cut line made a row with a gauge read "2 scripts · tested
  *  1d …" (its wrap was set for `max-[360px]`, which is `width < 360`: 360 was left out). */
 const LINE = "mt-px block overflow-hidden text-meta text-foreground-secondary tabular-nums md:truncate";
 /** A posted chat's line: its phone form wraps (two or three lines, as drawn); from 768 one line, cut. */
@@ -260,12 +260,12 @@ function Piece({ said = false, children }: { said?: boolean; children: React.Rea
 }
 
 /**
- * The quiet line, one form at every width. On a phone (under 768) its pieces ("3 hooks", "simulated
+ * The quiet line, one form at every width. On a phone (under 768) its pieces ("3 hooks", "tested
  * 1d ago") are each unbroken and the line breaks only between them (`<wbr>`); each later piece leads
  * with its " · " in a 14 wide box, and the pieces stand 14 to the left inside a box that cuts off what
  * is outside it, so a piece that starts a line has its "·" cut off: none is left at a line's end or
  * start (the posted line's `Piece`, without a second copy of the words). From 768 it is the plain line,
- * cut. Its text is the line as written, so a reader hears "3 hooks · simulated 1d ago".
+ * cut. Its text is the line as written, so a reader hears "3 hooks · tested 1d ago".
  */
 function QuietLine({ line, pinned }: { line: string; pinned: boolean }) {
   const [first, ...rest] = line.split(" · ");

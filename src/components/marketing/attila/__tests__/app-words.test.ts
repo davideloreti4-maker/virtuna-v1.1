@@ -15,7 +15,7 @@ import { NEXT_PLACEHOLDER_BY_TOOL } from "@/components/thread-next/field-copy";
 import { PackAnswer } from "@/components/thread-next/pack-answer";
 import { RemixAnswer } from "@/components/thread-next/remix-answer";
 import { ScriptAnswer } from "@/components/thread-next/script-answer";
-import { sourceStatsOf } from "@/components/thread-next/source-strip";
+import { sourceStatsOf } from "@/lib/thread-next/run-source";
 import { AUDIENCE_RING as APP_AUDIENCE_RING, GROUPS_FIRST } from "@/lib/audience-next/audience-model";
 import { allGroups, AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";

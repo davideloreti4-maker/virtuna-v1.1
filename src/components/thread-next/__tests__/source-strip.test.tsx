@@ -11,7 +11,9 @@ import { axe } from "vitest-axe";
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { settleClock } from "../answer-sheet";
-import { SourceStrip, sourceStatsOf, theirOpening } from "../source-strip";
+import { sourceStatsOf } from "@/lib/thread-next/run-source";
+
+import { SourceStrip, theirOpening } from "../source-strip";
 import { RUN_SOURCE, proof } from "./fixtures/answers";
 
 const realNow = settleClock.now;

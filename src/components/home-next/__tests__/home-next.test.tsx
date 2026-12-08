@@ -654,7 +654,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     threadList = [{ ...listed(D), pinned_at: at(100) }, ...[A, B, C].map(listed)];
     renderHomeNext();
     await waitFor(() => expect(names()).toEqual(["Hook formats, the $400 test", "Video simulation", "Morning routine, no cuts"]));
-    expect(lines()).toEqual(["3 hooks · simulated 2h ago", "Video · simulated 5h ago", "Script · 1d ago"]);
+    expect(lines()).toEqual(["3 hooks · tested 2h ago", "Video · tested 5h ago", "Script · 1d ago"]);
 
     // Each tile: the mark of what the chat holds, or the video's picture.
     expect(itemOf("Hook formats, the $400 test").querySelector('[data-part="mark"]')).toHaveAttribute("data-kind", "hooks");
@@ -713,7 +713,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     // Library's phone line at every width (Home has no column), heard once (ruling 30).
     expect(screen.getByRole("button", { name: "Stop buying snacks, do this" })).toHaveAccessibleDescription("Posted 4d ago · 31K views 1.8× your usual");
     expect(screen.getByRole("button", { name: "Lentils, three ways" })).toHaveAccessibleDescription("Posted · reading the post");
-    expect(screen.getByRole("button", { name: "Hook formats, the $400 test" })).toHaveAccessibleDescription("3 hooks · simulated 2h ago");
+    expect(screen.getByRole("button", { name: "Hook formats, the $400 test" })).toHaveAccessibleDescription("3 hooks · tested 2h ago");
 
     const item = itemOf("Stop buying snacks, do this");
     // No form that switches at 768: the phone's line is the only one.
@@ -746,7 +746,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     libraryAnswers = [{ chats: [summer, month, A, B, C, D], next: "cursor-1" }];
     threadList = [summer, month, A, B, C, D].map((chat) => ({ ...listed(chat), pinned_at: chat.pinned ? at(1) : null }));
     renderHomeNext();
-    await waitFor(() => expect(lines()).toEqual(["3 hooks · simulated 2h ago", "Video · simulated 5h ago", "Script · 1d ago"]));
+    await waitFor(() => expect(lines()).toEqual(["3 hooks · tested 2h ago", "Video · tested 5h ago", "Script · 1d ago"]));
     expect(names()).toEqual(["Hook formats, the $400 test", "Video simulation", "Morning routine, no cuts"]);
     await settle();
     expect(libraryRequests()).toEqual(["/api/threads/library"]);
@@ -758,7 +758,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     libraryAnswers = [{ chats: [summer, lately, A, B, D], next: null }];
     threadList = [summer, lately, A, B, D].map(listed);
     renderHomeNext();
-    await waitFor(() => expect(lines()).toEqual(["3 hooks · 12m ago", "3 hooks · simulated 2h ago", "Video · simulated 5h ago"]));
+    await waitFor(() => expect(lines()).toEqual(["3 hooks · 12m ago", "3 hooks · tested 2h ago", "Video · tested 5h ago"]));
     expect(names()).toEqual(["Morning routine, no cuts", "Hook formats, the $400 test", "Video simulation"]);
   });
 
@@ -775,7 +775,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     expect(libraryRequests()).toHaveLength(1);
 
     await act(async () => answer({ chats: [A, B, C, D], next: null }));
-    await waitFor(() => expect(lines()).toEqual(["3 hooks · simulated 2h ago", "Video · simulated 5h ago", "Script · 1d ago"]));
+    await waitFor(() => expect(lines()).toEqual(["3 hooks · tested 2h ago", "Video · tested 5h ago", "Script · 1d ago"]));
     expect(names()).toEqual(["Hook formats, the $400 test", "Video simulation", "Morning routine, no cuts"]);
   });
 
@@ -791,7 +791,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     expect(idsBefore).toEqual(["c-a", "c-c", "c-d"]);
 
     await act(async () => answer({ chats: [A, C, D], next: null }));
-    await waitFor(() => expect(lines()).toEqual(["3 hooks · simulated 2h ago", "Script · 1d ago", "Chat · 3d ago"]));
+    await waitFor(() => expect(lines()).toEqual(["3 hooks · tested 2h ago", "Script · 1d ago", "Chat · 3d ago"]));
     const after = within(section()).getAllByRole("button");
     expect(ids()).toEqual(idsBefore);
     expect(after).toHaveLength(3);
@@ -894,7 +894,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     libraryAnswers = [{ chats: [A], next: "cursor-1" }];
     threadList = [A, C, D].map(listed);
     renderHomeNext();
-    await waitFor(() => expect(lines()).toEqual(["3 hooks · simulated 2h ago"]));
+    await waitFor(() => expect(lines()).toEqual(["3 hooks · tested 2h ago"]));
     await settle();
     expect(names()).toEqual(["Hook formats, the $400 test"]);
     expect(libraryRequests()).toEqual(["/api/threads/library"]);
@@ -911,7 +911,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     await waitFor(() => expect(libraryRequests()).toHaveLength(2));
 
     await act(async () => fresh({ chats: [C2, A, B, D], next: null }));
-    await waitFor(() => expect(lines()).toEqual(["3 hooks · 12m ago", "3 hooks · simulated 2h ago", "Video · simulated 5h ago"]));
+    await waitFor(() => expect(lines()).toEqual(["3 hooks · 12m ago", "3 hooks · tested 2h ago", "Video · tested 5h ago"]));
     expect(names()).toEqual(["Morning routine, no cuts", "Hook formats, the $400 test", "Video simulation"]);
   });
 
@@ -951,7 +951,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Hook formats, the $400 test" })).toBeNull());
     await waitFor(() => expect(names()).toEqual(["Video simulation", "Morning routine, no cuts", "Ideas for next week"]));
-    expect(lines()).toEqual(["Video · simulated 5h ago", "Script · 1d ago", "Chat · 3d ago"]);
+    expect(lines()).toEqual(["Video · tested 5h ago", "Script · 1d ago", "Chat · 3d ago"]);
     expect(libraryRequests().length).toBeGreaterThanOrEqual(2);
   });
 });

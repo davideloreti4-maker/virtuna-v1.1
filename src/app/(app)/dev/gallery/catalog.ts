@@ -169,6 +169,7 @@ const SKILLS: GallerySection[] = [
     exhibits: [
       answer("p16", "Comparison card", "Receipts, reason, two columns, a note, and the closing line under it."),
       answer("p16b", "Brief card", "Figures, beats, rows, a quote, tags and a drawer behind \"Show all\"."),
+      answer("p16c", "One video, one reading", "A remix card and a comparison on the same 2.4× video both say \"154K views\"; 100×+; no \"0 views\"."),
       part("streamed-answer", "Streamed answer, done", "Markdown prose with its Copy row."),
     ],
   },

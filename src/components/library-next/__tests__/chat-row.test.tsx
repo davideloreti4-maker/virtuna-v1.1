@@ -36,14 +36,14 @@ describe("rowLine — what is inside, and when", () => {
   it("simulated, with a time: the simulation's time", () => {
     atNow();
     const summary = { counts: { ...NONE, hooks: 3 }, lead: "hooks" as const, sim: { at: ago(2 * HOUR) } };
-    expect(rowLine(summary, ago(10 * 60_000))).toBe("3 hooks · simulated 2h ago");
+    expect(rowLine(summary, ago(10 * 60_000))).toBe("3 hooks · tested 2h ago");
   });
 
   it("simulated, with no usable time: simulated, and no time", () => {
     atNow();
     const counts = { ...NONE, hooks: 3 };
-    expect(rowLine({ counts, lead: "hooks", sim: { at: "" } }, ago(HOUR))).toBe("3 hooks · simulated");
-    expect(rowLine({ counts, lead: "hooks", sim: { at: "not a time" } }, ago(HOUR))).toBe("3 hooks · simulated");
+    expect(rowLine({ counts, lead: "hooks", sim: { at: "" } }, ago(HOUR))).toBe("3 hooks · tested");
+    expect(rowLine({ counts, lead: "hooks", sim: { at: "not a time" } }, ago(HOUR))).toBe("3 hooks · tested");
   });
 
   it("not simulated: the chat's last message", () => {
@@ -67,7 +67,7 @@ describe("rowLine — what is inside, and when", () => {
       sim: { number: 38, measure: "end" as const, at: ago(DAY + HOUR), kind: "video" as const, href: "/simulation/x" },
       frame: null,
     };
-    expect(rowLine(fromEndpoint, ago(HOUR))).toBe("Video · simulated 1d ago");
+    expect(rowLine(fromEndpoint, ago(HOUR))).toBe("Video · tested 1d ago");
   });
 });
 
@@ -89,9 +89,9 @@ const BASE: ChatRowData = {
   id: "c1",
   title: "Hook formats, the $400 test",
   pinned: false,
-  line: "3 hooks · simulated 2h ago",
+  line: "3 hooks · tested 2h ago",
   lead: "hooks",
-  stageWord: "Simulated",
+  stageWord: "Tested",
   frame: null,
   still: null,
   gauge: { number: 66, describes: "66% would stop to watch", href: "/simulation/hook/c1/k1" },
@@ -126,8 +126,8 @@ describe("ChatRow — the row", () => {
   it("is one button named by the title, its line as the description", () => {
     renderRow();
     const button = screen.getByRole("button", { name: "Hook formats, the $400 test" });
-    expect(button).toHaveAccessibleDescription("3 hooks · simulated 2h ago");
-    expect(button).toHaveTextContent("3 hooks · simulated 2h ago");
+    expect(button).toHaveAccessibleDescription("3 hooks · tested 2h ago");
+    expect(button).toHaveTextContent("3 hooks · tested 2h ago");
   });
 
   it("a tap on the row opens the chat", () => {
@@ -147,11 +147,11 @@ describe("ChatRow — the row", () => {
   });
 
   it("the quiet line on a phone: its pieces unbroken, breaking only between them, so the \"when\" is never cut (360 included)", () => {
-    // Measured 2026-12-05 at 360: one cut line made a row with a gauge read "2 scripts · simulated 1d …".
+    // Measured 2026-12-05 at 360: one cut line made a row with a gauge read "2 scripts · tested 1d …".
     const { container } = renderRow();
     const line = screen.getByRole("button", { name: "Hook formats, the $400 test" }).querySelector<HTMLElement>('[id$="-line"]')!;
     const pieces = Array.from(line.querySelectorAll<HTMLElement>('[data-part="piece"]'));
-    expect(pieces.map((piece) => piece.textContent)).toEqual(["3 hooks", " · simulated 2h ago"]);
+    expect(pieces.map((piece) => piece.textContent)).toEqual(["3 hooks", " · tested 2h ago"]);
     for (const piece of pieces) expect(piece).toHaveClass("whitespace-nowrap");
     // The one place it may break: between the pieces.
     expect(line.querySelectorAll("wbr")).toHaveLength(1);
@@ -161,7 +161,7 @@ describe("ChatRow — the row", () => {
     expect(line.firstElementChild).toHaveClass("-ml-3.5", "block");
     for (const piece of pieces) expect(piece.firstElementChild).toHaveClass("inline-block", "w-3.5");
     // The words as before, once.
-    expect(line.textContent).toBe("3 hooks · simulated 2h ago");
+    expect(line.textContent).toBe("3 hooks · tested 2h ago");
     expect(container.querySelectorAll('[data-part="phone-line"], [data-part="desk-line"]')).toHaveLength(0);
   });
 
@@ -180,7 +180,7 @@ describe("ChatRow — the row", () => {
     const { container } = renderRow({ pinned: true });
     expect(container.querySelector('[data-part="pin"]')).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hook formats, the $400 test" })).toHaveAccessibleDescription(
-      "Pinned, 3 hooks · simulated 2h ago",
+      "Pinned, 3 hooks · tested 2h ago",
     );
   });
 
@@ -539,7 +539,7 @@ describe("ChatRow — a posted chat (ruling 30: the line by width)", () => {
 describe("ChatRow — the table's columns (after posting)", () => {
   // The card's own width picks them (`@container` on Library's card), as the result pages do: the
   // sidebar's width varies. Under 720 inside: tight columns, the title keeps what is left; from 720:
-  // the roomier ones, where the gauge has its words beside it. Both: tile, title, Simulated, After posting
+  // the roomier ones, where the gauge has its words beside it. Both: tile, title, Tested, After posting
   // (and More); no Stage (2026-12-05).
   it("with More: five columns, from the card's width", () => {
     const { container } = renderRow({}, <button type="button">More</button>);

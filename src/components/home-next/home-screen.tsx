@@ -54,7 +54,7 @@ export type { HomeSkillId } from "./skill-chips";
  * shows the same card.
  *
  * A recent chat is drawn as Library draws it: its tile, its title, its line
- * ("3 hooks · simulated 2h ago"; a posted chat's line as Library's phone draws it, "Posted 4d ago ·
+ * ("3 hooks · tested 2h ago"; a posted chat's line as Library's phone draws it, "Posted 4d ago ·
  * 31K views" with the mark "1.8× your usual" on its own line in its tone's colour) and, with a number,
  * its gauge (a link to the result). Until
  * Library's summary is in (or when it failed), the same row with the plain chat mark and when it was

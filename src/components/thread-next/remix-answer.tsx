@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { BackIcon } from "@/components/shell/icons";
-import { basisOf, isNicheBasis, timesLabel, viewsLabel } from "@/lib/multiple-words";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
 import { outboundUrl } from "@/lib/thread-next/outbound-url";
 import { remixBeatsOf, remixFilmOf, type RemixBeatRow, type RemixFilm } from "@/lib/thread-next/remix-film";
+import { sourceStatsOf } from "@/lib/thread-next/run-source";
 import { formatSteps } from "@/lib/thread-next/remix-steps";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,6 @@ import { ExternalIcon } from "./answer-icons";
 import { useLandedNews } from "./landed-news";
 import { ProofCover } from "./proof-cover";
 import { QuietCopyButton, useCopyText } from "./sheet-actions";
-import { sourceStatsOf } from "./source-strip";
 import { TestStatus } from "./test-status";
 import { NO_RING, useFocusHold } from "./use-focus-hold";
 
@@ -66,19 +65,6 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
 
 /** A step this long or shorter fits half the phone's card on one line ("The shot", "Visual Hook"). */
 const SHORT_STEP = 14;
-
-/** "10× their average · 154K views", "5.2× · 21K views", "21K views", or null when it has neither. A
- *  multiple against the niche is never printed (`isNicheBasis`): views only. */
-export function proofStats(proof: HookProof): string | null {
-  const parts: string[] = [];
-  const m = proof.multiplier;
-  if (typeof m === "number" && Number.isFinite(m) && !isNicheBasis(proof.baselineLabel)) {
-    const basis = basisOf(proof.baselineLabel);
-    parts.push(`${timesLabel(m)}${basis ? ` ${basis}` : ""}`);
-  }
-  if (typeof proof.views === "number" && Number.isFinite(proof.views)) parts.push(`${viewsLabel(proof.views)} views`);
-  return parts.length > 0 ? parts.join(" · ") : null;
-}
 
 /**
  * The source row's markup: the cover, "@handle" and its stats. Shared with the remix's outline

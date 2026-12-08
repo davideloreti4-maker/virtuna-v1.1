@@ -93,7 +93,7 @@ import { RowMenu } from "./row-menu";
  *   is asked for again once the action is done; a tapped "Show more" the change called off is asked
  *   for again. Every failure message says "chat".
  * - After posting (plan 2026-11-24-after-posting): the chip Posted keeps the posted chats (one stage
- *   per chat: they have left Simulated). The row menu's third item is the chat's posted link: "Add
+ *   per chat: they have left Tested). The row menu's third item is the chat's posted link: "Add
  *   posted link" for a chat with a simulated piece and none (it means the piece whose number the row
  *   shows, `summary.sim`), which opens the one posted-link sheet of the list (`PostedSheet`, mounted
  *   here, outside the menu, which closes on the tap); "Remove posted link" for a chat with one, asked
