@@ -176,6 +176,18 @@ export function parseRunEvidence(raw: unknown): RunEvidence | null {
   };
 }
 
+/**
+ * A bare list of items off the wire, by the same rules as an `evidence` frame's: a malformed item is
+ * dropped, at most `MAX_EVIDENCE_ITEMS` kept. For a step's pictures (run-steps.ts), which carry items
+ * without a headline of their own.
+ */
+export function parseEvidenceItems(raw: unknown): EvidenceItem[] {
+  return (Array.isArray(raw) ? raw : [])
+    .map(parseItem)
+    .filter((i): i is EvidenceItem => i !== null)
+    .slice(0, MAX_EVIDENCE_ITEMS);
+}
+
 // ── Emitter-side builders ───────────────────────────────────────────────────────
 
 /** "@zachking" / "zachking" → "zachking". The rail owns the '@', so the data must not carry it. */

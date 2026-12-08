@@ -61,6 +61,15 @@ describe("RunStatus", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/^Thinking$/);
   });
 
+  it("inside a region the caller holds (live={false}): the same line, not a second region", () => {
+    const { container } = render(<RunStatus words="Writing hooks" note="about 20 s" live={false} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    const line = container.querySelector('[data-part="run-status"]')!;
+    expect(line).not.toHaveAttribute("aria-live");
+    expect(line).toHaveTextContent("Writing hooksabout 20 s");
+    expect(line).toHaveClass("text-ui", "leading-[21px]");
+  });
+
   it("outside a card the words are 15 / 21; inside a card's header 13 / 21 at 540, in the header's place", () => {
     const { unmount } = render(<RunStatus words="Thinking" />);
     const outside = screen.getByRole("status");

@@ -13,7 +13,8 @@ import { AudienceMark } from "./audience-mark";
  * - `RunStatus`: one line that says what the run is doing ("Writing hooks"; "Thinking" before the
  *   run is named), led by the working chat mark (`AudienceMark`, owner 2026-12-04: it replaced the
  *   light that passed over the words), and at its right end, in the muted ink, how long such a run takes ("about 20 s", then
- *   "taking longer"). A polite status, so it is read when its words change. Outside a card it is the
+ *   "taking longer"). A polite status, so it is read when its words change (`live={false}` inside a
+ *   region the caller holds). Outside a card it is the
  *   answer's text line (15 / 21); inside an outline (`inCard`) it takes the card header's place with
  *   the header's geometry (`CardHeader`: 10 / 2 / 8 around a 21 line, 13 / 540).
  * - `EvidenceRow`: what the run reads, as it sends it. Up to five small covers, overlapping, then the
@@ -32,9 +33,25 @@ const IN_CARD = "flex items-center justify-between gap-3 px-0.5 pb-2 pt-2.5 text
 /** The answer's text line. */
 const OUTSIDE = "flex items-center justify-between gap-3 text-ui leading-[21px]";
 
-export function RunStatus({ words, note, inCard = false }: { words: string; note?: string | null; inCard?: boolean }) {
+export function RunStatus({
+  words,
+  note,
+  inCard = false,
+  live = true,
+}: {
+  words: string;
+  note?: string | null;
+  inCard?: boolean;
+  /** False inside a region the caller holds (the thread's wait, which swaps in its steps): not a second one. */
+  live?: boolean;
+}) {
   return (
-    <div role="status" aria-live="polite" data-part="run-status" className={inCard ? IN_CARD : OUTSIDE}>
+    <div
+      role={live ? "status" : undefined}
+      aria-live={live ? "polite" : undefined}
+      data-part="run-status"
+      className={inCard ? IN_CARD : OUTSIDE}
+    >
       {/* The working mark leads the words (owner 2026-12-04): it is what moves; the words stay still,
           in the secondary ink. */}
       <span className="flex min-w-0 items-center gap-2">
