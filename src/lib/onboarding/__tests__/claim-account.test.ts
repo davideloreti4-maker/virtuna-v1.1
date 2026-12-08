@@ -100,6 +100,18 @@ describe("beginGoogleLink", () => {
     );
   });
 
+  it("comes back to the caller's own page when it names one (the funnel's card 7), still through the callback", async () => {
+    await beginGoogleLink("http://localhost:3000", "/audience/a1?funnel=1");
+
+    const link = callLog.find((c) => c.startsWith("linkIdentity"))!;
+    expect(link).toContain(
+      JSON.stringify("http://localhost:3000/auth/callback?next=" + encodeURIComponent("/audience/a1?funnel=1")),
+    );
+    expect(googleLinkRedirectUrl("http://localhost:3000", "/audience/a1?funnel=1")).toBe(
+      "http://localhost:3000/auth/callback?next=%2Faudience%2Fa1%3Ffunnel%3D1",
+    );
+  });
+
   it("a failed stamp never blocks the link — the link is what they paid for; the stamp only picks the landing page", async () => {
     upsertError = { message: "rls says no" };
 

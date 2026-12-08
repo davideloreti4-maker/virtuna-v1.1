@@ -50,7 +50,10 @@ import type { ProfileBundle } from "@/lib/scraping/types";
 import { apifyFailureKind, type ApifyFailureKind } from "@/lib/scraping/apify-provider";
 import { UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
 import { createLogger } from "@/lib/logger";
-import { freeBuildRefusal } from "@/lib/billing/free-build";
+import { freeBuildRefusal, payingNow } from "@/lib/billing/free-build";
+import { clientIpOf } from "@/lib/funnel-next/client-ip";
+import { PAY_FIRST_REFUSAL, spendFreeBuild } from "@/lib/funnel-next/ip-bucket";
+import { funnelModeOf, funnelOnInRequest } from "@/lib/funnel-next/switch";
 import { fillProfileFromBuild } from "@/lib/guide/profile-from-build";
 
 const log = createLogger({ module: "audience.calibrate" });
@@ -134,6 +137,7 @@ const CalibrateSchema = z.object({
   goalIntent: z.enum(["grow", "sell", "authority", "nurture"]),
   name: z.string().min(1).max(80).transform(sanitizeText),
   description: z.string().max(500).transform(sanitizeText).optional(),
+  nicheFallback: z.boolean().optional(),
 });
 
 // ─── SSE helpers (mirrors /api/tools/ideas pattern) ──────────────────────────
@@ -186,11 +190,23 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "invalid_calibration_input" }, { status: 400 });
   }
 
-  const { audienceId, handle, type, platform, goalIntent, name, description } = parsed.data;
+  const { audienceId, handle, type, platform, goalIntent, name, description, nicheFallback } = parsed.data;
 
   // ── (2b) One free build per account without trial or plan (funnel spec 3.3) ─
   const refusal = await freeBuildRefusal(supabase, user);
   if (refusal) return Response.json(refusal, { status: 402 });
+
+  // ── (2c) The funnel's per-IP daily free builds (spec 2026-12-07 handle-first). A new anonymous session is a new
+  //    user, so the per-user gate above cannot cap a visitor who clears their cookies. Only while the funnel is on
+  //    for this browser, and only before payment; every build started spends one, a failed read included (each is
+  //    a scrape). Fails open, like rateLimitGuard.
+  if (
+    funnelOnInRequest(funnelModeOf(process.env.FUNNEL_V2), request.headers.get("cookie")) &&
+    !(await payingNow(supabase, user.id)) &&
+    (await spendFreeBuild(clientIpOf(request.headers))) === "over"
+  ) {
+    return Response.json(PAY_FIRST_REFUSAL, { status: 402 });
+  }
 
   // Name the phases after the job this run is actually doing. `handle` is the same fact
   // calibrateFromScrape branches on, so the spine cannot drift from the pipeline.
@@ -222,7 +238,7 @@ export async function POST(request: Request): Promise<Response> {
         const captured: { bundle: ProfileBundle | null } = { bundle: null };
 
         const calibrationResult = await calibrateFromScrape(
-          { handle, type, platform, goalIntent, name, description },
+          { handle, type, platform, goalIntent, name, description, nicheFallback },
           {
             onStage: (stage) => {
               send("status", { message: stageCopy[stage] });
@@ -283,6 +299,16 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         if ("fallback" in calibrationResult) {
+          // The funnel (nicheFallback: false) reads a thin account as unreadable: the same frame as a missing or
+          // private one (agreed with the Instagram parity session, 2026-12-07). Every other caller keeps `fallback`.
+          if (nicheFallback === false) {
+            send("error", {
+              message: `We couldn't read enough from @${handle ?? name} to build an audience from it.`,
+              retry: true,
+              unreadable: true,
+            });
+            return;
+          }
           // Honest thin-data fallback (D-06 / UI-SPEC §Calibration fallback copy)
           // Warning-toned, never error, never fabricated
           send("fallback", {

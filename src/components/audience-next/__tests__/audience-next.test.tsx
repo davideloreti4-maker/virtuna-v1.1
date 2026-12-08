@@ -1300,3 +1300,25 @@ describe("AudienceNext — answers that come late", () => {
     expect(router.refresh).not.toHaveBeenCalled();
   });
 });
+
+describe("AudienceNext — locked (the funnel's reveal)", () => {
+  it("the screen draws the lock: the one card opens the checkout; no More, no Read again, no main buttons, nothing sent", () => {
+    const onUnlock = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    expect(OWN.readAgain).not.toBeNull();
+    render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <AudienceNext read={readOf(OWN, true)} locked={{ action: "Your latest post, played to them — $1", notice: null, onUnlock }} />
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole("button", { name: new RegExp(`^${S.more}: `) })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: S.tryVideo })).toBeNull();
+    fireEvent.click(within(block("ring")!).getByRole("button", { name: "Your latest post, played to them — $1" }));
+    expect(onUnlock).toHaveBeenCalledTimes(1);
+    expect(block("groups")!.hasAttribute("inert")).toBe(true);
+    expect(calls).toEqual([]);
+  });
+});

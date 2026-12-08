@@ -1,8 +1,9 @@
 import { type NextRequest } from "next/server";
+import { applyFunnelCookie } from "@/lib/funnel-next/proxy-cookie";
 import { updateSession } from "@/lib/supabase/middleware";
 
 export async function proxy(request: NextRequest) {
-  return await updateSession(request);
+  return applyFunnelCookie(request, await updateSession(request));
 }
 
 export const config = {

@@ -17,7 +17,7 @@ import { PauseControl } from "./pause-control";
 import { Formats } from "./formats";
 import { SAMPLE } from "./sample";
 import { count, spoken } from "./scale";
-import { StartLink } from "./start-link";
+import { HandleField } from "./handle-field";
 import { WORDS } from "./words";
 
 /* ── the app's own sidebar for the example account, as it stands on a result page (shell/side-nav.tsx, nav-config.ts) ──
@@ -224,7 +224,7 @@ export function Hero() {
         <b className={h.who}>{handleOf(STORY)}</b> {w.sub.after(count(STORY.followers), spoken(STORY.views))}
       </p>
       <div className={h.go}>
-        <StartLink variant="ink" />
+        <HandleField variant="ink" where="hero" />
         <a href="#steal" className={cn(styles.btn, styles.lineBtn, h.demo)}>
           {w.demo}
         </a>

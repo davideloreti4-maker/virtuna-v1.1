@@ -57,6 +57,7 @@ import {
   type SkillCapability,
 } from "@/lib/tools/skill-capabilities";
 import { parseVideoLink } from "@/lib/platform/video-link";
+import { summaryNote } from "@/lib/threads/thread-summary";
 import type { BillableAction } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
 
@@ -256,6 +257,13 @@ export interface ChatAgentStreamInput {
   systemPrompt: string;
   /** Prior conversation turns (role + text), oldest→newest. */
   priorTurns?: ChatAgentPriorTurn[];
+  /**
+   * The chat's rolling summary (spec docs/superpowers/specs/2026-12-08-chat-rolling-summary-design.md §4.4):
+   * what the turns before `priorTurns` said and decided, folded in the background. Replayed as ONE app note
+   * right after the system message, so the system prompt stays byte-stable; never a prior turn, so the
+   * generators' conversation digest and repeat-ask detection never read it. Empty or absent: no note.
+   */
+  threadSummary?: string;
   /**
    * The creator's RAW message this turn — their own words, not `ask`.
    *
@@ -1176,6 +1184,8 @@ export async function runChatAgentStream(
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: systemContent },
+    // The rolling summary, when the chat has one: before every prior turn, after the byte-stable system prompt.
+    ...(input.threadSummary?.trim() ? [{ role: "user", content: summaryNote(input.threadSummary) }] : []),
     ...(input.priorTurns ?? []).flatMap((t, i) => replayPriorTurn(t, i, boundNames)),
     { role: "user", content: input.ask },
   ];

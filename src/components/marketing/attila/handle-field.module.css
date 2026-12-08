@@ -1,0 +1,7 @@
+/* The funnel's field on the landing (dark). Layout of the row comes from landing.module.css's .handle. The hero and the
+   close both centre their action, so the line under the field stands centred too. */
+.wrap { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.line { font-size: 14px; line-height: 20px; opacity: 0.75; }
+/* the status line is always there (a live region must exist before its words); empty, it takes no row or gap */
+.line:empty { position: absolute; }
+.under { font-size: 14px; line-height: 20px; opacity: 0.75; text-decoration: underline; text-underline-offset: 3px; align-self: center; }

@@ -94,6 +94,8 @@ async function errorFrame(body: unknown, advanceMs = 0): Promise<{ message: stri
 
 beforeEach(() => {
   vi.stubEnv("APIFY_TOKEN", "apify_api_SECRET_do_not_print");
+  // The funnel's per-IP gate is its own file's (funnel-gate.test.ts): off here, whatever the shell says.
+  vi.stubEnv("FUNNEL_V2", "off");
   fake.run = { defaultDatasetId: "ds-1", status: "SUCCEEDED" };
   fake.clientError = null;
   fake.items = [];
@@ -213,5 +215,17 @@ describe("Instagram, on the same real chain (spec 2026-12-07 §4)", () => {
     const frame = await errorFrame(INSTAGRAM);
 
     expect(frame).toEqual({ message: "Attila can't read videos right now. Nothing was charged.", retry: true });
+  });
+});
+
+describe("the funnel reads the failure's kind, not its words (unreadable)", () => {
+  it("an account the run found missing or private is unreadable", async () => {
+    vi.useFakeTimers();
+    fake.run = { defaultDatasetId: "ds-1", status: "SUCCEEDED" };
+    expect((await errorFrame(PERSONAL, 3_100)).unreadable).toBe(true);
+  });
+  it("a failure that is ours is not", async () => {
+    fake.clientError = HARD_LIMIT();
+    expect("unreadable" in (await errorFrame(PERSONAL))).toBe(false);
   });
 });

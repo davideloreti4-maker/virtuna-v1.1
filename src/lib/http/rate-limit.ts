@@ -93,6 +93,13 @@ function getRedis(): Redis | null {
   return redis;
 }
 
+/** The shared Upstash client, or null when the store is not configured or its values are rejected (fail open,
+ *  the guard above). The funnel's per-IP bucket (src/lib/funnel-next/ip-bucket.ts) keeps its counts in the same
+ *  store. */
+export function upstashRedis(): Redis | null {
+  return getRedis();
+}
+
 function getLimiter(routeKey: string, max: number): Ratelimit | null {
   const client = getRedis();
   if (!client) return null;

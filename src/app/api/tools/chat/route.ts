@@ -78,6 +78,9 @@ import { runHeaderBlock } from "@/lib/tools/run-header";
 import { createRunRecorder } from "@/lib/run-steps/recorder";
 import { questionRunWriter, writeAnswerSteps } from "@/lib/run-steps/question-run";
 import { openChatPriorTurns, MAX_PRIOR_TURNS } from "@/lib/threads/chat-prior-turns";
+import { readThreadSummaries } from "@/lib/threads/thread-summary-store";
+import { foldMayBeDue, isThreadSummaryEnabled, windowFor, type ChatWindow } from "@/lib/threads/thread-summary";
+import { foldThreadSummary } from "@/lib/threads/fold-thread-summary";
 import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
 import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
@@ -561,7 +564,17 @@ async function handlePost(request: Request): Promise<Response> {
   // Open chat → prior `markdown` turns. Persona-grounded chat (P9 / D-03) → prior
   // `persona-chat-turn` turns SCOPED to this archetype (the sub-thread). Either way the
   // running context rides assembleBundle's fenced anchor.
-  const loadedMessages = openThread ? await loadMessages(openThread.id) : [];
+  // Chat piece 4, the rolling summary (spec 2026-12-08-chat-rolling-summary-design.md §4): the open chat's
+  // agent path reads the thread's newest summaries beside its rows. Persona, meet and the non-agent path
+  // never do (§4.5). A failed read is "no summary" (readThreadSummaries never throws).
+  // `agentPath` is also what picks the agent loop at (8a): one predicate, so a summary window exists only on
+  // the path that reads it, by construction.
+  const agentPath = isChatAgentDispatchEnabled() && personaGrounding == null;
+  const summaryOn = !!openThread && agentPath && isThreadSummaryEnabled();
+  const [loadedMessages, summaryRows] = await Promise.all([
+    openThread ? loadMessages(openThread.id) : Promise.resolve([] as HydratedMessage[]),
+    summaryOn && openThread ? readThreadSummaries(supabase, openThread.id) : Promise.resolve([]),
+  ]);
 
   // ── (5b) Versions (spec 2026-12-07-chat-regenerate-edit §5.1, steps 1–3) ──
   // A replacement must name a version of the thread's newest question; anything else is a stale screen.
@@ -648,6 +661,20 @@ async function handlePost(request: Request): Promise<Response> {
   // is answered as if its question were asked for the first time.
   const versions = resolveVersions(hydratedMessages);
   const pathMessages = replacePlan && versions.last ? withoutGroup(versions.rows, versions.last) : versions.rows;
+  // The window (§4.3): the summary that stands for the start of this path, and every entry after it (≤ 40).
+  // Selected on `pathMessages`, so a Try again or an Edit keeps the summary (the replaced turn is the newest,
+  // never folded) and leaves the replaced turn out, as before.
+  const chatWindow: ChatWindow | null = summaryOn ? windowFor(pathMessages, summaryRows) : null;
+  if (chatWindow && openThread) {
+    log.info("chat window", {
+      threadId: openThread.id,
+      turnId,
+      coverage: chatWindow.coverage,
+      tailLength: chatWindow.tailLength,
+      sent: chatWindow.turns.length,
+      summarized: chatWindow.summary !== null,
+    });
+  }
   const priorTurns = personaGrounding
     ? openThread
       ? hydratedMessages
@@ -669,7 +696,10 @@ async function handlePost(request: Request): Promise<Response> {
         parseClientPriorTurns(body.priorTurns)
     : // Open chat — markdown turns, each dispatching turn carrying the runs it announced (see
       // openChatPriorTurns for why the runs travel with it). The current path (§5.1 step 3).
-      openChatPriorTurns(pathMessages);
+      // With the rolling summary on, the window above (§4.3); off, today's last 20 entries.
+      chatWindow
+        ? chatWindow.turns
+        : openChatPriorTurns(pathMessages);
 
   // ── (6c) The chip on a resume ──
   // A chip turn cut off before any card is retried as the chip asked: its sentence is subject-less on
@@ -831,7 +861,7 @@ async function handlePost(request: Request): Promise<Response> {
           // meta frame LEADS the stream — Plan 05-03 gates the one-time nudge on this (D-08)
           send("meta", { coldStart, turnId });
 
-          if (isChatAgentDispatchEnabled() && personaGrounding == null) {
+          if (agentPath) {
             dispatched = true;
 
             // ── (8a-0) Stage B (B3): the predispatch frame — fills the router's ~4.8s dead zone ──
@@ -967,6 +997,8 @@ async function handlePost(request: Request): Promise<Response> {
                 ask: resumeOf ? `${userMessage}${RESUME_NOTE}` : userMessage,
                 systemPrompt: KC_CHAT_SYSTEM_PROMPT,
                 priorTurns,
+                // The rolling summary (§4.4): one app note after the system message, when the chat has one.
+                ...(chatWindow?.summary ? { threadSummary: chatWindow.summary } : {}),
                 // The creator's own words this turn, for the conversation digest ONLY. `priorTurns`
                 // is loaded at (6) and this message is persisted at (7), so the digest handed to a
                 // generator was missing the turn being answered — "…but keep them under 30s" never
@@ -1257,6 +1289,12 @@ async function handlePost(request: Request): Promise<Response> {
             controller.close();
           } catch {
             /* already closed */
+          }
+          // The rolling summary's fold (§5.1): after the turn's rows are written and the stream is closed,
+          // still inside the keepAlive that covers `work`, and only when this turn may have taken the
+          // word-for-word tail past FOLD_AT_ENTRIES. It never throws; it reads fresh rows itself.
+          if (chatWindow && openThread && foldMayBeDue(chatWindow.tailLength)) {
+            await foldThreadSummary(openThread.id);
           }
         }
       })();

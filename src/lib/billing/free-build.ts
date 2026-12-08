@@ -27,6 +27,24 @@ const toDate = (v: unknown): Date | null => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
+/** A paid plan or a running trial, from a `user_subscriptions` row (null: no row). */
+export function payingRow(row: Record<string, unknown> | null, now: Date): boolean {
+  const tier = typeof row?.virtuna_tier === "string" ? row.virtuna_tier : "free";
+  const trial = { trialStartedAt: toDate(row?.trial_started_at), trialEndsAt: toDate(row?.trial_ends_at) };
+  return isPaidPlanId(tier) || isTrialActive(trial, now);
+}
+
+/** Whether the user pays now. A read error answers true: the funnel's per-IP bucket then stays out of a buyer's
+ *  way (it fails open, as this file's gate does). */
+export async function payingNow(supabase: SupabaseClient, userId: string, now: Date = new Date()): Promise<boolean> {
+  const { data, error } = await supabase.from("user_subscriptions").select("*").eq("user_id", userId).maybeSingle();
+  if (error) {
+    log.error("paying read failed, counting the user as paying", { code: (error as { code?: unknown }).code ?? null });
+    return true;
+  }
+  return payingRow(data as Record<string, unknown> | null, now);
+}
+
 export async function freeBuildRefusal(
   supabase: SupabaseClient,
   user: { id: string },
@@ -37,9 +55,7 @@ export async function freeBuildRefusal(
     const { data, error } = await supabase.from("user_subscriptions").select("*").eq("user_id", user.id).maybeSingle();
     if (error) throw error;
     const row = data as Record<string, unknown> | null;
-    const tier = typeof row?.virtuna_tier === "string" ? row.virtuna_tier : "free";
-    const trial = { trialStartedAt: toDate(row?.trial_started_at), trialEndsAt: toDate(row?.trial_ends_at) };
-    if (isPaidPlanId(tier) || isTrialActive(trial, now)) return null;
+    if (payingRow(row, now)) return null;
 
     const { count, error: countError } = await supabase
       .from("audiences")
