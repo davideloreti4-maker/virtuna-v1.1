@@ -163,6 +163,13 @@ describe("SheetAudience — done", () => {
     expect([...block().querySelectorAll('[data-part="extreme"]')].map((e) => e.textContent)).toEqual(["Savers50%", "Silent viewers20%"]);
   });
 
+  // Final review V7: in the desk's centred dialog (560 wide) the list ran ~350 wide, a group's percent far from
+  // its name. Capped: on a phone (~190 beside the ring at 390) the cap never binds.
+  it("the extremes list is capped at 280 wide, so a percent stays near its group's name on a desk", () => {
+    render(<SheetAudience state={{ kind: "done", value: MODEL.value }} failed={false} result={MODEL} href={null} />);
+    expect(part("extremes")).toHaveClass("min-w-0", "flex-1", "max-w-[280px]");
+  });
+
   it("its page not known yet: no link (never a dead one)", () => {
     render(<SheetAudience state={{ kind: "done", value: MODEL.value }} failed={false} result={MODEL} href={null} />);
     expect(within(block()).queryByRole("link")).toBeNull();

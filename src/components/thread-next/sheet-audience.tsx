@@ -115,7 +115,9 @@ function GroupLine({ group }: { group: TextGroup }) {
 function Extremes({ model }: { model: TextResultModel }) {
   const { most, least } = stopExtremes(model);
   return (
-    <dl data-part="extremes" className="m-0 flex min-w-0 flex-1 flex-col gap-3">
+    // At most 280 wide: in the desk's 560 dialog the list ran ~350, a group's percent far from its name
+    // (final review V7). On a phone it is ~190 beside the ring, so the cap never binds there.
+    <dl data-part="extremes" className="m-0 flex min-w-0 max-w-[280px] flex-1 flex-col gap-3">
       <div>
         <dt className="text-label font-[560] text-foreground-secondary">Stop most</dt>
         {most.map((g) => (
