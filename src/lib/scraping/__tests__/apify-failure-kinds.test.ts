@@ -28,10 +28,6 @@ vi.mock("apify-client", () => {
   class ApifyClient {
     actor() {
       return {
-        call: async () => {
-          if (fake.clientError) throw fake.clientError;
-          return fake.run;
-        },
         start: async () => {
           if (fake.clientError) throw fake.clientError;
           return { id: "run-1", defaultDatasetId: "ds-1", status: "RUNNING" };
@@ -39,7 +35,8 @@ vi.mock("apify-client", () => {
       };
     }
     run() {
-      return { get: async () => fake.run };
+      // The blocking pull waits (`waitForFinish`), the progressive one polls (`get`): both see fake.run.
+      return { get: async () => fake.run, waitForFinish: async () => fake.run, abort: async () => ({}) };
     }
     dataset() {
       return { listItems: async () => ({ items: fake.items }) };
