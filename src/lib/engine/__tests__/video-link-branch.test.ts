@@ -33,7 +33,8 @@ vi.mock("openai", () => {
   });
   return { default: MockOpenAI };
 });
-vi.mock("@/lib/logger", () => ({
+vi.mock("@/lib/logger", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/logger")>()),
   createLogger: vi.fn(() => ({ debug: vi.fn(), info: vi.fn(), warn: mockLogWarn, error: vi.fn(), child: vi.fn() })),
 }));
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureMessage: vi.fn(), addBreadcrumb: vi.fn() }));
@@ -171,8 +172,10 @@ describe("a video_url run on an Instagram reel", () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
-  it("a download that THROWS (reset, DNS, abort) is download_failed too, logged with the CDN host only", async () => {
-    mockFetch.mockRejectedValue(new TypeError("fetch failed"));
+  it("a download that THROWS (reset, DNS, abort) is download_failed too, logged with the CDN host and undici's cause", async () => {
+    // undici's shape: a bare "fetch failed", the reason under `cause`.
+    const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+    mockFetch.mockRejectedValue(new TypeError("fetch failed", { cause: reset }));
     const err = await run().then(
       () => null,
       (e: unknown) => e,
@@ -186,6 +189,7 @@ describe("a video_url run on an Instagram reel", () => {
       status: null,
       host: "scontent-lhr8-1.cdninstagram.com",
       error: "TypeError: fetch failed",
+      cause: "Error: read ECONNRESET [ECONNRESET]",
     });
     const logged = JSON.stringify(mockLogWarn.mock.calls.filter((c) => c[0] === "mp4_download_failed"));
     expect(logged).not.toContain("efg=");

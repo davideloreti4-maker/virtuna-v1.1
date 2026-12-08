@@ -73,3 +73,37 @@ export function createLogger(
 }
 
 export const logger = createLogger();
+
+/** One link of a cause chain: `Name: message [CODE]`. */
+function describeOne(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const code = (e as { code?: unknown }).code;
+  return `${e.name}: ${e.message}${typeof code === "string" || typeof code === "number" ? ` [${code}]` : ""}`;
+}
+
+/** What `e` wraps: storage-js keeps the thrown error as `originalError`, everything else as `cause`. */
+function wrapped(e: unknown): unknown {
+  if (typeof e !== "object" || e === null) return undefined;
+  const { originalError, cause } = e as { originalError?: unknown; cause?: unknown };
+  return originalError ?? cause;
+}
+
+/**
+ * The reasons BEHIND an error, for a log line, or null when it wraps none. undici throws a bare
+ * `TypeError: fetch failed` and keeps the real reason (a reset socket, a DNS miss, a connect timeout) in
+ * `cause`; supabase-js storage wraps that once more as `originalError`. `String(err)` drops all of it.
+ * A link that only repeats the message above it is skipped. Query strings are cut: a signed URL never
+ * reaches a log.
+ */
+export function errorCause(err: unknown): string | null {
+  const parts: string[] = [];
+  let above = err;
+  for (let depth = 0; depth < 5; depth++) {
+    const next = wrapped(above);
+    if (next === undefined || next === null) break;
+    const sameMessage = next instanceof Error && above instanceof Error && next.message === above.message;
+    if (!sameMessage) parts.push(describeOne(next));
+    above = next;
+  }
+  return parts.length > 0 ? parts.join(" <- ").replace(/\?\S*/g, "") : null;
+}
