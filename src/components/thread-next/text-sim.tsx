@@ -243,6 +243,10 @@ export function TextSimProvider({
   const onSealedRef = useRef(onSealed);
   const aliveRef = useRef(false);
   const inflightRef = useRef<AbortController | null>(null);
+  // `resultOf`'s models, one per seal object: the sheet's ring memoises its layout on the model and a
+  // batch's ticks re-render the sheet, so an unchanged seal gives back the same model (a new seal is a
+  // new object, so it gets a new one).
+  const resultsRef = useRef(new WeakMap<object, TextResultModel | null>());
 
   useLayoutEffect(() => {
     sealsRef.current = seals;
@@ -316,7 +320,10 @@ export function TextSimProvider({
       resultOf(text) {
         const key = sealKey(text);
         if (numberOf(key) === null) return null;
-        return textResultOf((seals[key] as { population?: unknown }).population);
+        const seal = seals[key] as { population?: unknown };
+        const cache = resultsRef.current;
+        if (!cache.has(seal)) cache.set(seal, textResultOf(seal.population));
+        return cache.get(seal) ?? null;
       },
     };
   }, [seals, sim, fire, fireAll]);

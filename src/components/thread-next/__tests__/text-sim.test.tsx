@@ -18,6 +18,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 import type { SimSeal } from "@/lib/threads/sim-seals";
 import type { WireSimSealMap } from "@/lib/onboarding/verdict-seal";
+import type { TextResultModel } from "@/lib/result/text-result";
 import { TextSimProvider, useTextSim, type TextKind } from "../text-sim";
 import { population, segmentsPopulation } from "./fixtures/answers";
 
@@ -526,6 +527,57 @@ describe("resultOf: a text's groups, as the result page reads them (spec 2026-12
     fireEvent.click(screen.getByRole("button", { name: "go" }));
     await waitFor(() => expect(calls).toHaveLength(1));
     await answer(0, json(200, { ...ok(null), population: segmentsPopulation([["sharer", 1, 64]]) }));
+    expect(groups()).toBe("sharer:64");
+  });
+
+  // Controller amendment F (Task 7b): the sheet's ring memoises its layout on the model, and a batch's
+  // ticks re-render the sheet, so an unchanged seal must give back the very same model.
+  it("built once per seal: the same seal gives the identical model across calls, queue ticks and another text's result; a new seal for the text gives a new one", async () => {
+    const seen: (TextResultModel | null)[] = [];
+    function Watch() {
+      const sim = useTextSim()!;
+      const result = sim.resultOf(A);
+      seen.push(result);
+      return (
+        <>
+          <p data-testid="same-call">{String(result === sim.resultOf(A))}</p>
+          <Groups text={A} />
+          <button type="button" onClick={() => sim.fire(B, "hook")}>
+            test B
+          </button>
+        </>
+      );
+    }
+    function Live() {
+      const [seals, setSeals] = useState<WireSimSealMap>({ [A]: initial[A]! });
+      return (
+        <TextSimProvider seals={seals} onSealed={(key, seal) => setSeals((m) => ({ ...m, [key]: seal }))}>
+          <Watch />
+          <button
+            type="button"
+            onClick={() =>
+              setSeals((m) => ({ ...m, [A]: { pct: 70, band: null, at: "2026-11-22T00:00:00Z", population: segmentsPopulation([["sharer", 1, 64]]) } }))
+            }
+          >
+            reseal A
+          </button>
+        </TextSimProvider>
+      );
+    }
+    render(<Live />);
+    const first = seen[0]!;
+    expect(first).not.toBeNull();
+    expect(screen.getByTestId("same-call")).toHaveTextContent("true");
+    // A queue tick (B waits, then runs): A's seal is unchanged.
+    fireEvent.click(screen.getByRole("button", { name: "test B" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    // B's result lands: a new map, A's seal the same object.
+    await answer(0, json(200, ok(22)));
+    expect(seen.length).toBeGreaterThan(2);
+    for (const r of seen) expect(r).toBe(first);
+    // A new seal for A: a new model, read from it.
+    fireEvent.click(screen.getByRole("button", { name: "reseal A" }));
+    expect(seen[seen.length - 1]).not.toBe(first);
     expect(groups()).toBe("sharer:64");
   });
 });
