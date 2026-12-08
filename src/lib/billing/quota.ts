@@ -614,11 +614,14 @@ export async function getCreditQuotaVerdict(
   let periodEnd: Date | null = null;
 
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("user_subscriptions")
       .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
+    // supabase-js RESOLVES a failed read as `{ data: null, error }`; it never throws. Unchecked, a DB blip read as
+    // "no row": tier free, allowance 0, and a paying customer got the wall. Throw it so the catch below decides.
+    if (error) throw error;
 
     const row = data as Record<string, unknown> | null;
 
