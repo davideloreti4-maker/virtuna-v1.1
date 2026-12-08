@@ -1028,10 +1028,10 @@ describe("every result link waits while any test in the thread is queued or runn
     );
   });
 
-  // A decision for the owner (task A report): the video's own primary is a result link in the thread too, so
-  // it waits the same way; drawn disabled while it waits, so the card keeps its shape.
-  it("the video card's 'Open simulation' and the running card's 'Watch it run' wait too: disabled while a text test waits, links again after", async () => {
-    renderThread(
+  // The video's own primary is a result link in the thread too, so it waits the same way. Owner 2026-12-08
+  // (fix round 1): it is not drawn while it waits, as Full breakdown, rather than drawn disabled.
+  it("the video card's 'Open simulation' and the running card's 'Watch it run' wait too: not drawn while a text test waits, links again after", async () => {
+    const { container } = renderThread(
       <>
         <ThreadTurn userTurn="3 hooks" blocks={[runHeader("hooks"), ...MEAL_PREP_HOOKS]} />
         <ThreadTurn userTurn="take.mp4" blocks={[runHeader("test"), video("an-1")]} />
@@ -1044,14 +1044,73 @@ describe("every result link waits while any test in the thread is queued or runn
 
     fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
     await settle();
-    expect(screen.queryByRole("link", { name: "Open simulation" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Open simulation" })).toBeDisabled();
-    expect(screen.queryByRole("link", { name: /^Watch it run/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /^Watch it run/ })).toBeDisabled();
+    // Neither a link nor a disabled button: the primary is not drawn at all.
+    for (const name of ["Open simulation", /^Watch it run/]) {
+      expect(screen.queryByRole("link", { name })).toBeNull();
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(container.textContent).not.toMatch(/Open simulation|Watch it run/);
 
-    await drain(3);
+    // The last one runs with nothing behind it: still busy, still not drawn.
+    await drain(2);
+    await waitFor(() => expect(reacts()).toHaveLength(3));
+    await settle();
+    expect(screen.queryByRole("link", { name: "Open simulation" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Watch it run/ })).toBeNull();
+
+    await act(async () => reacts()[2]!.resolve(reacted(30)));
     expect(await screen.findByRole("link", { name: "Open simulation" })).toHaveAttribute("href", "/simulation/an-1");
     expect(screen.getByRole("link", { name: /^Watch it run/ })).toHaveAttribute("href", "/simulation/an-2");
+  });
+
+  // Only a press on a Test control starts a test, and that press holds focus (`useFocusHold` takes whatever had
+  // focus). A press that does not move focus (Voice Control, Switch Control) can come while focus is still on a
+  // video's primary: as the primary leaves, focus goes to the pressed control's place, never to the page.
+  it.each([
+    { primary: "Open simulation", control: "Test all 3 on your audience", place: "pack-foot", tests: 3 },
+    { primary: "Watch it run", control: "Test all 3 on your audience", place: "pack-foot", tests: 3 },
+    { primary: "Open simulation", control: /^Test the opening: /, place: "opening-test", tests: 1 },
+  ])("focus on $primary as it leaves goes to the pressed control's place, $place, never the page", async ({ primary, control, place, tests }) => {
+    renderThread(
+      <>
+        <ThreadTurn userTurn="3 hooks" blocks={[runHeader("hooks"), ...MEAL_PREP_HOOKS]} />
+        <ThreadTurn userTurn="script" blocks={[runHeader("script"), SCRIPT_AI]} />
+        <ThreadTurn userTurn="take.mp4" blocks={[runHeader("test"), video("an-1")]} />
+        <VideoRunning file={null} analysisId="an-2" />
+      </>,
+      { threadId: THREAD },
+    );
+    const link = screen.getByRole("link", { name: new RegExp(`^${primary}`) });
+    link.focus();
+    expect(document.activeElement).toBe(link);
+    // fireEvent, not a user click: the press leaves focus where it was, as Voice Control's does.
+    fireEvent.click(screen.getByRole("button", { name: control }));
+    expect(link.isConnected).toBe(false);
+    const held = document.querySelector<HTMLElement>(`[data-part="${place}"]`)!;
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(held);
+
+    await drain(tests);
+    expect(await screen.findByRole("link", { name: new RegExp(`^${primary}`) })).toBeInTheDocument();
+    expect(document.activeElement).toBe(held);
+  });
+
+  it("focus anywhere else is left alone when the primaries leave", async () => {
+    renderThread(
+      <>
+        <ThreadTurn userTurn="3 hooks" blocks={[runHeader("hooks"), ...MEAL_PREP_HOOKS]} />
+        <ThreadTurn userTurn="take.mp4" blocks={[runHeader("test"), video("an-1")]} />
+        <VideoRunning file={null} analysisId="an-2" />
+      </>,
+      { threadId: THREAD },
+    );
+    const row = rowButton(MEAL_PREP_HOOKS[1]!.props.hookLine);
+    row.focus();
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    await settle();
+    expect(screen.queryByRole("link", { name: "Open simulation" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Watch it run/ })).toBeNull();
+    expect(document.activeElement).toBe(row);
   });
 });
 

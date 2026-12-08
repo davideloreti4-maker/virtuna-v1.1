@@ -36,9 +36,9 @@ import { GAUGE_SIZE, VideoThumb } from "./video-answer";
  * - The thumbnail has a band of light passing down it while the run works.
  * - The one primary "Watch it run" (play icon, free, the arrow) opens the run's page once the run
  *   has an id; before that there is none. While any text test in the thread is queued or running
- *   (`useTextSim().busy`) it is drawn without its link, disabled: leaving would drop every test still
- *   waiting (owner 2026-12-08, every result link in the thread waits; applied to the video's primary
- *   too, a call for the owner to confirm).
+ *   (`useTextSim().busy`) there is none either: leaving would drop every test still waiting (owner
+ *   2026-12-08: every result link in the thread waits, and the link is not drawn, as Full breakdown).
+ *   Focus on it as it leaves is held by the Test press that started the test (see `VideoAnswer`).
  *
  * No percentage and no stage: the stream carries none the card could name (seam map §2.5).
  *
@@ -151,7 +151,7 @@ export function VideoRunning({
   if (analysisId && runStart === null) setRunStart(now);
   const runElapsedS = runStart === null ? 0 : (now - runStart) / 1000;
   const still = usePrefersReducedMotion();
-  // Leaving for the page while a text test waits would drop it: no link until the queue is idle.
+  // Leaving for the page while a text test waits would drop it: no primary until the queue is idle.
   const busy = useTextSim()?.busy ?? false;
   const phase: DialPhase = !analysisId ? "uploading" : runElapsedS >= FACE_S ? "over" : "running";
   const lit = phase === "uploading" ? 0 : Math.min(DOTS, Math.floor((runElapsedS / FACE_S) * DOTS));
@@ -183,12 +183,12 @@ export function VideoRunning({
           <p className="mt-1 text-meta text-foreground-secondary">Each one watches until they would swipe away.</p>
         </div>
       </div>
-      {analysisId && (
+      {analysisId && !busy && (
         <div className="mt-3 md:mt-5">
           <AnswerPrimary
             icon={<PlayIcon size={20} aria-hidden className="shrink-0" />}
             label="Watch it run"
-            href={busy ? undefined : resultHref(analysisId)}
+            href={resultHref(analysisId)}
             trailingArrow
           />
         </div>

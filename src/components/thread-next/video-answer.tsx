@@ -30,10 +30,12 @@ import { useTextSim } from "./text-sim";
  * - While the row loads or the run is still in flight: the thumbnail and the gauge's track with
  *   no number, and the primary.
  * - No audience, a run that stalled, a row that cannot be read: the thumbnail and the primary.
- * - While any text test in the thread is queued or running (`useTextSim().busy`), the primary is drawn
- *   without its link, disabled: leaving for the page would drop every test still waiting (owner
- *   2026-12-08, every result link in the thread waits; applied to the video's primary too, a call for
- *   the owner to confirm).
+ * - While any text test in the thread is queued or running (`useTextSim().busy`), the primary is not
+ *   drawn: leaving for the page would drop every test still waiting (owner 2026-12-08: every result
+ *   link in the thread waits, and the link is not drawn, as Full breakdown). It is back once the queue
+ *   is idle. Only a press on a Test control starts a test, and that press holds focus itself
+ *   (`useFocusHold` takes whatever had focus): if it was this primary, focus goes to the pressed
+ *   control's place, never to the page.
  *
  * Phone (`.ax-vc`): the thumbnail 96 on the left and the gauge centred in the rest, 10 apart; the
  * line the card's width × 72, 12 under; the sentence 16 / 660 (drawn 16.5) 12 under; the primary
@@ -224,7 +226,7 @@ export function VideoAnswerView({
   posterUrl: string | null;
   /** For a tile with no frame: the stored video's first frame (`StoredStill`). */
   still?: React.ReactNode;
-  /** The run's page; null: the primary is drawn disabled (a text test in the thread is waiting). */
+  /** The run's page; null: no primary is drawn (a text test in the thread is waiting). */
   href: string | null;
 }) {
   const model = state.kind === "result" ? state.model : null;
@@ -260,9 +262,11 @@ export function VideoAnswerView({
           </>
         )}
       </div>
-      <div className="mt-3 md:mt-5">
-        <AnswerPrimary icon={<ExpandIcon size={20} aria-hidden className="shrink-0" />} label="Open simulation" href={href ?? undefined} trailingArrow />
-      </div>
+      {href ? (
+        <div className="mt-3 md:mt-5">
+          <AnswerPrimary icon={<ExpandIcon size={20} aria-hidden className="shrink-0" />} label="Open simulation" href={href} trailingArrow />
+        </div>
+      ) : null}
     </AnswerCard>
   );
 }
@@ -280,7 +284,7 @@ export function posterOf(state: ResultState, fallback: string | null): string | 
 export function VideoAnswer({ block }: { block: VideoTestCardBlock }) {
   const id = block.props.analysisId;
   const { row, notFound } = useSimulationRow(id);
-  // Leaving for the page while a text test waits would drop it: no link until the queue is idle.
+  // Leaving for the page while a text test waits would drop it: no primary until the queue is idle.
   const busy = useTextSim()?.busy ?? false;
   const state: ResultState = notFound ? { kind: "stalled", id } : videoStateOf(row);
   const poster = posterOf(state, block.props.filmstrip?.[0]?.keyframeUrl ?? null);
