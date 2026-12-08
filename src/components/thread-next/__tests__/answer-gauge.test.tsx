@@ -119,27 +119,37 @@ describe("SmallGauge — a simulated gauge links to its result (step 2, fix roun
   });
 });
 
-describe("GaugeSlot — the link to the result (step 2)", () => {
-  const OPENER = "I fed 10 million viral videos into an AI to simulate your exact audience.";
+describe("GaugeSlot — the link to the result (step 2; the remix card's hook)", () => {
+  const REMIX_HOOK = "I fed 10 million viral videos into an AI to simulate your exact audience.";
 
-  it("simulated with a page: 'would stop to watch' and a chevron, one link named after the text", () => {
-    render(<GaugeSlot state={{ kind: "done", value: 41 }} label="Simulate the opening" text={OPENER} href="/simulation/hook/t/k?as=opening" />);
-    const link = screen.getByRole("link", { name: /^Open the result: I fed 10 million/ });
-    expect(link).toHaveAttribute("href", "/simulation/hook/t/k?as=opening");
+  // Final review F2 (WCAG 2.5.3, label in name): the thread's one result-link name, as the script's
+  // opening says it: what the link shows first, then where it goes. No description: the name says it all.
+  it("tested with a page: 'would stop to watch' and a chevron, one link named '41% would stop to watch: open the result for <text>'", () => {
+    render(<GaugeSlot state={{ kind: "done", value: 41 }} label="Test the hook" text={REMIX_HOOK} href="/simulation/hook/t/k" />);
+    const link = screen.getByRole("link", { name: /^41% would stop to watch: open the result for I fed 10 million viral videos/ });
+    expect(link).toHaveAttribute("href", "/simulation/hook/t/k");
     expect(link).toHaveTextContent("would stop to watch");
-    // The name replaces the content, so the number is read as the link's description (fix round 1).
-    expect(link).toHaveAccessibleDescription("41% would stop to watch");
+    expect(link).not.toHaveAttribute("aria-describedby");
+    expect(link).not.toHaveAccessibleDescription();
+    expect(link.querySelector(".sr-only")).toBeNull();
   });
 
-  it("simulated without a page (key not known yet): no link", () => {
-    render(<GaugeSlot state={{ kind: "done", value: 41 }} label="Simulate the opening" text={OPENER} href={null} />);
+  it("the text in its name is cut to 60 characters, as everywhere", () => {
+    render(<GaugeSlot state={{ kind: "done", value: 41 }} label="Test the hook" text={HOOK} href="/simulation/hook/t/k" />);
+    const name = screen.getByRole("link").getAttribute("aria-label") ?? "";
+    expect(name.startsWith("41% would stop to watch: open the result for I spent $40 on meal prep")).toBe(true);
+    expect(name.length).toBeLessThanOrEqual("41% would stop to watch: open the result for ".length + 60);
+  });
+
+  it("tested without a page (key not known yet): no link", () => {
+    render(<GaugeSlot state={{ kind: "done", value: 41 }} label="Test the hook" text={REMIX_HOOK} href={null} />);
     expect(screen.getByText("would stop to watch")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("not simulated: still the Simulate button, whatever the href", () => {
-    render(<GaugeSlot state={{ kind: "empty" }} label="Simulate the opening" text={OPENER} href="/x" onSimulate={() => {}} />);
-    expect(screen.getByRole("button", { name: /^Simulate the opening: / })).toBeInTheDocument();
+  it("not tested: still the Test the hook button, whatever the href", () => {
+    render(<GaugeSlot state={{ kind: "empty" }} label="Test the hook" text={REMIX_HOOK} href="/x" onSimulate={() => {}} />);
+    expect(screen.getByRole("button", { name: /^Test the hook: / })).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });
 });
@@ -329,11 +339,11 @@ describe("SmallGauge — a score that lands while watched counts up (thread feel
     expect(clock.pending()).toEqual([]);
   });
 
-  describe("in a slot (the script's opening, the remix hook)", () => {
-    const OPENER = "I fed 10 million viral videos into an AI to simulate your exact audience.";
-    const PAGE = "/simulation/hook/t/k?as=opening";
+  describe("in a slot (the remix hook)", () => {
+    const REMIX_HOOK = "I fed 10 million viral videos into an AI to simulate your exact audience.";
+    const PAGE = "/simulation/hook/t/k";
     const slot = (state: GaugeState, href?: string | null) => (
-      <GaugeSlot state={state} label="Simulate the opening" text={OPENER} href={href} />
+      <GaugeSlot state={state} label="Test the hook" text={REMIX_HOOK} href={href} />
     );
 
     it("running to done with its page: the link as today, and its score counts up", () => {
@@ -342,11 +352,10 @@ describe("SmallGauge — a score that lands while watched counts up (thread feel
       const { container, rerender } = render(slot({ kind: "running" }));
       rerender(slot({ kind: "done", value: 41 }, PAGE));
 
-      const link = screen.getByRole("link", { name: /^Open the result: I fed 10 million/ });
+      const link = screen.getByRole("link", { name: /^41% would stop to watch: open the result for I fed 10 million/ });
       expect(link).toHaveAttribute("href", PAGE);
       expect(link).toHaveAttribute("data-slot", "done");
       expect(link).toHaveTextContent("would stop to watch");
-      expect(link).toHaveAccessibleDescription("41% would stop to watch");
       const gauge = link.querySelector<HTMLElement>('[data-gauge="done"]')!;
       expect(gauge).toHaveAttribute("data-value", "41");
       expect(arcOf(container)).toHaveClass("gauge-draw");
@@ -358,7 +367,8 @@ describe("SmallGauge — a score that lands while watched counts up (thread feel
       expect(halfway).toBeLessThan(41);
       clock.advance(350);
       expect(numberOf(link.querySelector<HTMLElement>('[data-gauge="done"]')!)).toBe("41");
-      expect(link).toHaveAccessibleDescription("41% would stop to watch");
+      // The name is the final number from the first frame; only the drawn number counts.
+      expect(link).toHaveAccessibleName(/^41% would stop to watch: open the result for /);
     });
 
     it("running to done before its page is known: counts in place", () => {
@@ -380,7 +390,7 @@ describe("SmallGauge — a score that lands while watched counts up (thread feel
       rerender(slot({ kind: "done", value: 41 }, null));
       clock.advance(700);
       rerender(slot({ kind: "done", value: 41 }, PAGE));
-      const link = screen.getByRole("link", { name: /^Open the result: / });
+      const link = screen.getByRole("link", { name: /^41% would stop to watch: open the result for / });
       expect(numberOf(link.querySelector<HTMLElement>('[data-gauge="done"]')!)).toBe("41");
       expect(arcOf(container)).not.toHaveClass("gauge-draw");
       expect(clock.pending()).toEqual([]);

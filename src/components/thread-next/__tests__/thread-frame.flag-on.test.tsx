@@ -371,7 +371,7 @@ describe("flag on: a turn", () => {
     const { rerender } = renderWithClient(<ThreadTurn userTurn={turn.userTurn} blocks={turn.blocks} showFollowups={false} />);
     expect(screen.queryByTestId("followup-row")).toBeNull();
     expect(screen.queryByText("#1 is your strongest.")).toBeNull();
-    expect(screen.getByRole("button", { name: /^Simulate: Everyone lied about 5am/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Test: Everyone lied about 5am/ })).toBeTruthy();
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <ThreadTurn userTurn={turn.userTurn} blocks={turn.blocks} />

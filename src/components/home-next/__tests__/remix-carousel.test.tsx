@@ -162,6 +162,12 @@ describe("RemixCarousel", () => {
       expect(onRemix).not.toHaveBeenCalled();
     });
 
+    it("names the platform from the card: a TikTok card still says 'Open on TikTok'", () => {
+      render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+      const sheet = open("Stop meal prepping on Sundays");
+      expect(within(sheet).getByRole("link", { name: /^Open on TikTok/ })).toBeInTheDocument();
+    });
+
     it("has no accessibility violations", async () => {
       render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
       // The sheet itself: the page behind a modal is aria-hidden by Radix, with its focus guards.

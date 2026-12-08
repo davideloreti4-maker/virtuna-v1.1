@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { IconButton } from "@/components/ui/icon-button";
 import type { ScriptCardBlock } from "@/lib/tools/blocks";
@@ -8,17 +8,19 @@ import { beatName } from "@/lib/thread-next/beat-name";
 import { clockLabel, timingEnd, timingStart } from "@/lib/thread-next/beat-timing";
 import { filmNotesOf } from "@/lib/thread-next/film-notes";
 import { afterRows, landStyle, rowLand } from "@/lib/thread-next/landing";
-import { rowProofOf } from "@/lib/thread-next/row-proof";
 import { cn } from "@/lib/utils";
 
 import { AnswerCard, AnswerFoot, AnswerPrimary, CardHeader, PROSE, keepHyphens } from "./answer-card";
-import { GaugeSlot, type GaugeState } from "./answer-gauge";
+import type { GaugeState } from "./answer-gauge";
 import { CheckIcon, CopyIcon, UploadIcon } from "./answer-icons";
 import { ChevronIcon } from "./field-icons";
 import { WithFilmButton } from "./film-button";
 import { FilmSheet } from "./film-sheet";
-import { RowCover } from "./pack-answer";
+import { useLandedNews } from "./landed-news";
 import { useCopyText } from "./sheet-actions";
+import { SourceStrip } from "./source-strip";
+import { TestStatus } from "./test-status";
+import { NO_RING, useFocusHold } from "./use-focus-hold";
 
 /** The script as plain text: each beat's words, a blank line between beats, no times. */
 export function scriptText(beats: readonly { content: string }[]): string {
@@ -50,17 +52,21 @@ export function scriptLastLand(beatCount: number): number {
  * - A beat: its start ("0:03") when its timing parses, else no time; the rail; its name (thread depth
  *   §3.1, `beatName`: the label as sent, "CTA" written "Call to action", an empty one draws nothing);
  *   its `content`. Copy takes the words only.
- * - Under the opening beat the slot "Simulate the opening" · "1 credit" (`GaugeSlot`): the text it
- *   simulates is `openingBeatSeed`, else the first beat's content (the text today's door fires and
- *   looks its seal up by). Simulated: the gauge with its number and "would stop to watch", a link to
- *   its result page once the thread and its key are known (step 2, `opener.href`).
+ * - Under the opening beat its test (`TestStatus`, spec 2026-12-07 §2.4): the pill "Test the opening",
+ *   "Waiting", "Testing" over its bar, then the number as a chip and "would stop to watch" — one link to
+ *   its result page once the thread and its key are known (a script has no sheet); after a failure
+ *   "Couldn't test" and the pill again. The text it tests is `openingBeatSeed`, else the first beat's
+ *   content. One 40-tall box in every state, so the beats below never jump. What lands there is said
+ *   once in the card's own polite region ("The opening: 41% would stop to watch", "The opening: couldn't
+ *   test"; `useLandedNews`), silent on the first render. The pill leaves as its test starts: focus goes
+ *   to the box, which stays (`useFocusHold`, final review F1; no ring: a place, not a control).
  * - The one primary "Add your take" (upload icon, free, the arrow). Under it, only when the script
  *   has a beat with a filming cue or a shoot plan (`filmNotesOf`), the quiet "How to film it" (thread
  *   depth §3.2, `WithFilmButton`, shared with the remix card): it opens the look's sheet
  *   (`FilmSheet`), which hands the focus back to it on close.
  * - Under the header (loading audit, card gaps, 2026-12-06): the script's format and topic, "Format · topic",
- *   and, when it was built on a real video, that video as a hook's row shows it ("Built on @handle · 854K
- *   views", its small cover; `rowProofOf`). Every recent script carries both words; about half a proof.
+ *   and, when it was built on a real video, the compact source strip (`SourceStrip`, cover 32 × 44), which
+ *   opens the video's in-app preview. Every recent script carries both words; about half a proof.
  * - "Why each beat works" (quiet, under the beats, only when a beat has its reason): opens, in place, each
  *   beat's `retentionMarker` under its words, the writer's reason that beat holds attention (craft words,
  *   not a score). Shut by default: the reasons run about 226 characters each, and the script is the words.
@@ -80,15 +86,29 @@ export function ScriptAnswer({
   save,
 }: {
   block: ScriptCardBlock;
-  /** The opening's gauge; `href`, its result page once simulated and its key is known (step 2). */
-  opener: { state: GaugeState; onSimulate?: () => void; href?: string | null };
+  /** The opening's test (spec 2026-12-07 §2.4): its state, whether its last run failed, and `href`, its result page once tested and its key is known. */
+  opener: { state: GaugeState; failed?: boolean; onSimulate?: () => void; href?: string | null };
   onAddTake?: () => void;
   /** The quiet Save (`CardSave`, type "script"), after Copy; none: no Save is drawn. */
   save?: React.ReactNode;
 }) {
   const { beats, openingBeatSeed } = block.props;
   const meta = scriptMeta(block.props);
-  const proof = rowProofOf(block.props.proof);
+  // The video it was built on, as the overview's strip draws it, compact (spec §2.4).
+  const source = block.props.proof?.handle?.trim() ? block.props.proof : null;
+  const failed = opener.failed ?? false;
+  // The opening's box takes focus when the pressed pill leaves with its test.
+  const hold = useFocusHold();
+  const openingBox = useRef<HTMLDivElement>(null);
+  const onSimulate = opener.onSimulate;
+  const testOpening = onSimulate
+    ? () => {
+        hold(() => openingBox.current);
+        onSimulate();
+      }
+    : undefined;
+  // What lands under the opening, said once in the card's own region (silent on the first render).
+  const news = useLandedNews(opener.state, failed, "The opening");
   const hasWhy = beats.some((beat) => beat.retentionMarker.trim().length > 0);
   const [why, setWhy] = useState(false);
   const whyId = useId();
@@ -128,15 +148,13 @@ export function ScriptAnswer({
           </span>
         }
       />
-      {(meta || proof) && (
-        <div data-part="script-meta" className="-mt-1 px-0.5 pb-2.5">
-          {meta && <p className="text-meta leading-[18px] text-foreground-secondary">{keepHyphens(meta)}</p>}
-          {proof && (
-            <p data-part="script-proof" className={cn("flex items-center gap-[7px]", meta && "mt-1")}>
-              {proof.cover && <RowCover src={proof.cover} />}
-              <span className="block min-w-0 truncate text-meta leading-[18px] text-foreground-secondary">Built on {proof.line}</span>
-            </p>
-          )}
+      {(meta || source) && (
+        // The words inset 2, as the header's; the strip at the card's width, as the beats' dividers and
+        // "Add your take" (final review V5). The pull-up under the header is the meta line's alone: over a
+        // strip it left ~7 above it and ~21 under.
+        <div data-part="script-meta" className={cn("pb-2.5", !source && "-mt-1")}>
+          {meta && <p className="px-0.5 text-meta leading-[18px] text-foreground-secondary">{keepHyphens(meta)}</p>}
+          {source && <SourceStrip proof={source} compact className={cn(meta && "mt-2")} />}
         </div>
       )}
       <ol id={whyId} className="m-0 list-none p-0">
@@ -166,20 +184,30 @@ export function ScriptAnswer({
                   </p>
                 )}
                 {i === 0 && (
-                  <GaugeSlot
-                    state={opener.state}
-                    label="Simulate the opening"
-                    text={openingText}
-                    onSimulate={opener.onSimulate}
-                    href={opener.href ?? null}
-                    className="mb-1"
-                  />
+                  // One 40-tall box in every state (pill, Waiting, Testing, the number), so the beat
+                  // below never jumps as the test moves on.
+                  <div ref={openingBox} data-part="opening-test" tabIndex={-1} style={NO_RING} className="mb-1 flex h-10 items-center">
+                    <TestStatus
+                      variant="slot"
+                      state={opener.state}
+                      failed={failed}
+                      text={openingText}
+                      label="Test the opening"
+                      onTest={testOpening}
+                      href={opener.href ?? null}
+                    />
+                  </div>
                 )}
               </div>
             </li>
           );
         })}
       </ol>
+      {/* Mounted in every state, so a change is heard: the opening's number as it lands, or its failure
+          (`useLandedNews`); never what was already there when the card was drawn. */}
+      <p aria-live="polite" aria-atomic="true" data-part="opening-news" className="sr-only">
+        {news}
+      </p>
       {hasWhy && (
         // As the fallback card's "Show all": a hairline row, its chevron turning up when open.
         <div className="mt-1 border-t border-border">

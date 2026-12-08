@@ -227,3 +227,33 @@ describe("AnswerSheet — tells the page while it is open (the thread's fold wai
     expect(anySheetOpen()).toBe(false);
   });
 });
+
+describe("the heading's quiet actions (spec 2026-12-07 §2.2)", () => {
+  it.each([true, false])("wide %s: beside the heading, after it in the tab order; the heading still takes the focus", async (wide) => {
+    viewport(wide);
+    const user = userEvent.setup();
+    render(
+      <AnswerSheet open onOpenChange={() => {}} title={TITLE} headingAside={<button type="button">Copy</button>}>
+        <button type="button">Inside</button>
+      </AnswerSheet>,
+    );
+    const dialog = screen.getByRole("dialog");
+    const heading = within(dialog).getByRole("heading", { name: TITLE });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    const aside = dialog.querySelector('[data-sheet="heading-aside"]')!;
+    expect(aside.previousElementSibling).toBe(heading);
+    await user.tab();
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Copy" }));
+  });
+
+  it("without it the heading is drawn as before, with no row around it", () => {
+    viewport(true);
+    render(
+      <AnswerSheet open onOpenChange={() => {}} title={TITLE}>
+        <p>Body</p>
+      </AnswerSheet>,
+    );
+    expect(document.querySelector('[data-sheet="heading-aside"]')).toBeNull();
+    expect(screen.getByRole("heading", { name: TITLE }).parentElement).toHaveAttribute("data-sheet", "dialog");
+  });
+});
