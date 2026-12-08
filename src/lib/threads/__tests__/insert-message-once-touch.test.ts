@@ -19,7 +19,7 @@ beforeEach(() => {
 
 describe("insertMessageOnce touchThread (chat regenerate and edit §5.3)", () => {
   it("a row that is not a new message leaves the chat where it is in the history list", async () => {
-    await insertMessageOnce("11111111-1111-4111-8111-111111111111", "t1", "assistant", [turnChoiceBlock(ROW)], undefined, { touchThread: false });
+    await insertMessageOnce("11111111-1111-4111-8111-111111111111", "t1", "assistant", [turnChoiceBlock(ROW)], undefined, undefined, { touchThread: false });
     expect(store.tables.threads![0]!.updated_at).toBe("before");
     expect(store.tables.messages).toHaveLength(1);
   });

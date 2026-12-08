@@ -34,6 +34,7 @@ import { runTwoAudienceRead } from "@/lib/engine/flash/two-audience-read";
 import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import type { RunEvidence } from "@/lib/tools/evidence";
 import type { HookProof } from "@/lib/tools/blocks";
+import type { FindReport } from "@/lib/grounding/gather-for-run";
 import { isScrapeDefaultEnabled } from "@/lib/grounding/scrape-default";
 
 /**
@@ -73,6 +74,8 @@ export interface SkillRunContext {
   anchorSourceId?: (anchor: string) => string | null;
   /** The run's source as a receipt (the route wires it to SSE `source`). */
   onSource?: (proof: HookProof) => void;
+  /** The find step's pictures (loading steps spec §2.2): the chat route hands them to its recorder only. */
+  onFind?: (find: FindReport) => void;
   /**
    * THE CONVERSATION (2026-08-10) — what the creator has said in this thread.
    *
@@ -241,6 +244,7 @@ export const SKILL_TOOLS: SkillTool[] = [
         onStage: ctx.onStage,
         onEvidence: ctx.onEvidence,
         onSource: ctx.onSource,
+        onFind: ctx.onFind,
         allowScrape: chatDispatchAllowsScrape(),
       });
       return { blocks: r.blocks, warnings: r.warnings };
@@ -271,6 +275,7 @@ export const SKILL_TOOLS: SkillTool[] = [
         onEvidence: ctx.onEvidence,
         sourceId: args.anchor ? (ctx.anchorSourceId?.(args.anchor) ?? null) : null,
         onSource: ctx.onSource,
+        onFind: ctx.onFind,
         allowScrape: chatDispatchAllowsScrape(),
       });
       return { blocks: r.blocks, warnings: r.warnings };
@@ -299,6 +304,7 @@ export const SKILL_TOOLS: SkillTool[] = [
         onEvidence: ctx.onEvidence,
         sourceId: args.anchor ? (ctx.anchorSourceId?.(args.anchor) ?? null) : null,
         onSource: ctx.onSource,
+        onFind: ctx.onFind,
         allowScrape: chatDispatchAllowsScrape(),
       });
       return { blocks: r.blocks, warnings: r.warnings };

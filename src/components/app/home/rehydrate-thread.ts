@@ -12,6 +12,8 @@
  * on); this module reads that stamp back. Absent stamp → a normal/selector thread, unchanged reload.
  */
 
+import { parseRunSteps, parseStoredRun, type RunStep } from "@/lib/tools/run-steps";
+
 /** A persisted block as it comes back from GET /api/threads/open (props are loosely typed). */
 export interface RehydrateBlock {
   type?: string;
@@ -29,11 +31,28 @@ export interface RehydrateMessage {
   id?: string;
   role?: string;
   blocks?: RehydrateBlock[];
+  /** An answer's stored steps (`body.steps`, spec 2026-12-07 §1.3), unparsed off the wire. */
+  steps?: unknown;
+  /** A question's run (`body.run`, spec 2026-12-07 §4), unparsed off the wire. */
+  run?: unknown;
+  /** When the row was stored (ISO), as GET /api/threads/open returns it. */
+  created_at?: string;
   /**
    * Chat regenerate and edit (§6.1): on the current question of a turn with more than one version, every
    * version's rows (oldest first) and the current one's index, as `GET /api/threads/open` sends them.
    */
   versions?: { current: number; members: RehydrateMessage[][] };
+}
+
+/**
+ * The chat's last question (its latest `user` row) and where it sits in `messages`, or null when it has
+ * none. A chat turn stores several answer rows after its question (one per run it dispatched, then its
+ * words), so the last question is not always the last message: the reopened wait reads its run here.
+ */
+export function lastQuestionOf<M extends RehydrateMessage>(messages: readonly M[]): { index: number; message: M } | null {
+  const index = messages.findLastIndex((m) => m.role === "user");
+  const message = messages[index];
+  return message ? { index, message } : null;
 }
 
 /** Where a rendered block came from — the seam that lets a save name its own origin. */
@@ -120,6 +139,12 @@ export interface RehydrateTurn {
    * always populates it.
    */
   blockOrigins?: BlockOrigin[];
+  /**
+   * The turn's steps: its first answer's that stored any (a later answer's replace a list holding a
+   * cross: a cut-off turn resumed); with no answer, a run kept as failed on its question (the steps it
+   * reached, the cross where it stopped: owner 2026-12-07 §0.5). Absent for a turn with none.
+   */
+  steps?: RunStep[];
 }
 
 /**
@@ -134,6 +159,9 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
   type BuildingTurn = RehydrateTurn & { blockOrigins: BlockOrigin[] };
   const turns: BuildingTurn[] = [];
   let current: BuildingTurn | null = null;
+  // A run kept as failed on its question (owner 2026-12-07 §0.5): the steps it reached, the cross where
+  // it stopped. Held until the thread is read through: they are the turn's only if no answer follows.
+  const failedRuns = new Map<BuildingTurn, RunStep[]>();
   for (const m of messages) {
     if (m.role === "user") {
       const props = (m.blocks ?? []).find((b) => b.type === "markdown")?.props as
@@ -145,6 +173,8 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
         blocks: [],
         blockOrigins: [],
       };
+      const run = parseStoredRun(m.run);
+      if (run?.ended === "failed" && run.steps.length > 0) failedRuns.set(current, run.steps);
       // A turn with versions (chat regenerate and edit §6.1): each version is built as a turn of its own.
       if (m.versions && m.versions.members.length > 1) {
         current.versions = m.versions.members.map((rows) => orderedTurns(rows)[0]!).filter(Boolean);
@@ -164,7 +194,15 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
       current.blockOrigins.push(
         ...blocks.map((_, index) => ({ messageId: m.id ?? null, index })),
       );
+      // An answer came after all: the question's failed list is not the turn's, whether or not the
+      // answer stored steps of its own. The first answer that did gives the turn its steps; a later
+      // answer's replace them only when they hold a cross (a cut-off turn's status row, then the
+      // answer its "Retry the rest" stored: the resumed run's list is the turn's).
+      failedRuns.delete(current);
+      const steps = parseRunSteps(m.steps);
+      if (steps.length > 0 && (!current.steps || current.steps.some((s) => s.status === "failed"))) current.steps = steps;
     }
   }
+  for (const [turn, steps] of failedRuns) turn.steps = steps;
   return turns;
 }

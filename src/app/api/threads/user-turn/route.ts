@@ -18,15 +18,27 @@
  *   - createOpenThreadLazy resolves the SAME thread the skill will append to (the
  *     active-thread pointer cookie), so the user turn and its cards share a thread.
  *   - insertMessage re-validates the block at the write boundary (D-14).
+ *
+ * The new look names the run a question starts (`skill`: remix, explore, a video test), so a reload
+ * mid-run waits on that run (spec 2026-12-07 §3.3b); the run's route then keeps its steps on this row
+ * (question-run.ts `recentQuestionRunWriter`). A remix or explore Retry (`retry`) stores no new
+ * question: it starts the stored one's run again (plan decision 8).
  */
 
 import { createClient } from "@/lib/supabase/server";
 import { createOpenThreadLazy, setThreadTitleIfEmpty } from "@/lib/threads/threads";
-import { insertMessage } from "@/lib/threads/messages";
+import { insertMessage, insertUserTurnUnlessRepeat } from "@/lib/threads/messages";
+import { restartQuestionRun } from "@/lib/run-steps/question-run";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 
 /** Turn-text cap (chars) — mirrors the tool routes' MAX_MESSAGE_LENGTH. */
 const MAX_TURN_LENGTH = 2000;
+
+/**
+ * The runs a client-stored question starts (spec 2026-12-07 §3.3b): their routes never hold the
+ * question row, so the composer names the run here, and a reload mid-run waits on it, not on "Thinking".
+ */
+const RUN_SKILLS: ReadonlySet<string> = new Set(["remix", "explore", "test"]);
 
 export async function POST(request: Request): Promise<Response> {
   const supabase = await createClient();
@@ -41,7 +53,7 @@ export async function POST(request: Request): Promise<Response> {
   const guard = csrfGuard(request);
   if (guard) return guard;
 
-  let body: { text?: unknown } = {};
+  let body: { text?: unknown; skill?: unknown; retry?: unknown } = {};
   try {
     body = await request.json();
   } catch {
@@ -58,7 +70,19 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const openThread = await createOpenThreadLazy(user.id);
-  await insertMessage(openThread.id, "user", [{ type: "markdown", props: { text } }]);
+  const skill = typeof body.skill === "string" && RUN_SKILLS.has(body.skill) ? body.skill : null;
+  const block = { type: "markdown", props: { text } };
+  const run = skill ? { skill, startedAt: new Date().toISOString(), steps: [] } : null;
+  if (run && body.retry === true) {
+    // A Retry of the run this question started: the question is the chat's last message still (the
+    // failed run left no answer), so it is that row, its run started again on this server's clock — a
+    // new start, no steps, not ended — and the Retry's route finds it and keeps its steps on it. Only
+    // when the first store was lost is the question stored now.
+    const row = await insertUserTurnUnlessRepeat(openThread.id, block);
+    await restartQuestionRun(row, run);
+  } else {
+    await insertMessage(openThread.id, "user", [block], undefined, run ? { run } : undefined);
+  }
 
   // The creator's own words are the best sidebar label — set it write-once
   // (no-op when the thread is already titled; best-effort by design).

@@ -56,17 +56,6 @@ export function statusWords(skill: string, stages: readonly { name: string; stat
   return words;
 }
 
-/** How long such a run takes from the send, in seconds, as measured on 2026-11-25 and rounded. */
-export const USUAL_S: Readonly<Record<string, number>> = { hooks: 20, ideas: 30, script: 30 };
-
-/** "about 20 s" until twice the usual length has passed, then "taking longer"; nothing for a run
- *  whose length is not known. */
-export function usualNote(skill: string, elapsedS: number): string | null {
-  const usual = USUAL_S[skill];
-  if (usual === undefined) return null;
-  return elapsedS <= 2 * usual ? `about ${usual} s` : "taking longer";
-}
-
 /** The runs that end in a card of their own draw it at once as an outline (§4.3); the others wait
  *  on the line alone. */
 export function outlineOf(skill: string): "pack" | "script" | "remix" | "account" | null {

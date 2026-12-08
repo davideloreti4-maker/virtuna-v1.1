@@ -21,6 +21,12 @@ export interface StepFrame {
    */
   detail?: string;
   status: "active" | "done";
+  /**
+   * On a `done` frame only: the lookup ran and failed (a web search that timed out, a page that would not
+   * load; live sample D6). Additive, never a status of its own: a reader that does not know it still ends
+   * the step on `done` (#673's live line), and the run's steps cross it (derive.ts).
+   */
+  failed?: true;
 }
 
 /** What a turn shows: the latest step still running, without its wire fields. */
@@ -63,7 +69,8 @@ export function parseStepFrame(data: unknown): StepFrame | null {
   if (typeof d.kind !== "string" || !KINDS.has(d.kind)) return null;
   if (d.status !== "active" && d.status !== "done") return null;
   const detail = oneLine(d.detail).slice(0, MAX_STEP_DETAIL);
-  return { id: d.id, kind: d.kind as StepKind, ...(detail ? { detail } : {}), status: d.status };
+  const failed = d.status === "done" && d.failed === true;
+  return { id: d.id, kind: d.kind as StepKind, ...(detail ? { detail } : {}), status: d.status, ...(failed ? { failed: true as const } : {}) };
 }
 
 export interface StepTracker {
@@ -73,6 +80,8 @@ export interface StepTracker {
   detail(id: string, detail: string | undefined): void;
   /** It ended. Once per started id. */
   done(id: string): void;
+  /** It ran and failed (its result was not ok): ended like `done`, its frame marked `failed`. Once per started id. */
+  fail(id: string): void;
   /** Ends every step still open: calls that never ran (refused, malformed, a stopped round). */
   closeAll(): void;
 }
@@ -80,12 +89,13 @@ export interface StepTracker {
 export function createStepTracker(emit: (frame: StepFrame) => void): StepTracker {
   const open = new Map<string, StepKind>();
   const started = new Set<string>();
-  const done = (id: string) => {
+  const end = (id: string, failed: boolean) => {
     const kind = open.get(id);
     if (!kind) return;
     open.delete(id);
-    emit({ id, kind, status: "done" });
+    emit({ id, kind, status: "done", ...(failed ? { failed: true as const } : {}) });
   };
+  const done = (id: string) => end(id, false);
   return {
     start(id, kind) {
       if (started.has(id)) return;
@@ -99,6 +109,7 @@ export function createStepTracker(emit: (frame: StepFrame) => void): StepTracker
       emit({ id, kind, detail, status: "active" });
     },
     done,
+    fail: (id) => end(id, true),
     closeAll() {
       for (const id of [...open.keys()]) done(id);
     },

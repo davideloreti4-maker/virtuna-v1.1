@@ -745,9 +745,10 @@ describe('Composer — the Test send materialises its thread (F-019 layer 1)', (
 
     await waitFor(() => expect(calledWith('/api/threads/user-turn')).toBe(true));
     const turnCall = fetchCalls.find((c) => c.url.includes('/api/threads/user-turn'))!;
-    expect(JSON.parse(String(turnCall.init?.body)).text).toBe(
-      'https://www.tiktok.com/@creator/video/123',
-    );
+    // Flag off: the body is exactly `{ text }` (the new look also names the run the question starts).
+    expect(JSON.parse(String(turnCall.init?.body))).toEqual({
+      text: 'https://www.tiktok.com/@creator/video/123',
+    });
     // ORDERING is the contract: the turn must target the thread ensureThreadForSend just
     // created, never the sentinel (which would mint a second row server-side).
     const newIdx = fetchCalls.findIndex((c) => c.url.includes('/api/threads/new'));
