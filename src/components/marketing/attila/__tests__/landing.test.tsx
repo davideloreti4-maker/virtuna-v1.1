@@ -117,8 +117,12 @@ describe("AttilaLanding", () => {
     expect(close.textContent).toBe(`${WORDS.close.title} ${WORDS.close.titleEnd(TRIAL.price).join(" ")}${START}`);
     // the header has no action (owner 2026-12-08: "remove the try attila button from top nav")
     expect(screen.getByRole("banner").querySelector('a[href^="/start"]')).toBeNull();
-    // the offer: one button, for the plan picked (Pro first)
-    expect(within(document.querySelector("[data-offer-card]")!).getByRole("link")).toHaveAttribute("href", "/start?plan=pro");
+    // the offer: a button per plan card, each to its own plan
+    expect(within(document.querySelector<HTMLElement>("[data-offer-card]")!).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
+      "/start?plan=starter",
+      "/start?plan=pro",
+      "/start?plan=studio",
+    ]);
   });
 
   it("has a target for each header anchor", () => {

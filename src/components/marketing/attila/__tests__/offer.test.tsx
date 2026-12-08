@@ -1,11 +1,11 @@
 /** @vitest-environment happy-dom */
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { axe } from "vitest-axe";
 
 import { Offer } from "../offer";
 import { buildPriceWords, priceWords, type PricingSource } from "../price-words";
-import { datasetAt, SCALE } from "../scale";
+import { SCALE } from "../scale";
 
 afterEach(cleanup);
 
@@ -22,20 +22,25 @@ const ODD: PricingSource = {
   TRIAL: { price: "$2", days: 14, credits: 250 },
   PLANS: [
     { id: "starter", name: "Solo", price: "$50", monthlyPriceUsd: 50, creditsPerMonth: 700 },
-    { id: "pro", name: "Max", price: "$120", monthlyPriceUsd: 120, creditsPerMonth: 2800, badge: "Top" },
+    { id: "pro", name: "Max", price: "$120", monthlyPriceUsd: 120, creditsPerMonth: 2800, badge: "Top", highlighted: true },
     { id: "studio", name: "Team", price: "$600", monthlyPriceUsd: 600, creditsPerMonth: null },
   ],
   CREDIT_COSTS: { score: 20, remix: 15, script: 3, hooks: 2 },
   UNLIMITED_DAILY_CREDIT_CEILING: 440,
 };
 
-const card = () => document.querySelector<HTMLElement>("[data-offer-card]")!;
+const offer = () => document.querySelector<HTMLElement>("[data-offer-card]")!;
 const said = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-const rows = () => within(card()).getByRole("radiogroup");
-const picked = () => within(rows()).getByRole("radio", { checked: true });
+const cards = () => [...offer().querySelectorAll<HTMLElement>("[data-plan-card]")];
 const section = () => document.getElementById("price")!;
 
-describe("the offer (owner 2026-12-08): the earlier card, usage tiers, no test or credit amounts", () => {
+/** A card as a reader scans it: its name line, who it is for, its price line, its button, the terms under it. */
+function read(card: HTMLElement) {
+  const [who, price, terms] = [...card.querySelectorAll("p")].map(said);
+  return { name: said(card.querySelector("h3")), who, price, button: said(within(card).getByRole("link")), terms };
+}
+
+describe("the offer (owner 2026-12-08): a SaaS plan card per plan, each its own $1 button, usage 1x 5x 20x", () => {
   it("leads with the promise and the price, no counts: 'Know before you post.' then 'Start for $1.' in the grey", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
     const h2 = screen.getByRole("heading", { level: 2 });
@@ -43,38 +48,65 @@ describe("the offer (owner 2026-12-08): the earlier card, usage tiers, no test o
     expect(h2.querySelector("span")).toHaveTextContent("Start for $1.");
   });
 
-  it("says $1 for 3 days and nothing under it, then what the dollar gets, a check each, the library's live count third", () => {
+  it("draws a card per plan, cheapest first: its name, who it is for, its monthly price with its usage, its button, its terms", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
-    const c = card();
-    const dollar = c.querySelector("p")!;
-    expect(said(dollar)).toBe("$1 for 3 days");
-    // no sentences under the price (owner 2026-12-08): the checklist follows it
-    expect(dollar.nextElementSibling!.tagName).toBe("UL");
-    const gets = [...c.querySelectorAll("ul li")].map(said);
-    expect([gets[0], gets[1], gets[3]]).toEqual(["Your 1,000 audience clones", "Your videos tested on them", "Remixes, hooks and scripts"]);
-    // the dataset as the hero's counter states it (scale.ts datasetAt): the figure now, never under the counted one
-    const n = Number(/^([\d,]+) viral videos to steal from$/.exec(gets[2]!)![1]!.replace(/,/g, ""));
-    expect(n).toBeGreaterThanOrEqual(SCALE.dataset);
-    expect(n).toBe(datasetAt(Date.now()));
+    expect(cards().map((c) => c.dataset.planCard)).toEqual(["starter", "pro", "studio"]);
+    expect(cards().map(read)).toEqual([
+      {
+        name: "Creator", who: "For creators posting a few times a week", price: "$49/month1× usage",
+        button: "Start Creator for $1", terms: "$1 for 3 days, then $49/month. Cancel anytime.",
+      },
+      {
+        name: "ProBest value", who: "For creators who post every day", price: "$99/month5× usage",
+        button: "Start Pro for $1", terms: "$1 for 3 days, then $99/month. Cancel anytime.",
+      },
+      {
+        name: "Studio", who: "For agencies running several accounts", price: "$499/month20× usage",
+        button: "Start Studio for $1", terms: "$1 for 3 days, then $499/month. Cancel anytime.",
+      },
+    ]);
+    // each plan's name is a heading under the section's, so a screen reader can jump card to card
+    expect(within(offer()).getAllByRole("heading", { level: 3 }).map(said)).toEqual(["Creator", "ProBest value", "Studio", "Every plan includes"]);
   });
 
-  it("holds the plans as rows, each with its usage as a multiple (1x, 5x, 20x) and its price, Pro picked with Best value, then one $1 button", () => {
+  it("starts each card's own plan from its button, and says the renewal right under it", () => {
     render(<Offer words={buildPriceWords(MAIN)} />);
-    expect(within(card()).getByText("After 3 days")).toBeInTheDocument();
-    expect(within(rows()).getAllByRole("radio").map(said)).toEqual([
-      "Creator 1× usage $49/mo",
-      "Pro Best value 5× usage $99/mo",
-      "Studio 20× usage $499/mo",
+    const go = cards().map((c) => within(c).getByRole("link"));
+    expect(go.map((a) => a.getAttribute("href"))).toEqual(["/start?plan=starter", "/start?plan=pro", "/start?plan=studio"]);
+    for (const a of go) {
+      expect(a).toHaveAttribute("data-start-main");
+      // the terms line is what follows the button, the card's last thing
+      expect(a.nextElementSibling).toBe(a.closest("[data-plan-card]")!.lastElementChild);
+      expect(a.nextElementSibling).toHaveTextContent(/^\$1 for 3 days, then \$\d+\/month\. Cancel anytime\.$/);
+    }
+    // and nothing else in the section is a button: no radio group, no shared button under the cards
+    expect(within(section()).getAllByRole("link")).toHaveLength(3);
+    expect(within(section()).queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("lights the plan pricing marks (Pro): its ring and its filled button; the others are outlined", () => {
+    render(<Offer words={buildPriceWords(MAIN)} />);
+    const [creator, pro, studio] = cards();
+    expect(pro!.className).toMatch(/lead/);
+    expect(creator!.className).not.toMatch(/lead/);
+    expect(studio!.className).not.toMatch(/lead/);
+    expect(within(pro!).getByRole("link").className).toMatch(/inkBtn/);
+    expect(within(creator!).getByRole("link").className).toMatch(/lineBtn/);
+    expect(within(studio!).getByRole("link").className).toMatch(/lineBtn/);
+  });
+
+  it("says once, under the cards, what every plan includes: the 1,000 viewers, the scroll-away, the library in millions, the making", () => {
+    render(<Offer words={buildPriceWords(MAIN)} />);
+    const incl = within(offer()).getByRole("heading", { name: "Every plan includes" }).parentElement!;
+    expect([...incl.querySelectorAll("li")].map(said)).toEqual([
+      "Your 1,000 viewers, built from your account",
+      "See where they scroll away, before you post",
+      `${Math.floor(SCALE.dataset / 1e6)}M+ viral videos to steal from`,
+      "Remixes, hooks and scripts",
     ]);
-    expect(picked()).toHaveTextContent("Pro");
-    expect(section()).toHaveAttribute("data-plan", "pro");
-    const go = within(section()).getAllByRole("link");
-    expect(go).toHaveLength(1);
-    expect(go[0]).toHaveTextContent("Try Attila for $1");
-    expect(go[0]).toHaveAttribute("href", "/start?plan=pro");
-    expect(go[0]).toHaveAttribute("data-start-main");
-    // the button is the card's last thing: no terms line under it
-    expect(card().lastElementChild).toBe(go[0]);
+    // the library rounded down to whole millions: never more than the hero's counted figure
+    expect(Math.floor(SCALE.dataset / 1e6) * 1e6).toBeLessThanOrEqual(SCALE.dataset);
+    expect(incl.compareDocumentPosition(cards().at(-1)!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it("says no test or credit amount anywhere (owner 2026-12-08: the usage meter replaces them)", () => {
@@ -83,37 +115,15 @@ describe("the offer (owner 2026-12-08): the earlier card, usage tiers, no test o
     expect(section().querySelector("details, table, [data-offer-then]")).toBeNull();
   });
 
-  it("follows the pick: the button starts the plan picked", () => {
-    render(<Offer words={buildPriceWords(MAIN)} />);
-    fireEvent.click(within(rows()).getByRole("radio", { name: /Creator/ }));
-    expect(picked()).toHaveTextContent("Creator");
-    expect(within(card()).getByRole("link")).toHaveAttribute("href", "/start?plan=starter");
-    fireEvent.click(within(rows()).getByRole("radio", { name: /Studio/ }));
-    expect(within(card()).getByRole("link")).toHaveAttribute("href", "/start?plan=studio");
-  });
-
-  it("moves the pick with the arrow keys, wrapping, and takes the focus along (a radio group)", () => {
-    render(<Offer words={buildPriceWords(MAIN)} />);
-    const pro = within(rows()).getByRole("radio", { name: /Pro/ });
-    expect(pro.tabIndex).toBe(0);
-    act(() => pro.focus());
-    fireEvent.keyDown(pro, { key: "ArrowDown" });
-    expect(picked()).toHaveTextContent("Studio");
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    expect(picked()).toHaveTextContent("Creator");
-    expect(document.activeElement).toBe(within(rows()).getByRole("radio", { name: /Creator/ }));
-  });
-
   it("draws every price, plan and day from pricing: other numbers in, other numbers out", () => {
     render(<Offer words={buildPriceWords(ODD)} />);
     expect(said(screen.getByRole("heading", { level: 2 }))).toBe("Know before you post. Start for $2.");
-    expect(said(card().querySelector("p"))).toBe("$2 for 14 days");
-    expect(within(card()).getByText("After 14 days")).toBeInTheDocument();
-    expect(within(rows()).getAllByRole("radio").map(said)).toEqual([
-      "Solo 1× usage $50/mo",
-      "Max Top 5× usage $120/mo",
-      "Team 20× usage $600/mo",
+    expect(cards().map((c) => [read(c).name, read(c).price, read(c).button, read(c).terms])).toEqual([
+      ["Solo", "$50/month1× usage", "Start Solo for $2", "$2 for 14 days, then $50/month. Cancel anytime."],
+      ["MaxTop", "$120/month5× usage", "Start Max for $2", "$2 for 14 days, then $120/month. Cancel anytime."],
+      ["Team", "$600/month20× usage", "Start Team for $2", "$2 for 14 days, then $600/month. Cancel anytime."],
     ]);
+    expect(cards()[1]!.className).toMatch(/lead/);
   });
 
   it("has no ladder, no strike-through, no countdown, no guarantee", () => {

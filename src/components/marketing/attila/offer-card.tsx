@@ -1,27 +1,8 @@
-"use client";
-
-import { useRef, useSyncExternalStore, type KeyboardEvent } from "react";
-
 import { cn } from "@/lib/utils";
 
-import { setPick, usePlanPick } from "./price/plan-pick";
-import type { LandingPlanId, OfferCardWords } from "./price-words";
-import { count, datasetAt, SCALE } from "./scale";
+import type { OfferCardWords } from "./price-words";
 import x from "./sections.module.css";
 import { StartLink } from "./start-link";
-import { WORDS } from "./words";
-
-const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-
-/* the dataset now (scale.ts datasetAt), the same live figure as the hero's counter: the counted figure on the server
-   and through hydration, then the figure now, checked once a second */
-const tick = (cb: () => void) => {
-  const id = setInterval(cb, 1000);
-  return () => clearInterval(id);
-};
-function useDatasetNow(): string {
-  return useSyncExternalStore(tick, () => count(datasetAt(Date.now())), () => count(SCALE.dataset));
-}
 
 const CHECK = (
   <svg className={x.check} viewBox="0 0 16 16" aria-hidden="true">
@@ -30,92 +11,46 @@ const CHECK = (
 );
 
 /**
- * The offer card (offer.tsx; owner 2026-12-08: the earlier card's design back, with no test or credit amounts and no
- * sentences under the price). The dollar and its days, what it gets (a check each, the library's live count among
- * them), then "After 3 days" and the monthly plans as rows, each with its price and its usage as a multiple of
- * Creator's (Claude's 1× / 5× / 20×, price-words.ts USAGE_MULTIPLE), Pro picked first with "Best value", and one $1
- * button for the plan picked. The rows are a radio group (arrow keys move the pick; price/plan-pick.tsx keeps it on the
- * section). Every price is pricing's (price-words.ts `card`).
+ * The offer's plan cards (offer.tsx; owner 2026-12-08: "the standard for SaaS", to convert the TikTok and Instagram
+ * traffic). One card per monthly plan, cheapest first, stacked on a phone and side by side from 1024 px. Each card is
+ * whole on its own, as Claude's, ChatGPT's and Opus Clip's are: its name ("Best value" on the one pricing marks), who it
+ * is for, its monthly price with its usage as a multiple of Creator's (Claude's 1× / 5× / 20×, price-words.ts
+ * USAGE_MULTIPLE), its own $1 button for that plan, and the terms under the button (what is paid today and after the
+ * trial). The marked plan's card is lit and its button filled; the others are outlined. Under the cards, once, what
+ * every plan includes. Every price is pricing's (price-words.ts `card`). No state: the server draws it.
  */
-export function OfferCard({ card, action }: { card: OfferCardWords; action: string }) {
-  const ids = card.rows.map((r) => r.id);
-  const picked = (usePlanPick(ids) as LandingPlanId) ?? card.first;
-  const dataset = useDatasetNow();
-  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const w = WORDS.offer.card;
-
-  const onKey = (i: number) => (e: KeyboardEvent<HTMLButtonElement>) => {
-    const d = STEP[e.key];
-    if (!d) return;
-    e.preventDefault();
-    const next = (i + d + ids.length) % ids.length;
-    setPick(ids[next]!);
-    buttons.current[next]?.focus();
-  };
-
+export function OfferCard({ card }: { card: OfferCardWords }) {
   return (
     <div className={x.offer} data-price-card="" data-offer-card="">
-      <p className={x.dollar}>
-        <b>{card.price}</b> <span>{card.forDays}</span>
-      </p>
-      <ul className={x.gets}>
-        {card.gets.map((g) => (
-          <li key={g}>
-            {CHECK}
-            {g}
+      <ul className={x.plans}>
+        {card.plans.map((p) => (
+          <li key={p.id} className={cn(x.plan, p.lead && x.lead)} data-plan-card={p.id}>
+            <h3 className={x.pName}>
+              {p.name}
+              {p.badge ? <em>{p.badge}</em> : null}
+            </h3>
+            <p className={x.pWho}>{p.who}</p>
+            <p className={x.pPrice}>
+              <b>{p.price}</b>
+              <span>{p.per}</span>
+              <strong>{p.usage}</strong>
+            </p>
+            <StartLink variant={p.lead ? "ink" : "line"} plan={p.id} label={p.action} className={x.pGo} />
+            <p className={x.pTerms}>{p.terms}</p>
           </li>
         ))}
-        <li>
-          {CHECK}
-          <span>
-            <span className={x.num}>{dataset}</span> {w.library}
-          </span>
-        </li>
-        <li>
-          {CHECK}
-          {w.make}
-        </li>
       </ul>
-      <p className={x.pickT} id="attila-offer-pick">
-        {card.pick}
-      </p>
-      <div className={x.rows} role="radiogroup" aria-labelledby="attila-offer-pick">
-        {card.rows.map((r, i) => (
-          <button
-            key={r.id}
-            ref={(el) => {
-              buttons.current[i] = el;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={r.id === picked}
-            tabIndex={r.id === picked ? 0 : -1}
-            className={cn(x.rowP, r.id === picked && x.picked)}
-            data-row-plan={r.id}
-            onClick={() => setPick(r.id)}
-            onKeyDown={onKey(i)}
-          >
-            <i className={x.radio} aria-hidden="true" />
-            <span className={x.rowName}>
-              <b>
-                {r.name}
-                {r.badge && (
-                  <>
-                    {" "}
-                    <em>{r.badge}</em>
-                  </>
-                )}
-              </b>{" "}
-              <span>{r.usage}</span>
-            </span>{" "}
-            <span className={x.rowPrice}>
-              <b>{r.price}</b>
-              {r.per}
-            </span>
-          </button>
-        ))}
+      <div className={x.incl}>
+        <h3 className={x.inclT}>{card.includedTitle}</h3>
+        <ul>
+          {card.included.map((g) => (
+            <li key={g}>
+              {CHECK}
+              {g}
+            </li>
+          ))}
+        </ul>
       </div>
-      <StartLink variant="ink" plan={picked} label={action} className={x.offerGo} />
     </div>
   );
 }

@@ -141,18 +141,28 @@ export const WORDS = {
     // the offer's headline (owner 2026-12-08: "the headline is bad"; no counts): the promise, then the price in grey
     title: "Know before you post.",
     titleEnd: (price: string) => `Start for ${price}.`,
-    // The offer card (offer.tsx; owner 2026-12-08: the earlier card's design, no test or credit amounts anywhere, no
-    // sentences under the price): the dollar and its days, what it gets, the plan rows with their usage, one button.
+    // The offer's plan cards (offer-card.tsx; owner 2026-12-08: "the standard for SaaS", to convert the TikTok and
+    // Instagram traffic): one card per plan, stacked on a phone, each with who it is for, its monthly price, its usage,
+    // its own $1 button and its terms under it; then what every plan includes. No test or credit amounts anywhere.
     card: {
-      forDays: (days: number) => `for ${days} days`,
-      audience: (viewers: string) => `Your ${viewers} audience clones`,
-      tests: "Your videos tested on them",
-      library: "viral videos to steal from",
-      make: "Remixes, hooks and scripts",
-      pick: (days: number) => `After ${days} days`,
-      /** a row's usage, as a multiple of Creator's (price-words.ts USAGE_MULTIPLE), as Claude's plans say theirs */
+      /** who each plan is for, by its id in pricing: one line on a phone's card */
+      who: {
+        starter: "For creators posting a few times a week",
+        pro: "For creators who post every day",
+        studio: "For agencies running several accounts",
+      },
+      /** a plan's usage, as a multiple of Creator's (price-words.ts USAGE_MULTIPLE), as Claude's plans say theirs */
       usage: (multiple: number) => `${multiple}× usage`,
-      per: "/mo",
+      per: "/month",
+      /** a card's button: its plan and the trial's price ("Start Pro for $1") */
+      action: (plan: string, trial: string) => `Start ${plan} for ${trial}`,
+      /** under a card's button: what is paid today, what after the trial, the way out */
+      terms: (trial: string, days: number, price: string) => `${trial} for ${days} days, then ${price}/month. Cancel anytime.`,
+      includedTitle: "Every plan includes",
+      audience: (viewers: string) => `Your ${viewers} viewers, built from your account`,
+      scroll: "See where they scroll away, before you post",
+      library: (videos: string) => `${videos} viral videos to steal from`,
+      make: "Remixes, hooks and scripts",
     },
     // What the same help costs elsewhere (price.tsx Anchor, struck). The last fact has no price of its own: the row
     // says Attila's (`priceWords().costLast`, the trial offer).
