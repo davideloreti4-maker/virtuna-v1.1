@@ -354,7 +354,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "s10":
     case "s10r":
       return {
-        ask: "Write the script for hook 1.",
+        ask: "Script an AI simulation video",
         answer: <ScriptAnswer block={SCRIPT_ONE_SOURCE} opener={{ state: state === "s10" ? empty : { kind: "running" }, onSimulate: noop }} onAddTake={noop} />,
         chips: "script",
       };

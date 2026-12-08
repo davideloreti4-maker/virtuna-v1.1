@@ -524,10 +524,14 @@ describe("/dev/answers: one proven video per run", () => {
 
   it("s10: the script's compact strip and 'Test the opening'; s10r: the opening testing", () => {
     const { unmount } = render(<DevAnswers state="s10" skin="dark" frames={null} />);
+    // The ask a script run starts from, as p10's (final review F3; "Write the script for hook 1." was not one).
+    expect(screen.getByText("Script an AI simulation video")).toBeInTheDocument();
+    expect(screen.queryByText("Write the script for hook 1.")).toBeNull();
     expect(strip().querySelector('[data-part="cover"]')).toHaveClass("h-11", "w-8");
     expect(screen.getByRole("button", { name: /^Test the opening: / })).toBeInTheDocument();
     unmount();
     render(<DevAnswers state="s10r" skin="dark" frames={null} />);
+    expect(screen.getByText("Script an AI simulation video")).toBeInTheDocument();
     expect(document.querySelector('[data-part="opening-test"]')).toHaveTextContent("Testing");
   });
 
