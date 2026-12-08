@@ -10,6 +10,7 @@ import styles from "./landing.module.css";
 import app from "./platform/app.module.css";
 import { SENTENCE } from "./platform/panel-kit";
 import { SlotDone } from "./platform/panels/chat";
+import { StartLink } from "./start-link";
 import { LOGOS, type LogoCell } from "./logos";
 import { PROOF_PREVIEW } from "./proof-data";
 import { EXAMPLE_CLIP_POSTER } from "./sample";
@@ -202,6 +203,8 @@ export function Band() {
     <section id="why" className={cn(styles.band, styles.ink)} data-ink="" aria-labelledby="attila-why">
       <div className={styles.bandIn}>
         <p className={styles.note}>{WORDS.hero.example}</p>
+        {/* phones: the action right under the window's fix (the floating bar hides while the window is on screen) */}
+        <StartLink variant="ink" className={styles.noteGo} />
         <Wall />
         <div className={styles.wn}>
           <h2 id="attila-why">{why.title}</h2>

@@ -56,6 +56,9 @@ function page() {
   const close = formStartIn(screen.getByRole("heading", { name: WORDS.close.title }).closest("section"));
   const cards = [...container.querySelectorAll("#price article")];
   const film = container.querySelector("[data-film-window]")!;
+  /** on phones the hero's window is the test story (hero/story.tsx), with the main button under it in the band */
+  const story = container.querySelector("[data-story-window]")!;
+  const underStory = container.querySelector("#why a[data-start-main]")!;
   const header = startIn(container.querySelector("header"));
   const obs = observers.find((o) => o.targets.includes(hero));
   /** The observer reports every target it watches; those in `on` are on screen. */
@@ -66,7 +69,7 @@ function page() {
         {} as IntersectionObserver,
       ),
     );
-  return { float, hero, close, cards, film, header, obs, show };
+  return { float, hero, close, cards, film, story, underStory, header, obs, show };
 }
 
 describe("FloatStart (the floating button on phones)", () => {
@@ -79,10 +82,10 @@ describe("FloatStart (the floating button on phones)", () => {
   });
 
   it("watches every main button, the hero window and the price cards, and nothing else", () => {
-    const { obs, hero, close, cards, film, header, float } = page();
+    const { obs, hero, close, cards, film, story, underStory, header, float } = page();
     expect(obs).toBeDefined();
     expect(cards.length).toBeGreaterThanOrEqual(1);
-    for (const t of [hero, close, film, ...cards]) expect(obs!.targets).toContain(t);
+    for (const t of [hero, close, film, story, underStory, ...cards]) expect(obs!.targets).toContain(t);
     expect(obs!.targets).not.toContain(header);
     // (no panel holds a link or a button any more: the strategist panel's invented start link is gone)
     expect(obs!.targets).not.toContain(float);
@@ -97,10 +100,10 @@ describe("FloatStart (the floating button on phones)", () => {
   });
 
   it("hides while a main button, the hero window or a price card is on screen", () => {
-    const { float, show, hero, close, film, cards } = page();
+    const { float, show, hero, close, film, story, underStory, cards } = page();
     show();
     expect(float).not.toHaveAttribute("inert");
-    for (const t of [hero, film, cards[0]!, close]) {
+    for (const t of [hero, film, story, underStory, cards[0]!, close]) {
       show(t);
       expect(float).toHaveAttribute("inert");
       show();
