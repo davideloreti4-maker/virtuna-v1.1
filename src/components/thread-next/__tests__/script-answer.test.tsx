@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
@@ -548,5 +549,71 @@ describe("ScriptAnswer — its places in a landing", () => {
     for (const beat of beats()) expect(beat).toHaveClass("land");
     expect(beats().map(iOf)).toEqual(["0", "1", "2", "3", "4"]);
     expect(iOf(screen.getByRole("button", { name: "Add your take" }).closest(".land"))).toBe("5");
+  });
+});
+
+// Final review F1: "Test the opening" leaves with the test; focus goes to the opening's slot, a place that
+// stays through Waiting, Testing and the number, and never later after a press the queue refused.
+describe("ScriptAnswer — focus when the opening's pill leaves", () => {
+  function Queued({ refuses = false, before }: { refuses?: boolean; before?: () => void }) {
+    const [state, setState] = useState<GaugeState>(empty);
+    return (
+      <>
+        <button type="button">Elsewhere</button>
+        <button type="button" onClick={() => setState({ kind: "running" })}>
+          Start from outside
+        </button>
+        <button type="button" onClick={() => setState({ kind: "done", value: 41 })}>
+          Land it
+        </button>
+        <ScriptAnswer
+          block={SCRIPT_AI}
+          opener={{
+            state,
+            href: state.kind === "done" ? "/simulation/hook/t/k?as=opening" : null,
+            onSimulate: () => {
+              before?.();
+              if (!refuses) setState({ kind: "running" });
+            },
+          }}
+        />
+      </>
+    );
+  }
+  const slot = () => document.querySelector<HTMLElement>('[data-part="opening-test"]')!;
+  const pill = () => screen.getByRole("button", { name: /^Test the opening: / });
+
+  it("the pill leaves: focus is on the opening's slot, unringed, and stays there when the result's link lands", () => {
+    render(<Queued />);
+    const p = pill();
+    p.focus();
+    fireEvent.click(p);
+    expect(p.isConnected).toBe(false);
+    expect(document.activeElement).toBe(slot());
+    expect(slot()).toHaveAttribute("tabindex", "-1");
+    expect(slot().style.outline).toMatch(/^none/);
+    fireEvent.click(screen.getByRole("button", { name: "Land it" }));
+    expect(within(slot()).getByRole("link", { name: /^41% would stop to watch: open the result for / })).toBeInTheDocument();
+    expect(document.activeElement).toBe(slot());
+  });
+
+  it("a press the queue refuses: focus stays on the pill; later, nothing takes it", () => {
+    render(<Queued refuses />);
+    const p = pill();
+    p.focus();
+    fireEvent.click(p);
+    expect(document.activeElement).toBe(p);
+    p.blur();
+    fireEvent.click(screen.getByRole("button", { name: "Start from outside" }));
+    expect(screen.queryByRole("button", { name: /^Test the opening: / })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("focus already moved elsewhere before the pill left: it is not taken back", () => {
+    render(<Queued before={() => screen.getByRole("button", { name: "Elsewhere" }).focus()} />);
+    const p = pill();
+    p.focus();
+    fireEvent.click(p);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
   });
 });

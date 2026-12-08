@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useId, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 
 import { useCoverSource } from "@/lib/covers/use-cover-source";
 import { afterRows, landStyle, rowLand } from "@/lib/thread-next/landing";
@@ -14,6 +14,7 @@ import { PulseGlyph, clipName, stopWords, type GaugeState } from "./answer-gauge
 import { DocIcon } from "./field-icons";
 import { SourceStrip } from "./source-strip";
 import { TestStatus } from "./test-status";
+import { NO_RING, useFocusHold } from "./use-focus-hold";
 
 /**
  * The hook pack and the idea pack — the overview (skills UI, spec 2026-12-07 §2.1; owner 2026-12-07:
@@ -45,6 +46,10 @@ import { TestStatus } from "./test-status";
  *   a test that failed ("Hook 2: couldn't test"); never what was already there when the card was drawn.
  * - In a landing (thread feel §4.3): the rows come in one after another, then the footer's row, one
  *   element whatever it holds. The strip and the header come with the card, at once.
+ * - A press that starts a test takes its control away; focus does not fall to the page with it
+ *   (`useFocusHold`, final review F1): a row's pill hands it to that row's button (described by "Hook 2,
+ *   Waiting"), "Test all" to the footer's place, which stays whatever it holds (no ring: a place, not a
+ *   control). A press the queue refuses keeps its control, and focus on it.
  *
  * Retired here: the gauge as a button, the done gauge as a hidden link, the pulse glyph on rows.
  */
@@ -271,6 +276,10 @@ export function PackAnswer({
 }) {
   const ids = useId();
   const news = useLandedNews(kind, rows);
+  // Where focus goes when a pressed control leaves with its test: the row's button, the footer's place.
+  const hold = useFocusHold();
+  const openButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const foot = useRef<HTMLDivElement>(null);
   const lead = leadOf(rows.map((r) => (r.state.kind === "done" ? r.state.value : null)));
   const emptyRows = rows.filter((r) => r.state.kind === "empty").length;
   const scriptRow = lead.allDone ? (lead.best ?? lead.top) : null;
@@ -304,7 +313,14 @@ export function PackAnswer({
           wide
           icon={<PulseGlyph size={20} className="shrink-0" />}
           label={emptyRows === rows.length ? `Test all ${emptyRows} on your audience` : "Test the rest"}
-          onClick={onSimulateAll}
+          onClick={
+            onSimulateAll
+              ? () => {
+                  hold(() => foot.current);
+                  onSimulateAll();
+                }
+              : undefined
+          }
         />
       </AnswerFoot>
     );
@@ -345,6 +361,9 @@ export function PackAnswer({
                 </span>
                 {onOpen ? (
                   <button
+                    ref={(el) => {
+                      openButtons.current[i] = el;
+                    }}
                     type="button"
                     aria-label={`Open: ${clipName(row.text)}`}
                     aria-haspopup="dialog"
@@ -380,15 +399,23 @@ export function PackAnswer({
                   text={row.text}
                   label="Test"
                   tag={tagRow === i ? tagWord : null}
-                  onTest={onSimulate ? () => onSimulate(row.key) : undefined}
+                  onTest={
+                    onSimulate
+                      ? () => {
+                          hold(() => openButtons.current[i] ?? null);
+                          onSimulate(row.key);
+                        }
+                      : undefined
+                  }
                 />
               </span>
             </li>
           );
         })}
       </ol>
-      {/* A plain block: the footer's own top margin still sits between the rows and the button. */}
-      <div className="land" style={landStyle(packLastLand(rows.length))}>
+      {/* A plain block: the footer's own top margin still sits between the rows and the button. It takes
+          focus when "Test all" leaves with its batch (a place that stays, so no ring). */}
+      <div ref={foot} data-part="pack-foot" tabIndex={-1} className="land" style={{ ...landStyle(packLastLand(rows.length)), ...NO_RING }}>
         {footer}
       </div>
       {/* Each row's number ("Hook 2," when more follows) and its slot's words, read only as the rows'

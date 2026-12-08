@@ -8,6 +8,7 @@ import { reportSheetOpen } from "@/lib/thread-next/open-sheets";
 import { cn } from "@/lib/utils";
 
 import { PROSE, keepHyphens } from "./answer-card";
+import { NO_RING } from "./use-focus-hold";
 
 /**
  * The details sheet's shell (thread answers step 2, spec §3 "Where"; drawing P6, `.sheet`, `.grab`,
@@ -20,14 +21,12 @@ import { PROSE, keepHyphens } from "./answer-card";
  * thread.
  */
 
-const HEADING = "text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground";
 /**
  * The heading takes focus when the sheet opens (so the first control, sometimes a paid one, does not),
- * and is not a control: it shows no focus ring. Inline, because the app-wide `:focus-visible` outline in
- * globals.css is unlayered and beats an `outline-none` utility (seen as a box round the title for a
- * keyboard user, 2026-11-23).
+ * and is not a control: it shows no focus ring (`NO_RING`; seen as a box round the title for a keyboard
+ * user, 2026-11-23).
  */
-const NO_RING: React.CSSProperties = { outline: "none" };
+const HEADING = "text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground";
 
 /** How long after it opens the sheet takes no click (the double-tap's second tap). */
 export const SETTLE_MS = 320;

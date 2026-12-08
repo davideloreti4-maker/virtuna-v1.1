@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { IconButton } from "@/components/ui/icon-button";
 import type { ScriptCardBlock } from "@/lib/tools/blocks";
@@ -20,6 +20,7 @@ import { useLandedNews } from "./landed-news";
 import { useCopyText } from "./sheet-actions";
 import { SourceStrip } from "./source-strip";
 import { TestStatus } from "./test-status";
+import { NO_RING, useFocusHold } from "./use-focus-hold";
 
 /** The script as plain text: each beat's words, a blank line between beats, no times. */
 export function scriptText(beats: readonly { content: string }[]): string {
@@ -57,7 +58,8 @@ export function scriptLastLand(beatCount: number): number {
  *   "Couldn't test" and the pill again. The text it tests is `openingBeatSeed`, else the first beat's
  *   content. One 40-tall box in every state, so the beats below never jump. What lands there is said
  *   once in the card's own polite region ("The opening: 41% would stop to watch", "The opening: couldn't
- *   test"; `useLandedNews`), silent on the first render.
+ *   test"; `useLandedNews`), silent on the first render. The pill leaves as its test starts: focus goes
+ *   to the box, which stays (`useFocusHold`, final review F1; no ring: a place, not a control).
  * - The one primary "Add your take" (upload icon, free, the arrow). Under it, only when the script
  *   has a beat with a filming cue or a shoot plan (`filmNotesOf`), the quiet "How to film it" (thread
  *   depth §3.2, `WithFilmButton`, shared with the remix card): it opens the look's sheet
@@ -95,6 +97,16 @@ export function ScriptAnswer({
   // The video it was built on, as the overview's strip draws it, compact (spec §2.4).
   const source = block.props.proof?.handle?.trim() ? block.props.proof : null;
   const failed = opener.failed ?? false;
+  // The opening's box takes focus when the pressed pill leaves with its test.
+  const hold = useFocusHold();
+  const openingBox = useRef<HTMLDivElement>(null);
+  const onSimulate = opener.onSimulate;
+  const testOpening = onSimulate
+    ? () => {
+        hold(() => openingBox.current);
+        onSimulate();
+      }
+    : undefined;
   // What lands under the opening, said once in the card's own region (silent on the first render).
   const news = useLandedNews(opener.state, failed, "The opening");
   const hasWhy = beats.some((beat) => beat.retentionMarker.trim().length > 0);
@@ -171,14 +183,14 @@ export function ScriptAnswer({
                 {i === 0 && (
                   // One 40-tall box in every state (pill, Waiting, Testing, the number), so the beat
                   // below never jumps as the test moves on.
-                  <div data-part="opening-test" className="mb-1 flex h-10 items-center">
+                  <div ref={openingBox} data-part="opening-test" tabIndex={-1} style={NO_RING} className="mb-1 flex h-10 items-center">
                     <TestStatus
                       variant="slot"
                       state={opener.state}
                       failed={failed}
                       text={openingText}
                       label="Test the opening"
-                      onTest={opener.onSimulate}
+                      onTest={testOpening}
                       href={opener.href ?? null}
                     />
                   </div>

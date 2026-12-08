@@ -9,6 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
@@ -16,7 +17,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 import { stopNumberOf } from "@/lib/thread-next/stop-number";
 import { settleClock } from "../answer-sheet";
 import type { GaugeState } from "../answer-gauge";
-import { PackAnswer, packHeader, type PackRow } from "../pack-answer";
+import { PackAnswer, packHeader, type PackQueue, type PackRow } from "../pack-answer";
 import { IDEAS_4, MEAL_PREP_HOOKS, RUN_SOURCE, SEALS_DONE } from "./fixtures/answers";
 
 const realNow = settleClock.now;
@@ -623,5 +624,99 @@ describe("PackAnswer — its places in a landing", () => {
     expect(screen.getByRole("progressbar").closest(".land")).toBe(place);
     rerender(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onScript={() => {}} />);
     expect(primary(/Script the best/).closest(".land")).toBe(place);
+  });
+});
+
+// Final review F1: a press that starts a test takes its control away (the pill becomes "Waiting", "Test all"
+// the progress line). Focus must not fall to the page with it, and must never be taken later by a press
+// the queue refused.
+describe("PackAnswer — focus when the pressed control leaves", () => {
+  /** The queue as the thread holds it: a press moves rows on, unless the queue refuses. `start` moves row 1
+   *  on from outside the card (another surface's press). `before` runs first in every press. */
+  function Queued({ refuses = false, before }: { refuses?: boolean; before?: () => void }) {
+    const [states, setStates] = useState<GaugeState[]>([empty, empty, empty]);
+    const [queue, setQueue] = useState<PackQueue | null>(null);
+    const startRow = (key: string) => setStates((s) => s.map((st, i) => (HOOKS[i] === key ? { kind: "running" } : st)));
+    return (
+      <>
+        <button type="button">Elsewhere</button>
+        <button type="button" onClick={() => startRow(HOOKS[0]!)}>
+          Start hook 1 from outside
+        </button>
+        <PackAnswer
+          kind="hook"
+          rows={hookRows(states)}
+          queue={queue}
+          onSimulate={(key) => {
+            before?.();
+            if (!refuses) startRow(key);
+          }}
+          onSimulateAll={() => {
+            before?.();
+            if (refuses) return;
+            setStates([{ kind: "running" }, { kind: "waiting" }, { kind: "waiting" }]);
+            setQueue({ done: 0, total: 3 });
+          }}
+          onOpen={() => {}}
+        />
+      </>
+    );
+  }
+  const openOf = (i: number) => within(rows()[i]!).getByRole("button", { name: /^Open: / });
+  const pillOf = (i: number) => within(rows()[i]!).getByRole("button", { name: /^Test: / });
+  const foot = () => document.querySelector<HTMLElement>('[data-part="pack-foot"]')!;
+
+  it("a row's Test: the pill leaves, and focus goes to that row's Open button (a place that stays), unringed", () => {
+    render(<Queued />);
+    const pill = pillOf(1);
+    pill.focus();
+    fireEvent.click(pill);
+    expect(pill.isConnected).toBe(false);
+    expect(document.activeElement).toBe(openOf(1));
+    expect(openOf(1)).toHaveAccessibleDescription(/^Hook 2, Testing$/);
+  });
+
+  it("Test all: the button leaves, and focus goes to the footer's place, which holds the progress line", () => {
+    render(<Queued />);
+    const all = primary(/^Test all 3 on your audience$/);
+    all.focus();
+    fireEvent.click(all);
+    expect(all.isConnected).toBe(false);
+    expect(document.activeElement).toBe(foot());
+    expect(foot()).toHaveAttribute("tabindex", "-1");
+    expect(foot().style.outline).toMatch(/^none/);
+    expect(within(foot()).getByRole("progressbar", { name: "Testing" })).toBeInTheDocument();
+  });
+
+  it("a press the queue refuses: the pill stays and so does focus; later, nothing takes it", () => {
+    render(<Queued refuses />);
+    const pill = pillOf(0);
+    pill.focus();
+    fireEvent.click(pill);
+    expect(pill.isConnected).toBe(true);
+    expect(document.activeElement).toBe(pill);
+    // The creator moves on (focus back on the page); the row then starts from somewhere else.
+    pill.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(screen.getByRole("button", { name: "Start hook 1 from outside" }));
+    expect(within(rows()[0]!).queryByRole("button", { name: /^Test: / })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("Test all refused: the button stays and so does focus", () => {
+    render(<Queued refuses />);
+    const all = primary(/^Test all 3 on your audience$/);
+    all.focus();
+    fireEvent.click(all);
+    expect(document.activeElement).toBe(all);
+  });
+
+  it("focus already moved elsewhere before the pill left: it is not taken back", () => {
+    render(<Queued before={() => screen.getByRole("button", { name: "Elsewhere" }).focus()} />);
+    const pill = pillOf(2);
+    pill.focus();
+    fireEvent.click(pill);
+    expect(pill.isConnected).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
   });
 });

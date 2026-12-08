@@ -271,3 +271,30 @@ it.each([
   // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
   expect(await axe(container)).toHaveNoViolations();
 });
+
+// Final review F1: the sheet's own fix kept a flag that went stale when the queue refused the test, so a
+// later start (from the row, say) took focus from wherever the creator had moved on to.
+describe("SheetAudience — a refused press leaves nothing behind", () => {
+  it("refused, then the creator moves on, then the test starts from elsewhere: focus is not taken", () => {
+    function Refusing() {
+      const [state, setState] = useState<GaugeState>({ kind: "empty" });
+      return (
+        <>
+          <button type="button" onClick={() => setState({ kind: "running" })}>
+            Start from the row
+          </button>
+          <SheetAudience state={state} failed={false} result={null} href={null} onTest={() => {}} />
+        </>
+      );
+    }
+    render(<Refusing />);
+    const button = within(block()).getByRole("button", { name: "Test on your audience" });
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(button);
+    button.blur();
+    fireEvent.click(screen.getByRole("button", { name: "Start from the row" }));
+    expect(within(block()).queryByRole("button")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+});

@@ -561,6 +561,57 @@ describe("the remix", () => {
   });
 });
 
+// Final review F1, through the thread's real queue: a press that starts a test takes its control away
+// (the pill, "Test all", "Test the opening"); focus moves to a part of the card that stays, never to the page.
+describe("focus stays in the card when the pressed control leaves", () => {
+  const THREAD = "00000000-0000-4000-8000-0000000000bb";
+  const openOf = (text: string) => screen.getByRole("button", { name: (name) => name.startsWith(`Open: ${text.slice(0, 30)}`) });
+  const pillOf = (text: string) => screen.getByRole("button", { name: (name) => name.startsWith(`Test: ${text.slice(0, 20)}`) });
+
+  it("a row's Test: focus goes to that row's Open button, which says its place and its state (Testing, then Waiting behind it)", async () => {
+    renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
+    const first = pillOf(HOOK_1);
+    first.focus();
+    fireEvent.click(first);
+    expect(first.isConnected).toBe(false);
+    expect(document.activeElement).toBe(openOf(HOOK_1));
+    expect(openOf(HOOK_1)).toHaveAccessibleDescription(/^Hook 1,.* Testing$/);
+    const second = pillOf(HOOK_2);
+    second.focus();
+    fireEvent.click(second);
+    expect(document.activeElement).toBe(openOf(HOOK_2));
+    expect(openOf(HOOK_2)).toHaveAccessibleDescription(/^Hook 2, Waiting$/);
+  });
+
+  it("Test all: focus goes to the footer's place; it is still there once every result lands and 'Script the best' is in it", async () => {
+    renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
+    const all = screen.getByRole("button", { name: "Test all 3 on your audience" });
+    all.focus();
+    fireEvent.click(all);
+    const foot = document.querySelector<HTMLElement>('[data-part="pack-foot"]')!;
+    expect(document.activeElement).toBe(foot);
+    for (const [i, pct] of [30, 22, 45].entries()) {
+      await waitFor(() => expect(reacts()).toHaveLength(i + 1));
+      await act(async () => reacts()[i]!.resolve(reacted(pct)));
+    }
+    expect(await within(foot).findByRole("button", { name: "Script the best" })).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(foot);
+  });
+
+  it("the script's Test the opening: focus goes to the opening's slot and stays when its result's link lands", async () => {
+    renderTurn({ userTurn: "Script an AI simulation video", blocks: [runHeader("script"), SCRIPT_AI] }, { threadId: THREAD });
+    const pill = screen.getByRole("button", { name: /^Test the opening: I fed 10 million/ });
+    pill.focus();
+    fireEvent.click(pill);
+    const slot = document.querySelector<HTMLElement>('[data-part="opening-test"]')!;
+    expect(document.activeElement).toBe(slot);
+    await act(async () => reacts()[0]!.resolve(reacted(41)));
+    expect(await within(slot).findByRole("link", { name: /^41% would stop to watch: open the result for I fed 10 million/ })).toBeInTheDocument();
+    expect(document.activeElement).toBe(slot);
+  });
+});
+
 describe("step 2: a pack row opens its details", () => {
   const THREAD = "00000000-0000-4000-8000-0000000000bb";
   const HOOK_1 = MEAL_PREP_HOOKS[0]!.props.hookLine;

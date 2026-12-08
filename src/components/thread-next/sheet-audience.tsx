@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { AudienceRing } from "@/components/result/audience-ring";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { stopExtremes, sweepOrdered, textRingLooks, type TextGroup, type TextRes
 import type { GaugeState } from "./answer-gauge";
 import { ChevronIcon } from "./field-icons";
 import { useLandedNews } from "./landed-news";
+import { NO_RING, useFocusHold } from "./use-focus-hold";
 
 /**
  * "Your audience" in the detail sheet (spec 2026-12-07 §2.2; owner 2026-12-07: a test's result lives in
@@ -31,7 +32,8 @@ import { useLandedNews } from "./landed-news";
  *
  * The sheet is a modal, so the card's own live region, outside it, may not be heard there: the block says
  * what lands itself (`audience-news`: the number, or "Couldn't test"). Pressing "Test on your audience"
- * takes the button away with it, so focus moves to the block, never out of the sheet's content.
+ * takes the button away with it, so focus moves to the block, never out of the sheet's content
+ * (`useFocusHold`, shared with the cards' pills; a press the queue refuses keeps the button, and focus).
  *
  * Ink and greys only: the ring's gone dots are pale, never coral.
  */
@@ -123,12 +125,6 @@ function Extremes({ model }: { model: TextResultModel }) {
   );
 }
 
-/**
- * The heading's rule: the block takes focus as a place, not a control, so it shows no ring. Inline, because
- * the app-wide `:focus-visible` outline in globals.css is unlayered and beats an `outline-none` utility.
- */
-const NO_RING: React.CSSProperties = { outline: "none" };
-
 export function SheetAudience({
   state,
   failed,
@@ -155,21 +151,15 @@ export function SheetAudience({
   const news = useLandedNews(state, failed);
 
   // "Test on your audience" leaves as the test starts, and focus would fall out of the sheet's content with
-  // it: once the button is gone, the block takes focus. Only for a test started here, and only once the
-  // queue took it (a refused test keeps its button, and focus on it).
-  const focusOnStart = useRef(false);
+  // it: once the button is gone, the block takes focus (the heading's rule: a place, no ring). A refused
+  // test keeps its button, and focus on it, and leaves nothing behind to take focus later.
+  const hold = useFocusHold();
   const startTest = onTest
     ? () => {
-        focusOnStart.current = true;
+        hold(() => blockRef.current);
         onTest();
       }
     : undefined;
-  useLayoutEffect(() => {
-    if (!focusOnStart.current || state.kind === "empty") return;
-    focusOnStart.current = false;
-    const block = blockRef.current;
-    if (block && !block.contains(document.activeElement)) block.focus({ preventScroll: true });
-  }, [state.kind]);
 
   let body: React.ReactNode;
   if (state.kind === "done") {
