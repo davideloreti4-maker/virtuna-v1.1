@@ -17,8 +17,8 @@
   padding: 40px var(--hg) 0;
   text-align: center;
 }
-/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the pill, the headline, the line,
-   the covers row and the button fill the first screen with VolumeReel's air (owner 2026-12-07, "way more stacked"); on
+/* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the pill, the headline, the line
+   and the button (the strip of real posts under it, formats.tsx) fill the first screen with VolumeReel's air (owner 2026-12-07, "way more stacked"); on
    a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
    button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
@@ -146,20 +146,6 @@
   vertical-align: -4px;
 }
 .app svg { width: 13px; height: 13px; overflow: visible; }
-/* the covers row: real viral posts as overlapping squares (squares read as videos, circles as users), its words beside */
-.covers {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  max-width: 360px;
-  margin: 32px auto 0;
-  text-align: left;
-}
-.covers > span { display: flex; flex: none; }
-.covers img { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 2px var(--paper); }
-.covers img + img { margin-left: -12px; }
-.covers p { font-size: 14px; line-height: 19px; color: var(--mute); text-wrap: balance; }
 /* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
    goes on under it anyway); from 960 px the tour stands beside it */
 .go { display: grid; gap: 10px; max-width: 380px; margin: 40px auto 0; }
@@ -173,15 +159,14 @@
 /* the trust line under the button (trust.tsx, owner 2026-12-08: proof in the first screen) takes its room out of the
    caption's margin, so the window starts where it did */
 .go:has([data-trust]) + .clone { margin-top: 38px; }
-/* the remix strip under the button (remixers.tsx) stands between them: the caption keeps its air under the strip */
-[data-remixers] + .clone { margin-top: 44px; }
+/* the strip of real posts under the button (formats.tsx) stands between them: the caption keeps its air under it */
+[data-formats] + .clone { margin-top: 44px; }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
   .pill { margin-bottom: 28px; padding-block: 5px; font-size: 14px; line-height: 20px; }
   .lap rect { rx: 14.5px; }
   .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
   .sub { max-width: 660px; margin-top: 32px; font-size: 19px; line-height: 30px; text-wrap: balance; }
-  .covers { max-width: none; margin-top: 32px; }
   .app { width: 22px; height: 22px; }
   .app svg { width: 14px; height: 14px; }
   /* the two buttons side by side, the lines under them centred on the pair */
@@ -191,7 +176,7 @@
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
   .clone { margin-top: 56px; font-size: 17px; line-height: 25px; }
   .go:has([data-trust]) + .clone { margin-top: 48px; }
-  [data-remixers] + .clone { margin-top: 56px; }
+  [data-formats] + .clone { margin-top: 56px; }
   .clone b { font-size: 26px; line-height: 32px; }
 }
 

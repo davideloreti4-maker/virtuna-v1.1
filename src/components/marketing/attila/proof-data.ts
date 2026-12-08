@@ -1,15 +1,15 @@
 /**
- * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, the creators using the remix method
- * (the strip under it), creators' results, their own videos, and the founder. When the owner sends the real material, replacing the entries below is the whole change.
+ * ALL OF THE LANDING'S PROOF, IN ONE FILE: the rating under the hero's button, creators' results, their own videos,
+ * and the founder. (The strip of viral posts under the button is real library data, not proof: cover-row-data.ts.) When the owner sends the real material, replacing the entries below is the whole change.
  *
- * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional. Each one is drawn with its visible
- * MOCK tag wherever it shows, production included while the switch in `proof-gate.ts` is on (owner 2026-12-08: "ship
- * with mock"; not launched to real users). Switched off, production draws no mock, and a section left with no entry is
- * not on the page at all.
+ * Today every entry is a MOCK (`mock: true`): realistic-looking, clearly fictional, drawn with its visible "Example" tag
+ * wherever it shows, production included while the switch in `proof-gate.ts` is on (owner 2026-12-08: "turn it on in
+ * production", not launched to real users). At launch, `LANDING_MOCK_PROOF=off` takes every mock off the live page; a
+ * section left with no entry is then not on the page at all.
  *
- * Mock rules: no real person's name or face (first name and an initial; initials in grey for a face), and every mock
- * handle holds a hyphen, which neither a TikTok nor an Instagram handle can, so none can be a real account. Mock
- * pictures and videos are plain generated placeholders (`/landing/mock/`).
+ * Mock rules: no real person's name, face or numbers (a first name and an initial; initials in grey for a face), no real
+ * review platform named, and every mock handle holds a hyphen, which neither a TikTok nor an Instagram handle can, so
+ * none can be a real account. Mock pictures and videos are plain generated placeholders (`/landing/mock/`).
  *
  * Real entries: real people, with their OK to publish; numbers as their own analytics show them; a `url` a visitor can
  * open to check; a rating with the page it is read on. Nothing invented, rounded up or borrowed from another product.
@@ -17,12 +17,13 @@
 
 export type Platform = "TikTok" | "Instagram";
 
-/** A rating, where it can be read: "4.9" from "312" reviews on "Whop". With `faces`: a few creators' pictures. */
+/** A rating, where it can be read: "4.9" from "312" reviews on the page that holds them (`source`, with its `url`).
+    With `faces`: a few creators' pictures. A mock names no source: no real review platform is ever named beside it. */
 export type RatingEntry = {
   mock?: true;
   score: string;
   count: string;
-  source: string;
+  source?: string;
   /** the page the rating is read on; a mock has none */
   url: string | null;
   /** up to three small pictures of creators (with their OK); none: their initials in grey */
@@ -82,21 +83,6 @@ export type VoiceEntry = {
   url: string;
 };
 
-/**
- * A creator who grew by remixing formats that already worked (owner 2026-12-08: "Creators using the remix method"):
- * one of their viral videos as its cover, its views and their @. The strip under the hero's button does not link out
- * (in an in-app browser that would take the visitor away); `url` is kept so each entry can be checked.
- */
-export type RemixerEntry = {
-  mock?: true;
-  handle: string;
-  /** the video's views, as the platform shows them: "4.2M" */
-  views: string;
-  /** the video's cover, 9:16 */
-  poster: string;
-  url: string;
-};
-
 /** The founder: a face, a name, two lines in their own words, three figures from their own accounts, three posts. */
 export type FounderEntry = {
   mock?: true;
@@ -113,24 +99,15 @@ export type FounderEntry = {
 
 const MOCK = true as const;
 
+/** Not drawn for now (owner 2026-12-08: "remove the review pill for now"): kept so a real rating can take its place. */
 export const RATING: readonly RatingEntry[] = [
   {
     mock: MOCK,
     score: "4.9",
     count: "312",
-    source: "Whop",
     url: null,
     faces: [{ initials: "MR" }, { initials: "JK" }, { initials: "PS" }],
   },
-];
-
-export const REMIXERS: readonly RemixerEntry[] = [
-  { mock: MOCK, handle: "@kai-cooks-cheap", views: "4.2M", poster: "/landing/mock/remix-1.webp", url: "#" },
-  { mock: MOCK, handle: "@mara-tries-it", views: "2.8M", poster: "/landing/mock/remix-2.webp", url: "#" },
-  { mock: MOCK, handle: "@jo-lifts-early", views: "1.9M", poster: "/landing/mock/remix-3.webp", url: "#" },
-  { mock: MOCK, handle: "@dev-on-a-budget", views: "1.3M", poster: "/landing/mock/remix-4.webp", url: "#" },
-  { mock: MOCK, handle: "@lu-paints-daily", views: "980K", poster: "/landing/mock/remix-5.webp", url: "#" },
-  { mock: MOCK, handle: "@sam-explains-money", views: "760K", poster: "/landing/mock/remix-6.webp", url: "#" },
 ];
 
 export const RESULTS: readonly ResultEntry[] = [

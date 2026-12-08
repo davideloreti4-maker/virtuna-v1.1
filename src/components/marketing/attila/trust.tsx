@@ -7,6 +7,9 @@ import x from "./sections.module.css";
 import { WORDS } from "./words";
 
 /**
+ * OFF THE PAGE for now (owner 2026-12-08: "remove the review pill for now"); it returns under the hero's button, in
+ * hero.tsx, once RATING in proof-data.ts holds a real rating with its source.
+ *
  * The first proof a visitor sees, right under the hero's $1 button, in the first phone screen (owner 2026-12-08: "place
  * some proof further up"). Sandcastles' pill (a few faces, then the trust line) in VolumeReel's place (beside the main
  * button): the creators' faces, five stars, the score, how many reviews and where they are read (a link to them once
