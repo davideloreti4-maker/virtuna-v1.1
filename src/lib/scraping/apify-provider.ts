@@ -211,6 +211,17 @@ export function remapClockworksVideo(item: unknown): VideoData | null {
 }
 
 /**
+ * An item the actor wrote INSTEAD of a result: a missing account comes back as a run that
+ * SUCCEEDED with one `{ error, errorCode: "NOT_FOUND", url, input }` item (measured 2026-12-08,
+ * run jWa65cznh3Hb6bRYz), not as an empty dataset. Never parse one as a profile.
+ */
+function isErrorItem(item: unknown): boolean {
+  if (!item || typeof item !== "object") return false;
+  const i = item as { error?: unknown; errorCode?: unknown };
+  return i.error !== undefined || i.errorCode !== undefined;
+}
+
+/**
  * Remap one clockworks profile item onto ProfileData. clockworks/tiktok-profile-scraper
  * returns video-level items with profile data nested under `authorMeta`.
  */
@@ -374,7 +385,7 @@ export class ApifyScrapingProvider implements ScrapingProvider {
       60,
     );
 
-    const { items } = await this.listRunItems(run, "scrape");
+    const items = (await this.listRunItems(run, "scrape")).items.filter((item) => !isErrorItem(item));
 
     if (!items.length) {
       throw nothingUsable(run, `No profile data returned for handle: ${handle}`);
@@ -498,11 +509,14 @@ export class ApifyScrapingProvider implements ScrapingProvider {
 
     // Remap inside the provider: the caller wants the account and its posts, not clockworks'
     // wire shape. `items[0]` carries the profile on this actor, so the FIRST poll that returns
-    // anything is the one that puts an avatar on screen.
+    // anything is the one that puts an avatar on screen. A missing account's error item is not
+    // anything: dropped here, it shows nothing, and the final read below says "not found".
     const emitPartial = onPartial
       ? (raw: unknown[]) => {
-          const profile = raw.length ? remapClockworksProfile(raw[0]) : null;
-          const videos = raw
+          const usable = raw.filter((item) => !isErrorItem(item));
+          if (!usable.length) return;
+          const profile = remapClockworksProfile(usable[0]);
+          const videos = usable
             .map((item) => remapClockworksVideo(item))
             .filter((v): v is VideoData => v !== null);
           onPartial({ profile, videos });
@@ -513,7 +527,7 @@ export class ApifyScrapingProvider implements ScrapingProvider {
       ? await this.runWithPartials(DISCOVER_PROFILE_ACTOR, input, emitPartial)
       : await this.callActor(DISCOVER_PROFILE_ACTOR, input, 240);
 
-    const { items } = await this.listRunItems(run, "scrape");
+    const items = (await this.listRunItems(run, "scrape")).items.filter((item) => !isErrorItem(item));
 
     if (!items.length) {
       throw nothingUsable(run, `No profile data returned for handle: ${handle}`);
