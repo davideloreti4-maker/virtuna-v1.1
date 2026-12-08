@@ -8,22 +8,26 @@
 import { ASK, P1, P2 } from "../platform/panels/strategist-words";
 import { at, CLIP, fmt, tcode } from "./film-script";
 
-/** The loop, in seconds. Spans are [from, to). */
+/**
+ * The loop, in seconds. Spans are [from, to). Retimed (owner 2026-12-08: "add a second more to the retention start
+ * screen … remove a second from the end where it's just still"): the result page holds on 670 for 1.4 s before Back
+ * (was 0.2 s), and the finished chat stands 2.6 s before the fade (was 4.2 s). The loop is 11.2 s (was 11.6).
+ */
 export const STORY = {
-  loop: 11.6,
+  loop: 11.2,
   /** where the story starts each time it comes into view, and each loop: the clip at 0:01.5, just before the drop */
   start: 1.5,
   /** the clip plays and holds here: a third have left. The server draws this moment. */
   hold: 3,
-  back: [3.2, 3.55],
-  slide: [3.5, 3.9],
-  type: [4.1, 4.6],
-  send: [4.6, 4.8],
-  ask: 4.8,
-  p1: [5.2, 6.1],
-  p2: [6.2, 6.7],
-  chips: 6.8,
-  fadeOut: [11.0, 11.3],
+  back: [4.4, 4.75],
+  slide: [4.7, 5.1],
+  type: [5.3, 5.8],
+  send: [5.8, 6.0],
+  ask: 6.0,
+  p1: [6.4, 7.3],
+  p2: [7.4, 7.9],
+  chips: 8.0,
+  fadeOut: [10.6, 10.9],
 } as const;
 
 /** Everything the two screens show at one moment. */

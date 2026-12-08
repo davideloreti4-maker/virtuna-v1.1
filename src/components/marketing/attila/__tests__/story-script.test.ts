@@ -22,7 +22,7 @@ describe("the hero's story on phones: the result, then the chat", () => {
 
   it("plays to exactly 0:03 and holds on 670: a third gone, as the sentence says", () => {
     expect(storyAt(2.9).playing).toBe(true);
-    for (const t of [3, 3.3, 3.8]) expect(storyAt(t)).toMatchObject({ vt: 3, playing: false, count: "670" });
+    for (const t of [3, 3.3, 3.8, 4.3]) expect(storyAt(t)).toMatchObject({ vt: 3, playing: false, count: "670", slide: 0 });
     expect(shareWord(1 - 0.67)).toBe("A third");
   });
 
@@ -33,39 +33,46 @@ describe("the hero's story on phones: the result, then the chat", () => {
     expect(storyAt(2).momentLit).toBe(true);
   });
 
-  it("presses Back, then slides to the chat", () => {
-    expect(storyAt(3.1).backPressed).toBe(false);
-    expect(storyAt(3.3).backPressed).toBe(true);
-    expect(storyAt(3.6).backPressed).toBe(false);
-    expect(storyAt(3.5).slide).toBe(0);
-    expect(storyAt(3.7).slide).toBeGreaterThan(0);
-    expect(storyAt(3.7).slide).toBeLessThan(1);
-    expect(storyAt(3.9).slide).toBe(1);
+  it("holds the result page on 670 long enough to read it (owner 2026-12-08: a second more), then presses Back and slides to the chat", () => {
+    expect(STORY.back[0] - STORY.hold).toBeGreaterThanOrEqual(1.2);
+    expect(storyAt(4.3).backPressed).toBe(false);
+    expect(storyAt(4.5).backPressed).toBe(true);
+    expect(storyAt(4.8).backPressed).toBe(false);
+    expect(storyAt(4.7).slide).toBe(0);
+    expect(storyAt(4.9).slide).toBeGreaterThan(0);
+    expect(storyAt(4.9).slide).toBeLessThan(1);
+    expect(storyAt(5.1).slide).toBe(1);
   });
 
   it("types her question a word at a time, sends it, and it lands", () => {
-    const mid = storyAt(4.35).typed;
+    const mid = storyAt(5.55).typed;
     expect(ASK.startsWith(mid)).toBe(true);
     expect(mid.length).toBeGreaterThan(0);
     expect(mid).not.toBe(ASK);
-    expect(storyAt(4.7)).toMatchObject({ typed: ASK, sendPressed: true, asked: false });
-    expect(storyAt(4.85)).toMatchObject({ typed: "", sendPressed: false, asked: true });
+    expect(storyAt(5.9)).toMatchObject({ typed: ASK, sendPressed: true, asked: false });
+    expect(storyAt(6.05)).toMatchObject({ typed: "", sendPressed: false, asked: true });
   });
 
-  it("writes the answer, the fix whole by 6.7 s, then the chips", () => {
-    expect(storyAt(5.2).p1).toBe("");
-    expect(P1.startsWith(storyAt(5.6).p1)).toBe(true);
-    expect(storyAt(6.1).p1).toBe(P1);
-    expect(storyAt(6.2).p2).toBe("");
-    expect(storyAt(6.7)).toMatchObject({ p1: P1, p2: P2, chips: false });
-    expect(storyAt(6.8).chips).toBe(true);
+  it("writes the answer, the fix whole by 7.9 s, then the chips", () => {
+    expect(storyAt(6.4).p1).toBe("");
+    expect(P1.startsWith(storyAt(6.8).p1)).toBe(true);
+    expect(storyAt(7.3).p1).toBe(P1);
+    expect(storyAt(7.4).p2).toBe("");
+    expect(storyAt(7.9)).toMatchObject({ p1: P1, p2: P2, chips: false });
+    expect(storyAt(8.0).chips).toBe(true);
+  });
+
+  it("stands still on the finished chat only as long as it takes to read the fix (owner 2026-12-08: less still at the end)", () => {
+    const still = STORY.fadeOut[0] - STORY.chips;
+    expect(still).toBeGreaterThanOrEqual(2);
+    expect(still).toBeLessThanOrEqual(3);
   });
 
   it("fades out, comes back at 0:01.5, and loops from there", () => {
-    expect(storyAt(10.9).fade).toBe(1);
-    expect(storyAt(11.15).fade).toBeGreaterThan(0);
-    expect(storyAt(11.15).fade).toBeLessThan(1);
-    const back = storyAt(11.45);
+    expect(storyAt(10.5).fade).toBe(1);
+    expect(storyAt(10.75).fade).toBeGreaterThan(0);
+    expect(storyAt(10.75).fade).toBeLessThan(1);
+    const back = storyAt(11.05);
     expect(back).toMatchObject({ count: "995", slide: 0, p2: "", vt: STORY.start });
     expect(back.fade).toBeGreaterThan(0);
     expect(back.fade).toBeLessThan(1);

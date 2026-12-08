@@ -6,7 +6,7 @@ import { usePaused } from "./pause";
 import { usePrefersReducedMotion } from "./use-in-view";
 
 /**
- * Clips that play while on screen, inside `root` (formats.tsx's strip, remixers.tsx's pairs, results.tsx's panes): nothing is fetched until the page has loaded (the headline stays the largest
+ * Clips that play while on screen, inside `root` (formats.tsx's strip, remixers.tsx's pairs, results.tsx's panes, founder.tsx's posts): nothing is fetched until the page has loaded (the headline stays the largest
  * paint, and the clips never compete with it on a slow phone). Then each clip gets its source when it comes near the
  * screen, plays muted while it is on screen and pauses when it leaves. Under the page's pause or reduced motion none
  * plays: the stills stay. A phone that refuses to autoplay (low-power mode) keeps the still too.

@@ -13,9 +13,8 @@ import { WORDS } from "./words";
  * One of the pair (VolumeReel's "Viral post | VolumeReel" pair, owner 2026-12-08): a tall 9:16 card, which video it is
  * in a chip at the top ("Posted on a guess", "Tested first"), the post's own picture (real) or a drawn stand-in (no
  * picture: a play mark and two caption bars), its clip over the picture where it has one, and at its foot its views,
- * large. A mock's picture and clip are a drawn loop (scripts/landing-mock-result-loops.mjs; owner 2026-12-08: "add mock
- * videos", faceless): soft light, no face, no footage, no real post. The tested one has the brighter edge and the full
- * tone.
+ * large. A mock's picture and clip are a faceless stock clip (scripts/landing-mock-clips.mjs; owner 2026-12-08: "add
+ * mock videos"): no one in view, no real creator's post. The tested one has the brighter edge and the full tone.
  */
 function Pane({ e, which }: { e: ResultEntry; which: "guessed" | "tested" }) {
   const w = WORDS.results;
