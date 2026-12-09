@@ -6,6 +6,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { TRIAL } from "@/lib/pricing";
 import { COVERS } from "../cover-row-data";
+import { FLOP_TO_VIRAL } from "../flop-to-viral-data";
 import { AttilaLanding } from "../landing";
 import styles from "../landing.module.css";
 import { handleOf, LEDGER, SMALLEST } from "../ledger-data";
@@ -38,14 +39,19 @@ describe("AttilaLanding", () => {
     expect(container.querySelector("#why")).toBeNull();
   });
 
-  it("leads with the pill, the live count you can steal, the goal in grey, a real post opened by TikTok's icon, the covers", () => {
+  it("leads with the pill, the headline with \"go viral\" in the accent, its end in grey, a real post opened by TikTok's icon, the covers", () => {
     render(<AttilaLanding />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    // the headline as a reader hears it: the dataset's counted figure (scale.ts, the owner's), what it is, the goal
-    expect(h1).toHaveAccessibleName(`${count(SCALE.dataset)} ${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-    expect(count(SCALE.dataset)).toBe("10,283,914");
-    // (compared as written: the matcher folds the no-break space that keeps "1M views" on one line)
+    // the headline as a reader hears it (owner 2026-12-09): one sentence; no live count in it any more
+    expect(h1).toHaveAccessibleName(`${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
+    expect(h1).toHaveAccessibleName("Know if your video will go viral before you post it.");
+    expect(h1.textContent).not.toContain(count(SCALE.dataset));
+    // one block of text (its largest paint): the accent an inline <b> holding the title's end, the grey half a <span>
+    // after a break
+    expect(h1.querySelector(":scope > b")!.textContent).toBe(WORDS.hero.titleHot);
+    expect(h1.querySelector(":scope > br")).not.toBeNull();
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
+    expect(h1.querySelectorAll("div, p")).toHaveLength(0);
     const hero = h1.closest("section")!;
     // the pill over the headline (owner 2026-12-08): the app's Audience glyph, "Simulate how your audience reacts to your
     // video" (the tail shows from 480 px), a cream arrow; one tap to the simulation's section
@@ -89,10 +95,12 @@ describe("AttilaLanding", () => {
     expect(within(screen.getByRole("contentinfo")).getByText(WORDS.brand.line)).toBeInTheDocument();
     // no rating and no proof block while proof-data.ts holds only open slots
     expect(hero.textContent).not.toMatch(/Placeholder/);
-    // no review pill under the button for now (owner 2026-12-08: "remove the review pill for now"); the strip of real
-    // posts follows the button
+    // no review pill under the button for now (owner 2026-12-08: "remove the review pill for now"); the pair (604 views
+    // beside 2M, owner 2026-12-09) follows the button, the strip of real posts follows the pair
     expect(hero.querySelector("[data-trust]")).toBeNull();
-    expect(hero.querySelector("[data-formats]")!.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
+    const pair = hero.querySelector("[data-vs]")!;
+    expect(pair.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
+    expect(pair.nextElementSibling).toBe(hero.querySelector("[data-formats]"));
   });
 
   it("starts from the hero, the offer (its plan) and the close (the button alone), with the same plain link", () => {
@@ -161,6 +169,14 @@ describe("AttilaLanding", () => {
     expect(document.querySelector("section[aria-labelledby='attila-hero'] p")!.textContent).toContain(handleOf(LEDGER[0]!));
     for (const c of COVERS.filter((x) => x.url !== LEDGER[0]!.url)) expect(outside, handleOf(c)).not.toContain(handleOf(c).slice(1));
     for (const post of LEDGER.slice(1)) expect(outside).not.toContain(handleOf(post).slice(1));
+    // the pair under the hero's button (owner 2026-12-09): her @ on each of her own two posts, read from its link, and
+    // nowhere else on the page
+    const pair = document.querySelector<HTMLElement>("[data-vs]")!;
+    for (const run of [FLOP_TO_VIRAL.flop, FLOP_TO_VIRAL.hit]) {
+      const card = within(pair).getByRole("region", { name: WORDS.flop.card(run.views) });
+      expect(card.textContent!.split(handleOf(run))).toHaveLength(2);
+    }
+    expect(document.body.textContent!.replace(pair.textContent!, "")).not.toContain(handleOf(FLOP_TO_VIRAL.flop).slice(1));
   });
 
   it("is cut: no tour, no band cards, no logo wall, no method, no cost panels; nothing announced as coming; no vendor named", () => {

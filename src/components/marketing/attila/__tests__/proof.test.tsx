@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Founder } from "../founder";
 import { AttilaLanding } from "../landing";
 import { COVERS } from "../cover-row-data";
+import { FLOP_TO_VIRAL } from "../flop-to-viral-data";
 import { Formats } from "../formats";
 import { handleOf } from "../ledger-data";
 import { FOUNDER, RATING, RESULTS, type ResultEntry } from "../proof-data";
@@ -22,12 +23,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const MOCKS = [...RATING, ...RESULTS, ...FOUNDER].filter((e) => e.mock);
-/** Every word of a mock entry a visitor could read: names, handles, quotes, results. */
+const MOCKS = [...RATING, ...RESULTS, ...FOUNDER, FLOP_TO_VIRAL].filter((e) => e.mock);
+/** Every word of a mock entry a visitor could read: names, handles, quotes, results; the pair's stand-in reads. */
 const mockWords = [
   ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, `${e.tested.views} views`]),
   ...FOUNDER.filter((e) => e.mock).flatMap((e) => [e.name, e.quote]),
   ...RATING.filter((e) => e.mock).map((e) => `${e.count} reviews`),
+  ...[FLOP_TO_VIRAL].filter((e) => e.mock).flatMap((e) => [e.flop.sentence, e.hit.sentence]),
 ];
 
 /** Every text node on the page that holds a mock entry's words: each must stand inside a marked mock ([data-mock]). */
@@ -79,6 +81,8 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(container.querySelector("[data-mock]")).toBeNull();
     for (const id of ["results", "founder"]) expect(document.getElementById(id)).toBeNull();
     expect(container.querySelector("[data-trust]")).toBeNull();
+    // the pair under the hero's button (its Attila figures are stand-ins) is not drawn at all
+    expect(container.querySelector("[data-vs]")).toBeNull();
     // the strip of real posts is real data, not proof: it stays, and nothing in it says mock
     expect(container.querySelector("[data-formats]")).not.toBeNull();
     const text = container.textContent!;
@@ -134,8 +138,8 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     for (const f of clientFiles) {
       const text = readFileSync(join(dir, f), "utf8");
       expect(text, f).not.toMatch(/proof-gate/);
-      // a browser part may take the entries' types from the data file, never the entries
-      for (const line of text.split("\n").filter((l) => /from "\.{1,2}\/proof-data"/.test(l))) expect(line, f).toMatch(/^import type /);
+      // a browser part may take the entries' types from the data files, never the entries
+      for (const line of text.split("\n").filter((l) => /from "\.{1,2}\/(proof-data|flop-to-viral-data)"/.test(l))) expect(line, f).toMatch(/^import type /);
     }
     expect(readFileSync(join(dir, "proof-gate.ts"), "utf8").startsWith('import "server-only";')).toBe(true);
   });

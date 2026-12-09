@@ -1,0 +1,121 @@
+/*
+ * The pair under the hero's button (flop-to-viral.tsx; owner 2026-12-09, the approved sketch .scratch/hero-vs/): the
+ * post that flopped beside the one that went viral, each in a card with its clip, Attila's score, the still-watching
+ * line with a point riding it at the clip's own time, the scenes under the line, one sentence. It ends with the cards
+ * side by side. Sizes are the sketch's at 390 wide. Tokens: the landing's (landing.module.css .root); the app's coral
+ * for who left (--color-below / -text, dark), the one accent here.
+ */
+
+.vs {
+  --below: #ff5f4c; /* the app's --color-below, dark */
+  --below-text: var(--coral-deep); /* --color-below-text, dark: #ff8778 */
+  --surface: #1f1f1f;
+  max-width: 380px;
+  margin: 28px auto 0;
+  text-align: left;
+}
+
+/* the mark on the stand-in figures (proof-parts.tsx MockTag), small, top right over the header row */
+.tag { display: flex; justify-content: flex-end; margin: 0 0 6px; }
+
+/* ── the header row: the two posts' views, the word under each, one arrow between them; no colour ── */
+.head { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; text-align: center; }
+.views { font-size: 22px; line-height: 26px; font-weight: 700; letter-spacing: -0.03em; color: var(--text); }
+.word { margin-top: 2px; font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: normal; color: var(--mute); }
+.arrow {
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  display: block;
+  width: 40px;
+  height: 20px;
+  margin-left: -20px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── the two cards ── */
+.cards { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; margin-top: 12px; }
+.card { min-width: 0; padding: 6px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+
+/* the clip: its still under it until it plays (strip-clips.tsx sets data-on), the creator's @ at its foot */
+.clip { position: relative; height: 250px; overflow: hidden; border-radius: 11px; background: #262626; }
+.clip img,
+.clip video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.clip video { opacity: 0; transition: opacity 0.3s ease; }
+.clip video[data-on] { opacity: 1; }
+.who {
+  position: absolute;
+  left: 10px;
+  right: 8px;
+  bottom: 8px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: normal;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.body { padding: 12px 6px 8px; }
+/* the score and "/100" on one baseline; no "Score" label */
+.score { display: flex; align-items: baseline; gap: 3px; margin: 0; }
+.score b { font-size: 34px; line-height: 34px; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--text); }
+.score span { font-size: 13px; line-height: 16px; font-weight: 640; letter-spacing: normal; color: var(--faint); }
+
+/* the still-watching line (the app's MiniCurve geometry): the area under it in the ink at 5%, a hairline base, the line
+   in the ink; no coral, no band, no ticks. Its end label under the line's end. */
+.line { margin-top: 12px; }
+.line svg { display: block; overflow: visible; }
+.area { fill: rgba(239, 239, 239, 0.05); }
+.base { fill: none; stroke: var(--line); }
+.stroke { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.end { font-size: 11px; font-weight: 650; letter-spacing: normal; fill: var(--text); font-variant-numeric: tabular-nums; }
+/* the point riding the line at the clip's time */
+.halo { fill: var(--text); opacity: 0.16; }
+.dot { fill: var(--text); }
+
+/* the scenes under the line, on its time axis (the app's SceneStrip): one tile per scene, its frame repeated */
+.strip { position: relative; height: 30px; margin-top: 6px; }
+.tile { position: absolute; top: 0; bottom: 0; }
+/* a scene the clip has not reached yet */
+.tile[data-ahead] { opacity: 0.4; }
+.frames { position: absolute; inset: 0; display: flex; overflow: hidden; border-radius: 8px; background: var(--sunk); box-shadow: 0 0 0 1px var(--line); }
+.frames img { display: block; height: 100%; min-width: 0; flex: 1; object-fit: cover; object-position: 50% 14%; }
+/* the named scene: the app's coral mark (a wash and a 2 px ring) */
+.mark { position: absolute; inset: 0; border-radius: 8px; background: rgba(255, 95, 76, 0.35); box-shadow: inset 0 0 0 2px var(--below); }
+/* the strip's playhead, at the point's x: 3 over and under the strip */
+.playhead {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.say { margin: 8px 0 0; font-size: 13px; line-height: 17px; font-weight: 600; letter-spacing: -0.005em; color: var(--text); }
+.say[data-flop] { color: var(--below-text); }
+
+/* ── the reveal, once, the first time the cards come on screen (flop-to-viral-board.tsx): "pre" is the state before
+   it, "run" the move. Cards already on screen as the page opens, and cards under reduced motion, stay as drawn. ── */
+[data-phase="pre"] .stroke { stroke-dashoffset: 1; }
+[data-phase="pre"] .area,
+[data-phase="pre"] .end { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .tile { transition: opacity 250ms; }
+  /* the line draws from the left over the count's 2 s, easing out (cubic); the area and the label show half way */
+  [data-phase="run"] .stroke { transition: stroke-dashoffset 2s cubic-bezier(0.33, 1, 0.68, 1); }
+  [data-phase="run"] .area { transition: opacity 700ms 1s; }
+  [data-phase="run"] .end { transition: opacity 500ms 1s; }
+}

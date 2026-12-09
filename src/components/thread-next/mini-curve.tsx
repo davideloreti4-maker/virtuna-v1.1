@@ -35,6 +35,26 @@ export function bandSpan(x0: number, x1: number, width: number): { x0: number; x
   return { x0: start, x1: start + MIN_BAND };
 }
 
+/**
+ * Where a time and a share still watching stand on a line `width` × `height`: x along the clip, y 3 inside the top
+ * (100%) and the bottom (0%). Shared with the landing's pair under the hero (marketing/attila/flop-to-viral-board.tsx).
+ */
+export function curveScale(clipS: number, width: number, height: number) {
+  return {
+    x: (t: number) => (Math.max(0, Math.min(clipS, t)) / clipS) * width,
+    y: (pct: number) => 3 + (1 - Math.max(0, Math.min(100, pct)) / 100) * (height - 6),
+  };
+}
+
+/** The line through `points` (`[seconds, percent still watching]`) as drawn: monotone, never past its points. */
+export function curvePath(points: readonly (readonly [number, number])[], clipS: number, width: number, height: number): string {
+  const { x, y } = curveScale(clipS, width, height);
+  return monotonePath(
+    points.map(([t]) => x(t)),
+    points.map(([, pct]) => y(pct)),
+  );
+}
+
 export function MiniCurve({
   points,
   clipS,
@@ -57,12 +77,8 @@ export function MiniCurve({
   const clipId = useId();
   if (points.length < 2 || !(clipS > 0) || !(width > 0) || !(height > 6)) return null;
 
-  const x = (t: number) => (Math.max(0, Math.min(clipS, t)) / clipS) * width;
-  const y = (pct: number) => 3 + (1 - Math.max(0, Math.min(100, pct)) / 100) * (height - 6);
-  const line = monotonePath(
-    points.map(([t]) => x(t)),
-    points.map(([, pct]) => y(pct)),
-  );
+  const { x } = curveScale(clipS, width, height);
+  const line = curvePath(points, clipS, width, height);
   const base = height - 1;
   // Scene borders: as given, or every point but the first (0:00) and the last (the end of the clip).
   const ticks = (tickTimes ?? points.slice(1, -1).map(([t]) => t)).map(x);

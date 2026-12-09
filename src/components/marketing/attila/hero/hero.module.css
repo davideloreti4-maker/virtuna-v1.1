@@ -25,7 +25,7 @@
 /* the pill over the headline (owner 2026-12-08): the app's Audience glyph in a round chip, "Simulate how your audience
    reacts" in the full tone ("to your video" after it, in the grey, from 480 px), the arrow in a cream chip that steps
    right on hover, and the light lapping its hairline (owner 2026-12-07). Matte: a faint fill, a 10%
-   hairline, no accent (the count under it holds the accent), no glow. 32 tall: its padding round the 24 px chips. */
+   hairline, no accent (the headline under it holds the accent), no glow. 32 tall: its padding round the 24 px chips. */
 .pill {
   position: relative;
   display: inline-flex;
@@ -111,10 +111,24 @@
   color: var(--text);
   text-wrap: balance;
 }
-/* the headline's second tone: the goal, in the quiet grey, on its own line by the <br> before it (hero.tsx). Inline,
-   not a block, so the browser scores the headline as one block of text, its largest paint (the count's own spans are
-   not this) */
+/* the headline's second tone: its end, in the quiet grey, on its own line by the <br> before it (hero.tsx). Inline,
+   not a block, so the browser scores the headline as one block of text, its largest paint */
 .h1 > span { color: rgba(255, 255, 255, 0.42); }
+/* "go viral" (owner 2026-12-09): the headline's one accent, the one its live count had (landing.module.css .figure,
+   .live: the coral lit from above, clipped to the glyphs; no glow). Inline, in the headline's own weight and tracking
+   (a bare <b> renders "bolder") */
+.hot {
+  font-weight: inherit;
+  letter-spacing: inherit;
+  color: var(--coral);
+  background-image: linear-gradient(180deg, #ff9e93, var(--coral) 50%, #e84f4f);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+@media (forced-colors: active) {
+  .hot { -webkit-text-fill-color: currentColor; }
+}
 /* under 360 px the headline steps down to 34 (owner 2026-12-07): at 36 the owner's 357-wide phone broke it to five
    lines; 34 keeps it to four down to 344. Nothing from 360 up changes. */
 @media (max-width: 359.98px) {
