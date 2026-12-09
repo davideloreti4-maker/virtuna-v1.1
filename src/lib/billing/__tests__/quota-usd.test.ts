@@ -70,8 +70,8 @@ describe("the flag", () => {
 });
 
 describe("under usd, a paying user is measured in dollars and sees a percentage", () => {
-  it("Creator at $1.85: allowed at 74%, counted from Monday in the meter's env", async () => {
-    service.spend = 1.85;
+  it("Creator at $1.30: allowed at 74%, counted from Monday in the meter's env", async () => {
+    service.spend = 1.3;
     const v = await checkCreditQuota(userClient(), U1, "starter", "hooks", 1, NO_TRIAL, NOW);
     expect(v).toEqual({
       meter: "usd",
@@ -87,12 +87,12 @@ describe("under usd, a paying user is measured in dollars and sees a percentage"
     });
     expect(service.calls).toEqual([{ fn: "usage_usd_since", p_user_id: "u1", p_since: MONDAY, p_env: "local" }]);
   });
-  it("is cost-blind: $2.49 still admits a 10-credit Reading", async () => {
-    service.spend = 2.49;
+  it("is cost-blind: $1.74 still admits a 10-credit Reading", async () => {
+    service.spend = 1.74;
     expect(await checkCreditQuota(userClient(), U1, "starter", "score", 10, NO_TRIAL, NOW)).toMatchObject({ allowed: true });
   });
   it("refuses at the budget with the allowance reason", async () => {
-    service.spend = 2.5;
+    service.spend = 1.75;
     expect(await checkCreditQuota(userClient(), U1, "starter", "hooks", 1, NO_TRIAL, NOW)).toMatchObject({ allowed: false, reason: "allowance", percentUsed: 100 });
   });
   it("Studio's wall is the week, never fair_use", async () => {
@@ -153,7 +153,7 @@ describe("getCreditQuotaVerdict under usd", () => {
   it("reads the row and meters a chat turn", async () => {
     service.spend = 0.5;
     const v = await getCreditQuotaVerdict(userClient({ row: { virtuna_tier: "starter" } }), U1, "chat", 0, NOW);
-    expect(v).toMatchObject({ meter: "usd", allowed: true, percentUsed: 20 });
+    expect(v).toMatchObject({ meter: "usd", allowed: true, percentUsed: 28 });
   });
   it("a failed tier read fails open for a user and closed for an anonymous visitor, in the usd shape", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});

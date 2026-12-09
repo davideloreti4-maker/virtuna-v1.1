@@ -77,4 +77,13 @@ describe("ClaimAccountDialog", () => {
     expect(screen.getByText(/never creates a new account/i)).toBeTruthy();
     expect(screen.queryByText(/sign up/i)).toBeNull();
   });
+
+  it("says what carries over, and never names credits", () => {
+    render(<ClaimAccountDialog open onClose={vi.fn()} />);
+
+    expect(
+      screen.getByText("Link an account onto this session and the verdict opens — same thread, nothing starts over.")
+    ).toBeTruthy();
+    expect(screen.queryByText(/credit/i)).toBeNull();
+  });
 });

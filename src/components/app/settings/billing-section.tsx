@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CreditCard, ExternalLink, Calendar, Check } from "lucide-react";
 import { CheckoutModal } from "@/components/app/checkout-modal";
 import { Button } from "@/components/ui";
-import { useSubscription, type UsageData } from "@/hooks/use-subscription";
+import { creditUsage, useSubscription, type CreditUsage } from "@/hooks/use-subscription";
 import {
   PLANS,
   TRIAL,
@@ -68,7 +68,7 @@ export function BillingSection() {
   const {
     tier,
     status,
-    usage,
+    usage: anyUsage,
     isTrial,
     trialUsed,
     currentPeriodEnd,
@@ -93,6 +93,8 @@ export function BillingSection() {
 
   const plan = isPaidPlanId(tier) ? getPlan(tier) : null;
   // Something to spend = a paid plan, or a trial pool. `free` has neither.
+  // The credit meter's balance only (this legacy screen has no row for the weekly usage meter).
+  const usage = creditUsage(anyUsage);
   const hasBalance = usage !== null && (plan !== null || isTrial);
 
   return (
@@ -247,7 +249,7 @@ export function BillingSection() {
  * The balance, counted DOWN. "380 of 500 credits left" answers the question a customer actually
  * has; "12 used" makes them do the subtraction themselves.
  */
-function UsageCard({ usage, planName }: { usage: UsageData; planName: string | null }) {
+function UsageCard({ usage, planName }: { usage: CreditUsage; planName: string | null }) {
   const unlimited = usage.limit === null;
   const remaining = usage.remaining ?? 0;
   const pctUsed =

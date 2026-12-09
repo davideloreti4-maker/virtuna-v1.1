@@ -15,8 +15,6 @@ import {
 } from "@/components/library-next/chat-row";
 import { EARN } from "@/components/shell/nav-config";
 import { ChevronIcon } from "@/components/thread-next/field-icons";
-import { creditsLabel } from "@/components/thread-next/thread-field";
-import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { PlatformBadge, PlatformLogo, type PlatformId } from "@/components/brand/platform-logo";
 import { cn } from "@/lib/utils";
@@ -33,7 +31,7 @@ export type { HomeSkillId } from "./skill-chips";
  * reads the greeting's name, the chats and the sidebar's state.
  *
  *   phone                                desktop (beside the sidebar)
- *   opener ··············· 30 credits    (no top row: the sidebar has both)
+ *   opener                               (no top row: the sidebar has it)
  *   Good morning, Nia.                   the face, then the greeting, centred
  *   ♪ @nia · $0 of $65k earned ›         the same line, centred (the money part links to Earn)
  *   ┌ [1 Find | 2 Plan | 3 Post] ──────┐ the same card, in the field's 720
@@ -96,7 +94,6 @@ export interface HomeScreenProps {
   remixes?: React.ReactNode;
   /** The phone's way into the drawer (the creator's picture), first in the top row. Not given: none. */
   opener?: React.ReactNode;
-  credits: number | null;                    // null: unlimited or not loaded, no pill
   field: React.ReactNode;                    // the field block
   /** The armed skill (its chip pressed, its starters shown), or null for plain chat. */
   activeSkill: HomeSkillId | null;
@@ -251,7 +248,6 @@ export function HomeScreen({
   money,
   remixes,
   opener,
-  credits,
   field,
   activeSkill,
   slashOpen = false,
@@ -319,13 +315,6 @@ export function HomeScreen({
             <div data-part="opener" className="flex shrink-0 md:hidden">
               {opener}
             </div>
-          )}
-          {credits !== null && (
-            // The tag part, as the sidebar's balance is drawn; centred on the picture ((36 - 24) / 2).
-            // At the right with or without an opener beside it.
-            <Badge data-part="credits" className="mb-1.5 ml-auto tabular-nums">
-              {creditsLabel(credits)}
-            </Badge>
           )}
         </div>
 

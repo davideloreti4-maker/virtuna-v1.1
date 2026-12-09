@@ -137,6 +137,44 @@ describe("flag off: a new chat's first run, stopped while thinking", () => {
   });
 });
 
+describe("flag off: a chat send the weekly meter refuses (402, nothing saved)", () => {
+  it("puts the question back in the field and leaves the page as it was: no turn for it, not the thread", async () => {
+    threadFixture = { threadId: "t1", messages: [] };
+    chatReply = () =>
+      ({
+        ok: false,
+        status: 402,
+        json: async () => ({
+          error: "credit_quota_exceeded",
+          message: "You've used this week's usage. It resets on Monday.",
+          tier: "starter",
+          inTrial: false,
+          reason: "allowance",
+          percentUsed: 100,
+          resetsAt: "2026-12-14T00:00:00.000Z",
+        }),
+      }) as unknown as Response;
+    const onThreadChange = vi.fn();
+    renderWithClient(<Composer onThreadChange={onThreadChange} />);
+    await waitFor(() => expect(requests("/api/threads/open").length).toBeGreaterThan(0));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(onThreadChange).toHaveBeenLastCalledWith(false);
+
+    sendChat("what time of day should I post on tiktok?");
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("what time of day should I post on tiktok?"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+
+    expect(onThreadChange).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByText("what time of day should I post on tiktok?", { selector: "p" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("flag off: Retry on a failed chat", () => {
   it("sends the same ask again", async () => {
     chatReply = (signal, n) =>

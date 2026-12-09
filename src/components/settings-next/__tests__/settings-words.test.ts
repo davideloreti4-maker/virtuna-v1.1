@@ -10,16 +10,17 @@ import type { PlanView } from "@/lib/settings/plan-view";
 import {
   blockedBody,
   creditsLine,
-  creditsLost,
   creditsNote,
   deleteTitle,
   emailLine,
   opensWhop,
-  planCredits,
+  planUsage,
+  usageRow,
   planLine,
   startPlanLabel,
   startPlanLine,
 } from "../settings-words";
+import { localWhen } from "@/lib/billing/local-when";
 
 type Plan = Extract<PlanView, { kind: "plan" }>;
 const CREDITS = { left: 312, limit: 500, resetsOn: "14 Dec" };
@@ -30,10 +31,10 @@ describe("planLine: the line under the plan's name", () => {
   it.each<[string, PlanView, string]>([
     ["paid, renewing", plan(), "$49 a month · renews 14 Dec"],
     ["cancelled, still running", plan({ state: "cancelled" }), "Ends 14 Dec. Nothing more is billed."],
-    ["payment failed", plan({ state: "pastDue" }), "Whop couldn't take the payment. Update your card there to keep your credits."],
+    ["payment failed", plan({ state: "pastDue" }), "Whop couldn't take the payment. Update your card there to keep your plan."],
     ["in the trial", plan({ state: "trial", on: "29 Nov" }), "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
     ["Studio", plan({ name: "Studio", price: "$499 a month", on: "2 Dec", credits: "unlimited" }), "$499 a month · renews 2 Dec"],
-    ["no plan, trial unused", { kind: "none", trialAvailable: true }, "Try any plan for $1: 50 credits over 3 days."],
+    ["no plan, trial unused", { kind: "none", trialAvailable: true }, "Try any plan for $1 for 3 days."],
     ["no plan, trial used", { kind: "none", trialAvailable: false }, "Plans from $49 a month."],
   ])("%s", (_state, view, line) => {
     expect(planLine(view)).toBe(line);
@@ -76,8 +77,8 @@ describe("the credits and what stands at their right", () => {
 });
 
 describe("See plans", () => {
-  it("names each plan's credits as PLANS has them", () => {
-    expect(PLANS.map(planCredits)).toEqual(["500 credits a month", "1,500 credits a month", "Unlimited credits"]);
+  it("names each plan's usage as the landing cards do (1× / 5× / 20×)", () => {
+    expect(PLANS.map(planUsage)).toEqual(["1× usage", "5× more usage than Creator", "20× more usage than Creator"]);
   });
 
   it("the button names the plan, and the dollar while the trial is unused", () => {
@@ -88,8 +89,8 @@ describe("See plans", () => {
   });
 
   it("the line under it says what follows the trial, or how the plan is billed", () => {
-    expect(startPlanLine(CREATOR, true)).toBe("50 credits over 3 days, then $49 a month. Cancel any time on Whop.");
-    expect(startPlanLine(PRO, true)).toBe("50 credits over 3 days, then $99 a month. Cancel any time on Whop.");
+    expect(startPlanLine(CREATOR, true)).toBe("3 days, then $49 a month. Cancel any time on Whop.");
+    expect(startPlanLine(PRO, true)).toBe("3 days, then $99 a month. Cancel any time on Whop.");
     expect(startPlanLine(PRO, false)).toBe("Billed monthly by Whop. Cancel any time.");
   });
 });
@@ -115,9 +116,44 @@ describe("Account and Delete", () => {
     expect(deleteTitle(null)).toBe("Delete your account?");
   });
 
-  it("says the credits that are lost", () => {
-    expect(creditsLost(312)).toBe("The 312 credits left are lost.");
-    expect(creditsLost(1500)).toBe("The 1,500 credits left are lost.");
-    expect(creditsLost(1)).toBe("The 1 credit left is lost.");
+});
+
+describe("the weekly usage meter's row (spec 2026-12-08 §2)", () => {
+  // Monday 14 Dec 2026, 00:00 UTC: the week's reset. Thursday 10 Dec 17:12 UTC: a trial's end.
+  const WEEK = { percent: 74, resetsAt: "2026-12-14T00:00:00Z", inTrial: false };
+  const TRIAL_END = { percent: 40, resetsAt: "2026-12-10T17:12:00Z", inTrial: true };
+
+  it("a paid week: This week, when it resets in the viewer's time, the percentage", () => {
+    expect(usageRow(plan({ credits: null, meter: WEEK }), "Europe/Zurich")).toEqual({
+      label: "This week",
+      when: "Resets Monday 1:00 AM",
+      used: "74% used",
+      meterLabel: "Usage this week",
+    });
+    // The same instant, read in New York: Sunday evening.
+    expect(usageRow(plan({ credits: null, meter: WEEK }), "America/New_York")?.when).toBe("Resets Sunday 7:00 PM");
+  });
+
+  it("the trial: Your trial, when it ends", () => {
+    expect(usageRow(plan({ state: "trial", credits: null, meter: TRIAL_END }), "Europe/Zurich")).toEqual({
+      label: "Your trial",
+      when: "Ends Thursday 6:12 PM",
+      used: "40% used",
+      meterLabel: "Trial usage",
+    });
+  });
+
+  it("a cancelled plan says no reset (its line says when it ends); no instant says none", () => {
+    expect(usageRow(plan({ state: "cancelled", credits: null, meter: WEEK }), "Europe/Zurich")?.when).toBeNull();
+    expect(usageRow(plan({ credits: null, meter: { ...WEEK, resetsAt: null } }), "Europe/Zurich")?.when).toBeNull();
+    expect(localWhen("not a date")).toBeNull();
+  });
+
+  it("no meter (the credit meter, or no plan): no row, and never a word about credits or dollars in one", () => {
+    expect(usageRow(plan())).toBeNull();
+    expect(usageRow({ kind: "none", trialAvailable: true })).toBeNull();
+    const row = usageRow(plan({ credits: null, meter: { ...WEEK, percent: 100 } }), "Europe/Zurich")!;
+    expect(row.used).toBe("100% used");
+    expect(JSON.stringify(row)).not.toMatch(/credit|\$/);
   });
 });

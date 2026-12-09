@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TRIAL_BUDGET_USD, WEEKLY_BUDGET_USD } from "../budgets";
+import { USAGE_MULTIPLE } from "@/lib/pricing";
 import {
   billingMeter,
   budgetFor,
@@ -64,11 +65,16 @@ describe("weekWindow — Monday 00:00 UTC to the next Monday", () => {
 
 describe("budgetFor — the owner-locked budgets", () => {
   it("prices each plan per week, and free at zero", () => {
-    expect(WEEKLY_BUDGET_USD).toEqual({ free: 0, starter: 2.5, pro: 7, studio: 35 });
-    expect(budgetFor({ tier: "starter", inTrial: false })).toBe(2.5);
-    expect(budgetFor({ tier: "pro", inTrial: false })).toBe(7);
+    expect(WEEKLY_BUDGET_USD).toEqual({ free: 0, starter: 1.75, pro: 8.75, studio: 35 });
+    expect(budgetFor({ tier: "starter", inTrial: false })).toBe(1.75);
+    expect(budgetFor({ tier: "pro", inTrial: false })).toBe(8.75);
     expect(budgetFor({ tier: "studio", inTrial: false })).toBe(35);
     expect(budgetFor({ tier: "free", inTrial: false })).toBe(0);
+  });
+  it("keeps the plan cards' promise: each budget is Creator's times the plan's usage multiple (1× / 5× / 20×)", () => {
+    for (const id of ["starter", "pro", "studio"] as const) {
+      expect(WEEKLY_BUDGET_USD[id]).toBeCloseTo(WEEKLY_BUDGET_USD.starter * USAGE_MULTIPLE[id], 10);
+    }
   });
   it("the trial is one $0.75 pool on every plan, Studio included", () => {
     expect(TRIAL_BUDGET_USD).toBe(0.75);
@@ -100,7 +106,7 @@ describe("meterWindow — where spend counts from, and when it resets", () => {
 
   it("a paid week counts from Monday and resets next Monday", () => {
     expect(meterWindow({ tier: "starter", inTrial: false, trial: NO_TRIAL, now: NOW })).toEqual({
-      budgetUsd: 2.5,
+      budgetUsd: 1.75,
       since: at("2026-12-07T00:00:00Z"),
       resetsAt: at("2026-12-14T00:00:00Z"),
       inTrial: false,
@@ -228,8 +234,8 @@ describe("usageVerdict — allowed while spend is below the budget", () => {
   };
   const creator = { userId: "u1", tier: "starter" as const, inTrial: false, trial: NO_TRIAL, now: NOW, enforced: true };
 
-  it("Creator at $1.85 of $2.50: allowed, 74%, resets next Monday", async () => {
-    const { read, asked } = ledger(1.85);
+  it("Creator at $1.30 of $1.75: allowed, 74%, resets next Monday", async () => {
+    const { read, asked } = ledger(1.3);
     expect(await usageVerdict(creator, read)).toEqual({
       enforced: true,
       allowed: true,
@@ -242,12 +248,12 @@ describe("usageVerdict — allowed while spend is below the budget", () => {
     });
     expect(asked).toEqual([{ userId: "u1", since: MONDAY }]);
   });
-  it("Creator at exactly $2.50: refused, 100%, the allowance wall", async () => {
-    const v = await usageVerdict(creator, ledger(2.5).read);
+  it("Creator at exactly $1.75: refused, 100%, the allowance wall", async () => {
+    const v = await usageVerdict(creator, ledger(1.75).read);
     expect(v).toMatchObject({ allowed: false, percentUsed: 100, reason: "allowance" });
   });
   it("a single action may push past 100% — it was admitted below it", async () => {
-    expect(await usageVerdict(creator, ledger(2.49).read)).toMatchObject({ allowed: true, percentUsed: 99 });
+    expect(await usageVerdict(creator, ledger(1.74).read)).toMatchObject({ allowed: true, percentUsed: 99 });
   });
   it("the trial pool: $0.74 of $0.75 counted from the trial's start", async () => {
     const trial = { trialStartedAt: at("2026-12-08T09:00:00Z"), trialEndsAt: at("2026-12-11T09:00:00Z") };
@@ -263,7 +269,7 @@ describe("usageVerdict — allowed while spend is below the budget", () => {
     expect(asked).toEqual([]);
   });
   it("an upgrade lowers the percentage at once (same spend, Pro's budget)", async () => {
-    expect(await usageVerdict({ ...creator, tier: "pro" }, ledger(2.6).read)).toMatchObject({ allowed: true, percentUsed: 37 });
+    expect(await usageVerdict({ ...creator, tier: "pro" }, ledger(2.6).read)).toMatchObject({ allowed: true, percentUsed: 29 });
   });
   it("a downgrade can leave a user above 100% until Monday", async () => {
     expect(await usageVerdict(creator, ledger(3).read)).toMatchObject({ allowed: false, percentUsed: 100 });

@@ -951,6 +951,22 @@ describe("runChatAgentStream [billing]", () => {
     expect(toolResult?.content).toContain("You've used all 500 credits on your plan this month.");
   });
 
+  it("a REFUSED gate with no sentence of its own hands the model the weekly limit, never credits", async () => {
+    const billing = mkBilling({ allowed: false });
+    const stream = mockStream([
+      [toolName(0, "c1", "generate_ideas"), toolArgs(0, '{"topic": "a"}')],
+      [textChunk("You've hit this week's limit.")],
+    ]);
+
+    await runChatAgentStream(baseInput(), DEPS(stream, { skills: [mkSkill("generate_ideas")], billing }));
+
+    const secondRound = (stream as unknown as ReturnType<typeof vi.fn>).mock.calls[1]![0] as {
+      messages: Array<{ role: string; content?: string }>;
+    };
+    const toolResult = JSON.parse(secondRound.messages.find((m) => m.role === "tool")?.content ?? "{}");
+    expect(toolResult.tell_the_creator).toBe("You've hit this week's limit.");
+  });
+
   it("a REFUSED gate raises the credit wall, so chat is not a dead end at the paywall", async () => {
     // Without this the creator hits the wall as a sentence in the thread with no upgrade door —
     // and once the skill pill is gone, that is EVERY generator refusal. The dedicated routes all
@@ -1377,7 +1393,7 @@ describe("runChatAgentStream [forceSkill]", () => {
     // `skills: []` is what a sealed /go visitor gets (every generator is billable). A pin naming a
     // tool absent from `tools` would be rejected by the API outright; worse, honouring it would aim
     // the free door straight at the paid engine. It degrades to the ordinary unpinned turn.
-    const stream = mockStream([[textChunk("Making that needs an account with credits.")]]);
+    const stream = mockStream([[textChunk("Making that needs a plan.")]]);
 
     const res = await runChatAgentStream(baseInput({ forceSkill: "hooks" }), DEPS(stream, { skills: [] }));
 
@@ -1721,7 +1737,7 @@ describe("the unbound artefact guard — structure, not just quotation", () => {
 
   it("collapses a run of redacted items into ONE marker — five stacked reads as a malfunction", async () => {
     const out = await seen(PACK);
-    expect(out.match(/needs an account with credits/g) ?? []).toHaveLength(1);
+    expect(out.match(/\[the pack itself needs a plan\]/g) ?? []).toHaveLength(1);
   });
 
   it("leaves SHORT list items alone — a label is not a pack", async () => {
@@ -1821,7 +1837,7 @@ describe("a resume that withheld every generator is not an unpaid visitor", () =
   it("a paying creator: the directive says the skills already ran, and the stream is their own", async () => {
     const { out, res, system } = await runAs({ generatorsWithheld: true, sealedVisitor: false }, [[textChunk(QUOTED)]]);
     expect(system).toContain("already ran earlier in this answer");
-    expect(system).not.toContain("needs an account with credits");
+    expect(system).not.toContain("needs a plan");
     expect(system).not.toContain("NO content-generation tools");
     expect(out).toBe(QUOTED);
     expect(res.text).toBe(QUOTED);
@@ -1832,7 +1848,7 @@ describe("a resume that withheld every generator is not an unpaid visitor", () =
     expect(res.toolCalls[0]).toMatchObject({ name: "generate_hooks", ran: false, note: "already ran" });
     expect(res.skillRuns).toHaveLength(0);
     expect(toolResults).toContain("already ran in this answer");
-    expect(toolResults).not.toContain("needs an account with credits");
+    expect(toolResults).not.toContain("needs a plan");
   });
 
   it("a paying creator: a call to any other withheld paid skill is told to finish in words (owner 2026-12-07)", async () => {
@@ -1843,7 +1859,7 @@ describe("a resume that withheld every generator is not an unpaid visitor", () =
     expect(toolResults).toContain("finish the answer in words");
     expect(toolResults).toContain("send a new message");
     expect(toolResults).not.toContain("already ran");
-    expect(toolResults).not.toContain("needs an account with credits");
+    expect(toolResults).not.toContain("needs a plan");
     expect(system).toContain("No content tool is available while you finish it");
   });
 
@@ -1854,7 +1870,7 @@ describe("a resume that withheld every generator is not an unpaid visitor", () =
       expect(said.out).not.toContain("the $47 I lost every month without noticing");
       const called = await runAs({ generatorsWithheld, sealedVisitor: true }, withheldCall);
       expect(called.res.toolCalls[0]!.note).toBe("unknown skill");
-      expect(called.toolResults).toContain("needs an account with credits");
+      expect(called.toolResults).toContain("Making that needs a plan.");
     }
   });
 });

@@ -82,8 +82,8 @@ import { Button } from "@/components/ui/button";
 import { VideoUpload } from "@/components/app/video-upload";
 import { useAnalysisStream } from "@/hooks/queries/use-analysis-stream";
 import { STREAM_TIMEOUT_ERROR } from "@/lib/engine/stream-errors";
-import { useSubscription } from "@/hooks/use-subscription";
-import { isPaidPlanId, creditsRemainingLabel, creditCost, shownBalance } from "@/lib/pricing";
+import { creditUsage, useSubscription } from "@/hooks/use-subscription";
+import { isPaidPlanId, creditsRemainingLabel, creditCost } from "@/lib/pricing";
 import { useBoardStore } from "@/stores/board-store";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/components/ui/toast";
@@ -611,18 +611,21 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // has an allowance of 0 by design (no free plan), and "0 of 0 credits left" under the
   // composer would read as a bug rather than a price. Studio's unlimited has no number worth
   // printing on every screen either.
+  // The credit meter's balance only: under the weekly usage meter there is no count to print (flag off; the
+  // new look prints none either way).
+  const creditBalance = creditUsage(usage);
   const readingsBalanceLabel =
-    usage && usage.limit !== null && (isPaidPlanId(billingTier) || isTrial)
-      ? creditsRemainingLabel(usage)
+    creditBalance && creditBalance.limit !== null && (isPaidPlanId(billingTier) || isTrial)
+      ? creditsRemainingLabel(creditBalance)
       : null;
 
   // A footnote until it starts to bite — then it earns a semantic tone (the dosage rule: a
   // balance is not a place for brand colour).
-  const remainingReadings = usage?.remaining ?? 0;
+  const remainingReadings = creditBalance?.remaining ?? 0;
   const readingsBalanceTone =
-    usage?.limit && remainingReadings === 0
+    creditBalance?.limit && remainingReadings === 0
       ? "text-error"
-      : usage?.limit && remainingReadings <= Math.max(1, usage.limit * 0.2)
+      : creditBalance?.limit && remainingReadings <= Math.max(1, creditBalance.limit * 0.2)
         ? "text-warning"
         : "text-foreground-muted";
 
@@ -991,9 +994,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // list's rows, a send in the moment before the list's answer) is not named by a later send: its
   // stored title comes with the list at the fold, late but never wrong. A chat the list already
   // holds a title for is left alone. Flag off: nothing.
+  // Returns the hint's undo when it named the chat, for a first message the server refused before storing it (the
+  // weekly meter's 402): the name it had before comes back, unless another has been set since, and the chat's next
+  // first message names it.
   const namedThreadRef = useRef<string | null>(null);
   const hintThreadTitle = useCallback(
-    (ask: string) => {
+    (ask: string): (() => void) | undefined => {
       if (!NEW_LOOK_ENABLED) return;
       const id = useBoardStore.getState().activeThreadId;
       if (!id || namedThreadRef.current === id) return;
@@ -1001,8 +1007,15 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       if (listed?.find((t) => t.id === id)?.title?.trim()) return;
       const title = cleanThreadTitle(ask);
       if (!title) return;
+      const namedBefore = namedThreadRef.current;
+      const hintBefore = useShellStore.getState().threadTitleHint;
+      const hint = { id, title: shownThreadTitle(title) };
       namedThreadRef.current = id;
-      useShellStore.getState().setThreadTitleHint({ id, title: shownThreadTitle(title) });
+      useShellStore.getState().setThreadTitleHint(hint);
+      return () => {
+        if (namedThreadRef.current === id) namedThreadRef.current = namedBefore;
+        if (useShellStore.getState().threadTitleHint === hint) useShellStore.getState().setThreadTitleHint(hintBefore);
+      };
     },
     [queryClient],
   );
@@ -3229,12 +3242,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // Not `account`: its route stores its message (new look: at the start of the read, taken back out on
     // every exit that delivers no read; flag off: together with the read), so no message is left with no answer.
     const USER_TURN_TOOLS: ToolId[] = ["remix", "explore", "simulate", "predict", "test"];
+    // Returns the name's undo (`hintThreadTitle`) when this send named the chat.
     const captureUserTurn = (raw: string) => {
       const t = raw.trim();
       setLastUserTurn(t || null);
       // New look: the chat's name in the header (`hintThreadTitle`), from its first message only.
       // Every branch calls this after `ensureThreadForSend`, so the open chat is the send's own.
-      if (firstInChat) hintThreadTitle(t);
+      const unname = firstInChat ? hintThreadTitle(t) : undefined;
       // Persist the question so re-opening the thread restores the top "you asked"
       // bubble (issue 3). Fire-and-forget: the turn renders at the top via
       // lastUserTurn independent of persisted order, so it never needs awaiting.
@@ -3245,6 +3259,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       if (t && USER_TURN_TOOLS.includes(tool)) storeUserTurn(t, run);
       // The question a remix or explore Retry starts again (`runQuestionRef`); any other send clears it.
       runQuestionRef.current = t && (run === "remix" || run === "explore") ? { skill: run, text: t } : null;
+      return unname;
     };
 
     // Skills that persist into the open chat thread create it lazily on first send.
@@ -3318,7 +3333,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // ask must be non-empty (canSubmit already gates on trimmedUrl.length > 0).
     if (tool === "chat") {
       const ask = trimmedUrl;
-      captureUserTurn(ask);
+      // The question on screen before this send, put back if the meter refuses the plain turn (below).
+      const turnBefore = lastUserTurnRef.current;
+      const unname = captureUserTurn(ask);
       setUrl(""); // clear input after send
       armFired();
 
@@ -3398,7 +3415,18 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       armSentTurn("live");
       chat.reset(); // clear prior error/coldStart for the new turn
       // chat.start() does the full fetch+getReader SSE loop (BLOCKER-1 compliant)
-      await chat.start(ask, platform);
+      const outcome = await chat.start(ask, platform);
+      if (outcome === "refused") {
+        // The weekly meter refused the turn before anything was saved (402; the wall dialog is up), so the send
+        // leaves no trace: the question goes back into the field (unless something was typed there since), the
+        // turn on screen goes back to what it was (from Home that is none, so the screen is Home again), the chat
+        // is not named by it, and the send leaves no room (new look; the last two are no-ops flag off). The chat
+        // a send from Home made stays, as a refused video upload's does.
+        setUrl((cur) => (cur.trim() ? cur : ask));
+        setLastUserTurn((cur) => (cur === ask ? turnBefore : cur));
+        unname?.();
+        releaseSend();
+      }
       return;
     }
 
@@ -5481,7 +5509,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // by the field only. The shared sentences stay as they are (the legacy box shows them too).
     const submitErrorShown =
       submitError === ERROR_UPLOAD_FAILED || submitError === ERROR_SESSION_EXPIRED
-        ? `${submitError} No credits used.`
+        ? `${submitError} Nothing was charged.`
         : submitError;
     // Evidence staged (More's input, a drop): today's `acceptEvidenceFile`, then the video goes and
     // the field returns to chat (review ruling, fix round 2), so no pill is lit while send reads
@@ -5758,7 +5786,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         <ReadingLimitDialog
           open
           quota={stream.quotaError}
-          renewsAt={usage?.renewsAt ?? null}
+          renewsAt={creditBalance?.renewsAt ?? null}
           onClose={stream.clearQuotaError}
         />
       )}
@@ -5929,7 +5957,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           }
           // A balance only where it means something: a paid plan or a trial pool with a countable
           // limit (`readingsBalanceLabel`'s rule). An account with no plan still runs its skills.
-          credits={shownBalance(usage, billingTier, isTrial)}
           // The armed skill's chip shows pressed and its starters show (owner 2026-12-04); the chips
           // step aside while the "/" list is open over the field.
           activeSkill={homeSkillOf(activeTool)}

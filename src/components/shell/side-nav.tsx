@@ -5,9 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { GearSix, Plus, SidebarSimple, SignOut } from "@phosphor-icons/react";
 import { MavenLogo } from "@/components/brand/maven-logo";
-import { creditsLabel } from "@/components/thread-next/thread-field";
 import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,8 +18,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePinThread, useRenameThread, useThreadList } from "@/hooks/queries";
 import { libraryKeys } from "@/hooks/queries/use-library";
 import { useProfile } from "@/hooks/queries/use-profile";
-import { useSubscription } from "@/hooks/use-subscription";
-import { shownBalance } from "@/lib/pricing";
 import { initialAutoRail } from "@/lib/shell/side-nav-default";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -124,7 +120,6 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   // through, every Library list is marked old and the ones on screen are read again.
   const libraryFollows = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
   const { data: profile, isLoading: profileLoading } = useProfile();
-  const { usage, tier, isTrial } = useSubscription();
   const current = activePlace(pathname);
   const threadOpen = useShellStore((s) => s.threadOpen);
 
@@ -172,9 +167,6 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   // The connected account (primary first): its platform's mark on the picture, its handle under the name.
   const accountPlatform = platformIdOf(profile?.account?.platform);
   const accountHandle = profile?.account?.handle ?? null;
-  // The balance, as the phone's Home shows it: only for a paid plan or a trial pool with a
-  // countable limit (`shownBalance`). null = no plan, unlimited or not loaded: no tag.
-  const left = shownBalance(usage, tier, isTrial);
 
   const collapseButton = (
     <IconButton
@@ -330,7 +322,6 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
                       </span>
                     )}
                   </span>
-                  {left !== null && <Badge className="tabular-nums">{creditsLabel(left)}</Badge>}
                 </>
               )}
             </button>

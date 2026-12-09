@@ -83,7 +83,8 @@ describe("pricing — owner-locked plans", () => {
     expect(TRIAL.microcopy).toMatch(/then the plan price/i);
     expect(TRIAL.microcopy).toMatch(/cancel anytime/i);
     // ...and it must state the pool, in the unit the meter enforces.
-    expect(TRIAL.microcopy).toContain(`${TRIAL.credits} credits`);
+    // No credit count since the weekly usage meter (phase 3): users never see credits or dollars.
+    expect(TRIAL.microcopy).not.toMatch(/credit|\$\d+\.\d/i);
   });
 
   it("caps the trial pool at 50 credits — the leech guard", () => {

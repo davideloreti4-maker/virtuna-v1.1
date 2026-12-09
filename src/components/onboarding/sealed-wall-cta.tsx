@@ -62,8 +62,7 @@ export function SealedWallCta() {
             Unlock the simulation — {TRIAL.price}
           </Button>
           <p className="text-center text-[12px] leading-relaxed text-foreground/40">
-            {TRIAL.price} for {TRIAL.days} days of {PLAN.name} · {TRIAL.credits} credits,
-            then {PLAN.price}
+            {TRIAL.price} for {TRIAL.days} days of {PLAN.name}, then {PLAN.price}
             {PLAN.priceSuffix} — cancel anytime.
           </p>
         </>

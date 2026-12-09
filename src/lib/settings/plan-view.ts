@@ -19,7 +19,14 @@ export interface SubscriptionInput {
   trialUsed: boolean;
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
-  usage: { limit: number | null; remaining: number | null; renewsAt: string | null } | null;
+  /**
+   * Either meter's `usage` (hooks/use-subscription.ts): the credit balance, or the weekly usage meter's percentage
+   * (`BILLING_METER=usd`), told apart by `percentUsed`.
+   */
+  usage:
+    | { limit: number | null; remaining: number | null; renewsAt: string | null }
+    | { percentUsed: number; resetsAt: string | null; inTrial: boolean }
+    | null;
 }
 
 /** The live Whop read; null = not asked yet. */
@@ -29,9 +36,15 @@ export type PlanState = "renews" | "cancelled" | "pastDue" | "trial";
 
 export type PlanCredits = { left: number; limit: number; resetsOn: string | null } | "unlimited" | null;
 
+/**
+ * The weekly usage meter (spec 2026-12-08 §2): the percentage used and the instant it resets (ISO; the words put it
+ * in the viewer's local time). `inTrial`: the trial's one pool, which ends rather than resets.
+ */
+export type PlanMeter = { percent: number; resetsAt: string | null; inTrial: boolean } | null;
+
 export type PlanView =
   | { kind: "none"; trialAvailable: boolean }
-  | { kind: "plan"; name: string; price: string; state: PlanState; on: string | null; credits: PlanCredits };
+  | { kind: "plan"; name: string; price: string; state: PlanState; on: string | null; credits: PlanCredits; meter?: PlanMeter };
 
 /** "14 Dec"; in another year than `now`'s "14 Dec 2027"; null for no day or a bad one. */
 function day(iso: string | null | undefined, now: Date): string | null {
@@ -54,6 +67,11 @@ export function planViewOf(sub: SubscriptionInput, live: LiveInput, now: Date): 
   const on = sub.isTrial && !cancelled ? day(sub.trialEndsAt, now) : day(membership?.renewsAt ?? sub.currentPeriodEnd, now);
 
   const usage = sub.usage;
+  if (usage && "percentUsed" in usage) {
+    const percent = Math.min(100, Math.max(0, Math.floor(usage.percentUsed)));
+    const meter: PlanMeter = { percent, resetsAt: usage.resetsAt, inTrial: usage.inTrial };
+    return { kind: "plan", name: plan.name, price: `${plan.price} a month`, state, on, credits: null, meter };
+  }
   const credits: PlanCredits =
     usage === null
       ? null

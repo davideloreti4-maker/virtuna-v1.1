@@ -32,7 +32,7 @@ describe("See plans", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     press(seePlans());
     expect(await sheet()).toHaveAttribute("data-sheet-shell", "sheet");
-    expect(radios().map((r) => r.textContent)).toEqual(["Creator 500 credits a month $49", "Pro 1,500 credits a month $99", "Studio Unlimited credits $499"]);
+    expect(radios().map((r) => r.textContent)).toEqual(["Creator 1× usage $49", "Pro 5× more usage than Creator $99", "Studio 20× more usage than Creator $499"]);
     expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     await waitFor(() => expect(radio("Creator")).toHaveFocus());
   });
@@ -43,12 +43,12 @@ describe("See plans", () => {
     press(seePlans());
     const dialog = within(await sheet());
     expect(start()).toHaveTextContent("Start Creator for $1");
-    expect(dialog.getByText("50 credits over 3 days, then $49 a month. Cancel any time on Whop.")).toBeInTheDocument();
+    expect(dialog.getByText("3 days, then $49 a month. Cancel any time on Whop.")).toBeInTheDocument();
 
     press(radio("Pro"));
     expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
     expect(start()).toHaveTextContent("Start Pro for $1");
-    expect(dialog.getByText("50 credits over 3 days, then $99 a month. Cancel any time on Whop.")).toBeInTheDocument();
+    expect(dialog.getByText("3 days, then $99 a month. Cancel any time on Whop.")).toBeInTheDocument();
 
     press(start());
     expect(onStartPlan).toHaveBeenCalledTimes(1);

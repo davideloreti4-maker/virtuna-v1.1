@@ -215,11 +215,14 @@ export function PersonaChatDrawer({
       } catch (err) {
         if (isCreditWallRefusal(err) || isSessionExpiredRefusal(err)) {
           // A dialog is up (the wall, or the dead session) and nothing was saved: no error line under it, and the
-          // optimistic question comes back off the drawer and into the composer.
-          if (!isRetry) {
-            setTurns((prev) => prev.slice(0, -1));
-            setAsk(question);
-          }
+          // question comes back off the drawer and into the composer, unless something was typed there since. A
+          // fresh send's optimistic turn goes; so does a retry's, the failed first attempt's turn, left unanswered
+          // at the end of `turns` (with no error line it would offer no Retry either).
+          setTurns((prev) => {
+            const last = prev[prev.length - 1];
+            return last?.role === 'user' && last.text === question ? prev.slice(0, -1) : prev;
+          });
+          setAsk((cur) => (cur.trim() ? cur : question));
           setStreaming('');
           return;
         }

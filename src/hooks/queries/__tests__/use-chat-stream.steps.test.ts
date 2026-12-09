@@ -29,7 +29,7 @@ function mount(chat: ReturnType<typeof controlled>) {
     String(url).endsWith("/api/tools/chat/stop") ? new Response(null, { status: 204 }) : chat.response,
   ) as unknown as typeof fetch;
   const hook = renderHook(() => useChatStream());
-  let running: Promise<void> = Promise.resolve();
+  let running: Promise<unknown> = Promise.resolve();
   act(() => void (running = hook.result.current.start("q", "tiktok")));
   return { ...hook, running: () => running };
 }

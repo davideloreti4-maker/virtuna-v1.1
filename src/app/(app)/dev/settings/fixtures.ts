@@ -22,5 +22,12 @@ export const PAST_DUE: Plan = { ...PAID, state: "pastDue" };
 /** The $1 trial of Creator: 30 of 50 trial credits, it becomes the plan on 29 Nov. */
 export const IN_TRIAL: Plan = { ...PAID, state: "trial", on: "29 Nov", credits: { left: 30, limit: 50, resetsOn: "29 Nov" } };
 export const STUDIO: Plan = { ...planOf("studio"), state: "renews", on: "2 Dec", credits: "unlimited" };
+/**
+ * The weekly usage meter (BILLING_METER=usd): Creator at 74% of this week, resetting Monday 14 Dec 00:00 UTC (shown in
+ * the viewer's own time); the trial at 40% of its pool, ending Thursday 10 Dec 17:12 UTC; a week at 100%.
+ */
+export const USAGE: Plan = { ...PAID, credits: null, meter: { percent: 74, resetsAt: "2026-12-14T00:00:00Z", inTrial: false } };
+export const USAGE_TRIAL: Plan = { ...IN_TRIAL, credits: null, meter: { percent: 40, resetsAt: "2026-12-10T17:12:00Z", inTrial: true } };
+export const USAGE_FULL: Plan = { ...USAGE, meter: { percent: 100, resetsAt: "2026-12-14T00:00:00Z", inTrial: false } };
 export const NO_PLAN: PlanView = { kind: "none", trialAvailable: true };
 export const NO_PLAN_TRIAL_USED: PlanView = { kind: "none", trialAvailable: false };

@@ -580,13 +580,13 @@ export async function runSkillDispatch(
           messages.push({
             role: "tool",
             tool_call_id: call.id,
-            content: JSON.stringify({ error: "this skill costs credits and no billing seam is wired — it was not run" }),
+            content: JSON.stringify({ error: "this skill uses the creator's weekly usage and no billing seam is wired — it was not run" }),
           });
           continue;
         }
         const verdict = await till.authorize(skill.billable);
         if (!verdict.ok) {
-          toolCalls.push({ name: skill.name, args, ran: false, note: "refused: no credits" });
+          toolCalls.push({ name: skill.name, args, ran: false, note: "refused: no weekly usage left" });
           messages.push({
             role: "tool",
             tool_call_id: call.id,

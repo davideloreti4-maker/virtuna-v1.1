@@ -485,6 +485,52 @@ describe("useChatStream — the usd meter's chat wall (a pre-stream 402)", () =>
     expect(result.current.isDone).toBe(true);
   });
 
+  it("start resolves to 'refused' on the 402 alone: an answer, an error line and a refused resume resolve to undefined", async () => {
+    const { result } = renderHook(() => useChatStream());
+    const outcomeOf = async (res: Response, opts?: { resumeOf?: string }) => {
+      global.fetch = vi.fn().mockResolvedValueOnce(res);
+      let outcome: unknown = "unset";
+      await act(async () => {
+        outcome = await result.current.start("what should I post today?", "tiktok", undefined, opts);
+      });
+      return outcome;
+    };
+
+    expect(await outcomeOf(refusal())).toBe("refused");
+    expect(result.current.isDone).toBe(true);
+    expect(await outcomeOf(mockSSEResponse([encodeSSE("token", { delta: "Post daily." }), encodeSSE("done", {})]))).toBeUndefined();
+    expect(result.current.streamingText).toBe("Post daily.");
+    expect(await outcomeOf(new Response(JSON.stringify({ error: "boom" }), { status: 500 }))).toBeUndefined();
+    expect(result.current.error).not.toBeNull();
+    expect(await outcomeOf(new Response("{}", { status: 409 }), { resumeOf: "0f6b1a52-8f0e-4c4e-9a4b-2a0f6a1d9c11" })).toBeUndefined();
+    forgetResumesSent();
+  });
+
+  it("a 402 for a run already stopped is that run's to show: start resolves to undefined", async () => {
+    let answer!: (res: Response) => void;
+    global.fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes("/api/tools/chat/stop")
+        ? new Response(null, { status: 204 })
+        : new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+    ) as typeof fetch;
+    const { result } = renderHook(() => useChatStream());
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = result.current.start("what should I post today?", "tiktok");
+    });
+    act(() => result.current.stop());
+    answer(refusal());
+    let outcome: unknown = "unset";
+    await act(async () => {
+      outcome = await pending;
+    });
+    expect(outcome).toBeUndefined();
+    expect(result.current.isStopped).toBe(true);
+    expect(result.current.isDone).toBe(false);
+  });
+
   it("a resume refused with the 402 was never consumed: its turn's line keeps offering Retry the rest", async () => {
     const CUT = "0f6b1a52-8f0e-4c4e-9a4b-2a0f6a1d9c11";
     global.fetch = vi.fn().mockResolvedValueOnce(refusal());

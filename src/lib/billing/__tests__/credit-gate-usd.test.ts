@@ -66,7 +66,7 @@ describe("the usd 402 body", () => {
     expect(isCreditQuotaExceeded(body)).toBe(true);
     expect(body).toEqual({
       error: "credit_quota_exceeded",
-      message: "You've used this week's usage. It resets on Monday.",
+      message: "Upgrade to keep going now, or wait for the reset.",
       tier: "starter",
       inTrial: false,
       reason: "allowance",
@@ -81,12 +81,18 @@ describe("the usd 402 body", () => {
       { ...base, tier: "free", resetsAt: null },
       { ...base, tier: "free", isDemo: true, reason: "demo_used", resetsAt: null },
       { ...base, tier: "free", isDemo: true, reason: "trial_required", resetsAt: null },
+      { ...base, tier: "studio" },
     ];
     const sentences = walls.map((w) => quotaRefusalMessage(w));
     sentences.forEach(noMoney);
     expect(new Set(sentences).size).toBe(walls.length);
-    expect(sentences[1]).toBe("You've used your trial's usage. Your plan's weekly usage starts when the trial converts.");
+    expect(sentences[0]).toBe("Upgrade to keep going now, or wait for the reset.");
+    expect(sentences[1]).toBe("Your plan's weekly usage starts when the trial ends.");
     expect(sentences[2]).toBe("Start a plan — the $1 trial unlocks every skill for 3 days.");
+    // Studio has no plan above it: no upgrade offered.
+    expect(sentences[5]).toBe("Your usage resets every Monday.");
+    expect(quotaRefusalMessage({ ...base, tier: "pro" })).toBe("Upgrade to keep going now, or wait for the reset.");
+    expect(quotaRefusalMessage({ ...base, tier: "studio", inTrial: true })).toBe("Your plan's weekly usage starts when the trial ends.");
   });
   it("a credit verdict's body is exactly the credit shape: no meter, percentUsed or resetsAt leaks in", () => {
     const credit: CreditQuotaVerdict = {
@@ -117,14 +123,14 @@ describe("the usd 402 body", () => {
 
 describe("creditGate under usd", () => {
   it("a Creator at the budget gets the usd 402", async () => {
-    service.spend = 2.5;
+    service.spend = 1.75;
     const { client } = userClient({ virtuna_tier: "starter" });
     const { refusal } = await creditGate(client, U1, "hooks");
     expect(refusal?.status).toBe(402);
     const body = await refusal!.json();
     expect(body).toMatchObject({ error: "credit_quota_exceeded", percentUsed: 100, reason: "allowance" });
     expect(body).not.toHaveProperty("used");
-    expect(JSON.stringify(body)).not.toContain("2.5");
+    expect(JSON.stringify(body)).not.toContain("1.75");
   });
 });
 
@@ -148,7 +154,7 @@ describe("chatGate — plain chat turns are metered under usd only", () => {
     expect(await chatGate(userClient({ virtuna_tier: "starter" }).client, U1)).toBeNull();
   });
   it("at the budget: the usd 402", async () => {
-    service.spend = 2.5;
+    service.spend = 1.75;
     const res = await chatGate(userClient({ virtuna_tier: "starter" }).client, U1);
     expect(res?.status).toBe(402);
     expect(await res!.json()).toMatchObject({ error: "credit_quota_exceeded", percentUsed: 100 });

@@ -74,8 +74,8 @@ export function ClaimAccountDialog({
         <DialogHeader>
           <DialogTitle>One step left — make this room yours</DialogTitle>
           <DialogDescription>
-            Link an account onto this session and the verdict opens — same thread, same
-            credits, nothing starts over.
+            Link an account onto this session and the verdict opens — same thread, nothing
+            starts over.
           </DialogDescription>
         </DialogHeader>
 

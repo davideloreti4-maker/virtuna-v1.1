@@ -9,7 +9,7 @@ import { CheckoutModal } from "@/components/app/checkout-modal";
 import { createClient } from "@/lib/supabase/client";
 import { useSubscription } from "@/hooks/use-subscription";
 import { hasAccessToTier } from "@/lib/whop/config";
-import { PLANS, TRIAL, getPlan, creditsLabel, type PaidPlanId } from "@/lib/pricing";
+import { PLANS, TRIAL, USAGE_MULTIPLE, getPlan, usageLabel, type PaidPlanId } from "@/lib/pricing";
 
 /**
  * The /pricing page. Owner-locked 2026-07-13: three paid plans — Creator $49 · Pro $99
@@ -35,20 +35,19 @@ interface PricingFeature {
   values: Record<PaidPlanId, boolean | string>;
 }
 
-/** The meter cell: "500" / "1,500" / "Unlimited" — the row label carries the unit. */
-function creditsCell(planId: PaidPlanId): string {
-  const credits = getPlan(planId).creditsPerMonth;
-  return credits === null ? "Unlimited" : credits.toLocaleString("en-US");
+/** The usage cell: "1×" / "5×" / "20×" of Creator's weekly usage, the landing cards' multiples; the row label says what. */
+function usageCell(planId: PaidPlanId): string {
+  return `${USAGE_MULTIPLE[planId]}×`;
 }
 
 const features: PricingFeature[] = [
   {
     // The meter, first — it is what the plans are actually sold on.
-    name: "Credits a month",
+    name: "Usage",
     values: {
-      starter: creditsCell("starter"),
-      pro: creditsCell("pro"),
-      studio: creditsCell("studio"),
+      starter: usageCell("starter"),
+      pro: usageCell("pro"),
+      studio: usageCell("studio"),
     },
   },
   {
@@ -160,9 +159,8 @@ export function PricingSection() {
             <p className="mt-4 text-lg text-foreground-secondary max-w-xl mx-auto">
               {trialAvailable ? (
                 <>
-                  Every plan starts at {TRIAL.price} for {TRIAL.days} days — {TRIAL.credits}{" "}
-                  credits to judge it on your own videos. Cancel before it renews and
-                  you&apos;ve spent a dollar.
+                  Every plan starts at {TRIAL.price} for {TRIAL.days} days — enough to judge it on
+                  your own videos. Cancel before it renews and you&apos;ve spent a dollar.
                 </>
               ) : (
                 <>
@@ -223,7 +221,7 @@ export function PricingSection() {
                   </div>
                   {/* The meter, stated on the card — not buried in the table. */}
                   <p className="mt-2 text-sm text-foreground-secondary">
-                    {creditsLabel(plan)}
+                    {usageLabel(plan)}
                   </p>
                 </div>
                 {renderCTA(plan.id)}

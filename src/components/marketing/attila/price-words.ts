@@ -101,7 +101,7 @@ export type PriceWords = {
  * 20x"). The page says only these multiples, never tests or credits; the weekly budgets behind them are the usage-meter
  * session's (docs/superpowers/specs/2026-12-08-usage-meter-design.md), server-only, and must give what this says.
  */
-export const USAGE_MULTIPLE: Readonly<Record<LandingPlanId, number>> = { starter: 1, pro: 5, studio: 20 };
+export const USAGE_MULTIPLE = pricing.USAGE_MULTIPLE;
 
 /**
  * One plan card of the offer (offer-card.tsx, Opus Clip's card): its name, "Best value" when pricing marks it, who it is

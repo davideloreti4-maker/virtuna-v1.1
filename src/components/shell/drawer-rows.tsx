@@ -1,17 +1,14 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useId } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { GearSix, SignOut } from "@phosphor-icons/react";
 import { MavenLogo } from "@/components/brand/maven-logo";
-import { creditsLabel } from "@/components/thread-next/thread-field";
 import { PlatformBadge, type PlatformId } from "@/components/brand/platform-logo";
 import { Avatar } from "@/components/ui/avatar";
 import { useThreadList } from "@/hooks/queries";
-import { useSubscription } from "@/hooks/use-subscription";
-import { shownBalance } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { useBoardStore } from "@/stores/board-store";
@@ -39,7 +36,7 @@ import type { ThreadActions } from "./use-thread-actions";
  */
 export type DrawerChoice = { kind: "stay" } | { kind: "go" };
 
-/** The account as the drawer draws it. The balance is read by the block itself, on open. */
+/** The account as the drawer draws it. */
 export interface DrawerAccount {
   name: string;
   picture: string | null;
@@ -52,9 +49,6 @@ export interface DrawerRowsProps {
   actions: ThreadActions;
   account: DrawerAccount;
   choose(choice: DrawerChoice): void;
-  /** The last balance the drawer showed, kept by the frame (it outlives each opening, and goes with
-   *  a sign-out): drawn while the next read is out, so the name does not move on every opening. */
-  balanceRef: React.RefObject<number | null>;
 }
 
 /** A row: the sidebar's row at the phone's 44. SHELL_FOCUS: most rows sit in a scroll box. */
@@ -106,32 +100,11 @@ function LinkRow({
 }
 
 /**
- * The balance under the name, as the sidebar's tag words it. Its own component so the request goes
- * out when the drawer opens (the panel mounts only while open), on a phone only, not once per load.
- * While it loads, the balance shown last (nothing on a load's first opening); once the answer is
- * in, the fresh one. Nothing when there is no countable balance: the block's height does not change.
- */
-function Balance({ balanceRef }: { balanceRef: DrawerRowsProps["balanceRef"] }) {
-  const { usage, tier, isTrial, isLoading } = useSubscription();
-  const fresh = shownBalance(usage, tier, isTrial);
-  useEffect(() => {
-    if (!isLoading) balanceRef.current = fresh;
-  }, [isLoading, fresh, balanceRef]);
-  // Read while rendering on purpose: the ref is written only in the effect above, once an answer is
-  // in, and then `fresh` is drawn; so every render of a loading block reads the same value, the
-  // balance the last opening showed.
-  // eslint-disable-next-line react-hooks/refs
-  const left = isLoading ? balanceRef.current : fresh;
-  if (left === null) return null;
-  return <span className="truncate text-meta tabular-nums text-foreground-secondary">{creditsLabel(left)}</span>;
-}
-
-/**
  * What the phone's drawer holds, in the desktop sidebar's order and by its rules: Attila, New chat,
  * the places, You and Earn, Recent (All chats beside its label), then the account, Settings and Log
  * out. The middle scrolls when it does not fit; the top two rows and the account stay.
  */
-export function DrawerRows({ actions, account, choose, balanceRef }: DrawerRowsProps): React.JSX.Element {
+export function DrawerRows({ actions, account, choose }: DrawerRowsProps): React.JSX.Element {
   const pathname = usePathname();
   const recentLabelId = useId();
   const threadOpen = useShellStore((s) => s.threadOpen);
@@ -265,8 +238,8 @@ export function DrawerRows({ actions, account, choose, balanceRef }: DrawerRowsP
 
       <div className="flex shrink-0 flex-col gap-0.5">
         <div aria-hidden data-part="hairline" className={HAIRLINE} />
-        {/* One height whether the balance is there, on its way or absent, so nothing around it moves;
-            without the balance the name sits centred on the picture. Not a control. */}
+        {/* The name sits centred on the picture; no number under it (usage meter, phase 3: no balance in
+            the chrome). Not a control. */}
         <div data-part="account" className="flex h-14 shrink-0 items-center gap-2.5 px-1.5">
           <span className="relative inline-flex shrink-0">
             <Avatar src={account.picture ?? undefined} alt="" fallback={account.initials} size="sm" className="h-[30px] w-[30px]" />
@@ -274,7 +247,6 @@ export function DrawerRows({ actions, account, choose, balanceRef }: DrawerRowsP
           </span>
           <div className="flex min-w-0 flex-1 flex-col justify-center">
             <span className="truncate text-ui font-[640] text-foreground">{account.name}</span>
-            <Balance balanceRef={balanceRef} />
           </div>
         </div>
         <LinkRow href="/settings" label="Settings" icon={<GearSix size={18} aria-hidden />} choose={choose} />
