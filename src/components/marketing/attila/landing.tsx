@@ -12,6 +12,7 @@ import { PausedAttr } from "./pause-control";
 import { Questions } from "./questions";
 import { Remixers } from "./remixers";
 import { Steal } from "./steal/steal";
+import { TopBar } from "./top-bar";
 import { Viewers } from "./viewers";
 
 /**
@@ -19,7 +20,8 @@ import { Viewers } from "./viewers";
  * conversion"), each feature beside its proof: the hero and its audience test (#clone), who the 1,000 viewers are (the
  * same audience, told once, together), the steal story in the app's own screens, creators remixing (the proof stealing
  * works), the offer, the questions that answer it ("What happens after 3 days?") and the close with the footer.
- * Owner 2026-12-09: the results pair ("Same creator.", results.tsx) and the founder (founder.tsx) are off the page.
+ * Owner 2026-12-09: the results pair ("Same creator.", results.tsx) and the founder (founder.tsx) are off the page, and
+ * a bar over the header (top-bar.tsx) says the dataset and the action.
  *
  * All proof (rating, remix strip, the hero's pair) passes proof-gate.ts: a mock entry is always drawn with its MOCK
  * tag (in production only while the gate's switch is on), and a proof section with no entry to draw is not on the
@@ -32,6 +34,7 @@ export function AttilaLanding() {
     <div data-landing="attila" className={styles.root}>
       {/* first: marks <html> while the funnel is on, before the hero is drawn (field-room.tsx) */}
       <FieldRoom />
+      <TopBar />
       <Header />
       <main>
         <Hero />

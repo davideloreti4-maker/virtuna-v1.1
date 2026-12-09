@@ -192,6 +192,7 @@ describe("StartLink with the funnel on: the start is the hero's @ field", () => 
     const plan = (id: string) => within(container.querySelector<HTMLElement>(`[data-plan-card="${id}"]`)!).getByRole("link");
     return {
       float: container.querySelector<HTMLAnchorElement>("a[data-float-start]")!,
+      bar: container.querySelector<HTMLAnchorElement>("[data-top-bar] a")!,
       starter: plan("starter"),
       pro: plan("pro"),
       studio: plan("studio"),
@@ -227,6 +228,7 @@ describe("StartLink with the funnel on: the start is the hero's @ field", () => 
     }
     expect(starts()).toEqual([
       { where: "float" },
+      { where: "bar" },
       { where: "plan", plan: "starter" },
       { where: "plan", plan: "pro" },
       { where: "plan", plan: "studio" },

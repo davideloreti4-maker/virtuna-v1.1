@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DATASET_TICK_MS, datasetAt, SCALE } from "../scale";
+import { atLeast, DATASET_TICK_MS, datasetAt, SCALE } from "../scale";
 
 const DAY = 86_400_000;
 const since = Date.parse(SCALE.datasetSince);
@@ -29,5 +29,16 @@ describe("the dataset's live size", () => {
 
   it("adds one video every 8.64 s", () => {
     expect(DATASET_TICK_MS).toBe(8_640);
+  });
+});
+
+describe("a figure as a floor", () => {
+  it("says whole units, rounded down, so the + is never more than the count", () => {
+    expect(atLeast(SCALE.dataset)).toBe("10M+");
+    expect(atLeast(10_999_999)).toBe("10M+");
+    expect(atLeast(1_000_000)).toBe("1M+");
+    expect(atLeast(SCALE.views)).toBe("41B+");
+    expect(atLeast(7_463)).toBe("7K+");
+    expect(atLeast(999)).toBe("999");
   });
 });
