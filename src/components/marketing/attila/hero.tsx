@@ -4,7 +4,7 @@ import { MavenLogo } from "@/components/brand/maven-logo";
 import { cn } from "@/lib/utils";
 
 import { NAMED_END, shareWord, tcode } from "./hero/film-script";
-import { DatasetCount } from "./count-up";
+import { FlopToViral } from "./flop-to-viral";
 import { resultHtml } from "./hero/film-markup";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
@@ -192,9 +192,10 @@ function TikTokIcon() {
 /**
  * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the pill (owner
  * 2026-12-08: the app's Audience glyph, "Simulate how your audience reacts to your video", a cream arrow; it opens the
- * simulation's section under the hero), the headline (the dataset's live count in the
- * accent, and "you can steal"; the goal in the quiet grey), the line opened by TikTok's icon (a real post named by its
- * creator's @), the action (with "See how it works" beside it from 960 px), then the moving strip of real viral posts
+ * simulation's section under the hero), the headline (owner 2026-12-09: "Know if your video will go viral", "go viral"
+ * in the accent; "before you post it." in the quiet grey), the line opened by TikTok's icon (a real post named by its
+ * creator's @), the action (with "See how it works" beside it from 960 px), the pair under it (flop-to-viral.tsx: one
+ * creator's 604-view post beside her 2M one, a mock marked Example), then the moving strip of real viral posts
  * (formats.tsx). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
  * Then the simulation, a section of its own (#clone, owner 2026-12-08): its headline and line, the app's window across
@@ -241,8 +242,10 @@ export function Hero() {
       </a>
       <h1 id="attila-hero" className={h.h1}>
         {/* the grey half starts its own line with a break, not as a block: the whole headline stays one block of text,
-            so it is the page's largest paint (a block span is scored apart, and half the headline lost to the strip) */}
-        <DatasetCount /> {w.title} <br />
+            so it is the page's largest paint (a block span is scored apart, and half the headline lost to the strip).
+            "go viral", the title's end, in the accent (an inline <b>, not a block either) */}
+        {w.title.slice(0, w.title.length - w.titleHot.length)}
+        <b className={h.hot}>{w.titleHot}</b> <br />
         <span>{w.titleEnd}</span>
       </h1>
       <p className={h.sub}>
@@ -257,6 +260,9 @@ export function Hero() {
         {/* the review pill (trust.tsx, its entry in proof-data.ts RATING) is off the page until there are real numbers
             (owner 2026-12-08: "remove the review pill for now") */}
       </div>
+      {/* the pair under the button (owner 2026-12-09): 604 views beside 2M, Attila's read of each; a mock, so only where
+          mocks are allowed, marked Example (flop-to-viral.tsx) */}
+      <FlopToViral />
       <Formats />
     </section>
     {/* the simulation, a section of its own like the others (owner 2026-12-08: "move the simulation video and title

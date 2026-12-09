@@ -20,9 +20,7 @@ describe("WORDS", () => {
   it("types no price, trial length or credit count (those come from pricing)", () => {
     // The cost table's prices are what hiring people costs, not ours: the one place a typed price is right.
     // The word "credits" is fine ("What credits buy, on every plan"); a count of them ("50 credits", "1 credit") is not.
-    // The headline's grey half names the visitor's goal ("to make $10K+ a month", owner 2026-12-08), not our price:
-    // checked as written below, and left out here.
-    const ours = JSON.stringify({ ...WORDS, hero: { ...WORDS.hero, titleEnd: "" }, offer: { ...WORDS.offer, cost: [] } });
+    const ours = JSON.stringify({ ...WORDS, offer: { ...WORDS.offer, cost: [] } });
     expect(ours).not.toMatch(/\$\d|\b\d+ days\b|\b\d[\d,]*\s*credits?\b/);
   });
   it("uses none of the retired words", () => {
@@ -45,11 +43,13 @@ describe("WORDS", () => {
     // and only the ones the code calls (logos.test.ts)
     expect(text).not.toMatch(/Qwen|Gemini|DeepSeek|GPT|Claude|OpenAI|Anthropic/);
     // no outcome is promised and no count is typed here (scale.ts holds them, each with where it was counted). One line
-    // names a goal: the headline's grey half, as VolumeReel names its own ("to scale your app to $10K a month+"), owner
-    // 2026-12-07. It is a goal ("to make…"), never a promise ("you will make…"); owner 2026-12-08: "$10k+ per month".
-    const { titleEnd, ...hero } = WORDS.hero;
-    expect(titleEnd).toBe("to make $10K+\u00a0a\u00a0month.");
-    expect(titleEnd).not.toMatch(/you will|guarantee/i);
+    // says "go viral": the headline (owner 2026-12-09, the approved sketch), a question the visitor answers with a test
+    // before posting ("Know if your video will go viral before you post it."), never a promise that it will.
+    const { title, titleHot, ...hero } = WORDS.hero;
+    expect(`${title} ${WORDS.hero.titleEnd}`).toBe("Know if your video will go viral before you post it.");
+    expect(title.endsWith(` ${titleHot}`)).toBe(true);
+    expect(titleHot).toBe("go viral");
+    expect(title).not.toMatch(/you will|guarantee/i);
     expect(JSON.stringify({ ...WORDS, hero })).not.toMatch(/trained on|guarantee|go viral|\bmillion\b|\bbillion\b|you will get/i);
     // the window's caption says what the visitor does with the clone, before posting (owner 2026-12-08); the dataset is
     // the headline's
@@ -98,6 +98,12 @@ describe("WORDS", () => {
     expect(WORDS.trust.line("4.9", "312")).toBe("4.9 · 312 reviews");
     // a mock entry says so, in every environment (owner 2026-12-08)
     expect(WORDS.trust.mock).toBe("Example");
+    // the pair under the hero's button (owner 2026-12-09): the views passed in, the word under each, a card's name; never
+    // "before" or "after" (the 2M post was posted first, the 604 one later)
+    expect([WORDS.flop.views("604"), WORDS.flop.flopped, WORDS.flop.views("2M"), WORDS.flop.viral]).toEqual(["604 views", "Flopped", "2M views", "Went viral"]);
+    expect([WORDS.flop.card("604"), WORDS.flop.card("2M")]).toEqual(["The 604-view video", "The 2M-view video"]);
+    expect(WORDS.flop.stayed(29)).toBe("29% stayed");
+    expect(JSON.stringify(WORDS.flop) + WORDS.flop.video("@a", "604")).not.toMatch(/before|after/i);
   });
   it("sells nothing the app cannot do for everyone today", () => {
     expect(text).not.toMatch(/Edit the take|Keep score|learns your account/i);
