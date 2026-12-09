@@ -19,8 +19,6 @@ export const LINE_W_FALLBACK = 150;
 export const STRIP_H = 30;
 const STRIP_GAP = 3;
 const TILE_MIN = 5;
-/** The scores' count and the lines' draw on first view. */
-const COUNT_MS = 2000;
 /** A part shows itself once it is this far into the screen (a fifth up from the bottom). */
 const REVEAL_MARGIN = "0px 0px -20% 0px";
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -92,9 +90,6 @@ export function sceneTiles(scenes: readonly (readonly [number, number])[], clipS
   });
 }
 
-/** The label under the line's end: 15 under it, kept 3 inside the bottom (the sketch's 53 and 30 at 150 × 56). */
-export const endLabelY = (yEnd: number, height: number) => Math.min(height - 3, yEnd + 15);
-
 /**
  * How many of the 1,000 simulated viewers are still watching at a height on the line: curveScale's y read back to the
  * share it stands for (3 inside the top is 100%, 3 inside the bottom 0%), times the 1,000, rounded. Fed the point's y,
@@ -109,19 +104,14 @@ export function watchingAt(yPx: number, height: number, total: number = VIEWERS)
 
 /**
  * A part that shows itself once, the first time `watch` comes on screen (use-in-view.ts): `data-phase` "pre" until
- * then, "run" from then. For the cards, `watch` is the first card's figures, not its clip. The server draws the part
- * finished, so it is true before any script; a part whose `watch` is already on screen as the page opens, and every part
- * under reduced motion, stays that way (no jump back to zero in front of the visitor).
+ * then, "run" from then (the stylesheet draws the lines from the left). For the cards, `watch` is the first card's
+ * figures, not its clip. The server draws the part finished, so it is true before any script; a part whose `watch` is
+ * already on screen as the page opens, and every part under reduced motion, stays that way (no jump back in front of
+ * the visitor).
  */
-function useRevealOnce(
-  ref: RefObject<HTMLElement | null>,
-  watch: RefObject<HTMLElement | null>,
-  pre: (el: HTMLElement) => void,
-  run: (el: HTMLElement) => () => void,
-) {
+function useRevealOnce(ref: RefObject<HTMLElement | null>, watch: RefObject<HTMLElement | null>) {
   const inView = useInView(watch, REVEAL_MARGIN);
   const armed = useRef(false);
-  const stop = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -131,47 +121,19 @@ function useRevealOnce(
     if (r.top < window.innerHeight && r.bottom > 0) return;
     armed.current = true;
     el.dataset.phase = "pre";
-    pre(el);
-    return () => {
-      stop.current?.();
-      stop.current = null;
-    };
-  }, [ref, watch, pre]);
+  }, [ref, watch]);
 
   useEffect(() => {
     const el = ref.current;
     if (!inView || !armed.current || !el) return;
     armed.current = false;
     el.dataset.phase = "run";
-    stop.current = run(el);
-  }, [inView, ref, run]);
-}
-
-/** Writes each `[data-score]` at `k` of its value. */
-const scoresAt = (el: HTMLElement, k: number) => {
-  for (const s of el.querySelectorAll<HTMLElement>("[data-score]")) s.textContent = String(Math.round(Number(s.dataset.score) * k));
-};
-
-/** The scores from 0 at the start, then counted up over 2 s, easing out (cubic); stopped early, they jump to the end. */
-const zeroScores = (el: HTMLElement) => scoresAt(el, 0);
-function countScoresUp(el: HTMLElement) {
-  const t0 = performance.now();
-  let raf = 0;
-  const step = (now: number) => {
-    const k = Math.min(1, (now - t0) / COUNT_MS);
-    scoresAt(el, 1 - Math.pow(1 - k, 3));
-    if (k < 1) raf = requestAnimationFrame(step);
-  };
-  raf = requestAnimationFrame(step);
-  return () => {
-    cancelAnimationFrame(raf);
-    scoresAt(el, 1);
-  };
+  }, [inView, ref]);
 }
 
 /* ── the parts ── */
 
-/** One post: its clip, its score, the viewers still watching, its line with the point riding it, its scenes. */
+/** One post: its clip, the viewers still watching (its one figure), its line with the point riding it, its scenes. */
 function Card({
   run,
   entry,
@@ -213,7 +175,6 @@ function Card({
   const segs = useMemo(() => segmentsOf(line), [line]);
   const tiles = useMemo(() => sceneTiles(scenes, clipS, width, STRIP_H), [scenes, clipS, width]);
   const endPct = run.points[run.points.length - 1]![1];
-  const yEnd = y(endPct);
   // where the point starts (the clip at 0:00; the same at any width): written once, then moved by the script below
   const y0 = y(run.points[0]![1]);
   // the count as the server writes it: the clip at 0:00, the whole 1,000 (the first frame writes the same, no mismatch)
@@ -269,12 +230,8 @@ function Card({
         <p className={v.who}>{handle}</p>
       </div>
       <div ref={bodyRef} className={v.body}>
-        <p className={v.score}>
-          <b data-score={run.score}>{run.score}</b>
-          <span>{w.outOf}</span>
-        </p>
-        {/* the viewers still watching at the clip's time (owner 2026-12-09: "/1000 viewers watching"), over the line it is
-            read off (2026-12-09 review: it stood under the scenes, apart from its line, on the strip's heading) */}
+        {/* the card's one figure (owner 2026-12-09: "we show 3 times the same number almost", so no score and no "29%
+            stayed" at the line's end): the viewers still watching at the clip's time, over the line it is read off */}
         <p className={v.live} aria-hidden="true">
           <b ref={watching} data-watching="">
             {count(atStart)}
@@ -290,9 +247,6 @@ function Card({
               <circle className={v.halo} r={7} />
               <circle className={v.dot} r={3.5} />
             </g>
-            <text className={v.end} x={f2(width - 6)} y={f2(endLabelY(yEnd, LINE_H))} textAnchor="end">
-              {w.stayed(endPct)}
-            </text>
           </svg>
         </div>
         <div ref={strip} className={v.strip} style={{ width }} aria-hidden="true">
@@ -323,8 +277,8 @@ function Card({
  * The pair under the hero's button (owner 2026-12-09, the approved sketch): the header row (each post's views, the
  * word under it, one arrow), then the two cards; it ends there (owner 2026-12-09: no breakdown).
  *
- * Moves: the scores count up and the lines draw from the left once, the first time the cards come on screen. The point
- * and the count of viewers still watching run off each clip's real time while it plays. The clips themselves start,
+ * Moves: the lines draw from the left once, the first time the cards come on screen. The point and the count of viewers
+ * still watching run off each clip's real time while it plays. The clips themselves start,
  * hold and stay still as every landing clip does (strip-clips.tsx).
  */
 export function VsBoard({ entry }: { entry: VsEntry }) {
@@ -335,7 +289,7 @@ export function VsBoard({ entry }: { entry: VsEntry }) {
   const paused = usePaused();
   const reduce = usePrefersReducedMotion();
   const near = useInView(root, "120px");
-  useRevealOnce(cards, figures, zeroScores, countScoresUp);
+  useRevealOnce(cards, figures);
 
   const live = near && !paused && !reduce;
   return (

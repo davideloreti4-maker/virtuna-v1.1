@@ -8,11 +8,10 @@
  * (public/landing/vs/); `still` is its poster, shown until the clip plays; `frames` are one frame from each scene
  * (0–3, 3–6, 6–10 s). The creator gave her OK to show her videos (owner, 9 Dec 2026).
  *
- * NOT real: the Attila numbers (each score, each still-watching line, and the live count read off that line) are
- * illustrative, written for the sketch; they are not a recorded Attila run. The entry used to be a mock with a visible
- * "Example" tag; the owner removed the tag knowingly on 9 Dec 2026, so it is no longer a mock and is drawn everywhere,
- * production included, whatever LANDING_MOCK_PROOF says. Replacing the numbers with a real run is a change to this
- * file only.
+ * NOT real: the Attila numbers (each still-watching line, and the live count read off that line) are illustrative,
+ * written for the sketch; they are not a recorded Attila run. The entry used to be a mock with a visible "Example" tag;
+ * the owner removed the tag knowingly on 9 Dec 2026, so it is no longer a mock and is drawn everywhere, production
+ * included, whatever LANDING_MOCK_PROOF says. Replacing the numbers with a real run is a change to this file only.
  */
 
 /** One of the two posts, and Attila's (illustrative) read of it. */
@@ -26,8 +25,6 @@ export type VsRun = {
   still: string;
   /** one frame per scene of `VsEntry.scenes` */
   frames: readonly string[];
-  /** 0–100 */
-  score: number;
   /** the still-watching line: `[seconds, percent still watching]`, 100% at 0:00, the last at the clip's end */
   points: readonly (readonly [number, number])[];
   /** the scene marked in the app's coral (scene-strip.tsx's mark), or none */
@@ -58,7 +55,6 @@ export const FLOP_TO_VIRAL: VsEntry = {
     clip: "/landing/vs/flop.mp4",
     still: "/landing/vs/flop.webp",
     frames: ["/landing/vs/flop-0.webp", "/landing/vs/flop-1.webp", "/landing/vs/flop-2.webp"],
-    score: 32,
     points: [
       [0, 100],
       [1, 85],
@@ -76,7 +72,6 @@ export const FLOP_TO_VIRAL: VsEntry = {
     clip: "/landing/vs/hit.mp4",
     still: "/landing/vs/hit.webp",
     frames: ["/landing/vs/hit-0.webp", "/landing/vs/hit-1.webp", "/landing/vs/hit-2.webp"],
-    score: 79,
     points: [
       [0, 100],
       [1, 95],

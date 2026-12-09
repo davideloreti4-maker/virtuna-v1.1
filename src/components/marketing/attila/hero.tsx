@@ -170,8 +170,8 @@ const RESULT = { __html: resultHtml() } as const;
 /**
  * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the headline
  * opens it (owner 2026-12-09: the pill that stood over it went; "Test your video on 1,000 viewers", "1,000 viewers" in
- * the accent; "before you post it." in the quiet grey), the line of what the test gives back (its score, where viewers
- * swipe away), the action (with "See how it works" beside it from 960 px), the pair under it (flop-to-viral.tsx: one
+ * the accent; "before you post it." in the quiet grey), the line of what the test does (simulate how the audience
+ * reacts, see where they swipe away), the action (with "See how it works" beside it from 960 px), the pair under it (flop-to-viral.tsx: one
  * creator's 604-view post beside her 2M one, shown with her OK), then the moving strip of real viral posts
  * (formats.tsx). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
