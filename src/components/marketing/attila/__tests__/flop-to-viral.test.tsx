@@ -12,7 +12,7 @@ import { join } from "node:path";
 
 import { FlopToViral } from "../flop-to-viral";
 import { LINE_H, LINE_W_FALLBACK, pointAt, sceneTiles, segmentsOf, STRIP_H, watchingAt, yOnLine } from "../flop-to-viral-board";
-import { FLOP_TO_VIRAL } from "../flop-to-viral-data";
+import { FLOP_TO_VIRAL, inOrder, postedAt } from "../flop-to-viral-data";
 import { handleOf } from "../ledger-data";
 import { setPaused } from "../pause";
 import { count, SCALE } from "../scale";
@@ -132,6 +132,27 @@ describe("the pair: what it draws and says", () => {
     const arrow = head.querySelector("svg")!;
     expect(arrow).toHaveAttribute("aria-hidden", "true");
     expect(arrow.querySelector("path")).toHaveAttribute("d", "M3 10H42M35 3.5 42 10 35 16.5");
+  });
+
+  it("says Before / After only for a pair whose low-view post really went up first, read from the posts' TikTok ids", () => {
+    // the ids' top 32 bits are the posting time: her 2M post on Nov 12, the 604 one on Dec 1 (both UTC)
+    const day = (url: string) => new Date(postedAt(url)! * 1000).toISOString().slice(0, 16);
+    expect(day(FLOP_TO_VIRAL.hit.url)).toBe("2026-11-12T19:41");
+    expect(day(FLOP_TO_VIRAL.flop.url)).toBe("2026-12-01T03:43");
+    expect(postedAt("https://www.tiktok.com/@a")).toBeNull();
+    // so her pair is out of order and keeps Flopped / Went viral
+    expect(inOrder(FLOP_TO_VIRAL)).toBe(false);
+    // the same pair with the posts' times the other way round reads Before / After, nothing else changed
+    const swapped = {
+      ...FLOP_TO_VIRAL,
+      flop: { ...FLOP_TO_VIRAL.flop, url: FLOP_TO_VIRAL.hit.url },
+      hit: { ...FLOP_TO_VIRAL.hit, url: FLOP_TO_VIRAL.flop.url },
+    };
+    expect(inOrder(swapped)).toBe(true);
+    const { container } = render(<FlopToViral entry={swapped} />);
+    expect(container.querySelector("[data-head]")!.textContent).toBe(`${WORDS.flop.views("604")}${WORDS.flop.before}${WORDS.flop.views("2M")}${WORDS.flop.after}`);
+    // a post with no readable time never reads Before / After
+    expect(inOrder({ ...swapped, flop: { ...swapped.flop, url: "https://www.tiktok.com/@a" } })).toBe(false);
   });
 
   it("gives each post a labelled region: its clip (labelled, muted, waiting for the page to load), its @, one figure, no sentence", () => {

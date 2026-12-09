@@ -78,12 +78,16 @@ export const WORDS = {
   // The pair under the hero's button (flop-to-viral.tsx; owner 2026-12-09, the approved sketch): one creator's same hook
   // posted twice, the post that flopped beside the one that went viral, each with Attila's read of it. The views, the
   // clips and the @ are hers, shown with her OK (flop-to-viral-data.ts); the score, the line and the count read off it
-  // are illustrative, shown with no tag since the owner removed it (2026-12-09). Never "before"/"after": the 2M post was
-  // posted first.
+  // are illustrative, shown with no tag since the owner removed it (2026-12-09). "Before" / "After" only for a pair whose
+  // low-view post really went up first (flop-to-viral-data.ts inOrder): her 2M post went up first.
   flop: {
     views: (n: string) => `${n} views`,
     flopped: "Flopped",
     viral: "Went viral",
+    // in their place when the low-view post really went up first (flop-to-viral-data.ts inOrder; owner 2026-12-09:
+    // "before and after is best for traffic"); never for a pair the other way round
+    before: "Before",
+    after: "After",
     /**
      * a card's name for a reader, with what its live count shows as one figure (the count itself is unsaid: it changes
      * every frame): "The 604-view video: 290 of 1,000 simulated viewers stayed"
