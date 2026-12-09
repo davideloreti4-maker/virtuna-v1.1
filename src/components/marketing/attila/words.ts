@@ -17,9 +17,10 @@ export const WORDS = {
   },
   header: { nav: NAV, signIn: "Sign in", home: "Attila home", navLabel: "Main" },
   // The bar over the header (top-bar.tsx; owner 2026-12-09: "undeniable trust and conversion booster", proof + offer
-  // picked over "The #1 audience simulation app", a rank the page cannot back): the owner's dataset as scale.ts writes
-  // it ("10M+"), then the action (price-words.ts barAction). `label` names the bar for a screen reader.
-  bar: { label: "Try Attila", proof: (n: string) => `${n} videos analyzed` },
+  // picked over "The #1 audience simulation app", a rank the page cannot back): the owner's dataset, counting up as the
+  // headline's figure did (count-up.tsx), `after` it, then the action (price-words.ts barAction). `label` names the bar
+  // for a screen reader.
+  bar: { label: "Try Attila", after: "videos analyzed" },
   // The page's one action says the price ("Try for $1": priceWords().headerAction; owner 2026-12-08: short). Signed in, it opens the app.
   action: { open: "Open Attila" },
   /**

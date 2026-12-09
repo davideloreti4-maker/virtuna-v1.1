@@ -64,14 +64,6 @@ export function short(n: number): string {
   return String(n);
 }
 
-/** 10,283,914 → "10M+"; 41,749,209,825 → "41B+": whole units, rounded down, so the "+" is always true. */
-export function atLeast(n: number): string {
-  if (n >= 1e9) return `${Math.floor(n / 1e9)}B+`;
-  if (n >= 1e6) return `${Math.floor(n / 1e6)}M+`;
-  if (n >= 1e3) return `${Math.floor(n / 1e3)}K+`;
-  return String(n);
-}
-
 /** 3,800,000 → "3.8 million", for a headline; smaller counts in full. */
 export function spoken(n: number): string {
   const cut = (v: number) => (Math.floor(v * 10) / 10).toFixed(1).replace(/\.0$/, "");
