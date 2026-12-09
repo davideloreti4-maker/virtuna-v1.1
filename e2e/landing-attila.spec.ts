@@ -481,14 +481,16 @@ test.describe("first screen", () => {
         expect(opened).toEqual(Array(5).fill(false));
 
         const order = await page.evaluate(() =>
-          /* each feature beside its proof, the founder before the offer, the questions after it (owner 2026-12-08) */
-          ["h1", "#clone", "#viewers", "#results", "#steal", "#remixers", "#founder", "#price", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
+          /* each feature beside its proof, the questions after the offer (owner 2026-12-08); no results pair, no founder (owner 2026-12-09) */
+          ["h1", "#clone", "#viewers", "#steal", "#remixers", "#price", "#questions", 'section[aria-labelledby="attila-close"]', "footer"].map(
             (sel) => document.querySelector(sel)!.getBoundingClientRect().top,
           ),
         );
         expect(order).toEqual([...order].sort((a, b) => a - b));
-        /* gone: the method section, and the small label over each section's title */
+        /* gone: the method section, the results pair and the founder, and the small label over each section's title */
         await expect(page.locator("#method")).toHaveCount(0);
+        await expect(page.locator("#results")).toHaveCount(0);
+        await expect(page.locator("#founder")).toHaveCount(0);
         const labels = ["The platform", "The library", "How it works", "Pricing"];
         expect(await page.locator("main p").evaluateAll((ps, ls) => ps.filter((p) => ls.includes(p.textContent?.trim() ?? "")).length, labels)).toBe(0);
         expect(await page.evaluate(() => /Maven/.test(document.body.innerText))).toBe(false);
@@ -521,7 +523,7 @@ test.describe("first screen", () => {
           return { paper: /radial-gradient/.test(paper.backgroundImage) && paper.backgroundSize === "24px 24px", ink };
         });
         expect(grid.paper).toBe(true);
-        expect(grid.ink.length).toBeGreaterThanOrEqual(4); // the window's ink half, the band, the close, the footer
+        expect(grid.ink.length).toBeGreaterThanOrEqual(3); // the window's ink half, the close, the footer (the results band is off the page, owner 2026-12-09)
         for (const b of grid.ink) expect(b).toEqual({ dots: true, x: expect.any(Number), y: expect.any(Number) });
         expect(Math.max(...grid.ink.flatMap((b) => [b.x, b.y]))).toBeLessThan(0.6);
       });
@@ -1356,26 +1358,6 @@ test.describe("proof", () => {
       expect(errors).toEqual([]);
     });
 
-    test("results: a row you swipe (nothing moves by itself), the next card peeking, the dots following", async ({ page }) => {
-      const errors = await ready(page);
-      const row = page.locator("[data-results]");
-      await row.scrollIntoViewIfNeeded();
-      const peek = await row.evaluate((r) => {
-        const second = r.children[1]!.getBoundingClientRect();
-        return Math.round(innerWidth - second.left);
-      });
-      expect(peek, "the second card shows its edge").toBeGreaterThan(8);
-      const x0 = await row.evaluate((r) => r.scrollLeft);
-      await page.waitForTimeout(2500);
-      expect(await row.evaluate((r) => r.scrollLeft), "nothing moves by itself").toBe(x0);
-      await expect(page.locator("#results [data-dots] i[data-on]")).toHaveCount(1);
-      const dot = () => page.locator("#results [data-dots] i").evaluateAll((is) => is.findIndex((i) => i.hasAttribute("data-on")));
-      expect(await dot()).toBe(0);
-      await row.evaluate((r) => r.scrollTo({ left: (r.children[1] as HTMLElement).offsetLeft - 16, behavior: "instant" }));
-      await expect.poll(dot).toBe(1);
-      expect(errors).toEqual([]);
-    });
-
     test("the remixers: a tab per creator in one row you swipe; the picked one's viral post and remix play side by side, the others fetch nothing", async ({ page }) => {
       const errors = await ready(page);
       await page.waitForLoadState("load");
@@ -1448,7 +1430,7 @@ test.describe("floating button", () => {
           expect(r.blockers, `at ${y}`).toEqual([]);
         }
       }
-      expect(outAt, "the bar shows somewhere (over the proof: results, remixers, founder)").toBeGreaterThanOrEqual(0);
+      expect(outAt, "the bar shows somewhere (over the proof: remixers)").toBeGreaterThanOrEqual(0);
       /* where no window, button or offer card is on screen: out, across the page */
       const toOut = () => scrollTop(page, outAt);
       await toOut();

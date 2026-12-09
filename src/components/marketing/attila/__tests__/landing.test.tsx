@@ -138,10 +138,10 @@ describe("AttilaLanding", () => {
     for (const { href } of WORDS.header.nav) expect(container.querySelector(href)).not.toBeNull();
   });
 
-  it("runs each feature beside its proof (owner 2026-12-08: maximize for conversion): the simulation and the 1,000 viewers, results, the steal story and the remixers, the founder before the offer, the questions after it", () => {
+  it("runs each feature beside its proof (owner 2026-12-08: maximize for conversion): the simulation and the 1,000 viewers, the steal story and the remixers, the offer, the questions after it; no results pair, no founder (owner 2026-12-09)", () => {
     render(<AttilaLanding />);
     const ids = [...document.querySelectorAll("main section[id]")].map((s) => s.id);
-    expect(ids).toEqual(["clone", "viewers", "results", "steal", "remixers", "founder", "price", "questions"]);
+    expect(ids).toEqual(["clone", "viewers", "steal", "remixers", "price", "questions"]);
     // the two app windows, drawn empty by the server (their screens come in the browser when near) and labelled
     for (const w of document.querySelectorAll("[data-app-window]")) {
       expect(w).toHaveAttribute("role", "img");

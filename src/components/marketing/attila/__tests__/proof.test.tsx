@@ -23,7 +23,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const MOCKS = [...RATING, ...RESULTS, ...FOUNDER, FLOP_TO_VIRAL].filter((e) => e.mock);
+/** The mocks the page draws: the hero's pair only (owner 2026-12-09: results + founder off the page; the rating pill is off too). */
+const PAGE_MOCKS = [FLOP_TO_VIRAL].filter((e) => e.mock);
 /** Every word of a mock entry a visitor could read: names, handles, quotes, results; the pair's stand-in reads. */
 const mockWords = [
   ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, `${e.tested.views} views`]),
@@ -58,12 +59,13 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     vi.stubEnv("LANDING_MOCK_PROOF", "");
     expect(mockAllowed()).toBe(true);
     const { container } = render(<AttilaLanding />);
-    for (const id of ["results", "founder"]) expect(document.getElementById(id)).not.toBeNull();
+    // the results pair and the founder are off the page (owner 2026-12-09), whatever the switch says
+    for (const id of ["results", "founder"]) expect(document.getElementById(id)).toBeNull();
     // the review pill is off the page for now (owner 2026-12-08), whatever the switch says
     expect(container.querySelector("[data-trust]")).toBeNull();
     // one mark per mock card, each with its tag in view, not hidden
     const marked = [...container.querySelectorAll<HTMLElement>("[data-mock]")];
-    expect(marked.length).toBe(MOCKS.length - RATING.length);
+    expect(marked.length).toBe(PAGE_MOCKS.length);
     for (const m of marked) {
       const tag = within(m).getByText(WORDS.trust.mock);
       expect(tag.closest("[aria-hidden='true'], [hidden]")).toBeNull();
@@ -96,10 +98,10 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("LANDING_MOCK_PROOF", "off");
     const { container } = render(<AttilaLanding />);
-    for (const id of ["results", "founder"]) expect(document.getElementById(id)).not.toBeNull();
+    for (const id of ["results", "founder"]) expect(document.getElementById(id)).toBeNull();
     expect(container.querySelector("[data-trust]")).toBeNull();
     const marked = [...container.querySelectorAll("[data-mock]")];
-    expect(marked.length).toBe(MOCKS.length - RATING.length);
+    expect(marked.length).toBe(PAGE_MOCKS.length);
     for (const m of marked) expect(within(m as HTMLElement).getByText(WORDS.trust.mock)).toBeInTheDocument();
     vi.stubEnv("VERCEL_ENV", "");
     expect(mockAllowed()).toBe(true);
