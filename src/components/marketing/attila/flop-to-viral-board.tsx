@@ -171,7 +171,7 @@ function countScoresUp(el: HTMLElement) {
 
 /* ── the parts ── */
 
-/** One post: its clip, its score, its line with the point riding it, its scenes, the viewers still watching. */
+/** One post: its clip, its score, the viewers still watching, its line with the point riding it, its scenes. */
 function Card({
   run,
   entry,
@@ -273,6 +273,14 @@ function Card({
           <b data-score={run.score}>{run.score}</b>
           <span>{w.outOf}</span>
         </p>
+        {/* the viewers still watching at the clip's time (owner 2026-12-09: "/1000 viewers watching"), over the line it is
+            read off (2026-12-09 review: it stood under the scenes, apart from its line, on the strip's heading) */}
+        <p className={v.live} aria-hidden="true">
+          <b ref={watching} data-watching="">
+            {count(atStart)}
+          </b>
+          <span>{w.watching(count(VIEWERS))}</span>
+        </p>
         <div ref={lineBox} className={v.line}>
           <svg width={width} height={LINE_H} viewBox={`0 0 ${f2(width)} ${LINE_H}`} aria-hidden="true">
             <path className={v.area} d={`${line}L${f2(width)} ${LINE_H - 1}L0 ${LINE_H - 1}Z`} />
@@ -306,13 +314,6 @@ function Card({
             </div>
           ))}
         </div>
-        {/* the viewers still watching at the clip's time, under the scenes (owner 2026-12-09: "/1000 viewers watching") */}
-        <p className={v.live} aria-hidden="true">
-          <b ref={watching} data-watching="">
-            {count(atStart)}
-          </b>
-          <span>{w.watching(count(VIEWERS))}</span>
-        </p>
       </div>
     </section>
   );

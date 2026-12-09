@@ -63,7 +63,8 @@
   .h1 { font-size: 36px; }
 }
 /* VolumeReel's line runs 16 on 28; 27 keeps the air and the button on a 640-tall first screen. Under 960 px it stands
-   12 further in from each side of the screen than the headline (owner 2026-12-09: "more space on both sides") */
+   12 further in from each side of the screen than the headline (owner 2026-12-09: "more space on both sides"), its
+   lines balanced (no word alone on the last) */
 .sub {
   max-width: 34em;
   margin: 28px auto 0;
@@ -71,23 +72,8 @@
   font-size: 16px;
   line-height: 27px;
   color: var(--mute);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
-/* the post's creator, named in the muted line in the full tone (owner 2026-12-07); words, not a link */
-.who { font-weight: 500; color: var(--text); }
-/* TikTok's app icon, opening the line as VolumeReel's opens with Pingo AI's */
-.app {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 6px;
-  border-radius: 5px;
-  background: #000;
-  vertical-align: -4px;
-}
-.app svg { width: 13px; height: 13px; overflow: visible; }
 /* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
    goes on under it anyway); from 960 px the tour stands beside it */
 .go { display: grid; gap: 10px; max-width: 380px; margin: 40px auto 0; }
@@ -113,9 +99,7 @@
   .hero { padding-top: 64px; }
   /* 60 × 40/36, the phone's step */
   .h1 { max-width: 19em; font-size: 67px; line-height: 1; letter-spacing: -0.044em; }
-  .sub { max-width: 660px; margin-top: 32px; padding: 0; font-size: 19px; line-height: 30px; text-wrap: balance; }
-  .app { width: 22px; height: 22px; }
-  .app svg { width: 14px; height: 14px; }
+  .sub { max-width: 660px; margin-top: 32px; padding: 0; font-size: 19px; line-height: 30px; }
   /* the two buttons side by side, the lines under them centred on the pair */
   .go { grid-template-columns: auto auto; justify-content: center; gap: 12px; max-width: none; margin-top: 40px; }
   .go > a { width: auto; padding: 0 30px; }

@@ -8,9 +8,6 @@ const NAV = [{ label: "Platform", href: "#steal" }, { label: "Pricing", href: "#
  */
 const BRAND_LINE = "The audience simulator for creators";
 
-/** The hero's line after its creator's handle (WORDS.hero.sub). */
-const subAfter = (followers: string, views: string) => `had ${followers} followers when one video hit ${views} views.`;
-
 /** Every word on the landing except prices (those: price-words.ts). A copy change is a change to this file only. */
 export const WORDS = {
   brand: { line: BRAND_LINE },
@@ -27,10 +24,9 @@ export const WORDS = {
   action: { open: "Open Attila" },
   /**
    * The hero (owner 2026-12-07, v2; the headline and no pill over it 2026-12-09): the headline in the full tone with
-   * "1,000 viewers" in the accent, its end in the quiet grey, then a real post opened by TikTok's icon (VolumeReel's "Pingo
-   * AI" line) and its creator's @, the action, the pair under it (flop-to-viral.tsx, its words `flop` below), then the
-   * strip of real posts (formats.tsx). Every figure and the handle come from scale.ts, ledger-data.ts or
-   * cover-row-data.ts; these are the words around them.
+   * "1,000 viewers" in the accent, its end in the quiet grey, then what Attila does with the video, the action, the pair
+   * under it (flop-to-viral.tsx, its words `flop` below), then the strip of real posts (formats.tsx). Every figure comes
+   * from scale.ts or cover-row-data.ts; these are the words around them.
    */
   hero: {
     // the headline (owner 2026-12-09, second pass): what the visitor does, test the video on the simulated viewers, before
@@ -40,16 +36,10 @@ export const WORDS = {
     title: "Test your video on 1,000\u00a0viewers",
     titleHot: "1,000\u00a0viewers",
     titleEnd: "before you post it.",
-    // the line under the headline, opened by the platform's icon: a real post from the ledger (its first row), named by
-    // its creator's @ (owner 2026-12-07; ledger-data.ts handleOf), and its one fact (the clean-UX pass, owner
-    // 2026-12-08, cut "Stop guessing. Steal what already works…": the close says it). Not "simulated": she never used
-    // Attila. `line` is the whole line; `after` is what follows the handle, which the hero sets apart.
-    sub: {
-      line: (handle: string, followers: string, views: string) => `${handle} ${subAfter(followers, views)}`,
-      after: subAfter,
-    },
-    // the icon's name for a screen reader
-    platform: "TikTok",
+    // the line under the headline: what the test gives back, in the words the pair under the button then shows (its score,
+    // its line of who swiped away). The owner's own line from the 2026-12-09 sketch (B v6). It replaced @paula.eatss's
+    // follower fact (2026-12-09 review): that said nothing of what Attila does, and her post is in the strip anyway.
+    sub: "Attila scores it and shows where viewers swipe away, so you can fix it first.",
     // the second button, beside the action (wide only): the app's story under the hero (section 1, #steal)
     demo: "See how it works",
     // over the app's window: what it shows, and what the visitor does with it, before posting (owner 2026-12-08). One

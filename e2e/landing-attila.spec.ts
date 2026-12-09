@@ -3,10 +3,10 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { BEAT, CURVE, FILM, NAMED_END, shareWord, tcode } from "../src/components/marketing/attila/hero/film-script";
 import { priceWords } from "../src/components/marketing/attila/price-words";
 import { WORDS } from "../src/components/marketing/attila/words";
-import { handleOf, LEDGER } from "../src/components/marketing/attila/ledger-data";
+import { handleOf } from "../src/components/marketing/attila/ledger-data";
 import { COVERS } from "../src/components/marketing/attila/cover-row-data";
 import { REMIXERS } from "../src/components/marketing/attila/remixers-data";
-import { count, DATASET_TICK_MS, datasetAt, SCALE, short, spoken } from "../src/components/marketing/attila/scale";
+import { count, DATASET_TICK_MS, datasetAt, SCALE, short } from "../src/components/marketing/attila/scale";
 import { FUNNEL_COOKIE } from "../src/lib/funnel-next/switch";
 import { FUNNEL_WORDS } from "../src/lib/funnel-next/words";
 
@@ -397,13 +397,9 @@ test.describe("first screen", () => {
         await expect(pill).toBeVisible();
         /* "to your video" shows from 480 px: a phone's pill says the first half */
         await expect(pill).toHaveAccessibleName(s.name === "phone" ? WORDS.hero.pill.lead : `${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}`);
-        /* the line: the first ledger row's creator by their @ (owner 2026-12-07) and its numbers; it ends there */
-        const story = LEDGER[0]!;
-        const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
+        /* the line (2026-12-09 review): what the test gives back, the words the pair under the button shows */
         const sub = page.locator('section[aria-labelledby="attila-hero"] > p').first();
-        await expect(sub).toHaveText(line);
-        await expect(sub).toHaveText(/ views\.$/);
-        await expect(sub.getByText(handleOf(story), { exact: true })).toBeVisible();
+        await expect(sub).toHaveText(WORDS.hero.sub);
         /* the strip of real posts under the button: the library's counted views over it, the six posts (each its views and
            its creator's @, read from the post's link), and nothing under it (owner 2026-12-08) */
         const strip = page.locator("[data-formats]");
@@ -533,8 +529,7 @@ test.describe("first screen", () => {
 
 /* a short first screen (owner 2026-12-07, Task 9: VolumeReel's air): the whole button on screen at 390 × 664 and at
    360 × 640, and at 390 × 664 the simulation's section (#clone), with the window, starts below the fold. Read from the boxes:
-   toBeInViewport() passes on 1 px. The line under the headline is built from LEDGER[0], so a data change can undo this
-   without anyone touching the hero. With the funnel on the button is the field's, under the @ field. */
+   toBeInViewport() passes on 1 px. With the funnel on the button is the field's, under the @ field. */
 test.describe("short first screen", () => {
   for (const f of FUNNELS)
   for (const s of [

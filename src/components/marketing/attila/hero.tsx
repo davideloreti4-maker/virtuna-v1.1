@@ -12,11 +12,9 @@ import { Story } from "./hero/story";
 import st from "./hero/story.module.css";
 import { StoryPlayer } from "./hero/story-player";
 import styles from "./landing.module.css";
-import { handleOf, LEDGER } from "./ledger-data";
 import { PauseControl } from "./pause-control";
 import { Formats } from "./formats";
 import { SAMPLE } from "./sample";
-import { count, spoken } from "./scale";
 import { HandleField } from "./handle-field";
 import { WORDS } from "./words";
 
@@ -169,31 +167,11 @@ function filmLabel() {
 /** The app's result page for the example account, finished and at rest: the film's screen, written once here. */
 const RESULT = { __html: resultHtml() } as const;
 
-/** The proof story under the headline: the ledger's first row (the most views per follower), named by its creator's @. */
-const STORY = LEDGER[0]!;
-
-/**
- * TikTok's app icon, opening the line under the headline as VolumeReel's opens with Pingo AI's: the black square, the
- * note in white over its cyan and red offsets (the app's own TikTok glyph, FILLED.tiktok).
- */
-function TikTokIcon() {
-  const d = FILLED.tiktok[1];
-  return (
-    <span className={h.app} role="img" aria-label={WORDS.hero.platform}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d={d} fill="#25F4EE" transform="translate(-0.7 -0.7)" />
-        <path d={d} fill="#FE2C55" transform="translate(0.7 0.7)" />
-        <path d={d} fill="#ffffff" />
-      </svg>
-    </span>
-  );
-}
-
 /**
  * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the headline
  * opens it (owner 2026-12-09: the pill that stood over it went; "Test your video on 1,000 viewers", "1,000 viewers" in
- * the accent; "before you post it." in the quiet grey), the line opened by TikTok's icon (a real post named by its
- * creator's @), the action (with "See how it works" beside it from 960 px), the pair under it (flop-to-viral.tsx: one
+ * the accent; "before you post it." in the quiet grey), the line of what the test gives back (its score, where viewers
+ * swipe away), the action (with "See how it works" beside it from 960 px), the pair under it (flop-to-viral.tsx: one
  * creator's 604-view post beside her 2M one, shown with her OK), then the moving strip of real viral posts
  * (formats.tsx). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
@@ -225,10 +203,7 @@ export function Hero() {
         <b className={h.hot}>{w.titleHot}</b> <br />
         <span>{w.titleEnd}</span>
       </h1>
-      <p className={h.sub}>
-        <TikTokIcon />
-        <b className={h.who}>{handleOf(STORY)}</b> {w.sub.after(count(STORY.followers), spoken(STORY.views))}
-      </p>
+      <p className={h.sub}>{w.sub}</p>
       <div className={h.go}>
         <HandleField variant="ink" where="hero" />
         <a href="#steal" className={cn(styles.btn, styles.lineBtn, h.demo)}>

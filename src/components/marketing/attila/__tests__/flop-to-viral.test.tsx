@@ -160,11 +160,13 @@ describe("the pair: what it draws and says", () => {
       expect(card.textContent).not.toMatch(/score/i);
       // the line's end label: the share still watching at the clip's end
       expect(card.textContent).toContain(WORDS.flop.stayed(run.points.at(-1)![1]));
-      // no sentence under the scenes (owner 2026-12-09): the live count stands there, the body's last part
+      // no sentence under the scenes (owner 2026-12-09). The live count stands between the score and the line it is read
+      // off (2026-12-09 review: under the scenes it sat apart from its line); the card ends on the scenes
       expect(card.textContent).not.toMatch(/leave by|watch to the end/i);
       const live = card.querySelector<HTMLElement>("[data-watching]")!.parentElement!;
-      expect(live.parentElement!.lastElementChild).toBe(live);
-      expect(live.previousElementSibling!.querySelector("[data-scene]")).not.toBeNull();
+      expect(live.previousElementSibling!.querySelector("[data-score]")).not.toBeNull();
+      expect(live.nextElementSibling!.querySelector("[data-line]")).not.toBeNull();
+      expect(live.parentElement!.lastElementChild!.querySelector("[data-scene]")).not.toBeNull();
       expect(live.textContent).toBe(`1,000${WORDS.flop.watching(count(SCALE.viewersPerTest))}`);
       expect(WORDS.flop.watching("1,000")).toBe("/1,000 watching");
       // the moving parts are unsaid: the line, and the count (it changes every frame; no live region)
