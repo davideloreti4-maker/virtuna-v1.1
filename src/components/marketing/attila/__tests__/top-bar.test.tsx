@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { setFunnelSink } from "@/lib/analytics/funnel-events";
 import { TRIAL } from "@/lib/pricing";
 import { AttilaLanding } from "../landing";
-import { SCALE } from "../scale";
+import { count, SCALE } from "../scale";
 import { WORDS } from "../words";
 
 const seen: { event: string; payload: Record<string, unknown> }[] = [];
@@ -18,12 +18,19 @@ afterEach(() => {
 const ACTION = `Try Attila for ${TRIAL.price}`;
 
 describe("the bar over the header (owner 2026-12-09: trust + the $1)", () => {
-  it("says the dataset as a floor, then the action, in one line", () => {
+  it("says the dataset's live figure (owner 2026-12-09: counting up as the headline's did), then the action, in one line", () => {
     render(<AttilaLanding />);
     const bar = screen.getByRole("complementary", { name: WORDS.bar.label });
-    expect(bar.textContent).toBe(`10M+ videos analyzed·${ACTION}`);
-    // the floor is never more than the counted figure
-    expect(Number(bar.textContent!.match(/^(\d+)M\+/)![1]) * 1e6).toBeLessThanOrEqual(SCALE.dataset);
+    const figure = bar.querySelector("b")!;
+    // the server writes the counted figure, never more: once for a reader, once as the moving copy hidden from them
+    expect(figure.querySelector(":scope > span:not([aria-hidden])")!.textContent).toBe(count(SCALE.dataset));
+    expect(figure.querySelector(":scope > span[aria-hidden]")!.textContent).toBe(count(SCALE.dataset));
+    expect(count(SCALE.dataset)).toBe("10,283,914");
+    // what a reader hears: the figure once, the words, the action (the dot and the moving copy are hidden)
+    const heard = bar.querySelector("p")!.cloneNode(true) as HTMLElement;
+    heard.querySelectorAll("[aria-hidden]").forEach((n) => n.remove());
+    expect(heard.textContent).toBe(`10,283,914 ${WORDS.bar.after}Try Attila for ${TRIAL.price}`);
+    expect(bar.querySelector("p")!.textContent).toContain(`${count(SCALE.dataset)} ${WORDS.bar.after}`);
     // no rank the page cannot back
     expect(bar.textContent).not.toMatch(/#1|best|first|leading/i);
   });

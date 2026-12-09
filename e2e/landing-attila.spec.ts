@@ -583,14 +583,14 @@ test.describe("headline on a small phone", () => {
   }
 });
 
-/* ══ the headline's live figure ══ */
+/* ══ the dataset's live figure: the bar over the header (the headline's until 2026-12-09) ══ */
 
-test.describe("headline figure", () => {
+test.describe("bar figure", () => {
   atSize(SIZES[0]);
-  test("counts up to the dataset now, grows one video at a time (holds after the 90-day cap), in the headline's own type, in the accent", async ({ page }) => {
+  test("counts up to the dataset now, grows one video at a time (holds after the 90-day cap), in the bar's dark on its coral, on one line", async ({ page }) => {
     /* after hydration (the run starts there, not at `load`); then polls, never fixed waits */
     await ready(page);
-    const fig = page.locator("#attila-hero b > span[aria-hidden]");
+    const fig = page.locator("[data-top-bar] b > span[aria-hidden]");
     const read = async () => Number((await fig.textContent())!.replace(/,/g, ""));
     await expect.poll(async () => Math.abs((await read()) - datasetAt(Date.now())), { timeout: 10_000 }).toBe(0);
     const a = await read();
@@ -605,21 +605,28 @@ test.describe("headline figure", () => {
       /* one video at a time: the poll resolves at the first step, and the next is DATASET_TICK_MS away */
       expect(await read()).toBe(a + 1);
     }
-    const type = await page.evaluate(() => {
-      const h = document.querySelector("#attila-hero")!;
-      const b = h.querySelector("b")!;
-      return [getComputedStyle(h).fontWeight, getComputedStyle(b).fontWeight, getComputedStyle(h).letterSpacing, getComputedStyle(b).letterSpacing];
-    });
-    expect(type[1]).toBe(type[0]);
-    expect(type[3]).toBe(type[2]);
-    /* the accent (owner 2026-12-07): each character paints a gradient clipped to its glyph */
+    /* owner 2026-12-09: the bar in the red; its words, the figure's digits too, in the page's dark (no coral on coral) */
     const paint = await page.evaluate(() => {
-      const d = document.querySelector<HTMLElement>("#attila-hero b > span[aria-hidden] > span")!;
-      const cs = getComputedStyle(d);
-      return { clip: [cs.backgroundClip, cs.getPropertyValue("-webkit-background-clip")], image: cs.backgroundImage };
+      const bar = document.querySelector<HTMLElement>("[data-top-bar]")!;
+      const d = bar.querySelector<HTMLElement>("b > span[aria-hidden] > span")!;
+      const line = bar.querySelector("p")!;
+      return {
+        ground: getComputedStyle(bar).backgroundColor,
+        digit: getComputedStyle(d).webkitTextFillColor,
+        image: getComputedStyle(d).backgroundImage,
+        /* a centred line overflows both ways, which scrollWidth does not see: its first and last items stay inside */
+        fits: (() => {
+          const l = line.getBoundingClientRect();
+          return line.firstElementChild!.getBoundingClientRect().left >= l.left && line.lastElementChild!.getBoundingClientRect().right <= l.right;
+        })(),
+        height: bar.getBoundingClientRect().height,
+      };
     });
-    expect(paint.clip).toContain("text");
-    expect(paint.image).toMatch(/^linear-gradient\(/);
+    expect(paint.ground).toBe("rgb(255, 99, 99)");
+    expect(paint.digit).toBe("rgb(17, 17, 17)");
+    expect(paint.image).toBe("none");
+    expect(paint.fits).toBe(true);
+    expect(paint.height).toBe(36);
   });
 });
 
