@@ -1,13 +1,14 @@
 "use client";
 
 import { Avatar } from "@/components/ui/avatar";
-import { IconButton } from "@/components/ui/icon-button";
 import { useShellStore, type AccountFace } from "@/stores/shell-store";
 import { DRAWER_WORDS } from "./drawer-words";
+import { GlassButton } from "./glass";
 import { MenuIcon } from "./icons";
 
 export interface MenuButtonProps {
-  /** "picture" on the four places (the creator's face); "lines" in a chat's band, in Back's place. */
+  /** "picture" on the four places (the creator's face); "lines" in a chat's header, in Back's place: the
+   *  header's 44 round glass button (owner 2026-12-09, the Claude app's menu button). */
   variant: "picture" | "lines";
   /** "picture" only: drawn as given instead of the shell's face (dev previews and screen tests, which have no shell). */
   face?: AccountFace;
@@ -33,9 +34,9 @@ export function MenuButton({ variant, face }: MenuButtonProps): React.JSX.Elemen
 
   if (variant === "lines") {
     return (
-      <IconButton aria-label={DRAWER_WORDS.openMenu} className="md:hidden" {...opener}>
+      <GlassButton aria-label={DRAWER_WORDS.openMenu} className="md:hidden" {...opener}>
         <MenuIcon aria-hidden />
-      </IconButton>
+      </GlassButton>
     );
   }
 

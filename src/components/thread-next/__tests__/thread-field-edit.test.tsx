@@ -28,7 +28,7 @@ const take = (megabytes: number) => {
 };
 const choice = () => screen.getByRole("group", { name: "What to do with this video" });
 const pickedPill = () => document.querySelector('[data-part="picked-skill"]');
-/** The picked tag's label: the skill and its drawn price. */
+/** The picked tag's label: the skill's name (no price since 2026-12-09). */
 const pickedLabel = () => within(pickedPill() as HTMLElement).getAllByRole("button")[0]!;
 
 beforeEach(() => {
@@ -52,14 +52,14 @@ describe("the field on Home with the editor open: a staged video", () => {
     expect(screen.getByRole("button", { name: "Send to edit" })).toHaveAccessibleDescription("Edit");
   });
 
-  it("switches between the two, and keeps saying what Simulate spends", () => {
+  it("switches between the two, and names Simulate with no price (owner 2026-12-09)", () => {
     const onPick = vi.fn();
     render(<ThreadField {...props({ tool: "test", sendLabel: "Send to simulate", video: take(20), bar: home({ picked: { label: "Simulate", price: 10 }, videoSkill: { picked: "test", simulate: true, onPick } }) })} />);
     const simulate = within(choice()).getByRole("button", { name: "Simulate" });
     expect(simulate).toHaveAttribute("aria-pressed", "true");
-    expect(simulate).toHaveTextContent(/^Simulate · 10 credits$/);
-    expect(simulate).toHaveAccessibleDescription("10 credits");
-    expect(screen.getByRole("button", { name: "Send to simulate" })).toHaveAccessibleDescription("Simulate · 10 credits");
+    expect(simulate).toHaveTextContent(/^Simulate$/);
+    expect(simulate).not.toHaveAccessibleDescription();
+    expect(screen.getByRole("button", { name: "Send to simulate" })).toHaveAccessibleDescription("Simulate");
     const edit = within(choice()).getByRole("button", { name: "Edit" });
     expect(edit).toHaveAttribute("aria-pressed", "false");
     expect(edit).toHaveTextContent(/^Edit$/);
@@ -72,7 +72,7 @@ describe("the field on Home with the editor open: a staged video", () => {
   it("is the picked skill's tag, as before, where the editor is not open or no video is staged", () => {
     const { unmount } = render(<ThreadField {...props({ tool: "test", video: take(20), bar: home({ picked: { label: "Simulate", price: 10 } }) })} />);
     expect(screen.queryByRole("group", { name: "What to do with this video" })).toBeNull();
-    expect(pickedLabel()).toHaveTextContent(/^Simulate · 10$/);
+    expect(pickedLabel()).toHaveTextContent(/^Simulate$/);
     unmount();
     render(<ThreadField {...props({ tool: "edit", bar: home({ picked: { label: "Edit", price: null }, videoSkill: null }) })} />);
     expect(screen.queryByRole("group", { name: "What to do with this video" })).toBeNull();

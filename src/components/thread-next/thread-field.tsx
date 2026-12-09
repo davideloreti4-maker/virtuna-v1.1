@@ -42,7 +42,9 @@ import { ChevronIcon, CloseIcon, DocIcon, SendIcon, SkillsIcon, StopIcon } from 
 /** What the toolbar shows besides + and send: the audience and the picked skill. */
 export interface FieldBar {
   audience: { label: string; open: boolean; onOpen(): void };   // "Audience: {label}", opens the audience sheet
-  picked: { label: string; price: number | null } | null;       // the picked skill: a tag in Skills' place
+  /** The picked skill: a tag in Skills' place. `price` is not shown (owner 2026-12-09: no credits
+   *  anywhere); kept so callers compile. */
+  picked: { label: string; price: number | null } | null;
   onClearPicked(): void;                                        // the tag's cross, and Backspace in an empty text
   /** A video staged with the editor open (plan 2026-11-24-editor-screens-a): Simulate or Edit, a choice above the text.
    *  `simulate` false: Simulate cannot take this file (past its 200 MB). */
@@ -57,7 +59,8 @@ export interface ThreadFieldProps {
   /** Not read by the field since 2026-11-26 (picks come through the skill menu, the tag's cross and
    *  `bar.videoSkill`); optional so callers that still pass it compile. */
   onSelectTool?(tool: ToolId): void;
-  priceOf(tool: ToolId): number | null;                                 // null = free (chat)
+  /** Not shown since 2026-12-09 (owner: "remove credits everywhere"); kept so callers compile. */
+  priceOf(tool: ToolId): number | null;
   canSend: boolean; busy: boolean; online: boolean;
   streaming: boolean; onStop(e: React.MouseEvent<HTMLButtonElement>): void;
   /** Thread feel §4.6: the answer is in while its stream is still open (billing, a closing line
@@ -93,13 +96,24 @@ export interface ThreadFieldProps {
 /** The text grows with what is typed, up to eight lines (24 each, plus its 4 + 4 padding). */
 const TEXT_MAX_HEIGHT = 8 * 24 + 8;
 
-/** The card. Solid in both places, as the Claude app draws its composer: the thread's content
- *  passes behind it and is hidden, not blurred. Radius 16 (`rounded-3xl` under the new look; the
- *  nearest step to claude.ai's 14). Its own ring and soft fall (`--shadow-field`, Claude's values
- *  measured 2026-12-05: light an outer 12% ring, dark an inset 8% ring); focused, the fall deepens. */
+/** The card. From md up, claude.ai's: solid, radius 16 (`rounded-3xl` under the new look; the
+ *  nearest step to claude.ai's 14), its own ring and soft fall (`--shadow-field`, Claude's values
+ *  measured 2026-12-05: light an outer 12% ring, dark an inset 8% ring); focused, the fall deepens.
+ *
+ *  On a phone, the Claude app's composer (owner 2026-12-09, from screenshots of the iOS app): a
+ *  glass card (`bg-glass` and the `GLASS` blur) with nothing under it, so the page passes under the
+ *  field and shows through it, blurred. Radius 26, 8 at the sides and the foot, 10 over the text; the
+ *  hairline and a deeper fall (`--shadow-field-float`). 96 tall with one line of text, as the app's.
+ *  `!` where the desktop value is a `next:` one, which outranks a plain `max-md:`. */
 const CARD =
   "rounded-3xl bg-float p-3 transition-shadow duration-200 " +
-  "shadow-[var(--shadow-field)] focus-within:shadow-[var(--shadow-field-focus)]";
+  "shadow-[var(--shadow-field)] focus-within:shadow-[var(--shadow-field-focus)] " +
+  "max-md:rounded-[var(--radius-composer)]! max-md:bg-glass max-md:px-2 max-md:pb-2 max-md:pt-2.5 " +
+  "max-md:shadow-[var(--shadow-field-float)]! max-md:focus-within:shadow-[var(--shadow-field-float)]!";
+
+/** The blur behind the phone's glass card. Inline: Lightning CSS strips `backdrop-filter` from
+ *  classes. From md up the card is solid, so it draws nothing there. */
+const GLASS: React.CSSProperties = { backdropFilter: "blur(24px) saturate(1.6)", WebkitBackdropFilter: "blur(24px) saturate(1.6)" };
 
 /** A 32-tall control on the toolbar (a square with `w-8`), radius 8. A ghost in both themes, as
  *  claude.ai's composer controls are: no edge, a tint when hovered or open, and the text and icon in
@@ -108,6 +122,14 @@ const CARD =
 const SQUARE =
   "tap-44 inline-flex h-8 shrink-0 items-center justify-center rounded-md duration-150 " +
   "transition-[color,background-color,scale] motion-safe:active:scale-[0.96]";
+
+/** On a phone a toolbar control is the Claude app's (owner 2026-12-09): 36 tall, round, on a soft
+ *  tint of its own, white 15% (the app's #4f4f4f on its card; a circle for an icon, a pill for
+ *  words, as the app's model picker). The one place
+ *  the new look keeps pill buttons (the owner ruled them out elsewhere on 2026-12-04). */
+const PHONE_CONTROL = "max-md:h-9 max-md:rounded-full max-md:bg-active";
+const PHONE_CIRCLE = `${PHONE_CONTROL} max-md:w-9`;
+const PHONE_PILL = `${PHONE_CONTROL} max-md:px-3.5`;
 
 /** The video choice's two buttons (Simulate · Edit): 32 tall, radius 8, 14px. Unpressed, a ghost
  *  in the secondary ink; pressed, a soft tint, full ink at label weight. */
@@ -131,40 +153,39 @@ function looksLikeVideo(file: File): boolean {
   return file.type.startsWith("video/") || /\.(mp4|mov|webm|avi|mkv|m4v)$/i.test(file.name);
 }
 
-/** A price as words: "1 credit", "10 credits". The picked skill's description and the menu's rows. */
-export const creditsLabel = (n: number) => `${n} credit${n === 1 ? "" : "s"}`;
 
 function VideoTile({ file, onRemove }: { file: File; onRemove: () => void }) {
   const { durationSec, thumbnail } = useVideoMeta(file);
   // Null for a length that is not a finite number (e.g. a browser-recorded webm): no length shown.
   const length = durationSec != null ? formatLength(durationSec) : null;
   return (
-    <div data-testid="field-video" className="flex pb-2.5 pt-1">
-      <div className="relative h-[58px] w-11 shrink-0">
+    // On a phone the Claude app's attachment: a larger tile, radius 16, its cross inside the corner.
+    <div data-testid="field-video" className="flex pb-2.5 pt-1 max-md:pb-2 max-md:pt-0">
+      <div className="relative h-[58px] w-11 shrink-0 max-md:h-20 max-md:w-[60px]">
         {thumbnail ? (
           // eslint-disable-next-line @next/next/no-img-element -- a frame drawn in the browser (data: URL); next/image has nothing to optimise
           <img
             src={thumbnail}
             alt={file.name}
-            className="block h-[58px] w-11 rounded-xl object-cover shadow-[0_0_0_1px_var(--color-border)]"
+            className="block h-[58px] w-11 rounded-xl object-cover shadow-[0_0_0_1px_var(--color-border)] max-md:h-20 max-md:w-[60px] max-md:rounded-2xl"
           />
         ) : (
-          <div className="h-[58px] w-11 rounded-xl bg-surface-sunken shadow-[0_0_0_1px_var(--color-border)]" />
+          <div className="h-[58px] w-11 rounded-xl bg-surface-sunken shadow-[0_0_0_1px_var(--color-border)] max-md:h-20 max-md:w-[60px] max-md:rounded-2xl" />
         )}
         {length && (
           // The scrim token under a light figure in both themes: the action's own text in light
           // (white), the foreground in dark (the action's text is ink there).
-          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-6 rounded-b-xl bg-linear-to-t from-scrim to-transparent pl-1.5 pt-1.5 text-caption font-[640] leading-4 tracking-normal text-action-foreground dark:text-foreground">
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-6 rounded-b-xl max-md:rounded-b-2xl bg-linear-to-t from-scrim to-transparent pl-1.5 pt-1.5 text-caption font-[640] leading-4 tracking-normal text-action-foreground dark:text-foreground">
             {length}
           </span>
         )}
         {/* Positioned by a wrapper: on touch `.tap-44` sets `position: relative` from unlayered
             CSS, which would beat an `absolute` passed to the button itself. */}
-        <span className="absolute -right-[7px] -top-[7px]">
+        <span className="absolute -right-[7px] -top-[7px] max-md:right-1 max-md:top-1">
           <IconButton
             aria-label="Remove video"
             onClick={onRemove}
-            className="h-[22px] w-[22px] rounded-full bg-action text-action-foreground shadow-[0_0_0_2px_var(--color-float)] [&_svg]:size-[11px]"
+            className="h-[22px] w-[22px] rounded-full bg-action text-action-foreground shadow-[0_0_0_2px_var(--color-float)] [&_svg]:size-[11px] max-md:size-6! max-md:bg-scrim! max-md:text-action-foreground! max-md:shadow-none! max-md:dark:text-foreground!"
           >
             <CloseIcon strokeWidth={2.6} aria-hidden />
           </IconButton>
@@ -180,7 +201,6 @@ export function ThreadField({
   onKeyDown,
   onSubmit,
   tool,
-  priceOf,
   canSend,
   busy,
   online,
@@ -276,7 +296,6 @@ export function ThreadField({
   const shownNotes = shown(notes);
   const hasMessages = shownErrors.length + shownNotes.length > 0;
   const errorsId = `${uid}-errors`;
-  const priceId = `${uid}-price`;
   const pickedId = `${uid}-picked`;
 
   /** A pointer tap that began while the control's layer was open only closed it. A keyboard click
@@ -294,7 +313,6 @@ export function ThreadField({
   // A video staged with the editor open: Simulate or Edit, a choice above the text. While it shows,
   // it is what the send does, so the toolbar's tag steps back to Skills.
   const videoChoice = video ? (bar?.videoSkill ?? null) : null;
-  const choicePrice = videoChoice ? priceOf(videoChoice.picked) : null;
   const picked = videoChoice ? null : (bar?.picked ?? null);
 
   // "+" is one button in both of its looks ("Add video" is the same node, widened), so a keyboard
@@ -307,11 +325,11 @@ export function ThreadField({
       onClick={openPicker}
       className={
         addVideoPill
-          ? `${SQUARE} gap-1.5 bg-action pl-2 pr-3 text-meta font-[560] text-action-foreground hover:bg-action/90`
-          : `${SQUARE} w-8 text-foreground hover:bg-hover`
+          ? `${SQUARE} gap-1.5 bg-action pl-2 pr-3 text-meta font-[560] text-action-foreground hover:bg-action/90 max-md:h-9 max-md:rounded-full max-md:pl-3 max-md:pr-3.5`
+          : `${SQUARE} w-8 text-foreground hover:bg-hover ${PHONE_CIRCLE}`
       }
     >
-      <PlusIcon size={addVideoPill ? 15 : 17} strokeWidth={2} aria-hidden />
+      <PlusIcon size={addVideoPill ? 15 : 18} strokeWidth={2} aria-hidden />
       {addVideoPill && "Add video"}
     </button>
   );
@@ -333,25 +351,19 @@ export function ThreadField({
 
   const skills = picked ? (
     // The picked skill in Skills' place: a soft tag. Its label reopens the menu (to change it);
-    // its cross puts back chat. Named for the skill alone; its price is the description.
+    // its cross puts back chat. Named for the skill alone; no price (owner 2026-12-09: no credits).
     <span
       data-part="picked-skill"
-      // Never shrinks: the skill and its price are what the send spends. The audience's handle
+      // Never shrinks: the skill is what the send runs. The audience's handle
       // truncates instead when a phone's row is crowded.
-      className="inline-flex h-8 shrink-0 items-center rounded-md bg-active text-foreground"
+      className="inline-flex h-8 shrink-0 items-center rounded-md bg-active text-foreground max-md:h-9 max-md:rounded-full"
     >
       <button
         {...skillsTrigger}
         aria-label={picked.label}
-        aria-describedby={picked.price != null ? priceId : undefined}
-        className="tap-44 flex h-8 items-center whitespace-nowrap rounded-l-md pl-2.5 pr-1 text-reading font-[560] leading-none"
+        className="tap-44 flex h-8 items-center whitespace-nowrap rounded-l-md pl-2.5 pr-1 text-reading font-[560] leading-none max-md:h-9 max-md:rounded-l-full max-md:pl-3.5"
       >
-        <span>
-          {picked.label}
-          {picked.price != null && (
-            <span aria-hidden className="font-[430] opacity-60 proportional-nums">{` · ${picked.price}`}</span>
-          )}
-        </span>
+        <span>{picked.label}</span>
       </button>
       <button
         type="button"
@@ -361,20 +373,20 @@ export function ThreadField({
           bar?.onClearPicked();
           focusText();
         }}
-        className="tap-44 mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground-secondary transition-colors duration-150 hover:bg-active hover:text-foreground"
+        className="tap-44 mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground-secondary transition-colors duration-150 hover:bg-active hover:text-foreground max-md:mr-1.5 max-md:rounded-full"
       >
         <CloseIcon size={13} strokeWidth={2.4} aria-hidden />
       </button>
       {/* Send's description too, so a keyboard user hears what the send spends. */}
       <span hidden id={pickedId}>
-        {picked.price != null ? `${picked.label} · ${creditsLabel(picked.price)}` : picked.label}
+        {picked.label}
       </span>
     </span>
   ) : (
     <button
       {...skillsTrigger}
       aria-label="Skills"
-      className={`${SQUARE} gap-1.5 px-2.5 text-reading font-[480] text-foreground hover:bg-hover aria-expanded:bg-active`}
+      className={`${SQUARE} gap-1.5 px-2.5 text-reading font-[480] text-foreground hover:bg-hover aria-expanded:bg-active ${PHONE_PILL} max-md:aria-expanded:bg-active`}
     >
       <SkillsIcon size={16} strokeWidth={1.9} aria-hidden />
       Skills
@@ -397,9 +409,11 @@ export function ThreadField({
         bar.audience.onOpen();
       }}
       // A quiet text button, as the Claude app's model picker: no fill until hovered or open.
-      className="tap-44 inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-reading font-[480] leading-none text-foreground transition-colors duration-150 hover:bg-hover aria-expanded:bg-active"
+      className={`tap-44 inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-reading font-[480] leading-none text-foreground transition-colors duration-150 hover:bg-hover aria-expanded:bg-active ${PHONE_PILL} max-md:aria-expanded:bg-active`}
     >
-      <AudienceIcon size={16} strokeWidth={1.9} aria-hidden className="shrink-0" />
+      {/* On a phone the pill is the name alone, as the Claude app's model picker (owner 2026-12-09:
+          "the audience really simple"); the icon and the chevron from md up. */}
+      <AudienceIcon size={16} strokeWidth={1.9} aria-hidden className="shrink-0 max-md:hidden" />
       {/* The handle is what matters: the prefix shows from 768 up only. On a phone whose row also
           holds "Add video" and the picked skill there is no room for a readable handle, so the
           icon stands alone there. The name keeps all of it. */}
@@ -407,7 +421,7 @@ export function ThreadField({
         <span className="max-md:hidden">{"Audience: "}</span>
         {bar.audience.label}
       </span>
-      <ChevronIcon size={13} strokeWidth={2.2} aria-hidden className="shrink-0 rotate-90 opacity-70" />
+      <ChevronIcon size={13} strokeWidth={2.2} aria-hidden className="shrink-0 rotate-90 opacity-70 max-md:hidden" />
     </button>
   ) : null;
 
@@ -434,8 +448,9 @@ export function ThreadField({
       aria-label={ariaLabel}
       aria-invalid={invalid || undefined}
       aria-describedby={hasMessages ? errorsId : undefined}
-      // Full width on its own row, inset 6 so the text starts just inside the toolbar's "+".
-      className="block w-full resize-none bg-transparent px-1.5 py-1 text-title font-[430] leading-6 text-foreground placeholder:text-foreground-muted focus:outline-none"
+      // Full width on its own row, inset 6 so the text starts just inside the toolbar's "+". On a
+      // phone 17px, as the app's (never under 16: iOS Safari zooms into a smaller field), 12 in.
+      className="block w-full resize-none bg-transparent px-1.5 py-1 text-title font-[430] leading-6 text-foreground placeholder:text-foreground-muted focus:outline-none max-md:px-1 max-md:text-lead"
     />
   );
 
@@ -449,7 +464,7 @@ export function ThreadField({
       variant="primary"
       size="sm"
       aria-label={streaming ? "Stop the run" : sendLabel}
-      // The picked skill and its price ("Hooks · 1 credit"), or the video choice's.
+      // The picked skill ("Hooks"), or the video choice's.
       aria-describedby={!streaming && (picked || videoChoice) ? pickedId : undefined}
       disabled={!streaming && !sendEnabled}
       loading={!streaming && sendBusy}
@@ -466,9 +481,13 @@ export function ThreadField({
         // Off: still the ink square, faded, so the eye finds the send whether or not it can fire
         // (the Claude app's way). Never the grey tint the other controls wear.
         "disabled:opacity-25 disabled:shadow-none next:disabled:opacity-25",
+        // Phone (the Claude app's, owner 2026-12-09): a 36 circle. While a run streams it is Stop as
+        // the app draws it: the square in full ink on the soft tint, not the ink fill.
+        "max-md:size-9! max-md:rounded-full!",
+        streaming && "max-md:bg-hover! max-md:text-foreground! max-md:hover:bg-active!",
       )}
     >
-      {streaming ? <StopIcon aria-hidden /> : sendBusy ? null : <SendIcon size={16} strokeWidth={2.4} aria-hidden />}
+      {streaming ? <StopIcon aria-hidden /> : sendBusy ? null : <SendIcon size={17} strokeWidth={2.4} aria-hidden />}
     </Button>
   );
 
@@ -513,6 +532,7 @@ export function ThreadField({
           if (firstOther) onDropFile(firstOther);
         }}
         className={cn(CARD, dragging && "ring-2 ring-[color:var(--focus-ring)]")}
+        style={GLASS}
       >
         {tool === "test" && brief && (
           <div data-testid="field-brief" className="flex items-start gap-2 px-1.5 pb-2">
@@ -563,19 +583,17 @@ export function ThreadField({
 
         {videoChoice && (
           // What the staged video is sent to: the pressed one is what the send does. Each is named
-          // for its skill alone; the pressed one's words, its price in them, are also send's
+          // for its skill alone; the pressed one's words are also send's
           // description. The video itself is let go by its tile's cross.
           <div role="group" aria-label="What to do with this video" className="flex gap-1.5 pb-2">
             {VIDEO_SKILLS.map(({ id, label }) => {
               const selected = videoChoice.picked === id;
-              const price = selected ? choicePrice : null;
               return (
                 <button
                   key={id}
                   type="button"
                   aria-pressed={selected}
                   aria-label={label}
-                  aria-describedby={price != null ? priceId : undefined}
                   disabled={id === "test" && !videoChoice.simulate}
                   onClick={() => {
                     setPickError(null);
@@ -585,7 +603,6 @@ export function ThreadField({
                 >
                   <span id={selected ? pickedId : undefined}>
                     {label}
-                    {price != null && <span className="opacity-60">{` · ${creditsLabel(price)}`}</span>}
                   </span>
                 </button>
               );
@@ -597,7 +614,7 @@ export function ThreadField({
         {text}
 
         {/* Row 2, the toolbar: + · Skills (or the picked skill) · the audience · send. */}
-        <div className="mt-2.5 flex items-center gap-1.5">
+        <div className="mt-2.5 flex items-center gap-1.5 max-md:gap-2">
           {plus}
           {skills}
           {audience}
@@ -605,11 +622,6 @@ export function ThreadField({
           {send}
         </div>
 
-        {/* The price of what is picked (the tag's, the video choice's): the description its
-            control points at. */}
-        <span hidden id={priceId}>
-          {picked?.price != null ? creditsLabel(picked.price) : choicePrice != null ? creditsLabel(choicePrice) : ""}
-        </span>
 
         {hasMessages && (
           // In line with the text (its own `px-1.5`).

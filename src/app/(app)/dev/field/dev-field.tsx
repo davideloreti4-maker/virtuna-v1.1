@@ -2,11 +2,10 @@
 
 import { useRef, useState } from "react";
 
-import { BILLABLE_BY_TOOL, type ToolId } from "@/components/app/home/composer-controls";
+import type { ToolId } from "@/components/app/home/composer-controls";
 import { NEXT_PLACEHOLDER_BY_TOOL, NEXT_SIMULATE_PLACEHOLDER } from "@/components/thread-next/field-copy";
 import { MoreSheet, SKILL_MENU } from "@/components/thread-next/more-sheet";
 import { ThreadField } from "@/components/thread-next/thread-field";
-import { creditCost } from "@/lib/pricing";
 
 /**
  * The field and its skill menu on local state, for /dev/field (`page.tsx`). The placeholders are the
@@ -47,10 +46,8 @@ const SEND_LABEL: Partial<Record<ToolId, string>> = {
 
 const TIKTOK = /tiktok\.com\//i;
 
-const priceOf = (tool: ToolId): number | null => {
-  const action = BILLABLE_BY_TOOL[tool];
-  return action ? creditCost(action) : null;
-};
+/** No price anywhere, as the composer passes it (owner 2026-12-09: "remove credits everywhere"). */
+const priceOf = (_tool?: ToolId): null => null;
 
 export function DevField({ state, withBrief }: { state: DevFieldState; withBrief: boolean }) {
   const start = STATES[state];
@@ -80,7 +77,7 @@ export function DevField({ state, withBrief }: { state: DevFieldState; withBrief
 
   return (
     <div className="relative h-full bg-background">
-      <div className="absolute inset-x-4 bottom-[30px] md:inset-x-0 md:bottom-6 md:mx-auto md:w-[720px] md:max-w-[calc(100%-32px)]">
+      <div className="absolute inset-x-2 bottom-[8px] md:inset-x-0 md:bottom-6 md:mx-auto md:w-[720px] md:max-w-[calc(100%-32px)]">
         <ThreadField
           value={value}
           onChange={setValue}
@@ -130,7 +127,7 @@ export function DevField({ state, withBrief }: { state: DevFieldState; withBrief
           // The audience control toggles only its own pressed look here: the dev page has no audience sheet.
           bar={{
             audience: { label: "Your TikTok audience", open: audienceOpen, onOpen: () => setAudienceOpen((o) => !o) },
-            picked: picked ? { label: picked.label, price: priceOf(picked.id) } : null,
+            picked: picked ? { label: picked.label, price: priceOf() } : null,
             onClearPicked: () => setTool("chat"),
           }}
           onOpenMore={() => setMoreOpen(true)}
@@ -152,11 +149,10 @@ export function DevField({ state, withBrief }: { state: DevFieldState; withBrief
       <MoreSheet
         open={moreOpen}
         onOpenChange={setMoreOpen}
-        skills={SKILL_MENU.filter((s) => s.id !== "edit").map((s) => ({ ...s, price: priceOf(s.id) }))}
+        skills={SKILL_MENU.filter((s) => s.id !== "edit")}
         selected={tool}
         onSelectSkill={setTool}
         onReadFile={() => evidenceRef.current?.click()}
-        readFilePrice={creditCost("profile")}
         anchorRef={anchorRef}
       />
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { IconButton } from "@/components/ui/icon-button";
+import { cn } from "@/lib/utils";
+import { GLASS, GLASS_FILL, GlassButton } from "./glass";
 import { BackIcon } from "./icons";
 
 /** -0.014em, inline: as an <h1> the app-wide `h1 { letter-spacing: -0.02em }` in globals.css
@@ -8,29 +9,25 @@ import { BackIcon } from "./icons";
 const TITLE_TRACKING: React.CSSProperties = { letterSpacing: "-0.014em" };
 
 /**
- * Pushed header (new look, spec §6.1): 40 tall. Back on the left, the title centred on one
- * line (it truncates), one trailing action on the right. Used by every screen that is pushed
- * on top of a place: a thread, a result, a video, settings.
+ * Pushed header (new look, spec §6.1; redrawn on the Claude app's header, owner 2026-12-09): 44 tall,
+ * three pieces of glass floating over the page, no band behind them. Back at the left (a 44 round
+ * glass button), the title in a glass pill in the middle (one line, truncated; the subtitle under it
+ * when there is one), one trailing action at the right (the shell gives it a 44 round glass button
+ * too). Used by every screen that is pushed on top of a place: a thread, a result, a video, settings.
  *
- * As in the reference: both controls are white round buttons (38px, hairline and a soft
- * shadow) with an 18px glyph; the title is 16 / 640, tracked -0.014em. An 8px column gap keeps
- * a long title 10px clear of either button.
+ * The pill hugs its words and stays centred on the screen (the two sides are both 44); a long title
+ * fills the room between the buttons and truncates. Title 15 / 640 tracked -0.014em, subtitle 12 / 500
+ * in the secondary ink, 1 under it (the Claude app's "Remote Control" line). A screen with no title
+ * (one that carries its own heading) shows no pill: an empty piece of glass would read as a control.
  *
- * Focus: these two buttons keep the app-wide outside ring, not SHELL_FOCUS (the inset ring the
- * sidebar rows use). The sidebar scrolls and would clip an outside ring; this header and its
- * fixed wrapper clip nothing, and an inset ring on a white 38px circle would crowd its glyph.
+ * Focus: the buttons keep the app-wide outside ring, not SHELL_FOCUS (the inset ring the sidebar rows
+ * use): this header clips nothing.
  *
- * `titleAs="div"` where the screen below already has its own <h1>.
+ * `titleAs="div"` where the screen below already has its own <h1>. The title's tracking is inline
+ * (`TITLE_TRACKING`).
  *
- * `subtitle`: a second line under the title (a thread's "For @nia.tests"; reference
- * `.scratch/next-look/part3/answers/answers.html`, `.ax .nav b` and `.ax-sub`): 12 / 500 in the
- * muted ink (the drawing's `--t3`), 2 under the title, both centred and truncated, the two lines at
- * 1.15 so they stack inside the 40px band. Without one the title keeps its own line height.
- *
- * The title's tracking is inline (`TITLE_TRACKING`).
- *
- * `leading`: drawn in Back's column instead of Back, where there is nowhere to go back to (a chat
- * not opened from Library shows the menu there). Without it: Back, as before.
+ * `leading`: drawn in Back's place instead of Back, where there is nowhere to go back to (a chat not
+ * opened from Library shows the menu there). Without it: Back, as before.
  */
 export function PushedHeader({
   title,
@@ -43,34 +40,38 @@ export function PushedHeader({
   title: string;
   subtitle?: string;
   onBack: () => void;
-  /** Drawn in Back's 40px column instead of Back. */
+  /** Drawn in Back's place instead of Back: a 44 control (the menu's glass button). */
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
   titleAs?: "h1" | "div";
 }) {
-  const titleClass = "truncate text-center text-title font-[640] text-foreground";
+  const titleClass = "w-full truncate text-center text-ui font-[640] leading-[1.2] text-foreground";
+  const shown = Boolean(title || subtitle);
   return (
-    <header className="grid h-10 grid-cols-[40px_minmax(0,1fr)_40px] items-center gap-x-2">
+    <header className="flex h-11 items-center gap-3">
       {leading ?? (
-        <IconButton aria-label="Back" onClick={onBack}>
+        <GlassButton aria-label="Back" onClick={onBack}>
           <BackIcon aria-hidden />
-        </IconButton>
+        </GlassButton>
       )}
-      {subtitle ? (
-        <div className="flex min-w-0 flex-col items-center">
-          <Title style={TITLE_TRACKING} className={`w-full leading-[1.15] ${titleClass}`}>
+      <div className="flex min-w-0 flex-1 justify-center">
+        <div
+          data-part="title-pill"
+          style={shown ? GLASS : undefined}
+          // It takes taps when drawn (the shell's band lets taps through around its parts).
+          className={cn("flex h-11 min-w-0 max-w-full flex-col items-center justify-center rounded-full px-5", shown && cn(GLASS_FILL, "pointer-events-auto"))}
+        >
+          <Title style={TITLE_TRACKING} className={titleClass}>
             {title}
           </Title>
-          <span className="mt-0.5 w-full truncate text-center text-label font-medium leading-[1.15] text-foreground-muted">
-            {subtitle}
-          </span>
+          {subtitle && (
+            <span className="mt-px w-full truncate text-center text-label font-medium leading-[1.2] text-foreground-secondary">
+              {subtitle}
+            </span>
+          )}
         </div>
-      ) : (
-        <Title style={TITLE_TRACKING} className={titleClass}>
-          {title}
-        </Title>
-      )}
-      <div className="flex justify-end">{trailing}</div>
+      </div>
+      <div className="flex size-11 shrink-0 justify-end">{trailing}</div>
     </header>
   );
 }

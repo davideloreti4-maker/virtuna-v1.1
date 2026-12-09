@@ -16,15 +16,21 @@ import type { ThreadActions } from "./use-thread-actions";
 /** What the drawer gives the focus back to when it closes with nothing chosen: its opener. */
 export const OPENER_SELECTOR = "[data-drawer-opener]";
 
-const SCRIM = cn(
-  "fixed inset-0 z-[var(--z-modal-backdrop)] bg-scrim md:hidden",
-  "motion-safe:duration-300 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0",
-  "motion-safe:data-[state=closed]:animate-out motion-safe:data-[state=closed]:fade-out-0",
-);
-/** On the page's ground, flush left, full height, the safe areas kept free. No shadow: the scrim separates it.
- *  While it slides out it takes no taps (Radix sets its pointer events inline: hence the `!`). */
+/**
+ * The drawer's width, which is also how far the page moves aside (`NextShell`): the Claude app's menu,
+ * 320 of a 414 screen (owner 2026-12-09).
+ */
+export const DRAWER_WIDTH = "min(77vw, 320px)";
+
+/** Over the whole window, under the panel, and clear: the page beside the menu shows as it is drawn
+ *  (`NextShell` fades it and rounds it into a card). It takes the tap that closes the menu and holds
+ *  the page still. While the menu slides out it takes no taps (hence the `!`, as the panel's). */
+const COVER = "fixed inset-0 z-[var(--z-modal-backdrop)] md:hidden data-[state=closed]:pointer-events-none!";
+/** In the menu's colour, flush left, full height, the safe areas kept free. No shadow: the page beside
+ *  it is a card with its own edge. While it slides out it takes no taps (Radix sets its pointer events
+ *  inline: hence the `!`). */
 const PANEL = cn(
-  "fixed inset-y-0 left-0 z-[var(--z-modal)] flex w-[min(86vw,320px)] flex-col bg-[var(--color-sidebar)] text-foreground outline-none md:hidden",
+  "fixed inset-y-0 left-0 z-[var(--z-modal)] flex flex-col bg-[var(--color-sidebar)] text-foreground outline-none md:hidden",
   "data-[state=closed]:pointer-events-none!",
   "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]",
   "motion-safe:duration-300 motion-safe:ease-[var(--ease-out-quart)]",
@@ -37,10 +43,11 @@ const CLOSE =
   "sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-4 focus-visible:top-[calc(env(safe-area-inset-top)+16px)] focus-visible:z-[1] focus-visible:rounded-lg focus-visible:bg-surface-sunken focus-visible:px-3 focus-visible:py-1.5 focus-visible:text-meta focus-visible:font-[560] focus-visible:text-foreground";
 
 /**
- * The phone's left drawer (new look): what the desktop sidebar carries, over a scrim. Mounted once
- * by the shell and opened through the shell store, so any opener is a plain button. The Radix dialog
- * directly, not the shared sheet: its left side carries the legacy look and slides with no regard
- * for reduced motion.
+ * The phone's left drawer (new look; the Claude app's menu since 2026-12-09): it slides in from the
+ * left and pushes the page aside, which stays in view at the right as a card (`NextShell` moves it by
+ * `DRAWER_WIDTH`); a tap on the card closes it. Mounted once by the shell and opened through the shell
+ * store, so any opener is a plain button. The Radix dialog directly, not the shared sheet: its left
+ * side carries the legacy look and slides with no regard for reduced motion.
  *
  * Focus: on open to the title; on close back to the opener, unless a row led elsewhere (the new
  * screen keeps it; on a blank Home, New chat's field). Not the sheets' return-to-what-had-it rule:
@@ -118,10 +125,11 @@ export function Drawer({ actions }: { actions: ThreadActions }): React.JSX.Eleme
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay data-part="scrim" className={SCRIM} />
+        <DialogPrimitive.Overlay data-part="cover" className={COVER} />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className={PANEL}
+          style={{ width: DRAWER_WIDTH }}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             // No scroll: the panel may still be off the screen at the left as it slides in.

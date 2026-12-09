@@ -3,7 +3,8 @@
 /**
  * MoreSheet — the field's skill menu ("Skills" since 2026-11-26): every skill and the profile read,
  * rendered for real (Radix underneath). The audience and the lens live in the audience sheet now. The one stand-in is `matchMedia`, which decides phone sheet or desktop popover.
- * The last block wires the sheet to the real ThreadField the way the composer will.
+ * The last block wires the sheet to the real ThreadField the way the composer does: no price anywhere
+ * (owner 2026-12-09: "remove credits everywhere"), so no credit and no " · 1" after a picked skill.
  */
 
 import { useRef, useState } from "react";
@@ -34,9 +35,9 @@ function viewport(wide: boolean) {
 }
 
 const SKILLS: MoreSheetProps["skills"] = [
-  { id: "idea", label: "Ideas", line: "A few video ideas for your audience", price: 1 },
-  { id: "explore", label: "Explore", line: "Videos doing well in your niche", price: 1 },
-  { id: "account", label: "Read my account", line: "What works on your account", price: 5 },
+  { id: "idea", label: "Ideas", line: "A few video ideas for your audience" },
+  { id: "explore", label: "Explore", line: "Videos doing well in your niche" },
+  { id: "account", label: "Read my account", line: "What works on your account" },
 ];
 
 function props(over: Partial<MoreSheetProps> = {}): MoreSheetProps {
@@ -46,10 +47,12 @@ function props(over: Partial<MoreSheetProps> = {}): MoreSheetProps {
     skills: SKILLS,
     onSelectSkill: vi.fn(),
     onReadFile: vi.fn(),
-    readFilePrice: 2,
     ...over,
   };
 }
+
+/** No credit word, no number (a price), no " · " (the dot a price stood behind). */
+const NO_PRICE = /credit|\d|·/i;
 
 const dialog = () => screen.getByRole("dialog", { name: "Skills" });
 const row = (name: RegExp) => within(dialog()).getByRole("button", { name });
@@ -61,26 +64,29 @@ afterEach(() => {
 });
 
 describe("MoreSheet on the phone", () => {
-  it("is a bottom sheet named Skills, with each skill's line and price", () => {
+  it("is a bottom sheet named Skills, each row its name and its line, and no price", () => {
     render(<MoreSheet {...props()} />);
     expect(dialog()).toBeInTheDocument();
     expect(document.querySelector('[data-slot="sheet-handle"]')).not.toBeNull();
-    expect(row(/^Ideas/)).toHaveTextContent("A few video ideas for your audience");
-    expect(row(/^Ideas/)).toHaveTextContent("1 credit");
-    expect(row(/^Explore/)).toHaveTextContent("1 credit");
-    expect(row(/^Read my account/)).toHaveTextContent("5 credits");
-    expect(row(/^Read a file/)).toHaveTextContent("Reads a person from a screenshot");
-    expect(row(/^Read a file/)).toHaveTextContent("2 credits");
+    expect(row(/^Ideas/)).toHaveTextContent(/^IdeasA few video ideas for your audience$/);
+    expect(row(/^Explore/)).toHaveTextContent(/^ExploreVideos doing well in your niche$/);
+    expect(row(/^Read my account/)).toHaveTextContent(/^Read my accountWhat works on your account$/);
+    expect(row(/^Read a file/)).toHaveTextContent(/^Read a fileReads a person from a screenshot$/);
+    expect(dialog().textContent).not.toMatch(NO_PRICE);
+  });
+
+  it("shows no credits even for a caller that still hands it prices (owner 2026-12-09)", () => {
+    const priced = SKILLS.map((skill) => ({ ...skill, price: 5 }));
+    render(<MoreSheet {...props({ skills: priced, readFilePrice: 2 })} />);
+    expect(dialog().textContent).not.toMatch(NO_PRICE);
+    for (const button of within(dialog()).getAllByRole("button")) {
+      expect(button.getAttribute("aria-describedby") ?? "").not.toMatch(/price/);
+    }
   });
 
   it("is not there while closed", () => {
     render(<MoreSheet {...props({ open: false })} />);
     expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("a skill without a price shows none", () => {
-    render(<MoreSheet {...props({ skills: [{ id: "chat", label: "Chat", line: "Ask anything", price: null }] })} />);
-    expect(row(/^Chat/)).not.toHaveTextContent(/credit/);
   });
 
   it.each([
@@ -122,20 +128,15 @@ describe("MoreSheet on the phone", () => {
   });
 
   it.each([
-    ["Ideas", "A few video ideas for your audience 1 credit"],
-    ["Explore", "Videos doing well in your niche 1 credit"],
-    ["Read my account", "What works on your account 5 credits"],
-    ["Read a file", "Reads a person from a screenshot 2 credits"],
-  ])("the %s row is named for the skill; its line and price are its description", (name, description) => {
+    ["Ideas", "A few video ideas for your audience"],
+    ["Explore", "Videos doing well in your niche"],
+    ["Read my account", "What works on your account"],
+    ["Read a file", "Reads a person from a screenshot"],
+  ])("the %s row is named for the skill; its line alone is its description", (name, description) => {
     render(<MoreSheet {...props()} />);
     const button = within(dialog()).getByRole("button", { name });
     expect(button).toHaveAccessibleName(name);
     expect(button).toHaveAccessibleDescription(description);
-  });
-
-  it("a row without a price is described by its line alone", () => {
-    render(<MoreSheet {...props({ skills: [{ id: "chat", label: "Chat", line: "Ask anything", price: null }] })} />);
-    expect(within(dialog()).getByRole("button", { name: "Chat" })).toHaveAccessibleDescription("Ask anything");
   });
 
   it("Escape closes it", () => {
@@ -172,7 +173,8 @@ describe("MoreSheet on desktop", () => {
     expect(document.querySelector('[data-slot="sheet-handle"]')).toBeNull();
     expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull();
     expect(dialog()).toHaveAttribute("data-side", "top");
-    expect(row(/^Read my account/)).toHaveTextContent("5 credits");
+    expect(row(/^Read my account/)).toHaveTextContent(/^Read my accountWhat works on your account$/);
+    expect(dialog().textContent).not.toMatch(NO_PRICE);
   });
 
   it("Escape closes it", () => {
@@ -189,8 +191,6 @@ describe("MoreSheet on desktop", () => {
 });
 
 describe("Skills with the field, wired as the composer wires it", () => {
-  const PRICES: Partial<Record<ToolId, number>> = { idea: 1, explore: 1, account: 5, hooks: 1, test: 10, script: 2, remix: 10 };
-
   function Composer() {
     const anchorRef = useRef<HTMLDivElement>(null);
     const [tool, setTool] = useState<ToolId>("chat");
@@ -205,7 +205,7 @@ describe("Skills with the field, wired as the composer wires it", () => {
           onSubmit={(e) => e.preventDefault()}
           tool={tool}
           onSelectTool={setTool}
-          priceOf={(t) => PRICES[t] ?? null}
+          priceOf={() => null}
           canSend
           busy={false}
           online
@@ -225,11 +225,11 @@ describe("Skills with the field, wired as the composer wires it", () => {
           onOpenMore={() => setOpen(true)}
           bar={{
             audience: { label: "Your TikTok audience", open: false, onOpen: () => {} },
-            picked: picked ? { label: picked.label, price: picked.price } : null,
+            picked: picked ? { label: picked.label, price: null } : null,
             onClearPicked: () => setTool("chat"),
           }}
         />
-        <MoreSheet {...props({ open, onOpenChange: setOpen, onSelectSkill: setTool })} anchorRef={anchorRef} />
+        <MoreSheet {...props({ open, onOpenChange: setOpen, onSelectSkill: setTool, readFilePrice: null })} anchorRef={anchorRef} />
       </>
     );
   }
@@ -237,7 +237,7 @@ describe("Skills with the field, wired as the composer wires it", () => {
   it.each([
     ["phone", false],
     ["desktop", true],
-  ] as const)("on the %s: a pick shows as the toolbar's tag, priced, and the text has focus again", async (_view, wide) => {
+  ] as const)("on the %s: a pick shows as the toolbar's tag, with no price and no dot, and the text has focus again", async (_view, wide) => {
     viewport(wide);
     render(<Composer />);
     fireEvent.click(screen.getByRole("button", { name: "Skills" }));
@@ -249,7 +249,9 @@ describe("Skills with the field, wired as the composer wires it", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     const tag = document.querySelector('[data-part="picked-skill"]') as HTMLElement;
     const armed = within(tag).getByRole("button", { name: "Explore" });
-    expect(armed).toHaveAccessibleDescription("1 credit");
+    expect(armed).toHaveTextContent(/^Explore$/);
+    expect(armed).not.toHaveAttribute("aria-describedby");
+    expect(tag.textContent).not.toMatch(NO_PRICE);
     expect(screen.queryByRole("button", { name: "Skills" })).toBeNull();
     expect(within(tag).getByRole("button", { name: "Remove Explore" })).toBeInTheDocument();
     expect(document.activeElement).toBe(screen.getByRole("textbox"));

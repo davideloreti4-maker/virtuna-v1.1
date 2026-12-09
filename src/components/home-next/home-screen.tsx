@@ -289,8 +289,7 @@ export function HomeScreen({
   if (mode === "chat") {
     // An empty chat (owner 2026-11-27; refined 2026-12-04): the heading, the skill chips and the armed
     // skill's starters in the middle of the page, the field docked at the bottom as it is inside a
-    // thread (the thread's 720 column, 30 above the bottom on the phone, 24 from md up), on the page's
-    // own ground so nothing shows through it.
+    // thread (the thread's 720 column, 8 above the bottom on the phone, 24 from md up).
     return (
       <div data-testid="home-next" data-mode="chat" className="flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
         <div className="mx-auto flex w-full max-w-[752px] flex-1 flex-col px-4">
@@ -308,8 +307,10 @@ export function HomeScreen({
             {/* Every skill by stage (owner 2026-12-05), in the starters' 560. */}
             {!slashOpen && guide("mt-8 max-w-[560px]")}
           </div>
-          <div data-part="dock" className="sticky bottom-0 z-[1] -mx-4 bg-background px-4 pb-[30px] md:pb-[24px]">
-            {field}
+          {/* No ground (owner 2026-12-09): as Home's dock, the field alone, the Claude app's 8 at
+              the phone's sides and foot. */}
+          <div data-part="dock" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-2 pb-[8px] md:px-4 md:pb-[24px]">
+            <div className="pointer-events-auto">{field}</div>
           </div>
         </div>
       </div>
@@ -376,7 +377,7 @@ export function HomeScreen({
         {/* The dock: the field alone, floating. No ground and no fade around it (owner 2026-12-09: the
             band cut the carousel off): the page passes under the field and stays seen beside and
             below it. Taps outside the field go through to the page. */}
-        <div data-part="dock" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-4 pb-[30px] md:pb-[24px]">
+        <div data-part="dock" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-2 pb-[8px] md:px-4 md:pb-[24px]">
           <div className="pointer-events-auto mx-auto mt-2 w-full max-w-[720px]">{field}</div>
         </div>
       </div>
