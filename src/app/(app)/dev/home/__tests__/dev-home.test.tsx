@@ -46,7 +46,8 @@ describe("/dev/home's states", () => {
     const link = screen.getByRole("link", { name: "Money made: $0 of $65k" });
     expect(link).toHaveAttribute("href", "/earn");
     expect(moneyPart()).toBe(link);
-    expect(greeting().nextElementSibling!.contains(link)).toBe(true);
+    // The line after the greeting's row (the picture and the greeting, owner 2026-12-09).
+    expect(greeting().closest('[data-part="head"]')!.nextElementSibling!.contains(link)).toBe(true);
     // Otherwise the default state: the skills card (its first step) and the three recent chats.
     expect(screen.getByRole("region", { name: "Skills" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Explore" })).toBeInTheDocument();

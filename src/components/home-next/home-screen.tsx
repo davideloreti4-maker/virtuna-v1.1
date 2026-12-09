@@ -31,16 +31,15 @@ export type { HomeSkillId } from "./skill-chips";
  * reads the greeting's name, the chats and the sidebar's state.
  *
  *   phone                                desktop (beside the sidebar)
- *   opener                               (no top row: the sidebar has it)
- *   Good morning, Nia.                   the face, then the greeting, centred
- *   ♪ @nia · $0 of $65k earned ›         the same line, centred (the money part links to Earn)
+ *   (opener) Good morning, Nia.          the face, then the greeting, centred (no opener: the sidebar)
+ *            ♪ @nia · $0 of $65k earned ›  the same line, centred (the money part links to Earn)
  *   ┌ [1 Find | 2 Plan | 3 Post] ──────┐ the same card, in the field's 720
  *   │ ◎ Explore · what it does       ›  │
  *   │ ⟲ Remix · what it does         ›  │  a row arms its skill: the card becomes it
  *   └──────────────────────────────────┘
  *   Proven videos to remix · Discover ›  the same row, in the field's 720
  *   Recent ··········· Library ›         Recent only while the sidebar is the rail
- *   ───────── the dock (sticky, at the bottom of the screen) ─────────
+ *   ───────── the dock (sticky, at the bottom of the screen, no ground: the page passes under) ─────────
  *   the field                            the field, 720 wide
  *
  * The field is docked as it is on New chat and in a thread (owner 2026-12-04: on Home it was part of
@@ -145,12 +144,23 @@ function FaceBlock({ face }: { face: HomeFace }) {
  * link to Earn (owner 2026-12-04: the "Money made" card folded into this line). Ink only: nothing
  * coral, nothing green. With neither, no line.
  */
-function IdentityLine({ face, money }: { face: HomeFace | null; money: HomeMoney | null | undefined }) {
+function IdentityLine({
+  face,
+  money,
+  className,
+}: {
+  face: HomeFace | null;
+  money: HomeMoney | null | undefined;
+  className?: string;
+}) {
   const handle = face?.handle ?? null;
   const shown = money?.state === "shown" ? money : null;
   if (!handle && !shown) return null;
   return (
-    <p data-part="identity" className="mt-1.5 flex min-w-0 items-center gap-1.5 px-1 text-ui text-foreground-secondary md:justify-center">
+    <p
+      data-part="identity"
+      className={cn("mt-1.5 flex min-w-0 items-center gap-1.5 px-1 text-ui text-foreground-secondary md:justify-center", className)}
+    >
       {handle && (
         <span data-part="handle" className="flex min-w-0 items-center gap-1.5">
           {face?.platform && <PlatformLogo platform={face.platform} size={14} />}
@@ -308,33 +318,37 @@ export function HomeScreen({
   return (
     <div data-testid="home-next" className="@container flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
       <div className="mx-auto flex w-full max-w-[1012px] flex-1 flex-col px-4">
-        {/* Phone only: in the band the shell keeps free above the page (10 + 36). */}
-        <div className="flex h-[var(--mobile-nav-band)] shrink-0 items-end justify-between px-1 md:hidden">
-          {/* The picture opens the drawer, which carries You, Earn and Settings as the sidebar does. */}
-          {opener && (
-            <div data-part="opener" className="flex shrink-0 md:hidden">
-              {opener}
-            </div>
-          )}
-        </div>
-
-        {/* The page: everything but the field, scrolling above the dock. It grows, so the dock sits at
-            the bottom of the screen when the page is shorter than it. */}
+        {/* The page: everything but the field, scrolling under the dock. It grows, so the dock sits at
+            the bottom of the screen when the page is shorter than it. On a phone it starts in the band
+            the shell keeps free (the root's negative margin): the picture is in the greeting's row now,
+            not in a row of its own above it (owner 2026-12-09). */}
         <div data-part="page" className="flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)]">
           {face && <FaceBlock face={face} />}
-          {/* The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
-              follows the screen (24 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines on
-              a 390 phone (measured 2026-12-05), and the second line pushed Recent below the fold. The
-              size is the width a 26-character greeting needs, so a usual name stays on one line; a
-              longer one wraps, balanced. */}
-          <h1
-            className="mt-4 px-1 text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)] font-bold leading-[1.17] text-balance text-foreground md:mt-0 md:text-center md:text-4xl md:leading-10"
-            style={{ letterSpacing: "-0.035em" }}
-            aria-busy={greeting === null || undefined}
-          >
-            {greeting ?? "\u00A0"}
-          </h1>
-          <IdentityLine face={face} money={money} />
+          <div data-part="head" className="mt-3 flex items-center gap-3 px-1 md:mt-0">
+            {/* Phone only: the picture opens the drawer, which carries You, Earn and Settings as the
+                sidebar does. */}
+            {opener && (
+              <div data-part="opener" className="flex shrink-0 md:hidden">
+                {opener}
+              </div>
+            )}
+            {/* The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
+                follows the screen (22 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines
+                on a 390 phone (measured 2026-12-05), and the second line pushed Recent below the fold.
+                The size is the width a 26-character greeting needs beside the picture (36 + 12), so a
+                usual name stays on one line; a longer one wraps, balanced. */}
+            <h1
+              className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-center md:text-4xl md:leading-10 ${
+                opener ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)]" : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)]"
+              }`}
+              style={{ letterSpacing: "-0.035em" }}
+              aria-busy={greeting === null || undefined}
+            >
+              {greeting ?? "\u00A0"}
+            </h1>
+          </div>
+          {/* On a phone under the greeting's text, not under the picture. */}
+          <IdentityLine face={face} money={money} className={opener ? "max-md:ml-12" : undefined} />
 
           {/* Every skill, by stage, under the greeting, scrolling with the page; from md up in the
               field's 720. It stays while the "/" list is open: that opens over the field. */}
@@ -359,13 +373,11 @@ export function HomeScreen({
           )}
         </div>
 
-        {/* The dock: on the page's ground, with a short fade above it so the page passes under it
-            rather than being cut. The field alone. */}
-        <div
-          data-part="dock"
-          className="sticky bottom-0 z-[1] -mx-4 bg-background px-4 pb-[30px] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-gradient-to-b before:from-transparent before:to-background md:pb-[24px]"
-        >
-          <div className="mx-auto mt-2 w-full max-w-[720px]">{field}</div>
+        {/* The dock: the field alone, floating. No ground and no fade around it (owner 2026-12-09: the
+            band cut the carousel off): the page passes under the field and stays seen beside and
+            below it. Taps outside the field go through to the page. */}
+        <div data-part="dock" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-4 pb-[30px] md:pb-[24px]">
+          <div className="pointer-events-auto mx-auto mt-2 w-full max-w-[720px]">{field}</div>
         </div>
       </div>
     </div>
