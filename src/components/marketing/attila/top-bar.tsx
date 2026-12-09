@@ -6,7 +6,7 @@ import { WORDS } from "./words";
 
 /**
  * The bar over the header (owner 2026-12-09: "undeniable trust and conversion booster"; then "in the red color", the
- * figure counting up "like it used to be in the hero headline"): one line on the coral, the owner's dataset live
+ * figure counting up "like it used to be in the hero headline"): one line on the red, the owner's dataset live
  * (count-up.tsx: the server writes the counted figure, the page counts up to the figure now and adds a video at the
  * dataset's rate) and the page's action with the product named ("Try Attila for $1"). The action is the page's own
  * start link (start-link.tsx): /start, the hero's @ field with the funnel on, "Open Attila" signed in, and its click
