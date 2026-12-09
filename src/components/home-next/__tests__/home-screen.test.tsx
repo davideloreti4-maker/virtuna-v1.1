@@ -89,7 +89,12 @@ describe("HomeScreen — greeting and field", () => {
     expect(screen.getAllByTestId("slot")).toHaveLength(1);
     const dock = dockOf(container);
     expect(dock).toContainElement(screen.getByTestId("slot"));
-    expect(dock).toHaveClass("sticky", "bottom-0", "bg-background", "pb-[30px]", "md:pb-[24px]");
+    expect(dock).toHaveClass("sticky", "bottom-0", "pb-[30px]", "md:pb-[24px]");
+    // No ground and no fade (owner 2026-12-09): the page passes under the field and stays seen around
+    // it, and a tap beside the field reaches the page; the field itself takes taps.
+    expect(dock.className).not.toMatch(/\bbg-|before:/);
+    expect(dock).toHaveClass("pointer-events-none");
+    expect(screen.getByTestId("slot").parentElement).toHaveClass("pointer-events-auto");
     // The page above it grows, so the dock sits at the bottom of the screen when the page is short.
     const page = container.querySelector<HTMLElement>('[data-part="page"]')!;
     expect(page).toHaveClass("flex-1");
@@ -448,34 +453,43 @@ describe("HomeScreen — Recent from Library's summary (Library plan, Task 7)", 
   });
 });
 
-describe("HomeScreen — the phone's top row", () => {
+describe("HomeScreen — the picture beside the greeting (owner 2026-12-09)", () => {
   const opener = () => screen.getByRole("button", { name: "Open menu" });
   const openerSlot = () => opener().closest<HTMLElement>('[data-part="opener"]')!;
 
-  it("the opener is the phone row's first child: Open menu, not a link to You", () => {
+  it("the opener is first in the greeting's row: Open menu, not a link to You", () => {
     renderHome();
     expect(opener()).toHaveTextContent("NL");
     expect(openerSlot()).toHaveClass("flex", "shrink-0", "md:hidden");
-    // First in the band's row, where the picture link to You was.
-    expect(openerSlot().parentElement).toHaveClass("h-[var(--mobile-nav-band)]");
-    expect(openerSlot().parentElement!.firstElementChild).toBe(openerSlot());
+    // In the greeting's row, before it; no row of its own above the greeting any more.
+    const row = openerSlot().parentElement!;
+    expect(row).toHaveAttribute("data-part", "head");
+    expect(row.firstElementChild).toBe(openerSlot());
+    expect(row).toContainElement(screen.getByRole("heading", { level: 1 }));
+    expect(document.querySelector(".h-\\[var\\(--mobile-nav-band\\)\\]")).toBeNull();
     // Profile ("You" until 2026-12-05) is a row in the drawer now: no link to it on Home, by either name.
     expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
     expect(screen.queryByRole("link", { name: "You" })).toBeNull();
     expect(document.querySelector('a[href="/profile"], a[href="/you"]')).toBeNull();
   });
 
-  it("the phone row holds the opener alone: no balance tag (usage meter, no number in the chrome)", () => {
+  it("the row holds the picture and the greeting alone: no balance tag (usage meter, no number in the chrome)", () => {
     const { container } = render(<HomeScreen {...props()} />);
     expect(container.querySelector('[data-part="credits"]')).toBeNull();
-    expect(openerSlot().parentElement!.children).toHaveLength(1);
+    expect(openerSlot().parentElement!.children).toHaveLength(2);
     expect(screen.queryByText(/credits?$|% used/)).not.toBeInTheDocument();
   });
 
-  it("the row is the phone's only (the sidebar has the account from md up)", () => {
-    renderHome();
-    const row = openerSlot().parentElement;
-    expect(row).toHaveClass("md:hidden");
+  it("the line under the greeting starts under the greeting's text on a phone, not under the picture", () => {
+    renderHome({ face: { picture: null, initials: "NL", platform: "tiktok", handle: "nia" } });
+    // px-1 + 36 + 12 (the picture and the row's gap) = the identity line's px-1 + 48.
+    expect(document.querySelector('[data-part="identity"]')).toHaveClass("max-md:ml-12");
+  });
+
+  it("without an opener the greeting keeps the whole width and the line is not indented", () => {
+    renderHome({ opener: undefined, face: { picture: null, initials: "NL", platform: "tiktok", handle: "nia" } });
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("(100vw-40px)");
+    expect(document.querySelector('[data-part="identity"]')).not.toHaveClass("max-md:ml-12");
   });
 });
 
@@ -518,7 +532,8 @@ describe("HomeScreen — the money, in the line under the greeting (owner 2026-1
   it("sits in the line under the greeting, after the handle, with a dot between", () => {
     const { container } = render(<HomeScreen {...props({ money: MONEY, face: FACE })} />);
     const line = identity(container)!;
-    expect(screen.getByRole("heading", { level: 1 }).nextElementSibling).toBe(line);
+    // Right after the greeting's row (the picture and the greeting, owner 2026-12-09).
+    expect(screen.getByRole("heading", { level: 1 }).closest('[data-part="head"]')!.nextElementSibling).toBe(line);
     expect(line).toHaveTextContent(/^@nia\.cooks·\$0.of \$65k earned$/);
     const handle = line.querySelector('[data-part="handle"]')!;
     expect(handle.compareDocumentPosition(moneyLink()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

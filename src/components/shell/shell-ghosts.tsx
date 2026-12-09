@@ -44,7 +44,7 @@ const NAV_GHOSTS = ["34%", "42%", "44%", "38%", "36%", "26%"];
  */
 export function NextShellSkeleton() {
   return (
-    <div aria-busy="true" data-part="shell-skeleton" className="h-screen overflow-hidden bg-background">
+    <div aria-busy="true" data-part="shell-skeleton" className="h-dvh overflow-hidden bg-background">
       <div
         aria-hidden
         style={{ "--rail": `${SIDE_NAV_RAIL}px`, "--wide": `${SIDE_NAV_WIDTH}px` } as React.CSSProperties}

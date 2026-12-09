@@ -140,7 +140,10 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard fallback={<NextShellSkeleton />}>
       <GuideBuildProvider>
-        <div className="h-screen overflow-hidden bg-background">
+        {/* `h-dvh`, not `h-screen` (owner 2026-12-09, iPhone Safari): 100vh is the window with the
+            browser's toolbar hidden, but the page scrolls inside <main>, so the toolbar never hides and
+            a field docked at the foot sat under it, cut off. 100dvh is the part the browser shows. */}
+        <div className="h-dvh overflow-hidden bg-background">
           <SideNav actions={actions} />
 
           {!onPlace && !ownHeader && (
