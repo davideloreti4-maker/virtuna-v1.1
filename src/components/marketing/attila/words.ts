@@ -36,10 +36,11 @@ export const WORDS = {
     title: "Test your video on 1,000\u00a0viewers",
     titleHot: "1,000\u00a0viewers",
     titleEnd: "before you post it.",
-    // the line under the headline: what the test gives back, in the words the pair under the button then shows (its score,
-    // its line of who swiped away). The owner's own line from the 2026-12-09 sketch (B v6). It replaced @paula.eatss's
-    // follower fact (2026-12-09 review): that said nothing of what Attila does, and her post is in the strip anyway.
-    sub: "Attila scores it and shows where viewers swipe away, so you can fix it first.",
+    // the line under the headline: what the test does and gives back, in the words the pair under the button then shows
+    // (the viewers still watching, the line of who swiped away). It replaced @paula.eatss's follower fact (2026-12-09
+    // review: that said nothing of what Attila does); owner 2026-12-09: "instead of attila score use simulate how your
+    // audience reacts".
+    sub: "Simulate how your audience reacts, see where they swipe away and fix it first.",
     // the second button, beside the action (wide only): the app's story under the hero (section 1, #steal)
     demo: "See how it works",
     // over the app's window: what it shows, and what the visitor does with it, before posting (owner 2026-12-08). One
@@ -89,12 +90,9 @@ export const WORDS = {
     card: (n: string, stayed: string, total: string) => `The ${n}-view video: ${stayed} of ${total} simulated viewers stayed`,
     /** its clip's name: "@meals.with.sierra’s video with 604 views" */
     video: (handle: string, n: string) => `${handle}’s video with ${n} views`,
-    /** after the score, in the quiet grey (no "Score" label) */
-    outOf: "/100",
-    /** under the line's end: the share still watching at the clip's end */
-    stayed: (pct: number) => `${pct}% stayed`,
-    /** after the live count under the scenes, in the muted grey: "742" then "/1,000 watching" (owner 2026-12-09) */
-    watching: (total: string) => `/${total} watching`,
+    /** under the card's one figure, the live count, in the muted grey: "742" then "of 1,000 watching" (owner 2026-12-09:
+     *  no score and no "% stayed" beside it, "we show 3 times the same number almost") */
+    watching: (total: string) => `of ${total} watching`,
   },
   // Section 1 (steal/steal.tsx): the app's own screens, from a viral video to her own hook, tested. The window's words
   // are the app's (steal-screens.tsx); these are the page's around it.

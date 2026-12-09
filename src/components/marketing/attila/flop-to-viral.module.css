@@ -1,8 +1,8 @@
 /*
  * The pair under the hero's button (flop-to-viral.tsx; owner 2026-12-09, the approved sketch .scratch/hero-vs/): the
- * post that flopped beside the one that went viral, each in a card with its clip, Attila's score, the still-watching
- * line with a point riding it at the clip's own time (the viewers still watching over it, a live count off the same
- * line; owner 2026-12-09), the scenes under the line. It ends with the cards side by side. Sizes are the sketch's at 390 wide. Tokens: the landing's (landing.module.css .root); the app's coral
+ * post that flopped beside the one that went viral, each in a card with its clip, its one figure (the viewers still
+ * watching, a live count off the line under it; owner 2026-12-09: no score, no end label, "we show 3 times the same
+ * number almost"), the still-watching line with a point riding it at the clip's own time, the scenes under the line. It ends with the cards side by side. Sizes are the sketch's at 390 wide. Tokens: the landing's (landing.module.css .root); the app's coral
  * for who left (--color-below, dark: the flop's first scene), the one accent here.
  */
 
@@ -63,19 +63,14 @@
 
 /* the card ends on the scenes: 8 under them, 14 with the card's own 6 (the clip's top has 6) */
 .body { padding: 12px 6px 8px; }
-/* the score and "/100" on one baseline; no "Score" label. "/100" in the muted grey (it was the faint one, ~3.8:1) */
-.score { display: flex; align-items: baseline; gap: 3px; margin: 0; }
-.score b { font-size: 34px; line-height: 34px; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--text); }
-.score span { font-size: 14px; line-height: 16px; font-weight: 600; letter-spacing: normal; color: var(--mute); }
 
 /* the still-watching line (the app's MiniCurve geometry): the area under it in the ink at 5%, a hairline base, the line
-   in the ink; no coral, no band, no ticks. Its end label under the line's end. */
-.line { margin-top: 6px; }
+   in the ink; no coral, no band, no ticks, no label */
+.line { margin-top: 10px; }
 .line svg { display: block; overflow: visible; }
 .area { fill: rgba(239, 239, 239, 0.05); }
 .base { fill: none; stroke: var(--line); }
 .stroke { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
-.end { font-size: 11px; font-weight: 650; letter-spacing: normal; fill: var(--text); font-variant-numeric: tabular-nums; }
 /* the point riding the line at the clip's time */
 .halo { fill: var(--text); opacity: 0.16; }
 .dot { fill: var(--text); }
@@ -90,21 +85,11 @@
 /* the marked scene: the app's coral mark (a wash and a 2 px ring) */
 .mark { position: absolute; inset: 0; border-radius: 8px; background: rgba(255, 95, 76, 0.35); box-shadow: inset 0 0 0 2px var(--below); }
 
-/* the viewers still watching at the clip's time ("742/1,000 watching"), left-aligned over the line it is read off (under
-   the scenes until the 2026-12-09 review: there it sat apart from its line, on the strip's heading under the cards): the
-   number in the ink, bold and tabular, so it holds its width as it counts; the rest in the muted grey. One line. */
-.live { margin: 14px 0 0; white-space: nowrap; font-size: 12px; line-height: 20px; font-weight: 500; letter-spacing: normal; color: var(--mute); }
-.live b { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--text); }
-/* the card's inside is half the screen less 45 under 412 px; "1,000/1,000 watching" keeps one line inside it: 14 and 11
-   under 360 px, 13 and 10 under 340 (320 wide: 113 of its 115) */
-@media (max-width: 359.98px) {
-  .live { font-size: 11px; }
-  .live b { font-size: 14px; }
-}
-@media (max-width: 339.98px) {
-  .live { font-size: 10px; }
-  .live b { font-size: 13px; }
-}
+/* the card's one figure: the viewers still watching at the clip's time, the number in the ink (the size the score had),
+   bold and tabular so it holds its width as it counts down, "of 1,000 watching" under it in the muted grey */
+.live { display: grid; margin: 0; white-space: nowrap; letter-spacing: normal; }
+.live b { font-size: 34px; line-height: 36px; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--text); }
+.live span { margin-top: 2px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--mute); }
 
 /* under 360 px the views and the arrow step down so the arrow keeps clear of both (320 wide: 19 px views, a 32 px arrow,
    ~10 px either side of it; at 22 px it touched them) */
@@ -114,7 +99,7 @@
 }
 
 /* from 960 px the pair grows with the room the hero has (it stayed the phone's 380 wide, small under a 67 px headline):
-   520 wide, the clips 340 tall, the scores 40; the line and the scenes are measured to the card, so they follow */
+   520 wide, the clips 340 tall, the count 40; the line and the scenes are measured to the card, so they follow */
 @media (min-width: 960px) {
   .vs { max-width: 520px; margin-top: 56px; }
   .head { column-gap: 14px; }
@@ -126,19 +111,17 @@
   .clip { height: 340px; border-radius: 12px; }
   .who { font-size: 12px; }
   .body { padding: 16px 8px 9px; }
-  .score b { font-size: 40px; line-height: 40px; }
-  .score span { font-size: 15px; }
+  .live b { font-size: 40px; line-height: 42px; }
+  .live span { font-size: 14px; }
 }
 
 /* ── the reveal, once, the first time the cards come on screen (flop-to-viral-board.tsx): "pre" is the state before
    it, "run" the move. Cards already on screen as the page opens, and cards under reduced motion, stay as drawn. ── */
 [data-phase="pre"] .stroke { stroke-dashoffset: 1; }
-[data-phase="pre"] .area,
-[data-phase="pre"] .end { opacity: 0; }
+[data-phase="pre"] .area { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .tile { transition: opacity 250ms; }
-  /* the line draws from the left over the count's 2 s, easing out (cubic); the area and the label show half way */
+  /* the line draws from the left over 2 s, easing out (cubic); the area shows half way */
   [data-phase="run"] .stroke { transition: stroke-dashoffset 2s cubic-bezier(0.33, 1, 0.68, 1); }
   [data-phase="run"] .area { transition: opacity 700ms 1s; }
-  [data-phase="run"] .end { transition: opacity 500ms 1s; }
 }

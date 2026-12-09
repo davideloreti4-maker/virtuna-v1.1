@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { FlopToViral } from "../flop-to-viral";
-import { endLabelY, LINE_H, LINE_W_FALLBACK, pointAt, sceneTiles, segmentsOf, STRIP_H, watchingAt, yOnLine } from "../flop-to-viral-board";
+import { LINE_H, LINE_W_FALLBACK, pointAt, sceneTiles, segmentsOf, STRIP_H, watchingAt, yOnLine } from "../flop-to-viral-board";
 import { FLOP_TO_VIRAL } from "../flop-to-viral-data";
 import { handleOf } from "../ledger-data";
 import { setPaused } from "../pause";
@@ -134,7 +134,7 @@ describe("the pair: what it draws and says", () => {
     expect(arrow.querySelector("path")).toHaveAttribute("d", "M3 10H42M35 3.5 42 10 35 16.5");
   });
 
-  it("gives each post a labelled region: its clip (labelled, muted, waiting for the page to load), its @, its score, no sentence", () => {
+  it("gives each post a labelled region: its clip (labelled, muted, waiting for the page to load), its @, one figure, no sentence", () => {
     const { container } = render(<FlopToViral />);
     for (const run of RUNS) {
       // the region's name carries what the live count shows over time, as one figure: how many of the 1,000 stayed
@@ -153,22 +153,18 @@ describe("the pair: what it draws and says", () => {
       // the @ read from the post's link, once, at the clip's foot
       expect(handleOf(run)).toBe("@meals.with.sierra");
       expect(card.textContent!.split(handleOf(run))).toHaveLength(2);
-      // the score, "/100" after it on one baseline, no "Score" label
-      const score = card.querySelector<HTMLElement>("[data-score]")!;
-      expect(score.dataset.score).toBe(String(run.score));
-      expect(score.nextElementSibling!.textContent).toBe(WORDS.flop.outOf);
-      expect(card.textContent).not.toMatch(/score/i);
-      // the line's end label: the share still watching at the clip's end
-      expect(card.textContent).toContain(WORDS.flop.stayed(run.points.at(-1)![1]));
-      // no sentence under the scenes (owner 2026-12-09). The live count stands between the score and the line it is read
-      // off (2026-12-09 review: under the scenes it sat apart from its line); the card ends on the scenes
+      // one figure (owner 2026-12-09: "we show 3 times the same number almost"): the viewers still watching, live, over
+      // the line it is read off, "of 1,000 watching" under it; no score, no "/100", no "% stayed" at the line's end
+      expect(card.querySelector("[data-score]")).toBeNull();
+      expect(card.textContent).not.toMatch(/score|\/100|stayed|%/i);
+      // no sentence under the scenes (owner 2026-12-09); the card's body opens on the figure and ends on the scenes
       expect(card.textContent).not.toMatch(/leave by|watch to the end/i);
       const live = card.querySelector<HTMLElement>("[data-watching]")!.parentElement!;
-      expect(live.previousElementSibling!.querySelector("[data-score]")).not.toBeNull();
+      expect(live.parentElement!.firstElementChild).toBe(live);
       expect(live.nextElementSibling!.querySelector("[data-line]")).not.toBeNull();
       expect(live.parentElement!.lastElementChild!.querySelector("[data-scene]")).not.toBeNull();
       expect(live.textContent).toBe(`1,000${WORDS.flop.watching(count(SCALE.viewersPerTest))}`);
-      expect(WORDS.flop.watching("1,000")).toBe("/1,000 watching");
+      expect(WORDS.flop.watching("1,000")).toBe("of 1,000 watching");
       // the moving parts are unsaid: the line, and the count (it changes every frame; no live region)
       expect(card.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
       expect(live).toHaveAttribute("aria-hidden", "true");
@@ -184,14 +180,12 @@ describe("the pair: what it draws and says", () => {
     expect(container.textContent).not.toMatch(/Breakdown|Hook|Watch time|Comments/);
   });
 
-  it("is written by the server finished: the scores, the lines drawn, true before any script", () => {
+  it("is written by the server finished: the lines drawn, the counts at 0:00, true before any script", () => {
     const box = document.createElement("div");
     box.innerHTML = renderToString(<FlopToViral />);
-    expect([...box.querySelectorAll("[data-score]")].map((s) => s.textContent)).toEqual(["32", "79"]);
     // the live count at 0:00, as the first frame will write it: no hydration mismatch
     expect([...box.querySelectorAll("[data-watching]")].map((s) => s.textContent)).toEqual(["1,000", "1,000"]);
     expect(box.querySelector("[data-phase]")).toBeNull();
-    expect(box.textContent).toContain(`${E.flop.score}${WORDS.flop.outOf}`);
   });
 
   it("marks the flop's first scene in coral and nothing on the hit; the line has no coral, no band, no ticks", () => {
@@ -221,8 +215,6 @@ describe("the pair's line, point and scenes: the app's geometry", () => {
     // 3 inside the top and the bottom: y = 3 + (1 − pct/100)·(h − 6)
     const { y } = curveScale(E.clipS, 150, 56);
     expect([y(100), y(0), y(29), y(76)]).toEqual([3, 53, 38.5, 15]);
-    // the end label 15 under the line's end, kept 3 inside the bottom: the sketch's 53 and 30
-    expect([endLabelY(y(29), 56), endLabelY(y(76), 56)]).toEqual([53, 30]);
   });
 
   it("puts the point on the drawn curve: its y is the curve's y at its x, at the points and between them", () => {
@@ -371,22 +363,20 @@ describe("the pair in motion", () => {
     }
   });
 
-  it("counts the scores up and draws the lines once, the first time the cards come on screen", async () => {
+  it("draws the lines once, the first time the cards come on screen", () => {
     const { allInView } = stubObservers();
     const { container } = render(<FlopToViral />);
     const cards = container.querySelector<HTMLElement>("[data-reveal='cards']")!;
-    // off screen as the page opened (happy-dom lays nothing out): waiting, from zero
+    // off screen as the page opened (happy-dom lays nothing out): waiting, undrawn
     expect(cards.dataset.phase).toBe("pre");
-    expect([...cards.querySelectorAll("[data-score]")].map((s) => s.textContent)).toEqual(["0", "0"]);
     allInView();
     expect(cards.dataset.phase).toBe("run");
-    await vi.waitFor(() => expect([...cards.querySelectorAll("[data-score]")].map((s) => s.textContent)).toEqual(["32", "79"]), { timeout: 4000 });
     // once: it does not go back
     allInView();
     expect(cards.dataset.phase).toBe("run");
   });
 
-  it("with reduced motion shows the final state: no count, no draw", () => {
+  it("with reduced motion shows the final state: no draw", () => {
     stubObservers();
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: q.includes("reduce"),
@@ -397,7 +387,6 @@ describe("the pair in motion", () => {
     const { container } = render(<FlopToViral />);
     expect(container.querySelectorAll("[data-reveal]")).toHaveLength(1);
     for (const el of container.querySelectorAll<HTMLElement>("[data-reveal]")) expect(el.dataset.phase).toBeUndefined();
-    expect([...container.querySelectorAll("[data-score]")].map((s) => s.textContent)).toEqual(["32", "79"]);
     // the count at the clip's own time: 0:00 here, so the whole 1,000
     expect([...container.querySelectorAll("[data-watching]")].map((s) => s.textContent)).toEqual(["1,000", "1,000"]);
   });

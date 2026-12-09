@@ -59,13 +59,14 @@ describe("AttilaLanding", () => {
     // nothing in the hero links to the simulation's section, which still follows it
     expect(hero.firstElementChild).toBe(h1);
     expect(hero.querySelector('a[href="#clone"]')).toBeNull();
-    expect(hero.textContent).not.toMatch(/Simulate how your audience reacts/);
+    // (its words, "Simulate how your audience reacts", now open the line under the headline: owner 2026-12-09)
+    expect([...hero.querySelectorAll("a")].map((l) => l.textContent).join(" ")).not.toMatch(/Simulate how your audience reacts/);
     expect(hero.nextElementSibling!.id).toBe("clone");
-    // the line (2026-12-09 review): what the test gives back, the score and where viewers swipe away, the words the pair
-    // under the button shows. It replaced @paula.eatss's follower fact, so no icon and no handle in it
+    // the line (2026-12-09 review; owner: "simulate how your audience reacts"): what the test does and gives back, in the
+    // words the pair under the button shows. It replaced @paula.eatss's follower fact, so no icon and no handle in it
     const sub = within(hero).getByText(WORDS.hero.sub);
     expect(sub.tagName).toBe("P");
-    expect(sub.textContent).toBe("Attila scores it and shows where viewers swipe away, so you can fix it first.");
+    expect(sub.textContent).toBe("Simulate how your audience reacts, see where they swipe away and fix it first.");
     expect(sub.children).toHaveLength(0);
     // the old covers row is gone: its six posts are the strip under the button (formats.tsx), shown once
     expect(hero.querySelector("[data-covers]")).toBeNull();
