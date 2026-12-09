@@ -84,6 +84,8 @@ const VARIANT = {
   /** The yearly card's outlined button. */
   line: styles.lineBtn,
   float: cn(styles.inkBtn, styles.float),
+  /** The bar over the header (top-bar.tsx): words in a line, not a button; the whole bar is its target. */
+  bar: styles.barLink,
 } as const;
 const stay = () => () => {};
 
@@ -163,7 +165,7 @@ export function StartLink({ className, variant, plan, annual, label, sub, onClic
     <a
       {...rest}
       href={signedIn ? "/home" : toStart ? `#${START_FIELD_ID}` : startHref(plan, annual)}
-      className={cn(styles.btn, VARIANT[variant], two && styles.btnTwo, className)}
+      className={cn(variant !== "bar" && styles.btn, VARIANT[variant], two && styles.btnTwo, className)}
       data-start-main={main ? "" : undefined}
       onClick={count}
     >
