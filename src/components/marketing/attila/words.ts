@@ -95,9 +95,9 @@ export const WORDS = {
     card: (n: string, stayed: string, total: string) => `The ${n}-view video: ${stayed} of ${total} simulated viewers stayed`,
     /** its clip's name: "@meals.with.sierra’s video with 604 views" */
     video: (handle: string, n: string) => `${handle}’s video with ${n} views`,
-    /** under the card's one figure, the live count, in the muted grey: "742" then "of 1,000 watching" (owner 2026-12-09:
-     *  no score and no "% stayed" beside it, "we show 3 times the same number almost") */
-    watching: (total: string) => `of ${total} watching`,
+    /** under the card's one figure, the viewers who stayed to the end, in the muted grey: "290" then "of 1,000 stayed to
+     *  the end" (owner 2026-12-09: one figure, "we show 3 times the same number almost"; the end figure, not a live count) */
+    stayed: (total: string) => `of ${total} stayed to the end`,
   },
   // Section 1 (steal/steal.tsx): the app's own screens, from a viral video to her own hook, tested. The window's words
   // are the app's (steal-screens.tsx); these are the page's around it.

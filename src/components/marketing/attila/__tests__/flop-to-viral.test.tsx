@@ -3,15 +3,13 @@ import { act, cleanup, render, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SceneStrip } from "@/components/result/scene-strip";
 import { curvePath, curveScale, MiniCurve } from "@/components/thread-next/mini-curve";
-import type { VideoModel } from "@/lib/result/types";
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { FlopToViral } from "../flop-to-viral";
-import { LINE_H, LINE_W_FALLBACK, pointAt, sceneTiles, segmentsOf, STRIP_H, watchingAt, yOnLine } from "../flop-to-viral-board";
+import { LINE_H, LINE_W_FALLBACK, pointAt, segmentsOf, yOnLine } from "../flop-to-viral-board";
 import { FLOP_TO_VIRAL, inOrder, postedAt } from "../flop-to-viral-data";
 import { handleOf } from "../ledger-data";
 import { setPaused } from "../pause";
@@ -49,14 +47,8 @@ function sampledY(d: string, x: number): number {
   return best.y;
 }
 
-/** The share still watching a drawn y stands for on a 56-high line (curveScale's y, read back): 3 inside the top at 100%. */
-const pctOfY = (y: number) => (1 - (y - 3) / (LINE_H - 6)) * 100;
-
-/** A card's live count, as shown: the number, read as a number. */
-const shownCount = (card: Element) => Number(card.querySelector("[data-watching]")!.textContent!.replace(/,/g, ""));
-
-/** A strip tile as drawn: where it starts, how wide, how many copies of its frame. */
-const tileOf = (el: HTMLElement) => ({ left: parseFloat(el.style.left), width: parseFloat(el.style.width), copies: el.querySelectorAll("img").length });
+/** The cards' figures as shown. */
+const figures = (el: Element) => [...el.querySelectorAll("[data-stayed]")].map((s) => s.textContent);
 
 /** Every observer the page makes, so a test can say what is on screen. */
 function stubObservers() {
@@ -174,24 +166,24 @@ describe("the pair: what it draws and says", () => {
       // the @ read from the post's link, once, at the clip's foot
       expect(handleOf(run)).toBe("@meals.with.sierra");
       expect(card.textContent!.split(handleOf(run))).toHaveLength(2);
-      // one figure (owner 2026-12-09: "we show 3 times the same number almost"): the viewers still watching, live, over
-      // the line it is read off, "of 1,000 watching" under it; no score, no "/100", no "% stayed" at the line's end
-      expect(card.querySelector("[data-score]")).toBeNull();
-      expect(card.textContent).not.toMatch(/score|\/100|stayed|%/i);
-      // no sentence under the scenes (owner 2026-12-09); the card's body opens on the figure and ends on the scenes
+      // one figure (owner 2026-12-09: "we show 3 times the same number almost"): the viewers who stayed to the end, of
+      // the 1,000 (the line's last point × 10), "of 1,000 stayed to the end" under it; no score, no "/100", no "%", no
+      // live count, then the line; the card ends on the line (no scenes strip)
+      expect(card.querySelector("[data-score], [data-watching], [data-scene]")).toBeNull();
+      expect(card.textContent).not.toMatch(/score|\/100|%|watching/i);
       expect(card.textContent).not.toMatch(/leave by|watch to the end/i);
-      const live = card.querySelector<HTMLElement>("[data-watching]")!.parentElement!;
-      expect(live.parentElement!.firstElementChild).toBe(live);
-      expect(live.nextElementSibling!.querySelector("[data-line]")).not.toBeNull();
-      expect(live.parentElement!.lastElementChild!.querySelector("[data-scene]")).not.toBeNull();
-      expect(live.textContent).toBe(`1,000${WORDS.flop.watching(count(SCALE.viewersPerTest))}`);
-      expect(WORDS.flop.watching("1,000")).toBe("of 1,000 watching");
-      // the moving parts are unsaid: the line, and the count (it changes every frame; no live region)
+      const figure = card.querySelector<HTMLElement>("[data-stayed]")!.parentElement!;
+      expect(figure.parentElement!.firstElementChild).toBe(figure);
+      expect(figure.nextElementSibling!.querySelector("[data-line]")).not.toBeNull();
+      expect(figure.parentElement!.lastElementChild).toBe(figure.nextElementSibling);
+      // (its number reads 1,000 here until the reveal counts it down: the cards start off screen in happy-dom)
+      expect(count(Number(figure.querySelector<HTMLElement>("[data-stayed]")!.dataset.stayed))).toBe(stayed);
+      expect(figure.lastElementChild!.textContent).toBe(WORDS.flop.stayed(count(SCALE.viewersPerTest)));
+      expect(WORDS.flop.stayed("1,000")).toBe("of 1,000 stayed to the end");
+      // the card's name says the figure, so the figure and the line are unsaid; nothing announces itself
       expect(card.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-      expect(live).toHaveAttribute("aria-hidden", "true");
+      expect(figure).toHaveAttribute("aria-hidden", "true");
       expect(card.querySelector("[aria-live]")).toBeNull();
-      // no playhead bar on the strip (owner 2026-12-09)
-      expect(card.querySelector("[data-playhead]")).toBeNull();
     }
     expect(within(container).getAllByRole("region")).toHaveLength(2);
     // it ends with the two cards (owner 2026-12-09: no breakdown under them)
@@ -201,20 +193,16 @@ describe("the pair: what it draws and says", () => {
     expect(container.textContent).not.toMatch(/Breakdown|Hook|Watch time|Comments/);
   });
 
-  it("is written by the server finished: the lines drawn, the counts at 0:00, true before any script", () => {
+  it("is written by the server finished: the lines drawn, the figures at their ends, true before any script", () => {
     const box = document.createElement("div");
     box.innerHTML = renderToString(<FlopToViral />);
-    // the live count at 0:00, as the first frame will write it: no hydration mismatch
-    expect([...box.querySelectorAll("[data-watching]")].map((s) => s.textContent)).toEqual(["1,000", "1,000"]);
+    expect(figures(box)).toEqual(["290", "760"]);
     expect(box.querySelector("[data-phase]")).toBeNull();
   });
 
-  it("marks the flop's first scene in coral and nothing on the hit; the line has no coral, no band, no ticks", () => {
+  it("draws the line with no coral, no band, no ticks", () => {
     const { container } = render(<FlopToViral />);
-    const [flop, hit] = within(container).getAllByRole("region");
-    expect([...flop!.querySelectorAll("[data-part='mark']")].map((m) => m.closest("[data-scene]")!.getAttribute("data-scene"))).toEqual(["0"]);
-    expect(hit!.querySelector("[data-part='mark']")).toBeNull();
-    for (const card of [flop!, hit!]) {
+    for (const card of within(container).getAllByRole("region")) {
       const svg = card.querySelector("svg")!;
       expect(svg.querySelectorAll("path")).toHaveLength(3); // the area, the base, the line
       expect(svg.innerHTML).not.toMatch(/accent|coral|below|data-part="(band|tick|loss)"/);
@@ -222,7 +210,7 @@ describe("the pair: what it draws and says", () => {
   });
 });
 
-describe("the pair's line, point and scenes: the app's geometry", () => {
+describe("the pair's line and point: the app's geometry", () => {
   it("draws each line exactly as the app's MiniCurve does (and as the sketch drew it) at 150 × 56", () => {
     expect(LINE_W_FALLBACK).toBe(150);
     expect(LINE_H).toBe(56);
@@ -264,69 +252,17 @@ describe("the pair's line, point and scenes: the app's geometry", () => {
     expect(pointAt(-1, 150, segs).y).toBeCloseTo(3, 6);
     expect(pointAt(2, 150, segs).y).toBeCloseTo(38.5, 6);
   });
-
-  it("counts the viewers still watching where the point stands: round(10 × the line's %), 1,000 at 0:00", () => {
-    // the line's ends and its points, read back from the drawn y
-    expect([watchingAt(3, 56), watchingAt(53, 56), watchingAt(38.5, 56), watchingAt(15, 56)]).toEqual([1000, 0, 290, 760]);
-    // never past 0 or the 1,000
-    expect([watchingAt(-4, 56), watchingAt(70, 56)]).toEqual([1000, 0]);
-    for (const key of ["flop", "hit"] as const) {
-      for (const width of [115, 150, 161]) {
-        const d = curvePath(E[key].points, E.clipS, width, 56);
-        const segs = segmentsOf(d);
-        // at each of the line's points, exactly its % × 10
-        for (const [t, pct] of E[key].points) expect(watchingAt(pointAt(t / E.clipS, width, segs).y, 56)).toBe(Math.round(pct * 10));
-        // between them, the drawn curve's % (not a straight line between the points), within rounding
-        for (let k = 0; k <= 40; k++) {
-          const p = pointAt(k / 40, width, segs);
-          expect(Math.abs(watchingAt(p.y, 56) - pctOfY(sampledY(d, p.x)) * 10)).toBeLessThanOrEqual(0.51);
-        }
-      }
-    }
-  });
-
-  it("cuts the scenes' strip by the app's SceneStrip rules: as wide as its time less 3 (none after the last), never under 5, the frame repeated", () => {
-    expect(STRIP_H).toBe(30);
-    const at150 = sceneTiles(E.scenes, E.clipS, 150, 30);
-    expect(at150.map(({ left, width, copies }) => ({ left, width, copies }))).toEqual([
-      { left: 0, width: 42, copies: 2 },
-      { left: 45, width: 42, copies: 2 },
-      { left: 90, width: 60, copies: 3 },
-    ]);
-    // never thinner than 5
-    expect(sceneTiles(E.scenes, E.clipS, 20, 30).map((t) => t.width)).toEqual([5, 5, 8]);
-    // the same tiles the app's own strip draws, at every width the pair takes
-    for (const width of [115, 150, 161]) {
-      const model = {
-        clipS: E.clipS,
-        audience: { clipS: E.clipS, scenes: E.scenes.map(([t0, t1], index) => ({ index, t0, t1, frame: E.flop.frames[index] })) },
-        verdict: { scene: 0 },
-      } as unknown as VideoModel;
-      const { container } = render(<SceneStrip model={model} width={width} height={30} />);
-      const app = [...container.querySelectorAll<HTMLElement>("[data-scene]")].map(tileOf);
-      cleanup();
-      const ours = render(<FlopToViral />);
-      const [flop] = within(ours.container).getAllByRole("region");
-      // (the pair's card is 150 wide here: happy-dom measures nothing, so compare the rule at this width directly)
-      const mine = sceneTiles(E.scenes, E.clipS, width, 30).map((t) => ({ left: Number(t.left.toFixed(1)), width: Number(t.width.toFixed(1)), copies: t.copies }));
-      expect(mine).toEqual(app);
-      if (width === 150) expect([...flop!.querySelectorAll<HTMLElement>("[data-scene]")].map(tileOf)).toEqual(app);
-      cleanup();
-    }
-  });
 });
 
 describe("the pair in motion", () => {
-  it("moves the point and the live count with each clip's own time, on the drawn line, dimming the scenes not reached", async () => {
+  it("moves the point with each clip's own time, on the drawn line; the figures hold", async () => {
     const { allInView } = stubObservers();
     const { container } = render(<FlopToViral />);
     const [flopCard, hitCard] = within(container).getAllByRole("region");
     const flopVideo = flopCard!.querySelector("video")!;
     const hitVideo = hitCard!.querySelector("video")!;
-    // at rest the point sits at 0:00 on the line's start, the strip's first scene lit, the others dim
+    // at rest the point sits at 0:00 on the line's start
     expect(translateOf(flopCard!.querySelector("[data-point]")!)).toEqual({ x: 0, y: 3 });
-    expect([...flopCard!.querySelectorAll("[data-scene]")].map((t) => t.hasAttribute("data-ahead"))).toEqual([false, true, true]);
-    expect([shownCount(flopCard!), shownCount(hitCard!)]).toEqual([1000, 1000]);
 
     setClip(flopVideo, 3.6);
     setClip(hitVideo, 8.25);
@@ -340,30 +276,18 @@ describe("the pair in motion", () => {
       const d = card.querySelector("[data-line]")!.getAttribute("d")!;
       // the dot's y is the drawn path's y at its x
       expect(Math.abs(p.y - sampledY(d, p.x))).toBeLessThan(0.01);
-      // the count: the viewers still watching at that point of the drawn line, round(10 × its %)
-      expect(shownCount(card)).toBe(watchingAt(p.y, LINE_H));
-      expect(Math.abs(shownCount(card) - pctOfY(sampledY(d, p.x)) * 10)).toBeLessThanOrEqual(0.51);
-      // no playhead bar on the strip
-      expect(card.querySelector("[data-playhead]")).toBeNull();
     }
-    // the flop's 0:03.6 is past its 51% at 0:03; the hit's 0:08.25 between its 80% and 76%
-    expect(shownCount(flopCard!)).toBeLessThan(510);
-    expect(shownCount(hitCard!)).toBeGreaterThan(760);
-    expect(shownCount(hitCard!)).toBeLessThan(800);
-    // 0:03.6 has reached the second scene, not the third; 0:08.25 has reached all three
-    expect([...flopCard!.querySelectorAll("[data-scene]")].map((t) => t.hasAttribute("data-ahead"))).toEqual([false, false, true]);
-    expect([...hitCard!.querySelectorAll("[data-scene]")].map((t) => t.hasAttribute("data-ahead"))).toEqual([false, false, false]);
 
     // a second time: the loop wrapped to 0:01.2
     setClip(flopVideo, 1.2);
     await vi.waitFor(() => expect(translateOf(flopCard!.querySelector("[data-point]")!)!.x).toBeCloseTo(18, 2));
     const p = translateOf(flopCard!.querySelector("[data-point]")!)!;
     expect(Math.abs(p.y - sampledY(SKETCH.flop, 18))).toBeLessThan(0.01);
-    expect(shownCount(flopCard!)).toBe(watchingAt(p.y, LINE_H));
-    expect([...flopCard!.querySelectorAll("[data-scene]")].map((t) => t.hasAttribute("data-ahead"))).toEqual([false, true, true]);
+    // the figures are the clips' ends, whatever the clips' time
+    await vi.waitFor(() => expect(figures(container)).toEqual(["290", "760"]), { timeout: 4000 });
   });
 
-  it("holds the point and the count under the page's pause", async () => {
+  it("holds the point under the page's pause", async () => {
     const { allInView } = stubObservers();
     const { container } = render(<FlopToViral />);
     const [flopCard] = within(container).getAllByRole("region");
@@ -374,24 +298,23 @@ describe("the pair in motion", () => {
     try {
       act(() => setPaused(true));
       setClip(video, 9);
-      const held = shownCount(flopCard!);
-      expect(held).toBe(watchingAt(translateOf(flopCard!.querySelector("[data-point]")!)!.y, LINE_H));
       await new Promise((r) => setTimeout(r, 80));
       expect(translateOf(flopCard!.querySelector("[data-point]")!)!.x).toBeCloseTo(75, 2);
-      expect(shownCount(flopCard!)).toBe(held);
     } finally {
       act(() => setPaused(false));
     }
   });
 
-  it("draws the lines once, the first time the cards come on screen", () => {
+  it("draws the lines and counts the figures down from 1,000 once, the first time the cards come on screen", async () => {
     const { allInView } = stubObservers();
     const { container } = render(<FlopToViral />);
     const cards = container.querySelector<HTMLElement>("[data-reveal='cards']")!;
-    // off screen as the page opened (happy-dom lays nothing out): waiting, undrawn
+    // off screen as the page opened (happy-dom lays nothing out): waiting, undrawn, each figure at the whole 1,000
     expect(cards.dataset.phase).toBe("pre");
+    expect(figures(cards)).toEqual(["1,000", "1,000"]);
     allInView();
     expect(cards.dataset.phase).toBe("run");
+    await vi.waitFor(() => expect(figures(cards)).toEqual(["290", "760"]), { timeout: 4000 });
     // once: it does not go back
     allInView();
     expect(cards.dataset.phase).toBe("run");
@@ -408,7 +331,7 @@ describe("the pair in motion", () => {
     const { container } = render(<FlopToViral />);
     expect(container.querySelectorAll("[data-reveal]")).toHaveLength(1);
     for (const el of container.querySelectorAll<HTMLElement>("[data-reveal]")) expect(el.dataset.phase).toBeUndefined();
-    // the count at the clip's own time: 0:00 here, so the whole 1,000
-    expect([...container.querySelectorAll("[data-watching]")].map((s) => s.textContent)).toEqual(["1,000", "1,000"]);
+    // the figures as the server wrote them, no count
+    expect(figures(container)).toEqual(["290", "760"]);
   });
 });

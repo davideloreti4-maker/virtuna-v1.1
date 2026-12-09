@@ -5,10 +5,10 @@
  * Real: both posts are @meals.with.sierra's public TikTok posts (the @ is read from each link, handleOf, never typed),
  * the same hook posted twice; their views as counted on TikTok on `VS_COUNTED`. The 2M post was posted FIRST and the
  * 604 one later, so the page calls them "Flopped" / "Went viral", never "Before" / "After" (inOrder below). `clip` is each post's first 10 s, muted, 288 x 512 H.264
- * (public/landing/vs/); `still` is its poster, shown until the clip plays; `frames` are one frame from each scene
- * (0–3, 3–6, 6–10 s). The creator gave her OK to show her videos (owner, 9 Dec 2026).
+ * (public/landing/vs/); `still` is its poster, shown until the clip plays (the scene frames beside them, flop-0…2 and
+ * hit-0…2, are no longer drawn: the strip went on 9 Dec 2026). The creator gave her OK to show her videos (owner, 9 Dec 2026).
  *
- * NOT real: the Attila numbers (each still-watching line, and the live count read off that line) are illustrative,
+ * NOT real: the Attila numbers (each still-watching line, and the figure at its end) are illustrative,
  * written for the sketch; they are not a recorded Attila run. The entry used to be a mock with a visible "Example" tag;
  * the owner removed the tag knowingly on 9 Dec 2026, so it is no longer a mock and is drawn everywhere, production
  * included, whatever LANDING_MOCK_PROOF says. Replacing the numbers with a real run is a change to this file only.
@@ -23,19 +23,13 @@ export type VsRun = {
   /** its first 10 s, muted, and the still shown until it plays */
   clip: string;
   still: string;
-  /** one frame per scene of `VsEntry.scenes` */
-  frames: readonly string[];
   /** the still-watching line: `[seconds, percent still watching]`, 100% at 0:00, the last at the clip's end */
   points: readonly (readonly [number, number])[];
-  /** the scene marked in the app's coral (scene-strip.tsx's mark), or none */
-  marked: number | null;
 };
 
 export type VsEntry = {
-  /** the clips' length in seconds: the line's and the scenes' time axis */
+  /** the clips' length in seconds: the line's time axis */
   clipS: number;
-  /** the scenes, `[start, end]` in seconds */
-  scenes: readonly (readonly [number, number])[];
   flop: VsRun;
   hit: VsRun;
 };
@@ -66,17 +60,11 @@ export function inOrder(entry: VsEntry): boolean {
 
 export const FLOP_TO_VIRAL: VsEntry = {
   clipS: 10,
-  scenes: [
-    [0, 3],
-    [3, 6],
-    [6, 10],
-  ],
   flop: {
     url: "https://www.tiktok.com/@meals.with.sierra/video/7714176216823090446",
     views: "604",
     clip: "/landing/vs/flop.mp4",
     still: "/landing/vs/flop.webp",
-    frames: ["/landing/vs/flop-0.webp", "/landing/vs/flop-1.webp", "/landing/vs/flop-2.webp"],
     points: [
       [0, 100],
       [1, 85],
@@ -86,14 +74,12 @@ export const FLOP_TO_VIRAL: VsEntry = {
       [7, 35],
       [10, 29],
     ],
-    marked: 0,
   },
   hit: {
     url: "https://www.tiktok.com/@meals.with.sierra/video/7707372427768040717",
     views: "2M",
     clip: "/landing/vs/hit.mp4",
     still: "/landing/vs/hit.webp",
-    frames: ["/landing/vs/hit-0.webp", "/landing/vs/hit-1.webp", "/landing/vs/hit-2.webp"],
     points: [
       [0, 100],
       [1, 95],
@@ -101,6 +87,5 @@ export const FLOP_TO_VIRAL: VsEntry = {
       [6, 80],
       [10, 76],
     ],
-    marked: null,
   },
 };

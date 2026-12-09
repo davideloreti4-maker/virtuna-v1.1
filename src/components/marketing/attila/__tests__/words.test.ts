@@ -107,11 +107,11 @@ describe("WORDS", () => {
       "The 2M-view video: 760 of 1,000 simulated viewers stayed",
     ]);
     // the card's one figure, the live count, and its words under it (owner 2026-12-09: no score, no "% stayed")
-    expect("stayed" in WORDS.flop || "outOf" in WORDS.flop).toBe(false);
-    expect(WORDS.flop.watching("1,000")).toBe("of 1,000 watching");
+    expect("watching" in WORDS.flop || "outOf" in WORDS.flop).toBe(false);
+    expect(WORDS.flop.stayed("1,000")).toBe("of 1,000 stayed to the end");
     // outside those two words, nothing in the pair says "before" or "after"
     const { before: _b, after: _a, ...rest } = WORDS.flop;
-    expect(JSON.stringify(rest) + WORDS.flop.video("@a", "604") + WORDS.flop.card("604", "290", "1,000") + WORDS.flop.watching("1,000")).not.toMatch(/before|after/i);
+    expect(JSON.stringify(rest) + WORDS.flop.video("@a", "604") + WORDS.flop.card("604", "290", "1,000") + WORDS.flop.stayed("1,000")).not.toMatch(/before|after/i);
   });
   it("sells nothing the app cannot do for everyone today", () => {
     expect(text).not.toMatch(/Edit the take|Keep score|learns your account/i);

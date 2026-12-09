@@ -1,13 +1,12 @@
 /*
  * The pair under the hero's button (flop-to-viral.tsx; owner 2026-12-09, the approved sketch .scratch/hero-vs/): the
- * post that flopped beside the one that went viral, each in a card with its clip, its one figure (the viewers still
- * watching, a live count off the line under it; owner 2026-12-09: no score, no end label, "we show 3 times the same
- * number almost"), the still-watching line with a point riding it at the clip's own time, the scenes under the line. It ends with the cards side by side. Sizes are the sketch's at 390 wide. Tokens: the landing's (landing.module.css .root); the app's coral
- * for who left (--color-below, dark: the flop's first scene), the one accent here.
+ * post that flopped beside the one that went viral, each in a card with its clip, its one figure (the viewers who
+ * stayed to the end; owner 2026-12-09: no score, no "% stayed" label, no live count, no scenes strip) and the
+ * still-watching line with a point riding it at the clip's own time. It ends with the cards side by side. Sizes are the
+ * sketch's at 390 wide. Tokens: the landing's (landing.module.css .root); no accent.
  */
 
 .vs {
-  --below: #ff5f4c; /* the app's --color-below, dark */
   --surface: #1f1f1f;
   max-width: 380px;
   /* 44 under the button (28 until the 2026-12-09 review): the action stands alone, the pair starts as its own part */
@@ -61,8 +60,8 @@
   text-overflow: ellipsis;
 }
 
-/* the card ends on the scenes: 8 under them, 14 with the card's own 6 (the clip's top has 6) */
-.body { padding: 12px 6px 8px; }
+/* the card ends on the line: 10 under its base, 16 with the card's own 6 */
+.body { padding: 12px 6px 10px; }
 
 /* the still-watching line (the app's MiniCurve geometry): the area under it in the ink at 5%, a hairline base, the line
    in the ink; no coral, no band, no ticks, no label */
@@ -75,21 +74,12 @@
 .halo { fill: var(--text); opacity: 0.16; }
 .dot { fill: var(--text); }
 
-/* the scenes under the line, on its time axis (the app's SceneStrip): one tile per scene, its frame repeated */
-.strip { position: relative; height: 30px; margin-top: 6px; }
-.tile { position: absolute; top: 0; bottom: 0; }
-/* a scene the clip has not reached yet */
-.tile[data-ahead] { opacity: 0.4; }
-.frames { position: absolute; inset: 0; display: flex; overflow: hidden; border-radius: 8px; background: var(--sunk); box-shadow: 0 0 0 1px var(--line); }
-.frames img { display: block; height: 100%; min-width: 0; flex: 1; object-fit: cover; object-position: 50% 14%; }
-/* the marked scene: the app's coral mark (a wash and a 2 px ring) */
-.mark { position: absolute; inset: 0; border-radius: 8px; background: rgba(255, 95, 76, 0.35); box-shadow: inset 0 0 0 2px var(--below); }
-
-/* the card's one figure: the viewers still watching at the clip's time, the number in the ink (the size the score had),
-   bold and tabular so it holds its width as it counts down, "of 1,000 watching" under it in the muted grey */
-.live { display: grid; margin: 0; white-space: nowrap; letter-spacing: normal; }
-.live b { font-size: 34px; line-height: 36px; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--text); }
-.live span { margin-top: 2px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--mute); }
+/* the card's one figure: the viewers who stayed to the end, the number in the ink, bold and tabular so it holds its
+   width as it counts down on first view, "of 1,000 stayed to the end" under it in the muted grey (two lines where the
+   card is narrow) */
+.figure { display: grid; margin: 0; letter-spacing: normal; }
+.figure b { font-size: 34px; line-height: 36px; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: var(--text); }
+.figure span { margin-top: 2px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--mute); text-wrap: balance; }
 
 /* under 360 px the views and the arrow step down so the arrow keeps clear of both (320 wide: 19 px views, a 32 px arrow,
    ~10 px either side of it; at 22 px it touched them) */
@@ -99,7 +89,7 @@
 }
 
 /* from 960 px the pair grows with the room the hero has (it stayed the phone's 380 wide, small under a 67 px headline):
-   520 wide, the clips 340 tall, the count 40; the line and the scenes are measured to the card, so they follow */
+   520 wide, the clips 340 tall, the figure 40; the line is measured to the card, so it follows */
 @media (min-width: 960px) {
   .vs { max-width: 520px; margin-top: 56px; }
   .head { column-gap: 14px; }
@@ -111,8 +101,8 @@
   .clip { height: 340px; border-radius: 12px; }
   .who { font-size: 12px; }
   .body { padding: 16px 8px 9px; }
-  .live b { font-size: 40px; line-height: 42px; }
-  .live span { font-size: 14px; }
+  .figure b { font-size: 40px; line-height: 42px; }
+  .figure span { font-size: 14px; }
 }
 
 /* ── the reveal, once, the first time the cards come on screen (flop-to-viral-board.tsx): "pre" is the state before
@@ -120,7 +110,6 @@
 [data-phase="pre"] .stroke { stroke-dashoffset: 1; }
 [data-phase="pre"] .area { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .tile { transition: opacity 250ms; }
   /* the line draws from the left over 2 s, easing out (cubic); the area shows half way */
   [data-phase="run"] .stroke { transition: stroke-dashoffset 2s cubic-bezier(0.33, 1, 0.68, 1); }
   [data-phase="run"] .area { transition: opacity 700ms 1s; }
